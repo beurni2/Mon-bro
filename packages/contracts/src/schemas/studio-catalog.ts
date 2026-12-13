@@ -5,7 +5,20 @@
 // review, an alias, an operator and a rights record reach only these schemas, never a public one.
 import Type from "typebox";
 
-import { count, displayText, id, input, instant, noteText, page, serverTime, VariantRef, version } from "../common.ts";
+import {
+  BranchRef,
+  count,
+  displayText,
+  id,
+  input,
+  instant,
+  MerchantRef,
+  noteText,
+  page,
+  serverTime,
+  VariantRef,
+  version,
+} from "../common.ts";
 import { CatalogCheckName } from "../errors.ts";
 import { named, opt, tagged } from "../registry.ts";
 import {
@@ -17,12 +30,15 @@ import {
   CatalogEntryKind,
   CatalogFamilyRef,
   CatalogImageSize,
+  CatalogProposalStatus,
+  CatalogSuggestionDescription,
+  CatalogSuggestionStatus,
   Category,
   ItemCondition,
   Pack,
   PackInput,
 } from "./catalog.ts";
-import { Operator } from "./studio.ts";
+import { Operator, StudioSubmissionRef } from "./studio.ts";
 import { UploadTicket } from "./uploads.ts";
 
 const ATTRIBUTE_KEY = "^[a-z][a-z0-9_]{0,39}$";
@@ -596,4 +612,154 @@ export const CatalogImageRevocation = named(
     revoked_at: instant("When it took effect."),
     server_time: serverTime(),
   }),
+);
+
+// Studio's queue of submissions (S02 / Variantes manquantes, Proposition, Informations demandées;
+// cat §6; FQ54, FQ55; slice 2d): shops' proposals and buyers' suggestions in one queue, labelled by
+// source, a buyer never named (T13); duplicates grouped for Studio alone (cat §6.2). Decided with a
+// version, since the submitter can answer or withdraw meanwhile.
+const submissionFields = {
+  id: id(),
+  product_name: Type.String({
+    description: "As the submitter named it, corrected if they answered with a correction.",
+  }),
+  category_id: opt(id()),
+  duplicates: count("The other waiting submissions of its duplicate group (Studio's only)."),
+  created_at: instant("When it was sent."),
+};
+
+export const StudioShopSubmission = named(
+  "StudioShopSubmission",
+  "A shop's proposal in the queue.",
+  Type.Object({
+    source: Type.Literal("shop"),
+    ...submissionFields,
+    merchant: MerchantRef,
+    branch: BranchRef,
+    condition: ItemCondition,
+    consent: Type.Boolean({ description: "Whether the shop consented to its registration on approval (cat §6.2)." }),
+    status: CatalogProposalStatus,
+  }),
+);
+
+export const StudioBuyerSubmission = named(
+  "StudioBuyerSubmission",
+  "A buyer's suggestion in the queue, by its id alone: never the buyer's name, phone or account (T13; FQ55).",
+  Type.Object({ source: Type.Literal("buyer"), ...submissionFields, status: CatalogSuggestionStatus }),
+);
+
+export const StudioCatalogSubmission = tagged(
+  "StudioCatalogSubmission",
+  "One submission in Studio's queue: a shop's (`getStudioCatalogProposal`) or a buyer's (`getStudioCatalogSuggestion`).",
+  "source",
+  [StudioShopSubmission, StudioBuyerSubmission],
+);
+
+export const StudioCatalogSubmissionPage = page(
+  "StudioCatalogSubmissionPage",
+  "A page of the queue, oldest first, then by id.",
+  StudioCatalogSubmission,
+);
+
+const asDescribed = () =>
+  Type.Boolean({
+    description:
+      "Whether the entry is the product the shop described (FQ79). With the shop's consent and every other term holding, true registers it at the branch; false leaves the shop to choose.",
+  });
+
+export const CatalogSubmissionApprove = named(
+  "CatalogSubmissionApprove",
+  "Approve it as a new entry: the published variant Studio made for it through the editor (S02 / Variante), its reference photos never that variant's image (T71). The server checks what it checks for a match (a published variant, not archived or merged); the outcome records Studio's word that the variant is new.",
+  input({
+    outcome: Type.Literal("approve"),
+    entry_id: id("A published variant, not archived or merged."),
+    as_described: asDescribed(),
+    reason: opt(noteText(500, "Studio's own note, kept in the audit trail.")),
+  }),
+);
+
+export const CatalogSubmissionMatch = named(
+  "CatalogSubmissionMatch",
+  "It is an existing published variant (cat §6.1: merged).",
+  input({
+    outcome: Type.Literal("match"),
+    entry_id: id("A published variant, not archived or merged."),
+    as_described: asDescribed(),
+    reason: opt(noteText(500, "Studio's own note, kept in the audit trail.")),
+  }),
+);
+
+export const CatalogInformationRequest = named(
+  "CatalogInformationRequest",
+  "Ask the submitter for what's missing (identity, specification or rights evidence, cat §6.1); it waits for their answer.",
+  input({
+    outcome: Type.Literal("request_information"),
+    message: noteText(500, "What the submitter reads and answers."),
+    reason: opt(noteText(500, "Studio's own note, which the submitter never reads.")),
+  }),
+);
+
+export const CatalogSubmissionReject = named(
+  "CatalogSubmissionReject",
+  "Refuse it, saying why: the submitter reads the reason and may send it again corrected.",
+  input({ outcome: Type.Literal("reject"), reason: noteText(500, "Why, as the submitter reads it.") }),
+);
+
+export const CatalogSubmissionDecision = tagged(
+  "CatalogSubmissionDecision",
+  "Studio's decision on a shop's proposal (S02 / Proposition).",
+  "outcome",
+  [CatalogSubmissionApprove, CatalogSubmissionMatch, CatalogInformationRequest, CatalogSubmissionReject],
+);
+
+export const StudioSuggestionExchange = named(
+  "StudioSuggestionExchange",
+  "Studio's request for information or the buyer's answer, as Studio reads it: with the operator and Studio's own note on a request, and the corrected description on an answer that corrected it.",
+  Type.Object({
+    kind: Type.Enum(["request", "answer"]),
+    message: Type.String({ description: "What the buyer reads, or what they answered." }),
+    reason: opt(Type.String({ description: "Studio's own note on a request, which the buyer never reads." })),
+    by: opt(Operator),
+    corrected: opt(CatalogSuggestionDescription),
+    at: instant("When it was sent."),
+  }),
+);
+
+export const StudioCatalogSuggestion = named(
+  "StudioCatalogSuggestion",
+  "A buyer's suggestion as Studio reviews it, by its id alone: never the buyer's name, phone or account (T13; FQ55); its text as the buyer wrote it, after the app's warning (T14; FQ80). `current` is the description after the buyer's latest correction.",
+  Type.Object({
+    id: id(),
+    suggested: CatalogSuggestionDescription,
+    current: opt(CatalogSuggestionDescription),
+    status: CatalogSuggestionStatus,
+    exchanges: Type.Array(StudioSuggestionExchange, { description: "Oldest first." }),
+    duplicates: Type.Array(StudioSubmissionRef, {
+      description:
+        "While it waits: its duplicate group's other waiting submissions, for Studio alone (cat §6.2): buyers' suggestions of its category (or, without one, of none) and shops' proposals of its category, whose current product names fold to the same words. A suggestion has no pack, so groups needn't be transitive: two proposals of one name with different brands both list it without listing each other.",
+    }),
+    entry: opt(StudioCatalogEntryRef),
+    reason: opt(Type.String({ description: "With rejected: the reason the buyer reads." })),
+    version: version("Send it back in `If-Match` to decide."),
+    created_at: instant("When it was sent."),
+    decided_at: opt(instant("When Studio resolved or rejected it.")),
+    decided_by: opt(Operator),
+  }),
+);
+
+export const CatalogSuggestionResolve = named(
+  "CatalogSuggestionResolve",
+  "Resolve it to a published family or variant, which the buyer checks before publishing their own request (cat §6.3). Nothing reaches any shop.",
+  input({
+    outcome: Type.Literal("resolve"),
+    entry_id: id("A published family or variant, not archived; a merged variant resolves to the one it became."),
+    reason: opt(noteText(500, "Studio's own note, kept in the audit trail.")),
+  }),
+);
+
+export const CatalogSuggestionDecision = tagged(
+  "CatalogSuggestionDecision",
+  "Studio's decision on a buyer's suggestion.",
+  "outcome",
+  [CatalogSuggestionResolve, CatalogInformationRequest, CatalogSubmissionReject],
 );

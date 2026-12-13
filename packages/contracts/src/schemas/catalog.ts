@@ -89,75 +89,6 @@ export const Variant = named(
 
 export const VariantPage = page("VariantPage", "A page of variants, best match first, then by label.", Variant);
 
-const PROPOSED = "A missing product as a shop describes it (M07).";
-const proposedFields = {
-  category_id: id(),
-  product_name: displayText(80, '"Riz parfumé".'),
-  brand: opt(displayText(60, "The brand, when it has one.")),
-  grade: opt(displayText(60, "The grade, for a commodity.")),
-};
-export const ProposedVariant = named(
-  "ProposedVariant",
-  PROPOSED,
-  Type.Object({ ...proposedFields, pack: Pack, specs: Type.Array(Spec) }),
-);
-export const ProposedVariantInput = named(
-  "ProposedVariantInput",
-  PROPOSED,
-  input({ ...proposedFields, pack: PackInput, specs: Type.Array(SpecInput, { maxItems: 20 }) }),
-);
-
-export const CatalogProposalCreate = named(
-  "CatalogProposalCreate",
-  "Propose a missing product for review, from a branch (M07; T20: every merchant command names its branch).",
-  input({
-    branch_id: id(),
-    proposed: ProposedVariantInput,
-    photo_upload_ids: opt(
-      Type.Array(id(), {
-        maxItems: 4,
-        uniqueItems: true,
-        description: "Ready uploads with purpose `catalog_photo`, issued for this branch's merchant.",
-      }),
-    ),
-    note: opt(noteText(500, "A note for the reviewer.")),
-  }),
-);
-
-export const CatalogProposalStatus = named(
-  "CatalogProposalStatus",
-  "submitted waits for Studio; accepted made a new variant; matched pointed it at an existing one; rejected says why.",
-  Type.Enum(["submitted", "accepted", "matched", "rejected"]),
-);
-
-export const CatalogProposal = named(
-  "CatalogProposal",
-  "A proposed product and Studio's decision, as the proposing merchant sees it (M07: track review).",
-  Type.Object({
-    id: id(),
-    branch: BranchRef,
-    proposed: ProposedVariant,
-    photos: Type.Array(PublicPhoto, {
-      description: "The shop's photos of it; empty shows the missing-photo state (FQ19).",
-    }),
-    status: CatalogProposalStatus,
-    variant: opt(VariantRef),
-    reason: opt(
-      Type.String({
-        description: "Studio's reason, with rejected only: a note on an accept or a match stays in Studio.",
-      }),
-    ),
-    created_at: instant("When it was proposed."),
-    decided_at: opt(instant("When Studio decided.")),
-  }),
-);
-
-export const CatalogProposalPage = page(
-  "CatalogProposalPage",
-  "A page of a merchant's proposals, newest first.",
-  CatalogProposal,
-);
-
 // Catalog v2, Studio's catalog as everyone reads it (cat §2, §3, §4; ADR-044; T64, T71). Only
 // published versions are read here: a draft, a version in review, an operator, a rights record or
 // an alias never reaches these schemas (cat §13.1). An entry is a family (a generic need, "Smart TV
@@ -524,4 +455,261 @@ export const CatalogCounts = named(
   "CatalogCounts",
   "Registration counts, for the buyer choosing what to ask for (B05). Zero is answered as zero: nothing would reach a shop.",
   Type.Object({ items: Type.Array(CatalogCount), server_time: serverTime() }),
+);
+
+// A shop's missing product (M07; cat §6; FQ54; slice 2d). Stage 1's proposal, kept (T59): its
+// operations keep their paths and meanings, and slice 2d adds the condition, the reference, the
+// category's attributes, the shop's consent, the exchanges with Studio, withdrawal and the
+// registration the consent made. A draft stays on the phone (spec §4). A proposal grants nothing
+// until a registration exists (T64, T65); its reference photos are private evidence, read through
+// short-lived URLs, never an official image (T14, T71).
+const PROPOSED = "A missing product as a shop describes it (M07).";
+const proposedFields = {
+  category_id: id(),
+  product_name: displayText(80, '"Riz parfumé".'),
+  brand: opt(displayText(60, "The brand, when it has one.")),
+  grade: opt(displayText(60, "The grade, for a commodity.")),
+  model: opt(displayText(60, "The model reference, when it has one (cat §6.1).")),
+  gtin: opt(Type.String({ pattern: "^[0-9]{8,14}$", description: "The barcode, digits only, when it has one." })),
+};
+export const ProposedVariant = named(
+  "ProposedVariant",
+  PROPOSED,
+  Type.Object({
+    ...proposedFields,
+    pack: Pack,
+    specs: Type.Array(Spec),
+    attributes: opt(
+      Type.Array(AttributeValue, {
+        description: "The category's attributes the shop stated, in its schema's order (slice 2d).",
+      }),
+    ),
+  }),
+);
+export const ProposedVariantInput = named(
+  "ProposedVariantInput",
+  PROPOSED,
+  input({
+    ...proposedFields,
+    pack: PackInput,
+    specs: Type.Array(SpecInput, { maxItems: 20 }),
+    attributes: opt(
+      Type.Array(AttributeValueInput, {
+        maxItems: 40,
+        description:
+          "The category's attributes the shop knows, each keyed by its latest published schema and checked as a draft's are; one the schema doesn't have, or a value it refuses, answers INVALID_REQUEST naming it.",
+      }),
+    ),
+  }),
+);
+
+export const CatalogProposalCreate = named(
+  "CatalogProposalCreate",
+  "Propose a missing product for review, from a branch (M07; T20: every merchant command names its branch).",
+  input({
+    branch_id: id(),
+    proposed: ProposedVariantInput,
+    condition: opt(ItemCondition),
+    register_if_approved: opt(
+      Type.Literal(true, {
+        description:
+          'The shop\'s consent, "Enregistrer dans cette boutique si le produit est approuvé tel que décrit" (cat §6.2; FQ54): on approval, the product is registered at this branch in this condition, once, if everything still holds. Left out, nothing is registered on approval.',
+      }),
+    ),
+    photo_upload_ids: opt(
+      Type.Array(id(), {
+        maxItems: 4,
+        uniqueItems: true,
+        description: "Ready uploads with purpose `catalog_photo`, issued for this branch's merchant.",
+      }),
+    ),
+    note: opt(noteText(500, "A note for the reviewer.")),
+  }),
+);
+
+export const CatalogProposalStatus = named(
+  "CatalogProposalStatus",
+  "submitted waits for Studio (cat §6.1's pending); needs_information waits for the shop's answer; accepted published it as a new variant (approved); matched pointed it at an existing one (merged); rejected says why; withdrawn the shop took it back. Accepted, matched, rejected and withdrawn are final; a corrected product is a new proposal.",
+  Type.Enum(["submitted", "needs_information", "accepted", "matched", "rejected", "withdrawn"]),
+);
+
+export const CatalogProposalExchange = named(
+  "CatalogProposalExchange",
+  "Studio's request for information, or the shop's answer to it (cat §6.1). Never the operator or Studio's own note.",
+  Type.Object({
+    kind: Type.Enum(["request", "answer"]),
+    message: Type.String({ description: "What Studio asked, as the shop reads it, or what the shop answered." }),
+    corrected: opt(ProposedVariant),
+    at: instant("When it was sent."),
+  }),
+);
+
+export const CatalogProposalRegistered = named(
+  "CatalogProposalRegistered",
+  "The shop's consent registered the product at its branch, in the proposal's condition, in the decision's command (cat §6.2), or found it registered there already.",
+  Type.Object({ outcome: Type.Literal("registered"), branch_product_id: id("The registration (Mes produits).") }),
+);
+export const CatalogProposalNotRegistered = named(
+  "CatalogProposalNotRegistered",
+  "Nothing was registered: the shop chooses in Mes produits (cat §6.2). The first term that failed: no consent given; Studio didn't find it the product described (FQ79); the variant doesn't allow the proposal's condition; or the consent's giver can no longer register at the branch.",
+  Type.Object({
+    outcome: Type.Literal("not_registered"),
+    reason: Type.Enum(["no_consent", "not_as_described", "condition_not_allowed", "not_authorized"]),
+  }),
+);
+export const CatalogProposalRegistration = tagged(
+  "CatalogProposalRegistration",
+  "What an approval or a match did at the branch, as the server found it after its locks: never assumed by a client.",
+  "outcome",
+  [CatalogProposalRegistered, CatalogProposalNotRegistered],
+);
+
+const SINCE_2D = "Always sent since slice 2d.";
+
+export const CatalogProposal = named(
+  "CatalogProposal",
+  "A proposed product and Studio's decision, as the proposing merchant sees it (M07: track review). `proposed` stays as submitted; `current` is the product as the shop's latest answer corrected it, absent without a correction.",
+  Type.Object({
+    id: id(),
+    branch: BranchRef,
+    proposed: ProposedVariant,
+    photos: Type.Array(PublicPhoto, {
+      description:
+        "The shop's reference photos, through short-lived URLs; empty shows the missing-photo state (FQ19). Private evidence, never an official image (T71).",
+    }),
+    status: CatalogProposalStatus,
+    variant: opt(VariantRef),
+    reason: opt(
+      Type.String({
+        description: "Studio's reason, with rejected only: a note on an accept or a match stays in Studio.",
+      }),
+    ),
+    created_at: instant("When it was proposed."),
+    decided_at: opt(instant("When Studio decided.")),
+    version: opt(version(`Send it back in \`If-Match\` to answer or withdraw. ${SINCE_2D}`)),
+    condition: opt(ItemCondition),
+    consented_at: opt(instant("When the shop consented to its registration on approval; absent without consent.")),
+    exchanges: opt(
+      Type.Array(CatalogProposalExchange, {
+        description: `Studio's requests and the shop's answers, oldest first. ${SINCE_2D}`,
+      }),
+    ),
+    current: opt(ProposedVariant),
+    registration: opt(CatalogProposalRegistration),
+  }),
+);
+
+export const CatalogProposalPage = page(
+  "CatalogProposalPage",
+  "A page of a merchant's proposals, newest first.",
+  CatalogProposal,
+);
+
+export const CatalogProposalAnswer = named(
+  "CatalogProposalAnswer",
+  "The shop's answer to Studio's request for information (cat §6.1): a message, and the product described again, corrected, when Studio asked for it. The original stays as submitted, and so do the category (another `category_id` answers INVALID_REQUEST naming `proposed.category_id`) and the condition: goods in another category or condition are another proposal.",
+  input({
+    message: noteText(500, "The answer, as Studio reads it."),
+    proposed: opt(ProposedVariantInput),
+    photo_upload_ids: opt(
+      Type.Array(id(), {
+        maxItems: 4,
+        uniqueItems: true,
+        description:
+          "More reference photos, within the proposal's four: ready `catalog_photo` uploads of this merchant.",
+      }),
+    ),
+  }),
+);
+
+// A buyer's product the catalog lacks (B06, B08; cat §6.3; FQ55; slice 2d's second part). Private to
+// its buyer and Studio: no shop reads it, through any route, count or event, and it carries no
+// budget, zone, phone or photo. Once Studio resolves it to a published entry, the buyer checks it and
+// publishes their own request (T64): nothing is published for them.
+const SUGGESTED = "A product as a buyer describes it (B06).";
+const suggestedFields = {
+  category_id: opt(id("The category, when the buyer knows it.")),
+  product_name: displayText(80, '"Ventilateur sur pied".'),
+  brand: opt(displayText(60, "The brand, when the buyer knows it.")),
+  details: opt(
+    noteText(
+      500,
+      "What else the buyer knows about it: sizes, compatible models, a reference. Never an email address or a messaging link (FQ80).",
+    ),
+  ),
+};
+
+export const CatalogSuggestionCreate = named(
+  "CatalogSuggestionCreate",
+  `${SUGGESTED} Text that holds an email address or a messaging link answers INVALID_REQUEST naming its field. A phone number is the buyer's to keep or remove after the app's warning (T14), kept as written, since sizes, compatibility lists and barcodes read as numbers (FQ80).`,
+  input({
+    ...suggestedFields,
+    attributes: opt(
+      Type.Array(AttributeValueInput, {
+        maxItems: 40,
+        description: "With `category_id` only: the attributes the buyer knows, keyed by its latest published schema.",
+      }),
+    ),
+  }),
+);
+
+export const CatalogSuggestionStatus = named(
+  "CatalogSuggestionStatus",
+  "submitted waits for Studio; needs_information waits for the buyer's answer; resolved names the published entry; rejected says why. Resolved and rejected are final.",
+  Type.Enum(["submitted", "needs_information", "resolved", "rejected"]),
+);
+
+export const CatalogSuggestionDescription = named(
+  "CatalogSuggestionDescription",
+  SUGGESTED,
+  Type.Object({
+    category_id: opt(id()),
+    product_name: Type.String(),
+    brand: opt(Type.String()),
+    details: opt(Type.String()),
+    attributes: opt(Type.Array(AttributeValue, { description: "In its category's schema order." })),
+  }),
+);
+
+export const CatalogSuggestionExchange = named(
+  "CatalogSuggestionExchange",
+  "Studio's request for information, or the buyer's answer to it, with the product described again when the answer corrected it. Never the operator or Studio's own note.",
+  Type.Object({
+    kind: Type.Enum(["request", "answer"]),
+    message: Type.String({ description: "What Studio asked, as the buyer reads it, or what the buyer answered." }),
+    corrected: opt(CatalogSuggestionDescription),
+    at: instant("When it was sent."),
+  }),
+);
+
+export const CatalogSuggestion = named(
+  "CatalogSuggestion",
+  "The buyer's suggestion, as its buyer reads it (B06, B08): `suggested` as sent, `current` after their latest correction.",
+  Type.Object({
+    id: id(),
+    suggested: CatalogSuggestionDescription,
+    current: opt(CatalogSuggestionDescription),
+    status: CatalogSuggestionStatus,
+    exchanges: Type.Array(CatalogSuggestionExchange, { description: "Oldest first." }),
+    entry: opt(CatalogEntry),
+    reason: opt(Type.String({ description: "Studio's reason, with rejected only." })),
+    version: version("Send it back in `If-Match` to answer."),
+    created_at: instant("When it was sent."),
+    decided_at: opt(instant("When Studio resolved or rejected it.")),
+  }),
+);
+
+export const CatalogSuggestionPage = page(
+  "CatalogSuggestionPage",
+  "A page of the buyer's suggestions, newest first.",
+  CatalogSuggestion,
+);
+
+export const CatalogSuggestionAnswer = named(
+  "CatalogSuggestionAnswer",
+  "The buyer's answer to Studio's request for information: a message, and the product described again when Studio asked for it. An email address or a messaging link answers INVALID_REQUEST, as in a suggestion (FQ80).",
+  input({
+    message: noteText(500, "The answer, as Studio reads it. Never an email address or a messaging link (FQ80)."),
+    suggested: opt(CatalogSuggestionCreate),
+  }),
 );

@@ -8138,7 +8138,7 @@
       "post": {
         "operationId": "proposeVariant",
         "summary": "Propose a missing product",
-        "description": "From a branch the caller works at (M07; T20). Studio reviews it (S02). A branch the caller has no grant at answers NOT_FOUND (T7).",
+        "description": "From a branch the caller works at (M07; T20). Studio reviews it (S02). Pending, it grants nothing: no request, price inquiry or plan reaches the branch on its basis (cat §6.1; T64, T65). With `register_if_approved`, an approval registers it at the branch in its condition, once, if everything still holds (cat §6.2; FQ54); the decision says whether it did. An attribute the category's schema refuses answers INVALID_REQUEST naming it. A branch the caller has no grant at answers NOT_FOUND (T7).",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -8282,6 +8282,1444 @@
                   },
                   "MEDIA_NOT_READY": {
                     "$ref": "#/components/examples/MEDIA_NOT_READY"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/catalog/proposals/{proposal_id}": {
+      "get": {
+        "operationId": "getCatalogProposal",
+        "summary": "Read a proposed product",
+        "description": "One proposal, for the staff of the branch it came from (the owner, every branch's): its state, Studio's requests and the shop's answers, and once decided, the variant and whether the shop's consent registered it (M07 / Ma proposition; cat §6.1, §6.2). Another's answers NOT_FOUND (T7).",
+        "parameters": [
+          {
+            "name": "proposal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read a proposed product",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogProposal"
+                },
+                "examples": {
+                  "waiting": {
+                    "summary": "Maison Awa's Télésahel 43TS, waiting for Studio, with its consent",
+                    "value": {
+                      "id": "cpr_telesahel_43ts",
+                      "branch": {
+                        "id": "br_maison_awa_gounghin",
+                        "merchant_id": "mer_maison_awa",
+                        "name": "Maison Awa",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "proposed": {
+                        "category_id": "cat_televiseurs",
+                        "product_name": "Smart TV 43 pouces",
+                        "brand": "Télésahel",
+                        "model": "43TS",
+                        "pack": {
+                          "count": 1
+                        },
+                        "specs": [],
+                        "attributes": [
+                          {
+                            "type": "number",
+                            "key": "ecran_pouces",
+                            "label": "Écran",
+                            "value": 43,
+                            "display": "43 pouces",
+                            "on_card": true
+                          }
+                        ]
+                      },
+                      "photos": [],
+                      "status": "submitted",
+                      "created_at": "2026-12-01T15:00:00Z",
+                      "version": 1,
+                      "condition": "new",
+                      "consented_at": "2026-12-01T15:00:00Z",
+                      "exchanges": []
+                    }
+                  },
+                  "needs_information": {
+                    "summary": "Studio asks whether its Wi-Fi is built in",
+                    "value": {
+                      "id": "cpr_telesahel_43ts",
+                      "branch": {
+                        "id": "br_maison_awa_gounghin",
+                        "merchant_id": "mer_maison_awa",
+                        "name": "Maison Awa",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "proposed": {
+                        "category_id": "cat_televiseurs",
+                        "product_name": "Smart TV 43 pouces",
+                        "brand": "Télésahel",
+                        "model": "43TS",
+                        "pack": {
+                          "count": 1
+                        },
+                        "specs": [],
+                        "attributes": [
+                          {
+                            "type": "number",
+                            "key": "ecran_pouces",
+                            "label": "Écran",
+                            "value": 43,
+                            "display": "43 pouces",
+                            "on_card": true
+                          }
+                        ]
+                      },
+                      "photos": [],
+                      "status": "needs_information",
+                      "created_at": "2026-12-01T15:00:00Z",
+                      "version": 2,
+                      "condition": "new",
+                      "consented_at": "2026-12-01T15:00:00Z",
+                      "exchanges": [
+                        {
+                          "kind": "request",
+                          "message": "Le Wi-Fi est-il intégré au téléviseur ? Ajoutez une photo de l’étiquette si possible.",
+                          "at": "2026-12-01T17:00:00Z"
+                        }
+                      ]
+                    }
+                  },
+                  "approved": {
+                    "summary": "Approved and registered at Maison Awa · Gounghin",
+                    "value": {
+                      "id": "cpr_telesahel_43ts",
+                      "branch": {
+                        "id": "br_maison_awa_gounghin",
+                        "merchant_id": "mer_maison_awa",
+                        "name": "Maison Awa",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "proposed": {
+                        "category_id": "cat_televiseurs",
+                        "product_name": "Smart TV 43 pouces",
+                        "brand": "Télésahel",
+                        "model": "43TS",
+                        "pack": {
+                          "count": 1
+                        },
+                        "specs": [],
+                        "attributes": [
+                          {
+                            "type": "number",
+                            "key": "ecran_pouces",
+                            "label": "Écran",
+                            "value": 43,
+                            "display": "43 pouces",
+                            "on_card": true
+                          }
+                        ]
+                      },
+                      "photos": [],
+                      "status": "accepted",
+                      "created_at": "2026-12-01T15:00:00Z",
+                      "version": 4,
+                      "condition": "new",
+                      "consented_at": "2026-12-01T15:00:00Z",
+                      "exchanges": [
+                        {
+                          "kind": "request",
+                          "message": "Le Wi-Fi est-il intégré au téléviseur ? Ajoutez une photo de l’étiquette si possible.",
+                          "at": "2026-12-01T17:00:00Z"
+                        },
+                        {
+                          "kind": "answer",
+                          "message": "Oui, le Wi-Fi est intégré. Photo de l’étiquette ajoutée.",
+                          "corrected": {
+                            "category_id": "cat_televiseurs",
+                            "product_name": "Smart TV 43 pouces",
+                            "brand": "Télésahel",
+                            "model": "43TS",
+                            "pack": {
+                              "count": 1
+                            },
+                            "specs": [],
+                            "attributes": [
+                              {
+                                "type": "number",
+                                "key": "ecran_pouces",
+                                "label": "Écran",
+                                "value": 43,
+                                "display": "43 pouces",
+                                "on_card": true
+                              },
+                              {
+                                "type": "boolean",
+                                "key": "wifi",
+                                "label": "Wi-Fi",
+                                "value": true,
+                                "display": "Oui",
+                                "on_card": true
+                              }
+                            ]
+                          },
+                          "at": "2026-12-01T18:30:00Z"
+                        }
+                      ],
+                      "current": {
+                        "category_id": "cat_televiseurs",
+                        "product_name": "Smart TV 43 pouces",
+                        "brand": "Télésahel",
+                        "model": "43TS",
+                        "pack": {
+                          "count": 1
+                        },
+                        "specs": [],
+                        "attributes": [
+                          {
+                            "type": "number",
+                            "key": "ecran_pouces",
+                            "label": "Écran",
+                            "value": 43,
+                            "display": "43 pouces",
+                            "on_card": true
+                          },
+                          {
+                            "type": "boolean",
+                            "key": "wifi",
+                            "label": "Wi-Fi",
+                            "value": true,
+                            "display": "Oui",
+                            "on_card": true
+                          }
+                        ]
+                      },
+                      "variant": {
+                        "id": "var_telesahel_43ts",
+                        "label": "Télésahel 43TS · 43 pouces"
+                      },
+                      "decided_at": "2026-12-02T08:40:00Z",
+                      "registration": {
+                        "outcome": "registered",
+                        "branch_product_id": "bpr_maison_awa_telesahel_new"
+                      }
+                    }
+                  },
+                  "rejected": {
+                    "summary": "Rejected, with the reason the shop reads",
+                    "value": {
+                      "id": "cpr_telesahel_43ts",
+                      "branch": {
+                        "id": "br_maison_awa_gounghin",
+                        "merchant_id": "mer_maison_awa",
+                        "name": "Maison Awa",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "proposed": {
+                        "category_id": "cat_televiseurs",
+                        "product_name": "Smart TV 43 pouces",
+                        "brand": "Télésahel",
+                        "model": "43TS",
+                        "pack": {
+                          "count": 1
+                        },
+                        "specs": [],
+                        "attributes": [
+                          {
+                            "type": "number",
+                            "key": "ecran_pouces",
+                            "label": "Écran",
+                            "value": 43,
+                            "display": "43 pouces",
+                            "on_card": true
+                          }
+                        ]
+                      },
+                      "photos": [],
+                      "status": "rejected",
+                      "created_at": "2026-12-01T15:00:00Z",
+                      "version": 2,
+                      "condition": "new",
+                      "consented_at": "2026-12-01T15:00:00Z",
+                      "exchanges": [],
+                      "reason": "Ce modèle existe déjà au catalogue sous un autre nom : enregistrez-le depuis Mes produits.",
+                      "decided_at": "2026-12-02T08:40:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/catalog/proposals/{proposal_id}/answers": {
+      "post": {
+        "operationId": "answerCatalogProposal",
+        "summary": "Answer Studio's request for information",
+        "description": "For staff at its branch holding a catalog task (FQ41): answers the request Studio made (M07 / Informations demandées; cat §6.1), with a message and, if asked, the product described again and more reference photos; it then waits for Studio again. The original stays as submitted. A proposal not waiting for an answer answers STATE_CONFLICT.",
+        "parameters": [
+          {
+            "name": "proposal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CatalogProposalAnswer"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Answer Studio's request for information",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogProposal"
+                },
+                "examples": {
+                  "answered": {
+                    "summary": "The shop's answer, the product corrected: waiting for Studio again",
+                    "value": {
+                      "id": "cpr_telesahel_43ts",
+                      "branch": {
+                        "id": "br_maison_awa_gounghin",
+                        "merchant_id": "mer_maison_awa",
+                        "name": "Maison Awa",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "proposed": {
+                        "category_id": "cat_televiseurs",
+                        "product_name": "Smart TV 43 pouces",
+                        "brand": "Télésahel",
+                        "model": "43TS",
+                        "pack": {
+                          "count": 1
+                        },
+                        "specs": [],
+                        "attributes": [
+                          {
+                            "type": "number",
+                            "key": "ecran_pouces",
+                            "label": "Écran",
+                            "value": 43,
+                            "display": "43 pouces",
+                            "on_card": true
+                          }
+                        ]
+                      },
+                      "photos": [],
+                      "status": "submitted",
+                      "created_at": "2026-12-01T15:00:00Z",
+                      "version": 3,
+                      "condition": "new",
+                      "consented_at": "2026-12-01T15:00:00Z",
+                      "exchanges": [
+                        {
+                          "kind": "request",
+                          "message": "Le Wi-Fi est-il intégré au téléviseur ? Ajoutez une photo de l’étiquette si possible.",
+                          "at": "2026-12-01T17:00:00Z"
+                        },
+                        {
+                          "kind": "answer",
+                          "message": "Oui, le Wi-Fi est intégré. Photo de l’étiquette ajoutée.",
+                          "corrected": {
+                            "category_id": "cat_televiseurs",
+                            "product_name": "Smart TV 43 pouces",
+                            "brand": "Télésahel",
+                            "model": "43TS",
+                            "pack": {
+                              "count": 1
+                            },
+                            "specs": [],
+                            "attributes": [
+                              {
+                                "type": "number",
+                                "key": "ecran_pouces",
+                                "label": "Écran",
+                                "value": 43,
+                                "display": "43 pouces",
+                                "on_card": true
+                              },
+                              {
+                                "type": "boolean",
+                                "key": "wifi",
+                                "label": "Wi-Fi",
+                                "value": true,
+                                "display": "Oui",
+                                "on_card": true
+                              }
+                            ]
+                          },
+                          "at": "2026-12-01T18:30:00Z"
+                        }
+                      ],
+                      "current": {
+                        "category_id": "cat_televiseurs",
+                        "product_name": "Smart TV 43 pouces",
+                        "brand": "Télésahel",
+                        "model": "43TS",
+                        "pack": {
+                          "count": 1
+                        },
+                        "specs": [],
+                        "attributes": [
+                          {
+                            "type": "number",
+                            "key": "ecran_pouces",
+                            "label": "Écran",
+                            "value": 43,
+                            "display": "43 pouces",
+                            "on_card": true
+                          },
+                          {
+                            "type": "boolean",
+                            "key": "wifi",
+                            "label": "Wi-Fi",
+                            "value": true,
+                            "display": "Oui",
+                            "on_card": true
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "IDEMPOTENCY_MISMATCH, VERSION_CONFLICT, MEDIA_NOT_READY, STATE_CONFLICT",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "IDEMPOTENCY_MISMATCH": {
+                    "$ref": "#/components/examples/IDEMPOTENCY_MISMATCH"
+                  },
+                  "VERSION_CONFLICT": {
+                    "$ref": "#/components/examples/VERSION_CONFLICT"
+                  },
+                  "MEDIA_NOT_READY": {
+                    "$ref": "#/components/examples/MEDIA_NOT_READY"
+                  },
+                  "STATE_CONFLICT": {
+                    "$ref": "#/components/examples/STATE_CONFLICT"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/catalog/proposals/{proposal_id}/withdrawal": {
+      "post": {
+        "operationId": "withdrawCatalogProposal",
+        "summary": "Withdraw a proposed product",
+        "description": "For staff at its branch holding a catalog task: takes back a proposal waiting for Studio or for the shop's answer (cat §6.1). Final: it grants nothing, and a corrected product is a new proposal. A decided or withdrawn one answers STATE_CONFLICT.",
+        "parameters": [
+          {
+            "name": "proposal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Withdraw a proposed product",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogProposal"
+                },
+                "examples": {
+                  "withdrawn": {
+                    "summary": "Withdrawn by the shop",
+                    "value": {
+                      "id": "cpr_telesahel_43ts",
+                      "branch": {
+                        "id": "br_maison_awa_gounghin",
+                        "merchant_id": "mer_maison_awa",
+                        "name": "Maison Awa",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "proposed": {
+                        "category_id": "cat_televiseurs",
+                        "product_name": "Smart TV 43 pouces",
+                        "brand": "Télésahel",
+                        "model": "43TS",
+                        "pack": {
+                          "count": 1
+                        },
+                        "specs": [],
+                        "attributes": [
+                          {
+                            "type": "number",
+                            "key": "ecran_pouces",
+                            "label": "Écran",
+                            "value": 43,
+                            "display": "43 pouces",
+                            "on_card": true
+                          }
+                        ]
+                      },
+                      "photos": [],
+                      "status": "withdrawn",
+                      "created_at": "2026-12-01T15:00:00Z",
+                      "version": 3,
+                      "condition": "new",
+                      "consented_at": "2026-12-01T15:00:00Z",
+                      "exchanges": [
+                        {
+                          "kind": "request",
+                          "message": "Le Wi-Fi est-il intégré au téléviseur ? Ajoutez une photo de l’étiquette si possible.",
+                          "at": "2026-12-01T17:00:00Z"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "IDEMPOTENCY_MISMATCH, VERSION_CONFLICT, STATE_CONFLICT",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "IDEMPOTENCY_MISMATCH": {
+                    "$ref": "#/components/examples/IDEMPOTENCY_MISMATCH"
+                  },
+                  "VERSION_CONFLICT": {
+                    "$ref": "#/components/examples/VERSION_CONFLICT"
+                  },
+                  "STATE_CONFLICT": {
+                    "$ref": "#/components/examples/STATE_CONFLICT"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/catalog/suggestions": {
+      "post": {
+        "operationId": "suggestCatalogProduct",
+        "summary": "Suggest a product the catalog lacks",
+        "description": "For a signed-in buyer (B06 / Produit à suggérer; cat §6.3; FQ55): Mon Bro's catalog team reviews it. Private to the buyer and Studio: no shop sees it, and nothing is published; the buyer's request stays a draft on the phone until the product is in the catalog and the buyer publishes it. No budget, zone, phone or photo.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CatalogSuggestionCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Suggest a product the catalog lacks",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogSuggestion"
+                },
+                "examples": {
+                  "submitted": {
+                    "summary": "Ben suggests the Télésahel 43TS",
+                    "value": {
+                      "id": "csg_telesahel_43ts",
+                      "suggested": {
+                        "category_id": "cat_televiseurs",
+                        "product_name": "Télévision Télésahel 43 pouces",
+                        "brand": "Télésahel",
+                        "details": "Avec le Wi-Fi, vue chez un voisin."
+                      },
+                      "status": "submitted",
+                      "exchanges": [],
+                      "version": 1,
+                      "created_at": "2026-12-01T19:00:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "IDEMPOTENCY_MISMATCH",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "IDEMPOTENCY_MISMATCH": {
+                    "$ref": "#/components/examples/IDEMPOTENCY_MISMATCH"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/catalog/suggestions/{suggestion_id}": {
+      "get": {
+        "operationId": "getMyCatalogSuggestion",
+        "summary": "Read a suggested product",
+        "description": "For its buyer: its state, Studio's requests and the buyer's answers, and once resolved, the published entry as the catalog shows it, for the buyer to check before publishing (B08 / Produit ajouté). Another buyer's answers NOT_FOUND (T7).",
+        "parameters": [
+          {
+            "name": "suggestion_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read a suggested product",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogSuggestion"
+                },
+                "examples": {
+                  "needs_information": {
+                    "summary": "Studio asks Ben for the model",
+                    "value": {
+                      "id": "csg_telesahel_43ts",
+                      "suggested": {
+                        "category_id": "cat_televiseurs",
+                        "product_name": "Télévision Télésahel 43 pouces",
+                        "brand": "Télésahel",
+                        "details": "Avec le Wi-Fi, vue chez un voisin."
+                      },
+                      "status": "needs_information",
+                      "exchanges": [
+                        {
+                          "kind": "request",
+                          "message": "Connais-tu la référence du modèle, écrite au dos ?",
+                          "at": "2026-12-02T07:00:00Z"
+                        }
+                      ],
+                      "version": 2,
+                      "created_at": "2026-12-01T19:00:00Z"
+                    }
+                  },
+                  "resolved": {
+                    "summary": "In the catalog: Ben checks it and publishes his request",
+                    "value": {
+                      "id": "csg_telesahel_43ts",
+                      "suggested": {
+                        "category_id": "cat_televiseurs",
+                        "product_name": "Télévision Télésahel 43 pouces",
+                        "brand": "Télésahel",
+                        "details": "Avec le Wi-Fi, vue chez un voisin."
+                      },
+                      "status": "resolved",
+                      "exchanges": [
+                        {
+                          "kind": "request",
+                          "message": "Connais-tu la référence du modèle, écrite au dos ?",
+                          "at": "2026-12-02T07:00:00Z"
+                        },
+                        {
+                          "kind": "answer",
+                          "message": "C’est le 43TS.",
+                          "at": "2026-12-02T07:30:00Z"
+                        }
+                      ],
+                      "version": 4,
+                      "created_at": "2026-12-01T19:00:00Z",
+                      "entry": {
+                        "id": "var_telesahel_43ts",
+                        "title": "Télésahel 43TS · 43 pouces",
+                        "brand": "Télésahel",
+                        "model": "43TS",
+                        "generic": false,
+                        "pack": {
+                          "count": 1
+                        },
+                        "attributes": [
+                          {
+                            "type": "number",
+                            "key": "ecran_pouces",
+                            "label": "Écran",
+                            "value": 43,
+                            "display": "43 pouces",
+                            "on_card": true
+                          }
+                        ],
+                        "kind": "variant",
+                        "status": "published",
+                        "version": 1,
+                        "category_id": "cat_televiseurs",
+                        "schema_version": 1,
+                        "family": {
+                          "id": "prd_smart_tv_43",
+                          "title": "Smart TV 43 pouces"
+                        },
+                        "conditions": [
+                          "new",
+                          "used"
+                        ]
+                      },
+                      "decided_at": "2026-12-02T08:40:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/catalog/suggestions/{suggestion_id}/answers": {
+      "post": {
+        "operationId": "answerCatalogSuggestion",
+        "summary": "Answer Studio about a suggested product",
+        "description": "For its buyer: answers Studio's request for information (B08 / Informations demandées), then it waits for Studio again. A suggestion not waiting for an answer answers STATE_CONFLICT.",
+        "parameters": [
+          {
+            "name": "suggestion_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CatalogSuggestionAnswer"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Answer Studio about a suggested product",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogSuggestion"
+                },
+                "examples": {
+                  "answered": {
+                    "summary": "Ben's answer: waiting for Studio again",
+                    "value": {
+                      "id": "csg_telesahel_43ts",
+                      "suggested": {
+                        "category_id": "cat_televiseurs",
+                        "product_name": "Télévision Télésahel 43 pouces",
+                        "brand": "Télésahel",
+                        "details": "Avec le Wi-Fi, vue chez un voisin."
+                      },
+                      "status": "submitted",
+                      "exchanges": [
+                        {
+                          "kind": "request",
+                          "message": "Connais-tu la référence du modèle, écrite au dos ?",
+                          "at": "2026-12-02T07:00:00Z"
+                        },
+                        {
+                          "kind": "answer",
+                          "message": "C’est le 43TS.",
+                          "at": "2026-12-02T07:30:00Z"
+                        }
+                      ],
+                      "version": 3,
+                      "created_at": "2026-12-01T19:00:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "IDEMPOTENCY_MISMATCH, VERSION_CONFLICT, STATE_CONFLICT",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "IDEMPOTENCY_MISMATCH": {
+                    "$ref": "#/components/examples/IDEMPOTENCY_MISMATCH"
+                  },
+                  "VERSION_CONFLICT": {
+                    "$ref": "#/components/examples/VERSION_CONFLICT"
+                  },
+                  "STATE_CONFLICT": {
+                    "$ref": "#/components/examples/STATE_CONFLICT"
                   }
                 }
               }
@@ -11906,6 +13344,160 @@
         }
       }
     },
+    "/v1/me/catalog-suggestions": {
+      "get": {
+        "operationId": "listMyCatalogSuggestions",
+        "summary": "List my suggested products",
+        "description": "The buyer's own suggestions, newest first (B08 / Suggestion en revue).",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/CatalogSuggestionStatus"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Opaque: pass the last page's `next_cursor` to read the next page.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Items per page: 20 unless asked.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List my suggested products",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogSuggestionPage"
+                },
+                "examples": {
+                  "ben": {
+                    "summary": "Ben's suggestions",
+                    "value": {
+                      "items": [
+                        {
+                          "id": "csg_telesahel_43ts",
+                          "suggested": {
+                            "category_id": "cat_televiseurs",
+                            "product_name": "Télévision Télésahel 43 pouces",
+                            "brand": "Télésahel",
+                            "details": "Avec le Wi-Fi, vue chez un voisin."
+                          },
+                          "status": "needs_information",
+                          "exchanges": [
+                            {
+                              "kind": "request",
+                              "message": "Connais-tu la référence du modèle, écrite au dos ?",
+                              "at": "2026-12-02T07:00:00Z"
+                            }
+                          ],
+                          "version": 2,
+                          "created_at": "2026-12-01T19:00:00Z"
+                        }
+                      ]
+                    }
+                  },
+                  "empty": {
+                    "summary": "No suggestion yet",
+                    "value": {
+                      "items": []
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/me/intents": {
       "get": {
         "operationId": "listMyIntents",
@@ -14135,7 +15727,7 @@
       "get": {
         "operationId": "listCatalogProposals",
         "summary": "List a merchant's proposed products",
-        "description": "The proposals made from the branches where the caller works, to track review (M07); the owner sees every branch's (spec §18).",
+        "description": "The proposals made from the branches where the caller works, to track review (M07); the owner sees every branch's (spec §18). Filtered by branch (Mes produits' pending cards, cat §5.1) or by status.",
         "parameters": [
           {
             "name": "merchant_id",
@@ -14144,6 +15736,24 @@
             "schema": {
               "type": "string",
               "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "name": "branch_id",
+            "in": "query",
+            "required": false,
+            "description": "Only this branch's: one the caller doesn't work at answers NOT_FOUND (T7).",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/CatalogProposalStatus"
             }
           },
           {
@@ -24869,7 +26479,7 @@
       "post": {
         "operationId": "decideCatalogProposal",
         "summary": "Decide on a proposed product",
-        "description": "Accept it as a new variant, match it to an existing one, or reject it with a reason (S02). An accepted variant joins the catalog as a published variant of its product's family, following its category's latest published schema (ADR-044); a category whose schema versions are all drafts answers INVALID_REQUEST naming `outcome` (publish its schema first), and so does a family that's archived, or whose published version states a value or requires a key the variant doesn't state (the publication checks `family` and `required_attributes`; match or reject instead). A decided proposal answers STATE_CONFLICT. Studio roles: admin.",
+        "description": "Accept it as a new variant, match it to an existing one, or reject it with a reason (S02). An accepted variant joins the catalog as a published variant of its product's family, following its category's latest published schema (ADR-044); a category whose schema versions are all drafts answers INVALID_REQUEST naming `outcome` (publish its schema first), and so does a family that's archived, or whose published version states a value or requires a key the variant doesn't state (the publication checks `family` and `required_attributes`; match or reject instead). Stage 1's three outcomes, kept until S02 decides through decideCatalogSubmission (slice 2d): an accept makes the variant as the shop wrote it, so with the shop's consent it registers it at the branch as decideCatalogSubmission's approval does (FQ79: an accept counts as described); a match never registers it. A proposal whose shop corrected its description answers an accept with INVALID_REQUEST naming `outcome`: approve it through decideCatalogSubmission, as the variant made from the correction. A proposal not waiting for Studio (decided, withdrawn, or waiting for the shop's answer) answers STATE_CONFLICT. Studio roles: admin.",
         "x-studio-roles": [
           "admin"
         ],
@@ -25040,6 +26650,1081 @@
                 "examples": {
                   "IDEMPOTENCY_MISMATCH": {
                     "$ref": "#/components/examples/IDEMPOTENCY_MISMATCH"
+                  },
+                  "STATE_CONFLICT": {
+                    "$ref": "#/components/examples/STATE_CONFLICT"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/studio/catalog-proposals/{proposal_id}/reviews": {
+      "post": {
+        "operationId": "decideCatalogSubmission",
+        "summary": "Decide on a shop's proposal",
+        "description": "Approve it as the published variant Studio made for it, match it to an existing published variant, ask the shop for information, or reject it with the reason the shop reads (S02 / Proposition; cat §6.1, §6.2; FQ54). With the shop's consent, an approval or a match registers the variant at the shop's branch in the proposal's condition, in the same command, only if Studio says it is the product described (FQ79), the variant allows the condition and the consent's giver can still register there; the answer's `registration` says what happened, and a retry registers nothing twice (CAT-04). A family, a draft, or an archived or merged variant answers INVALID_REQUEST naming `entry_id`. A proposal not waiting for Studio answers STATE_CONFLICT; one the shop answered or withdrew since it was read, VERSION_CONFLICT. Studio roles: admin.",
+        "x-studio-roles": [
+          "admin"
+        ],
+        "parameters": [
+          {
+            "name": "proposal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CatalogSubmissionDecision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Decide on a shop's proposal",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioCatalogProposal"
+                },
+                "examples": {
+                  "approved": {
+                    "summary": "Approved as described: registered at the branch",
+                    "value": {
+                      "id": "cpr_telesahel_43ts",
+                      "merchant": {
+                        "id": "mer_maison_awa",
+                        "business_name": "Maison Awa"
+                      },
+                      "branch": {
+                        "id": "br_maison_awa_gounghin",
+                        "merchant_id": "mer_maison_awa",
+                        "name": "Maison Awa",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "proposed": {
+                        "category_id": "cat_televiseurs",
+                        "product_name": "Smart TV 43 pouces",
+                        "brand": "Télésahel",
+                        "model": "43TS",
+                        "pack": {
+                          "count": 1
+                        },
+                        "specs": [],
+                        "attributes": [
+                          {
+                            "type": "number",
+                            "key": "ecran_pouces",
+                            "label": "Écran",
+                            "value": 43,
+                            "display": "43 pouces",
+                            "on_card": true
+                          }
+                        ]
+                      },
+                      "photos": [],
+                      "status": "accepted",
+                      "possible_duplicates": [],
+                      "created_at": "2026-12-01T15:00:00Z",
+                      "version": 4,
+                      "condition": "new",
+                      "consented_at": "2026-12-01T15:00:00Z",
+                      "current": {
+                        "category_id": "cat_televiseurs",
+                        "product_name": "Smart TV 43 pouces",
+                        "brand": "Télésahel",
+                        "model": "43TS",
+                        "pack": {
+                          "count": 1
+                        },
+                        "specs": [],
+                        "attributes": [
+                          {
+                            "type": "number",
+                            "key": "ecran_pouces",
+                            "label": "Écran",
+                            "value": 43,
+                            "display": "43 pouces",
+                            "on_card": true
+                          },
+                          {
+                            "type": "boolean",
+                            "key": "wifi",
+                            "label": "Wi-Fi",
+                            "value": true,
+                            "display": "Oui",
+                            "on_card": true
+                          }
+                        ]
+                      },
+                      "exchanges": [
+                        {
+                          "kind": "request",
+                          "message": "Le Wi-Fi est-il intégré au téléviseur ? Ajoutez une photo de l’étiquette si possible.",
+                          "at": "2026-12-01T17:00:00Z",
+                          "by": {
+                            "user_id": "usr_founder"
+                          },
+                          "reason": "Vérifier la fiche du fabricant."
+                        },
+                        {
+                          "kind": "answer",
+                          "message": "Oui, le Wi-Fi est intégré. Photo de l’étiquette ajoutée.",
+                          "corrected": {
+                            "category_id": "cat_televiseurs",
+                            "product_name": "Smart TV 43 pouces",
+                            "brand": "Télésahel",
+                            "model": "43TS",
+                            "pack": {
+                              "count": 1
+                            },
+                            "specs": [],
+                            "attributes": [
+                              {
+                                "type": "number",
+                                "key": "ecran_pouces",
+                                "label": "Écran",
+                                "value": 43,
+                                "display": "43 pouces",
+                                "on_card": true
+                              },
+                              {
+                                "type": "boolean",
+                                "key": "wifi",
+                                "label": "Wi-Fi",
+                                "value": true,
+                                "display": "Oui",
+                                "on_card": true
+                              }
+                            ]
+                          },
+                          "at": "2026-12-01T18:30:00Z"
+                        }
+                      ],
+                      "duplicates": [],
+                      "variant": {
+                        "id": "var_telesahel_43ts",
+                        "label": "Télésahel 43TS · 43 pouces"
+                      },
+                      "decided_at": "2026-12-02T08:40:00Z",
+                      "decided_by": {
+                        "user_id": "usr_founder"
+                      },
+                      "as_described": true,
+                      "registration": {
+                        "outcome": "registered",
+                        "branch_product_id": "bpr_maison_awa_telesahel_new"
+                      }
+                    }
+                  },
+                  "not_registered": {
+                    "summary": "Matched, not as described: the shop chooses",
+                    "value": {
+                      "id": "cpr_telesahel_43ts",
+                      "merchant": {
+                        "id": "mer_maison_awa",
+                        "business_name": "Maison Awa"
+                      },
+                      "branch": {
+                        "id": "br_maison_awa_gounghin",
+                        "merchant_id": "mer_maison_awa",
+                        "name": "Maison Awa",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "proposed": {
+                        "category_id": "cat_televiseurs",
+                        "product_name": "Smart TV 43 pouces",
+                        "brand": "Télésahel",
+                        "model": "43TS",
+                        "pack": {
+                          "count": 1
+                        },
+                        "specs": [],
+                        "attributes": [
+                          {
+                            "type": "number",
+                            "key": "ecran_pouces",
+                            "label": "Écran",
+                            "value": 43,
+                            "display": "43 pouces",
+                            "on_card": true
+                          }
+                        ]
+                      },
+                      "photos": [],
+                      "status": "matched",
+                      "possible_duplicates": [],
+                      "created_at": "2026-12-01T15:00:00Z",
+                      "version": 4,
+                      "condition": "new",
+                      "consented_at": "2026-12-01T15:00:00Z",
+                      "current": {
+                        "category_id": "cat_televiseurs",
+                        "product_name": "Smart TV 43 pouces",
+                        "brand": "Télésahel",
+                        "model": "43TS",
+                        "pack": {
+                          "count": 1
+                        },
+                        "specs": [],
+                        "attributes": [
+                          {
+                            "type": "number",
+                            "key": "ecran_pouces",
+                            "label": "Écran",
+                            "value": 43,
+                            "display": "43 pouces",
+                            "on_card": true
+                          },
+                          {
+                            "type": "boolean",
+                            "key": "wifi",
+                            "label": "Wi-Fi",
+                            "value": true,
+                            "display": "Oui",
+                            "on_card": true
+                          }
+                        ]
+                      },
+                      "exchanges": [
+                        {
+                          "kind": "request",
+                          "message": "Le Wi-Fi est-il intégré au téléviseur ? Ajoutez une photo de l’étiquette si possible.",
+                          "at": "2026-12-01T17:00:00Z",
+                          "by": {
+                            "user_id": "usr_founder"
+                          },
+                          "reason": "Vérifier la fiche du fabricant."
+                        },
+                        {
+                          "kind": "answer",
+                          "message": "Oui, le Wi-Fi est intégré. Photo de l’étiquette ajoutée.",
+                          "corrected": {
+                            "category_id": "cat_televiseurs",
+                            "product_name": "Smart TV 43 pouces",
+                            "brand": "Télésahel",
+                            "model": "43TS",
+                            "pack": {
+                              "count": 1
+                            },
+                            "specs": [],
+                            "attributes": [
+                              {
+                                "type": "number",
+                                "key": "ecran_pouces",
+                                "label": "Écran",
+                                "value": 43,
+                                "display": "43 pouces",
+                                "on_card": true
+                              },
+                              {
+                                "type": "boolean",
+                                "key": "wifi",
+                                "label": "Wi-Fi",
+                                "value": true,
+                                "display": "Oui",
+                                "on_card": true
+                              }
+                            ]
+                          },
+                          "at": "2026-12-01T18:30:00Z"
+                        }
+                      ],
+                      "duplicates": [],
+                      "variant": {
+                        "id": "var_telesahel_43ts",
+                        "label": "Télésahel 43TS · 43 pouces"
+                      },
+                      "decided_at": "2026-12-02T08:40:00Z",
+                      "decided_by": {
+                        "user_id": "usr_founder"
+                      },
+                      "as_described": false,
+                      "registration": {
+                        "outcome": "not_registered",
+                        "reason": "not_as_described"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "IDEMPOTENCY_MISMATCH, VERSION_CONFLICT, STATE_CONFLICT",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "IDEMPOTENCY_MISMATCH": {
+                    "$ref": "#/components/examples/IDEMPOTENCY_MISMATCH"
+                  },
+                  "VERSION_CONFLICT": {
+                    "$ref": "#/components/examples/VERSION_CONFLICT"
+                  },
+                  "STATE_CONFLICT": {
+                    "$ref": "#/components/examples/STATE_CONFLICT"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/studio/catalog-submissions": {
+      "get": {
+        "operationId": "listStudioCatalogSubmissions",
+        "summary": "Review missing products",
+        "description": "The queue of shops' proposals and buyers' suggestions, labelled by source, oldest first (S02 / Variantes manquantes; cat §6; FQ54, FQ55): each with its duplicate group's count, for Studio alone (cat §6.2), and a buyer never named (T13). Studio roles: admin.",
+        "x-studio-roles": [
+          "admin"
+        ],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "Of either source: `submitted` and `needs_information` both; `accepted`, `matched` and `withdrawn` a shop's alone; `resolved` a buyer's alone; `rejected` both.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "submitted",
+                "needs_information",
+                "accepted",
+                "matched",
+                "resolved",
+                "rejected",
+                "withdrawn"
+              ]
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "shop",
+                "buyer"
+              ]
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Opaque: pass the last page's `next_cursor` to read the next page.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Items per page: 20 unless asked.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Review missing products",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioCatalogSubmissionPage"
+                },
+                "examples": {
+                  "waiting": {
+                    "summary": "A shop's proposal and a buyer's suggestion of the same television, grouped",
+                    "value": {
+                      "items": [
+                        {
+                          "source": "shop",
+                          "id": "cpr_telesahel_43ts",
+                          "product_name": "Smart TV 43 pouces",
+                          "category_id": "cat_televiseurs",
+                          "duplicates": 1,
+                          "created_at": "2026-12-01T15:00:00Z",
+                          "merchant": {
+                            "id": "mer_maison_awa",
+                            "business_name": "Maison Awa"
+                          },
+                          "branch": {
+                            "id": "br_maison_awa_gounghin",
+                            "merchant_id": "mer_maison_awa",
+                            "name": "Maison Awa",
+                            "zone": {
+                              "id": "zone_gounghin",
+                              "name": "Gounghin"
+                            }
+                          },
+                          "condition": "new",
+                          "consent": true,
+                          "status": "submitted"
+                        },
+                        {
+                          "source": "buyer",
+                          "id": "csg_telesahel_43ts",
+                          "product_name": "Télévision Télésahel 43 pouces",
+                          "category_id": "cat_televiseurs",
+                          "duplicates": 1,
+                          "created_at": "2026-12-01T19:00:00Z",
+                          "status": "submitted"
+                        }
+                      ]
+                    }
+                  },
+                  "empty": {
+                    "summary": "Aucun dossier à traiter",
+                    "value": {
+                      "items": []
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/studio/catalog-suggestions/{suggestion_id}": {
+      "get": {
+        "operationId": "getStudioCatalogSuggestion",
+        "summary": "Examine a buyer's suggested product",
+        "description": "One suggestion, by its id alone (never its buyer, T13; FQ55), with its exchanges, its duplicate group and, once decided, the decision (S02 / Proposition). Studio roles: admin.",
+        "x-studio-roles": [
+          "admin"
+        ],
+        "parameters": [
+          {
+            "name": "suggestion_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Examine a buyer's suggested product",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioCatalogSuggestion"
+                },
+                "examples": {
+                  "waiting": {
+                    "summary": "Ben's suggestion, by its id alone, grouped with Maison Awa's proposal",
+                    "value": {
+                      "id": "csg_telesahel_43ts",
+                      "suggested": {
+                        "category_id": "cat_televiseurs",
+                        "product_name": "Télévision Télésahel 43 pouces",
+                        "brand": "Télésahel",
+                        "details": "Avec le Wi-Fi, vue chez un voisin."
+                      },
+                      "status": "submitted",
+                      "exchanges": [
+                        {
+                          "kind": "request",
+                          "message": "Connais-tu la référence du modèle, écrite au dos ?",
+                          "at": "2026-12-02T07:00:00Z",
+                          "by": {
+                            "user_id": "usr_founder"
+                          }
+                        },
+                        {
+                          "kind": "answer",
+                          "message": "C’est le 43TS.",
+                          "at": "2026-12-02T07:30:00Z"
+                        }
+                      ],
+                      "duplicates": [
+                        {
+                          "id": "cpr_telesahel_43ts",
+                          "source": "shop",
+                          "branch": {
+                            "id": "br_maison_awa_gounghin",
+                            "merchant_id": "mer_maison_awa",
+                            "name": "Maison Awa",
+                            "zone": {
+                              "id": "zone_gounghin",
+                              "name": "Gounghin"
+                            }
+                          }
+                        }
+                      ],
+                      "version": 3,
+                      "created_at": "2026-12-01T19:00:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/studio/catalog-suggestions/{suggestion_id}/decisions": {
+      "post": {
+        "operationId": "decideCatalogSuggestion",
+        "summary": "Decide on a buyer's suggested product",
+        "description": "Resolve it to a published family or variant, ask the buyer for information, or reject it with the reason the buyer reads (cat §6.3; FQ55). A resolution tells the buyer, who checks the entry and publishes their own request; nothing reaches any shop. An entry that isn't published, or is archived, answers INVALID_REQUEST naming `entry_id`. A suggestion not waiting for Studio answers STATE_CONFLICT; one the buyer answered since it was read, VERSION_CONFLICT. Studio roles: admin.",
+        "x-studio-roles": [
+          "admin"
+        ],
+        "parameters": [
+          {
+            "name": "suggestion_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CatalogSuggestionDecision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Decide on a buyer's suggested product",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioCatalogSuggestion"
+                },
+                "examples": {
+                  "resolved": {
+                    "summary": "Resolved to the Télésahel 43TS",
+                    "value": {
+                      "id": "csg_telesahel_43ts",
+                      "suggested": {
+                        "category_id": "cat_televiseurs",
+                        "product_name": "Télévision Télésahel 43 pouces",
+                        "brand": "Télésahel",
+                        "details": "Avec le Wi-Fi, vue chez un voisin."
+                      },
+                      "status": "resolved",
+                      "exchanges": [
+                        {
+                          "kind": "request",
+                          "message": "Connais-tu la référence du modèle, écrite au dos ?",
+                          "at": "2026-12-02T07:00:00Z",
+                          "by": {
+                            "user_id": "usr_founder"
+                          }
+                        },
+                        {
+                          "kind": "answer",
+                          "message": "C’est le 43TS.",
+                          "at": "2026-12-02T07:30:00Z"
+                        }
+                      ],
+                      "duplicates": [],
+                      "version": 4,
+                      "created_at": "2026-12-01T19:00:00Z",
+                      "entry": {
+                        "id": "var_telesahel_43ts",
+                        "kind": "variant",
+                        "title": "Télésahel 43TS · 43 pouces"
+                      },
+                      "decided_at": "2026-12-02T08:40:00Z",
+                      "decided_by": {
+                        "user_id": "usr_founder"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "IDEMPOTENCY_MISMATCH, VERSION_CONFLICT, STATE_CONFLICT",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "IDEMPOTENCY_MISMATCH": {
+                    "$ref": "#/components/examples/IDEMPOTENCY_MISMATCH"
+                  },
+                  "VERSION_CONFLICT": {
+                    "$ref": "#/components/examples/VERSION_CONFLICT"
                   },
                   "STATE_CONFLICT": {
                     "$ref": "#/components/examples/STATE_CONFLICT"
@@ -38648,6 +41333,35 @@
         },
         "additionalProperties": false
       },
+      "CatalogInformationRequest": {
+        "description": "Ask the submitter for what's missing (identity, specification or rights evidence, cat §6.1); it waits for their answer.",
+        "type": "object",
+        "required": [
+          "outcome",
+          "message"
+        ],
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "const": "request_information"
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
+            "description": "What the submitter reads and answers."
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
+            "description": "Studio's own note, which the submitter never reads."
+          }
+        },
+        "additionalProperties": false
+      },
       "CatalogLibraryImage": {
         "description": "An approved image of the photo library: a representative one, or an exact one on its own variant only. Another answers INVALID_REQUEST naming `image`.",
         "type": "object",
@@ -38710,7 +41424,7 @@
         "additionalProperties": false
       },
       "CatalogProposal": {
-        "description": "A proposed product and Studio's decision, as the proposing merchant sees it (M07: track review).",
+        "description": "A proposed product and Studio's decision, as the proposing merchant sees it (M07: track review). `proposed` stays as submitted; `current` is the product as the shop's latest answer corrected it, absent without a correction.",
         "type": "object",
         "required": [
           "id",
@@ -38737,7 +41451,7 @@
             "items": {
               "$ref": "#/components/schemas/PublicPhoto"
             },
-            "description": "The shop's photos of it; empty shows the missing-photo state (FQ19)."
+            "description": "The shop's reference photos, through short-lived URLs; empty shows the missing-photo state (FQ19). Private evidence, never an official image (T71)."
           },
           "status": {
             "$ref": "#/components/schemas/CatalogProposalStatus"
@@ -38760,8 +41474,66 @@
             "format": "date-time",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
             "description": "When Studio decided."
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Send it back in `If-Match` to answer or withdraw. Always sent since slice 2d."
+          },
+          "condition": {
+            "$ref": "#/components/schemas/ItemCondition"
+          },
+          "consented_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When the shop consented to its registration on approval; absent without consent."
+          },
+          "exchanges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogProposalExchange"
+            },
+            "description": "Studio's requests and the shop's answers, oldest first. Always sent since slice 2d."
+          },
+          "current": {
+            "$ref": "#/components/schemas/ProposedVariant"
+          },
+          "registration": {
+            "$ref": "#/components/schemas/CatalogProposalRegistration"
           }
         }
+      },
+      "CatalogProposalAnswer": {
+        "description": "The shop's answer to Studio's request for information (cat §6.1): a message, and the product described again, corrected, when Studio asked for it. The original stays as submitted, and so do the category (another `category_id` answers INVALID_REQUEST naming `proposed.category_id`) and the condition: goods in another category or condition are another proposal.",
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "properties": {
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
+            "description": "The answer, as Studio reads it."
+          },
+          "proposed": {
+            "$ref": "#/components/schemas/ProposedVariantInput"
+          },
+          "photo_upload_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "description": "An opaque id."
+            },
+            "maxItems": 4,
+            "uniqueItems": true,
+            "description": "More reference photos, within the proposal's four: ready `catalog_photo` uploads of this merchant."
+          }
+        },
+        "additionalProperties": false
       },
       "CatalogProposalCreate": {
         "description": "Propose a missing product for review, from a branch (M07; T20: every merchant command names its branch).",
@@ -38778,6 +41550,14 @@
           },
           "proposed": {
             "$ref": "#/components/schemas/ProposedVariantInput"
+          },
+          "condition": {
+            "$ref": "#/components/schemas/ItemCondition"
+          },
+          "register_if_approved": {
+            "type": "boolean",
+            "const": true,
+            "description": "The shop's consent, \"Enregistrer dans cette boutique si le produit est approuvé tel que décrit\" (cat §6.2; FQ54): on approval, the product is registered at this branch in this condition, once, if everything still holds. Left out, nothing is registered on approval."
           },
           "photo_upload_ids": {
             "type": "array",
@@ -38800,6 +41580,60 @@
         },
         "additionalProperties": false
       },
+      "CatalogProposalExchange": {
+        "description": "Studio's request for information, or the shop's answer to it (cat §6.1). Never the operator or Studio's own note.",
+        "type": "object",
+        "required": [
+          "kind",
+          "message",
+          "at"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "request",
+              "answer"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "description": "What Studio asked, as the shop reads it, or what the shop answered."
+          },
+          "corrected": {
+            "$ref": "#/components/schemas/ProposedVariant"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When it was sent."
+          }
+        }
+      },
+      "CatalogProposalNotRegistered": {
+        "description": "Nothing was registered: the shop chooses in Mes produits (cat §6.2). The first term that failed: no consent given; Studio didn't find it the product described (FQ79); the variant doesn't allow the proposal's condition; or the consent's giver can no longer register at the branch.",
+        "type": "object",
+        "required": [
+          "outcome",
+          "reason"
+        ],
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "const": "not_registered"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "no_consent",
+              "not_as_described",
+              "condition_not_allowed",
+              "not_authorized"
+            ]
+          }
+        }
+      },
       "CatalogProposalPage": {
         "description": "A page of a merchant's proposals, newest first.",
         "type": "object",
@@ -38821,14 +41655,53 @@
           }
         }
       },
+      "CatalogProposalRegistered": {
+        "description": "The shop's consent registered the product at its branch, in the proposal's condition, in the decision's command (cat §6.2), or found it registered there already.",
+        "type": "object",
+        "required": [
+          "outcome",
+          "branch_product_id"
+        ],
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "const": "registered"
+          },
+          "branch_product_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "The registration (Mes produits)."
+          }
+        }
+      },
+      "CatalogProposalRegistration": {
+        "description": "What an approval or a match did at the branch, as the server found it after its locks: never assumed by a client.",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/CatalogProposalRegistered"
+          },
+          {
+            "$ref": "#/components/schemas/CatalogProposalNotRegistered"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "outcome",
+          "mapping": {
+            "registered": "#/components/schemas/CatalogProposalRegistered",
+            "not_registered": "#/components/schemas/CatalogProposalNotRegistered"
+          }
+        }
+      },
       "CatalogProposalStatus": {
-        "description": "submitted waits for Studio; accepted made a new variant; matched pointed it at an existing one; rejected says why.",
+        "description": "submitted waits for Studio (cat §6.1's pending); needs_information waits for the shop's answer; accepted published it as a new variant (approved); matched pointed it at an existing one (merged); rejected says why; withdrawn the shop took it back. Accepted, matched, rejected and withdrawn are final; a corrected product is a new proposal.",
         "type": "string",
         "enum": [
           "submitted",
+          "needs_information",
           "accepted",
           "matched",
-          "rejected"
+          "rejected",
+          "withdrawn"
         ]
       },
       "CatalogPublication": {
@@ -38971,6 +41844,382 @@
           "review",
           "published",
           "archived"
+        ]
+      },
+      "CatalogSubmissionApprove": {
+        "description": "Approve it as a new entry: the published variant Studio made for it through the editor (S02 / Variante), its reference photos never that variant's image (T71). The server checks what it checks for a match (a published variant, not archived or merged); the outcome records Studio's word that the variant is new.",
+        "type": "object",
+        "required": [
+          "outcome",
+          "entry_id",
+          "as_described"
+        ],
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "const": "approve"
+          },
+          "entry_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "A published variant, not archived or merged."
+          },
+          "as_described": {
+            "type": "boolean",
+            "description": "Whether the entry is the product the shop described (FQ79). With the shop's consent and every other term holding, true registers it at the branch; false leaves the shop to choose."
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
+            "description": "Studio's own note, kept in the audit trail."
+          }
+        },
+        "additionalProperties": false
+      },
+      "CatalogSubmissionDecision": {
+        "description": "Studio's decision on a shop's proposal (S02 / Proposition).",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/CatalogSubmissionApprove"
+          },
+          {
+            "$ref": "#/components/schemas/CatalogSubmissionMatch"
+          },
+          {
+            "$ref": "#/components/schemas/CatalogInformationRequest"
+          },
+          {
+            "$ref": "#/components/schemas/CatalogSubmissionReject"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "outcome",
+          "mapping": {
+            "approve": "#/components/schemas/CatalogSubmissionApprove",
+            "match": "#/components/schemas/CatalogSubmissionMatch",
+            "request_information": "#/components/schemas/CatalogInformationRequest",
+            "reject": "#/components/schemas/CatalogSubmissionReject"
+          }
+        }
+      },
+      "CatalogSubmissionMatch": {
+        "description": "It is an existing published variant (cat §6.1: merged).",
+        "type": "object",
+        "required": [
+          "outcome",
+          "entry_id",
+          "as_described"
+        ],
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "const": "match"
+          },
+          "entry_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "A published variant, not archived or merged."
+          },
+          "as_described": {
+            "type": "boolean",
+            "description": "Whether the entry is the product the shop described (FQ79). With the shop's consent and every other term holding, true registers it at the branch; false leaves the shop to choose."
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
+            "description": "Studio's own note, kept in the audit trail."
+          }
+        },
+        "additionalProperties": false
+      },
+      "CatalogSubmissionReject": {
+        "description": "Refuse it, saying why: the submitter reads the reason and may send it again corrected.",
+        "type": "object",
+        "required": [
+          "outcome",
+          "reason"
+        ],
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "const": "reject"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
+            "description": "Why, as the submitter reads it."
+          }
+        },
+        "additionalProperties": false
+      },
+      "CatalogSuggestion": {
+        "description": "The buyer's suggestion, as its buyer reads it (B06, B08): `suggested` as sent, `current` after their latest correction.",
+        "type": "object",
+        "required": [
+          "id",
+          "suggested",
+          "status",
+          "exchanges",
+          "version",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "An opaque id."
+          },
+          "suggested": {
+            "$ref": "#/components/schemas/CatalogSuggestionDescription"
+          },
+          "current": {
+            "$ref": "#/components/schemas/CatalogSuggestionDescription"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CatalogSuggestionStatus"
+          },
+          "exchanges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogSuggestionExchange"
+            },
+            "description": "Oldest first."
+          },
+          "entry": {
+            "$ref": "#/components/schemas/CatalogEntry"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Studio's reason, with rejected only."
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Send it back in `If-Match` to answer."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When it was sent."
+          },
+          "decided_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When Studio resolved or rejected it."
+          }
+        }
+      },
+      "CatalogSuggestionAnswer": {
+        "description": "The buyer's answer to Studio's request for information: a message, and the product described again when Studio asked for it. An email address or a messaging link answers INVALID_REQUEST, as in a suggestion (FQ80).",
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "properties": {
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
+            "description": "The answer, as Studio reads it. Never an email address or a messaging link (FQ80)."
+          },
+          "suggested": {
+            "$ref": "#/components/schemas/CatalogSuggestionCreate"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CatalogSuggestionCreate": {
+        "description": "A product as a buyer describes it (B06). Text that holds an email address or a messaging link answers INVALID_REQUEST naming its field. A phone number is the buyer's to keep or remove after the app's warning (T14), kept as written, since sizes, compatibility lists and barcodes read as numbers (FQ80).",
+        "type": "object",
+        "required": [
+          "product_name"
+        ],
+        "properties": {
+          "category_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "The category, when the buyer knows it."
+          },
+          "product_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0](?:[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0])?$",
+            "description": "\"Ventilateur sur pied\"."
+          },
+          "brand": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0](?:[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0])?$",
+            "description": "The brand, when the buyer knows it."
+          },
+          "details": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
+            "description": "What else the buyer knows about it: sizes, compatible models, a reference. Never an email address or a messaging link (FQ80)."
+          },
+          "attributes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttributeValueInput"
+            },
+            "maxItems": 40,
+            "description": "With `category_id` only: the attributes the buyer knows, keyed by its latest published schema."
+          }
+        },
+        "additionalProperties": false
+      },
+      "CatalogSuggestionDecision": {
+        "description": "Studio's decision on a buyer's suggestion.",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/CatalogSuggestionResolve"
+          },
+          {
+            "$ref": "#/components/schemas/CatalogInformationRequest"
+          },
+          {
+            "$ref": "#/components/schemas/CatalogSubmissionReject"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "outcome",
+          "mapping": {
+            "resolve": "#/components/schemas/CatalogSuggestionResolve",
+            "request_information": "#/components/schemas/CatalogInformationRequest",
+            "reject": "#/components/schemas/CatalogSubmissionReject"
+          }
+        }
+      },
+      "CatalogSuggestionDescription": {
+        "description": "A product as a buyer describes it (B06).",
+        "type": "object",
+        "required": [
+          "product_name"
+        ],
+        "properties": {
+          "category_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "An opaque id."
+          },
+          "product_name": {
+            "type": "string"
+          },
+          "brand": {
+            "type": "string"
+          },
+          "details": {
+            "type": "string"
+          },
+          "attributes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttributeValue"
+            },
+            "description": "In its category's schema order."
+          }
+        }
+      },
+      "CatalogSuggestionExchange": {
+        "description": "Studio's request for information, or the buyer's answer to it, with the product described again when the answer corrected it. Never the operator or Studio's own note.",
+        "type": "object",
+        "required": [
+          "kind",
+          "message",
+          "at"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "request",
+              "answer"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "description": "What Studio asked, as the buyer reads it, or what the buyer answered."
+          },
+          "corrected": {
+            "$ref": "#/components/schemas/CatalogSuggestionDescription"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When it was sent."
+          }
+        }
+      },
+      "CatalogSuggestionPage": {
+        "description": "A page of the buyer's suggestions, newest first.",
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogSuggestion"
+            }
+          },
+          "next_cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "The next page's cursor; absent on the last page."
+          }
+        }
+      },
+      "CatalogSuggestionResolve": {
+        "description": "Resolve it to a published family or variant, which the buyer checks before publishing their own request (cat §6.3). Nothing reaches any shop.",
+        "type": "object",
+        "required": [
+          "outcome",
+          "entry_id"
+        ],
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "const": "resolve"
+          },
+          "entry_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "A published family or variant, not archived; a merged variant resolves to the one it became."
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
+            "description": "Studio's own note, kept in the audit trail."
+          }
+        },
+        "additionalProperties": false
+      },
+      "CatalogSuggestionStatus": {
+        "description": "submitted waits for Studio; needs_information waits for the buyer's answer; resolved names the published entry; rejected says why. Resolved and rejected are final.",
+        "type": "string",
+        "enum": [
+          "submitted",
+          "needs_information",
+          "resolved",
+          "rejected"
         ]
       },
       "CatalogVariantCreate": {
@@ -42719,6 +45968,18 @@
             "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0](?:[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0])?$",
             "description": "The grade, for a commodity."
           },
+          "model": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0](?:[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0])?$",
+            "description": "The model reference, when it has one (cat §6.1)."
+          },
+          "gtin": {
+            "type": "string",
+            "pattern": "^[0-9]{8,14}$",
+            "description": "The barcode, digits only, when it has one."
+          },
           "pack": {
             "$ref": "#/components/schemas/Pack"
           },
@@ -42727,6 +45988,13 @@
             "items": {
               "$ref": "#/components/schemas/Spec"
             }
+          },
+          "attributes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttributeValue"
+            },
+            "description": "The category's attributes the shop stated, in its schema's order (slice 2d)."
           }
         }
       },
@@ -42766,6 +46034,18 @@
             "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0](?:[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0])?$",
             "description": "The grade, for a commodity."
           },
+          "model": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0](?:[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0])?$",
+            "description": "The model reference, when it has one (cat §6.1)."
+          },
+          "gtin": {
+            "type": "string",
+            "pattern": "^[0-9]{8,14}$",
+            "description": "The barcode, digits only, when it has one."
+          },
           "pack": {
             "$ref": "#/components/schemas/PackInput"
           },
@@ -42775,6 +46055,14 @@
               "$ref": "#/components/schemas/SpecInput"
             },
             "maxItems": 20
+          },
+          "attributes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttributeValueInput"
+            },
+            "maxItems": 40,
+            "description": "The category's attributes the shop knows, each keyed by its latest published schema and checked as a draft's are; one the schema doesn't have, or a value it refuses, answers INVALID_REQUEST naming it."
           }
         },
         "additionalProperties": false
@@ -45408,6 +48696,52 @@
           }
         }
       },
+      "StudioBuyerSubmission": {
+        "description": "A buyer's suggestion in the queue, by its id alone: never the buyer's name, phone or account (T13; FQ55).",
+        "type": "object",
+        "required": [
+          "source",
+          "id",
+          "product_name",
+          "duplicates",
+          "created_at",
+          "status"
+        ],
+        "properties": {
+          "source": {
+            "type": "string",
+            "const": "buyer"
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "An opaque id."
+          },
+          "product_name": {
+            "type": "string",
+            "description": "As the submitter named it, corrected if they answered with a correction."
+          },
+          "category_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "An opaque id."
+          },
+          "duplicates": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The other waiting submissions of its duplicate group (Studio's only)."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When it was sent."
+          },
+          "status": {
+            "$ref": "#/components/schemas/CatalogSuggestionStatus"
+          }
+        }
+      },
       "StudioCaseAccount": {
         "description": "A case's account, masked: open it through `openStudioAccount` for more (T13).",
         "type": "object",
@@ -45682,6 +49016,44 @@
           }
         }
       },
+      "StudioCatalogExchange": {
+        "description": "Studio's request for information or the submitter's answer, as Studio reads it: with the operator and Studio's own note on a request, and the corrected description on a shop's answer.",
+        "type": "object",
+        "required": [
+          "kind",
+          "message",
+          "at"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "request",
+              "answer"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "description": "What the submitter reads, or what they answered."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Studio's own note on a request, which the submitter never reads."
+          },
+          "by": {
+            "$ref": "#/components/schemas/Operator"
+          },
+          "corrected": {
+            "$ref": "#/components/schemas/ProposedVariant"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When it was sent."
+          }
+        }
+      },
       "StudioCatalogImage": {
         "description": "An image of the photo library, with its record (ADR-046): checksum, rights basis and source, uploader, approver and time, exact or representative, French alt text and version.",
         "type": "object",
@@ -45926,6 +49298,44 @@
           },
           "decided_by": {
             "$ref": "#/components/schemas/Operator"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Send it back in `If-Match` to decide (decideCatalogSubmission). Always sent since slice 2d."
+          },
+          "condition": {
+            "$ref": "#/components/schemas/ItemCondition"
+          },
+          "consented_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When the shop consented to its registration on approval (cat §6.2); absent without consent."
+          },
+          "current": {
+            "$ref": "#/components/schemas/ProposedVariant"
+          },
+          "exchanges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StudioCatalogExchange"
+            },
+            "description": "Oldest first. Always sent since slice 2d."
+          },
+          "duplicates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StudioSubmissionRef"
+            },
+            "description": "While it waits: the group's other waiting submissions, for Studio alone (cat §6.2): shops' proposals of its category with the same current equivalence key, and buyers' suggestions of its category whose current product names fold to the same words as its own. Always sent since slice 2d."
+          },
+          "as_described": {
+            "type": "boolean",
+            "description": "With an approval or a match: whether Studio found it the product the shop described (FQ79)."
+          },
+          "registration": {
+            "$ref": "#/components/schemas/CatalogProposalRegistration"
           }
         }
       },
@@ -45947,6 +49357,115 @@
             "minLength": 1,
             "maxLength": 512,
             "description": "The next page's cursor; absent on the last page."
+          }
+        }
+      },
+      "StudioCatalogSubmission": {
+        "description": "One submission in Studio's queue: a shop's (`getStudioCatalogProposal`) or a buyer's (`getStudioCatalogSuggestion`).",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/StudioShopSubmission"
+          },
+          {
+            "$ref": "#/components/schemas/StudioBuyerSubmission"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "source",
+          "mapping": {
+            "shop": "#/components/schemas/StudioShopSubmission",
+            "buyer": "#/components/schemas/StudioBuyerSubmission"
+          }
+        }
+      },
+      "StudioCatalogSubmissionPage": {
+        "description": "A page of the queue, oldest first, then by id.",
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StudioCatalogSubmission"
+            }
+          },
+          "next_cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "The next page's cursor; absent on the last page."
+          }
+        }
+      },
+      "StudioCatalogSuggestion": {
+        "description": "A buyer's suggestion as Studio reviews it, by its id alone: never the buyer's name, phone or account (T13; FQ55); its text as the buyer wrote it, after the app's warning (T14; FQ80). `current` is the description after the buyer's latest correction.",
+        "type": "object",
+        "required": [
+          "id",
+          "suggested",
+          "status",
+          "exchanges",
+          "duplicates",
+          "version",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "An opaque id."
+          },
+          "suggested": {
+            "$ref": "#/components/schemas/CatalogSuggestionDescription"
+          },
+          "current": {
+            "$ref": "#/components/schemas/CatalogSuggestionDescription"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CatalogSuggestionStatus"
+          },
+          "exchanges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StudioSuggestionExchange"
+            },
+            "description": "Oldest first."
+          },
+          "duplicates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StudioSubmissionRef"
+            },
+            "description": "While it waits: its duplicate group's other waiting submissions, for Studio alone (cat §6.2): buyers' suggestions of its category (or, without one, of none) and shops' proposals of its category, whose current product names fold to the same words. A suggestion has no pack, so groups needn't be transitive: two proposals of one name with different brands both list it without listing each other."
+          },
+          "entry": {
+            "$ref": "#/components/schemas/StudioCatalogEntryRef"
+          },
+          "reason": {
+            "type": "string",
+            "description": "With rejected: the reason the buyer reads."
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Send it back in `If-Match` to decide."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When it was sent."
+          },
+          "decided_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When Studio resolved or rejected it."
+          },
+          "decided_by": {
+            "$ref": "#/components/schemas/Operator"
           }
         }
       },
@@ -46913,7 +50432,7 @@
               "catalog_proposals",
               "verifications"
             ],
-            "description": "The queues that exist so far; later stages add theirs."
+            "description": "The queues that exist so far; later stages add theirs. `catalog_proposals` counts the missing products waiting for Studio, shops' proposals and, from slice 2d, buyers' suggestions."
           },
           "open": {
             "type": "integer",
@@ -47133,6 +50652,69 @@
         },
         "additionalProperties": false
       },
+      "StudioShopSubmission": {
+        "description": "A shop's proposal in the queue.",
+        "type": "object",
+        "required": [
+          "source",
+          "id",
+          "product_name",
+          "duplicates",
+          "created_at",
+          "merchant",
+          "branch",
+          "condition",
+          "consent",
+          "status"
+        ],
+        "properties": {
+          "source": {
+            "type": "string",
+            "const": "shop"
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "An opaque id."
+          },
+          "product_name": {
+            "type": "string",
+            "description": "As the submitter named it, corrected if they answered with a correction."
+          },
+          "category_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "An opaque id."
+          },
+          "duplicates": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The other waiting submissions of its duplicate group (Studio's only)."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When it was sent."
+          },
+          "merchant": {
+            "$ref": "#/components/schemas/MerchantRef"
+          },
+          "branch": {
+            "$ref": "#/components/schemas/BranchRef"
+          },
+          "condition": {
+            "$ref": "#/components/schemas/ItemCondition"
+          },
+          "consent": {
+            "type": "boolean",
+            "description": "Whether the shop consented to its registration on approval (cat §6.2)."
+          },
+          "status": {
+            "$ref": "#/components/schemas/CatalogProposalStatus"
+          }
+        }
+      },
       "StudioShopType": {
         "description": "A shop type as Studio manages it: navigation only, never eligibility (cat §2.1; T65).",
         "type": "object",
@@ -47249,6 +50831,69 @@
             "format": "date-time",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
             "description": "Their last Studio sign-in."
+          }
+        }
+      },
+      "StudioSubmissionRef": {
+        "description": "Another waiting submission of the same duplicate group: a shop's proposal (with its branch) or a buyer's suggestion (never naming the buyer, T13).",
+        "type": "object",
+        "required": [
+          "id",
+          "source"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "An opaque id."
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "shop",
+              "buyer"
+            ]
+          },
+          "branch": {
+            "$ref": "#/components/schemas/BranchRef"
+          }
+        }
+      },
+      "StudioSuggestionExchange": {
+        "description": "Studio's request for information or the buyer's answer, as Studio reads it: with the operator and Studio's own note on a request, and the corrected description on an answer that corrected it.",
+        "type": "object",
+        "required": [
+          "kind",
+          "message",
+          "at"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "request",
+              "answer"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "description": "What the buyer reads, or what they answered."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Studio's own note on a request, which the buyer never reads."
+          },
+          "by": {
+            "$ref": "#/components/schemas/Operator"
+          },
+          "corrected": {
+            "$ref": "#/components/schemas/CatalogSuggestionDescription"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When it was sent."
           }
         }
       },

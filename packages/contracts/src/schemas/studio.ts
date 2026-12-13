@@ -22,7 +22,7 @@ import {
 } from "../common.ts";
 import { VerificationItem } from "../errors.ts";
 import { named, opt, tagged } from "../registry.ts";
-import { CatalogProposalStatus, ProposedVariant } from "./catalog.ts";
+import { CatalogProposalRegistration, CatalogProposalStatus, ItemCondition, ProposedVariant } from "./catalog.ts";
 import { Activity, Branch, CampaignEligibility, DocumentKind, PublicPhoto, VerificationStatus } from "./pro.ts";
 import { UploadContentType } from "./uploads.ts";
 
@@ -50,7 +50,8 @@ export const StudioQueue = named(
   "One queue's open cases.",
   Type.Object({
     queue: Type.Enum(["catalog_proposals", "verifications"], {
-      description: "The queues that exist so far; later stages add theirs.",
+      description:
+        "The queues that exist so far; later stages add theirs. `catalog_proposals` counts the missing products waiting for Studio, shops' proposals and, from slice 2d, buyers' suggestions.",
     }),
     open: count("Cases waiting."),
   }),
@@ -161,6 +162,27 @@ export const GeographyChangePage = page(
   GeographyChange,
 );
 
+export const StudioCatalogExchange = named(
+  "StudioCatalogExchange",
+  "Studio's request for information or the submitter's answer, as Studio reads it: with the operator and Studio's own note on a request, and the corrected description on a shop's answer.",
+  Type.Object({
+    kind: Type.Enum(["request", "answer"]),
+    message: Type.String({ description: "What the submitter reads, or what they answered." }),
+    reason: opt(Type.String({ description: "Studio's own note on a request, which the submitter never reads." })),
+    by: opt(Operator),
+    corrected: opt(ProposedVariant),
+    at: instant("When it was sent."),
+  }),
+);
+
+export const StudioSubmissionRef = named(
+  "StudioSubmissionRef",
+  "Another waiting submission of the same duplicate group: a shop's proposal (with its branch) or a buyer's suggestion (never naming the buyer, T13).",
+  Type.Object({ id: id(), source: Type.Enum(["shop", "buyer"]), branch: opt(BranchRef) }),
+);
+
+const STUDIO_SINCE_2D = "Always sent since slice 2d.";
+
 export const StudioCatalogProposal = named(
   "StudioCatalogProposal",
   "A proposed product, as Studio reviews it (S02), with the existing variants that may be the same and, once decided, the decision: `variant` is the one accepted or matched.",
@@ -185,6 +207,24 @@ export const StudioCatalogProposal = named(
     ),
     decided_at: opt(instant("When Studio decided.")),
     decided_by: opt(Operator),
+    version: opt(version(`Send it back in \`If-Match\` to decide (decideCatalogSubmission). ${STUDIO_SINCE_2D}`)),
+    condition: opt(ItemCondition),
+    consented_at: opt(
+      instant("When the shop consented to its registration on approval (cat §6.2); absent without consent."),
+    ),
+    current: opt(ProposedVariant),
+    exchanges: opt(Type.Array(StudioCatalogExchange, { description: `Oldest first. ${STUDIO_SINCE_2D}` })),
+    duplicates: opt(
+      Type.Array(StudioSubmissionRef, {
+        description: `While it waits: the group's other waiting submissions, for Studio alone (cat §6.2): shops' proposals of its category with the same current equivalence key, and buyers' suggestions of its category whose current product names fold to the same words as its own. ${STUDIO_SINCE_2D}`,
+      }),
+    ),
+    as_described: opt(
+      Type.Boolean({
+        description: "With an approval or a match: whether Studio found it the product the shop described (FQ79).",
+      }),
+    ),
+    registration: opt(CatalogProposalRegistration),
   }),
 );
 
