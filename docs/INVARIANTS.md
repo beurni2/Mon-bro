@@ -177,7 +177,7 @@ Where the sources disagree, ADR-017 and ADR-043 give the order: a later explicit
 
     (spec §9, §14; A05, A08, A09)
 - **T24. The database decides races, in one lock order.**
-    - Competing writes take their locks in this order: campaign, catalog proposal, catalog variant, branch stock and pool, catalog entry, catalog version, category, participation, finance rows (the variant: ADR-040; the catalog's editing rows: ADR-051). Several of one kind in code-point order.
+    - Competing writes take their locks in this order: campaign, catalog proposal, catalog variant, branch stock and pool, catalog entry, catalog version, category, catalog image, participation, finance rows (the variant: ADR-040; the catalog's editing rows: ADR-051; the photo library's image: ADR-054). Several of one kind in code-point order.
     - Counters are guarded by their expected state and non-negative constraints.
     - The last unit and the last seat go to exactly one buyer; the other sees an explicit conflict and what is still available.
     - No external call holds a database lock.

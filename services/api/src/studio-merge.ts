@@ -2,60 +2,115 @@
 // §27; S02; T1, T22, T24, T54, T55, T59; docs/plans/stage-1-stock.md).
 //
 // A preview counts what merging a duplicate into another variant would touch: the branches that hold
-// its units, its stock lines and their units, for the operator who made it, for PREVIEW_MINUTES. The
-// merge is a command (./command.ts): its receipt; both variants locked, then the duplicate's lines and
-// the target's at those branches, in the ledger's order (./stock-ledger.ts); the clock; the policy;
-// the preview checked again; then, at each branch, a `merge_out` emptying the duplicate's line and a
-// `merge_in` adding its units to the target's, the duplicate marked merged into the target, the
-// merge's row, its audit event and its outbox event, together. Nothing that names the duplicate is
+// its units, its stock lines and their units, its branches' registrations, for the operator who made
+// it, for PREVIEW_MINUTES. The merge is a command (./command.ts): its receipt; both variants locked,
+// then the duplicate's registrations and the target's at those branches (ADR-053), then the
+// duplicate's lines and the target's at those branches, in the ledger's order (./stock-ledger.ts);
+// the clock; the policy; the preview checked again; then, at each branch and in each condition
+// (ADR-052), a `merge_out` emptying the duplicate's line and a `merge_in` adding its units to the
+// target's; each registration of the duplicate moved to the target, or removed where the branch has
+// the target registered in that condition already or the target's catalog entry doesn't take it (not
+// a published variant, archived, or its latest version not allowing the condition); the duplicate marked merged into the target, the
+// merge's row, its audit event and its outbox events, together. Nothing that names the duplicate is
 // rewritten: its movements and proposals keep it (spec §26: a merge can't change an agreement).
 
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
 import { problem } from "./answers.ts";
 import { lockEntryAndFamily } from "./catalog-entries.ts";
+import { namedEntries, registrable, registrationChanged, type RegistrationFacts } from "./branch-products.ts";
 import { audit, idempotencyKey, outbox, requestHash, runCommand, type Outcome } from "./command.ts";
 import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
-import { lineOrder, lockLine, lockVariants, move, ON_HAND_MAX, type Line, type VariantLock } from "./stock-ledger.ts";
+import {
+  lineOrder,
+  lockLine,
+  lockVariants,
+  move,
+  ON_HAND_MAX,
+  type Condition,
+  type Line,
+  type LineKey,
+  type VariantLock,
+} from "./stock-ledger.ts";
 import { PREVIEW_MINUTES } from "./studio-geography.ts";
 import { studioActor } from "./studio-verification.ts";
 import { contractInstant, fromMicros, later, pgInstant } from "./time/instants.ts";
 
 interface SourceLine {
   branch_id: string;
+  condition: Condition;
   version: number;
   on_hand: number;
   reserved: number;
   pooled: number;
 }
 
-/** The duplicate's lines (those a movement made), by branch in code-point order (./stock-ledger.ts). */
+/** The duplicate's lines (those a movement made), by branch in code-point order, then condition (./stock-ledger.ts). */
 async function sourceLines(tx: postgres.TransactionSql, variantId: string): Promise<SourceLine[]> {
   return tx<SourceLine[]>`
-    SELECT branch_id, version, on_hand, reserved, pooled FROM app.branch_stock
+    SELECT branch_id, condition, version, on_hand, reserved, pooled FROM app.branch_stock
     WHERE variant_id = ${variantId} AND version >= 1
-    ORDER BY branch_id COLLATE "C"
+    ORDER BY branch_id COLLATE "C", condition COLLATE "C"
   `;
 }
 
-/** Whether, at a branch, the duplicate's units would take the target's line past the ledger's cap. */
-async function pastTheCap(
-  tx: postgres.TransactionSql,
-  targetId: string,
-  lines: readonly SourceLine[],
-): Promise<boolean> {
-  const held = await tx<{ branch_id: string; on_hand: number }[]>`
-    SELECT branch_id, on_hand FROM app.branch_stock
+/**
+ * Whether the merge can't take the duplicate's units into the target's lines: at a branch, in a
+ * condition, they would take the target's line past the ledger's cap; or, until ADR-052's contract
+ * step (slice 2c's second migration), the target holds the other condition there, so Stage 1's
+ * two-column key leaves no room for a line in this one.
+ */
+async function noRoom(tx: postgres.TransactionSql, targetId: string, lines: readonly SourceLine[]): Promise<boolean> {
+  const held = await tx<{ branch_id: string; condition: Condition; on_hand: number }[]>`
+    SELECT branch_id, condition, on_hand FROM app.branch_stock
     WHERE variant_id = ${targetId} AND branch_id = ANY(${lines.map((line) => line.branch_id)})
   `;
-  const at = new Map(held.map((row) => [row.branch_id, row.on_hand]));
-  return lines.some((line) => (at.get(line.branch_id) ?? 0) + line.on_hand > ON_HAND_MAX);
+  return lines.some((line) =>
+    held.some(
+      (row) =>
+        row.branch_id === line.branch_id &&
+        (row.condition !== line.condition || row.on_hand + line.on_hand > ON_HAND_MAX),
+    ),
+  );
 }
 
 /** The lines as a preview keeps them, to tell whether any was made, moved or gone since. */
-const linesKey = (lines: readonly SourceLine[]): [string, number][] =>
-  lines.map((line) => [line.branch_id, line.version]);
+const linesKey = (lines: readonly SourceLine[]): [string, Condition, number][] =>
+  lines.map((line) => [line.branch_id, line.condition, line.version]);
+
+/** The duplicate's registrations not removed, in id order, as a preview keeps them: [id, version]. */
+async function sourceRegistrations(tx: postgres.TransactionSql, variantId: string): Promise<[string, number][]> {
+  const rows = await tx<{ id: string; version: number }[]>`
+    SELECT id, version FROM app.branch_product
+    WHERE variant_id = ${variantId} AND state <> 'removed'
+    ORDER BY id COLLATE "C"
+  `;
+  return rows.map((row) => [row.id, row.version]);
+}
+
+/**
+ * Locks the duplicate's registrations not removed, and the target's at the same branch in the same
+ * condition, in id order (ADR-053: after the variants, before the lines).
+ */
+async function lockRegistrations(
+  tx: postgres.TransactionSql,
+  sourceId: string,
+  targetId: string,
+): Promise<RegistrationFacts[]> {
+  return tx<RegistrationFacts[]>`
+    SELECT p.id, p.branch_id, p.variant_id, p.condition, p.state, p.availability, p.version
+    FROM app.branch_product p
+    WHERE p.state <> 'removed'
+      AND (p.variant_id = ${sourceId}
+           OR (p.variant_id = ${targetId}
+               AND EXISTS (SELECT 1 FROM app.branch_product s
+                           WHERE s.variant_id = ${sourceId} AND s.state <> 'removed'
+                             AND s.branch_id = p.branch_id AND s.condition = p.condition)))
+    ORDER BY p.id COLLATE "C"
+    FOR NO KEY UPDATE OF p
+  `;
+}
 
 const ref = (variant: VariantLock) => ({ id: variant.id, label: variant.label });
 
@@ -91,20 +146,21 @@ export async function previewVariantMerge(
     if (target?.status !== "active") return { refusal: "NOT_FOUND", facts: { param: "target_variant_id" } };
     const lines = await sourceLines(tx, source.id);
     if (lines.some((line) => line.reserved + line.pooled > 0)) return { refusal: "UNITS_COMMITTED" };
-    // A target's line can't pass the ledger's cap: its units and the duplicate's together.
-    if (await pastTheCap(tx, target.id, lines))
+    // A target's line must take the duplicate's units: within the ledger's cap, in the same condition.
+    if (await noRoom(tx, target.id, lines))
       return { refusal: "INVALID_REQUEST", facts: { param: "source_variant_id" } };
-    const branches = lines.filter((line) => line.on_hand > 0).length;
+    const branches = new Set(lines.filter((line) => line.on_hand > 0).map((line) => line.branch_id)).size;
     const units = lines.reduce((sum, line) => sum + line.on_hand, 0);
+    const registrations = await sourceRegistrations(tx, source.id);
     const id = newId("vmp");
     const expires = later(now, PREVIEW_MINUTES * 60_000);
     await tx`
       INSERT INTO app.variant_merge_preview (id, operator_id, source_variant_id, target_variant_id, source_version,
-                                             target_version, branches, stock_lines, units, lines, created_at,
-                                             expires_at)
+                                             target_version, branches, stock_lines, units, lines, registrations,
+                                             registration_key, created_at, expires_at)
       VALUES (${id}, ${operator.userId}, ${source.id}, ${target.id}, ${source.version}, ${target.version},
-              ${branches}, ${lines.length}, ${units}, ${tx.json(linesKey(lines))},
-              ${pgInstant(now.epochMicroseconds)}, ${pgInstant(expires)})
+              ${branches}, ${lines.length}, ${units}, ${tx.json(linesKey(lines))}, ${registrations.length},
+              ${tx.json(registrations)}, ${pgInstant(now.epochMicroseconds)}, ${pgInstant(expires)})
     `;
     return {
       ok: {
@@ -115,7 +171,7 @@ export async function previewVariantMerge(
           preview_id: id,
           source: ref(source),
           target: ref(target),
-          affected: { branches, stock_lines: lines.length, units },
+          affected: { branches, stock_lines: lines.length, units, registrations: registrations.length },
           expires_at: contractInstant(expires),
           server_time: contractInstant(now.epochMicroseconds),
         },
@@ -131,7 +187,8 @@ interface PreviewRow {
   target_variant_id: string;
   source_version: number;
   target_version: number;
-  lines: [string, number][];
+  lines: unknown[];
+  registration_key: [string, number][];
   expires_us: string;
 }
 
@@ -139,8 +196,8 @@ interface PreviewRow {
  * Merges a duplicate into another variant (mergeVariants; S02), from the operator's own preview: one
  * that's missing or another operator's is NOT_FOUND naming `preview_id`; expired, or a variant that
  * changed since, PREVIEW_STALE; units reserved or pooled on the duplicate now, UNITS_COMMITTED; a line
- * of the duplicate made, moved or gone since, or a target's line grown past what the cap leaves for the
- * duplicate's units, PREVIEW_STALE.
+ * of the duplicate made, moved or gone since, a target's line grown past what the cap leaves for the
+ * duplicate's units, or a registration of the duplicate made, changed or removed since, PREVIEW_STALE.
  */
 export async function mergeVariants(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   const body = request.body as { preview_id: string; reason: string };
@@ -167,11 +224,12 @@ export async function mergeVariants(deps: Deps, request: FastifyRequest, reply: 
     // A preview never changes (db/migrations/0011), so it's read before the locks, to know what to lock.
     const [preview] = await tx<PreviewRow[]>`
       SELECT operator_id, source_variant_id, target_variant_id, source_version, target_version, lines,
-             (EXTRACT(EPOCH FROM expires_at) * 1000000)::int8::text AS expires_us
+             registration_key, (EXTRACT(EPOCH FROM expires_at) * 1000000)::int8::text AS expires_us
       FROM app.variant_merge_preview WHERE id = ${body.preview_id}
     `;
-    // The locks: both variants whole, then, once no movement can make or move a line of the duplicate,
-    // its lines and the target's at those branches, by branch and then variant.
+    // The locks: both variants whole; then, once no registration or movement can be made of the
+    // duplicate, its registrations and the target's at those branches (ADR-053); then its lines and
+    // the target's at those branches, by branch, variant and condition.
     const variants =
       preview === undefined
         ? new Map<string, VariantLock>()
@@ -179,22 +237,27 @@ export async function mergeVariants(deps: Deps, request: FastifyRequest, reply: 
     const source = preview === undefined ? undefined : variants.get(preview.source_variant_id);
     const target = preview === undefined ? undefined : variants.get(preview.target_variant_id);
     const usable = source?.status === "active" && target?.status === "active";
+    const registrations = usable ? await lockRegistrations(tx, source.id, target.id) : [];
     const found = usable ? await sourceLines(tx, source.id) : [];
     const pairs: { out: Line; into: Line; units: number }[] = [];
+    // Until ADR-052's contract step, a target's line in the other condition at a branch leaves no room
+    // for this one (./stock-ledger.ts `lockLine`'s null): the target moved since the preview.
+    let roomless = false;
     if (usable) {
-      const keys = found.flatMap((line) => [
-        { branchId: line.branch_id, variantId: source.id },
-        { branchId: line.branch_id, variantId: target.id },
+      const keys: LineKey[] = found.flatMap((line) => [
+        { branchId: line.branch_id, variantId: source.id, condition: line.condition },
+        { branchId: line.branch_id, variantId: target.id, condition: line.condition },
       ]);
-      const locked = new Map<string, Line>();
+      const locked = new Map<string, Line | null>();
       for (const at of keys.sort(lineOrder)) {
-        locked.set(`${at.branchId} ${at.variantId}`, await lockLine(tx, at.branchId, at.variantId));
+        locked.set(`${at.branchId} ${at.variantId} ${at.condition}`, await lockLine(tx, at));
       }
       for (const line of found) {
-        const out = locked.get(`${line.branch_id} ${source.id}`);
-        const into = locked.get(`${line.branch_id} ${target.id}`);
+        const out = locked.get(`${line.branch_id} ${source.id} ${line.condition}`);
+        const into = locked.get(`${line.branch_id} ${target.id} ${line.condition}`);
         if (out === undefined || into === undefined) throw new Error("studio-merge: a line went unlocked");
-        pairs.push({ out, into, units: out.on_hand });
+        if (out === null || into === null) roomless = true;
+        else pairs.push({ out, into, units: out.on_hand });
       }
       // Then the duplicate's catalog entry, which the merge archives, with its family `FOR SHARE`
       // (ADR-051: entries after branch stock), so a family's archive counts its variants while none merges.
@@ -214,19 +277,25 @@ export async function mergeVariants(deps: Deps, request: FastifyRequest, reply: 
       return { refusal: "PREVIEW_STALE" };
     }
     if (pairs.some(({ out }) => out.reserved + out.pooled > 0)) return { refusal: "UNITS_COMMITTED" };
-    const seen = pairs.map(({ out }): [string, number] => [out.branchId, out.version]);
-    if (JSON.stringify(seen) !== JSON.stringify(preview.lines)) return { refusal: "PREVIEW_STALE" };
+    // A preview from before ADR-052 kept [branch, version] pairs: it reads as stale.
+    const seen = pairs.map(({ out }): [string, Condition, number] => [out.branchId, out.condition, out.version]);
+    if (roomless || JSON.stringify(seen) !== JSON.stringify(preview.lines)) return { refusal: "PREVIEW_STALE" };
     // The preview found the target's lines within the cap with the duplicate's units; past it now, a
     // target's line has moved since.
     if (pairs.some(({ into, units }) => into.on_hand + units > ON_HAND_MAX)) return { refusal: "PREVIEW_STALE" };
+    const moving = registrations.filter((row) => row.variant_id === source.id);
+    const sawRegistrations = moving.map((row): [string, number] => [row.id, row.version]);
+    if (JSON.stringify(sawRegistrations) !== JSON.stringify(preview.registration_key)) {
+      return { refusal: "PREVIEW_STALE" };
+    }
 
     const mergeId = newId("vmg");
     const at = pgInstant(now.epochMicroseconds);
     await tx`
       INSERT INTO app.variant_merge (id, preview_id, source_variant_id, target_variant_id, reason, operator_id,
-                                     movements, merged_at)
+                                     movements, registrations, merged_at)
       VALUES (${mergeId}, ${body.preview_id}, ${source.id}, ${target.id}, ${body.reason}, ${operator.userId},
-              ${pairs.length * 2}, ${at})
+              ${pairs.length * 2}, ${moving.length}, ${at})
     `;
     const recorder = { source: "studio" as const, operatorId: operator.userId, mergeId };
     for (const { out, into, units } of pairs) {
@@ -246,6 +315,29 @@ export async function mergeVariants(deps: Deps, request: FastifyRequest, reply: 
         requestId: request.id,
         now,
       });
+    }
+    // Each registration of the duplicate moves to the target, as it was; where the branch has the
+    // target registered in that condition already, the duplicate's is removed and the target's keeps
+    // its own state, so a merge never grants a branch demand it didn't have (ADR-053). Where the
+    // target's catalog entry wouldn't take it (registerBranchProducts' rules, read under the target's
+    // lock, which a publication or an archive takes first), it is removed too.
+    const takes = await namedEntries(tx, [target.id]);
+    for (const row of moving) {
+      const kept =
+        !registrable(takes.get(target.id), row.condition) ||
+        registrations.some(
+          (other) =>
+            other.variant_id === target.id && other.branch_id === row.branch_id && other.condition === row.condition,
+        );
+      const [changed] = await tx<RegistrationFacts[]>`
+        UPDATE app.branch_product
+        SET variant_id = ${kept ? row.variant_id : target.id}, state = ${kept ? "removed" : row.state},
+            version = version + 1, updated_at = ${at}
+        WHERE id = ${row.id}
+        RETURNING id, branch_id, variant_id, condition, state, availability, version
+      `;
+      if (changed === undefined) throw new Error("studio-merge: a locked registration went missing");
+      await registrationChanged(tx, changed, { requestId: request.id, now });
     }
     const version = source.version + 1;
     await tx`

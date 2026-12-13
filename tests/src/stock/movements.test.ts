@@ -97,6 +97,7 @@ describe("recording a movement (recordStockMovement)", () => {
       id: expect.stringMatching(/^smv_/u) as string,
       branch_id: boutique.branchId,
       variant: { id: rice.id, label: rice.label },
+      condition: "new",
       reason: "received",
       on_hand_delta: 12,
       free_delta: 12,
@@ -445,6 +446,7 @@ describe("reading a branch's stock (listBranchStock)", () => {
       expect(items.map((item) => (item["variant"] as Json)["id"])).toEqual([planted[1]?.id, planted[2]?.id]);
       expect(items[0]).toEqual({
         variant: { id: planted[1]?.id, label: planted[1]?.label },
+        condition: "new",
         counts: { on_hand: 2, free: 2, reserved: 0, pooled: 0 },
         version: 1,
         updated_at: expect.any(String) as string,

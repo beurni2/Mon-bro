@@ -104,7 +104,7 @@ export const STUDIO_OPERATIONS: Operation[] = [
     path: "/v1/studio/variant-merge-previews",
     summary: "Preview merging a duplicate variant",
     description:
-      "Counts the branches, stock lines and units a merge would touch (S02; ux §27). Changes nothing. While the duplicate has units reserved or pooled, UNITS_COMMITTED.",
+      "Counts the branches, stock lines and units a merge would touch (S02; ux §27). Changes nothing. While the duplicate has units reserved or pooled, UNITS_COMMITTED. Until ADR-052's contract step, a target holding the other condition at a branch where the duplicate holds units answers INVALID_REQUEST naming `source_variant_id`.",
     studioRoles: ["admin"],
     body: st.VariantMergePreviewRequest,
     ok: { status: 200, json: st.VariantMergePreview },
@@ -116,7 +116,7 @@ export const STUDIO_OPERATIONS: Operation[] = [
     path: "/v1/studio/variant-merges",
     summary: "Merge a duplicate variant",
     description:
-      "Applies the preview: the duplicate points at the target and its history is kept, so no existing agreement changes (spec §19, §26). At each branch, a `merge_out` and a `merge_in` movement move its units into the target's line through the ledger (T22, T24). A preview that's expired, or whose variants or stock changed since, answers PREVIEW_STALE; a duplicate that has units reserved or pooled since answers UNITS_COMMITTED.",
+      "Applies the preview: the duplicate points at the target and its history is kept, so no existing agreement changes (spec §19, §26). At each branch, a `merge_out` and a `merge_in` movement move its units into the target's line through the ledger (T22, T24). Each of the duplicate's registrations moves to the target, or is removed where the branch has the target registered in that condition already or the target's catalog entry doesn't allow it (ADR-053). A preview that's expired, or whose variants, stock or registrations changed since, answers PREVIEW_STALE; a duplicate that has units reserved or pooled since answers UNITS_COMMITTED.",
     studioRoles: ["admin"],
     idempotent: true,
     body: st.PreviewApplication,

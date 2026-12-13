@@ -77,12 +77,24 @@ const SCANNED_ATTRIBUTES = {
   AttributeChoice: ["value", "label"],
 } as const;
 
-/** The values a catalog entry states, by the union's members (the contract's AttributeValue; cat §8.1). */
-const SCANNED_VALUES = {
+/** The values an entry states, by the union's members (the contract's AttributeValue; cat §8.1). */
+const SCANNED_STATED = {
   ChoiceValue: ["type", "key", "label", "display", "on_card", "value"],
   NumberValue: ["type", "key", "label", "display", "on_card", "value"],
   BooleanValue: ["type", "key", "label", "display", "on_card", "value"],
-  CatalogFamilyRef: ["id", "title"],
+} as const;
+
+/** The values a catalog entry states, with its family by title. */
+const SCANNED_VALUES = { ...SCANNED_STATED, CatalogFamilyRef: ["id", "title"] } as const;
+
+/**
+ * A variant's card with its approved photograph (T71; ADR-046): what it shows and its public
+ * squares; never its original, its rights or who approved it.
+ */
+const SCANNED_VARIANT_CARD = {
+  CatalogVariantSummary: ["id", "title", "attributes", "image", "brand", "model", "grade", "generic", "pack"],
+  CatalogImage: ["id", "kind", "alt_text", "sizes"],
+  CatalogImageSize: ["width", "url"],
 } as const;
 
 /** A catalog entry's public card, for everyone and for Studio's preview of a publication. */
@@ -119,12 +131,8 @@ const SCANNED_CARD = {
     "conditions",
     "merged_into",
   ],
-  CatalogVariantSummary: ["id", "title", "attributes", "image", "brand", "model", "grade", "generic", "pack"],
+  ...SCANNED_VARIANT_CARD,
   CatalogVariantRef: ["id", "title"],
-  // An approved photograph (T71; ADR-046): what it shows and its public squares; never its original,
-  // its rights or who approved it.
-  CatalogImage: ["id", "kind", "alt_text", "sizes"],
-  CatalogImageSize: ["width", "url"],
 } as const;
 
 /** The scanner's own copy of each audience's whitelist: schema name, then the fields it may carry. */
@@ -266,16 +274,18 @@ export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Recor
     PackSize: ["value", "unit"],
     Spec: ["key", "label", "value"],
     VariantRef: ["id", "label"],
-    // The branch's stock and its history (M11): counts and movements, each with its note and who
-    // recorded it, by their grant and name; never Studio's operator, whose merge says `studio` alone.
+    // The branch's stock and its history (M11): counts and movements in a condition (ADR-052), each
+    // with its note and who recorded it, by their grant and name; never Studio's operator, whose merge
+    // says `studio` alone.
     StockPage: ["items", "next_cursor"],
-    StockLine: ["variant", "counts", "version", "updated_at"],
+    StockLine: ["variant", "condition", "counts", "version", "updated_at"],
     StockCounts: ["on_hand", "free", "reserved", "pooled"],
     StockMovementPage: ["items", "next_cursor"],
     StockMovement: [
       "id",
       "branch_id",
       "variant",
+      "condition",
       "reason",
       "on_hand_delta",
       "free_delta",
@@ -288,6 +298,30 @@ export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Recor
       "recorded_at",
     ],
     "StockMovement.recorded_by": ["source", "grant_id", "display_name"],
+    // Mes produits (M07): the branch's registrations, each with its variant's card, condition, state
+    // and availability; never who registered or changed one. A batch's rows as sent, each with its
+    // registration or its reason.
+    BranchProductPage: ["items", "next_cursor"],
+    BranchProduct: [
+      "id",
+      "branch",
+      "variant",
+      "variant_status",
+      "condition",
+      "state",
+      "availability",
+      "confirmed_at",
+      "version",
+      "registered_at",
+      "updated_at",
+    ],
+    BranchProductBatch: ["id", "branch", "results", "server_time"],
+    BranchProductRegistered: ["outcome", "variant_id", "condition", "registration"],
+    BranchProductChanged: ["outcome", "registration_id", "registration"],
+    BranchProductUnchanged: ["outcome", "variant_id", "condition", "registration_id", "registration"],
+    BranchProductRejected: ["outcome", "variant_id", "condition", "registration_id", "reason"],
+    ...SCANNED_VARIANT_CARD,
+    ...SCANNED_STATED,
     Error: ERROR_FIELDS,
   },
   // The public storefront as a guest will see it (W03, T16), previewed by the owner or a manager.
@@ -391,7 +425,7 @@ export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Recor
     // S02's merges (spec §19; ux §27): what a merge would touch, by counts, never which branches;
     // the merge made, with its reason and operator.
     VariantMergePreview: ["preview_id", "source", "target", "affected", "expires_at", "server_time"],
-    "VariantMergePreview.affected": ["branches", "stock_lines", "units"],
+    "VariantMergePreview.affected": ["branches", "stock_lines", "units", "registrations"],
     VariantMerge: ["id", "source", "target", "reason", "by", "movements", "merged_at"],
     // S14 (spec §19; T13, T44): the switches with their scopes' names, a preview's counts, the
     // history with its operators; merchants with their branches, never a verification, an owner or
@@ -488,6 +522,7 @@ export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Recor
     CatalogPublishPreview: ["entry_id", "draft_number", "checks", "publishable", "duplicates", "card", "server_time"],
     CatalogCheck: ["check", "passed"],
     StudioCatalogEntryRef: ["id", "kind", "title"],
+    CatalogPublishDuplicate: ["id", "kind", "title", "nameable"],
     ...SCANNED_CARD,
     CatalogArchivePreview: ["preview_id", "entry", "affected", "expires_at", "server_time"],
     "CatalogArchivePreview.affected": ["variants", "registrations", "open_requests", "open_offers"],
@@ -647,6 +682,10 @@ const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   createStudioCatalogUpload: [
     { audience: "studio", path: ["upload", "upload_url"], kind: "upload", object: { sibling: "upload_id" } },
   ],
+  // Mes produits' cards (M07): each registration's variant's squares.
+  listBranchProducts: [squares("branch", "items", "[]", "variant", "image")],
+  registerBranchProducts: [squares("branch", "results", "[]", "registration", "variant", "image")],
+  updateBranchProducts: [squares("branch", "results", "[]", "registration", "variant", "image")],
   listStudioCatalogImages: [squares("studio", "items", "[]")],
   getStudioCatalogImage: [squares("studio")],
   decideCatalogImage: [squares("studio")],

@@ -2,13 +2,17 @@
 // a branch's stock. A line (`app.branch_stock`) moves only through a movement (`app.stock_move`),
 // written first, then applied, as the database's backstop requires (db/migrations/0011).
 //
+// A line is a branch's stock of one variant in one condition, new or used (ADR-052), so a used unit
+// is never counted, offered or reserved as new.
+//
 // The lock order, for everything that moves stock, now and in later stages: T24's list with the
-// catalog's variant before the stock (ADR-040, proposed):
+// catalog's variant before the stock (ADR-040) and the branch's registration between them (ADR-053):
 //   1. campaign;
 //   2. the variants: shared by a branch's movement (so no merge runs under it), taken whole by a
 //      merge (so no movement lands on a duplicate while its units move), several always in id order;
-//   3. branch stock and pool, each line in branch, then variant, order;
-//   4. participation, finance rows.
+//   3. the branch's registrations (./branch-products.ts), in id order;
+//   4. branch stock and pool, each line in branch, then variant, then condition order;
+//   5. participation, finance rows.
 // The variant comes before its lines because a merge moves stock at every branch at once: with the
 // variant held, a movement can't make a new line of the duplicate behind the merge's back, nor land
 // on one the merge has emptied. "Id order" is code-point order, as JavaScript compares strings and as
@@ -33,9 +37,13 @@ export interface Counts {
   readonly pooled: number;
 }
 
+/** A unit's condition: a line, a movement and a registration name one (ADR-052). */
+export type Condition = "new" | "used";
+
 export interface Line extends Counts {
   readonly branchId: string;
   readonly variantId: string;
+  readonly condition: Condition;
   /** 0 for a line no movement has made yet. */
   readonly version: number;
 }
@@ -68,32 +76,50 @@ export async function lockVariants(
   return locked;
 }
 
-/** The order lines are locked in: by branch, then by variant. */
-export function lineOrder(a: { branchId: string; variantId: string }, b: { branchId: string; variantId: string }) {
-  if (a.branchId !== b.branchId) return a.branchId < b.branchId ? -1 : 1;
-  return a.variantId < b.variantId ? -1 : a.variantId > b.variantId ? 1 : 0;
+/** What names a line: its branch, variant and condition. */
+export interface LineKey {
+  readonly branchId: string;
+  readonly variantId: string;
+  readonly condition: Condition;
+}
+
+const byCodePoint = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+/** The order lines are locked in: by branch, then by variant, then by condition (new before used). */
+export function lineOrder(a: LineKey, b: LineKey): number {
+  return (
+    byCodePoint(a.branchId, b.branchId) ||
+    byCodePoint(a.variantId, b.variantId) ||
+    byCodePoint(a.condition, b.condition)
+  );
 }
 
 /**
- * Locks a branch's line of a variant, made empty at version 0 if it isn't there yet (the database
- * wants it moved before the commit: a refusal rolls it back with the rest). The variant's lock comes
- * first, and the branch and the variant must exist.
+ * Locks a branch's line of a variant in a condition, made empty at version 0 if it isn't there yet
+ * (the database wants it moved before the commit: a refusal rolls it back with the rest). The
+ * variant's lock comes first, and the branch and the variant must exist. Until ADR-052's contract
+ * step (slice 2c's second migration) a branch holds one condition per variant, Stage 1's two-column
+ * key refusing a line of the other: then there's no line to lock, `null`, and the caller refuses.
  */
-export async function lockLine(tx: postgres.TransactionSql, branchId: string, variantId: string): Promise<Line> {
+export async function lockLine(tx: postgres.TransactionSql, key: LineKey): Promise<Line | null> {
+  const { branchId, variantId, condition } = key;
+  // No conflict target: the three-column key's conflict (the line is there) and, until the contract
+  // step, the two-column one's (the other condition's line is) both leave the row as it is.
   await tx`
-    INSERT INTO app.branch_stock (branch_id, variant_id, on_hand, free, reserved, pooled, version)
-    VALUES (${branchId}, ${variantId}, 0, 0, 0, 0, 0)
-    ON CONFLICT (branch_id, variant_id) DO NOTHING
+    INSERT INTO app.branch_stock (branch_id, variant_id, condition, on_hand, free, reserved, pooled, version)
+    VALUES (${branchId}, ${variantId}, ${condition}, 0, 0, 0, 0, 0)
+    ON CONFLICT DO NOTHING
   `;
   const [row] = await tx<(Counts & { version: number })[]>`
     SELECT on_hand, free, reserved, pooled, version FROM app.branch_stock
-    WHERE branch_id = ${branchId} AND variant_id = ${variantId}
+    WHERE branch_id = ${branchId} AND variant_id = ${variantId} AND condition = ${condition}
     FOR UPDATE
   `;
-  if (row === undefined) throw new Error("stock-ledger: a line went missing under its own lock");
+  if (row === undefined) return null;
   return {
     branchId,
     variantId,
+    condition,
     on_hand: row.on_hand,
     free: row.free,
     reserved: row.reserved,
@@ -148,11 +174,12 @@ export async function move(
   const id = newId("smv");
   const at = pgInstant(movement.now.epochMicroseconds);
   await tx`
-    INSERT INTO app.stock_move (id, branch_id, variant_id, reason, on_hand_delta, free_delta, reserved_delta,
-                                pooled_delta, on_hand_after, free_after, reserved_after, pooled_after,
+    INSERT INTO app.stock_move (id, branch_id, variant_id, condition, reason, on_hand_delta, free_delta,
+                                reserved_delta, pooled_delta, on_hand_after, free_after, reserved_after, pooled_after,
                                 version_after, note, source, recorder_id, grant_id, merge_id, idempotency_key,
                                 request_id, recorded_at)
-    VALUES (${id}, ${line.branchId}, ${line.variantId}, ${movement.reason}, ${delta.on_hand}, ${delta.free},
+    VALUES (${id}, ${line.branchId}, ${line.variantId}, ${line.condition}, ${movement.reason}, ${delta.on_hand},
+            ${delta.free},
             ${delta.reserved}, ${delta.pooled}, ${after.on_hand}, ${after.free}, ${after.reserved},
             ${after.pooled}, ${versionAfter}, ${movement.note ?? null}, ${recorder.source},
             ${recorder.source === "branch" ? recorder.personId : recorder.operatorId},
@@ -163,7 +190,7 @@ export async function move(
     UPDATE app.branch_stock
     SET on_hand = ${after.on_hand}, free = ${after.free}, reserved = ${after.reserved}, pooled = ${after.pooled},
         version = ${versionAfter}, updated_at = ${at}
-    WHERE branch_id = ${line.branchId} AND variant_id = ${line.variantId}
+    WHERE branch_id = ${line.branchId} AND variant_id = ${line.variantId} AND condition = ${line.condition}
   `;
   return {
     movement: {
@@ -182,7 +209,8 @@ export async function move(
 export async function countedSince(tx: postgres.TransactionSql, line: Line, version: number): Promise<boolean> {
   const rows = await tx`
     SELECT 1 FROM app.stock_move
-    WHERE branch_id = ${line.branchId} AND variant_id = ${line.variantId} AND reason = 'count'
+    WHERE branch_id = ${line.branchId} AND variant_id = ${line.variantId} AND condition = ${line.condition}
+      AND reason = 'count'
       AND version_after > ${version}
     LIMIT 1
   `;

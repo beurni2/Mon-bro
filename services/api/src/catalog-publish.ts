@@ -76,6 +76,11 @@ interface Ref {
   readonly title: string;
 }
 
+/** A duplicate the preview lists: `nameable` when the operator may name it different (CatalogPublishDuplicate). */
+interface Duplicate extends Ref {
+  readonly nameable: boolean;
+}
+
 /** An entry's reference, by its latest published title, else its draft's. */
 function refOf(row: EntryRow): Ref | null {
   const title = row.published?.title ?? row.draft?.title;
@@ -249,7 +254,7 @@ interface Checked {
   readonly family: EntryRow | null;
   readonly results: CheckResult[];
   readonly probable: readonly Ref[];
-  readonly duplicates: readonly Ref[];
+  readonly duplicates: readonly Duplicate[];
   readonly stageOne: StageOne;
 }
 
@@ -276,12 +281,14 @@ async function checked(deps: Deps, tx: Tx, row: EntryRow, notDuplicates: Readonl
   const shown = new Set(probable.map((ref) => ref.id));
   const extra = stage.conflicts.filter((id) => !shown.has(id));
   const blocking = await entriesById(tx, extra);
-  const duplicates = [
-    ...probable,
+  // A probable duplicate the operator may name different, unless Stage 1's rows hold it too.
+  const held = new Set(stage.conflicts);
+  const duplicates: Duplicate[] = [
+    ...probable.map((ref) => ({ ...ref, nameable: !held.has(ref.id) })),
     ...extra.flatMap((id) => {
       const other = blocking.get(id);
       const ref = other === undefined ? null : refOf(other);
-      return ref === null ? [] : [ref];
+      return ref === null ? [] : [{ ...ref, nameable: false }];
     }),
   ];
   const results = runChecks({
@@ -558,20 +565,25 @@ interface Affected {
 
 /**
  * The counts an archive's preview shows and its application checks again (T8: counts only): a
- * family's published variants not archived. Registrations, open requests and open offers are 0 until
- * the slices that make them (2c, 3, 4) add their counts here.
+ * family's published variants not archived; a variant's active registrations, which stop granting
+ * demand once it's archived (slice 2c). A family's archive leaves its variants published (FQ78), so
+ * their registrations go on granting: none stops. Open requests and open offers are 0 until the
+ * slices that make them (3, 4) add their counts here. Both are read under the variant's lock, which a
+ * registration's batch waits for (ADR-053), so the archive's own count can't move under it.
  */
 async function affectedBy(tx: Tx, row: EntryRow): Promise<Affected> {
-  let variants = 0;
   if (row.kind === "family") {
     const [counted] = await tx<{ variants: number }[]>`
       SELECT count(*)::int AS variants FROM app.catalog_entry e
       WHERE e.family_id = ${row.id} AND e.archived_at IS NULL
         AND EXISTS (SELECT 1 FROM app.catalog_version v WHERE v.entry_id = e.id AND v.state = 'published')
     `;
-    variants = counted?.variants ?? 0;
+    return { variants: counted?.variants ?? 0, registrations: 0, open_requests: 0, open_offers: 0 };
   }
-  return { variants, registrations: 0, open_requests: 0, open_offers: 0 };
+  const [registered] = await tx<{ registrations: number }[]>`
+    SELECT count(*)::int AS registrations FROM app.branch_product WHERE variant_id = ${row.id} AND state = 'active'
+  `;
+  return { variants: 0, registrations: registered?.registrations ?? 0, open_requests: 0, open_offers: 0 };
 }
 
 const sameAffected = (a: Affected, b: Affected): boolean =>

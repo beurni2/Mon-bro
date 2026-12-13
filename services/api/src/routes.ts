@@ -13,6 +13,7 @@ import {
   verifySecondFactorStep,
   verifySignInCode,
 } from "./auth/handlers.ts";
+import { listBranchProducts, registerBranchProducts, updateBranchProducts } from "./branch-products.ts";
 import {
   createStudioCategory,
   getCategorySchema,
@@ -136,6 +137,9 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   listBranchStock,
   recordStockMovement,
   listStockMovements,
+  listBranchProducts,
+  registerBranchProducts,
+  updateBranchProducts,
   previewVariantMerge,
   mergeVariants,
   listStaffGrants,
@@ -199,9 +203,6 @@ const SLICE_8 =
  */
 export const PLANNED: Readonly<Record<string, string>> = {
   countCatalogRegistrations: SLICE_2C,
-  listBranchProducts: SLICE_2C,
-  registerBranchProducts: SLICE_2C,
-  updateBranchProducts: SLICE_2C,
   previewIntent: SLICE_3,
   createIntent: SLICE_3,
   getIntent: SLICE_3,

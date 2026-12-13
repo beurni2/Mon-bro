@@ -281,6 +281,13 @@ export interface PlantedWorld extends World {
   /** The version of a branch's line of a variant now: 0 for none (M11). */
   lineVersion(branchId: string, variantId: string): Promise<number>;
   /**
+   * Mes produits (M07; cat §5.1): the catalog's active variant registered, new and available, at the
+   * merchant's first branch and at the competitor's branch, each id its branch's staff's alone.
+   */
+  readonly registrations: Readonly<Record<"first" | "competitor", string>>;
+  /** A registration's version now. */
+  registrationVersion(id: string): Promise<number>;
+  /**
    * Two new active variants in the world's category, for a merge (S02): the duplicate, with units on
    * hand at the first branch, and the target.
    */
@@ -1134,6 +1141,31 @@ export async function plantWorld(
   const shopTypes = await plantShopTypes();
   const images = await plantImages();
   const { keepers, receipts } = await plantStock();
+  const registrations = await plantRegistrations();
+
+  /**
+   * Mes produits (M07): the active variant registered, new and available, at the first branch and at
+   * the competitor's, written as registerBranchProducts writes it (db/migrations/0018), each at an
+   * instant of its own (a registration shown at another branch is caught by its time).
+   */
+  async function plantRegistrations(): Promise<PlantedWorld["registrations"]> {
+    const ids = { first: random("bpr"), competitor: random("bpr") };
+    const places = [
+      [ids.first, branch, "the first branch's registration", FIRST_BRANCH_STAFF],
+      [ids.competitor, competitorBranch, "the competitor's registration", C_STAFF],
+    ] as const;
+    await sql.begin(async (tx) => {
+      for (const [id, at, label, readers] of places) {
+        const when = new Date(Date.parse(AT) + randomInt(1, 86_400_000)).toISOString();
+        sentinels.push(shopSentinel(`${label}'s id`, [id], readers), shopSentinel(`${label}'s time`, [when], readers));
+        await tx`
+          INSERT INTO app.branch_product (id, branch_id, variant_id, condition, state, availability, confirmed_at,
+                                          registered_at, updated_at, version)
+          VALUES (${id}, ${at}, ${catalog.variant}, 'new', 'active', 'available', ${when}, ${when}, ${when}, 1)`;
+      }
+    });
+    return ids;
+  }
 
   /**
    * The stock (M11): the active variant's line at the merchant's first and second branches and at the
@@ -1752,6 +1784,11 @@ export async function plantWorld(
         SELECT version FROM app.branch_stock WHERE branch_id = ${branchId} AND variant_id = ${variantId}`;
       return row?.version ?? 0;
     },
+    registrations,
+    async registrationVersion(id) {
+      const [row] = await sql<{ version: number }[]>`SELECT version FROM app.branch_product WHERE id = ${id}`;
+      return row?.version ?? 0;
+    },
     mergeable: plantPair,
     archivable: plantArchivable,
     async foreignArchivePreview() {
@@ -1772,7 +1809,7 @@ export async function plantWorld(
         INSERT INTO app.variant_merge_preview (id, operator_id, source_variant_id, target_variant_id, source_version,
                                                target_version, branches, stock_lines, units, lines, created_at,
                                                expires_at)
-        VALUES (${id}, ${random("usr")}, ${pair.source}, ${pair.target}, 1, 1, 1, 1, 7, ${sql.json([[branch, 1]])},
+        VALUES (${id}, ${random("usr")}, ${pair.source}, ${pair.target}, 1, 1, 1, 1, 7, ${sql.json([[branch, "new", 1]])},
                 pg_catalog.clock_timestamp(), pg_catalog.clock_timestamp() + interval '10 minutes')`;
       return id;
     },
