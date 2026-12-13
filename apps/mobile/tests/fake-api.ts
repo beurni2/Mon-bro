@@ -3,6 +3,7 @@
 // checked, the version raised by each save, `profile_complete` once there's a name, a city and an
 // open zone, the closed city and zones refused. `world` is its state, which each test sets up;
 // `installFakeApi` and `removeFakeApi` go in `beforeEach` and `afterEach`.
+import { holdsContactAddress } from "@monbro/domain/text";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { notifyManager, onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, screen } from "expo-router/testing-library";
@@ -237,6 +238,8 @@ export const world: {
   intentTime: string;
   /** Part 4f: the offers a material edit names, to wait for their shop or withdrawn (FQ69). */
   editOffers: { reconfirm: string[]; withdrawn: string[] };
+  /** Part 4d: the buyer's suggestions of missing products, as the server keeps them. */
+  suggestions: FakeSuggestion[];
 } = {
   profile: newAccount(),
   open: {},
@@ -266,6 +269,7 @@ export const world: {
   eligible: 3,
   intentTime: SERVER_TIME,
   editOffers: { reconfirm: [], withdrawn: [] },
+  suggestions: [],
 };
 
 const branchBody = (branch: Branch) => ({
@@ -1751,6 +1755,92 @@ function saved(change: Partial<Profile>): Response {
 const zonesOf = (localityId: string) => (localityId === bobo.id ? BOBO_ZONES : world.openZones);
 
 /** The fake API: the contract's answers for the routes B02, B03 and B29 use. */
+/** Part 4d: a buyer's suggestion of a missing product, as `CatalogSuggestion` describes it. */
+export type FakeSuggestion = {
+  id: string;
+  suggested: { product_name: string; brand?: string; details?: string };
+  current?: { product_name: string; brand?: string; details?: string };
+  status: "submitted" | "needs_information" | "resolved" | "rejected";
+  exchanges: { kind: "request" | "answer"; message: string; at: string }[];
+  entry?: Record<string, unknown>;
+  reason?: string;
+  version: number;
+  created_at: string;
+  decided_at?: string;
+};
+
+/** A suggestion already sent, as a test sets it up: Ben's television, in review by default. */
+export function suggested(more: Partial<FakeSuggestion> = {}): FakeSuggestion {
+  const suggestion: FakeSuggestion = {
+    id: `sug_${String(world.suggestions.length + 1)}`,
+    suggested: { product_name: "Téléviseur 43 pouces", brand: "TCL", details: "Smart TV de 43 pouces." },
+    status: "submitted",
+    exchanges: [],
+    version: 1,
+    created_at: "2026-12-08T10:10:00.000Z",
+    ...more,
+  };
+  world.suggestions.unshift(suggestion);
+  return suggestion;
+}
+
+/** The text fields of a description sent, with the first that holds an address: the server refuses
+ * it by name (FQ80). */
+function addressIn(sent: Record<string, unknown>, prefix = ""): string | null {
+  for (const field of ["product_name", "brand", "details"])
+    if (typeof sent[field] === "string" && holdsContactAddress(sent[field])) return `${prefix}${field}`;
+  return null;
+}
+
+function suggestionsAnswer(
+  method: string,
+  path: string,
+  query: URLSearchParams,
+  ifMatch: string | undefined,
+  body: unknown,
+): Response | null {
+  if (method === "POST" && path === "/v1/catalog/suggestions") {
+    const sent = body as { product_name?: unknown; brand?: string; details?: string };
+    if (typeof sent.product_name !== "string" || sent.product_name === "" || sent.product_name.length > 80)
+      return refusal(422, "INVALID_REQUEST", { param: "product_name" });
+    const address = addressIn(sent);
+    if (address) return refusal(422, "INVALID_REQUEST", { param: address });
+    const suggestion: FakeSuggestion = {
+      id: `sug_${String(world.suggestions.length + 1)}`,
+      suggested: {
+        product_name: sent.product_name,
+        ...(sent.brand ? { brand: sent.brand } : {}),
+        ...(sent.details ? { details: sent.details } : {}),
+      },
+      status: "submitted",
+      exchanges: [],
+      version: 1,
+      created_at: world.intentTime,
+    };
+    world.suggestions.unshift(suggestion);
+    return json(201, suggestion);
+  }
+  if (method === "GET" && path === "/v1/me/catalog-suggestions") return json(200, paged(world.suggestions, query));
+  const one = /^\/v1\/catalog\/suggestions\/([^/]+)(\/answers)?$/.exec(path);
+  const suggestion = one ? world.suggestions.find((each) => each.id === one[1]) : undefined;
+  if (method === "GET" && one && !one[2]) return suggestion ? json(200, suggestion) : refusal(404, "NOT_FOUND");
+  if (method === "POST" && one?.[2]) {
+    if (!suggestion) return refusal(404, "NOT_FOUND");
+    if (ifMatch !== `"${String(suggestion.version)}"`)
+      return refusal(409, "VERSION_CONFLICT", { current_version: suggestion.version });
+    if (suggestion.status !== "needs_information") return refusal(409, "STATE_CONFLICT");
+    const sent = body as { message?: unknown };
+    if (typeof sent.message !== "string" || sent.message === "")
+      return refusal(422, "INVALID_REQUEST", { param: "message" });
+    if (holdsContactAddress(sent.message)) return refusal(422, "INVALID_REQUEST", { param: "message" });
+    suggestion.exchanges.push({ kind: "answer", message: sent.message, at: world.intentTime });
+    suggestion.status = "submitted";
+    suggestion.version += 1;
+    return json(201, suggestion);
+  }
+  return null;
+}
+
 export function answer(
   method: string,
   path: string,
@@ -1765,6 +1855,7 @@ export function answer(
     proAnswer(method, path, ifMatch, body) ??
     uploadAnswer(method, path, body) ??
     intentsAnswer(method, path, query, ifMatch, body) ??
+    suggestionsAnswer(method, path, query, ifMatch, body) ??
     buyerAnswer(method, path, body);
   if (pro) return pro;
   const versioned = (method === "PATCH" || method === "PUT") && path.startsWith("/v1/me");
@@ -1854,6 +1945,7 @@ export async function installFakeApi(): Promise<void> {
   world.eligible = 3;
   world.intentTime = SERVER_TIME;
   world.editOffers = { reconfirm: [], withdrawn: [] };
+  world.suggestions = [];
   resetFiles();
   backs.length = 0;
   // Expo Router's testing library fakes the timers, and TanStack tells its observers through a

@@ -7,7 +7,10 @@
 // the request from memory under "Hors connexion" and the time of its answer (T52), or the failure. A request that isn't there, or isn't the buyer's,
 // reads as gone (T7). A guest has no requests: B08 / Aucune recherche, with "Créer une recherche".
 // The detail's commands (part 4e) are src/requests/ManageFlow.tsx's: closing, and reopening a
-// fulfilled request, ask first, on the detail itself; Android's Back closes the question.
+// fulfilled request, ask first, on the detail itself; Android's Back closes the question. Part 4d
+// adds the buyer's suggestions of missing products (`listMyCatalogSuggestions`), kept on the phone by
+// their cards' fields alone (src/api/suggestions.ts `ownSuggestion`) and read with the requests, and
+// the draft that waits on one: "Brouillons privés" (src/requests/SuggestFlow.tsx opens each).
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Stack, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { type ComponentRef, useEffect, useRef, useState } from "react";
@@ -15,6 +18,7 @@ import { BackHandler, type Pressable } from "react-native";
 
 import { useApi } from "../api/ApiContext.tsx";
 import { intentQuery, myIntentsQuery, stateNow } from "../api/intents.ts";
+import { mySuggestionsQuery } from "../api/suggestions.ts";
 import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
 import { failureOf } from "../prefs/save.ts";
@@ -24,8 +28,10 @@ import { Request, RequestWaiting, type RequestStale, type RequestStopped } from 
 import { Searches, type SearchesProps, type SearchesTab } from "../screens/Searches.tsx";
 import { openSite } from "../session/site.ts";
 import { useFocusOnClose } from "../ui/a11y.ts";
+import { useFindDraft } from "./draft.ts";
 import { useManage } from "./ManageFlow.tsx";
 import { useOpenFind } from "./open.ts";
+import { draftShown, suggestionCardOf } from "./SuggestFlow.tsx";
 
 const LIST = "/recherches";
 
@@ -43,25 +49,44 @@ export function MineScreen() {
   const openFind = useOpenFind();
   const [tab, setTab] = useState<SearchesTab>("current");
   const mine = useQuery({ queryKey: keys.myIntents(), queryFn: myIntentsQuery(send), enabled: scope.signedIn });
+  const suggestions = useQuery({
+    queryKey: keys.mySuggestions(),
+    queryFn: mySuggestionsQuery(send),
+    enabled: scope.signedIn,
+  });
+  const { draft } = useFindDraft();
   // Shown again (its tab pressed, or back from a request): read again if the copy is old.
   const focused = useIsFocused();
   useEffect(() => {
-    if (focused && scope.signedIn)
-      void client.refetchQueries({ queryKey: keys.myIntents(), stale: true, type: "active" }, { cancelRefetch: false });
+    if (!focused || !scope.signedIn) return;
+    for (const queryKey of [keys.myIntents(), keys.mySuggestions()])
+      void client.refetchQueries({ queryKey, stale: true, type: "active" }, { cancelRefetch: false });
   }, [focused, scope.signedIn, client]);
   // "Réessayer": now, whatever the phone says of its connection; a failure keeps the copy shown.
   const retry = () => {
     void (async () => {
       await client.cancelQueries({ queryKey: keys.myIntents() });
-      await client
-        .query({
-          queryKey: keys.myIntents(),
-          queryFn: myIntentsQuery(send),
-          networkMode: "always",
-          retry: false,
-          staleTime: 0,
-        })
-        .catch(() => undefined);
+      await client.cancelQueries({ queryKey: keys.mySuggestions() });
+      await Promise.all([
+        client
+          .query({
+            queryKey: keys.myIntents(),
+            queryFn: myIntentsQuery(send),
+            networkMode: "always",
+            retry: false,
+            staleTime: 0,
+          })
+          .catch(() => undefined),
+        client
+          .query({
+            queryKey: keys.mySuggestions(),
+            queryFn: mySuggestionsQuery(send),
+            networkMode: "always",
+            retry: false,
+            staleTime: 0,
+          })
+          .catch(() => undefined),
+      ]);
     })();
   };
 
@@ -85,6 +110,24 @@ export function MineScreen() {
         router.push({ pathname: "/recherches/[id]", params: { id: intentId } });
       }}
       onCreate={openFind}
+      drafts={
+        scope.signedIn
+          ? {
+              draft: draft?.suggestion ? draftShown(draft) : null,
+              suggestions: (suggestions.data?.data ?? []).map((one) =>
+                suggestionCardOf(one, suggestions.data?.at ?? kept?.data.serverTime ?? new Date().toISOString()),
+              ),
+              failed:
+                !suggestions.data &&
+                suggestions.error !== null &&
+                suggestions.fetchStatus !== "fetching" &&
+                !offline(suggestions),
+              onOpen: (suggestionId) => {
+                router.push({ pathname: "/trouve-moi-ca/suggestion/[id]", params: { id: suggestionId } });
+              },
+            }
+          : null
+      }
     />
   );
 }

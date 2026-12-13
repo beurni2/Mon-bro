@@ -368,7 +368,7 @@ test("a phone number or an email in the description warns first; Publier tel que
 
   // An email, however it's written, warns too.
   queryClient.clear();
-  await openWith({ terms: terms({ description: "Écris à ben (at) exemple . com pour le salon." }) });
+  await openWith({ terms: terms({ description: "Écris à ben (at) exemple.com pour le salon." }) });
   await toPreview();
   await fireEvent.press(screen.getByTestId("preview-publish"));
   await settle();

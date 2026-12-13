@@ -141,6 +141,33 @@ test("B05's states each sit beside their own frame of handoff 3 (app/st2-request
     expect(STATES.find((s) => s.id === id)?.reference).toBeUndefined();
 });
 
+test("part 4d's states each sit beside their own frame of handoff 3 (app/st2-requests-suggestions)", () => {
+  const framed: [string, string][] = [
+    ["B05-aucun-resultat", "B05-aucun-resultat"],
+    ["B06-produit-a-suggerer", "B06-produit-a-suggerer"],
+    ["B06-produit-a-suggerer-bas", "B06-produit-a-suggerer"],
+    ["B06-suggestion-envoyee", "B06-suggestion-envoyee"],
+    ["B08-suggestion-en-revue", "B08-suggestion-en-revue"],
+    ["B08-informations-demandees", "B08-informations-demandees"],
+    ["B08-informations-demandees-bas", "B08-informations-demandees"],
+    ["B08-produit-ajoute", "B08-produit-ajoute"],
+    ["B08-produit-ajoute-bas", "B08-produit-ajoute"],
+  ];
+  for (const [id, frame] of framed)
+    expect(STATES.find((s) => s.id === id)?.reference).toBe(`design/reference/screens/${frame}.png`);
+  // Built from components: a guest with nothing found, a number said first, a suggestion in review
+  // and one refused.
+  for (const id of [
+    "B05-aucun-resultat-invite",
+    "B06-coordonnees-suggestion",
+    "B08-ma-suggestion",
+    "B08-suggestion-refusee",
+  ]) {
+    expect(STATES.some((s) => s.id === id)).toBe(true);
+    expect(STATES.find((s) => s.id === id)?.reference).toBeUndefined();
+  }
+});
+
 test("B03's states each sit beside their own frame of handoff 1 (app/st1-preferences)", () => {
   for (const id of [
     "B03-nom-et-ville",

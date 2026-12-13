@@ -5,7 +5,7 @@
 import type { ComponentProps, ReactNode } from "react";
 import { View } from "react-native";
 
-import { tp } from "../copy/index.ts";
+import { tb, tp } from "../copy/index.ts";
 import { buyerTabs, proTabs } from "../nav/tabs.ts";
 import { Home } from "../screens/Home.tsx";
 import { LostNumber } from "../screens/LostNumber.tsx";
@@ -56,6 +56,15 @@ import {
   type ComposeStopped,
 } from "../screens/Compose.tsx";
 import { FindFamily, FindResults, type FindResultsProps } from "../screens/Find.tsx";
+import {
+  SuggestContact,
+  SuggestForm,
+  SuggestionView,
+  SuggestSent,
+  type SuggestionShown,
+  type SuggestionViewProps,
+} from "../screens/Suggest.tsx";
+import { draftShown, suggestionCardOf } from "../requests/SuggestFlow.tsx";
 import { CatalogSearch, type ResultItem } from "../screens/Catalog.tsx";
 import {
   ProposalAsked,
@@ -125,6 +134,7 @@ import {
   labProposals,
   labPublish,
   labServerTime,
+  labSuggest,
 } from "../../fixtures/lab.ts";
 import { cardOf } from "../pro/ProductsFlow.tsx";
 import { availabilityWord, conditionWord, exactLine } from "../pro/productWords.ts";
@@ -696,6 +706,76 @@ const findFamily = () => (
   <FindFamily onBack={noop} family={labFind.family} onRetry={noop} onChoose={noop} onKeepAll={noop} />
 );
 
+/** Part 4d: Ben's draft as it waits on his suggestion (F11, F12, F26 to F28): the television, Neuf,
+ * one. */
+const suggestDraft = draftShown({
+  words: labFind.noneWords,
+  chosen: null,
+  keptAt: labFind.keptAt,
+  terms: labCompose.terms,
+  suggestion: { id: labSuggest.id, name: labSuggest.name, brand: labSuggest.brand },
+});
+/** B06 / Produit à suggérer, as F11 draws it. */
+const suggestForm = () => (
+  <SuggestForm
+    onBack={noop}
+    name={labSuggest.name}
+    brand={labSuggest.brand}
+    details={labSuggest.details}
+    onName={noop}
+    onBrand={noop}
+    onDetails={noop}
+    errors={{}}
+    attempt={0}
+    draft={suggestDraft}
+    onSend={noop}
+  />
+);
+/** B08 / Ma suggestion for Ben's television, in each status: F27, F28, and built from components
+ * in review and refused. */
+const suggestion = (change: Partial<SuggestionShown>, props: Partial<SuggestionViewProps> = {}) => (
+  <SuggestionView
+    onBack={noop}
+    suggestion={{
+      id: labSuggest.id,
+      status: "submitted",
+      name: labSuggest.name,
+      brand: labSuggest.brand,
+      details: labSuggest.details,
+      sentAt: whenOf(labSuggest.sentAt, labSuggest.now),
+      exchanges: [],
+      ...change,
+    }}
+    draft={suggestDraft}
+    {...props}
+  />
+);
+const asked = {
+  kind: "request" as const,
+  message: labSuggest.question,
+  at: whenOf(labSuggest.askedAt, labSuggest.now),
+};
+const answered = {
+  kind: "answer" as const,
+  message: labSuggest.answer,
+  at: whenOf(labSuggest.decidedAt, labSuggest.now),
+};
+const suggestionAsked = () =>
+  suggestion(
+    { status: "needs_information", exchanges: [asked] },
+    { answer: { text: labSuggest.answer, onText: noop, attempt: 0, onSend: noop } },
+  );
+const suggestionAdded = () =>
+  suggestion(
+    {
+      status: "resolved",
+      exchanges: [asked, answered],
+      decidedAt: whenOf(labSuggest.decidedAt, labSuggest.now),
+      entry: labSuggest.entry,
+    },
+    { onResume: noop, onSearch: noop },
+  );
+
 /** B06 for Ben, as handoff 3's part 1 F06 draws it; each state's change on top. */
 const compose = (props: Partial<ComposeFormProps>) => (
   <ComposeForm
@@ -973,7 +1053,8 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B05-resultats-bas": () => atEnd(findResults({})),
   "B05-modele-a-preciser": () => findFamily(),
   "B05-modele-a-preciser-bas": () => atEnd(findFamily()),
-  "B05-aucun-resultat": () => findResults({ words: labFind.noneWords, results: [], counts: null }),
+  "B05-aucun-resultat": () => findResults({ words: labFind.noneWords, results: [], counts: null, onSuggest: noop }),
+  "B05-aucun-resultat-invite": () => findResults({ words: labFind.noneWords, results: [], counts: null }),
   "B05-brouillon-hors-ligne": () =>
     findResults({ results: null, counts: null, stopped: { kind: "offline", keptAt: labFind.keptAt } }),
   "B05-recherche-invite": () => findResults({ counts: null }),
@@ -1045,8 +1126,52 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       busy={false}
     />
   ),
+  "B06-produit-a-suggerer": () => suggestForm(),
+  "B06-produit-a-suggerer-bas": () => atEnd(suggestForm()),
+  "B06-coordonnees-suggestion": () => (
+    <SuggestContact
+      onBack={noop}
+      texts={[{ label: tb("suggest.details"), text: labSuggest.withNumber }]}
+      editLabel={tb("suggest.contactEdit")}
+      onEdit={noop}
+      onSend={noop}
+    />
+  ),
+  "B06-suggestion-envoyee": () => (
+    <SuggestSent onBack={noop} sentAt={whenOf(labSuggest.sentAt, labSuggest.now)} draft={suggestDraft} onSee={noop} />
+  ),
   "B07-recherche-publiee": () => published(false),
   "B07-envoi-en-double": () => published(true),
+  "B08-suggestion-en-revue": () =>
+    searches({
+      mine: { items: [], serverTime: labSuggest.now },
+      drafts: {
+        draft: suggestDraft,
+        suggestions: [
+          suggestionCardOf(
+            {
+              id: labSuggest.id,
+              status: "submitted",
+              name: labSuggest.name,
+              brand: labSuggest.brand,
+              createdAt: labSuggest.sentAt,
+            },
+            labSuggest.now,
+          ),
+        ],
+        onOpen: noop,
+      },
+    }),
+  "B08-ma-suggestion": () => suggestion({}),
+  "B08-informations-demandees": () => suggestionAsked(),
+  "B08-informations-demandees-bas": () => atEnd(suggestionAsked()),
+  "B08-produit-ajoute": () => suggestionAdded(),
+  "B08-produit-ajoute-bas": () => atEnd(suggestionAdded()),
+  "B08-suggestion-refusee": () =>
+    suggestion(
+      { status: "rejected", decidedAt: whenOf(labSuggest.decidedAt, labSuggest.now), reason: labSuggest.reason },
+      { onSearch: noop },
+    ),
   "B08-aucune-recherche": () => searches({ mine: null }),
   "B08-liste": () => searches({}),
   "B08-historique": () => searches({ tab: "history" }),

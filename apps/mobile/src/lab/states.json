@@ -130,6 +130,9 @@
     "reference": "design/reference/screens/B05-aucun-resultat.png"
   },
   {
+    "id": "B05-aucun-resultat-invite"
+  },
+  {
     "id": "B05-brouillon-hors-ligne",
     "reference": "design/reference/screens/B05-brouillon-hors-ligne.png"
   },
@@ -189,6 +192,21 @@
   },
   {
     "id": "B06-taille-a-choisir"
+  },
+  {
+    "id": "B06-produit-a-suggerer",
+    "reference": "design/reference/screens/B06-produit-a-suggerer.png"
+  },
+  {
+    "id": "B06-produit-a-suggerer-bas",
+    "reference": "design/reference/screens/B06-produit-a-suggerer.png"
+  },
+  {
+    "id": "B06-coordonnees-suggestion"
+  },
+  {
+    "id": "B06-suggestion-envoyee",
+    "reference": "design/reference/screens/B06-suggestion-envoyee.png"
   },
   {
     "id": "B07-zones-par-defaut",
@@ -365,6 +383,32 @@
   },
   {
     "id": "B08-abandonner-modifications"
+  },
+  {
+    "id": "B08-suggestion-en-revue",
+    "reference": "design/reference/screens/B08-suggestion-en-revue.png"
+  },
+  {
+    "id": "B08-ma-suggestion"
+  },
+  {
+    "id": "B08-informations-demandees",
+    "reference": "design/reference/screens/B08-informations-demandees.png"
+  },
+  {
+    "id": "B08-informations-demandees-bas",
+    "reference": "design/reference/screens/B08-informations-demandees.png"
+  },
+  {
+    "id": "B08-produit-ajoute",
+    "reference": "design/reference/screens/B08-produit-ajoute.png"
+  },
+  {
+    "id": "B08-produit-ajoute-bas",
+    "reference": "design/reference/screens/B08-produit-ajoute.png"
+  },
+  {
+    "id": "B08-suggestion-refusee"
   },
   {
     "id": "B15-aucun-plan-dans-tes-zones",

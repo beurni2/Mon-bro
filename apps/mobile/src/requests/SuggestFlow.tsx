@@ -1,0 +1,565 @@
+// The flows of a buyer's suggestion (docs/plans/stage-2-app-requests.md, part 4d;
+// src/screens/Suggest.tsx draws them; cat §6.3; FQ55, FQ80):
+// - B06 / Produit à suggérer, for a signed-in buyer (a guest is sent back to B05, which says it
+//   needs an account): the name starts from the search's words. An email address or a messaging
+//   link is refused on its field before anything goes, as the server refuses them; a number is said
+//   first (T14), and "Envoyer tel quel" sends that same text. One key for every try of one suggestion
+//   (T54), kept with the draft before it goes (`FindDraft.suggesting`), so a lost answer, leaving and
+//   a restart send the same key while the suggestion is the same. Once sent, the draft names the
+//   suggestion it waits on (`FindDraft.suggestion`) and Suggestion envoyée opens over Recherches.
+// - B08 / Ma suggestion, read afresh each time it opens and kept in memory only: Studio's messages
+//   and the buyer's details never reach the phone's storage. The answer to Studio's question goes
+//   with the version read (`If-Match`) under its own key across its tries; a suggestion that moved
+//   meanwhile is read again and says so, the answer kept. A resolved suggestion's "Vérifier le produit
+//   et reprendre" keeps the catalog's entry in Trouve-moi ça's draft, with the draft's own terms, and
+//   opens the composer, which reads the entry again (T64): the buyer publishes, never Mon Bro. "Ce
+//   n'est pas mon produit" and a refusal's "Chercher un autre produit" open B05 on the product's name.
+import { formatDateTime, formatFullDateTime } from "@monbro/domain/format";
+import { holdsContactAddress, holdsContactDetails } from "@monbro/domain/text";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
+import { useEffect, useRef, useState } from "react";
+
+import { useApi } from "../api/ApiContext.tsx";
+import { newCommand } from "../api/commands.ts";
+import { keys } from "../api/keys.ts";
+import { useOnline } from "../api/online.ts";
+import { FailureError, retryable, type Fetched } from "../api/query.ts";
+import { buyerEntry } from "../api/requests.ts";
+import type { SuggestionAnswerBody, SuggestionBody, SuggestionCreateBody } from "../api/shapes.ts";
+import {
+  answerSuggestion,
+  describedOf,
+  suggestionQuery,
+  suggestProduct,
+  type OwnSuggestion,
+} from "../api/suggestions.ts";
+import { tb } from "../copy/index.ts";
+import { failureOf } from "../prefs/save.ts";
+import { useSession } from "../session/SessionProvider.tsx";
+import {
+  productLine,
+  SuggestContact,
+  SuggestForm,
+  SuggestionView,
+  SuggestionWaiting,
+  SuggestSent,
+  type DraftShown,
+  type SuggestErrors,
+  type SuggestionCardView,
+  type SuggestionShown,
+  type SuggestionStopped,
+  type SuggestStopped,
+  type When,
+} from "../screens/Suggest.tsx";
+import { bodyMark, useFindDraft, type FindDraft, type Pending } from "./draft.ts";
+import { countText, quantityOf } from "./terms.ts";
+
+const SEARCH = "/trouve-moi-ca";
+const COMPOSER = "/trouve-moi-ca/composer";
+const LIST = "/recherches";
+
+/** The contract's longest product name: a search's words longer than it start the name cut. */
+const MOST_NAME = 80;
+
+/** A read that stopped: offline when the phone said so or the request couldn't leave it. */
+const offline = (query: { error: unknown; fetchStatus: string }) =>
+  query.fetchStatus === "paused" || (query.error !== null && failureOf(query.error).kind === "offline");
+
+/** A time as shown, against `now` for its year, and as a screen reader hears it (T4). */
+export const whenOf = (at: string, now: string): When => ({
+  text: formatDateTime(new Date(at), { now: new Date(now) }),
+  spoken: formatFullDateTime(new Date(at)),
+});
+
+/** The draft as a suggestion's screens show it: the product as the buyer named it for the
+ * suggestion it waits on (or as typed on F11), and its condition and quantity once the composer has
+ * them. */
+export function draftShown(draft: FindDraft, title?: string): DraftShown {
+  const named = draft.suggestion ? productLine(draft.suggestion.name, draft.suggestion.brand) : draft.words;
+  const { terms } = draft;
+  return {
+    title: title ?? named,
+    ...(terms
+      ? {
+          line: [
+            tb(`compose.conditions.${terms.condition}`),
+            tb("mine.quantityLine", { count: countText(quantityOf(terms.quantity) ?? 1) }),
+          ].join(" · "),
+        }
+      : {}),
+  };
+}
+
+/** A suggestion in Recherches' list, with its time against the list's read. */
+export const suggestionCardOf = (suggestion: OwnSuggestion, now: string): SuggestionCardView => ({
+  id: suggestion.id,
+  status: suggestion.status,
+  product: productLine(suggestion.name, suggestion.brand),
+  sentAt: whenOf(suggestion.createdAt, now),
+});
+
+/** The field a server's INVALID_REQUEST names: `product_name`, `brand` or `details`, as sent or
+ * under `suggested.`. */
+function fieldOf(param: string | null): keyof SuggestErrors | null {
+  const name = param?.replace(/^suggested\./, "") ?? null;
+  return name === "product_name" ? "name" : name === "brand" ? "brand" : name === "details" ? "details" : null;
+}
+
+/** B06 · Produit à suggérer, and the number said first. */
+export function SuggestScreen() {
+  const router = useRouter();
+  const send = useApi();
+  const client = useQueryClient();
+  const online = useOnline();
+  const { session } = useSession();
+  const { draft, keep, now } = useFindDraft();
+  // The name starts from the search's words, once the draft is read; typed, it's the buyer's.
+  const [typed, setTyped] = useState<string | null>(null);
+  const [brand, setBrand] = useState("");
+  const [details, setDetails] = useState("");
+  const [errors, setErrors] = useState<SuggestErrors>({});
+  const [attempt, setAttempt] = useState(0);
+  const [contact, setContact] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [stopped, setStopped] = useState<SuggestStopped | null>(null);
+  // The send under way, if any: a second press while it's out sends nothing.
+  const sending = useRef(false);
+  // The key of a try with no answer, for when the phone couldn't keep it with the draft.
+  const held = useRef<Pending | null>(null);
+  // The suggestion the buyer chose to send with its number ("Envoyer tel quel"): not said again.
+  const accepted = useRef<string | null>(null);
+  const mounted = useRef(true);
+  useEffect(
+    () => () => {
+      mounted.current = false;
+    },
+    [],
+  );
+
+  if (session.status === "guest") return <Redirect href={SEARCH} />;
+  const name = typed ?? draft?.words.slice(0, MOST_NAME) ?? "";
+  const body: SuggestionCreateBody = {
+    product_name: name.trim(),
+    ...(brand.trim() ? { brand: brand.trim() } : {}),
+    ...(details.trim() ? { details: details.trim() } : {}),
+  };
+  const fields = [
+    { field: "name" as const, label: tb("suggest.name"), text: body.product_name },
+    { field: "brand" as const, label: tb("suggest.brand"), text: body.brand ?? "" },
+    { field: "details" as const, label: tb("suggest.details"), text: body.details ?? "" },
+  ];
+  const mark = bodyMark(JSON.stringify(body));
+  const back = () => {
+    if (router.canGoBack()) router.back();
+    else router.dismissTo(SEARCH);
+  };
+  // A stop shows on the form, whichever screen pressed.
+  const stop = (why: SuggestStopped["kind"]) => {
+    setStopped({ kind: why });
+    setContact(false);
+  };
+  // The pending suggestion of the draft as last kept, or held here when the phone couldn't keep it.
+  const pendingNow = () => now()?.suggesting ?? held.current;
+  const hold = async (pending: Pending | null) => {
+    held.current = pending;
+    const kept = now();
+    if (kept) await keep({ ...kept, suggesting: pending ?? undefined }).catch(() => undefined);
+  };
+
+  const submit = async () => {
+    if (sending.current) return;
+    const pending = pendingNow();
+    // The same suggestion as a try that got no answer: the key it went with (T54).
+    const again = pending?.body === mark ? pending : null;
+    if (!online) {
+      stop(again ? "lost" : "offline");
+      return;
+    }
+    sending.current = true;
+    setBusy(true);
+    setStopped(null);
+    const key = again?.key ?? newCommand().key;
+    // Kept with the draft before it goes: a try after leaving or a restart sends the same key.
+    if (!again) await hold({ key, body: mark });
+    let answer: Fetched<SuggestionBody>;
+    try {
+      answer = await suggestProduct(send, key, body);
+    } catch (error) {
+      sending.current = false;
+      if (mounted.current) setBusy(false);
+      // No answer, or one that says nothing of what was done: the key stays for the next try.
+      if (retryable(error)) {
+        stop("lost");
+        return;
+      }
+      // An answer on its merits: nothing was kept, and the next try is a new command.
+      await hold(null);
+      const failure = error instanceof FailureError ? error.failure : null;
+      const field = failure?.kind === "invalid" ? fieldOf(failure.param) : null;
+      if (field && mounted.current) {
+        setContact(false);
+        setErrors({ [field]: tb("suggest.errors.text") });
+        setAttempt((count) => count + 1);
+      } else stop("failed");
+      return;
+    }
+    held.current = null;
+    const suggestion = answer.data;
+    const described = describedOf(suggestion);
+    client.setQueryData(keys.suggestion(suggestion.id), { data: suggestion, at: answer.at });
+    void client.invalidateQueries({ queryKey: keys.mySuggestions() });
+    const linked = {
+      id: suggestion.id,
+      name: described.product_name,
+      ...(described.brand ? { brand: described.brand } : {}),
+    };
+    const kept = now();
+    const keptAt = new Date().toISOString();
+    await keep(
+      kept
+        ? { ...kept, keptAt, suggestion: linked, suggesting: undefined }
+        : { words: linked.name, chosen: null, keptAt, suggestion: linked },
+    ).catch(() => undefined);
+    // Recherches under Suggestion envoyée: its back returns there (F12).
+    if (router.canDismiss()) router.dismissAll();
+    router.navigate(LIST);
+    router.push({ pathname: "/trouve-moi-ca/suggestion-envoyee", params: { id: suggestion.id } });
+    sending.current = false;
+    if (mounted.current) setBusy(false);
+  };
+
+  const check = () => {
+    const refused: SuggestErrors = {};
+    if (body.product_name === "") refused.name = tb("suggest.errors.name");
+    for (const one of fields)
+      if (!refused[one.field] && holdsContactAddress(one.text)) refused[one.field] = tb("suggest.errors.address");
+    setErrors(refused);
+    if (Object.keys(refused).length > 0) {
+      setAttempt((count) => count + 1);
+      return;
+    }
+    if (fields.some((one) => holdsContactDetails(one.text)) && accepted.current !== mark) setContact(true);
+    else void submit();
+  };
+
+  if (contact)
+    return (
+      <SuggestContact
+        onBack={() => {
+          setContact(false);
+        }}
+        texts={fields.filter((one) => holdsContactDetails(one.text))}
+        editLabel={tb("suggest.contactEdit")}
+        onEdit={() => {
+          setContact(false);
+        }}
+        onSend={() => {
+          accepted.current = mark;
+          void submit();
+        }}
+        busy={busy}
+      />
+    );
+  return (
+    <SuggestForm
+      onBack={back}
+      name={name}
+      brand={brand}
+      details={details}
+      onName={setTyped}
+      onBrand={setBrand}
+      onDetails={setDetails}
+      errors={errors}
+      attempt={attempt}
+      draft={draft ? draftShown(draft, productLine(body.product_name || draft.words, body.brand)) : null}
+      onSend={check}
+      busy={busy}
+      stopped={stopped}
+    />
+  );
+}
+
+/** B06 · Suggestion envoyée: the suggestion as the server kept it, from its answer (or read again). */
+export function SuggestSentScreen() {
+  const router = useRouter();
+  const send = useApi();
+  const { draft } = useFindDraft();
+  const { id } = useLocalSearchParams<{ id?: string }>();
+  const suggestionId = typeof id === "string" ? id : "";
+  const suggestion = useQuery({
+    queryKey: keys.suggestion(suggestionId),
+    queryFn: suggestionQuery(send, suggestionId),
+    enabled: suggestionId !== "",
+  });
+  const back = () => {
+    if (router.canGoBack()) router.back();
+    else router.navigate(LIST);
+  };
+  const found = suggestion.data?.data;
+  if (suggestionId === "" || found === null) return <Redirect href={LIST} />;
+  if (!found)
+    return (
+      <SuggestionWaiting
+        onBack={back}
+        stopped={
+          offline(suggestion)
+            ? { kind: "offline" }
+            : suggestion.error && suggestion.fetchStatus !== "fetching"
+              ? { kind: "failed" }
+              : { kind: "loading" }
+        }
+        onRetry={() => void suggestion.refetch()}
+      />
+    );
+  return (
+    <SuggestSent
+      onBack={back}
+      sentAt={whenOf(found.created_at, suggestion.data?.at ?? found.created_at)}
+      draft={draft?.suggestion?.id === found.id ? draftShown(draft) : null}
+      onSee={back}
+    />
+  );
+}
+
+/** The suggestion as B08 / Ma suggestion draws it, its times against the answer's. */
+function shownOf(suggestion: SuggestionBody, now: string): SuggestionShown {
+  const described = describedOf(suggestion);
+  return {
+    id: suggestion.id,
+    status: suggestion.status,
+    name: described.product_name,
+    ...(described.brand ? { brand: described.brand } : {}),
+    ...(described.details ? { details: described.details } : {}),
+    sentAt: whenOf(suggestion.created_at, now),
+    ...(suggestion.decided_at ? { decidedAt: whenOf(suggestion.decided_at, now) } : {}),
+    exchanges: suggestion.exchanges.map((one) => ({ kind: one.kind, message: one.message, at: whenOf(one.at, now) })),
+    ...(suggestion.status === "resolved" && suggestion.entry ? { entry: buyerEntry(suggestion.entry) } : {}),
+    ...(suggestion.status === "rejected" && suggestion.reason ? { reason: suggestion.reason } : {}),
+  };
+}
+
+/** B08 · Ma suggestion. */
+export function SuggestionScreen() {
+  const router = useRouter();
+  const send = useApi();
+  const client = useQueryClient();
+  const online = useOnline();
+  const { draft, keep } = useFindDraft();
+  const { id } = useLocalSearchParams<{ id?: string }>();
+  const suggestionId = typeof id === "string" ? id : "";
+  const suggestion = useQuery({
+    queryKey: keys.suggestion(suggestionId),
+    queryFn: suggestionQuery(send, suggestionId),
+    enabled: suggestionId !== "",
+    refetchOnMount: "always",
+  });
+  const [text, setText] = useState("");
+  const [error, setError] = useState<string | undefined>(undefined);
+  const [attempt, setAttempt] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [stopped, setStopped] = useState<SuggestStopped | null>(null);
+  const [contact, setContact] = useState(false);
+  const [said, setSaid] = useState<{ text: string; tone: "changed" | "done" } | null>(null);
+  const sending = useRef(false);
+  // The key of an answer with no answer back: in memory, as the answer's words are.
+  const held = useRef<Pending | null>(null);
+  const accepted = useRef<string | null>(null);
+  const mounted = useRef(true);
+  useEffect(
+    () => () => {
+      mounted.current = false;
+    },
+    [],
+  );
+
+  const back = () => {
+    if (router.canGoBack()) router.back();
+    else router.navigate(LIST);
+  };
+  // "Réessayer": now, whatever the phone says of its connection; a failure keeps what's shown.
+  const retry = () => {
+    void (async () => {
+      await client.cancelQueries({ queryKey: keys.suggestion(suggestionId) });
+      await client
+        .query({
+          queryKey: keys.suggestion(suggestionId),
+          queryFn: suggestionQuery(send, suggestionId),
+          networkMode: "always",
+          retry: false,
+          staleTime: 0,
+        })
+        .catch(() => undefined);
+    })();
+  };
+  const found = suggestion.data?.data;
+  if (suggestionId === "" || found === null || !found) {
+    const waiting: SuggestionStopped =
+      suggestionId === "" || found === null
+        ? { kind: "gone" }
+        : offline(suggestion)
+          ? { kind: "offline" }
+          : suggestion.error && suggestion.fetchStatus !== "fetching"
+            ? { kind: "failed" }
+            : { kind: "loading" };
+    return <SuggestionWaiting onBack={back} stopped={waiting} onRetry={retry} />;
+  }
+  const at = suggestion.data?.at ?? new Date().toISOString();
+  const shown = shownOf(found, at);
+  const stale = !online || offline(suggestion) ? { refreshedAt: suggestion.data?.at ?? null, onRetry: retry } : null;
+  const waitsHere = draft?.suggestion?.id === found.id ? draftShown(draft) : null;
+
+  const message = text.trim();
+  const answerBody: SuggestionAnswerBody = { message };
+  // The answer to this version: another version read is another command.
+  const mark = bodyMark(JSON.stringify({ version: found.version, body: answerBody }));
+  const stop = (why: SuggestStopped["kind"]) => {
+    setStopped({ kind: why });
+    setContact(false);
+  };
+  const submit = async () => {
+    if (sending.current) return;
+    const again = held.current?.body === mark ? held.current : null;
+    if (!online) {
+      stop(again ? "lost" : "offline");
+      return;
+    }
+    sending.current = true;
+    setBusy(true);
+    setStopped(null);
+    setSaid(null);
+    const key = again?.key ?? newCommand().key;
+    held.current = { key, body: mark };
+    let answer: Fetched<SuggestionBody>;
+    try {
+      answer = await answerSuggestion(send, key, found.id, found.version, answerBody);
+    } catch (failed) {
+      sending.current = false;
+      if (mounted.current) setBusy(false);
+      if (retryable(failed)) {
+        stop("lost");
+        return;
+      }
+      held.current = null;
+      const failure = failed instanceof FailureError ? failed.failure : null;
+      if (failure?.kind === "versionConflict" || failure?.kind === "stateConflict") {
+        // It moved meanwhile (another phone, Studio): read again, the answer kept to send again.
+        setContact(false);
+        setSaid({ text: tb("suggest.view.changed"), tone: "changed" });
+        retry();
+      } else if (failure?.kind === "missing") retry();
+      else if (failure?.kind === "invalid" && failure.param === "message") {
+        setContact(false);
+        setError(tb("suggest.errors.text"));
+        setAttempt((count) => count + 1);
+      } else stop("failed");
+      return;
+    }
+    held.current = null;
+    client.setQueryData(keys.suggestion(found.id), { data: answer.data, at: answer.at });
+    void client.invalidateQueries({ queryKey: keys.mySuggestions() });
+    sending.current = false;
+    if (mounted.current) {
+      setBusy(false);
+      setContact(false);
+      setText("");
+      setSaid({ text: tb("suggest.view.answered"), tone: "done" });
+    }
+  };
+  const check = () => {
+    const refused =
+      message === ""
+        ? tb("suggest.view.answerNeeded")
+        : holdsContactAddress(message)
+          ? tb("suggest.errors.address")
+          : undefined;
+    setError(refused);
+    if (refused) {
+      setAttempt((count) => count + 1);
+      return;
+    }
+    if (holdsContactDetails(message) && accepted.current !== mark) setContact(true);
+    else void submit();
+  };
+
+  // B05 on the product's name: the draft no longer waits on this suggestion.
+  const searchAgain = () => {
+    void keep({
+      words: shown.name.slice(0, MOST_NAME),
+      chosen: null,
+      keptAt: new Date().toISOString(),
+      suggestion: undefined,
+    })
+      .catch(() => undefined)
+      .then(() => {
+        router.push(SEARCH);
+      });
+  };
+
+  if (contact && found.status === "needs_information")
+    return (
+      <SuggestContact
+        onBack={() => {
+          setContact(false);
+        }}
+        texts={[{ label: tb("suggest.view.answerLabel"), text: message }]}
+        editLabel={tb("suggest.view.contactEdit")}
+        onEdit={() => {
+          setContact(false);
+        }}
+        onSend={() => {
+          accepted.current = mark;
+          void submit();
+        }}
+        busy={busy}
+        testID="suggestion-contact"
+      />
+    );
+  const entry = found.status === "resolved" ? found.entry : undefined;
+  return (
+    <SuggestionView
+      onBack={back}
+      suggestion={shown}
+      draft={waitsHere}
+      stale={stale}
+      said={said}
+      {...(found.status === "needs_information"
+        ? {
+            answer: {
+              text,
+              onText: setText,
+              error,
+              attempt,
+              onSend: check,
+              busy,
+              stopped,
+            },
+          }
+        : {})}
+      {...(entry
+        ? {
+            onResume: () => {
+              // The entry and the version the buyer checked; the composer reads it again (T64).
+              const chosen = {
+                kind: entry.kind,
+                id: entry.id,
+                title: entry.title,
+                version: entry.version,
+              };
+              void keep({
+                words: draft?.words ?? entry.title.slice(0, MOST_NAME),
+                chosen,
+                keptAt: new Date().toISOString(),
+                suggestion: undefined,
+              })
+                .catch(() => undefined)
+                .then(() => {
+                  router.push(COMPOSER);
+                });
+            },
+          }
+        : {})}
+      {...(found.status === "resolved" || found.status === "rejected" ? { onSearch: searchAgain } : {})}
+    />
+  );
+}

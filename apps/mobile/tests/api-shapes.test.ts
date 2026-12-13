@@ -14,6 +14,8 @@ import {
   isCatalogEntryPage,
   isShopTypeList,
   isCatalogProposal,
+  isCatalogSuggestion,
+  isCatalogSuggestionPage,
   isCatalogProposalPage,
   isCategoryList,
   isIntent,
@@ -372,4 +374,30 @@ test("a request's count, publish, detail and list are read as the contract gives
   expect(isIntentPage({ ...page, items: [{ ...summary, offers_received: -1 }] })).toBe(false);
   expect(isIntentPage({ ...page, items: [{ ...summary, state: "open" }] })).toBe(false);
   expect(isIntentPage({ ...page, items: [{ ...summary, quantity: 0 }] })).toBe(false);
+});
+
+test("a buyer's suggestion is read in each status, with its exchanges and its entry, as the contract gives it (B06, B08; app/st2-requests-suggestions)", () => {
+  const suggestions = [...examples("getMyCatalogSuggestion"), ...examples("answerCatalogSuggestion")] as Record<
+    string,
+    unknown
+  >[];
+  expect(suggestions.length).toBeGreaterThan(2);
+  for (const value of suggestions) expect(isCatalogSuggestion(value)).toBe(true);
+  const pages = examples("listMyCatalogSuggestions");
+  expect(pages.length).toBeGreaterThan(1);
+  for (const value of pages) expect(isCatalogSuggestionPage(value)).toBe(true);
+  const [suggestion] = suggestions;
+  for (const status of ["submitted", "needs_information", "resolved", "rejected"])
+    expect([status, isCatalogSuggestion({ ...suggestion, status })]).toEqual([status, true]);
+  expect(isCatalogSuggestion({ ...suggestion, status: "withdrawn" })).toBe(false);
+  expect(isCatalogSuggestion({ ...suggestion, version: 0 })).toBe(false);
+  expect(isCatalogSuggestion({ ...suggestion, created_at: "hier" })).toBe(false);
+  expect(isCatalogSuggestion({ ...suggestion, exchanges: undefined })).toBe(false);
+  const [exchange] = suggestion?.exchanges as Record<string, unknown>[];
+  expect(isCatalogSuggestion({ ...suggestion, exchanges: [{ ...exchange, kind: "note" }] })).toBe(false);
+  expect(isCatalogSuggestion({ ...suggestion, suggested: { brand: "TCL" } })).toBe(false);
+  // A resolved one's entry is read as B05 reads one: an entry it can't trust refuses the answer.
+  const resolved = suggestions.find((one) => one.status === "resolved");
+  expect(resolved?.entry).toBeDefined();
+  expect(isCatalogSuggestion({ ...resolved, entry: { id: "x" } })).toBe(false);
 });

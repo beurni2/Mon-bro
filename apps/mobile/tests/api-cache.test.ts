@@ -80,6 +80,7 @@ test("PERSISTED lists whole key shapes: the account's own lists and the market's
     ["branch", "*", "products"],
     ["branch", "*", "proposals"],
     ["my-intents"],
+    ["my-suggestions"],
   ]);
   expect(isPersistedKey(keys.zones("loc-1"))).toBe(true);
   expect(isPersistedKey(keys.merchant("m-1"))).toBe(true);
@@ -93,6 +94,10 @@ test("PERSISTED lists whole key shapes: the account's own lists and the market's
   // Slice 3b: the branch's proposals, for Mes produits' pending cards offline.
   expect(isPersistedKey(keys.branch("b-1", "proposals"))).toBe(true);
   expect(isPersistedKey(keys.myIntents())).toBe(true);
+  // Part 4d: the buyer's suggestions, by their cards' fields (src/api/suggestions.ts `ownSuggestion`);
+  // one suggestion, with Studio's messages, stays in memory.
+  expect(isPersistedKey(keys.mySuggestions())).toBe(true);
+  expect(isPersistedKey(keys.suggestion("csg-1"))).toBe(false);
   for (const key of [
     keys.branch("b-1", "movements"),
     // A history kept before ADR-052, by variant alone; a line read alone, memory only.
