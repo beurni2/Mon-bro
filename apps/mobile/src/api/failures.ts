@@ -20,6 +20,8 @@ export const RULE_CODES = [
   "TOTP_INVALID",
   // Stage 2, part 4c: publishing a request no branch is eligible for (ai §7.2).
   "NO_ELIGIBLE_BRANCH",
+  // Part 4e: adding zones to a request that expired meanwhile.
+  "INTENT_EXPIRED",
 ] as const satisfies readonly ErrorCodeName[];
 export type RuleCode = (typeof RULE_CODES)[number];
 

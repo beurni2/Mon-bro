@@ -42,6 +42,7 @@ import {
   type PreviewProps,
   type ZonesFormProps,
 } from "../screens/Publish.tsx";
+import { AddZones, ManageAsk, type AddZonesProps, type RequestManage } from "../screens/Manage.tsx";
 import { Request, RequestWaiting } from "../screens/Request.tsx";
 import type { IntentBody } from "../api/shapes.ts";
 import {
@@ -746,10 +747,71 @@ const searches = (props: Partial<SearchesProps>) => (
     />
   </WithTabs>
 );
-/** B08 · Ma recherche, as F20 to F24 draw it; each state's change on top. */
-const request = (change: Partial<IntentBody>, stopped?: ComponentProps<typeof Request>["stopped"]) => (
+/** The commands each state allows (part 4e): F20's under an active request, F24's under an expired
+ * one, "Rouvrir pour un autre article" under a fulfilled one. */
+const commandsFor = (state: IntentBody["state"], server: string, expires: string): RequestManage =>
+  state === "active" && Date.parse(expires) > Date.parse(server)
+    ? { onZones: noop, onExtend: noop, onClose: noop }
+    : state === "active" || state === "expired" || state === "fulfilled"
+      ? { onReopen: noop }
+      : {};
+/** B08 · Ma recherche, as F20 to F25 draw it; each state's change on top. */
+const request = (
+  change: Partial<IntentBody>,
+  stopped?: ComponentProps<typeof Request>["stopped"],
+  manage?: Partial<RequestManage>,
+) => {
+  const intent = { ...labMine.intent, ...change };
+  return (
+    <WithTabs active="recherches">
+      <Request
+        intent={intent}
+        onBack={noop}
+        onHelp={noop}
+        stopped={stopped}
+        manage={{ ...commandsFor(intent.state, intent.server_time, intent.expires_at), ...manage }}
+      />
+    </WithTabs>
+  );
+};
+/** Part 4e: F25's request, reopened for another article. */
+const reopened = {
+  revision: 2,
+  version: 3,
+  offers_received: 2,
+  expires_at: labMine.reopenedUntil,
+  updated_at: labMine.reopenedAt,
+  server_time: labMine.reopenedAt,
+};
+/** Part 4e: an active request read on the 8th, a day before it expires. */
+const extended = {
+  version: 2,
+  expires_at: labMine.extendedUntil,
+  updated_at: labMine.extendedRead,
+  server_time: labMine.extendedRead,
+};
+/** B08 · Ajouter des zones (built from components). */
+const addZones = (props: Partial<AddZonesProps>) => (
   <WithTabs active="recherches">
-    <Request intent={{ ...labMine.intent, ...change }} onBack={noop} onHelp={noop} stopped={stopped} />
+    <AddZones
+      onBack={noop}
+      title={labMine.intent.product.title}
+      zones={labMine.intent.zones}
+      picked={labPublish.added}
+      others={labPublish.others}
+      othersStopped={false}
+      onToggle={noop}
+      search=""
+      onSearch={noop}
+      onSend={noop}
+      busy={false}
+      {...props}
+    />
+  </WithTabs>
+);
+const ask = (which: "close" | "reopen") => (
+  <WithTabs active="recherches">
+    <ManageAsk ask={which} title={labMine.intent.product.title} onBack={noop} onConfirm={noop} busy={false} />
   </WithTabs>
 );
 
@@ -915,6 +977,19 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B08-expiree": () => request({ state: "expired", server_time: labMine.expiredRead }),
   "B08-terminee": () => request({ state: "fulfilled", offers_received: 2 }),
   "B08-retiree": () => request({ state: "removed" }),
+  "B08-rouverte": () => request(reopened, undefined, { reopenedAt: labMine.reopenedAt }),
+  "B08-rouverte-apres-expiration": () =>
+    request({ ...reopened, revision: 1, offers_received: 0 }, undefined, { notice: { kind: "reopened" } }),
+  "B08-prolongee": () => request(extended, undefined, { notice: { kind: "extended" } }),
+  "B08-fermer": () => ask("close"),
+  "B08-rouvrir-terminee": () => ask("reopen"),
+  "B08-ajouter-des-zones": () => addZones({}),
+  "B08-zones-ajoutees": () =>
+    addZones({ done: { zones: [...labMine.intent.zones, ...labPublish.added].map((zone) => zone.name) } }),
+  "B08-recherche-changee": () => request({}, undefined, { notice: { kind: "changed" } }),
+  "B08-action-non-confirmee": () => request({}, undefined, { notice: { kind: "lost" }, onRetry: noop }),
+  "B08-aucune-boutique-maintenant": () =>
+    request({ state: "expired", server_time: labMine.expiredRead }, undefined, { notice: { kind: "noneNow" } }),
   "B08-introuvable": () => (
     <WithTabs active="recherches">
       <RequestWaiting onBack={noop} stopped={{ kind: "gone" }} onRetry={noop} />

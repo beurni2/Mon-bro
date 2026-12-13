@@ -285,6 +285,37 @@
     "id": "B08-introuvable"
   },
   {
+    "id": "B08-rouverte",
+    "reference": "design/reference/screens/B08-rouverte.png"
+  },
+  {
+    "id": "B08-rouverte-apres-expiration"
+  },
+  {
+    "id": "B08-prolongee"
+  },
+  {
+    "id": "B08-fermer"
+  },
+  {
+    "id": "B08-rouvrir-terminee"
+  },
+  {
+    "id": "B08-ajouter-des-zones"
+  },
+  {
+    "id": "B08-zones-ajoutees"
+  },
+  {
+    "id": "B08-recherche-changee"
+  },
+  {
+    "id": "B08-action-non-confirmee"
+  },
+  {
+    "id": "B08-aucune-boutique-maintenant"
+  },
+  {
     "id": "B15-aucun-plan-dans-tes-zones",
     "reference": "design/reference/screens/B15-aucun-plan-dans-tes-zones.png"
   },

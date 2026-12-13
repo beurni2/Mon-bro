@@ -269,8 +269,20 @@ export type ZonesFormProps = {
   onNext: () => void;
 };
 
-/** The zones and their picker: shared by F13, F14 and F16. */
-function ZoneChoice(props: ZonesFormProps & { withDefaults: boolean }) {
+/** What the zones' picker needs: the zones fixed, those added, and the city's others. */
+export type ZoneChoiceProps = Pick<
+  ZonesFormProps,
+  "defaults" | "extra" | "others" | "othersStopped" | "adding" | "onAdding" | "onToggle" | "search" | "onSearch"
+> & {
+  withDefaults: boolean;
+  /** The fixed zones' title: "Tes zones par défaut" (B07), or "Zones de cette recherche" (part 4e). */
+  defaultsTitle?: string | undefined;
+  /** Always open, with no button to open or close it (part 4e's own screen for adding zones). */
+  open?: boolean | undefined;
+};
+
+/** The zones and their picker: shared by F13, F14 and F16, and by part 4e's zones added. */
+export function ZoneChoice(props: ZoneChoiceProps) {
   const shownOthers = props.others?.filter((zone) =>
     zone.name.toLowerCase().includes(props.search.trim().toLowerCase()),
   );
@@ -278,7 +290,7 @@ function ZoneChoice(props: ZonesFormProps & { withDefaults: boolean }) {
     <>
       {props.withDefaults ? (
         <Card testID="publish-defaults">
-          <Txt variant="section">{tb("publish.defaults")}</Txt>
+          <Txt variant="section">{props.defaultsTitle ?? tb("publish.defaults")}</Txt>
           {props.defaults.map((zone) => (
             <CheckRow
               key={zone.id}
@@ -309,8 +321,10 @@ function ZoneChoice(props: ZonesFormProps & { withDefaults: boolean }) {
           <Txt variant="sub">{props.extra.length === 1 ? tb("publish.addedNote") : tb("publish.addedNoteMany")}</Txt>
         </Card>
       ) : null}
-      <Button kind="secondary" icon="plus" label={tb("publish.add")} onPress={props.onAdding} testID="publish-add" />
-      {props.adding ? (
+      {props.open ? null : (
+        <Button kind="secondary" icon="plus" label={tb("publish.add")} onPress={props.onAdding} testID="publish-add" />
+      )}
+      {props.adding || props.open ? (
         <Card testID="publish-others">
           {props.others !== null && props.others.length === 0 ? (
             <Txt variant="sub">{tb("publish.addNone")}</Txt>
@@ -330,7 +344,9 @@ function ZoneChoice(props: ZonesFormProps & { withDefaults: boolean }) {
             />
           )}
           {props.othersStopped ? <Txt variant="sub">{tb("publish.addFailed")}</Txt> : null}
-          <Link label={tb("publish.addClose")} role="button" onPress={props.onAdding} testID="publish-add-close" />
+          {props.open ? null : (
+            <Link label={tb("publish.addClose")} role="button" onPress={props.onAdding} testID="publish-add-close" />
+          )}
         </Card>
       ) : null}
     </>

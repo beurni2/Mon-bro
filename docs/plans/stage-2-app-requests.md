@@ -15,7 +15,8 @@ Each part is one PR. None draws an action that leads nowhere: Home's search fiel
 - **4a, `app/st2-requests`: B05, choosing the product.** The search of the published catalog, typed (voice is Stage 2A's). The family and its models, each with its labelled photo or placeholder (T71), its distinguishing attributes and, for a signed-in buyer, the honest count of branches in Mes zones that registered it (`countCatalogRegistrations`; ai §7.3; T73). "Un modèle précis ou toutes marques ?" for a family (cat §2.2). No match, kept as a draft. Offline, kept as a draft with its time. The query and scroll restored on return (ux §04). The choice is kept in the request's draft on the phone.
 - **4b, `app/st2-requests-composer`: B06, the composer.** The chosen product with "Changer de produit". The category schema's attributes (`getCategorySchema`), required or preferred, with "Je ne sais pas" for a preference, never turned into a requirement (ai §5.2). Condition, quantity, warranty and alternatives (spec §4, §5). The description (FQ66). "Budget total pour cette quantité" with "Ton budget reste privé." (T8). A reference photo through the signed upload URL (`createMyUpload`, T14, T15), its picked copy deleted, asked again when its upload lapsed (FQ40). No private note (FQ49). The draft on the phone per account and per feature (T66), cleared at sign-out and on an account switch.
 - **4c, `app/st2-requests-publish`: B07, B08's reads, and Home's search field.** Zones from Mes zones with additions for this request only (T17), the count again with the added zones. "Vérifie ta recherche" with "Visible uniquement par toi" apart (T8). None eligible (ai §7.2). The contact-details warning (spec §4, T14). "Publier ma recherche" under one key across retries (T54; `previewIntent`, `createIntent`). Sign-in before publishing for a guest, the draft and its destination kept (spec §4, "Guest to account"). B08: the buyer's requests and a request's detail in each of its states, read (`listMyIntents`, `getIntent`; T1, T26). Home's search field and "Trouve-moi ça" open B05, or B06's kept draft.
-- **4e, `app/st2-requests-manage`: B08's commands.** Close, extend, reopen (`closeIntent`, `renewIntent`; B08 / Rouverte), edit with the revision (`updateIntent` with `If-Match`; earlier offers "À reconfirmer", T26) and zones added to a published request. Split from 4c when 4c was planned (12 December), so each part stays one review.
+- **4e, `app/st2-requests-manage`: B08's commands.** Close, extend, reopen (`closeIntent`, `renewIntent`; B08 / Rouverte) and zones added to a published request (`updateIntent` with `If-Match`, zones only). Split from 4c when 4c was planned (12 December), so each part stays one review.
+- **4f, `app/st2-requests-edit`: "Modifier ma recherche".** The composer opened on a published request's terms, its preview, and `updateIntent` with `If-Match`: a material edit makes a new revision, and the offers it names wait "À reconfirmer" (T26) or are withdrawn (FQ69). Split from 4e when 4e was planned (12 December): it reuses B06 and B07 in an edit mode of their own, which is a review of its own. Until it lands, B08 draws no "Modifier ma recherche".
 - **4d, `app/st2-requests-suggestions`, after the api lane's slice 2d puts buyer suggestions in the contract:** "Proposer ce produit" on B05 / Aucun résultat, B06 / Produit à suggérer and Suggestion envoyée, and B08's Suggestion en revue, Informations demandées and Produit ajouté (cat §6.3; FQ55).
 
 ## Part 4a in detail
@@ -184,3 +185,53 @@ Branch `app/st2-requests-publish`, from `main` at `9754d19` (PR #116, 12 Decembe
 ### Not in 4c
 
 B08's commands (part 4e); comparing offers and threads (slice 5, B09); the reservation's card in B08 / En pause ou réservée (slice 7); suggestions (4d); Mes alertes (Stage 3).
+
+## Part 4e in detail
+
+Branch `app/st2-requests-manage`, from `main` at `786e56b` (PR #119, 12 December 2026).
+
+### What the endpoints give
+
+- `renewIntent` (`POST /v1/intents/{id}/renewal`, idempotent, `If-Match`): seven more days from now by the server's clock, eligibility checked again (spec §4; T1, T26). An active or expired request is extended; a fulfilled one opens again for another unit as a new revision, so every earlier offer needs its shop's reconfirmation. Reserved, closed or removed: STATE_CONFLICT. None eligible now: NO_ELIGIBLE_BRANCH, nothing changes.
+- `closeIntent` (`POST /v1/intents/{id}/closure`, idempotent, `If-Match`): no new lead or offer from now, its threads read-only (spec §4). Reserved: STATE_CONFLICT until its reservation ends; removed: always. A closed request can't be opened again (`renewIntent` refuses it).
+- `updateIntent` (`PATCH /v1/intents/{id}`, `If-Match`), here with `extra_zone_ids` alone: zones are only added, reaching new branches without touching compatible offers (spec §28). Expired: INTENT_EXPIRED; reserved, closed, fulfilled or removed: STATE_CONFLICT; a zone not active: ZONE_NOT_ACTIVE; none eligible: NO_ELIGIBLE_BRANCH. Its answer is `IntentRevision` (`intent`, `material`, the offers to reconfirm or withdrawn, `server_time`).
+- A stale `If-Match` is VERSION_CONFLICT with the current version. None of the three is on `dev` until the api lane's requests slice.
+
+### Routes and data
+
+- B08's detail (`app/(acheteur)/recherches/[id]/index.tsx`, moved from `[id].tsx` so that the zones screen sits beside it; `src/requests/MineFlow.tsx`) gains the commands its state allows, as F20 and F24 draw them: active and not reserved, "Ajouter des zones à cette recherche", "Prolonger ma recherche" and "Fermer ma recherche" (F20; "Modifier ma recherche" waits for 4f); expired, "Rouvrir ma recherche" (F24); fulfilled, "Rouvrir pour un autre article", then F25's "Recherche rouverte pour un autre article". Closed, removed and reserved requests have none (the contract refuses them).
+- `app/(acheteur)/recherches/[id]/zones.tsx`: the published request's zones, ticked and fixed, and the city's other open zones to add (B07's `ZonesForm` parts), then "Ajouter ces zones". No count before sending: `previewIntent` counts Mes zones as they are now, which may not be the request's, so a count there could be wrong (T73's honest count); the answer's `eligible_branches` shows on the detail after.
+- "Fermer ta recherche ?" before `closeIntent`, since nothing opens a closed request again: "Les boutiques ne pourront plus t’envoyer de nouvelles offres. Les offres déjà reçues restent consultables." with "Fermer ma recherche" and "Garder ma recherche" (new copy, built from components). Built on the detail itself (`src/screens/Manage.tsx` `ManageAsk`), not on a route of its own: the command's progress and answer stay with the request they change; Android's Back closes the question and iOS's swipe is off while it shows.
+- Reopening a fulfilled request asks first too ("Rouvrir pour un autre article ?": the offers received will need their shop's confirmation again); extending and reopening an expired one don't, as both only add days.
+- `src/api/intents.ts`: `renewIntent`, `closeIntent` (each with its key, `useCommand`, T54) and `addIntentZones` (no key: the operation takes none), each with `If-Match` and the version read; the commands' state in `src/requests/ManageFlow.tsx`; the answer replaces the request in memory (`keys.intent`) and the list is read again (`keys.myIntents`). `INTENT_EXPIRED` joins the rule codes.
+
+### Failures
+
+- VERSION_CONFLICT or STATE_CONFLICT: the request changed elsewhere (another phone, a reservation, Mon Bro): it's read again and the detail says "Ta recherche a changé. Vérifie-la avant de continuer." with what it now allows.
+- NO_ELIGIBLE_BRANCH: "Aucune boutique ne peut répondre à cette recherche maintenant. Rien n’a changé." INTENT_EXPIRED on adding zones: the request is read again, now expired, with "Rouvrir ma recherche". ZONE_NOT_ACTIVE: the zone closed, untick it.
+- Offline before sending: nothing sent. Sent with no answer (offline or unavailable after sending): "Action non confirmée", "Réessayer" under the same key and `If-Match`; a retry that finds the request already changed by the first try gets VERSION_CONFLICT and reads it again, which shows the result.
+
+### States (the Lab)
+
+- Beside their frames: `B08-aucune-reponse` (F20, now with its commands but "Modifier ma recherche"), `B08-expiree` (F24, with "Rouvrir ma recherche"), `B08-rouverte` (F25).
+- Built from components: `B08-ajouter-des-zones`, `B08-fermer` (the question), `B08-rouvrir-terminee` (the question), `B08-prolongee` (the new expiry said), `B08-recherche-changee` (a conflict), `B08-action-non-confirmee`, `B08-aucune-boutique-maintenant` (NO_ELIGIBLE_BRANCH).
+
+### Tests first
+
+- Each command sends its key and `If-Match` with the version read; a retry after no answer sends the same; the answer replaces the request and the list is read again.
+- Close asks first and sends nothing on "Garder ma recherche"; a closed request offers nothing.
+- Extend and reopen show the new expiry by `server_time`; a fulfilled one asks first, then shows F25.
+- Adding zones sends `extra_zone_ids` alone, never the budget or terms; Mes zones unchanged (T17); the new count on the detail.
+- VERSION_CONFLICT and STATE_CONFLICT read the request again; NO_ELIGIBLE_BRANCH changes nothing; INTENT_EXPIRED shows the expired request.
+- The commands only in the states the contract allows them.
+
+### Not in 4e
+
+"Modifier ma recherche" (4f); the offers and conversations behind "Consulter les anciennes offres", "Consulter les offres et conversations" and "Consulter l’historique précédent" (slice 5, B09), not drawn until then; the reservation's card (slice 7).
+
+### As built (first commit)
+
+- The api lane confirmed (06:20 UTC, 12 December) that `extra_zone_ids` on `updateIntent` holds only the zones to add, an id already in the request changes nothing, the extras stay at 50 at most after the union (INVALID_REQUEST past it), adding zones makes no new revision, and nothing in `Intent` marks a request reopened: F25 shows right after the reopen, for as long as the detail stays open.
+- Added to the states: `B08-rouverte-apres-expiration` ("Ta recherche est rouverte", after F24's "Rouvrir ma recherche") and `B08-zones-ajoutees` (the zones screen's answer).
+- A try with no answer then VERSION_CONFLICT on adding zones reads the request: if it holds every zone sent, the zones were added.
+- After the independent review: a try with no answer is held as it was sent (its key and version) and only ever sent again as that; a question sends the version it was asked about; a read still out is cancelled before a command's answer is kept; each result is said to a screen reader and focus returns to the button that opened a question; RATE_LIMITED and too many zones have their own words.
