@@ -370,7 +370,9 @@ describe("a branch's registration (app.branch_product)", () => {
       const { product: prd } = await product(tx);
       const bpr = await register(tx, await branch(tx), await variant(tx, prd));
       expect(await sqlState(tx, (sp) => sp`DELETE FROM app.branch_product WHERE id = ${bpr}`)).toBe(REFUSED);
-      expect(await sqlState(tx, (sp) => sp`TRUNCATE app.branch_product`)).toBe(REFUSED);
+      // A decided proposal names the registration its approval made (0020), so a plain TRUNCATE stops at
+      // that reference; with CASCADE it reaches this table's own guard first, as catalog_entry's test does.
+      expect(await sqlState(tx, (sp) => sp`TRUNCATE app.branch_product CASCADE`)).toBe(REFUSED);
     });
   });
 });

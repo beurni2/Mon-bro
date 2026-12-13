@@ -3,7 +3,9 @@
 // and 8): cat §8.2's six rows; categories granting nothing; only compatible, active, available
 // registrations in accepted zones; a required attribute unknown or wrong, a wrong condition; a family, an
 // exact variant and a merged one; each branch-side term turned off one at a time; the requirements' rule
-// on its own; and the counts countCatalogRegistrations answers, which agree with the predicate.
+// on its own; and the counts countCatalogRegistrations answers, which agree with the predicate. Since
+// slice 2d (docs/plans/stage-2-submissions.md): seller.registration_pending, a branch whose only basis
+// is a consented proposal waiting for Studio, refused until Studio's decision registers it.
 import { randomUUID } from "node:crypto";
 import { eligibleBranches, isEligible, type Demand } from "@monbro/api";
 import type { LightMyRequestResponse } from "fastify";
@@ -215,6 +217,45 @@ describe("cat §8.2: a buyer asks for a new Smart TV 43″ with Wi-Fi in Gounghi
     });
     expect(proposed.statusCode).toBe(201);
     expect(await eligible(at.branchId)).toBe(false);
+  });
+
+  it("refuses seller.registration_pending, its television proposed with consent and every attribute, until Studio matches it as described (CAT-04)", async () => {
+    // slice 2d (cat §6.2): the consent is the shop's word to register it once approved; pending, it is
+    // no registration, so nothing reaches the branch; the decision registers it in the same command.
+    const { shop: at } = await seller(gounghin.id, []);
+    const proposed = await call(kit, "POST", "/v1/catalog/proposals", at.owner.access, {
+      payload: {
+        branch_id: at.branchId,
+        proposed: {
+          category_id: screens,
+          product_name: "Smart TV 43 pouces",
+          brand: "Hisense",
+          pack: { count: 1 },
+          specs: [],
+          attributes: [size(43), wifi(true)],
+        },
+        condition: "new",
+        register_if_approved: true,
+      },
+      headers: { "idempotency-key": randomUUID() },
+    });
+    expect(proposed.statusCode).toBe(201);
+    expect(await eligible(at.branchId)).toBe(false);
+    expect(await eligible(at.branchId, tv({ entryId: idOf(hisense), requirements: [] }))).toBe(false);
+    const decided = await call(
+      kit,
+      "POST",
+      `/v1/studio/catalog-proposals/${proposed.json<Json>()["id"] as string}/reviews`,
+      admin.access,
+      {
+        payload: { outcome: "match", entry_id: idOf(hisense), as_described: true },
+        headers: { "idempotency-key": randomUUID(), "if-match": '"1"' },
+      },
+    );
+    expect(decided.statusCode).toBe(201);
+    expect(decided.json<Json>()["registration"]).toMatchObject({ outcome: "registered" });
+    expect(await eligible(at.branchId)).toBe(true);
+    expect(await eligible(at.branchId, tv({ entryId: idOf(hisense), requirements: [] }))).toBe(true);
   });
 });
 

@@ -9003,7 +9003,7 @@
       "post": {
         "operationId": "withdrawCatalogProposal",
         "summary": "Withdraw a proposed product",
-        "description": "For staff at its branch holding a catalog task: takes back a proposal waiting for Studio or for the shop's answer (cat §6.1). Final: it grants nothing, and a corrected product is a new proposal. A decided or withdrawn one answers STATE_CONFLICT.",
+        "description": "For staff at its branch holding a catalog task: takes back a proposal waiting for Studio or for the shop's answer (cat §6.1). Final: it grants nothing, and the product proposed again is a new proposal. A decided or withdrawn one answers STATE_CONFLICT.",
         "parameters": [
           {
             "name": "proposal_id",
@@ -9021,6 +9021,16 @@
             "$ref": "#/components/parameters/IfMatch"
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CatalogProposalWithdrawal"
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "description": "Withdraw a proposed product",
@@ -26479,7 +26489,7 @@
       "post": {
         "operationId": "decideCatalogProposal",
         "summary": "Decide on a proposed product",
-        "description": "Accept it as a new variant, match it to an existing one, or reject it with a reason (S02). An accepted variant joins the catalog as a published variant of its product's family, following its category's latest published schema (ADR-044); a category whose schema versions are all drafts answers INVALID_REQUEST naming `outcome` (publish its schema first), and so does a family that's archived, or whose published version states a value or requires a key the variant doesn't state (the publication checks `family` and `required_attributes`; match or reject instead). Stage 1's three outcomes, kept until S02 decides through decideCatalogSubmission (slice 2d): an accept makes the variant as the shop wrote it, so with the shop's consent it registers it at the branch as decideCatalogSubmission's approval does (FQ79: an accept counts as described); a match never registers it. A proposal whose shop corrected its description answers an accept with INVALID_REQUEST naming `outcome`: approve it through decideCatalogSubmission, as the variant made from the correction. A proposal not waiting for Studio (decided, withdrawn, or waiting for the shop's answer) answers STATE_CONFLICT. Studio roles: admin.",
+        "description": "Accept it as a new variant, match it to an existing one, or reject it with a reason (S02). An accepted variant joins the catalog as a published variant of its product's family, following its category's latest published schema (ADR-044); a category whose schema versions are all drafts answers INVALID_REQUEST naming `outcome` (publish its schema first), and so does a family that's archived, or whose published version states a value or requires a key the variant doesn't state (the publication checks `family` and `required_attributes`; match or reject instead). Stage 1's three outcomes, kept until S02 decides through decideCatalogSubmission (slice 2d): an accept makes the variant from Stage 1's description (name, brand, grade, pack and specs, new), so with the shop's consent it registers it at the branch as decideCatalogSubmission's approval does (FQ79: an accept counts as described); a match never registers it. A proposal that states more than Stage 1's description (a model, a barcode, attributes, a used condition) or whose shop corrected it answers an accept with INVALID_REQUEST naming `outcome`: approve it through decideCatalogSubmission, as the variant Studio makes in the editor. A proposal not waiting for Studio (decided, withdrawn, or waiting for the shop's answer) answers STATE_CONFLICT. Studio roles: admin.",
         "x-studio-roles": [
           "admin"
         ],
@@ -26708,7 +26718,7 @@
       "post": {
         "operationId": "decideCatalogSubmission",
         "summary": "Decide on a shop's proposal",
-        "description": "Approve it as the published variant Studio made for it, match it to an existing published variant, ask the shop for information, or reject it with the reason the shop reads (S02 / Proposition; cat §6.1, §6.2; FQ54). With the shop's consent, an approval or a match registers the variant at the shop's branch in the proposal's condition, in the same command, only if Studio says it is the product described (FQ79), the variant allows the condition and the consent's giver can still register there; the answer's `registration` says what happened, and a retry registers nothing twice (CAT-04). A family, a draft, or an archived or merged variant answers INVALID_REQUEST naming `entry_id`. A proposal not waiting for Studio answers STATE_CONFLICT; one the shop answered or withdrew since it was read, VERSION_CONFLICT. Studio roles: admin.",
+        "description": "Approve it as the published variant Studio made for it, match it to an existing published variant, ask the shop for information, or reject it with the reason the shop reads (S02 / Proposition; cat §6.1, §6.2; FQ54). With the shop's consent, an approval or a match registers the variant at the shop's branch in the proposal's condition, in the same command, only if Studio says it is the product described (FQ79), the variant allows the condition and the consent's giver can still register there; the answer's `registration` says what happened, and a retry registers nothing twice (CAT-04). A family, a draft, an archived or merged variant, or an id that names nothing answers INVALID_REQUEST naming `entry_id`. A proposal not waiting for Studio answers STATE_CONFLICT; one the shop answered or withdrew since it was read, VERSION_CONFLICT. Studio roles: admin.",
         "x-studio-roles": [
           "admin"
         ],
@@ -41508,9 +41518,15 @@
         "description": "The shop's answer to Studio's request for information (cat §6.1): a message, and the product described again, corrected, when Studio asked for it. The original stays as submitted, and so do the category (another `category_id` answers INVALID_REQUEST naming `proposed.category_id`) and the condition: goods in another category or condition are another proposal.",
         "type": "object",
         "required": [
+          "branch_id",
           "message"
         ],
         "properties": {
+          "branch_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "The branch the proposal came from (T20: every merchant command names its branch); another answers NOT_FOUND, as a proposal that isn't there."
+          },
           "message": {
             "type": "string",
             "minLength": 1,
@@ -41693,7 +41709,7 @@
         }
       },
       "CatalogProposalStatus": {
-        "description": "submitted waits for Studio (cat §6.1's pending); needs_information waits for the shop's answer; accepted published it as a new variant (approved); matched pointed it at an existing one (merged); rejected says why; withdrawn the shop took it back. Accepted, matched, rejected and withdrawn are final; a corrected product is a new proposal.",
+        "description": "submitted waits for Studio (cat §6.1's pending); needs_information waits for the shop's answer; accepted published it as a new variant (approved); matched pointed it at an existing one (merged); rejected says why; withdrawn the shop took it back. Accepted, matched, rejected and withdrawn are final: the product proposed again after one of them is a new proposal.",
         "type": "string",
         "enum": [
           "submitted",
@@ -41703,6 +41719,21 @@
           "rejected",
           "withdrawn"
         ]
+      },
+      "CatalogProposalWithdrawal": {
+        "description": "The shop takes back its proposal (cat §6.1), from the branch it came from.",
+        "type": "object",
+        "required": [
+          "branch_id"
+        ],
+        "properties": {
+          "branch_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "The branch the proposal came from (T20: every merchant command names its branch); another answers NOT_FOUND, as a proposal that isn't there."
+          }
+        },
+        "additionalProperties": false
       },
       "CatalogPublication": {
         "description": "Publish the entry's draft, as previewed.",

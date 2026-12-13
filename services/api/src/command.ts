@@ -331,7 +331,8 @@ export interface AuditEvent {
    * optional (db/migrations/0008, 0010), with a category's creation and its schema's saves and
    * publications (0014), with a catalog entry's creation, saves, discards and publications (0015),
    * with a shop type's creation and changes (0016), with a library image's creation and approval
-   * (0017), and with a branch's registrations and their changes (0018).
+   * (0017), with a branch's registrations and their changes (0018), and with an approval of a shop's
+   * proposal and the shop's answer and withdrawal (0020).
    */
   readonly reason: string | null;
   readonly requestId: string;
@@ -352,6 +353,9 @@ export interface OutboxEvent {
     | "geography.changed"
     | "verification.decided"
     | "catalog_proposal.decided"
+    | "catalog_proposal.information_requested"
+    | "catalog_proposal.answered"
+    | "catalog_proposal.withdrawn"
     | "variant.merged"
     | "feature_switch.changed"
     | "category_schema.published"

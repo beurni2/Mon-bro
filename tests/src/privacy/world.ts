@@ -247,6 +247,10 @@ export interface PlantedWorld extends World {
   freshPhoto(role: Role): Promise<string>;
   /** A verification's version now. */
   verificationVersion(verificationId: string): Promise<number>;
+  /** A catalog proposal's status and version now (slice 2d). */
+  proposalState(
+    proposalId: string,
+  ): Promise<{ readonly status: string; readonly version: number; readonly branch: string }>;
   /**
    * The catalog (S02, M07): an active variant in the world's category, one merged into it, a word of
    * their label to search for, the proposals (`Proposals`), and the photo of the one to read.
@@ -254,6 +258,8 @@ export interface PlantedWorld extends World {
   readonly catalog: {
     readonly variant: string;
     readonly merged: string;
+    /** Another active variant, registered nowhere, for Studio to approve `proposals.consented` as (slice 2d). */
+    readonly approvable: string;
     readonly word: string;
     readonly proposals: Proposals;
     readonly photo: string;
@@ -392,10 +398,30 @@ interface Keeper {
  * Proposals of a missing product (M07): at the merchant's first branch, waiting for Studio, one to
  * read (and refuse decisions on, with a photo and a note), one to accept, one to match, one to decide
  * twice under one key, and one of a product the catalog already holds (its equivalence key the active
- * variant's); one at its second branch Studio rejected; one at the competitor's branch.
+ * variant's); one at its second branch Studio rejected; one at the competitor's branch. Since slice 2d
+ * (cat §6.1, §6.2), at the first branch: `asked`, waiting for the shop's answer to Studio's request
+ * (its message the branch's staff's and the admin's, Studio's own note the admin's alone), with a
+ * photo; `consented`, waiting for Studio with the shop's consent to its registration, proposed by the
+ * sales clerk; `withdraw`, for Studio to ask about and the shop to withdraw; `refuse`, to reject twice
+ * under one key. And `rival`, at the competitor's branch, describing what `held` describes, so Studio
+ * groups the two as duplicates (cat §6.2) and neither shop's answers may name the other's.
  */
 export type Proposals = Readonly<
-  Record<"review" | "accept" | "match" | "replay" | "held" | "rejected" | "competitor", string>
+  Record<
+    | "review"
+    | "accept"
+    | "match"
+    | "replay"
+    | "held"
+    | "rejected"
+    | "competitor"
+    | "asked"
+    | "consented"
+    | "withdraw"
+    | "refuse"
+    | "rival",
+    string
+  >
 >;
 
 const AT = "2026-12-02T08:40:00Z";
@@ -1309,6 +1335,7 @@ export async function plantWorld(
     const product = random("prd");
     const variant = random("var");
     const merged = random("var");
+    const approvable = random("var");
     const sack = (kg: number): VariantFacts["pack"] => ({
       count: 1,
       container: "sac",
@@ -1316,6 +1343,7 @@ export async function plantWorld(
     });
     const facts: VariantFacts = { productName, pack: sack(25), specs: [] };
     const mergedFacts: VariantFacts = { productName, pack: sack(50), specs: [] };
+    const approvableFacts: VariantFacts = { productName, pack: sack(10), specs: [] };
     const proposals = {
       review: random("cpr"),
       accept: random("cpr"),
@@ -1324,11 +1352,17 @@ export async function plantWorld(
       held: random("cpr"),
       rejected: random("cpr"),
       competitor: random("cpr"),
+      asked: random("cpr"),
+      consented: random("cpr"),
+      withdraw: random("cpr"),
+      refuse: random("cpr"),
+      rival: random("cpr"),
     };
     const first: Role[] = [...FIRST_BRANCH_STAFF, ...PROPOSAL_READERS];
     const second: Role[] = [...SECOND_BRANCH_STAFF, ...PROPOSAL_READERS];
     const theirs: Role[] = [...C_STAFF, ...PROPOSAL_READERS];
     const photo = random("upl");
+    const askedPhoto = random("upl");
     sentinels.push(
       shopSentinel("the proposal to read's id", [proposals.review], first),
       shopSentinel("the proposal to accept's id", [proposals.accept], first),
@@ -1338,6 +1372,12 @@ export async function plantWorld(
       shopSentinel("the rejected proposal's id", [proposals.rejected], second),
       shopSentinel("the competitor's proposal's id", [proposals.competitor], theirs),
       shopSentinel("the proposal to read's photo's id", [photo], first),
+      shopSentinel("the proposal waiting for an answer's id", [proposals.asked], first),
+      shopSentinel("the proposal with consent's id", [proposals.consented], first),
+      shopSentinel("the proposal to withdraw's id", [proposals.withdraw], first),
+      shopSentinel("the proposal rejected twice's id", [proposals.refuse], first),
+      shopSentinel("the competitor's duplicate proposal's id", [proposals.rival], theirs),
+      shopSentinel("the proposal waiting for an answer's photo's id", [askedPhoto], first),
     );
     await sql.begin(async (tx) => {
       await tx`INSERT INTO app.product (id, category_id, name, name_key, created_at)
@@ -1345,6 +1385,7 @@ export async function plantWorld(
       for (const [id, of, status, into] of [
         [variant, facts, "active", null],
         [merged, mergedFacts, "merged", variant],
+        [approvable, approvableFacts, "active", null],
       ] as const) {
         const label = variantLabel(of);
         await tx`
@@ -1368,22 +1409,49 @@ export async function plantWorld(
         productName: string;
         privateBrand: boolean;
         rejected?: boolean;
+        /** The shop's consent to its registration on approval (cat §6.2), given with it. */
+        consented?: boolean;
+        /** A photo, then Studio's request for information, which it waits for the shop to answer. */
+        asked?: { readonly photo: string };
       }) => {
         const brand = options.privateBrand ? nameSentinel(`${options.label}'s brand`, options.readers) : undefined;
         const note = nameSentinel(`${options.label}'s note to Studio`, PROPOSAL_READERS);
         const reason = options.rejected ? nameSentinel(`${options.label}'s reason`, options.readers) : undefined;
         sentinels.push(note, ...(brand ? [brand] : []), ...(reason ? [reason] : []));
         const of: VariantFacts = { productName: options.productName, brand: brand?.name, pack: sack(25), specs: [] };
+        // Made submitted, then rejected one version up, as the commands do (0020).
         await tx`
           INSERT INTO app.catalog_proposal (id, merchant_id, branch_id, proposer_id, category_id, product_name, brand,
                                             grade, pack_count, pack_container, size_value, size_unit, specs,
-                                            equivalence_key, note, request_id, created_at, status, variant_id, reason,
-                                            decided_by, decided_at)
+                                            equivalence_key, note, request_id, created_at, status, consented_at)
           VALUES (${options.id}, ${options.merchant}, ${options.branch}, ${options.proposer}, ${category},
                   ${options.productName}, ${brand?.name ?? null}, NULL, 1, 'sac', 25, 'kg', '[]'::jsonb,
-                  ${equivalenceKey(of)}, ${note.name}, ${`req_${letters(11)}`}, ${DAY_BEFORE},
-                  ${options.rejected ? "rejected" : "submitted"}, NULL, ${reason?.name ?? null},
-                  ${options.rejected ? studioUsers["studio.admin"] : null}, ${options.rejected ? AT : null})`;
+                  ${equivalenceKey(of)}, ${note.name}, ${`req_${letters(11)}`}, ${DAY_BEFORE}, 'submitted',
+                  ${options.consented ? DAY_BEFORE : null})`;
+        if (options.asked !== undefined) {
+          // Its photo while it waits for Studio; then Studio's request, one version up, with the
+          // exchange that says it (0020): its message for the branch's staff and the admin, Studio's
+          // own note for the admin alone.
+          const message = nameSentinel(`${options.label}'s request from Studio`, options.readers);
+          const own = nameSentinel(`${options.label}'s request's note for Studio`, PROPOSAL_READERS);
+          sentinels.push(message, own);
+          await readyUpload(tx, options.asked.photo, options.merchant, staffUsers["staff.owner"], "catalog_photo");
+          await tx`INSERT INTO app.catalog_proposal_photo (upload_id, merchant_id, proposal_id, position)
+                   VALUES (${options.asked.photo}, ${options.merchant}, ${options.id}, 0)`;
+          await tx`UPDATE app.catalog_proposal SET status = 'needs_information', version = 2 WHERE id = ${options.id}`;
+          await tx`
+            INSERT INTO app.catalog_proposal_exchange (id, proposal_id, merchant_id, proposal_version, kind, message,
+                                                       reason, author_id, request_id, at)
+            VALUES (${random("cpx")}, ${options.id}, ${options.merchant}, 2, 'request', ${message.name}, ${own.name},
+                    ${studioUsers["studio.admin"]}, ${`req_${letters(11)}`}, ${AT})`;
+        }
+        if (reason !== undefined) {
+          await tx`
+            UPDATE app.catalog_proposal
+            SET status = 'rejected', reason = ${reason.name}, decided_by = ${studioUsers["studio.admin"]},
+                decided_at = ${AT}, version = 2
+            WHERE id = ${options.id}`;
+        }
       };
       const atFirst = {
         merchant,
@@ -1422,6 +1490,33 @@ export async function plantWorld(
         rejected: true,
       });
       await propose({
+        ...atFirst,
+        id: proposals.asked,
+        label: "the proposal waiting for an answer",
+        asked: { photo: askedPhoto },
+      });
+      await propose({
+        ...atFirst,
+        id: proposals.consented,
+        label: "the proposal with consent",
+        productName: `Nouveau ${letters(8)}`,
+        privateBrand: false,
+        consented: true,
+      });
+      await propose({ ...atFirst, id: proposals.withdraw, label: "the proposal to withdraw" });
+      // What `held` describes, from the competitor: Studio's duplicate group, never the shops'.
+      await propose({
+        id: proposals.rival,
+        label: "the competitor's duplicate proposal",
+        merchant: competitor,
+        branch: competitorBranch,
+        proposer: staffUsers["seller.competing_branch"],
+        readers: theirs,
+        productName,
+        privateBrand: false,
+      });
+      await propose({ ...atFirst, id: proposals.refuse, label: "the proposal rejected twice" });
+      await propose({
         id: proposals.competitor,
         label: "the competitor's proposal",
         merchant: competitor,
@@ -1435,7 +1530,7 @@ export async function plantWorld(
       await tx`INSERT INTO app.catalog_proposal_photo (upload_id, merchant_id, proposal_id, position)
                VALUES (${photo}, ${merchant}, ${proposals.review}, 0)`;
     });
-    return { variant, merged, word, proposals, photo };
+    return { variant, merged, approvable, word, proposals, photo };
   }
 
   /**
@@ -1817,6 +1912,11 @@ export async function plantWorld(
     async verificationVersion(verificationId) {
       const [row] = await sql<{ version: number }[]>`SELECT version FROM app.verification WHERE id = ${verificationId}`;
       return row?.version ?? 0;
+    },
+    async proposalState(proposalId) {
+      const [row] = await sql<{ status: string; version: number; branch: string }[]>`
+        SELECT status, version, branch_id AS branch FROM app.catalog_proposal WHERE id = ${proposalId}`;
+      return row ?? { status: "missing", version: 0, branch };
     },
     async freshZone() {
       const id = random("zon");

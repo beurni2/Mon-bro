@@ -529,7 +529,7 @@ export const CatalogProposalCreate = named(
 
 export const CatalogProposalStatus = named(
   "CatalogProposalStatus",
-  "submitted waits for Studio (cat §6.1's pending); needs_information waits for the shop's answer; accepted published it as a new variant (approved); matched pointed it at an existing one (merged); rejected says why; withdrawn the shop took it back. Accepted, matched, rejected and withdrawn are final; a corrected product is a new proposal.",
+  "submitted waits for Studio (cat §6.1's pending); needs_information waits for the shop's answer; accepted published it as a new variant (approved); matched pointed it at an existing one (merged); rejected says why; withdrawn the shop took it back. Accepted, matched, rejected and withdrawn are final: the product proposed again after one of them is a new proposal.",
   Type.Enum(["submitted", "needs_information", "accepted", "matched", "rejected", "withdrawn"]),
 );
 
@@ -609,6 +609,9 @@ export const CatalogProposalAnswer = named(
   "CatalogProposalAnswer",
   "The shop's answer to Studio's request for information (cat §6.1): a message, and the product described again, corrected, when Studio asked for it. The original stays as submitted, and so do the category (another `category_id` answers INVALID_REQUEST naming `proposed.category_id`) and the condition: goods in another category or condition are another proposal.",
   input({
+    branch_id: id(
+      "The branch the proposal came from (T20: every merchant command names its branch); another answers NOT_FOUND, as a proposal that isn't there.",
+    ),
     message: noteText(500, "The answer, as Studio reads it."),
     proposed: opt(ProposedVariantInput),
     photo_upload_ids: opt(
@@ -618,6 +621,16 @@ export const CatalogProposalAnswer = named(
         description:
           "More reference photos, within the proposal's four: ready `catalog_photo` uploads of this merchant.",
       }),
+    ),
+  }),
+);
+
+export const CatalogProposalWithdrawal = named(
+  "CatalogProposalWithdrawal",
+  "The shop takes back its proposal (cat §6.1), from the branch it came from.",
+  input({
+    branch_id: id(
+      "The branch the proposal came from (T20: every merchant command names its branch); another answers NOT_FOUND, as a proposal that isn't there.",
     ),
   }),
 );

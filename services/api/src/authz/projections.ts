@@ -139,6 +139,20 @@ export const UNIONS: Readonly<
       rejected: "BranchProductRejected",
     },
   },
+  CatalogProposalRegistration: {
+    key: "outcome",
+    members: { registered: "CatalogProposalRegistered", not_registered: "CatalogProposalNotRegistered" },
+  },
+  StudioCatalogSubmission: {
+    key: "source",
+    members: { shop: "StudioShopSubmission", buyer: "StudioBuyerSubmission" },
+  },
+};
+
+/** What an approval or a match registered (slice 2d), the same for the shop and for Studio. */
+const REGISTRATION: Readonly<Record<string, readonly string[]>> = {
+  CatalogProposalRegistered: ["outcome", "branch_product_id"],
+  CatalogProposalNotRegistered: ["outcome", "reason"],
 };
 
 /** Each audience's whitelist: the contract's schema name, and the fields it may carry. */
@@ -311,7 +325,9 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     // A shop's proposals of a missing product (M07): as written, with Studio's decision; a reason
     // only with a rejection (catalog.ts `proposalOf` leaves an accept's and a match's out: the
     // privacy matrix plants those for Studio's admin alone, so a regression shows), never the note
-    // to Studio.
+    // to Studio. Since slice 2d: its version, condition and consent, Studio's requests by what the
+    // shop reads (never the operator or Studio's own note) and the shop's answers, the corrected
+    // description, and what the decision registered (cat §6.1, §6.2).
     CatalogProposalPage: ["items:CatalogProposal[]", "next_cursor"],
     CatalogProposal: [
       "id",
@@ -323,9 +339,27 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "reason",
       "created_at",
       "decided_at",
+      "version",
+      "condition",
+      "consented_at",
+      "exchanges:CatalogProposalExchange[]",
+      "current:ProposedVariant",
+      "registration:CatalogProposalRegistration",
     ],
+    CatalogProposalExchange: ["kind", "message", "corrected:ProposedVariant", "at"],
+    ...REGISTRATION,
     BranchRef: ["id", "merchant_id", "name", "zone:ZoneRef"],
-    ProposedVariant: ["category_id", "product_name", "brand", "grade", "pack:Pack", "specs:Spec[]"],
+    ProposedVariant: [
+      "category_id",
+      "product_name",
+      "brand",
+      "grade",
+      "model",
+      "gtin",
+      "pack:Pack",
+      "specs:Spec[]",
+      "attributes:AttributeValue[]",
+    ],
     Pack: ["count", "container", "size:PackSize"],
     PackSize: ["value", "unit"],
     Spec: ["key", "label", "value"],
@@ -479,7 +513,10 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     CampaignEligibility: ["status", "missing[]"],
     DocumentReadUrl: ["url", "expires_at", "server_time"],
     // S02 (spec §19): a proposal with its merchant and branch, the shop's note, its photos (signed
-    // read URLs), the variants it may duplicate, and the decision with its operator.
+    // read URLs), the variants it may duplicate, and the decision with its operator. Since slice 2d:
+    // its version, condition and consent, the exchanges with the operator and Studio's own note, its
+    // waiting duplicate group (cat §6.2: Studio's alone), Studio's word that it is the product
+    // described (FQ79) and what the decision registered.
     StudioCatalogProposalPage: ["items:StudioCatalogProposal[]", "next_cursor"],
     StudioCatalogProposal: [
       "id",
@@ -495,8 +532,46 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "reason",
       "decided_at",
       "decided_by:Operator",
+      "version",
+      "condition",
+      "consented_at",
+      "current:ProposedVariant",
+      "exchanges:StudioCatalogExchange[]",
+      "duplicates:StudioSubmissionRef[]",
+      "as_described",
+      "registration:CatalogProposalRegistration",
     ],
-    ProposedVariant: ["category_id", "product_name", "brand", "grade", "pack:Pack", "specs:Spec[]"],
+    StudioCatalogExchange: ["kind", "message", "reason", "by:Operator", "corrected:ProposedVariant", "at"],
+    StudioSubmissionRef: ["id", "source", "branch:BranchRef"],
+    ...REGISTRATION,
+    // S02's queue of missing products (cat §6; slice 2d): each by source, a buyer's by its id alone
+    // (T13; FQ55), with its duplicate group's count.
+    StudioCatalogSubmissionPage: ["items:StudioCatalogSubmission[]", "next_cursor"],
+    StudioShopSubmission: [
+      "source",
+      "id",
+      "product_name",
+      "category_id",
+      "duplicates",
+      "created_at",
+      "merchant:MerchantRef",
+      "branch:BranchRef",
+      "condition",
+      "consent",
+      "status",
+    ],
+    StudioBuyerSubmission: ["source", "id", "product_name", "category_id", "duplicates", "created_at", "status"],
+    ProposedVariant: [
+      "category_id",
+      "product_name",
+      "brand",
+      "grade",
+      "model",
+      "gtin",
+      "pack:Pack",
+      "specs:Spec[]",
+      "attributes:AttributeValue[]",
+    ],
     Pack: ["count", "container", "size:PackSize"],
     PackSize: ["value", "unit"],
     Spec: ["key", "label", "value"],
