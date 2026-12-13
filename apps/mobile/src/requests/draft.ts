@@ -11,14 +11,22 @@
 // (src/session/storage.ts). Part 4b adds the composer's fields (`terms`, src/requests/terms.ts):
 // the answers on the product's attributes, the condition, quantity, warranty, alternatives, the
 // buyer's description, the private budget (T8: on this phone, for this session, never in a shop's
-// view) and the reference photo's upload by its id alone, once the server has it. Part 4c carries a
-// guest's draft into the account at sign-in.
+// view) and the reference photo's upload by its id alone, once the server has it. Part 4c adds the
+// zones added to this request only (`extraZones`, T17: Mes zones never change here); the key of a
+// "Publier ma recherche" whose answer never came (`pending`, T54), with a mark of what it sent, so
+// a try after leaving B07 or restarting the app sends the same key while the request is the same,
+// and the server answers with the request it made, never a second one; and carries a guest's
+// draft into the account at sign-in: B06's "Continuer vers les zones" marks it (`carryUntil`, a
+// code's life), and only the sign-in that B06 opened takes it (`settleGuestDraft`, from B02); any
+// other sign-in deletes it, as does a mark too old, so a shared phone never hands one person's
+// words to the next account.
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 
 import { keys } from "../api/keys.ts";
-import { FIND_DRAFT } from "../session/storage.ts";
+import { FIND_DRAFT, PENDING_MAX_MS } from "../session/storage.ts";
+import { GUEST_TAG } from "../session/SessionProvider.tsx";
 import { useSession } from "../session/SessionProvider.tsx";
 import { MOST_DESCRIPTION, MOST_NUMBER, type Answer, type Terms } from "./terms.ts";
 
@@ -39,7 +47,44 @@ export type Chosen = {
   version?: number | undefined;
 };
 
-export type FindDraft = { words: string; chosen: Chosen | null; keptAt: string; terms?: Terms | undefined };
+/** A zone added to this request only (B07), by id and name. */
+export type ExtraZone = { id: string; name: string };
+
+export type FindDraft = {
+  words: string;
+  chosen: Chosen | null;
+  keptAt: string;
+  terms?: Terms | undefined;
+  /** Part 4c: the zones added to this request (T17). */
+  extraZones?: readonly ExtraZone[] | undefined;
+  /** A guest's draft on its way through sign-in: carried into the account until then. */
+  carryUntil?: string | undefined;
+  /** Part 4c: a publish whose answer never came: its key, and the mark of the body it sent. */
+  pending?: Pending | undefined;
+};
+
+/** A publish sent without an answer: its idempotency key and `bodyMark` of what it sent. */
+export type Pending = { key: string; body: string };
+
+/** A short mark of a body (53 bits, cyrb53): the same body gives the same mark, so a try sends the
+ * key kept only while what it sends is unchanged. Not a secret: the draft keeps the body's fields. */
+export function bodyMark(text: string): string {
+  let h1 = 0xdeadbeef;
+  let h2 = 0x41c6ce57;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 2654435761);
+    h2 = Math.imul(h2 ^ c, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16);
+}
+
+/** The most zones a request adds (`extra_zone_ids`). */
+export const MOST_EXTRA_ZONES = 50;
+/** The longest a zone's name kept. */
+const MOST_ZONE_NAME = 80;
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -135,6 +180,35 @@ function termsOf(value: unknown): Terms | undefined {
   };
 }
 
+/** The zones added as the app wrote them, or undefined for a list it can't trust. */
+function extraZonesOf(value: unknown): ExtraZone[] | undefined {
+  if (!Array.isArray(value) || value.length > MOST_EXTRA_ZONES) return undefined;
+  const zones: ExtraZone[] = [];
+  for (const zone of value as unknown[]) {
+    if (
+      !isObject(zone) ||
+      typeof zone.id !== "string" ||
+      !ID.test(zone.id) ||
+      typeof zone.name !== "string" ||
+      zone.name === "" ||
+      zone.name.length > MOST_ZONE_NAME ||
+      zones.some((one) => one.id === zone.id)
+    )
+      return undefined;
+    zones.push({ id: zone.id, name: zone.name });
+  }
+  return zones;
+}
+
+const MARK = /^[0-9a-f]{1,14}$/;
+
+/** A pending publish as the app wrote it, or undefined for one it can't trust. */
+function pendingOf(value: unknown): Pending | undefined {
+  if (!isObject(value) || typeof value.key !== "string" || !ID.test(value.key)) return undefined;
+  if (typeof value.body !== "string" || !MARK.test(value.body)) return undefined;
+  return { key: value.key, body: value.body };
+}
+
 /** The draft as the app wrote it, field by field, or null for none, one kept too long ago or a note
  * it can't trust. */
 function draftOf(value: unknown): FindDraft | null {
@@ -142,6 +216,15 @@ function draftOf(value: unknown): FindDraft | null {
   const chosen = chosenOf(value.chosen);
   const terms = value.terms === undefined ? undefined : termsOf(value.terms);
   if (value.terms !== undefined && terms === undefined) return null;
+  const extraZones = value.extraZones === undefined ? undefined : extraZonesOf(value.extraZones);
+  if (value.extraZones !== undefined && extraZones === undefined) return null;
+  const pending = value.pending === undefined ? undefined : pendingOf(value.pending);
+  if (value.pending !== undefined && pending === undefined) return null;
+  if (
+    value.carryUntil !== undefined &&
+    (typeof value.carryUntil !== "string" || Number.isNaN(Date.parse(value.carryUntil)))
+  )
+    return null;
   if (
     typeof value.words !== "string" ||
     value.words.length > MOST_WORDS ||
@@ -151,23 +234,76 @@ function draftOf(value: unknown): FindDraft | null {
     Date.now() - Date.parse(value.keptAt) > KEPT_DAYS * 24 * 60 * 60 * 1000
   )
     return null;
-  return { words: value.words, chosen, keptAt: value.keptAt, ...(terms ? { terms } : {}) };
+  return {
+    words: value.words,
+    chosen,
+    keptAt: value.keptAt,
+    ...(terms ? { terms } : {}),
+    ...(extraZones && extraZones.length > 0 ? { extraZones } : {}),
+    ...(typeof value.carryUntil === "string" ? { carryUntil: value.carryUntil } : {}),
+    ...(pending ? { pending } : {}),
+  };
 }
 
-/** The draft kept for this session, or null; a note of another session's is deleted. */
-export async function readDraft(tag: string): Promise<FindDraft | null> {
+/** Whether a guest's draft may still go into the account signing in: marked, and within its time. */
+const carried = (draft: FindDraft) =>
+  draft.carryUntil !== undefined &&
+  Date.now() < Date.parse(draft.carryUntil) &&
+  Date.parse(draft.carryUntil) - Date.now() <= PENDING_MAX_MS;
+
+async function readNote(): Promise<unknown> {
   const raw = await AsyncStorage.getItem(FIND_DRAFT);
-  if (raw === null) return null;
-  let value: unknown;
+  if (raw === null) return undefined;
   try {
-    value = JSON.parse(raw);
+    return JSON.parse(raw) as unknown;
   } catch {
-    value = null;
+    return null;
   }
+}
+
+/** A guest's draft marked to carry, and within its time, as the note holds it; else null. */
+const markedGuest = (value: unknown): FindDraft | null => {
+  if (!isObject(value) || value.tag !== GUEST_TAG) return null;
+  const guest = draftOf(value.draft);
+  return guest && carried(guest) ? guest : null;
+};
+
+/** The draft kept for this session, or null; a note of another session's is deleted, but for a
+ * guest's draft marked to carry, which is left for the sign-in to settle (`settleGuestDraft`): an
+ * account's read while it signs in neither takes it nor deletes it. */
+export async function readDraft(tag: string): Promise<FindDraft | null> {
+  const value = await readNote();
+  if (value === undefined) return null;
+  if (tag !== GUEST_TAG && markedGuest(value)) return null;
   const draft = isObject(value) && value.tag === tag ? draftOf(value.draft) : null;
   if (!draft) await AsyncStorage.removeItem(FIND_DRAFT);
   return draft;
 }
+
+/** Once signed in (B02), what becomes of a guest's draft: the account takes it, without its mark,
+ * when the sign-in is the one B06's "Continuer vers les zones" opened (`take`) and the mark is still
+ * good; otherwise it's deleted. A note that isn't a guest's stays as it is. */
+export async function settleGuestDraft(client: QueryClient, tag: string, take: boolean): Promise<void> {
+  const value = await readNote();
+  if (!isObject(value) || value.tag !== GUEST_TAG) return;
+  const guest = take ? markedGuest(value) : null;
+  const key = keys.findDraft(tag);
+  // A read of the account's draft already under way would answer with the note before this one.
+  await client.cancelQueries({ queryKey: key });
+  if (guest) {
+    const taken = { ...guest };
+    delete taken.carryUntil;
+    await saveDraft(tag, taken);
+    client.setQueryData(key, taken);
+    return;
+  }
+  await AsyncStorage.removeItem(FIND_DRAFT);
+  client.setQueryData(key, null);
+}
+
+/** Marks a guest's draft to go into the account signing in, for a code's life (B06's "Continuer
+ * vers les zones" before sign-in). */
+export const carryUntil = () => new Date(Date.now() + PENDING_MAX_MS).toISOString();
 
 export async function saveDraft(tag: string, draft: FindDraft): Promise<void> {
   await AsyncStorage.setItem(FIND_DRAFT, JSON.stringify({ tag, draft }));
@@ -176,10 +312,14 @@ export async function saveDraft(tag: string, draft: FindDraft): Promise<void> {
 /** The session's draft, and a way to keep a new one (saved, then shown at once) or to delete it.
  * A draft kept without `terms` keeps the composer's fields already kept: B05's words and choice
  * don't undo them (a product's own answers go with `termsFor` when another product is chosen).
- * Without a session read yet, nothing is read or kept. */
+ * So with the zones added and a pending publish (whose mark no longer matches once the request
+ * changes): kept unless given. A guest's mark to carry is kept only when given: any other keep
+ * means the guest went on without signing in. `now()` is the draft as last kept, ahead of the
+ * screen's render. Without a session read yet, nothing is read or kept. */
 export function useFindDraft(): {
   draft: FindDraft | null | undefined;
   keep: (draft: FindDraft) => Promise<void>;
+  now: () => FindDraft | null | undefined;
   drop: () => Promise<void>;
 } {
   const { cacheTag } = useSession();
@@ -195,10 +335,20 @@ export function useFindDraft(): {
   const keep = useCallback(
     async (draft: FindDraft) => {
       if (cacheTag === null) return;
-      const terms =
-        "terms" in draft ? draft.terms : client.getQueryData<FindDraft | null>(keys.findDraft(cacheTag))?.terms;
-      const next = { ...draft, ...(terms ? { terms } : {}) };
+      const now = client.getQueryData<FindDraft | null>(keys.findDraft(cacheTag));
+      const terms = "terms" in draft ? draft.terms : now?.terms;
+      const extraZones = "extraZones" in draft ? draft.extraZones : now?.extraZones;
+      const pending = "pending" in draft ? draft.pending : now?.pending;
+      const next: FindDraft = {
+        ...draft,
+        ...(terms ? { terms } : {}),
+        ...(extraZones && extraZones.length > 0 ? { extraZones } : {}),
+        ...(pending ? { pending } : {}),
+      };
       if (!terms) delete next.terms;
+      if (!extraZones || extraZones.length === 0) delete next.extraZones;
+      if (!next.carryUntil) delete next.carryUntil;
+      if (!pending) delete next.pending;
       // Shown first, then written: a keep that follows at once (B05's leaving under the composer)
       // builds on this one, not on the draft before it. One the phone couldn't write is taken back,
       // unless another came after it.
@@ -219,5 +369,9 @@ export function useFindDraft(): {
     await AsyncStorage.removeItem(FIND_DRAFT);
     client.setQueryData(keys.findDraft(cacheTag), null);
   }, [cacheTag, client]);
-  return { draft: read.data, keep, drop };
+  const now = useCallback(
+    () => (cacheTag === null ? undefined : client.getQueryData<FindDraft | null>(keys.findDraft(cacheTag))),
+    [cacheTag, client],
+  );
+  return { draft: read.data, keep, now, drop };
 }

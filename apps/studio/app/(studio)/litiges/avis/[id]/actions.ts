@@ -1,0 +1,34 @@
+"use server";
+// S04 / Avis signalé's server action (./steps.ts): the decision on the report the form names, with
+// what was chosen and typed. The report is read again after a decision recorded or found made, and
+// after one gone (`refresh`), so the page shows what the API now says. A session the API no longer
+// takes is forgotten, and the sign-in says so.
+import { refresh } from "next/cache";
+import { redirect } from "next/navigation";
+
+import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
+import { reportIdOf } from "../../../../../src/review-reports.ts";
+import { endSession } from "../../../../../src/sign-out.ts";
+import { decide, stateOf, typedOf, type DecisionState } from "./steps.ts";
+
+export async function decisionStep(previous: unknown, form: FormData): Promise<DecisionState> {
+  const from = stateOf(previous);
+  const report = reportIdOf(form.get("report"));
+  // A form Studio wouldn't send does nothing: the page keeps what it shows.
+  if (report === null) return from;
+  const session = await sessionState();
+  if (session === null) redirect("/connexion");
+  const outcome = await decide(
+    from,
+    report,
+    typedOf({ outcome: form.get("outcome"), reason: form.get("reason") }),
+    session.access_token,
+    await mockCookie(),
+  );
+  if (outcome.ended) {
+    await endSession();
+    redirect("/connexion?motif=session");
+  }
+  if (outcome.reread) refresh();
+  return outcome.state;
+}

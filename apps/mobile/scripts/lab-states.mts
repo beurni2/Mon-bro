@@ -15,5 +15,11 @@ for (const { id, reference } of states) {
   seen.add(id);
   if (reference && !existsSync(join(root, reference))) throw new Error(`${id}: no file at ${reference}`);
 }
-if (states.length === 0 || states.length > 150) throw new Error(`${String(states.length)} states: 1 to 150 allowed`);
+// The workflow's own cap (tools/ci/app_steps.py `MAX_STATES`, 300 since PR #94), read from there.
+const most = Number(
+  /^MAX_STATES = (\d+)$/mu.exec(readFileSync(join(root, "tools", "ci", "app_steps.py"), "utf8"))?.[1],
+);
+if (!Number.isInteger(most)) throw new Error("no MAX_STATES in tools/ci/app_steps.py");
+if (states.length === 0 || states.length > most)
+  throw new Error(`${String(states.length)} states: 1 to ${String(most)} allowed`);
 process.stdout.write(`${JSON.stringify(states)}\n`);

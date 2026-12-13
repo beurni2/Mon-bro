@@ -78,6 +78,7 @@ test("PERSISTED lists whole key shapes: the account's own lists and the market's
     ["merchant", "*", "proposals"],
     ["shop-types"],
     ["branch", "*", "products"],
+    ["my-intents"],
   ]);
   expect(isPersistedKey(keys.zones("loc-1"))).toBe(true);
   expect(isPersistedKey(keys.merchant("m-1"))).toBe(true);
@@ -87,6 +88,7 @@ test("PERSISTED lists whole key shapes: the account's own lists and the market's
   expect(isPersistedKey(keys.merchant("m-1", "proposals"))).toBe(true);
   expect(isPersistedKey(keys.shopTypes())).toBe(true);
   expect(isPersistedKey(keys.branch("b-1", "products"))).toBe(true);
+  expect(isPersistedKey(keys.myIntents())).toBe(true);
   for (const key of [
     keys.branch("b-1", "movements"),
     keys.branch("b-1", "stock", "var-1"),
@@ -107,6 +109,10 @@ test("PERSISTED lists whole key shapes: the account's own lists and the market's
     keys.composeEntry("fam-1"),
     keys.categorySchema("cat-1"),
     keys.myUpload("u-1"),
+    // Slice 4c: a count, and one request with its budget and photos' URLs, memory only (T8, T14).
+    keys.intentPreview('{"quantity":1}'),
+    keys.intent("int-1"),
+    ["my-intents", "int-1"],
     keys.branch("b-1", "products", "active"),
     keys.merchant("m-1", "submission"),
     keys.upload("u-1"),

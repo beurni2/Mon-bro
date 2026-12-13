@@ -40,6 +40,14 @@ export const keys = {
   categorySchema: (categoryId: string) => ["category-schema", categoryId] as const,
   /** Where the buyer's own photo upload stands (B06), by its id: memory only (T14). */
   myUpload: (uploadId: string) => ["my-upload", uploadId] as const,
+  /** Part 4c (B07): how many branches a draft's terms reach now, by those terms (no budget, T8):
+   * memory only, of the moment. */
+  intentPreview: (terms: string) => ["intent-preview", terms] as const,
+  /** The buyer's requests (B08), their fields whitelisted (src/api/intents.ts `ownIntent`): kept
+   * on the phone for reading offline; no budget, no photo. */
+  myIntents: () => ["my-intents"] as const,
+  /** One request of the buyer's (B08): its budget and signed photo URLs, memory only (T8, T14). */
+  intent: (intentId: string) => ["intent", intentId] as const,
   /** An upload's ticket holds its signed URL: never persisted (T14). */
   upload: (uploadId: string) => ["upload", uploadId] as const,
 };
@@ -70,6 +78,9 @@ export const PERSISTED: readonly (readonly string[])[] = [
   // their last refresh (Mes produits); their fields whitelisted (src/api/products.ts `ownProduct`).
   ["shop-types"],
   ["branch", "*", "products"],
+  // Part 4c (B08): the buyer's requests, read offline with the time of their last refresh; their
+  // fields whitelisted (src/api/intents.ts `ownIntent`): no budget, no photo (T8, T14).
+  ["my-intents"],
 ];
 
 /** Whether a query's key is one of PERSISTED's shapes, segment for segment. */

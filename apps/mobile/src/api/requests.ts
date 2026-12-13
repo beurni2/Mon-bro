@@ -118,6 +118,9 @@ function entryOf(kind: BuyerEntry["kind"], card: Card, required: readonly string
   };
 }
 
+/** A catalog photo another answer carries (a request's product, T71), as B05's boxes draw it. */
+export const buyerImage = (image: NonNullable<Card["image"]>): BuyerImage => imageOf(image);
+
 const buyerEntry = (entry: CatalogEntryBody): BuyerEntry =>
   entry.kind === "family" ? entryOf("family", entry, entry.required_attribute_keys) : entryOf("variant", entry);
 

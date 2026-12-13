@@ -1,0 +1,328 @@
+// B08 · Recherches and a request, and Home's way into Trouve-moi ça, as a buyer uses them
+// (docs/plans/stage-2-app-requests.md, part 4c), over Expo Router's testing library and the fake API
+// in tests/fake-api.ts:
+// - the list under "En cours" and "Historique", each request with its status, offers and date; an
+//   active one past its expiry by the server's time reads as expired (T1, T26);
+// - a request's detail in each state, the budget for the buyer alone (T8); one removed by Mon Bro
+//   gives no reason and the way to the help pages (FQ74); one not there, or not the buyer's, reads
+//   as gone (T7); one open when the connection goes stays shown under "Hors connexion", with the
+//   time of its answer (T52), and a read again that fails says so;
+// - the list kept on the phone with its whitelisted fields alone, and read offline with the time of
+//   its last refresh (T52);
+// - a guest has none, and "Créer une recherche" opens Trouve-moi ça;
+// - Home's search field and "Trouve-moi ça" open B05, or B06's kept draft (T66, FQ52).
+import { formatAmount } from "@monbro/domain/format";
+import { dehydrate, onlineManager } from "@tanstack/react-query";
+import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
+import { Linking } from "react-native";
+
+import { persistOptions } from "../src/api/cache.ts";
+import { queryClient } from "../src/api/client.ts";
+import { tb } from "../src/copy/index.ts";
+import { saveDraft } from "../src/requests/draft.ts";
+import {
+  app,
+  ben,
+  checked,
+  installFakeApi,
+  json,
+  pressBack,
+  published,
+  removeFakeApi,
+  reply,
+  sent,
+  SERVER_TIME,
+  session,
+  TV_FAMILY,
+  world,
+} from "./fake-api.ts";
+
+const SecureStore = jest.requireMock<{ __items: Map<string, string> }>("expo-secure-store");
+
+beforeEach(installFakeApi);
+afterEach(removeFakeApi);
+afterAll(() => {
+  queryClient.clear();
+});
+
+const TAG = "tag-ben";
+
+function signIn() {
+  SecureStore.__items.set("mb.session", JSON.stringify({ ...session, cache_tag: TAG }));
+  world.profile = ben();
+}
+
+const settle = () =>
+  act(async () => {
+    await jest.advanceTimersByTimeAsync(400);
+  });
+
+async function open(url: string) {
+  await renderRouter(app, { initialUrl: url });
+  await settle();
+}
+
+const text = (testID: string) => String(screen.getByTestId(testID).props.children);
+const persisted = () => JSON.stringify(dehydrate(queryClient, persistOptions.dehydrateOptions));
+
+test("Recherches lists requests under En cours and Historique; one past its expiry reads Expirée", async () => {
+  signIn();
+  published({ offers_received: 2 });
+  published({ state: "reserved", offers_received: 1 });
+  published({ state: "closed", updated_at: "2026-12-08T12:00:00.000Z" });
+  // Still "active" on the server, but its week ended before the answer's time (T1, T26).
+  published({ expires_at: "2026-12-09T07:00:00.000Z" });
+  await open("/recherches");
+  expect(await screen.findByTestId("searches")).toBeTruthy();
+  expect(sent("GET", "/v1/me/intents")[0]?.query).toBe("?limit=100");
+  expect(checked("searches-current")).toBe(true);
+  expect(screen.getByTestId("mine-int_1")).toBeTruthy();
+  expect(text("mine-int_1-offers")).toBe(tb("mine.offers", { count: "2" }));
+  expect(text("mine-int_2-offers")).toBe(tb("mine.offersOne"));
+  expect(screen.getByText(tb("mine.states.reserved"))).toBeTruthy();
+  expect(screen.queryByTestId("mine-int_3")).toBeNull();
+  expect(screen.queryByTestId("mine-int_4")).toBeNull();
+
+  await fireEvent.press(screen.getByTestId("searches-history"));
+  expect(checked("searches-history")).toBe(true);
+  expect(screen.getByTestId("mine-int_3")).toBeTruthy();
+  expect(screen.getByTestId("mine-int_4")).toBeTruthy();
+  expect(screen.queryByTestId("mine-int_1")).toBeNull();
+  expect(screen.getByText(tb("mine.states.closed"))).toBeTruthy();
+  expect(screen.getByText(tb("mine.states.expired"))).toBeTruthy();
+
+  // Opened: its detail, read afresh, says it expired; the budget isn't shown once it's over.
+  await fireEvent.press(screen.getByTestId("mine-int_4"));
+  await settle();
+  expect(await screen.findByTestId("request-expired")).toBeTruthy();
+  expect(screen.queryByTestId("private-budget")).toBeNull();
+  expect(sent("GET", "/v1/intents/int_4")).toHaveLength(1);
+  // Its back returns to the list, under the tab.
+  expect(await pressBack()).toBe(true);
+  await settle();
+  expect(await screen.findByTestId("searches")).toBeTruthy();
+});
+
+test("a request's detail: the budget for the buyer alone, and each state's card", async () => {
+  signIn();
+  published();
+  published({ state: "reserved" });
+  published({ state: "closed", updated_at: "2026-12-08T12:00:00.000Z", offers_received: 2 });
+  published({ state: "fulfilled", offers_received: 1 });
+  published({ state: "removed" });
+  published({
+    offers_received: 1,
+    product: { kind: "family", entry_id: TV_FAMILY.id, version: 1, title: TV_FAMILY.title, archived: true },
+  });
+
+  await open("/recherches/int_1");
+  expect(await screen.findByTestId("request")).toBeTruthy();
+  expect(text("request-version")).toBe(tb("mine.version", { revision: "1" }));
+  expect(text("request-line")).toBe(
+    [tb("compose.allBrands"), tb("compose.conditions.new"), tb("mine.quantityLine", { count: "1" })].join(" · "),
+  );
+  expect(text("private-budget-amount")).toBe(formatAmount(185_000));
+  expect(screen.getByText(tb("mine.noAnswerBody", { count: "3" }))).toBeTruthy();
+  expect(screen.getByTestId("request-expires")).toBeTruthy();
+  expect(screen.getByTestId("request-zones")).toBeTruthy();
+
+  const cards: [string, string][] = [
+    ["int_2", "request-paused"],
+    ["int_3", "request-closed"],
+    ["int_4", "request-fulfilled"],
+    ["int_5", "request-removed"],
+    ["int_6", "request-offers"],
+  ];
+  for (const [id, card] of cards) {
+    queryClient.clear();
+    await open(`/recherches/${id}`);
+    expect(await screen.findByTestId(card)).toBeTruthy();
+    if (id !== "int_6") expect(screen.queryByTestId("private-budget")).toBeNull();
+  }
+  // Closed by the buyer: when, and what it received.
+  queryClient.clear();
+  await open("/recherches/int_3");
+  expect(await screen.findByTestId("request-closed-at")).toBeTruthy();
+  expect(screen.getByText(tb("mine.received", { count: "2" }))).toBeTruthy();
+  // Its product archived since: said, and no new shop receives it.
+  queryClient.clear();
+  await open("/recherches/int_6");
+  expect(await screen.findByTestId("request-archived")).toBeTruthy();
+  // Removed by Mon Bro: no reason, and the way to the help pages (FQ74).
+  queryClient.clear();
+  const opened = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+  await open("/recherches/int_5");
+  expect(screen.getByText(tb("mine.removedBody"))).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("request-help"));
+  expect(opened).toHaveBeenCalledWith("https://monbro-site-dev.fly.dev/aide");
+});
+
+test("a request not there, or not the buyer's, reads as gone; offline, it says so and reads again", async () => {
+  signIn();
+  await open("/recherches/int_9");
+  expect(await screen.findByTestId("request-gone")).toBeTruthy();
+  expect(screen.queryByTestId("request-retry")).toBeNull();
+
+  queryClient.clear();
+  published();
+  // The read and its two retries couldn't leave the phone.
+  const lost = () => new TypeError("Network request failed");
+  reply("GET /v1/intents/int_1", lost(), lost(), lost());
+  await open("/recherches/int_1");
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(5_000);
+  });
+  expect(await screen.findByTestId("request-stopped")).toBeTruthy();
+  expect(screen.getByText(tb("mine.offlineNone"))).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("request-retry"));
+  await settle();
+  expect(await screen.findByTestId("request-no-answer")).toBeTruthy();
+});
+
+test("a request open when the connection goes: shown from memory under Hors connexion, then a failed read says so", async () => {
+  signIn();
+  published();
+  await open("/recherches/int_1");
+  expect(await screen.findByTestId("request-no-answer")).toBeTruthy();
+  await act(() => {
+    onlineManager.setOnline(false);
+  });
+  await settle();
+  expect(await screen.findByTestId("request-stale")).toBeTruthy();
+  expect(screen.getByTestId("request-no-answer")).toBeTruthy();
+  // "Réessayer" reads now, whatever the phone says; this read fails, and so does the read when the
+  // connection comes back (with its two retries): the request stays shown, and the failure says so.
+  const failing = () => json(500, { code: "INTERNAL", message: "x", request_id: "r" });
+  reply("GET /v1/intents/int_1", failing(), failing(), failing(), failing());
+  await fireEvent.press(screen.getByTestId("request-retry"));
+  await settle();
+  expect(screen.getByTestId("request-stale")).toBeTruthy();
+  await act(() => {
+    onlineManager.setOnline(true);
+  });
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(5_000);
+  });
+  expect(await screen.findByTestId("request-failed")).toBeTruthy();
+  expect(screen.getByTestId("request-no-answer")).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("request-retry"));
+  await settle();
+  expect(screen.queryByTestId("request-failed")).toBeNull();
+  expect(screen.queryByTestId("request-stale")).toBeNull();
+});
+
+test("the list is kept on the phone by its whitelisted fields, and read offline with its last refresh", async () => {
+  signIn();
+  const intent = published({ offers_received: 1 });
+  // A later contract's fields, or one a server should never send here, are never kept.
+  reply(
+    "GET /v1/me/intents",
+    json(200, {
+      items: [
+        {
+          id: intent.id,
+          state: "active",
+          title: intent.product.title,
+          quantity: 1,
+          offers_received: 1,
+          expires_at: intent.expires_at,
+          updated_at: intent.updated_at,
+          max_total_xof: 999_777,
+          description: "secret-sentinel-5e1d",
+        },
+      ],
+      server_time: SERVER_TIME,
+    }),
+  );
+  await open("/recherches");
+  expect(await screen.findByTestId("mine-int_1")).toBeTruthy();
+  expect(persisted()).toContain(TV_FAMILY.title);
+  expect(persisted()).not.toContain("999777");
+  expect(persisted()).not.toContain("secret-sentinel-5e1d");
+  expect(persisted()).not.toContain("185000");
+
+  await act(() => {
+    onlineManager.setOnline(false);
+  });
+  await settle();
+  expect(await screen.findByTestId("searches-stale")).toBeTruthy();
+  expect(screen.getByTestId("mine-int_1")).toBeTruthy();
+  const before = sent("GET", "/v1/me/intents").length;
+  // "Réessayer" reads now, whatever the phone says of its connection.
+  await fireEvent.press(screen.getByTestId("searches-retry"));
+  await settle();
+  expect(sent("GET", "/v1/me/intents").length).toBe(before + 1);
+});
+
+test("a list that couldn't be read says so; Réessayer reads it again", async () => {
+  signIn();
+  published();
+  const failing = () => json(500, { code: "INTERNAL", message: "x", request_id: "r" });
+  // The first read and its two retries.
+  reply("GET /v1/me/intents", failing(), failing(), failing());
+  await open("/recherches");
+  expect(await screen.findByTestId("searches-loading")).toBeTruthy();
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(5_000);
+  });
+  expect(await screen.findByTestId("searches-failed")).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("searches-retry"));
+  await settle();
+  expect(await screen.findByTestId("mine-int_1")).toBeTruthy();
+});
+
+test("a guest has no requests: Aucune recherche, and Créer une recherche opens Trouve-moi ça", async () => {
+  await open("/recherches");
+  expect(await screen.findByTestId("searches-empty")).toBeTruthy();
+  expect(sent("GET", "/v1/me/intents")).toEqual([]);
+  await fireEvent.press(screen.getByTestId("searches-create"));
+  await settle();
+  expect(await screen.findByTestId("find")).toBeTruthy();
+});
+
+test("a signed-in buyer with none: Aucune recherche with Créer une recherche", async () => {
+  signIn();
+  await open("/recherches");
+  expect(await screen.findByTestId("searches-empty")).toBeTruthy();
+  expect(screen.getByTestId("searches-create")).toBeTruthy();
+  expect(screen.queryByTestId("searches-current")).toBeNull();
+});
+
+test("Home's search field and Trouve-moi ça open B05; a composed draft kept opens Reprends ta recherche", async () => {
+  signIn();
+  await open("/accueil");
+  expect(screen.getByTestId("home-search").props.accessibilityLabel).toBe(tb("home.searchSpoken"));
+  await fireEvent.press(screen.getByTestId("home-search"));
+  await settle();
+  expect(await screen.findByTestId("find")).toBeTruthy();
+  expect(await pressBack()).toBe(true);
+  await settle();
+  await fireEvent.press(await screen.findByTestId("home-find"));
+  await settle();
+  expect(await screen.findByTestId("find")).toBeTruthy();
+  // Home's search starts Trouve-moi ça and nothing else (T66): no price, plan or count read.
+  expect(world.calls.filter((call) => call.path !== "/v1/me")).toEqual([]);
+
+  queryClient.clear();
+  await saveDraft(TAG, {
+    words: "smart tv",
+    chosen: { kind: "family", id: TV_FAMILY.id, title: TV_FAMILY.title, version: 1 },
+    keptAt: new Date(Date.now() - 60_000).toISOString(),
+    terms: {
+      entryId: TV_FAMILY.id,
+      answers: {},
+      condition: "new",
+      quantity: "1",
+      warranty: "not_needed",
+      alternatives: true,
+      description: "Un téléviseur pour le salon.",
+      budget: "150000",
+      budgetFor: "1",
+      photoId: null,
+    },
+  });
+  await open("/accueil");
+  await fireEvent.press(await screen.findByTestId("home-search"));
+  await settle();
+  expect(await screen.findByTestId("compose-resume")).toBeTruthy();
+});

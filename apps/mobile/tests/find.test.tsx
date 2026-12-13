@@ -219,7 +219,7 @@ test("a choice opens one composer, and Continuer keeps the product and its field
   await fireEvent.changeText(screen.getByTestId("compose-budget"), "150000");
   await fireEvent.press(screen.getByTestId("compose-next"));
   await settle();
-  expect(await screen.findByTestId("home")).toBeTruthy();
+  expect(await screen.findByTestId("publish-zones")).toBeTruthy();
   expect(await kept()).toMatchObject({
     tag: TAG,
     draft: { chosen: { id: HISENSE.id }, terms: { description: "Pour le salon.", budget: "150000" } },

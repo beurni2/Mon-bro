@@ -16,6 +16,9 @@ import {
   isCatalogProposal,
   isCatalogProposalPage,
   isCategoryList,
+  isIntent,
+  isIntentPage,
+  isIntentPreview,
   isLocalityList,
   isMe,
   isMerchant,
@@ -294,4 +297,41 @@ test("a category's schema and the buyer's own upload are read as the contract gi
   expect(isBuyerUpload({ ...upload, content_type: "application/pdf" })).toBe(false);
   expect(isBuyerUpload({ ...upload, status: undefined })).toBe(false);
   for (const value of examples("createMyUpload")) expect(isTicket(value)).toBe(true);
+});
+
+test("a request's count, publish, detail and list are read as the contract gives them (B07, B08)", () => {
+  const previews = examples("previewIntent");
+  expect(previews.length).toBeGreaterThan(1);
+  for (const value of previews) expect(isIntentPreview(value)).toBe(true);
+  expect(isIntentPreview({ eligible_branches: -1, server_time: "2026-12-02T08:40:00Z" })).toBe(false);
+  expect(isIntentPreview({ eligible_branches: 3 })).toBe(false);
+  const intents = [...examples("createIntent"), ...examples("getIntent")] as Record<string, unknown>[];
+  expect(intents.length).toBeGreaterThan(2);
+  for (const value of intents) expect(isIntent(value)).toBe(true);
+  const [intent] = intents;
+  const product = intent?.product as Record<string, unknown>;
+  expect(isIntent({ ...intent, state: "draft" })).toBe(false);
+  expect(isIntent({ ...intent, max_total_xof: 1.5 })).toBe(false);
+  expect(isIntent({ ...intent, server_time: undefined })).toBe(false);
+  expect(isIntent({ ...intent, revision: 0 })).toBe(false);
+  expect(isIntent({ ...intent, product: { ...product, archived: undefined } })).toBe(false);
+  expect(isIntent({ ...intent, product: { ...product, kind: "submission" } })).toBe(false);
+  // A photo's URL over plain http isn't one the server signs (T14).
+  const [photo] = intent?.photos as Record<string, unknown>[];
+  expect(isIntent({ ...intent, photos: [{ ...photo, url: "http://storage.example.invalid/x" }] })).toBe(false);
+  const [requirement] = intent?.requirements as Record<string, unknown>[];
+  expect(isIntent({ ...intent, requirements: [{ ...requirement, importance: "maybe" }] })).toBe(false);
+  expect(isIntent({ ...intent, requirements: [{ ...requirement, value: "43" }] })).toBe(false);
+  // A newer contract's field is read past, never kept (src/api/intents.ts keeps the list's by name).
+  expect(isIntent({ ...intent, something_new: 1 })).toBe(true);
+  const pages = examples("listMyIntents") as { items: Record<string, unknown>[] }[];
+  expect(pages.length).toBeGreaterThan(1);
+  for (const value of pages) expect(isIntentPage(value)).toBe(true);
+  const [page] = pages;
+  const [summary] = page?.items ?? [];
+  expect(summary).toBeDefined();
+  expect(isIntentPage({ ...page, server_time: undefined })).toBe(false);
+  expect(isIntentPage({ ...page, items: [{ ...summary, offers_received: -1 }] })).toBe(false);
+  expect(isIntentPage({ ...page, items: [{ ...summary, state: "open" }] })).toBe(false);
+  expect(isIntentPage({ ...page, items: [{ ...summary, quantity: 0 }] })).toBe(false);
 });

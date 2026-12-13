@@ -2125,3 +2125,18 @@ td > .hold-tag {
 .said h3 {
   font-weight: 400;
 }
+
+/* F07's rows: the review's reference and branch, bold, on its own line. */
+.datatable .strong.block {
+  display: block;
+}
+
+/* F08's review: "Achat vérifié" at its own width, and the branch's response under its name. */
+.card > .badge {
+  justify-self: start;
+}
+
+.response {
+  display: grid;
+  gap: var(--mon_bro-space-1);
+}

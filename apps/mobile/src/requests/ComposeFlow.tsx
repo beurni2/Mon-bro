@@ -9,9 +9,10 @@
 // unattached, lapses (FQ40). A draft's upload the server no longer has asks for the photo again; a
 // guest adds none (an upload needs an account). The draft is also kept at once when the app goes to
 // the background. Opened with `reprendre=1` (Home's search, part 4c), a composed draft shows "Reprends ta
-// recherche" first (F07). Until part 4c's zones, "Continuer vers les zones" checks the fields, keeps
-// the draft and closes Trouve-moi ça. Nothing here reaches a shop: the draft, the budget with it
-// (T8), stays on this phone.
+// recherche" first (F07). "Continuer vers les zones" checks the fields, keeps the draft and opens
+// B07's zones (part 4c, src/requests/PublishFlow.tsx); a guest signs in first, the draft marked to
+// go into the account (spec §4, "Guest to account"; src/requests/draft.ts). Nothing here reaches a
+// shop: the draft, the budget with it (T8), stays on this phone.
 import { useQuery } from "@tanstack/react-query";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
@@ -25,11 +26,12 @@ import { failureOf } from "../prefs/save.ts";
 import { forgetPicked, pickPhoto } from "../pro/picked.ts";
 import { ComposeForm, ComposeResume, ComposeWaiting, type PhotoState } from "../screens/Compose.tsx";
 import { useSession } from "../session/SessionProvider.tsx";
-import { useFindDraft, type FindDraft } from "./draft.ts";
+import { carryUntil, useFindDraft, type FindDraft } from "./draft.ts";
 import { neededOf, openOf, problemsOf, termsFor, type Problem, type Terms } from "./terms.ts";
 
 const HOME = "/accueil";
 const SEARCH = "/trouve-moi-ca";
+const ZONES = "/trouve-moi-ca/zones";
 /** How long after the last change the draft is kept: one write per pause, not per key. */
 export const SAVE_MS = 500;
 
@@ -289,7 +291,22 @@ export function ComposeScreen() {
         setAttempt((was) => was + 1);
         if (found.length > 0) return;
         save(lapsed(terms), true);
-        router.dismissTo(HOME);
+        if (signedIn) {
+          router.push(ZONES);
+          return;
+        }
+        // A guest signs in first, and lands on the zones with the draft taken into the account.
+        void keep({
+          words: draft?.words ?? "",
+          chosen: { kind: product.kind, id: product.id, title: product.title, version: product.version },
+          keptAt: new Date().toISOString(),
+          terms: lapsed(terms),
+          carryUntil: carryUntil(),
+        })
+          .catch(() => undefined)
+          .then(() => {
+            router.push({ pathname: "/connexion", params: { next: ZONES } });
+          });
       }}
     />
   );

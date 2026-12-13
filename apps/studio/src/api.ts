@@ -39,6 +39,8 @@ import type {
   StudioStaffList,
   StudioSupportCase,
   StudioSupportCasePage,
+  StudioReviewReport,
+  StudioReviewReportPage,
   StudioVerification,
   StudioVerificationPage,
   Variant,
@@ -88,6 +90,8 @@ export type ArchiveBody = Static<typeof CatalogArchive>;
 export type AccountSearchResultBody = Static<typeof StudioAccountSearchResult>;
 export type SupportCaseBody = Static<typeof StudioSupportCase>;
 export type SupportCasePageBody = Static<typeof StudioSupportCasePage>;
+export type ReviewReportBody = Static<typeof StudioReviewReport>;
+export type ReviewReportPageBody = Static<typeof StudioReviewReportPage>;
 export type AccountViewBody = Static<typeof StudioAccountView>;
 export type AccountActionBody = Static<typeof StudioAccountAction>;
 
@@ -150,7 +154,10 @@ export type OperationId =
   | "listStudioSupportCases"
   | "getStudioSupportCase"
   | "updateStudioSupportCase"
-  | "resolveStudioSupportCase";
+  | "resolveStudioSupportCase"
+  | "listStudioReviewReports"
+  | "getStudioReviewReport"
+  | "decideStudioReviewReport";
 
 export type ApiResult<T> =
   | {

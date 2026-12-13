@@ -31,6 +31,10 @@ async function openEntry(page: Page, context: BrowserContext, choices: Readonly<
   await signIn(context, { ...TELESAHEL, ...choices });
   await page.goto(ENTRY);
   await expect(title(page)).toHaveText("Éditer la variante exacte");
+  // The editor tells a changed form from a clean one only once its scripts run (useHydrated): a field
+  // changed before then leaves the form clean, and "Enregistrer le brouillon" never shows. The checks'
+  // button, disabled until then, says the scripts ran.
+  await expect(page.getByRole("button", { name: "Vérifier avant publication" })).toBeEnabled();
 }
 
 test("a change is saved as the draft: only the fields changed, with If-Match and no key, and the form starts again from the version saved (F18; T54)", async ({
