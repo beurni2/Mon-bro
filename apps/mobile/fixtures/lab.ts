@@ -174,16 +174,34 @@ export const labCatalog = {
       recorded_at: "2026-12-01T17:30:00.000Z",
     },
   ],
+  /** The branch's lines in the server's order (by label, then new before used, ADR-052): the fan held
+   * new and used, each its own line. */
   lines: [
-    { id: "var_ventilateur_sur_pied", label: "Ventilateur sur pied 16 pouces", onHand: 12, free: 12 },
     {
       id: "var_riz_parfume_marque_du_marche_25kg",
+      condition: "new" as const,
       label: "Riz parfumé · Marque du Marché · sac de 25 kg",
       onHand: 40,
       free: 40,
     },
-    { id: "var_smart_tv_43", label: "Smart TV 43 pouces", onHand: 50, free: 15 },
+    { id: "var_smart_tv_43", condition: "new" as const, label: "Smart TV 43 pouces", onHand: 50, free: 15 },
+    {
+      id: "var_ventilateur_sur_pied",
+      condition: "new" as const,
+      label: "Ventilateur sur pied 16 pouces",
+      onHand: 12,
+      free: 12,
+    },
+    {
+      id: "var_ventilateur_sur_pied",
+      condition: "used" as const,
+      label: "Ventilateur sur pied 16 pouces",
+      onHand: 2,
+      free: 2,
+    },
   ],
+  /** M11-comptage-etat: an article held in neither condition, which the catalog allows new and used. */
+  unheld: { id: "var_hisense_43", label: "Hisense 43″ Smart TV Wi-Fi" },
   /** F34's proposal, its variant still to say; Mes propositions' three. */
   proposed: {
     category_id: "cat_alimentation",

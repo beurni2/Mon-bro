@@ -74,7 +74,7 @@ test("PERSISTED lists whole key shapes: the account's own lists and the market's
     ["merchant", "*"],
     ["branch", "*"],
     ["branch", "*", "stock"],
-    ["branch", "*", "movements", "*"],
+    ["branch", "*", "movements", "*", "*"],
     ["merchant", "*", "proposals"],
     ["shop-types"],
     ["branch", "*", "products"],
@@ -84,14 +84,17 @@ test("PERSISTED lists whole key shapes: the account's own lists and the market's
   expect(isPersistedKey(keys.merchant("m-1"))).toBe(true);
   expect(isPersistedKey(keys.branch("b-1"))).toBe(true);
   expect(isPersistedKey(keys.branch("b-1", "stock"))).toBe(true);
-  expect(isPersistedKey(keys.branch("b-1", "movements", "var-1"))).toBe(true);
+  // A line's history, by variant and condition (ADR-052).
+  expect(isPersistedKey(keys.branch("b-1", "movements", "var-1", "used"))).toBe(true);
   expect(isPersistedKey(keys.merchant("m-1", "proposals"))).toBe(true);
   expect(isPersistedKey(keys.shopTypes())).toBe(true);
   expect(isPersistedKey(keys.branch("b-1", "products"))).toBe(true);
   expect(isPersistedKey(keys.myIntents())).toBe(true);
   for (const key of [
     keys.branch("b-1", "movements"),
-    keys.branch("b-1", "stock", "var-1"),
+    // A history kept before ADR-052, by variant alone; a line read alone, memory only.
+    keys.branch("b-1", "movements", "var-1"),
+    keys.branch("b-1", "stock", "var-1", "new"),
     // Slice 7a: the storefront's public preview, memory only (src/api/storefront.ts).
     keys.branch("b-1", "preview"),
     keys.catalog("riz"),

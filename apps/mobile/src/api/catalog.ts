@@ -122,10 +122,15 @@ export async function proposeVariant(send: Send, key: string, body: ProposalCrea
   return { data: ownProposal(answer.data), at: answer.at };
 }
 
+/** The condition a stock line holds its units in (ADR-052): a branch may hold a variant new and used,
+ * each its own line. */
+export type LineCondition = "new" | "used";
+
 /** A stock line, field by field as the app reads it (a whitelist, as `ownProposal`): a field the
  * server adds later stays out of the cache, and so off the phone. */
 export type OwnLine = {
   variant: { id: string; label: string };
+  condition: LineCondition;
   counts: { on_hand: number; free: number; reserved: number; pooled: number };
   version: number;
   updated_at: string;
@@ -140,6 +145,7 @@ const ownCounts = (counts: OwnLine["counts"]): OwnLine["counts"] => ({
 
 export const ownLine = (line: StockLineBody): OwnLine => ({
   variant: { id: line.variant.id, label: line.variant.label },
+  condition: line.condition,
   counts: ownCounts(line.counts),
   version: line.version,
   updated_at: line.updated_at,
@@ -149,6 +155,7 @@ export const ownLine = (line: StockLineBody): OwnLine => ({
 export type OwnMovement = {
   id: string;
   variant: { id: string; label: string };
+  condition: LineCondition;
   reason: MovementBody["reason"];
   on_hand_delta: number;
   counts_after: OwnLine["counts"];
@@ -161,6 +168,7 @@ export type OwnMovement = {
 export const ownMovement = (movement: MovementBody): OwnMovement => ({
   id: movement.id,
   variant: { id: movement.variant.id, label: movement.variant.label },
+  condition: movement.condition,
   reason: movement.reason,
   on_hand_delta: movement.on_hand_delta,
   counts_after: ownCounts(movement.counts_after),
@@ -184,33 +192,36 @@ export const stockQuery = (send: Send, branchId: string) => async (): Promise<Fe
   return { data: { items: answer.data.items.map(ownLine) }, at: answer.at };
 };
 
-/** One variant's line at the branch (`variant_id`), or null if the branch doesn't count it yet. */
+/** One variant's line at the branch in one condition, or null if the branch doesn't count it yet. */
 export const lineQuery =
-  (send: Send, branchId: string, variantId: string) => async (): Promise<Fetched<OwnLine | null>> => {
+  (send: Send, branchId: string, variantId: string, condition: LineCondition) =>
+  async (): Promise<Fetched<OwnLine | null>> => {
     const answer: Fetched<StockPageBody> = await fetched(
       send,
       {
         method: "GET",
         path: "/v1/branches/{branch_id}/stock",
         params: { branch_id: branchId },
-        query: { variant_id: variantId, limit: 1 },
+        query: { variant_id: variantId, condition, limit: 1 },
       },
       isStockPage,
     );
-    const line = answer.data.items.find((one) => one.variant.id === variantId);
+    const line = answer.data.items.find((one) => one.variant.id === variantId && one.condition === condition);
     return { data: line ? ownLine(line) : null, at: answer.at };
   };
 
-/** `GET /v1/branches/{id}/stock-movements` for one variant, newest first (the last 50). */
+/** `GET /v1/branches/{id}/stock-movements` for one line (a variant in one condition), newest first
+ * (the last 50). */
 export const movementsQuery =
-  (send: Send, branchId: string, variantId: string) => async (): Promise<Fetched<{ items: OwnMovement[] }>> => {
+  (send: Send, branchId: string, variantId: string, condition: LineCondition) =>
+  async (): Promise<Fetched<{ items: OwnMovement[] }>> => {
     const answer: Fetched<MovementPageBody> = await fetched(
       send,
       {
         method: "GET",
         path: "/v1/branches/{branch_id}/stock-movements",
         params: { branch_id: branchId },
-        query: { variant_id: variantId, limit: 50 },
+        query: { variant_id: variantId, condition, limit: 50 },
       },
       isStockMovementPage,
     );
@@ -218,10 +229,25 @@ export const movementsQuery =
   };
 
 /** A movement a branch records (M11): a count sets on hand to the number counted; a discrepancy
- * takes units found broken or missing, with what happened. Both carry the line's version. */
+ * takes units found broken or missing, with what happened. Both carry the line's version, and its
+ * condition, always (left out, the server would take it as new). */
 export type MovementCreate =
-  | { reason: "count"; variant_id: string; counted_on_hand: number; expected_version: number; note?: string }
-  | { reason: "discrepancy"; variant_id: string; quantity: number; expected_version: number; note: string };
+  | {
+      reason: "count";
+      variant_id: string;
+      condition: LineCondition;
+      counted_on_hand: number;
+      expected_version: number;
+      note?: string;
+    }
+  | {
+      reason: "discrepancy";
+      variant_id: string;
+      condition: LineCondition;
+      quantity: number;
+      expected_version: number;
+      note: string;
+    };
 
 /** `POST /v1/branches/{id}/stock-movements`, idempotent. */
 export const recordMovement = async (

@@ -2,14 +2,19 @@
 // allocation history and report discrepancies. Block over-allocation."; spec §9;
 // docs/plans/stage-1-app-pro-catalog-stock.md):
 // - F16 · Aucun article: the panel and "Ouvrir le catalogue"; and the branch's lines, each with its
-//   stock on hand and free stock, opening its history (built from components).
+//   condition ("Neuf", "D’occasion": a variant held both ways has two lines, ADR-052), its stock on
+//   hand and free stock, opening its history (built from components). Every screen below names the
+//   line's condition under its label ("État · Neuf").
 // - F37 · Historique des allocations: the four counts (FQ30's default for the Plan d'offre's units),
 //   the movements newest first, each with its reason, its units, who recorded it and when, in branch
-//   time; "Compter le stock" and "Signaler un écart" for a person who may move stock. F37's "Dans le
+//   time; "Compter le stock" and "Signaler un écart" for a person who may move stock, and the count
+//   of the other condition when the catalog allows it and the branch holds none (built from
+//   components). F37's "Dans le
 //   pool de 30" card waits for Stage 4's pools: the contract has no per-pool counts (T53).
 // - F36 · Comptage: the counts read when the count started, "Quantité physiquement comptée",
 //   "Motif du comptage", F36's line, "Enregistrer le comptage". A new article says no stock is
-//   recorded yet.
+//   recorded yet; one the catalog allows new and used asks "État de l’article" first (built from
+//   components, as Mes produits' F06 asks it).
 // - F38 · Écart: "Stock réellement présent", the required "Motif", the difference to be recorded,
 //   "Enregistrer l'écart". F38's "Vérification nécessaire" shows only while units are reserved or in a
 //   Plan d'offre, since only then is it true.
@@ -19,11 +24,13 @@ import { formatDateTime, formatFullDateTime } from "@monbro/domain/format";
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
+import type { LineCondition } from "../api/catalog.ts";
 import { tp } from "../copy/index.ts";
 import { grouped, unitsWord } from "../pro/catalogWords.ts";
 import { useAnnounce } from "../ui/a11y.ts";
 import { Button } from "../ui/Button.tsx";
 import { ActionCard, Card, FailurePanel, StatusCard } from "../ui/Card.tsx";
+import { Chip } from "../ui/Choice.tsx";
 import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { TextField } from "../ui/TextField.tsx";
@@ -75,18 +82,31 @@ export function CountsCard({ title, counts, testID }: { title?: string; counts: 
   );
 }
 
-/** The article and where it is: its label, then the branch (F36's "Boutique · Maison Awa ·
- * Gounghin", F37's "Maison Awa · Gounghin"). */
-function Article({ label, place }: { label: string; place: string }) {
+/** The article and where it is: its label, its condition ("État · Neuf") once known, then the branch
+ * (F36's "Boutique · Maison Awa · Gounghin", F37's "Maison Awa · Gounghin"). */
+function Article({ label, condition, place }: { label: string; condition?: string | undefined; place: string }) {
   return (
     <Card>
       <Txt variant="strong">{label}</Txt>
+      {condition ? (
+        <Txt variant="sub" testID="stock-article-condition">
+          {tp("stock.conditionOf", { condition })}
+        </Txt>
+      ) : null}
       <Txt variant="sub">{place}</Txt>
     </Card>
   );
 }
 
-export type StockLineItem = { id: string; label: string; onHand: number; free: number };
+export type StockLineItem = {
+  id: string;
+  condition: LineCondition;
+  label: string;
+  /** "Neuf", "D’occasion". */
+  conditionWord: string;
+  onHand: number;
+  free: number;
+};
 
 export type StockListProps = {
   header: ReactNode;
@@ -94,7 +114,7 @@ export type StockListProps = {
   place: string;
   lines: readonly StockLineItem[];
   stale?: ProStale | null | undefined;
-  onLine: (id: string) => void;
+  onLine: (id: string, condition: LineCondition) => void;
   onCatalog: () => void;
 };
 
@@ -119,13 +139,17 @@ export function StockList({ header, place, lines, stale, onLine, onCatalog }: St
         <>
           {lines.map((line) => (
             <ActionCard
-              key={line.id}
+              key={`${line.id}-${line.condition}`}
               title={line.label}
-              line={tp("stock.line", { onHand: grouped(line.onHand), free: grouped(line.free) })}
+              line={tp("stock.line", {
+                condition: line.conditionWord,
+                onHand: grouped(line.onHand),
+                free: grouped(line.free),
+              })}
               onPress={() => {
-                onLine(line.id);
+                onLine(line.id, line.condition);
               }}
-              testID={`stock-line-${line.id}`}
+              testID={`stock-line-${line.id}-${line.condition}`}
             />
           ))}
           <Link label={tp("stock.openCatalog")} onPress={onCatalog} chevron testID="stock-catalog" />
@@ -140,6 +164,8 @@ export type MovementItem = { id: string; reason: string; units: string; by: stri
 export type StockHistoryProps = {
   header: ReactNode;
   label: string;
+  /** The line's condition: "Neuf", "D’occasion". */
+  condition: string;
   place: string;
   counts: StockCounts;
   /** Newest first; null while they're read. */
@@ -148,6 +174,9 @@ export type StockHistoryProps = {
   /** The person may move this branch's stock (`adjust_stock`). */
   onCount?: (() => void) | undefined;
   onGap?: (() => void) | undefined;
+  /** The count of the variant's other condition, when the catalog allows it and the branch holds
+   * none yet. */
+  onCountOther?: { condition: LineCondition; onPress: () => void } | undefined;
   /** Moves are held offline (nothing is queued, T52). */
   offline?: boolean | undefined;
   stale?: ProStale | null | undefined;
@@ -161,7 +190,7 @@ export function StockHistory(props: StockHistoryProps) {
     <Screen testID="stock-history" tabbed header={props.header}>
       <Txt variant="title">{tp("stock.historyTitle")}</Txt>
       {props.stale ? <ProStalePanel stale={props.stale} id="stock-history" /> : null}
-      <Article label={props.label} place={props.place} />
+      <Article label={props.label} condition={props.condition} place={props.place} />
       <CountsCard counts={props.counts} testID="stock-counts" />
       {props.onCount ? (
         <Button
@@ -210,7 +239,16 @@ export function StockHistory(props: StockHistoryProps) {
           testID="stock-gap"
         />
       ) : null}
-      {props.onCount || props.onGap ? <Offline offline={props.offline} /> : null}
+      {props.onCountOther ? (
+        <Link
+          label={tp(props.onCountOther.condition === "used" ? "stock.countUsed" : "stock.countNew")}
+          onPress={props.onCountOther.onPress}
+          chevron
+          disabled={Boolean(props.offline)}
+          testID="stock-count-other"
+        />
+      ) : null}
+      {props.onCount || props.onGap || props.onCountOther ? <Offline offline={props.offline} /> : null}
     </Screen>
   );
 }
@@ -218,6 +256,8 @@ export function StockHistory(props: StockHistoryProps) {
 type MoveForm = {
   header: ReactNode;
   label: string;
+  /** The line's condition, once known: "Neuf", "D’occasion". */
+  condition?: string | undefined;
   /** "Maison Awa · Gounghin". */
   place: string;
   busy?: boolean | undefined;
@@ -252,8 +292,21 @@ function Refusal({ refusal, id }: { refusal: MoveForm["refusal"]; id: string }) 
   );
 }
 
+/** "État de l’article", when the catalog allows the article new and used and the count doesn't
+ * name one yet. */
+export type ConditionChoice = {
+  options: readonly { value: LineCondition; label: string }[];
+  /** Null until one is chosen. */
+  value: LineCondition | null;
+  onChoose: (value: LineCondition) => void;
+  error?: string | undefined;
+  disabled?: boolean | undefined;
+};
+
 export type StockCountProps = MoveForm & {
-  /** The line as read when the count started; null for an article not yet in the branch's stock. */
+  choice?: ConditionChoice | undefined;
+  /** The line as read when the count started; null for an article not yet in the branch's stock,
+   * or while its condition isn't chosen. */
   counts: StockCounts | null;
   counted: string;
   onCounted: (text: string) => void;
@@ -264,6 +317,8 @@ export type StockCountProps = MoveForm & {
 
 /** F36 · Comptage. */
 export function StockCount(props: StockCountProps) {
+  const choice = props.choice;
+  const unchosen = choice !== undefined && choice.value === null;
   return (
     <Screen
       testID="stock-count-form"
@@ -281,8 +336,33 @@ export function StockCount(props: StockCountProps) {
       }
     >
       <Txt variant="title">{tp("stock.count")}</Txt>
-      <Article label={props.label} place={tp("stock.branchLine", { place: props.place })} />
-      {props.counts ? (
+      <Article label={props.label} condition={props.condition} place={tp("stock.branchLine", { place: props.place })} />
+      {choice ? (
+        <View style={styles.stack}>
+          <Txt variant="section">{tp("stock.conditionLabel")}</Txt>
+          <View style={styles.chips} accessibilityRole="radiogroup" accessibilityLabel={tp("stock.conditionLabel")}>
+            {choice.options.map((one) => (
+              <Chip
+                key={one.value}
+                role="radio"
+                label={one.label}
+                checked={choice.value === one.value}
+                onPress={() => {
+                  choice.onChoose(one.value);
+                }}
+                disabled={choice.disabled}
+                testID={`stock-condition-${one.value}`}
+              />
+            ))}
+          </View>
+          {choice.error ? (
+            <Txt variant="sub" tone="critical" accessibilityRole="alert" testID="stock-condition-error">
+              {choice.error}
+            </Txt>
+          ) : null}
+        </View>
+      ) : null}
+      {unchosen ? null : props.counts ? (
         <CountsCard title={tp("stock.recorded")} counts={props.counts} testID="stock-count-counts" />
       ) : (
         <Txt variant="sub" testID="stock-count-new">
@@ -350,10 +430,7 @@ export function StockGap(props: StockGapProps) {
       }
     >
       <Txt variant="title">{tp("stock.gap")}</Txt>
-      <Card>
-        <Txt variant="strong">{props.label}</Txt>
-        <Txt variant="sub">{props.place}</Txt>
-      </Card>
+      <Article label={props.label} condition={props.condition} place={props.place} />
       <CountsCard counts={props.counts} testID="stock-gap-counts" />
       <TextField
         label={tp("stock.present")}
@@ -464,5 +541,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   movement: { gap: 2, paddingVertical: 8 },
+  stack: { gap: 8 },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   inline: { flexDirection: "row", alignItems: "center", gap: 12 },
 });

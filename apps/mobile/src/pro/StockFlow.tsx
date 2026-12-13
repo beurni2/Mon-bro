@@ -7,8 +7,13 @@
 // - A count or a discrepancy belongs to the branch it opened for: another branch chosen meanwhile
 //   closes it, and its key's fingerprint names the branch, so nothing typed for one branch is ever
 //   sent for another (T20).
-// - A count starts from its line read afresh when it opens (`lineQuery`, by `variant_id`), never
-//   from a copy kept on the phone, and sends that line's version (0 for an article not yet in the
+// - A line is a variant in one condition (ADR-052): a branch may hold a variant new and used, each
+//   its own line, history and moves, named "Neuf" or "D’occasion". The routes name both (`variant`,
+//   `condition`; left out, new, as every Stage 1 link and the contract's default), and every read,
+//   move and cache key names the condition. A count of an article not held yet in a given condition
+//   asks it when the catalog allows two (`variantEntryQuery`); one never published allows new alone.
+// - A count starts from its line read afresh when it opens (`lineQuery`, by variant and condition),
+//   never from a copy kept on the phone, and sends that line's version (0 for an article not yet in the
 //   branch's stock), so it never overwrites a movement it didn't see (T22): on VERSION_CONFLICT the
 //   line is read again and shown with the number typed, for the person to confirm. Each move has
 //   its key, the same for every retry of the same move (T54); a retry sends what the screen shows.
@@ -31,6 +36,7 @@ import {
   recordMovement,
   stockQuery,
   variantQuery,
+  type LineCondition,
   type MovementCreate,
   type OwnLine,
   type OwnMovement,
@@ -39,6 +45,7 @@ import { useCommand } from "../api/commands.ts";
 import type { Failure } from "../api/failures.ts";
 import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
+import { variantEntryQuery } from "../api/products.ts";
 import { FailureError, type Fetched } from "../api/query.ts";
 import type { Send } from "../api/session.ts";
 import { tp } from "../copy/index.ts";
@@ -47,6 +54,7 @@ import { ProWaiting } from "../screens/Pro.tsx";
 import type { Stopped } from "../screens/Register.tsx";
 import { StockCount, StockGap, StockHistory, StockList, type StockCounts } from "../screens/Stock.tsx";
 import { movementUnits, movementWord, recordedBy, unitsWord } from "./catalogWords.ts";
+import { conditionWord } from "./productWords.ts";
 import { useProContext, type BranchAccess, type ProContextState } from "./context.tsx";
 import { useProHeader } from "./header.tsx";
 import { hasCapability, rolesLine } from "./words.ts";
@@ -91,6 +99,22 @@ export function unitsOf(text: string): number | null {
   return n <= 1_000_000 ? n : null;
 }
 
+/** A route's condition; left out (every Stage 1 link) or unknown, new, as the contract's default. */
+export const conditionOf = (value: string | undefined): LineCondition => (value === "used" ? "used" : "new");
+
+/** The other condition, for the count of a line not held yet beside one that is. */
+const otherOf = (condition: LineCondition): LineCondition => (condition === "new" ? "used" : "new");
+
+/** The lines in the server's order: by label, then the variant, then new before used. */
+const byLine = (a: OwnLine, b: OwnLine) =>
+  a.variant.label.localeCompare(b.variant.label, "fr") ||
+  (a.variant.id < b.variant.id ? -1 : a.variant.id > b.variant.id ? 1 : 0) ||
+  (a.condition === b.condition ? 0 : a.condition === "new" ? -1 : 1);
+
+/** Whether a kept line is this variant's in this condition. */
+const isLine = (variantId: string, condition: LineCondition) => (one: OwnLine) =>
+  one.variant.id === variantId && one.condition === condition;
+
 /** Whether the active branch's role may move its stock. */
 const mayMove = (active: BranchAccess | null) => active !== null && hasCapability(active.capabilities, "adjust_stock");
 
@@ -110,13 +134,13 @@ function useStock(context: ProContextState) {
 }
 
 /** One line read alone, afresh each time its screen opens (memory only): a count starts from it, and
- * an article past the list's first page still opens. */
-function useLine(branchId: string, allowed: boolean, variantId: string) {
+ * an article past the list's first page still opens. No condition yet (a count asking it): no read. */
+function useLine(branchId: string, allowed: boolean, variantId: string, condition: LineCondition | null) {
   const send = useApi();
   const line = useQuery({
-    queryKey: keys.branch(branchId, "stock", variantId),
-    queryFn: lineQuery(send, branchId, variantId),
-    enabled: allowed && branchId !== "" && variantId !== "",
+    queryKey: keys.branch(branchId, "stock", variantId, condition ?? ""),
+    queryFn: lineQuery(send, branchId, variantId, condition ?? "new"),
+    enabled: allowed && branchId !== "" && variantId !== "" && condition !== null,
     refetchOnMount: "always",
   });
   useLost(line.error);
@@ -172,13 +196,15 @@ export function StockListFlow() {
       place={placeOf(context, active)}
       lines={read.data.items.map((line) => ({
         id: line.variant.id,
+        condition: line.condition,
         label: line.variant.label,
+        conditionWord: conditionWord(line.condition),
         onHand: line.counts.on_hand,
         free: line.counts.free,
       }))}
       stale={!online || stock.isError ? { refreshedAt: read.at, onRetry: () => void stock.refetch() } : null}
-      onLine={(id) => {
-        router.push({ pathname: "/pro/boutique/article", params: { variant: id } });
+      onLine={(id, condition) => {
+        router.push({ pathname: "/pro/boutique/article", params: { variant: id, condition } });
       }}
       onCatalog={() => {
         router.navigate("/pro/offres/catalogue");
@@ -193,19 +219,29 @@ export function HistoryFlow() {
   const router = useRouter();
   const send = useApi();
   const online = useOnline();
-  const { variant: variantId = "" } = useLocalSearchParams<{ variant?: string }>();
+  const params = useLocalSearchParams<{ variant?: string; condition?: string }>();
+  const variantId = params.variant ?? "";
+  const condition = conditionOf(params.condition);
   const { active, branchId, allowed, stock } = useStock(context);
-  const fresh = useLine(branchId, allowed, variantId);
+  const fresh = useLine(branchId, allowed, variantId, condition);
   const movements = useQuery({
-    queryKey: keys.branch(branchId, "movements", variantId),
-    queryFn: movementsQuery(send, branchId, variantId),
+    queryKey: keys.branch(branchId, "movements", variantId, condition),
+    queryFn: movementsQuery(send, branchId, variantId, condition),
     enabled: allowed && branchId !== "" && variantId !== "",
   });
   useLost(movements.error);
+  // The conditions the catalog allows, for the count of the other one when it isn't held yet (a
+  // variant never published, or a read that fails, offers none: the server allows new alone).
+  const entry = useQuery({
+    queryKey: keys.entry(variantId),
+    queryFn: variantEntryQuery(send, variantId),
+    enabled: allowed && variantId !== "",
+    retry: false,
+  });
   const gate = useGate(context, allowed, "stock-history-waiting");
   if (gate || !active) return gate;
   // The line as last read: alone if it has answered, else from the list kept on the phone.
-  const line = fresh.data ? fresh.data.data : stock.data?.data.items.find((one) => one.variant.id === variantId);
+  const line = fresh.data ? fresh.data.data : stock.data?.data.items.find(isLine(variantId, condition));
   if (!line) {
     if (fresh.data) return <Redirect href="/pro/boutique/stock" />;
     return (
@@ -215,10 +251,17 @@ export function HistoryFlow() {
   const offline = !online;
   const refreshedAt = nowOf(fresh.data?.at, stock.data?.at);
   const movementsStopped = movements.data ? null : stopOf(movements, () => void movements.refetch());
+  const other = otherOf(condition);
+  // Offered once the list is read and holds no line of the other condition (else it opens from F16).
+  const countOther =
+    entry.data?.data.conditions.includes(other) && stock.data && !stock.data.data.items.some(isLine(variantId, other))
+      ? other
+      : null;
   return (
     <StockHistory
       header={header}
       label={line.variant.label}
+      condition={conditionWord(condition)}
       place={placeOf(context, active)}
       counts={line.counts}
       movements={
@@ -234,12 +277,25 @@ export function HistoryFlow() {
       now={nowOf(fresh.data?.at, stock.data?.at, movements.data?.at)}
       offline={offline}
       onCount={() => {
-        router.push({ pathname: "/pro/boutique/comptage", params: { variant: variantId } });
+        router.push({ pathname: "/pro/boutique/comptage", params: { variant: variantId, condition } });
       }}
+      onCountOther={
+        countOther
+          ? {
+              condition: countOther,
+              onPress: () => {
+                router.push({
+                  pathname: "/pro/boutique/comptage",
+                  params: { variant: variantId, condition: countOther },
+                });
+              },
+            }
+          : undefined
+      }
       onGap={
         line.counts.on_hand > 0
           ? () => {
-              router.push({ pathname: "/pro/boutique/ecart", params: { variant: variantId } });
+              router.push({ pathname: "/pro/boutique/ecart", params: { variant: variantId, condition } });
             }
           : undefined
       }
@@ -266,34 +322,32 @@ const startOf = (line: OwnLine | null | undefined): Start | null =>
 function applyMovement(client: QueryClient, branchId: string, movement: OwnMovement, at: string | null) {
   const line: OwnLine = {
     variant: movement.variant,
+    condition: movement.condition,
     counts: movement.counts_after,
     version: movement.version_after,
     updated_at: movement.recorded_at,
   };
   const variantId = line.variant.id;
+  const condition = line.condition;
+  const same = isLine(variantId, condition);
   client.setQueryData<Fetched<{ items: OwnLine[] }>>(keys.branch(branchId, "stock"), (now) =>
     now
-      ? {
-          data: {
-            items: [...now.data.items.filter((one) => one.variant.id !== variantId), line].sort((a, b) =>
-              a.variant.label.localeCompare(b.variant.label, "fr"),
-            ),
-          },
-          at: at ?? now.at,
-        }
+      ? { data: { items: [...now.data.items.filter((one) => !same(one)), line].sort(byLine) }, at: at ?? now.at }
       : now,
   );
-  client.setQueryData<Fetched<OwnLine | null>>(keys.branch(branchId, "stock", variantId), (now) => ({
+  client.setQueryData<Fetched<OwnLine | null>>(keys.branch(branchId, "stock", variantId, condition), (now) => ({
     data: line,
     at: at ?? now?.at ?? null,
   }));
-  client.setQueryData<Fetched<{ items: OwnMovement[] }>>(keys.branch(branchId, "movements", variantId), (now) =>
-    now
-      ? { data: { items: [movement, ...now.data.items.filter((one) => one.id !== movement.id)] }, at: at ?? now.at }
-      : now,
+  client.setQueryData<Fetched<{ items: OwnMovement[] }>>(
+    keys.branch(branchId, "movements", variantId, condition),
+    (now) =>
+      now
+        ? { data: { items: [movement, ...now.data.items.filter((one) => one.id !== movement.id)] }, at: at ?? now.at }
+        : now,
   );
   void client.invalidateQueries({ queryKey: keys.branch(branchId, "stock"), exact: true });
-  void client.invalidateQueries({ queryKey: keys.branch(branchId, "movements", variantId), exact: true });
+  void client.invalidateQueries({ queryKey: keys.branch(branchId, "movements", variantId, condition), exact: true });
 }
 
 type Refusal = {
@@ -334,9 +388,15 @@ async function successorOf(client: QueryClient, send: Send, variantId: string): 
   return { kind: "inactive" };
 }
 
-/** One move of the line. `stocked`: the line held stock at this branch when the screen opened, so a
- * merge moved it to the reference it became. */
-function useMove(branchId: string, variantId: string, restart: (start: Start | null) => void, stocked: boolean) {
+/** One move of the line (a variant in one condition). `stocked`: the line held stock at this branch
+ * when the screen opened, so a merge moved it to the reference it became, in the same condition. */
+function useMove(
+  branchId: string,
+  variantId: string,
+  condition: LineCondition | null,
+  restart: (start: Start | null) => void,
+  stocked: boolean,
+) {
   const send = useApi();
   const client = useQueryClient();
   const router = useRouter();
@@ -351,10 +411,11 @@ function useMove(branchId: string, variantId: string, restart: (start: Start | n
   const flying = useRef(false);
 
   async function reread() {
+    if (condition === null) return;
     try {
       const fresh = await client.query({
-        queryKey: keys.branch(branchId, "stock", variantId),
-        queryFn: lineQuery(send, branchId, variantId),
+        queryKey: keys.branch(branchId, "stock", variantId, condition),
+        queryFn: lineQuery(send, branchId, variantId, condition),
         staleTime: 0,
         retry: false,
         networkMode: "always",
@@ -378,7 +439,10 @@ function useMove(branchId: string, variantId: string, restart: (start: Start | n
       applyMovement(client, branchId, answer.data, answer.at);
       AccessibilityInfo.announceForAccessibility(tp("stock.saved"));
       // Back to the article's history: the one beneath, else in this screen's place.
-      router.dismissTo({ pathname: "/pro/boutique/article", params: { variant: variantId } });
+      router.dismissTo({
+        pathname: "/pro/boutique/article",
+        params: { variant: variantId, condition: body.condition },
+      });
     } catch (error) {
       command.settle(error);
       const failure = failureOf(error);
@@ -412,9 +476,12 @@ function useMove(branchId: string, variantId: string, restart: (start: Start | n
           }
           setClosed(true);
           void client.invalidateQueries({ queryKey: keys.branch(branchId, "stock"), exact: true });
-          void client.invalidateQueries({ queryKey: keys.branch(branchId, "stock", variantId), refetchType: "none" });
           void client.invalidateQueries({
-            queryKey: keys.branch(branchId, "movements", variantId),
+            queryKey: keys.branch(branchId, "stock", variantId, body.condition),
+            refetchType: "none",
+          });
+          void client.invalidateQueries({
+            queryKey: keys.branch(branchId, "movements", variantId, body.condition),
             refetchType: "none",
           });
           if (next.kind === "inactive") {
@@ -430,12 +497,22 @@ function useMove(branchId: string, variantId: string, restart: (start: Start | n
               onPress: () => {
                 // The list, then the reference it became: the merged one's history isn't left beneath.
                 router.dismissTo("/pro/boutique/stock");
-                router.push({ pathname: "/pro/boutique/article", params: { variant: next.id } });
+                router.push({
+                  pathname: "/pro/boutique/article",
+                  params: { variant: next.id, condition: body.condition },
+                });
               },
             },
           });
           return;
         }
+        case "invalid":
+          // A condition the catalog no longer allows for this variant: nothing moved (ADR-052).
+          if (failure.param === "condition") {
+            setRefusal({ body: tp("stock.errors.condition") });
+            await reread();
+          } else setRefusal({ body: tp("stock.errors.invalid") });
+          return;
         case "missing":
           if (failure.param === "variant_id") setRefusal({ body: tp("stock.errors.inactive") });
           else {
@@ -484,44 +561,123 @@ function useMoveGate(testID: string): {
 }
 
 /** The line a move starts from, frozen once read afresh after the screen opened (never from a copy
- * kept on the phone); until then, offline, the copy kept, to show with the move held. */
-function useStart(context: ProContextState, active: BranchAccess, variantId: string) {
+ * kept on the phone); until then, offline, the copy kept, to show with the move held. No condition
+ * yet (a count asking it): nothing read, nothing kept. */
+function useStart(context: ProContextState, active: BranchAccess, variantId: string, condition: LineCondition | null) {
   const branchId = active.branch.id;
   const { stock } = useStock(context);
-  const fresh = useLine(branchId, true, variantId);
+  const fresh = useLine(branchId, true, variantId, condition);
   const [start, setStart] = useState<Start | null | undefined>(undefined);
   const answered = fresh.isFetchedAfterMount && !fresh.isFetching && !fresh.isError && fresh.data !== undefined;
   if (start === undefined && answered) setStart(startOf(fresh.data.data));
-  const kept = fresh.data?.data ?? stock.data?.data.items.find((one) => one.variant.id === variantId);
+  const kept =
+    condition === null ? undefined : (fresh.data?.data ?? stock.data?.data.items.find(isLine(variantId, condition)));
   return { fresh, stock, start, setStart, kept };
 }
 
 export function CountFlow() {
   const { gate, context, active } = useMoveGate("stock-count-waiting");
   if (gate || !active) return gate;
-  return <CountForm key={active.branch.id} context={context} active={active} />;
+  return <CountChoice key={active.branch.id} context={context} active={active} />;
 }
 
-function CountForm({ context, active }: { context: ProContextState; active: BranchAccess }) {
+/** What's typed in a count, kept while its condition is chosen or changed. */
+type Typed = { counted: string; setCounted: (text: string) => void; note: string; setNote: (text: string) => void };
+
+/** The conditions a count may choose from, when the catalog allows two. */
+type Choice = {
+  allowed: readonly LineCondition[];
+  error: string | undefined;
+  onChoose: (condition: LineCondition) => void;
+  /** Saved with none chosen. */
+  onMissing: () => void;
+};
+
+/** The line a count is for: the route's condition; else the one the catalog allows, or, when it
+ * allows two, the one the person chooses ("État de l’article", built from components). A variant
+ * the catalog doesn't publish (Stage 1's alone) allows new alone, as the server does. */
+function CountChoice({ context, active }: { context: ProContextState; active: BranchAccess }) {
+  const header = useProHeader(context);
+  const send = useApi();
+  const params = useLocalSearchParams<{ variant?: string; condition?: string }>();
+  const variantId = params.variant ?? "";
+  const given = params.condition === undefined ? null : conditionOf(params.condition);
+  const entry = useQuery({
+    queryKey: keys.entry(variantId),
+    queryFn: variantEntryQuery(send, variantId),
+    enabled: given === null && variantId !== "",
+  });
+  const [chosen, setChosen] = useState<LineCondition | null>(null);
+  const [chooseError, setChooseError] = useState<string | undefined>(undefined);
+  const [counted, setCounted] = useState("");
+  const [note, setNote] = useState("");
+  const typed: Typed = { counted, setCounted, note, setNote };
+  // Each condition's own form, its line read afresh: what's typed stays across a change.
+  const form = (condition: LineCondition | null, choice: Choice | null) => (
+    <CountForm
+      key={condition ?? ""}
+      context={context}
+      active={active}
+      variantId={variantId}
+      condition={condition}
+      choice={choice}
+      typed={typed}
+    />
+  );
+  if (given) return form(given, null);
+  if (!entry.data) {
+    if (entry.error && failureOf(entry.error).kind === "missing") return form("new", null);
+    return (
+      <ProWaiting header={header} testID="stock-count-waiting" stopped={stopOf(entry, () => void entry.refetch())} />
+    );
+  }
+  const allowed = (["new", "used"] as const).filter((one) => entry.data.data.conditions.includes(one));
+  if (allowed.length < 2) return form(allowed[0] ?? "new", null);
+  return form(chosen, {
+    allowed,
+    error: chooseError,
+    onChoose: (condition) => {
+      setChosen(condition);
+      setChooseError(undefined);
+    },
+    onMissing: () => {
+      setChooseError(tp("stock.errors.chooseCondition"));
+    },
+  });
+}
+
+function CountForm({
+  context,
+  active,
+  variantId,
+  condition,
+  choice,
+  typed,
+}: {
+  context: ProContextState;
+  active: BranchAccess;
+  variantId: string;
+  /** Null while a choice is asked and none is made. */
+  condition: LineCondition | null;
+  choice: Choice | null;
+  typed: Typed;
+}) {
   const header = useProHeader(context);
   const send = useApi();
   const online = useOnline();
-  const { variant: variantId = "" } = useLocalSearchParams<{ variant?: string }>();
   const branchId = active.branch.id;
-  const { fresh, start, setStart, kept } = useStart(context, active, variantId);
+  const { fresh, start, setStart, kept } = useStart(context, active, variantId, condition);
   const variant = useQuery({
     queryKey: keys.variant(variantId),
     queryFn: variantQuery(send, variantId),
-    enabled: variantId !== "" && fresh.data?.data === null,
+    enabled: variantId !== "" && (condition === null || fresh.data?.data === null),
     staleTime: Infinity,
   });
-  const [counted, setCounted] = useState("");
   const [countedError, setCountedError] = useState<string | undefined>(undefined);
-  const [note, setNote] = useState("");
-  const move = useMove(branchId, variantId, setStart, Boolean(start));
+  const move = useMove(branchId, variantId, condition, setStart, Boolean(start));
   const label = kept?.variant.label ?? variant.data?.data.label;
-  // Offline before the fresh read: the copy kept, with the count held.
-  const shown = start !== undefined ? start : !online && kept ? startOf(kept) : undefined;
+  // Offline before the fresh read: the copy kept, with the count held. No condition yet: no line.
+  const shown = condition === null ? null : start !== undefined ? start : !online && kept ? startOf(kept) : undefined;
   if (shown === undefined || label === undefined) {
     if (variant.error && failureOf(variant.error).kind === "missing") return <Redirect href="/pro/boutique/stock" />;
     const retry = () => void Promise.all([fresh.refetch(), variant.refetch()]);
@@ -529,22 +685,28 @@ function CountForm({ context, active }: { context: ProContextState; active: Bran
       <ProWaiting
         header={header}
         testID="stock-count-waiting"
-        stopped={stopOf(fresh, retry) ?? (variant.error ? stopOf(variant, retry) : null)}
+        stopped={stopOf(fresh, retry) ?? stopOf(variant, retry)}
       />
     );
   }
 
   const save = () => {
+    const n = unitsOf(typed.counted);
+    if (condition === null) {
+      if (n === null) setCountedError(tp("stock.errors.counted"));
+      choice?.onMissing();
+      return;
+    }
     if (start === undefined) return;
-    const n = unitsOf(counted);
     if (n === null) {
       setCountedError(tp("stock.errors.counted"));
       return;
     }
-    const reason = note.trim();
+    const reason = typed.note.trim();
     void move.run({
       reason: "count",
       variant_id: variantId,
+      condition,
       counted_on_hand: n,
       expected_version: start?.version ?? 0,
       ...(reason ? { note: reason } : {}),
@@ -555,16 +717,28 @@ function CountForm({ context, active }: { context: ProContextState; active: Bran
     <StockCount
       header={header}
       label={label}
+      condition={condition && !choice ? conditionWord(condition) : undefined}
+      choice={
+        choice
+          ? {
+              options: choice.allowed.map((one) => ({ value: one, label: conditionWord(one) })),
+              value: condition,
+              onChoose: choice.onChoose,
+              error: choice.error,
+              disabled: move.busy,
+            }
+          : undefined
+      }
       place={placeOf(context, active)}
       counts={shown?.counts ?? null}
-      counted={counted}
+      counted={typed.counted}
       onCounted={(text) => {
-        setCounted(text);
+        typed.setCounted(text);
         setCountedError(undefined);
       }}
       countedError={countedError}
-      note={note}
-      onNote={setNote}
+      note={typed.note}
+      onNote={typed.setNote}
       busy={move.busy}
       offline={!online}
       held={move.closed}
@@ -584,8 +758,10 @@ export function GapFlow() {
 function GapForm({ context, active }: { context: ProContextState; active: BranchAccess }) {
   const header = useProHeader(context);
   const online = useOnline();
-  const { variant: variantId = "" } = useLocalSearchParams<{ variant?: string }>();
-  const { fresh, start, setStart, kept } = useStart(context, active, variantId);
+  const params = useLocalSearchParams<{ variant?: string; condition?: string }>();
+  const variantId = params.variant ?? "";
+  const condition = conditionOf(params.condition);
+  const { fresh, start, setStart, kept } = useStart(context, active, variantId, condition);
   /** The line as first read: a discrepancy needs units on hand to take. */
   const [first, setFirst] = useState<Start | null | undefined>(undefined);
   if (first === undefined && start !== undefined) setFirst(start);
@@ -593,7 +769,7 @@ function GapForm({ context, active }: { context: ProContextState; active: Branch
   const [presentError, setPresentError] = useState<string | undefined>(undefined);
   const [motive, setMotive] = useState("");
   const [motiveError, setMotiveError] = useState<string | undefined>(undefined);
-  const move = useMove(active.branch.id, variantId, setStart, true);
+  const move = useMove(active.branch.id, variantId, condition, setStart, true);
   // An article not in the stock, or with none on hand when the screen opened, has nothing to take.
   if (first === null || (first && first.counts.on_hand === 0)) return <Redirect href="/pro/boutique/stock" />;
   const shown = start ?? (!online && kept ? startOf(kept) : undefined);
@@ -621,6 +797,7 @@ function GapForm({ context, active }: { context: ProContextState; active: Branch
     void move.run({
       reason: "discrepancy",
       variant_id: variantId,
+      condition,
       quantity: start.counts.on_hand - n,
       expected_version: start.version,
       note: reason,
@@ -631,6 +808,7 @@ function GapForm({ context, active }: { context: ProContextState; active: Branch
     <StockGap
       header={header}
       label={kept.variant.label}
+      condition={conditionWord(condition)}
       place={placeOf(context, active)}
       counts={shown.counts}
       present={present}

@@ -457,17 +457,21 @@ const movementItems = labCatalog.movements.map((movement) => ({
   at: movement.recorded_at,
   note: movement.note,
 }));
+const stockLines = labCatalog.lines.map((line) => ({ ...line, conditionWord: conditionWord(line.condition) }));
+/** The TV's new line: the catalog allows it used too, and the branch holds none used yet. */
 const history = (offline: boolean) =>
   shop(
     <StockHistory
       header={awaHeader}
       label={labCatalog.tv.label}
+      condition={conditionWord("new")}
       place={awaPlace}
       counts={labCatalog.counts}
       movements={movementItems}
       now={labServerTime}
       onCount={noop}
       onGap={noop}
+      onCountOther={{ condition: "used", onPress: noop }}
       offline={offline}
       stale={offline ? { refreshedAt: labServerTime, onRetry: noop } : null}
     />,
@@ -1229,7 +1233,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M11-aucun-article": () =>
     shop(<StockList header={awaHeader} place={awaPlace} lines={[]} onLine={noop} onCatalog={noop} />),
   "M11-stock": () =>
-    shop(<StockList header={awaHeader} place={awaPlace} lines={labCatalog.lines} onLine={noop} onCatalog={noop} />),
+    shop(<StockList header={awaHeader} place={awaPlace} lines={stockLines} onLine={noop} onCatalog={noop} />),
   "M11-historique": () => history(false),
   "M11-historique-bas": () => atEnd(history(false)),
   "M11-hors-connexion": () => history(true),
@@ -1238,6 +1242,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       <StockCount
         header={awaHeader}
         label={labCatalog.tv.label}
+        condition={conditionWord("new")}
         place={awaPlace}
         counts={labCatalog.counts}
         counted="50"
@@ -1247,11 +1252,34 @@ export const REGISTRY: Record<string, () => ReactNode> = {
         onSave={noop}
       />,
     ),
+  // A count of an article held in neither condition, which the catalog allows new and used: saved
+  // before one is chosen (src/pro/StockFlow.tsx `CountChoice`).
+  "M11-comptage-etat": () =>
+    shop(
+      <StockCount
+        header={awaHeader}
+        label={labCatalog.unheld.label}
+        choice={{
+          options: (["new", "used"] as const).map((value) => ({ value, label: conditionWord(value) })),
+          value: null,
+          onChoose: noop,
+          error: tp("stock.errors.chooseCondition"),
+        }}
+        place={awaPlace}
+        counts={null}
+        counted="3"
+        onCounted={noop}
+        note=""
+        onNote={noop}
+        onSave={noop}
+      />,
+    ),
   "M11-ecart": () =>
     shop(
       <StockGap
         header={awaHeader}
         label={labCatalog.tv.label}
+        condition={conditionWord("new")}
         place={awaPlace}
         counts={labCatalog.counts}
         present=""
@@ -1270,6 +1298,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
         <StockCount
           header={awaHeader}
           label={labCatalog.tv.label}
+          condition={conditionWord("new")}
           place={awaPlace}
           counts={labCatalog.counts}
           counted="50"

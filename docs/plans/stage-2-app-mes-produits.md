@@ -179,3 +179,35 @@ Loading, error and denied use the shared components that Stage 1's Lab already s
 - The Boutique tab bar stays under F04 to F11, as under every Espace Pro screen; the frames draw those steps without it.
 - "Mon produit n’est pas dans le catalogue" stays at the foot of F05's results; F05 offers it only with no result (F11).
 - F09 keeps each row's outcome badge, which its all-registered frame leaves out, so a mixed answer reads row by row.
+
+## After ADR-052 reached `dev`: the stock line's condition
+
+Branch `app/st2-stock-condition`, from `main` at `ab4922f` (PR #125, 13 December 2026).
+
+### What the endpoints give
+
+Since the api lane's PRs #124 (`9abb5d0`) and #128 (`1ca52dc`), live on `dev`: a branch may hold a variant new and used, each its own stock line (ADR-052). `StockLine` and `StockMovement` carry `condition`; `listBranchStock` and `listStockMovements` take `condition` beside `variant_id`; `recordStockMovement`'s body takes it, new when left out. A condition the variant's latest published version doesn't allow, or none for a variant that doesn't allow new, answers INVALID_REQUEST naming `condition`.
+
+M11 (Stage 1 slice 6, `src/pro/StockFlow.tsx`) reads and moves a line by `variant_id` alone: a variant held new and used would show two lines with nothing to tell them apart, its history would mix both, and a count or discrepancy on the used line would go without `condition`, so as new.
+
+### What changes
+
+- **Data** (`src/api/catalog.ts`, `src/api/shapes.ts`): `OwnLine` and `OwnMovement` keep `condition` (the guards require it, as the contract does); `lineQuery` and `movementsQuery` read by variant and condition; `MovementCreate` always sends the line's `condition`. The line's and history's cache keys name the condition (`keys.branch(branch, "stock", variant, condition)`). The cache's `BUSTER` moves to 4, so lines kept on a phone before this, which have no condition, are dropped and read again.
+- **F16 · Stock** (`src/screens/Stock.tsx` `StockList`): each line names its condition under its label ("Neuf", "D’occasion": Mes produits' words), sorted by label then condition, new first, as the server sends them.
+- **F37 · Historique, F36 · Comptage, Écart**: the article's card names its condition ("État · Neuf"); the routes take `condition` beside `variant` (left out, new, as every Stage 1 link and the contract's default, except a count, which then asks: below); a move's key covers it, so the same count on the other condition is another move. The line's history is kept offline by variant and condition (`["branch", "*", "movements", "*", "*"]`).
+- **The other condition's first count**: F37 reads the variant's catalog entry and, when it allows the other condition and the branch's list holds no line of it, offers "Compter le stock d’occasion" (or "neuf") under "Signaler un écart" (built from components), which opens that count with its condition.
+- **A count of an article not held yet** (from M07's Catalogue partagé, Stage 1's search until slice 3b): the variant read from the catalog (`variantEntryQuery`) for its conditions. One allowed: that one. Two: "État de l’article" with "Neuf" and "D’occasion", none chosen, "Choisissez l’état de l’article." until one is (built from components). Catalogue partagé opens a variant held in one condition on that line, held in both on its new line, held in none on that count.
+- INVALID_REQUEST naming `condition` reads "Cet état n’est pas accepté pour ce produit. Le stock est conservé." (Mes produits' words, with the stock's clause), with the line read again. A catalog entry that can't be found (a variant never published) counts new, as the server allows.
+
+### Tests first (`tests/catalog.test.tsx`)
+
+- A variant held new and used: two lines, each named; each opens its own history, read by variant and condition.
+- A count and a discrepancy on the used line send `condition: "used"` and land on that line alone; the new line's version and counts untouched.
+- A count of an article held in neither: the condition asked when two are allowed, not when one; the body names it.
+- INVALID_REQUEST naming `condition` said, nothing moved.
+- Old Stage 1 links (no condition) open the new line.
+- F37 offers the other condition's count only while the branch holds none; a variant allowed new alone asks nothing and offers nothing.
+
+### States (the Lab)
+
+`M11-stock` with the fan held new and used; `M11-historique`, `M11-historique-bas` and `M11-hors-connexion` with "État · Neuf" and "Compter le stock d’occasion"; `M11-comptage`, `M11-ecart` and `M11-reference-fusionnee` with "État · Neuf"; new, built from components: `M11-comptage-etat` (a count asking the condition, saved before one is chosen).

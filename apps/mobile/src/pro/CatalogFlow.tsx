@@ -187,6 +187,8 @@ export function CatalogFlow() {
     );
 
   const stocked = new Set(stock.data?.data.items.map((line) => line.variant.id));
+  /** The condition a stocked variant opens in: its line held, new first (the server's order). */
+  const heldIn = (id: string) => stock.data?.data.items.find((line) => line.variant.id === id)?.condition ?? "new";
   const searchStopped = typed === settled ? stopOf(search, () => void search.refetch()) : null;
   const state: SearchState =
     typed.length < MIN_SEARCH
@@ -221,10 +223,13 @@ export function CatalogFlow() {
                 data: variant,
                 at: search.data?.at ?? null,
               });
-              router.push({
-                pathname: stocked.has(id) ? "/pro/boutique/article" : "/pro/boutique/comptage",
-                params: { variant: id },
-              });
+              // Held: its line (the other condition is counted from there). Not held: the count, which
+              // asks the condition when the catalog allows two.
+              router.push(
+                stocked.has(id)
+                  ? { pathname: "/pro/boutique/article", params: { variant: id, condition: heldIn(id) } }
+                  : { pathname: "/pro/boutique/comptage", params: { variant: id } },
+              );
             }
           : undefined
       }

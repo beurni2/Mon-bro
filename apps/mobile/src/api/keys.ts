@@ -69,10 +69,11 @@ export const PERSISTED: readonly (readonly string[])[] = [
   ["categories"],
   ["merchant", "*"],
   ["branch", "*"],
-  // Slice 6 (M07, M11): the branch's stock lines and each line's history, read offline with the time
-  // of their last refresh; the merchant's proposals, their photos by id alone (src/api/catalog.ts).
+  // Slice 6 (M07, M11): the branch's stock lines and each line's history (by variant and condition,
+  // ADR-052), read offline with the time of their last refresh; the merchant's proposals, their
+  // photos by id alone (src/api/catalog.ts).
   ["branch", "*", "stock"],
-  ["branch", "*", "movements", "*"],
+  ["branch", "*", "movements", "*", "*"],
   ["merchant", "*", "proposals"],
   // Slice 3a (M07): the shop types, and the branch's registrations, read offline with the time of
   // their last refresh (Mes produits); their fields whitelisted (src/api/products.ts `ownProduct`).

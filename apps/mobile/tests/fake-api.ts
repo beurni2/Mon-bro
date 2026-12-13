@@ -1040,11 +1040,19 @@ export type Variant = {
   version: number;
 };
 export type Counts = { on_hand: number; free: number; reserved: number; pooled: number };
-export type Line = { variant: { id: string; label: string }; counts: Counts; version: number; updated_at: string };
+/** A branch's line of a variant in one condition (ADR-052). */
+export type Line = {
+  variant: { id: string; label: string };
+  condition: "new" | "used";
+  counts: Counts;
+  version: number;
+  updated_at: string;
+};
 export type Movement = {
   id: string;
   branch_id: string;
   variant: { id: string; label: string };
+  condition: "new" | "used";
   reason: string;
   on_hand_delta: number;
   free_delta: number;
@@ -1099,10 +1107,22 @@ const fold = (text: string) =>
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase();
 
-/** A branch's stock line, as a first count would leave it (tests set what they need). */
-export function stockAt(branchId: string, variant: Variant, counts: Partial<Counts> & { on_hand: number }): Line {
+/** A branch's stock line, as a first count would leave it (tests set what they need), new unless
+ * said. */
+export function stockAt(
+  branchId: string,
+  variant: Variant,
+  counts: Partial<Counts> & { on_hand: number },
+  condition: Line["condition"] = "new",
+): Line {
   const full = { free: counts.on_hand, reserved: 0, pooled: 0, ...counts };
-  const line = { variant: { id: variant.id, label: variant.label }, counts: full, version: 1, updated_at: SERVER_TIME };
+  const line: Line = {
+    variant: { id: variant.id, label: variant.label },
+    condition,
+    counts: full,
+    version: 1,
+    updated_at: SERVER_TIME,
+  };
   world.stock.set(branchId, [...(world.stock.get(branchId) ?? []), line]);
   return line;
 }
@@ -1161,27 +1181,28 @@ function catalogAnswer(method: string, path: string, query: URLSearchParams, bod
   const access = accessAt(branchId);
   if (!access) return refusal(404, "NOT_FOUND");
   const lines = world.stock.get(branchId) ?? [];
+  // Both reads filter by `variant_id` and `condition` (ADR-052); lines by label, variant, then new first.
+  const variantId = query.get("variant_id");
+  const condition = query.get("condition");
+  const matches = (one: { variant: { id: string }; condition: string }) =>
+    (variantId === null || one.variant.id === variantId) && (condition === null || one.condition === condition);
   if (method === "GET" && sub === "stock") {
-    const variantId = query.get("variant_id");
+    const rank = (one: Line) => `${one.variant.id} ${one.condition}`;
     return json(200, {
-      items: [...lines]
-        .filter((one) => variantId === null || one.variant.id === variantId)
-        .sort((a, b) => a.variant.label.localeCompare(b.variant.label)),
+      items: lines
+        .filter(matches)
+        .sort((a, b) => a.variant.label.localeCompare(b.variant.label) || rank(a).localeCompare(rank(b))),
     });
   }
   if (method === "GET") {
-    const variantId = query.get("variant_id");
-    return json(200, {
-      items: world.movements.filter(
-        (one) => one.branch_id === branchId && (variantId === null || one.variant.id === variantId),
-      ),
-    });
+    return json(200, { items: world.movements.filter((one) => one.branch_id === branchId && matches(one)) });
   }
   if (method !== "POST") return null;
   if (!access.capabilities.includes("adjust_stock")) return refusal(403, "FORBIDDEN");
   const sent = body as {
     reason: "count" | "discrepancy";
     variant_id: string;
+    condition?: "new" | "used";
     counted_on_hand?: number;
     quantity?: number;
     expected_version: number;
@@ -1190,7 +1211,11 @@ function catalogAnswer(method: string, path: string, query: URLSearchParams, bod
   const variant = world.variants.find((one) => one.id === sent.variant_id);
   if (!variant) return refusal(404, "NOT_FOUND", { param: "variant_id" });
   if (variant.status !== "active") return refusal(409, "STATE_CONFLICT");
-  const line = lines.find((one) => one.variant.id === variant.id);
+  // The conditions its catalog entry allows; new alone for a variant never published (ADR-052).
+  const held = sent.condition ?? "new";
+  const allowed = world.entries.find((one) => one.id === variant.id)?.conditions ?? ["new"];
+  if (!allowed.includes(held)) return refusal(422, "INVALID_REQUEST", { param: "condition" });
+  const line = lines.find((one) => one.variant.id === variant.id && one.condition === held);
   const version = line?.version ?? 0;
   if (sent.expected_version !== version) return refusal(409, "VERSION_CONFLICT", { current_version: version });
   const before = line?.counts ?? { on_hand: 0, free: 0, reserved: 0, pooled: 0 };
@@ -1199,6 +1224,7 @@ function catalogAnswer(method: string, path: string, query: URLSearchParams, bod
   const after = { ...before, on_hand: before.on_hand + delta, free: before.free + delta };
   const next: Line = {
     variant: { id: variant.id, label: variant.label },
+    condition: held,
     counts: after,
     version: version + 1,
     updated_at: SERVER_TIME,
@@ -1208,6 +1234,7 @@ function catalogAnswer(method: string, path: string, query: URLSearchParams, bod
     id: `mvt_${String(world.movements.length + 1)}`,
     branch_id: branchId,
     variant: next.variant,
+    condition: held,
     reason: sent.reason,
     on_hand_delta: delta,
     free_delta: delta,
