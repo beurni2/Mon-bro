@@ -4,9 +4,12 @@
 // e2e/operator-ids-check.ts fails the run on any (T9; src/operators.ts keeps an operator's name alone).
 // So that it reads every answer, it takes the `Accept-Encoding` off each request before Next sees it
 // (the browser's own requests, and the router's, ask for gzip): an answer that is compressed anyway
-// is written down too, so the check can't pass by not looking. It does nothing outside the smoke
-// tests: without MONBRO_OPERATOR_IDS_LOG it changes nothing.
-import { appendFileSync, writeFileSync } from "node:fs";
+// is written down too, so the check can't pass by not looking. The server writes the marker
+// (`<log>.loaded`) when it answers its first request, so the check knows the scan ran there. A known
+// limit: an id cut in two by the server's own chunks (React's payload goes out in 4096-byte pieces)
+// isn't seen; a real leak repeats the id in every answer of its page, so one such cut can't hide it.
+// It does nothing outside the smoke tests: without MONBRO_OPERATOR_IDS_LOG it changes nothing.
+import { appendFileSync, rmSync, writeFileSync } from "node:fs";
 import { Server, ServerResponse, type IncomingMessage } from "node:http";
 
 const log = process.env["MONBRO_OPERATOR_IDS_LOG"];
@@ -25,14 +28,24 @@ function scan(response: ServerResponse, chunk: unknown, file: string): void {
 }
 
 if (log !== undefined) {
-  // Each process that loads it (pnpm, scripts/start.ts, then the server) starts the log afresh, all
-  // before the server answers anything; the marker says it was loaded.
-  writeFileSync(log, "");
-  writeFileSync(`${log}.loaded`, "");
+  // The first process that loads it (pnpm, before scripts/start.ts and the server, which inherit its
+  // environment) starts the log afresh and takes away an earlier run's marker; the others leave both.
+  if (process.env["MONBRO_OPERATOR_IDS_STARTED"] === undefined) {
+    writeFileSync(log, "");
+    rmSync(`${log}.loaded`, { force: true });
+    process.env["MONBRO_OPERATOR_IDS_STARTED"] = "1";
+  }
+  let answered = false;
   type Emit = (this: Server, event: string | symbol, ...args: unknown[]) => boolean;
   const emit = Reflect.get(Server.prototype, "emit") as Emit;
   Server.prototype.emit = function (this: Server, event: string | symbol, ...args: unknown[]) {
-    if (event === "request") delete (args[0] as IncomingMessage).headers["accept-encoding"];
+    if (event === "request") {
+      if (!answered) {
+        answered = true;
+        writeFileSync(`${log}.loaded`, "");
+      }
+      delete (args[0] as IncomingMessage).headers["accept-encoding"];
+    }
     return emit.call(this, event, ...args);
   } as typeof Server.prototype.emit;
   // Node's own write and end, called on each answer as before, once its body is read.

@@ -210,8 +210,8 @@ const TIMEOUT_MS = 10_000;
 
 /** Calls one operation. A network failure, a timeout, a 5xx, or an answer that isn't the
  * contract's error body is `unreachable`: Studio then shows that the service didn't answer, never
- * a guess. An answer comes back with each operator in it taken down to its name (T9,
- * src/operators.ts), so no page, server action or browser gets an operator's account id. */
+ * a guess. An answer comes back with each operator named behind a change taken down to its name
+ * (T9, src/operators.ts), so no page, server action or browser gets that operator's account id. */
 export async function call<T>(operation: OperationId, options: CallOptions): Promise<ApiResult<T>> {
   const env = options.env ?? process.env;
   const headers: Record<string, string> = { accept: "application/json" };

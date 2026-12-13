@@ -1,7 +1,7 @@
 // The smoke tests' global teardown (playwright.config.ts): fails the run if any answer Studio sent
 // during it held an operator's account id, as e2e/operator-ids.ts wrote them down (T9;
-// src/operators.ts), or if that scan wasn't loaded into Studio's server, so it can't pass by not
-// looking.
+// src/operators.ts), or if Studio's server answered nothing with that scan loaded (no marker), so
+// it can't pass by not looking.
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,7 +16,9 @@ export default function checkOperatorIds(): void {
   rmSync(OPERATOR_IDS_LOG, { force: true });
   rmSync(`${OPERATOR_IDS_LOG}.loaded`, { force: true });
   if (!loaded) {
-    throw new Error("e2e/operator-ids.ts wasn't loaded into Studio's server: no answer was read for operator ids");
+    throw new Error(
+      "Studio's server answered nothing with e2e/operator-ids.ts loaded: no answer was read for operator ids",
+    );
   }
   if (found !== "") throw new Error(`An operator's account id reached the browser (T9):\n${found}`);
 }

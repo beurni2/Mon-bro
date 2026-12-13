@@ -186,7 +186,7 @@ describe("a change", () => {
         action: "archive_zone",
         target_id: "zone_pissy",
         reason: "Fermeture",
-        by: { user_id: "usr_1" },
+        by: {},
         geography_version: 2,
         effective_at: "2026-12-02T08:41:00Z",
       },

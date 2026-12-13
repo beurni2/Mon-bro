@@ -231,7 +231,7 @@ describe("an action's answer", () => {
     const revoked = example("revokeStudioAccountSessions", "revoked");
     expect(pickAction({ ...revoked, sessions_ended: 1.5 })).toBeNull();
     expect(pickAction({ ...revoked, kind: "move_number" })).toBeNull();
-    expect(pickAction({ ...revoked, by: "Ben" })).toBeNull();
+    expect(pickAction({ ...revoked, by: { display_name: 5 } })).toBeNull();
   });
 });
 

@@ -6,6 +6,7 @@
 // can plant and open them (src/seal.ts). Studio's server writes down any answer holding an operator's
 // account id (e2e/operator-ids.ts), and the run fails on one (e2e/operator-ids-check.ts; T9).
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 
 import { defineConfig, devices } from "@playwright/test";
 
@@ -59,7 +60,12 @@ export default defineConfig({
         // and images e2e/photos.spec.ts answers itself (e2e/photo-fixtures.ts STORAGE).
         SUPABASE_URL: "https://storage.monbro.test",
         // Writes down any answer that holds an operator's account id (e2e/operator-ids.ts).
-        NODE_OPTIONS: `--import ${join(import.meta.dirname, "e2e", "operator-ids.ts")}`,
+        NODE_OPTIONS: [
+          process.env["NODE_OPTIONS"],
+          `--import "${pathToFileURL(join(import.meta.dirname, "e2e", "operator-ids.ts")).href}"`,
+        ]
+          .filter((option) => option !== undefined && option !== "")
+          .join(" "),
         MONBRO_OPERATOR_IDS_LOG: OPERATOR_IDS_LOG,
       },
     },

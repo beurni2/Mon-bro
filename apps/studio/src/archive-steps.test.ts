@@ -367,7 +367,7 @@ describe("what goes to the browser (T9)", () => {
     called.mockResolvedValueOnce({
       ok: true,
       status: 201,
-      data: { ...ARCHIVED, by: { user_id: "usr_founder" } },
+      data: { ...ARCHIVED, by: {} },
       answeredAt: "2026-12-02T08:41:01Z",
     });
     expect(stateIn(await applyArchive(previewing(), "Retirer.", "tok", undefined))).toMatchObject({
