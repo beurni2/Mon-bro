@@ -1090,25 +1090,29 @@ export function scanAnswer(
 // scans tens of thousands of answers and log lines, each against every value planted so far, which
 // grows with each request (its fresh session's tokens, its guessed ids): read one by one, each form
 // decoded again each time, the scan was quadratic and most of the run's time (ci's run passed its
-// 15 minutes on PR #135). Each form, as `normalized` reads it, is kept once, under its first
-// `PREFIX` characters; a text is read once, each position looked up, and a form is found where the
-// text starts with it; a shorter form is searched for directly. So a form is found exactly where
-// `text.includes(form)` finds it, and the findings stay the same, in the same order.
+// 15 minutes on PR #135). Each sentinel's forms are normalized once, when it's first scanned, and
+// filed under their first `PREFIX` characters (a form two sentinels share is filed for each); a text
+// is read once, each position looked up, and a form is found where the text starts with it; a
+// shorter form is searched for directly. So a form is found exactly where `text.includes(form)`
+// finds it, and the findings stay the same, in the same order. The index lasts as long as the module
+// (vitest gives each test file its own) and only grows. A sentinel's forms are frozen when it's
+// filed, so a form added afterwards throws rather than going unscanned.
 const PREFIX = 6;
 interface Indexed {
   readonly sentinel: Sentinel;
   readonly form: string;
 }
-const indexed = new WeakSet<Sentinel>();
+const indexed = new Set<Sentinel>();
 const byPrefix = new Map<string, Indexed[]>();
 const shortForms: Indexed[] = [];
 
 function indexSentinels(sentinels: readonly Sentinel[]): void {
   for (const sentinel of sentinels) {
     if (indexed.has(sentinel)) continue;
-    indexed.add(sentinel);
-    for (const raw of sentinel.forms) {
-      const entry = { sentinel, form: normalized(raw) };
+    Object.freeze(sentinel.forms);
+    // Every form normalized before any is filed: one that fails leaves the sentinel unfiled, to fail again.
+    const entries = sentinel.forms.map((raw) => ({ sentinel, form: normalized(raw) }));
+    for (const entry of entries) {
       if (entry.form.length < PREFIX) {
         shortForms.push(entry);
         continue;
@@ -1118,6 +1122,7 @@ function indexSentinels(sentinels: readonly Sentinel[]): void {
       if (list === undefined) byPrefix.set(key, [entry]);
       else list.push(entry);
     }
+    indexed.add(sentinel);
   }
 }
 

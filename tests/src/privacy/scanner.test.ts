@@ -645,7 +645,7 @@ describe("the leak scanner", () => {
       Array.from({ length: next(longest + 1) }, () => ["a", "a", "b", "1", "A", ".", "%41", " "][next(8)] ?? "").join(
         "",
       );
-    let compared = 0;
+    let longFound = 0;
     let atTheEnd = 0;
     for (let round = 0; round < 400; round += 1) {
       const sentinels: Sentinel[] = Array.from({ length: 1 + next(12) }, (_, at) => ({
@@ -661,11 +661,20 @@ describe("the leak scanner", () => {
         const flat = normalized(pieces.join(""));
         const expected = sentinels.filter((sentinel) => sentinel.forms.some((form) => flat.includes(normalized(form))));
         expect(foundIn(flat, sentinels), flat).toEqual(expected);
-        compared += expected.length;
+        // The forms the index files by their prefix: found somewhere, and found ending the text.
+        longFound += forms.filter((form) => form.length >= 6 && flat.includes(form)).length;
         atTheEnd += forms.filter((form) => form.length >= 6 && flat.endsWith(form)).length;
       }
     }
-    expect(compared).toBeGreaterThan(1_000);
+    expect(longFound).toBeGreaterThan(1_000);
     expect(atTheEnd).toBeGreaterThan(100);
+  });
+
+  it("refuses a form added to a sentinel once it's been scanned, rather than leaving it unscanned", () => {
+    const forms = ["firstvalue123"];
+    const sentinel: Sentinel = { label: "a sentinel scanned once", forms, visibleTo: [] };
+    expect(foundIn(normalized("… firstvalue123 …"), [sentinel])).toEqual([sentinel]);
+    expect(() => forms.push("secondvalue456")).toThrow(TypeError);
+    expect(foundIn(normalized("… secondvalue456 …"), [sentinel])).toEqual([]);
   });
 });
