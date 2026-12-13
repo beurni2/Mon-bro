@@ -126,7 +126,7 @@ export default async function ProposalPage({
       now={result.answeredAt ?? null}
       back={back}
       filters={filters}
-      canDecide={roles === null || allows(roles, "decideCatalogProposal")}
+      canDecide={roles === null || allows(roles, "decideCatalogSubmission")}
     />
   );
 }

@@ -1,6 +1,6 @@
 // S02's rules (src/catalog.ts) and the command helpers it shares (src/command.ts): the queue's
-// statuses, how a pack reads (spec §26), the decision bodies the contract's CatalogDecision takes and
-// what a form still lacks (FQ33; ux §19's reason for every change), the merge's checks before it's
+// statuses, how a pack reads (spec §26), the decision bodies the contract's CatalogSubmissionDecision
+// takes and what a form still lacks (FQ33, FQ79; ux §19's reason for every change), the merge's checks before it's
 // sent (handoff 2's F51), a command's key as the browser sends it back, and the attempt left in doubt
 // by a send that got no answer (T54).
 import { describe, expect, it } from "vitest";
@@ -104,41 +104,72 @@ describe("a pack in words", () => {
   });
 });
 
-describe("a decision's body", () => {
+describe("a decision's body (decideCatalogSubmission, slice 4b)", () => {
   const draft = (outcome: Draft["outcome"], fields: Partial<Draft> = {}): Draft => ({
     outcome,
     variant: "",
+    asDescribed: false,
+    message: "",
     reason: "",
     ...fields,
   });
+  const VARIANT = "var_telesahel_43ts";
 
-  it("asks a reason for every decision, trimmed, as Studio does for every change", () => {
-    expect(decisionBody(draft("accept", { reason: "  Nouveau format confirmé.  " }))).toEqual({
-      body: { outcome: "accept", reason: "Nouveau format confirmé." },
+  it("approves or matches with the variant named, whether Studio found it as described (FQ79), and a note", () => {
+    for (const outcome of ["approve", "match"] as const) {
+      expect(
+        decisionBody(draft(outcome, { variant: VARIANT, asDescribed: true, reason: "  Identité vérifiée.  " })),
+      ).toEqual({ body: { outcome, entry_id: VARIANT, as_described: true, reason: "Identité vérifiée." } });
+      expect(decisionBody(draft(outcome, { variant: VARIANT, reason: "Taille différente." }))).toEqual({
+        body: { outcome, entry_id: VARIANT, as_described: false, reason: "Taille différente." },
+      });
+      expect(decisionBody(draft(outcome, { reason: "Même produit" }))).toEqual({ missing: ["variant"] });
+      expect(decisionBody(draft(outcome, { variant: "../x", reason: "Même produit" }))).toEqual({
+        missing: ["variant"],
+      });
+      expect(decisionBody(draft(outcome))).toEqual({ missing: ["variant", "reason"] });
+    }
+  });
+
+  it("asks for information with the message the shop reads, Studio's own note only when written", () => {
+    expect(
+      decisionBody(
+        draft("request_information", { message: "  Le Wi-Fi est-il intégré ?  ", reason: " Vérifier la fiche. " }),
+      ),
+    ).toEqual({
+      body: { outcome: "request_information", message: "Le Wi-Fi est-il intégré ?", reason: "Vérifier la fiche." },
     });
+    expect(decisionBody(draft("request_information", { message: "Le Wi-Fi est-il intégré ?" }))).toEqual({
+      body: { outcome: "request_information", message: "Le Wi-Fi est-il intégré ?" },
+    });
+    expect(decisionBody(draft("request_information", { reason: "Vérifier" }))).toEqual({ missing: ["message"] });
+    expect(decisionBody(draft("request_information", { message: "x".repeat(501) }))).toEqual({
+      missing: ["message"],
+    });
+    expect(decisionBody(draft("request_information", { message: "Lequel ?", reason: "x".repeat(501) }))).toEqual({
+      missing: ["reason"],
+    });
+  });
+
+  it("rejects with the reason the shop reads, trimmed, at most the contract's 500 characters", () => {
     expect(decisionBody(draft("reject", { reason: "Ajouter une photo de l’étiquette." }))).toEqual({
       body: { outcome: "reject", reason: "Ajouter une photo de l’étiquette." },
     });
-    for (const outcome of ["accept", "reject"] as const) {
-      expect(decisionBody(draft(outcome))).toEqual({ missing: ["reason"] });
-      expect(decisionBody(draft(outcome, { reason: "   " }))).toEqual({ missing: ["reason"] });
-      expect(decisionBody(draft(outcome, { reason: "x".repeat(501) }))).toEqual({ missing: ["reason"] });
-    }
-    expect(decisionBody(draft("accept", { reason: "x".repeat(500) }))).toMatchObject({ body: { outcome: "accept" } });
+    expect(decisionBody(draft("reject"))).toEqual({ missing: ["reason"] });
+    expect(decisionBody(draft("reject", { reason: "   " }))).toEqual({ missing: ["reason"] });
+    expect(decisionBody(draft("reject", { reason: "x".repeat(501) }))).toEqual({ missing: ["reason"] });
+    expect(decisionBody(draft("reject", { reason: "x".repeat(500) }))).toMatchObject({ body: { outcome: "reject" } });
   });
 
-  it("matches only to a variant named, and says each thing a match lacks", () => {
+  it("sends nothing a decision doesn't take: no variant or message with a rejection, no variant with a request", () => {
     expect(
-      decisionBody(draft("match", { variant: "var_riz_parfume_marque_du_marche_25kg", reason: "Même riz" })),
-    ).toEqual({ body: { outcome: "match", variant_id: "var_riz_parfume_marque_du_marche_25kg", reason: "Même riz" } });
-    expect(decisionBody(draft("match", { reason: "Même riz" }))).toEqual({ missing: ["variant"] });
-    expect(decisionBody(draft("match", { variant: "../x", reason: "Même riz" }))).toEqual({ missing: ["variant"] });
-    expect(decisionBody(draft("match"))).toEqual({ missing: ["variant", "reason"] });
-  });
-
-  it("never sends a variant with an acceptance or a rejection", () => {
-    const body = decisionBody(draft("accept", { variant: "var_smart_tv_43", reason: "Nouveau" }));
-    expect(body).toEqual({ body: { outcome: "accept", reason: "Nouveau" } });
+      decisionBody(draft("reject", { variant: VARIANT, asDescribed: true, message: "Lequel ?", reason: "Non" })),
+    ).toEqual({ body: { outcome: "reject", reason: "Non" } });
+    expect(
+      decisionBody(draft("request_information", { variant: VARIANT, asDescribed: true, message: "Lequel ?" })),
+    ).toEqual({
+      body: { outcome: "request_information", message: "Lequel ?" },
+    });
   });
 });
 

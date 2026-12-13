@@ -1,36 +1,39 @@
-// S02's decisions on a proposed product, on Studio's server (spec §6, §19; ux §19, §27; T54; FQ33):
-// open a decision's form, look for an existing variant to match it to, and send the decision. The
-// server action (./actions.ts) runs them for the proposal's forms (./flow.tsx).
-// - Opening a form ("Ajouter au catalogue", "Rattacher à une référence existante", "Refuser avec un
-//   motif") makes the decision's Idempotency-Key (T54). A decision sends the body the contract takes
-//   (src/catalog.ts decisionBody), with the key kept while the body is the same (src/command.ts
-//   keyFor): a double press or a retry after a lost answer gets the first receipt, never a second
-//   decision. If an attempt had gone through and the operator then edits the reason, the new key
-//   meets the decided proposal: STATE_CONFLICT, still never a second decision.
+// S02's decisions on a shop's proposal, on Studio's server (cat §6.1, §6.2; spec §6, §19; ux §19,
+// §27; FQ33, FQ54, FQ79; T54): open a decision's form, look for the published variant it names, and
+// send the decision (decideCatalogSubmission, slice 4b of docs/plans/stage-2-web.md). The server
+// action (./actions.ts) runs them for the proposal's forms (./flow.tsx).
+// - Opening a form ("Préparer une nouvelle variante", "Rattacher à une entrée", "Demander des
+//   informations", "Refuser avec un motif") makes the decision's Idempotency-Key (T54). A decision
+//   sends the body the contract takes (src/catalog.ts decisionBody) with `If-Match` the proposal's
+//   version as the page read it, and the key kept while the body and that version are the same
+//   (src/command.ts keyFor): a double press or a retry after a lost answer gets the first receipt,
+//   never a second decision. If an attempt had gone through and the operator then edits the note,
+//   the new key meets the decided proposal's new version: VERSION_CONFLICT, still never a second
+//   decision.
 // - A decision that got no answer may have been recorded: the page says so, and a retry with
 //   nothing changed sends the same key (./flow.tsx ProblemPanel), whose answer settles it. Until
-//   then the attempt stays in doubt (`unanswered`, src/command.ts unansweredAfter), and a
-//   STATE_CONFLICT answered to another key says the decision recorded may be the operator's own.
-// - An acceptance the catalog refuses (INVALID_REQUEST naming `outcome`: a variant already holds the
-//   proposal's equivalence key, or an active one its label, or the label can't be kept) says so,
-//   with the proposal read again, and leads to the match or the rejection (`instead`), as the API
-//   says to; nothing typed for the acceptance goes with them.
-// - A proposal decided meanwhile (STATE_CONFLICT) shows "Proposition déjà décidée" with the
-//   proposal read again behind it ("Proposition modifiée" if it's still in review) and the text
-//   typed shown for the record; nothing is sent again.
-//   FORBIDDEN shows the refused state (F47) without signing out.
-// - Looking for a variant asks the catalog's public search (the contract's searchVariants) with the
-//   words typed, and keeps the draft: the variant chosen and the reason typed come back with the
-//   results.
-// Each step says when the proposal must be read again (`reread`), and when the session ended
-// (401), which only the caller can act on.
+//   then the attempt stays in doubt (`unanswered`, src/command.ts unansweredAfter), and a conflict
+//   answered to another key says the decision recorded may be the operator's own.
+// - A proposal that changed since the page read it (VERSION_CONFLICT: the shop answered or withdrew
+//   it, or another decision was recorded; STATE_CONFLICT: it no longer waits for Studio) is read
+//   again with what was typed kept (`changed`): still waiting for Studio, the form stays, at the
+//   version read again; otherwise the page shows F33's "Une décision existe déjà", or that the
+//   proposal changed, with the text typed for the record. Nothing is sent again.
+// - A variant the API won't take (INVALID_REQUEST naming `entry_id`: a family, a draft, an archived
+//   or merged variant, or an id that names nothing) is said at the variant's field and dropped from
+//   the choices; the proposal is read again, so its close references are current.
+// - FORBIDDEN shows the refused state (F47) without signing out.
+// - Looking for a variant asks Studio's catalog (the contract's listStudioCatalog) for published
+//   variants with the words typed, and keeps the draft: the variant chosen and the text typed come
+//   back with the results.
+// Each step says when the proposal must be read again (`reread`), and when the session ended (401),
+// which only the caller can act on.
 import { randomUUID } from "node:crypto";
 
 import { formatDateTime } from "@monbro/domain/format";
 
-import { call, type ApiResult, type ProposalBody, type VariantPageBody } from "../../../../src/api.ts";
-import { decisionBody, idOf, variantLine, type Draft, type Missing, type Outcome } from "../../../../src/catalog.ts";
-import { pickProposal } from "../../../../src/proposal-pick.ts";
+import { call, type ApiResult, type CatalogPageBody, type ProposalBody } from "../../../../src/api.ts";
+import { decisionBody, idOf, type Draft, type Missing, type Outcome } from "../../../../src/catalog.ts";
 import {
   clip,
   commandOf,
@@ -42,6 +45,8 @@ import {
   unansweredOf,
   type CommandKey,
 } from "../../../../src/command.ts";
+import { attributesLine, versionLine } from "../../../../src/entries.ts";
+import { pickProposal } from "../../../../src/proposal-pick.ts";
 import type { StudioRole } from "../../../../src/roles.ts";
 import { viewerRoles } from "../../../../src/viewer.ts";
 
@@ -50,24 +55,30 @@ export type Problem =
   | { readonly kind: "unreachable" }
   | { readonly kind: "refused"; readonly reference: string }
   | { readonly kind: "gone" }
-  /** The variant chosen for a match isn't in the catalog any more (NOT_FOUND naming `variant_id`). */
-  | { readonly kind: "variantGone" }
-  /** An acceptance the catalog refuses (INVALID_REQUEST naming `outcome`): a variant already holds
-   * the proposal's equivalence key, or an active one its label, or the label would hold a phone
-   * number or be longer than the catalog keeps. The API's way out is the match or the rejection. */
-  | { readonly kind: "held" };
+  /** VERSION_CONFLICT or STATE_CONFLICT: the proposal changed since the page read it, and was read
+   * again. */
+  | { readonly kind: "changed" }
+  /** INVALID_REQUEST naming `entry_id`: the variant chosen isn't a published variant the API takes. */
+  | { readonly kind: "entry" };
 
-/** The decision forms: accept as a new variant, match to an existing one, reject (F34). */
+/** The decision forms: approve, match, request information, reject (F30's "Poursuivre la revue"). */
 export type FormView = Outcome;
 
-/** An existing variant offered for a match: its id, its label and its pack and specs in words. */
+/** The forms that choose a published variant. */
+export type VariantView = Extract<FormView, "approve" | "match">;
+
+export const choosesVariant = (view: FormView): view is VariantView => view === "approve" || view === "match";
+
+/** A published variant offered: its id, its title, its brand, model, pack and attributes in words,
+ * and the number of its published version when the search said it. */
 export interface Choice {
   readonly id: string;
   readonly label: string;
   readonly line: string;
+  readonly version?: number;
 }
 
-/** A search for a variant to match: the words, and what came back (null when it failed). */
+/** A search for a variant: the words, and what came back (null when it failed). */
 export interface Search {
   readonly q: string;
   readonly results: readonly Choice[] | null;
@@ -79,7 +90,7 @@ export type FormState = {
   readonly proposal: string;
   readonly command: CommandKey;
   readonly draft: Draft;
-  /** The last search, for a match. */
+  /** The last search, for an approval or a match. */
   readonly search?: Search;
   /** What the decision still lacks, after a send without it. */
   readonly missing?: readonly Missing[];
@@ -99,13 +110,6 @@ export type ProposalState =
       readonly at: string;
     }
   | {
-      readonly view: "conflict";
-      /** The text typed, shown for the record. */
-      readonly reason: string;
-      /** True when an earlier attempt got no answer: the decision recorded may be this one. */
-      readonly uncertain?: true;
-    }
-  | {
       readonly view: "refused";
       readonly roles: readonly StudioRole[] | null;
       /** The refusal's request id, for an administrator to look up. */
@@ -118,8 +122,8 @@ export type StepOutcome =
 
 export const PROPOSAL: ProposalState = { view: "proposal" };
 
-/** A reason as kept between steps: what was typed, up to a little more than the contract takes, so
- * a reason too long is refused as such rather than cut. */
+/** A text as kept between steps: what was typed, up to a little more than the contract takes, so a
+ * text too long is refused as such rather than cut. */
 const KEPT_MAX = REASON_MAX + 100;
 /** The contract's search words: 1 to 100 characters. */
 const QUERY_MAX = 100;
@@ -129,25 +133,49 @@ const RESULTS_MAX = 50;
 const isText = (value: unknown, max: number): value is string => typeof value === "string" && value.length <= max;
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null;
+const isVersion = (value: unknown): value is number =>
+  typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 999_999_999;
 
-/** "accept", "match" or "reject", as the proposal's buttons send it, or null. */
+/** "approve", "match", "request_information" or "reject", as the proposal's buttons send it, or null. */
 export function formOf(value: unknown): FormView | null {
-  return value === "accept" || value === "match" || value === "reject" ? value : null;
+  return value === "approve" || value === "match" || value === "request_information" || value === "reject"
+    ? value
+    : null;
 }
 
-/** What a form sent, as a draft its form makes: the outcome is the form's own. */
-export function draftOf(view: FormView, sent: { readonly variant: unknown; readonly reason: unknown }): Draft {
+/** The proposal's version as its form sent it back ("3"), for `If-Match`, or null. */
+export function versionOf(value: unknown): number | null {
+  return typeof value === "string" && /^[1-9][0-9]{0,8}$/u.test(value) ? Number(value) : null;
+}
+
+/** What a form sent, as a draft its form makes: the outcome is the form's own, and a field another
+ * decision takes is left empty. The box "Même identité et même état que la proposition" is sent only
+ * when ticked. */
+export function draftOf(
+  view: FormView,
+  sent: {
+    readonly variant: unknown;
+    readonly asDescribed: unknown;
+    readonly message: unknown;
+    readonly reason: unknown;
+  },
+): Draft {
+  const text = (value: unknown) => (typeof value === "string" ? clip(value, KEPT_MAX) : "");
   return {
     outcome: view,
-    variant: view === "match" ? (idOf(sent.variant) ?? "") : "",
-    reason: typeof sent.reason === "string" ? clip(sent.reason, KEPT_MAX) : "",
+    variant: choosesVariant(view) ? (idOf(sent.variant) ?? "") : "",
+    asDescribed: choosesVariant(view) && sent.asDescribed === "oui",
+    message: view === "request_information" ? text(sent.message) : "",
+    reason: text(sent.reason),
   };
 }
 
 function choiceOf(value: unknown): Choice | null {
   if (!isRecord(value) || !isText(value["label"], 512) || !isText(value["line"], 512)) return null;
   const id = idOf(value["id"]);
-  return id === null ? null : { id, label: value["label"], line: value["line"] };
+  const version = value["version"];
+  if (id === null || !(version === undefined || isVersion(version))) return null;
+  return { id, label: value["label"], line: value["line"], ...(version === undefined ? {} : { version }) };
 }
 
 function searchOf(value: unknown): Search | undefined {
@@ -159,11 +187,23 @@ function searchOf(value: unknown): Search | undefined {
   return choices.every((c) => c !== null) ? { q: value["q"], results: choices } : undefined;
 }
 
+function draftIn(view: FormView, value: unknown): Draft | null {
+  if (!isRecord(value) || value["outcome"] !== view) return null;
+  const { variant, asDescribed, message, reason } = value;
+  if (!isText(variant, 64) || !isText(message, KEPT_MAX) || !isText(reason, KEPT_MAX)) return null;
+  if (typeof asDescribed !== "boolean") return null;
+  // Only an approval or a match names a variant or says "as described"; only a request has a message.
+  if (variant !== "" && (!choosesVariant(view) || idOf(variant) === null)) return null;
+  if (asDescribed && !choosesVariant(view)) return null;
+  if (message !== "" && view !== "request_information") return null;
+  return { outcome: view, variant, asDescribed, message, reason };
+}
+
 /**
  * The step a form was sent from, as the browser sent it back (`useActionState` keeps it in the
  * page), checked before it's used: a decision's form with its proposal, key, draft and last search,
- * or the proposal; anything else, or anything malformed, is the proposal. The API still decides what
- * a decision may do (T6).
+ * or the proposal; anything else, or anything malformed, is the proposal. What went wrong last time
+ * isn't kept. The API still decides what a decision may do (T6).
  */
 export function stateOf(value: unknown): ProposalState {
   if (!isRecord(value)) return PROPOSAL;
@@ -171,40 +211,26 @@ export function stateOf(value: unknown): ProposalState {
   if (view === null) return PROPOSAL;
   const proposal = idOf(value["proposal"]);
   const command = commandOf(value["command"]);
-  const draft = value["draft"];
-  if (proposal === null || command === null || !isRecord(draft)) return PROPOSAL;
-  if (draft["outcome"] !== view || !isText(draft["reason"], KEPT_MAX) || !isText(draft["variant"], 64)) return PROPOSAL;
-  const variant = draft["variant"];
-  if (variant !== "" && (view !== "match" || idOf(variant) === null)) return PROPOSAL;
-  const search = view === "match" ? searchOf(value["search"]) : undefined;
+  const draft = draftIn(view, value["draft"]);
+  if (proposal === null || command === null || draft === null) return PROPOSAL;
+  const search = choosesVariant(view) ? searchOf(value["search"]) : undefined;
   return {
     view,
     proposal,
     command,
-    draft: { outcome: view, variant, reason: draft["reason"] },
+    draft,
     ...(search === undefined ? {} : { search }),
     ...unansweredOf(value["unanswered"]),
   };
 }
 
-/** Opens a decision's form for the proposal, with a new key. */
+/** Opens a decision's form for the proposal, with a new key and nothing typed or ticked. */
 export function openForm(view: FormView, proposal: string): FormState {
   return {
     view,
     proposal,
     command: { key: randomUUID(), sentFor: null },
-    draft: { outcome: view, variant: "", reason: "" },
-  };
-}
-
-/** From an acceptance the catalog refused, the match or the rejection, with a new key and nothing
- * typed: the acceptance's note is internal, and a rejection's reason is what the shop reads. An
- * earlier attempt that got no answer stays in doubt, so a conflict still says the decision recorded
- * may be the operator's own. */
-export function instead(from: FormState, view: "match" | "reject"): FormState {
-  return {
-    ...openForm(view, from.proposal),
-    ...(from.unanswered === undefined ? {} : { unanswered: from.unanswered }),
+    draft: { outcome: view, variant: "", asDescribed: false, message: "", reason: "" },
   };
 }
 
@@ -214,12 +240,22 @@ function problemOf(result: Exclude<ApiResult<unknown>, { ok: true }>): Problem {
 
 const next = (state: ProposalState, reread = false): StepOutcome => ({ ended: false, state, reread });
 
-/** Looks for an active variant to match the proposal to, keeping the form's draft. Words outside the
- * contract's 1 to 100 characters search nothing. */
+/** A published variant's line under its title: its brand and model (or "Générique"), its pack, then
+ * the attributes it states. */
+function choiceLine(published: NonNullable<CatalogPageBody["items"][number]["published"]>): string {
+  return [versionLine("variant", published), attributesLine(published.attributes)]
+    .filter((part) => part !== "")
+    .join("\u00A0· ");
+}
+
+/** Looks for a published variant to approve or match the proposal with, keeping the form's draft.
+ * Words outside the contract's 1 to 100 characters search nothing. Studio's catalog answers drafts
+ * and archived entries too: only a published variant, never merged, is offered. */
 export async function findVariants(
   from: FormState,
   draft: Draft,
   typed: string,
+  token: string,
   mock: string | undefined,
 ): Promise<StepOutcome> {
   const q = clip(typed.trim(), QUERY_MAX + 1);
@@ -235,23 +271,43 @@ export async function findVariants(
   if (q.length === 0 || q.length > QUERY_MAX) {
     return next(from.search === undefined ? kept : { ...kept, search: from.search });
   }
-  const result = await call<VariantPageBody>("searchVariants", {
+  const query = new URLSearchParams({ q, kind: "variant", state: "published" });
+  const result = await call<CatalogPageBody>("listStudioCatalog", {
     method: "get",
-    path: `/v1/catalog/variants?${new URLSearchParams({ q }).toString()}`,
+    path: `/v1/studio/catalog-entries?${query.toString()}`,
+    token,
     mock,
   });
-  if (!result.ok) return next({ ...kept, search: { q, results: null } });
+  if (!result.ok) {
+    if (result.kind === "error" && result.error.code === "UNAUTHENTICATED") return { ended: true };
+    return next({ ...kept, search: { q, results: null } });
+  }
   const results = result.data.items
-    .filter((variant) => variant.status === "active")
-    .slice(0, RESULTS_MAX)
-    .map((variant) => ({ id: variant.id, label: variant.label, line: variantLine(variant) }));
+    .flatMap((entry) =>
+      entry.kind === "variant" &&
+      entry.state === "published" &&
+      entry.merged_into === undefined &&
+      entry.published !== undefined
+        ? [
+            {
+              id: entry.id,
+              label: entry.published.title,
+              line: choiceLine(entry.published),
+              version: entry.published.number,
+            },
+          ]
+        : [],
+    )
+    .slice(0, RESULTS_MAX);
   return next({ ...kept, search: { q, results } });
 }
 
-/** Sends a decision from its form. */
+/** Sends a decision from its form, at the proposal's version as the page read it (null: the form
+ * didn't send one, so nothing is sent and the proposal is read again). */
 export async function decide(
   from: FormState,
   draft: Draft,
+  version: number | null,
   token: string,
   mock: string | undefined,
 ): Promise<StepOutcome> {
@@ -264,18 +320,25 @@ export async function decide(
   const doubt = from.unanswered === undefined ? {} : { unanswered: from.unanswered };
   const checked = decisionBody(draft);
   if ("missing" in checked) return next({ ...kept, ...doubt, command: from.command, missing: checked.missing });
+  if (version === null) return next({ ...kept, ...doubt, command: from.command }, true);
   const { body } = checked;
-  const command = keyFor(from.command, await digestOf(body), randomUUID);
-  const result = await call<ProposalBody>("decideCatalogProposal", {
+  const command = keyFor(from.command, await digestOf({ body, version }), randomUUID);
+  const result = await call<ProposalBody>("decideCatalogSubmission", {
     method: "post",
-    path: `/v1/studio/catalog-proposals/${encodeURIComponent(from.proposal)}/decisions`,
+    path: `/v1/studio/catalog-proposals/${encodeURIComponent(from.proposal)}/reviews`,
     body,
     token,
     idempotencyKey: command.key,
+    ifMatch: version,
     mock,
   });
   if (result.ok) {
-    const decidedAt = result.data.decided_at ?? result.answeredAt;
+    // A request for information decides nothing: it's recorded when its exchange was.
+    const request =
+      result.data.status === "needs_information"
+        ? result.data.exchanges?.findLast((exchange) => exchange.kind === "request")
+        : undefined;
+    const decidedAt = request?.at ?? result.data.decided_at ?? result.answeredAt;
     const at = decidedAt === undefined ? "" : formatDateTime(decidedAt, { now: result.answeredAt ?? decidedAt });
     // The receipt goes back to the browser with the contract's fields alone (T9).
     return next({ view: "recorded", record: pickProposal(result.data), at }, true);
@@ -286,47 +349,44 @@ export async function decide(
     result.kind === "error" && settlesDoubt(result.error.code),
   );
   const stillDoubt = unanswered === undefined ? {} : { unanswered };
-  if (result.kind === "error") {
-    const code: string = result.error.code;
-    if (code === "UNAUTHENTICATED") return { ended: true };
-    if (code === "FORBIDDEN") {
+  const stay = (problem: Problem, reread = false, key: CommandKey = command) =>
+    next({ ...kept, ...stillDoubt, command: key, problem }, reread);
+  if (result.kind === "unreachable") return stay({ kind: "unreachable" });
+  const { code, param } = result.error;
+  switch (code) {
+    case "UNAUTHENTICATED":
+      return { ended: true };
+    case "FORBIDDEN":
       return next({ view: "refused", roles: await viewerRoles(), reference: result.error.request_id });
-    }
-    if (code === "STATE_CONFLICT") {
-      const uncertain = unanswered === undefined ? {} : ({ uncertain: true } as const);
-      return next({ view: "conflict", reason: draft.reason, ...uncertain }, true);
-    }
-    if (code === "NOT_FOUND" && result.error.param === "variant_id") {
-      // The variant left the catalog (retired, or merged into another): the proposal is read again,
-      // so its close references are current, and the choice and that search result are dropped.
-      const results = from.search?.results?.filter((choice) => choice.id !== draft.variant);
-      return next(
-        {
-          ...kept,
-          draft: { ...draft, variant: "" },
-          ...(from.search === undefined ? {} : { search: { q: from.search.q, results: results ?? null } }),
-          ...stillDoubt,
-          command,
-          problem: { kind: "variantGone" },
-        },
-        true,
-      );
-    }
-    if (code === "NOT_FOUND") return next({ ...kept, ...stillDoubt, command, problem: { kind: "gone" } }, true);
-    // The API's word for an acceptance the catalog refuses: nothing written; the proposal is read
-    // again, so the match's close references are current.
-    if (code === "INVALID_REQUEST" && result.error.param === "outcome" && draft.outcome === "accept") {
-      return next({ ...kept, ...stillDoubt, command, problem: { kind: "held" } }, true);
-    }
-    // Not expected (keyFor changes the key with the body), but a new key is the way out.
-    if (code === "IDEMPOTENCY_MISMATCH") {
-      return next({
-        ...kept,
-        ...stillDoubt,
-        command: { key: randomUUID(), sentFor: null },
-        problem: problemOf(result),
-      });
-    }
+    case "VERSION_CONFLICT":
+    case "STATE_CONFLICT":
+      return stay({ kind: "changed" }, true);
+    case "NOT_FOUND":
+      return stay({ kind: "gone" }, true);
+    case "INVALID_REQUEST":
+      if (param === "entry_id" && choosesVariant(draft.outcome)) {
+        // The choice and that search result are dropped; the proposal is read again, so its close
+        // references are current.
+        const results = from.search?.results?.filter((choice) => choice.id !== draft.variant);
+        return next(
+          {
+            ...kept,
+            draft: { ...draft, variant: "" },
+            ...(from.search === undefined ? {} : { search: { q: from.search.q, results: results ?? null } }),
+            ...stillDoubt,
+            command,
+            problem: { kind: "entry" },
+          },
+          true,
+        );
+      }
+      // The API's own word on a text the page let through: said at its field.
+      if (param === "message" || param === "reason") return next({ ...kept, ...stillDoubt, command, missing: [param] });
+      return stay(problemOf(result));
+    case "IDEMPOTENCY_MISMATCH":
+      // Not expected (keyFor changes the key with the body or the version), but a new key is the way out.
+      return stay(problemOf(result), false, { key: randomUUID(), sentFor: null });
+    default:
+      return stay(problemOf(result));
   }
-  return next({ ...kept, ...stillDoubt, command, problem: problemOf(result) });
 }

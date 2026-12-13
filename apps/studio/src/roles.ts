@@ -20,7 +20,7 @@ export const OPERATION_ROLES = {
   createDocumentReadUrl: ["admin"],
   decideVerification: ["admin"],
   getStudioCatalogProposal: ["admin"],
-  decideCatalogProposal: ["admin"],
+  decideCatalogSubmission: ["admin"],
   listStudioCatalogSubmissions: ["admin"],
   getStudioCatalogSuggestion: ["admin"],
   previewVariantMerge: ["admin"],

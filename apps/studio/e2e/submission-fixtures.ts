@@ -5,7 +5,10 @@
 // Télésahel 43TS on 1 December with its consent; Ben, at Studio, asks at 17:00 whether its Wi-Fi is
 // built in and the shop answers at 18:30, correcting it; a buyer suggests the same television from
 // the app. The queue adds a used fan waiting for its shop's answer, without consent, and the other
-// states. A reference photo is a short-lived address under the smoke tests' storage origin, opened as
+// states. Slice 4b's decisions answer as decideCatalogSubmission would: approved and registered,
+// matched and not, information requested, rejected, and the proposal read again after a conflict
+// (answered again by the shop, withdrawn). A reference photo is a short-lived address under the smoke
+// tests' storage origin, opened as
 // a link and never loaded (FQ56; T60). The buyer is Debby of the contract's world: the answers plant
 // Debby's name and number in a field the contract doesn't name (`PLANTED_BUYER`), which no page may
 // show or send (T9, T13). Nobody's real data.
@@ -110,6 +113,26 @@ const proposal = {
   path: "/v1/studio/catalog-proposals/{proposal_id}",
   status: 200,
 } as const;
+const decision = {
+  operation: "decideCatalogSubmission",
+  method: "POST",
+  path: "/v1/studio/catalog-proposals/{proposal_id}/reviews",
+  status: 201,
+} as const;
+/** The Télésahel 43TS as a decision left it: no longer in a duplicate group, nor any close reference. */
+const decided = (fields: Readonly<Record<string, unknown>>) => ({
+  ...waiting,
+  duplicates: [],
+  possible_duplicates: [],
+  decided_at: SERVER_TIME,
+  decided_by: ben,
+  version: 4,
+  ...fields,
+});
+/** What Ben asks in slice 4b's request, and the note the shop never reads. */
+export const ASKED_AGAIN = "Le modèle exact est-il 43TS ou 43TS-B ? Ajoutez une photo de la plaque au dos.";
+export const ASKED_NOTE = "Deux modèles Télésahel de 43 pouces existent.";
+export const REJECTED_REASON = "Ce modèle existe déjà au catalogue : enregistrez-le depuis Mes produits.";
 const suggestion = {
   operation: "getStudioCatalogSuggestion",
   method: "GET",
@@ -267,6 +290,79 @@ export const SUBMISSION_FIXTURES: Readonly<Record<string, WebFixture>> = {
       duplicates: [],
       as_described: false,
       registration: { outcome: "not_registered", reason: "not_as_described" },
+    },
+  },
+  // Slice 4b: the Télésahel 43TS with the catalog's own variant as its close reference (F32).
+  "web-proposal-v2-close": { ...proposal, body: { ...waiting, possible_duplicates: [telesahel] } },
+  // Read again after a conflict: the shop answered a second question meanwhile, still waiting for
+  // Studio at a new version.
+  "web-proposal-v2-moved": {
+    ...proposal,
+    body: {
+      ...waiting,
+      version: 5,
+      exchanges: [
+        ...waiting.exchanges,
+        {
+          kind: "request",
+          message: "L’écran mesure-t-il bien 43 pouces ?",
+          by: ben,
+          at: "2026-12-02T07:00:00Z",
+        },
+        { kind: "answer", message: "Oui, 43 pouces de diagonale.", at: "2026-12-02T08:20:00Z" },
+      ],
+    },
+  },
+  // Read again after a conflict: withdrawn by the shop meanwhile.
+  "web-proposal-v2-withdrawn": { ...proposal, body: { ...waiting, status: "withdrawn", duplicates: [], version: 4 } },
+  // decideCatalogSubmission's answers (F31): approved as described and registered (cat §6.2).
+  "web-decided-approved": {
+    ...decision,
+    body: decided({
+      status: "accepted",
+      variant: telesahel,
+      reason: "Variante préparée depuis la proposition ; identité vérifiée.",
+      as_described: true,
+      registration: { outcome: "registered", branch_product_id: "bpr_maison_awa_telesahel_new" },
+    }),
+  },
+  // Matched, not as described: nothing registered, the shop chooses.
+  "web-decided-matched": {
+    ...decision,
+    body: decided({
+      status: "matched",
+      variant: telesahel,
+      reason: "Même téléviseur ; la taille reste à vérifier.",
+      as_described: false,
+      registration: { outcome: "not_registered", reason: "not_as_described" },
+    }),
+  },
+  // Information requested: waiting for the shop, with the message it reads and Studio's own note.
+  "web-decided-asked": {
+    ...decision,
+    body: {
+      ...waiting,
+      status: "needs_information",
+      duplicates: [],
+      version: 4,
+      exchanges: [
+        ...waiting.exchanges,
+        { kind: "request", message: ASKED_AGAIN, reason: ASKED_NOTE, by: ben, at: SERVER_TIME },
+      ],
+    },
+  },
+  // Rejected, with the reason the shop reads.
+  "web-decided-rejected": { ...decision, body: decided({ status: "rejected", reason: REJECTED_REASON }) },
+  // A variant the API won't take (a family, a draft, an archived or merged variant): INVALID_REQUEST
+  // naming `entry_id`, nothing written.
+  "web-entry-refused": {
+    ...decision,
+    status: 422,
+    body: {
+      code: "INVALID_REQUEST",
+      message: "La demande est incomplète ou mal formée.",
+      request_id: "req_web_entry_refused",
+      param: "entry_id",
     },
   },
   // The buyer's suggestion waiting for an answer, then answered with a correction.

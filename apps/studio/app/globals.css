@@ -1285,6 +1285,11 @@ h3 {
   display: block;
 }
 
+/* A choice's words shrink with the column and wrap, an id included, rather than push it sideways. */
+.choice > span {
+  min-width: 0;
+}
+
 /* S14's switches, as handoff 1's F56 and handoff 2's F45 and F46 draw them. */
 
 /* Each feature under its name, its switches' table below. */

@@ -1,6 +1,7 @@
-// S02's catalog (spec §6, §19, §24, §26; ux §19, §27; T54, T59), the parts that are rules rather
-// than layout: whether a proposal waits for Studio's decision, how a proposed pack reads, the
-// decision bodies the contract takes and what a form still lacks, and the checks a merge asks for
+// S02's catalog (spec §6, §19, §24, §26; cat §6.1; ux §19, §27; T54, T59; FQ79), the parts that are
+// rules rather than layout: whether a proposal waits for Studio's decision, how a proposed pack
+// reads, the decision bodies the contract takes (decideCatalogSubmission, slice 4b) and what a form
+// still lacks, and the checks a merge asks for
 // before it's sent. The queue's filters and submissions v2's words are src/submissions.ts's since
 // slice 4a. The pages and the server steps use these; src/catalog.test.ts tests them.
 import type { ProposalBody, VariantBody } from "./api.ts";
@@ -10,7 +11,7 @@ import { t } from "./strings.ts";
 export type ProposalStatus = ProposalBody["status"];
 export type Pack = ProposalBody["proposed"]["pack"];
 
-/** True when the proposal waits for Studio's decision: the contract's decideCatalogProposal answers
+/** True when the proposal waits for Studio's decision: the contract's decideCatalogSubmission answers
  * STATE_CONFLICT to any other (decided, waiting for the shop's answer, or withdrawn). */
 export function decidable(status: ProposalStatus): boolean {
   return status === "submitted";
@@ -69,49 +70,68 @@ export function variantLine(variant: VariantBody): string {
   );
 }
 
-/** The decision a form makes (the contract's CatalogDecision): accept as a new variant, match to an
- * existing one, or reject. */
-export type Outcome = "accept" | "match" | "reject";
+/** The decision a form makes (the contract's CatalogSubmissionDecision, cat §6.1): approve as the
+ * published variant Studio made for it, match to an existing published variant, ask the shop for
+ * information, or reject. */
+export type Outcome = "approve" | "match" | "request_information" | "reject";
 
 /** What a decision form holds, as the operator filled it in. */
 export interface Draft {
   readonly outcome: Outcome;
-  /** The existing variant chosen, for a match; "" when none. */
+  /** The published variant chosen, for an approval or a match; "" when none. */
   readonly variant: string;
-  /** The reason as typed. */
+  /** Whether Studio found the variant the product the shop described (FQ79), for an approval or a
+   * match: ticked by the operator, never by default. */
+  readonly asDescribed: boolean;
+  /** What the shop reads, for a request for information. */
+  readonly message: string;
+  /** The note or the reason as typed. */
   readonly reason: string;
 }
 
-/** A field a decision still needs: the variant to match, or the reason. */
-export type Missing = "variant" | "reason";
+/** A field a decision still needs: the variant, the message the shop reads, or the note or reason. */
+export type Missing = "variant" | "message" | "reason";
 
 export type DecisionBody =
-  | { outcome: "accept"; reason: string }
-  | { outcome: "match"; variant_id: string; reason: string }
+  | { outcome: "approve" | "match"; entry_id: string; as_described: boolean; reason: string }
+  | { outcome: "request_information"; message: string; reason?: string }
   | { outcome: "reject"; reason: string };
 
 /**
- * The body the contract takes for a draft, or what it still lacks (docs/plans/stage-1-web.md, slice
- * 3): a match names the existing variant; every decision has a reason, which the contract asks only
- * for a rejection but Studio asks for every change (ux §19's review lists the reason). A
- * rejection's reason is what the shop reads (FQ33: what's missing, so it can propose again); an
- * acceptance's or a match's is an audit note the shop never sees. A reason is trimmed, and one over
- * 500 characters is lacking, as the contract's.
+ * The body the contract takes for a draft, or what it still lacks (docs/plans/stage-2-web.md, slice
+ * 4b), each text trimmed and at most the contract's 500 characters:
+ * - an approval or a match names the published variant and says whether Studio found it the product
+ *   described (FQ79), with a note: the contract makes the note optional, Studio asks it for every
+ *   decision (ux §19's review lists the reason), an audit note the shop never reads;
+ * - a request for information carries the message the shop reads and answers, and Studio's own
+ *   note only when one was written (the shop never reads it);
+ * - a rejection carries the reason the shop reads (FQ33: what's missing, so it can propose again).
+ * A decision sends only its own fields: a variant typed before the operator turned to a rejection
+ * never goes with it.
  */
 export function decisionBody(draft: Draft): { readonly body: DecisionBody } | { readonly missing: readonly Missing[] } {
   const reason = cleanReason(draft.reason);
-  const variant = idOf(draft.variant);
   const missing: Missing[] = [];
-  if (draft.outcome === "match" && variant === null) missing.push("variant");
-  if (reason === null) missing.push("reason");
-  if (missing.length > 0 || reason === null) return { missing };
   switch (draft.outcome) {
-    case "accept":
-      return { body: { outcome: "accept", reason } };
-    case "match":
-      return { body: { outcome: "match", variant_id: variant ?? "", reason } };
+    case "approve":
+    case "match": {
+      const variant = idOf(draft.variant);
+      if (variant === null) missing.push("variant");
+      if (reason === null) missing.push("reason");
+      if (variant === null || reason === null) return { missing };
+      return { body: { outcome: draft.outcome, entry_id: variant, as_described: draft.asDescribed, reason } };
+    }
+    case "request_information": {
+      const message = cleanReason(draft.message);
+      // Studio's own note is optional: absent when nothing was typed, lacking only when too long.
+      const typed = draft.reason.trim() !== "";
+      if (message === null) missing.push("message");
+      if (typed && reason === null) missing.push("reason");
+      if (missing.length > 0 || message === null) return { missing };
+      return { body: { outcome: "request_information", message, ...(typed && reason !== null ? { reason } : {}) } };
+    }
     case "reject":
-      return { body: { outcome: "reject", reason } };
+      return reason === null ? { missing: ["reason"] } : { body: { outcome: "reject", reason } };
   }
 }
 

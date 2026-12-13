@@ -1,10 +1,9 @@
 "use server";
-// S02's server action for a proposal's forms (./steps.ts): open a decision's form, look for an
-// existing variant, send the decision, go from an acceptance the catalog refused to the match or
-// the rejection, or go back to the proposal. A decision recorded, a proposal
-// decided meanwhile, and every way back read the proposal again (`refresh`), so the proposal shown
-// is never the one a lost answer or a conflict left behind. A session the API no longer takes is
-// forgotten, and the sign-in says so.
+// S02's server action for a proposal's forms (./steps.ts): open a decision's form, look for a
+// published variant, send the decision at the version the page read, or go back to the proposal. A
+// decision recorded, a proposal changed meanwhile, and every way back read the proposal again
+// (`refresh`), so the proposal shown is never the one a lost answer or a conflict left behind. A
+// session the API no longer takes is forgotten, and the sign-in says so.
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -12,17 +11,21 @@ import { idOf } from "../../../../src/catalog.ts";
 import { mockCookie, sessionState } from "../../../../src/cookies.ts";
 import { endSession } from "../../../../src/sign-out.ts";
 import {
+  choosesVariant,
   decide,
   draftOf,
   findVariants,
   formOf,
-  instead,
   openForm,
   PROPOSAL,
   stateOf,
+  versionOf,
+  type FormState,
   type ProposalState,
   type StepOutcome,
 } from "./steps.ts";
+
+const isForm = (state: ProposalState): state is FormState => "command" in state;
 
 const field = (form: FormData, name: string) => {
   const value = form.get(name);
@@ -55,17 +58,20 @@ export async function proposalStep(previous: unknown, form: FormData): Promise<P
     if (view === null || id === null) return from;
     return openForm(view, id);
   }
-  if ((intent === "instead-match" || intent === "instead-reject") && from.view === "accept") {
-    // From an acceptance the catalog refused (the refusal read the proposal again).
-    return instead(from, intent === "instead-match" ? "match" : "reject");
-  }
-  if (
-    (intent === "search" || intent === "decide") &&
-    (from.view === "accept" || from.view === "match" || from.view === "reject")
-  ) {
-    const draft = draftOf(from.view, { variant: field(form, "variant"), reason: field(form, "reason") });
-    if (intent === "search") return settle(await findVariants(from, draft, field(form, "q"), await mockCookie()));
-    return settle(await decide(from, draft, session.access_token, await mockCookie()));
+  if ((intent === "search" || intent === "decide") && isForm(from)) {
+    const draft = draftOf(from.view, {
+      variant: field(form, "variant"),
+      asDescribed: field(form, "as_described"),
+      message: field(form, "message"),
+      reason: field(form, "reason"),
+    });
+    const mock = await mockCookie();
+    if (intent === "search") {
+      // Only an approval's or a match's form looks for a variant.
+      if (!choosesVariant(from.view)) return previous as ProposalState;
+      return settle(await findVariants(from, draft, field(form, "q"), session.access_token, mock));
+    }
+    return settle(await decide(from, draft, versionOf(field(form, "version")), session.access_token, mock));
   }
   // A form that no longer fits the step (a second press queued behind a decision that went through)
   // does nothing: the page keeps what it shows. That state is the browser's own, sent back to it.

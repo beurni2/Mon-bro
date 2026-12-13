@@ -1,8 +1,9 @@
-// S02's decisions on a proposal, on Studio's server (app/(studio)/catalogue/[id]/steps.ts), with the
-// API client and the viewer's roles replaced: the decision's body and Idempotency-Key (T54), what
-// each answer the contract allows does to the page's state, a decision that got no answer kept in
-// doubt until its own key's answer settles it, the search for a variant to match, and the state the
-// browser sends back, checked before it's used.
+// S02's decisions on a shop's proposal, on Studio's server (app/(studio)/catalogue/[id]/steps.ts;
+// decideCatalogSubmission, slice 4b), with the API client and the viewer's roles replaced: the
+// decision's body, its Idempotency-Key and If-Match (T54), what each answer the contract allows does
+// to the page's state, a decision that got no answer kept in doubt until its own key's answer
+// settles it, the search for a published variant, and the state the browser sends back, checked
+// before it's used.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -10,67 +11,96 @@ import {
   draftOf,
   findVariants,
   formOf,
-  instead,
   openForm,
   stateOf,
+  versionOf,
   type FormState,
   type ProposalState,
   type StepOutcome,
 } from "../app/(studio)/catalogue/[id]/steps.ts";
-import { call, type ApiResult, type ProposalBody, type VariantBody } from "./api.ts";
+import { call, type ApiResult, type CatalogEntryBody, type ProposalBody } from "./api.ts";
+import type { Draft } from "./catalog.ts";
 
 vi.mock("./api.ts", () => ({ call: vi.fn() }));
 vi.mock("./viewer.ts", () => ({ viewerRoles: vi.fn(() => Promise.resolve(["support"])) }));
 
 const called = vi.mocked(call);
-const NB = " ";
+const NB = "\u00A0";
 const KEY = "0f8b6c1e-6a4e-4c1f-9a51-3b8d1c2e4f70";
-const RICE_25 = "var_riz_parfume_marque_du_marche_25kg";
+const TELESAHEL = "var_telesahel_43ts";
+const PROPOSAL_ID = "cpr_telesahel_43ts";
 
-const ACCEPTED: ProposalBody = {
-  id: "cpr_riz_5kg",
-  merchant: { id: "mer_alimentation_wend", business_name: "Alimentation Wend" },
+const APPROVED: ProposalBody = {
+  id: PROPOSAL_ID,
+  merchant: { id: "mer_maison_awa", business_name: "Maison Awa" },
   branch: {
-    id: "bra_alimentation_wend_pissy",
-    merchant_id: "mer_alimentation_wend",
-    name: "Pissy",
-    zone: { id: "zone_pissy", name: "Pissy" },
+    id: "br_maison_awa_gounghin",
+    merchant_id: "mer_maison_awa",
+    name: "Maison Awa",
+    zone: { id: "zone_gounghin", name: "Gounghin" },
   },
   proposed: {
-    category_id: "cat_alimentation",
-    product_name: "Riz parfumé",
-    brand: "Marque du Marché",
-    pack: { count: 1, size: { value: 5, unit: "kg" }, container: "sac" },
+    category_id: "cat_televiseurs",
+    product_name: "Smart TV 43 pouces",
+    brand: "Télésahel",
+    model: "43TS",
+    pack: { count: 1 },
     specs: [],
   },
   photos: [],
   status: "accepted",
-  possible_duplicates: [{ id: RICE_25, label: "Riz parfumé · Marque du Marché · sac de 25 kg" }],
-  created_at: "2026-12-01T16:05:00Z",
-  variant: { id: "var_riz_parfume_marque_du_marche_5kg", label: "Riz parfumé · Marque du Marché · sac de 5 kg" },
-  reason: "Nouveau format confirmé.",
+  possible_duplicates: [],
+  created_at: "2026-12-01T15:00:00Z",
+  variant: { id: TELESAHEL, label: "Télésahel 43TS · 43 pouces" },
+  reason: "Identité vérifiée.",
   decided_at: "2026-12-02T09:05:00Z",
   decided_by: { display_name: "Ben" },
+  version: 4,
+  condition: "new",
+  as_described: true,
+  registration: { outcome: "registered", branch_product_id: "bpr_maison_awa_telesahel_new" },
 };
 
-const variant = (id: string, label: string, status: VariantBody["status"] = "active"): VariantBody => ({
+/** Studio's catalog entry: a published variant, unless told otherwise. */
+const entry = (id: string, fields: Partial<CatalogEntryBody> = {}): CatalogEntryBody => ({
   id,
-  label,
-  product_id: `prd_${id.slice(4)}`,
-  product_name: "Riz parfumé",
-  category_id: "cat_alimentation",
-  brand: "Marque du Marché",
-  pack: { count: 1, size: { value: 25, unit: "kg" }, container: "sac" },
-  specs: [],
-  status,
-  version: 1,
+  kind: "variant",
+  state: "published",
+  category_id: "cat_televiseurs",
+  published: {
+    number: 2,
+    title: "Télésahel 43TS · 43 pouces",
+    brand: "Télésahel",
+    model: "43TS",
+    generic: false,
+    pack: { count: 1 },
+    attributes: [
+      { type: "number", key: "ecran_pouces", label: "Écran", value: 43, display: "43 pouces", on_card: true },
+    ],
+    aliases: [],
+    schema_version: 1,
+    ready_for_review: false,
+    saved_at: "2026-12-01T10:20:00Z",
+  },
+  registrations: 0,
+  version: 3,
+  created_at: "2026-12-01T10:20:00Z",
+  updated_at: "2026-12-01T10:30:00Z",
+  ...fields,
 });
+
+/** An entry with no published version (never published). */
+const unpublished = (id: string): CatalogEntryBody => {
+  const { published, ...rest } = entry(id);
+  expect(published).toBeDefined();
+  return rest;
+};
 
 const form = (view: FormState["view"], fields: Partial<FormState> = {}): FormState => ({
   view,
-  proposal: "cpr_riz_5kg",
+  proposal: PROPOSAL_ID,
   command: { key: KEY, sentFor: null },
-  draft: { outcome: view, variant: "", reason: "" },
+  draft: { outcome: view, variant: "", asDescribed: false, message: "", reason: "" },
   ...fields,
 });
 
@@ -92,84 +122,99 @@ const stateIn = (outcome: StepOutcome): ProposalState => {
   return outcome.state;
 };
 
-const accept = { outcome: "accept", variant: "", reason: "Nouveau format confirmé." } as const;
-const match = { outcome: "match", variant: RICE_25, reason: "Même riz, même sac." } as const;
+const draft = (outcome: Draft["outcome"], fields: Partial<Draft> = {}): Draft => ({
+  outcome,
+  variant: "",
+  asDescribed: false,
+  message: "",
+  reason: "",
+  ...fields,
+});
+const approve = draft("approve", { variant: TELESAHEL, asDescribed: true, reason: "Identité vérifiée." });
+const match = draft("match", { variant: TELESAHEL, reason: "Même téléviseur." });
+const ask = draft("request_information", { message: "Le Wi-Fi est-il intégré ?", reason: "Vérifier la fiche." });
+const reject = draft("reject", { reason: "Ce modèle n’est pas vendu ici." });
 
 beforeEach(() => {
   called.mockReset();
 });
 
 describe("opening a decision's form", () => {
-  it("makes a new key, not sent yet, for the form's own outcome", () => {
-    const first = openForm("match", "cpr_riz_5kg");
-    const second = openForm("match", "cpr_riz_5kg");
+  it("makes a new key, not sent yet, for the form's own outcome, with nothing typed or ticked", () => {
+    const first = openForm("match", PROPOSAL_ID);
+    const second = openForm("match", PROPOSAL_ID);
     expect(first).toMatchObject({
       view: "match",
-      proposal: "cpr_riz_5kg",
+      proposal: PROPOSAL_ID,
       command: { sentFor: null },
-      draft: { outcome: "match", variant: "", reason: "" },
+      draft: { outcome: "match", variant: "", asDescribed: false, message: "", reason: "" },
     });
     expect(first.command.key).toMatch(/^[0-9a-f-]{36}$/u);
     expect(first.command.key).not.toBe(second.command.key);
   });
 
-  it("reads only the three forms from a button", () => {
-    expect(["accept", "match", "reject"].map(formOf)).toEqual(["accept", "match", "reject"]);
-    expect([undefined, "", "approve", "decide"].map(formOf)).toEqual([null, null, null, null]);
+  it("reads only the four forms from a button, and a version only as the page writes it", () => {
+    const forms = ["approve", "match", "request_information", "reject"];
+    expect(forms.map(formOf)).toEqual(forms);
+    expect([undefined, "", "accept", "decide"].map(formOf)).toEqual([null, null, null, null]);
+    expect(["3", "12"].map(versionOf)).toEqual([3, 12]);
+    expect(["", "0", "03", "-1", "1.5", "1e3", "9999999999", '"3"'].map(versionOf)).toEqual(Array(8).fill(null));
   });
 
-  it("keeps a variant only for a match, and a reason clipped a little past the contract's length", () => {
-    expect(draftOf("match", { variant: RICE_25, reason: "Même riz" })).toEqual({
-      outcome: "match",
-      variant: RICE_25,
-      reason: "Même riz",
-    });
-    expect(draftOf("accept", { variant: RICE_25, reason: "Nouveau" })).toEqual({
-      outcome: "accept",
-      variant: "",
-      reason: "Nouveau",
-    });
-    expect(draftOf("match", { variant: "../x", reason: 5 })).toEqual({ outcome: "match", variant: "", reason: "" });
-    expect(draftOf("reject", { variant: "", reason: "x".repeat(700) }).reason).toHaveLength(600);
+  it("keeps each field only for the decision that takes it, and texts clipped a little past the contract's length", () => {
+    const sent = { variant: TELESAHEL, asDescribed: "oui", message: "Lequel ?", reason: "Note" };
+    expect(draftOf("match", sent)).toEqual(draft("match", { variant: TELESAHEL, asDescribed: true, reason: "Note" }));
+    expect(draftOf("approve", { ...sent, asDescribed: "" })).toEqual(
+      draft("approve", { variant: TELESAHEL, reason: "Note" }),
+    );
+    expect(draftOf("request_information", sent)).toEqual(
+      draft("request_information", { message: "Lequel ?", reason: "Note" }),
+    );
+    expect(draftOf("reject", sent)).toEqual(draft("reject", { reason: "Note" }));
+    expect(draftOf("match", { variant: "../x", asDescribed: true, message: 5, reason: 5 })).toEqual(draft("match"));
+    expect(draftOf("reject", { ...sent, reason: "x".repeat(700) }).reason).toHaveLength(600);
+    expect(draftOf("request_information", { ...sent, message: "x".repeat(700) }).message).toHaveLength(600);
   });
 });
 
 describe("a decision", () => {
-  it("sends the contract's body with the form's key, and shows the decision recorded on the API's clock", async () => {
-    called.mockResolvedValueOnce({ ok: true, status: 201, data: ACCEPTED, answeredAt: "2026-12-02T09:05:01Z" });
-    const outcome = await decide(form("accept"), accept, "tok", undefined);
-    expect(called).toHaveBeenCalledWith("decideCatalogProposal", {
+  it("sends the contract's body at the version read, with the form's key, and shows it recorded on the API's clock", async () => {
+    called.mockResolvedValueOnce({ ok: true, status: 201, data: APPROVED, answeredAt: "2026-12-02T09:05:01Z" });
+    const outcome = await decide(form("approve"), approve, 3, "tok", undefined);
+    expect(called).toHaveBeenCalledWith("decideCatalogSubmission", {
       method: "post",
-      path: "/v1/studio/catalog-proposals/cpr_riz_5kg/decisions",
-      body: { outcome: "accept", reason: "Nouveau format confirmé." },
+      path: `/v1/studio/catalog-proposals/${PROPOSAL_ID}/reviews`,
+      body: { outcome: "approve", entry_id: TELESAHEL, as_described: true, reason: "Identité vérifiée." },
       token: "tok",
       idempotencyKey: KEY,
+      ifMatch: 3,
       mock: undefined,
     });
     expect(outcome).toEqual({
       ended: false,
       reread: true,
-      state: { view: "recorded", record: ACCEPTED, at: `2${NB}décembre à 09:05` },
+      state: { view: "recorded", record: APPROVED, at: `2${NB}décembre à 09:05` },
     });
   });
 
-  it("names the variant for a match", async () => {
-    called.mockResolvedValueOnce({ ok: true, status: 201, data: { ...ACCEPTED, status: "matched" } });
-    await decide(form("match"), match, "tok", "code=201");
-    expect(called).toHaveBeenCalledWith(
-      "decideCatalogProposal",
-      expect.objectContaining({
-        body: { outcome: "match", variant_id: RICE_25, reason: "Même riz, même sac." },
-        mock: "code=201",
-      }),
-    );
+  it("sends each outcome's own fields: a match not as described, a request with its message, a rejection", async () => {
+    called.mockResolvedValue({ ok: true, status: 201, data: APPROVED });
+    await decide(form("match"), match, 3, "tok", "code=201");
+    await decide(form("request_information"), ask, 3, "tok", undefined);
+    await decide(form("request_information"), { ...ask, reason: "  " }, 3, "tok", undefined);
+    await decide(form("reject"), reject, 3, "tok", undefined);
+    expect(called.mock.calls.map(([, request]) => request.body)).toEqual([
+      { outcome: "match", entry_id: TELESAHEL, as_described: false, reason: "Même téléviseur." },
+      { outcome: "request_information", message: "Le Wi-Fi est-il intégré ?", reason: "Vérifier la fiche." },
+      { outcome: "request_information", message: "Le Wi-Fi est-il intégré ?" },
+      { outcome: "reject", reason: "Ce modèle n’est pas vendu ici." },
+    ]);
+    expect(called.mock.calls[0]?.[1]).toMatchObject({ mock: "code=201" });
   });
 
   it("isn't sent while it lacks something, and says what, keeping the key and the last search", async () => {
-    const search = { q: "riz", results: [{ id: RICE_25, label: "Riz", line: "sac" }] };
-    const state = stateIn(
-      await decide(form("match", { search }), { outcome: "match", variant: "", reason: "" }, "tok", undefined),
-    );
+    const search = { q: "tele", results: [{ id: TELESAHEL, label: "Télésahel", line: "43 pouces" }] };
+    const state = stateIn(await decide(form("match", { search }), draft("match"), 3, "tok", undefined));
     expect(called).not.toHaveBeenCalled();
     expect(state).toMatchObject({
       view: "match",
@@ -177,64 +222,91 @@ describe("a decision", () => {
       command: { key: KEY, sentFor: null },
       search,
     });
+    expect(
+      stateIn(await decide(form("request_information"), draft("request_information"), 3, "tok", undefined)),
+    ).toMatchObject({ missing: ["message"] });
   });
 
-  it("keeps the key for a retry of the same body, and makes a new one once the reason changed (T54)", async () => {
+  it("sends nothing without the version the page read, and reads the proposal again", async () => {
+    expect(await decide(form("reject"), reject, null, "tok", undefined)).toEqual({
+      ended: false,
+      reread: true,
+      state: { ...form("reject"), draft: reject },
+    });
+    expect(called).not.toHaveBeenCalled();
+  });
+
+  it("keeps the key for a retry of the same body at the same version, and makes a new one once either changed (T54)", async () => {
     called.mockResolvedValue(unreachable);
-    const first = stateIn(await decide(form("reject"), { ...accept, outcome: "reject" }, "tok", undefined));
-    expect(first).toMatchObject({ view: "reject", problem: { kind: "unreachable" } });
+    const first = stateIn(await decide(form("reject"), reject, 3, "tok", undefined));
+    expect(first).toMatchObject({ view: "reject", problem: { kind: "unreachable" }, unanswered: KEY });
     if (first.view !== "reject") throw new Error("still the form");
     expect(first.command.key).toBe(KEY);
     expect(first.command.sentFor).toMatch(/^[A-Za-z0-9_-]{43}$/u);
 
-    const again = stateIn(await decide(first, { ...accept, outcome: "reject" }, "tok", undefined));
+    const again = stateIn(await decide(first, reject, 3, "tok", undefined));
     if (again.view !== "reject") throw new Error("still the form");
     expect(again.command).toEqual(first.command);
 
-    const edited = stateIn(await decide(again, { outcome: "reject", variant: "", reason: "Autre" }, "tok", undefined));
+    const edited = stateIn(await decide(again, { ...reject, reason: "Autre" }, 3, "tok", undefined));
     if (edited.view !== "reject") throw new Error("still the form");
     expect(edited.command.key).not.toBe(KEY);
-    expect(called.mock.calls.map(([, request]) => request.idempotencyKey)).toEqual([KEY, KEY, edited.command.key]);
+
+    const moved = stateIn(await decide(edited, { ...reject, reason: "Autre" }, 4, "tok", undefined));
+    if (moved.view !== "reject") throw new Error("still the form");
+    expect(moved.command.key).not.toBe(edited.command.key);
+    expect(called.mock.calls.map(([, request]) => [request.idempotencyKey, request.ifMatch])).toEqual([
+      [KEY, 3],
+      [KEY, 3],
+      [edited.command.key, 3],
+      [moved.command.key, 4],
+    ]);
   });
 
-  it("shows a proposal decided meanwhile, read again, with the text typed kept for the record", async () => {
-    called.mockResolvedValueOnce(refusal(409, "STATE_CONFLICT"));
-    expect(await decide(form("match"), match, "tok", undefined)).toEqual({
-      ended: false,
-      reread: true,
-      state: { view: "conflict", reason: "Même riz, même sac." },
-    });
+  it("reads a proposal changed or decided meanwhile again, keeping the form and what was typed", async () => {
+    for (const [status, code] of [
+      [409, "VERSION_CONFLICT"],
+      [409, "STATE_CONFLICT"],
+    ] as const) {
+      called.mockResolvedValueOnce(refusal(status, code));
+      expect(await decide(form("match"), match, 3, "tok", undefined)).toEqual({
+        ended: false,
+        reread: true,
+        state: {
+          ...form("match"),
+          draft: match,
+          command: { key: KEY, sentFor: expect.any(String) as unknown },
+          problem: { kind: "changed" },
+        },
+      });
+    }
   });
 
-  it("after an attempt that got no answer, says the decision found recorded may be the operator's own", async () => {
+  it("after an attempt that got no answer, keeps it in doubt through a conflict on another key", async () => {
     called.mockResolvedValueOnce(unreachable);
-    const first = stateIn(await decide(form("match"), match, "tok", undefined));
+    const first = stateIn(await decide(form("match"), match, 3, "tok", undefined));
     expect(first).toMatchObject({ view: "match", unanswered: KEY, problem: { kind: "unreachable" } });
     if (first.view !== "match") throw new Error("still the form");
-    // The reason edited, so a new key: its STATE_CONFLICT can't tell whose decision was recorded.
-    called.mockResolvedValueOnce(refusal(409, "STATE_CONFLICT"));
-    expect(stateIn(await decide(first, { ...match, reason: "Même riz." }, "tok", undefined))).toEqual({
-      view: "conflict",
-      reason: "Même riz.",
-      uncertain: true,
+    // The note edited, so a new key: its conflict can't tell whose decision was recorded.
+    called.mockResolvedValueOnce(refusal(409, "VERSION_CONFLICT"));
+    expect(stateIn(await decide(first, { ...match, reason: "Même TV." }, 3, "tok", undefined))).toMatchObject({
+      problem: { kind: "changed" },
+      unanswered: KEY,
     });
   });
 
   it("settles the doubt with the same key's answer, and keeps it through other answers", async () => {
     called.mockResolvedValueOnce(unreachable);
-    const first = stateIn(await decide(form("accept"), accept, "tok", undefined));
-    if (first.view !== "accept") throw new Error("still the form");
-    called.mockResolvedValueOnce(refusal(409, "STATE_CONFLICT"));
-    expect(stateIn(await decide(first, accept, "tok", undefined))).toEqual({
-      view: "conflict",
-      reason: accept.reason,
-    });
-    expect(stateIn(await decide(first, { ...accept, reason: "" }, "tok", undefined))).toMatchObject({
+    const first = stateIn(await decide(form("approve"), approve, 3, "tok", undefined));
+    if (first.view !== "approve") throw new Error("still the form");
+    called.mockResolvedValueOnce(refusal(409, "VERSION_CONFLICT"));
+    expect(stateIn(await decide(first, approve, 3, "tok", undefined))).not.toHaveProperty("unanswered");
+    expect(stateIn(await decide(first, { ...approve, reason: "" }, 3, "tok", undefined))).toMatchObject({
       unanswered: KEY,
       missing: ["reason"],
     });
-    called.mockResolvedValueOnce(refusal(400, "INVALID_REQUEST", "reason"));
-    expect(stateIn(await decide(first, { ...accept, reason: "Autre note" }, "tok", undefined))).toMatchObject({
+    called.mockResolvedValueOnce(refusal(422, "INVALID_REQUEST", "as_described"));
+    expect(stateIn(await decide(first, { ...approve, reason: "Autre note" }, 3, "tok", undefined))).toMatchObject({
       unanswered: KEY,
       problem: { kind: "refused" },
     });
@@ -242,181 +314,172 @@ describe("a decision", () => {
 
   it("keeps the doubt through a throttle, which the API answers before it looks up the key", async () => {
     called.mockResolvedValueOnce(unreachable).mockResolvedValueOnce(refusal(429, "RATE_LIMITED"));
-    const first = stateIn(await decide(form("accept"), accept, "tok", undefined));
-    if (first.view !== "accept") throw new Error("still the form");
-    expect(stateIn(await decide(first, accept, "tok", undefined))).toMatchObject({ unanswered: KEY });
+    const first = stateIn(await decide(form("approve"), approve, 3, "tok", undefined));
+    if (first.view !== "approve") throw new Error("still the form");
+    expect(stateIn(await decide(first, approve, 3, "tok", undefined))).toMatchObject({ unanswered: KEY });
   });
 
-  it("keeps the form when the variant chosen left the catalog, dropping it and reading the proposal again", async () => {
-    called.mockResolvedValueOnce(refusal(404, "NOT_FOUND", "variant_id"));
-    const other = { id: "var_riz_parfume_marque_du_marche_5kg", label: "Riz 5 kg", line: "" };
-    const search = { q: "riz", results: [{ id: RICE_25, label: "Riz 25 kg", line: "" }, other] };
-    const outcome = await decide(form("match", { search }), match, "tok", undefined);
+  it("says at the variant's field when the API won't take it, dropping it and reading the proposal again", async () => {
+    called.mockResolvedValueOnce(refusal(422, "INVALID_REQUEST", "entry_id"));
+    const other = { id: "var_ecranor_43ex1", label: "Écranor 43EX1", line: "" };
+    const search = { q: "tele", results: [{ id: TELESAHEL, label: "Télésahel", line: "", version: 2 }, other] };
+    const outcome = await decide(form("approve", { search }), approve, 3, "tok", undefined);
     expect(outcome).toEqual({
       ended: false,
       reread: true,
       state: {
-        view: "match",
-        proposal: "cpr_riz_5kg",
+        ...form("approve"),
         command: { key: KEY, sentFor: expect.any(String) as unknown },
-        draft: { ...match, variant: "" },
-        search: { q: "riz", results: [other] },
-        problem: { kind: "variantGone" },
+        draft: { ...approve, variant: "" },
+        search: { q: "tele", results: [other] },
+        problem: { kind: "entry" },
       },
     });
-    called.mockResolvedValueOnce(refusal(404, "NOT_FOUND", "variant_id"));
-    const failed = { q: "riz", results: null };
-    expect(stateIn(await decide(form("match", { search: failed }), match, "tok", undefined))).toMatchObject({
+    called.mockResolvedValueOnce(refusal(422, "INVALID_REQUEST", "entry_id"));
+    const failed = { q: "tele", results: null };
+    expect(stateIn(await decide(form("match", { search: failed }), match, 3, "tok", undefined))).toMatchObject({
       search: failed,
+      problem: { kind: "entry" },
     });
   });
 
-  it("says an acceptance an active variant already holds isn't recorded, keeping the form and its key, and reads the proposal again", async () => {
-    called.mockResolvedValueOnce(refusal(422, "INVALID_REQUEST", "outcome"));
-    const outcome = await decide(form("accept"), accept, "tok", undefined);
-    expect(outcome).toMatchObject({
-      reread: true,
-      state: { view: "accept", draft: accept, command: { key: KEY }, problem: { kind: "held" } },
+  it("says at its field a text the API refused, and a refusal naming anything else with its reference", async () => {
+    called.mockResolvedValueOnce(refusal(422, "INVALID_REQUEST", "message"));
+    expect(stateIn(await decide(form("request_information"), ask, 3, "tok", undefined))).toMatchObject({
+      missing: ["message"],
     });
-  });
-
-  it("settles a doubt on the acceptance's own key when the catalog refuses it", async () => {
-    called.mockResolvedValueOnce(refusal(422, "INVALID_REQUEST", "outcome"));
-    const state = stateIn(await decide(form("accept", { unanswered: KEY }), accept, "tok", undefined));
-    expect(state).toMatchObject({ problem: { kind: "held" } });
-    expect(state).not.toHaveProperty("unanswered");
-  });
-
-  it("names nothing held for a match refused naming outcome, nor for an acceptance refused naming another field", async () => {
-    called.mockResolvedValueOnce(refusal(422, "INVALID_REQUEST", "outcome"));
-    expect(stateIn(await decide(form("match"), match, "tok", undefined))).toMatchObject({
+    called.mockResolvedValueOnce(refusal(422, "INVALID_REQUEST", "entry_id"));
+    expect(stateIn(await decide(form("reject"), reject, 3, "tok", undefined))).toMatchObject({
       problem: { kind: "refused", reference: "req_invalid_request" },
-    });
-    called.mockResolvedValueOnce(refusal(422, "INVALID_REQUEST", "reason"));
-    expect(stateIn(await decide(form("accept"), accept, "tok", undefined))).toMatchObject({
-      problem: { kind: "refused" },
     });
   });
 
   it("reads the page again when the proposal itself is gone (T7: as if it never existed)", async () => {
     called.mockResolvedValueOnce(refusal(404, "NOT_FOUND"));
-    expect(await decide(form("accept"), accept, "tok", undefined)).toMatchObject({
+    expect(await decide(form("reject"), reject, 3, "tok", undefined)).toMatchObject({
       reread: true,
-      state: { view: "accept", problem: { kind: "gone" } },
+      state: { view: "reject", problem: { kind: "gone" } },
     });
   });
 
   it("shows the refusal without signing out, and ends the session the API no longer takes", async () => {
     called.mockResolvedValueOnce(refusal(403, "FORBIDDEN"));
-    expect(stateIn(await decide(form("accept"), accept, "tok", undefined))).toEqual({
+    expect(stateIn(await decide(form("reject"), reject, 3, "tok", undefined))).toEqual({
       view: "refused",
       roles: ["support"],
       reference: "req_forbidden",
     });
     called.mockResolvedValueOnce(refusal(401, "UNAUTHENTICATED"));
-    expect(await decide(form("accept"), accept, "tok", undefined)).toEqual({ ended: true });
+    expect(await decide(form("reject"), reject, 3, "tok", undefined)).toEqual({ ended: true });
   });
 
-  it("gives a refusal's reference, and a new key after IDEMPOTENCY_MISMATCH", async () => {
-    called.mockResolvedValueOnce(refusal(400, "INVALID_REQUEST", "reason"));
-    expect(stateIn(await decide(form("accept"), accept, "tok", undefined))).toMatchObject({
-      problem: { kind: "refused", reference: "req_invalid_request" },
-      command: { key: KEY },
-    });
+  it("makes a new key after IDEMPOTENCY_MISMATCH", async () => {
     called.mockResolvedValueOnce(refusal(409, "IDEMPOTENCY_MISMATCH"));
-    const state = stateIn(await decide(form("accept"), accept, "tok", undefined));
-    if (state.view !== "accept") throw new Error("still the form");
+    const state = stateIn(await decide(form("reject"), reject, 3, "tok", undefined));
+    if (state.view !== "reject") throw new Error("still the form");
+    expect(state).toMatchObject({ problem: { kind: "refused", reference: "req_idempotency_mismatch" } });
     expect(state.command).toMatchObject({ sentFor: null });
     expect(state.command.key).not.toBe(KEY);
   });
 });
 
-describe("from an acceptance the catalog refused", () => {
-  it("opens the match or the rejection with a new key and nothing typed, for the same proposal", () => {
-    const refused = form("accept", { draft: accept, problem: { kind: "held" } });
-    for (const view of ["match", "reject"] as const) {
-      const state = instead(refused, view);
-      expect(state).toMatchObject({ view, proposal: "cpr_riz_5kg", draft: { outcome: view, variant: "", reason: "" } });
-      expect(state.command.sentFor).toBeNull();
-      expect(state.command.key).not.toBe(KEY);
-      expect(state).not.toHaveProperty("problem");
-    }
-  });
+describe("looking for a published variant", () => {
+  const typed = draft("approve", { reason: "Variante préparée" });
 
-  it("keeps an earlier attempt in doubt, so a conflict can still say it may be the operator's own", () => {
-    expect(instead(form("accept", { unanswered: "*" }), "match")).toMatchObject({ view: "match", unanswered: "*" });
-    expect(instead(form("accept"), "reject")).not.toHaveProperty("unanswered");
-  });
-});
-
-describe("looking for a variant to match", () => {
-  const draft = { outcome: "match", variant: "", reason: "Même riz" } as const;
-
-  it("asks the catalog's search with the words typed, keeps only active variants, and keeps the draft", async () => {
+  it("asks Studio's catalog for published variants with the words typed, and keeps only those, never merged", async () => {
     called.mockResolvedValueOnce({
       ok: true,
       status: 200,
       data: {
         items: [
-          variant(RICE_25, "Riz parfumé · Marque du Marché · sac de 25 kg"),
-          variant("var_riz_ancien", "Riz parfumé · ancien format", "archived"),
+          entry(TELESAHEL),
+          entry("fam_tv_43", { kind: "family" }),
+          entry("var_telesahel_32ts", { state: "draft" }),
+          entry("var_ancien", { state: "archived" }),
+          entry("var_doublon", { merged_into: { id: TELESAHEL, label: "Télésahel 43TS" } }),
+          unpublished("var_jamais_publiee"),
         ],
       },
     });
-    const outcome = await findVariants(form("match"), draft, "  riz 25 kg ", undefined);
-    expect(called).toHaveBeenCalledWith("searchVariants", {
+    const outcome = await findVariants(form("approve"), typed, "  tele 43 ", "tok", undefined);
+    expect(called).toHaveBeenCalledWith("listStudioCatalog", {
       method: "get",
-      path: "/v1/catalog/variants?q=riz+25+kg",
+      path: "/v1/studio/catalog-entries?q=tele+43&kind=variant&state=published",
+      token: "tok",
       mock: undefined,
     });
     expect(outcome).toEqual({
       ended: false,
       reread: false,
       state: {
-        ...form("match"),
-        draft,
+        ...form("approve"),
+        draft: typed,
         search: {
-          q: "riz 25 kg",
-          results: [{ id: RICE_25, label: "Riz parfumé · Marque du Marché · sac de 25 kg", line: `sac de 25${NB}kg` }],
+          q: "tele 43",
+          results: [
+            {
+              id: TELESAHEL,
+              label: "Télésahel 43TS · 43 pouces",
+              line: `Télésahel${NB}· 43TS${NB}· À l’unité${NB}· Écran${NB}: 43 pouces`,
+              version: 2,
+            },
+          ],
         },
       },
     });
   });
 
   it("searches nothing for words outside the contract's 1 to 100 characters", async () => {
-    for (const typed of ["", "   ", "x".repeat(101)]) {
-      expect(stateIn(await findVariants(form("match"), draft, typed, undefined))).toEqual({ ...form("match"), draft });
+    for (const words of ["", "   ", "x".repeat(101)]) {
+      expect(stateIn(await findVariants(form("match"), typed, words, "tok", undefined))).toEqual({
+        ...form("match"),
+        draft: typed,
+      });
     }
     expect(called).not.toHaveBeenCalled();
   });
 
   it("keeps the last results and the choice among them when nothing was searched", async () => {
-    const search = { q: "riz", results: [{ id: RICE_25, label: "Riz", line: "sac" }] };
-    const chosen = { ...draft, variant: RICE_25 };
-    const from = form("match", { search, unanswered: KEY });
-    expect(stateIn(await findVariants(from, chosen, "", undefined))).toEqual({ ...from, draft: chosen });
+    const search = { q: "tele", results: [{ id: TELESAHEL, label: "Télésahel", line: "" }] };
+    const chosen = { ...typed, variant: TELESAHEL };
+    const from = form("approve", { search, unanswered: KEY });
+    expect(stateIn(await findVariants(from, chosen, "", "tok", undefined))).toEqual({ ...from, draft: chosen });
     expect(called).not.toHaveBeenCalled();
   });
 
-  it("says when the search failed, keeping the words", async () => {
+  it("says when the search failed, keeping the words, and ends a session the API no longer takes", async () => {
     called.mockResolvedValueOnce(unreachable);
-    expect(stateIn(await findVariants(form("match"), draft, "riz", undefined))).toMatchObject({
-      search: { q: "riz", results: null },
+    expect(stateIn(await findVariants(form("match"), typed, "tele", "tok", undefined))).toMatchObject({
+      search: { q: "tele", results: null },
     });
+    called.mockResolvedValueOnce(refusal(403, "FORBIDDEN"));
+    expect(stateIn(await findVariants(form("match"), typed, "tele", "tok", undefined))).toMatchObject({
+      search: { q: "tele", results: null },
+    });
+    called.mockResolvedValueOnce(refusal(401, "UNAUTHENTICATED"));
+    expect(await findVariants(form("match"), typed, "tele", "tok", undefined)).toEqual({ ended: true });
   });
 });
 
 describe("the state the browser sends back", () => {
   const sent = {
     view: "match",
-    proposal: "cpr_riz_5kg",
+    proposal: PROPOSAL_ID,
     command: { key: KEY, sentFor: null },
-    draft: { outcome: "match", variant: RICE_25, reason: "Même riz" },
-    search: { q: "riz", results: [{ id: RICE_25, label: "Riz", line: "sac" }] },
+    draft: { outcome: "match", variant: TELESAHEL, asDescribed: true, message: "", reason: "Même TV" },
+    search: { q: "tele", results: [{ id: TELESAHEL, label: "Télésahel", line: "43 pouces", version: 2 }] },
+  };
+  const asking = {
+    view: "request_information",
+    proposal: PROPOSAL_ID,
+    command: { key: KEY, sentFor: null },
+    draft: { outcome: "request_information", variant: "", asDescribed: false, message: "Lequel ?", reason: "" },
   };
 
-  it("keeps a well-formed form, with its search", () => {
+  it("keeps a well-formed form, with its search for an approval or a match", () => {
     expect(stateOf(sent)).toEqual(sent);
+    expect(stateOf(asking)).toEqual(asking);
+    expect(stateOf({ ...asking, search: sent.search })).toEqual(asking);
   });
 
   it("keeps an attempt in doubt only as a key or *", () => {
@@ -426,17 +489,14 @@ describe("the state the browser sends back", () => {
   });
 
   it("drops what a form may not carry, and keeps nothing it can't check", () => {
-    expect(stateOf({ ...sent, missing: ["reason"], problem: { kind: "gone" } })).toEqual(sent);
-    expect(stateOf({ ...sent, view: "accept", draft: { ...sent.draft, outcome: "accept", variant: "" } })).toEqual({
-      view: "accept",
-      proposal: "cpr_riz_5kg",
-      command: sent.command,
-      draft: { outcome: "accept", variant: "", reason: "Même riz" },
-    });
-    expect(stateOf({ ...sent, search: { q: "riz", results: [{ id: "../x", label: "", line: "" }] } })).toEqual({
+    expect(stateOf({ ...sent, missing: ["reason"], problem: { kind: "changed" } })).toEqual(sent);
+    expect(stateOf({ ...sent, search: { q: "tele", results: [{ id: "../x", label: "", line: "" }] } })).toEqual({
       ...sent,
       search: undefined,
     });
+    expect(
+      stateOf({ ...sent, search: { q: "tele", results: [{ id: TELESAHEL, label: "", line: "", version: 0 }] } }),
+    ).toEqual({ ...sent, search: undefined });
   });
 
   it("is the proposal for anything malformed", () => {
@@ -444,11 +504,18 @@ describe("the state the browser sends back", () => {
       null,
       "match",
       { ...sent, view: "recorded" },
+      { ...sent, view: "accept", draft: { ...sent.draft, outcome: "accept" } },
       { ...sent, proposal: "../studio" },
       { ...sent, command: { key: "x", sentFor: null } },
-      { ...sent, draft: { ...sent.draft, outcome: "accept" } },
-      { ...sent, view: "accept", draft: { ...sent.draft, outcome: "accept" } },
+      { ...sent, draft: { ...sent.draft, outcome: "approve" } },
       { ...sent, draft: { ...sent.draft, reason: "x".repeat(601) } },
+      { ...sent, draft: { ...sent.draft, asDescribed: "oui" } },
+      { ...sent, draft: { ...sent.draft, message: "Lequel ?" } },
+      { ...sent, draft: { ...sent.draft, variant: "../x" } },
+      { ...asking, draft: { ...asking.draft, variant: TELESAHEL } },
+      { ...asking, draft: { ...asking.draft, asDescribed: true } },
+      { ...asking, draft: { ...asking.draft, message: "x".repeat(601) } },
+      { ...sent, view: "reject", draft: { ...sent.draft, outcome: "reject" } },
     ]) {
       expect(stateOf(value)).toEqual({ view: "proposal" });
     }

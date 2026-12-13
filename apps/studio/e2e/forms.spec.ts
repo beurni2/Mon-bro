@@ -42,7 +42,12 @@ const PAGES: readonly Shown[] = [
     choices: { previewGeographyChange: "example=web-close-ouagadougou" },
   },
   { path: "/catalogue", heading: "Propositions et suggestions", forms: 0 },
-  { path: "/catalogue/cpr_riz_5kg", heading: "Examiner la proposition", forms: 2 },
+  {
+    path: "/catalogue/cpr_telesahel_43ts",
+    heading: "Examiner la proposition",
+    forms: 1,
+    choices: { getStudioCatalogProposal: "example=web-proposal-v2", listCategories: "example=web-categories-tv" },
+  },
   { path: "/catalogue/suggestions/csg_telesahel_43ts", heading: "Examiner la suggestion", forms: 0 },
   { path: "/catalogue/fusion", heading: "Choisir le doublon", forms: 2 },
   {
