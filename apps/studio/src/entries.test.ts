@@ -1,4 +1,5 @@
 // S02's catalog entries in words, and the body that publishes a draft (cat §2, §3; T64; FQ53).
+import { CatalogPublication } from "@monbro/contracts";
 import { describe, expect, it } from "vitest";
 
 import type { CatalogEntryBody, PublishPreviewBody } from "./api.ts";
@@ -11,12 +12,15 @@ import {
   identityKept,
   codeLine,
   conditionsText,
+  duplicatesStop,
   entryIdOf,
   filtersOf,
   imageText,
   kindWords,
+  NAMED_MAX,
   NO_FILTERS,
   photoLine,
+  probableDuplicates,
   publishBody,
   stateWords,
   titleOf,
@@ -299,5 +303,92 @@ describe("publishing a previewed draft", () => {
 
   it("refuses a note longer than the contract keeps, rather than cutting it", () => {
     expect(publishBody(preview(), [], "x".repeat(501))).toEqual({ missing: { kind: "note" } });
+  });
+
+  it("names only the probable duplicates the operator may name, never one the catalog already holds (FQ78)", () => {
+    const mixed = preview({
+      checks: [{ check: "duplicates", passed: false }],
+      publishable: false,
+      duplicates: [
+        { id: "var_x", kind: "variant", title: "X", nameable: true },
+        { id: "var_held", kind: "variant", title: "Held", nameable: false },
+      ],
+    });
+    expect(probableDuplicates(mixed).map((d) => d.id)).toEqual(["var_x"]);
+    // An entry the catalog holds stops the publication whatever is named: no body to send.
+    expect(duplicatesStop(mixed)).toBe("held");
+    expect(blockingChecks(mixed)).toEqual(["duplicates"]);
+    expect(publishBody(mixed, ["var_x", "var_held"], "")).toEqual({
+      missing: { kind: "checks", checks: ["duplicates"] },
+    });
+    // A probable one alone, nameable: naming it is what resolves the check.
+    const probable = preview({
+      checks: [{ check: "duplicates", passed: false }],
+      publishable: false,
+      duplicates: [{ id: "var_x", kind: "variant", title: "X", nameable: true }],
+    });
+    expect(duplicatesStop(probable)).toBeNull();
+    expect(blockingChecks(probable)).toEqual([]);
+    expect(publishBody(probable, ["var_x"], "")).toEqual({ body: { draft_number: 2, not_duplicate_ids: ["var_x"] } });
+  });
+
+  it("reads a duplicate the API sent without `nameable` as a probable one, as the contract did before it", () => {
+    const older = preview({
+      checks: [{ check: "duplicates", passed: false }],
+      publishable: false,
+      duplicates: [{ id: "var_x", kind: "variant", title: "X" }],
+    });
+    expect(probableDuplicates(older).map((d) => d.id)).toEqual(["var_x"]);
+    expect(duplicatesStop(older)).toBeNull();
+  });
+
+  it("stops the publication when the duplicates check fails with none listed, or the API refused it with each named", () => {
+    const unlisted = preview({ checks: [{ check: "duplicates", passed: false }], publishable: false, duplicates: [] });
+    expect(duplicatesStop(unlisted)).toBe("unlisted");
+    expect(blockingChecks(unlisted)).toEqual(["duplicates"]);
+    expect(publishBody(unlisted, [], "")).toEqual({ missing: { kind: "checks", checks: ["duplicates"] } });
+    const probable = preview({
+      checks: [{ check: "duplicates", passed: false }],
+      publishable: false,
+      duplicates: [{ id: "var_x", kind: "variant", title: "X", nameable: true }],
+    });
+    expect(duplicatesStop(probable, true)).toBe("unlisted");
+    expect(blockingChecks(probable, true)).toEqual(["duplicates"]);
+    // A check that passed stops nothing, whatever was refused before.
+    expect(duplicatesStop(preview(), true)).toBeNull();
+    expect(blockingChecks(preview(), true)).toEqual([]);
+  });
+
+  it("stops the publication when more probable duplicates are listed than one publication names", () => {
+    expect(NAMED_MAX).toBe((CatalogPublication.properties.not_duplicate_ids as { maxItems?: number }).maxItems);
+    const many = (count: number) =>
+      preview({
+        checks: [{ check: "duplicates", passed: false }],
+        publishable: false,
+        duplicates: Array.from({ length: count }, (_, i) => ({
+          id: `var_x${String(i)}`,
+          kind: "variant" as const,
+          title: `X ${String(i)}`,
+          nameable: true,
+        })),
+      });
+    expect(duplicatesStop(many(NAMED_MAX))).toBeNull();
+    expect(duplicatesStop(many(NAMED_MAX + 1))).toBe("tooMany");
+    const ids = many(NAMED_MAX + 1).duplicates.map((d) => d.id);
+    expect(publishBody(many(NAMED_MAX + 1), ids, "")).toEqual({ missing: { kind: "checks", checks: ["duplicates"] } });
+  });
+
+  it("lists the blocking checks in the preview's order, the duplicates among them", () => {
+    const both = preview({
+      checks: [
+        { check: "schema", passed: true },
+        { check: "image", passed: false },
+        { check: "duplicates", passed: false },
+        { check: "family", passed: false },
+      ],
+      publishable: false,
+      duplicates: [{ id: "var_held", kind: "variant", title: "Held", nameable: false }],
+    });
+    expect(blockingChecks(both)).toEqual(["image", "duplicates", "family"]);
   });
 });
