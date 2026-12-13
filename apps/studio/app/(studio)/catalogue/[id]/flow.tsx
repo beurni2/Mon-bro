@@ -27,6 +27,7 @@ import {
   type Draft,
   type Missing,
   type ProposalStatus,
+  type ShownStatus,
 } from "../../../../src/catalog.ts";
 import type { StudioRole } from "../../../../src/roles.ts";
 import { t, type StringKey } from "../../../../src/strings.ts";
@@ -148,11 +149,13 @@ const placeOf = (proposal: ProposalBody) =>
 
 /** The pictogram and the edge each status's card takes: forest for a product in the catalog, the
  * control grey otherwise, each with its pictogram, so the status never rests on colour alone. */
-const STATUS_LOOK: Readonly<Record<ProposalStatus, { icon: IconName; tone: "confirmed" | "neutral" }>> = {
+const STATUS_LOOK: Readonly<Record<ShownStatus, { icon: IconName; tone: "confirmed" | "neutral" }>> = {
   submitted: { icon: "clock", tone: "neutral" },
+  needs_information: { icon: "clock", tone: "neutral" },
   accepted: { icon: "check", tone: "confirmed" },
   matched: { icon: "check", tone: "confirmed" },
   rejected: { icon: "warning", tone: "neutral" },
+  withdrawn: { icon: "warning", tone: "neutral" },
 };
 
 /** The product as the shop described it (F33's first card): its name, its brand or grade and pack,

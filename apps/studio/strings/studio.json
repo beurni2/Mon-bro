@@ -596,9 +596,11 @@
     "section": "Founder Studio · Catalogue",
     "status": {
       "submitted": "En revue",
+      "needs_information": "Informations demandées",
       "accepted": "Ajoutée au catalogue",
       "matched": "Rattachée à une référence existante",
-      "rejected": "Refusée"
+      "rejected": "Refusée",
+      "withdrawn": "Retirée"
     },
     "pack": {
       "single": "À l’unité",
