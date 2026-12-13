@@ -17,6 +17,7 @@ Each part is one PR. None draws an action that leads nowhere: Home's search fiel
 - **4c, `app/st2-requests-publish`: B07, B08's reads, and Home's search field.** Zones from Mes zones with additions for this request only (T17), the count again with the added zones. "Vérifie ta recherche" with "Visible uniquement par toi" apart (T8). None eligible (ai §7.2). The contact-details warning (spec §4, T14). "Publier ma recherche" under one key across retries (T54; `previewIntent`, `createIntent`). Sign-in before publishing for a guest, the draft and its destination kept (spec §4, "Guest to account"). B08: the buyer's requests and a request's detail in each of its states, read (`listMyIntents`, `getIntent`; T1, T26). Home's search field and "Trouve-moi ça" open B05, or B06's kept draft.
 - **4e, `app/st2-requests-manage`: B08's commands.** Close, extend, reopen (`closeIntent`, `renewIntent`; B08 / Rouverte) and zones added to a published request (`updateIntent` with `If-Match`, zones only). Split from 4c when 4c was planned (12 December), so each part stays one review.
 - **4f, `app/st2-requests-edit`: "Modifier ma recherche".** The composer opened on a published request's terms, its preview, and `updateIntent` with `If-Match`: a material edit makes a new revision, and the offers it names wait "À reconfirmer" (T26) or are withdrawn (FQ69). Split from 4e when 4e was planned (12 December): it reuses B06 and B07 in an edit mode of their own, which is a review of its own. Until it lands, B08 draws no "Modifier ma recherche".
+- **4g, `app/st2-requests-product`: a published request's product changed.** "Changer de produit" in the edit opens B05 for the edit alone (its words and choice kept apart from Trouve-moi ça's draft), and the edit sends the new product with its terms (`updateIntent`'s `product`, a material edit): the way to revise a request whose product was archived since (cat §2.3; the contract's `IntentProduct.archived`). Split from 4f when 4f was planned (13 December), so each part stays one review.
 - **4d, `app/st2-requests-suggestions`, after the api lane's slice 2d puts buyer suggestions in the contract:** "Proposer ce produit" on B05 / Aucun résultat, B06 / Produit à suggérer and Suggestion envoyée, and B08's Suggestion en revue, Informations demandées and Produit ajouté (cat §6.3; FQ55).
 
 ## Part 4a in detail
@@ -235,3 +236,52 @@ Branch `app/st2-requests-manage`, from `main` at `786e56b` (PR #119, 12 December
 - Added to the states: `B08-rouverte-apres-expiration` ("Ta recherche est rouverte", after F24's "Rouvrir ma recherche") and `B08-zones-ajoutees` (the zones screen's answer).
 - A try with no answer then VERSION_CONFLICT on adding zones reads the request: if it holds every zone sent, the zones were added.
 - After the independent review: a try with no answer is held as it was sent (its key and version) and only ever sent again as that; a question sends the version it was asked about; a read still out is cancelled before a command's answer is kept; each result is said to a screen reader and focus returns to the button that opened a question; RATE_LIMITED and too many zones have their own words.
+
+## Part 4f in detail
+
+Branch `app/st2-requests-edit`, from `main` at `1235bfd` (PR #122, 13 December 2026).
+
+### What the endpoint gives
+
+- `updateIntent` (`PATCH /v1/intents/{id}`, `If-Match`, no idempotency key) with any of `product`, `requirements`, `condition`, `quantity`, `max_total_xof`, `description`, `accepts_alternatives`, `warranty` and `photo_upload_ids` (the list replaces the old one), at least one (4e sends `extra_zone_ids` alone).
+- A material edit (the product, requirements, condition or quantity, spec §4; the warranty or alternatives, which decide which offers comply) makes a new revision: the offers the buyer can see wait "À reconfirmer" (`reconfirm_offer_ids`, T26), or are withdrawn when their branch isn't eligible for the new terms (`withdrawn_offer_ids`, FQ69). An offer above the budget is never named (T8). The description, photos and budget aren't material; a lower budget recomputes the buyer's matches and tells no shop (T8).
+- NO_ELIGIBLE_BRANCH changes nothing; INTENT_EXPIRED; STATE_CONFLICT (reserved, closed, fulfilled, removed); ZONE_NOT_ACTIVE; MEDIA_NOT_READY (a photo still being checked); a stale `If-Match`, VERSION_CONFLICT; a product version no longer current, INVALID_REQUEST naming `version`. Not on `dev` until the api lane's requests slice.
+
+### Routes and data
+
+- B08's detail: an active request gains F20's "Modifier ma recherche", first of its commands, which opens `app/(acheteur)/recherches/[id]/modifier.tsx`. Reserved, closed, expired, fulfilled and removed requests have none (the contract refuses them); nor has one whose product was archived since: its entry can't be read to edit, and changing a published request's product (B05 opened from the edit, cat §2.3) is part 4g's.
+- One screen in three steps (`src/requests/EditFlow.tsx`, drawn by `src/screens/Edit.tsx`):
+    1. B06's form in an edit mode (`ComposeForm`: titled "Modifier ma recherche", no step line, no "Changer de produit"), opened on the request as last read: its product read again with its schema (T64), the buyer's answers from its explicit and confirmed requirements, the condition, quantity, warranty, alternatives, description, budget (T8) and photo. A new photo goes through `createMyUpload` as in B06 (T14, T15); the request's photo shows as kept, to remove or replace; a photo on its way or still checked holds "Vérifier mes modifications" and counts as a change before leaving.
+    2. "Vérifie tes modifications": what changes, field by field, the budget apart under "Visible uniquement par toi" (T8), and any requirement the catalog no longer allows, which an edit of the requirements drops ("Retiré : le catalogue ne le propose plus"); whether the offers received will need their shop's confirmation again (material) or stay as they are, neither said when no offer came; a lower budget hides offers above it from the buyer alone (T8). The contact-details warning when the new description seems to hold some (T14). "Enregistrer les modifications".
+    3. "Ta recherche est modifiée": the revision as B08 says it ("Version N"), how many offers wait for their shop and how many were withdrawn (the answer's lists, T8), and "Voir ma recherche".
+- Only what the buyer changed is sent, compared with the form as it opened: a field left as it was never goes, so an edit is material only when a material field changed. The requirements go whole when any changed, with the product's current version when the catalog moved since (T64). Nothing changed: "Tu n’as rien modifié."
+- `If-Match` with the version the form opened on, so an edit never replaces a change made on another phone meanwhile (spec §4).
+- The edit lives in memory while its screen is open, not as a draft on the phone: the request as published stays its source. Leaving with changes asks first ("Abandonner tes modifications ?"), and iOS's swipe is off then.
+- The answer replaces the request in memory and Recherches is read again (4e's `keepAnswer`).
+- No count before saving: `previewIntent` counts Mes zones as they are now, which may not be the request's (4e's reason, T73); NO_ELIGIBLE_BRANCH answers an edit no shop could take.
+
+### Failures
+
+- Offline before sending: nothing sent, the edit kept on the screen.
+- Sent with no answer: "Modification non confirmée"; the try is held as sent and the form stays shut ("Réessayer" sends that same edit at the same version, whatever is read meanwhile; back returns to the request, read again with Recherches). If the first went through, VERSION_CONFLICT, and the request read again (any read already out cancelled first): holding every field sent, a photo checked against the one the edit opened on, the edit is done (step 3, without counts, material when the revision rose); otherwise it changed. RATE_LIMITED keeps the try held.
+- VERSION_CONFLICT with no try outstanding, STATE_CONFLICT, NOT_FOUND: "Ta recherche a changé entre-temps", nothing saved, "Voir ma recherche" (read again); no way back into the form.
+- NO_ELIGIBLE_BRANCH: nothing changed; back to the form to change the terms. INTENT_EXPIRED: nothing saved; the detail shows "Rouvrir ma recherche". MEDIA_NOT_READY: the photo is still being checked; "Réessayer". INVALID_REQUEST naming `version`: the product moved in the catalog; the entry is read again. RATE_LIMITED: wait. Anything else: "La modification n’a pas abouti. Rien n’a changé."
+
+### States (the Lab)
+
+- Beside its frame: `B08-aucune-reponse` (F20, now with "Modifier ma recherche").
+- Built from components: `B08-modifier` (the form on the request's terms), `B08-verifier-modifications` (material, offers to reconfirm), `B08-verifier-budget` (a lower budget, nothing material), `B08-modification-coordonnees` (the contact warning), `B08-recherche-modifiee` (step 3), `B08-modification-non-confirmee`, `B08-modification-sans-boutique` (NO_ELIGIBLE_BRANCH), `B08-abandonner-modifications`; after the review, `B08-modification-recherche-changee`, `B08-modification-recherche-expiree`, `B08-modification-impossible` (a request no longer active) and `B08-modification-produit-retire` (its product no longer served).
+
+### Tests first
+
+- The form opens on the request's terms, budget included; nothing changed sends nothing.
+- Only the changed fields go, with `If-Match` at the version opened; requirements whole when one changed; the product's version only when the catalog moved.
+- Material or not, as the review says, from what changed; the answer's counts on step 3; the request replaced and the list read again.
+- A try with no answer: "Réessayer" sends the same; VERSION_CONFLICT then a read holding the edit is done; one not holding it is "changed".
+- Each failure's words; NO_ELIGIBLE_BRANCH back to the form with the edit kept.
+- Leaving with changes asks; leaving without changes doesn't.
+- "Modifier ma recherche" only on an active request whose product isn't archived.
+
+### Not in 4f
+
+Changing a published request's product (4g); the offers behind the counts (slice 5, B09's "À reconfirmer" and "Offre retirée").

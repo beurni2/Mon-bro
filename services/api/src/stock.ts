@@ -11,7 +11,7 @@ import type postgres from "postgres";
 import { problem } from "./answers.ts";
 import type { Person, StaffRole } from "./authz/actor.ts";
 import { CAPABILITIES_BY_ROLE } from "./authz/capabilities.ts";
-import { namedEntries } from "./branch-products.ts";
+import { namedEntries, stockConditionAllowed } from "./branch-products.ts";
 import { idempotencyKey, requestHash, runCommand, type Outcome, type Refusing } from "./command.ts";
 import type { Deps } from "./deps.ts";
 import { allowed, branchFacts, type Refused } from "./pro.ts";
@@ -392,20 +392,17 @@ export async function recordStockMovement(
     const first = await mayAdjust(deps, tx, request, branch);
     if ("refusal" in first || branch === null) return "refusal" in first ? first : { refusal: "NOT_FOUND" };
     // The locks (./stock-ledger.ts): the variant shared, then the line in the condition named (new
-    // when none is, ADR-052), made empty if it isn't there. A condition named must be one the
-    // variant's latest published catalog version allows (new alone for a variant never published), as
-    // a registration's must; none named reads as new, as Stage 1's movements did. Until ADR-052's
-    // contract step, a branch holds one condition of a variant: a line in the other answers
-    // STATE_CONFLICT (lockLine's null).
+    // when none is, ADR-052), made empty if it isn't there. The condition, named or read as new as
+    // Stage 1's movements were, must be one the variant's latest published catalog version allows (new
+    // alone for a variant never published), as a registration's must. A branch may hold a
+    // variant new and used, each its own line (ADR-052). A merged or archived variant has no line to
+    // move: STATE_CONFLICT.
     const variant = (await lockVariants(tx, [body.variant_id], "share")).get(body.variant_id);
     const condition = body.condition ?? "new";
-    const named =
-      body.condition === undefined ? undefined : (await namedEntries(tx, [body.variant_id])).get(body.variant_id);
-    const allowedHere =
-      body.condition === undefined ||
-      (named?.published === true && named.conditions !== null
-        ? named.conditions.includes(body.condition)
-        : body.condition === "new");
+    const allowedHere = stockConditionAllowed(
+      (await namedEntries(tx, [body.variant_id])).get(body.variant_id),
+      condition,
+    );
     const line =
       variant?.status === "active" && allowedHere
         ? await lockLine(tx, { branchId, variantId: body.variant_id, condition })

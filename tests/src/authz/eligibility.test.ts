@@ -1,0 +1,648 @@
+// The eligibility predicate (app.eligible, asked only through services/api/src/authz/eligibility.ts; cat
+// §8.1 to §8.3; CAT-01 to CAT-03; ADR-045; T6, T7, T65; docs/plans/stage-2-registrations.md sections 6
+// and 8): cat §8.2's six rows; categories granting nothing; only compatible, active, available
+// registrations in accepted zones; a required attribute unknown or wrong, a wrong condition; a family, an
+// exact variant and a merged one; each branch-side term turned off one at a time; the requirements' rule
+// on its own; and the counts countCatalogRegistrations answers, which agree with the predicate.
+import { randomUUID } from "node:crypto";
+import { eligibleBranches, isEligible, type Demand } from "@monbro/api";
+import type { LightMyRequestResponse } from "fastify";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { makeKit, type Json } from "../identity/kit.ts";
+import { buyer, call, label, operator, Places } from "../geography/places.ts";
+import { shop, verify, type Shop } from "../pro/shops.ts";
+import { Catalog, size, word } from "../catalog/published.ts";
+
+const kit = makeKit();
+const places = new Places(kit);
+const ALL_ACTIVITIES = ["answer_requests", "confirm_daily_prices", "offer_plans"];
+const FEATURES = ["requests", "daily_prices", "buying_plans", "offer_plans", "paid_joins"] as const;
+let tag: string;
+let admin: { access: string; id: string };
+let catalog: Catalog;
+let city: { id: string; name: string };
+let gounghin: { id: string; name: string };
+let pissy: { id: string; name: string };
+let screens: string;
+let family: Json;
+let hisense: Json;
+let tcl: Json;
+let small: Json;
+let big: Json;
+
+const wifi = (value: boolean) => ({ type: "boolean", key: "wifi", value });
+const idOf = (entry: Json) => entry["id"] as string;
+
+/** The founder's own example (cat §8.2): a new Smart TV 43″ with Wi-Fi, in Gounghin. */
+const tv = (overrides: Partial<Demand> = {}): Demand => ({
+  entryId: idOf(family),
+  requirements: [
+    { type: "number", key: "ecran_pouces", value: 43, comparison: "at_least", importance: "required" },
+    { type: "boolean", key: "wifi", value: true, importance: "required" },
+  ],
+  condition: "new",
+  zoneIds: [gounghin.id],
+  open: true,
+  ...overrides,
+});
+
+const eligible = (branchId: string, demand: Demand = tv()) => kit.sql.begin((tx) => isEligible(tx, branchId, demand));
+
+/** Previews and applies a feature switch as the admin (S14). */
+async function switched(key: string, scope: string, scopeId: string, enabled: boolean): Promise<void> {
+  const preview = await call(kit, "POST", "/v1/studio/feature-switch-previews", admin.access, {
+    payload: { key, scope, scope_id: scopeId, enabled },
+  });
+  if (preview.statusCode !== 200) throw new Error(`eligibility: the switch's preview answered ${preview.body}`);
+  const applied = await call(kit, "POST", "/v1/studio/feature-switch-changes", admin.access, {
+    payload: { preview_id: preview.json<Json>()["preview_id"], reason: "Pilote" },
+    headers: { "idempotency-key": randomUUID() },
+  });
+  if (applied.statusCode !== 201) throw new Error(`eligibility: the switch answered ${applied.body}`);
+}
+
+function results(answer: LightMyRequestResponse): Json[] {
+  if (answer.statusCode !== 201) throw new Error(`eligibility: the batch answered ${answer.body}`);
+  return answer.json<Json>()["results"] as Json[];
+}
+
+/** Registers `[variant, condition]` pairs at the shop's branch, as its owner; the registrations made. */
+async function register(at: Shop, rows: readonly (readonly [Json, "new" | "used"])[]): Promise<Json[]> {
+  if (rows.length === 0) return [];
+  const answer = await call(kit, "POST", `/v1/branches/${at.branchId}/products`, at.owner.access, {
+    payload: {
+      selections: rows.map(([variant, condition]) => ({ variant_id: idOf(variant), condition })),
+      confirmed: true,
+    },
+    headers: { "idempotency-key": randomUUID() },
+  });
+  return results(answer).map((row) => {
+    if (row["outcome"] !== "registered") throw new Error(`eligibility: a row answered ${JSON.stringify(row)}`);
+    return row["registration"] as Json;
+  });
+}
+
+/** One change of a registration at the shop's branch, at its current version; the registration after. */
+async function change(at: Shop, registrationId: string, action: string, extra: Json = {}): Promise<void> {
+  const [row] = await kit.sql<
+    { version: number }[]
+  >`SELECT version FROM app.branch_product WHERE id = ${registrationId}`;
+  const answer = await call(kit, "POST", `/v1/branches/${at.branchId}/product-changes`, at.owner.access, {
+    payload: {
+      changes: [{ action, registration_id: registrationId, expected_version: row?.version, ...extra }],
+      confirmed: true,
+    },
+    headers: { "idempotency-key": randomUUID() },
+  });
+  const [result] = results(answer);
+  if (result?.["outcome"] !== "changed") throw new Error(`eligibility: the change answered ${JSON.stringify(result)}`);
+}
+
+/** A verified shop in `zoneId` selling screens, with these registrations. */
+async function seller(
+  zoneId: string,
+  rows: readonly (readonly [Json, "new" | "used"])[],
+): Promise<{ shop: Shop; registrations: Json[] }> {
+  const made = await shop(kit, zoneId, [screens], { business_name: `Boutique ${word("b")}` });
+  await verify(kit, made.merchantId, "approved", ALL_ACTIVITIES);
+  return { shop: made, registrations: await register(made, rows) };
+}
+
+/**
+ * Publishes the entry's next version directly, as a later publication would, with `change` (the API
+ * refuses some of these as material, MATERIAL_CHANGE; the predicate reads the latest version whatever it
+ * holds).
+ */
+async function republish(entryId: string, change: { conditions?: string[]; attributes?: Json[] }): Promise<void> {
+  await kit.sql.begin(async (tx) => {
+    await tx`
+      INSERT INTO app.catalog_version (entry_id, kind, category_id, number, state, ready_for_review, schema_version,
+                                       title, brand, model, grade, gtin, generic, pack_count, pack_container,
+                                       size_value, size_unit, attributes, required_attribute_keys, conditions,
+                                       aliases, image_id, image_kind, placeholder, saved_at, saved_by)
+      SELECT entry_id, kind, category_id, number + 1, 'draft', ready_for_review, schema_version, title, brand, model,
+             grade, gtin, generic, pack_count, pack_container, size_value, size_unit,
+             COALESCE(${change.attributes === undefined ? null : tx.json(change.attributes)}::jsonb, attributes),
+             required_attribute_keys, COALESCE(${change.conditions ?? null}::text[], conditions), aliases, image_id,
+             image_kind, placeholder, now(), ${admin.id}
+      FROM app.catalog_version
+      WHERE entry_id = ${entryId} AND state = 'published'
+      ORDER BY number DESC LIMIT 1`;
+    await tx`
+      UPDATE app.catalog_version SET state = 'published', published_at = now(), published_by = ${admin.id}
+      WHERE entry_id = ${entryId} AND state = 'draft'`;
+  });
+}
+
+/** Merges a duplicate variant into another through Studio's preview and merge (S02). */
+async function mergeInto(duplicate: Json, target: Json): Promise<void> {
+  const preview = await call(kit, "POST", "/v1/studio/variant-merge-previews", admin.access, {
+    payload: { source_variant_id: idOf(duplicate), target_variant_id: idOf(target) },
+  });
+  if (preview.statusCode !== 200) throw new Error(`eligibility: the merge's preview answered ${preview.body}`);
+  const merged = await call(kit, "POST", "/v1/studio/variant-merges", admin.access, {
+    payload: { preview_id: preview.json<Json>()["preview_id"], reason: "Doublon du même téléviseur" },
+    headers: { "idempotency-key": randomUUID() },
+  });
+  if (merged.statusCode !== 201) throw new Error(`eligibility: the merge answered ${merged.body}`);
+}
+
+beforeAll(async () => {
+  tag = label();
+  admin = await operator(kit, "admin");
+  catalog = new Catalog(kit, places, () => admin);
+  city = await places.locality(true);
+  gounghin = await places.zone(city.id, true, `Gounghin ${tag}`);
+  pissy = await places.zone(city.id, true, `Pissy ${tag}`);
+  screens = await catalog.category(`Écrans ${tag}`);
+  family = await catalog.family(screens, `Smart TV ${word("t")} ${tag}`, { attributes: [] });
+  const variant = (title: string, attributes: Json[], conditions: string[]) =>
+    catalog.variant(idOf(family), `${title} ${word("v")} ${tag}`, { attributes, conditions });
+  hisense = await variant("Hisense 43", [size(43), wifi(true)], ["new", "used"]);
+  tcl = await variant("TCL 43", [size(43)], ["new"]);
+  small = await variant("Écranor 32", [size(32), wifi(true)], ["new"]);
+  big = await variant("Écranor 55", [size(55), wifi(true)], ["new"]);
+  await switched("requests", "locality", city.id, true);
+});
+afterAll(async () => {
+  await places.remove();
+  await kit.close();
+});
+
+describe("cat §8.2: a buyer asks for a new Smart TV 43″ with Wi-Fi in Gounghin", () => {
+  it("admits a Hisense 43″ with Wi-Fi registered new in Gounghin, its stock unknown", async () => {
+    const { shop: at } = await seller(gounghin.id, [[hisense, "new"]]);
+    expect(await eligible(at.branchId)).toBe(true);
+  });
+
+  it("refuses a TCL 43″ whose Wi-Fi isn't stated, until a version states it", async () => {
+    const { shop: at } = await seller(gounghin.id, [[tcl, "new"]]);
+    expect(await eligible(at.branchId)).toBe(false);
+  });
+
+  it("refuses an electronics shop with no television registered, though it sells the category (CAT-01)", async () => {
+    const { shop: at } = await seller(gounghin.id, []);
+    expect(await eligible(at.branchId)).toBe(false);
+  });
+
+  it("refuses a 32″ television only, and a television registered used only", async () => {
+    const { shop: only32 } = await seller(gounghin.id, [[small, "new"]]);
+    const { shop: usedOnly } = await seller(gounghin.id, [[hisense, "used"]]);
+    expect(await eligible(only32.branchId)).toBe(false);
+    expect(await eligible(usedOnly.branchId)).toBe(false);
+  });
+
+  it("refuses the exact television in another zone, unless the buyer adds that zone", async () => {
+    const { shop: at } = await seller(pissy.id, [[hisense, "new"]]);
+    expect(await eligible(at.branchId)).toBe(false);
+    expect(await eligible(at.branchId, tv({ zoneIds: [gounghin.id, pissy.id] }))).toBe(true);
+  });
+
+  it("refuses a shop whose television is only a pending proposal (a submission grants nothing until registered)", async () => {
+    const { shop: at } = await seller(gounghin.id, []);
+    const proposed = await call(kit, "POST", "/v1/catalog/proposals", at.owner.access, {
+      payload: {
+        branch_id: at.branchId,
+        proposed: {
+          category_id: screens,
+          product_name: "Smart TV 43 pouces",
+          brand: "Hisense",
+          pack: { count: 1 },
+          specs: [],
+        },
+      },
+      headers: { "idempotency-key": randomUUID() },
+    });
+    expect(proposed.statusCode).toBe(201);
+    expect(await eligible(at.branchId)).toBe(false);
+  });
+});
+
+describe("only an active, available registration of a compatible variant in a condition allowed (CAT-02, CAT-03)", () => {
+  it("stops a paused registration granting, and grants again once it's resumed", async () => {
+    const { shop: at, registrations } = await seller(gounghin.id, [[hisense, "new"]]);
+    const id = registrations[0]?.["id"] as string;
+    await change(at, id, "pause");
+    expect(await eligible(at.branchId)).toBe(false);
+    await change(at, id, "resume");
+    expect(await eligible(at.branchId)).toBe(true);
+  });
+
+  it("stops a registration marked unavailable granting; available or unknown again grants", async () => {
+    const { shop: at, registrations } = await seller(gounghin.id, [[hisense, "new"]]);
+    const id = registrations[0]?.["id"] as string;
+    await change(at, id, "set_availability", { availability: "unavailable" });
+    expect(await eligible(at.branchId)).toBe(false);
+    await change(at, id, "set_availability", { availability: "available" });
+    expect(await eligible(at.branchId)).toBe(true);
+    await change(at, id, "set_availability", { availability: "unknown" });
+    expect(await eligible(at.branchId)).toBe(true);
+  });
+
+  it("stops a removed registration granting", async () => {
+    const { shop: at, registrations } = await seller(gounghin.id, [[hisense, "new"]]);
+    await change(at, registrations[0]?.["id"] as string, "remove");
+    expect(await eligible(at.branchId)).toBe(false);
+  });
+
+  it("reads a requirement by its comparison: a 55″ meets at least 43, not at most 43 nor exactly 43", async () => {
+    const { shop: at } = await seller(gounghin.id, [[big, "new"]]);
+    const screen = (comparison: "equal" | "at_least" | "at_most") =>
+      tv({
+        requirements: [{ type: "number", key: "ecran_pouces", value: 43, comparison, importance: "required" }],
+      });
+    expect(await eligible(at.branchId, screen("at_least"))).toBe(true);
+    expect(await eligible(at.branchId, screen("at_most"))).toBe(false);
+    expect(await eligible(at.branchId, screen("equal"))).toBe(false);
+  });
+
+  it("filters on a required requirement alone: a preferred Wi-Fi admits the TCL whose Wi-Fi isn't stated", async () => {
+    const { shop: at } = await seller(gounghin.id, [[tcl, "new"]]);
+    const preferred = tv({
+      requirements: [
+        { type: "number", key: "ecran_pouces", value: 43, comparison: "at_least", importance: "required" },
+        { type: "boolean", key: "wifi", value: true, importance: "preferred" },
+      ],
+    });
+    expect(await eligible(at.branchId, preferred)).toBe(true);
+    expect(await eligible(at.branchId, tv({ requirements: [wantsNoWifi()] }))).toBe(false);
+  });
+
+  it("accepts a used registration for a buyer who takes either condition or used, never for new", async () => {
+    const { shop: at } = await seller(gounghin.id, [[hisense, "used"]]);
+    expect(await eligible(at.branchId, tv({ condition: "either" }))).toBe(true);
+    expect(await eligible(at.branchId, tv({ condition: "used" }))).toBe(true);
+    expect(await eligible(at.branchId, tv({ condition: "new" }))).toBe(false);
+  });
+
+  it("asks the variant's latest published version: a condition it dropped, or an attribute it no longer states, grants nothing", async () => {
+    const used = await catalog.variant(idOf(family), `Hisense 43 B ${word("v")} ${tag}`, {
+      attributes: [size(43), wifi(true)],
+      conditions: ["new", "used"],
+    });
+    const { shop: at } = await seller(gounghin.id, [
+      [used, "new"],
+      [used, "used"],
+    ]);
+    expect(await eligible(at.branchId, tv({ condition: "used" }))).toBe(true);
+    await republish(idOf(used), { conditions: ["new"] });
+    expect(await eligible(at.branchId, tv({ condition: "used" }))).toBe(false);
+    expect(await eligible(at.branchId, tv({ condition: "either" }))).toBe(true);
+    await republish(idOf(used), { attributes: [size(43)] });
+    expect(await eligible(at.branchId, tv({ condition: "either" }))).toBe(false);
+  });
+});
+
+describe("the identity a demand names", () => {
+  it("admits, for an exact variant, only that variant's registrations", async () => {
+    const { shop: right } = await seller(gounghin.id, [[hisense, "new"]]);
+    const { shop: other } = await seller(gounghin.id, [[big, "new"]]);
+    const exact = tv({ entryId: idOf(hisense), requirements: [] });
+    expect(await eligible(right.branchId, exact)).toBe(true);
+    expect(await eligible(other.branchId, exact)).toBe(false);
+    // The family admits both, as the requirements allow.
+    expect(await eligible(other.branchId, tv({ requirements: [] }))).toBe(true);
+  });
+
+  it("stops an archived variant's registrations granting, and an archived family's demand reaching anyone", async () => {
+    const leaving = await catalog.variant(idOf(family), `Hisense 43 C ${word("v")} ${tag}`, {
+      attributes: [size(43), wifi(true)],
+      conditions: ["new"],
+    });
+    const { shop: at } = await seller(gounghin.id, [[leaving, "new"]]);
+    expect(await eligible(at.branchId)).toBe(true);
+    await catalog.archive(idOf(leaving));
+    expect(await eligible(at.branchId)).toBe(false);
+    expect(await eligible(at.branchId, tv({ entryId: idOf(leaving), requirements: [] }))).toBe(false);
+
+    const gone = await catalog.family(screens, `Smart TV archivée ${word("t")} ${tag}`, { attributes: [] });
+    const kept = await catalog.variant(idOf(gone), `Écranor 43 ${word("v")} ${tag}`, {
+      attributes: [size(43), wifi(true)],
+      conditions: ["new"],
+    });
+    const { shop: holder } = await seller(gounghin.id, [[kept, "new"]]);
+    expect(await eligible(holder.branchId, tv({ entryId: idOf(gone) }))).toBe(true);
+    // The same television in every attribute, of another family in the same category: the first family's
+    // demand never reaches it (no category-only fallback; CAT-01, cat §8.3).
+    expect(await eligible(holder.branchId)).toBe(false);
+    await catalog.archive(idOf(gone));
+    // FQ78: its variants stay published and keep their own demand; the family's own demand reaches no one.
+    expect(await eligible(holder.branchId, tv({ entryId: idOf(gone) }))).toBe(false);
+    expect(await eligible(holder.branchId, tv({ entryId: idOf(kept), requirements: [] }))).toBe(true);
+  });
+
+  it("reads a merged variant as the variant it became, whose registrations, moved or its own, grant", async () => {
+    const duplicate = await catalog.variant(idOf(family), `Hisense 43 D ${word("v")} ${tag}`, {
+      attributes: [size(43), wifi(true)],
+      conditions: ["new"],
+    });
+    const target = await catalog.variant(idOf(family), `Hisense 43 E ${word("v")} ${tag}`, {
+      attributes: [size(43), wifi(true)],
+      conditions: ["new"],
+    });
+    const { shop: moved } = await seller(gounghin.id, [[duplicate, "new"]]);
+    const { shop: own } = await seller(gounghin.id, [[target, "new"]]);
+    const asked = tv({ entryId: idOf(duplicate), requirements: [] });
+    expect(await eligible(moved.branchId, asked)).toBe(true);
+    expect(await eligible(own.branchId, asked)).toBe(false);
+    await mergeInto(duplicate, target);
+    expect(await eligible(moved.branchId, asked)).toBe(true);
+    expect(await eligible(own.branchId, asked)).toBe(true);
+  });
+
+  it("follows merges one after another to the variant the first became", async () => {
+    const [first, second, last] = await Promise.all(
+      ["F", "G", "H"].map((letter) =>
+        catalog.variant(idOf(family), `Hisense 43 ${letter} ${word("v")} ${tag}`, {
+          attributes: [size(43), wifi(true)],
+          conditions: ["new"],
+        }),
+      ),
+    );
+    if (first === undefined || second === undefined || last === undefined) throw new Error("eligibility: no variants");
+    const { shop: at } = await seller(gounghin.id, [[last, "new"]]);
+    const asked = tv({ entryId: idOf(first), requirements: [] });
+    expect(await eligible(at.branchId, asked)).toBe(false);
+    await mergeInto(first, second);
+    expect(await eligible(at.branchId, asked)).toBe(false);
+    await mergeInto(second, last);
+    expect(await eligible(at.branchId, asked)).toBe(true);
+  });
+
+  it("grants nothing for an id that names no entry, a draft, or a demand that isn't open", async () => {
+    const { shop: at } = await seller(gounghin.id, [[hisense, "new"]]);
+    const draft = await catalog.familyDraft(screens, `Brouillon ${word("d")} ${tag}`);
+    expect(await eligible(at.branchId, tv({ entryId: "fam_nothing" }))).toBe(false);
+    expect(await eligible(at.branchId, tv({ entryId: idOf(draft) }))).toBe(false);
+    expect(await eligible(at.branchId, tv({ open: false }))).toBe(false);
+    expect(await eligible("brn_nothing")).toBe(false);
+  });
+});
+
+describe("the branch's side, each term turned off one at a time", () => {
+  it("refuses a merchant whose verification doesn't permit answering requests", async () => {
+    const { shop: at } = await seller(gounghin.id, [[hisense, "new"]]);
+    const cases: [string, string[], boolean][] = [
+      ["draft", [], false],
+      ["submitted", [], false],
+      ["needs_information", [], false],
+      ["rejected", [], false],
+      ["restricted", ["confirm_daily_prices", "offer_plans"], false],
+      ["approved", ["confirm_daily_prices"], false],
+      ["restricted", ["answer_requests"], true],
+      ["approved", ALL_ACTIVITIES, true],
+    ];
+    for (const [status, activities, expected] of cases) {
+      await verify(kit, at.merchantId, status, activities);
+      expect(await eligible(at.branchId), `${status} ${activities.join(",")}`).toBe(expected);
+    }
+  });
+
+  it("refuses a branch where requests are switched off at the branch, its merchant or its zone, or suspended", async () => {
+    for (const scope of ["branch", "merchant", "zone"] as const) {
+      const { shop: at } = await seller(scope === "zone" ? await freshZone() : gounghin.id, [[hisense, "new"]]);
+      const zone = (await kit.sql<{ zone_id: string }[]>`SELECT zone_id FROM app.branch WHERE id = ${at.branchId}`)[0];
+      const scopeId = { branch: at.branchId, merchant: at.merchantId, zone: zone?.zone_id ?? "" }[scope];
+      const demand = tv({ zoneIds: [zone?.zone_id ?? ""] });
+      expect(await eligible(at.branchId, demand), scope).toBe(true);
+      await switched("requests", scope, scopeId, false);
+      expect(await eligible(at.branchId, demand), scope).toBe(false);
+      await switched("requests", scope, scopeId, true);
+      expect(await eligible(at.branchId, demand), scope).toBe(true);
+    }
+    // Another feature switched off leaves requests open; every feature off is a suspended branch.
+    const { shop: suspended } = await seller(gounghin.id, [[hisense, "new"]]);
+    await switched("daily_prices", "branch", suspended.branchId, false);
+    expect(await eligible(suspended.branchId)).toBe(true);
+    for (const key of FEATURES.filter((feature) => feature !== "daily_prices"))
+      await switched(key, "branch", suspended.branchId, false);
+    expect(await eligible(suspended.branchId)).toBe(false);
+  });
+
+  it("refuses a branch in a city whose requests were never opened", async () => {
+    const closed = await places.locality(true);
+    const zone = await places.zone(closed.id, true);
+    const { shop: at } = await seller(zone.id, [[hisense, "new"]]);
+    expect(await eligible(at.branchId, tv({ zoneIds: [zone.id] }))).toBe(false);
+  });
+
+  it("refuses a branch whose zone is archived or whose city is closed", async () => {
+    const zoneId = await freshZone();
+    const { shop: at } = await seller(zoneId, [[hisense, "new"]]);
+    const demand = tv({ zoneIds: [zoneId] });
+    expect(await eligible(at.branchId, demand)).toBe(true);
+    await kit.sql`UPDATE app.zone SET active = false WHERE id = ${zoneId}`;
+    expect(await eligible(at.branchId, demand)).toBe(false);
+    await kit.sql`UPDATE app.zone SET active = true WHERE id = ${zoneId}`;
+    expect(await eligible(at.branchId, demand)).toBe(true);
+    await kit.sql`UPDATE app.locality SET active = false WHERE id = ${city.id}`;
+    try {
+      expect(await eligible(at.branchId, demand)).toBe(false);
+    } finally {
+      await kit.sql`UPDATE app.locality SET active = true WHERE id = ${city.id}`;
+    }
+  });
+
+  it("lists every eligible branch in the demand's zones, in code-point order, and no other", async () => {
+    const zoneId = await freshZone();
+    const one = await seller(zoneId, [[hisense, "new"]]);
+    const two = await seller(zoneId, [[big, "new"]]);
+    await seller(zoneId, [[tcl, "new"]]);
+    await seller(zoneId, [[small, "new"]]);
+    const unapproved = await seller(zoneId, [[hisense, "new"]]);
+    await verify(kit, unapproved.shop.merchantId, "submitted");
+    const listed = await kit.sql.begin((tx) => eligibleBranches(tx, tv({ zoneIds: [zoneId] })));
+    expect(listed).toEqual([one.shop.branchId, two.shop.branchId].sort(codePoints));
+  });
+});
+
+describe("the requirements' rule (app.meets_requirements)", () => {
+  const meets = async (attributes: Json[], requirements: Json[]) =>
+    (
+      await kit.sql<{ meets: boolean }[]>`
+        SELECT app.meets_requirements(${kit.sql.json(attributes)}, ${kit.sql.json(requirements)}) AS meets`
+    )[0]?.meets;
+  const required = (requirement: Json) => ({ importance: "required", ...requirement });
+
+  it("meets a choice or a yes-or-no only when equal, and a number by its comparison", async () => {
+    const stated = [
+      { type: "choice", key: "resolution", value: "uhd_4k" },
+      { type: "boolean", key: "wifi", value: true },
+      { type: "number", key: "ecran_pouces", value: 43 },
+    ];
+    expect(await meets(stated, [required({ type: "choice", key: "resolution", value: "uhd_4k" })])).toBe(true);
+    expect(await meets(stated, [required({ type: "choice", key: "resolution", value: "full_hd" })])).toBe(false);
+    expect(await meets(stated, [required({ type: "boolean", key: "wifi", value: true })])).toBe(true);
+    expect(await meets(stated, [required({ type: "boolean", key: "wifi", value: false })])).toBe(false);
+    const screen = (comparison: string, value: number) =>
+      meets(stated, [required({ type: "number", key: "ecran_pouces", value, comparison })]);
+    expect([await screen("equal", 43), await screen("equal", 42.5)]).toEqual([true, false]);
+    expect([await screen("at_least", 43), await screen("at_least", 44)]).toEqual([true, false]);
+    expect([await screen("at_most", 43), await screen("at_most", 42)]).toEqual([true, false]);
+  });
+
+  it("never meets one with a value not stated, of another type, or with a comparison it doesn't know", async () => {
+    const stated = [{ type: "number", key: "ecran_pouces", value: 43 }];
+    // A value whose stated type isn't the requirement's, even with the same text.
+    const misstated = [{ type: "number", key: "taille", value: "grand" }];
+    expect(await meets(misstated, [required({ type: "choice", key: "taille", value: "grand" })])).toBe(false);
+    expect(await meets(stated, [required({ type: "boolean", key: "wifi", value: true })])).toBe(false);
+    expect(await meets(stated, [required({ type: "choice", key: "ecran_pouces", value: "grand" })])).toBe(false);
+    expect(await meets(stated, [required({ type: "number", key: "ecran_pouces", value: 43 })])).toBe(false);
+    expect(
+      await meets(stated, [required({ type: "number", key: "ecran_pouces", value: 43, comparison: "about" })]),
+    ).toBe(false);
+    expect(await meets(stated, [{ type: "boolean", key: "wifi", value: true }])).toBe(false);
+  });
+
+  it("filters on no preferred requirement, and meets an empty list", async () => {
+    expect(await meets([], [])).toBe(true);
+    expect(await meets([], [{ type: "boolean", key: "wifi", value: true, importance: "preferred" }])).toBe(true);
+  });
+});
+
+describe("the counts the buyer sees (countCatalogRegistrations; ai §7.3; T73)", () => {
+  let radios: Json;
+  let near: Json;
+  let used: Json;
+  let shopper: { access: string; id: string };
+  let zoneId: string;
+  let extra: string;
+
+  const counts = (token: string | undefined, payload: Json) =>
+    call(kit, "POST", "/v1/catalog/counts", token, { payload });
+
+  beforeAll(async () => {
+    zoneId = await freshZone();
+    extra = await freshZone();
+    radios = await catalog.family(screens, `Téléviseur compté ${word("t")} ${tag}`, { attributes: [] });
+    near = await catalog.variant(idOf(radios), `Écranor 43 compté ${word("v")} ${tag}`, {
+      attributes: [size(43), wifi(true)],
+      conditions: ["new", "used"],
+    });
+    used = await catalog.variant(idOf(radios), `Écranor 32 compté ${word("v")} ${tag}`, {
+      attributes: [size(32)],
+      conditions: ["new", "used"],
+    });
+    // In the buyer's zone: two branches with the 43″ (one new, one used), one with the 32″ used, one
+    // paused, one unavailable, one unapproved, and one with the same 43″ of another family in the same
+    // category, which the family's count leaves out (CAT-01); in the added zone, one more with the 43″.
+    const otherFamily = await catalog.family(screens, `Téléviseur voisin ${word("t")} ${tag}`, { attributes: [] });
+    const alike = await catalog.variant(idOf(otherFamily), `Écranor 43 voisin ${word("v")} ${tag}`, {
+      attributes: [size(43), wifi(true)],
+      conditions: ["new"],
+    });
+    await seller(zoneId, [[alike, "new"]]);
+    await seller(zoneId, [[near, "new"]]);
+    await seller(zoneId, [[near, "used"]]);
+    await seller(zoneId, [[used, "used"]]);
+    const paused = await seller(zoneId, [[near, "new"]]);
+    await change(paused.shop, paused.registrations[0]?.["id"] as string, "pause");
+    const off = await seller(zoneId, [[near, "new"]]);
+    await change(off.shop, off.registrations[0]?.["id"] as string, "set_availability", { availability: "unavailable" });
+    const unapproved = await seller(zoneId, [[near, "new"]]);
+    await verify(kit, unapproved.shop.merchantId, "submitted");
+    await seller(extra, [[near, "new"]]);
+    shopper = await buyer(kit);
+    const me = (await call(kit, "GET", "/v1/me", shopper.access)).json<Json>();
+    const zones = await call(kit, "PUT", "/v1/me/zones", shopper.access, {
+      payload: { locality_id: city.id, zone_ids: [zoneId] },
+      headers: { "if-match": `"${String(me["version"])}"` },
+    });
+    if (zones.statusCode !== 200) throw new Error(`eligibility: Mes zones answered ${zones.body}`);
+  });
+
+  it("counts, per entry, the branches in Mes zones the predicate admits for it, whatever the condition", async () => {
+    const answer = await counts(shopper.access, { entry_ids: [idOf(radios), idOf(near), idOf(used)] });
+    expect(answer.statusCode).toBe(200);
+    const body = answer.json<Json>();
+    expect(body["items"]).toEqual([
+      { entry_id: idOf(radios), registrations: 3 },
+      { entry_id: idOf(near), registrations: 2 },
+      { entry_id: idOf(used), registrations: 1 },
+    ]);
+    expect(Object.keys(body).sort()).toEqual(["items", "server_time"]);
+  });
+
+  it("agrees with the predicate's own list for a demand that requires nothing and takes either condition", async () => {
+    for (const entry of [radios, near, used]) {
+      const listed = await kit.sql.begin((tx) =>
+        eligibleBranches(tx, {
+          entryId: idOf(entry),
+          requirements: [],
+          condition: "either",
+          zoneIds: [zoneId],
+          open: true,
+        }),
+      );
+      const answer = await counts(shopper.access, { entry_ids: [idOf(entry)] });
+      expect((answer.json<Json>()["items"] as Json[])[0]?.["registrations"]).toBe(listed.length);
+    }
+  });
+
+  it("adds the zones a request would add, and refuses one that isn't active", async () => {
+    const added = await counts(shopper.access, { entry_ids: [idOf(near)], extra_zone_ids: [extra] });
+    expect(added.json<Json>()["items"]).toEqual([{ entry_id: idOf(near), registrations: 3 }]);
+    const archived = await places.zone(city.id, false);
+    for (const zone of [archived.id, "zon_nothing"]) {
+      const refused = await counts(shopper.access, { entry_ids: [idOf(near)], extra_zone_ids: [zone] });
+      expect(refused.statusCode).toBe(422);
+      expect(refused.json<Json>()).toMatchObject({ code: "ZONE_NOT_ACTIVE", param: "extra_zone_ids" });
+    }
+  });
+
+  it("counts zero for an id that names no published entry, a draft, an archived or a merged one, alike (T7)", async () => {
+    const draft = await catalog.variantDraft(idOf(radios), `Brouillon compté ${word("d")} ${tag}`);
+    const archived = await catalog.variant(idOf(radios), `Archivé compté ${word("v")} ${tag}`, {
+      attributes: [size(43)],
+      conditions: ["new"],
+    });
+    await seller(zoneId, [[archived, "new"]]);
+    await catalog.archive(idOf(archived));
+    // A merged variant counts zero too, its registrations counted under the variant it became: the app
+    // reads `merged_into` on the entry and asks again.
+    const [twin, heir] = [
+      await catalog.variant(idOf(radios), `Jumeau compté ${word("v")} ${tag}`, {
+        attributes: [size(43)],
+        conditions: ["new"],
+      }),
+      await catalog.variant(idOf(radios), `Héritier compté ${word("v")} ${tag}`, {
+        attributes: [size(43)],
+        conditions: ["new"],
+      }),
+    ];
+    await seller(zoneId, [[twin, "new"]]);
+    await mergeInto(twin, heir);
+    const answer = await counts(shopper.access, {
+      entry_ids: ["var_nothing", idOf(draft), idOf(archived), idOf(twin), idOf(heir)],
+    });
+    expect(answer.json<Json>()["items"]).toEqual([
+      { entry_id: "var_nothing", registrations: 0 },
+      { entry_id: idOf(draft), registrations: 0 },
+      { entry_id: idOf(archived), registrations: 0 },
+      { entry_id: idOf(twin), registrations: 0 },
+      { entry_id: idOf(heir), registrations: 1 },
+    ]);
+  });
+
+  it("counts only the caller's own zones: another buyer with none sees zero, a guest is refused", async () => {
+    const other = await buyer(kit);
+    const answer = await counts(other.access, { entry_ids: [idOf(near)] });
+    expect(answer.json<Json>()["items"]).toEqual([{ entry_id: idOf(near), registrations: 0 }]);
+    expect((await counts(undefined, { entry_ids: [idOf(near)] })).statusCode).toBe(401);
+  });
+});
+
+/** A new active zone in the test's city. */
+async function freshZone(): Promise<string> {
+  return (await places.zone(city.id, true, `Zone ${word("z")} ${tag}`)).id;
+}
+
+/** A requirement no television here states: Wi-Fi absent. */
+function wantsNoWifi(): Demand["requirements"][number] {
+  return { type: "boolean", key: "wifi", value: false, importance: "required" };
+}
+
+function codePoints(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}

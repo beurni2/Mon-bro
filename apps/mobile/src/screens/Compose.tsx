@@ -420,9 +420,13 @@ export type ComposeFormProps = {
   onRemovePhoto: () => void;
   onChangeProduct: () => void;
   onNext: () => void;
+  /** Part 4f: the form opened on a published request ("Modifier ma recherche"): no step, no
+   * "Changer de produit" (part 4g's), and "Vérifier mes modifications", with what stopped it when
+   * nothing changed. */
+  edit?: { nothing: boolean } | undefined;
 };
 
-/** B06 · Étape 1, Quantité modifiée, Montant invalide and Photo à renvoyer. */
+/** B06 · Étape 1, Quantité modifiée, Montant invalide and Photo à renvoyer; B08 · Modifier. */
 export function ComposeForm(props: ComposeFormProps) {
   const { product, terms, onTerms, problems } = props;
   const [warrantyOpen, setWarrantyOpen] = useState(false);
@@ -451,34 +455,57 @@ export function ComposeForm(props: ComposeFormProps) {
         ? `${forLine} ${tb("compose.budgetUnchanged")}`
         : forLine;
   const shownBudget = budgetGrouped(terms.budget);
+  const edit = props.edit;
   return (
     <Screen
-      title={tb("find.title")}
+      title={edit ? tb("edit.header") : tb("find.title")}
       onBack={props.onBack}
-      backLabel={tb("compose.backSave")}
+      backLabel={edit ? tb("edit.back") : tb("compose.backSave")}
       dock={
-        <Button
-          label={tb("compose.next")}
-          onPress={props.onNext}
-          disabled={props.photo.kind === "sending"}
-          testID="compose-next"
-        />
+        edit ? (
+          <View style={styles.stack}>
+            {edit.nothing ? (
+              // Said once per press by the edit's screen (src/requests/EditFlow.tsx), on both systems.
+              <Txt variant="sub" testID="edit-nothing">
+                {tb("edit.nothing")}
+              </Txt>
+            ) : null}
+            <Button
+              label={tb("edit.next")}
+              onPress={props.onNext}
+              // A photo still checked would be lost from the edit: it waits for the server's word.
+              disabled={props.photo.kind === "sending" || props.photo.kind === "checking"}
+              testID="edit-next"
+            />
+          </View>
+        ) : (
+          <Button
+            label={tb("compose.next")}
+            onPress={props.onNext}
+            disabled={props.photo.kind === "sending"}
+            testID="compose-next"
+          />
+        )
       }
-      testID="compose"
+      tabbed={Boolean(edit)}
+      testID={edit ? "edit-form" : "compose"}
     >
-      <Txt variant="sub">{tb("compose.step")}</Txt>
+      {edit ? null : <Txt variant="sub">{tb("compose.step")}</Txt>}
       <Txt variant="title" accessibilityRole="header">
-        {tb("compose.heading")}
+        {edit ? tb("edit.heading") : tb("compose.heading")}
       </Txt>
+      {edit ? <Txt variant="sub">{tb("edit.intro")}</Txt> : null}
       <Card testID="compose-product">
         <ProductHead product={product} />
-        <Link
-          label={tb("compose.change")}
-          role="button"
-          chevron
-          onPress={props.onChangeProduct}
-          testID="compose-change"
-        />
+        {edit ? null : (
+          <Link
+            label={tb("compose.change")}
+            role="button"
+            chevron
+            onPress={props.onChangeProduct}
+            testID="compose-change"
+          />
+        )}
       </Card>
       <Features product={product} />
       {props.open.map((attribute) => (
@@ -626,35 +653,47 @@ export function ComposeWaiting({
   stopped,
   onRetry,
   onChangeProduct,
+  edit,
 }: {
   onBack: () => void;
   stopped: ComposeStopped;
   onRetry: () => void;
+  /** "Changer de produit"; in an edit, "Voir ma recherche". */
   onChangeProduct: () => void;
+  /** Part 4f: the edit's product being read, or gone. */
+  edit?: boolean | undefined;
 }) {
   return (
     <Screen
-      title={tb("find.title")}
+      title={edit ? tb("edit.header") : tb("find.title")}
       onBack={onBack}
-      backLabel={tb("find.back")}
+      backLabel={edit ? tb("edit.back") : tb("find.back")}
       dock={
         stopped.kind === "gone" ? (
-          <Button label={tb("compose.change")} onPress={onChangeProduct} testID="compose-change" />
+          <Button
+            label={edit ? tb("edit.see") : tb("compose.change")}
+            onPress={onChangeProduct}
+            testID={edit ? "edit-see" : "compose-change"}
+          />
         ) : undefined
       }
+      tabbed={Boolean(edit)}
       testID="compose-waiting"
     >
-      <Txt variant="sub">{tb("compose.step")}</Txt>
-      <Txt variant="title" accessibilityRole="header">
-        {tb("compose.heading")}
-      </Txt>
+      {edit ? null : <Txt variant="sub">{tb("compose.step")}</Txt>}
+      {/* An edit that can't happen asks nothing: no "Modifie ta recherche" above its card. */}
+      {edit && stopped.kind === "gone" ? null : (
+        <Txt variant="title" accessibilityRole="header">
+          {edit ? tb("edit.heading") : tb("compose.heading")}
+        </Txt>
+      )}
       {stopped.kind === "loading" ? (
         <Txt variant="sub" accessibilityLiveRegion="polite" testID="compose-loading">
-          {tb("compose.loading")}
+          {edit ? tb("edit.loading") : tb("compose.loading")}
         </Txt>
       ) : stopped.kind === "gone" ? (
-        <StatusCard icon="info" title={tb("compose.goneTitle")} testID="compose-gone">
-          <Txt>{tb("compose.goneBody")}</Txt>
+        <StatusCard icon="info" title={edit ? tb("edit.goneTitle") : tb("compose.goneTitle")} testID="compose-gone">
+          <Txt>{edit ? tb("edit.goneBody") : tb("compose.goneBody")}</Txt>
         </StatusCard>
       ) : (
         <FailurePanel

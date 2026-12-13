@@ -619,6 +619,30 @@ function receive(branchId: string, variantId: string, quantity: number, conditio
   });
 }
 
+/**
+ * Publishes the variant's next catalog version with these conditions, as a publication writes the
+ * version rows, leaving its Stage 1 row as it is, so a merge's preview of it differs only there.
+ */
+async function publishConditions(entryId: string, conditions: string[]): Promise<void> {
+  await kit.sql.begin(async (tx) => {
+    await tx`
+      INSERT INTO app.catalog_version (entry_id, kind, category_id, number, state, ready_for_review, schema_version,
+                                       title, brand, model, grade, gtin, generic, pack_count, pack_container,
+                                       size_value, size_unit, attributes, required_attribute_keys, conditions,
+                                       aliases, image_id, image_kind, placeholder, saved_at, saved_by)
+      SELECT entry_id, kind, category_id, number + 1, 'draft', ready_for_review, schema_version, title, brand, model,
+             grade, gtin, generic, pack_count, pack_container, size_value, size_unit, attributes,
+             required_attribute_keys, ${conditions}::text[], aliases, image_id, image_kind, placeholder, now(),
+             ${admin.id}
+      FROM app.catalog_version
+      WHERE entry_id = ${entryId} AND state = 'published'
+      ORDER BY number DESC LIMIT 1`;
+    await tx`
+      UPDATE app.catalog_version SET state = 'published', published_at = now(), published_by = ${admin.id}
+      WHERE entry_id = ${entryId} AND state = 'draft'`;
+  });
+}
+
 const lines = (variantId: string) =>
   kit.sql<{ branch_id: string; condition: string; on_hand: number }[]>`
     SELECT branch_id, condition, on_hand FROM app.branch_stock
@@ -640,9 +664,13 @@ describe("stock in a condition (ADR-052)", () => {
       await call(kit, "GET", `/v1/branches/${branch}/stock-movements?condition=used`, boutique.owner.access)
     ).json<Json>()["items"] as Json[];
     expect(history.map((move) => move["condition"])).toEqual(["used"]);
-    // Until ADR-052's contract step, a branch holds one condition of a variant: a new line beside it is refused.
+    // A branch holds a variant new and used, each its own line (ADR-052's contract step, 0019).
     const beside = await receive(branch, idOf(tv), 1, "new");
-    expect([beside.statusCode, codeOf(beside)]).toEqual([409, "STATE_CONFLICT"]);
+    expect([beside.statusCode, beside.json<Json>()["condition"]]).toEqual([201, "new"]);
+    expect(await lines(idOf(tv))).toEqual([
+      { branch_id: branch, condition: "new", on_hand: 1 },
+      { branch_id: branch, condition: "used", on_hand: 3 },
+    ]);
   });
 
   it("refuses a condition the variant's latest published version doesn't allow, and makes no line", async () => {
@@ -661,6 +689,19 @@ describe("stock in a condition (ADR-052)", () => {
     // New, named or not, still moves.
     expect((await receive(branch, idOf(newOnly), 2, "new")).statusCode).toBe(201);
     expect((await receive(branch, idOf(newOnly), 1)).statusCode).toBe(201);
+  });
+
+  it("reads a movement naming no condition as new, which a variant allowing only used refuses", async () => {
+    const usedOnly = await variant(["used"]);
+    const branch = await addBranch(kit, boutique, zone.id, `Occasion seule ${tag}`);
+    const refused = await receive(branch, idOf(usedOnly), 2);
+    expect([refused.statusCode, codeOf(refused), refused.json<Json>()["param"]]).toEqual([
+      422,
+      "INVALID_REQUEST",
+      "condition",
+    ]);
+    expect(await lines(idOf(usedOnly))).toEqual([]);
+    expect((await receive(branch, idOf(usedOnly), 2, "used")).statusCode).toBe(201);
   });
 });
 
@@ -736,14 +777,41 @@ describe("a merge moves registrations and lines condition by condition (ADR-052,
     expect(late["version"]).toBe(2);
   });
 
-  it("refuses a preview whose target holds the other condition where the duplicate holds units", async () => {
+  it("moves used units into the target's used line, leaving the target's new line as it was", async () => {
     const duplicate = await variant(["new", "used"]);
     const target = await variant(["new", "used"]);
     const branch = await addBranch(kit, boutique, zone.id, `Room ${tag}`);
     expect((await receive(branch, idOf(duplicate), 2, "used")).statusCode).toBe(201);
     expect((await receive(branch, idOf(target), 1)).statusCode).toBe(201);
-    const refused = await preview(idOf(duplicate), idOf(target));
-    expect([refused.statusCode, refused.json<Json>()["param"]]).toEqual([422, "source_variant_id"]);
+    const previewed = await preview(idOf(duplicate), idOf(target));
+    expect(previewed.statusCode).toBe(200);
+    expect((await merge(previewed.json<Json>()["preview_id"] as string)).statusCode).toBe(201);
+    expect(await lines(idOf(target))).toEqual([
+      { branch_id: branch, condition: "new", on_hand: 1 },
+      { branch_id: branch, condition: "used", on_hand: 2 },
+    ]);
+  });
+
+  it("refuses to leave units in a condition the target doesn't allow, at the preview and after it", async () => {
+    const duplicate = await variant(["new", "used"]);
+    const newOnly = await variant(["new"]);
+    const branch = await addBranch(kit, boutique, zone.id, `Coince ${tag}`);
+    expect((await receive(branch, idOf(duplicate), 2, "used")).statusCode).toBe(201);
+    const refused = await preview(idOf(duplicate), idOf(newOnly));
+    expect([refused.statusCode, codeOf(refused), refused.json<Json>()["param"]]).toEqual([
+      422,
+      "INVALID_REQUEST",
+      "source_variant_id",
+    ]);
+    // A target that allowed used at the preview, whose next version dropped it before the merge.
+    const both = await variant(["new", "used"]);
+    const previewed = await preview(idOf(duplicate), idOf(both));
+    expect(previewed.statusCode).toBe(200);
+    await publishConditions(idOf(both), ["new"]);
+    const stale = await merge(previewed.json<Json>()["preview_id"] as string);
+    expect([stale.statusCode, codeOf(stale)]).toEqual([409, "PREVIEW_STALE"]);
+    expect(await lines(idOf(duplicate))).toEqual([{ branch_id: branch, condition: "used", on_hand: 2 }]);
+    expect(await lines(idOf(both))).toEqual([]);
   });
 
   it("removes a duplicate's registration in a condition the target's catalog version doesn't allow", async () => {

@@ -14,6 +14,7 @@ import {
   verifySignInCode,
 } from "./auth/handlers.ts";
 import { listBranchProducts, registerBranchProducts, updateBranchProducts } from "./branch-products.ts";
+import { countCatalogRegistrations } from "./catalog-counts.ts";
 import {
   createStudioCategory,
   getCategorySchema,
@@ -140,6 +141,7 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   listBranchProducts,
   registerBranchProducts,
   updateBranchProducts,
+  countCatalogRegistrations,
   previewVariantMerge,
   mergeVariants,
   listStaffGrants,
@@ -184,8 +186,6 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   revokeCatalogImage,
 };
 
-const SLICE_2C =
-  "Stage 2, slice 2c (api/st2-registrations): Mes produits and the predicate (docs/plans/stage-2-api.md section 5.1)";
 const SLICE_3 = "Stage 2, slice 3 (api/st2-requests): requests and Demandes (docs/plans/stage-2-api.md section 6)";
 const SLICE_4 = "Stage 2, slice 4 (api/st2-offers): offers, matches and threads (docs/plans/stage-2-api.md section 7)";
 const SLICE_5 =
@@ -202,7 +202,6 @@ const SLICE_8 =
  * doesn't serve.
  */
 export const PLANNED: Readonly<Record<string, string>> = {
-  countCatalogRegistrations: SLICE_2C,
   previewIntent: SLICE_3,
   createIntent: SLICE_3,
   getIntent: SLICE_3,

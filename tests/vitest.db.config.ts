@@ -14,6 +14,7 @@ export default defineConfig({
       "src/catalog/**/*.test.ts",
       "src/stock/**/*.test.ts",
       "src/studio/**/*.test.ts",
+      "src/authz/**/*.test.ts",
     ],
     globalSetup: ["src/global-setup.ts"],
     testTimeout: 20_000,

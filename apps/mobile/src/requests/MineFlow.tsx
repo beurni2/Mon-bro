@@ -188,6 +188,14 @@ export function MineDetailScreen() {
     reopenedAt: manage.reopenedAt,
     ...(state === "active"
       ? {
+          // Part 4f: the edit reads the product again; an archived one can't be (4g changes it).
+          ...(found.product.archived
+            ? {}
+            : {
+                onEdit: () => {
+                  router.push({ pathname: "/recherches/[id]/modifier", params: { id: found.id } });
+                },
+              }),
           onZones: () => {
             router.push({ pathname: "/recherches/[id]/zones", params: { id: found.id } });
           },

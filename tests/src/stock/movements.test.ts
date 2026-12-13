@@ -300,10 +300,11 @@ describe("recording a movement (recordStockMovement)", () => {
     const now = new Date(Number(kit.clock.peek().epochMicroseconds / 1000n)).toISOString();
     await kit.sql.begin(async (tx) => {
       await tx`
-        INSERT INTO app.stock_move (id, branch_id, variant_id, reason, on_hand_delta, free_delta, reserved_delta,
-                                    pooled_delta, on_hand_after, free_after, reserved_after, pooled_after, version_after,
-                                    source, recorder_id, grant_id, idempotency_key, request_id, recorded_at)
-        VALUES (${`smv_${label()}`}, ${boutique.branchId}, ${rice.id}, 'count', 998999999, 998999999, 0, 0, 999999999,
+        INSERT INTO app.stock_move (id, branch_id, variant_id, condition, reason, on_hand_delta, free_delta,
+                                    reserved_delta, pooled_delta, on_hand_after, free_after, reserved_after, pooled_after,
+                                    version_after, source, recorder_id, grant_id, idempotency_key, request_id,
+                                    recorded_at)
+        VALUES (${`smv_${label()}`}, ${boutique.branchId}, ${rice.id}, 'new', 'count', 998999999, 998999999, 0, 0, 999999999,
                 999999999, 0, 0, 2, 'branch', ${manager.id}, 'grt_x', ${randomUUID()}, ${`req_${"a".repeat(22)}`},
                 ${now})`;
       await tx`

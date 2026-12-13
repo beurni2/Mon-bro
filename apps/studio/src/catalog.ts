@@ -10,6 +10,14 @@ import { t } from "./strings.ts";
 export type ProposalStatus = ProposalBody["status"];
 export type Pack = ProposalBody["proposed"]["pack"];
 
+/**
+ * Every status Studio words: the contract's four, and the two the api lane's submissions v2 adds to
+ * CatalogProposalStatus (`needs_information`, `withdrawn`; docs/plans/stage-2-api.md section 3), so
+ * Studio says each before that contract reaches `main`. Stage 1's decision takes neither; the queue
+ * filters by them with slice 4.
+ */
+export type ShownStatus = ProposalStatus | "needs_information" | "withdrawn";
+
 /** The queue's filters, in the order a reviewer works: waiting for Studio first, then decided. */
 export const STATUSES: readonly ProposalStatus[] = ["submitted", "accepted", "matched", "rejected"];
 

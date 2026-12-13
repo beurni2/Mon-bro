@@ -47,6 +47,8 @@ export type ManageNotice =
 /** The commands B08's detail offers, as its request's state allows them (the contract refuses the
  * rest): each present only when its handler is given. */
 export type RequestManage = {
+  /** Part 4f: "Modifier ma recherche", on an active request whose product can still be read. */
+  onEdit?: (() => void) | undefined;
   onZones?: (() => void) | undefined;
   onExtend?: (() => void) | undefined;
   onClose?: (() => void) | undefined;
@@ -166,6 +168,15 @@ export function ActiveCommands({ manage, openerRef }: { manage: RequestManage; o
   const busy = manage.busy ?? null;
   return (
     <View style={styles.stack} testID="manage-commands">
+      {manage.onEdit ? (
+        <Button
+          kind="secondary"
+          label={tb("manage.edit")}
+          onPress={manage.onEdit}
+          disabled={busy !== null}
+          testID="manage-edit"
+        />
+      ) : null}
       {manage.onZones ? (
         <Button
           kind="secondary"
