@@ -159,6 +159,9 @@ describe("the worker's check of a file (T14)", () => {
     expect(decodedBytes({ width: 10, height: 10, channels: 1, depth: "unknown" })).toBe(1600);
   });
 
+  // This test encodes pictures of 5 200 by 5 200 and 4 500 by 4 500 with sharp before it checks them, which took
+  // over Vitest's default 5 seconds on a busy runner (`ci` on `main` at c3c7022, run 49055978433). Its limit, below,
+  // is the harness's time to make the files, not a budget of the check: what the check refuses is asserted.
   it("refuses, before decoding, a progressive image or a WebP past its smaller budget, which a plain one passes", async () => {
     // 5 200 by 5 200 in RGB: 81 120 000 bytes decoded, past the progressive budget, inside the plain one.
     const side = 5200;
@@ -189,5 +192,5 @@ describe("the worker's check of a file (T14)", () => {
       ok: false,
       rejection: "unreadable",
     });
-  });
+  }, 60_000);
 });

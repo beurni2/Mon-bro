@@ -1,0 +1,8 @@
+#### 2026-12-13 02:58 UTC · api · api/st2-eligibility · PR none
+
+**Did:** Started slice 2c's part 2 (`api/st2-eligibility`, from `main` at `9abb5d0`). Recorded PR #124's merge: the founder approved it again at `6df7ed7` (decision card, 02:34 UTC) and it was squash-merged there as `9abb5d0` (02:35 UTC); on `main`, `ci` (run 49057163913) and `web` green, `deploy-dev` (run 49057163924) applied migration 0018, deployed the API, Studio and the site, and the probe passed 79 of 79. Marked ADR-052 and ADR-053 approved (`docs/DECISIONS.md` headings and Update lines; the hub's section 0) and wrote them into `docs/INVARIANTS.md`: T22's first bullet (a branch, a variant and a condition) and T24's order (the branch registration after the catalog variant). Part 1's audit rows read merged. Gave `services/api/src/media/check.test.ts`'s progressive and WebP budget test its own limit of 60 seconds.
+**Why:** CLAUDE.md, "Between sessions": the next branch's first commit records the merge. The image test failed `main`'s `ci` at `c3c7022` (run 49055978433, the web lane's PR #123) on Vitest's default 5 seconds while it encoded two 5 200-pixel pictures and a 4 500-pixel PNG; the same test passed on `b3fff1f` and `1235bfd`. The limit is the harness's time to make the files, not a budget of the check: its refusals are asserted as before.
+**Verified:** `services/api` `vitest run src/media/check.test.ts` 10 of 10 (3.9 s here); the journal guards.
+**Not verified:** `ci` on this commit.
+**Decisions and questions:** None.
+**Next:** Part 2's tests first, then migration 0019, `services/api/src/authz/eligibility.ts` and `countCatalogRegistrations` (journal section 1, Next 1).
