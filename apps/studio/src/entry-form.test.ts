@@ -11,8 +11,12 @@ import {
   familyCreateBody,
   fixedOf,
   formValuesOf,
+  imageChoiceOf,
+  imageValueOf,
+  libraryImage,
   numberOf,
   packOf,
+  PLACEHOLDER_IMAGE,
   changedFields,
   rebase,
   sameValues,
@@ -143,6 +147,58 @@ describe("a form's fields", () => {
     });
     expect(read.attributes).toEqual({ ecran_pouces: "43" });
     expect(formValuesOf(new FormData()).requiredListed).toEqual([]);
+  });
+});
+
+describe("a version's image (cat §4.1)", () => {
+  const exact = version({ image: { id: "img_telesahel_43ts", kind: "exact" } });
+
+  it("starts as the image the version shows: one of the library's, dev's placeholder, or none", () => {
+    expect(valuesOf(exact).image).toBe("library:img_telesahel_43ts");
+    expect(valuesOf(version({ placeholder: true })).image).toBe(PLACEHOLDER_IMAGE);
+    expect(valuesOf(version()).image).toBe("");
+    expect(imageValueOf(exact)).toBe(libraryImage("img_telesahel_43ts"));
+  });
+
+  it("is sent as the contract's choice, and only as one Studio would send", () => {
+    expect(imageChoiceOf("library:img_tv_43")).toEqual({ source: "library", image_id: "img_tv_43" });
+    expect(imageChoiceOf("placeholder")).toEqual({ source: "placeholder" });
+    expect(imageChoiceOf("")).toBeNull();
+    expect(imageChoiceOf("img_tv_43")).toBeNull();
+    expect(imageChoiceOf("library:img tv/../43")).toBeNull();
+  });
+
+  it("is saved only when changed, never taken away, and a value Studio wouldn't send is refused", () => {
+    const published = entry({ published: exact });
+    expect(changeBody(published, SCHEMA, valuesOf(exact))).toEqual({ unchanged: true });
+    expect(changeBody(published, SCHEMA, { ...valuesOf(exact), image: libraryImage("img_tv_43") })).toEqual({
+      body: { image: { source: "library", image_id: "img_tv_43" } },
+    });
+    expect(changeBody(entry(), SCHEMA, values({ image: PLACEHOLDER_IMAGE }))).toEqual({
+      body: { image: { source: "placeholder" } },
+    });
+    // A form that didn't show the field keeps the image: the contract can't take one away.
+    expect(changeBody(published, SCHEMA, { ...valuesOf(exact), image: "" })).toEqual({ unchanged: true });
+    expect(changeBody(published, SCHEMA, { ...valuesOf(exact), image: "img_tv_43" })).toEqual({
+      invalid: { image: "format" },
+    });
+  });
+
+  it("is read from the form, kept by a form read again when the operator chose it, and compared", () => {
+    const form = new FormData();
+    form.set("image", "library:img_tv_43");
+    expect(formValuesOf(form).image).toBe("library:img_tv_43");
+    expect(formValuesOf(new FormData()).image).toBe("");
+    const base = valuesOf(exact);
+    const chosen = { ...base, image: libraryImage("img_tv_43") };
+    expect(sameValues(base, chosen)).toBe(false);
+    expect(changedFields(base, chosen)).toEqual(new Set(["image"]));
+    const next = { ...base, title: "Télésahel 43TS", image: libraryImage("img_other") };
+    const rebased = rebase(base, chosen, next);
+    expect(rebased.values.image).toBe("library:img_tv_43");
+    expect(rebased.values.title).toBe("Télésahel 43TS");
+    expect(rebased.collided).toEqual(["image"]);
+    expect(rebase(base, base, next).values.image).toBe("library:img_other");
   });
 });
 

@@ -190,6 +190,15 @@ const PAGES: readonly Shown[] = [
       listStudioCatalog: "example=web-photo-variants",
     },
   },
+  {
+    path: "/catalogue/photos/img_telesahel_43ts/retirer",
+    heading: "Retirer l’image",
+    forms: 1,
+    choices: {
+      getStudioCatalogImage: "example=web-photo-approved",
+      listStudioCatalogImages: "example=web-photos-approved",
+    },
+  },
 ];
 
 /** The rail's sign-out form, on every signed-in page (app/(studio)/layout.tsx). */

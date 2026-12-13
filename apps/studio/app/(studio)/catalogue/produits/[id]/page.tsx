@@ -5,7 +5,9 @@
 // its variants, drafts included, from listStudioCatalog with `family_id` (F17's "Variantes de cette
 // famille"). An administrator edits the entry there (slice 2b: F17's and F18's fields, from its
 // category's published schema, a variant's family values as its family states them, read too; the
-// entry read, with a word, when either can't be read); anyone else reads it. `?cree=1` says the entry was just created. An
+// entry read, with a word, when either can't be read; slice 3b: the image, from the newest 100
+// approved images of the library allowed on the entry, listStudioCatalogImages `state=approved`, and
+// on `dev` the labelled placeholder); anyone else reads it. `?cree=1` says the entry was just created. An
 // id Studio wouldn't send, or an entry the API doesn't show, is missing either way (T7); another role
 // than an administrator's gets the refused state (cat §13.1); a session the API no longer takes (401)
 // is signed out at /deconnexion.
@@ -16,19 +18,22 @@ import { redirect } from "next/navigation";
 import {
   call,
   type CatalogEntryBody,
+  type CatalogImagePageBody,
   type CatalogPageBody,
   type StudioCategoryListBody,
 } from "../../../../../src/api.ts";
+import { storageOrigin } from "../../../../../src/config.ts";
 import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
 import { entryIdOf } from "../../../../../src/entries.ts";
 import { schemaOf } from "../../../../../src/entry-form.ts";
+import { APPROVED_QUERY, choicesFor, pickPhotoPage } from "../../../../../src/photos.ts";
 import { allows } from "../../../../../src/roles.ts";
 import { t } from "../../../../../src/strings.ts";
-import { environmentBadge, viewerRoles } from "../../../../../src/viewer.ts";
+import { environmentBadge, environmentOf, viewerRoles } from "../../../../../src/viewer.ts";
 import { PageHead } from "../../../head.tsx";
 import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
-import { EntryFlow, type Editor, type Variants } from "./flow.tsx";
+import { EntryFlow, type Editor, type EditorImages, type Variants } from "./flow.tsx";
 
 export const metadata: Metadata = { title: t("catalog.entries.entry.pageTitle") };
 
@@ -143,6 +148,29 @@ export default async function EntryPage({
         ? ((parent.data.published ?? parent.data.draft)?.attributes ?? [])
         : null;
   }
+  // The images the editor offers, only to an administrator who edits it (the library is theirs alone).
+  const canEdit = roles === null || allows(roles, "saveCatalogVersion");
+  let images: EditorImages = { choices: null, more: false, placeholder: false };
+  if (canEdit && entry.state !== "archived") {
+    const [listed, environment] = await Promise.all([
+      call<CatalogImagePageBody>("listStudioCatalogImages", {
+        method: "get",
+        path: `/v1/studio/catalog-images${APPROVED_QUERY}`,
+        token: session.access_token,
+        mock,
+      }),
+      environmentOf(),
+    ]);
+    if (!listed.ok && listed.kind === "error" && listed.error.code === "UNAUTHENTICATED") {
+      redirect("/deconnexion?motif=session");
+    }
+    const approved = listed.ok ? pickPhotoPage(listed.data, storageOrigin()) : null;
+    images = {
+      choices: approved === null ? null : choicesFor(entry.id, approved.items),
+      more: (approved?.next ?? null) !== null,
+      placeholder: environment === "dev",
+    };
+  }
   const known = categories.ok ? categories.data.items : null;
   const category =
     known === null
@@ -158,8 +186,8 @@ export default async function EntryPage({
       canPublish={roles === null || allows(roles, "publishCatalogEntry")}
       canDiscard={roles === null || allows(roles, "discardCatalogDraft")}
       canArchive={roles === null || allows(roles, "archiveCatalogEntry")}
-      canEdit={roles === null || allows(roles, "saveCatalogVersion")}
-      editor={known === null || family === null ? null : { schema: schemaOf(known, entry.category_id), family }}
+      canEdit={canEdit}
+      editor={known === null || family === null ? null : { schema: schemaOf(known, entry.category_id), family, images }}
       created={cree === "1"}
     />
   );

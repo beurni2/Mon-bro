@@ -10,6 +10,8 @@
 // The world is the contract's fixtures' (packages/contracts/src/fixtures/world.ts): Wednesday
 // 2 December 2026 at 08:40, Ouagadougou and its four zones, synthetic names (T60).
 
+import { messageOf } from "@monbro/contracts";
+
 import { CASE_FIXTURES } from "./case-fixtures.ts";
 import { PHOTO_FIXTURES } from "./photo-fixtures.ts";
 import { REVIEW_FIXTURES } from "./review-fixtures.ts";
@@ -1455,6 +1457,12 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
       "req_web_save_material",
       { param: "attributes" },
     ),
+  },
+  // The API's refusal of an image the entry can't show (slice 3b): an exact image of another variant.
+  "web-save-image": {
+    ...saveDraft,
+    status: 422,
+    body: catalogError("INVALID_REQUEST", messageOf("INVALID_REQUEST"), "req_web_save_image", { param: "image" }),
   },
   // The entries a creation reads, by id: the family a variant is created in, and the new drafts.
   "web-entries-by-id": {

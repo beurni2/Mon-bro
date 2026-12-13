@@ -606,3 +606,179 @@ test("S02 / Photothèque: a request to the storage host carries nothing of Studi
     expect(new URL(request.url()).pathname.startsWith("/storage/v1/object/public/")).toBe(true);
   }
 });
+
+// S02 / Photo retirée (F27; cat §4.3; ADR-046; T54, T72): an approved image withdrawn from its page, with
+// the reason, the replacement or the labelled placeholder, and the tick; the revocation made as F27
+// draws it; one that got no answer retried under the same key; the API's refusals.
+const REVOKE = "/catalogue/photos/img_telesahel_43ts/retirer";
+const REVOCATIONS = `${IMAGE}/revocations`;
+const REVOKE_ANSWERS = {
+  getStudioCatalogImage: "example=web-photo-approved",
+  listStudioCatalogImages: "example=web-photos-approved",
+} as const;
+
+test("S02 / Photo retirée: an approved image withdrawn, its entry showing the labelled placeholder, as F27 draws it (T54, T72)", async ({
+  page,
+  context,
+}) => {
+  await storage(context);
+  await signedIn(context, { ...REVOKE_ANSWERS, revokeCatalogImage: "example=web-photo-revoke" });
+  await page.goto("/catalogue/photos/img_telesahel_43ts");
+  const card = page.getByRole("region", { name: "Retirer l’image" });
+  await expect(card).toContainText("Pour ses droits ou son exactitude");
+  await card.getByRole("link", { name: "Retirer l’image" }).click();
+  await expect(title(page)).toHaveText("Retirer l’image");
+  await expect(page).toHaveURL(new RegExp(`${REVOKE}$`, "u"));
+  // Read afresh, the page carries nothing it doesn't show (the image's record, read on its own page,
+  // isn't this page's).
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Retirer l’image" })).toBeEnabled();
+  await nothingUnshown(page);
+  await expect(page.getByText("img_telesahel_43ts · version 3 · Télésahel 43TS · 43 pouces")).toBeVisible();
+  // The entries that show it, and the replacements allowed on each: the family's representative look,
+  // never the image itself, nor an exact one of another variant.
+  await expect(page.getByRole("region", { name: "Entrées qui la montrent" })).toContainText(
+    "Télésahel 43TS · 43 pouces",
+  );
+  const replacement = page.getByRole("group", { name: "Remplacement" });
+  await expect(replacement.getByRole("radio")).toHaveCount(2);
+  await expect(replacement.getByRole("radio", { name: /^Aucun · Emplacement sans visuel/u })).toBeChecked();
+  await expect(replacement.getByRole("radio", { name: /img_smart_tv_43/u })).toBeVisible();
+  await expect(replacement.getByRole("radio", { name: /img_ecranor_43ex1_v2/u })).toHaveCount(0);
+  await expect(page.getByText("Un retrait ne s’annule pas")).toBeVisible();
+  const [listed] = await sent(LIBRARY);
+  expect(queryOf(listed?.path ?? "")).toEqual({ state: "approved", limit: "100" });
+  await accessible(page);
+  await shoot(page, "S02-retirer-une-image", ["390", "1280"]);
+
+  // Nothing sent without the reason and the tick: each said at its field.
+  await page.getByRole("button", { name: "Retirer l’image" }).click();
+  await expect(page.getByText("Indiquez le motif du retrait, en 500 caractères au plus.")).toBeVisible();
+  await expect(page.getByText("Cochez la confirmation pour retirer l’image.")).toBeVisible();
+  await expect(page.getByLabel("Motif", { exact: true })).toBeFocused();
+  expect(await sent(REVOCATIONS, "POST")).toHaveLength(0);
+  // Enter in the reason's field sends nothing: only the button revokes.
+  await page.getByLabel("Motif", { exact: true }).fill("Droits de la photographie à vérifier.");
+  await page.getByRole("checkbox", { name: "Je confirme le retrait de cette image." }).check();
+  await page.getByRole("checkbox", { name: "Je confirme le retrait de cette image." }).press("Enter");
+  expect(await sent(REVOCATIONS, "POST")).toHaveLength(0);
+  await page.getByRole("button", { name: "Retirer l’image" }).click();
+
+  await expect(title(page)).toHaveText("Image retirée");
+  await expect(title(page)).toBeFocused();
+  const [revoked] = await sent(REVOCATIONS, "POST");
+  expect(revoked?.ifMatch).toBe('"3"');
+  expect(revoked?.idempotencyKey).toMatch(UUID);
+  expect(revoked?.body).toEqual({ reason: "Droits de la photographie à vérifier." });
+  await expect(page.getByText("img_telesahel_43ts · version 4")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "L’image publique est retirée" })).toBeVisible();
+  const concerned = page.getByRole("region", { name: "Entrée concernée" });
+  await expect(concerned).toContainText("Télésahel 43TS · 43 pouces");
+  await expect(concerned).toContainText("Emplacement sans visuel");
+  await expect(concerned).toContainText("Aucune autre image approuvée sélectionnée.");
+  const recorded = page.getByRole("region", { name: "Action enregistrée" });
+  await expect(recorded).toContainText(/Ben · 2\s+décembre à 11\s+h/u);
+  await expect(recorded).toContainText("Droits de la photographie à vérifier.");
+  await expect(page.getByRole("region", { name: "Offres et plans déjà convenus" })).toContainText(
+    "L’identité, la version du produit et les conditions restent celles de leur instantané.",
+  );
+  await expect(page.getByRole("link", { name: "Choisir une image approuvée" })).toHaveAttribute(
+    "href",
+    "/catalogue/produits/var_telesahel_43ts#image",
+  );
+  await nothingUnshown(page);
+  await accessible(page);
+  await shoot(page, "S02-photo-retiree", ["390", "1280"]);
+});
+
+test("S02 / Photo retirée / sans réponse: the same words send the same key, then the replacement shows", async ({
+  page,
+  context,
+}) => {
+  await storage(context);
+  await signedIn(context, { ...REVOKE_ANSWERS, revokeCatalogImage: "code=502" });
+  await page.goto(REVOKE);
+  await page.getByLabel("Motif", { exact: true }).fill("Image inexacte : ce n’est pas ce modèle.");
+  await page.getByRole("radio", { name: /img_smart_tv_43/u }).check();
+  await page.getByRole("checkbox", { name: "Je confirme le retrait de cette image." }).check();
+  await page.getByRole("button", { name: "Retirer l’image" }).click();
+  await expect(result(page)).toHaveText("Retrait sans réponse");
+  await expect(result(page)).toBeFocused();
+  // What was chosen and typed stays.
+  await expect(page.getByRole("radio", { name: /img_smart_tv_43/u })).toBeChecked();
+  await expect(page.getByLabel("Motif", { exact: true })).toHaveValue("Image inexacte : ce n’est pas ce modèle.");
+  await accessible(page);
+  await shoot(page, "S02-retrait-sans-reponse", ["390"]);
+
+  await mock(context, { ...REVOKE_ANSWERS, revokeCatalogImage: "example=web-photo-revoke-replaced" });
+  await page.getByRole("button", { name: "Retirer l’image" }).click();
+  await expect(title(page)).toHaveText("Image retirée");
+  const tries = await sent(REVOCATIONS, "POST");
+  expect(tries).toHaveLength(2);
+  expect(tries[1]?.idempotencyKey).toBe(tries[0]?.idempotencyKey);
+  expect(tries[1]?.body).toEqual({
+    reason: "Image inexacte : ce n’est pas ce modèle.",
+    replacement_image_id: "img_smart_tv_43",
+  });
+  const concerned = page.getByRole("region", { name: "Entrée concernée" });
+  await expect(concerned).toContainText("Image img_smart_tv_43");
+  await expect(concerned).not.toContainText("Aucune autre image approuvée sélectionnée.");
+  await accessible(page);
+  await shoot(page, "S02-photo-retiree-remplacement", ["1280"]);
+});
+
+test("S02 / Photo retirée / refus de l'API: a changed image read again, a replacement refused at its field, an image revoked meanwhile, a role refused", async ({
+  page,
+  context,
+}) => {
+  await storage(context);
+  await signedIn(context, { ...REVOKE_ANSWERS, revokeCatalogImage: "example=web-photo-revoke-version" });
+  await page.goto(REVOKE);
+  await page.getByLabel("Motif", { exact: true }).fill("Droits de la photographie à vérifier.");
+  await page.getByRole("checkbox", { name: "Je confirme le retrait de cette image." }).check();
+  await resetSeen();
+  await page.getByRole("button", { name: "Retirer l’image" }).click();
+  await expect(result(page)).toHaveText("L’image a changé");
+  // The page read again, the words kept.
+  await expect.poll(async () => (await sent(IMAGE)).length).toBeGreaterThan(0);
+  await expect(page.getByLabel("Motif", { exact: true })).toHaveValue("Droits de la photographie à vérifier.");
+
+  await mock(context, { ...REVOKE_ANSWERS, revokeCatalogImage: "example=web-photo-revoke-replacement" });
+  await page.getByRole("radio", { name: /img_smart_tv_43/u }).check();
+  await page.getByRole("button", { name: "Retirer l’image" }).click();
+  const refused = page.getByText("Ce remplacement ne convient plus à chaque entrée qui montre l’image");
+  await expect(refused).toBeVisible();
+  await expect(page.getByRole("radio", { name: /img_smart_tv_43/u })).toBeFocused();
+  await accessible(page);
+  await shoot(page, "S02-retrait-remplacement-refuse", ["390"]);
+
+  // Revoked meanwhile: the page, read again, says so, and offers nothing more to send.
+  await mock(context, {
+    getStudioCatalogImage: "example=web-photo-revoked-telesahel",
+    listStudioCatalogImages: "example=web-photos-approved",
+    revokeCatalogImage: "example=web-photo-revoke-state",
+  });
+  await page.getByRole("radio", { name: /^Aucun/u }).check();
+  await page.getByRole("button", { name: "Retirer l’image" }).click();
+  await expect(title(page)).toHaveText("Image déjà retirée");
+  await expect(
+    page.getByText("Cette image est déjà retirée : sa fiche garde le motif et la date du retrait."),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Retirer l’image" })).toHaveCount(0);
+  await accessible(page);
+  await shoot(page, "S02-image-deja-retiree", ["390", "1280"]);
+
+  // A revoked image's page offers no revocation; its revocation page says it's done.
+  await mock(context, { getStudioCatalogImage: "example=web-photo-revoked-telesahel" });
+  await page.goto("/catalogue/photos/img_telesahel_43ts");
+  await expect(page.getByRole("region", { name: "Retirer l’image" })).toHaveCount(0);
+  await page.goto(REVOKE);
+  await expect(title(page)).toHaveText("Image déjà retirée");
+  await expect(page.getByText("Votre tentative restée sans réponse l’a peut-être retirée.")).toHaveCount(0);
+
+  // A role that can't revoke: no card, and the page refused.
+  await mock(context, { ...REVOKE_ANSWERS, getStudioOverview: "example=web-support" });
+  await page.goto("/catalogue/photos/img_telesahel_43ts");
+  await page.goto(REVOKE);
+  await expect(title(page)).toHaveText("Accès refusé");
+});

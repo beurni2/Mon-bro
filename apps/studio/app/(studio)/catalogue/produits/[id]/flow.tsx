@@ -17,8 +17,9 @@
 //   action as recorded, and what every publication keeps;
 // - the discard's confirmation and its outcome, built from components (no frame);
 // - the refused state (handoff 2's F47).
-// The photograph's box says "Visuel non disponible", as the frames draw it, until the storage host
-// is in Studio's content security policy (slice 3); the image is chosen there too. The editor keeps
+// The photograph's box says "Visuel non disponible", as the frames draw it; the editor chooses the
+// image there (slice 3b): another approved image of the library allowed on the entry, or on `dev` the
+// labelled placeholder (cat §4.1; T71; FQ56). The editor keeps
 // what the operator typed when the entry is read again after a conflict, laid over the version now
 // (src/entry-form.ts rebase): a field someone else changed too says the value saved meanwhile, and
 // a change the published version now fixes is dropped and said. It starts again from the version
@@ -66,13 +67,18 @@ import {
 } from "../../../../../src/entries.ts";
 import {
   fixedOf,
+  imageValueOf,
+  libraryImage,
+  PLACEHOLDER_IMAGE,
   rebase,
   sameValues,
   startOf,
   stillInvalid,
   type FormValues,
+  type Invalid,
   type SchemaAttribute,
 } from "../../../../../src/entry-form.ts";
+import { kindWords as imageKindWords, type PhotoChoice } from "../../../../../src/photos.ts";
 import { t } from "../../../../../src/strings.ts";
 import { Icon } from "../../../../icons.tsx";
 import { useHydrated } from "../../../../use-hydrated.ts";
@@ -81,6 +87,7 @@ import { PageHead } from "../../../head.tsx";
 import { ReasonField } from "../../../reason-field.tsx";
 import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
+import { ChoiceWords } from "../../photos/photo-choice.tsx";
 import { CatalogPhoto } from "../catalog-photo.tsx";
 import { EntryFields, invalidText, placed } from "../entry-fields.tsx";
 import { entryStep } from "./actions.ts";
@@ -111,6 +118,26 @@ export function sendWith(act: Act) {
 export interface Editor {
   readonly schema: readonly SchemaAttribute[];
   readonly family: readonly Attribute[];
+  readonly images: EditorImages;
+}
+
+/** The images the editor offers (cat §4.1; T71; FQ56). */
+export interface EditorImages {
+  /** The approved images allowed on the entry (src/photos.ts choicesFor), or null when the library
+   * couldn't be read. */
+  readonly choices: readonly PhotoChoice[] | null;
+  /** More approved images than the page read. */
+  readonly more: boolean;
+  /** Studio is on `dev`, where the labelled placeholder may be chosen. */
+  readonly placeholder: boolean;
+}
+
+/** The editor's image field, in the photograph's card. */
+interface ImageField {
+  readonly images: EditorImages;
+  readonly value: string;
+  readonly onChange: (value: string) => void;
+  readonly invalid: Invalid | undefined;
 }
 
 /** A family's variants, drafts included; "unavailable" when they couldn't be read; null for a variant. */
@@ -511,10 +538,19 @@ function EntryView({
   );
 }
 
-/** The catalog photograph's card: its box and the approved image's label. */
-function PhotoCard({ entry, version }: { readonly entry: CatalogEntryBody; readonly version: EntryVersion }) {
+/** The catalog photograph's card: its box and the approved image's label; in the editor, the image
+ * field. Its id is the anchor F27's "Choisir une image approuvée" leads to. */
+function PhotoCard({
+  entry,
+  version,
+  edit,
+}: {
+  readonly entry: CatalogEntryBody;
+  readonly version: EntryVersion;
+  readonly edit?: ImageField;
+}) {
   return (
-    <section className="card" aria-labelledby="photo">
+    <section id="image" className="card stack" aria-labelledby="photo">
       <h2 id="photo" className={entry.kind === "family" ? undefined : "visually-hidden"}>
         {t(entry.kind === "family" ? "catalog.entries.entry.photoFamily" : "catalog.entries.photo.title")}
       </h2>
@@ -525,7 +561,86 @@ function PhotoCard({ entry, version }: { readonly entry: CatalogEntryBody; reado
           <dd className="code">{imageText(version)}</dd>
         </div>
       </dl>
+      {edit === undefined ? null : <ImageChoices version={version} edit={edit} />}
     </section>
+  );
+}
+
+/**
+ * The editor's image field (cat §4.1, §8.2; T64, T71; FQ56): the image the version shows, kept unless
+ * another is chosen; the approved images of the library allowed on the entry (any representative one,
+ * an exact one only on its own variant); and on `dev` the labelled placeholder. None is offered once
+ * the version shows one: the contract can't take an image away. The save sends the image only when
+ * it changed, and the API decides (INVALID_REQUEST naming `image`, said here).
+ */
+function ImageChoices({ version, edit }: { readonly version: EntryVersion; readonly edit: ImageField }) {
+  const { images, value, onChange, invalid } = edit;
+  const current = imageValueOf(version);
+  const others = (images.choices ?? []).filter((choice) => libraryImage(choice.id) !== current);
+  const placeholder = images.placeholder && current !== PLACEHOLDER_IMAGE;
+  const radio = (option: string, first: boolean) => ({
+    type: "radio" as const,
+    name: "image",
+    value: option,
+    checked: value === option,
+    onChange: () => {
+      onChange(option);
+    },
+    ...(first ? { id: "field-image" } : {}),
+  });
+  const help =
+    images.choices === null
+      ? t("catalog.entries.image.unread")
+      : others.length === 0 && !placeholder
+        ? t("catalog.entries.image.noOther")
+        : images.more
+          ? `${t("catalog.entries.image.help")} ${t("catalog.entries.image.more")}`
+          : t("catalog.entries.image.help");
+  return (
+    <fieldset className="choices" aria-invalid={invalid !== undefined} aria-describedby="help-image error-image">
+      <legend className="field-label">{t("catalog.entries.image.label")}</legend>
+      <label className="choice">
+        <input {...radio(current, true)} />
+        <span>
+          <span className="strong block">
+            {current === "" ? t("catalog.entries.image.none") : t("catalog.entries.image.current")}
+          </span>
+          {version.image === undefined ? (
+            current === PLACEHOLDER_IMAGE ? (
+              <span className="secondary block">{t("catalog.entries.photo.placeholder")}</span>
+            ) : null
+          ) : (
+            <span className="secondary block code">
+              {t("photos.choice.line", { kind: imageKindWords(version.image.kind), entry: version.image.id })}
+            </span>
+          )}
+        </span>
+      </label>
+      {others.map((choice) => (
+        <label key={choice.id} className="choice photochoice">
+          <input {...radio(libraryImage(choice.id), false)} />
+          <ChoiceWords choice={choice} />
+        </label>
+      ))}
+      {placeholder ? (
+        <label className="choice">
+          <input {...radio(PLACEHOLDER_IMAGE, false)} />
+          <span>
+            <span className="strong block">{t("catalog.entries.photo.placeholder")}</span>
+            <span className="secondary block">{t("catalog.entries.image.placeholderHelp")}</span>
+          </span>
+        </label>
+      ) : null}
+      <p id="help-image" className="secondary">
+        {help}
+      </p>
+      <p id="error-image" className="field-error" role="alert">
+        {invalid === undefined ? null : invalidText("image", invalid)}
+      </p>
+      <Link className="link-button" href="/catalogue/photos" prefetch={false}>
+        {t("catalog.entries.image.library")}
+      </Link>
+    </fieldset>
   );
 }
 
@@ -880,7 +995,18 @@ function EditorView({
           )}
         </div>
         <div className="stack">
-          <PhotoCard entry={entry} version={version} />
+          <PhotoCard
+            entry={entry}
+            version={version}
+            edit={{
+              images: editor.images,
+              value: values.image,
+              onChange: (image) => {
+                setForm({ ...current, values: { ...values, image } });
+              },
+              invalid: invalid?.["image"],
+            }}
+          />
           {variants === null ? (
             <VersionsCard entry={entry} when={when} />
           ) : (

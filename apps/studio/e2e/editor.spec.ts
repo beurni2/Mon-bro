@@ -127,6 +127,44 @@ test("the API's refusal of a material change says to create another entry; nothi
   await expect(fields(page).getByRole("combobox", { name: "Résolution" })).toHaveValue("full_hd");
 });
 
+test("the image: another approved image allowed on the entry, saved as the draft's; the API's refusal said at the field (cat §4.1; T71)", async ({
+  page,
+  context,
+}) => {
+  await openEntry(page, context, { listStudioCatalogImages: "example=web-photos-approved" });
+  const image = page.getByRole("group", { name: "Choisir l’image principale" });
+  // The version's image kept unless another is chosen: dev's placeholder here; then the library's
+  // approved images allowed on this variant (its own exact one, the family's representative look),
+  // never an exact image of another variant.
+  await expect(image.getByRole("radio", { name: /^Image actuelle/u })).toBeChecked();
+  await expect(image.getByRole("radio")).toHaveCount(3);
+  await expect(image.getByRole("radio", { name: /img_telesahel_43ts/u })).toBeVisible();
+  await expect(image.getByRole("radio", { name: /img_smart_tv_43/u })).toBeVisible();
+  await expect(image.getByRole("radio", { name: /img_ecranor_43ex1_v2/u })).toHaveCount(0);
+  const [listed] = (await seenByApi()).filter((r) => r.path.startsWith("/v1/studio/catalog-images"));
+  expect(listed?.path).toBe("/v1/studio/catalog-images?state=approved&limit=100");
+  await image.getByRole("radio", { name: /img_telesahel_43ts/u }).check();
+  await expect(page.getByRole("button", { name: "Enregistrer le brouillon" })).toBeVisible();
+  await accessible(page);
+  await shoot(page, "S02-variante-image", ["1280", "390"]);
+
+  // The API refuses it: said beside the field, the choice kept.
+  await mock(context, {
+    ...TELESAHEL,
+    listStudioCatalogImages: "example=web-photos-approved",
+    saveCatalogVersion: "example=web-save-image",
+  });
+  await resetSeen();
+  await page.getByRole("button", { name: "Enregistrer le brouillon" }).click();
+  await expect(page.getByRole("alert", { name: "Brouillon non enregistré" })).toBeVisible();
+  const puts = await sent(DRAFT, "PUT");
+  expect(puts.map((r) => r.body)).toEqual([{ image: { source: "library", image_id: "img_telesahel_43ts" } }]);
+  await expect(image).toHaveAccessibleDescription(/une image exacte ne va que sur sa propre variante/u);
+  await expect(image.getByRole("radio", { name: /img_telesahel_43ts/u })).toBeChecked();
+  await accessible(page);
+  await shoot(page, "S02-variante-image-refusee", ["390"]);
+});
+
 test("an entry saved meanwhile by someone else: nothing is sent, and the operator's changes are kept over the version now", async ({
   page,
   context,

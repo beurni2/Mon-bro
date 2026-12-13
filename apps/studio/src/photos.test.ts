@@ -6,8 +6,11 @@ import { describe, expect, it } from "vitest";
 
 import {
   ALT_MAX,
+  APPROVED_QUERY,
   cardEntry,
   cardSquare,
+  choiceOf,
+  choicesFor,
   decisionBody,
   decisionTypedOf,
   fileProblem,
@@ -24,6 +27,7 @@ import {
   pickReadUrl,
   pickTicket,
   refusalWords,
+  replacementsFor,
   rightsWords,
   SOURCE_MAX,
   stateWords,
@@ -35,6 +39,7 @@ import {
   READ_PATH,
   UPLOAD_PATH,
   type DecisionTyped,
+  type Photo,
 } from "./photos.ts";
 
 const STORAGE = "https://storage.monbro.test";
@@ -396,6 +401,61 @@ describe("a card", () => {
     if (review === null) throw new Error("unread");
     expect(cardSquare(review)).toBeNull();
     expect(cardEntry(review)).toBeNull();
+  });
+});
+
+describe("an approved image chosen to show (cat §4.1, §4.3)", () => {
+  const read = (value: unknown): Photo => {
+    const photo = pickPhoto(value, STORAGE);
+    if (photo === null) throw new Error("unread");
+    return photo;
+  };
+  const ecranor = { id: "cat_ecranor_43ex1", kind: "variant", title: "Écranor 43EX1" };
+  const tv43 = { id: "cat_tv_43", kind: "family", title: "Smart TV 43 pouces" };
+  const exactTelesahel = read(approved);
+  const exactEcranor = read({ ...approved, id: "img_ecranor", exact_for: ecranor, used_by: [ecranor] });
+  const representative = read({
+    ...approved,
+    id: "img_tv_43",
+    kind: "representative",
+    exact_for: undefined,
+    used_by: [tv43],
+    sizes: undefined,
+  });
+  const pending = read(toReview);
+
+  it("is offered with its smallest derivative and alt text, its kind and its entry", () => {
+    expect(choiceOf(exactTelesahel)).toEqual({
+      id: "img_telesahel_43ts",
+      kind: "exact",
+      entry: "Télésahel 43TS",
+      thumb: { url: `${PUBLIC}/img_telesahel_43ts/1/160.jpg`, alt: "Téléviseur Télésahel 43TS, vu de face" },
+    });
+    expect(choiceOf(representative)).toEqual({
+      id: "img_tv_43",
+      kind: "representative",
+      entry: "Smart TV 43 pouces",
+      thumb: null,
+    });
+    expect(choiceOf(pending)).toBeNull();
+    expect(APPROVED_QUERY).toBe("?state=approved&limit=100");
+  });
+
+  it("goes on an entry when it's representative, or exact for that very variant", () => {
+    const all = [exactTelesahel, exactEcranor, representative, pending];
+    expect(choicesFor("cat_telesahel_43ts", all).map((c) => c.id)).toEqual(["img_telesahel_43ts", "img_tv_43"]);
+    expect(choicesFor("cat_tv_43", all).map((c) => c.id)).toEqual(["img_tv_43"]);
+  });
+
+  it("replaces an image on every entry that shows it, never itself, and nothing when none does", () => {
+    const all = [exactTelesahel, exactEcranor, representative, pending];
+    const onTelesahel = read({ ...approved, id: "img_old", kind: "representative", exact_for: undefined });
+    expect(replacementsFor(onTelesahel, all).map((c) => c.id)).toEqual(["img_telesahel_43ts", "img_tv_43"]);
+    // Shown on a family and a variant: an exact image fits neither alone.
+    const onTwo = read({ ...approved, id: "img_old", used_by: [telesahel, tv43] });
+    expect(replacementsFor(onTwo, all).map((c) => c.id)).toEqual(["img_tv_43"]);
+    expect(replacementsFor(exactTelesahel, all).map((c) => c.id)).toEqual(["img_tv_43"]);
+    expect(replacementsFor(read({ ...approved, used_by: [] }), all)).toEqual([]);
   });
 });
 
