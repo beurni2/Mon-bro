@@ -354,6 +354,17 @@ function rejectionOf(selection: Selection, named: Named | undefined): Rejection 
   return undefined;
 }
 
+/**
+ * Whether a stock line of this variant may hold units in `condition`: one its latest published catalog
+ * version allows, or new alone for a variant never published (Stage 1's goods were all new). Asked by a
+ * movement (./stock.ts) and a merge (./studio-merge.ts), so no units sit where nothing can move them.
+ */
+export function stockConditionAllowed(named: Named | undefined, condition: Condition): boolean {
+  return named?.published === true && named.conditions !== null
+    ? named.conditions.includes(condition)
+    : condition === "new";
+}
+
 /** Whether a registration in `condition` may stand on this entry: a published variant, active, not archived, allowing it. */
 export function registrable(named: Named | undefined, condition: Condition): boolean {
   return rejectionOf({ variant_id: named?.id ?? "", condition }, named) === undefined;

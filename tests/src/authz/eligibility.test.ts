@@ -134,6 +134,19 @@ async function republish(entryId: string, change: { conditions?: string[]; attri
   });
 }
 
+/** Merges a duplicate variant into another through Studio's preview and merge (S02). */
+async function mergeInto(duplicate: Json, target: Json): Promise<void> {
+  const preview = await call(kit, "POST", "/v1/studio/variant-merge-previews", admin.access, {
+    payload: { source_variant_id: idOf(duplicate), target_variant_id: idOf(target) },
+  });
+  if (preview.statusCode !== 200) throw new Error(`eligibility: the merge's preview answered ${preview.body}`);
+  const merged = await call(kit, "POST", "/v1/studio/variant-merges", admin.access, {
+    payload: { preview_id: preview.json<Json>()["preview_id"], reason: "Doublon du même téléviseur" },
+    headers: { "idempotency-key": randomUUID() },
+  });
+  if (merged.statusCode !== 201) throw new Error(`eligibility: the merge answered ${merged.body}`);
+}
+
 beforeAll(async () => {
   tag = label();
   admin = await operator(kit, "admin");
@@ -309,6 +322,9 @@ describe("the identity a demand names", () => {
     });
     const { shop: holder } = await seller(gounghin.id, [[kept, "new"]]);
     expect(await eligible(holder.branchId, tv({ entryId: idOf(gone) }))).toBe(true);
+    // The same television in every attribute, of another family in the same category: the first family's
+    // demand never reaches it (no category-only fallback; CAT-01, cat §8.3).
+    expect(await eligible(holder.branchId)).toBe(false);
     await catalog.archive(idOf(gone));
     // FQ78: its variants stay published and keep their own demand; the family's own demand reaches no one.
     expect(await eligible(holder.branchId, tv({ entryId: idOf(gone) }))).toBe(false);
@@ -329,17 +345,28 @@ describe("the identity a demand names", () => {
     const asked = tv({ entryId: idOf(duplicate), requirements: [] });
     expect(await eligible(moved.branchId, asked)).toBe(true);
     expect(await eligible(own.branchId, asked)).toBe(false);
-    const preview = await call(kit, "POST", "/v1/studio/variant-merge-previews", admin.access, {
-      payload: { source_variant_id: idOf(duplicate), target_variant_id: idOf(target) },
-    });
-    expect(preview.statusCode).toBe(200);
-    const merged = await call(kit, "POST", "/v1/studio/variant-merges", admin.access, {
-      payload: { preview_id: preview.json<Json>()["preview_id"], reason: "Doublon du même téléviseur" },
-      headers: { "idempotency-key": randomUUID() },
-    });
-    expect(merged.statusCode).toBe(201);
+    await mergeInto(duplicate, target);
     expect(await eligible(moved.branchId, asked)).toBe(true);
     expect(await eligible(own.branchId, asked)).toBe(true);
+  });
+
+  it("follows merges one after another to the variant the first became", async () => {
+    const [first, second, last] = await Promise.all(
+      ["F", "G", "H"].map((letter) =>
+        catalog.variant(idOf(family), `Hisense 43 ${letter} ${word("v")} ${tag}`, {
+          attributes: [size(43), wifi(true)],
+          conditions: ["new"],
+        }),
+      ),
+    );
+    if (first === undefined || second === undefined || last === undefined) throw new Error("eligibility: no variants");
+    const { shop: at } = await seller(gounghin.id, [[last, "new"]]);
+    const asked = tv({ entryId: idOf(first), requirements: [] });
+    expect(await eligible(at.branchId, asked)).toBe(false);
+    await mergeInto(first, second);
+    expect(await eligible(at.branchId, asked)).toBe(false);
+    await mergeInto(second, last);
+    expect(await eligible(at.branchId, asked)).toBe(true);
   });
 
   it("grants nothing for an id that names no entry, a draft, or a demand that isn't open", async () => {
@@ -498,7 +525,14 @@ describe("the counts the buyer sees (countCatalogRegistrations; ai §7.3; T73)",
       conditions: ["new", "used"],
     });
     // In the buyer's zone: two branches with the 43″ (one new, one used), one with the 32″ used, one
-    // paused, one unavailable, one unapproved; in the added zone, one more with the 43″.
+    // paused, one unavailable, one unapproved, and one with the same 43″ of another family in the same
+    // category, which the family's count leaves out (CAT-01); in the added zone, one more with the 43″.
+    const otherFamily = await catalog.family(screens, `Téléviseur voisin ${word("t")} ${tag}`, { attributes: [] });
+    const alike = await catalog.variant(idOf(otherFamily), `Écranor 43 voisin ${word("v")} ${tag}`, {
+      attributes: [size(43), wifi(true)],
+      conditions: ["new"],
+    });
+    await seller(zoneId, [[alike, "new"]]);
     await seller(zoneId, [[near, "new"]]);
     await seller(zoneId, [[near, "used"]]);
     await seller(zoneId, [[used, "used"]]);
@@ -565,11 +599,29 @@ describe("the counts the buyer sees (countCatalogRegistrations; ai §7.3; T73)",
     });
     await seller(zoneId, [[archived, "new"]]);
     await catalog.archive(idOf(archived));
-    const answer = await counts(shopper.access, { entry_ids: ["var_nothing", idOf(draft), idOf(archived)] });
+    // A merged variant counts zero too, its registrations counted under the variant it became: the app
+    // reads `merged_into` on the entry and asks again.
+    const [twin, heir] = [
+      await catalog.variant(idOf(radios), `Jumeau compté ${word("v")} ${tag}`, {
+        attributes: [size(43)],
+        conditions: ["new"],
+      }),
+      await catalog.variant(idOf(radios), `Héritier compté ${word("v")} ${tag}`, {
+        attributes: [size(43)],
+        conditions: ["new"],
+      }),
+    ];
+    await seller(zoneId, [[twin, "new"]]);
+    await mergeInto(twin, heir);
+    const answer = await counts(shopper.access, {
+      entry_ids: ["var_nothing", idOf(draft), idOf(archived), idOf(twin), idOf(heir)],
+    });
     expect(answer.json<Json>()["items"]).toEqual([
       { entry_id: "var_nothing", registrations: 0 },
       { entry_id: idOf(draft), registrations: 0 },
       { entry_id: idOf(archived), registrations: 0 },
+      { entry_id: idOf(twin), registrations: 0 },
+      { entry_id: idOf(heir), registrations: 1 },
     ]);
   });
 

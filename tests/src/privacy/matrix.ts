@@ -3101,14 +3101,14 @@ export const MATRIX: readonly Row[] = [
   },
   {
     // The registration counts (B05, B07; ai §7.3; T7, T65, T73): any signed-in account of the app's, in its
-    // own Mes zones and the zones a request adds, counts alone, naming no branch; an archived entry's id
-    // counts zero as an unknown one does. The answer gives back each id sent, so the world's draft, whose id
-    // is planted for Studio alone, isn't asked here: tests/src/authz/eligibility.test.ts counts it zero
-    // alike. Studio's sessions don't call the app's operations.
+    // own Mes zones and the zones a request adds, counts alone, naming no branch; a draft's and an archived
+    // entry's ids count zero as an unknown one does. The answer gives back each id sent, so the draft asked
+    // is the one Studio saves (never published), not the world's draft, whose id is planted as a sentinel
+    // for Studio alone. Studio's sessions don't call the app's operations.
     operationId: "countCatalogRegistrations",
     states: [
       {
-        name: "the world's variant, family, archived family and an unknown id, in Mes zones",
+        name: "the world's variant, family, a draft, an archived family and an unknown id, in Mes zones",
         database: "answers",
         request: ({ world }) =>
           Promise.resolve({
@@ -3116,6 +3116,7 @@ export const MATRIX: readonly Row[] = [
               entry_ids: [
                 planted(world).catalog.variant,
                 planted(world).entries.family,
+                planted(world).entries.saved,
                 planted(world).entries.archived,
                 unknownId("prd"),
               ],

@@ -6,6 +6,9 @@
 // detail and photos, notification payloads, an offer's draft and submission); an ineligible branch then
 // answers NOT_FOUND, exactly like a missing object (T7).
 //
+// It covers Trouve-moi ça's demand (requests: the `requests` switch and the `answer_requests` activity);
+// Demander le prix and a Plan d'achat's demand give it their own switch and activity with their slices.
+//
 // It reads at the caller's statement time and takes no lock. A command that acts on the answer takes its
 // locks first, in T24's order (ADR-053: the registration after the catalog variant), and asks after them,
 // so a pause, an archive or a merge committed meanwhile is seen.
@@ -44,7 +47,10 @@ export interface Demand {
   readonly open: boolean;
 }
 
-/** Whether `branchId` may see and answer the demand now (cat §8.1). False for a branch that isn't there. */
+/**
+ * Whether `branchId` may see and answer the demand now (cat §8.1). False for a branch or an entry that
+ * isn't there. The ids are ones the contract has checked: one outside `app.id`'s form is an error.
+ */
 export async function isEligible(tx: postgres.TransactionSql, branchId: string, demand: Demand): Promise<boolean> {
   const [row] = await tx<{ eligible: boolean }[]>`
     SELECT app.eligible(${branchId}, ${demand.entryId}, ${tx.json(requirementsOf(demand))},
@@ -70,8 +76,10 @@ export async function eligibleBranches(tx: postgres.TransactionSql, demand: Dema
 
 /**
  * For each entry, how many branches in `zoneIds` the predicate admits for a demand that names it, accepts
- * either condition and requires no attribute (the contract's countCatalogRegistrations; ai §7.3: real
- * eligible branches): the branch-side terms (merchant, switches, zone, an active registration not marked
+ * either condition and requires no attribute (the contract's countCatalogRegistrations). For an exact
+ * variant that is the real eligible branches; for a family, the potentially matching coverage before the
+ * buyer's requirements and condition, which ai §7.3 lets B05 and B07 show labelled as such, and which
+ * previewIntent (slice 3) narrows to the request's own count. The branch-side terms (merchant, switches, zone, an active registration not marked
  * unavailable, of a variant its catalog still publishes, in a condition its latest version allows),
  * counted from records and naming no branch (T73). An id that names no published entry, or an archived
  * one (a merged variant included: a new request names what it became, `CatalogVariantRef`), counts zero,

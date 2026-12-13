@@ -4,16 +4,23 @@
 
 -- ---- ADR-052's contract step. 0018 added the three-column keys, and every write since names the
 -- condition (part 1's API, on `dev` since 9abb5d0's deploy). Stage 1's two-column keys and the two
--- defaults go, so a branch may hold a variant new and used. A line's key is `branch_stock_line` (branch,
--- variant and condition, none of them ever null), which the movements' foreign key `stock_move_line`
--- references, and a movement's version is unique per line by `stock_move_line_version`.
+-- defaults go, so a branch may hold a variant new and used. A line's primary key becomes its branch,
+-- variant and condition (`branch_stock_pkey` again, in place of 0018's `branch_stock_line`, so the table
+-- keeps a primary key), which the movements' foreign key `stock_move_line` references again, and a
+-- movement's version stays unique per line by `stock_move_line_version`.
 ALTER TABLE app.stock_move
   DROP CONSTRAINT stock_move_branch_id_variant_id_fkey,
   DROP CONSTRAINT stock_move_branch_id_variant_id_version_after_key,
+  DROP CONSTRAINT stock_move_line,
   ALTER COLUMN condition DROP DEFAULT;
 ALTER TABLE app.branch_stock
   DROP CONSTRAINT branch_stock_pkey,
+  DROP CONSTRAINT branch_stock_line,
   ALTER COLUMN condition DROP DEFAULT;
+ALTER TABLE app.branch_stock ADD CONSTRAINT branch_stock_pkey PRIMARY KEY (branch_id, variant_id, condition);
+ALTER TABLE app.stock_move
+  ADD CONSTRAINT stock_move_line FOREIGN KEY (branch_id, variant_id, condition)
+    REFERENCES app.branch_stock (branch_id, variant_id, condition);
 
 -- ---- Whether a version's attribute values meet a demand's requirements (cat §8.1:
 -- allMandatoryAttributesSatisfied). Each requirement that isn't `preferred` must be met by a value the
@@ -41,8 +48,11 @@ CREATE FUNCTION app.meets_requirements(attributes jsonb, requirements jsonb) RET
                      AND pg_catalog.jsonb_typeof(q.item OPERATOR(pg_catalog.->) 'value') = 'string'
                    WHEN 'boolean' THEN a.item OPERATOR(pg_catalog.->) 'value' = q.item OPERATOR(pg_catalog.->) 'value'
                      AND pg_catalog.jsonb_typeof(q.item OPERATOR(pg_catalog.->) 'value') = 'boolean'
-                   WHEN 'number' THEN pg_catalog.jsonb_typeof(q.item OPERATOR(pg_catalog.->) 'value') = 'number'
-                     AND CASE q.item OPERATOR(pg_catalog.->>) 'comparison'
+                   -- The casts only once both values are numbers: a CASE's order is kept, a WHERE's isn't.
+                   WHEN 'number' THEN CASE
+                     WHEN pg_catalog.jsonb_typeof(q.item OPERATOR(pg_catalog.->) 'value') = 'number'
+                      AND pg_catalog.jsonb_typeof(a.item OPERATOR(pg_catalog.->) 'value') = 'number'
+                     THEN CASE q.item OPERATOR(pg_catalog.->>) 'comparison'
                        WHEN 'equal' THEN (a.item OPERATOR(pg_catalog.->) 'value')::numeric
                                          = (q.item OPERATOR(pg_catalog.->) 'value')::numeric
                        WHEN 'at_least' THEN (a.item OPERATOR(pg_catalog.->) 'value')::numeric
@@ -51,13 +61,18 @@ CREATE FUNCTION app.meets_requirements(attributes jsonb, requirements jsonb) RET
                                            <= (q.item OPERATOR(pg_catalog.->) 'value')::numeric
                        ELSE false
                      END
+                     ELSE false
+                   END
                    ELSE false
                  END))
 $$;
 
 -- ---- The eligibility predicate (cat §8.1, in the repository's words; ADR-045; T65): whether a branch may
 -- see and answer a demand, now. The one function: the API asks it only through
--- services/api/src/authz/eligibility.ts, and nothing re-implements a term (T6). It reads at the caller's
+-- services/api/src/authz/eligibility.ts, and nothing re-implements a term (T6). It covers Trouve-moi ça's
+-- demand, a request: its switch is `requests` and its activity `answer_requests`. Demander le prix and a
+-- Plan d'achat's demand come with their own slices, which give it their switch and activity (a
+-- parameter then) rather than a second function. It reads at the caller's
 -- statement time and takes no lock: a command that acts on the answer takes its locks first (ADR-053)
 -- and asks after them.
 --
@@ -81,7 +96,7 @@ $$;
 -- published family (catalog-checks.ts `family`; the carry-over publishes both), so a draft family has
 -- no published variant; archiving a variant archives its entry with its Stage 1 row (catalog-publish.ts;
 -- the carry-over archives an entry whose Stage 1 row isn't active), so the entry's archive is the one
--- term; and a merge leaves no registration on its duplicate (app.check_merge, 0018).
+-- term; and a merge leaves no registration on its duplicate (app.check_merge_moves, 0018).
 CREATE FUNCTION app.eligible(
   asked_branch app.id,
   demand_entry app.id,

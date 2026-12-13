@@ -18,7 +18,13 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
 import { problem } from "./answers.ts";
 import { lockEntryAndFamily } from "./catalog-entries.ts";
-import { namedEntries, registrable, registrationChanged, type RegistrationFacts } from "./branch-products.ts";
+import {
+  namedEntries,
+  registrable,
+  registrationChanged,
+  stockConditionAllowed,
+  type RegistrationFacts,
+} from "./branch-products.ts";
 import { audit, idempotencyKey, outbox, requestHash, runCommand, type Outcome } from "./command.ts";
 import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
@@ -119,8 +125,9 @@ const ref = (variant: VariantLock) => ({ id: variant.id, label: variant.label })
  * active and different: the same one twice is INVALID_REQUEST naming `target_variant_id`; one missing,
  * merged or archived NOT_FOUND naming it (as a match to one answers, and Studio's merge page reads).
  * Units reserved or pooled on the duplicate are UNITS_COMMITTED: those promises point at it (T22).
- * A target's line that would pass the ledger's cap with the duplicate's units is INVALID_REQUEST naming
- * `source_variant_id`.
+ * A target's line that would pass the ledger's cap with the duplicate's units, or units in a condition
+ * the target's catalog doesn't allow (./branch-products.ts `stockConditionAllowed`), where no movement
+ * could reach them again, is INVALID_REQUEST naming `source_variant_id`.
  */
 export async function previewVariantMerge(
   deps: Deps,
@@ -146,8 +153,12 @@ export async function previewVariantMerge(
     if (target?.status !== "active") return { refusal: "NOT_FOUND", facts: { param: "target_variant_id" } };
     const lines = await sourceLines(tx, source.id);
     if (lines.some((line) => line.reserved + line.pooled > 0)) return { refusal: "UNITS_COMMITTED" };
-    // A target's line in the same condition must take the duplicate's units within the ledger's cap.
-    if (await noRoom(tx, target.id, lines))
+    // A target's line in the same condition must take the duplicate's units within the ledger's cap, in
+    // a condition the target's catalog allows, read under the target's shared lock (a publication takes
+    // the variant first).
+    const takes = (await namedEntries(tx, [target.id])).get(target.id);
+    const stranded = lines.some((line) => line.on_hand > 0 && !stockConditionAllowed(takes, line.condition));
+    if (stranded || (await noRoom(tx, target.id, lines)))
       return { refusal: "INVALID_REQUEST", facts: { param: "source_variant_id" } };
     const branches = new Set(lines.filter((line) => line.on_hand > 0).map((line) => line.branch_id)).size;
     const units = lines.reduce((sum, line) => sum + line.on_hand, 0);
@@ -279,6 +290,11 @@ export async function mergeVariants(deps: Deps, request: FastifyRequest, reply: 
     // The preview found the target's lines within the cap with the duplicate's units; past it now, a
     // target's line has moved since.
     if (pairs.some(({ into, units }) => into.on_hand + units > ON_HAND_MAX)) return { refusal: "PREVIEW_STALE" };
+    // Read under the target's lock, which a publication or an archive takes first: a version that
+    // dropped the condition of units the preview moved makes it stale, as its cap does.
+    const takes = await namedEntries(tx, [target.id]);
+    const allowsTarget = (condition: Condition) => stockConditionAllowed(takes.get(target.id), condition);
+    if (pairs.some(({ out, units }) => units > 0 && !allowsTarget(out.condition))) return { refusal: "PREVIEW_STALE" };
     const moving = registrations.filter((row) => row.variant_id === source.id);
     const sawRegistrations = moving.map((row): [string, number] => [row.id, row.version]);
     if (JSON.stringify(sawRegistrations) !== JSON.stringify(preview.registration_key)) {
@@ -317,7 +333,6 @@ export async function mergeVariants(deps: Deps, request: FastifyRequest, reply: 
     // its own state, so a merge never grants a branch demand it didn't have (ADR-053). Where the
     // target's catalog entry wouldn't take it (registerBranchProducts' rules, read under the target's
     // lock, which a publication or an archive takes first), it is removed too.
-    const takes = await namedEntries(tx, [target.id]);
     for (const row of moving) {
       const kept =
         !registrable(takes.get(target.id), row.condition) ||
