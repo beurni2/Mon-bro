@@ -852,6 +852,7 @@ function ProposalScreen() {
       ? {
           title: card.title,
           line: card.line,
+          photo: card.photo,
           condition: registration.condition,
           state: registration.state,
           availability: registration.availability,

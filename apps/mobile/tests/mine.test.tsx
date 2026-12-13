@@ -12,11 +12,10 @@
 // - a guest has none, and "Créer une recherche" opens Trouve-moi ça;
 // - Home's search field and "Trouve-moi ça" open B05, or B06's kept draft (T66, FQ52).
 import { formatAmount } from "@monbro/domain/format";
-import { dehydrate, onlineManager } from "@tanstack/react-query";
+import { onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
 import { Linking } from "react-native";
 
-import { persistOptions } from "../src/api/cache.ts";
 import { queryClient } from "../src/api/client.ts";
 import { tb } from "../src/copy/index.ts";
 import { saveDraft } from "../src/requests/draft.ts";
@@ -36,6 +35,7 @@ import {
   TV_FAMILY,
   world,
 } from "./fake-api.ts";
+import { persisted } from "./persisted.ts";
 
 const SecureStore = jest.requireMock<{ __items: Map<string, string> }>("expo-secure-store");
 
@@ -63,7 +63,6 @@ async function open(url: string) {
 }
 
 const text = (testID: string) => String(screen.getByTestId(testID).props.children);
-const persisted = () => JSON.stringify(dehydrate(queryClient, persistOptions.dehydrateOptions));
 
 test("Recherches lists requests under En cours and Historique; one past its expiry reads Expirée", async () => {
   signIn();

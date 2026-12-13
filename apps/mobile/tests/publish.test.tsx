@@ -20,11 +20,9 @@
 // - nothing of a request but its list's whitelisted fields reaches the phone's storage.
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { formatAmount } from "@monbro/domain/format";
-import { dehydrate } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { act, fireEvent, renderRouter, screen, within } from "expo-router/testing-library";
 
-import { persistOptions } from "../src/api/cache.ts";
 import { queryClient } from "../src/api/client.ts";
 import { tb } from "../src/copy/index.ts";
 import { saveDraft, type FindDraft } from "../src/requests/draft.ts";
@@ -50,6 +48,7 @@ import {
   world,
   ZONES,
 } from "./fake-api.ts";
+import { persisted } from "./persisted.ts";
 
 const SecureStore = jest.requireMock<{ __items: Map<string, string> }>("expo-secure-store");
 
@@ -115,7 +114,6 @@ const FIXED = [
 ];
 
 /** What the cache would put on the phone now (src/api/cache.ts). */
-const persisted = () => JSON.stringify(dehydrate(queryClient, persistOptions.dehydrateOptions));
 
 async function toPreview() {
   await fireEvent.press(await screen.findByTestId("publish-to-preview"));

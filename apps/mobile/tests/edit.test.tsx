@@ -14,10 +14,9 @@
 //   the product, its version and the requirements whole; an archived product's request changes its
 //   product the same way; a product archived meanwhile saves nothing.
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { dehydrate, onlineManager } from "@tanstack/react-query";
+import { onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, renderRouter, screen, within } from "expo-router/testing-library";
 
-import { persistOptions } from "../src/api/cache.ts";
 import { queryClient } from "../src/api/client.ts";
 import { keys } from "../src/api/keys.ts";
 import { tb } from "../src/copy/index.ts";
@@ -40,6 +39,7 @@ import {
   TV_FAMILY,
   world,
 } from "./fake-api.ts";
+import { persisted } from "./persisted.ts";
 
 const SecureStore = jest.requireMock<{ __items: Map<string, string> }>("expo-secure-store");
 
@@ -77,7 +77,6 @@ const lostAfterDone = (next: () => Response) => {
   return Promise.reject(new TypeError("Network request failed"));
 };
 const lostOnTheWay = () => Promise.reject(new TypeError("Network request failed"));
-const persisted = () => JSON.stringify(dehydrate(queryClient, persistOptions.dehydrateOptions));
 const edits = () => sent("PATCH", "/v1/intents/int_1");
 const lastEdit = () => edits().at(-1)?.body as Record<string, unknown> | undefined;
 

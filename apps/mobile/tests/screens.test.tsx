@@ -1071,7 +1071,7 @@ describe("M07 and M11 (slice 6)", () => {
     expect(screen.getByText("L")).toBeTruthy();
     expect(screen.getByText("Coton")).toBeTruthy();
     expect(screen.getByText(tp("proposals.differs", { what: "taille S" }))).toBeTruthy();
-    expect(screen.getByTestId("propose-near-choose-var_polo_s").props.accessibilityLabel).toBe(
+    expect(screen.getByTestId("propose-near-choose-var_polo_s").props.accessibilityHint).toBe(
       tp("proposals.chooseOn", { title: "Polo en coton, Taille S · coton" }),
     );
     expect(screen.getByText(tp("attach.evidenceTitle"))).toBeTruthy();
@@ -1090,6 +1090,30 @@ describe("M07 and M11 (slice 6)", () => {
     expect(screen.getByTestId("catalog-proposal-prp_2").props.accessibilityLabel).toBe(
       `Savon de Marseille · Le Chat · carton de 1${NBSP}kg. ${tp("catalog.status.rejected")}`,
     );
+  });
+
+  test("F14 says when the catalog team asked, with its clock, in full to a screen reader; F12 and F14 draw the private photo's box with its button", async () => {
+    await show("M07-informations-demandees");
+    const at = within(screen.getByTestId("proposal-request")).getByText("2 décembre à 10 h");
+    expect(at.props.testID).toBe("proposal-request-at");
+    expect(at.props.accessibilityLabel).toBe(formatFullDateTime("2026-12-02T10:00:00.000Z"));
+    expect(
+      within(screen.getByTestId("proposal-photo")).getByLabelText(tp("proposals.pending.photoSpoken")),
+    ).toBeTruthy();
+    expect(screen.getByTestId("proposal-photo-gallery").props.accessibilityLabel).toBe(tp("attach.evidenceJoin"));
+    await show("M07-produit-propose");
+    expect(
+      within(screen.getByTestId("propose-photo")).getByLabelText(tp("proposals.pending.photoSpoken")),
+    ).toBeTruthy();
+    expect(screen.getByTestId("propose-photo-gallery").props.accessibilityLabel).toBe(tp("attach.evidenceAdd"));
+    expect(screen.getByTestId("propose-photo-camera")).toBeTruthy();
+  });
+
+  test("F15 shows the product registered beside its catalog photo, or its labelled missing state; a proposal still a description shows none", async () => {
+    await show("M07-proposition-refusee");
+    expect(within(screen.getByTestId("proposal-summary")).getByLabelText(tp("products.photoNoneSpoken"))).toBeTruthy();
+    await show("M07-ma-proposition");
+    expect(within(screen.getByTestId("proposal-summary")).queryByLabelText(tp("products.photoNoneSpoken"))).toBeNull();
   });
 
   test("the counts read as one each, the free stock last and in units: 'Stock libre, 15 unités'", async () => {

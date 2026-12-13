@@ -1306,6 +1306,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       {
         title: registered.variant.title,
         line: cardOf(registered.variant).line,
+        photo: cardOf(registered.variant).photo,
         condition: registered.condition,
         state: registered.state,
         availability: registered.availability,

@@ -4,7 +4,7 @@
 import type { Availability, Condition, RegistrationState } from "../api/products.ts";
 import type { OwnProposal, OwnProposed } from "../api/proposals.ts";
 import { tp } from "../copy/index.ts";
-import type { PendingView } from "../screens/Products.tsx";
+import type { PendingView, PhotoView } from "../screens/Products.tsx";
 import type { ExchangeView, ProposalCardView, ProposalViewProps } from "../screens/Proposals.tsx";
 import { availabilityWord, conditionWord, stateWord } from "./productWords.ts";
 import { whenOf } from "../screens/Proposals.tsx";
@@ -77,6 +77,8 @@ export const exchangesOf = (proposal: OwnProposal, now: string): ExchangeView[] 
 export type RegistrationShown = {
   title: string;
   line: string;
+  /** Its variant's catalog photo (null: the labelled missing-photo state), beside its name (F15). */
+  photo: PhotoView;
   condition: Condition;
   state: RegistrationState;
   availability: Availability;
@@ -151,6 +153,7 @@ export function proposalViewOf(
       product: {
         title: shown?.title ?? variant?.label ?? describedOf(proposal).product_name,
         line: shown?.line ?? "",
+        photo: shown?.photo,
         rows: [
           {
             label: tp("proposals.rows.sold"),

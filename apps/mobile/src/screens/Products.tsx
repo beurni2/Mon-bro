@@ -120,9 +120,8 @@ export function EvidencePhoto({ wide }: { wide?: boolean | undefined }) {
 }
 
 /** A card's head: the title and its line beside the photo, or above it when the text is large for
- * the screen, as F38 draws F05 at 200 % (beside it, the photo's box broke "catalogue" mid-word).
- * `evidence`: a proposal's head, with its private photo's placeholder (F02's pending card). */
-export function CardHead({ card, evidence }: { card: CardView; evidence?: boolean | undefined }) {
+ * the screen, as F38 draws F05 at 200 % (beside it, the photo's box broke "catalogue" mid-word). */
+export function CardHead({ card }: { card: CardView }) {
   const stacked = useStacked();
   return (
     <View style={stacked ? styles.headStacked : styles.headRow} testID={`products-head-${card.id}`}>
@@ -130,7 +129,7 @@ export function CardHead({ card, evidence }: { card: CardView; evidence?: boolea
         <Txt variant="section">{card.title}</Txt>
         {card.line ? <Txt variant="sub">{card.line}</Txt> : null}
       </View>
-      {evidence ? <EvidencePhoto wide={stacked} /> : <ProductPhoto photo={card.photo} wide={stacked} />}
+      <ProductPhoto photo={card.photo} wide={stacked} />
     </View>
   );
 }
@@ -267,7 +266,11 @@ export function PendingCard({ view, onFollow }: { view: PendingView; onFollow: (
           testID={`products-pending-status-${view.id}`}
         />
       </View>
-      <CardHead card={{ id: view.id, title: view.title, line: view.line, named, photo: null }} evidence={view.photo} />
+      <View testID={`products-head-${view.id}`}>
+        <Txt variant="section">{view.title}</Txt>
+        {view.line ? <Txt variant="sub">{view.line}</Txt> : null}
+      </View>
+      {view.photo ? <EvidencePhoto wide /> : <ProductPhoto photo={null} wide />}
       <Rows
         bare
         rows={[

@@ -25,14 +25,15 @@ import { tp } from "../copy/index.ts";
 import { Button } from "../ui/Button.tsx";
 import { Badge, Card, Notice, Rows, StatusCard } from "../ui/Card.tsx";
 import { CheckRow, Chip, RadioRow } from "../ui/Choice.tsx";
-import type { IconName } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
 import { Picker } from "../ui/Picker.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { TextField } from "../ui/TextField.tsx";
+import { Icon, type IconName } from "../ui/Icon.tsx";
+import { color } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
-import { PhotoCard, type PhotoCardProps } from "./Attachments.tsx";
-import { CardHead, Dock, RoleLine, type CardView } from "./Products.tsx";
+import { AttachAction, PhotoProblem, type PhotoCardProps } from "./Attachments.tsx";
+import { CardHead, Dock, EvidencePhoto, RoleLine, type CardView, type PhotoView } from "./Products.tsx";
 import { ProStalePanel, type ProStale } from "./Pro.tsx";
 import { Offline, Problems, type Stopped } from "./Register.tsx";
 
@@ -71,6 +72,76 @@ function AtLine({ words, at, testID }: { words: (when: string) => string; at: Wh
     <Txt variant="sub" accessibilityLabel={words(at.spoken)} testID={testID}>
       {words(at.text)}
     </Txt>
+  );
+}
+
+/** The reference photo, private evidence for the catalog team (T71), as F12 and F14 draw it: its
+ * labelled box (the photo itself never shown again, kept by id alone), "Ajouter une preuve privée"
+ * (F14: "Joindre…") and, built from components, "Prendre une photo"; F12 heads it and says who sees it. */
+function EvidenceField({
+  photo,
+  locked,
+  heading,
+  join,
+  testID,
+}: {
+  photo: Omit<PhotoCardProps, "testID" | "of">;
+  locked?: boolean | undefined;
+  heading?: boolean | undefined;
+  join?: boolean | undefined;
+  testID: string;
+}) {
+  const disabled = photo.disabled === true || Boolean(locked);
+  const title = tp("attach.evidenceTitle");
+  return (
+    <View style={styles.stack} testID={testID}>
+      {heading ? <Txt variant="section">{title}</Txt> : null}
+      <EvidencePhoto wide />
+      {photo.state === "none" ? (
+        <>
+          <Button
+            kind="secondary"
+            icon="image"
+            label={tp(join ? "attach.evidenceJoin" : "attach.evidenceAdd")}
+            onPress={photo.onGallery}
+            disabled={disabled}
+            testID={`${testID}-gallery`}
+          />
+          <AttachAction
+            label={tp("attach.camera")}
+            onPress={photo.onCamera}
+            disabled={disabled}
+            testID={`${testID}-camera`}
+          />
+          {heading ? (
+            <Txt variant="sub" testID={`${testID}-line`}>
+              {tp("attach.evidenceNone")}
+            </Txt>
+          ) : null}
+        </>
+      ) : (
+        <>
+          <Txt variant="sub" testID={`${testID}-line`}>
+            {tp("attach.evidenceChosen")}
+          </Txt>
+          <AttachAction
+            label={tp("attach.replace")}
+            of={title}
+            onPress={photo.onGallery}
+            disabled={disabled}
+            testID={`${testID}-replace`}
+          />
+          <AttachAction
+            label={tp("attach.remove")}
+            of={title}
+            onPress={photo.onRemove}
+            disabled={disabled}
+            testID={`${testID}-remove`}
+          />
+        </>
+      )}
+      <PhotoProblem error={photo.error} testID={testID} />
+    </View>
   );
 }
 
@@ -358,14 +429,14 @@ export function ProposalForm(props: ProposalFormProps) {
               <CardHead card={card} />
               {card.differs ? <Txt variant="sub">{card.differs}</Txt> : null}
               {props.onNear ? (
-                <Link
+                <Button
+                  kind="secondary"
                   label={tp("proposals.choose")}
-                  accessibilityLabel={tp("proposals.chooseOn", { title: card.named })}
+                  hint={tp("proposals.chooseOn", { title: card.named })}
                   onPress={() => {
                     props.onNear?.(card.id);
                   }}
                   disabled={held}
-                  chevron
                   testID={`propose-near-choose-${card.id}`}
                 />
               ) : null}
@@ -374,14 +445,7 @@ export function ProposalForm(props: ProposalFormProps) {
           <Txt variant="sub">{tp("proposals.nearHint")}</Txt>
         </View>
       ) : null}
-      {props.photo ? (
-        <PhotoCard
-          {...props.photo}
-          disabled={props.photo.disabled === true || Boolean(props.locked)}
-          of="evidence"
-          testID="propose-photo"
-        />
-      ) : null}
+      {props.photo ? <EvidenceField photo={props.photo} locked={props.locked} heading testID="propose-photo" /> : null}
       <CheckRow
         label={tp("proposals.consent")}
         checked={fields.consent}
@@ -402,13 +466,23 @@ export type ProposalCardView = {
   title: string;
   line: string;
   rows: readonly { label: string; value: string; testID?: string }[];
+  /** The catalog's photo of the product a proposal became, beside its name, as F15 draws it (null:
+   * the labelled missing-photo state); left out while the proposal is only a description. */
+  photo?: PhotoView | undefined;
 };
 
 function ProposalCard({ product, place }: { product: ProposalCardView; place: string }) {
+  const named = product.line ? tp("products.named", { title: product.title, line: product.line }) : product.title;
   return (
     <Card testID="proposal-summary">
-      <Txt variant="section">{product.title}</Txt>
-      {product.line ? <Txt variant="sub">{product.line}</Txt> : null}
+      {product.photo === undefined ? (
+        <>
+          <Txt variant="section">{product.title}</Txt>
+          {product.line ? <Txt variant="sub">{product.line}</Txt> : null}
+        </>
+      ) : (
+        <CardHead card={{ id: "proposal", title: product.title, line: product.line, named, photo: product.photo }} />
+      )}
       <Rows bare rows={product.rows} />
       <Txt variant="sub" tone="forest">
         {place}
@@ -557,7 +631,12 @@ export function ProposalAsked(props: ProposalAskedProps) {
       <Card testID="proposal-request">
         <Txt variant="strong">{tp("proposals.asked.from")}</Txt>
         <Txt>{props.request.message}</Txt>
-        <AtLine words={(when) => when} at={props.request.at} />
+        <View style={styles.inline}>
+          <Icon name="clock" size={20} color={color.forest} />
+          <Txt variant="strong" tone="forest" accessibilityLabel={props.request.at.spoken} testID="proposal-request-at">
+            {props.request.at.text}
+          </Txt>
+        </View>
       </Card>
       {onSend ? (
         <>
@@ -573,13 +652,7 @@ export function ProposalAsked(props: ProposalAskedProps) {
             testID="proposal-answer"
           />
           {props.photo ? (
-            <PhotoCard
-              {...props.photo}
-              disabled={props.photo.disabled === true || Boolean(props.locked)}
-              of="evidence"
-              join
-              testID="proposal-photo"
-            />
+            <EvidenceField photo={props.photo} locked={props.locked} join testID="proposal-photo" />
           ) : null}
         </>
       ) : null}
@@ -735,6 +808,7 @@ export function ProposalWithdraw(props: ProposalWithdrawProps) {
 
 const styles = StyleSheet.create({
   stack: { gap: 8 },
+  inline: { flexDirection: "row", alignItems: "center", gap: 8 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   badges: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
 });
