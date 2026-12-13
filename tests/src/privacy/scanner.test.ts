@@ -7,7 +7,16 @@ import { describe, expect, it } from "vitest";
 import { runMatrix } from "./harness.ts";
 import { ACTIVE_ROLES, everyRole, type Row } from "./matrix.ts";
 import { documentOperations } from "./operations.ts";
-import { scanAnswer, scanLogs, SCANNER_WHITELISTS, type Check, type Finding, type Whitelists } from "./scanner.ts";
+import {
+  foundIn,
+  normalized,
+  scanAnswer,
+  scanLogs,
+  SCANNER_WHITELISTS,
+  type Check,
+  type Finding,
+  type Whitelists,
+} from "./scanner.ts";
 import { errorAnswer, fakeWorld, syntheticApp } from "./synthetic.ts";
 import type { Sentinel } from "./world.ts";
 
@@ -621,5 +630,42 @@ describe("the leak scanner", () => {
     expect(scanLogs(["not json"], world.sentinels)).toEqual([
       { check: "log", where: "log line 1", detail: "isn't JSON" },
     ]);
+  });
+
+  it("finds a sentinel exactly where reading each of its forms in the text would, in the sentinels' order", () => {
+    // A seeded generator over a small alphabet, the texts made partly of the sentinels' own forms, so
+    // forms overlap, repeat, sit at the text's start and end, run past it, or are shorter than the
+    // index's prefix, empty included; and each round brings new sentinels.
+    let seed = 20_261_213;
+    const next = (below: number) => {
+      seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648;
+      return Math.floor(seed / 65_536) % below;
+    };
+    const letters = (longest: number) =>
+      Array.from({ length: next(longest + 1) }, () => ["a", "a", "b", "1", "A", ".", "%41", " "][next(8)] ?? "").join(
+        "",
+      );
+    let compared = 0;
+    let atTheEnd = 0;
+    for (let round = 0; round < 400; round += 1) {
+      const sentinels: Sentinel[] = Array.from({ length: 1 + next(12) }, (_, at) => ({
+        label: `sentinel ${String(round)}.${String(at)}`,
+        forms: Array.from({ length: 1 + next(3) }, () => letters(14)),
+        visibleTo: [],
+      }));
+      const forms = sentinels.flatMap((sentinel) => sentinel.forms.map(normalized));
+      for (let probe = 0; probe < 20; probe += 1) {
+        const pieces = Array.from({ length: next(6) }, () =>
+          next(2) === 0 ? letters(8) : (forms[next(forms.length)] ?? ""),
+        );
+        const flat = normalized(pieces.join(""));
+        const expected = sentinels.filter((sentinel) => sentinel.forms.some((form) => flat.includes(normalized(form))));
+        expect(foundIn(flat, sentinels), flat).toEqual(expected);
+        compared += expected.length;
+        atTheEnd += forms.filter((form) => form.length >= 6 && flat.endsWith(form)).length;
+      }
+    }
+    expect(compared).toBeGreaterThan(1_000);
+    expect(atTheEnd).toBeGreaterThan(100);
   });
 });
