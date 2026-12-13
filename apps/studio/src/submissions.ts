@@ -2,9 +2,8 @@
 // (app/(studio)/catalogue/page.tsx), a shop's proposal (catalogue/[id]/) and a buyer's suggestion
 // (catalogue/suggestions/[id]/) share, apart from their layout: the queue's two filters and their
 // addresses, each row's link and group, the product as a shop's latest answer left it, the consent's
-// and the registration's words, and whether Stage 1's accept still takes a proposal until slice 4b
-// decides through decideCatalogSubmission. A buyer is never named: the contract gives Studio a
-// suggestion's id and nothing of its buyer (T13). src/submissions.test.ts tests these.
+// and the registration's words. A buyer is never named: the contract gives Studio a suggestion's id
+// and nothing of its buyer (T13). src/submissions.test.ts tests these.
 import type { ProposalBody, SubmissionPageBody, SuggestionBody } from "./api.ts";
 import { packText } from "./catalog.ts";
 import { t } from "./strings.ts";
@@ -169,23 +168,6 @@ export function suggestedLine(suggested: Suggested): string {
 /** The product as it stands: as the shop's latest answer corrected it, else as it was sent. */
 export function describedNow(proposal: Pick<ProposalBody, "proposed" | "current">): Described {
   return proposal.current ?? proposal.proposed;
-}
-
-/** Whether Stage 1's accept (decideCatalogProposal) still takes the proposal: the API answers
- * INVALID_REQUEST naming `outcome` for one that states more than Stage 1's description (a model, a
- * barcode, the category's attributes, even none of them stated, a used condition) or that the shop
- * corrected, since the variant made would not be the one described (FQ79's default): the API asks
- * whether the proposal holds attributes at all, so an empty list counts as stating them. Studio
- * offers that accept only for the others, until slice 4b approves through decideCatalogSubmission. */
-export function stageOneAccepts(proposal: Pick<ProposalBody, "proposed" | "current" | "condition">): boolean {
-  const { proposed } = proposal;
-  return (
-    proposal.current === undefined &&
-    proposal.condition !== "used" &&
-    proposed.model === undefined &&
-    proposed.gtin === undefined &&
-    proposed.attributes === undefined
-  );
 }
 
 /** What an approval or a match did at the branch, exactly as the API answered it (cat §6.2): never

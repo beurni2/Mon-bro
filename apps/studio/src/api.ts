@@ -134,7 +134,7 @@ export type OperationId =
   | "listStudioCatalogSubmissions"
   | "getStudioCatalogSuggestion"
   | "getStudioCatalogProposal"
-  | "decideCatalogProposal"
+  | "decideCatalogSubmission"
   | "searchVariants"
   | "getVariant"
   | "previewVariantMerge"

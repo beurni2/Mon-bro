@@ -215,14 +215,11 @@ const summary = (
   submitted_at?: string,
 ) => ({ id, merchant, status, branch_count, document_count, ...(submitted_at === undefined ? {} : { submitted_at }) });
 
-// S02's catalogue (handoff 2's F32 to F37 and F50; handoff 1's F51): Alimentation Wend's rice in a
-// 5 kg sack, as the contract's example proposes it, a television Wend Électronique proposed that the
-// catalog already has, the decisions' answers, a queue across the statuses, and the merge of a
-// duplicate television. Photos are links to public derivatives, never drawn (FQ19).
-const alimentationWend = { id: "mer_alimentation_wend", business_name: "Alimentation Wend" };
+// S02's catalogue (handoff 2's F32 to F37 and F50; handoff 1's F51): a television Wend Électronique
+// proposed that the catalog already has, and the merge of a duplicate television. Photos are links
+// to public derivatives, never drawn (FQ19). The decisions' answers are e2e/submission-fixtures.ts's
+// since slice 4b.
 const wendElectronique = { id: "mer_wend_electronique", business_name: "Wend Électronique" };
-const rice25 = { id: "var_riz_parfume_marque_du_marche_25kg", label: "Riz parfumé · Marque du Marché · sac de 25 kg" };
-const rice5 = { id: "var_riz_parfume_marque_du_marche_5kg", label: "Riz parfumé · Marque du Marché · sac de 5 kg" };
 const tvSpecs = [{ key: "ecran_pouces", label: "Écran", value: "43 pouces" }];
 const catalogVariant = (
   ref: { id: string; label: string },
@@ -249,22 +246,6 @@ const tvDuplicate = catalogVariant(
   "cat_electronique",
   { specs: tvSpecs },
 );
-const riceProposal = {
-  id: "cpr_riz_5kg",
-  merchant: alimentationWend,
-  branch: branch("br_alimentation_wend_pissy", alimentationWend.id, "Alimentation Wend", "zone_pissy", "Pissy"),
-  proposed: {
-    category_id: "cat_alimentation",
-    product_name: "Riz parfumé",
-    brand: "Marque du Marché",
-    pack: { count: 1, size: { value: 5, unit: "kg" }, container: "sac" },
-    specs: [],
-  },
-  photos: [],
-  status: "submitted",
-  possible_duplicates: [rice25],
-  created_at: "2026-12-01T16:05:00Z",
-};
 const tvProposal = {
   id: "cpr_tv_43",
   merchant: wendElectronique,
@@ -281,35 +262,12 @@ const tvProposal = {
   possible_duplicates: [{ id: tvKept.id, label: tvKept.label }],
   created_at: "2026-12-02T07:50:00Z",
 };
-const decidedProposal = (
-  proposal: Readonly<Record<string, unknown>>,
-  status: string,
-  reason: string,
-  variant?: { id: string; label: string },
-) => ({
-  ...proposal,
-  status,
-  // The API lists no possible duplicate once a proposal is decided.
-  possible_duplicates: [],
-  ...(variant === undefined ? {} : { variant }),
-  reason,
-  decided_at: DECIDED_AT,
-  decided_by: ben,
-});
 const proposal = {
   operation: "getStudioCatalogProposal",
   method: "GET",
   path: "/v1/studio/catalog-proposals/{proposal_id}",
   status: 200,
 } as const;
-const catalogDecision = {
-  operation: "decideCatalogProposal",
-  method: "POST",
-  path: "/v1/studio/catalog-proposals/{proposal_id}/decisions",
-  status: 201,
-} as const;
-const RICE_REJECTED = "Le format n’est pas précisé sur l’emballage. Ajouter une photo de l’étiquette.";
-
 // S14's switches (handoff 1's F55 and F56; handoff 2's F45 and F46): Ouagadougou's features, a
 // switch at each narrower scope, previews and changes of Le Prix du Jour, the history, the team.
 const fswitch = (
@@ -1037,31 +995,6 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   "web-prod": { ...overview, body: overviewBody(["admin"], "prod") },
   // F33: the television, with its note and two photos.
   "web-proposal-tv": { ...proposal, body: tvProposal },
-  // F36's "Décision enregistrée", as decideCatalogProposal answers each decision.
-  "web-decided-accepted": {
-    ...catalogDecision,
-    body: decidedProposal(riceProposal, "accepted", "Nouveau format, vérifié avec la boutique.", rice5),
-  },
-  "web-decided-tv-matched": {
-    ...catalogDecision,
-    body: decidedProposal(tvProposal, "matched", "Même téléviseur, déjà au catalogue.", {
-      id: tvKept.id,
-      label: tvKept.label,
-    }),
-  },
-  "web-decided-rejected": { ...catalogDecision, body: decidedProposal(riceProposal, "rejected", RICE_REJECTED) },
-  // Accepting the television the catalog already has (the Smart TV holds its equivalence key):
-  // the API's INVALID_REQUEST naming `outcome`, nothing written.
-  "web-accept-held": {
-    ...catalogDecision,
-    status: 422,
-    body: {
-      code: "INVALID_REQUEST",
-      message: "La demande est incomplète ou mal formée.",
-      request_id: "req_web_accept_held",
-      param: "outcome",
-    },
-  },
   // F32: the two televisions, read by id, and found by the search.
   "web-tv-pair": {
     operation: "getVariant",

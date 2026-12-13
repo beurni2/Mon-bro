@@ -1,11 +1,14 @@
 "use client";
 // The reason's field of the decisions S02 and S03 take: its label, its help, and what it
 // lacks once the operator left it empty or sent it without one (F49's marked field), announced by
-// its alert. Its id is "field-reason", which a form focuses when a send lacked the reason.
+// its alert. Its id is "field-reason", which a form focuses when a send lacked the reason; another
+// text a decision takes (S02's message to the shop) is the same field by another name
+// ("field-message").
 import { REASON_MAX } from "../../src/command.ts";
 
 /** The reason's field, with its help and what it lacks. */
 export function ReasonField({
+  name = "reason",
   label,
   help,
   missing,
@@ -16,6 +19,8 @@ export function ReasonField({
   onChange,
   onBlur,
 }: {
+  /** The form's field: "reason" unless said. */
+  readonly name?: "reason" | "message";
   readonly label: string;
   readonly help: string;
   readonly missing: string;
@@ -28,29 +33,29 @@ export function ReasonField({
 }) {
   return (
     <>
-      <label htmlFor="field-reason" className="card-lead">
+      <label htmlFor={`field-${name}`} className="card-lead">
         {label}
       </label>
       <textarea
-        id="field-reason"
-        name="reason"
+        id={`field-${name}`}
+        name={name}
         rows={3}
         maxLength={REASON_MAX}
         required={required}
         className={invalid ? "reason-field invalid" : "reason-field"}
         placeholder={placeholder}
         aria-invalid={invalid}
-        aria-describedby="reason-help reason-error"
+        aria-describedby={`${name}-help ${name}-error`}
         value={value}
         onChange={(event) => {
           onChange(event.target.value);
         }}
         onBlur={onBlur}
       />
-      <p id="reason-help" className="secondary">
+      <p id={`${name}-help`} className="secondary">
         {help}
       </p>
-      <p id="reason-error" className="field-error" role="alert">
+      <p id={`${name}-error`} className="field-error" role="alert">
         {invalid ? missing : null}
       </p>
     </>

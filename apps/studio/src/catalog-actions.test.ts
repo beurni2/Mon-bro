@@ -38,9 +38,14 @@ const formData = (fields: Readonly<Record<string, string | readonly string[]>>):
 
 const matchForm = {
   view: "match",
-  proposal: "cpr_riz_5kg",
+  proposal: "cpr_telesahel_43ts",
   command: { key: KEY, sentFor: null },
-  draft: { outcome: "match", variant: "", reason: "" },
+  draft: { outcome: "match", variant: "", asDescribed: false, message: "", reason: "" },
+} as const;
+const askForm = {
+  ...matchForm,
+  view: "request_information",
+  draft: { ...matchForm.draft, outcome: "request_information" },
 } as const;
 
 const preview = {
@@ -68,86 +73,117 @@ beforeEach(() => {
   vi.mocked(mockCookie).mockResolvedValue("code=201");
 });
 
+const PROPOSAL = "cpr_telesahel_43ts";
+
 describe("a proposal's forms", () => {
   it("go back to the proposal read again, whatever the step sent", async () => {
-    for (const previous of [null, matchForm, { view: "conflict", reason: "x" }]) {
+    for (const previous of [null, matchForm, { view: "recorded", record: {}, at: "" }]) {
       expect(await proposalStep(previous, formData({ intent: "back" }))).toEqual({ view: "proposal" });
     }
     expect(refresh).toHaveBeenCalledTimes(3);
   });
 
-  it("open a form only from the proposal, for one of the three outcomes and a well-formed id", async () => {
-    const opened = await proposalStep(
-      { view: "proposal" },
-      formData({ intent: "open", form: "reject", proposal: "cpr_riz_5kg" }),
-    );
-    expect(opened).toMatchObject({ view: "reject", proposal: "cpr_riz_5kg", draft: { outcome: "reject" } });
+  it("open a form only from the proposal, for one of the four outcomes and a well-formed id", async () => {
+    for (const view of ["approve", "match", "request_information", "reject"] as const) {
+      const opened = await proposalStep(
+        { view: "proposal" },
+        formData({ intent: "open", form: view, proposal: "cpr_telesahel_43ts", version: "3" }),
+      );
+      expect(opened).toMatchObject({ view, proposal: "cpr_telesahel_43ts", draft: { outcome: view }, seen: 3 });
+    }
     expect(
-      await proposalStep({ view: "proposal" }, formData({ intent: "open", form: "approve", proposal: "cpr_riz_5kg" })),
+      await proposalStep({ view: "proposal" }, formData({ intent: "open", form: "accept", proposal: "cpr_x" })),
     ).toEqual({ view: "proposal" });
     expect(
       await proposalStep({ view: "proposal" }, formData({ intent: "open", form: "reject", proposal: "../x" })),
     ).toEqual({ view: "proposal" });
     // A second press queued behind a form already open keeps what the page shows.
-    expect(await proposalStep(matchForm, formData({ intent: "open", form: "accept", proposal: "cpr_riz_5kg" }))).toBe(
+    expect(await proposalStep(matchForm, formData({ intent: "open", form: "reject", proposal: "cpr_x" }))).toBe(
       matchForm,
     );
-  });
-
-  it("go from an acceptance to the match or the rejection, for the form's own proposal, and from nothing else", async () => {
-    const acceptForm = {
-      ...matchForm,
-      view: "accept",
-      draft: { outcome: "accept", variant: "", reason: "Nouveau." },
-    } as const;
-    for (const [intent, view] of [
-      ["instead-match", "match"],
-      ["instead-reject", "reject"],
-    ] as const) {
-      const opened = await proposalStep(acceptForm, formData({ intent, proposal: "cpr_autre", reason: "Nouveau." }));
-      expect(opened).toMatchObject({ view, proposal: "cpr_riz_5kg", draft: { outcome: view, reason: "" } });
-      expect(opened).not.toMatchObject({ command: { key: KEY } });
-    }
-    // The way in is the refused acceptance's own buttons: "open" from a form keeps the page.
-    expect(await proposalStep(acceptForm, formData({ intent: "open", form: "match" }))).toBe(acceptForm);
-    const rejectForm = { ...matchForm, view: "reject", draft: { outcome: "reject", variant: "", reason: "" } } as const;
-    expect(await proposalStep(rejectForm, formData({ intent: "instead-match" }))).toBe(rejectForm);
-    expect(await proposalStep({ view: "proposal" }, formData({ intent: "instead-reject" }))).toEqual({
-      view: "proposal",
-    });
     expect(called).not.toHaveBeenCalled();
   });
 
-  it("search with the words typed and keep the draft, with the mock's cookie", async () => {
+  it("search Studio's catalog with the words typed and keep the draft, with the session's token and the mock's cookie", async () => {
     called.mockResolvedValueOnce({ ok: true, status: 200, data: { items: [] } });
     const state = await proposalStep(
       matchForm,
-      formData({ intent: "search", q: "riz", variant: "", reason: "Même riz" }),
-    );
-    expect(called).toHaveBeenCalledWith("searchVariants", expect.objectContaining({ mock: "code=201" }));
-    expect(state).toMatchObject({ view: "match", draft: { reason: "Même riz" }, search: { q: "riz", results: [] } });
-  });
-
-  it("send a decision with the session's token, and read the proposal again once it's recorded", async () => {
-    called.mockResolvedValueOnce({ ok: false, kind: "error", status: 409, error: { code: "STATE_CONFLICT" } as never });
-    const state = await proposalStep(
-      matchForm,
-      formData({ intent: "decide", variant: "var_riz_parfume_marque_du_marche_25kg", reason: "Même riz" }),
-    );
-    expect(called).toHaveBeenCalledWith(
-      "decideCatalogProposal",
-      expect.objectContaining({
-        token: "tok",
-        body: { outcome: "match", variant_id: "var_riz_parfume_marque_du_marche_25kg", reason: "Même riz" },
+      formData({
+        intent: "search",
+        proposal: PROPOSAL,
+        q: "tele",
+        variant: "",
+        as_described: "oui",
+        reason: "Même TV",
       }),
     );
-    expect(state).toEqual({ view: "conflict", reason: "Même riz" });
+    expect(called).toHaveBeenCalledWith(
+      "listStudioCatalog",
+      expect.objectContaining({ token: "tok", mock: "code=201" }),
+    );
+    expect(state).toMatchObject({
+      view: "match",
+      draft: { asDescribed: true, reason: "Même TV" },
+      search: { q: "tele", results: [] },
+    });
+  });
+
+  it("do nothing from a form sent for another proposal than the step's", async () => {
+    for (const intent of ["search", "decide"]) {
+      const sent = formData({ intent, proposal: "cpr_autre", version: "3", q: "tele", variant: "var_x", reason: "x" });
+      expect(await proposalStep(matchForm, sent)).toBe(matchForm);
+      expect(await proposalStep(matchForm, formData({ intent, version: "3", q: "tele", reason: "x" }))).toBe(matchForm);
+    }
+    expect(called).not.toHaveBeenCalled();
+  });
+
+  it("search nothing from a form that doesn't choose a variant", async () => {
+    expect(await proposalStep(askForm, formData({ intent: "search", q: "tele" }))).toBe(askForm);
+    expect(called).not.toHaveBeenCalled();
+  });
+
+  it("send a decision with the session's token at the version the form sent, and read the proposal again on a conflict", async () => {
+    called.mockResolvedValueOnce({
+      ok: false,
+      kind: "error",
+      status: 409,
+      error: { code: "VERSION_CONFLICT" } as never,
+    });
+    const state = await proposalStep(
+      askForm,
+      formData({
+        intent: "decide",
+        proposal: PROPOSAL,
+        version: "3",
+        message: "Le Wi-Fi est-il intégré ?",
+        variant: "var_x",
+      }),
+    );
+    expect(called).toHaveBeenCalledWith(
+      "decideCatalogSubmission",
+      expect.objectContaining({
+        token: "tok",
+        ifMatch: 3,
+        body: { outcome: "request_information", message: "Le Wi-Fi est-il intégré ?" },
+      }),
+    );
+    expect(state).toMatchObject({ view: "request_information", problem: { kind: "changed" } });
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 
-  it("send nothing from a step that isn't a form", async () => {
+  it("send nothing without a version, reading the proposal again; nothing from a step that isn't a form", async () => {
+    const state = await proposalStep(
+      askForm,
+      formData({ intent: "decide", proposal: PROPOSAL, version: "", message: "Lequel ?" }),
+    );
+    expect(state).toMatchObject({
+      view: "request_information",
+      draft: { message: "Lequel ?" },
+      problem: { kind: "noVersion" },
+    });
+    expect(refresh).toHaveBeenCalledTimes(1);
     const recorded = { view: "recorded", record: {}, at: "" };
-    expect(await proposalStep(recorded, formData({ intent: "decide", reason: "x" }))).toBe(recorded);
+    expect(await proposalStep(recorded, formData({ intent: "decide", version: "3", reason: "x" }))).toBe(recorded);
     expect(called).not.toHaveBeenCalled();
   });
 
@@ -161,14 +197,20 @@ describe("a proposal's forms", () => {
     await expect(
       proposalStep(
         matchForm,
-        formData({ intent: "decide", variant: "var_riz_parfume_marque_du_marche_25kg", reason: "Même riz" }),
+        formData({
+          intent: "decide",
+          proposal: PROPOSAL,
+          version: "3",
+          variant: "var_telesahel_43ts",
+          reason: "Même TV",
+        }),
       ),
     ).rejects.toThrow("redirect /connexion?motif=session");
     expect(endSession).toHaveBeenCalledTimes(1);
     vi.mocked(sessionState).mockResolvedValueOnce(null);
-    await expect(proposalStep(matchForm, formData({ intent: "decide", reason: "x" }))).rejects.toThrow(
-      "redirect /connexion",
-    );
+    await expect(
+      proposalStep(matchForm, formData({ intent: "decide", proposal: PROPOSAL, reason: "x" })),
+    ).rejects.toThrow("redirect /connexion");
   });
 });
 

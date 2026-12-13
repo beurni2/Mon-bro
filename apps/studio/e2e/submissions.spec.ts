@@ -3,8 +3,8 @@
 // filters, its two empty states and its pages; a shop's proposal as Studio reads it now (F30): the
 // product as the shop's answer corrected it and as sent, a reference photo as private evidence, the
 // consent, the exchanges, the duplicate group, waiting for the shop, withdrawn, and decided with the
-// registration as the API answered it; a buyer's suggestion, named by its id alone. Stage 1's
-// decisions stay until slice 4b: Stage 1's accept is offered only for a proposal it still takes.
+// registration as the API answered it; a buyer's suggestion, named by its id alone. Slice 4b's
+// decisions are e2e/decisions.spec.ts's.
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
 import { accessible, mock, plant, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
@@ -274,10 +274,14 @@ test("a proposal reads as the shop's answer corrected it, its photo private evid
     "href",
     "/catalogue/suggestions/csg_telesahel_43ts?file=submitted&source=shop",
   );
-  // Stage 1's accept would make the variant from Stage 1's description alone: not offered (FQ79).
-  const decide = page.getByRole("region", { name: "Décider de la proposition" });
-  await expect(decide.getByRole("button")).toHaveText(["Rattacher à une référence existante", "Refuser avec un motif"]);
-  await expect(decide).toContainText("cette proposition s’approuvera depuis l’éditeur du catalogue");
+  // F30's "Poursuivre la revue" (slice 4b).
+  const decide = page.getByRole("region", { name: "Poursuivre la revue" });
+  await expect(decide.getByRole("button")).toHaveText([
+    "Préparer une nouvelle variante",
+    "Rattacher à une entrée",
+    "Demander des informations",
+    "Refuser avec un motif",
+  ]);
   await expect(page.getByRole("link", { name: "Revenir à la file" })).toHaveAttribute(
     "href",
     "/catalogue?statut=submitted&source=shop",
@@ -306,7 +310,7 @@ test("a proposal waiting for the shop's answer, sent used without consent, offer
   await expect(page.getByRole("region", { name: "Informations demandées" })).toContainText(
     "En attente de la réponse de la boutique : aucune décision n’est possible d’ici là.",
   );
-  await expect(page.getByRole("region", { name: "Décider de la proposition" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Poursuivre la revue" })).toHaveCount(0);
   await expect(page.getByRole("main").getByRole("button")).toHaveCount(0);
   await accessible(page);
   await shoot(page, "S02-proposition-en-attente-de-la-boutique", ["1280", "390"]);
@@ -330,7 +334,7 @@ test("a decided proposal shows whether Studio found it as described and the regi
   await expect(decision).toContainText(/Par\s*Ben/u);
   await expect(decision).toContainText(/Tel que décrit\s*Oui/u);
   await expect(decision).toContainText(/Inscription\s*Inscription créée à la boutique/u);
-  await expect(decision).toContainText(/Note pour le dossier\s*Identité et Wi-Fi vérifiés/u);
+  await expect(decision).toContainText(/Motif\s*Identité et Wi-Fi vérifiés/u);
   await expect(
     page.getByText("Cette proposition est déjà décidée : aucune autre décision n’est possible."),
   ).toBeVisible();

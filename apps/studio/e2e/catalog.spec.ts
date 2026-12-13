@@ -1,16 +1,14 @@
 // S02's catalogue against the contract's mock (spec §6, §19, §24, §26; ux §19, §27; T1, T22, T54,
-// T59; FQ33): a Stage 1 proposal (F33; the queue and submissions v2's reads are
-// e2e/submissions.spec.ts's since slice 4a), its three decisions
-// (accept, match with the catalog's search, reject: F34), the decision recorded, a proposal decided
-// meanwhile, the merge of a duplicate variant (F32, handoff 1's F51), blocked (F35), out of date and
-// made (F36), and the refused state (F47), with what Studio's server sent the API: each decision's
-// and merge's body, and its Idempotency-Key kept across a retry.
+// T59; FQ33): a Stage 1 proposal (F33) as the API answered it before slice 2d, without its version,
+// which Studio can't decide (the queue, submissions v2's reads and slice 4b's decisions are
+// e2e/submissions.spec.ts's and e2e/decisions.spec.ts's), the merge of a duplicate variant (F32,
+// handoff 1's F51), blocked (F35), out of date and made (F36), and the refused state (F47), with what
+// Studio's server sent the API: each merge's body, and its Idempotency-Key kept across a retry.
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
 import { accessible, mock, plant, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
-const DECISIONS = "/v1/studio/catalog-proposals/cpr_riz_5kg/decisions";
 const MERGES = "/v1/studio/variant-merges";
 const PREVIEWS = "/v1/studio/variant-merge-previews";
 const BOTH = "/catalogue/fusion?doublon=var_smart_tv_43_doublon&cible=var_smart_tv_43";
@@ -41,7 +39,7 @@ async function openMerge(page: Page, context: BrowserContext, choices: Readonly<
   await expect(title(page)).toHaveText("Choisir la référence à conserver");
 }
 
-test("a proposal shows the product as described, the missing photo, the catalog's close references and the decisions (F33)", async ({
+test("a proposal without its version shows the product, the missing photo and the close references, and offers no decision (F33)", async ({
   page,
   context,
 }) => {
@@ -60,16 +58,15 @@ test("a proposal shows the product as described, the missing photo, the catalog'
   await expect(page.getByRole("region", { name: "Références proches" })).toContainText(
     "Riz parfumé · Marque du Marché · sac de 25 kg",
   );
-  const decide = page.getByRole("region", { name: "Décider de la proposition" });
-  await expect(decide.getByRole("button")).toHaveText([
-    "Ajouter au catalogue",
-    "Rattacher à une référence existante",
-    "Refuser avec un motif",
-  ]);
+  // The contract's Stage 1 example predates slice 2d's version, which a decision sends back in
+  // If-Match: nothing to decide from this read.
+  const decide = page.getByRole("region", { name: "Poursuivre la revue" });
+  await expect(decide).toContainText("Cette proposition ne donne pas sa version : rechargez la page avant de décider.");
+  await expect(decide.getByRole("button")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Catalogue", exact: true })).toHaveAttribute("aria-current", "true");
   await expect(page.getByRole("link", { name: "Revenir à la file" })).toHaveAttribute("href", "/catalogue");
   await accessible(page);
-  await shoot(page, "S02-proposition");
+  await shoot(page, "S02-proposition-sans-version", ["1280", "390"]);
 });
 
 test("a proposal's note and photos: links to the public derivatives, opened in a new window", async ({
@@ -116,8 +113,7 @@ test("a decided proposal shows its decision and the reason the shop reads, with 
   await expect(
     page.getByText("Cette proposition est déjà décidée : aucune autre décision n’est possible."),
   ).toBeVisible();
-  await expect(page.getByRole("button", { name: "Ajouter au catalogue" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Chercher une référence existante" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Poursuivre la revue" }).getByRole("button")).toHaveCount(0);
   await accessible(page);
   await shoot(page, "S02-proposition-refusee", ["1280", "390"]);
 });
@@ -138,279 +134,6 @@ test("a proposal the API doesn't show, or an id Studio wouldn't send, is missing
   await page.goto("/catalogue/cpr_riz_5kg");
   await expect(title(page)).toHaveText("Proposition indisponible");
   await expect(page.getByRole("link", { name: "Réessayer" })).toHaveAttribute("href", "/catalogue/cpr_riz_5kg");
-});
-
-test("an acceptance asks a note for the record, then is recorded with the variant made", async ({ page, context }) => {
-  await openProposal(page, context, { decideCatalogProposal: "example=web-decided-accepted" });
-  await page.getByRole("button", { name: "Ajouter au catalogue" }).click();
-  await expect(title(page)).toHaveText("Ajouter au catalogue");
-  await expect(title(page)).toBeFocused();
-  await expect(page.getByRole("region", { name: "Effet de la décision" })).toContainText(
-    "Une nouvelle référence est créée telle que la boutique l’a décrite.",
-  );
-  const note = page.getByRole("textbox", { name: "Note pour le dossier" });
-  const confirm = page.getByRole("button", { name: "Confirmer l’ajout" });
-  await expect(confirm).toBeDisabled();
-  await note.focus();
-  await note.blur();
-  await expect(page.getByText("Indiquez une note pour le dossier, en 500 caractères au plus.")).toBeVisible();
-  await expect(note).toHaveAttribute("aria-invalid", "true");
-  await expect(page.getByText(/État après confirmation\s*Ajoutée au catalogue/u)).toBeVisible();
-  await accessible(page);
-  await shoot(page, "S02-ajout-note-manquante", ["1280", "390"]);
-  await note.fill("  Nouveau format, vérifié avec la boutique. ");
-  await confirm.click();
-  await expect(title(page)).toHaveText("Décision enregistrée");
-  await expect(page.getByRole("region", { name: "Suivi de la décision" })).toContainText(
-    /La proposition est ajoutée au catalogue\.\s*La note reste dans le dossier\./u,
-  );
-  const decision = page.getByRole("region", { name: "Ajoutée au catalogue" });
-  await expect(decision).toContainText(/Référence\s*Riz parfumé · Marque du Marché · sac de 5 kg/u);
-  await expect(decision).toContainText(/Par\s*Ben/u);
-  await expect(decision.getByRole("heading", { name: "Note pour le dossier" })).toBeVisible();
-  const [request] = await sent(DECISIONS);
-  expect(request?.fields).toEqual({ outcome: "accept", reason: "Nouveau format, vérifié avec la boutique." });
-  expect(request?.idempotencyKey).toMatch(UUID);
-  expect(request?.bearer).toBe("mock-access-token-studio");
-  await accessible(page);
-  await shoot(page, "S02-decision-enregistree");
-});
-
-test("a match chooses a close reference or one found with the catalog's search, with a note", async ({
-  page,
-  context,
-}) => {
-  await openProposal(
-    page,
-    context,
-    { getStudioCatalogProposal: "example=web-proposal-tv", decideCatalogProposal: "example=web-decided-tv-matched" },
-    "/catalogue/cpr_tv_43",
-  );
-  await page.getByRole("button", { name: "Chercher une référence existante" }).click();
-  await expect(title(page)).toHaveText("Rattacher à une référence existante");
-  const close = page.getByRole("group", { name: "Références proches" });
-  await expect(close.getByRole("radio")).toHaveCount(1);
-  await page.getByRole("searchbox", { name: "Chercher une référence" }).fill("kit");
-  await page.getByRole("button", { name: "Chercher", exact: true }).click();
-  const results = page.getByRole("group", { name: "Résultats pour « kit »" });
-  await expect(page.locator("#results-title")).toBeFocused();
-  // The contract's example search answers every product; the close reference isn't listed twice.
-  await expect(results.getByRole("radio")).toHaveCount(5);
-  await expect(results.getByText("Smart TV 43 pouces")).toHaveCount(0);
-  await expect(results).toContainText(/Huile végétale · 5 L\s*bidon de 5\s+L/u);
-  expect((await sent("/v1/catalog/variants")).at(-1)?.path).toBe("/v1/catalog/variants?q=kit");
-  const note = page.getByRole("textbox", { name: "Note pour le dossier" });
-  await note.fill("Même téléviseur, déjà au catalogue.");
-  await note.blur();
-  await expect(page.getByText("Choisissez la référence existante.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Confirmer le rattachement" })).toBeDisabled();
-  await accessible(page);
-  await shoot(page, "S02-rattachement", ["1280", "390", "320"]);
-  await close.getByRole("radio", { name: /Smart TV 43 pouces/u }).check();
-  await expect(page.getByText("Choisissez la référence existante.")).toHaveCount(0);
-  await page.getByRole("button", { name: "Confirmer le rattachement" }).click();
-  await expect(title(page)).toHaveText("Décision enregistrée");
-  await expect(page.getByRole("region", { name: "Suivi de la décision" })).toContainText(
-    "La proposition est rattachée à Smart TV 43 pouces.",
-  );
-  const [request] = await sent("/v1/studio/catalog-proposals/cpr_tv_43/decisions");
-  expect(request?.fields).toEqual({
-    outcome: "match",
-    variant_id: "var_smart_tv_43",
-    reason: "Même téléviseur, déjà au catalogue.",
-  });
-});
-
-test("an acceptance the catalog refuses says so, reads the proposal again, and leads to the match", async ({
-  page,
-  context,
-}) => {
-  const PROPOSAL = "/v1/studio/catalog-proposals/cpr_tv_43";
-  await openProposal(
-    page,
-    context,
-    { getStudioCatalogProposal: "example=web-proposal-tv", decideCatalogProposal: "example=web-accept-held" },
-    "/catalogue/cpr_tv_43",
-  );
-  await page.getByRole("button", { name: "Ajouter au catalogue" }).click();
-  await expect(title(page)).toHaveText("Ajouter au catalogue");
-  const note = page.getByRole("textbox", { name: "Note pour le dossier" });
-  await note.fill("Nouveau modèle.");
-  const readBefore = (await sent(PROPOSAL)).length;
-  await page.getByRole("button", { name: "Confirmer l’ajout" }).click();
-  const problem = page.getByRole("alert", { name: "Décision non enregistrée" });
-  await expect(problem.getByRole("heading", { name: "Décision non enregistrée" })).toBeFocused();
-  await expect(problem).toHaveText(
-    /^Décision non enregistréeLe catalogue n’accepte pas cette référence telle que la boutique l’a décrite\s: une référence porte déjà cette description ou ce libellé, ou ce libellé ne peut pas y être enregistré\. Rien n’a été ajouté\. Rattachez la proposition à la référence qui décrit ce produit, ou refusez-la avec un motif\.$/u,
-  );
-  // The proposal was read again behind the refusal.
-  expect((await sent(PROPOSAL)).length).toBeGreaterThan(readBefore);
-  // The match leads; the acceptance stays offered, its note kept.
-  const decide = page.getByRole("region", { name: "Décider de la proposition" });
-  await expect(decide.getByRole("button")).toHaveText([
-    "Rattacher à une référence existante",
-    "Confirmer l’ajout",
-    "Refuser avec un motif",
-    "Revenir à la proposition",
-  ]);
-  await expect(decide.getByRole("button", { name: "Rattacher à une référence existante" })).toHaveClass(/\bprimary\b/u);
-  await expect(note).toHaveValue("Nouveau modèle.");
-  await accessible(page);
-  await shoot(page, "S02-ajout-deja-au-catalogue", ["1280", "390"]);
-  // The same body again sends the same key (T54).
-  await page.getByRole("button", { name: "Confirmer l’ajout" }).click();
-  await expect(problem.getByRole("heading", { name: "Décision non enregistrée" })).toBeFocused();
-  const accepts = await sent(`${PROPOSAL}/decisions`);
-  expect(accepts.map((r) => r.fields)).toEqual([
-    { outcome: "accept", reason: "Nouveau modèle." },
-    { outcome: "accept", reason: "Nouveau modèle." },
-  ]);
-  expect(accepts[1]?.idempotencyKey).toBe(accepts[0]?.idempotencyKey);
-  await page.getByRole("button", { name: "Rattacher à une référence existante" }).click();
-  await expect(title(page)).toHaveText("Rattacher à une référence existante");
-  await expect(title(page)).toBeFocused();
-  await expect(
-    page.getByRole("group", { name: "Références proches" }).getByRole("radio", { name: /^Smart TV 43 pouces/u }),
-  ).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Note pour le dossier" })).toHaveValue("");
-  expect(await sent(`${PROPOSAL}/decisions`)).toHaveLength(2);
-});
-
-test("a rejection's reason is what the shop reads, and says what's missing (F34; FQ33)", async ({ page, context }) => {
-  await openProposal(page, context, { decideCatalogProposal: "example=web-decided-rejected" });
-  await page.getByRole("button", { name: "Refuser avec un motif" }).click();
-  await expect(title(page)).toHaveText("Refuser la proposition");
-  await expect(page.getByRole("region", { name: "La boutique recevra ce motif" })).toBeVisible();
-  const reason = page.getByRole("textbox", { name: "Motif du refus" });
-  await expect(page.getByText(/Dites ce qui manque ou ce qui ne convient pas/u)).toBeVisible();
-  await accessible(page);
-  await shoot(page, "S02-refus");
-  await reason.fill("Le format n’est pas précisé sur l’emballage. Ajouter une photo de l’étiquette.");
-  await page.getByRole("button", { name: "Confirmer le refus" }).click();
-  await expect(title(page)).toHaveText("Décision enregistrée");
-  await expect(page.getByRole("region", { name: "Suivi de la décision" })).toContainText(
-    "La proposition est refusée. La boutique pourra lire le motif dans le suivi de sa proposition.",
-  );
-  await expect(
-    page.getByRole("region", { name: "Refusée" }).getByRole("heading", { name: "Motif transmis à la boutique" }),
-  ).toBeVisible();
-  const [request] = await sent(DECISIONS);
-  expect(request?.fields).toEqual({
-    outcome: "reject",
-    reason: "Le format n’est pas précisé sur l’emballage. Ajouter une photo de l’étiquette.",
-  });
-  await shoot(page, "S02-refus-enregistre", ["1280", "390"]);
-});
-
-test("a decision that got no answer may have been recorded: its retry sends the same key (T54)", async ({
-  page,
-  context,
-}) => {
-  await openProposal(page, context, { decideCatalogProposal: "code=502" });
-  await page.getByRole("button", { name: "Refuser avec un motif" }).click();
-  await page.getByRole("textbox", { name: "Motif du refus" }).fill("Photo illisible.");
-  const confirm = page.getByRole("button", { name: "Confirmer le refus" });
-  await confirm.click();
-  const problem = page.getByRole("alert").filter({ hasText: "Réponse non reçue" });
-  await expect(problem).toContainText(
-    "Le service n’a pas répondu\u00a0: la décision a peut-être été enregistrée. Confirmez à nouveau sans rien modifier\u00a0: elle ne sera enregistrée qu’une fois.",
-  );
-  await expect(problem.getByRole("heading")).toBeFocused();
-  await confirm.click();
-  await expect.poll(async () => (await sent(DECISIONS)).length).toBe(2);
-  await page.getByRole("textbox", { name: "Motif du refus" }).fill("Photo de l’étiquette illisible.");
-  await confirm.click();
-  await expect.poll(async () => (await sent(DECISIONS)).length).toBe(3);
-  const keys = (await sent(DECISIONS)).map((r) => r.idempotencyKey);
-  expect(keys[0]).toMatch(UUID);
-  expect(keys[1]).toBe(keys[0]);
-  expect(keys[2]).toMatch(UUID);
-  expect(keys[2]).not.toBe(keys[0]);
-  await shoot(page, "S02-decision-sans-reponse", ["1280", "390"]);
-});
-
-test("a proposal decided meanwhile reloads, and the text typed is shown, not sent again", async ({ page, context }) => {
-  await openProposal(page, context, { decideCatalogProposal: "code=409, example=STATE_CONFLICT" });
-  await page.getByRole("button", { name: "Ajouter au catalogue" }).click();
-  await page.getByRole("textbox", { name: "Note pour le dossier" }).fill("Nouveau format.");
-  await mock(context, {
-    getStudioCatalogProposal: "example=rejected",
-    decideCatalogProposal: "code=409, example=STATE_CONFLICT",
-  });
-  await page.getByRole("button", { name: "Confirmer l’ajout" }).click();
-  await expect(title(page)).toHaveText("Proposition déjà décidée");
-  const conflict = page.getByRole("region", { name: "Une autre décision a été enregistrée" });
-  await expect(conflict).toContainText(
-    "La proposition a été rechargée. Ce que vous avez saisi n’a pas été enregistré.",
-  );
-  await expect(conflict).toContainText("Proposition · Refusée");
-  await expect(conflict).not.toContainText("peut-être");
-  await expect(page.getByRole("region", { name: "Votre texte saisi" })).toContainText("Nouveau format.");
-  await expect(page.getByRole("region", { name: "Refusée" })).toContainText("Le format n’est pas précisé");
-  await accessible(page);
-  await shoot(page, "S02-deja-decidee");
-  await page.getByRole("button", { name: "Revenir à la proposition" }).click();
-  await expect(title(page)).toHaveText("Examiner la proposition");
-  await expect(page.getByRole("button", { name: "Ajouter au catalogue" })).toHaveCount(0);
-  expect(await sent(DECISIONS)).toHaveLength(1);
-});
-
-test("a conflict on a proposal still in review says it changed, not that another decision was recorded", async ({
-  page,
-  context,
-}) => {
-  await openProposal(page, context, { decideCatalogProposal: "code=409, example=STATE_CONFLICT" });
-  await page.getByRole("button", { name: "Ajouter au catalogue" }).click();
-  await page.getByRole("textbox", { name: "Note pour le dossier" }).fill("Nouveau format.");
-  await page.getByRole("button", { name: "Confirmer l’ajout" }).click();
-  await expect(title(page)).toHaveText("Proposition modifiée");
-  await expect(page.getByRole("region", { name: "La proposition a changé" })).toContainText("Proposition · En revue");
-  await page.getByRole("button", { name: "Revenir à la proposition" }).click();
-  await expect(page.getByRole("button", { name: "Ajouter au catalogue" })).toBeVisible();
-});
-
-test("after a decision that got no answer, a conflict says the decision recorded may be the operator's own", async ({
-  page,
-  context,
-}) => {
-  await openProposal(page, context, { decideCatalogProposal: "code=502" });
-  await page.getByRole("button", { name: "Ajouter au catalogue" }).click();
-  const note = page.getByRole("textbox", { name: "Note pour le dossier" });
-  await note.fill("Nouveau format.");
-  await page.getByRole("button", { name: "Confirmer l’ajout" }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "Réponse non reçue" })).toBeVisible();
-  await mock(context, {
-    getStudioCatalogProposal: "example=rejected",
-    decideCatalogProposal: "code=409, example=STATE_CONFLICT",
-  });
-  await note.fill("Nouveau format confirmé.");
-  await page.getByRole("button", { name: "Confirmer l’ajout" }).click();
-  await expect(title(page)).toHaveText("Proposition déjà décidée");
-  await expect(page.getByRole("region", { name: "Une décision a été enregistrée" })).toContainText(
-    "Un envoi précédent est resté sans réponse\u00a0: la décision enregistrée est peut-être la vôtre. Vérifiez-la ci-dessous.",
-  );
-  const keys = (await sent(DECISIONS)).map((r) => r.idempotencyKey);
-  expect(keys).toHaveLength(2);
-  expect(keys[1]).not.toBe(keys[0]);
-});
-
-test("a decision the API refuses shows the refused state without signing out; an ended session signs in again", async ({
-  page,
-  context,
-}) => {
-  await openProposal(page, context, { decideCatalogProposal: "code=403, example=FORBIDDEN" });
-  await page.getByRole("button", { name: "Ajouter au catalogue" }).click();
-  await page.getByRole("textbox", { name: "Note pour le dossier" }).fill("Nouveau format.");
-  await page.getByRole("button", { name: "Confirmer l’ajout" }).click();
-  await expect(title(page)).toHaveText("Accès refusé");
-  await expect(page.getByText(/^Référence /u)).toBeVisible();
-  await page.getByRole("button", { name: "Revenir à la proposition" }).click();
-  await expect(title(page)).toHaveText("Examiner la proposition");
-  await mock(context, { decideCatalogProposal: "code=401, example=UNAUTHENTICATED" });
-  await page.getByRole("button", { name: "Ajouter au catalogue" }).click();
-  await page.getByRole("textbox", { name: "Note pour le dossier" }).fill("Nouveau format.");
-  await page.getByRole("button", { name: "Confirmer l’ajout" }).click();
-  await expect(page).toHaveURL(/\/connexion\?motif=session$/u);
 });
 
 test("a merge starts by choosing the duplicate, then the variant kept, with the catalog's search (F32)", async ({

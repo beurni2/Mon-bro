@@ -22,7 +22,6 @@ import {
   queuePath,
   registrationWords,
   sourceOf,
-  stageOneAccepts,
   statusWord,
   SUBMISSION_STATUSES,
   submissionHref,
@@ -138,19 +137,6 @@ describe("a shop's proposal", () => {
   it("words the condition sold", () => {
     expect(conditionWord("new")).toBe("Neuf");
     expect(conditionWord("used")).toBe("D’occasion");
-  });
-
-  it("is offered Stage 1's accept only when it states no more than Stage 1's description (FQ79)", () => {
-    expect(stageOneAccepts(stageOne)).toBe(true);
-    expect(stageOneAccepts({ ...stageOne, condition: "new" })).toBe(true);
-    expect(stageOneAccepts({ ...stageOne, condition: "used" })).toBe(false);
-    // The API refuses a proposal holding attributes, an empty list too (its `attributes IS NOT NULL`).
-    expect(stageOneAccepts({ ...stageOne, proposed: { ...stageOne.proposed, attributes: [] } })).toBe(false);
-    expect(stageOneAccepts({ ...stageOne, proposed: { ...stageOne.proposed, model: "43TS" } })).toBe(false);
-    expect(stageOneAccepts({ ...stageOne, proposed: { ...stageOne.proposed, gtin: "12345678" } })).toBe(false);
-    expect(stageOneAccepts({ ...stageOne, current: stageOne.proposed })).toBe(false);
-    // The contract's v2 proposal states a model and attributes, and the shop corrected it.
-    expect(stageOneAccepts(approved)).toBe(false);
   });
 
   it("says the registration as the API answered it, each reason its own words", () => {
