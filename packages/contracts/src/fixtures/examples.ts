@@ -7,6 +7,7 @@ import { messageOf, type ErrorCodeName } from "../errors.ts";
 import { CATALOG_V2_EXAMPLES } from "./catalog-v2.ts";
 import { COUNTER_EXAMPLES } from "./counter.ts";
 import { INTENT_EXAMPLES } from "./intents.ts";
+import { SUBMISSION_EXAMPLES } from "./submissions.ts";
 import { SUPPORT_EXAMPLES } from "./support.ts";
 import {
   branches,
@@ -927,6 +928,7 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
     },
   },
   ...CATALOG_V2_EXAMPLES,
+  ...SUBMISSION_EXAMPLES,
   ...INTENT_EXAMPLES,
   ...COUNTER_EXAMPLES,
   ...SUPPORT_EXAMPLES,

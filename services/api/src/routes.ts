@@ -75,6 +75,13 @@ import {
   listStudioVerifications,
 } from "./studio-verification.ts";
 import { decideCatalogProposal, getStudioCatalogProposal, listStudioCatalogProposals } from "./studio-catalog.ts";
+import {
+  answerCatalogProposal,
+  decideCatalogSubmission,
+  getCatalogProposal,
+  listStudioCatalogSubmissions,
+  withdrawCatalogProposal,
+} from "./submissions.ts";
 import { mergeVariants, previewVariantMerge } from "./studio-merge.ts";
 import {
   applyFeatureSwitch,
@@ -135,6 +142,11 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   listStudioCatalogProposals,
   getStudioCatalogProposal,
   decideCatalogProposal,
+  getCatalogProposal,
+  answerCatalogProposal,
+  withdrawCatalogProposal,
+  listStudioCatalogSubmissions,
+  decideCatalogSubmission,
   listBranchStock,
   recordStockMovement,
   listStockMovements,
@@ -186,6 +198,8 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   revokeCatalogImage,
 };
 
+const SLICE_2D_SUGGESTIONS =
+  "Stage 2, slice 2d's second part (api/st2-suggestions): buyers' suggestions (docs/plans/stage-2-submissions.md section 6)";
 const SLICE_3 = "Stage 2, slice 3 (api/st2-requests): requests and Demandes (docs/plans/stage-2-api.md section 6)";
 const SLICE_4 = "Stage 2, slice 4 (api/st2-offers): offers, matches and threads (docs/plans/stage-2-api.md section 7)";
 const SLICE_5 =
@@ -202,6 +216,12 @@ const SLICE_8 =
  * doesn't serve.
  */
 export const PLANNED: Readonly<Record<string, string>> = {
+  suggestCatalogProduct: SLICE_2D_SUGGESTIONS,
+  listMyCatalogSuggestions: SLICE_2D_SUGGESTIONS,
+  getMyCatalogSuggestion: SLICE_2D_SUGGESTIONS,
+  answerCatalogSuggestion: SLICE_2D_SUGGESTIONS,
+  getStudioCatalogSuggestion: SLICE_2D_SUGGESTIONS,
+  decideCatalogSuggestion: SLICE_2D_SUGGESTIONS,
   previewIntent: SLICE_3,
   createIntent: SLICE_3,
   getIntent: SLICE_3,

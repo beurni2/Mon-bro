@@ -112,7 +112,7 @@ describe("the document", () => {
     expect(new Set(ids).size).toBe(ids.length);
     const routes = OPERATIONS.map((op) => `${op.method} ${op.path}`);
     expect(new Set(routes).size).toBe(routes.length);
-    expect(OPERATIONS.length).toBe(160);
+    expect(OPERATIONS.length).toBe(171);
   });
 
   it("names every schema it lists from some operation, so none is left over", () => {

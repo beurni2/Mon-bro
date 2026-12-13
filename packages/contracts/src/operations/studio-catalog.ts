@@ -8,7 +8,7 @@ import type { Operation } from "../operation.ts";
 import { opt } from "../registry.ts";
 import { CatalogEntryKind } from "../schemas/catalog.ts";
 import * as sc from "../schemas/studio-catalog.ts";
-import { PreviewApplication } from "../schemas/studio.ts";
+import { PreviewApplication, StudioCatalogProposal } from "../schemas/studio.ts";
 
 export const STUDIO_CATALOG_OPERATIONS: Operation[] = [
   {
@@ -306,6 +306,64 @@ export const STUDIO_CATALOG_OPERATIONS: Operation[] = [
     versioned: true,
     body: sc.CatalogImageRevoke,
     ok: { status: 201, json: sc.CatalogImageRevocation },
+    errors: ["STATE_CONFLICT"],
+  },
+  {
+    id: "listStudioCatalogSubmissions",
+    method: "get",
+    path: "/v1/studio/catalog-submissions",
+    summary: "Review missing products",
+    description:
+      "The queue of shops' proposals and buyers' suggestions, labelled by source, oldest first (S02 / Variantes manquantes; cat §6; FQ54, FQ55): each with its duplicate group's count, for Studio alone (cat §6.2), and a buyer never named (T13).",
+    studioRoles: ["admin"],
+    query: Type.Object({
+      status: opt(
+        Type.Enum(["submitted", "needs_information", "accepted", "matched", "resolved", "rejected", "withdrawn"], {
+          description:
+            "Of either source: `submitted` and `needs_information` both; `accepted`, `matched` and `withdrawn` a shop's alone; `resolved` a buyer's alone; `rejected` both.",
+        }),
+      ),
+      source: opt(Type.Enum(["shop", "buyer"])),
+      ...pageQuery,
+    }),
+    ok: { status: 200, json: sc.StudioCatalogSubmissionPage },
+  },
+  {
+    id: "decideCatalogSubmission",
+    method: "post",
+    path: "/v1/studio/catalog-proposals/{proposal_id}/reviews",
+    summary: "Decide on a shop's proposal",
+    description:
+      "Approve it as the published variant Studio made for it, match it to an existing published variant, ask the shop for information, or reject it with the reason the shop reads (S02 / Proposition; cat §6.1, §6.2; FQ54). With the shop's consent, an approval or a match registers the variant at the shop's branch in the proposal's condition, in the same command, only if Studio says it is the product described (FQ79), the variant allows the condition and the consent's giver can still register there; the answer's `registration` says what happened, and a retry registers nothing twice (CAT-04). A family, a draft, an archived or merged variant, or an id that names nothing answers INVALID_REQUEST naming `entry_id`. A proposal not waiting for Studio answers STATE_CONFLICT; one the shop answered or withdrew since it was read, VERSION_CONFLICT.",
+    studioRoles: ["admin"],
+    idempotent: true,
+    versioned: true,
+    body: sc.CatalogSubmissionDecision,
+    ok: { status: 201, json: StudioCatalogProposal },
+    errors: ["STATE_CONFLICT"],
+  },
+  {
+    id: "getStudioCatalogSuggestion",
+    method: "get",
+    path: "/v1/studio/catalog-suggestions/{suggestion_id}",
+    summary: "Examine a buyer's suggested product",
+    description:
+      "One suggestion, by its id alone (never its buyer, T13; FQ55), with its exchanges, its duplicate group and, once decided, the decision (S02 / Proposition).",
+    studioRoles: ["admin"],
+    ok: { status: 200, json: sc.StudioCatalogSuggestion },
+  },
+  {
+    id: "decideCatalogSuggestion",
+    method: "post",
+    path: "/v1/studio/catalog-suggestions/{suggestion_id}/decisions",
+    summary: "Decide on a buyer's suggested product",
+    description:
+      "Resolve it to a published family or variant, ask the buyer for information, or reject it with the reason the buyer reads (cat §6.3; FQ55). A resolution tells the buyer, who checks the entry and publishes their own request; nothing reaches any shop. An entry that isn't published, or is archived, answers INVALID_REQUEST naming `entry_id`. A suggestion not waiting for Studio answers STATE_CONFLICT; one the buyer answered since it was read, VERSION_CONFLICT.",
+    studioRoles: ["admin"],
+    idempotent: true,
+    versioned: true,
+    body: sc.CatalogSuggestionDecision,
+    ok: { status: 201, json: sc.StudioCatalogSuggestion },
     errors: ["STATE_CONFLICT"],
   },
 ];

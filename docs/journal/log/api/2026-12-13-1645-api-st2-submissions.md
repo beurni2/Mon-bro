@@ -1,0 +1,8 @@
+#### 2026-12-13 16:45 UTC · api · api/st2-submissions · PR none
+
+**Did:** Started slice 2d's part 1, shops' submissions v2, from `main` at `8ec0c8b`. Recorded PR #130's merge (approved at `01b1564` by decision card, 15:56 UTC; held for the web lane's PR #127 and the app lane's PR #129; squash-merged as `8ec0c8b`, 16:41 UTC). Added `docs/plans/stage-2-submissions.md` (both parts: the contract, migrations 0020 and 0021, the operations, the locks, the tests, the privacy matrix, the readings), ADR-055 (the catalog suggestion in T24's lock order, proposed) in `docs/DECISIONS.md`, and FQ79 (who judges that an approved product is the one the shop described) and FQ80 (contact details in a buyer's suggestion) with their defaults in `docs/QUESTIONS.md`.
+**Why:** `docs/plans/stage-2-api.md` section 2 puts slice 2d after 2c; CLAUDE.md, "How you work": the plan first. ADR-042 asks for an ADR before a slice locks a new kind of row; FQ79 and FQ80 are questions the sources leave open (CLAUDE.md, "When the sources are silent").
+**Verified:** `log_numbers.py` (55 ADRs, 80 FQs, each once); the journal guards; prettier on the documents. `main` at `39c670c`: `ci` 49133325683 and `deploy-dev` 49133325682 green before the merge.
+**Not verified:** `8ec0c8b`'s `ci` (49135601727) and `deploy-dev` (49135601614), running; the seed on `dev`.
+**Decisions and questions:** ADR-055 proposed; FQ79 and FQ80 on their defaults until the founder answers (both reserved through the coordinator, 2026-12-13).
+**Next:** The contract for both parts (journal section 1, Next 2); `ops seed` on `dev` on the founder's yes (Next 1).

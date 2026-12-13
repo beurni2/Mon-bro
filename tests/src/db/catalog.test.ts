@@ -197,9 +197,12 @@ describe("proposals (M07, S02; T55)", () => {
       );
       await tx`
         UPDATE app.catalog_proposal SET status = 'rejected', reason = 'Doublon.', decided_by = 'usr_y',
-               decided_at = ${LATER} WHERE id = ${cpr}`;
+               decided_at = ${LATER}, version = 2 WHERE id = ${cpr}`;
       expect(
-        await sqlState(tx, (sp) => sp`UPDATE app.catalog_proposal SET reason = 'Autre raison.' WHERE id = ${cpr}`),
+        await sqlState(
+          tx,
+          (sp) => sp`UPDATE app.catalog_proposal SET reason = 'Autre raison.', version = 3 WHERE id = ${cpr}`,
+        ),
       ).toBe(REFUSED);
       expect(await sqlState(tx, (sp) => sp`DELETE FROM app.catalog_proposal WHERE id = ${cpr}`)).toBe(REFUSED);
     });
@@ -210,20 +213,31 @@ describe("proposals (M07, S02; T55)", () => {
       const cat = await category(tx);
       const at = await shop(tx);
       const vrt = await variant(tx, await product(tx, cat));
+      // Since 0020, a decision is one version up, and an accept or a match also states whether it is
+      // the product described and what it registered (tests/src/db/catalog-proposals.test.ts).
       const decide = (cpr: string, status: string, variantId: string | null, reason: string | null) =>
         sqlState(
           tx,
           (sp) => sp`
             UPDATE app.catalog_proposal SET status = ${status}, variant_id = ${variantId}, reason = ${reason},
-                   decided_by = 'usr_y', decided_at = ${LATER} WHERE id = ${cpr}`,
+                   decided_by = 'usr_y', decided_at = ${LATER}, version = 2,
+                   as_described = ${status === "rejected" ? null : false},
+                   registration = ${status === "rejected" ? null : "no_consent"}
+            WHERE id = ${cpr}`,
         );
       expect(await decide(await proposal(tx, at, cat), "accepted", null, null)).toBe(CHECK);
       expect(await decide(await proposal(tx, at, cat), "rejected", null, null)).toBe(CHECK);
       expect(await decide(await proposal(tx, at, cat), "rejected", vrt, "Doublon.")).toBe(CHECK);
       expect(await decide(await proposal(tx, at, cat), "matched", vrt, null)).toBe("none");
+      // A reason waits for a decision: a submitted proposal can only move (0020), so asking for
+      // information is the one move that could carry it, and the check refuses it there.
       const waiting = await proposal(tx, at, cat);
       expect(
-        await sqlState(tx, (sp) => sp`UPDATE app.catalog_proposal SET reason = 'Tôt.' WHERE id = ${waiting}`),
+        await sqlState(
+          tx,
+          (sp) => sp`UPDATE app.catalog_proposal SET status = 'needs_information', reason = 'Tôt.', version = 2
+                     WHERE id = ${waiting}`,
+        ),
       ).toBe(CHECK);
     });
   });
