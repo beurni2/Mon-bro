@@ -1,9 +1,11 @@
 "use server";
 // S02's server action for the new-entry forms (./creation.ts): a family in a category, a variant in
-// a family. A creation that went through opens the new draft, saying it was created; a session the
+// a family. A creation that went through opens the new draft, saying it was created, with the shop's
+// proposal it was prepared for when the form names one (slice 4c, `?proposition=`); a session the
 // API no longer takes is forgotten, and the sign-in says so.
 import { redirect } from "next/navigation";
 
+import { idOf } from "../../../../src/catalog.ts";
 import { mockCookie, sessionState } from "../../../../src/cookies.ts";
 import { formValuesOf } from "../../../../src/entry-form.ts";
 import { endSession } from "../../../../src/sign-out.ts";
@@ -26,6 +28,10 @@ export async function createStep(previous: unknown, form: FormData): Promise<Cre
     await endSession();
     redirect("/connexion?motif=session");
   }
-  if ("created" in outcome) redirect(`/catalogue/produits/${encodeURIComponent(outcome.created)}?cree=1`);
+  if ("created" in outcome) {
+    const proposal = idOf(field(form, "proposal"));
+    const kept = proposal === null ? "" : `&proposition=${encodeURIComponent(proposal)}`;
+    redirect(`/catalogue/produits/${encodeURIComponent(outcome.created)}?cree=1${kept}`);
+  }
   return outcome.state;
 }

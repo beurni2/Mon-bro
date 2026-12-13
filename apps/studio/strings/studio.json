@@ -724,7 +724,8 @@
       "withdrawn": "Retirée par la boutique : aucune décision n’est possible.",
       "approve": "Préparer une nouvelle variante",
       "ask": "Demander des informations",
-      "noVersion": "Cette proposition ne donne pas sa version : rechargez la page avant de décider."
+      "noVersion": "Cette proposition ne donne pas sa version : rechargez la page avant de décider.",
+      "preparedLeft": "Cette proposition n’attend pas de décision de Studio : la variante {id} préparée pour elle reste dans le catalogue."
     },
     "match": {
       "title": "Rattacher à une variante existante",
@@ -1295,7 +1296,26 @@
         "doubtChanged": "Une création précédente est restée sans réponse, et le formulaire a changé depuis : rien n’a été envoyé. Cherchez d’abord l’entrée dans le catalogue ; si elle n’y est pas, recommencez avec un nouveau formulaire.",
         "newForm": "Recommencer avec un nouveau formulaire",
         "searchCatalog": "Chercher dans le catalogue",
-        "newFamily": "Créer une famille"
+        "newFamily": "Créer une famille",
+        "forProposalTitle": "Choisir la famille de la variante",
+        "forProposal": "Pour la proposition {id} · {shop}",
+        "familiesTitle": "Familles de la catégorie {category}",
+        "familiesHelp": "La variante indique les valeurs de sa famille : choisissez celle qui correspond à la proposition.",
+        "familyPublished": "publiée",
+        "familyDraft": "brouillon",
+        "chooseFamily": "Ajouter la variante à cette famille",
+        "differs": "La proposition indique {values}.",
+        "noFamilies": "Aucune famille n’existe encore dans cette catégorie.",
+        "moreFamilies": "D’autres familles existent dans cette catégorie : cherchez-les dans le catalogue.",
+        "newFamilyHere": "Créer une famille dans cette catégorie",
+        "prefilled": "Prérempli à partir de la proposition {id} : vérifiez chaque champ avant de créer le brouillon.",
+        "leftTitle": "Non repris dans le formulaire",
+        "chooseAnother": "Choisir une autre famille",
+        "photoNever": "La photo de référence de la boutique ne devient jamais l’image de la variante : choisissez-la dans la photothèque une fois le brouillon créé.",
+        "withoutProposal": "Ajouter une variante sans proposition",
+        "proposalClosedTitle": "Proposition déjà traitée",
+        "proposalClosed": "Cette proposition n’attend plus de décision ({status}) : aucune variante n’est à préparer pour elle.",
+        "familyForProposal": "Pour la proposition {id} : une fois la famille créée, ajoutez-y la variante de la proposition."
       },
       "archive": {
         "pageTitle": "Archiver une entrée",
@@ -1364,6 +1384,14 @@
         "unread": "Les images approuvées n’ont pas pu être lues : l’image actuelle est gardée. Actualisez la page pour en choisir une autre.",
         "noOther": "Aucune autre image approuvée ne convient à cette entrée : ajoutez-en une à la photothèque, puis faites-la approuver.",
         "library": "Voir la photothèque"
+      },
+      "proposal": {
+        "title": "Proposition d’une boutique",
+        "variant": "Variante préparée pour la proposition {id}. Une fois publiée, revenez à la proposition pour l’approuver avec elle.",
+        "variantPublished": "Variante préparée pour la proposition {id} : revenez-y pour l’approuver avec elle.",
+        "family": "Ajoutez à cette famille la variante de la proposition {id}.",
+        "back": "Revenir à la proposition",
+        "addVariant": "Ajouter la variante de la proposition"
       }
     },
     "schemas": {
@@ -1670,10 +1698,14 @@
     "approve": {
       "title": "Approuver comme nouvelle variante",
       "prepareTitle": "Préparer la variante",
-      "prepare": "Créez la variante dans l’éditeur du catalogue à partir de la description de la boutique, publiez-la, puis choisissez-la ici. La photo de référence de la boutique ne devient jamais son image.",
-      "openCatalog": "Ouvrir les produits du catalogue",
+      "prepare": "L’éditeur du catalogue s’ouvre prérempli avec la description de la boutique. Choisissez la famille, vérifiez chaque champ, choisissez l’image dans la photothèque et publiez la variante : vous revenez ici avec elle. La photo de référence de la boutique ne devient jamais son image.",
+      "openEditor": "Préparer la variante dans l’éditeur",
       "chooseTitle": "Variante préparée pour cette proposition",
       "chooseHelp": "Choisissez la variante publiée que vous avez créée pour cette proposition.",
+      "prepared": "Variante préparée dans l’éditeur",
+      "preparedDraft": "La variante {id} n’est pas encore publiée : publiez-la dans l’éditeur, puis revenez ici.",
+      "preparedUnusable": "La variante {id} ne peut pas être choisie : elle n’est pas publiée, ou elle a été archivée ou fusionnée. Choisissez-en une autre.",
+      "preparedUnreadable": "La variante {id} n’a pas pu être lue : cherchez-la ci-dessous.",
       "panelTitle": "Note d’approbation",
       "confirm": "Confirmer l’approbation"
     },

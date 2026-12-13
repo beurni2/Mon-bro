@@ -550,6 +550,51 @@ const familyTv32 = {
 };
 // The families a variant's page and save read by id, for the family values it states.
 const families = { prd_smart_tv_43: familyTv43, prd_smart_tv_32: familyTv32 };
+/** The televisions' families as Studio's catalog lists them (slice 4c), an archived one included. */
+const tvFamilies = [
+  familyTv43,
+  familyTv32,
+  {
+    ...familyTv43,
+    id: "prd_smart_tv_55",
+    state: "archived",
+    published: {
+      ...familyTv43.published,
+      title: "Smart TV 55 pouces",
+      attributes: [{ ...screen43, value: 55, display: "55 pouces" }],
+      aliases: [],
+    },
+    archived_at: "2026-12-01T12:00:00Z",
+  },
+];
+/** The Télésahel 43TS as the editor creates it from the shop's proposal (slice 4c): a draft. */
+const telesahelForProposal = {
+  id: "var_telesahel_43ts",
+  kind: "variant",
+  state: "draft",
+  category_id: "cat_televiseurs",
+  family: tv43,
+  draft: {
+    number: 1,
+    title: "Télésahel 43TS · 43 pouces",
+    brand: "Télésahel",
+    model: "43TS",
+    pack: { count: 1 },
+    generic: false,
+    attributes: [screen43, wifiYes],
+    conditions: ["new"],
+    aliases: [],
+    schema_version: 1,
+    ready_for_review: false,
+    saved_at: SERVER_TIME,
+    saved_by: founderOperator,
+  },
+  registrations: 0,
+  version: 1,
+  created_at: SERVER_TIME,
+  updated_at: SERVER_TIME,
+};
+const catalogList = { operation: "listStudioCatalog", method: "GET", path: ENTRIES, status: 200 } as const;
 // S02's publication against the API's duplicates (FQ78): a probable duplicate by exact attributes,
 // which the operator may name as a different product; an entry whose label the catalog already holds
 // (an archived variant), which naming doesn't resolve.
@@ -1437,6 +1482,29 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
     ...entry,
     body: familyTv43,
     bodies: { prd_smart_tv_43: familyTv43, prd_smart_tv_32: familyTv32, var_telesahel_32ts: telesahel32 },
+  },
+  // Slice 4c: the families of the televisions' category, as "Choisir la famille de la variante"
+  // reads them for the Télésahel 43TS proposal (e2e/submission-fixtures.ts): Smart TV 43 pouces,
+  // published; Smart TV 32 pouces, a draft whose screen the proposal states otherwise; Smart TV 55
+  // pouces, archived, which no variant joins.
+  "web-tv-families": { ...catalogList, body: { items: tvFamilies } },
+  // The same, with another page behind it.
+  "web-tv-families-more": { ...catalogList, body: { items: tvFamilies, next_cursor: "page-2" } },
+  // A category with no family yet.
+  "web-no-families": { ...catalogList, body: { items: [] } },
+  // The variant created from the proposal: a draft, version 1, its image still to choose.
+  "web-variant-for-proposal": {
+    operation: "createCatalogVariant",
+    method: "POST",
+    path: "/v1/studio/catalog-variants",
+    status: 201,
+    body: telesahelForProposal,
+  },
+  // The entries the editor reads around it: the new draft, and its family.
+  "web-entries-for-proposal": {
+    ...entry,
+    body: familyTv43,
+    bodies: { ...families, var_telesahel_43ts: telesahelForProposal },
   },
   "web-entry-missing": {
     ...entry,

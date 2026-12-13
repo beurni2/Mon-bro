@@ -58,7 +58,7 @@ import { ReasonField } from "../../reason-field.tsx";
 import { Refused } from "../../refused.tsx";
 import { StatusPanel } from "../../status.tsx";
 import { proposalStep } from "./actions.ts";
-import type { Choice, FormState, Problem, ProposalState } from "./steps.ts";
+import type { Choice, FormState, Prepared, Problem, ProposalState } from "./steps.ts";
 
 type Act = (form: FormData) => void;
 
@@ -106,6 +106,8 @@ export function ProposalFlow({
   back,
   filters,
   canDecide,
+  initial,
+  preparedLeft,
 }: {
   readonly proposal: ProposalBody;
   readonly category: string;
@@ -117,11 +119,17 @@ export function ProposalFlow({
   readonly back: string;
   readonly filters: QueueFilters;
   readonly canDecide: boolean;
+  /** The step the page opens at, made by its server: the approval with the variant the editor
+   * prepared (`?approuver=`, ./steps.ts preparedForm); the proposal otherwise. */
+  readonly initial?: ProposalState | undefined;
+  /** A variant the editor prepared for a proposal that doesn't wait for Studio now. */
+  readonly preparedLeft?: string | undefined;
 }) {
-  const [state, act, pending] = useActionState(proposalStep, START);
+  const [state, act, pending] = useActionState(proposalStep, initial ?? START);
   const title = useRef<HTMLHeadingElement>(null);
-  const shown = useRef<string>("proposal");
   const screen = screenOf(state, proposal);
+  // The screen the page opened at isn't a move: focus stays where the browser put it.
+  const shown = useRef<string>(screen);
   useEffect(() => {
     const moved = shown.current !== screen;
     shown.current = screen;
@@ -155,7 +163,7 @@ export function ProposalFlow({
   };
   switch (state.view) {
     case "proposal":
-      return <ProposalView {...shared} />;
+      return <ProposalView {...shared} preparedLeft={preparedLeft} />;
     case "recorded":
       return <RecordedView {...shared} record={state.record} at={state.at} />;
     case "refused":
@@ -489,7 +497,7 @@ function ReviewCard(shared: Shared) {
   );
 }
 
-function ProposalView(shared: Shared) {
+function ProposalView({ preparedLeft, ...shared }: Shared & { readonly preparedLeft?: string | undefined }) {
   const { proposal } = shared;
   const waiting = decidable(proposal.status);
   const decided = isDecided(proposal.status);
@@ -506,6 +514,12 @@ function ProposalView(shared: Shared) {
         </p>
       </PageHead>
       {shared.categoriesAvailable ? null : <p className="notice">{t("catalog.proposal.categoriesUnavailable")}</p>}
+      {/* Back from the editor with a variant, to a proposal that doesn't wait for Studio now. */}
+      {preparedLeft === undefined ? null : (
+        <p className="notice" role="status">
+          {t("catalog.proposal.preparedLeft", { id: preparedLeft })}
+        </p>
+      )}
       <div className="recordgrid">
         <div className="stack">
           <ProductCard shared={shared} />
@@ -808,6 +822,17 @@ function ChoiceGroup({
   );
 }
 
+/** The catalog's editor, prefilled from the proposal (slice 4c): it comes back with the variant. */
+const editorHref = (proposal: string) =>
+  `/catalogue/produits/nouvelle-variante?proposition=${encodeURIComponent(proposal)}`;
+
+/** Why the variant the editor prepared can't be chosen, in words. */
+const PREPARED_ISSUE: Readonly<Record<Exclude<Prepared["kind"], "ready">, StringKey>> = {
+  draft: "catalog.approve.preparedDraft",
+  unusable: "catalog.approve.preparedUnusable",
+  unreadable: "catalog.approve.preparedUnreadable",
+};
+
 /**
  * An approval ("Préparer une nouvelle variante": the published variant Studio made for it through
  * the editor, its reference photos never that variant's image, T71) or a match (F32 "Rattacher à
@@ -826,7 +851,13 @@ function VariantView({ state, ...shared }: Shared & { readonly state: VariantFor
     : proposal.possible_duplicates
         .filter((v) => !refused.has(v.id))
         .map((v) => ({ id: v.id, label: v.label, line: "" }));
-  const known = new Set(duplicates.map((c) => c.id));
+  // The variant the editor prepared for this proposal (slice 4c), offered first while the API hasn't
+  // refused it.
+  const prepared: readonly Choice[] =
+    approving && state.prepared?.kind === "ready" && !refused.has(state.prepared.choice.id)
+      ? [state.prepared.choice]
+      : [];
+  const known = new Set([...prepared, ...duplicates].map((c) => c.id));
   const found = (state.search?.results ?? []).filter((c) => !known.has(c.id) && !refused.has(c.id));
   const unanswered = state.unanswered !== undefined;
   const form = useDraft(state, new Set([...known, ...found.map((c) => c.id)]));
@@ -855,10 +886,14 @@ function VariantView({ state, ...shared }: Shared & { readonly state: VariantFor
             <section className="card" aria-labelledby="prepare">
               <h2 id="prepare">{t("catalog.approve.prepareTitle")}</h2>
               <p>{t("catalog.approve.prepare")}</p>
-              <a className="link-button" href="/catalogue/produits" target="_blank" rel="noopener">
-                {t("catalog.approve.openCatalog")}
-                <span className="visually-hidden"> {t("catalog.proposal.newWindow")}</span>
-              </a>
+              {state.prepared === undefined || state.prepared.kind === "ready" ? null : (
+                <p className="notice" role="status">
+                  {t(PREPARED_ISSUE[state.prepared.kind], { id: state.prepared.id })}
+                </p>
+              )}
+              <Link className="link-button" href={editorHref(proposal.id)} prefetch={false}>
+                {t("catalog.approve.openEditor")}
+              </Link>
             </section>
           ) : null}
           <section className="card" aria-labelledby="choose">
@@ -885,6 +920,16 @@ function VariantView({ state, ...shared }: Shared & { readonly state: VariantFor
                 {t("catalog.match.searchButton")}
               </button>
             </div>
+            {prepared.length === 0 ? null : (
+              <ChoiceGroup
+                legend={t("catalog.approve.prepared")}
+                choices={prepared}
+                chosen={draft.variant}
+                first
+                invalid={variantError !== null}
+                onChoose={choose}
+              />
+            )}
             {duplicates.length === 0 ? null : (
               <ChoiceGroup
                 legend={t("catalog.match.duplicates")}
@@ -913,7 +958,7 @@ function VariantView({ state, ...shared }: Shared & { readonly state: VariantFor
                 legendId="results-title"
                 choices={found}
                 chosen={draft.variant}
-                first={duplicates.length === 0}
+                first={prepared.length === 0 && duplicates.length === 0}
                 invalid={variantError !== null}
                 onChoose={choose}
               />

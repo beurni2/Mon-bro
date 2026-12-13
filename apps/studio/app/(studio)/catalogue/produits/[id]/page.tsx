@@ -8,7 +8,9 @@
 // entry read, with a word, when either can't be read; slice 3b: the image, from the newest 100
 // approved images of the library allowed on the entry, listStudioCatalogImages `state=approved`, and
 // on `dev` the labelled placeholder; the version's own image read with getStudioCatalogImage when
-// they don't hold it, to say when it was withdrawn); anyone else reads it. `?cree=1` says the entry was just created. An
+// they don't hold it, to say when it was withdrawn); anyone else reads it. `?cree=1` says the entry was just created;
+// `?proposition=<id>` is a shop's proposal it was made for (slice 4c), whose way back the page shows
+// ("Proposition d’une boutique", ./flow.tsx ProposalCard). An
 // id Studio wouldn't send, or an entry the API doesn't show, is missing either way (T7); another role
 // than an administrator's gets the refused state (cat §13.1); a session the API no longer takes (401)
 // is signed out at /deconnexion.
@@ -24,6 +26,7 @@ import {
   type CatalogPageBody,
   type StudioCategoryListBody,
 } from "../../../../../src/api.ts";
+import { idOf } from "../../../../../src/catalog.ts";
 import { storageOrigin } from "../../../../../src/config.ts";
 import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
 import { entryIdOf } from "../../../../../src/entries.ts";
@@ -49,7 +52,7 @@ export default async function EntryPage({
   const session = await sessionState();
   if (session === null) redirect("/connexion");
   const { id } = await params;
-  const { cree } = await searchParams;
+  const { cree, proposition } = await searchParams;
   const entryId = entryIdOf(id);
   const section = t("catalog.section");
   const back = "/catalogue/produits";
@@ -206,6 +209,7 @@ export default async function EntryPage({
       canEdit={canEdit}
       editor={known === null || family === null ? null : { schema: schemaOf(known, entry.category_id), family, images }}
       created={cree === "1"}
+      proposal={idOf(proposition)}
     />
   );
 }

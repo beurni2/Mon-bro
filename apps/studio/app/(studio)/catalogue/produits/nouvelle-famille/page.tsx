@@ -2,13 +2,16 @@
 // its category, chosen from Studio's list (listStudioCategories), then its fields from that
 // category's published schema (../creation-flow.tsx). The category is in the address
 // (`?categorie=`), so "Créer une autre entrée" from a family opens its category's form at once. An
-// unknown category says so and offers the choice again. Creating is an administrator's (cat §13.1):
+// unknown category says so and offers the choice again. `?proposition=` is a shop's proposal the
+// family is made for (slice 4c, "Créer une famille dans cette catégorie"): the form says so and
+// carries it, so the family opens with the way to its variant. Creating is an administrator's (cat §13.1):
 // another role gets the refused state; a session the API no longer takes (401) is signed out.
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { call, type StudioCategoryListBody } from "../../../../../src/api.ts";
+import { idOf } from "../../../../../src/catalog.ts";
 import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
 import { entryIdOf } from "../../../../../src/entries.ts";
 import { allows } from "../../../../../src/roles.ts";
@@ -32,7 +35,8 @@ export default async function NewFamilyPage({
 }) {
   const session = await sessionState();
   if (session === null) redirect("/connexion");
-  const { categorie } = await searchParams;
+  const { categorie, proposition } = await searchParams;
+  const proposal = idOf(proposition);
   const mock = await mockCookie();
   const [categories, roles, badge] = await Promise.all([
     call<StudioCategoryListBody>("listStudioCategories", {
@@ -98,8 +102,15 @@ export default async function NewFamilyPage({
         line={t("catalog.entries.create.inCategory", { name: chosen.name })}
         badge={badge}
         category={chosen.name}
-        here={`${HERE}?categorie=${encodeURIComponent(chosen.id)}`}
+        here={`${HERE}?${new URLSearchParams({ categorie: chosen.id, ...(proposal === null ? {} : { proposition: proposal }) }).toString()}`}
         initial={createStateOf(null)}
+        {...(proposal === null
+          ? {}
+          : {
+              proposal,
+              notice: t("catalog.entries.create.familyForProposal", { id: proposal }),
+              cancel: `/catalogue/${encodeURIComponent(proposal)}`,
+            })}
       />
     );
   }
