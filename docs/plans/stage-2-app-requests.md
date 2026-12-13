@@ -292,7 +292,7 @@ Branch `app/st2-requests-product`, from `main` at `ab4922f` (PR #125, 13 Decembe
 
 ### What the endpoint gives
 
-- `updateIntent`'s `product` (`IntentProductInput`: `entry_id` and `version`, the entry's current published version): a material edit, a new revision, whose offers wait for their shop or are withdrawn when their branch isn't eligible for the new product (FQ69). A family's required attributes must each be in `requirements`, so the requirements always go whole with a new product. An entry no longer published answers NOT_FOUND naming `product`; a version no longer current, INVALID_REQUEST naming `version`.
+- `updateIntent`'s `product` (`IntentProductInput`: `entry_id` and `version`, the entry's current published version): a material edit, a new revision, whose offers wait for their shop or are withdrawn when their branch isn't eligible for the new product (FQ69). A family's required attributes must each be in `requirements`, so the requirements always go whole with a new product. An entry no longer published answers NOT_FOUND naming `entry_id` (the contract's `IntentProductInput`); a version no longer current, INVALID_REQUEST naming `version`.
 - `IntentProduct.archived`: the entry was archived since; the request stays open with its offers, but no branch becomes eligible for it: "revise it to another product or close it" (cat §2.3).
 
 ### Routes and data
@@ -306,7 +306,7 @@ Branch `app/st2-requests-product`, from `main` at `ab4922f` (PR #125, 13 Decembe
 
 ### Failures
 
-As 4f's; and NOT_FOUND naming `product` (the new product was archived meanwhile): nothing saved, "Ce produit n’est plus proposé" with "Choisir un autre produit" and saving off; choosing again drops that product from the edit, so back from B05 returns to the request's own product. A product chosen that can't be read says the same on the form's place.
+As 4f's; and NOT_FOUND naming `entry_id` (the new product was archived meanwhile): nothing saved, "Ce produit n’est plus proposé" with "Choisir un autre produit" and saving off; back from the review, the form's place says the product is gone (never the form again on it); choosing again drops that product from the edit, so back from B05 returns to the request's own product, with the request's answers under those carried. A product chosen that can't be read (gone, offline, failed) says so, with "Choisir un autre produit".
 
 ### States (the Lab)
 
@@ -318,7 +318,8 @@ As 4f's; and NOT_FOUND naming `product` (the new product was archived meanwhile)
 - A family's "Garder toutes les marques" from inside the edit.
 - Back from B05 inside the edit keeps the edit as it was; Trouve-moi ça's draft on the phone is untouched.
 - An archived product's request: "Modifier ma recherche" shows; the edit opens on "Choisir un autre produit"; the new product saved.
-- NOT_FOUND naming `product`: back to choosing.
+- NOT_FOUND naming `entry_id`: back to choosing; back from the review, the form's place says the product is gone, with no way to save it again.
+- A product chosen that can't be read: said, and choosing again returns to the request's own product; the request's answers come back on it.
 - `holds` with a new product's entry.
 
 ### Not in 4g

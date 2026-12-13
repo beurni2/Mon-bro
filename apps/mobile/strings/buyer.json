@@ -618,8 +618,8 @@
     "productTitle": "Choisis le nouveau produit",
     "productIntro": "Tes autres conditions restent. Un critère que le nouveau produit ne demande pas sera retiré.",
     "productNew": "Nouveau produit",
-    "productOld": "Remplace",
-    "droppedProduct": "Retiré : le nouveau produit ne le demande pas",
+    "productOld": "Produit actuel",
+    "droppedProduct": "Retiré : ne s’applique pas au nouveau produit",
     "reviewTitle": "Vérifie tes modifications",
     "reviewBack": "Revenir à mes modifications",
     "changes": "Ce qui change",
@@ -676,6 +676,7 @@
     "blockedTitle": "Cette recherche ne peut plus être modifiée",
     "blockedBody": "Seule une recherche en cours peut être modifiée.",
     "blockedExpiredBody": "Rouvre-la depuis ta recherche pour la modifier.",
-    "retry": "Réessayer"
+    "retry": "Réessayer",
+    "productChosen": "Nouveau produit : {title}"
   }
 }

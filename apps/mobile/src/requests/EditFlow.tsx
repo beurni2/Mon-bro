@@ -54,7 +54,9 @@ const offline = (query: { error: unknown; fetchStatus: string }) =>
 /** The way a refused edit is said. */
 function stopOf(error: unknown): EditStop {
   const failure = failureOf(error);
-  if (failure.kind === "missing" && failure.param === "product") return { kind: "productGone" };
+  // The product chosen is no longer published: the contract names its `entry_id` (IntentProductInput).
+  if (failure.kind === "missing" && (failure.param === "entry_id" || failure.param === "product.entry_id"))
+    return { kind: "productGone" };
   if (failure.kind === "versionConflict" || failure.kind === "stateConflict" || failure.kind === "missing")
     return { kind: "changed" };
   if (failure.kind === "rateLimited") return { kind: "rateLimited", wait: failure.waitSeconds };
@@ -125,11 +127,19 @@ export function EditScreen() {
         : termsOfIntent(opened, product, open)
       : null;
   const kept = edit?.terms ?? null;
-  // The form carried over to a product chosen since: its answers kept where that product takes them.
+  // The form carried over to a product chosen since: its answers kept where that product takes them,
+  // and its condition one the product allows. Back on the request's own product, the request's
+  // answers come back under those carried, the ones the other product couldn't take among them.
   const terms =
-    kept && product && attributes && kept.entryId !== product.id
-      ? termsFor(product, { ...kept, entryId: product.id }, open)
-      : (kept ?? base);
+    product && attributes && base
+      ? kept && kept.entryId !== product.id
+        ? termsFor(
+            product,
+            { ...kept, entryId: product.id, answers: newProduct ? kept.answers : { ...base.answers, ...kept.answers } },
+            open,
+          )
+        : (kept ?? (newProduct ? termsFor(product, base, open) : base))
+      : kept;
   const change =
     opened && product && attributes && base && terms
       ? changeOf(product, attributes, base, terms, opened.product.version, newProduct)
@@ -153,6 +163,12 @@ export function EditScreen() {
   const [findSearched, setFindSearched] = useState("");
   const [familyId, setFamilyId] = useState("");
   const [choosings, setChoosings] = useState(0);
+  const [families, setFamilies] = useState(0);
+  const [picks, setPicks] = useState(0);
+  // Products chosen that the server said are no longer published (NOT_FOUND naming `entry_id`).
+  const [goneIds, setGoneIds] = useState<readonly string[]>([]);
+  // The product chosen can't be had: no longer in the catalog, or refused as such at saving.
+  const chosenGone = newProduct && (entry.data?.data === null || goneIds.includes(entryId));
   const search = useQuery({
     queryKey: keys.findSearch(findSearched),
     queryFn: buyerSearchQuery(send, findSearched),
@@ -188,6 +204,15 @@ export function EditScreen() {
   useAnnounce(nothing > 0 ? `nothing:${String(nothing)}` : null, tb("edit.nothing"));
   useAnnounce(step === "review" ? `review:${String(attempt)}` : null, tb("edit.reviewTitle"));
   useAnnounce(step === "product" ? `product:${String(choosings)}` : null, tb("edit.productTitle"));
+  useAnnounce(step === "family" ? `family:${String(families)}` : null, tb("find.precise"));
+  useAnnounce(
+    newProduct && product && !chosenGone ? `picked:${String(picks)}` : null,
+    tb("edit.productChosen", { title: product?.title ?? "" }),
+  );
+  useAnnounce(
+    step === "form" && chosenGone ? `chosenGone:${entryId}:${String(picks)}` : null,
+    `${tb("edit.productGoneTitle")}. ${tb("edit.productGoneBody")}`,
+  );
   useAnnounce(leaving ? `leave:${String(leaves)}` : null, tb("edit.leaveTitle"));
   useAnnounce(step === "done" && done ? `done:${String(done.revision)}` : null, tb("edit.doneTitle"));
 
@@ -217,10 +242,8 @@ export function EditScreen() {
   // B05 inside the edit (part 4g). A product that left the catalog since the buyer chose it is
   // dropped from the edit: back from B05 returns to the request's own product.
   const openProduct = () => {
-    if (stop?.stop.kind === "productGone") {
-      void client.invalidateQueries({ queryKey: keys.composeEntry(entryId) });
+    if (newProduct && (!product || chosenGone || stop?.stop.kind === "productGone"))
       setEdit((was) => (was ? { ...was, productId: null } : was));
-    }
     say(null);
     setChoosings((was) => was + 1);
     setStep("product");
@@ -236,6 +259,7 @@ export function EditScreen() {
     setNothing(0);
     setTried(false);
     setProblems([]);
+    setPicks((was) => was + 1);
     setStep("form");
   };
   // A photo on its way is a change too.
@@ -381,6 +405,12 @@ export function EditScreen() {
       if (refused.kind === "changed" || refused.kind === "expired")
         void client.invalidateQueries({ queryKey: keys.intent(opened.id) });
       if (refused.kind === "productMoved") void client.invalidateQueries({ queryKey: keys.composeEntry(entryId) });
+      if (refused.kind === "productGone") {
+        // Back from the review, the form's place says so; B05 reads the catalog again.
+        setGoneIds((was) => [...was, entryId]);
+        void client.invalidateQueries({ queryKey: keys.findSearch(findSearched) });
+        void client.invalidateQueries({ queryKey: keys.family(familyId) });
+      }
       if (mounted.current) say(refused);
     } finally {
       sending.current = false;
@@ -456,13 +486,14 @@ export function EditScreen() {
           counts={null}
           onFamily={(chosen) => {
             setFamilyId(chosen.id);
+            setFamilies((was) => was + 1);
             setStep("family");
           }}
           onChoose={(chosen) => {
             pick(chosen.id);
           }}
           onKeepDraft={() => undefined}
-          now={new Date().toISOString()}
+          now={opened.server_time}
         />
       </>
     );
@@ -513,8 +544,8 @@ export function EditScreen() {
         />
       </>
     );
-  if (!product || !attributes || !base || !terms || !change) {
-    const gone = entry.data?.data === null;
+  if (!product || !attributes || !base || !terms || !change || (chosenGone && step !== "review")) {
+    const gone = entry.data?.data === null || chosenGone;
     const stoppedRead = (query: typeof entry | typeof schema) =>
       query.error !== null && query.fetchStatus !== "fetching";
     const stopped: ComposeStopped = gone

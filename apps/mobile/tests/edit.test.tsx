@@ -21,6 +21,7 @@ import { persistOptions } from "../src/api/cache.ts";
 import { queryClient } from "../src/api/client.ts";
 import { keys } from "../src/api/keys.ts";
 import { tb } from "../src/copy/index.ts";
+import { saveDraft } from "../src/requests/draft.ts";
 import { FIND_DRAFT } from "../src/session/storage.ts";
 import {
   app,
@@ -475,11 +476,40 @@ const resolution4k = {
   source: "explicit" as const,
 };
 
+/** The Hisense model, new only, and stating its resolution when `stated`. */
+function hisenseNewOnly(stated = false) {
+  world.entries = world.entries.map((one) =>
+    one.id === HISENSE.id
+      ? {
+          ...one,
+          conditions: ["new"],
+          attributes: stated
+            ? [
+                ...one.attributes,
+                {
+                  type: "choice",
+                  key: "resolution",
+                  label: "Résolution",
+                  value: "full_hd",
+                  display: "Full HD",
+                  on_card: true,
+                },
+              ]
+            : one.attributes,
+        }
+      : one,
+  );
+}
+
 test("Changer de produit: B05 inside the edit, then one edit with the new product and the requirements whole", async () => {
   signIn();
-  const intent = published({ offers_received: 2 });
+  const intent = published({ offers_received: 2, condition: "used" });
   intent.requirements = [...intent.requirements, resolution4k];
   world.editOffers = { reconfirm: ["off_1"], withdrawn: ["off_2"] };
+  hisenseNewOnly();
+  // Trouve-moi ça's own draft, on the phone: the edit leaves it as it is (T66).
+  await saveDraft("tag-ben", { words: "polo", chosen: null, keptAt: "2026-12-08T08:00:00.000Z" });
+  const draftBefore = await AsyncStorage.getItem(FIND_DRAFT);
   await startEdit();
   await fireEvent.changeText(screen.getByTestId("compose-description"), "Pour la chambre.");
   await fireEvent.press(screen.getByTestId("compose-change"));
@@ -500,6 +530,8 @@ test("Changer de produit: B05 inside the edit, then one edit with the new produc
   expect(within(screen.getByTestId("compose-product")).getByText(HISENSE.title)).toBeTruthy();
   expect(screen.getByTestId("compose-description").props.value).toBe("Pour la chambre.");
   expect(checked("compose-open-resolution-uhd_4k")).toBe(true);
+  // "Occasion" isn't the model's: its one condition.
+  expect(checked("compose-condition-new")).toBe(true);
   await toReview();
   expect(within(screen.getByTestId("edit-change-product")).getByText(HISENSE.title)).toBeTruthy();
   expect(within(screen.getByTestId("edit-change-product-before")).getByText(TV_FAMILY.title)).toBeTruthy();
@@ -510,15 +542,18 @@ test("Changer de produit: B05 inside the edit, then one edit with the new produc
   await save();
   expect(edits()).toHaveLength(1);
   const body = lastEdit() ?? {};
-  expect(Object.keys(body).sort()).toEqual(["description", "product", "requirements"]);
+  expect(Object.keys(body).sort()).toEqual(["condition", "description", "product", "requirements"]);
   expect(body.product).toEqual({ entry_id: HISENSE.id, version: 1 });
+  expect(body.condition).toBe("new");
   expect(body.requirements).toEqual([
     { type: "choice", key: "resolution", value: "uhd_4k", importance: "preferred", source: "explicit" },
   ]);
   expect(await screen.findByTestId("edit-done")).toBeTruthy();
+  expect(screen.getByTestId("edit-done-line-1").props.children).toBe(tb("edit.doneReconfirmOne"));
+  expect(screen.getByTestId("edit-done-line-2").props.children).toBe(tb("edit.doneWithdrawnOne"));
   expect(world.intents[0]?.product).toMatchObject({ kind: "variant", entry_id: HISENSE.id, title: HISENSE.title });
-  // Trouve-moi ça's draft, on the phone, never written (T66).
-  expect(await AsyncStorage.getItem(FIND_DRAFT)).toBeNull();
+  // Trouve-moi ça's draft, on the phone, as it was (T66); nothing of the edit's search persisted.
+  expect(await AsyncStorage.getItem(FIND_DRAFT)).toBe(draftBefore);
   expect(persisted()).not.toContain("hisense");
 });
 
@@ -568,9 +603,13 @@ test("a family's Garder toutes les marques from inside the edit; back from B05 k
 
 test("an archived product's request: Modifier ma recherche shows, and its edit chooses another product", async () => {
   signIn();
-  published({
+  const intent = published({
     product: { kind: "family", entry_id: TV_FAMILY.id, version: 1, title: TV_FAMILY.title, archived: true },
+    condition: "used",
   });
+  intent.requirements = [...intent.requirements, resolution4k];
+  // The model is new only, and fixes its resolution: the buyer's 4K preference doesn't apply.
+  hisenseNewOnly(true);
   world.families = world.families.map((one) => (one.id === TV_FAMILY.id ? { ...one, status: "archived" } : one));
   await open("/recherches/int_1");
   expect(await screen.findByTestId("request-archived")).toBeTruthy();
@@ -583,13 +622,19 @@ test("an archived product's request: Modifier ma recherche shows, and its edit c
   await fireEvent.press(screen.getByTestId(`find-choose-${HISENSE.id}`));
   await settle();
   expect(await screen.findByTestId("edit-form")).toBeTruthy();
-  // The request's own terms carried: its budget, its description.
+  // The request's own terms carried: its budget; its condition one the model allows.
   expect(screen.getByTestId("compose-budget").props.value).toBe("185 000");
+  expect(checked("compose-condition-new")).toBe(true);
   await toReview();
   expect(within(screen.getByTestId("edit-change-product-before")).getByText(TV_FAMILY.title)).toBeTruthy();
+  expect(
+    within(screen.getByTestId("edit-change-dropped-resolution")).getByText(tb("edit.droppedProduct")),
+  ).toBeTruthy();
   await save();
-  expect(Object.keys(lastEdit() ?? {}).sort()).toEqual(["product", "requirements"]);
+  expect(Object.keys(lastEdit() ?? {}).sort()).toEqual(["condition", "product", "requirements"]);
   expect(lastEdit()?.product).toEqual({ entry_id: HISENSE.id, version: 1 });
+  expect(lastEdit()?.condition).toBe("new");
+  expect(lastEdit()?.requirements).toEqual([]);
   expect(await screen.findByTestId("edit-done")).toBeTruthy();
 });
 
@@ -608,7 +653,11 @@ test("the new product archived meanwhile: nothing saved, said, and back to choos
   expect(await screen.findByText(tb("edit.productGoneTitle"))).toBeTruthy();
   expect(screen.getByTestId("edit-save").props.accessibilityState).toMatchObject({ disabled: true });
   expect(world.intents[0]?.product.entry_id).toBe(TV_FAMILY.id);
-  await fireEvent.press(screen.getByTestId("edit-stop-product"));
+  // Back from the review: the form's place says the product is gone; nothing to save there.
+  await fireEvent.press(screen.getByLabelText(tb("edit.reviewBack")));
+  expect(await screen.findByText(tb("edit.productGoneBody"))).toBeTruthy();
+  expect(screen.queryByTestId("edit-next")).toBeNull();
+  await fireEvent.press(screen.getByTestId("edit-choose-product"));
   expect(await screen.findByTestId("find")).toBeTruthy();
   // Back: the request's own product again, nothing to save.
   await fireEvent.press(screen.getByLabelText(tb("edit.reviewBack")));
@@ -619,10 +668,57 @@ test("the new product archived meanwhile: nothing saved, said, and back to choos
   expect(edits()).toHaveLength(1);
 });
 
+test("a product chosen that can't be read: said, and choosing again returns to the request's own product", async () => {
+  signIn();
+  published();
+  await startEdit();
+  await fireEvent.press(screen.getByTestId("compose-change"));
+  await searchFor("hisense");
+  // Archived between the search and the choice.
+  world.entries = world.entries.map((one) => (one.id === HISENSE.id ? { ...one, status: "archived" } : one));
+  await fireEvent.press(screen.getByTestId(`find-choose-${HISENSE.id}`));
+  await settle();
+  expect(await screen.findByText(tb("edit.productGoneTitle"))).toBeTruthy();
+  expect(screen.getByTestId("edit-see")).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("edit-choose-product"));
+  expect(await screen.findByTestId("find")).toBeTruthy();
+  expect(await pressBack()).toBe(true);
+  expect(await screen.findByTestId("edit-form")).toBeTruthy();
+  expect(within(screen.getByTestId("compose-product")).getByText(TV_FAMILY.title)).toBeTruthy();
+  expect(edits()).toHaveLength(0);
+});
+
 test("a request no longer active opens no edit, even by its route", async () => {
   signIn();
   published({ state: "reserved" });
   await open("/recherches/int_1/modifier");
   expect(await screen.findByTestId("edit-blocked")).toBeTruthy();
   expect(screen.getByText(tb("edit.blockedTitle"))).toBeTruthy();
+});
+
+test("back on the request's own product after another, the request's answers come back", async () => {
+  signIn();
+  const intent = published();
+  intent.requirements = [...intent.requirements, resolution4k];
+  hisenseNewOnly(true);
+  await startEdit();
+  expect(checked("compose-open-resolution-uhd_4k")).toBe(true);
+  await fireEvent.press(screen.getByTestId("compose-change"));
+  await searchFor("hisense");
+  await fireEvent.press(screen.getByTestId(`find-choose-${HISENSE.id}`));
+  await settle();
+  // The model fixes its resolution: no question on it.
+  expect(await screen.findByTestId("edit-form")).toBeTruthy();
+  expect(screen.queryByTestId("compose-open-resolution-uhd_4k")).toBeNull();
+  await fireEvent.press(screen.getByTestId("compose-change"));
+  await searchFor("smart");
+  await fireEvent.press(screen.getByTestId(`find-see-${TV_FAMILY.id}`));
+  await settle();
+  await fireEvent.press(await screen.findByTestId("find-keep-all"));
+  await settle();
+  expect(await screen.findByTestId("edit-form")).toBeTruthy();
+  expect(within(screen.getByTestId("compose-product")).getByText(TV_FAMILY.title)).toBeTruthy();
+  expect(checked("compose-open-resolution-uhd_4k")).toBe(true);
+  await fireEvent.press(screen.getByTestId("edit-next"));
+  expect(await screen.findByTestId("edit-nothing")).toBeTruthy();
 });

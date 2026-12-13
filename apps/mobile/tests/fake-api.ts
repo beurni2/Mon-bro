@@ -556,7 +556,7 @@ function intentTermsRefused(sent: IntentTerms): Response | null {
   const entry =
     world.entries.find((one) => one.id === sent.product.entry_id) ??
     world.families.find((one) => one.id === sent.product.entry_id);
-  if (!entry || entry.status !== "published") return refusal(404, "NOT_FOUND", { param: "product" });
+  if (!entry || entry.status !== "published") return refusal(404, "NOT_FOUND", { param: "entry_id" });
   if (entry.version !== sent.product.version) return refusal(422, "INVALID_REQUEST", { param: "version" });
   if (entry.kind === "family") {
     const keysSent = sent.requirements.map((one) => one.key);
@@ -678,7 +678,7 @@ function intentEdit(intent: FakeIntent, state: string, sent: Partial<IntentSent>
   const entryId = sent.product?.entry_id ?? intent.product.entry_id;
   const entry = world.entries.find((one) => one.id === entryId) ?? world.families.find((one) => one.id === entryId);
   if (sent.product) {
-    if (!entry || entry.status !== "published") return refusal(404, "NOT_FOUND", { param: "product" });
+    if (!entry || entry.status !== "published") return refusal(404, "NOT_FOUND", { param: "entry_id" });
     if (entry.version !== sent.product.version) return refusal(422, "INVALID_REQUEST", { param: "version" });
     const keysSent = (sent.requirements ?? []).map((one) => one.key);
     if (

@@ -722,6 +722,16 @@ export function ComposeWaiting({
           {stopped.kind === "offline" ? tb("find.familyOfflineBody") : tb("compose.failedBody")}
         </FailurePanel>
       )}
+      {/* A product chosen in the edit that couldn't be read: another can be chosen meanwhile. */}
+      {edit && chosen && onChooseProduct && (stopped.kind === "offline" || stopped.kind === "failed") ? (
+        <Link
+          label={tb("edit.chooseProduct")}
+          role="button"
+          chevron
+          onPress={onChooseProduct}
+          testID="edit-choose-other"
+        />
+      ) : null}
     </Screen>
   );
 }

@@ -266,7 +266,7 @@ export function FindResults(props: FindResultsProps) {
               ) : null}
             </StatusCard>
           </View>
-          <Txt>{tb("find.offlineLater")}</Txt>
+          {props.edit ? null : <Txt>{tb("find.offlineLater")}</Txt>}
         </>
       ) : stopped?.kind === "failed" ? (
         <FailurePanel
