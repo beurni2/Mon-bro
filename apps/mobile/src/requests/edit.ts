@@ -5,7 +5,8 @@
 // - Only what the buyer changed goes: each field is compared with the form as it opened, built by
 //   the same rules from the same product, so a catalog that moved since makes no change by itself.
 //   The requirements go whole when one changed (the contract's list replaces the old one), with the
-//   product's current version when the catalog moved since the request named it (T64).
+//   product's current version when the catalog moved since the request named it (T64). A new
+//   product (part 4g) goes with its version and the requirements whole, always.
 // - The request's photo is kept by its id as a mark: it never goes back; a new one goes by its
 //   upload's id, and removing it sends an empty list.
 // - The budget goes only when changed, in the edit's body and nowhere else (T8).
@@ -71,14 +72,16 @@ export function changeOf(
   terms: Terms,
   /** The catalog version the request names now. */
   namedVersion: number,
+  /** Part 4g: `product` isn't the request's product but the one the buyer chose instead. */
+  newProduct = false,
 ): IntentChangeBody {
   const requirements = requirementsOf(product, schema, terms);
-  const changedRequirements = !sameRequirements(requirements, requirementsOf(product, schema, base));
+  const changedRequirements = newProduct || !sameRequirements(requirements, requirementsOf(product, schema, base));
   const quantity = quantityOf(terms.quantity);
   const budget = budgetOf(terms.budget);
   const description = terms.description.trim();
   return {
-    ...(changedRequirements && product.version !== namedVersion
+    ...(newProduct || (changedRequirements && product.version !== namedVersion)
       ? { product: { entry_id: product.id, version: product.version } }
       : {}),
     ...(changedRequirements ? { requirements } : {}),
@@ -100,10 +103,13 @@ export function droppedOf(
   /** The requirements of the form as it opened, and of the edit. */
   kept: readonly { key: string }[],
   sent: readonly { key: string }[] | undefined,
+  /** Part 4g: for a new product, the old product's own values (a family's, `default`) aren't the
+   * buyer's: they go with it unsaid. */
+  newProduct = false,
 ): IntentBody["requirements"] {
   if (!sent) return [];
   const keys = new Set([...kept, ...sent].map((one) => one.key));
-  return intent.requirements.filter((one) => !keys.has(one.key));
+  return intent.requirements.filter((one) => !keys.has(one.key) && !(newProduct && one.source === "default"));
 }
 
 /** Whether nothing changed. */
@@ -145,7 +151,11 @@ const byKey = (list: readonly Comparable[]) =>
  * the edit opened it (`opened`): removed, none is left; added or replaced, one is there that wasn't
  * (the request names its photo by its own id, not by the upload's). */
 export function holds(intent: IntentBody, change: IntentChangeBody, opened: IntentBody): boolean {
-  if (change.product && intent.product.version !== change.product.version) return false;
+  if (
+    change.product &&
+    (intent.product.entry_id !== change.product.entry_id || intent.product.version !== change.product.version)
+  )
+    return false;
   if (change.requirements && byKey(intent.requirements) !== byKey(change.requirements)) return false;
   if (change.condition !== undefined && intent.condition !== change.condition) return false;
   if (change.quantity !== undefined && intent.quantity !== change.quantity) return false;

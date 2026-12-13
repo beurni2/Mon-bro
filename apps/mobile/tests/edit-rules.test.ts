@@ -235,3 +235,21 @@ test("a request read again holds an edit only with every field sent", () => {
     ),
   ).toBe(false);
 });
+
+test("a new product (part 4g): its entry and version always, the requirements whole, the old family's values unsaid", () => {
+  const opened = intent();
+  const base = { ...termsOfIntent(opened, model, open), condition: opened.condition };
+  // Nothing else changed: the product and the requirements still go.
+  const change = changeOf(model, schema, base, base, 3, true);
+  expect(change.product).toEqual({ entry_id: "var_tv", version: 3 });
+  expect(change.requirements?.map((one) => one.key)).toEqual(["resolution", "poids"]);
+  expect(Object.keys(change).sort()).toEqual(["product", "requirements"]);
+  // The family's screen size was its own (`default`): not the buyer's, so not listed as dropped.
+  const kept = requirementsOf(model, schema, base);
+  expect(droppedOf(opened, kept, change.requirements, true)).toEqual([]);
+  expect(droppedOf(opened, kept, change.requirements).map((one) => one.key)).toEqual(["ecran_pouces"]);
+  // Read again, a request holds a new product only by its entry as well as its version.
+  const moved = intent({ product: { ...opened.product, kind: "variant", entry_id: "var_tv", version: 3 } });
+  expect(holds(moved, { product: { entry_id: "var_tv", version: 3 } }, opened)).toBe(true);
+  expect(holds(opened, { product: { entry_id: "var_tv", version: 3 } }, opened)).toBe(false);
+});

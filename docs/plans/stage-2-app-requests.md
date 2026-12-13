@@ -285,3 +285,43 @@ Branch `app/st2-requests-edit`, from `main` at `1235bfd` (PR #122, 13 December 2
 ### Not in 4f
 
 Changing a published request's product (4g); the offers behind the counts (slice 5, B09's "À reconfirmer" and "Offre retirée").
+
+## Part 4g in detail
+
+Branch `app/st2-requests-product`, from `main` at `ab4922f` (PR #125, 13 December 2026).
+
+### What the endpoint gives
+
+- `updateIntent`'s `product` (`IntentProductInput`: `entry_id` and `version`, the entry's current published version): a material edit, a new revision, whose offers wait for their shop or are withdrawn when their branch isn't eligible for the new product (FQ69). A family's required attributes must each be in `requirements`, so the requirements always go whole with a new product. An entry no longer published answers NOT_FOUND naming `entry_id` (the contract's `IntentProductInput`); a version no longer current, INVALID_REQUEST naming `version`.
+- `IntentProduct.archived`: the entry was archived since; the request stays open with its offers, but no branch becomes eligible for it: "revise it to another product or close it" (cat §2.3).
+
+### Routes and data
+
+- B06's form in the edit gains "Changer de produit" under its product, as in Trouve-moi ça.
+- It opens B05 inside the edit, on the same screen (`src/requests/EditFlow.tsx`, a `product` step and a `family` step drawn by `FindResults` and `FindFamily` in an edit mode): its words and its choice live in memory with the edit, never in Trouve-moi ça's draft on the phone (T66). The request's zones show where Mes zones would; no count of branches, for the same reason as 4f (Mes zones may not be the request's; NO_ELIGIBLE_BRANCH answers at saving). No "Garder mon brouillon": back returns to the form with the edit as it was.
+- A model chosen, or a family with "Garder toutes les marques", returns to the form on the new product, read with its schema (T64): the condition, quantity, budget, warranty, alternatives, description and photo kept; each answer kept only where the new product asks the same attribute and allows the value, the rest dropped (the review lists them).
+- The edit sends `product` with the new entry and its version, the requirements whole, and the other fields changed. "Vérifie tes modifications" names the new product and the request's product before it, and says it's material.
+- A request whose product was archived since: "Modifier ma recherche" shows again on its detail. The edit can't read that product, so it opens on "Le produit de ta recherche n’est plus proposé" with "Choisir un autre produit" (B05 inside the edit) and "Voir ma recherche".
+- `holds` checks the product's entry as well as its version.
+
+### Failures
+
+As 4f's; and NOT_FOUND naming `entry_id` (the new product was archived meanwhile): nothing saved, "Ce produit n’est plus proposé" with "Choisir un autre produit" and saving off; back from the review, the form's place says the product is gone (never the form again on it); choosing again drops that product from the edit, so back from B05 returns to the request's own product, with the request's answers under those carried. A product chosen that can't be read (gone, offline, failed) says so, with "Choisir un autre produit".
+
+### States (the Lab)
+
+- Built from components: `B08-produit-plus-propose` (the detail of a request whose product was archived, "Modifier ma recherche" kept), `B08-modifier-choisir-produit` (B05 inside the edit, with results), `B08-modifier-choisir-modele` (a family's models inside the edit), `B08-verifier-nouveau-produit` (the review of a new product), `B08-modification-nouveau-produit-retire` (the product chosen archived before saving), and `B08-modification-produit-retire` now with "Choisir un autre produit". 197 Lab states in all.
+
+### Tests first
+
+- "Changer de produit" opens B05 inside the edit; a model chosen returns to the form on it, the answers it can't take dropped; the review names both products; one PATCH with `product`, the whole requirements and nothing unchanged; step 3 material.
+- A family's "Garder toutes les marques" from inside the edit.
+- Back from B05 inside the edit keeps the edit as it was; Trouve-moi ça's draft on the phone is untouched.
+- An archived product's request: "Modifier ma recherche" shows; the edit opens on "Choisir un autre produit"; the new product saved.
+- NOT_FOUND naming `entry_id`: back to choosing; back from the review, the form's place says the product is gone, with no way to save it again.
+- A product chosen that can't be read: said, and choosing again returns to the request's own product; the request's answers come back on it.
+- `holds` with a new product's entry.
+
+### Not in 4g
+
+The offers behind the counts (slice 5); B05's counts inside the edit (with the request's own zones, once `previewIntent` is on `dev` in the api lane's slice 3).

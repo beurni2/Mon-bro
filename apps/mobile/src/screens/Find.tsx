@@ -186,6 +186,9 @@ export type FindResultsProps = {
   onKeepDraft: () => void;
   /** The phone's time now, to write the kept time ("2 décembre à 10:05", its year when another). */
   now: string;
+  /** Part 4g: B05 inside "Modifier ma recherche", choosing the request's new product: under
+   * Recherches' tab, back to the edit, no "Garder mon brouillon" (nothing of it is kept on the phone). */
+  edit?: boolean | undefined;
 };
 
 /** B05 · Résultats, Aucun résultat and Brouillon hors ligne. */
@@ -200,11 +203,28 @@ export function FindResults(props: FindResultsProps) {
   const dock =
     stopped?.kind === "offline" ? (
       <Button label={tb("find.retry")} onPress={props.onRetry} testID="find-retry" />
-    ) : none ? (
+    ) : none && !props.edit ? (
       <Button kind="text" label={tb("find.keepDraft")} onPress={props.onKeepDraft} testID="find-keep-draft" />
     ) : undefined;
   return (
-    <Screen title={tb("find.title")} onBack={props.onBack} backLabel={tb("find.back")} dock={dock} testID="find">
+    <Screen
+      title={props.edit ? tb("edit.header") : tb("find.title")}
+      onBack={props.onBack}
+      backLabel={props.edit ? tb("edit.reviewBack") : tb("find.back")}
+      dock={dock}
+      tabbed={Boolean(props.edit)}
+      testID="find"
+    >
+      {props.edit ? (
+        <>
+          <Txt variant="title" accessibilityRole="header">
+            {tb("edit.productTitle")}
+          </Txt>
+          <Txt variant="sub" testID="edit-product-intro">
+            {tb("edit.productIntro")}
+          </Txt>
+        </>
+      ) : null}
       <View style={styles.stack}>
         <Txt variant="strong">{tb("find.words")}</Txt>
         <SearchField
@@ -246,7 +266,7 @@ export function FindResults(props: FindResultsProps) {
               ) : null}
             </StatusCard>
           </View>
-          <Txt>{tb("find.offlineLater")}</Txt>
+          {props.edit ? null : <Txt>{tb("find.offlineLater")}</Txt>}
         </>
       ) : stopped?.kind === "failed" ? (
         <FailurePanel
@@ -317,6 +337,8 @@ export type FindFamilyProps = {
   onRetry: () => void;
   onChoose: (entry: BuyerEntry) => void;
   onKeepAll: (family: BuyerFamily) => void;
+  /** Part 4g: inside "Modifier ma recherche", under Recherches' tab. */
+  edit?: boolean | undefined;
 };
 
 /** F03's models two by two: the last alone keeps half the width beside an empty half. */
@@ -335,7 +357,7 @@ function pairsOf<T>(items: readonly T[]): [T, ...T[]][] {
 const PAIRS_FROM = 360;
 
 /** B05 · Modèle à préciser. */
-export function FindFamily({ onBack, family, stopped, onRetry, onChoose, onKeepAll }: FindFamilyProps) {
+export function FindFamily({ onBack, family, stopped, onRetry, onChoose, onKeepAll, edit }: FindFamilyProps) {
   const { width, fontScale } = useWindowDimensions();
   const stacked = width / fontScale < PAIRS_FROM;
   const dock = family ? (
@@ -348,7 +370,14 @@ export function FindFamily({ onBack, family, stopped, onRetry, onChoose, onKeepA
     />
   ) : undefined;
   return (
-    <Screen title={tb("find.title")} onBack={onBack} backLabel={tb("find.back")} dock={dock} testID="find-family">
+    <Screen
+      title={edit ? tb("edit.header") : tb("find.title")}
+      onBack={onBack}
+      backLabel={tb("find.back")}
+      dock={dock}
+      tabbed={Boolean(edit)}
+      testID="find-family"
+    >
       {family ? (
         <>
           <Txt variant="title">{tb("find.precise")}</Txt>

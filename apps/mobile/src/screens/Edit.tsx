@@ -29,7 +29,9 @@ import { PrivateBudget, requirementsLine, valueText } from "./Publish.tsx";
 
 /** Why "Enregistrer les modifications" didn't save, when it didn't. */
 export type EditStop =
-  | { kind: "offline" | "lost" | "failed" | "changed" | "none" | "expired" | "photo" | "productMoved" }
+  | {
+      kind: "offline" | "lost" | "failed" | "changed" | "none" | "expired" | "photo" | "productMoved" | "productGone";
+    }
   | { kind: "rateLimited"; wait: number | null };
 
 /** What the edit did, from the answer (`known`) or, after a try whose answer never came, from the
@@ -58,8 +60,14 @@ function rowsOf(
   terms: Terms,
   change: IntentChangeBody,
   dropped: IntentBody["requirements"],
+  /** Part 4g: the request's product before a new one, by its title; null when it stays. */
+  before: string | null,
 ): Row[] {
   const rows: Row[] = [];
+  if (before !== null) {
+    rows.push({ label: tb("edit.productNew"), value: product.title, testID: "edit-change-product" });
+    rows.push({ label: tb("edit.productOld"), value: before, testID: "edit-change-product-before" });
+  }
   if (change.requirements) {
     rows.push({
       label: tb("publish.requirements"),
@@ -76,7 +84,11 @@ function rowsOf(
       });
     }
     for (const one of dropped)
-      rows.push({ label: one.label, value: tb("edit.dropped"), testID: `edit-change-dropped-${one.key}` });
+      rows.push({
+        label: one.label,
+        value: before !== null ? tb("edit.droppedProduct") : tb("edit.dropped"),
+        testID: `edit-change-dropped-${one.key}`,
+      });
   }
   if (change.condition)
     rows.push({
@@ -120,11 +132,13 @@ function StopPanel({
   onRetry,
   onSee,
   onForm,
+  onProduct,
 }: {
   stop: EditStop;
   onRetry: () => void;
   onSee: () => void;
   onForm: () => void;
+  onProduct: () => void;
 }) {
   if (stop.kind === "rateLimited") {
     const words = noticeWords(stop);
@@ -141,7 +155,9 @@ function StopPanel({
         ? { label: tb("edit.noneEdit"), onPress: onForm, testID: "edit-stop-form" }
         : stop.kind === "productMoved"
           ? { label: tb("edit.keepEditing"), onPress: onForm, testID: "edit-stop-form" }
-          : { label: tb("edit.retry"), onPress: onRetry, testID: "edit-retry" };
+          : stop.kind === "productGone"
+            ? { label: tb("edit.chooseProduct"), onPress: onProduct, testID: "edit-stop-product" }
+            : { label: tb("edit.retry"), onPress: onRetry, testID: "edit-retry" };
   const title = stop.kind === "productMoved" ? tb("edit.failedTitle") : tb(`edit.${stop.kind}Title`);
   const body = stop.kind === "productMoved" ? tb("edit.productMoved") : tb(`edit.${stop.kind}Body`);
   return (
@@ -172,6 +188,10 @@ export type EditReviewProps = {
   offers: number;
   /** A try with no answer is held: only it may go again, so the form stays shut. */
   held: boolean;
+  /** Part 4g: the request's product before a new one, by its title; null when it stays. */
+  before: string | null;
+  /** Part 4g: B05 inside the edit again, after the new product left the catalog. */
+  onProduct: () => void;
   /** The new description seems to hold contact details (T14). */
   contact: boolean;
   /** The budget goes down: offers above it leave the buyer's results alone (T8). */
@@ -188,14 +208,14 @@ export type EditReviewProps = {
 export function EditReview(props: EditReviewProps) {
   const { product, schema, base, terms, change, stop } = props;
   const material = isMaterial(change);
-  const rows = rowsOf(product, schema, base, terms, change, props.dropped);
+  const rows = rowsOf(product, schema, base, terms, change, props.dropped, props.before);
   const budget = budgetOf(terms.budget);
   const quantity = quantityOf(terms.quantity) ?? 1;
   // Nothing more to send once the request moved on; nothing but the held try while one is.
   const ended = stop?.kind === "changed" || stop?.kind === "expired";
   const shut = ended || props.held;
   // A stop that leads back to the form has its own button for it.
-  const toForm = stop?.kind === "none" || stop?.kind === "productMoved";
+  const toForm = stop?.kind === "none" || stop?.kind === "productMoved" || stop?.kind === "productGone";
   const offers = props.offers > 0;
   return (
     <Screen
@@ -208,7 +228,7 @@ export function EditReview(props: EditReviewProps) {
           onPress={props.onSave}
           busy={props.busy}
           busyLabel={tb("edit.saving")}
-          disabled={ended}
+          disabled={ended || stop?.kind === "productGone"}
           testID="edit-save"
         />
       }
@@ -218,7 +238,15 @@ export function EditReview(props: EditReviewProps) {
       <Txt variant="title" accessibilityRole="header">
         {tb("edit.reviewTitle")}
       </Txt>
-      {stop ? <StopPanel stop={stop} onRetry={props.onRetry} onSee={props.onSee} onForm={props.onBack} /> : null}
+      {stop ? (
+        <StopPanel
+          stop={stop}
+          onRetry={props.onRetry}
+          onSee={props.onSee}
+          onForm={props.onBack}
+          onProduct={props.onProduct}
+        />
+      ) : null}
       {material ? (
         <StatusCard
           icon="info"
