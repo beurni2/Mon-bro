@@ -1,16 +1,22 @@
 // The headers every Studio answer carries (docs/TECH-DESIGN.md section 5; spec §32): a strict
-// content security policy with a fresh nonce for Next's own scripts and nothing from another
-// origin, no caching (every page holds staff data), no referrer to any other origin, no framing,
-// and no indexing.
+// content security policy with a fresh nonce for Next's own scripts and nothing from another origin
+// but the project's storage, by its paths: images from its public derivatives and the originals it
+// signs for review, and uploads to the URLs it signs for them, nothing else of Supabase (src/config.ts
+// storageOrigin; ADR-046; T15); no caching (every page holds staff data), no referrer to any other
+// origin, no framing, and no indexing. The upload's `PUT` follows no redirect (CSP ignores a path
+// once redirected), and the images are plain requests.
 
-export function contentSecurityPolicy(nonce: string, dev: boolean): string {
+/** `storage`: the one storage origin, or null for none. */
+export function contentSecurityPolicy(nonce: string, dev: boolean, storage: string | null = null): string {
+  const images = storage === null ? "" : ` ${storage}/storage/v1/object/public/ ${storage}/storage/v1/object/sign/`;
+  const uploads = storage === null ? "" : ` ${storage}/storage/v1/object/upload/sign/`;
   return [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${dev ? " 'unsafe-eval'" : ""}`,
     `style-src 'self'${dev ? " 'unsafe-inline'" : ` 'nonce-${nonce}'`}`,
-    "img-src 'self'",
+    `img-src 'self'${images}`,
     "font-src 'self'",
-    "connect-src 'self'",
+    `connect-src 'self'${uploads}`,
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'self'",

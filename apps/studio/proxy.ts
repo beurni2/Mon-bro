@@ -11,6 +11,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import { call, type SessionBody } from "./src/api.ts";
+import { storageOrigin } from "./src/config.ts";
 import { contentSecurityPolicy, FIXED_HEADERS, nonce as makeNonce } from "./src/headers.ts";
 import { seal, unseal } from "./src/seal.ts";
 import { COOKIE, COOKIE_OPTIONS, maxAgeUntil, needsRefresh, readSession } from "./src/session.ts";
@@ -19,7 +20,7 @@ const PUBLIC = new Set(["/connexion", "/robots.txt", "/icon.svg", "/favicon.ico"
 
 export async function proxy(request: NextRequest) {
   const nonce = makeNonce();
-  const csp = contentSecurityPolicy(nonce, process.env.NODE_ENV === "development");
+  const csp = contentSecurityPolicy(nonce, process.env.NODE_ENV === "development", storageOrigin());
   const finish = (response: NextResponse) => {
     response.headers.set("Content-Security-Policy", csp);
     for (const [name, value] of Object.entries(FIXED_HEADERS)) response.headers.set(name, value);

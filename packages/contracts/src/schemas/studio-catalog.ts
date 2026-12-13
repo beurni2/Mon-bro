@@ -218,7 +218,9 @@ export const StudioCatalogEntry = named(
     equivalence_key: opt(
       Type.String({ description: "A variant's comparison identity for Le Prix du Jour; never changes once made." }),
     ),
-    registrations: count("Active branch registrations of it (or, for a family, of its variants)."),
+    registrations: count(
+      "Branch registrations of it in state active (or, for a family, of its variants), an archived variant's too, which grant nothing and only a removal changes.",
+    ),
     version: version(),
     created_at: instant("When it was created."),
     updated_at: instant("When it last changed."),
@@ -351,6 +353,22 @@ export const CatalogCheck = named(
   Type.Object({ check: CatalogCheckName, passed: Type.Boolean() }),
 );
 
+export const CatalogPublishDuplicate = named(
+  "CatalogPublishDuplicate",
+  "An entry the duplicates check lists, by id, kind and title, and whether the operator may name it as different.",
+  Type.Object({
+    id: id(),
+    kind: CatalogEntryKind,
+    title: Type.String(),
+    nameable: opt(
+      Type.Boolean({
+        description:
+          "true: a probable duplicate by exact attributes, which `not_duplicate_ids` may name as different. false: an entry whose name, label or identity the catalog already holds (FQ78), which nothing the operator names resolves; naming it answers INVALID_REQUEST `not_duplicate_ids` when it isn't also a probable one, and the publication fails `duplicates` either way. The API always sends it; it is optional only so that a client written before it still reads the answer.",
+      }),
+    ),
+  }),
+);
+
 export const CatalogPublishPreview = named(
   "CatalogPublishPreview",
   "What publishing the draft would do (cat §3.2): each check, the probable duplicates by exact attributes, and the public card exactly as buyers and shops will read it, for the mobile preview. The exact lookup waits for no index job.",
@@ -359,9 +377,9 @@ export const CatalogPublishPreview = named(
     draft_number: versionNumber("The draft checked."),
     checks: Type.Array(CatalogCheck),
     publishable: Type.Boolean({ description: "Every check passed." }),
-    duplicates: Type.Array(StudioCatalogEntryRef, {
+    duplicates: Type.Array(CatalogPublishDuplicate, {
       description:
-        "Published entries with the same exact attributes (a family: a title or alias folded the same; a variant: no model on one side matches any), which publishing names as not duplicates, or Studio merges instead; then the entries whose name, label or identity the catalog already holds, archived or merged ones too (FQ78), which naming doesn't resolve. `duplicates` may fail with none listed: a title with nothing to fold, an identity too long to keep, or a name held outside the catalog.",
+        "Published entries with the same exact attributes (a family: a title or alias folded the same; a variant: no model on one side matches any), which publishing names as not duplicates, or Studio merges instead; then the entries whose name, label or identity the catalog already holds, archived or merged ones too (FQ78), which naming doesn't resolve (`nameable` false, as is a probable one the catalog also holds). `duplicates` may fail with none listed: a title with nothing to fold, an identity too long to keep, or a name held outside the catalog.",
     }),
     card: CatalogEntry,
     server_time: serverTime(),

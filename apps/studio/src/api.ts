@@ -41,6 +41,10 @@ import type {
   StudioSupportCasePage,
   StudioReviewReport,
   StudioReviewReportPage,
+  StudioCatalogImage,
+  StudioCatalogImagePage,
+  CatalogImageUpload,
+  ImageReadUrl,
   StudioVerification,
   StudioVerificationPage,
   Variant,
@@ -92,6 +96,10 @@ export type SupportCaseBody = Static<typeof StudioSupportCase>;
 export type SupportCasePageBody = Static<typeof StudioSupportCasePage>;
 export type ReviewReportBody = Static<typeof StudioReviewReport>;
 export type ReviewReportPageBody = Static<typeof StudioReviewReportPage>;
+export type CatalogImageBody = Static<typeof StudioCatalogImage>;
+export type CatalogImagePageBody = Static<typeof StudioCatalogImagePage>;
+export type CatalogImageUploadBody = Static<typeof CatalogImageUpload>;
+export type ImageReadUrlBody = Static<typeof ImageReadUrl>;
 export type AccountViewBody = Static<typeof StudioAccountView>;
 export type AccountActionBody = Static<typeof StudioAccountAction>;
 
@@ -157,7 +165,12 @@ export type OperationId =
   | "resolveStudioSupportCase"
   | "listStudioReviewReports"
   | "getStudioReviewReport"
-  | "decideStudioReviewReport";
+  | "decideStudioReviewReport"
+  | "createStudioCatalogUpload"
+  | "listStudioCatalogImages"
+  | "getStudioCatalogImage"
+  | "createCatalogImageReadUrl"
+  | "decideCatalogImage";
 
 export type ApiResult<T> =
   | {

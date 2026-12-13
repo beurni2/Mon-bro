@@ -41,3 +41,24 @@ export function showsFixtures(env: NodeJS.ProcessEnv = process.env): boolean {
     return false;
   }
 }
+
+/**
+ * The one storage origin Studio's pages may reach (S02 / Photothèque; ADR-046; T14, T15): the
+ * project's Storage, `https://<ref>.supabase.co`, from SUPABASE_URL, which serves the signed upload
+ * URL, the short-lived reads of an original and the public derivatives alike. Null when it isn't an
+ * HTTPS address of its own: then the CSP names no other origin, no image shows and no upload is
+ * offered. Public, as the site's (T57).
+ */
+export function storageOrigin(env: Readonly<Record<string, string | undefined>> = process.env): string | null {
+  const configured = env["SUPABASE_URL"];
+  if (!configured) return null;
+  let url: URL;
+  try {
+    url = new URL(configured);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:" || url.username !== "" || url.password !== "") return null;
+  if (url.pathname !== "/" || url.search !== "" || url.hash !== "") return null;
+  return url.origin;
+}
