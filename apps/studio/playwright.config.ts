@@ -3,10 +3,15 @@
 // front (e2e/api-front.ts) that records the bearer tokens Studio sends and can hold an answer. Each
 // test picks the mock's fixture through the `mb_mock` cookie, which only MONBRO_MOCK=1 with a local
 // API honours (src/config.ts). Studio seals its cookies with the test key in e2e/key.ts, so the tests
-// can plant and open them (src/seal.ts).
+// can plant and open them (src/seal.ts). Studio's server writes down any answer holding an operator's
+// account id (e2e/operator-ids.ts), and the run fails on one (e2e/operator-ids-check.ts; T9).
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+
 import { defineConfig, devices } from "@playwright/test";
 
 import { COOKIE_KEY } from "./e2e/key.ts";
+import { OPERATOR_IDS_LOG } from "./e2e/operator-ids-check.ts";
 
 const MOCK_PORT = 4110;
 const FRONT_PORT = 4111; // e2e/helpers.ts FRONT
@@ -20,6 +25,8 @@ export default defineConfig({
   retries: 0,
   reporter: [["list"]],
   outputDir: "test-results",
+  // Fails the run if any answer Studio sent held an operator's account id (e2e/operator-ids.ts, T9).
+  globalTeardown: "./e2e/operator-ids-check.ts",
   use: {
     baseURL: `http://localhost:${String(PORT)}`,
     trace: "off",
@@ -52,6 +59,14 @@ export default defineConfig({
         // The photo library's storage origin (src/config.ts storageOrigin): a test host whose uploads
         // and images e2e/photos.spec.ts answers itself (e2e/photo-fixtures.ts STORAGE).
         SUPABASE_URL: "https://storage.monbro.test",
+        // Writes down any answer that holds an operator's account id (e2e/operator-ids.ts).
+        NODE_OPTIONS: [
+          process.env["NODE_OPTIONS"],
+          `--import "${pathToFileURL(join(import.meta.dirname, "e2e", "operator-ids.ts")).href}"`,
+        ]
+          .filter((option) => option !== undefined && option !== "")
+          .join(" "),
+        MONBRO_OPERATOR_IDS_LOG: OPERATOR_IDS_LOG,
       },
     },
   ],

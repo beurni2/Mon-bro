@@ -28,7 +28,8 @@ import {
   type SchemaAttribute,
 } from "./entry-form.ts";
 
-const founder = { user_id: "usr_founder" };
+// An operator as call() keeps it (src/operators.ts): its name alone, here none.
+const founder = {};
 const SCHEMA: readonly SchemaAttribute[] = [
   {
     type: "number",

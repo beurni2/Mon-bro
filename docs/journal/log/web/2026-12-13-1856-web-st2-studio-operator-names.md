@@ -1,0 +1,7 @@
+#### 2026-12-13 18:56 UTC · web · web/st2-studio-operator-names · PR none
+**Did:** Merged `main` (`b0bec65`, the api lane's PR #133: slice 2d part 1, shops' submissions v2, migration 0020) into the branch, with no conflict; the state records it and slice 4's contract as the api lane relayed it (18:47 UTC). Recorded `d2cdb26`'s runs: `ci` (49148318865) and `web` (49148318860) green.
+**Why:** PR #133 widened StudioCatalogProposal (`exchanges` with their operator, `decided_by`, `duplicates`, `registration` by outcome) and added listStudioCatalogSubmissions and decideCatalogSubmission: this branch's schema check and `call()`'s narrowing are now checked against them before the PR.
+**Verified:** On the merged tree: the schema check passes unchanged (the new operators sit under `by` and `decided_by`), Studio's 781 unit tests and typecheck; after a fresh build, the whole smoke suite with the guard (295 passed, nothing written down). Main's `ci`, `web` and `deploy-dev` on `b0bec65` green (read through the API).
+**Not verified:** Studio against slice 2d's routes on `dev`: that's slice 4.
+**Decisions and questions:** The logs' new items after the merge: ADR-055 (the catalog suggestion in T24's lock order, proposed; the api lane's), FQ79 (Studio states `as_described`, default) and FQ80 (contact details in a buyer's suggestion): FQ79 shapes slice 4's decision form; none changes this branch.
+**Next:** Push; `ci` and `web`; open the PR, then the founder's card; then slice 4's plan.

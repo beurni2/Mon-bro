@@ -50,7 +50,8 @@ vi.mock("./viewer.ts", () => ({ viewerRoles: vi.fn(() => Promise.resolve(["suppo
 const called = vi.mocked(call);
 const KEY = "0f8b6c1e-6a4e-4c1f-9a51-3b8d1c2e4f70";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
-const founder = { user_id: "usr_founder", display_name: "Ben" };
+// An operator as call() keeps it (src/operators.ts): its name alone.
+const founder = { display_name: "Ben" };
 const REASON = "Ajouter le HDR aux téléviseurs.";
 
 const ecran: PickedAttribute = {

@@ -159,9 +159,10 @@ function shortened(name: string): string {
   return letters.length <= NAME_SHOWN ? name : `${letters.slice(0, NAME_SHOWN - 1).join("")}…`;
 }
 
-/** An operator, by the name the API gives, or null when it gives none. */
+/** An operator, by the name the API gives, or null when it gives none. call() has already taken it
+ * down to its name (src/operators.ts): its account id never reaches Studio's pages. */
 function operatorName(value: unknown): string | null | undefined {
-  if (!isRecord(value) || !isId(value["user_id"])) return undefined;
+  if (!isRecord(value)) return undefined;
   const name = value["display_name"];
   if (name === undefined) return null;
   return typeof name === "string" && name.trim() !== "" ? shortened(name.trim()) : undefined;

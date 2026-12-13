@@ -98,7 +98,7 @@ describe("the queue", () => {
       { ...item, state: "closed" },
       { ...item, account: { ...(item["account"] as object), phone_suffix: "4527" } },
       { ...item, on_hold: "yes" },
-      { ...item, assignee: { display_name: "Ben" } },
+      { ...item, assignee: { display_name: 5 } },
       { ...item, opened_at: "hier" },
       { ...item, reference: "c2xl-9pdf" },
     ]) {

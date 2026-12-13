@@ -55,7 +55,7 @@ const change = (over: Partial<FeatureSwitchChangeBody>): FeatureSwitchChangeBody
   scope_name: "Ouagadougou",
   enabled: false,
   reason: "Pause",
-  by: { user_id: "usr_1" },
+  by: {},
   version: 3,
   effective_at: "2026-12-02T09:05:00Z",
   ...over,

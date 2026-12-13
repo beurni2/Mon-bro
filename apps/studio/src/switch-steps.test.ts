@@ -50,7 +50,7 @@ const CHANGE: FeatureSwitchChangeBody = {
   scope_name: "Ouagadougou",
   enabled: false,
   reason: "Pause",
-  by: { user_id: "usr_1", display_name: "Ben" },
+  by: { display_name: "Ben" },
   version: 2,
   effective_at: "2026-12-02T09:06:00Z",
 };

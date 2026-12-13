@@ -104,8 +104,10 @@ export default async function TeamPage() {
             </tr>
           </thead>
           <tbody role="rowgroup">
-            {items.map((member) => (
-              <tr key={member.user_id} role="row">
+            {/* Keyed by place, not by the operator's account id, which would reach the browser in the
+                page's React payload (T9): the list is read once and never reordered here. */}
+            {items.map((member, place) => (
+              <tr key={place} role="row">
                 <th scope="row" role="rowheader">
                   {member.display_name ?? t("team.unnamed")}
                 </th>

@@ -43,7 +43,7 @@ const MERGED: MergeBody = {
   source: PREVIEW.source,
   target: PREVIEW.target,
   reason: "Même téléviseur, même emballage",
-  by: { user_id: "usr_founder", display_name: "Ben" },
+  by: { display_name: "Ben" },
   movements: 2,
   merged_at: "2026-12-02T08:41:00Z",
 };

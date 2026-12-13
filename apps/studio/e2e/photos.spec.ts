@@ -679,14 +679,27 @@ test("S02 / Photo retirée: an approved image withdrawn, its entry showing the l
   await page.getByRole("checkbox", { name: "Je confirme le retrait de cette image." }).check();
   await page.getByRole("checkbox", { name: "Je confirme le retrait de cette image." }).press("Enter");
   expect(await sent(REVOCATIONS, "POST")).toHaveLength(0);
-  // The server action's own answer carries no more than the page shows.
-  const answered = page.waitForResponse(
-    (response) => response.request().method() === "POST" && new URL(response.url()).pathname === REVOKE,
+  // The server action's own answer carries no more than the page shows. It's read through the route,
+  // as e2e/support.spec.ts does: the browser may drop a streamed answer's body once the action's
+  // refresh moves the page on.
+  const answers: string[] = [];
+  await page.route(
+    (url) => url.pathname === REVOKE,
+    async (route) => {
+      if (route.request().method() !== "POST") {
+        await route.fallback();
+        return;
+      }
+      const response = await route.fetch();
+      answers.push(await response.text());
+      await route.fulfill({ response });
+    },
   );
   await page.getByRole("button", { name: "Retirer l’image" }).click();
-  nothingOfTheLibrary(await (await answered).text());
 
   await expect(title(page)).toHaveText("Image retirée");
+  expect(answers).toHaveLength(1);
+  nothingOfTheLibrary(answers[0] ?? "");
   await expect(title(page)).toBeFocused();
   const [revoked] = await sent(REVOCATIONS, "POST");
   expect(revoked?.ifMatch).toBe('"3"');

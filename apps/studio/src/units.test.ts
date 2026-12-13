@@ -1,5 +1,6 @@
 // Studio's server-side units: the number and code checks, the dates, the cookies' readers and
-// their clock, the API client and the mock's gate, the headers, and the steps' refusal copy.
+// their clock, the API client (with what it keeps of an operator) and the mock's gate, the headers,
+// and the steps' refusal copy.
 import { formatDateTime } from "@monbro/domain/format";
 import { describe, expect, it } from "vitest";
 
@@ -143,6 +144,22 @@ describe("call", () => {
     expect(seen?.url).toBe("https://api.example/v1/studio/overview");
     expect(seen?.headers.get("authorization")).toBe("Bearer tok");
     expect(seen?.headers.get("prefer")).toBeNull();
+  });
+  it("hands back an answer with each operator taken down to its name (T9)", async () => {
+    const entry = {
+      id: "var_1",
+      published: {
+        number: 1,
+        saved_by: { user_id: "usr_founder" },
+        published_by: { user_id: "usr_founder", display_name: "Ben" },
+      },
+    };
+    const result = await call("getStudioCatalogEntry", { method: "get", path: "/", fetch: answer(200, entry), env });
+    expect(result).toEqual({
+      ok: true,
+      status: 200,
+      data: { id: "var_1", published: { number: 1, saved_by: {}, published_by: { display_name: "Ben" } } },
+    });
   });
   it("keeps the contract's error body", async () => {
     const body = { code: "FORBIDDEN", message: "m", request_id: "r" };
