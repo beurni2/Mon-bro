@@ -66,7 +66,15 @@ import {
   whenOf,
 } from "../screens/Proposals.tsx";
 import type { OwnProposal } from "../api/proposals.ts";
-import { exchangesOf, pendingOf, proposalCard, proposedName } from "../pro/proposalWords.ts";
+import {
+  exchangesOf,
+  pendingOf,
+  proposalCard,
+  proposalViewOf,
+  proposedName,
+  type ProposalActions,
+  type RegistrationShown,
+} from "../pro/proposalWords.ts";
 import {
   ProductChanges,
   Products,
@@ -119,7 +127,7 @@ import {
   labServerTime,
 } from "../../fixtures/lab.ts";
 import { cardOf } from "../pro/ProductsFlow.tsx";
-import { availabilityWord, conditionWord, exactLine, stateWord } from "../pro/productWords.ts";
+import { availabilityWord, conditionWord, exactLine } from "../pro/productWords.ts";
 import { pagesOf } from "../api/products.ts";
 import { isLocal } from "../session/address.ts";
 import { API_URL, DEV_API_URL } from "../session/api.ts";
@@ -459,12 +467,17 @@ const proposalTimes = (proposal: OwnProposal) => ({
   exchanges: exchangesOf(proposal, proposalNow),
 });
 const polosName = labProposals.polos;
-/** A proposal in one of its states, as its screen shows it (built from F15's components). */
-const proposalView = (
-  props: Omit<ComponentProps<typeof ProposalView>, "header" | "role" | "place" | "sentAt" | "exchanges">,
-  proposal: OwnProposal,
-) =>
-  shop(<ProposalView header={awaHeader} role={awaManager} place={awaPlace} {...proposalTimes(proposal)} {...props} />);
+/** A proposal in one of its states, built by the flow's own `proposalViewOf` (F15's components). */
+const proposalView = (proposal: OwnProposal, actions: Omit<ProposalActions, "onProducts">, shown?: RegistrationShown) =>
+  shop(
+    <ProposalView
+      header={awaHeader}
+      role={awaManager}
+      place={awaPlace}
+      {...proposalTimes(proposal)}
+      {...proposalViewOf(proposal, shown, { onProducts: noop, ...actions }, polosName)}
+    />,
+  );
 const registered = labProposals.registered;
 const movementItems = labCatalog.movements.map((movement) => ({
   id: movement.id,
@@ -1288,82 +1301,20 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     ),
   "M07-proposition-refusee": () =>
     proposalView(
-      {
-        testID: "proposal-registered",
-        title: tp("proposals.approved.title"),
-        status: {
-          icon: "check",
-          title: tp("proposals.approved.registered"),
-          lines: [tp("proposals.approved.registeredBody")],
-        },
-        product: {
-          title: registered.variant.title,
-          line: cardOf(registered.variant).line,
-          rows: [
-            { label: tp("proposals.rows.sold"), value: conditionWord(registered.condition) },
-            { label: tp("proposals.rows.state"), value: stateWord(registered.state) },
-            { label: tp("proposals.rows.availability"), value: availabilityWord(registered.availability) },
-          ],
-        },
-        foot: tp("proposals.approved.manage"),
-        action: { label: tp("proposals.approved.see"), onPress: noop, testID: "proposal-products" },
-      },
       labProposals.approved,
-    ),
-  "M07-ma-proposition": () =>
-    proposalView(
+      {},
       {
-        testID: "proposal-view",
-        title: tp("proposals.view.title"),
-        status: { icon: "clock", title: tp("proposals.sent.status"), lines: [tp("proposals.sent.body")] },
-        product: proposalCard(labProposals.answered, tp("proposals.rows.notRegistered"), polosName),
-        foot: tp("proposals.consentGiven"),
-        onWithdraw: noop,
+        title: registered.variant.title,
+        line: cardOf(registered.variant).line,
+        condition: registered.condition,
+        state: registered.state,
+        availability: registered.availability,
       },
-      labProposals.answered,
     ),
-  "M07-proposition-non-enregistree": () =>
-    proposalView(
-      {
-        testID: "proposal-unregistered",
-        title: tp("proposals.approved.matchedTitle"),
-        status: {
-          icon: "info",
-          title: tp("proposals.approved.notRegistered"),
-          lines: [tp("proposals.approved.reasons.not_as_described")],
-        },
-        product: {
-          title: labProposals.unregistered.variant.label,
-          line: "",
-          rows: [{ label: tp("proposals.rows.condition"), value: conditionWord("new") }],
-        },
-        action: { label: tp("proposals.approved.choose"), onPress: noop, testID: "proposal-choose" },
-      },
-      labProposals.unregistered,
-    ),
-  "M07-proposition-rejetee": () =>
-    proposalView(
-      {
-        testID: "proposal-rejected",
-        title: tp("proposals.rejected.title"),
-        status: { icon: "info", title: tp("proposals.rejected.status"), lines: [tp("proposals.rejected.none")] },
-        reason: labProposals.rejected.reason,
-        product: proposalCard(labProposals.rejected, tp("proposals.rows.notRegistered"), polosName),
-        action: { label: tp("proposals.rejected.again"), onPress: noop, testID: "proposal-again" },
-      },
-      labProposals.rejected,
-    ),
-  "M07-proposition-retiree": () =>
-    proposalView(
-      {
-        testID: "proposal-withdrawn",
-        title: tp("proposals.withdrawn.title"),
-        status: { icon: "info", title: tp("proposals.withdrawn.status"), lines: [tp("proposals.withdrawn.body")] },
-        product: proposalCard(labProposals.withdrawn, tp("proposals.rows.notRegistered"), polosName),
-        action: { label: tp("proposals.rejected.again"), onPress: noop, testID: "proposal-again" },
-      },
-      labProposals.withdrawn,
-    ),
+  "M07-ma-proposition": () => proposalView(labProposals.answered, { onWithdraw: noop }),
+  "M07-proposition-non-enregistree": () => proposalView(labProposals.unregistered, { onChoose: noop }),
+  "M07-proposition-rejetee": () => proposalView(labProposals.rejected, { onAgain: noop }),
+  "M07-proposition-retiree": () => proposalView(labProposals.withdrawn, { onAgain: noop }),
   "M07-retirer-proposition": () =>
     shop(
       <ProposalWithdraw

@@ -883,6 +883,7 @@
     "numberIn": "En {unit}.",
     "number": "Un nombre, par exemple 43 ou 1,5.",
     "attributesFailed": "Les caractéristiques de cette catégorie n’ont pas pu être chargées.",
+    "attributesWait": "Les caractéristiques de cette catégorie sont en cours de chargement : réessayez dans un instant.",
     "condition": "État proposé",
     "near": "Références proches du catalogue",
     "nearHint": "Vérifiez les caractéristiques avant de choisir une référence existante.",
@@ -899,6 +900,7 @@
       "number": "Indiquez un nombre supérieur à zéro, par exemple 43 ou 1,5.",
       "attributes": "Une caractéristique n’est plus acceptée pour cette catégorie : vérifiez-les, puis réessayez.",
       "proposed": "Le produit décrit ne peut pas être enregistré ainsi : retirez tout numéro de téléphone et raccourcissez les textes.",
+      "text": "Ce texte n’est pas accepté : écrivez-le avec des lettres ou des chiffres, sans numéro de téléphone.",
       "message": "Écrivez votre réponse à l’équipe catalogue.",
       "changed": "La proposition a changé entre-temps : vérifiez-la avant de continuer.",
       "photoFull": "Cette proposition a déjà quatre photos : envoyez votre réponse sans photo."
@@ -938,6 +940,7 @@
       "answer": "Votre réponse · {when}",
       "withdraw": "Retirer ma proposition",
       "elsewhere": "Seule la boutique {place} peut répondre à cette proposition ou la retirer : choisissez-la dans Changer de boutique.",
+      "role": "Votre rôle dans cette boutique ne permet pas de répondre à cette proposition ni de la retirer.",
       "back": "Revenir à Mes produits",
       "decidedAt": "Réponse · {when}"
     },

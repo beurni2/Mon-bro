@@ -1,10 +1,12 @@
 // A proposal's words, as M07's proposal screens and F02's pending card say them (slice 3b): the
 // product's line ("Marque · Référence · Taille L · Coton"), its rows, its status, the branch it came
 // from ("Maison Awa · Gounghin"), and Studio's exchanges with their times.
+import type { Availability, Condition, RegistrationState } from "../api/products.ts";
 import type { OwnProposal, OwnProposed } from "../api/proposals.ts";
 import { tp } from "../copy/index.ts";
 import type { PendingView } from "../screens/Products.tsx";
-import type { ExchangeView, ProposalCardView } from "../screens/Proposals.tsx";
+import type { ExchangeView, ProposalCardView, ProposalViewProps } from "../screens/Proposals.tsx";
+import { availabilityWord, conditionWord, stateWord } from "./productWords.ts";
 import { whenOf } from "../screens/Proposals.tsx";
 import { capitalized, packWord } from "./catalogWords.ts";
 import type { ProContextState } from "./context.tsx";
@@ -33,6 +35,7 @@ export function pendingOf(proposal: OwnProposal): PendingView {
     title: described.product_name,
     line: proposedLine(described),
     status: statusWord(proposal),
+    photo: proposal.photos.length > 0,
   };
 }
 
@@ -69,3 +72,123 @@ export function proposalCard(proposal: OwnProposal, registration: string | null,
 /** Studio's requests and the shop's answers, oldest first, with their times in branch time. */
 export const exchangesOf = (proposal: OwnProposal, now: string): ExchangeView[] =>
   proposal.exchanges.map((one) => ({ kind: one.kind, message: one.message, at: whenOf(one.at, now) }));
+
+/** The registration an approval made, as Mes produits holds it: its card's words and its state. */
+export type RegistrationShown = {
+  title: string;
+  line: string;
+  condition: Condition;
+  state: RegistrationState;
+  availability: Availability;
+};
+
+/** What the person may do from the proposal's screen; each left out where they may not (T20). */
+export type ProposalActions = {
+  onProducts: () => void;
+  onWithdraw?: (() => void) | undefined;
+  onAgain?: (() => void) | undefined;
+  onChoose?: (() => void) | undefined;
+};
+
+export type ProposalViewPart = Pick<
+  ProposalViewProps,
+  "testID" | "title" | "status" | "product" | "reason" | "foot" | "action" | "onWithdraw"
+>;
+
+/** F15 and the proposal's other states after F13, by status, as `ProposalFlow` and the Lab show
+ * them: submitted with its withdrawal; refused with Studio's reason; withdrawn; approved or matched
+ * and registered (`shown`: the registration as Mes produits holds it, once read), or not with the
+ * first reason and the way to add it unless the role couldn't. Not for `needs_information` (F14). */
+export function proposalViewOf(
+  proposal: OwnProposal,
+  shown: RegistrationShown | undefined,
+  actions: ProposalActions,
+  category?: string,
+): ProposalViewPart {
+  const consent = proposal.consented_at !== undefined;
+  const waiting = proposalCard(proposal, tp("proposals.rows.notRegistered"), category);
+  const again = actions.onAgain
+    ? { label: tp("proposals.rejected.again"), onPress: actions.onAgain, testID: "proposal-again" }
+    : undefined;
+  if (proposal.status === "submitted" || proposal.status === "needs_information")
+    return {
+      testID: "proposal-view",
+      title: tp("proposals.view.title"),
+      status: { icon: "clock", title: tp("proposals.sent.status"), lines: [tp("proposals.sent.body")] },
+      product: waiting,
+      foot: tp(consent ? "proposals.consentGiven" : "proposals.consentNone"),
+      onWithdraw: actions.onWithdraw,
+    };
+  if (proposal.status === "rejected")
+    return {
+      testID: "proposal-rejected",
+      title: tp("proposals.rejected.title"),
+      status: { icon: "info", title: tp("proposals.rejected.status"), lines: [tp("proposals.rejected.none")] },
+      reason: proposal.reason,
+      product: waiting,
+      action: again,
+    };
+  if (proposal.status === "withdrawn")
+    return {
+      testID: "proposal-withdrawn",
+      title: tp("proposals.withdrawn.title"),
+      status: { icon: "info", title: tp("proposals.withdrawn.status"), lines: [tp("proposals.withdrawn.body")] },
+      product: waiting,
+      action: again,
+    };
+  const title = tp(proposal.status === "matched" ? "proposals.approved.matchedTitle" : "proposals.approved.title");
+  const variant = proposal.variant;
+  const registration = proposal.registration;
+  if (registration?.outcome === "registered")
+    return {
+      testID: "proposal-registered",
+      title,
+      status: {
+        icon: "check",
+        title: tp("proposals.approved.registered"),
+        lines: [tp("proposals.approved.registeredBody")],
+      },
+      product: {
+        title: shown?.title ?? variant?.label ?? describedOf(proposal).product_name,
+        line: shown?.line ?? "",
+        rows: [
+          {
+            label: tp("proposals.rows.sold"),
+            value: conditionWord(shown?.condition ?? proposal.condition ?? "new"),
+            testID: "proposal-condition",
+          },
+          ...(shown
+            ? [
+                { label: tp("proposals.rows.state"), value: stateWord(shown.state), testID: "proposal-state" },
+                {
+                  label: tp("proposals.rows.availability"),
+                  value: availabilityWord(shown.availability),
+                  testID: "proposal-availability",
+                },
+              ]
+            : []),
+        ],
+      },
+      foot: tp("proposals.approved.manage"),
+      action: { label: tp("proposals.approved.see"), onPress: actions.onProducts, testID: "proposal-products" },
+    };
+  const reason = registration?.outcome === "not_registered" ? registration.reason : "no_consent";
+  return {
+    testID: "proposal-unregistered",
+    title,
+    status: {
+      icon: "info",
+      title: tp("proposals.approved.notRegistered"),
+      lines: [tp(`proposals.approved.reasons.${reason}`)],
+    },
+    product: {
+      title: variant?.label ?? describedOf(proposal).product_name,
+      line: variant ? "" : proposedLine(describedOf(proposal)),
+      rows: [{ label: tp("proposals.rows.condition"), value: conditionWord(proposal.condition ?? "new") }],
+    },
+    action:
+      actions.onChoose && variant && reason !== "not_authorized"
+        ? { label: tp("proposals.approved.choose"), onPress: actions.onChoose, testID: "proposal-choose" }
+        : undefined,
+  };
+}

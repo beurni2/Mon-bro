@@ -14,7 +14,15 @@
 import { commandHeaders } from "./commands.ts";
 import { FailureError, fetched, type Fetched } from "./query.ts";
 import type { Send } from "./session.ts";
-import { isCatalogProposal, isCatalogProposalPage, type ProposalBody, type ProposalPageBody } from "./shapes.ts";
+import {
+  isCatalogProposal,
+  isCatalogProposalPage,
+  type ProposalAnswerBody,
+  type ProposalBody,
+  type ProposalCreateBody,
+  type ProposalPageBody,
+  type ProposalWithdrawalBody,
+} from "./shapes.ts";
 
 export type ProposalStatus = "submitted" | "needs_information" | "accepted" | "matched" | "rejected" | "withdrawn";
 
@@ -185,9 +193,12 @@ async function proposalPages(
  * newest first (Catalogue partagé's Mes propositions). */
 export const proposalsQuery = (send: Send, merchantId: string) => () => proposalPages(send, merchantId, null);
 
-/** The same, for one branch (Mes produits' pending cards, cat §5.1). */
-export const branchProposalsQuery = (send: Send, merchantId: string, branchId: string) => () =>
-  proposalPages(send, merchantId, branchId);
+/** The same, for one branch, keeping only the proposals still waiting: Mes produits' pending cards
+ * (cat §5.1), and all the phone keeps of them (a decided one's reason and exchanges stay off it). */
+export const branchProposalsQuery = (send: Send, merchantId: string, branchId: string) => async () => {
+  const answer = await proposalPages(send, merchantId, branchId);
+  return { data: { items: answer.data.items.filter(isPending) }, at: answer.at };
+};
 
 /** `GET /v1/catalog/proposals/{id}`: one proposal, read again for its screen. */
 export const proposalQuery = (send: Send, proposalId: string) => async (): Promise<Fetched<OwnProposal>> => {
@@ -228,9 +239,10 @@ export type ProposalCreate = {
 
 /** `POST /v1/catalog/proposals`, idempotent. */
 export async function proposeProduct(send: Send, key: string, body: ProposalCreate): Promise<Fetched<OwnProposal>> {
+  const sent: ProposalCreateBody = body;
   const answer: Fetched<ProposalBody> = await fetched(
     send,
-    { method: "POST", path: "/v1/catalog/proposals", body, headers: commandHeaders(key) },
+    { method: "POST", path: "/v1/catalog/proposals", body: sent, headers: commandHeaders(key) },
     isCatalogProposal,
   );
   return { data: ownProposal(answer.data), at: answer.at };
@@ -258,11 +270,13 @@ async function proposalCommand(
 }
 
 /** `POST /v1/catalog/proposals/{id}/answers`, idempotent and versioned. */
-export const answerProposal = (send: Send, key: string, proposalId: string, version: number, body: ProposalAnswer) =>
-  proposalCommand(send, proposalId, "/v1/catalog/proposals/{proposal_id}/answers", key, version, body);
+export function answerProposal(send: Send, key: string, proposalId: string, version: number, body: ProposalAnswer) {
+  const sent: ProposalAnswerBody = body;
+  return proposalCommand(send, proposalId, "/v1/catalog/proposals/{proposal_id}/answers", key, version, sent);
+}
 
 /** `POST /v1/catalog/proposals/{id}/withdrawal`, idempotent and versioned. */
-export const withdrawProposal = (send: Send, key: string, proposalId: string, version: number, branchId: string) =>
-  proposalCommand(send, proposalId, "/v1/catalog/proposals/{proposal_id}/withdrawal", key, version, {
-    branch_id: branchId,
-  });
+export function withdrawProposal(send: Send, key: string, proposalId: string, version: number, branchId: string) {
+  const sent: ProposalWithdrawalBody = { branch_id: branchId };
+  return proposalCommand(send, proposalId, "/v1/catalog/proposals/{proposal_id}/withdrawal", key, version, sent);
+}

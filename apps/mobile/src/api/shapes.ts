@@ -16,6 +16,9 @@ import type {
   CatalogEntry,
   CatalogEntryPage,
   CatalogProposal,
+  CatalogProposalAnswer,
+  CatalogProposalCreate,
+  CatalogProposalWithdrawal,
   CatalogProposalPage,
   CategoryList,
   CategorySchema,
@@ -60,6 +63,11 @@ export type VariantBody = Static<typeof Variant>;
 export type VariantPageBody = Static<typeof VariantPage>;
 export type ProposalBody = Static<typeof CatalogProposal>;
 export type ProposalPageBody = Static<typeof CatalogProposalPage>;
+/** What `proposeVariant`, `answerCatalogProposal` and `withdrawCatalogProposal` send (requests:
+ * checked at compile time, not by a guard). */
+export type ProposalCreateBody = Static<typeof CatalogProposalCreate>;
+export type ProposalAnswerBody = Static<typeof CatalogProposalAnswer>;
+export type ProposalWithdrawalBody = Static<typeof CatalogProposalWithdrawal>;
 export type StockLineBody = Static<typeof StockLine>;
 export type StockPageBody = Static<typeof StockPage>;
 export type MovementBody = Static<typeof StockMovement>;
@@ -381,7 +389,7 @@ export function isCatalogProposal(value: unknown): value is ProposalBody {
     isOptional(value.variant, isVariantRef) &&
     isOptional(value.reason, (reason) => typeof reason === "string") &&
     isText(value.created_at) &&
-    isOptional(value.decided_at, isText) &&
+    isOptional(value.decided_at, isInstant) &&
     isOptional(value.version, (version) => isWhole(version, 1)) &&
     isOptional(value.condition, isCondition) &&
     isOptional(value.consented_at, isInstant) &&
@@ -500,13 +508,23 @@ export function isStaffGrantList(value: unknown): value is StaffGrantListBody {
 }
 
 // Slice 3a: catalog v2 and Mes produits (M07; cat §2, §5; T64, T65, T71).
+const ATTRIBUTE_KEY = /^[a-z][a-z0-9_]{0,39}$/;
+/** An attribute's value as its type has it (the contract's): a choice's key, a finite number, a
+ * yes or no; anything else is refused, never kept (slice 3b keeps a proposal's values). */
+const isTypedValue = (type: unknown, value: unknown) =>
+  type === "choice"
+    ? typeof value === "string" && ATTRIBUTE_KEY.test(value)
+    : type === "number"
+      ? typeof value === "number" && Number.isFinite(value)
+      : type === "boolean" && typeof value === "boolean";
 const isAttributeValue = (value: unknown) =>
   isObject(value) &&
   oneOf("choice", "number", "boolean")(value.type) &&
   isText(value.key) &&
   typeof value.label === "string" &&
   typeof value.display === "string" &&
-  typeof value.on_card === "boolean";
+  typeof value.on_card === "boolean" &&
+  isTypedValue(value.type, value.value);
 const isImageSize = (value: unknown) =>
   isObject(value) && isWhole(value.width, 1) && typeof value.url === "string" && value.url.startsWith("https://");
 /** A Studio-approved photograph (T71): exact or representative, labelled so, at least one size. */

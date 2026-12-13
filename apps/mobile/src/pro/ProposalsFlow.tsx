@@ -52,7 +52,6 @@ import {
   type NearView,
   type ProposalErrors,
   type ProposalFields,
-  type ProposalViewProps,
 } from "../screens/Proposals.tsx";
 import type { Stopped } from "../screens/Register.tsx";
 import { useSession } from "../session/SessionProvider.tsx";
@@ -75,9 +74,15 @@ import {
   useOpenedFor,
   useSettled,
 } from "./ProductsFlow.tsx";
-import { conditionWord, stateWord } from "./productWords.ts";
 import { keepProposal, keptProposal } from "./proposalDrafts.ts";
-import { describedOf, exchangesOf, proposalCard, proposalPlace, proposedLine, proposedName } from "./proposalWords.ts";
+import {
+  describedOf,
+  exchangesOf,
+  proposalCard,
+  proposalPlace,
+  proposalViewOf,
+  proposedName,
+} from "./proposalWords.ts";
 import { useSending } from "./sending.ts";
 import { hasCapability, rolesLine } from "./words.ts";
 
@@ -105,6 +110,8 @@ function foldProposal(client: QueryClient, proposal: OwnProposal, at: string | n
   const key = oneKey(proposal.branch.merchant_id, proposal.id);
   if (newer(client.getQueryData<Fetched<OwnProposal>>(key)?.data))
     client.setQueryData<Fetched<OwnProposal>>(key, { data: proposal, at });
+  // Read again too: a read that started before the command can't leave an older copy behind.
+  void client.invalidateQueries({ queryKey: key, exact: true });
   for (const list of listKeys(proposal)) {
     const old = client.getQueryData<ProposalList>(list);
     if (old) {
@@ -112,7 +119,9 @@ function foldProposal(client: QueryClient, proposal: OwnProposal, at: string | n
       const items = held
         ? old.data.items.map((one) => (one.id === proposal.id && newer(one) ? proposal : one))
         : [proposal, ...old.data.items];
-      client.setQueryData<ProposalList>(list, { data: { items }, at: old.at });
+      // The branch's list keeps only what still waits (`branchProposalsQuery`).
+      const kept = list[0] === "branch" ? items.filter(isPending) : items;
+      client.setQueryData<ProposalList>(list, { data: { items: kept }, at: old.at });
     }
     void client.invalidateQueries({ queryKey: list, exact: true });
   }
@@ -194,16 +203,19 @@ function validAttributes(
 const clean = (text: string) => text.trim().replace(/\s+/g, " ");
 
 /** F12's checks, on the phone, before anything is sent; and the body it sends. `schema` is the
- * category's attributes, or null while they're read: nothing is sent before they're known. */
+ * category's attributes, or null while they're read or after their read failed (`schemaFailed`):
+ * nothing is sent before they're known. */
 export function checkProposal(
   fields: ProposalFields,
   schema: readonly SchemaAttribute[] | null,
   branchId: string,
+  schemaFailed = false,
 ): { errors: ProposalErrors; body: ProposalCreate | null } {
   const errors: Record<string, string> = {};
   if (clean(fields.product) === "") errors.product = tp("proposals.errors.name");
   if (!fields.category) errors.category = tp("proposals.errors.category");
-  else if (schema === null) errors.attributes = tp("proposals.attributesFailed");
+  else if (schema === null)
+    errors.attributes = tp(schemaFailed ? "proposals.attributesFailed" : "proposals.attributesWait");
   const size = fields.size.trim() === "" ? null : amountOf(fields.size);
   if (fields.size.trim() !== "" && size === null) errors.size = tp("catalog.errors.size");
   if (size !== null && !fields.unit) errors.unit = tp("catalog.errors.unit");
@@ -317,24 +329,33 @@ export function ProposeFlow() {
   if (opened !== branchId || !mayRegister(context.active)) return <Redirect href={HOME} />;
   const merchantId = context.active.branch.merchant_id;
   const again = depuis ? keptCopy(client, merchantId, depuis)?.data : undefined;
-  const initial: ProposalFields = again
-    ? fieldsFrom(again)
-    : (keptProposal(branchId) ?? {
-        ...EMPTY,
-        product: typeof nom === "string" ? nom.slice(0, 80) : "",
-        category: typeof categorie === "string" && categorie !== "" ? categorie : null,
-      });
-  return <ProposeForm key={branchId} branchId={branchId} merchantId={merchantId} initial={initial} />;
+  const words = typeof nom === "string" ? nom.trim().slice(0, 80) : "";
+  const category = typeof categorie === "string" && categorie !== "" ? categorie : null;
+  // What the person just searched beats the branch's kept draft, which stays kept, untouched.
+  const kept = again || words !== "" || category !== null ? null : keptProposal(branchId);
+  const initial: ProposalFields = again ? fieldsFrom(again) : (kept ?? { ...EMPTY, product: words, category });
+  return (
+    <ProposeForm
+      key={branchId}
+      branchId={branchId}
+      merchantId={merchantId}
+      initial={initial}
+      fromDraft={kept !== null}
+    />
+  );
 }
 
 function ProposeForm({
   branchId,
   merchantId,
   initial,
+  fromDraft,
 }: {
   branchId: string;
   merchantId: string;
   initial: ProposalFields;
+  /** Opened from the branch's kept draft: sending it deletes the draft, and only then. */
+  fromDraft: boolean;
 }) {
   const context = useProContext();
   const header = useProHeader(context);
@@ -381,7 +402,7 @@ function ProposeForm({
 
   async function sendProposal() {
     if (flying.current) return;
-    const { errors: found, body } = checkProposal(fields, attributes, branchId);
+    const { errors: found, body } = checkProposal(fields, attributes, branchId, schema.isError);
     setErrors(found);
     setRefusal(undefined);
     setStopped(null);
@@ -400,7 +421,7 @@ function ProposeForm({
       const sent: ProposalCreate = uploadId ? { ...body, photo_upload_ids: [uploadId] } : body;
       const answer = await proposeProduct(send, command.key(JSON.stringify(sent)), sent);
       command.settle();
-      discardDraft(branchId);
+      if (fromDraft) discardDraft(branchId);
       foldProposal(client, answer.data, answer.at);
       router.replace({ pathname: PROPOSAL, params: { id: answer.data.id, envoi: "1" } });
     } catch (error) {
@@ -430,8 +451,8 @@ function ProposeForm({
         setErrors({ [field]: tp(`catalog.errors.${field}`) });
       } else if (field === "proposed") setRefusal(tp("proposals.errors.proposed"));
       else if (field) {
-        // A text the server refuses: a phone number in it (T13).
-        setErrors({ [field]: tp("catalog.errors.noNumber") });
+        // A text the server refuses: a phone number in it (T13), or no letter or digit at all.
+        setErrors({ [field]: tp("proposals.errors.text") });
       } else if (failure.kind === "forbidden") setRefusal(tp("catalog.errors.forbidden"));
       else if (failure.kind === "missing") {
         setRefusal(tp("catalog.errors.gone"));
@@ -544,8 +565,14 @@ const nowOf = (...times: (string | null | undefined)[]) =>
     .at(-1) ?? new Date().toISOString();
 
 /** F13 after the proposal (`envoi`), F14 while Studio waits for an answer, else F15 or the proposal
- * in its state. */
+ * in its state. Another branch chosen meanwhile starts the screen again: nothing typed, held or
+ * unsettled for the branch left carries over, so a "Réessayer" never sends for it (T20). */
 export function ProposalFlow() {
+  const context = useProContext();
+  return <ProposalScreen key={context.active?.branch.id ?? ""} />;
+}
+
+function ProposalScreen() {
   const context = useProContext();
   const header = useProHeader(context);
   const router = useRouter();
@@ -597,9 +624,16 @@ export function ProposalFlow() {
   const sentAt = whenOf(proposal.created_at, now);
   const decidedAt = proposal.decided_at ? whenOf(proposal.decided_at, now) : undefined;
   const consent = proposal.consented_at !== undefined;
-  const here = proposal.branch.id === active.branch.id && mayRegister(active);
+  const atItsBranch = proposal.branch.id === active.branch.id;
+  const here = atItsBranch && mayRegister(active);
   const pending = isPending(proposal);
-  const elsewhere = pending && !here ? tp("proposals.view.elsewhere", { place }) : undefined;
+  // Why no command shows: another branch's proposal, or a role at its branch without a catalog task.
+  const elsewhere =
+    pending && !here
+      ? atItsBranch
+        ? tp("proposals.view.role")
+        : tp("proposals.view.elsewhere", { place })
+      : undefined;
   const category = categories.data?.data.items.find((each) => each.id === describedOf(proposal).category_id);
   const categoryName = category
     ? categoryNames(categories.data?.data.items ?? []).find((c) => c.id === category.id)?.name
@@ -615,17 +649,21 @@ export function ProposalFlow() {
   };
 
   /** A command refused because the proposal changed: said, and the proposal read again. */
-  function changed() {
-    setSaid(tp("proposals.errors.changed"));
-    setConfirming(false);
+  function readAgain() {
     void one.refetch();
     for (const list of listKeys(proposal as OwnProposal))
       void client.invalidateQueries({ queryKey: list, exact: true });
   }
 
+  function changed() {
+    setSaid(tp("proposals.errors.changed"));
+    setConfirming(false);
+    readAgain();
+  }
+
   function refused(failure: ReturnType<typeof failureOf>) {
     if (failure.kind === "versionConflict" || failure.kind === "stateConflict") changed();
-    else if (failure.kind === "forbidden") setRefusal(tp("catalog.errors.forbidden"));
+    else if (failure.kind === "forbidden") setRefusal(tp("proposals.view.role"));
     else if (failure.kind === "missing") {
       setRefusal(tp("catalog.errors.gone"));
       void client.invalidateQueries({ queryKey: keys.pro() });
@@ -635,7 +673,7 @@ export function ProposalFlow() {
 
   async function sendAnswer() {
     const held = proposal;
-    if (flying.current || !held) return;
+    if (flying.current || !held || !here) return;
     const message = answer.trim();
     setRefusal(undefined);
     setStopped(null);
@@ -695,7 +733,7 @@ export function ProposalFlow() {
 
   async function withdraw() {
     const held = proposal;
-    if (flying.current || !held) return;
+    if (flying.current || !held || !here) return;
     setRefusal(undefined);
     setStopped(null);
     setSaid(null);
@@ -737,6 +775,8 @@ export function ProposalFlow() {
         refusal={refusal}
         onConfirm={() => void withdraw()}
         onKeep={() => {
+          // After a try nobody knows the end of, the proposal may be withdrawn: read it again.
+          if (stopped?.of === "withdraw") readAgain();
           setConfirming(false);
           setStopped(null);
           setRefusal(undefined);
@@ -773,9 +813,9 @@ export function ProposalFlow() {
         photo={mayPhoto && proposal.photos.length < MOST_PHOTOS ? photoProps(photo, busy || !online) : null}
         consent={consent}
         busy={busy}
-        locked={stopped?.of === "answer"}
+        locked={here && stopped?.of === "answer"}
         offline={!online}
-        stopped={stopped?.of === "answer" ? { kind: stopped.kind, retry: () => void sendAnswer() } : null}
+        stopped={here && stopped?.of === "answer" ? { kind: stopped.kind, retry: () => void sendAnswer() } : null}
         refusal={refusal}
         said={said}
         stale={stale}
@@ -801,117 +841,53 @@ export function ProposalFlow() {
       />
     );
 
-  const common = { header, role, place, sentAt, decidedAt, exchanges, said, elsewhere, stale, offline: !online };
-  const again =
-    here && (proposal.status === "rejected" || proposal.status === "withdrawn")
+  const registration = registered
+    ? products.data?.data.items.find((each) => each.id === registered.branch_product_id)
+    : undefined;
+  const card = registration ? cardOf(registration.variant) : null;
+  const variant = proposal.variant;
+  const view = proposalViewOf(
+    proposal,
+    registration && card
       ? {
-          label: tp("proposals.rejected.again"),
-          onPress: () => {
-            router.push({ pathname: PROPOSE, params: { depuis: proposal.id } });
-          },
-          testID: "proposal-again",
+          title: card.title,
+          line: card.line,
+          condition: registration.condition,
+          state: registration.state,
+          availability: registration.availability,
         }
-      : undefined;
-  let view: ProposalViewProps;
-  if (proposal.status === "submitted")
-    view = {
-      ...common,
-      testID: "proposal-view",
-      title: tp("proposals.view.title"),
-      status: { icon: "clock", title: tp("proposals.sent.status"), lines: [tp("proposals.sent.body")] },
-      product: proposalCard(proposal, tp("proposals.rows.notRegistered"), categoryName),
-      foot: tp(consent ? "proposals.consentGiven" : "proposals.consentNone"),
+      : undefined,
+    {
+      onProducts: toProducts,
       onWithdraw,
-    };
-  else if (proposal.status === "rejected")
-    view = {
-      ...common,
-      testID: "proposal-rejected",
-      title: tp("proposals.rejected.title"),
-      status: { icon: "info", title: tp("proposals.rejected.status"), lines: [tp("proposals.rejected.none")] },
-      reason: proposal.reason,
-      product: proposalCard(proposal, tp("proposals.rows.notRegistered"), categoryName),
-      action: again,
-    };
-  else if (proposal.status === "withdrawn")
-    view = {
-      ...common,
-      testID: "proposal-withdrawn",
-      title: tp("proposals.withdrawn.title"),
-      status: { icon: "info", title: tp("proposals.withdrawn.status"), lines: [tp("proposals.withdrawn.body")] },
-      product: proposalCard(proposal, tp("proposals.rows.notRegistered"), categoryName),
-      action: again,
-    };
-  else {
-    // Approved (a new variant) or matched (an existing one): registered once, or not, with why.
-    const title = tp(proposal.status === "matched" ? "proposals.approved.matchedTitle" : "proposals.approved.title");
-    const variant = proposal.variant;
-    const registration = registered
-      ? products.data?.data.items.find((each) => each.id === registered.branch_product_id)
-      : undefined;
-    if (registered) {
-      const card = registration ? cardOf(registration.variant) : null;
-      view = {
-        ...common,
-        testID: "proposal-registered",
-        title,
-        status: {
-          icon: "check",
-          title: tp("proposals.approved.registered"),
-          lines: [tp("proposals.approved.registeredBody")],
-        },
-        product: {
-          title: card?.title ?? variant?.label ?? describedOf(proposal).product_name,
-          line: card?.line ?? "",
-          rows: [
-            {
-              label: tp("proposals.rows.sold"),
-              value: conditionWord(registration?.condition ?? proposal.condition ?? "new"),
-              testID: "proposal-condition",
-            },
-            ...(registration
-              ? [
-                  { label: tp("proposals.rows.state"), value: stateWord(registration.state), testID: "proposal-state" },
-                  {
-                    label: tp("proposals.rows.availability"),
-                    value: tp(`products.availability.${registration.availability}`),
-                    testID: "proposal-availability",
-                  },
-                ]
-              : []),
-          ],
-        },
-        foot: tp("proposals.approved.manage"),
-        action: { label: tp("proposals.approved.see"), onPress: toProducts, testID: "proposal-products" },
-      };
-    } else {
-      const reason = proposal.registration?.outcome === "not_registered" ? proposal.registration.reason : "no_consent";
-      view = {
-        ...common,
-        testID: "proposal-unregistered",
-        title,
-        status: {
-          icon: "info",
-          title: tp("proposals.approved.notRegistered"),
-          lines: [tp(`proposals.approved.reasons.${reason}`)],
-        },
-        product: {
-          title: variant?.label ?? describedOf(proposal).product_name,
-          line: variant ? "" : proposedLine(describedOf(proposal)),
-          rows: [{ label: tp("proposals.rows.condition"), value: conditionWord(proposal.condition ?? "new") }],
-        },
-        action:
-          here && variant && reason !== "not_authorized"
-            ? {
-                label: tp("proposals.approved.choose"),
-                onPress: () => {
-                  router.push({ pathname: "/pro/boutique/produits/variante", params: { id: variant.id } });
-                },
-                testID: "proposal-choose",
-              }
-            : undefined,
-      };
-    }
-  }
-  return <ProposalView {...view} />;
+      onAgain:
+        here && (proposal.status === "rejected" || proposal.status === "withdrawn")
+          ? () => {
+              router.push({ pathname: PROPOSE, params: { depuis: proposal.id } });
+            }
+          : undefined,
+      onChoose:
+        here && variant
+          ? () => {
+              router.push({ pathname: "/pro/boutique/produits/variante", params: { id: variant.id } });
+            }
+          : undefined,
+    },
+    categoryName,
+  );
+  return (
+    <ProposalView
+      header={header}
+      role={role}
+      place={place}
+      sentAt={sentAt}
+      decidedAt={decidedAt}
+      exchanges={exchanges}
+      said={said}
+      elsewhere={elsewhere}
+      stale={stale}
+      offline={!online}
+      {...view}
+    />
+  );
 }

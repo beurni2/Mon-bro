@@ -18,8 +18,10 @@ import { act, fireEvent, renderRouter, screen } from "expo-router/testing-librar
 
 import { asAnswered, persistOptions } from "../src/api/cache.ts";
 import { queryClient } from "../src/api/client.ts";
+import { keys } from "../src/api/keys.ts";
 import { tp } from "../src/copy/index.ts";
 import { draftFor, forgetDrafts } from "../src/pro/drafts.ts";
+import { keepProposal, restoreProposals } from "../src/pro/proposalDrafts.ts";
 import {
   addMerchant,
   app,
@@ -28,6 +30,7 @@ import {
   gounghin,
   HISENSE,
   installFakeApi,
+  photoOf,
   pissy,
   refusal,
   registered,
@@ -312,6 +315,39 @@ test("the reference photo goes to the signed URL for the merchant, alone; the pr
   expect(first?.body).toMatchObject({ photo_upload_ids: ["upl_1"] });
   expect(again?.body).toEqual(first?.body);
   expect(again?.key).toBe(first?.key);
+  // The photo is kept by its id alone: neither its address nor the upload's ticket reaches the phone.
+  const kept = queryClient.getQueryData<{ data: { photos: unknown[] } }>(keys.merchant("mer_1", "proposal", "prp_1"));
+  expect(kept?.data.photos).toEqual([{ id: "pho_upl_1" }]);
+  expect(savedCache()).not.toContain(photoOf("upl_1").url);
+  expect(savedCache()).not.toContain("ticket-sentinel");
+});
+
+test("a photo the server refuses is said on its card and the proposal waits; one not ready yet goes again without a second upload", async () => {
+  await openAs("/pro/boutique/produits/proposer");
+  await fillTv();
+  nextPhoto({ name: "tele.jpg" });
+  await fireEvent.press(screen.getByTestId("propose-photo-gallery"));
+  expect(await screen.findByText(tp("attach.evidenceChosen"))).toBeTruthy();
+  reply(`POST ${PROPOSALS}`, refusal(409, "MEDIA_NOT_READY", { param: "photo_upload_ids" }));
+  await fireEvent.press(screen.getByTestId("propose-send"));
+  expect(await screen.findByText(tp("attach.errors.slow"))).toBeTruthy();
+  expect(screen.getByTestId("propose")).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("propose-send"));
+  expect(await screen.findByTestId("proposal-sent")).toBeTruthy();
+  expect(sent("POST", "/v1/uploads")).toHaveLength(1);
+  expect(sent("POST", PROPOSALS)).toHaveLength(2);
+});
+
+test("a photo the server no longer has must be chosen again: nothing is sent with it", async () => {
+  await openAs("/pro/boutique/produits/proposer");
+  await fillTv();
+  nextPhoto({ name: "tele.jpg" });
+  await fireEvent.press(screen.getByTestId("propose-photo-gallery"));
+  expect(await screen.findByText(tp("attach.evidenceChosen"))).toBeTruthy();
+  reply(`POST ${PROPOSALS}`, refusal(404, "NOT_FOUND", { param: "photo_upload_ids" }));
+  await fireEvent.press(screen.getByTestId("propose-send"));
+  expect(await screen.findByText(tp("attach.errors.again"))).toBeTruthy();
+  expect(world.proposals).toEqual([]);
 });
 
 test("the server's refusals are said where they belong: the attributes (read again), a closed category, a phone number in a text", async () => {
@@ -329,7 +365,7 @@ test("the server's refusals are said where they belong: the attributes (read aga
 
   reply(`POST ${PROPOSALS}`, refusal(422, "INVALID_REQUEST", { param: "proposed.product_name" }));
   await fireEvent.press(screen.getByTestId("propose-send"));
-  expect(await screen.findByText(tp("catalog.errors.noNumber"))).toBeTruthy();
+  expect(await screen.findByText(tp("proposals.errors.text"))).toBeTruthy();
 
   reply(`POST ${PROPOSALS}`, refusal(422, "INVALID_REQUEST", { param: "proposed" }));
   await fireEvent.press(screen.getByTestId("propose-send"));
@@ -435,7 +471,7 @@ test("Mes produits lists this branch's proposals still waiting, each opening its
   const [here, there] = merchant.branches;
   if (!here || !there) throw new Error("no branches");
   proposalAt(here, { id: "cpr_wait", status: "submitted", version: 1, exchanges: [] });
-  proposalAt(here, { id: "cpr_asked" });
+  proposalAt(here, { id: "cpr_asked", photos: [{ id: "pho_etiquette" }] });
   proposalAt(here, { id: "cpr_done", status: "rejected", reason: "Doublon" });
   proposalAt(there, { id: "cpr_there", status: "submitted" });
   signIn();
@@ -446,6 +482,11 @@ test("Mes produits lists this branch's proposals still waiting, each opening its
   );
   expect(screen.queryByTestId("products-pending-cpr_done")).toBeNull();
   expect(screen.queryByTestId("products-pending-cpr_there")).toBeNull();
+  // The private photo's placeholder only where the shop sent one; else the missing-photo state.
+  expect(screen.getAllByLabelText(tp("proposals.pending.photoSpoken"))).toHaveLength(1);
+  expect(screen.getAllByLabelText(tp("products.photoNoneSpoken"))).toHaveLength(1);
+  // A decided proposal's reason and exchanges aren't kept on the phone with the branch's list.
+  expect(savedCache()).not.toContain("Doublon");
   expect(sent("GET", `/v1/merchants/${merchant.id}/catalog-proposals`)[0]?.query).toContain(`branch_id=${here.id}`);
   expect(savedCache()).toContain('"proposals"');
 
@@ -610,4 +651,266 @@ test("offline, a proposal reads from Mes produits' copy with its time, and nothi
   expect(await screen.findByTestId("proposal-asked")).toBeTruthy();
   expect(screen.getByTestId("proposal-answer-send").props.accessibilityState).toMatchObject({ disabled: true });
   expect(writesSent()).toEqual([]);
+});
+
+test.each(["no_consent", "not_as_described", "condition_not_allowed"] as const)(
+  "approved but not registered (%s): the reason, and the product offered for the shop",
+  async (reason) => {
+    withProposal({
+      status: "accepted",
+      version: 3,
+      variant: { id: HISENSE.id, label: HISENSE.title },
+      registration: { outcome: "not_registered", reason },
+    });
+    await openProposal();
+    expect(await screen.findByTestId("proposal-unregistered")).toBeTruthy();
+    expect(screen.getByText(tp("proposals.approved.title"))).toBeTruthy();
+    expect(screen.getByText(tp(`proposals.approved.reasons.${reason}`))).toBeTruthy();
+    expect(screen.getByTestId("proposal-choose")).toBeTruthy();
+  },
+);
+
+test("a lost answer's “Réessayer” is gone once another branch is chosen: nothing is sent for the branch left (T20)", async () => {
+  withProposal({}, [gounghin, pissy]);
+  await openProposal();
+  await fireEvent.changeText(await screen.findByTestId("proposal-answer"), "C’est le modèle 50EX2.");
+  reply(`POST ${PROPOSALS}/cpr_tv/answers`, new TypeError("Network request failed"));
+  await fireEvent.press(screen.getByTestId("proposal-answer-send"));
+  expect(await screen.findByTestId("proposal-stopped")).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("pro-switch"));
+  await fireEvent.press(await screen.findByTestId("switch-branch-brn_mer_1_2"));
+  await fireEvent.press(screen.getByTestId("switch-open"));
+  expect(await screen.findByTestId("role")).toBeTruthy();
+  await act(() => {
+    navigation.back();
+  });
+  expect(await screen.findByTestId("proposal-elsewhere")).toBeTruthy();
+  expect(screen.queryByTestId("proposal-stopped")).toBeNull();
+  expect(screen.queryByTestId("proposal-retry")).toBeNull();
+  expect(screen.queryByTestId("proposal-answer-send")).toBeNull();
+  expect(sent("POST", `${PROPOSALS}/cpr_tv/answers`)).toHaveLength(1);
+  expect(world.proposals[0]?.status).toBe("needs_information");
+});
+
+test("at the proposal's own branch, a role without a catalog task reads it with why it can't answer, and no command", async () => {
+  withProposal();
+  world.pro.branches = world.pro.branches.map((one) => ({
+    ...one,
+    roles: ["cashier"],
+    capabilities: ["confirm_pickups"],
+  }));
+  await openProposal();
+  expect(await screen.findByTestId("proposal-asked")).toBeTruthy();
+  expect(screen.getByTestId("proposal-elsewhere")).toHaveTextContent(tp("proposals.view.role"));
+  expect(screen.queryByTestId("proposal-answer-send")).toBeNull();
+  expect(screen.queryByTestId("proposal-withdraw")).toBeNull();
+});
+
+test("a withdrawal whose answer is lost is sent again with the same key; kept instead, the proposal is read again and shows as it is", async () => {
+  withProposal({ status: "submitted", version: 1, exchanges: [] });
+  await openProposal();
+  await fireEvent.press(await screen.findByTestId("proposal-withdraw"));
+  reply(`POST ${PROPOSALS}/cpr_tv/withdrawal`, lostAfterDone);
+  await fireEvent.press(await screen.findByTestId("proposal-withdraw-confirm"));
+  expect(await screen.findByTestId("proposal-withdraw-stopped")).toBeTruthy();
+  // "Garder ma proposition": the server withdrew it meanwhile, and the screen says so once read.
+  await fireEvent.press(screen.getByTestId("proposal-withdraw-keep"));
+  expect(await screen.findByTestId("proposal-withdrawn")).toBeTruthy();
+  expect(sent("POST", `${PROPOSALS}/cpr_tv/withdrawal`)).toHaveLength(1);
+});
+
+test("a withdrawal retried after a lost answer goes with the same key and is recorded once", async () => {
+  withProposal({ status: "submitted", version: 1, exchanges: [] });
+  await openProposal();
+  await fireEvent.press(await screen.findByTestId("proposal-withdraw"));
+  reply(`POST ${PROPOSALS}/cpr_tv/withdrawal`, lostAfterDone);
+  await fireEvent.press(await screen.findByTestId("proposal-withdraw-confirm"));
+  await fireEvent.press(await screen.findByTestId("proposal-withdraw-retry"));
+  expect(await screen.findByTestId("proposal-withdrawn")).toBeTruthy();
+  const [first, again] = sent("POST", `${PROPOSALS}/cpr_tv/withdrawal`);
+  expect(again?.key).toBe(first?.key);
+  expect(again?.ifMatch).toBe('"1"');
+  expect(world.proposals[0]?.version).toBe(2);
+});
+
+test("a withdrawal or an answer refused STATE_CONFLICT is said, and the proposal read again", async () => {
+  const { proposal } = withProposal({ status: "submitted", version: 1, exchanges: [] });
+  await openProposal();
+  await fireEvent.press(await screen.findByTestId("proposal-withdraw"));
+  // Studio approved it meanwhile; the server answers that the state no longer allows a withdrawal.
+  Object.assign(proposal, { status: "accepted", variant: { id: HISENSE.id, label: HISENSE.title } });
+  reply(`POST ${PROPOSALS}/cpr_tv/withdrawal`, refusal(409, "STATE_CONFLICT"));
+  await fireEvent.press(await screen.findByTestId("proposal-withdraw-confirm"));
+  expect(await screen.findByTestId("proposal-unregistered")).toBeTruthy();
+  expect(screen.getByTestId("proposal-said")).toHaveTextContent(tp("proposals.errors.changed"));
+
+  Object.assign(proposal, {
+    status: "needs_information",
+    version: 2,
+    exchanges: [{ kind: "request", message: ASKED, at: "2026-12-09T07:30:00.000Z" }],
+  });
+  await act(async () => {
+    await queryClient.refetchQueries();
+  });
+  expect(await screen.findByTestId("proposal-asked")).toBeTruthy();
+  await fireEvent.changeText(screen.getByTestId("proposal-answer"), "La référence est 50EX2.");
+  reply(`POST ${PROPOSALS}/cpr_tv/answers`, refusal(409, "STATE_CONFLICT"));
+  await fireEvent.press(screen.getByTestId("proposal-answer-send"));
+  expect(await screen.findByTestId("proposal-said")).toHaveTextContent(tp("proposals.errors.changed"));
+});
+
+test("an answer's photo the server refuses: four already, or not ready yet, each said; nothing else lost", async () => {
+  withProposal({ photos: [{ id: "pho_1" }, { id: "pho_2" }, { id: "pho_3" }] });
+  await openProposal();
+  await fireEvent.changeText(await screen.findByTestId("proposal-answer"), "Voici l’étiquette.");
+  nextPhoto({ name: "etiquette.jpg" });
+  await fireEvent.press(screen.getByTestId("proposal-photo-gallery"));
+  expect(await screen.findByText(tp("attach.evidenceChosen"))).toBeTruthy();
+  reply(`POST ${PROPOSALS}/cpr_tv/answers`, refusal(409, "MEDIA_NOT_READY", { param: "photo_upload_ids" }));
+  await fireEvent.press(screen.getByTestId("proposal-answer-send"));
+  expect(await screen.findByText(tp("attach.errors.slow"))).toBeTruthy();
+  expect(screen.getByTestId("proposal-answer").props.value).toBe("Voici l’étiquette.");
+  reply(`POST ${PROPOSALS}/cpr_tv/answers`, refusal(422, "INVALID_REQUEST", { param: "photo_upload_ids" }));
+  await fireEvent.press(screen.getByTestId("proposal-answer-send"));
+  expect(await screen.findByTestId("proposal-refusal")).toHaveTextContent(tp("proposals.errors.photoFull"));
+  expect(sent("POST", "/v1/uploads")).toHaveLength(1);
+  // Sent without it.
+  await fireEvent.press(screen.getByTestId("proposal-answer-send"));
+  expect(await screen.findByTestId("proposal-view")).toBeTruthy();
+  expect(sent("POST", `${PROPOSALS}/cpr_tv/answers`).at(-1)?.body).toEqual({
+    branch_id: BRANCH,
+    message: "Voici l’étiquette.",
+  });
+});
+
+test("the words just searched beat the branch's kept draft, which stays kept when that proposal is sent", async () => {
+  SecureStore.__items.set(
+    DRAFTS,
+    JSON.stringify({
+      tag: "tag-ben",
+      drafts: {
+        [BRANCH]: {
+          category: null,
+          product: "Vieux brouillon",
+          brand: "",
+          model: "",
+          container: "",
+          size: "",
+          unit: null,
+          count: "1",
+          condition: "new",
+          consent: false,
+          attributes: {},
+        },
+      },
+    }),
+  );
+  await openAs("/pro/boutique/produits/proposer?nom=Smart%20TV&categorie=cat_tv");
+  expect((await screen.findByTestId("propose-product")).props.value).toBe("Smart TV");
+  expect(draftFor(BRANCH)?.kind).toBe("proposal");
+  await fireEvent.changeText(await screen.findByTestId("propose-attribute-ecran_pouces"), "50");
+  await fireEvent.press(screen.getByTestId("propose-send"));
+  expect(await screen.findByTestId("proposal-sent")).toBeTruthy();
+  expect(draftFor(BRANCH)?.kind).toBe("proposal");
+  expect(SecureStore.__items.get(DRAFTS)).toContain("Vieux brouillon");
+});
+
+test("a kept draft is read only in the session that wrote it: another session's note, or one the app didn't write, is deleted (T52)", async () => {
+  const note = (tag: string, fields: object) => JSON.stringify({ tag, drafts: { [BRANCH]: fields } });
+  const fields = {
+    category: "cat_tv",
+    product: "Brouillon d’une autre session",
+    brand: "",
+    model: "",
+    container: "",
+    size: "",
+    unit: null,
+    count: "1",
+  };
+  SecureStore.__items.set(DRAFTS, note("tag-other", fields));
+  const first = await openAs("/pro/boutique/produits/proposer");
+  expect((await screen.findByTestId("propose-product")).props.value).toBe("");
+  expect(SecureStore.__items.has(DRAFTS)).toBe(false);
+  expect(draftFor(BRANCH)).toBeNull();
+  await first.unmount();
+
+  SecureStore.__items.set(DRAFTS, note("tag-ben", { ...fields, product: 42 }));
+  await renderRouter(app, { initialUrl: "/pro/boutique/produits/proposer" });
+  expect((await screen.findByTestId("propose-product")).props.value).toBe("");
+  expect(SecureStore.__items.has(DRAFTS)).toBe(false);
+});
+
+test("drafts too large for the phone's secure storage drop the oldest branch's first, then the last one's attributes", async () => {
+  await restoreProposals("tag-ben");
+  const base = {
+    category: "cat_tv",
+    product: "Smart TV",
+    brand: "",
+    model: "",
+    container: "",
+    size: "",
+    unit: null,
+    count: "1",
+    condition: "new" as const,
+    consent: false,
+    attributes: {},
+  };
+  await keepProposal("tag-ben", "brn_old", base);
+  const attributes = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`a${String(i)}`, "x".repeat(40)]));
+  await keepProposal("tag-ben", BRANCH, { ...base, attributes });
+  const saved = JSON.parse(SecureStore.__items.get(DRAFTS) ?? "null") as {
+    drafts: Record<string, { attributes: object }>;
+  };
+  expect(Object.keys(saved.drafts)).toEqual([BRANCH]);
+  expect(saved.drafts[BRANCH]?.attributes).toEqual({});
+  expect(draftFor("brn_old")).toBeNull();
+  expect(draftFor(BRANCH)?.kind).toBe("proposal");
+  expect(new TextEncoder().encode(SecureStore.__items.get(DRAFTS) ?? "").length).toBeLessThanOrEqual(2000);
+});
+
+test("F02 shows the active branch's proposals: another branch chosen shows its own", async () => {
+  const merchant = addMerchant("Maison Awa", [gounghin, pissy], "approved");
+  const [here, there] = merchant.branches;
+  if (!here || !there) throw new Error("no branches");
+  proposalAt(here, { id: "cpr_here" });
+  proposalAt(there, { id: "cpr_there", status: "submitted", version: 1, exchanges: [] });
+  signIn();
+  await renderRouter(app, { initialUrl: "/pro/boutique/produits" });
+  expect(await screen.findByTestId("products-pending-cpr_here")).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("pro-switch"));
+  await fireEvent.press(await screen.findByTestId("switch-branch-brn_mer_1_2"));
+  await fireEvent.press(screen.getByTestId("switch-open"));
+  expect(await screen.findByTestId("role")).toBeTruthy();
+  await act(() => {
+    navigation.back();
+  });
+  expect(await screen.findByTestId("products-pending-cpr_there")).toBeTruthy();
+  expect(screen.queryByTestId("products-pending-cpr_here")).toBeNull();
+});
+
+test("Catalogue partagé's “Je ne trouve pas mon produit” opens F12 with the words typed; its list opens a proposal's own view", async () => {
+  const router = await openAs("/pro/offres/catalogue");
+  const branch = world.pro.branches[0]?.branch;
+  if (!branch) throw new Error("no branch");
+  await fireEvent.changeText(await screen.findByTestId("catalog-search"), "introuvable");
+  await settle();
+  await fireEvent.press(await screen.findByTestId("catalog-not-found"));
+  expect(await screen.findByTestId("propose")).toBeTruthy();
+  expect(router.getPathname()).toBe("/pro/boutique/produits/proposer");
+  expect(screen.getByTestId("propose-product").props.value).toBe("introuvable");
+
+  proposalAt(branch, {
+    id: "cpr_list",
+    status: "rejected",
+    reason: "Hors catalogue.",
+  });
+  await act(() => {
+    navigation.navigate("/pro/offres/catalogue");
+  });
+  await act(async () => {
+    await queryClient.refetchQueries();
+  });
+  await fireEvent.press(await screen.findByTestId("catalog-proposal-cpr_list"));
+  expect(await screen.findByTestId("proposal-rejected")).toBeTruthy();
+  expect(router.getPathname()).toBe("/pro/boutique/produits/proposition");
 });

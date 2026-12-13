@@ -247,7 +247,14 @@ export function ProductCard(props: ProductCardProps) {
 }
 
 /** A proposal waiting, as F02 lists it after the registrations. */
-export type PendingView = { id: string; title: string; line: string; status: string };
+export type PendingView = {
+  id: string;
+  title: string;
+  line: string;
+  status: string;
+  /** Whether the shop sent a reference photo: its private placeholder, else the missing-photo state. */
+  photo: boolean;
+};
 
 /** F02's pending card: what the proposal is, that it isn't registered, and that it brings nothing. */
 export function PendingCard({ view, onFollow }: { view: PendingView; onFollow: () => void }) {
@@ -260,7 +267,7 @@ export function PendingCard({ view, onFollow }: { view: PendingView; onFollow: (
           testID={`products-pending-status-${view.id}`}
         />
       </View>
-      <CardHead card={{ id: view.id, title: view.title, line: view.line, named, photo: null }} evidence />
+      <CardHead card={{ id: view.id, title: view.title, line: view.line, named, photo: null }} evidence={view.photo} />
       <Rows
         bare
         rows={[

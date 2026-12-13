@@ -637,12 +637,7 @@ export function ProposalView(props: ProposalViewProps) {
       dock={
         action ? (
           <Dock place={props.place}>
-            <Button
-              label={action.label}
-              onPress={action.onPress}
-              disabled={Boolean(props.offline)}
-              testID={action.testID}
-            />
+            <Button label={action.label} onPress={action.onPress} testID={action.testID} />
           </Dock>
         ) : undefined
       }

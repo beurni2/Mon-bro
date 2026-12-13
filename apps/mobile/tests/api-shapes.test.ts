@@ -177,6 +177,28 @@ test("a proposal passes in each of slice 2d's statuses; an unknown status or con
     isCatalogProposal({ ...proposal, exchanges: [{ message: "Précisez.", at: "2026-12-09T08:00:00.000Z" }] }),
   ).toBe(false);
   expect(isCatalogProposal({ ...proposal, registration: { branch_product_id: "bpr_1" } })).toBe(false);
+  expect(isCatalogProposal({ ...proposal, decided_at: "hier" })).toBe(false);
+});
+
+test("an attribute's value must be its type's: nothing else is kept on the phone (T9)", () => {
+  const [proposal] = examples("getCatalogProposal") as { proposed: Record<string, unknown> }[];
+  expect(proposal).toBeDefined();
+  if (!proposal) return;
+  const stated = (type: string, value: unknown) => ({
+    ...proposal,
+    proposed: {
+      ...proposal.proposed,
+      attributes: [{ type, key: "taille", label: "Taille", display: "L", on_card: true, value }],
+    },
+  });
+  expect(isCatalogProposal(stated("choice", "l"))).toBe(true);
+  expect(isCatalogProposal(stated("number", 43))).toBe(true);
+  expect(isCatalogProposal(stated("boolean", false))).toBe(true);
+  expect(isCatalogProposal(stated("choice", { nested: "sentinel" }))).toBe(false);
+  expect(isCatalogProposal(stated("choice", "Une phrase entière"))).toBe(false);
+  expect(isCatalogProposal(stated("number", "43"))).toBe(false);
+  expect(isCatalogProposal(stated("number", Number.NaN))).toBe(false);
+  expect(isCatalogProposal(stated("boolean", "oui"))).toBe(false);
 });
 
 test("a stock line whose counts don't add up, or a variant without its pack, is refused", () => {
