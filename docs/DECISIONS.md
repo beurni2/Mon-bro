@@ -659,7 +659,7 @@ Consequences: Mes produits' commands, merges, 2d's approval and slice 4's offers
 Links: spec §9, §26; cat §5.3, §11.1; `docs/INVARIANTS.md` T24; ADR-040, ADR-042, ADR-051, ADR-054; `docs/plans/stage-2-registrations.md` section 3.
 Update 2026-12-13 (api lane, `api/st2-eligibility`): approved by the founder by decision card in the api thread (02:01 UTC), with PR #124 (merged as `9abb5d0`), which builds the order as the Decision says (`services/api/src/branch-products.ts`, `studio-merge.ts`). `docs/INVARIANTS.md` T24's first bullet names the registration, pointing here.
 
-## ADR-055 · The catalog suggestion in T24's lock order · 2026-12-13 · proposed
+## ADR-055 · The catalog suggestion in T24's lock order · 2026-12-13 · approved
 Context: T24 says competing writes take their locks in one order, and ADR-042 asks a slice that locks another object for an ADR first. Slice 2d's second part adds a buyer's suggestion of a product the catalog lacks (`app.catalog_suggestion`, cat §6.3; FQ55), answered by its buyer and decided by Studio, which can race; its resolution names a published family or variant, whose archive can race it (ADR-051).
 Decision:
 - **The catalog suggestion comes right after the catalog proposal:** campaign, request, offer, catalog proposal, catalog suggestion, catalog variant, branch registration, branch stock and pool, catalog entry, catalog version, category, catalog image, reservation, purchase, pickup credential, finance rows. Several in code-point order (`COLLATE "C"`).
@@ -670,3 +670,5 @@ Alternatives:
 - **No lock on the entry:** a resolution could name an entry archived in the same instant; the buyer would then find it archived before publishing, which is harmless, but the order costs nothing to keep.
 Consequences: slice 2d's second part and anything later that locks a suggestion list their locks in this order in their plans. To undo: revert slice 2d's second part, the only code that locks a suggestion.
 Links: cat §6.3, §11.1; `docs/INVARIANTS.md` T24; ADR-042, ADR-051, ADR-053; `docs/plans/stage-2-submissions.md` section 3.
+
+Update 2026-12-13 (api lane, `api/st2-suggestions`): approved by the founder by decision card in the api thread (18:25 UTC), with PR #133 (slice 2d's part 1, merged as `b0bec65`). `docs/INVARIANTS.md` T24's first bullet names the catalog suggestion, pointing here; slice 2d's part 2 (`services/api/src/suggestions.ts` `lockResolution`) builds it.

@@ -223,6 +223,28 @@ export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Recor
     UploadTicket: ["upload_id", "upload_url", "headers", "expires_at", "server_time"],
     "UploadTicket.headers": ["name", "value"],
     Upload: ["id", "purpose", "content_type", "status", "rejection", "created_at", "ready_at"],
+    // The buyer's own suggestions of missing products (cat §6.3; FQ55): what they wrote, Studio's
+    // requests by what they read, a rejection's reason, the entry's public card; never the operator,
+    // Studio's own note, a resolution's note or the duplicate group.
+    CatalogSuggestionPage: ["items", "next_cursor"],
+    CatalogSuggestion: [
+      "id",
+      "suggested",
+      "current",
+      "status",
+      "exchanges",
+      "entry",
+      "reason",
+      "version",
+      "created_at",
+      "decided_at",
+    ],
+    CatalogSuggestionDescription: ["category_id", "product_name", "brand", "details", "attributes"],
+    CatalogSuggestionExchange: ["kind", "message", "corrected", "at"],
+    ...SCANNED_CARD,
+    ...SCANNED_VALUES,
+    Pack: ["count", "container", "size"],
+    PackSize: ["value", "unit"],
     Error: ERROR_FIELDS,
   },
   // A merchant's staff about their merchant and branches: the owner's record with Studio's reason,
@@ -474,6 +496,23 @@ export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Recor
       "status",
     ],
     StudioBuyerSubmission: ["source", "id", "product_name", "category_id", "duplicates", "created_at", "status"],
+    // A buyer's suggestion, by its id alone (T13; FQ55): no buyer id, name or number.
+    StudioCatalogSuggestion: [
+      "id",
+      "suggested",
+      "current",
+      "status",
+      "exchanges",
+      "duplicates",
+      "entry",
+      "reason",
+      "version",
+      "created_at",
+      "decided_at",
+      "decided_by",
+    ],
+    StudioSuggestionExchange: ["kind", "message", "reason", "by", "corrected", "at"],
+    CatalogSuggestionDescription: ["category_id", "product_name", "brand", "details", "attributes"],
     ProposedVariant: ["category_id", "product_name", "brand", "grade", "model", "gtin", "pack", "specs", "attributes"],
     Pack: ["count", "container", "size"],
     PackSize: ["value", "unit"],
@@ -738,6 +777,11 @@ const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   answerCatalogProposal: [proposalPhotos("branch", false)],
   withdrawCatalogProposal: [proposalPhotos("branch", false)],
   decideCatalogSubmission: [proposalPhotos("studio", false)],
+  // A resolved suggestion's entry, by its public card's squares, to its buyer.
+  suggestCatalogProduct: cardSquares("self", "entry"),
+  getMyCatalogSuggestion: cardSquares("self", "entry"),
+  answerCatalogSuggestion: cardSquares("self", "entry"),
+  listMyCatalogSuggestions: cardSquares("self", "items", "[]", "entry"),
   searchCatalog: cardSquares("everyone", "items", "[]"),
   getCatalogEntry: cardSquares("everyone"),
   previewCatalogPublish: cardSquares("studio", "card"),
@@ -1009,12 +1053,16 @@ export function scanAnswer(
   const headerTexts = Object.entries(answer.headers).map(
     ([header, value]) => [header, normalized(headerText(value))] as const,
   );
-  for (const sentinel of sentinels) {
-    if (sentinel.visibleTo.includes(answer.role) && (sentinel.onlyIn?.includes(op.id) ?? true)) continue;
-    const forms = sentinel.forms.map(normalized);
-    if (forms.some((form) => bodyText.includes(form))) add("sentinel", `${sentinel.label} is in the body`);
-    for (const [header, text] of headerTexts) {
-      if (forms.some((form) => text.includes(form))) add("sentinel", `${sentinel.label} is in the ${header} header`);
+  indexSentinels(sentinels);
+  const inBody = sentinelsAt(bodyText);
+  const inHeaders = headerTexts.map(([header, text]) => [header, sentinelsAt(text)] as const);
+  if (inBody.size > 0 || inHeaders.some(([, hits]) => hits.size > 0)) {
+    for (const sentinel of sentinels) {
+      if (sentinel.visibleTo.includes(answer.role) && (sentinel.onlyIn?.includes(op.id) ?? true)) continue;
+      if (inBody.has(sentinel)) add("sentinel", `${sentinel.label} is in the body`);
+      for (const [header, hits] of inHeaders) {
+        if (hits.has(sentinel)) add("sentinel", `${sentinel.label} is in the ${header} header`);
+      }
     }
   }
 
@@ -1036,6 +1084,65 @@ export function scanAnswer(
     for (const mark of storageMarks(text)) add("storage", `${mark.label} is in the ${header} header`);
   }
   return findings;
+}
+
+// Where sentinels' forms are in a text, without reading every sentinel for every text. A matrix run
+// scans tens of thousands of answers and log lines, each against every value planted so far, which
+// grows with each request (its fresh session's tokens, its guessed ids): read one by one, each form
+// decoded again each time, the scan was quadratic and most of the run's time (ci's run passed its
+// 15 minutes on PR #135). Each sentinel's forms are normalized once, when it's first scanned, and
+// filed under their first `PREFIX` characters (a form two sentinels share is filed for each); a text
+// is read once, each position looked up, and a form is found where the text starts with it; a
+// shorter form is searched for directly. So a form is found exactly where `text.includes(form)`
+// finds it, and the findings stay the same, in the same order. The index lasts as long as the module
+// (vitest gives each test file its own) and only grows. A sentinel's forms are frozen when it's
+// filed, so a form added afterwards throws rather than going unscanned.
+const PREFIX = 6;
+interface Indexed {
+  readonly sentinel: Sentinel;
+  readonly form: string;
+}
+const indexed = new Set<Sentinel>();
+const byPrefix = new Map<string, Indexed[]>();
+const shortForms: Indexed[] = [];
+
+function indexSentinels(sentinels: readonly Sentinel[]): void {
+  for (const sentinel of sentinels) {
+    if (indexed.has(sentinel)) continue;
+    Object.freeze(sentinel.forms);
+    // Every form normalized before any is filed: one that fails leaves the sentinel unfiled, to fail again.
+    const entries = sentinel.forms.map((raw) => ({ sentinel, form: normalized(raw) }));
+    for (const entry of entries) {
+      if (entry.form.length < PREFIX) {
+        shortForms.push(entry);
+        continue;
+      }
+      const key = entry.form.slice(0, PREFIX);
+      const list = byPrefix.get(key);
+      if (list === undefined) byPrefix.set(key, [entry]);
+      else list.push(entry);
+    }
+    indexed.add(sentinel);
+  }
+}
+
+/** The indexed sentinels with a form in `text`, already `normalized`: some may be other calls'. */
+function sentinelsAt(text: string): Set<Sentinel> {
+  const hits = new Set<Sentinel>();
+  for (let at = 0; at + PREFIX <= text.length; at += 1) {
+    const list = byPrefix.get(text.slice(at, at + PREFIX));
+    if (list === undefined) continue;
+    for (const { sentinel, form } of list) if (!hits.has(sentinel) && text.startsWith(form, at)) hits.add(sentinel);
+  }
+  for (const { sentinel, form } of shortForms) if (!hits.has(sentinel) && text.includes(form)) hits.add(sentinel);
+  return hits;
+}
+
+/** Those of `sentinels` with a form in `text`, already `normalized`, in their order. */
+export function foundIn(text: string, sentinels: readonly Sentinel[]): Sentinel[] {
+  indexSentinels(sentinels);
+  const hits = sentinelsAt(text);
+  return hits.size === 0 ? [] : sentinels.filter((sentinel) => hits.has(sentinel));
 }
 
 /**
@@ -1120,6 +1227,7 @@ const BEARER = /bearer\s+[\w.~+/-]+/iu;
  */
 export function scanLogs(lines: readonly string[], sentinels: readonly Sentinel[]): Finding[] {
   const findings: Finding[] = [];
+  indexSentinels(sentinels);
   lines.forEach((line, index) => {
     const add = (detail: string) => findings.push({ check: "log", where: `log line ${String(index + 1)}`, detail });
     let parsed: unknown;
@@ -1145,9 +1253,8 @@ export function scanLogs(lines: readonly string[], sentinels: readonly Sentinel[
     const kept = Object.fromEntries(Object.entries(parsed).filter(([key]) => !MACHINE_KEYS.has(key)));
     const text = JSON.stringify(kept);
     const flat = normalized(text);
-    for (const sentinel of sentinels) {
-      if (sentinel.forms.some((form) => flat.includes(normalized(form)))) add(`carries ${sentinel.label}`);
-    }
+    const hits = sentinelsAt(flat);
+    if (hits.size > 0) for (const sentinel of sentinels) if (hits.has(sentinel)) add(`carries ${sentinel.label}`);
     for (const pattern of PHONE_PATTERNS) if (pattern.test(text)) add(`carries a phone number (${pattern.source})`);
     if (BEARER.test(text)) add("carries a bearer token");
     if (storageMarks(text).length > 0) add("carries a signed Storage URL or an object's place");

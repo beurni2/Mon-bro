@@ -58,6 +58,7 @@ import { newId } from "./ids.ts";
 import { allowed, type Refused } from "./pro.ts";
 import { send } from "./respond.ts";
 import { lockVariants, type Condition } from "./stock-ledger.ts";
+import { currentProposals, currentSuggestions } from "./suggestions.ts";
 import { studioProposal } from "./studio-catalog.ts";
 import { studioActor } from "./studio-verification.ts";
 import type { ServerNow } from "./time/clock.ts";
@@ -535,32 +536,38 @@ export async function decideCatalogSubmission(
 }
 
 interface QueueRow {
+  source: "shop" | "buyer";
   id: string;
-  merchant_id: string;
-  business_name: string;
-  branch_id: string;
-  branch_name: string;
-  zone_id: string;
-  zone_name: string;
-  category_id: string;
+  category_id: string | null;
   product_name: string;
-  condition: Condition;
-  consented: boolean;
   status: string;
   duplicates: number;
   created_us: string;
+  // A shop's alone.
+  merchant_id: string | null;
+  business_name: string | null;
+  branch_id: string | null;
+  branch_name: string | null;
+  zone_id: string | null;
+  zone_name: string | null;
+  condition: Condition | null;
+  consented: boolean | null;
 }
 
 const QUEUE_CURSOR = /^[A-Za-z0-9_-]{1,64}$/u;
 const SHOP_STATUSES = new Set(["submitted", "needs_information", "accepted", "matched", "rejected", "withdrawn"]);
+const BUYER_STATUSES = new Set(["submitted", "needs_information", "resolved", "rejected"]);
 
 /**
  * Studio's queue of missing products (listStudioCatalogSubmissions; S02 / Variantes manquantes; cat §6),
- * for admin: oldest first, then by id, filtered by status and source; the cursor is the last item's id.
- * Each with its product as the submitter named it, corrected if they answered with a correction, and, while
- * it waits, how many other waiting submissions share its category and its current equivalence key
- * (cat §6.2: duplicates grouped for Studio alone). Shops' proposals in this part; buyers' suggestions
- * join with slice 2d's second part.
+ * for admin: shops' proposals and buyers' suggestions together, oldest first, then by id, filtered by
+ * status and source; the cursor is the last item's id, of either source. Each with its product as the
+ * submitter named it, corrected if they answered with a correction, and, while it waits, how many other
+ * waiting submissions share its duplicate group (cat §6.2: grouped for Studio alone; `submissionGroup` in
+ * ./suggestions.ts says which): a proposal's, the proposals of its category with its current equivalence
+ * key and the suggestions of its category whose current name folds to its key's first element; a
+ * suggestion's, the suggestions of its current category (none with none) with its folded name and the
+ * proposals of that category whose key starts with it. A buyer is never named (T13).
  */
 export async function listStudioCatalogSubmissions(
   deps: Deps,
@@ -570,6 +577,8 @@ export async function listStudioCatalogSubmissions(
   const query = request.query as { status?: string; source?: string; cursor?: string; limit?: number };
   const limit = query.limit ?? 20;
   const status = query.status ?? null;
+  const shops = query.source !== "buyer" && (status === null || SHOP_STATUSES.has(status));
+  const buyers = query.source !== "shop" && (status === null || BUYER_STATUSES.has(status));
   const answer = await deps.sql.begin(async (tx) => {
     const now = await deps.clock.sample(tx);
     const actor = studioActor(request, "listStudioCatalogSubmissions", now);
@@ -580,70 +589,86 @@ export async function listStudioCatalogSubmissions(
       const [from] = await tx<{ created_us: string }[]>`
         SELECT (EXTRACT(EPOCH FROM created_at) * 1000000)::int8::text AS created_us
         FROM app.catalog_proposal WHERE id = ${query.cursor}
+        UNION ALL
+        SELECT (EXTRACT(EPOCH FROM created_at) * 1000000)::int8::text
+        FROM app.catalog_suggestion WHERE id = ${query.cursor}
       `;
       if (!from) return { invalid: "cursor" };
       after = { createdUs: from.created_us, id: query.cursor };
     }
-    if (query.source === "buyer" || (status !== null && !SHOP_STATUSES.has(status))) return { page: { items: [] } };
+    if (!shops && !buyers) return { page: { items: [] } };
     const rows = await tx<QueueRow[]>`
-      WITH waiting AS (
-        -- The proposals a duplicate group is made of: those waiting, by their current key.
-        SELECT p.id, p.category_id, COALESCE(x.equivalence_key, p.equivalence_key) AS current_key
-        FROM app.catalog_proposal p
-        LEFT JOIN LATERAL (
-          SELECT a.equivalence_key FROM app.catalog_proposal_exchange a
-          WHERE a.proposal_id = p.id AND a.equivalence_key IS NOT NULL
-          ORDER BY a.proposal_version DESC LIMIT 1
-        ) x ON true
-        WHERE p.status IN ('submitted', 'needs_information')
+      WITH shop_current AS (${currentProposals(tx)}),
+      buyer_current AS (${currentSuggestions(tx)}),
+      shop_waiting AS (SELECT * FROM shop_current WHERE status IN ('submitted', 'needs_information')),
+      buyer_waiting AS (SELECT * FROM buyer_current WHERE status IN ('submitted', 'needs_information')),
+      items AS (
+        SELECT 'shop' AS source, p.id, p.category_id::text AS category_id, p.product_name, p.status, p.created_at,
+               CASE WHEN p.status IN ('submitted', 'needs_information') THEN (
+                 (SELECT count(*)::int FROM shop_waiting o
+                  WHERE o.id <> p.id AND o.category_id = p.category_id AND o.current_key = p.current_key)
+                 + (SELECT count(*)::int FROM buyer_waiting o
+                    WHERE o.category_id = p.category_id AND o.name_key = p.name_key))
+               ELSE 0 END AS duplicates,
+               o.merchant_id::text AS merchant_id, m.business_name, o.branch_id::text AS branch_id,
+               b.name AS branch_name, z.id::text AS zone_id, z.name AS zone_name, o.condition,
+               o.consented_at IS NOT NULL AS consented
+        FROM shop_current p
+        JOIN app.catalog_proposal o ON o.id = p.id
+        JOIN app.merchant m ON m.id = o.merchant_id
+        JOIN app.branch b ON b.id = o.branch_id
+        JOIN app.zone z ON z.id = b.zone_id
+        WHERE ${shops} AND (${status}::text IS NULL OR p.status = ${status})
+        UNION ALL
+        SELECT 'buyer', s.id, s.category_id::text, s.product_name, s.status, s.created_at,
+               CASE WHEN s.status IN ('submitted', 'needs_information') THEN (
+                 (SELECT count(*)::int FROM buyer_waiting o
+                  WHERE o.id <> s.id AND o.category_id IS NOT DISTINCT FROM s.category_id AND o.name_key = s.name_key)
+                 + (SELECT count(*)::int FROM shop_waiting o
+                    WHERE o.category_id = s.category_id AND o.name_key = s.name_key))
+               ELSE 0 END,
+               NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
+        FROM buyer_current s
+        WHERE ${buyers} AND (${status}::text IS NULL OR s.status = ${status})
       )
-      SELECT p.id, p.merchant_id, m.business_name, p.branch_id, b.name AS branch_name, z.id AS zone_id,
-             z.name AS zone_name, p.category_id, COALESCE(c.product_name, p.product_name) AS product_name,
-             p.condition, p.consented_at IS NOT NULL AS consented, p.status,
-             CASE WHEN p.status IN ('submitted', 'needs_information') THEN (
-               SELECT count(*)::int FROM waiting o
-               WHERE o.id <> p.id AND o.category_id = p.category_id
-                 AND o.current_key = COALESCE(c.equivalence_key, p.equivalence_key))
-             ELSE 0 END AS duplicates,
-             (EXTRACT(EPOCH FROM p.created_at) * 1000000)::int8::text AS created_us
-      FROM app.catalog_proposal p
-      LEFT JOIN LATERAL (
-        SELECT a.product_name, a.equivalence_key FROM app.catalog_proposal_exchange a
-        WHERE a.proposal_id = p.id AND a.equivalence_key IS NOT NULL
-        ORDER BY a.proposal_version DESC LIMIT 1
-      ) c ON true
-      JOIN app.merchant m ON m.id = p.merchant_id
-      JOIN app.branch b ON b.id = p.branch_id
-      JOIN app.zone z ON z.id = b.zone_id
-      WHERE (${status}::text IS NULL OR p.status = ${status})
-        AND (${after === null}
-             OR ((EXTRACT(EPOCH FROM p.created_at) * 1000000)::int8, p.id)
-                > (${after?.createdUs ?? "0"}::int8, ${after?.id ?? ""}::text))
-      ORDER BY p.created_at, p.id
+      SELECT source, id, category_id, product_name, status, duplicates,
+             (EXTRACT(EPOCH FROM created_at) * 1000000)::int8::text AS created_us, merchant_id, business_name,
+             branch_id, branch_name, zone_id, zone_name, condition, consented
+      FROM items
+      WHERE ${after === null}
+            OR ((EXTRACT(EPOCH FROM created_at) * 1000000)::int8, id)
+               > (${after?.createdUs ?? "0"}::int8, ${after?.id ?? ""}::text)
+      ORDER BY created_at, id
       LIMIT ${limit + 1}
     `;
     const shown = rows.slice(0, limit);
     const last = rows.length > limit ? shown.at(-1) : undefined;
     return {
       page: {
-        items: shown.map((row) => ({
-          source: "shop",
-          id: row.id,
-          product_name: row.product_name,
-          category_id: row.category_id,
-          duplicates: row.duplicates,
-          created_at: contractInstant(fromMicros(row.created_us) ?? 0n),
-          merchant: { id: row.merchant_id, business_name: row.business_name },
-          branch: {
-            id: row.branch_id,
-            merchant_id: row.merchant_id,
-            name: row.branch_name,
-            zone: { id: row.zone_id, name: row.zone_name },
-          },
-          condition: row.condition,
-          consent: row.consented,
-          status: row.status,
-        })),
+        items: shown.map((row) => {
+          const base = {
+            source: row.source,
+            id: row.id,
+            product_name: row.product_name,
+            ...(row.category_id === null ? {} : { category_id: row.category_id }),
+            duplicates: row.duplicates,
+            created_at: contractInstant(fromMicros(row.created_us) ?? 0n),
+            status: row.status,
+          };
+          if (row.source === "buyer") return base;
+          return {
+            ...base,
+            merchant: { id: row.merchant_id, business_name: row.business_name },
+            branch: {
+              id: row.branch_id,
+              merchant_id: row.merchant_id,
+              name: row.branch_name,
+              zone: { id: row.zone_id, name: row.zone_name },
+            },
+            condition: row.condition,
+            consent: row.consented,
+          };
+        }),
         ...(last === undefined ? {} : { next_cursor: last.id }),
       },
     };

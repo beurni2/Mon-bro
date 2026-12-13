@@ -261,6 +261,29 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     UploadTicket: ["upload_id", "upload_url", "headers:UploadTicket.headers[]", "expires_at", "server_time"],
     "UploadTicket.headers": ["name", "value"],
     Upload: ["id", "purpose", "content_type", "status", "rejection", "created_at", "ready_at"],
+    // The buyer about their own suggestions of missing products (B06, B08; cat §6.3; FQ55): what they
+    // wrote and corrected, Studio's requests by what they read, a rejection's reason, and the entry it
+    // resolved to by its public card (as everyone reads it); never the operator, Studio's own note, a
+    // resolution's note or the duplicate group (cat §6.2).
+    CatalogSuggestionPage: ["items:CatalogSuggestion[]", "next_cursor"],
+    CatalogSuggestion: [
+      "id",
+      "suggested:CatalogSuggestionDescription",
+      "current:CatalogSuggestionDescription",
+      "status",
+      "exchanges:CatalogSuggestionExchange[]",
+      "entry:CatalogEntry",
+      "reason",
+      "version",
+      "created_at",
+      "decided_at",
+    ],
+    CatalogSuggestionDescription: ["category_id", "product_name", "brand", "details", "attributes:AttributeValue[]"],
+    CatalogSuggestionExchange: ["kind", "message", "corrected:CatalogSuggestionDescription", "at"],
+    ...CARD,
+    ...VALUES,
+    Pack: ["count", "container", "size:PackSize"],
+    PackSize: ["value", "unit"],
   },
   owner: {
     Merchant: [
@@ -561,6 +584,32 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "status",
     ],
     StudioBuyerSubmission: ["source", "id", "product_name", "category_id", "duplicates", "created_at", "status"],
+    // A buyer's suggestion as Studio reviews it (S02; cat §6.3; FQ55): by its id alone, never its buyer's
+    // name, phone or account (T13); its exchanges with the operator and Studio's own note; its waiting
+    // duplicate group (cat §6.2); the entry it resolved to, by id, kind and title; the decision's operator.
+    StudioCatalogSuggestion: [
+      "id",
+      "suggested:CatalogSuggestionDescription",
+      "current:CatalogSuggestionDescription",
+      "status",
+      "exchanges:StudioSuggestionExchange[]",
+      "duplicates:StudioSubmissionRef[]",
+      "entry:StudioCatalogEntryRef",
+      "reason",
+      "version",
+      "created_at",
+      "decided_at",
+      "decided_by:Operator",
+    ],
+    StudioSuggestionExchange: [
+      "kind",
+      "message",
+      "reason",
+      "by:Operator",
+      "corrected:CatalogSuggestionDescription",
+      "at",
+    ],
+    CatalogSuggestionDescription: ["category_id", "product_name", "brand", "details", "attributes:AttributeValue[]"],
     ProposedVariant: [
       "category_id",
       "product_name",

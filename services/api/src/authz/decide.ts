@@ -47,6 +47,13 @@ export type Request =
   | { readonly action: "studio.call"; readonly roles: readonly StudioRole[] }
   /** The caller's own account: getMe, updateMe, replaceMyZones. */
   | { readonly action: "account.own"; readonly ownerId: string }
+  /**
+   * A buyer's suggestion of a missing product, with its buyer as the database has it
+   * (getMyCatalogSuggestion, answerCatalogSuggestion; B06, B08; cat §6.3; FQ55): its buyer alone. To
+   * anyone else, a shop's staff and its owner included, it's missing (T7); Studio reads it through its
+   * own operations.
+   */
+  | { readonly action: "suggestion.own"; readonly buyerId: string }
   /** The merchant's full record (getMerchant): its owner; its other staff see only its name elsewhere. */
   | { readonly action: "merchant.read"; readonly merchantId: string }
   /** The merchant's owner's changes: updateMerchant, submitVerification, createBranch. */
@@ -240,6 +247,8 @@ export function decide(actor: Actor, request: Request, now: ServerNow): Decision
       return ALLOW;
     case "account.own":
       return actor.userId === request.ownerId ? ALLOW : refuse("NOT_FOUND");
+    case "suggestion.own":
+      return actor.userId === request.buyerId ? ALLOW : refuse("NOT_FOUND");
     case "merchant.read":
     case "merchant.manage":
     case "staff.manage":

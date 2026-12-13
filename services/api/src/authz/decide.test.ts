@@ -51,6 +51,7 @@ describe("the authorization module", () => {
     it("is asked to sign in for anything that isn't public", () => {
       const requests: Request[] = [
         { action: "account.own", ownerId: "usr_ben" },
+        { action: "suggestion.own", buyerId: "usr_ben" },
         { action: "merchant.read", merchantId: BOUTIQUE },
         { action: "branch.read", branch: { id: GOUNGHIN, merchantId: BOUTIQUE } },
         { action: "studio.call", roles: ["admin"] },
@@ -90,6 +91,21 @@ describe("the authorization module", () => {
 
     it("isn't reached from a Studio session, which isn't the app's", () => {
       expect(decide(studio(["admin"]), { action: "account.own", ownerId: "usr_staff" }, NOW)).toEqual(UNAUTHENTICATED);
+    });
+  });
+
+  describe("a buyer's suggestion of a missing product (cat §6.3; FQ55)", () => {
+    it("is its buyer's alone: to another buyer, a shop's owner or its staff it's missing (T7)", () => {
+      expect(decide(ben, { action: "suggestion.own", buyerId: "usr_ben" }, NOW)).toEqual(ALLOW);
+      for (const actor of [owner, at("manager"), competitor, person("usr_debby")]) {
+        expect(decide(actor, { action: "suggestion.own", buyerId: "usr_ben" }, NOW), actor.userId).toEqual(NOT_FOUND);
+      }
+    });
+
+    it("isn't reached from a Studio session, which reads it through Studio's own operations", () => {
+      expect(decide(studio(["admin"]), { action: "suggestion.own", buyerId: "usr_staff" }, NOW)).toEqual(
+        UNAUTHENTICATED,
+      );
     });
   });
 

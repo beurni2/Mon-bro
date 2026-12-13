@@ -1,0 +1,8 @@
+#### 2026-12-13 18:56 UTC · api · api/st2-suggestions · PR none
+
+**Did:** Recorded PR #133's merge (`b0bec65`; 0020 on `dev`, probe 80 of 80) and ADR-055's approval (`docs/DECISIONS.md`; `docs/INVARIANTS.md` T24 names the catalog suggestion). Built slice 2d's part 2, buyers' suggestions (`docs/plans/stage-2-submissions.md` sections 6 to 8): `db/migrations/0021_suggestions.sql`; `services/api/src/suggestions.ts` (six operations; `lockResolution` in ADR-055's order); `authz/decide.ts` `suggestion.own`; Studio's queue across both sources and the overview's count; `catalog-entries.ts` `publicCards`; `packages/domain/src/text/contact.ts` (`holdsContactAddress`, `holdsContactDetails`; FQ80); projections, scanner, six matrix rows and nine planted suggestions. Drafted and verified in a scratch worktree before part 1 merged, brought onto `main` by a three-way merge per file (one conflict in `tests/src/privacy/world.ts`, both sides kept).
+**Why:** cat §6.3: a buyer's missing product, private to the buyer and Studio, resolved to a published entry the buyer then requests (T64, T66).
+**Verified:** `test:db` 791 of 791 (58 files); the privacy matrix 0 findings (1350 s locally, a temporary longer-limit runner, deleted); `services/api` 220; `packages/domain` 257; `packages/contracts` 1336 and `openapi.ts check` (no contract change: part 1 declared it); `pnpm -r typecheck`; eslint; prettier; the copy lint.
+**Not verified:** `ci` (not pushed yet); 0021 on `dev`.
+**Decisions and questions:** None new (FQ80's default built; ADR-055 approved on PR #133's card).
+**Next:** Push, `ci`, a fresh review, the PR (journal section 1, Next 2).
