@@ -15,6 +15,12 @@
 //   every field sent) or the request changed. Leaving then reads the request again too.
 // - The answer replaces the request in memory (never on the phone's storage: it holds the budget,
 //   T8) and Recherches is read again (src/requests/ManageFlow.tsx `keepAnswer`).
+// - Part 4g: "Changer de produit" opens B05 inside the edit (`product` and `family` steps): its words
+//   and choice live here, in memory, never in Trouve-moi ça's draft (T66); no count (Mes zones may not
+//   be the request's). The new product is read with its schema and the form rebuilt on it, each
+//   answer kept only where it asks the same attribute and allows the value; the edit then sends the
+//   product with its version and the requirements whole. A request whose product was archived since
+//   opens on "Choisir un autre produit" (cat §2.3).
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
@@ -25,12 +31,13 @@ import { editIntent, intentQuery, stateNow } from "../api/intents.ts";
 import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
 import { retryable } from "../api/query.ts";
-import { categorySchemaQuery, composeEntryQuery } from "../api/requests.ts";
+import { buyerSearchQuery, categorySchemaQuery, composeEntryQuery, familyQuery } from "../api/requests.ts";
 import type { IntentBody, IntentChangeBody } from "../api/shapes.ts";
 import { tb } from "../copy/index.ts";
 import { failureOf } from "../prefs/save.ts";
 import { ComposeForm, ComposeWaiting, type ComposeStopped, type PhotoState } from "../screens/Compose.tsx";
 import { EditBlocked, EditDoneScreen, EditLeave, EditReview, type EditDone, type EditStop } from "../screens/Edit.tsx";
+import { FindFamily, FindResults, type FindStopped } from "../screens/Find.tsx";
 import { noticeWords } from "../screens/Manage.tsx";
 import { RequestWaiting, type RequestStopped } from "../screens/Request.tsx";
 import { useAnnounce } from "../ui/a11y.ts";
@@ -38,7 +45,7 @@ import { seemsToHoldContact } from "./contact.ts";
 import { changeOf, droppedOf, holds, isEmpty, lowersBudget, termsOfIntent } from "./edit.ts";
 import { keepAnswer } from "./ManageFlow.tsx";
 import { useReferencePhoto } from "./photo.ts";
-import { neededOf, openOf, problemsOf, requirementsOf, type Problem, type Terms } from "./terms.ts";
+import { neededOf, openOf, problemsOf, requirementsOf, termsFor, type Problem, type Terms } from "./terms.ts";
 
 /** A read that stopped: offline when the phone said so or the request couldn't leave it. */
 const offline = (query: { error: unknown; fetchStatus: string }) =>
@@ -47,6 +54,7 @@ const offline = (query: { error: unknown; fetchStatus: string }) =>
 /** The way a refused edit is said. */
 function stopOf(error: unknown): EditStop {
   const failure = failureOf(error);
+  if (failure.kind === "missing" && failure.param === "product") return { kind: "productGone" };
   if (failure.kind === "versionConflict" || failure.kind === "stateConflict" || failure.kind === "missing")
     return { kind: "changed" };
   if (failure.kind === "rateLimited") return { kind: "rateLimited", wait: failure.waitSeconds };
@@ -67,7 +75,7 @@ function stopWords(stop: EditStop): string {
   return `${tb(`edit.${stop.kind}Title`)}. ${tb(`edit.${stop.kind}Body`)}`;
 }
 
-type Step = "form" | "review" | "done";
+type Step = "form" | "product" | "family" | "review" | "done";
 
 /** A try with no answer: the edit as it was sent. */
 type Held = { change: IntentChangeBody };
@@ -87,11 +95,13 @@ export function EditScreen() {
     enabled: intentId !== "",
   });
   // What the edit is about: the request at the version the first change was made on; before any
-  // change, the request as last read.
-  const [edit, setEdit] = useState<{ opened: IntentBody; terms: Terms } | null>(null);
+  // change, the request as last read. `terms`, the form as last changed (null: as it opened);
+  // `productId`, the product chosen instead of the request's (part 4g).
+  const [edit, setEdit] = useState<{ opened: IntentBody; terms: Terms | null; productId: string | null } | null>(null);
   const found = intent.data?.data;
   const opened = edit?.opened ?? found ?? null;
-  const entryId = opened?.product.entry_id ?? "";
+  const newProduct = Boolean(opened && edit?.productId && edit.productId !== opened.product.entry_id);
+  const entryId = (newProduct ? edit?.productId : opened?.product.entry_id) ?? "";
   const entry = useQuery({
     queryKey: keys.composeEntry(entryId),
     queryFn: composeEntryQuery(send, entryId),
@@ -106,13 +116,25 @@ export function EditScreen() {
   const attributes = schema.data?.data;
   const open = product && attributes ? openOf(product, attributes) : [];
   const needed = product ? neededOf(product) : [];
-  const base = opened && product && attributes ? termsOfIntent(opened, product, open) : null;
-  const terms = edit?.terms ?? base;
+  // The request's fields on the product read; with a new product, its condition as published, so
+  // a condition the new product doesn't allow goes as a change.
+  const base =
+    opened && product && attributes
+      ? newProduct
+        ? { ...termsOfIntent(opened, product, open), condition: opened.condition }
+        : termsOfIntent(opened, product, open)
+      : null;
+  const kept = edit?.terms ?? null;
+  // The form carried over to a product chosen since: its answers kept where that product takes them.
+  const terms =
+    kept && product && attributes && kept.entryId !== product.id
+      ? termsFor(product, { ...kept, entryId: product.id }, open)
+      : (kept ?? base);
   const change =
     opened && product && attributes && base && terms
-      ? changeOf(product, attributes, base, terms, opened.product.version)
+      ? changeOf(product, attributes, base, terms, opened.product.version, newProduct)
       : null;
-  const changed = change !== null && !isEmpty(change);
+  const changed = newProduct || (change !== null && !isEmpty(change));
 
   const [step, setStep] = useState<Step>("form");
   const [problems, setProblems] = useState<readonly Problem[]>([]);
@@ -126,6 +148,21 @@ export function EditScreen() {
   const [stop, setStop] = useState<{ stop: EditStop; turn: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<EditDone | null>(null);
+  // B05 inside the edit (part 4g): the words typed and searched, the family opened, each opening.
+  const [findTyped, setFindTyped] = useState("");
+  const [findSearched, setFindSearched] = useState("");
+  const [familyId, setFamilyId] = useState("");
+  const [choosings, setChoosings] = useState(0);
+  const search = useQuery({
+    queryKey: keys.findSearch(findSearched),
+    queryFn: buyerSearchQuery(send, findSearched),
+    enabled: step === "product" && findSearched !== "",
+  });
+  const family = useQuery({
+    queryKey: keys.family(familyId),
+    queryFn: familyQuery(send, familyId),
+    enabled: step === "family" && familyId !== "",
+  });
   const reference = useReferencePhoto();
   const sending = useRef(false);
   const held = useRef<Held | null>(null);
@@ -150,6 +187,7 @@ export function EditScreen() {
   useAnnounce(stop ? `${stop.stop.kind}:${String(stop.turn)}` : null, stop ? stopWords(stop.stop) : "");
   useAnnounce(nothing > 0 ? `nothing:${String(nothing)}` : null, tb("edit.nothing"));
   useAnnounce(step === "review" ? `review:${String(attempt)}` : null, tb("edit.reviewTitle"));
+  useAnnounce(step === "product" ? `product:${String(choosings)}` : null, tb("edit.productTitle"));
   useAnnounce(leaving ? `leave:${String(leaves)}` : null, tb("edit.leaveTitle"));
   useAnnounce(step === "done" && done ? `done:${String(done.revision)}` : null, tb("edit.doneTitle"));
 
@@ -163,7 +201,7 @@ export function EditScreen() {
     const was = termsNow.current;
     const typed = was && next.budget !== was.budget ? { ...next, budgetFor: next.quantity } : next;
     termsNow.current = typed;
-    setEdit((now) => ({ opened: now?.opened ?? opened, terms: typed }));
+    setEdit((now) => ({ opened: now?.opened ?? opened, terms: typed, productId: now?.productId ?? null }));
     setNothing(0);
     if (tried) setProblems(problemsOf(typed, open, needed));
   };
@@ -175,6 +213,30 @@ export function EditScreen() {
   const photoReady = (uploadId: string) => {
     const now = termsNow.current;
     if (now) updateNow.current({ ...now, photoId: uploadId });
+  };
+  // B05 inside the edit (part 4g). A product that left the catalog since the buyer chose it is
+  // dropped from the edit: back from B05 returns to the request's own product.
+  const openProduct = () => {
+    if (stop?.stop.kind === "productGone") {
+      void client.invalidateQueries({ queryKey: keys.composeEntry(entryId) });
+      setEdit((was) => (was ? { ...was, productId: null } : was));
+    }
+    say(null);
+    setChoosings((was) => was + 1);
+    setStep("product");
+  };
+  // A product chosen: the form on it, the answers carried where it takes them (`terms` above).
+  const pick = (chosenId: string) => {
+    if (!opened) return;
+    setEdit((was) => ({
+      opened: was?.opened ?? opened,
+      terms: termsNow.current ?? was?.terms ?? null,
+      productId: chosenId === opened.product.entry_id ? null : chosenId,
+    }));
+    setNothing(0);
+    setTried(false);
+    setProblems([]);
+    setStep("form");
   };
   // A photo on its way is a change too.
   const pending = reference.photo?.kind === "sending" || reference.photo?.kind === "checking";
@@ -219,6 +281,14 @@ export function EditScreen() {
       }
       if (step === "review") {
         back();
+        return true;
+      }
+      if (step === "product") {
+        setStep("form");
+        return true;
+      }
+      if (step === "family") {
+        setStep("product");
         return true;
       }
       if (step === "form" && unsaved) {
@@ -351,26 +421,79 @@ export function EditScreen() {
         <EditBlocked expired={state === "expired"} onSee={see} />
       </>
     );
-  if (!product || !attributes || !base || !terms || !change) {
-    const gone = entry.data?.data === null;
-    const stoppedRead = (query: typeof entry | typeof schema) =>
-      query.error !== null && query.fetchStatus !== "fetching";
-    const stopped: ComposeStopped = gone
-      ? { kind: "gone" }
-      : offline(entry) || (product && offline(schema))
-        ? { kind: "offline" }
-        : stoppedRead(entry) || (product && stoppedRead(schema))
-          ? { kind: "failed" }
-          : { kind: "loading" };
+  if (step === "product") {
+    const loading = findSearched !== "" && !search.data && search.fetchStatus === "fetching";
+    const stoppedSearch: FindStopped | null =
+      findSearched === "" || search.data || loading
+        ? null
+        : offline(search)
+          ? { kind: "offline" }
+          : search.error
+            ? { kind: "failed" }
+            : null;
     return (
       <>
         {options}
-        <ComposeWaiting
+        <FindResults
           edit
-          onBack={see}
-          stopped={stopped}
-          onRetry={() => void (product ? schema.refetch() : entry.refetch())}
-          onChangeProduct={see}
+          onBack={() => {
+            setStep("form");
+          }}
+          words={findTyped}
+          onWords={setFindTyped}
+          onSearch={() => {
+            const next = findTyped.trim();
+            if (next === "") return;
+            setFindTyped(next);
+            setFindSearched(next);
+            if (next === findSearched) void search.refetch();
+          }}
+          zones={opened.zones.map((zone) => zone.name)}
+          results={findSearched !== "" && search.data ? search.data.data.items : null}
+          loading={loading}
+          stopped={stoppedSearch}
+          onRetry={() => void search.refetch()}
+          counts={null}
+          onFamily={(chosen) => {
+            setFamilyId(chosen.id);
+            setStep("family");
+          }}
+          onChoose={(chosen) => {
+            pick(chosen.id);
+          }}
+          onKeepDraft={() => undefined}
+          now={new Date().toISOString()}
+        />
+      </>
+    );
+  }
+  if (step === "family") {
+    const gone = familyId === "" || (family.error !== null && failureOf(family.error).kind === "missing");
+    const stoppedFamily =
+      family.data || gone
+        ? null
+        : offline(family)
+          ? { kind: "offline" as const }
+          : family.error && family.fetchStatus !== "fetching"
+            ? { kind: "failed" as const }
+            : null;
+    return (
+      <>
+        {options}
+        <FindFamily
+          edit
+          onBack={() => {
+            setStep("product");
+          }}
+          family={gone ? null : family.data?.data}
+          stopped={stoppedFamily}
+          onRetry={() => void family.refetch()}
+          onChoose={(chosen) => {
+            pick(chosen.id);
+          }}
+          onKeepAll={(chosen) => {
+            pick(chosen.id);
+          }}
         />
       </>
     );
@@ -390,6 +513,32 @@ export function EditScreen() {
         />
       </>
     );
+  if (!product || !attributes || !base || !terms || !change) {
+    const gone = entry.data?.data === null;
+    const stoppedRead = (query: typeof entry | typeof schema) =>
+      query.error !== null && query.fetchStatus !== "fetching";
+    const stopped: ComposeStopped = gone
+      ? { kind: "gone" }
+      : offline(entry) || (product && offline(schema))
+        ? { kind: "offline" }
+        : stoppedRead(entry) || (product && stoppedRead(schema))
+          ? { kind: "failed" }
+          : { kind: "loading" };
+    return (
+      <>
+        {options}
+        <ComposeWaiting
+          edit
+          onBack={leave}
+          stopped={stopped}
+          onRetry={() => void (product ? schema.refetch() : entry.refetch())}
+          onChangeProduct={leave}
+          onChooseProduct={openProduct}
+          chosen={newProduct}
+        />
+      </>
+    );
+  }
   // While a try is held, the review shows what goes again.
   const shown = holding ?? change;
   if (step === "review")
@@ -403,9 +552,11 @@ export function EditScreen() {
           base={base}
           terms={terms}
           change={shown}
-          dropped={droppedOf(opened, requirementsOf(product, attributes, base), shown.requirements)}
+          dropped={droppedOf(opened, requirementsOf(product, attributes, base), shown.requirements, newProduct)}
           offers={opened.offers_received}
           held={holding !== null}
+          before={newProduct ? opened.product.title : null}
+          onProduct={openProduct}
           contact={shown.description !== undefined && seemsToHoldContact(shown.description)}
           lower={lowersBudget(shown, base)}
           stop={stop?.stop ?? null}
@@ -442,7 +593,7 @@ export function EditScreen() {
           reference.remove();
           update({ ...terms, photoId: null });
         }}
-        onChangeProduct={() => undefined}
+        onChangeProduct={openProduct}
         onNext={() => {
           const found = problemsOf(terms, open, needed);
           setTried(true);
