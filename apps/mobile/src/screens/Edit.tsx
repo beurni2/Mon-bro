@@ -6,11 +6,18 @@
 // question before leaving with changes, and the request that can't be edited any more, under
 // Recherches' tab as B08's detail is. No frame draws them: built from the brand's components (T50),
 // in `design/reference/INVENTORY.md`.
-import type { IntentChangeBody } from "../api/shapes.ts";
+import type { IntentBody, IntentChangeBody } from "../api/shapes.ts";
 import { tb } from "../copy/index.ts";
-import { countText, shownOf, type ComposeProduct, type SchemaAttribute, type Terms } from "../requests/terms.ts";
-import { budgetOf, quantityOf } from "../requests/terms.ts";
 import { isMaterial } from "../requests/edit.ts";
+import {
+  budgetOf,
+  countText,
+  quantityOf,
+  shownOf,
+  type ComposeProduct,
+  type SchemaAttribute,
+  type Terms,
+} from "../requests/terms.ts";
 import { Button } from "../ui/Button.tsx";
 import { Card, FailurePanel, Notice, Rows, StatusCard } from "../ui/Card.tsx";
 import { Link } from "../ui/Link.tsx";
@@ -26,10 +33,12 @@ export type EditStop =
   | { kind: "rateLimited"; wait: number | null };
 
 /** What the edit did, from the answer (`known`) or, after a try whose answer never came, from the
- * request read again: the counts then aren't known. */
+ * request read again: the counts then aren't known. `revision` is the request's "Version N" as B08
+ * shows it; `offers`, the offers it had received before. */
 export type EditDone = {
-  version: number;
+  revision: number;
   material: boolean;
+  offers: number;
   reconfirm: number;
   withdrawn: number;
   known: boolean;
@@ -38,15 +47,17 @@ export type EditDone = {
 /** One changed field as the review lists it. */
 type Row = { label: string; value: string; testID: string };
 
-/** The fields that change, as shops will read them: the requirements whole when one changed, then
- * the condition, quantity, warranty, alternatives, description and photo. The budget isn't here: it
- * shows apart, for the buyer alone (T8). */
+/** The fields that change, as shops will read them: the requirements whole when one changed, and
+ * any the catalog no longer allows, which the edit drops; then the condition, quantity, warranty,
+ * alternatives, description and photo. The budget isn't here: it shows apart, for the buyer alone
+ * (T8). */
 function rowsOf(
   product: ComposeProduct,
   schema: readonly SchemaAttribute[],
   base: Terms,
   terms: Terms,
   change: IntentChangeBody,
+  dropped: IntentBody["requirements"],
 ): Row[] {
   const rows: Row[] = [];
   if (change.requirements) {
@@ -64,6 +75,8 @@ function rowsOf(
         testID: `edit-change-preference-${one.key}`,
       });
     }
+    for (const one of dropped)
+      rows.push({ label: one.label, value: tb("edit.dropped"), testID: `edit-change-dropped-${one.key}` });
   }
   if (change.condition)
     rows.push({
@@ -145,7 +158,7 @@ function StopPanel({
 }
 
 export type EditReviewProps = {
-  /** Back to the form, the edit kept. */
+  /** Back to the form, the edit kept; to the request once a try is held or the request moved on. */
   onBack: () => void;
   product: ComposeProduct;
   schema: readonly SchemaAttribute[];
@@ -153,6 +166,12 @@ export type EditReviewProps = {
   base: Terms;
   terms: Terms;
   change: IntentChangeBody;
+  /** The request's requirements the edit drops because the catalog no longer allows them. */
+  dropped: IntentBody["requirements"];
+  /** The offers the request had received: with none, nothing waits for a shop. */
+  offers: number;
+  /** A try with no answer is held: only it may go again, so the form stays shut. */
+  held: boolean;
   /** The new description seems to hold contact details (T14). */
   contact: boolean;
   /** The budget goes down: offers above it leave the buyer's results alone (T8). */
@@ -169,16 +188,20 @@ export type EditReviewProps = {
 export function EditReview(props: EditReviewProps) {
   const { product, schema, base, terms, change, stop } = props;
   const material = isMaterial(change);
-  const rows = rowsOf(product, schema, base, terms, change);
+  const rows = rowsOf(product, schema, base, terms, change, props.dropped);
   const budget = budgetOf(terms.budget);
   const quantity = quantityOf(terms.quantity) ?? 1;
-  // Nothing more to send once the request moved on.
+  // Nothing more to send once the request moved on; nothing but the held try while one is.
   const ended = stop?.kind === "changed" || stop?.kind === "expired";
+  const shut = ended || props.held;
+  // A stop that leads back to the form has its own button for it.
+  const toForm = stop?.kind === "none" || stop?.kind === "productMoved";
+  const offers = props.offers > 0;
   return (
     <Screen
       title={tb("edit.header")}
       onBack={props.onBack}
-      backLabel={tb("edit.reviewBack")}
+      backLabel={shut ? tb("edit.back") : tb("edit.reviewBack")}
       dock={
         <Button
           label={tb("edit.save")}
@@ -197,12 +220,22 @@ export function EditReview(props: EditReviewProps) {
       </Txt>
       {stop ? <StopPanel stop={stop} onRetry={props.onRetry} onSee={props.onSee} onForm={props.onBack} /> : null}
       {material ? (
-        <StatusCard icon="info" edge="warn" title={tb("edit.materialTitle")} testID="edit-material">
-          <Txt>{tb("edit.materialBody")}</Txt>
+        <StatusCard
+          icon="info"
+          edge="warn"
+          title={offers ? tb("edit.materialTitle") : tb("edit.materialNoneTitle")}
+          testID="edit-material"
+        >
+          <Txt>{offers ? tb("edit.materialBody") : tb("edit.materialNoneBody")}</Txt>
         </StatusCard>
       ) : (
-        <StatusCard icon="check" edge="confirmed" title={tb("edit.minorTitle")} testID="edit-minor">
-          <Txt>{tb("edit.minorBody")}</Txt>
+        <StatusCard
+          icon="check"
+          edge="confirmed"
+          title={offers ? tb("edit.minorTitle") : tb("edit.minorNoneTitle")}
+          testID="edit-minor"
+        >
+          <Txt>{offers ? tb("edit.minorBody") : tb("edit.minorNoneBody")}</Txt>
         </StatusCard>
       )}
       {props.contact ? (
@@ -221,7 +254,9 @@ export function EditReview(props: EditReviewProps) {
         <PrivateBudget budget={budget} quantity={quantity} />
       ) : null}
       {props.lower ? <Notice icon="lock">{tb("edit.lowerBudget")}</Notice> : null}
-      <Link label={tb("edit.keepEditing")} chevron onPress={props.onBack} testID="edit-keep-editing" />
+      {shut || toForm ? null : (
+        <Link label={tb("edit.keepEditing")} chevron onPress={props.onBack} testID="edit-keep-editing" />
+      )}
     </Screen>
   );
 }
@@ -229,7 +264,7 @@ export function EditReview(props: EditReviewProps) {
 /** B08 · Recherche modifiée: what the edit did, then back to the request. */
 export function EditDoneScreen({ done, onSee }: { done: EditDone; onSee: () => void }) {
   const lines = [
-    tb("edit.doneVersion", { version: countText(done.version) }),
+    tb("edit.doneVersion", { version: countText(done.revision) }),
     ...(done.material
       ? done.known && (done.reconfirm > 0 || done.withdrawn > 0)
         ? [
@@ -249,7 +284,9 @@ export function EditDoneScreen({ done, onSee }: { done: EditDone; onSee: () => v
               : []),
           ]
         : [tb("edit.doneMaterial")]
-      : [tb("edit.doneMinor")]),
+      : done.offers > 0
+        ? [tb("edit.doneMinor")]
+        : []),
   ];
   return (
     <Screen

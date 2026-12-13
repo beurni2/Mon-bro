@@ -4,12 +4,16 @@
 //   nothing; only what changed goes, with `If-Match` at the version the edit opened on (spec §4);
 // - a material edit says the offers received will need their shop again (T26), and the answer's
 //   counts follow (FQ69); a lower budget changes nothing for shops and says so (T8);
-// - a try whose answer was lost: "Réessayer" sends the same, and VERSION_CONFLICT then a read
-//   holding the edit says it was saved, once; a request changed elsewhere is never written over;
-// - each refusal said; leaving with changes asks first.
-import { onlineManager } from "@tanstack/react-query";
+// - a try whose answer was lost: the form shut, "Réessayer" sends the same, and VERSION_CONFLICT
+//   then a read holding the edit says it was saved, once; a read not holding it, or a request
+//   changed elsewhere, is never written over; too many tries keep the try held;
+// - the edit kept in memory alone: nothing of it, the budget least of all, in what's persisted (T8);
+// - each refusal said; leaving with changes asks first; with a try held, leaving reads the request.
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { dehydrate, onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, renderRouter, screen, within } from "expo-router/testing-library";
 
+import { persistOptions } from "../src/api/cache.ts";
 import { queryClient } from "../src/api/client.ts";
 import { keys } from "../src/api/keys.ts";
 import { tb } from "../src/copy/index.ts";
@@ -17,8 +21,10 @@ import {
   app,
   ben,
   installFakeApi,
+  json,
   pressBack,
   published,
+  refusal,
   removeFakeApi,
   reply,
   sent,
@@ -62,6 +68,8 @@ const lostAfterDone = (next: () => Response) => {
   next();
   return Promise.reject(new TypeError("Network request failed"));
 };
+const lostOnTheWay = () => Promise.reject(new TypeError("Network request failed"));
+const persisted = () => JSON.stringify(dehydrate(queryClient, persistOptions.dehydrateOptions));
 const edits = () => sent("PATCH", "/v1/intents/int_1");
 const lastEdit = () => edits().at(-1)?.body as Record<string, unknown> | undefined;
 
@@ -102,7 +110,7 @@ test("the form opens on the request's terms, budget included; nothing changed se
 
 test("a material edit: only what changed goes, at the version opened, and the counts follow", async () => {
   signIn();
-  published();
+  published({ offers_received: 3 });
   world.editOffers = { reconfirm: ["off_1", "off_2"], withdrawn: ["off_3"] };
   await startEdit();
   await fireEvent.changeText(screen.getByTestId("compose-quantity"), "2");
@@ -151,7 +159,7 @@ test("a material edit: only what changed goes, at the version opened, and the co
 
 test("a lower budget alone: not material, said so, and the shops told nothing", async () => {
   signIn();
-  published();
+  published({ offers_received: 1 });
   world.editOffers = { reconfirm: ["off_1"], withdrawn: [] };
   await startEdit();
   await fireEvent.changeText(screen.getByTestId("compose-budget"), "150000");
@@ -164,7 +172,15 @@ test("a lower budget alone: not material, said so, and the shops told nothing", 
   expect(lastEdit()).toEqual({ max_total_xof: 150_000 });
   expect(await screen.findByTestId("edit-done")).toBeTruthy();
   expect(screen.getByText(tb("edit.doneMinor"))).toBeTruthy();
+  // "Version N" is the request's revision, as its detail says: unchanged by a minor edit.
+  expect(screen.getByText(tb("edit.doneVersion", { version: "1" }))).toBeTruthy();
   expect(world.intents[0]?.revision).toBe(1);
+  // Nothing of the edit or the request's budget kept on the phone (T8).
+  expect(persisted()).not.toContain("150000");
+  expect(persisted()).not.toContain("185000");
+  const stored = await AsyncStorage.multiGet(await AsyncStorage.getAllKeys());
+  expect(JSON.stringify(stored)).not.toContain("150000");
+  expect(JSON.stringify(stored)).not.toContain("185000");
 });
 
 test("the catalog moved since: changed requirements name the product's current version, a description alone doesn't", async () => {
@@ -174,14 +190,19 @@ test("the catalog moved since: changed requirements name the product's current v
   await startEdit();
   await fireEvent.changeText(screen.getByTestId("compose-description"), "Pour la chambre.");
   await toReview();
+  // No offer received: nothing waits for a shop, and nothing says so.
+  expect(screen.getByText(tb("edit.minorNoneTitle"))).toBeTruthy();
   await save();
   expect(lastEdit()).toEqual({ description: "Pour la chambre." });
+  expect(await screen.findByTestId("edit-done")).toBeTruthy();
+  expect(screen.queryByText(tb("edit.doneMinor"))).toBeNull();
   await fireEvent.press(await screen.findByTestId("edit-see"));
 
   await fireEvent.press(await screen.findByTestId("manage-edit"));
   await screen.findByTestId("edit-form");
   await fireEvent.press(screen.getByTestId("compose-open-resolution-hd"));
   await toReview();
+  expect(screen.getByText(tb("edit.materialNoneTitle"))).toBeTruthy();
   await save();
   expect(lastEdit()?.product).toEqual({ entry_id: TV_FAMILY.id, version: 2 });
   expect(edits()[1]?.ifMatch).toBe('"2"');
@@ -197,6 +218,8 @@ test("an answer lost: Réessayer sends the same edit, and the request read again
   await save();
   expect(await screen.findByTestId("edit-stop-lost")).toBeTruthy();
   expect(world.intents[0]?.version).toBe(2);
+  // The form stays shut while the try is held: only it may go again.
+  expect(screen.queryByTestId("edit-keep-editing")).toBeNull();
 
   await fireEvent.press(screen.getByTestId("edit-retry"));
   await settle();
@@ -206,8 +229,94 @@ test("an answer lost: Réessayer sends the same edit, and the request read again
   expect(await screen.findByTestId("edit-done")).toBeTruthy();
   // Without the answer, the counts aren't known: none claimed.
   expect(screen.getByText(tb("edit.doneMaterial"))).toBeTruthy();
+  expect(screen.getByText(tb("edit.doneVersion", { version: "2" }))).toBeTruthy();
   expect(world.intents[0]?.version).toBe(2);
   expect(world.intents[0]?.quantity).toBe(3);
+});
+
+test("a try lost before it arrived, then changed on another phone: Réessayer finds it changed, nothing written over", async () => {
+  signIn();
+  published();
+  await startEdit();
+  await fireEvent.changeText(screen.getByTestId("compose-quantity"), "3");
+  await toReview();
+  reply("PATCH /v1/intents/int_1", lostOnTheWay);
+  await save();
+  expect(await screen.findByTestId("edit-stop-lost")).toBeTruthy();
+  const intent = world.intents[0];
+  if (intent) Object.assign(intent, { version: 2, description: "Changée ailleurs." });
+
+  await fireEvent.press(screen.getByTestId("edit-retry"));
+  await settle();
+  expect(edits()[1]?.ifMatch).toBe('"1"');
+  expect(edits()[1]?.body).toEqual({ quantity: 3 });
+  expect(await screen.findByTestId("edit-stop-changed")).toBeTruthy();
+  expect(world.intents[0]?.quantity).toBe(1);
+  expect(world.intents[0]?.description).toBe("Changée ailleurs.");
+});
+
+test("a held try goes again as it was sent, even once the catalog read again moved on", async () => {
+  signIn();
+  published();
+  await startEdit();
+  await fireEvent.press(screen.getByTestId("compose-open-resolution-hd"));
+  await toReview();
+  reply("PATCH /v1/intents/int_1", lostOnTheWay);
+  await save();
+  expect(await screen.findByTestId("edit-stop-lost")).toBeTruthy();
+  world.families = world.families.map((one) => (one.id === TV_FAMILY.id ? { ...one, version: 2 } : one));
+  await act(async () => {
+    await queryClient.invalidateQueries({ queryKey: keys.composeEntry(TV_FAMILY.id) });
+    await jest.advanceTimersByTimeAsync(400);
+  });
+
+  await fireEvent.press(screen.getByTestId("edit-retry"));
+  await settle();
+  expect(edits()).toHaveLength(2);
+  expect(edits()[1]?.body).toEqual(edits()[0]?.body);
+  expect(await screen.findByTestId("edit-done")).toBeTruthy();
+});
+
+test("too many tries keep a lost try held; the next Réessayer finds it saved", async () => {
+  signIn();
+  published();
+  await startEdit();
+  await fireEvent.changeText(screen.getByTestId("compose-quantity"), "3");
+  await toReview();
+  reply(
+    "PATCH /v1/intents/int_1",
+    lostAfterDone,
+    json(429, { code: "RATE_LIMITED", message: "x", request_id: "r", retry_after_seconds: 42 }),
+  );
+  await save();
+  expect(await screen.findByTestId("edit-stop-lost")).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("edit-retry"));
+  await settle();
+  expect(await screen.findByTestId("edit-rate-limited")).toBeTruthy();
+  expect(screen.queryByTestId("edit-keep-editing")).toBeNull();
+
+  await save();
+  expect(edits()).toHaveLength(3);
+  expect(edits()[2]?.body).toEqual(edits()[0]?.body);
+  expect(await screen.findByTestId("edit-done")).toBeTruthy();
+  expect(world.intents[0]?.version).toBe(2);
+});
+
+test("with a try held, leaving goes back to the request and reads it again", async () => {
+  signIn();
+  published();
+  await startEdit();
+  await fireEvent.changeText(screen.getByTestId("compose-quantity"), "3");
+  await toReview();
+  reply("PATCH /v1/intents/int_1", lostAfterDone);
+  await save();
+  expect(await screen.findByTestId("edit-stop-lost")).toBeTruthy();
+  const reads = sent("GET", "/v1/intents/int_1").length;
+  expect(await pressBack()).toBe(true);
+  expect(await screen.findByTestId("manage-commands")).toBeTruthy();
+  await settle();
+  expect(sent("GET", "/v1/intents/int_1").length).toBeGreaterThan(reads);
+  expect(edits()).toHaveLength(1);
 });
 
 test("changed on another phone meanwhile: never written over, and said", async () => {
@@ -265,10 +374,26 @@ test("expired meanwhile, offline, the photo still checked: each said, nothing sa
   });
   await settle();
 
+  reply("PATCH /v1/intents/int_1", refusal(409, "MEDIA_NOT_READY", { param: "photo_upload_ids" }));
+  await save();
+  expect(await screen.findByTestId("edit-stop-photo")).toBeTruthy();
+  expect(screen.getByTestId("edit-retry")).toBeTruthy();
+
+  reply("PATCH /v1/intents/int_1", refusal(422, "INVALID_REQUEST", { param: "version" }));
+  await save();
+  expect(await screen.findByTestId("edit-stop-productMoved")).toBeTruthy();
+  // Its own button goes back to the form; no second link for it.
+  expect(screen.getByTestId("edit-stop-form")).toBeTruthy();
+  expect(screen.queryByTestId("edit-keep-editing")).toBeNull();
+
   world.intentTime = "2026-12-16T08:00:00.000Z";
   await save();
   expect(await screen.findByTestId("edit-stop-expired")).toBeTruthy();
+  // The request moved on: no way back into the form, and back goes to the request.
+  expect(screen.queryByTestId("edit-keep-editing")).toBeNull();
   expect(world.intents[0]?.quantity).toBe(1);
+  expect(await pressBack()).toBe(true);
+  expect(await screen.findByTestId("request")).toBeTruthy();
 });
 
 test("leaving with changes asks first; leaving without changes doesn't", async () => {

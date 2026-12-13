@@ -43,7 +43,7 @@ import {
   type ZonesFormProps,
 } from "../screens/Publish.tsx";
 import { AddZones, ManageAsk, type AddZonesProps, type RequestManage } from "../screens/Manage.tsx";
-import { EditDoneScreen, EditLeave, EditReview, type EditReviewProps } from "../screens/Edit.tsx";
+import { EditBlocked, EditDoneScreen, EditLeave, EditReview, type EditReviewProps } from "../screens/Edit.tsx";
 import { changeOf } from "../requests/edit.ts";
 import type { Terms } from "../requests/terms.ts";
 import { Request, RequestWaiting } from "../screens/Request.tsx";
@@ -836,6 +836,9 @@ const editReview = (terms: Terms, props: Partial<EditReviewProps> = {}) => (
       base={editBase}
       terms={terms}
       change={changeOf(labCompose.family, labCompose.open, editBase, terms, labCompose.family.version)}
+      dropped={[]}
+      offers={2}
+      held={false}
       contact={false}
       lower={false}
       stop={null}
@@ -1029,10 +1032,25 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B08-modification-coordonnees": () => editReview({ ...editBase, description: labPublish.contact }, { contact: true }),
   "B08-recherche-modifiee": () => (
     <WithTabs active="recherches">
-      <EditDoneScreen done={{ version: 2, material: true, reconfirm: 2, withdrawn: 1, known: true }} onSee={noop} />
+      <EditDoneScreen
+        done={{ revision: 2, material: true, offers: 3, reconfirm: 2, withdrawn: 1, known: true }}
+        onSee={noop}
+      />
     </WithTabs>
   ),
-  "B08-modification-non-confirmee": () => editReview(editMaterial, { stop: { kind: "lost" } }),
+  "B08-modification-non-confirmee": () => editReview(editMaterial, { stop: { kind: "lost" }, held: true }),
+  "B08-modification-recherche-changee": () => editReview(editMaterial, { stop: { kind: "changed" } }),
+  "B08-modification-recherche-expiree": () => editReview(editMaterial, { stop: { kind: "expired" } }),
+  "B08-modification-impossible": () => (
+    <WithTabs active="recherches">
+      <EditBlocked expired={false} onSee={noop} />
+    </WithTabs>
+  ),
+  "B08-modification-produit-retire": () => (
+    <WithTabs active="recherches">
+      <ComposeWaiting edit onBack={noop} stopped={{ kind: "gone" }} onRetry={noop} onChangeProduct={noop} />
+    </WithTabs>
+  ),
   "B08-modification-sans-boutique": () => editReview(editMaterial, { stop: { kind: "none" } }),
   "B08-abandonner-modifications": () => (
     <WithTabs active="recherches">

@@ -334,6 +334,18 @@
     "id": "B08-modification-non-confirmee"
   },
   {
+    "id": "B08-modification-recherche-changee"
+  },
+  {
+    "id": "B08-modification-recherche-expiree"
+  },
+  {
+    "id": "B08-modification-impossible"
+  },
+  {
+    "id": "B08-modification-produit-retire"
+  },
+  {
     "id": "B08-modification-sans-boutique"
   },
   {

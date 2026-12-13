@@ -465,14 +465,16 @@ export function ComposeForm(props: ComposeFormProps) {
         edit ? (
           <View style={styles.stack}>
             {edit.nothing ? (
-              <Txt variant="sub" accessibilityLiveRegion="polite" testID="edit-nothing">
+              // Said once per press by the edit's screen (src/requests/EditFlow.tsx), on both systems.
+              <Txt variant="sub" testID="edit-nothing">
                 {tb("edit.nothing")}
               </Txt>
             ) : null}
             <Button
               label={tb("edit.next")}
               onPress={props.onNext}
-              disabled={props.photo.kind === "sending"}
+              // A photo still checked would be lost from the edit: it waits for the server's word.
+              disabled={props.photo.kind === "sending" || props.photo.kind === "checking"}
               testID="edit-next"
             />
           </View>

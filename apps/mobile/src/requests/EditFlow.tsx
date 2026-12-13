@@ -9,9 +9,10 @@
 //   only when changed, and only in the edit's body (T8).
 // - The edit lives in memory while this screen is open: the request as published stays its source,
 //   and leaving with changes asks first.
-// - The operation takes no idempotency key. A try with no answer is held as it was sent: "Réessayer"
-//   sends the same body at the same version, and a VERSION_CONFLICT then reads the request again,
-//   which says whether the try went through (it holds every field sent) or the request changed.
+// - The operation takes no idempotency key. A try with no answer is held as it was sent, and the form
+//   stays shut while it is: "Réessayer" sends that same edit at the same version, and a
+//   VERSION_CONFLICT then reads the request again, which says whether the try went through (it holds
+//   every field sent) or the request changed. Leaving then reads the request again too.
 // - The answer replaces the request in memory (never on the phone's storage: it holds the budget,
 //   T8) and Recherches is read again (src/requests/ManageFlow.tsx `keepAnswer`).
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -34,10 +35,10 @@ import { noticeWords } from "../screens/Manage.tsx";
 import { RequestWaiting, type RequestStopped } from "../screens/Request.tsx";
 import { useAnnounce } from "../ui/a11y.ts";
 import { seemsToHoldContact } from "./contact.ts";
-import { changeOf, holds, isEmpty, isMaterial, lowersBudget, termsOfIntent } from "./edit.ts";
+import { changeOf, droppedOf, holds, isEmpty, lowersBudget, termsOfIntent } from "./edit.ts";
 import { keepAnswer } from "./ManageFlow.tsx";
 import { useReferencePhoto } from "./photo.ts";
-import { neededOf, openOf, problemsOf, type Problem, type Terms } from "./terms.ts";
+import { neededOf, openOf, problemsOf, requirementsOf, type Problem, type Terms } from "./terms.ts";
 
 /** A read that stopped: offline when the phone said so or the request couldn't leave it. */
 const offline = (query: { error: unknown; fetchStatus: string }) =>
@@ -69,7 +70,7 @@ function stopWords(stop: EditStop): string {
 type Step = "form" | "review" | "done";
 
 /** A try with no answer: the edit as it was sent. */
-type Held = { body: string; change: IntentChangeBody };
+type Held = { change: IntentChangeBody };
 
 /** B08 · Modifier ma recherche. */
 export function EditScreen() {
@@ -120,12 +121,20 @@ export function EditScreen() {
   // "Tu n’as rien modifié.", said at each press that found nothing changed.
   const [nothing, setNothing] = useState(0);
   const [leaving, setLeaving] = useState(false);
+  // Each time the question opens, for a screen reader.
+  const [leaves, setLeaves] = useState(0);
   const [stop, setStop] = useState<{ stop: EditStop; turn: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<EditDone | null>(null);
   const reference = useReferencePhoto();
   const sending = useRef(false);
   const held = useRef<Held | null>(null);
+  // The held try's edit, for the review to show what goes again.
+  const [holding, setHolding] = useState<IntentChangeBody | null>(null);
+  const hold = (next: Held | null) => {
+    held.current = next;
+    setHolding(next?.change ?? null);
+  };
   const turn = useRef(0);
   const mounted = useRef(true);
   useEffect(() => {
@@ -140,7 +149,9 @@ export function EditScreen() {
   };
   useAnnounce(stop ? `${stop.stop.kind}:${String(stop.turn)}` : null, stop ? stopWords(stop.stop) : "");
   useAnnounce(nothing > 0 ? `nothing:${String(nothing)}` : null, tb("edit.nothing"));
-  useAnnounce(step === "done" && done ? `done:${String(done.version)}` : null, tb("edit.doneTitle"));
+  useAnnounce(step === "review" ? `review:${String(attempt)}` : null, tb("edit.reviewTitle"));
+  useAnnounce(leaving ? `leave:${String(leaves)}` : null, tb("edit.leaveTitle"));
+  useAnnounce(step === "done" && done ? `done:${String(done.revision)}` : null, tb("edit.doneTitle"));
 
   // The terms as last changed, which a photo arriving later builds on.
   const termsNow = useRef<Terms | null>(terms);
@@ -156,18 +167,44 @@ export function EditScreen() {
     setNothing(0);
     if (tried) setProblems(problemsOf(typed, open, needed));
   };
+  // A photo arriving later goes through the screen as it is then, not as it was when picked.
+  const updateNow = useRef(update);
+  useEffect(() => {
+    updateNow.current = update;
+  });
   const photoReady = (uploadId: string) => {
     const now = termsNow.current;
-    if (now) update({ ...now, photoId: uploadId });
+    if (now) updateNow.current({ ...now, photoId: uploadId });
   };
+  // A photo on its way is a change too.
+  const pending = reference.photo?.kind === "sending" || reference.photo?.kind === "checking";
+  const unsaved = changed || pending;
+  // The request moved on: nothing more to send.
+  const ended = stop?.stop.kind === "changed" || stop?.stop.kind === "expired";
 
   const see = () => {
+    // A try still held may have gone through: the request and the list are read again.
+    if (held.current) {
+      hold(null);
+      void client.invalidateQueries({ queryKey: keys.intent(intentId) });
+      void client.invalidateQueries({ queryKey: keys.myIntents() });
+    }
     if (router.canGoBack()) router.back();
     else router.navigate({ pathname: "/recherches/[id]", params: { id: intentId } });
   };
+  const askLeave = () => {
+    setLeaving(true);
+    setLeaves((was) => was + 1);
+  };
   const leave = () => {
-    if (step === "form" && changed) setLeaving(true);
+    if (step === "form" && unsaved) askLeave();
     else see();
+  };
+  // From the review: back to the form, or to the request once a try is held or the request moved on.
+  const back = () => {
+    if (busy) return;
+    if (holding || ended) see();
+    else setStep("form");
   };
 
   // Android's Back: the question closes, the review goes back to the form, the form asks before
@@ -181,11 +218,11 @@ export function EditScreen() {
         return true;
       }
       if (step === "review") {
-        setStep("form");
+        back();
         return true;
       }
-      if (step === "form" && changed) {
-        setLeaving(true);
+      if (step === "form" && unsaved) {
+        askLeave();
         return true;
       }
       return false;
@@ -198,12 +235,13 @@ export function EditScreen() {
     };
   }, []);
   // iOS's swipe back would drop the edit: only once nothing would be lost.
-  const options = <Stack.Screen options={{ gestureEnabled: step === "done" || (step === "form" && !changed) }} />;
+  const options = <Stack.Screen options={{ gestureEnabled: step === "done" || (step === "form" && !unsaved) }} />;
 
   const save = async () => {
-    if (sending.current || !opened || !change || isEmpty(change)) return;
-    const body = JSON.stringify(change);
     const wasHeld = held.current;
+    // A try with no answer goes again exactly as it was sent.
+    const sent = wasHeld?.change ?? change;
+    if (sending.current || !opened || !sent || isEmpty(sent)) return;
     if (!online) {
       say({ kind: wasHeld ? "lost" : "offline" });
       return;
@@ -212,13 +250,14 @@ export function EditScreen() {
     setBusy(true);
     say(null);
     try {
-      const answer = await editIntent(send, opened.id, opened.version, change);
-      held.current = null;
+      const answer = await editIntent(send, opened.id, opened.version, sent);
+      hold(null);
       await keepAnswer(client, { data: answer.data.intent, at: answer.at });
       if (!mounted.current) return;
       setDone({
-        version: answer.data.intent.version,
+        revision: answer.data.intent.revision,
         material: answer.data.material,
+        offers: opened.offers_received,
         reconfirm: answer.data.reconfirm_offer_ids.length,
         withdrawn: answer.data.withdrawn_offer_ids.length,
         known: true,
@@ -226,13 +265,15 @@ export function EditScreen() {
       setStep("done");
     } catch (error) {
       if (retryable(error)) {
-        held.current = { body, change };
+        hold({ change: sent });
         if (mounted.current) say({ kind: "lost" });
         return;
       }
       const refused = stopOf(error);
-      // A try whose answer never came may have gone through: the request read again says.
+      // A try whose answer never came may have gone through: the request read again says. A read
+      // already out may have left before the try, so it's dropped first.
       if (wasHeld && failureOf(error).kind === "versionConflict") {
+        await client.cancelQueries({ queryKey: keys.intent(opened.id) });
         const read = await client
           .query({
             queryKey: keys.intent(opened.id),
@@ -247,12 +288,14 @@ export function EditScreen() {
           if (mounted.current) say({ kind: "lost" });
           return;
         }
-        held.current = null;
+        hold(null);
+        void client.invalidateQueries({ queryKey: keys.myIntents() });
         if (!mounted.current) return;
-        if (read.data && wasHeld.body === body && holds(read.data, change)) {
+        if (read.data && holds(read.data, wasHeld.change, opened)) {
           setDone({
-            version: read.data.version,
-            material: isMaterial(change),
+            revision: read.data.revision,
+            material: read.data.revision > opened.revision,
+            offers: opened.offers_received,
             reconfirm: 0,
             withdrawn: 0,
             known: false,
@@ -263,7 +306,8 @@ export function EditScreen() {
         say({ kind: "changed" });
         return;
       }
-      held.current = null;
+      // Too many tries: this one wasn't read, so a held try stays held.
+      if (refused.kind !== "rateLimited") hold(null);
       if (refused.kind === "changed" || refused.kind === "expired")
         void client.invalidateQueries({ queryKey: keys.intent(opened.id) });
       if (refused.kind === "productMoved") void client.invalidateQueries({ queryKey: keys.composeEntry(entryId) });
@@ -346,22 +390,24 @@ export function EditScreen() {
         />
       </>
     );
+  // While a try is held, the review shows what goes again.
+  const shown = holding ?? change;
   if (step === "review")
     return (
       <>
         {options}
         <EditReview
-          onBack={() => {
-            if (busy) return;
-            setStep("form");
-          }}
+          onBack={back}
           product={product}
           schema={attributes}
           base={base}
           terms={terms}
-          change={change}
-          contact={change.description !== undefined && seemsToHoldContact(change.description)}
-          lower={lowersBudget(change, base)}
+          change={shown}
+          dropped={droppedOf(opened, requirementsOf(product, attributes, base), shown.requirements)}
+          offers={opened.offers_received}
+          held={holding !== null}
+          contact={shown.description !== undefined && seemsToHoldContact(shown.description)}
+          lower={lowersBudget(shown, base)}
           stop={stop?.stop ?? null}
           busy={busy}
           onSave={() => void save()}
@@ -407,9 +453,8 @@ export function EditScreen() {
             setNothing((was) => was + 1);
             return;
           }
-          // A stop said about an earlier edit doesn't speak of this one, but a try with no
-          // answer stays said until it's settled.
-          if (stop?.stop.kind !== "lost") say(null);
+          // A stop said about an earlier edit doesn't speak of this one.
+          if (!holding) say(null);
           setStep("review");
         }}
       />

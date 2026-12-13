@@ -6,10 +6,12 @@
 //   requirements whole when one changed, the product's version only when the catalog moved and the
 //   requirements go, the budget only when changed (T8), the photo by its new upload or an empty list;
 // - material or not as spec §4 and the contract say (T26); a lower budget said;
-// - a request read again holds an edit only when every field sent is there.
+// - a requirement the catalog no longer allows is listed as dropped, never left out unsaid;
+// - a request read again holds an edit only when every field sent is there, a photo checked against
+//   the one the edit opened on.
 import type { IntentBody } from "../src/api/shapes.ts";
-import { changeOf, holds, isEmpty, isMaterial, lowersBudget, termsOfIntent } from "../src/requests/edit.ts";
-import { openOf, type ComposeProduct, type SchemaAttribute } from "../src/requests/terms.ts";
+import { changeOf, droppedOf, holds, isEmpty, isMaterial, lowersBudget, termsOfIntent } from "../src/requests/edit.ts";
+import { openOf, requirementsOf, type ComposeProduct, type SchemaAttribute } from "../src/requests/terms.ts";
 
 const screen43 = { type: "number" as const, key: "ecran_pouces", label: "Écran", display: "43 pouces", value: 43 };
 const smart = { type: "boolean" as const, key: "smart_tv", label: "Smart TV", display: "Oui", value: true };
@@ -147,6 +149,37 @@ test("the requirements go whole when one changed, with the product's version onl
   expect(changeOf(family, schema, base, { ...base, budget: "1" }, 2)).toEqual({ max_total_xof: 1 });
 });
 
+test("a confirmed answer reads back as the buyer's; one the catalog no longer allows is listed as dropped", () => {
+  const published = intent();
+  const extra = {
+    type: "choice" as const,
+    key: "hdr",
+    label: "HDR",
+    display: "Oui",
+    value: "oui",
+    importance: "preferred" as const,
+    source: "confirmed" as const,
+  };
+  const confirmed = intent({
+    requirements: [
+      ...published.requirements.map((one) => (one.key === "poids" ? { ...one, source: "confirmed" as const } : one)),
+      extra,
+    ],
+  });
+  const base = termsOfIntent(confirmed, family, open);
+  expect(base.answers.poids).toEqual({ value: "7,5", required: false });
+  const kept = requirementsOf(family, schema, base);
+  // The form never held "hdr": an edit of the requirements drops it, and says so.
+  const answers = { ...base.answers, resolution: { value: "full_hd", required: true } };
+  const change = changeOf(family, schema, base, { ...base, answers }, 3);
+  expect(droppedOf(confirmed, kept, change.requirements).map((one) => one.key)).toEqual(["hdr"]);
+  // An edit that leaves the requirements alone drops nothing.
+  expect(droppedOf(confirmed, kept, undefined)).toEqual([]);
+  // One the buyer cleared isn't "dropped": the review shows it as their change.
+  const cleared = changeOf(family, schema, base, { ...base, answers: { resolution: answers.resolution } }, 3);
+  expect(droppedOf(confirmed, kept, cleared.requirements).map((one) => one.key)).toEqual(["hdr"]);
+});
+
 test("material as spec §4 says; a lower budget said", () => {
   expect(isMaterial({ quantity: 2 })).toBe(true);
   expect(isMaterial({ condition: "used" })).toBe(true);
@@ -161,26 +194,44 @@ test("material as spec §4 says; a lower budget said", () => {
 });
 
 test("a request read again holds an edit only with every field sent", () => {
+  const opened = intent();
   const read = intent({ quantity: 3, max_total_xof: 250_000 });
-  expect(holds(read, { quantity: 3, max_total_xof: 250_000 })).toBe(true);
-  expect(holds(read, { quantity: 3, description: "Autre." })).toBe(false);
-  expect(holds(read, { photo_upload_ids: ["upl_9"] })).toBe(true);
-  expect(holds(read, { photo_upload_ids: [] })).toBe(false);
+  expect(holds(read, { quantity: 3, max_total_xof: 250_000 }, opened)).toBe(true);
+  expect(holds(read, { quantity: 3, description: "Autre." }, opened)).toBe(false);
+  // A photo replaced: held only once the request's photo isn't the one the edit opened on.
+  expect(holds(read, { photo_upload_ids: ["upl_9"] }, opened)).toBe(false);
+  const replaced = intent({
+    photos: [{ id: "pho_2", url: "https://example.test/p2", url_expires_at: "2026-12-08T09:00:00.000Z" }],
+  });
+  expect(holds(replaced, { photo_upload_ids: ["upl_9"] }, opened)).toBe(true);
+  // Removed: held once none is left; added to a request that had none: once one is there.
+  expect(holds(read, { photo_upload_ids: [] }, opened)).toBe(false);
+  expect(holds(intent({ photos: [] }), { photo_upload_ids: [] }, opened)).toBe(true);
+  expect(holds(intent({ photos: [] }), { photo_upload_ids: ["upl_9"] }, intent({ photos: [] }))).toBe(false);
+  expect(holds(read, { photo_upload_ids: ["upl_9"] }, intent({ photos: [] }))).toBe(true);
   // Requirements by their fields, in any order, whatever the label and display read back.
   expect(
-    holds(read, {
-      requirements: [
-        { type: "number", key: "poids", importance: "preferred", source: "explicit", value: 7.5 },
-        { type: "choice", key: "resolution", importance: "required", source: "explicit", value: "uhd_4k" },
-        { type: "number", key: "ecran_pouces", importance: "required", source: "default", value: 43 },
-      ],
-    }),
+    holds(
+      read,
+      {
+        requirements: [
+          { type: "number", key: "poids", importance: "preferred", source: "explicit", value: 7.5 },
+          { type: "choice", key: "resolution", importance: "required", source: "explicit", value: "uhd_4k" },
+          { type: "number", key: "ecran_pouces", importance: "required", source: "default", value: 43 },
+        ],
+      },
+      opened,
+    ),
   ).toBe(true);
   expect(
-    holds(read, {
-      requirements: [
-        { type: "choice", key: "resolution", importance: "required", source: "explicit", value: "uhd_4k" },
-      ],
-    }),
+    holds(
+      read,
+      {
+        requirements: [
+          { type: "choice", key: "resolution", importance: "required", source: "explicit", value: "uhd_4k" },
+        ],
+      },
+      opened,
+    ),
   ).toBe(false);
 });
