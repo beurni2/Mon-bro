@@ -87,10 +87,11 @@ export function matchOf(match: OwnMatch, registrations: readonly OwnProduct[] | 
   return { ...cardOf(match.variant), registration: match.registration, alternative: match.alternative, rows };
 }
 
-/** The badge on F16's card: the branch's offer, a pause, or a lead that ended (FQ69: the same words
- * whatever ended it); none for a plain open lead. */
-export function badgeOf(lead: Pick<OwnLead, "state" | "offerState">): string | null {
+/** The badge on F16's card: a lead that ended (FQ69: the same words whatever ended it), one past its
+ * expiry by the list's server time (T1), the branch's offer, or a pause; none for a plain open lead. */
+export function badgeOf(lead: Pick<OwnLead, "state" | "offerState" | "expiresAt">, now: string): string | null {
   if (lead.state === "ended") return tp("leads.badges.leadEnded");
+  if (expiredAt(lead, now)) return tp("leads.badges.leadExpired");
   if (lead.offerState) return tp(`leads.badges.${lead.offerState}`);
   if (lead.state === "paused") return tp("leads.badges.paused");
   return null;
@@ -101,7 +102,7 @@ export function leadCardOf(lead: OwnLead, registrations: readonly OwnProduct[] |
   return {
     id: lead.id,
     title: lead.title,
-    badge: badgeOf(lead),
+    badge: badgeOf(lead, now),
     rows: termRows(lead),
     expires: whenOf((date) => tp("leads.expires", { date }), lead.expiresAt, now),
     matches: lead.matches.map((match) => matchOf(match, registrations, false)),
@@ -227,6 +228,7 @@ export function leadPageOf(
     photos: lead?.photos ?? [],
     matches: lead?.matches.map((match) => matchOf(match, registrations, true)) ?? [],
     offer: shown,
+    awaitsOffer: lead !== null && currentOffer(lead.offers) !== null && offer === null,
     suspended:
       kind === "reconfirm" && offer
         ? tp(offer.quantity <= 1 ? "leads.suspendedBodyOne" : "leads.suspendedBody", {

@@ -6,7 +6,7 @@ Branch `app/st2-pro-demandes`, from `main` at `e821080` (14 December 2026). This
 - spec §4 (the request's lifecycle: an edit makes a new revision, expiry takes it out of the shops' queues), §5 (a merchant's response: requested quantity and attributes; staff see their own offer's status), §18 (staff capabilities); cat §7 and §8.1 (strict eligibility); ai §7.2 (the lead names the registered product it matched); ux §16, rows M05 and M05–M06.
 - Handoff 3's part 2 frames F16 to F21 (`design/reference/screens/M05-*.png`), and handoff 2's F13 (M05 / Aucune demande).
 - The contract: `listLeads`, `getLead` and `getBranchOffer` (`packages/contracts/src/operations/intents.ts`; `LeadSummary`, `Lead`, `LeadMatch`, `LeadState`, `BranchOffer`, `BranchOfferState` in `schemas/intents.ts`), with their mock examples.
-- T1, T7, T8, T9, T14, T20, T26, T50, T52, T65; FQ48 (no short request reference), FQ69 (an ended lead reads alike whatever ended it).
+- T1, T7, T8, T9, T14, T20, T26, T50, T52, T65; FQ48 (a short request reference by default, which the contract doesn't carry), FQ69 (an ended lead reads alike whatever ended it).
 
 ## What the endpoints give, and when
 
@@ -35,7 +35,7 @@ The flow is in `src/pro/LeadsFlow.tsx`, the screens in `src/screens/Leads.tsx`, 
 - "Votre produit correspondant", then each match: its card with the catalog photo labelled, or the labelled placeholder (FQ56), "Alternative" when it is one, and "Inscription · Active" when Mes produits' list says so;
 - a badge for what isn't a plain open lead: the branch's offer ("Offre envoyée", "À reconfirmer", "Offre réservée", "Offre retirée", "Offre expirée", "Offre déclinée"), "En pause", or "Demande indisponible" for one that ended (FQ69, the same words whatever ended it);
 - "Voir cette demande".
-F16's "Recherche RCH-4827" badge is left out: FQ48's default gives no short request reference.
+F16's "Recherche RCH-4827" badge is left out: FQ48's default names a short reference for a request, but the contract gives a lead only its id (its "reference for the shop") the api lane adds a required `reference` (a short display label, never a lookup key) to LeadSummary and Lead in its slice 3's first commit (14 December), and M05 shows it then.
 
 **M05 / Aucune demande (F13)** stays as built, with a link to Mes produits ("Mes produits", built from components) for a role that may register, since only registered products bring requests (T65).
 
@@ -52,8 +52,12 @@ Which offer: one to reconfirm first, then one sent or reserved, else the last li
 
 **Not in this slice:**
 - "Préparer une offre", "Ouvrir mon offre", "Voir mon offre", "Consulter mon offre" and "Préparer une nouvelle réponse" open slice 6's composer and offer (M06, `app/st2-offers`), so the docks that hold them come with it; this slice computes whether a lead may be answered (`answerable`: open, not expired, nothing to reconfirm) and tests it, for slice 6 to use. F19's "Revenir aux demandes" is built.
-- Filtering by category (ux M05–M06): F16 draws no filter, and a lead's summary carries no category, so a filter would need the server's `category_id` and its own offline copy. For the next handoff and a later slice, if the founder wants it.
+- Filtering by category (ux M05–M06, "Filter by current branch and category"): F16 draws no filter, and a lead's summary carries no category, so a filter needs the server's `category_id` and its own offline copy. FQ81, with its default: all of the branch's leads until the next design handoff draws the filter, then a later slice adds it.
 - Reporting a request (`reportIntent`): not in the plan's row; with slice 6 or later.
+- For slice 6, from this slice's review: `answerable` and `kindOf` read the answer's `server_time`, so a screen left open past the expiry would still offer « Préparer une offre »: slice 6 projects the server's clock forward (as `src/signin/clock.ts` does) before it offers a send, and the server refuses a late one anyway. Whether a branch may send a new offer after its last one was withdrawn, declined or expired is the contract's to say (only an expired offer may be revised); `answerable` stays false for them until then.
+
+## After the review
+A fresh subagent reviewed the first commit (`e30f7dd`): one must-fix, five should-fix, six nits. Fixed in the second commit: the branch's offer is keyed by the version the lead names, so a newer offer (a colleague's revision) is shown and the lead read again once, never refetched in a loop (`LeadsFlow.tsx`); a role that no longer holds `answer_requests` at a branch it still works at keeps no lead, lead or offer in the cache or on the phone (`src/api/cache.ts` `purgeLostAccess`, `NEEDS`); the buyer's reference photo is shown with no image cache, in memory or on disk (`expo-image`, `cachePolicy="none"`, in Expo Go; the contract's PrivatePhoto: never cached), and whole (`contentFit="contain"`); the spoken label keeps the visible words (« Voir cette demande, … »); FQ48 read rightly (its default names a short reference, the contract has none) and FQ81 asked for the category filter; F18's panel title shows at once; F21's note only beside the offer, and « Lecture de votre offre… » while it's read; « Demande expirée » on F16's card for a lead past its expiry by the list's server time. Tests added: paging and a refresh whose next page fails, the detail's and the offer's branch checks, FORBIDDEN reading the access again, a lead not read offline, a demoted role, a detail at a branch switch, a newer offer, the stale panel's time, and the planted values at every depth.
 
 ## Tests first (`tests/leads.test.tsx`, `tests/api-shapes.test.ts`, `tests/api-cache.test.ts`, `tests/lead-words.test.ts`)
 

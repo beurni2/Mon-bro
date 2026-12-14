@@ -1014,7 +1014,7 @@
       "removed": "Retirée"
     },
     "open": "Voir cette demande",
-    "openOn": "Voir la demande {title}",
+    "openOn": "Voir cette demande, {title}",
     "badges": {
       "sent": "Offre envoyée",
       "to_reconfirm": "À reconfirmer",
@@ -1024,7 +1024,8 @@
       "declined": "Offre déclinée",
       "ended": "Votre offre · historique",
       "paused": "En pause",
-      "leadEnded": "Demande indisponible"
+      "leadEnded": "Demande indisponible",
+      "leadExpired": "Demande expirée"
     },
     "titles": {
       "open": "Répondre à une demande",
@@ -1077,6 +1078,7 @@
     "pausedBody": "La recherche ne reçoit pas de nouvelle offre pour le moment.",
     "offerUnread": "Votre offre n’a pas pu être lue.",
     "retry": "Réessayer",
-    "toProducts": "Mes produits"
+    "toProducts": "Mes produits",
+    "offerWaiting": "Lecture de votre offre…"
   }
 }

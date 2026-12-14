@@ -129,19 +129,23 @@ export function LeadPage() {
   useLost(lead.error);
   const found = lead.data?.data ?? null;
   const shown = found ? currentOffer(found.offers) : null;
+  // Keyed by the version the lead names, so a newer one is read once, never refetched in a loop.
   const offer = useQuery({
-    queryKey: keys.branch(branchId, "offer", shown?.id ?? ""),
+    queryKey: keys.branch(branchId, "offer", shown?.id ?? "", String(shown?.version ?? 0)),
     queryFn: branchOfferQuery(send, branchId, shown?.id ?? ""),
     enabled: here && shown !== null,
   });
   const registrations = useRegistrations(here ? branchId : "");
   const gone = lead.data !== undefined && found === null;
-  // An offer kept from before the lead named a newer version of it is read again, never shown as it.
+  // An offer at another version than the lead names (a colleague revised it since the lead was
+  // read): the lead is read again, once, so its words agree; a newer offer is the one shown, an
+  // older answer never is.
   const kept = offer.data?.data ?? null;
-  const behind = shown !== null && kept !== null && kept.version !== shown.version;
+  const differs = shown !== null && kept !== null && kept.version !== shown.version;
+  const readLead = lead.refetch;
   useEffect(() => {
-    if (behind) void offer.refetch();
-  }, [behind, offer]);
+    if (differs) void readLead();
+  }, [differs, readLead]);
 
   // A lead this branch may no longer read leaves the list too (T7, T65).
   useEffect(() => {
@@ -152,7 +156,7 @@ export function LeadPage() {
   if (gate || !active) return gate;
   if (!here) return <Redirect href={LEADS} />;
   const read = lead.data;
-  const theOffer = shown && kept && !behind ? kept : null;
+  const theOffer = shown && kept && kept.version >= shown.version ? kept : null;
   return (
     <Lead
       header={header}
@@ -160,7 +164,12 @@ export function LeadPage() {
       place={placeOf(context, active)}
       view={read ? leadPageOf(found, theOffer, registrations.data?.data.items ?? null) : null}
       stopped={read ? null : stopOf(lead, () => void lead.refetch())}
-      offerStopped={shown && !theOffer ? stopOf(offer, () => void offer.refetch()) : null}
+      offerStopped={
+        shown && !theOffer
+          ? (stopOf(offer, () => void offer.refetch()) ??
+            (kept ? { kind: "unavailable", retry: () => void offer.refetch() } : null))
+          : null
+      }
       onList={() => {
         void client.invalidateQueries({ queryKey: keys.branch(branchId, "leads"), exact: true });
         if (router.canGoBack()) router.back();
