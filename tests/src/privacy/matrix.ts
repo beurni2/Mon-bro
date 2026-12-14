@@ -4196,7 +4196,9 @@ export const MATRIX: readonly Row[] = [
         cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
       },
       {
-        // Last: each person's account set at its limit (60 reads in 10 minutes; docs/plans/stage-2-read-limits.md).
+        // Last: each person's account set at its limit (60 reads in 10 minutes; docs/plans/stage-2-read-limits.md),
+        // where it stays for the rest of the run: a state after this one, or a step elsewhere that calls
+        // /v1/catalog/counts, would answer 429 unless it clears `app.read_limit` first.
         name: "past the account's limit of counted reads",
         database: "answers",
         request: async ({ world, role }) => {

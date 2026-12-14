@@ -4,16 +4,22 @@
 // keeps its own window per account in `app.read_limit` (db/migrations/0022), which holds the window's
 // start and its count, never what was asked.
 //
-// A read takes its turn in its own transaction, after the caller's session names the account: the
-// account's row is locked (made if it isn't there), then the clock is read (T1), so two reads at once
-// are judged one after the other. A window that has passed counts nothing and the read starts a new one;
-// past the limit the read is refused with the whole seconds left, and nothing is written.
+// A read takes its turn in a short transaction of its own, after the caller's session names the account
+// and before the read looks anything up: the account's row is locked (made if it isn't there), then the
+// clock is read (T1), so two reads at once are judged one after the other. A window that has passed counts
+// nothing and the read starts a new one; past the limit the read is refused with the whole seconds left,
+// and nothing is written. The row is the only thing that transaction locks, so it has no place in T24's
+// lock order; whoever takes a limit's row in a transaction that locks anything else needs an ADR placing
+// it in that order first (ADR-042).
 //
 // On a command (none yet): a limit answers before the command's transaction, or as a refusal inside it,
 // which `runCommand` rolls back with its receipt (./command.ts), never after the command commits, and a
-// committed key's replay is never limited. The app reuses an Idempotency-Key after a RATE_LIMITED or an
-// UNAUTHENTICATED (its app/st2-command-keys rule, promised 2026-12-14): tell the app lane before changing
-// this.
+// committed key's replay is never limited. Two consequences for whoever builds one. A count taken inside
+// `runCommand` is rolled back by any refusal, so a limit on failed attempts (a wrong pickup code) can't
+// live there. A limit taken before the transaction must let through a key that already has a committed
+// receipt, which `runCommand` checks only inside its transaction, or it would limit a replay. The app
+// reuses an Idempotency-Key after a RATE_LIMITED or an UNAUTHENTICATED (its app/st2-command-keys rule,
+// promised 2026-12-14): tell the app lane before changing this.
 
 import type postgres from "postgres";
 import type { Deps } from "./deps.ts";
@@ -34,15 +40,19 @@ export type ReadTurn =
   | { readonly now: ServerNow }
   | { readonly refusal: "RATE_LIMITED"; readonly facts: { readonly retry_after_seconds: number } };
 
-/** Whole seconds from `now` until `until`, at least 1 (the contract's retry_after_seconds). */
-function secondsLeft(until: bigint, now: bigint): number {
-  return Math.max(1, Number((until - now + 999_999n) / 1_000_000n));
+/**
+ * Whole seconds from `now` until `until`, at least 1 and at most the window's length (the contract's
+ * retry_after_seconds), whatever a row written by hand or a clock set back says.
+ */
+function secondsLeft(until: bigint, now: bigint, window: number): number {
+  const most = Math.ceil(window / 1000);
+  return Math.min(most, Math.max(1, Number((until - now + 999_999n) / 1_000_000n)));
 }
 
 /**
- * The account's turn at a counted read of `scope`, in the read's transaction: its row locked, the
- * clock after the lock, the read counted, or RATE_LIMITED with the seconds left and nothing written.
- * Returns the clock it read, for the read's answer.
+ * The account's turn at a counted read of `scope`, in a transaction that locks nothing else: its row
+ * locked, the clock after the lock, the read counted, or RATE_LIMITED with the seconds left and nothing
+ * written. Returns the clock it read.
  */
 export async function takeRead(
   deps: Deps,
@@ -73,7 +83,8 @@ export async function takeRead(
   }
   if (row.reads >= limit.reads) {
     const until = later(start, limit.window);
-    return { refusal: "RATE_LIMITED", facts: { retry_after_seconds: secondsLeft(until, now.epochMicroseconds) } };
+    const retry = secondsLeft(until, now.epochMicroseconds, limit.window);
+    return { refusal: "RATE_LIMITED", facts: { retry_after_seconds: retry } };
   }
   await tx`UPDATE app.read_limit SET reads = reads + 1 WHERE user_id = ${userId} AND scope = ${scope}`;
   return { now };

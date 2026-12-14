@@ -2,8 +2,9 @@
 // sections 3 and 4; slice 2c's part 2 privacy review, finding 1; T1, T7, T73): 60 reads in a window of 10
 // minutes, counted per account on the server's clock; past it RATE_LIMITED with the seconds left and
 // nothing written; a window that has passed starts again; one account's limit leaves another's alone; a
-// guest and a Studio session refused before any count; and two reads at once judged one after the other,
-// through the account's row, on real connections.
+// guest and a Studio session refused before any count; the same refusal whatever was asked; and two
+// reads at once judged one after the other, through the account's row, on real connections, the clock
+// read once the row is free.
 import type { LightMyRequestResponse } from "fastify";
 import type { TransactionSql } from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -101,13 +102,30 @@ describe("the counted reads' limit, per account (countCatalogRegistrations)", ()
 
   it("answers the 60th read, then refuses the 61st with the seconds left, writing nothing", async () => {
     await plant(awa.id, LIMIT - 1);
+    const started = Date.parse(now());
     expect((await counts(awa.access)).statusCode).toBe(200);
-    expect((await row(awa.id))?.reads).toBe(LIMIT);
+    expect(await row(awa.id)).toEqual({ reads: LIMIT, started });
     const refused = await counts(awa.access);
     expect(refused.statusCode).toBe(429);
     expect(refused.json<Json>()).toMatchObject({ code: "RATE_LIMITED", retry_after_seconds: WINDOW_MS / 1000 });
+    expect(refused.headers["retry-after"]).toBe(String(WINDOW_MS / 1000));
     expect(refused.body).not.toContain("entry");
-    expect((await row(awa.id))?.reads).toBe(LIMIT);
+    expect(await row(awa.id)).toEqual({ reads: LIMIT, started });
+  });
+
+  it("refuses past the limit with the same answer whatever was asked", async () => {
+    await plant(awa.id, LIMIT);
+    const answers = [
+      await counts(awa.access, { entry_ids: [randomId("var")] }),
+      await counts(awa.access, { entry_ids: [randomId("fam"), randomId("var")], extra_zone_ids: [closedZone] }),
+    ];
+    const [first, second] = answers.map((answer) => ({ ...answer.json<Json>(), request_id: null }));
+    expect(first).toMatchObject({ code: "RATE_LIMITED" });
+    expect(second).toEqual(first);
+    expect(answers.map((answer) => answer.headers["retry-after"])).toEqual([
+      String(WINDOW_MS / 1000),
+      String(WINDOW_MS / 1000),
+    ]);
   });
 
   it("says at least a second when less than one is left, and starts a new window once it has passed", async () => {
@@ -154,5 +172,28 @@ describe("the counted reads' limit, per account (countCatalogRegistrations)", ()
     );
     expect(answer.json<Json>()).toMatchObject({ code: "RATE_LIMITED" });
     expect((await row(ben.id))?.reads).toBe(LIMIT);
+  });
+
+  it("reads the clock only once the account's row is free: a window that ends while a read waits starts a new one (T1)", async () => {
+    const dia = await buyer(kit); // a session of its own, as the clock moves on
+    await plant(dia.id, LIMIT);
+    const answer = await whileHolding(
+      (tx) => tx`SELECT 1 FROM app.read_limit WHERE user_id = ${dia.id} AND scope = 'catalog_counts' FOR UPDATE`,
+      () => counts(dia.access),
+      () => {
+        kit.clock.advance(WINDOW_MS);
+        return Promise.resolve();
+      },
+    );
+    expect(answer.statusCode).toBe(200);
+    expect(await row(dia.id)).toEqual({ reads: 1, started: Date.parse(now()) });
+  });
+
+  it("answers one of two reads made at once at the 59th, and refuses the other", async () => {
+    const cleo = await buyer(kit); // a session of its own: the clock has moved past the others' by now
+    await plant(cleo.id, LIMIT - 1);
+    const answers = await Promise.all([counts(cleo.access), counts(cleo.access)]);
+    expect(answers.map((answer) => answer.statusCode).sort()).toEqual([200, 429]);
+    expect((await row(cleo.id))?.reads).toBe(LIMIT);
   });
 });
