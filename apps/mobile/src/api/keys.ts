@@ -96,6 +96,12 @@ export const PERSISTED: readonly (readonly string[])[] = [
   // fields whitelisted (src/api/suggestions.ts `ownSuggestion`): the product's name and brand, the
   // status and times, never the details or a message.
   ["my-suggestions"],
+  // Slice 5 (M05): the branch's leads, read offline with the time of their last refresh; their
+  // fields whitelisted (src/api/leads.ts `ownLead`): no budget, buyer name or phone (T8), no
+  // reference photo (T14). Each answer replaces the copy (T65). One lead
+  // (`["branch", id, "lead", id]`) and the branch's offer (`["branch", id, "offer", id]`) stay in
+  // memory.
+  ["branch", "*", "leads"],
 ];
 
 /** Whether a query's key is one of PERSISTED's shapes, segment for segment. */

@@ -240,6 +240,10 @@ export const world: {
   editOffers: { reconfirm: string[]; withdrawn: string[] };
   /** Part 4d: the buyer's suggestions of missing products, as the server keeps them. */
   suggestions: FakeSuggestion[];
+  /** Slice 5 (M05): each branch's leads, as the server holds them (with planted fields a lead must
+   * never show: a budget, a buyer's name and phone), and the branches' offers by id. */
+  leads: Map<string, FakeLead[]>;
+  offers: Map<string, FakeOffer>;
 } = {
   profile: newAccount(),
   open: {},
@@ -270,6 +274,8 @@ export const world: {
   intentTime: SERVER_TIME,
   editOffers: { reconfirm: [], withdrawn: [] },
   suggestions: [],
+  leads: new Map(),
+  offers: new Map(),
 };
 
 const branchBody = (branch: Branch) => ({
@@ -1585,6 +1591,222 @@ export function registered(branchId: string, entry: Entry, more: Partial<Registr
   return row;
 }
 
+// Slice 5 (M05): a branch's leads and its own offers, as the contract describes them (`listLeads`,
+// `getLead`, `getBranchOffer`). The server never sends a budget, a buyer's name or phone to a shop
+// (T8): the fake plants them anyway, so a test can prove the app shows and keeps none of them.
+export const LEAD_SENTINELS = { budget: 987_654, name: "Bénédicte Sentinelle", phone: "+22670998877" };
+export const LEAD_TIME = "2026-12-09T08:00:00.000Z";
+
+export type FakeLead = {
+  id: string;
+  branch: Branch["ref"];
+  state: "open" | "paused" | "ended";
+  revision: number;
+  quantity: number;
+  condition: "new" | "used" | "either";
+  zone: Place;
+  expires_at: string;
+  received_at: string;
+  product: Record<string, unknown>;
+  title: string;
+  image?: unknown;
+  requirements: Record<string, unknown>[];
+  description: string;
+  accepts_alternatives: boolean;
+  warranty: "required" | "preferred" | "not_needed";
+  photos: { id: string; url: string; url_expires_at: string }[];
+  matches: {
+    registration_id: string;
+    variant: Record<string, unknown>;
+    condition: "new" | "used";
+    alternative: boolean;
+  }[];
+  offers: { id: string; version: number; state: string }[];
+  server_time: string;
+};
+export type FakeOffer = Record<string, unknown> & { id: string; branch: Branch["ref"]; version: number; state: string };
+
+const TV_REQUIREMENTS = [
+  {
+    type: "number",
+    key: "ecran_pouces",
+    label: "Écran",
+    display: "43 pouces",
+    value: 43,
+    comparison: "equal",
+    importance: "required",
+    source: "explicit",
+  },
+  {
+    type: "boolean",
+    key: "smart_tv",
+    label: "Smart TV",
+    display: "Oui",
+    value: true,
+    importance: "required",
+    source: "explicit",
+  },
+  {
+    type: "boolean",
+    key: "wifi",
+    label: "Wi-Fi",
+    display: "Oui",
+    value: true,
+    importance: "required",
+    source: "explicit",
+  },
+  {
+    type: "choice",
+    key: "resolution",
+    label: "Résolution",
+    display: "4K",
+    value: "4k",
+    importance: "preferred",
+    source: "explicit",
+  },
+];
+
+/** A lead for a branch, matching its first registration (`registered`), as a test sets it up. */
+export function addLead(branchId: string, more: Partial<FakeLead> = {}): FakeLead {
+  const branch = accessAt(branchId)?.branch;
+  if (!branch) throw new Error(`no branch ${branchId}`);
+  const rows = world.leads.get(branchId) ?? [];
+  const id = more.id ?? `int_${String(rows.length + 1)}_${branchId}`;
+  const registration = world.products.get(branchId)?.[0];
+  const lead: FakeLead = {
+    id,
+    branch,
+    state: "open",
+    revision: 1,
+    quantity: 1,
+    condition: "new",
+    zone: branch.zone,
+    expires_at: "2026-12-12T10:00:00.000Z",
+    received_at: "2026-12-08T08:40:00.000Z",
+    product: {
+      kind: "family",
+      entry_id: "prd_smart_tv_43",
+      version: 2,
+      title: "Téléviseur 43 pouces",
+      archived: false,
+    },
+    title: "Téléviseur 43 pouces",
+    requirements: TV_REQUIREMENTS,
+    description: "Pour le salon, avec la télécommande.",
+    accepts_alternatives: true,
+    warranty: "not_needed",
+    photos: [
+      {
+        id: `upl_ref_${id}`,
+        url: `https://${STORAGE}/object/sign/private/requests/upl_ref_${id}?token=lead-photo-sentinel`,
+        url_expires_at: "2026-12-09T09:00:00.000Z",
+      },
+    ],
+    matches: registration
+      ? [
+          {
+            registration_id: registration.id,
+            variant: registration.variant,
+            condition: registration.condition,
+            alternative: false,
+          },
+        ]
+      : [],
+    offers: [],
+    server_time: LEAD_TIME,
+    ...more,
+  };
+  world.leads.set(branchId, [...rows, lead]);
+  return lead;
+}
+
+/** The branch's offer on a lead, as `getBranchOffer` gives it; the lead names it. */
+export function addOffer(lead: FakeLead, more: Partial<FakeOffer> = {}): FakeOffer {
+  const match = lead.matches[0];
+  const offer: FakeOffer = {
+    id: `off_${lead.id}`,
+    version: 1,
+    intent_id: lead.id,
+    intent_revision: 1,
+    branch: lead.branch,
+    product: {
+      variant: match?.variant ?? cardOfEntry(TCL),
+      catalog_version: 1,
+      condition: match?.condition ?? "new",
+      alternative: false,
+    },
+    quantity: lead.quantity,
+    unit_price_xof: 135_000,
+    fees: [],
+    total_xof: 135_000 * lead.quantity,
+    valid_until: "2026-12-11T18:00:00.000Z",
+    warranty_months: 12,
+    photo_ids: ["upl_offer_photo"],
+    state: "sent",
+    sent_at: "2026-12-08T09:10:00.000Z",
+    server_time: LEAD_TIME,
+    ...more,
+  };
+  world.offers.set(offer.id, offer);
+  lead.offers = [
+    ...lead.offers.filter((one) => one.id !== offer.id),
+    { id: offer.id, version: offer.version, state: offer.state },
+  ];
+  return offer;
+}
+
+/** What the server would never send a shop, planted in every lead the fake answers (T8). */
+const planted = {
+  max_total_xof: LEAD_SENTINELS.budget,
+  buyer: { display_name: LEAD_SENTINELS.name, phone: LEAD_SENTINELS.phone },
+};
+
+function leadsAnswer(method: string, path: string, query: URLSearchParams): Response | null {
+  const found = /^\/v1\/branches\/([^/]+)\/(leads|offers)(?:\/([^/]+))?$/.exec(path);
+  if (!found || method !== "GET") return null;
+  const [, branchId = "", kind, id] = found;
+  const access = accessAt(branchId);
+  if (!access) return refusal(404, "NOT_FOUND");
+  if (!access.capabilities.includes("answer_requests")) return refusal(403, "FORBIDDEN");
+  const leads = world.leads.get(branchId) ?? [];
+  if (kind === "offers") {
+    const offer = id === undefined ? undefined : world.offers.get(id);
+    return offer && offer.branch.id === branchId ? json(200, offer) : refusal(404, "NOT_FOUND");
+  }
+  if (id !== undefined) {
+    const lead = leads.find((one) => one.id === id);
+    if (!lead) return refusal(404, "NOT_FOUND");
+    // The detail names the product by its snapshot (`product`), not by the summary's title and image.
+    const detail: Record<string, unknown> = { ...lead, ...planted };
+    delete detail.title;
+    delete detail.image;
+    return json(200, detail);
+  }
+  const order = (one: FakeLead) => (one.state === "open" ? 0 : 1);
+  const items = [...leads]
+    .sort((a, b) => order(a) - order(b) || b.received_at.localeCompare(a.received_at) || a.id.localeCompare(b.id))
+    .map((lead) => {
+      const offer = lead.offers.at(-1);
+      return {
+        id: lead.id,
+        branch: lead.branch,
+        state: lead.state,
+        quantity: lead.quantity,
+        condition: lead.condition,
+        zone: lead.zone,
+        expires_at: lead.expires_at,
+        received_at: lead.received_at,
+        title: lead.title,
+        ...(lead.image === undefined ? {} : { image: lead.image }),
+        requirements: lead.requirements,
+        matches: lead.matches,
+        ...(offer ? { offer_state: offer.state } : {}),
+        ...planted,
+      };
+    });
+  return json(200, { ...paged(items, query), server_time: LEAD_TIME });
+}
+
 const PAGE = (query: URLSearchParams, fallback: number) => {
   const limit = Number(query.get("limit") ?? fallback);
   const start = Number(query.get("cursor") ?? 0);
@@ -1856,6 +2078,7 @@ export function answer(
     uploadAnswer(method, path, body) ??
     intentsAnswer(method, path, query, ifMatch, body) ??
     suggestionsAnswer(method, path, query, ifMatch, body) ??
+    leadsAnswer(method, path, query) ??
     buyerAnswer(method, path, body);
   if (pro) return pro;
   const versioned = (method === "PATCH" || method === "PUT") && path.startsWith("/v1/me");
@@ -1946,6 +2169,8 @@ export async function installFakeApi(): Promise<void> {
   world.intentTime = SERVER_TIME;
   world.editOffers = { reconfirm: [], withdrawn: [] };
   world.suggestions = [];
+  world.leads = new Map();
+  world.offers = new Map();
   resetFiles();
   backs.length = 0;
   // Expo Router's testing library fakes the timers, and TanStack tells its observers through a

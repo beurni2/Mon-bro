@@ -1,0 +1,418 @@
+// M05 · Demandes, Espace Pro's second tab (spec §5, §18; cat §7, §8.1; ai §7.2; ux §16, M05;
+// docs/plans/stage-2-app-pro-demandes.md), as handoff 3's part 2 draws it:
+// - F16 · Liste: the role under the header, the branch's zone with its pin, F16's line, and one card
+//   per lead: the product, the quantity, the condition, the required attributes and the expiry, then
+//   the branch's registered product it matched, its catalog photo labelled (or the labelled
+//   placeholder, FQ56), then "Voir cette demande". No budget, buyer name or phone exists here (T8);
+//   F16's "Recherche RCH-4827" is left out (FQ48: no short reference), and a badge says what isn't
+//   a plain open lead (the branch's offer, a pause, or a lead that ended, FQ69).
+// - F17 · Détail, F18 · À reconfirmer, F19 · Expirée, F20 · Déjà répondu and F21 · Demande close,
+//   by the state the flow gives (src/pro/leadWords.ts `leadPageOf`), with "Demande en pause" built
+//   from components. The buttons that open slice 6's composer and offer come with it.
+// Every word and state comes from the flow (src/pro/LeadsFlow.tsx); these screens only draw it.
+import type { ReactNode } from "react";
+import { Image, StyleSheet, View } from "react-native";
+
+import { tp } from "../copy/index.ts";
+import { Button } from "../ui/Button.tsx";
+import { Badge, Card, FailurePanel, Rows, StatusCard } from "../ui/Card.tsx";
+import { Icon } from "../ui/Icon.tsx";
+import { Screen } from "../ui/Screen.tsx";
+import { color, hairline, radius } from "../ui/theme.ts";
+import { HANG, Txt } from "../ui/Txt.tsx";
+import { ProStalePanel, type ProStale } from "./Pro.tsx";
+import { CardHead, Dock, RoleLine, type CardView } from "./Products.tsx";
+import { Offline, Problems, type Stopped } from "./Register.tsx";
+
+/** A date as a screen shows it and as a screen reader hears it (T4). */
+export type When = { text: string; spoken: string };
+
+export type Row = { label: string; value: string; testID?: string };
+
+/** One of the branch's registrations a lead matched: its variant's card, and what Mes produits says
+ * of the registration when it's known. */
+export type MatchView = CardView & {
+  registration: string;
+  alternative: boolean;
+  rows: Row[];
+};
+
+/** A lead as F16's card shows it. */
+export type LeadCardView = {
+  id: string;
+  title: string;
+  /** What isn't a plain open lead: the branch's offer, a pause, a lead that ended. */
+  badge: string | null;
+  rows: Row[];
+  expires: When;
+  matches: MatchView[];
+};
+
+/** The request as the detail's first card shows it. */
+export type RequestView = {
+  card: CardView;
+  version: string;
+  rows: Row[];
+  expires: When;
+};
+
+/** The branch's own offer, as F18, F20 and F21 show it. */
+export type OfferView = {
+  badge: string;
+  card: CardView;
+  /** F20's and F18's rows: the total, the warranty. */
+  rows: Row[];
+  /** F21's rows, the offer's history in full. */
+  history: Row[];
+  /** F18's "Ancien total pour 1 article". */
+  oldTotal: Row;
+  validUntil: When;
+};
+
+export type LeadKind = "open" | "paused" | "answered" | "reconfirm" | "expired" | "closed" | "gone";
+
+export type LeadPageView = {
+  kind: LeadKind;
+  title: string;
+  /** None for a lead gone (NOT_FOUND). */
+  request: RequestView | null;
+  description: string | null;
+  photos: readonly { id: string; url: string }[];
+  matches: MatchView[];
+  /** The branch's offer, once read; null when it has none or it isn't read yet. */
+  offer: OfferView | null;
+  /** F18's line: "Votre offre pour 1 article concernait la version 1. …". */
+  suspended: string | null;
+  /** F19: the server's time it was seen expired, above the title. */
+  seenAt: When | null;
+};
+
+/** The clock and a date: "Expire le 9 décembre à 10 h", "Valable jusqu’au 4 décembre à 18 h". */
+function TimeLine({ when, testID }: { when: When; testID?: string }) {
+  return (
+    <View style={styles.timeLine} accessible accessibilityLabel={when.spoken} testID={testID}>
+      <Icon name="clock" color={color.ink} size={20} />
+      <Txt variant="sub" style={styles.grow}>
+        {when.text}
+      </Txt>
+    </View>
+  );
+}
+
+function MatchBlock({ match }: { match: MatchView }) {
+  return (
+    <View style={styles.block} testID={`leads-match-${match.registration}`}>
+      <CardHead card={match} />
+      {match.alternative ? (
+        <View style={styles.badges}>
+          <Badge label={tp("leads.alternative")} />
+        </View>
+      ) : null}
+      {match.rows.length > 0 ? <Rows bare rows={match.rows} /> : null}
+    </View>
+  );
+}
+
+/** "Votre produit correspondant", then each match. */
+function Matches({ matches, testID }: { matches: readonly MatchView[]; testID?: string }) {
+  if (matches.length === 0) return null;
+  return (
+    <View style={styles.block} testID={testID}>
+      <View style={styles.badges}>
+        <Badge label={tp("leads.yours")} />
+      </View>
+      {matches.map((match) => (
+        <MatchBlock key={match.registration} match={match} />
+      ))}
+    </View>
+  );
+}
+
+/** One of F16's cards, then its "Voir cette demande". */
+function LeadCard({ lead, onOpen }: { lead: LeadCardView; onOpen: () => void }) {
+  return (
+    <>
+      <Card testID={`leads-item-${lead.id}`}>
+        {lead.badge ? (
+          <View style={styles.badges}>
+            <Badge label={lead.badge} testID={`leads-badge-${lead.id}`} />
+          </View>
+        ) : null}
+        <Txt variant="section">{lead.title}</Txt>
+        <Rows bare rows={lead.rows} />
+        <TimeLine when={lead.expires} testID={`leads-expires-${lead.id}`} />
+        <View style={styles.rule} />
+        <Matches matches={lead.matches} />
+      </Card>
+      <Button
+        kind="secondary"
+        label={tp("leads.open")}
+        spoken={tp("leads.openOn", { title: lead.title })}
+        onPress={onOpen}
+        testID={`leads-open-${lead.id}`}
+      />
+    </>
+  );
+}
+
+export type LeadsProps = {
+  header: ReactNode;
+  /** The person's roles at the branch ("Vente"). */
+  role?: string | undefined;
+  /** The branch's zone, with its pin under the title. */
+  zone: string;
+  /** The leads; null while they're read. */
+  items: readonly LeadCardView[] | null;
+  stopped?: Stopped | null | undefined;
+  stale?: ProStale | null | undefined;
+  onOpen: (id: string) => void;
+  offline: boolean;
+};
+
+/** F16 · Liste. */
+export function Leads(props: LeadsProps) {
+  return (
+    <Screen testID="leads" tabbed header={props.header}>
+      <RoleLine role={props.role} />
+      <Txt variant="title">{tp("leads.title")}</Txt>
+      <View style={styles.zone}>
+        <Icon name="pin" color={color.forest} />
+        <Txt variant="strong" tone="forest" style={styles.grow}>
+          {props.zone + HANG}
+        </Txt>
+      </View>
+      <Txt variant="sub">{tp("leads.only")}</Txt>
+      {props.stale ? <ProStalePanel stale={props.stale} id="leads" /> : null}
+      {props.stopped ? <Problems stopped={props.stopped} id="leads" /> : null}
+      {props.items === null && !props.stopped ? <Txt variant="sub">{tp("loading")}</Txt> : null}
+      {props.items?.map((lead) => (
+        <LeadCard
+          key={lead.id}
+          lead={lead}
+          onOpen={() => {
+            props.onOpen(lead.id);
+          }}
+        />
+      ))}
+      <Offline offline={props.offline && !props.stale} />
+    </Screen>
+  );
+}
+
+/** The detail's first card: the request as the buyer shared it. */
+function RequestCard({ request }: { request: RequestView }) {
+  return (
+    <Card testID="lead-request">
+      <CardHead card={request.card} />
+      <Txt variant="sub" testID="lead-version">
+        {request.version}
+      </Txt>
+      <Rows bare rows={request.rows} />
+      <TimeLine when={request.expires} testID="lead-expires" />
+    </Card>
+  );
+}
+
+/** The buyer's reference photo, through its signed URL, never kept (T14); the labelled placeholder
+ * when it can't be shown. */
+function BuyerPhoto({ photo }: { photo: { id: string; url: string } }) {
+  return (
+    <View style={styles.buyerPhoto} accessible accessibilityLabel={tp("leads.photoSpoken")}>
+      <Icon name="image" color={color.ink} size={24} />
+      <Txt variant="fine" tone="ink">
+        {tp("leads.photoPrivate")}
+      </Txt>
+      {photo.url ? (
+        <Image source={{ uri: photo.url }} style={styles.buyerImage} testID={`lead-photo-${photo.id}`} />
+      ) : null}
+    </View>
+  );
+}
+
+/** "Description de l’acheteur" and "Photo de référence de l’acheteur" (F17). */
+function Shared({ description, photos }: { description: string | null; photos: LeadPageView["photos"] }) {
+  if (!description && photos.length === 0) return null;
+  return (
+    <Card testID="lead-shared">
+      {description ? (
+        <>
+          <Txt variant="section" accessibilityRole="header">
+            {tp("leads.description")}
+          </Txt>
+          <Txt testID="lead-description">{description}</Txt>
+        </>
+      ) : null}
+      {photos.length > 0 ? (
+        <>
+          <Txt variant="section" accessibilityRole="header">
+            {tp("leads.photo")}
+          </Txt>
+          {photos.map((photo) => (
+            <BuyerPhoto key={photo.id} photo={photo} />
+          ))}
+          <Txt variant="sub">{tp("leads.photoNote")}</Txt>
+        </>
+      ) : null}
+    </Card>
+  );
+}
+
+/** F20's card: the offer's state, its product, its total, warranty and validity. */
+function OfferCard({ offer }: { offer: OfferView }) {
+  return (
+    <Card testID="lead-offer">
+      <View style={styles.badges}>
+        <Badge label={offer.badge} testID="lead-offer-badge" />
+      </View>
+      <CardHead card={offer.card} />
+      <Rows bare rows={offer.rows} />
+      <TimeLine when={offer.validUntil} testID="lead-offer-valid" />
+    </Card>
+  );
+}
+
+/** F18's "Votre offre précédente": the product, the old total, "À reconfirmer". */
+function PreviousOffer({ offer }: { offer: OfferView }) {
+  return (
+    <Card testID="lead-offer">
+      <Txt variant="section" accessibilityRole="header">
+        {tp("leads.previous")}
+      </Txt>
+      <CardHead card={offer.card} />
+      <Rows bare rows={[offer.oldTotal]} />
+      <View style={styles.badges}>
+        <Badge label={offer.badge} testID="lead-offer-badge" />
+      </View>
+    </Card>
+  );
+}
+
+/** F21's "Votre offre · historique": every term of the offer, as sent. */
+function OfferHistory({ offer }: { offer: OfferView }) {
+  return (
+    <Card testID="lead-offer">
+      <View style={styles.badges}>
+        <Badge label={tp("leads.badges.ended")} testID="lead-offer-badge" />
+      </View>
+      <CardHead card={offer.card} />
+      <Rows bare rows={offer.history} />
+    </Card>
+  );
+}
+
+export type LeadProps = {
+  header: ReactNode;
+  role?: string | undefined;
+  /** "Maison Awa · Gounghin", above F19's "Revenir aux demandes". */
+  place: string;
+  /** The lead; null while it's read. */
+  view: LeadPageView | null;
+  stopped?: Stopped | null | undefined;
+  /** The branch's offer couldn't be read: its own panel, with "Réessayer". */
+  offerStopped?: Stopped | null | undefined;
+  /** Back to the list, read again (F19). */
+  onList: () => void;
+};
+
+/** F17 to F21, and "Demande en pause". */
+export function Lead(props: LeadProps) {
+  const { view } = props;
+  const dock =
+    view?.kind === "expired" ? (
+      <Dock place={props.place}>
+        <Button label={tp("leads.back")} onPress={props.onList} testID="lead-back-list" />
+      </Dock>
+    ) : undefined;
+  return (
+    <Screen testID={view ? `lead-${view.kind}` : "lead-waiting"} tabbed header={props.header} dock={dock}>
+      <RoleLine role={props.role} />
+      {view?.seenAt ? <TimeLine when={view.seenAt} testID="lead-seen" /> : null}
+      {view ? (
+        <Txt variant="title" accessibilityRole="header">
+          {view.title}
+        </Txt>
+      ) : null}
+      {props.stopped ? <Problems stopped={props.stopped} id="lead" /> : null}
+      {!view && !props.stopped ? <Txt variant="sub">{tp("loading")}</Txt> : null}
+      {view ? <LeadBody view={view} offerStopped={props.offerStopped} /> : null}
+    </Screen>
+  );
+}
+
+function LeadBody({ view, offerStopped }: { view: LeadPageView; offerStopped?: Stopped | null | undefined }) {
+  const offerProblem = offerStopped ? (
+    <FailurePanel
+      tone="stopped"
+      icon={offerStopped.kind === "offline" ? "offline" : "warning"}
+      title={tp("leads.offerUnread")}
+      retry={{ label: tp("leads.retry"), onPress: offerStopped.retry, testID: "lead-offer-retry" }}
+      testID="lead-offer-stopped"
+    />
+  ) : null;
+  if (view.kind === "closed" || view.kind === "gone")
+    return (
+      <>
+        <Txt testID="lead-closed-line">{tp("leads.closedBody")}</Txt>
+        {view.offer ? <OfferHistory offer={view.offer} /> : offerProblem}
+        {view.kind === "closed" ? <Txt variant="sub">{tp("leads.historyNote")}</Txt> : null}
+      </>
+    );
+  return (
+    <>
+      {view.request ? <RequestCard request={view.request} /> : null}
+      {view.kind === "expired" ? (
+        <StatusCard icon="clock" title={tp("leads.expiredTitle")} testID="lead-expired-panel">
+          <Txt>{tp("leads.expiredBody")}</Txt>
+        </StatusCard>
+      ) : null}
+      {view.kind === "paused" ? (
+        <StatusCard icon="clock" title={tp("leads.titles.paused")} testID="lead-paused-panel">
+          <Txt>{tp("leads.pausedBody")}</Txt>
+        </StatusCard>
+      ) : null}
+      {view.kind === "reconfirm" && view.suspended ? (
+        <StatusCard icon="warning" title={tp("leads.suspendedTitle")} testID="lead-suspended-panel">
+          <Txt>{view.suspended}</Txt>
+        </StatusCard>
+      ) : null}
+      {view.kind === "reconfirm" && view.offer ? <PreviousOffer offer={view.offer} /> : null}
+      {view.kind === "answered" && view.offer ? <OfferCard offer={view.offer} /> : null}
+      {view.kind === "reconfirm" || view.kind === "answered" ? offerProblem : null}
+      {view.kind === "open" || view.kind === "paused" ? (
+        <>
+          <Shared description={view.description} photos={view.photos} />
+          {view.matches.length > 0 ? (
+            <Card testID="lead-matches">
+              <Matches matches={view.matches} />
+            </Card>
+          ) : null}
+        </>
+      ) : null}
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  grow: { flex: 1 },
+  badges: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  block: { gap: 8 },
+  zone: { flexDirection: "row", alignItems: "center", gap: 8 },
+  timeLine: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 4 },
+  rule: { height: 1, backgroundColor: hairline.row },
+  // The labelled private placeholder (F17's dashed box) under the photo: shown until it loads, and if
+  // it can't.
+  buyerPhoto: {
+    width: "100%",
+    minHeight: 200,
+    borderRadius: radius.control,
+    borderWidth: 1.5,
+    borderStyle: "dashed",
+    borderColor: hairline.card,
+    overflow: "hidden",
+    backgroundColor: color.cream,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 4,
+  },
+  buyerImage: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
+});
