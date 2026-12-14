@@ -391,7 +391,8 @@ export interface OutboxEvent {
     | "intent.revised"
     | "intent.renewed"
     | "intent.closed"
-    | "intent.dispatched";
+    | "intent.dispatched"
+    | "intent.reported";
   readonly aggregateType:
     | "locality"
     | "zone"

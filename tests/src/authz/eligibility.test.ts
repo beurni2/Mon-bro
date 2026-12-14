@@ -5,9 +5,10 @@
 // exact variant and a merged one; each branch-side term turned off one at a time; the requirements' rule
 // on its own; and the counts countCatalogRegistrations answers, which agree with the predicate. Since
 // slice 2d (docs/plans/stage-2-submissions.md): seller.registration_pending, a branch whose only basis
-// is a consented proposal waiting for Studio, refused until Studio's decision registers it.
+// is a consented proposal waiting for Studio, refused until Studio's decision registers it. Since slice 3
+// part 2 (docs/plans/stage-2-leads.md): every answer agrees with the registrations a lead names.
 import { randomUUID } from "node:crypto";
-import { eligibleBranches, isEligible, type Demand } from "@monbro/api";
+import { eligibleBranches, isEligible, matchingRegistrations, type Demand } from "@monbro/api";
 import type { LightMyRequestResponse } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { makeKit, type Json } from "../identity/kit.ts";
@@ -48,7 +49,16 @@ const tv = (overrides: Partial<Demand> = {}): Demand => ({
   ...overrides,
 });
 
-const eligible = (branchId: string, demand: Demand = tv()) => kit.sql.begin((tx) => isEligible(tx, branchId, demand));
+/**
+ * Whether the predicate admits `branchId` to `demand`. Every answer is also checked against the registrations
+ * a lead names (app.matching_registrations, 0024): some exactly when the predicate admits the branch.
+ */
+const eligible = (branchId: string, demand: Demand = tv()) =>
+  kit.sql.begin(async (tx) => {
+    const admitted = await isEligible(tx, branchId, demand);
+    expect((await matchingRegistrations(tx, branchId, demand)).length > 0).toBe(admitted);
+    return admitted;
+  });
 
 /** Previews and applies a feature switch as the admin (S14). */
 async function switched(key: string, scope: string, scopeId: string, enabled: boolean): Promise<void> {

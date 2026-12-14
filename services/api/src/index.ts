@@ -18,6 +18,7 @@ export { project, WHITELISTS, type Audience } from "./authz/projections.ts";
 export {
   eligibleBranches,
   isEligible,
+  matchingRegistrations,
   registrationCounts,
   type AcceptedCondition,
   type Demand,

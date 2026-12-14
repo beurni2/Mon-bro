@@ -47,7 +47,7 @@ function build(database: "answers" | "unreachable"): Promise<Target> {
 
 describe("the privacy matrix", () => {
   it("lists section 9's roles, each either in the world now or pending with the slice that makes it", async () => {
-    expect(ROLES).toHaveLength(18);
+    expect(ROLES).toHaveLength(31);
     expect([...ACTIVE_ROLES]).toEqual([
       "guest",
       "buyer.owner",
@@ -61,6 +61,16 @@ describe("the privacy matrix", () => {
       "staff.finance",
       "staff.revoked",
       "staff.suspended_branch",
+      "seller.category_only",
+      "seller.registration_pending",
+      "seller.registration_paused",
+      "seller.unavailable",
+      "seller.attribute_unknown",
+      "seller.wrong_condition",
+      "seller.wrong_zone",
+      "seller.version_ineligible",
+      "seller.merchant_unapproved",
+      "seller.eligibility_lost",
       "studio.support",
       "studio.finance",
       "studio.admin",

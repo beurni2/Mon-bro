@@ -298,7 +298,7 @@ async function photosRefused(
 }
 
 /** The photos the request shows now, in order. */
-async function currentPhotos(tx: postgres.TransactionSql, intentId: string): Promise<string[]> {
+export async function currentPhotos(tx: postgres.TransactionSql, intentId: string): Promise<string[]> {
   const rows = await tx<{ upload_id: string }[]>`
     SELECT upload_id FROM app.intent_photo
     WHERE intent_id = ${intentId} AND detached_at IS NULL
@@ -348,7 +348,7 @@ async function writePhotos(
  * `intent.dispatched` event each, ids alone (T46). A branch already told in this routing isn't told
  * again. Answers how many were told now.
  */
-async function dispatch(
+export async function dispatch(
   tx: postgres.TransactionSql,
   to: {
     readonly intentId: string;
@@ -385,7 +385,7 @@ async function dispatch(
 
 // ---- Reading.
 
-interface IntentRow {
+export interface IntentRow {
   readonly id: string;
   readonly user_id: string;
   readonly reference: string;
@@ -411,7 +411,7 @@ interface IntentRow {
 }
 
 /** The requests `rest` selects (a fragment after `WHERE`, on the request `i`), each with its current revision. */
-function intentRows(tx: postgres.TransactionSql, rest: postgres.PendingQuery<postgres.Row[]>) {
+export function intentRows(tx: postgres.TransactionSql, rest: postgres.PendingQuery<postgres.Row[]>) {
   return tx<IntentRow[]>`
     SELECT i.id, i.user_id, i.reference, i.state, i.revision, i.routing, i.max_total_xof::int4 AS max_total_xof,
            i.description, i.version,
@@ -442,7 +442,7 @@ async function zonesOf(
 }
 
 /** The contract's IntentProduct: the version the revision names, its image as shown now, archived or not. */
-function productOf(row: IntentRow, deps: Pick<Deps, "storage">): Record<string, unknown> {
+export function productOf(row: IntentRow, deps: Pick<Deps, "storage">): Record<string, unknown> {
   const content = contentOf(row.product);
   return {
     kind: row.kind,
@@ -459,7 +459,7 @@ function productOf(row: IntentRow, deps: Pick<Deps, "storage">): Record<string, 
 }
 
 /** The contract's Requirement: each kept requirement with its label and value as the version's schema shows them. */
-function requirementsOf(row: IntentRow): Record<string, unknown>[] {
+export function requirementsOf(row: IntentRow): Record<string, unknown>[] {
   return row.requirements.map((requirement) => {
     const attribute = row.product.schema.find((each) => each.key === requirement.key);
     if (attribute === undefined) throw new Error("intents: a kept requirement outside its version's schema");
@@ -530,7 +530,7 @@ async function intentOf(
  * (T24), an hour long (T14), and says until when it works: the server's clock sampled before the
  * signature, less a margin. Nothing it adds is ever kept: a receipt stores the answer without it.
  */
-async function withPhotoUrls(
+export async function withPhotoUrls(
   deps: Pick<Deps, "storage" | "sql" | "clock">,
   photos: Record<string, unknown>[],
   now?: ServerNow,

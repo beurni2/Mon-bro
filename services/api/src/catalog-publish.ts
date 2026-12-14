@@ -61,6 +61,7 @@ import { equivalenceKey, fold, searchText, type PackSize, type Spec, type Varian
 import { audit, idempotencyKey, ifMatch, outbox, requestHash, runCommand, type Outcome } from "./command.ts";
 import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
+import { dispatchNewlyAdmitted } from "./leads.ts";
 import { openRequestsNaming } from "./open-requests.ts";
 import { send } from "./respond.ts";
 import { lockVariants } from "./stock-ledger.ts";
@@ -549,6 +550,9 @@ export async function publishCatalogEntry(
       now,
       payload: { entry_id: entryId, kind: row.kind, category_id: row.category_id, number: result.draft.number },
     });
+    // A new published version can change which registrations fit an open request naming this entry
+    // (or its family): a branch it admits now is told in this transaction (T65; slice 3 part 2).
+    await dispatchNewlyAdmitted(tx, { entryIds: [entryId], requestId: request.id, now });
     return {
       ok: { status: 201, audience: "studio", schema: "StudioCatalogEntry", value: await readBack(tx, entryId), now },
     };

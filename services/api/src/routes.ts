@@ -113,6 +113,7 @@ import {
   renewIntent,
   updateIntent,
 } from "./intents.ts";
+import { getLead, listLeads, reportIntent } from "./leads.ts";
 import { submitVerification } from "./verification.ts";
 
 export type Handler = (deps: Deps, request: FastifyRequest, reply: FastifyReply) => Promise<FastifyReply>;
@@ -228,9 +229,11 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   closeIntent,
   createMyUpload,
   getMyUpload,
+  listLeads,
+  getLead,
+  reportIntent,
 };
 
-const SLICE_3 = "Stage 2, slice 3's second part (api/st2-leads): Demandes (docs/plans/stage-2-requests.md section 1)";
 const SLICE_4 = "Stage 2, slice 4 (api/st2-offers): offers, matches and threads (docs/plans/stage-2-api.md section 7)";
 const SLICE_5 =
   "Stage 2, slice 5 (api/st2-reservations): reservations and the pickup code (docs/plans/stage-2-api.md section 8)";
@@ -246,9 +249,6 @@ const SLICE_8 =
  * doesn't serve.
  */
 export const PLANNED: Readonly<Record<string, string>> = {
-  listLeads: SLICE_3,
-  getLead: SLICE_3,
-  reportIntent: SLICE_3,
   createOffer: SLICE_4,
   reviseOffer: SLICE_4,
   withdrawOffer: SLICE_4,

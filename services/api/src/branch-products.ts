@@ -27,6 +27,7 @@ import { versionOf, variantCard, type VersionJson } from "./catalog-entries.ts";
 import { audit, idempotencyKey, outbox, requestHash, runCommand, type Outcome, type Refusing } from "./command.ts";
 import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
+import { dispatchNewlyAdmitted } from "./leads.ts";
 import { allowed, branchFacts, type Refused } from "./pro.ts";
 import { send } from "./respond.ts";
 import { lockVariants, type Condition } from "./stock-ledger.ts";
@@ -402,6 +403,7 @@ export async function registerBranchProducts(
     const named = await namedEntries(tx, variantIds);
     const at = pgInstant(who.now.epochMicroseconds);
     const made = new Map<string, { id: string; made: boolean }>();
+    let written = false;
     // The inserts in variant, then condition, order, so two batches at one branch never wait on each
     // other in a cycle; the answer keeps the order sent.
     const writable = body.selections
@@ -433,6 +435,8 @@ export async function registerBranchProducts(
       }
       if (inserted.length > 0) {
         made.set(`${selection.variant_id} ${selection.condition}`, { id, made: true });
+        // Only a registration that may grant can admit the branch to anything; the predicate decides what.
+        written ||= availability !== "unavailable";
         await audit(tx, {
           actorId: who.person.userId,
           action: "branch_product.register",
@@ -468,6 +472,9 @@ export async function registerBranchProducts(
       if (done === undefined) throw new Error("branch-products: a selection went unwritten");
       return { outcome: done.made ? "registered" : "unchanged", row, registrationId: done.id };
     });
+    // The open requests the branch is admitted to now and wasn't told of in their routing are told of it
+    // (T46), after the writes: the predicate decides which.
+    if (written) await dispatchNewlyAdmitted(tx, { branchIds: [branchId], requestId: request.id, now: who.now });
     return batchAnswer(deps, tx, branchId, results, who.now);
   });
 }
@@ -564,6 +571,7 @@ export async function updateBranchProducts(
     const byId = new Map(locked.map((row) => [row.id, row]));
     const at = pgInstant(who.now.epochMicroseconds);
     const results: Result[] = [];
+    let moved = false;
     for (const change of body.changes) {
       const row = byId.get(change.registration_id);
       if (row === undefined) throw new Error("branch-products: a locked registration went missing");
@@ -607,9 +615,14 @@ export async function updateBranchProducts(
       // The outbox tells what demand reads (state, availability); a confirmation alone changes neither.
       if (written.state !== row.state || written.availability !== row.availability) {
         await registrationChanged(tx, written, { requestId: request.id, now: who.now });
+        // A pause, a removal or "unavailable" admits nothing; a resume or availability again may.
+        moved ||= written.state === "active" && written.availability !== "unavailable";
       }
       results.push({ outcome: "changed", row: sent, registrationId: row.id });
     }
+    // A registration resumed or available again: the open requests the branch is admitted to now and
+    // wasn't told of in their routing are told of it (T46), after the writes; the predicate decides which.
+    if (moved) await dispatchNewlyAdmitted(tx, { branchIds: [branchId], requestId: request.id, now: who.now });
     return batchAnswer(deps, tx, branchId, results, who.now);
   });
 }

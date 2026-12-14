@@ -59,6 +59,60 @@ export async function isEligible(tx: postgres.TransactionSql, branchId: string, 
 }
 
 /**
+ * The branch's registrations that satisfy the demand now (`app.matching_registrations`, whose existence is
+ * the predicate itself): those a lead names as matched (ai §7.2), in code-point order of their ids. None
+ * when the predicate doesn't admit the branch, whatever term fails.
+ */
+export async function matchingRegistrations(
+  tx: postgres.TransactionSql,
+  branchId: string,
+  demand: Demand,
+): Promise<string[]> {
+  const rows = await tx<{ id: string }[]>`
+    SELECT m.id
+    FROM app.matching_registrations(${branchId}, ${demand.entryId}, ${tx.json(requirementsOf(demand))},
+                                    ${demand.condition}, ${[...demand.zoneIds]}::text[], ${demand.open}) AS m (id)
+    ORDER BY m.id COLLATE "C"`;
+  return rows.map((row) => row.id);
+}
+
+/** An open request the predicate admits a branch to: its id, its routing, its current revision and version. */
+export interface AdmittedIntent {
+  readonly intentId: string;
+  readonly routing: number;
+  readonly revision: number;
+  readonly version: number;
+}
+
+/**
+ * The open requests the predicate admits `branchId` to at `at` (a database instant: the server's clock,
+ * T1), among `only` when given (Demandes' list, detail and report; a registration's dispatch): a request
+ * active and unexpired, reaching the branch's zone, whose current revision's terms admit the branch with
+ * every zone the request reaches accepted. A request it doesn't admit is left out, the same whatever term
+ * fails or whether it exists (T7). In code-point order of the requests' ids.
+ */
+export async function admittedIntents(
+  tx: postgres.TransactionSql,
+  branchId: string,
+  at: string,
+  only?: readonly string[],
+): Promise<AdmittedIntent[]> {
+  const rows = await tx<{ id: string; routing: number; revision: number; version: number }[]>`
+    SELECT i.id, i.routing, i.revision, i.version
+    FROM app.branch b
+    JOIN app.intent_zone reach ON reach.zone_id = b.zone_id
+    JOIN app.intent i ON i.id = reach.intent_id
+    JOIN app.intent_revision r ON r.intent_id = i.id AND r.revision = i.revision
+    WHERE b.id = ${branchId}
+      AND (${only === undefined} OR i.id = ANY (${[...(only ?? [])]}::text[]))
+      AND i.state = 'active' AND i.expires_at > ${at}
+      AND app.eligible(b.id, r.entry_id, r.requirements, r.condition,
+                       ARRAY(SELECT z.zone_id::text FROM app.intent_zone z WHERE z.intent_id = i.id), true) IS TRUE
+    ORDER BY i.id COLLATE "C"`;
+  return rows.map((row) => ({ intentId: row.id, routing: row.routing, revision: row.revision, version: row.version }));
+}
+
+/**
  * Every branch eligible for the demand now, in code-point order of their ids (T24's order, for a command
  * that locks them next). Only branches in its zones can be, so only they are asked.
  */

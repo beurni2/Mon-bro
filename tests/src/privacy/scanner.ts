@@ -36,7 +36,7 @@ import type { Role } from "./matrix.ts";
 import type { Sentinel } from "./world.ts";
 
 /** The audiences the API answers for so far (T9). */
-export type ScannerAudience = "everyone" | "self" | "owner" | "branch" | "storefront" | "studio";
+export type ScannerAudience = "everyone" | "self" | "owner" | "branch" | "lead" | "storefront" | "studio";
 
 export type Whitelists = Readonly<Record<string, Readonly<Record<string, readonly string[]>>>>;
 
@@ -418,6 +418,65 @@ export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Recor
     Error: ERROR_FIELDS,
   },
   // The public storefront as a guest will see it (W03, T16), previewed by the owner or a manager.
+  lead: {
+    // A request as an eligible branch's staff read it (Demandes, M05, M06; T8, T10, T65): its reference,
+    // the asking branch and its zone, the product, the requirements, the description and photos, the
+    // branch's own matches and offers; never the budget, the buyer, the other zones or another branch.
+    LeadPage: ["items", "next_cursor", "server_time"],
+    LeadSummary: [
+      "id",
+      "reference",
+      "branch",
+      "state",
+      "quantity",
+      "condition",
+      "zone",
+      "expires_at",
+      "received_at",
+      "title",
+      "image",
+      "requirements",
+      "matches",
+      "offer_state",
+    ],
+    Lead: [
+      "id",
+      "reference",
+      "branch",
+      "state",
+      "quantity",
+      "condition",
+      "zone",
+      "expires_at",
+      "received_at",
+      "revision",
+      "product",
+      "requirements",
+      "description",
+      "accepts_alternatives",
+      "warranty",
+      "photos",
+      "matches",
+      "offers",
+      "thread_id",
+      "server_time",
+    ],
+    LeadMatch: ["registration_id", "variant", "condition", "alternative"],
+    LeadOfferSummary: ["id", "version", "state"],
+    ReportReceipt: ["id", "received_at"],
+    BranchRef: ["id", "merchant_id", "name", "zone"],
+    ZoneRef: ["id", "name"],
+    IntentProduct: ["kind", "entry_id", "version", "title", "brand", "model", "grade", "pack", "image", "archived"],
+    ChoiceRequirement: ["type", "key", "label", "display", "importance", "source", "value"],
+    NumberRequirement: ["type", "key", "label", "display", "importance", "source", "value", "comparison"],
+    BooleanRequirement: ["type", "key", "label", "display", "importance", "source", "value"],
+    PrivatePhoto: ["id", "url", "url_expires_at"],
+    ...SCANNED_VARIANT_CARD,
+    ...SCANNED_STATED,
+    Pack: ["count", "container", "size"],
+    PackSize: ["value", "unit"],
+    Error: ERROR_FIELDS,
+  },
   storefront: {
     StorefrontPreview: ["storefront", "published", "server_time"],
     PublicStorefront: [
@@ -857,6 +916,17 @@ const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   closeIntent: intentUrls(),
   updateIntent: intentUrls("intent"),
   listMyIntents: [squares("self", "items", "[]", "image")],
+  // Slice 3's second part: a lead's photos (each its own checked copy), its product's image and the
+  // branch's matched variants' squares, to the branch's staff the predicate admits (T14, T65).
+  listLeads: [
+    squares("lead", "items", "[]", "image"),
+    squares("lead", "items", "[]", "matches", "[]", "variant", "image"),
+  ],
+  getLead: [
+    { audience: "lead", path: ["photos", "[]", "url"], kind: "read", object: { sibling: "id" } },
+    squares("lead", "product", "image"),
+    squares("lead", "matches", "[]", "variant", "image"),
+  ],
 };
 
 /**

@@ -13,6 +13,7 @@ import type { RegistrationOutcome } from "./catalog.ts";
 import { audit } from "./command.ts";
 import { grantsOf } from "./grants.ts";
 import { newId } from "./ids.ts";
+import { dispatchNewlyAdmitted } from "./leads.ts";
 import type { Condition } from "./stock-ledger.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { pgInstant } from "./time/instants.ts";
@@ -110,6 +111,12 @@ export async function consentRegistration(
         },
         { requestId: decision.requestId, now: decision.now, made: true },
       );
+      // A registration made active tells the branch of the open requests it is newly admitted to (T46).
+      await dispatchNewlyAdmitted(tx, {
+        branchIds: [proposal.branch_id],
+        requestId: decision.requestId,
+        now: decision.now,
+      });
       return { outcome: "registered", branchProductId: id };
     }
     const [held] = await tx<{ id: string }[]>`
