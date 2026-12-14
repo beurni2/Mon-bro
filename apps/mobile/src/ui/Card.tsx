@@ -7,7 +7,7 @@ import { Pressable, StyleSheet, useWindowDimensions, View, type ViewStyle } from
 import { Icon, type IconName } from "./Icon.tsx";
 import { Link } from "./Link.tsx";
 import { color, hairline, radius, touch } from "./theme.ts";
-import { HANG, Txt } from "./Txt.tsx";
+import { Txt } from "./Txt.tsx";
 
 export function Card({
   children,
@@ -247,22 +247,27 @@ export function Checks({ title, items, testID }: { title: string; items: readonl
   );
 }
 
-/** A word of one letter keeps to the word after it, as French typography wants (no « À » alone at
- * a line's end): on Android « À reconfirmer » still broke after « À » in a pill as wide as its words,
- * with HANG, at every width and at 200 %. With no break left there, the words stay together. */
+/** A word of one letter keeps to the word after it, as French typography wants: no « À » alone at
+ * a line's end when a badge wraps at 320 points or 200 %. */
 export function keepShortWords(label: string): string {
   return label.replace(/(^|\s)([A-Za-zÀ-ÖØ-öø-ÿ]) (?=\S)/g, "$1$2\u00A0");
 }
+
+/** The room a badge's words get past their measured width. On Android a pill laid out as wide as its
+ * words lost its last word or letter: « À reconfirmer » read « À », then « À reconfirme » once « À »
+ * kept to the next word, in a box 1.3 pixels wider than the font's own advances, so Android's line
+ * breaker counts these words wider than its measure does. HANG's 0.02 em was enough for « Votre
+ * produit correspondant », not for this. A space is measured with the words and hangs past the line's
+ * end when it breaks, so the words get 0.2 em more than they need; the words are centred, so the
+ * room splits on both sides of them. */
+export const BADGE_ROOM = " ";
 
 /** A label on a pill (handoff 1's F30 "Boutique active", F32's role): words, never colour alone. */
 export function Badge({ label, testID }: { label: string; testID?: string }) {
   return (
     <View style={styles.badge} testID={testID}>
-      {/* HANG: on Android a badge's last word was lost ("Votre produit correspondant"), as a button's.
-          The simple strategy breaks a line only where the words don't fit (Android's default weighs
-          the whole paragraph); a long badge still wraps at 320 points and 200 %. */}
-      <Txt variant="fine" tone="ink" textBreakStrategy="simple">
-        {keepShortWords(label) + HANG}
+      <Txt variant="fine" tone="ink" style={styles.badgeText}>
+        {keepShortWords(label) + BADGE_ROOM}
       </Txt>
     </View>
   );
@@ -295,6 +300,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 3,
   },
+  badgeText: { textAlign: "center" },
   card: {
     backgroundColor: color.surface,
     borderWidth: 1,

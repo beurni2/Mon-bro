@@ -14,12 +14,13 @@ import { dehydrate, onlineManager } from "@tanstack/react-query";
 import { router as navigation } from "expo-router";
 import { formatAmount, formatDateTime } from "@monbro/domain/format";
 import { act, fireEvent, renderRouter, screen, within } from "expo-router/testing-library";
+import { StyleSheet } from "react-native";
 
 import { asAnswered, persistOptions } from "../src/api/cache.ts";
 import { queryClient } from "../src/api/client.ts";
 import { keys } from "../src/api/keys.ts";
 import { tp } from "../src/copy/index.ts";
-import { HANG } from "../src/ui/Txt.tsx";
+import { BADGE_ROOM } from "../src/ui/Card.tsx";
 import {
   addLead,
   addMerchant,
@@ -251,11 +252,13 @@ test("F18: an offer to reconfirm after the buyer's revision says so, with its ol
   expect(screen.getByTestId("lead-offer-total").props.accessibilityLabel).toBe(
     `${tp("leads.oldTotalOne")}, ${formatAmount(135_000)}`,
   );
-  // « À » keeps to « reconfirmer »: on Android the badge read « À » alone (ad54963's shots).
+  // On Android the badge read « À », then « À reconfirme » (the shots of ad54963 and fdfc7c2): « À »
+  // keeps to « reconfirmer », and the words get a space of room past their width, centred.
   const badge = screen.getByTestId("lead-offer-badge");
   const words = within(badge).getByText(tp("leads.badges.to_reconfirm"));
-  expect(words.props.children).toBe(`À\u00A0reconfirmer${HANG}`);
-  expect(words.props.textBreakStrategy).toBe("simple");
+  expect(words.props.children).toBe(`À\u00A0reconfirmer${BADGE_ROOM}`);
+  expect(BADGE_ROOM).toBe(" ");
+  expect(StyleSheet.flatten(words.props.style)).toMatchObject({ textAlign: "center" });
 });
 
 test("F20: a lead already answered shows the offer's state, total, warranty and validity", async () => {
