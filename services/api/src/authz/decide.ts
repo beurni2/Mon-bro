@@ -54,6 +54,18 @@ export type Request =
    * own operations.
    */
   | { readonly action: "suggestion.own"; readonly buyerId: string }
+  /**
+   * A buyer's request (getIntent, updateIntent, renewIntent, closeIntent; B08; spec §4), with its buyer
+   * as the database has it: its buyer alone, with its budget (T8). To anyone else it's missing (T7);
+   * a shop reads a request only through the eligibility predicate, as a lead (slice 3's part 2).
+   */
+  | { readonly action: "intent.own"; readonly buyerId: string }
+  /**
+   * A buyer's own upload (getMyUpload; a replay of createMyUpload), with its uploader and purpose as the
+   * database has them: its uploader alone, and only a buyer's purpose (a request's photo, a case's
+   * evidence). A shop's upload read through it, or anyone else's, is missing (T7).
+   */
+  | { readonly action: "upload.own"; readonly uploaderId: string; readonly purpose: string }
   /** The merchant's full record (getMerchant): its owner; its other staff see only its name elsewhere. */
   | { readonly action: "merchant.read"; readonly merchantId: string }
   /** The merchant's owner's changes: updateMerchant, submitVerification, createBranch. */
@@ -121,6 +133,9 @@ export type Request =
       readonly purpose: UploadPurpose;
       readonly uploaderId: string;
     };
+
+/** What a buyer's own upload is for (the contract's BuyerUploadPurpose). */
+export const BUYER_UPLOADS: readonly string[] = ["request_photo", "case_evidence"];
 
 /** What an upload is for (the contract's UploadPurpose). */
 export type UploadPurpose = "verification_document" | "branch_photo" | "catalog_photo";
@@ -249,6 +264,12 @@ export function decide(actor: Actor, request: Request, now: ServerNow): Decision
       return actor.userId === request.ownerId ? ALLOW : refuse("NOT_FOUND");
     case "suggestion.own":
       return actor.userId === request.buyerId ? ALLOW : refuse("NOT_FOUND");
+    case "intent.own":
+      return actor.userId === request.buyerId ? ALLOW : refuse("NOT_FOUND");
+    case "upload.own":
+      return actor.userId === request.uploaderId && BUYER_UPLOADS.includes(request.purpose)
+        ? ALLOW
+        : refuse("NOT_FOUND");
     case "merchant.read":
     case "merchant.manage":
     case "staff.manage":

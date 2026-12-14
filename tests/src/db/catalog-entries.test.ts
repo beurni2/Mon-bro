@@ -214,7 +214,17 @@ describe("an entry's versions (cat §11.2; T64)", () => {
         ),
       ).toBe(REFUSED);
       expect(await sqlState(tx, (sp) => sp`DELETE FROM app.catalog_version WHERE entry_id = ${family}`)).toBe(REFUSED);
-      expect(await sqlState(tx, (sp) => sp`TRUNCATE app.catalog_version`)).toBe(REFUSED);
+      // CASCADE, as for the entries: a request's revision names its version (db/migrations/0023), and a
+      // plain TRUNCATE of a table another references is refused before any trigger is asked. The refusal
+      // must be this table's own, not one of the tables the cascade reaches.
+      expect(await sqlState(tx, (sp) => sp`TRUNCATE app.catalog_version CASCADE`)).toBe(REFUSED);
+      const refusal = await tx
+        .savepoint((sp) => sp`TRUNCATE app.catalog_version CASCADE`)
+        .then(
+          () => "none",
+          (error: unknown) => (error as Error).message,
+        );
+      expect(refusal).toBe("app.catalog_version: truncate refused: catalog versions are kept");
     });
   });
 

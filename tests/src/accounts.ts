@@ -40,6 +40,16 @@ export async function removeMerchants(
     LOCK TABLE app.branch_photo, app.verification_document, app.verification_event, app.catalog_proposal_photo,
                app.catalog_proposal_exchange, app.catalog_proposal IN ACCESS EXCLUSIVE MODE`;
   await tx`LOCK TABLE app.catalog_image, app.catalog_version IN ACCESS EXCLUSIVE MODE`;
+  // What 0023 keeps: the requests these accounts made, those told to the merchants' branches, and those
+  // showing a photo of theirs.
+  await removeIntents(
+    tx,
+    tx`SELECT id FROM app.intent WHERE user_id = ANY(${users})
+       UNION SELECT d.intent_id FROM app.intent_dispatch d JOIN app.branch b ON b.id = d.branch_id
+             WHERE b.merchant_id = ANY(${merchants})
+       UNION SELECT p.intent_id FROM app.intent_photo p JOIN app.upload u ON u.id = p.upload_id
+             WHERE u.merchant_id = ANY(${merchants}) OR u.uploader_id = ANY(${users})`,
+  );
   await tx`ALTER TABLE app.staff_grant DISABLE TRIGGER staff_grant_kept`;
   await tx`DELETE FROM app.staff_grant WHERE merchant_id = ANY(${merchants}) OR user_id = ANY(${users})`;
   await tx`ALTER TABLE app.staff_grant ENABLE TRIGGER staff_grant_kept`;
@@ -162,6 +172,12 @@ export async function removeCatalog(tx: TransactionSql, categoryIds: readonly st
   const categories = categoryIds as string[];
   // First, as in removeMerchants: the library and the versions, before any stock or catalog table.
   await tx`LOCK TABLE app.catalog_image, app.catalog_version IN ACCESS EXCLUSIVE MODE`;
+  // The requests whose revisions name one of these categories' entries (0023), next, as in removeMerchants.
+  await removeIntents(
+    tx,
+    tx`SELECT r.intent_id AS id FROM app.intent_revision r JOIN app.catalog_entry e ON e.id = r.entry_id
+       WHERE e.category_id = ANY(${categories})`,
+  );
   await tx`LOCK TABLE app.product, app.variant IN ACCESS EXCLUSIVE MODE`;
   // What 0018 and 0011 keep of these variants: their registrations and stock lines at any branch,
   // their ledger, their merges and the previews of them.
@@ -240,6 +256,41 @@ async function removeSuggestions(tx: TransactionSql, which: PendingQuery<Row[]>)
   await tx`ALTER TABLE app.catalog_suggestion DISABLE TRIGGER catalog_suggestion_kept`;
   await tx`DELETE FROM app.catalog_suggestion WHERE id = ANY(${ids})`;
   await tx`ALTER TABLE app.catalog_suggestion ENABLE TRIGGER catalog_suggestion_kept`;
+}
+
+/**
+ * Removes the requests `which` names (a query of their ids) with their revisions, zones, photos and
+ * dispatches, which db/migrations/0023 keeps: their tables locked whole, after the library and the
+ * catalog's versions and before any stock table (`removeMerchants`, `removeCatalog`), so two files
+ * cleaning up at once queue rather than deadlock; their triggers set aside in this transaction alone.
+ */
+export async function removeIntents(tx: TransactionSql, which: PendingQuery<Row[]>): Promise<void> {
+  await tx`
+    LOCK TABLE app.intent_dispatch, app.intent_photo, app.intent_zone, app.intent_revision, app.intent
+    IN ACCESS EXCLUSIVE MODE`;
+  const ids = (await tx<{ id: string }[]>`${which}`).map((row) => row.id);
+  if (ids.length === 0) return;
+  await tx`ALTER TABLE app.intent_dispatch DISABLE TRIGGER intent_dispatch_kept`;
+  await tx`DELETE FROM app.intent_dispatch WHERE intent_id = ANY(${ids})`;
+  await tx`ALTER TABLE app.intent_dispatch ENABLE TRIGGER intent_dispatch_kept`;
+  await tx`ALTER TABLE app.intent_photo DISABLE TRIGGER intent_photo_kept`;
+  await tx`DELETE FROM app.intent_photo WHERE intent_id = ANY(${ids})`;
+  await tx`ALTER TABLE app.intent_photo ENABLE TRIGGER intent_photo_kept`;
+  await tx`ALTER TABLE app.intent_zone DISABLE TRIGGER intent_zone_kept`;
+  await tx`DELETE FROM app.intent_zone WHERE intent_id = ANY(${ids})`;
+  await tx`ALTER TABLE app.intent_zone ENABLE TRIGGER intent_zone_kept`;
+  // A request and its revisions name each other (`intent_current_revision`, checked at commit), so they
+  // go in one statement, checked at its end: a check left for the commit would hold the tables'
+  // triggers from being switched back on.
+  await tx`ALTER TABLE app.intent_revision DISABLE TRIGGER intent_revision_kept`;
+  await tx`ALTER TABLE app.intent DISABLE TRIGGER intent_kept`;
+  await tx`SET CONSTRAINTS app.intent_current_revision IMMEDIATE`;
+  await tx`
+    WITH revisions AS (DELETE FROM app.intent_revision WHERE intent_id = ANY(${ids}))
+    DELETE FROM app.intent WHERE id = ANY(${ids})`;
+  await tx`SET CONSTRAINTS app.intent_current_revision DEFERRED`;
+  await tx`ALTER TABLE app.intent_revision ENABLE TRIGGER intent_revision_kept`;
+  await tx`ALTER TABLE app.intent ENABLE TRIGGER intent_kept`;
 }
 
 /** The categories `roots` and every category under them, the deepest first. */

@@ -103,7 +103,16 @@ import { getStudioOverview } from "./studio.ts";
 import { createShopType, listStudioShopTypes, previewShopType, updateShopType } from "./shop-types.ts";
 import { acceptStaffGrant, inviteStaff, listStaffGrants, revokeStaffGrant } from "./staff.ts";
 import { listBranchStock, listStockMovements, recordStockMovement } from "./stock.ts";
-import { createUpload, getUpload } from "./uploads.ts";
+import { createMyUpload, createUpload, getMyUpload, getUpload } from "./uploads.ts";
+import {
+  closeIntent,
+  createIntent,
+  getIntent,
+  listMyIntents,
+  previewIntent,
+  renewIntent,
+  updateIntent,
+} from "./intents.ts";
 import { submitVerification } from "./verification.ts";
 
 export type Handler = (deps: Deps, request: FastifyRequest, reply: FastifyReply) => Promise<FastifyReply>;
@@ -210,9 +219,18 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   createCatalogImageReadUrl,
   decideCatalogImage,
   revokeCatalogImage,
+  previewIntent,
+  createIntent,
+  getIntent,
+  listMyIntents,
+  updateIntent,
+  renewIntent,
+  closeIntent,
+  createMyUpload,
+  getMyUpload,
 };
 
-const SLICE_3 = "Stage 2, slice 3 (api/st2-requests): requests and Demandes (docs/plans/stage-2-api.md section 6)";
+const SLICE_3 = "Stage 2, slice 3's second part (api/st2-leads): Demandes (docs/plans/stage-2-requests.md section 1)";
 const SLICE_4 = "Stage 2, slice 4 (api/st2-offers): offers, matches and threads (docs/plans/stage-2-api.md section 7)";
 const SLICE_5 =
   "Stage 2, slice 5 (api/st2-reservations): reservations and the pickup code (docs/plans/stage-2-api.md section 8)";
@@ -228,18 +246,9 @@ const SLICE_8 =
  * doesn't serve.
  */
 export const PLANNED: Readonly<Record<string, string>> = {
-  previewIntent: SLICE_3,
-  createIntent: SLICE_3,
-  getIntent: SLICE_3,
-  listMyIntents: SLICE_3,
-  updateIntent: SLICE_3,
-  renewIntent: SLICE_3,
-  closeIntent: SLICE_3,
   listLeads: SLICE_3,
   getLead: SLICE_3,
   reportIntent: SLICE_3,
-  createMyUpload: SLICE_3,
-  getMyUpload: SLICE_3,
   createOffer: SLICE_4,
   reviseOffer: SLICE_4,
   withdrawOffer: SLICE_4,

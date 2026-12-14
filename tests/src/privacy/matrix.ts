@@ -9,6 +9,7 @@ import { letters } from "../random.ts";
 import type { ScannerAudience } from "./scanner.ts";
 import { askCode, hidden, planted, studioToken } from "./steps.ts";
 import {
+  amountSentinel,
   BRANCH_REF_READERS,
   DOSSIER_READERS,
   FIRST_BRANCH_STAFF,
@@ -23,6 +24,7 @@ import {
   type Credentials,
   type PersonRole,
   type Proposals,
+  type Requests,
   type Sentinel,
   type Suggestions,
   type World,
@@ -1212,6 +1214,143 @@ function suggestionAnswer(
       if (first.statusCode !== 201) throw new Error(`privacy: the buyer's first answer answered ${first.body}`);
     }
     return { body, headers: { ...headers, ...ifMatch }, sentinels };
+  };
+}
+
+/** A request of the world's (`Requests`), for the path. */
+function intentAt(which: keyof Requests["intents"]) {
+  return (world: World) => ({ intent_id: planted(world).requests.intents[which] });
+}
+
+/** Who a request of the world's is for: its buyer alone (T8). */
+const buyerOf = (which: keyof Requests["intents"]): Role => (which === "other" ? "buyer.other" : "buyer.owner");
+
+/**
+ * A request's terms (B07; spec §4): the catalog's variant at its published version, new, one of it, in
+ * Mes zones and the requests place's zone, which the predicate admits the place's branch for (T65).
+ */
+function requestTerms(world: World, extra: Readonly<Record<string, unknown>> = {}): Record<string, unknown> {
+  const w = planted(world);
+  return {
+    product: { entry_id: w.catalog.variant, version: w.requests.version },
+    requirements: [],
+    condition: "new",
+    quantity: 1,
+    extra_zone_ids: [w.requests.zone],
+    ...extra,
+  };
+}
+
+/**
+ * A publication by the cell's caller (createIntent; B07; spec §4), as `kind` names it: reaching the
+ * requests place, with a fresh photo of the caller's own; the same key and body sent just before (a
+ * replay), or the same key with another description; reaching only the world's shared zone, where no
+ * branch is admitted (NO_ELIGIBLE_BRANCH); with an archived zone added; with a photo of an account
+ * that isn't a role; or without a key. Its budget, description and photo are the caller's alone (T8).
+ */
+function publication(kind: "fresh" | "replay" | "mismatch" | "nobody" | "archived" | "foreign" | "keyless") {
+  return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const readers: Role[] = [role];
+    const note = nameSentinel(`what ${role} writes in a request (${kind})`, readers);
+    const budget = amountSentinel(`${role}'s budget for a request (${kind})`, readers);
+    const sentinels: Sentinel[] = [note, budget];
+    let photos: string[] = [];
+    if (kind === "foreign") photos = [w.requests.foreignPhoto];
+    else if (isPerson(role)) {
+      const photo = await w.freshRequestPhoto(role);
+      sentinels.push({ label: `${role}'s request photo's id (${kind})`, forms: [photo], visibleTo: readers });
+      photos = [photo];
+    }
+    const zones =
+      kind === "nobody"
+        ? { extra_zone_ids: [world.ids.zone] }
+        : kind === "archived"
+          ? { extra_zone_ids: [w.requests.zone, w.shops.archived] }
+          : {};
+    const body = (description: string) => ({
+      ...requestTerms(world, zones),
+      max_total_xof: budget.amount,
+      description,
+      accepts_alternatives: false,
+      warranty: "preferred",
+      ...(photos.length === 0 ? {} : { photo_upload_ids: photos }),
+    });
+    const { key, headers } = keyed(kind === "keyless");
+    if ((kind === "replay" || kind === "mismatch") && credentials && isPerson(role)) {
+      const first =
+        kind === "replay" ? note : nameSentinel(`what ${role} first writes in a request under the key`, readers);
+      if (first !== note) sentinels.push(first);
+      const answer = await inject({
+        method: "POST",
+        url: "/v1/intents",
+        headers: { authorization: `Bearer ${credentials.access}`, "idempotency-key": key },
+        payload: body(first.name),
+        as: { role, audience: "self" },
+      });
+      if (answer.statusCode !== 201) throw new Error(`privacy: ${role}'s first request answered ${answer.body}`);
+    }
+    return { body: body(note.name), headers, sentinels };
+  };
+}
+
+/**
+ * An edit of a request of the world's (updateIntent; B08; spec §4, §28), at the version it has now, as
+ * `kind` names it: its budget, description and photos (a fresh one of the caller's own), which make no
+ * revision; its quantity, which makes one (T26); at a version it hasn't reached; or without `If-Match`.
+ * The new budget and description are its buyer's alone (T8).
+ */
+function intentEdit(
+  which: keyof Requests["intents"],
+  kind: "immaterial" | "material" | "stale" | "unmatched" | "foreign" | "taken",
+) {
+  return async ({ world, role }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const readers: Role[] = [buyerOf(which)];
+    const { version } = await w.intentState(w.requests.intents[which]);
+    const note = nameSentinel(`a request's new description (${which}, ${kind})`, readers);
+    const budget = amountSentinel(`a request's new budget (${which}, ${kind})`, readers);
+    const sentinels: Sentinel[] = [note, budget];
+    let body: Record<string, unknown> = { max_total_xof: budget.amount, description: note.name };
+    if (kind === "material") body = { quantity: 2, description: note.name };
+    else if (kind === "foreign") body = { ...body, photo_upload_ids: [w.requests.foreignPhoto] };
+    else if (kind === "taken") body = { ...body, photo_upload_ids: [w.requests.photo] };
+    else if (isPerson(role)) {
+      const photo = await w.freshRequestPhoto(role);
+      sentinels.push({ label: `${role}'s photo for a request (${which})`, forms: [photo], visibleTo: [role] });
+      body = { ...body, photo_upload_ids: [photo] };
+    }
+    const ifMatch = kind === "unmatched" ? {} : { "if-match": kind === "stale" ? another(version) : current(version) };
+    return { body, headers: ifMatch, sentinels };
+  };
+}
+
+/**
+ * A renewal or a close of a request of the world's (renewIntent, closeIntent; B08; spec §4), at the
+ * version it has now, as `kind` names it: fresh; under a key its buyer sent just before (a replay, the
+ * buyer's own cell alone); at a version it hasn't reached; without `If-Match`; or without a key.
+ */
+function intentCommand(
+  path: "renewal" | "closure",
+  which: keyof Requests["intents"],
+  kind: "fresh" | "replay" | "stale" | "unmatched" | "keyless",
+) {
+  return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const id = w.requests.intents[which];
+    const { version } = await w.intentState(id);
+    const ifMatch = kind === "unmatched" ? {} : { "if-match": kind === "stale" ? another(version) : current(version) };
+    const { key, headers } = keyed(kind === "keyless");
+    if (kind === "replay" && credentials && role === buyerOf(which)) {
+      const first = await inject({
+        method: "POST",
+        url: `/v1/intents/${id}/${path}`,
+        headers: { authorization: `Bearer ${credentials.access}`, "idempotency-key": key, ...ifMatch },
+        as: { role, audience: "self" },
+      });
+      if (first.statusCode !== 201) throw new Error(`privacy: the buyer's first ${path} answered ${first.body}`);
+    }
+    return { headers: { ...headers, ...ifMatch } };
   };
 }
 
@@ -5774,6 +5913,425 @@ export const MATRIX: readonly Row[] = [
         params: () => ({ image_id: random("img") }),
         request: imageRevocationRequest("fresh"),
         cells: ADMIN_ONLY(studio(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // A draft's count of eligible branches (B07; ai §7.3; T65, T73): any account signed in to the app,
+    // counting alone, naming no branch; Studio's sessions don't call the app's operations. Each cell
+    // takes one of its account's 60 previews in ten minutes (0023).
+    operationId: "previewIntent",
+    states: [
+      {
+        name: "the catalog's variant, in Mes zones and the requests place",
+        database: "answers",
+        request: ({ world }) => Promise.resolve({ body: requestTerms(world) }),
+        cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
+      },
+      {
+        name: "with an archived zone added",
+        database: "answers",
+        request: ({ world }) =>
+          Promise.resolve({
+            body: requestTerms(world, {
+              extra_zone_ids: [planted(world).requests.zone, planted(world).shops.archived],
+            }),
+          }),
+        cells: byKind(UNAUTHENTICATED, self(422, "ZONE_NOT_ACTIVE"), UNAUTHENTICATED),
+      },
+      {
+        name: "a family never published",
+        database: "answers",
+        request: ({ world }) =>
+          Promise.resolve({
+            body: requestTerms(world, { product: { entry_id: planted(world).entries.draft, version: 1 } }),
+          }),
+        cells: byKind(UNAUTHENTICATED, self(404, "NOT_FOUND"), UNAUTHENTICATED),
+      },
+      {
+        // Last: each person's account set at its limit of previews (60 in ten minutes), which
+        // createIntent's first state sets back to none, since publications share it.
+        name: "past the account's limit of previews",
+        database: "answers",
+        request: async ({ world, role }) => {
+          if (isPerson(role)) await planted(world).readLimit(role, 60, "intent_preview");
+          return { body: requestTerms(world) };
+        },
+        cells: byKind(UNAUTHENTICATED, self(429, "RATE_LIMITED"), UNAUTHENTICATED),
+      },
+    ],
+  },
+  {
+    // Publishing a request (B07; spec §4; T8, T54, T65): any account signed in to the app publishes its
+    // own, told to the branches the predicate admits; its budget, description and photos are its own
+    // alone. Studio's sessions don't call the app's operations.
+    operationId: "createIntent",
+    states: [
+      {
+        name: "a request reaching the requests place, with a photo",
+        database: "answers",
+        request: async (context) => {
+          // previewIntent's last state left each account at the limit publications share.
+          if (isPerson(context.role)) await planted(context.world).readLimit(context.role, 0, "intent_preview");
+          return publication("fresh")(context);
+        },
+        cells: byKind(UNAUTHENTICATED, self(201), UNAUTHENTICATED),
+      },
+      {
+        name: "the same key and body again",
+        database: "answers",
+        request: publication("replay"),
+        cells: byKind(UNAUTHENTICATED, self(201), UNAUTHENTICATED),
+      },
+      {
+        name: "the same key with another description",
+        database: "answers",
+        request: publication("mismatch"),
+        cells: byKind(UNAUTHENTICATED, self(409, "IDEMPOTENCY_MISMATCH"), UNAUTHENTICATED),
+      },
+      {
+        name: "reaching only zones where no branch is admitted",
+        database: "answers",
+        request: publication("nobody"),
+        cells: byKind(UNAUTHENTICATED, self(409, "NO_ELIGIBLE_BRANCH"), UNAUTHENTICATED),
+      },
+      {
+        name: "with an archived zone added",
+        database: "answers",
+        request: publication("archived"),
+        cells: byKind(UNAUTHENTICATED, self(422, "ZONE_NOT_ACTIVE"), UNAUTHENTICATED),
+      },
+      {
+        name: "with another account's photo",
+        database: "answers",
+        request: publication("foreign"),
+        cells: byKind(UNAUTHENTICATED, self(404, "NOT_FOUND"), UNAUTHENTICATED),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        request: publication("keyless"),
+        cells: byKind(UNAUTHENTICATED, self(422, "INVALID_REQUEST"), UNAUTHENTICATED),
+      },
+    ],
+  },
+  {
+    // A request (B08; T7, T8): its buyer alone, with its budget and photos through URLs signed for
+    // them; anyone else NOT_FOUND, as for a missing one.
+    operationId: "getIntent",
+    states: [
+      {
+        name: "the owning buyer's request, with a photo",
+        database: "answers",
+        params: intentAt("read"),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "the owning buyer's request past its expiry",
+        database: "answers",
+        params: intentAt("expired"),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "the owning buyer's closed request",
+        database: "answers",
+        params: intentAt("closed"),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "the owning buyer's reserved request",
+        database: "answers",
+        params: intentAt("reserved"),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "the other buyer's request",
+        database: "answers",
+        params: intentAt("other"),
+        cells: buyerCells(NOT_FOUND_SELF, self(200)),
+      },
+      {
+        name: "an unknown request",
+        database: "answers",
+        params: () => ({ intent_id: unknownId("int") }),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+    ],
+  },
+  {
+    // The caller's own requests (B08), without budgets or photos: each account's own, never another's; a
+    // cursor among another's refused as no cursor at all.
+    operationId: "listMyIntents",
+    states: [
+      {
+        name: "each caller's own",
+        database: "answers",
+        cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
+      },
+      {
+        name: "each caller's own past their expiry",
+        database: "answers",
+        request: () => Promise.resolve({ query: { state: "expired" } }),
+        cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
+      },
+      {
+        name: "a cursor among another's requests",
+        database: "answers",
+        request: ({ world, role }) =>
+          Promise.resolve({
+            query: { cursor: planted(world).requests.intents[role === "buyer.owner" ? "other" : "read"] },
+          }),
+        cells: byKind(UNAUTHENTICATED, self(422, "INVALID_REQUEST"), UNAUTHENTICATED),
+      },
+    ],
+  },
+  {
+    // An edit (B08; spec §4, §28; T8, T26): its buyer alone, with If-Match; anyone else NOT_FOUND
+    // before If-Match is read, as for a missing request (T7).
+    operationId: "updateIntent",
+    states: [
+      {
+        name: "a new budget, description and photo",
+        database: "answers",
+        params: intentAt("editing"),
+        request: intentEdit("editing", "immaterial"),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "a new quantity, a new revision",
+        database: "answers",
+        params: intentAt("editing"),
+        request: intentEdit("editing", "material"),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "a version the request hasn't reached",
+        database: "answers",
+        params: intentAt("editing"),
+        request: intentEdit("editing", "stale"),
+        cells: buyerCells(self(409, "VERSION_CONFLICT")),
+      },
+      {
+        name: "no If-Match",
+        database: "answers",
+        params: intentAt("editing"),
+        request: intentEdit("editing", "unmatched"),
+        cells: buyerCells(self(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "with another account's photo",
+        database: "answers",
+        params: intentAt("editing"),
+        request: intentEdit("editing", "foreign"),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+      {
+        name: "with a photo another request shows",
+        database: "answers",
+        params: intentAt("editing"),
+        request: intentEdit("editing", "taken"),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+      {
+        name: "a request past its expiry",
+        database: "answers",
+        params: intentAt("expired"),
+        request: intentEdit("expired", "immaterial"),
+        cells: buyerCells(self(409, "INTENT_EXPIRED")),
+      },
+      {
+        name: "a closed request",
+        database: "answers",
+        params: intentAt("closed"),
+        request: intentEdit("closed", "immaterial"),
+        cells: buyerCells(self(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "the other buyer's request",
+        database: "answers",
+        params: intentAt("other"),
+        request: intentEdit("other", "immaterial"),
+        cells: buyerCells(NOT_FOUND_SELF, self(200)),
+      },
+      {
+        name: "an unknown request",
+        database: "answers",
+        params: () => ({ intent_id: unknownId("int") }),
+        request: intentEdit("editing", "immaterial"),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+    ],
+  },
+  {
+    // Extending a request (B08; spec §4; T1, T26, T54): its buyer alone, with a key and If-Match; anyone
+    // else NOT_FOUND before either is read (T7).
+    operationId: "renewIntent",
+    states: [
+      {
+        name: "a request past its expiry",
+        database: "answers",
+        params: intentAt("lapsed"),
+        request: intentCommand("renewal", "lapsed", "fresh"),
+        cells: buyerCells(self(201)),
+      },
+      {
+        name: "the same key again",
+        database: "answers",
+        params: intentAt("lapsed"),
+        request: intentCommand("renewal", "lapsed", "replay"),
+        cells: buyerCells(self(201)),
+      },
+      {
+        name: "a version the request hasn't reached",
+        database: "answers",
+        params: intentAt("lapsed"),
+        request: intentCommand("renewal", "lapsed", "stale"),
+        cells: buyerCells(self(409, "VERSION_CONFLICT")),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: intentAt("lapsed"),
+        request: intentCommand("renewal", "lapsed", "keyless"),
+        cells: buyerCells(self(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "a reserved request",
+        database: "answers",
+        params: intentAt("reserved"),
+        request: intentCommand("renewal", "reserved", "fresh"),
+        cells: buyerCells(self(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "a closed request",
+        database: "answers",
+        params: intentAt("closed"),
+        request: intentCommand("renewal", "closed", "fresh"),
+        cells: buyerCells(self(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "the other buyer's request",
+        database: "answers",
+        params: intentAt("other"),
+        request: intentCommand("renewal", "other", "fresh"),
+        cells: buyerCells(NOT_FOUND_SELF, self(201)),
+      },
+      {
+        name: "an unknown request",
+        database: "answers",
+        params: () => ({ intent_id: unknownId("int") }),
+        request: intentCommand("renewal", "lapsed", "fresh"),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+    ],
+  },
+  {
+    // Closing a request (B08; spec §4; T54): its buyer alone, with a key and If-Match; anyone else
+    // NOT_FOUND before either is read (T7).
+    operationId: "closeIntent",
+    states: [
+      {
+        name: "an active request",
+        database: "answers",
+        params: intentAt("closing"),
+        request: intentCommand("closure", "closing", "fresh"),
+        cells: buyerCells(self(201)),
+      },
+      {
+        name: "the same key again",
+        database: "answers",
+        params: intentAt("replayed"),
+        request: intentCommand("closure", "replayed", "replay"),
+        cells: buyerCells(self(201)),
+      },
+      {
+        name: "no If-Match",
+        database: "answers",
+        params: intentAt("closing"),
+        request: intentCommand("closure", "closing", "unmatched"),
+        cells: buyerCells(self(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "a closed request",
+        database: "answers",
+        params: intentAt("closed"),
+        request: intentCommand("closure", "closed", "fresh"),
+        cells: buyerCells(self(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "a reserved request",
+        database: "answers",
+        params: intentAt("reserved"),
+        request: intentCommand("closure", "reserved", "fresh"),
+        cells: buyerCells(self(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "an unknown request",
+        database: "answers",
+        params: () => ({ intent_id: unknownId("int") }),
+        request: intentCommand("closure", "closing", "fresh"),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+    ],
+  },
+  {
+    // A signed upload URL for one of the caller's own photos (B07; T14, T54): any account signed in to
+    // the app, for its own upload, naming no merchant.
+    operationId: "createMyUpload",
+    states: [
+      {
+        name: "a request photo",
+        database: "answers",
+        request: () =>
+          Promise.resolve({
+            body: { purpose: "request_photo", content_type: "image/jpeg", byte_size: 120_000 },
+            headers: keyed(false).headers,
+          }),
+        cells: byKind(UNAUTHENTICATED, self(201), UNAUTHENTICATED),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        request: () =>
+          Promise.resolve({ body: { purpose: "request_photo", content_type: "image/jpeg", byte_size: 120_000 } }),
+        cells: byKind(UNAUTHENTICATED, self(422, "INVALID_REQUEST"), UNAUTHENTICATED),
+      },
+    ],
+  },
+  {
+    // A buyer's upload's state (B07; T7, T14): its uploader alone, never a URL; a shop's upload read
+    // here is missing, for its uploader too.
+    operationId: "getMyUpload",
+    states: [
+      {
+        name: "the owning buyer's request photo",
+        database: "answers",
+        params: (world) => ({ upload_id: planted(world).requests.photo }),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "the owning buyer's photo still waiting for its check",
+        database: "answers",
+        params: (world) => ({ upload_id: planted(world).requests.pendingPhoto }),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "the owning buyer's photo the check refused",
+        database: "answers",
+        params: (world) => ({ upload_id: planted(world).requests.rejectedPhoto }),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "the owner's ready branch photo",
+        database: "answers",
+        params: (world) => ({ upload_id: planted(world).shops.uploads.ownerReady }),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+      {
+        name: "an unknown upload",
+        database: "answers",
+        params: () => ({ upload_id: unknownId("upl") }),
+        cells: buyerCells(NOT_FOUND_SELF),
       },
     ],
   },

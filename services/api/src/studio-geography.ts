@@ -6,10 +6,11 @@
 // A preview counts who a change would affect, against the geography's version, for the operator
 // who made it, for PREVIEW_MINUTES. Applying it is a command (./command.ts): its receipt; the
 // geography's lock taken whole; the clock; the policy; then the preview checked again: another operator's,
-// or none, is NOT_FOUND; expired, made against an older version, or counting differently now,
-// PREVIEW_STALE. The change sets the target's switch, raises the version, and writes the history
-// row, the audit event and an outbox event together. Nothing is deleted: an archived zone stays for
-// history and for the buyers who chose it (`Me.archived_zones`), and a change is undone by another.
+// or none, is NOT_FOUND; expired, made against an older version, or counting branches or buyers
+// differently now (open requests are shown, not compared), PREVIEW_STALE. The change sets the
+// target's switch, raises the version, and writes the history row, the audit event and an outbox
+// event together. Nothing is deleted: an archived zone stays for history and for the buyers who chose
+// it (`Me.archived_zones`), and a change is undone by another.
 
 import { OPERATIONS } from "@monbro/contracts";
 import type { FastifyReply, FastifyRequest } from "fastify";
@@ -21,6 +22,7 @@ import { audit, idempotencyKey, lockGeography, outbox, requestHash, runCommand, 
 import type { Deps } from "./deps.ts";
 import { geographyVersion } from "./geography.ts";
 import { newId } from "./ids.ts";
+import { openRequestsReaching } from "./open-requests.ts";
 import { send } from "./respond.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, fromMicros, later, pgInstant } from "./time/instants.ts";
@@ -59,19 +61,28 @@ async function switchOf(tx: postgres.TransactionSql, action: Action, targetId: s
 export const AFFECTED_SHOWN = 10;
 
 /**
- * Who the change touches, counted now: the branches in the zone, or in a zone of the locality, and
- * the buyers whose Mes zones hold it. Requests arrive with Stage 2, so those count none yet.
+ * Who the change touches, counted at `now`: the branches in the zone, or in a zone of the locality; the
+ * buyers whose Mes zones hold it; and the open requests that reach it (./open-requests.ts). A request is
+ * made under the geography's lock, shared, so none is made while a change holds it whole.
  */
-async function impactOf(tx: postgres.TransactionSql, action: Action, targetId: string): Promise<Impact> {
+async function impactOf(
+  tx: postgres.TransactionSql,
+  action: Action,
+  targetId: string,
+  now: ServerNow,
+): Promise<Impact> {
   const [row] =
     shapeOf(action).kind === "locality"
-      ? await tx<{ branches: number; buyers: number }[]>`
+      ? await tx<Impact[]>`
           SELECT (SELECT count(*)::int FROM app.branch WHERE locality_id = ${targetId}) AS branches,
-                 (SELECT count(DISTINCT user_id)::int FROM app.buyer_zone WHERE locality_id = ${targetId}) AS buyers`
-      : await tx<{ branches: number; buyers: number }[]>`
+                 (SELECT count(DISTINCT user_id)::int FROM app.buyer_zone WHERE locality_id = ${targetId}) AS buyers,
+                 (${openRequestsReaching(tx, tx`SELECT id FROM app.zone WHERE locality_id = ${targetId}`, now)})
+                   AS open_requests`
+      : await tx<Impact[]>`
           SELECT (SELECT count(*)::int FROM app.branch WHERE zone_id = ${targetId}) AS branches,
-                 (SELECT count(DISTINCT user_id)::int FROM app.buyer_zone WHERE zone_id = ${targetId}) AS buyers`;
-  return { branches: row?.branches ?? 0, buyers: row?.buyers ?? 0, open_requests: 0 };
+                 (SELECT count(DISTINCT user_id)::int FROM app.buyer_zone WHERE zone_id = ${targetId}) AS buyers,
+                 (${openRequestsReaching(tx, tx`SELECT id FROM app.zone WHERE id = ${targetId}`, now)}) AS open_requests`;
+  return { branches: row?.branches ?? 0, buyers: row?.buyers ?? 0, open_requests: row?.open_requests ?? 0 };
 }
 
 /** The first affected branches, by name (Studio's BranchRef: a branch's id, merchant, name and zone). */
@@ -182,7 +193,7 @@ export async function previewGeographyChange(
     if (current === null) return { refusal: "NOT_FOUND", facts: { param: "target_id" } };
     // Opening what's open, or closing what's closed, changes nothing: the contract has no other code.
     if (current === shapeOf(body.action).active) return { refusal: "INVALID_REQUEST", facts: { param: "action" } };
-    const impact = await impactOf(tx, body.action, body.target_id);
+    const impact = await impactOf(tx, body.action, body.target_id, now);
     const id = newId("gpv");
     const expires = later(now, PREVIEW_MINUTES * 60_000);
     await tx`
@@ -282,11 +293,10 @@ export async function applyGeographyChange(
     if (!preview) return { refusal: "NOT_FOUND", facts: { param: "preview_id" } };
     const expired = now.epochMicroseconds >= (fromMicros(preview.expires_us) ?? 0n);
     if (expired || preview.geography_version !== version) return { refusal: "PREVIEW_STALE" };
-    const impact = await impactOf(tx, preview.action, preview.target_id);
-    const counted =
-      impact.branches === preview.impact_branches &&
-      impact.buyers === preview.impact_buyers &&
-      impact.open_requests === preview.impact_open_requests;
+    const impact = await impactOf(tx, preview.action, preview.target_id, now);
+    // Open requests are shown, not compared: they expire and close without this lock, so a count of
+    // them would make an apply stale with nothing in the geography changed (the contract's rule).
+    const counted = impact.branches === preview.impact_branches && impact.buyers === preview.impact_buyers;
     if (!counted) return { refusal: "PREVIEW_STALE" };
 
     const { kind, active } = shapeOf(preview.action);

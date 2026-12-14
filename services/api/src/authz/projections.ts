@@ -147,6 +147,10 @@ export const UNIONS: Readonly<
     key: "source",
     members: { shop: "StudioShopSubmission", buyer: "StudioBuyerSubmission" },
   },
+  Requirement: {
+    key: "type",
+    members: { choice: "ChoiceRequirement", number: "NumberRequirement", boolean: "BooleanRequirement" },
+  },
 };
 
 /** What an approval or a match registered (slice 2d), the same for the shop and for Studio. */
@@ -261,6 +265,64 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     UploadTicket: ["upload_id", "upload_url", "headers:UploadTicket.headers[]", "expires_at", "server_time"],
     "UploadTicket.headers": ["name", "value"],
     Upload: ["id", "purpose", "content_type", "status", "rejection", "created_at", "ready_at"],
+    BuyerUpload: ["id", "purpose", "content_type", "status", "rejection", "created_at", "ready_at"],
+    // The buyer about their own requests (B07, B08; spec §4; T8, T14): the budget, which no other answer
+    // carries; the product as its revision names it, with the public squares of its image; the zones; the
+    // photos through URLs signed for the buyer alone; and how many branches the predicate admits, naming
+    // none (T73). Never a branch, a dispatch or another person.
+    IntentPreview: ["eligible_branches", "server_time"],
+    Intent: [
+      "id",
+      "reference",
+      "state",
+      "revision",
+      "product:IntentProduct",
+      "requirements:Requirement[]",
+      "condition",
+      "quantity",
+      "max_total_xof",
+      "zones:ZoneRef[]",
+      "description",
+      "accepts_alternatives",
+      "warranty",
+      "photos:PrivatePhoto[]",
+      "eligible_branches",
+      "offers_received",
+      "version",
+      "expires_at",
+      "created_at",
+      "updated_at",
+      "server_time",
+    ],
+    IntentProduct: [
+      "kind",
+      "entry_id",
+      "version",
+      "title",
+      "brand",
+      "model",
+      "grade",
+      "pack:Pack",
+      "image:CatalogImage",
+      "archived",
+    ],
+    ChoiceRequirement: ["type", "key", "label", "display", "importance", "source", "value"],
+    NumberRequirement: ["type", "key", "label", "display", "importance", "source", "value", "comparison"],
+    BooleanRequirement: ["type", "key", "label", "display", "importance", "source", "value"],
+    PrivatePhoto: ["id", "url", "url_expires_at"],
+    IntentPage: ["items:IntentSummary[]", "next_cursor", "server_time"],
+    IntentSummary: [
+      "id",
+      "reference",
+      "state",
+      "title",
+      "image:CatalogImage",
+      "quantity",
+      "offers_received",
+      "expires_at",
+      "updated_at",
+    ],
+    IntentRevision: ["intent:Intent", "material", "reconfirm_offer_ids[]", "withdrawn_offer_ids[]", "server_time"],
     // The buyer about their own suggestions of missing products (B06, B08; cat §6.3; FQ55): what they
     // wrote and corrected, Studio's requests by what they read, a rejection's reason, and the entry it
     // resolved to by its public card (as everyone reads it); never the operator, Studio's own note, a

@@ -749,7 +749,7 @@ describe("the projection rules (T9, T13, T14)", () => {
     ];
     const match = of("LeadMatch", ["registration_id", "variant", "condition", "alternative"]);
     const offerProduct = of("OfferProduct", ["variant", "catalog_version", "condition", "alternative"]);
-    const lead = ["id", "branch", "state", "quantity", "condition", "zone", "expires_at", "received_at"];
+    const lead = ["id", "reference", "branch", "state", "quantity", "condition", "zone", "expires_at", "received_at"];
     const thread = of("Thread", ["id", "intent_id", "branch", "state", "last_message_at", "created_at"]);
     const pinned: Record<string, string[]> = {
       LeadPage: [

@@ -223,6 +223,51 @@ export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Recor
     UploadTicket: ["upload_id", "upload_url", "headers", "expires_at", "server_time"],
     "UploadTicket.headers": ["name", "value"],
     Upload: ["id", "purpose", "content_type", "status", "rejection", "created_at", "ready_at"],
+    BuyerUpload: ["id", "purpose", "content_type", "status", "rejection", "created_at", "ready_at"],
+    // The buyer's own requests (spec §4; T8, T14): the budget, here alone; the product as its revision
+    // names it; the zones; the photos by URLs signed for the buyer; a count of branches, naming none (T73).
+    IntentPreview: ["eligible_branches", "server_time"],
+    Intent: [
+      "id",
+      "reference",
+      "state",
+      "revision",
+      "product",
+      "requirements",
+      "condition",
+      "quantity",
+      "max_total_xof",
+      "zones",
+      "description",
+      "accepts_alternatives",
+      "warranty",
+      "photos",
+      "eligible_branches",
+      "offers_received",
+      "version",
+      "expires_at",
+      "created_at",
+      "updated_at",
+      "server_time",
+    ],
+    IntentProduct: ["kind", "entry_id", "version", "title", "brand", "model", "grade", "pack", "image", "archived"],
+    ChoiceRequirement: ["type", "key", "label", "display", "importance", "source", "value"],
+    NumberRequirement: ["type", "key", "label", "display", "importance", "source", "value", "comparison"],
+    BooleanRequirement: ["type", "key", "label", "display", "importance", "source", "value"],
+    PrivatePhoto: ["id", "url", "url_expires_at"],
+    IntentPage: ["items", "next_cursor", "server_time"],
+    IntentSummary: [
+      "id",
+      "reference",
+      "state",
+      "title",
+      "image",
+      "quantity",
+      "offers_received",
+      "expires_at",
+      "updated_at",
+    ],
+    IntentRevision: ["intent", "material", "reconfirm_offer_ids", "withdrawn_offer_ids", "server_time"],
     // The buyer's own suggestions of missing products (cat §6.3; FQ55): what they wrote, Studio's
     // requests by what they read, a rejection's reason, the entry's public card; never the operator,
     // Studio's own note, a resolution's note or the duplicate group.
@@ -756,6 +801,11 @@ const cardSquares = (audience: ScannerAudience, ...at: string[]): SignedPlace[] 
   squares(audience, ...at, "image"),
   squares(audience, ...at, "variants", "[]", "image"),
 ];
+/** A request's photos and its product's image (B08), for its buyer: in an Intent, or under `at`. */
+const intentUrls = (...at: string[]): SignedPlace[] => [
+  { audience: "self", path: [...at, "photos", "[]", "url"], kind: "read", object: { sibling: "id" } },
+  squares("self", ...at, "product", "image"),
+];
 const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   createUpload: [{ audience: "self", path: ["upload_url"], kind: "upload", object: { sibling: "upload_id" } }],
   createBranch: [BRANCH_PHOTOS],
@@ -798,6 +848,15 @@ const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   revokeCatalogImage: [squares("studio", "image")],
   // The image's own checked original: the matrix names its upload beside the path's image.
   createCatalogImageReadUrl: [{ audience: "studio", path: ["url"], kind: "read", object: { param: "upload_id" } }],
+  // Slice 3: the buyer's own uploads, and their requests' photos (each its own checked copy) and product
+  // image's squares, to the buyer alone (T14).
+  createMyUpload: [{ audience: "self", path: ["upload_url"], kind: "upload", object: { sibling: "upload_id" } }],
+  createIntent: intentUrls(),
+  getIntent: intentUrls(),
+  renewIntent: intentUrls(),
+  closeIntent: intentUrls(),
+  updateIntent: intentUrls("intent"),
+  listMyIntents: [squares("self", "items", "[]", "image")],
 };
 
 /**
