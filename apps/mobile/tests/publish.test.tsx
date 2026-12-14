@@ -500,6 +500,46 @@ test("an added zone closed since stops the count on B07, until it's taken off", 
   expect(screen.queryByTestId("publish-count-zone-closed")).toBeNull();
 });
 
+// The count shares the publication's limit (the api lane's PR #148: previewIntent, createIntent and
+// a material edit, 60 in 10 minutes): the server's wait said, nothing sent before it ends, then the
+// count read again on its own; no publishing meanwhile.
+test("too many count reads on B07: the server's wait said, then the count read again on its own", async () => {
+  signIn();
+  reply("POST /v1/intent-previews", refusal(429, "RATE_LIMITED", { retry_after_seconds: 30 }));
+  await openWith();
+  expect(await screen.findByTestId("publish-count-limited")).toBeTruthy();
+  expect(screen.getByText(tb("manage.rateLimited", { time: "00:30" }))).toBeTruthy();
+  expect(screen.getByText(tb("publish.countLimited"))).toBeTruthy();
+  expect(screen.queryByTestId("publish-count-retry")).toBeNull();
+  const reads = () => sent("POST", "/v1/intent-previews").length;
+  const before = reads();
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(29_000);
+  });
+  expect(reads()).toBe(before);
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(1_500);
+  });
+  await settle();
+  expect(await screen.findByTestId("publish-count")).toBeTruthy();
+  expect(reads()).toBe(before + 1);
+  expect(screen.queryByTestId("publish-count-limited")).toBeNull();
+});
+
+test("too many count reads with no wait given: « plus tard », and nothing read again on its own", async () => {
+  signIn();
+  reply("POST /v1/intent-previews", refusal(429, "RATE_LIMITED"));
+  await openWith();
+  expect(await screen.findByTestId("publish-count-limited")).toBeTruthy();
+  expect(screen.getByText(tb("manage.rateLimitedLater"))).toBeTruthy();
+  expect(screen.getByText(tb("publish.countLimitedLater"))).toBeTruthy();
+  const before = sent("POST", "/v1/intent-previews").length;
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(600_000);
+  });
+  expect(sent("POST", "/v1/intent-previews")).toHaveLength(before);
+});
+
 test("NO_ELIGIBLE_BRANCH at publishing shows F16 and publishes nothing; the draft stays", async () => {
   signIn();
   await openWith();
@@ -546,7 +586,7 @@ test("an added zone closed, a photo gone or a catalog moved on: nothing publishe
   expect(sent("POST", "/v1/intents").at(-1)?.body).toMatchObject({ product: { entry_id: TV_FAMILY.id, version: 2 } });
 });
 
-test("a photo the server no longer has: MEDIA_NOT_READY, and Modifier ma recherche back to B06", async () => {
+test("a photo the server no longer has: NOT_FOUND naming it, and Modifier ma recherche back to B06", async () => {
   signIn();
   world.uploads.set("upl_7", {
     id: "upl_7",
@@ -566,6 +606,26 @@ test("a photo the server no longer has: MEDIA_NOT_READY, and Modifier ma recherc
   await fireEvent.press(screen.getByTestId("preview-to-photo"));
   await settle();
   expect(await screen.findByTestId("compose-photo-gone")).toBeTruthy();
+});
+
+test("a photo not checked yet at publishing: MEDIA_NOT_READY, the same stop, nothing published", async () => {
+  signIn();
+  world.uploads.set("upl_7", {
+    id: "upl_7",
+    purpose: "request_photo",
+    content_type: "image/jpeg",
+    byte_size: 240_000,
+    status: "ready",
+  });
+  await openWith({ terms: terms({ photoId: "upl_7" }) });
+  await toPreview();
+  const upload = world.uploads.get("upl_7");
+  if (upload) upload.status = "processing";
+  await fireEvent.press(screen.getByTestId("preview-publish"));
+  await settle();
+  expect(await screen.findByTestId("preview-photoLapsed")).toBeTruthy();
+  expect(sent("POST", "/v1/intents").at(-1)?.body).toMatchObject({ photo_upload_ids: ["upl_7"] });
+  expect(world.intents).toEqual([]);
 });
 
 test("a guest signs in from B06 and lands on B07 with the draft carried into the account", async () => {

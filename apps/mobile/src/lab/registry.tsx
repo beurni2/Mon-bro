@@ -1135,6 +1135,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B07-zones-ajoutees": () => zonesForm({ extra: labPublish.added, count: { kind: "read", eligible: 4 } }),
   "B07-ajouter-des-zones": () => zonesForm({ adding: true, others: labPublish.others }),
   "B07-comptage": () => zonesForm({ count: { kind: "loading" } }),
+  "B07-comptage-trop-d-essais": () => zonesForm({ count: { kind: "rateLimited", wait: 42 } }),
   "B07-zone-fermee": () => zonesForm({ count: { kind: "zoneClosed" } }),
   "B07-aucune-boutique": () =>
     zonesForm({
@@ -1272,6 +1273,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   ),
   "B08-modification-non-confirmee": () => editReview(editMaterial, { stop: { kind: "lost" }, held: true }),
   "B08-modification-recherche-changee": () => editReview(editMaterial, { stop: { kind: "changed" } }),
+  "B08-modification-photo-indisponible": () => editReview(editMaterial, { stop: { kind: "photoGone" } }),
   "B08-modification-recherche-expiree": () => editReview(editMaterial, { stop: { kind: "expired" } }),
   "B08-modification-impossible": () => (
     <WithTabs active="recherches">

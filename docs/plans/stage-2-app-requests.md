@@ -450,3 +450,26 @@ Every typed `Intent`, `IntentSummary`, `LeadSummary` and `Lead` fixture carries 
 ### Follow-up, once the api lane makes `reference` required
 
 A small branch drops the fallbacks: the shapes refuse an answer without a reference, `reference` becomes required in `OwnLead` and the fake API, the "served without" tests become refusal tests, and `BUSTER` in `src/api/cache.ts` goes up, so a list kept on the phone before, without references, is dropped at launch and read again.
+
+## On `dev`: the api lane's readings (`app/st2-live-readings`)
+
+The api lane's PR #148 (requests, migration 0023) and PR #151 (Demandes for shops, migration 0024) are on `dev`, with their readings of 14 December (16:24 and 19:25 UTC). Checked against the app, four things change; the rest already holds.
+
+- **B07's count under the limit.** `previewIntent`, `createIntent` and an edit that changes the product, requirements, condition or zones share one limit (60 in 10 minutes). Publishing and editing already say the server's wait and keep their key (PR #141). The count said « Le nombre de boutiques n’a pas pu être lu » with « Réessayer », which would only be refused again. Now it says the server's wait (`src/screens/failures.ts` `tooManyTitle`) with « Le nombre de boutiques sera lu à nouveau à la fin du délai. » and no button. It reads again on its own once the wait ends, while the screen is shown and no read is out (`src/requests/PublishFlow.tsx` `useCount`, as B05's counts in PR #149). With no wait given it says « plus tard » and waits for the next change of terms or zones, or the next visit. New state: B07 / Comptage · trop d’essais.
+- **A photo the buyer may no longer attach.**
+    - **Publishing:** `createIntent` answers NOT_FOUND naming `photo_upload_ids`. That was read as the product gone, back to B06. It now stops on B07's preview as the lapsed photo already does for MEDIA_NOT_READY (`preview-photoLapsed`, « Ta photo n’est plus disponible… »).
+    - **Editing:** `updateIntent` answers NOT_FOUND with no param, as for a missing request. With a new photo in the edit, the request is read again. If it is still there at the version the form opened on, the photo was the cause: « Ta nouvelle photo n’est plus disponible », and the form goes back to the request's own photo, or to none (`src/requests/EditFlow.tsx`, `useReferencePhoto().reset`); « Enregistrer les modifications » waits for the form, since the edit without the photo may be empty. If it is gone or changed since, it reads as a missing request does; if it can't be read, as the edit's failure. New state: B08 / Modification · photo indisponible.
+    - **Fake API:** `tests/fake-api.ts` now answers as the server does: an upload that isn't there is NOT_FOUND, and one not checked yet is MEDIA_NOT_READY.
+- **A lead repeated across pages.** A lead's received time may move later between pages: a later page may repeat a lead but never skips one. `src/api/leads.ts` `leadsQuery` keeps each lead once, where it first came, so no card shows twice.
+- **Already holding:**
+    - A cashier or finance staff never reads Demandes (`answer_requests`, M03 / Accès refusé). A FORBIDDEN on the way reads the role again (`useLost`).
+    - A lead the branch may no longer read answers NOT_FOUND and reads as gone.
+    - The list replaces the kept copy at each read.
+    - The leads' photos are read, never kept.
+    - Every lead reads `open` until the api lane's slices 4 and 5, which M05's badges already follow.
+
+### Tests first
+
+- `tests/publish.test.tsx`: too many count reads, then the server's wait, then one read again after it (and none before); with no wait, none on its own; a photo the server no longer has, NOT_FOUND naming it, stops as the photo; one not checked yet, MEDIA_NOT_READY, the same.
+- `tests/edit.test.tsx`: a new photo gone before the save is said as the photo, the request's own kept, nothing saved, one way back to the form and the save disabled; on a request with no photo, the form back to none; the request not read again, the edit's failure; changed meanwhile, changed; gone too, its gone state.
+- `tests/leads.test.tsx`: a lead a later page repeats is shown and kept once, in the place it first came.

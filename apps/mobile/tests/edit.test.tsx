@@ -39,6 +39,7 @@ import {
   TV_FAMILY,
   world,
 } from "./fake-api.ts";
+import { nextPhoto } from "./files.ts";
 import { persisted } from "./persisted.ts";
 
 const SecureStore = jest.requireMock<{ __items: Map<string, string> }>("expo-secure-store");
@@ -474,6 +475,119 @@ test("the request's photo removed: an empty list goes, and the review says Retir
   expect(within(screen.getByTestId("edit-change-photo")).getByText(tb("edit.photoRemoved"))).toBeTruthy();
   await save();
   expect(lastEdit()).toEqual({ photo_upload_ids: [] });
+});
+
+// A new photo whose upload lapsed before the save answers NOT_FOUND with no param, as a missing
+// request does (the api lane's PR #148): the request read again says which.
+test("a new photo gone before the save: said as the photo, the request's own kept, nothing saved", async () => {
+  signIn();
+  published({
+    photos: [
+      {
+        id: "pho_1",
+        url: "https://example.supabase.co/object/sign/private/requests/upl_1?token=ticket-sentinel-1",
+        url_expires_at: "2026-12-08T09:40:00.000Z",
+      },
+    ],
+  });
+  await startEdit();
+  // Replaced: the request's photo removed, a new one added.
+  await fireEvent.press(screen.getByTestId("compose-photo-remove"));
+  nextPhoto({ name: "tele.jpg" });
+  await fireEvent.press(await screen.findByTestId("compose-photo-add"));
+  await settle();
+  expect(await screen.findByTestId("compose-photo-sent")).toBeTruthy();
+  const uploadId = [...world.uploads.keys()].at(-1) ?? "";
+  world.uploads.delete(uploadId);
+  await toReview();
+  await save();
+  expect(await screen.findByTestId("edit-stop-photoGone")).toBeTruthy();
+  expect(screen.getByText(tb("edit.photoGoneTitle"))).toBeTruthy();
+  // One way back to the form, and no save of an edit that may now be empty.
+  expect(screen.getAllByText(tb("edit.keepEditing"))).toHaveLength(1);
+  expect(screen.getByTestId("edit-save")).toBeDisabled();
+  expect(lastEdit()).toEqual({ photo_upload_ids: [uploadId] });
+  expect(world.intents[0]?.photos.map((one) => one.id)).toEqual(["pho_1"]);
+  // Back to the form: the request's own photo, and nothing left to save.
+  await fireEvent.press(screen.getByTestId("edit-stop-form"));
+  await settle();
+  expect(await screen.findByTestId("compose-photo-sent")).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("edit-next"));
+  expect(await screen.findByTestId("edit-nothing")).toBeTruthy();
+  expect(edits()).toHaveLength(1);
+});
+
+test("a new photo gone before the save, on a request with none: the form back to no photo", async () => {
+  signIn();
+  published();
+  await startEdit();
+  nextPhoto({ name: "tele.jpg" });
+  await fireEvent.press(screen.getByTestId("compose-photo-add"));
+  await settle();
+  expect(await screen.findByTestId("compose-photo-sent")).toBeTruthy();
+  world.uploads.delete([...world.uploads.keys()].at(-1) ?? "");
+  await toReview();
+  await save();
+  expect(await screen.findByTestId("edit-stop-photoGone")).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("edit-stop-form"));
+  await settle();
+  // No photo said, and one may be added again.
+  expect(await screen.findByTestId("compose-photo-add")).toBeTruthy();
+  expect(screen.queryByTestId("compose-photo-sent")).toBeNull();
+  await fireEvent.press(screen.getByTestId("edit-next"));
+  expect(await screen.findByTestId("edit-nothing")).toBeTruthy();
+  expect(world.intents[0]?.photos).toEqual([]);
+});
+
+test("a new photo refused and the request not read again: said as a failure, nothing claimed", async () => {
+  signIn();
+  published();
+  await startEdit();
+  nextPhoto({ name: "tele.jpg" });
+  await fireEvent.press(screen.getByTestId("compose-photo-add"));
+  await settle();
+  expect(await screen.findByTestId("compose-photo-sent")).toBeTruthy();
+  world.uploads.delete([...world.uploads.keys()].at(-1) ?? "");
+  await toReview();
+  reply("GET /v1/intents/int_1", refusal(503, "SERVICE_UNAVAILABLE"));
+  await save();
+  expect(await screen.findByTestId("edit-stop-failed")).toBeTruthy();
+  expect(screen.queryByTestId("edit-stop-photoGone")).toBeNull();
+  expect(screen.queryByTestId("request-gone")).toBeNull();
+});
+
+test("a new photo refused and the request changed meanwhile: said as changed, not the photo", async () => {
+  signIn();
+  published();
+  await startEdit();
+  nextPhoto({ name: "tele.jpg" });
+  await fireEvent.press(screen.getByTestId("compose-photo-add"));
+  await settle();
+  expect(await screen.findByTestId("compose-photo-sent")).toBeTruthy();
+  world.uploads.delete([...world.uploads.keys()].at(-1) ?? "");
+  await toReview();
+  // Edited elsewhere since the form opened (another phone): a later version.
+  const intent = world.intents[0];
+  if (intent) intent.version += 1;
+  reply("PATCH /v1/intents/int_1", refusal(404, "NOT_FOUND"));
+  await save();
+  expect(await screen.findByTestId("edit-stop-changed")).toBeTruthy();
+  expect(screen.queryByTestId("edit-stop-photoGone")).toBeNull();
+});
+
+test("a new photo and a request gone meanwhile: said as the request gone, not the photo", async () => {
+  signIn();
+  published();
+  await startEdit();
+  nextPhoto({ name: "tele.jpg" });
+  await fireEvent.press(screen.getByTestId("compose-photo-add"));
+  await settle();
+  expect(await screen.findByTestId("compose-photo-sent")).toBeTruthy();
+  world.intents.length = 0;
+  await toReview();
+  await save();
+  expect(await screen.findByTestId("request-gone")).toBeTruthy();
+  expect(screen.queryByTestId("edit-stop-photoGone")).toBeNull();
 });
 
 /** B05 inside the edit: the words searched. */

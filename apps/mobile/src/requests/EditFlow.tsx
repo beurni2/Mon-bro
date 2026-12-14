@@ -408,6 +408,36 @@ export function EditScreen() {
         say({ kind: "changed" });
         return;
       }
+      // A new photo the buyer may no longer attach (its upload lapsed) answers NOT_FOUND with no
+      // param, as a missing request does (the api lane's PR #148): the request read again says which.
+      const failure = failureOf(error);
+      if (failure.kind === "missing" && failure.param === null && (sent.photo_upload_ids?.length ?? 0) > 0) {
+        hold(null);
+        await client.cancelQueries({ queryKey: keys.intent(opened.id) });
+        const read = await client
+          .query({
+            queryKey: keys.intent(opened.id),
+            queryFn: intentQuery(send, opened.id),
+            networkMode: "always",
+            retry: false,
+            staleTime: 0,
+          })
+          .catch(() => undefined);
+        if (!mounted.current) return;
+        if (read?.data && read.data.version === opened.version) {
+          // Still there as it was: the photo was the cause. The form goes back to the request's
+          // own photo, or to none, for the buyer to add the new one again or leave it.
+          reference.reset();
+          const now = termsNow.current;
+          if (now) updateNow.current({ ...now, photoId: opened.photos[0]?.id ?? null });
+          say({ kind: "photoGone" });
+        } else if (read) {
+          // Gone, or changed since the form opened: as a missing request answers.
+          void client.invalidateQueries({ queryKey: keys.myIntents() });
+          say({ kind: "changed" });
+        } else say({ kind: "failed" });
+        return;
+      }
       // Too many tries or an ended session: this one wasn't judged, so a held try stays held.
       if (!keepsKey(error)) hold(null);
       if (refused.kind === "changed" || refused.kind === "expired")

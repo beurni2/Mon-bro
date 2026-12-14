@@ -114,9 +114,12 @@ export const ownLead = (lead: LeadSummaryBody): OwnLead => ({
 const MOST_PAGES = 10;
 
 /** `GET /v1/branches/{id}/leads`: every page of the branch's leads, in the server's order (open
- * first, then the newest received). */
+ * first, then the newest received). A lead's received time may move later between pages, so a
+ * later page may repeat a lead, never skip one (the api lane's PR #151): each is kept once, where it
+ * first came. */
 export const leadsQuery = (send: Send, branchId: string) => async (): Promise<Fetched<BranchLeads>> => {
   const items: OwnLead[] = [];
+  const seen = new Set<string>();
   let cursor: string | undefined;
   let at: string | null = null;
   let serverTime = "";
@@ -135,7 +138,11 @@ export const leadsQuery = (send: Send, branchId: string) => async (): Promise<Fe
     if (answer.data.items.some((one) => one.branch.id !== branchId)) throw new FailureError({ kind: "unavailable" });
     at ??= answer.at;
     serverTime ||= answer.data.server_time;
-    items.push(...answer.data.items.map(ownLead));
+    for (const lead of answer.data.items) {
+      if (seen.has(lead.id)) continue;
+      seen.add(lead.id);
+      items.push(ownLead(lead));
+    }
     cursor = answer.data.next_cursor;
     if (!cursor) break;
   }

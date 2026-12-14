@@ -443,6 +443,27 @@ test("every page of the list is read; a refresh whose next page doesn't come kee
   expect(savedCache()).not.toContain(third.id);
 });
 
+// After a cursor whose lead left the list, the server starts again from the top (the api lane's
+// PR #151): a page may repeat leads but never skips one. Each is shown and kept once, where it
+// first came.
+test("a lead a later page repeats is shown and kept once, in the place it first came", async () => {
+  awa();
+  const first = addLead(BRANCH);
+  const second = addLead(BRANCH, { title: "Téléviseur 50 pouces" });
+  const third = addLead(BRANCH, { title: "Téléviseur 55 pouces" });
+  // A first page of two, with a cursor to the fake's second item: the next page repeats it.
+  reply(`GET ${LEADS}`, async (next) => {
+    const body = (await next().json()) as { items: unknown[]; server_time: string };
+    return json(200, { items: body.items.slice(0, 2), server_time: body.server_time, next_cursor: "1" });
+  });
+  await open();
+  expect(await screen.findByTestId(`leads-item-${third.id}`)).toBeTruthy();
+  expect(sent("GET", LEADS)).toHaveLength(2);
+  expect(screen.getAllByTestId(`leads-item-${second.id}`)).toHaveLength(1);
+  const kept = queryClient.getQueryData<{ data: { items: { id: string }[] } }>(keys.branch(BRANCH, "leads"));
+  expect(kept?.data.items.map((one) => one.id)).toEqual([first.id, second.id, third.id]);
+});
+
 test("a lead or an offer naming another branch is refused: nothing of it is shown (T20)", async () => {
   awa([gounghin, pissy]);
   const lead = addLead(BRANCH);
