@@ -503,6 +503,7 @@ export function PublishedScreen() {
     <Published
       onBack={back}
       twice={envoi === "double"}
+      reference={found.reference}
       product={{
         kind: found.product.kind,
         id: found.product.entry_id,

@@ -53,6 +53,8 @@ afterAll(() => {
 
 const BRANCH = "brn_mer_1_1";
 const LEADS = `/v1/branches/${BRANCH}/leads`;
+/** The word joiner a request's reference carries on each side of its hyphen on screen (FQ48). */
+const WJ = "\u2060";
 
 function signIn() {
   SecureStore.__items.set("mb.session", JSON.stringify({ ...session, cache_tag: "tag-ben" }));
@@ -129,13 +131,19 @@ test("the list shows each lead with the product it matched, its terms and expiry
 
 test("a lead's detail shows what the buyer shared, its photo through the signed URL, never kept on the phone", async () => {
   awa();
-  const lead = addLead(BRANCH);
+  const lead = addLead(BRANCH, { reference: "P3VN-8JRC" });
   await open();
   await fireEvent.press(await screen.findByTestId(`leads-open-${lead.id}`));
   expect(await screen.findByTestId("lead-open")).toBeTruthy();
   expect(screen.getByText(tp("leads.titles.open"))).toBeTruthy();
   expect(screen.getByText(tp("leads.allBrands"))).toBeTruthy();
-  expect(screen.getByText(tp("leads.version", { revision: 1 }))).toBeTruthy();
+  // The request's short reference, whole on one line (a word joiner on each side of its hyphen),
+  // and letter by letter to a screen reader (FQ48).
+  const version = screen.getByTestId("lead-version");
+  expect(version.props.children).toBe(tp("leads.referenceVersion", { reference: `P3VN${WJ}-${WJ}8JRC`, revision: 1 }));
+  expect(version.props.accessibilityLabel).toBe(
+    tp("leads.referenceVersion", { reference: "P 3 V N, 8 J R C", revision: 1 }),
+  );
   expect(screen.getByTestId("lead-preference-resolution").props.accessibilityLabel).toBe(
     `${tp("leads.preference", { label: "Résolution" })}, 4K`,
   );
@@ -239,7 +247,7 @@ test("a lead the branch may no longer read reads Demande indisponible, keeps the
 
 test("F18: an offer to reconfirm after the buyer's revision says so, with its old total", async () => {
   awa();
-  const lead = addLead(BRANCH, { revision: 2 });
+  const lead = addLead(BRANCH, { revision: 2, reference: "H6PX-2CRV" });
   addOffer(lead, { state: "to_reconfirm" });
   await open();
   expect(await screen.findByTestId(`leads-badge-${lead.id}`)).toBeTruthy();
@@ -247,7 +255,9 @@ test("F18: an offer to reconfirm after the buyer's revision says so, with its ol
   await fireEvent.press(screen.getByTestId(`leads-open-${lead.id}`));
   expect(await screen.findByTestId("lead-reconfirm")).toBeTruthy();
   expect(screen.getByText(tp("leads.titles.reconfirm"))).toBeTruthy();
-  expect(screen.getByText(tp("leads.version", { revision: 2 }))).toBeTruthy();
+  expect(screen.getByTestId("lead-version").props.children).toBe(
+    tp("leads.referenceVersion", { reference: `H6PX${WJ}-${WJ}2CRV`, revision: 2 }),
+  );
   expect(await screen.findByText(tp("leads.suspendedBodyOne", { revision: 1 }))).toBeTruthy();
   expect(screen.getByTestId("lead-offer-total").props.accessibilityLabel).toBe(
     `${tp("leads.oldTotalOne")}, ${formatAmount(135_000)}`,
@@ -518,4 +528,40 @@ test("a lead opened at one branch reads nothing for another once it's chosen (T2
   });
   expect(world.calls.filter((call) => call.path.startsWith("/v1/branches/brn_mer_1_2/leads/"))).toEqual([]);
   expect(world.calls.filter((call) => call.path.startsWith("/v1/branches/brn_mer_1_2/offers/"))).toEqual([]);
+});
+
+// The request's short reference (FQ48; the api lane's PR #148): the label the shop and the buyer
+// both say, never a way in (T7) and nothing about the buyer (T8).
+test("each lead says its request's reference, as F16, F17 and F21 draw it, kept on the phone with the list", async () => {
+  awa();
+  const lead = addLead(BRANCH, { reference: "M4QA-7WZE" });
+  const ended = addLead(BRANCH, { id: "int_ended", state: "ended", reference: "B9DK-3TSN" });
+  addOffer(ended, { state: "ended" });
+  await open();
+  const badge = await screen.findByTestId(`leads-reference-${lead.id}`);
+  expect(badge.props.accessibilityLabel).toBe(tp("leads.reference", { reference: "M 4 Q A, 7 W Z E" }));
+  expect(
+    within(badge).getByText(`${tp("leads.reference", { reference: `M4QA${WJ}-${WJ}7WZE` })}${BADGE_ROOM}`),
+  ).toBeTruthy();
+  expect(screen.getByTestId(`leads-reference-${ended.id}`)).toBeTruthy();
+  // The list is kept on the phone as the server sent it: the reference as drawn, without the joiners.
+  expect(savedCache()).toContain("M4QA-7WZE");
+
+  // F21: the neutral line, then the request's reference, its offer below.
+  await fireEvent.press(screen.getByTestId(`leads-open-${ended.id}`));
+  expect(await screen.findByTestId("lead-closed")).toBeTruthy();
+  const line = screen.getByTestId("lead-reference");
+  expect(line.props.children).toBe(tp("leads.reference", { reference: `B9DK${WJ}-${WJ}3TSN` }));
+  expect(line.props.accessibilityLabel).toBe(tp("leads.reference", { reference: "B 9 D K, 3 T S N" }));
+});
+
+test("a lead served without a reference (the contract keeps it optional for now) shows no badge for it and its version as before", async () => {
+  awa();
+  const lead = addLead(BRANCH, { reference: undefined });
+  await open();
+  expect(await screen.findByTestId(`leads-item-${lead.id}`)).toBeTruthy();
+  expect(screen.queryByTestId(`leads-reference-${lead.id}`)).toBeNull();
+  await fireEvent.press(screen.getByTestId(`leads-open-${lead.id}`));
+  expect(await screen.findByTestId("lead-open")).toBeTruthy();
+  expect(screen.getByTestId("lead-version").props.children).toBe(tp("leads.version", { revision: 1 }));
 });

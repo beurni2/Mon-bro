@@ -35,7 +35,7 @@ The flow is in `src/pro/LeadsFlow.tsx`, the screens in `src/screens/Leads.tsx`, 
 - "Votre produit correspondant", then each match: its card with the catalog photo labelled, or the labelled placeholder (FQ56), "Alternative" when it is one, and "Inscription · Active" when Mes produits' list says so;
 - a badge for what isn't a plain open lead: the branch's offer ("Offre envoyée", "À reconfirmer", "Offre réservée", "Offre retirée", "Offre expirée", "Offre déclinée"), "En pause", or "Demande indisponible" for one that ended (FQ69, the same words whatever ended it);
 - "Voir cette demande".
-F16's "Recherche RCH-4827" badge is left out: FQ48's default names a short reference for a request, but the contract gives a lead only its id (its "reference for the shop") the api lane adds a required `reference` (a short display label, never a lookup key) to LeadSummary and Lead in its slice 3's first commit (14 December), and M05 shows it then.
+F16's "Recherche RCH-4827" badge is left out: FQ48's default names a short reference for a request, but the contract gives a lead only its id (its "reference for the shop") the api lane adds a required `reference` (a short display label, never a lookup key) to LeadSummary and Lead in its slice 3's first commit (14 December), and M05 shows it then. (Done by `app/st2-request-reference`: see "The request's short reference" in `docs/plans/stage-2-app-requests.md`.)
 
 **M05 / Aucune demande (F13)** stays as built, with a link to Mes produits ("Mes produits", built from components) for a role that may register, since only registered products bring requests (T65).
 

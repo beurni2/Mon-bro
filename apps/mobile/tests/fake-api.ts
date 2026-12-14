@@ -526,6 +526,9 @@ function buyerAnswer(method: string, path: string, body: unknown): Response | nu
 // server's clock (T1).
 export type FakeIntent = {
   id: string;
+  /** The short reference the server draws at publication (FQ48); left out only to test a request
+   * served without one, while the contract keeps it optional. */
+  reference?: string | undefined;
   state: "active" | "reserved" | "closed" | "expired" | "fulfilled" | "removed";
   revision: number;
   product: { kind: string; entry_id: string; version: number; title: string; brand?: string; archived: boolean };
@@ -561,6 +564,11 @@ type IntentSent = IntentTerms & {
 };
 const WEEK_MS = 7 * 24 * 3_600_000;
 
+/** A short reference as the server draws one (FQ48), the nth: « RCH2-K4TX », « RCH3-K4TX »… through
+ * the 32 signs the pattern allows, so 32 in a row differ. A test that asserts a lead's reference names
+ * it, rather than count on the order the fake draws them in. */
+export const fakeReference = (n: number) => `RCH${"23456789ABCDEFGHJKLMNPQRSTUVWXYZ"[n % 32] ?? "2"}-K4TX`;
+
 /** A request's terms checked as the server checks them, or its refusal. */
 function intentTermsRefused(sent: IntentTerms): Response | null {
   const entry =
@@ -583,6 +591,7 @@ function intentTermsRefused(sent: IntentTerms): Response | null {
 
 const summaryOf = (intent: FakeIntent) => ({
   id: intent.id,
+  ...(intent.reference === undefined ? {} : { reference: intent.reference }),
   state: intent.state,
   title: intent.product.title,
   quantity: intent.quantity,
@@ -796,6 +805,7 @@ function intentsAnswer(
     const extra = (sent.extra_zone_ids ?? []).map((id) => world.openZones.find((zone) => zone.id === id) as Place);
     const intent: FakeIntent = {
       id: `int_${String(world.intents.length + 1)}`,
+      reference: fakeReference(world.intents.length),
       state: "active",
       revision: 1,
       product: {
@@ -849,6 +859,7 @@ export function published(more: Partial<FakeIntent> = {}): FakeIntent {
   const at = "2026-12-08T08:40:00.000Z";
   const intent: FakeIntent = {
     id: `int_${String(world.intents.length + 1)}`,
+    reference: fakeReference(world.intents.length),
     state: "active",
     revision: 1,
     product: { kind: "family", entry_id: TV_FAMILY.id, version: 1, title: TV_FAMILY.title, archived: false },
@@ -1599,6 +1610,8 @@ export const LEAD_TIME = "2026-12-09T08:00:00.000Z";
 
 export type FakeLead = {
   id: string;
+  /** The request's short reference (FQ48); left out only to test a lead served without one. */
+  reference?: string | undefined;
   branch: Branch["ref"];
   state: "open" | "paused" | "ended";
   revision: number;
@@ -1675,6 +1688,7 @@ export function addLead(branchId: string, more: Partial<FakeLead> = {}): FakeLea
   const registration = world.products.get(branchId)?.[0];
   const lead: FakeLead = {
     id,
+    reference: fakeReference(rows.length),
     branch,
     state: "open",
     revision: 1,
@@ -1797,6 +1811,7 @@ function leadsAnswer(method: string, path: string, query: URLSearchParams): Resp
       const offer = lead.offers.at(-1);
       return {
         id: lead.id,
+        ...(lead.reference === undefined ? {} : { reference: lead.reference }),
         branch: lead.branch,
         state: lead.state,
         quantity: lead.quantity,

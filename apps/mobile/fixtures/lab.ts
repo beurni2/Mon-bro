@@ -580,6 +580,8 @@ export const labPublish = {
 export const labMine = {
   intent: {
     id: "int_tv43_a",
+    // The request's short reference (FQ48); the frames draw the illustrative « RCH-4827 ».
+    reference: "RCH7-K4TX",
     state: "active" as const,
     revision: 1,
     product: {
@@ -674,6 +676,9 @@ const leadRequirements = [
 ];
 const leadBase = {
   id: "int_tv43",
+  // The request's short reference (FQ48), as the server draws one; the frames' « RCH-4827 » is an
+  // illustration that the contract's pattern doesn't allow.
+  reference: "RCH7-K4TX",
   state: "open" as const,
   quantity: 1,
   condition: "new" as const,
@@ -717,12 +722,20 @@ export const labLeads = {
   list: [{ ...leadBase, title: "Téléviseur 43 pouces" }],
   states: [
     { ...leadBase, title: "Téléviseur 43 pouces" },
-    { ...leadBase, id: "int_tv50", title: "Téléviseur 50 pouces", offerState: "sent" as const },
-    { ...leadBase, id: "int_tv32", title: "Téléviseur 32 pouces", offerState: "to_reconfirm" as const, quantity: 2 },
-    { ...leadBase, id: "int_tv55", title: "Téléviseur 55 pouces", state: "paused" as const },
+    { ...leadBase, id: "int_tv50", reference: "M4QA-7WZE", title: "Téléviseur 50 pouces", offerState: "sent" as const },
+    {
+      ...leadBase,
+      id: "int_tv32",
+      reference: "B9DK-3TSN",
+      title: "Téléviseur 32 pouces",
+      offerState: "to_reconfirm" as const,
+      quantity: 2,
+    },
+    { ...leadBase, id: "int_tv55", reference: "H6PX-2CRV", title: "Téléviseur 55 pouces", state: "paused" as const },
     {
       ...leadBase,
       id: "int_tv40",
+      reference: "Z8LF-5GUY",
       title: "Téléviseur 40 pouces",
       state: "ended" as const,
       offerState: "ended" as const,

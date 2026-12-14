@@ -29,6 +29,7 @@ import { tb } from "../src/copy/index.ts";
 import { saveDraft, type FindDraft } from "../src/requests/draft.ts";
 import type { Terms } from "../src/requests/terms.ts";
 import { FIND_DRAFT } from "../src/session/storage.ts";
+import { shownReference } from "../src/ui/reference.ts";
 import {
   app,
   ben,
@@ -626,4 +627,56 @@ test("a guest's draft not marked, or past its time, never goes into an account",
   await settle();
   expect(await screen.findByTestId("find")).toBeTruthy();
   expect(await kept()).toBeNull();
+});
+
+// The request's short reference (FQ48; the api lane's PR #148): drawn by the server at publication,
+// said on F19 and F18 as the frames draw it, and letter by letter to a screen reader.
+test("« Recherche publiée » says the reference the server drew, letter by letter to a screen reader", async () => {
+  signIn();
+  await openWith();
+  await toPreview();
+  await fireEvent.press(screen.getByTestId("preview-publish"));
+  await settle();
+  expect(await screen.findByTestId("published-reach")).toBeTruthy();
+  const reference = world.intents[0]?.reference ?? "";
+  expect(reference).toMatch(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/u);
+  const line = screen.getByTestId("published-line");
+  // Whole on one line: a word joiner on each side of its hyphen (src/ui/reference.ts).
+  expect(String(line.props.children)).toMatch(new RegExp(`^Recherche ${shownReference(reference)} · \\d`, "u"));
+  expect(line.props.accessibilityLabel).toMatch(/^Recherche R C H \d, K 4 T X · /u);
+});
+
+test("« Envoi en double » says the same request's reference, published on its date", async () => {
+  signIn();
+  await openWith();
+  await toPreview();
+  reply("POST /v1/intents", (next) => {
+    next();
+    return Promise.reject(new TypeError("Network request failed"));
+  });
+  await fireEvent.press(screen.getByTestId("preview-publish"));
+  await settle();
+  await fireEvent.press(await screen.findByTestId("preview-retry"));
+  await settle();
+  expect(await screen.findByTestId("published-double")).toBeTruthy();
+  expect(world.intents).toHaveLength(1);
+  const reference = world.intents[0]?.reference ?? "";
+  expect(String(screen.getByTestId("published-line").props.children)).toMatch(
+    new RegExp(`^Recherche ${shownReference(reference)} · publiée le \\d`, "u"),
+  );
+});
+
+test("a request served without a reference (the contract keeps it optional for now) says « Publiée le » as before", async () => {
+  signIn();
+  await openWith();
+  await toPreview();
+  reply("POST /v1/intents", async (next) => {
+    const body = (await next().json()) as Record<string, unknown>;
+    delete body.reference;
+    return json(201, body);
+  });
+  await fireEvent.press(screen.getByTestId("preview-publish"));
+  await settle();
+  expect(await screen.findByTestId("published-reach")).toBeTruthy();
+  expect(String(screen.getByTestId("published-line").props.children)).toMatch(/^Publiée le \d/u);
 });
