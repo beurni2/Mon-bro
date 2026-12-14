@@ -1036,7 +1036,6 @@
       "gone": "Demande indisponible",
       "paused": "Demande en pause"
     },
-    "version": "Recherche · version {revision}",
     "referenceVersion": "Recherche {reference} · version {revision}",
     "reference": "Recherche {reference}",
     "allBrands": "Toutes marques",

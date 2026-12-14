@@ -100,8 +100,7 @@ export function badgeOf(lead: Pick<OwnLead, "state" | "offerState" | "expiresAt"
 }
 
 /** « Recherche RCH7-K4TX », or with its version (F17 to F20): letter by letter to a screen reader. */
-function referenceOf(reference: string | undefined, revision?: number): Said | null {
-  if (reference === undefined) return null;
+function referenceOf(reference: string, revision?: number): Said {
   const said = (shown: string) =>
     revision === undefined
       ? tp("leads.reference", { reference: shown })
@@ -210,11 +209,7 @@ export function requestOf(lead: LeadDetail): RequestView {
       named: line ? tp("products.named", { title: product.title, line }) : product.title,
       photo: product.image ?? null,
     },
-    // A lead served without its reference (optional in the contract for now): the version alone.
-    version: referenceOf(lead.reference, lead.revision) ?? {
-      text: tp("leads.version", { revision: lead.revision }),
-      spoken: tp("leads.version", { revision: lead.revision }),
-    },
+    version: referenceOf(lead.reference, lead.revision),
     rows: [
       ...termRows(lead),
       ...preferences,
@@ -241,7 +236,7 @@ export function leadPageOf(
     kind,
     title: tp(`leads.titles.${kind}`),
     request: lead ? requestOf(lead) : null,
-    reference: referenceOf(lead?.reference),
+    reference: lead ? referenceOf(lead.reference) : null,
     description: lead?.description.trim() ? lead.description.trim() : null,
     photos: lead?.photos ?? [],
     matches: lead?.matches.map((match) => matchOf(match, registrations, true)) ?? [],

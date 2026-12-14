@@ -10,6 +10,7 @@ import { dehydrate, QueryObserver, type QueryClient } from "@tanstack/react-quer
 import { persistQueryClientRestore, persistQueryClientSave } from "@tanstack/react-query-persist-client";
 
 import {
+  BUSTER,
   busterFor,
   CACHE_KEY,
   createQueryClient,
@@ -294,6 +295,13 @@ test("a cache saved for another session, or in an older shape, is dropped and de
   expect(await AsyncStorage.getItem(CACHE_KEY)).toBeNull();
 
   await persistQueryClientSave({ ...persistOptions, queryClient: seeded(), buster: "1" });
+  expect((await restored()).getQueryData(keys.me())).toBeUndefined();
+  expect(await AsyncStorage.getItem(CACHE_KEY)).toBeNull();
+
+  // Saved in the shape before every lead kept its request's reference (FQ48, BUSTER "4"): its leads
+  // may have none, so it goes too.
+  const before = busterFor(TAG).replace(`${BUSTER}|`, "4|");
+  await persistQueryClientSave({ ...persistOptions, queryClient: seeded(), buster: before });
   expect((await restored()).getQueryData(keys.me())).toBeUndefined();
   expect(await AsyncStorage.getItem(CACHE_KEY)).toBeNull();
 });

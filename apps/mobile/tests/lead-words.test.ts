@@ -6,6 +6,7 @@ import { answerable, badgeOf, currentOffer, kindOf, requiredLine } from "../src/
 
 const lead = (more: Partial<LeadDetail> = {}): LeadDetail => ({
   id: "int_1",
+  reference: "RCH7-K4TX",
   state: "open",
   quantity: 1,
   condition: "new",

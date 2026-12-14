@@ -59,12 +59,9 @@ function Received({ count }: { count: number }) {
   );
 }
 
-/** F20 to F25's line under the title: « Recherche RCH7-K4TX · version 1 », or the version alone
- * for a request served without its short reference (FQ48; optional in the contract for now). */
-const versionOf = (revision: number, reference: string | undefined) =>
-  reference === undefined
-    ? tb("mine.version", { revision: String(revision) })
-    : tb("mine.referenceVersion", { reference, revision: String(revision) });
+/** F20 to F25's line under the title: « Recherche RCH7-K4TX · version 1 » (FQ48). */
+const versionOf = (revision: number, reference: string) =>
+  tb("mine.referenceVersion", { reference, revision: String(revision) });
 
 /** B08 · Ma recherche while it's read, when the read stopped, or when it isn't there (T7). */
 export function RequestWaiting({
@@ -169,10 +166,10 @@ export function Request({
         </Txt>
         <Txt
           variant="sub"
-          accessibilityLabel={versionOf(intent.revision, intent.reference && spokenReference(intent.reference))}
+          accessibilityLabel={versionOf(intent.revision, spokenReference(intent.reference))}
           testID="request-version"
         >
-          {versionOf(intent.revision, intent.reference && shownReference(intent.reference))}
+          {versionOf(intent.revision, shownReference(intent.reference))}
         </Txt>
         <Txt variant="sub" testID="request-line">
           {line}

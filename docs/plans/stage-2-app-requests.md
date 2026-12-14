@@ -451,6 +451,8 @@ Every typed `Intent`, `IntentSummary`, `LeadSummary` and `Lead` fixture carries 
 
 A small branch drops the fallbacks: the shapes refuse an answer without a reference, `reference` becomes required in `OwnLead` and the fake API, the "served without" tests become refusal tests, and `BUSTER` in `src/api/cache.ts` goes up, so a list kept on the phone before, without references, is dropped at launch and read again.
 
+Done by `app/st2-reference-required`, after the api lane's PR #153 (`4ea7366`) made it required: `src/api/shapes.ts` refuses an `Intent`, an `IntentSummary` or a lead without a well-formed reference, so such an answer reads as any answer the app can't read (B08 « Tes recherches n’ont pas pu être chargées », Demandes' failure panel, B07 « Publication non confirmée » with « Réessayer » under the same key). `OwnLead`, `LeadDetail`, `Published`, F16's card and the fake API's requests and leads carry it always; the words for a request without one (`publish.publishedAt` on B07, `mine.version`, `leads.version`) are gone. `BUSTER` is « 5 ».
+
 ## On `dev`: the api lane's readings (`app/st2-live-readings`)
 
 The api lane's PR #148 (requests, migration 0023) and PR #151 (Demandes for shops, migration 0024) are on `dev`, with their readings of 14 December (16:24 and 19:25 UTC). Checked against the app, four things change; the rest already holds.

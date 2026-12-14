@@ -726,10 +726,11 @@ test("« Envoi en double » says the same request's reference, published on its 
   );
 });
 
-test("a request served without a reference (the contract keeps it optional for now) says « Publiée le » as before", async () => {
+test("a publication answered without its reference can't be read: said as not confirmed, never as published", async () => {
   signIn();
   await openWith();
   await toPreview();
+  // Required since the api lane's PR #153: an answer the app can't read may still have published.
   reply("POST /v1/intents", async (next) => {
     const body = (await next().json()) as Record<string, unknown>;
     delete body.reference;
@@ -737,6 +738,14 @@ test("a request served without a reference (the contract keeps it optional for n
   });
   await fireEvent.press(screen.getByTestId("preview-publish"));
   await settle();
-  expect(await screen.findByTestId("published-reach")).toBeTruthy();
-  expect(String(screen.getByTestId("published-line").props.children)).toMatch(/^Publiée le \d/u);
+  expect(await screen.findByTestId("preview-lost")).toBeTruthy();
+  expect(screen.queryByTestId("published-reach")).toBeNull();
+  // Sent again under the same key, the server's own answer: published once.
+  await fireEvent.press(screen.getByTestId("preview-retry"));
+  await settle();
+  expect(await screen.findByTestId("published-double")).toBeTruthy();
+  const tries = sent("POST", "/v1/intents");
+  expect(tries).toHaveLength(2);
+  expect(tries[1]?.key).toBe(tries[0]?.key);
+  expect(world.intents).toHaveLength(1);
 });

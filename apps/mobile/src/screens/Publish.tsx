@@ -697,9 +697,8 @@ export function Published({
   onBack: () => void;
   /** The answer came to a retry of the same key: one request was made. */
   twice: boolean;
-  /** The request's short reference, as the server drew it (FQ48); none while the contract keeps it
-   * optional and the server didn't send one. */
-  reference?: string | undefined;
+  /** The request's short reference, as the server drew it (FQ48). */
+  reference: string;
   product: Pick<ComposeProduct, "kind" | "id" | "title" | "image"> & { brand?: string | undefined };
   eligible: number;
   zones: readonly string[];
@@ -710,12 +709,10 @@ export function Published({
 }) {
   const now = { now: serverTime };
   // F19: « Recherche RCH7-K4TX · 2 décembre à 10 h »; F18: « … · publiée le 2 décembre à 10 h ».
-  const lineOf = (date: string, said: string | undefined) =>
-    said === undefined
-      ? tb("publish.publishedAt", { date })
-      : tb(twice ? "publish.doubleReference" : "publish.reference", { reference: said, date });
-  const published = lineOf(formatDateTime(createdAt, now), reference && shownReference(reference));
-  const publishedSpoken = lineOf(formatFullDateTime(createdAt), reference && spokenReference(reference));
+  const lineOf = (date: string, said: string) =>
+    tb(twice ? "publish.doubleReference" : "publish.reference", { reference: said, date });
+  const published = lineOf(formatDateTime(createdAt, now), shownReference(reference));
+  const publishedSpoken = lineOf(formatFullDateTime(createdAt), spokenReference(reference));
   return (
     <Screen
       title={tb("find.title")}
