@@ -51,6 +51,9 @@ export type OwnMatch = {
 /** A lead as Demandes keeps it on the phone. */
 export type OwnLead = {
   id: string;
+  /** The request's short reference (FQ48): a label the shop and the buyer both say, never a way in
+   * (T7) and nothing of the buyer (T8); none while the contract keeps it optional. */
+  reference?: string | undefined;
   state: LeadState;
   title: string;
   image?: OwnImage | undefined;
@@ -88,6 +91,7 @@ const ownMatch = (match: LeadSummaryBody["matches"][number]): OwnMatch => ({
 /** The fields kept, by name (T9's whitelist, on this side). */
 export const ownLead = (lead: LeadSummaryBody): OwnLead => ({
   id: lead.id,
+  ...(lead.reference === undefined ? {} : { reference: lead.reference }),
   state: lead.state,
   title: lead.title,
   ...(lead.image ? { image: ownImage(lead.image) } : {}),
@@ -155,6 +159,7 @@ export type LeadDetail = Omit<OwnLead, "title" | "image" | "offerState"> & {
 
 const leadDetail = (lead: LeadBody): LeadDetail => ({
   id: lead.id,
+  ...(lead.reference === undefined ? {} : { reference: lead.reference }),
   state: lead.state,
   quantity: lead.quantity,
   condition: lead.condition,

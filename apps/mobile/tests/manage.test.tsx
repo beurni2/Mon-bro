@@ -170,7 +170,9 @@ test("a fulfilled request: Rouvrir pour un autre article asks, then F25 says it 
     screen.getByText(tb("manage.reopenedAt", { date: formatDateTime(SERVER_TIME, { now: SERVER_TIME }) })),
   ).toBeTruthy();
   // A new revision: earlier offers wait for their shops (T26).
-  expect(screen.getByTestId("request-version").props.children).toBe(tb("mine.version", { revision: "2" }));
+  expect(screen.getByTestId("request-version").props.children).toBe(
+    tb("mine.referenceVersion", { reference: "RCH2-K4TX", revision: "2" }),
+  );
   expect(screen.queryByTestId("request-offers")).toBeNull();
   expect(screen.getByTestId("manage-commands")).toBeTruthy();
 });

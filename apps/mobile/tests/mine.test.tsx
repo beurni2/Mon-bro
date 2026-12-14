@@ -116,7 +116,11 @@ test("a request's detail: the budget for the buyer alone, and each state's card"
 
   await open("/recherches/int_1");
   expect(await screen.findByTestId("request")).toBeTruthy();
-  expect(text("request-version")).toBe(tb("mine.version", { revision: "1" }));
+  // The request's short reference, as F20 draws it, and letter by letter to a screen reader (FQ48).
+  expect(text("request-version")).toBe(tb("mine.referenceVersion", { reference: "RCH2-K4TX", revision: "1" }));
+  expect(screen.getByTestId("request-version").props.accessibilityLabel).toBe(
+    tb("mine.referenceVersion", { reference: "R C H 2, K 4 T X", revision: "1" }),
+  );
   expect(text("request-line")).toBe(
     [tb("compose.allBrands"), tb("compose.conditions.new"), tb("mine.quantityLine", { count: "1" })].join(" · "),
   );
@@ -324,4 +328,12 @@ test("Home's search field and Trouve-moi ça open B05; a composed draft kept ope
   await fireEvent.press(await screen.findByTestId("home-search"));
   await settle();
   expect(await screen.findByTestId("compose-resume")).toBeTruthy();
+});
+
+test("a request served without a short reference (the contract keeps it optional for now) says its version as before", async () => {
+  signIn();
+  published({ reference: undefined });
+  await open("/recherches/int_1");
+  expect(await screen.findByTestId("request")).toBeTruthy();
+  expect(text("request-version")).toBe(tb("mine.version", { revision: "1" }));
 });

@@ -15,6 +15,7 @@ import type {
 } from "../api/leads.ts";
 import type { OwnProduct } from "../api/products.ts";
 import { tp } from "../copy/index.ts";
+import { spokenReference } from "../ui/reference.ts";
 import type {
   LeadCardView,
   LeadKind,
@@ -97,10 +98,21 @@ export function badgeOf(lead: Pick<OwnLead, "state" | "offerState" | "expiresAt"
   return null;
 }
 
+/** « Recherche RCH7-K4TX », or with its version (F17 to F20): letter by letter to a screen reader. */
+function referenceOf(reference: string | undefined, revision?: number): When | null {
+  if (reference === undefined) return null;
+  const said = (shown: string) =>
+    revision === undefined
+      ? tp("leads.reference", { reference: shown })
+      : tp("leads.referenceVersion", { reference: shown, revision });
+  return { text: said(reference), spoken: said(spokenReference(reference)) };
+}
+
 /** One of F16's cards. */
 export function leadCardOf(lead: OwnLead, registrations: readonly OwnProduct[] | null, now: string): LeadCardView {
   return {
     id: lead.id,
+    reference: referenceOf(lead.reference),
     title: lead.title,
     badge: badgeOf(lead, now),
     rows: termRows(lead),
@@ -197,7 +209,11 @@ export function requestOf(lead: LeadDetail): RequestView {
       named: line ? tp("products.named", { title: product.title, line }) : product.title,
       photo: product.image ?? null,
     },
-    version: tp("leads.version", { revision: lead.revision }),
+    // A lead served without its reference (optional in the contract for now): the version alone.
+    version: referenceOf(lead.reference, lead.revision) ?? {
+      text: tp("leads.version", { revision: lead.revision }),
+      spoken: tp("leads.version", { revision: lead.revision }),
+    },
     rows: [
       ...termRows(lead),
       ...preferences,
@@ -224,6 +240,7 @@ export function leadPageOf(
     kind,
     title: tp(`leads.titles.${kind}`),
     request: lead ? requestOf(lead) : null,
+    reference: referenceOf(lead?.reference),
     description: lead?.description.trim() ? lead.description.trim() : null,
     photos: lead?.photos ?? [],
     matches: lead?.matches.map((match) => matchOf(match, registrations, true)) ?? [],

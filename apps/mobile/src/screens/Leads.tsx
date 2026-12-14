@@ -41,6 +41,8 @@ export type MatchView = CardView & {
 /** A lead as F16's card shows it. */
 export type LeadCardView = {
   id: string;
+  /** F16's « Recherche RCH7-K4TX » (FQ48); none for a lead served without one. */
+  reference: When | null;
   title: string;
   /** What isn't a plain open lead: the branch's offer, a pause, a lead that ended. */
   badge: string | null;
@@ -52,7 +54,8 @@ export type LeadCardView = {
 /** The request as the detail's first card shows it. */
 export type RequestView = {
   card: CardView;
-  version: string;
+  /** « Recherche RCH7-K4TX · version 1 », or « Recherche · version 1 » without a reference. */
+  version: When;
   rows: Row[];
   expires: When;
 };
@@ -77,6 +80,8 @@ export type LeadPageView = {
   title: string;
   /** None for a lead gone (NOT_FOUND). */
   request: RequestView | null;
+  /** F21's « Recherche RCH7-K4TX » under the neutral line; none for a lead gone. */
+  reference: When | null;
   description: string | null;
   photos: readonly { id: string; url: string }[];
   matches: MatchView[];
@@ -136,9 +141,12 @@ function LeadCard({ lead, onOpen }: { lead: LeadCardView; onOpen: () => void }) 
   return (
     <>
       <Card testID={`leads-item-${lead.id}`}>
-        {lead.badge ? (
+        {lead.reference || lead.badge ? (
           <View style={styles.badges}>
-            <Badge label={lead.badge} testID={`leads-badge-${lead.id}`} />
+            {lead.reference ? (
+              <Badge label={lead.reference.text} spoken={lead.reference.spoken} testID={`leads-reference-${lead.id}`} />
+            ) : null}
+            {lead.badge ? <Badge label={lead.badge} testID={`leads-badge-${lead.id}`} /> : null}
           </View>
         ) : null}
         <Txt variant="section">{lead.title}</Txt>
@@ -207,8 +215,8 @@ function RequestCard({ request }: { request: RequestView }) {
   return (
     <Card testID="lead-request">
       <CardHead card={request.card} />
-      <Txt variant="sub" testID="lead-version">
-        {request.version}
+      <Txt variant="sub" accessibilityLabel={request.version.spoken} testID="lead-version">
+        {request.version.text}
       </Txt>
       <Rows bare rows={request.rows} />
       <TimeLine when={request.expires} testID="lead-expires" />
@@ -367,6 +375,11 @@ function LeadBody({ view, offerStopped }: { view: LeadPageView; offerStopped?: S
     return (
       <>
         <Txt testID="lead-closed-line">{tp("leads.closedBody")}</Txt>
+        {view.reference ? (
+          <Txt variant="sub" accessibilityLabel={view.reference.spoken} testID="lead-reference">
+            {view.reference.text}
+          </Txt>
+        ) : null}
         {view.offer ? <OfferHistory offer={view.offer} /> : offerProblem}
         {view.offer ? <Txt variant="sub">{tp("leads.historyNote")}</Txt> : null}
       </>

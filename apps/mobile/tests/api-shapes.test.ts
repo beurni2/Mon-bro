@@ -445,3 +445,48 @@ test("a branch's leads, one lead and its own offer are read as the contract give
   expect(isBranchOffer({ ...offer, product: { ...(offer?.product as object), condition: "either" } })).toBe(false);
   expect(isBranchOffer({ ...offer, fees: [{ label: "Installation", amount_xof: -1 }] })).toBe(false);
 });
+
+test("a request's short reference is read on the buyer's request, its list and a branch's lead when it's as the contract draws it, and refused otherwise (FQ48)", () => {
+  const intent = examples("getIntent")[0] as Record<string, unknown>;
+  const page = examples("listMyIntents")[0] as { items: Record<string, unknown>[] };
+  const leads = examples("listLeads")[0] as { items: Record<string, unknown>[] };
+  const lead = examples("getLead")[0] as Record<string, unknown>;
+  const [summary] = page.items;
+  const [leadSummary] = leads.items;
+  // The contract's examples carry one.
+  for (const value of [intent, summary, leadSummary, lead])
+    expect(value?.reference).toMatch(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+  const without = (value: Record<string, unknown>) => {
+    const copy: Record<string, unknown> = { ...value };
+    delete copy.reference;
+    return copy;
+  };
+  const reads = [
+    (reference: unknown) => isIntent({ ...intent, reference }),
+    (reference: unknown) => isIntentPage({ ...page, items: [{ ...summary, reference }] }),
+    (reference: unknown) => isLeadPage({ ...leads, items: [{ ...leadSummary, reference }] }),
+    (reference: unknown) => isLead({ ...lead, reference }),
+  ];
+  for (const read of reads) {
+    expect(read("P3VN-8JRC")).toBe(true);
+    // No 0, O, 1 or I; capitals only; two groups of four.
+    for (const wrong of [
+      "P3VN-8JR0",
+      "P3VO-8JRC",
+      "P3V1-8JRC",
+      "P3VI-8JRC",
+      "p3vn-8jrc",
+      "P3VN8JRC",
+      "P3VN-8JR",
+      "",
+      42,
+      null,
+    ])
+      expect(read(wrong)).toBe(false);
+  }
+  // Optional until the app's fixtures carry it: an answer without one is still read.
+  expect(isIntent(without(intent))).toBe(true);
+  expect(isIntentPage({ ...page, items: [without(summary ?? {})] })).toBe(true);
+  expect(isLeadPage({ ...leads, items: [without(leadSummary ?? {})] })).toBe(true);
+  expect(isLead(without(lead))).toBe(true);
+});

@@ -263,9 +263,13 @@ export function keepShortWords(label: string): string {
 export const BADGE_ROOM = " ";
 
 /** A label on a pill (handoff 1's F30 "Boutique active", F32's role): words, never colour alone. */
-export function Badge({ label, testID }: { label: string; testID?: string }) {
+export function Badge({ label, spoken, testID }: { label: string; spoken?: string; testID?: string }) {
   return (
-    <View style={styles.badge} testID={testID}>
+    <View
+      style={styles.badge}
+      {...(spoken === undefined ? {} : { accessible: true, accessibilityLabel: spoken })}
+      testID={testID}
+    >
       <Txt variant="fine" tone="ink" style={styles.badgeText}>
         {keepShortWords(label) + BADGE_ROOM}
       </Txt>

@@ -880,6 +880,7 @@ const published = (twice: boolean) => (
   <Published
     onBack={noop}
     twice={twice}
+    reference={labMine.intent.reference}
     product={labCompose.family}
     eligible={labMine.intent.eligible_branches}
     zones={labMine.intent.zones.map((zone) => zone.name)}

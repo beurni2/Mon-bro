@@ -1037,6 +1037,8 @@
       "paused": "Demande en pause"
     },
     "version": "Recherche · version {revision}",
+    "referenceVersion": "Recherche {reference} · version {revision}",
+    "reference": "Recherche {reference}",
     "allBrands": "Toutes marques",
     "warranty": "Garantie minimale",
     "warranties": {

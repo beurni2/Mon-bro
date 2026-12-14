@@ -799,11 +799,17 @@ const isPrivatePhoto = (value: unknown) =>
   value.url.startsWith("https://") &&
   isInstant(value.url_expires_at);
 
+/** A request's short reference as the server draws it (FQ48): two groups of four capitals and
+ * digits a person can read out, without 0, O, 1 or I. A label only: nothing is opened by it (T7). */
+const isRequestReference = (value: unknown) =>
+  typeof value === "string" && /^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/.test(value);
+
 /** `GET /v1/intents/{id}` and `POST /v1/intents` (B07, B08): the buyer's own request, with its
  * private budget (T8). */
 export const isIntent = (value: unknown): value is IntentBody =>
   isObject(value) &&
   isText(value.id) &&
+  isOptional(value.reference, isRequestReference) &&
   isIntentState(value.state) &&
   isWhole(value.revision, 1) &&
   isIntentProduct(value.product) &&
@@ -838,6 +844,7 @@ export const isIntentRevision = (value: unknown): value is IntentRevisionBody =>
 const isIntentSummary = (value: unknown) =>
   isObject(value) &&
   isText(value.id) &&
+  isOptional(value.reference, isRequestReference) &&
   isIntentState(value.state) &&
   isText(value.title) &&
   isOptional(value.image, isCatalogImage) &&
@@ -867,6 +874,7 @@ const isLeadMatch = (value: unknown) =>
 /** What a lead's summary and its detail share: no budget, buyer name or phone in either (T8). */
 const isLeadBase = (value: Fields) =>
   isText(value.id) &&
+  isOptional(value.reference, isRequestReference) &&
   isBranchRef(value.branch) &&
   oneOf(...LEAD_STATES)(value.state) &&
   isWhole(value.quantity, 1) &&

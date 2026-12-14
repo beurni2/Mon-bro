@@ -418,3 +418,28 @@ A fresh subagent reviewed `aed487b`: one must-fix, one should-fix, five nits. Fi
 - (nits) The cast is `Fetched`; the comment on the phone's clock says what a clock set back does; the plan says what a new search, new zones or a visit during the wait do, and that the same words searched again read only the results (all accepted as they are: each refused read costs one small answer).
 
 No new state for the Lab: the screen draws the counts it is given, as before.
+
+## The request's short reference (B07, B08 and M05)
+
+The api lane's PR #148 (`1827047`, on `dev` with migration 0023) draws a short reference for each request when it is published (FQ48): two groups of four letters and digits a person can read out, `^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$` (no 0, O, 1 or I), unique among requests. The contract serves it on `Intent`, `IntentSummary`, `LeadSummary` and `Lead`. It is optional in the schema only until the app's typed fixtures carry it; the server sends it on every request. It is a label only: every operation takes the request's id, so a reference opens nothing (T7) and names nothing else (no buyer, budget or zone choice, T8). The buyer and the branch say the same reference to each other, at the counter or to support.
+
+Handoff 3's frames draw it as « Recherche RCH-4827 » (an illustration; the real one reads like « Recherche P3VN-8JRC »):
+
+- **B07 / Recherche publiée** (F19): « Recherche {reference} · {date} » in place of « Publiée le {date} ».
+- **B07 / Envoi en double** (F18): « Recherche {reference} · publiée le {date} ».
+- **B08**, a request's page (F20 to F25): « Recherche {reference} · version {n} » in place of « Version {n} ». Recherches' list draws none, so the list keeps none on the phone (`ownIntent` unchanged).
+- **M05 / Liste** (F16): « Recherche {reference} » above each lead's title, kept with the lead on the phone (`ownLead`): shops read it, and it says nothing of the buyer.
+- **M05 / Détail** (F17 to F20): « Recherche {reference} · version {n} » in place of « Recherche · version {n} ».
+- **M05 / Demande close** (F21): « Recherche {reference} » under the neutral line.
+
+While the schema keeps it optional, a request without one shows the line as before. An answer with a reference that doesn't match the pattern is refused like any malformed answer (`src/api/shapes.ts`). B07's preview (F15) draws one too, but a request has no reference before it is published, so the preview shows none.
+
+Every typed `Intent`, `IntentSummary`, `LeadSummary` and `Lead` fixture carries a reference: the Lab's (`src/lab/registry.tsx`, `fixtures/lab.ts`), the fake API's (`tests/fake-api.ts`, which draws one at publication as the server does) and the tests' own (`tests/edit-rules.test.ts`). Then the api lane is told, and makes the field required.
+
+### Tests first
+
+- `tests/api-shapes.test.ts`: each of the four shapes takes an answer with a reference and one without; a reference with an O, a 1, lower case or one group refuses the answer.
+- `tests/publish.test.tsx`: « Recherche publiée » and « Envoi en double » say the reference the server drew; a request without one says « Publiée le … » as before.
+- `tests/mine.test.tsx` (or the request page's tests): B08 says « Recherche {reference} · version {n} ».
+- `tests/leads.test.tsx`: the list, the detail and a closed lead each say the reference; the list keeps it on the phone and nothing else new (`tests/persisted.ts`).
+- The Lab's states for B07 / Recherche publiée, B07 / Envoi en double, B08 and M05 show it; the `app` run's shots compared with F16 to F21 and F18 to F25.

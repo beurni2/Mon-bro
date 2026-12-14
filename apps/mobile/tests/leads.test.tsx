@@ -135,7 +135,9 @@ test("a lead's detail shows what the buyer shared, its photo through the signed 
   expect(await screen.findByTestId("lead-open")).toBeTruthy();
   expect(screen.getByText(tp("leads.titles.open"))).toBeTruthy();
   expect(screen.getByText(tp("leads.allBrands"))).toBeTruthy();
-  expect(screen.getByText(tp("leads.version", { revision: 1 }))).toBeTruthy();
+  expect(screen.getByTestId("lead-version").props.children).toBe(
+    tp("leads.referenceVersion", { reference: "RCH2-K4TX", revision: 1 }),
+  );
   expect(screen.getByTestId("lead-preference-resolution").props.accessibilityLabel).toBe(
     `${tp("leads.preference", { label: "Résolution" })}, 4K`,
   );
@@ -247,7 +249,9 @@ test("F18: an offer to reconfirm after the buyer's revision says so, with its ol
   await fireEvent.press(screen.getByTestId(`leads-open-${lead.id}`));
   expect(await screen.findByTestId("lead-reconfirm")).toBeTruthy();
   expect(screen.getByText(tp("leads.titles.reconfirm"))).toBeTruthy();
-  expect(screen.getByText(tp("leads.version", { revision: 2 }))).toBeTruthy();
+  expect(screen.getByTestId("lead-version").props.children).toBe(
+    tp("leads.referenceVersion", { reference: "RCH2-K4TX", revision: 2 }),
+  );
   expect(await screen.findByText(tp("leads.suspendedBodyOne", { revision: 1 }))).toBeTruthy();
   expect(screen.getByTestId("lead-offer-total").props.accessibilityLabel).toBe(
     `${tp("leads.oldTotalOne")}, ${formatAmount(135_000)}`,
@@ -518,4 +522,37 @@ test("a lead opened at one branch reads nothing for another once it's chosen (T2
   });
   expect(world.calls.filter((call) => call.path.startsWith("/v1/branches/brn_mer_1_2/leads/"))).toEqual([]);
   expect(world.calls.filter((call) => call.path.startsWith("/v1/branches/brn_mer_1_2/offers/"))).toEqual([]);
+});
+
+// The request's short reference (FQ48; the api lane's PR #148): the label the shop and the buyer
+// both say, never a way in (T7) and nothing about the buyer (T8).
+test("each lead says its request's reference, as F16, F17 and F21 draw it, kept on the phone with the list", async () => {
+  awa();
+  const lead = addLead(BRANCH);
+  const ended = addLead(BRANCH, { id: "int_ended", state: "ended" });
+  addOffer(ended, { state: "ended" });
+  await open();
+  const badge = await screen.findByTestId(`leads-reference-${lead.id}`);
+  expect(badge.props.accessibilityLabel).toBe(tp("leads.reference", { reference: "R C H 2, K 4 T X" }));
+  expect(screen.getByText(`${tp("leads.reference", { reference: "RCH2-K4TX" })} `)).toBeTruthy();
+  expect(screen.getByTestId(`leads-reference-${ended.id}`)).toBeTruthy();
+  expect(savedCache()).toContain("RCH2-K4TX");
+
+  // F21: the neutral line, then the request's reference, its offer below.
+  await fireEvent.press(screen.getByTestId(`leads-open-${ended.id}`));
+  expect(await screen.findByTestId("lead-closed")).toBeTruthy();
+  const line = screen.getByTestId("lead-reference");
+  expect(line.props.children).toBe(tp("leads.reference", { reference: "RCH3-K4TX" }));
+  expect(line.props.accessibilityLabel).toBe(tp("leads.reference", { reference: "R C H 3, K 4 T X" }));
+});
+
+test("a lead served without a reference (the contract keeps it optional for now) shows no badge for it and its version as before", async () => {
+  awa();
+  const lead = addLead(BRANCH, { reference: undefined });
+  await open();
+  expect(await screen.findByTestId(`leads-item-${lead.id}`)).toBeTruthy();
+  expect(screen.queryByTestId(`leads-reference-${lead.id}`)).toBeNull();
+  await fireEvent.press(screen.getByTestId(`leads-open-${lead.id}`));
+  expect(await screen.findByTestId("lead-open")).toBeTruthy();
+  expect(screen.getByTestId("lead-version").props.children).toBe(tp("leads.version", { revision: 1 }));
 });

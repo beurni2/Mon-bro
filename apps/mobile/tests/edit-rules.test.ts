@@ -43,6 +43,7 @@ const schema: SchemaAttribute[] = [
 
 const intent = (more: Partial<IntentBody> = {}): IntentBody => ({
   id: "int_1",
+  reference: "RCH7-K4TX",
   state: "active",
   revision: 1,
   product: { kind: "family", entry_id: "fam_tv", version: 3, title: "Téléviseur 43 pouces", archived: false },
