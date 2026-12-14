@@ -56,11 +56,18 @@ test("the offer shown: one to reconfirm, then one sent or reserved, else the las
 });
 
 test("F16's badge: a lead that ended reads the same words whatever its offer (FQ69); a plain open one has none", () => {
-  expect(badgeOf({ state: "ended", offerState: "sent" })).toBe(tp("leads.badges.leadEnded"));
-  expect(badgeOf({ state: "ended" })).toBe(tp("leads.badges.leadEnded"));
-  expect(badgeOf({ state: "open", offerState: "to_reconfirm" })).toBe(tp("leads.badges.to_reconfirm"));
-  expect(badgeOf({ state: "paused" })).toBe(tp("leads.badges.paused"));
-  expect(badgeOf({ state: "open" })).toBeNull();
+  const now = "2026-12-09T08:00:00.000Z";
+  const later = "2026-12-12T10:00:00.000Z";
+  expect(badgeOf({ state: "ended", offerState: "sent", expiresAt: later }, now)).toBe(tp("leads.badges.leadEnded"));
+  expect(badgeOf({ state: "ended", expiresAt: now }, now)).toBe(tp("leads.badges.leadEnded"));
+  expect(badgeOf({ state: "open", offerState: "to_reconfirm", expiresAt: later }, now)).toBe(
+    tp("leads.badges.to_reconfirm"),
+  );
+  expect(badgeOf({ state: "paused", expiresAt: later }, now)).toBe(tp("leads.badges.paused"));
+  expect(badgeOf({ state: "open", expiresAt: later }, now)).toBeNull();
+  // Past its expiry by the list's server time (T1), at the instant too, whatever a job has done yet.
+  expect(badgeOf({ state: "open", expiresAt: now }, now)).toBe(tp("leads.badges.leadExpired"));
+  expect(badgeOf({ state: "paused", offerState: "sent", expiresAt: now }, now)).toBe(tp("leads.badges.leadExpired"));
 });
 
 test("the requirements' line: what's required alone, a feature by its name, a bound with at least or at most", () => {

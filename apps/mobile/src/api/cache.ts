@@ -103,17 +103,36 @@ export function saveCache(client: QueryClient, tag: string): () => void {
   return persistQueryClientSubscribe({ ...persistOptions, queryClient: client, buster: busterFor(tag) });
 }
 
-type Access = { merchants: readonly { id: string }[]; branches: readonly { branch: { id: string } }[] };
+type Access = {
+  merchants: readonly { id: string }[];
+  branches: readonly { branch: { id: string }; capabilities?: readonly string[] }[];
+};
+
+/** A branch's data that also needs a capability there, not just working there: its leads, a lead and
+ * its offer are read only with `answer_requests` (M05; the contract's listLeads, getLead,
+ * getBranchOffer; T20), so they go once the caller no longer holds it, even while still at the
+ * branch (a clerk made cashier). */
+const NEEDS: ReadonlyMap<string, string> = new Map([
+  ["leads", "answer_requests"],
+  ["lead", "answer_requests"],
+  ["offer", "answer_requests"],
+]);
 
 /** Removes every query of a branch or merchant the caller no longer works at (a grant revoked, a
- * branch closed), so none of it stays readable on the phone. */
+ * branch closed), and a branch's data whose capability the caller no longer holds there (`NEEDS`),
+ * so none of it stays readable on the phone. */
 export function purgeLostAccess(client: QueryClient, access: Access): void {
   const merchants = new Set(access.merchants.map((merchant) => merchant.id));
-  const branches = new Set(access.branches.map((entry) => entry.branch.id));
+  const branches = new Map(access.branches.map((entry) => [entry.branch.id, entry.capabilities ?? []]));
   client.removeQueries({
     predicate: (query) => {
-      const [kind, id] = query.queryKey;
-      return (kind === "branch" && !branches.has(String(id))) || (kind === "merchant" && !merchants.has(String(id)));
+      const [kind, id, what] = query.queryKey;
+      if (kind === "merchant") return !merchants.has(String(id));
+      if (kind !== "branch") return false;
+      const held = branches.get(String(id));
+      if (held === undefined) return true;
+      const needs = typeof what === "string" ? NEEDS.get(what) : undefined;
+      return needs !== undefined && !held.includes(needs);
     },
   });
 }

@@ -11,7 +11,8 @@
 //   from components. The buttons that open slice 6's composer and offer come with it.
 // Every word and state comes from the flow (src/pro/LeadsFlow.tsx); these screens only draw it.
 import type { ReactNode } from "react";
-import { Image, StyleSheet, View } from "react-native";
+import { Image } from "expo-image";
+import { StyleSheet, View } from "react-native";
 
 import { tp } from "../copy/index.ts";
 import { Button } from "../ui/Button.tsx";
@@ -81,6 +82,8 @@ export type LeadPageView = {
   matches: MatchView[];
   /** The branch's offer, once read; null when it has none or it isn't read yet. */
   offer: OfferView | null;
+  /** The lead names an offer of the branch's that isn't read yet. */
+  awaitsOffer: boolean;
   /** F18's line: "Votre offre pour 1 article concernait la version 1. …". */
   suspended: string | null;
   /** F19: the server's time it was seen expired, above the title. */
@@ -213,8 +216,9 @@ function RequestCard({ request }: { request: RequestView }) {
   );
 }
 
-/** The buyer's reference photo, through its signed URL, never kept (T14); the labelled placeholder
- * when it can't be shown. */
+/** The buyer's reference photo, through its signed URL, never cached, in memory or on disk (the
+ * contract's PrivatePhoto; T14), shown whole; the labelled placeholder under it shows until it has
+ * loaded, or when it can't be. */
 function BuyerPhoto({ photo }: { photo: { id: string; url: string } }) {
   return (
     <View style={styles.buyerPhoto} accessible accessibilityLabel={tp("leads.photoSpoken")}>
@@ -223,7 +227,13 @@ function BuyerPhoto({ photo }: { photo: { id: string; url: string } }) {
         {tp("leads.photoPrivate")}
       </Txt>
       {photo.url ? (
-        <Image source={{ uri: photo.url }} style={styles.buyerImage} testID={`lead-photo-${photo.id}`} />
+        <Image
+          source={{ uri: photo.url }}
+          cachePolicy="none"
+          contentFit="contain"
+          style={styles.buyerImage}
+          testID={`lead-photo-${photo.id}`}
+        />
       ) : null}
     </View>
   );
@@ -348,13 +358,17 @@ function LeadBody({ view, offerStopped }: { view: LeadPageView; offerStopped?: S
       retry={{ label: tp("leads.retry"), onPress: offerStopped.retry, testID: "lead-offer-retry" }}
       testID="lead-offer-stopped"
     />
+  ) : view.awaitsOffer ? (
+    <Txt variant="sub" testID="lead-offer-waiting">
+      {tp("leads.offerWaiting")}
+    </Txt>
   ) : null;
   if (view.kind === "closed" || view.kind === "gone")
     return (
       <>
         <Txt testID="lead-closed-line">{tp("leads.closedBody")}</Txt>
         {view.offer ? <OfferHistory offer={view.offer} /> : offerProblem}
-        {view.kind === "closed" ? <Txt variant="sub">{tp("leads.historyNote")}</Txt> : null}
+        {view.offer ? <Txt variant="sub">{tp("leads.historyNote")}</Txt> : null}
       </>
     );
   return (
@@ -370,9 +384,9 @@ function LeadBody({ view, offerStopped }: { view: LeadPageView; offerStopped?: S
           <Txt>{tp("leads.pausedBody")}</Txt>
         </StatusCard>
       ) : null}
-      {view.kind === "reconfirm" && view.suspended ? (
+      {view.kind === "reconfirm" ? (
         <StatusCard icon="warning" title={tp("leads.suspendedTitle")} testID="lead-suspended-panel">
-          <Txt>{view.suspended}</Txt>
+          {view.suspended ? <Txt>{view.suspended}</Txt> : null}
         </StatusCard>
       ) : null}
       {view.kind === "reconfirm" && view.offer ? <PreviousOffer offer={view.offer} /> : null}

@@ -12,7 +12,7 @@
 // - F17 to F21 by state, and a role without `answer_requests` reads nothing.
 import { dehydrate, onlineManager } from "@tanstack/react-query";
 import { router as navigation } from "expo-router";
-import { formatAmount } from "@monbro/domain/format";
+import { formatAmount, formatDateTime } from "@monbro/domain/format";
 import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
 
 import { asAnswered, persistOptions } from "../src/api/cache.ts";
@@ -31,6 +31,7 @@ import {
   LEAD_SENTINELS,
   pissy,
   POLO_M,
+  refusal,
   registered,
   removeFakeApi,
   reply,
@@ -144,7 +145,10 @@ test("a lead's detail shows what the buyer shared, its photo through the signed 
   );
   expect(screen.getByTestId("lead-description").props.children).toBe("Pour le salon, avec la télécommande.");
   const photo = lead.photos[0];
-  expect(screen.getByTestId(`lead-photo-${photo?.id ?? ""}`).props.source).toEqual({ uri: photo?.url });
+  const image = screen.getByTestId(`lead-photo-${photo?.id ?? ""}`);
+  expect(image.props.source).toEqual([{ uri: photo?.url }]);
+  // Never cached, in memory or on disk (the contract's PrivatePhoto).
+  expect(image.props.cachePolicy).toBe("none");
   expect(screen.getByLabelText(tp("leads.photoSpoken"))).toBeTruthy();
   // The matched registration, with what Mes produits says of it.
   expect(await screen.findByText(tp("products.availability.unknown"))).toBeTruthy();
@@ -363,7 +367,147 @@ test("offline, the list shows what was read with the time of its last answer", a
   });
   expect(await screen.findByTestId("leads-stale")).toBeTruthy();
   expect(screen.getByTestId(`leads-item-${lead.id}`)).toBeTruthy();
+  const at = new Date(queryClient.getQueryData<{ at: string }>(keys.branch(BRANCH, "leads"))?.at ?? "");
+  expect(screen.getByText(tp("stopped.lastRefresh", { when: formatDateTime(at, { now: at }) }))).toBeTruthy();
   await act(() => {
     onlineManager.setOnline(true);
   });
+});
+
+test("offline, a lead not read yet says so and reads it once back online", async () => {
+  awa();
+  const lead = addLead(BRANCH);
+  await open();
+  await act(() => {
+    onlineManager.setOnline(false);
+  });
+  await fireEvent.press(await screen.findByTestId(`leads-open-${lead.id}`));
+  expect(await screen.findByTestId("lead-stopped")).toBeTruthy();
+  expect(sent("GET", `${LEADS}/${lead.id}`)).toHaveLength(0);
+  await act(() => {
+    onlineManager.setOnline(true);
+  });
+  expect(await screen.findByTestId("lead-open")).toBeTruthy();
+});
+
+/** A first page of one lead, with the cursor to the rest (the fake API's own, an index). */
+const firstPage = async (next: () => Response): Promise<Response> => {
+  const body = (await next().json()) as { items: unknown[]; server_time: string };
+  return json(200, { items: body.items.slice(0, 1), server_time: body.server_time, next_cursor: "1" });
+};
+
+test("every page of the list is read; a refresh whose next page doesn't come keeps the copy read before, none of the new one", async () => {
+  awa();
+  const first = addLead(BRANCH);
+  const second = addLead(BRANCH, { title: "Téléviseur 50 pouces" });
+  reply(`GET ${LEADS}`, firstPage);
+  await open();
+  expect(await screen.findByTestId(`leads-item-${first.id}`)).toBeTruthy();
+  expect(screen.getByTestId(`leads-item-${second.id}`)).toBeTruthy();
+  expect(sent("GET", LEADS).map((call) => call.query)).toEqual(["?limit=100", "?limit=100&cursor=1"]);
+  const kept = () => queryClient.getQueryData(keys.branch(BRANCH, "leads"));
+  const before = kept();
+  expect(savedCache()).toContain(second.id);
+  const third = addLead(BRANCH, { title: "Téléviseur 55 pouces" });
+  world.leads.set(BRANCH, [third, first]);
+  const lost = new TypeError("Network request failed");
+  // The read's own retries too, each from its first page.
+  reply(`GET ${LEADS}`, firstPage, lost, firstPage, lost, firstPage, lost);
+  await act(() => {
+    void queryClient.invalidateQueries({ queryKey: keys.branch(BRANCH, "leads"), exact: true });
+  });
+  await waitRetries();
+  expect(await screen.findByTestId("leads-stale")).toBeTruthy();
+  expect(screen.getByTestId(`leads-item-${first.id}`)).toBeTruthy();
+  expect(screen.queryByText("Téléviseur 55 pouces")).toBeNull();
+  expect(kept()).toEqual(before);
+  expect(savedCache()).toContain(second.id);
+  expect(savedCache()).not.toContain(third.id);
+});
+
+test("a lead or an offer naming another branch is refused: nothing of it is shown (T20)", async () => {
+  awa([gounghin, pissy]);
+  const lead = addLead(BRANCH);
+  const offer = addOffer(lead);
+  const elsewhere = async (next: () => Response): Promise<Response> => {
+    const body = (await next().json()) as Record<string, unknown>;
+    return json(200, { ...body, branch: world.pro.branches[1]?.branch, description: "Ailleurs" });
+  };
+  // The reads' own retries too.
+  reply(`GET ${LEADS}/${lead.id}`, elsewhere, elsewhere, elsewhere);
+  await open(`/pro/demandes/demande?id=${lead.id}`);
+  await waitRetries();
+  expect(await screen.findByTestId("lead-stopped")).toBeTruthy();
+  expect(screen.queryByText("Ailleurs")).toBeNull();
+  expect(JSON.stringify(queryClient.getQueryData(keys.branch(BRANCH, "lead", lead.id)) ?? null)).not.toContain(
+    "Ailleurs",
+  );
+
+  reply(`GET /v1/branches/${BRANCH}/offers/${offer.id}`, elsewhere, elsewhere, elsewhere);
+  await fireEvent.press(screen.getByTestId("lead-retry"));
+  await waitRetries();
+  expect(await screen.findByTestId("lead-offer-stopped")).toBeTruthy();
+  expect(screen.queryByTestId("lead-offer")).toBeNull();
+});
+
+test("an offer newer than the version the lead names is shown, and read a bounded number of times", async () => {
+  awa();
+  const lead = addLead(BRANCH);
+  const offer = addOffer(lead);
+  // A colleague revised it since: the lead still names version 1.
+  world.offers.set(offer.id, { ...offer, version: 2, unit_price_xof: 130_000, total_xof: 130_000 });
+  await open(`/pro/demandes/demande?id=${lead.id}`);
+  expect((await screen.findByTestId("lead-offer-total")).props.accessibilityLabel).toBe(
+    `${tp("leads.yourTotalOne")}, ${formatAmount(130_000)}`,
+  );
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(10_000);
+  });
+  expect(sent("GET", `/v1/branches/${BRANCH}/offers/${offer.id}`)).toHaveLength(1);
+  expect(sent("GET", `${LEADS}/${lead.id}`).length).toBeLessThanOrEqual(2);
+});
+
+test("a FORBIDDEN list reads the caller's access again (T20)", async () => {
+  awa();
+  addLead(BRANCH);
+  reply(`GET ${LEADS}`, refusal(403, "FORBIDDEN"));
+  await open();
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(1000);
+  });
+  // Read once to open Espace Pro, then again for the refusal.
+  expect(sent("GET", LEADS)).toHaveLength(1);
+  expect(sent("GET", "/v1/me/pro")).toHaveLength(2);
+});
+
+test("a role that no longer answers requests keeps no lead on the phone, even still at the branch (T20)", async () => {
+  awa();
+  const lead = addLead(BRANCH);
+  await open();
+  expect(await screen.findByTestId(`leads-item-${lead.id}`)).toBeTruthy();
+  expect(savedCache()).toContain(lead.id);
+  const access = world.pro.branches[0];
+  if (!access) throw new Error("no branch");
+  world.pro.branches[0] = { ...access, roles: ["cashier"], capabilities: ["confirm_pickups"] };
+  await act(() => queryClient.invalidateQueries({ queryKey: keys.pro(), exact: true }));
+  expect(await screen.findByTestId("denied-requests")).toBeTruthy();
+  expect(savedCache()).not.toContain(lead.id);
+});
+
+test("a lead opened at one branch reads nothing for another once it's chosen (T20)", async () => {
+  awa([gounghin, pissy]);
+  const lead = addLead(BRANCH);
+  await open();
+  await fireEvent.press(await screen.findByTestId(`leads-open-${lead.id}`));
+  expect(await screen.findByTestId("lead-open")).toBeTruthy();
+  await act(() => {
+    navigation.navigate("/pro/boutique/changer");
+  });
+  await fireEvent.press(await screen.findByTestId("switch-branch-brn_mer_1_2"));
+  await fireEvent.press(screen.getByTestId("switch-open"));
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(1000);
+  });
+  expect(world.calls.filter((call) => call.path.startsWith("/v1/branches/brn_mer_1_2/leads/"))).toEqual([]);
+  expect(world.calls.filter((call) => call.path.startsWith("/v1/branches/brn_mer_1_2/offers/"))).toEqual([]);
 });

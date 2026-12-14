@@ -1761,6 +1761,14 @@ const planted = {
   buyer: { display_name: LEAD_SENTINELS.name, phone: LEAD_SENTINELS.phone },
 };
 
+/** The planted values inside a lead's zone, requirements and matches too, so the app's whitelists
+ * are proven at every depth (T9). */
+const nestedPlanted = (lead: FakeLead) => ({
+  zone: { ...lead.zone, ...planted },
+  requirements: lead.requirements.map((one) => ({ ...one, ...planted })),
+  matches: lead.matches.map((one) => ({ ...one, ...planted, variant: { ...one.variant, ...planted } })),
+});
+
 function leadsAnswer(method: string, path: string, query: URLSearchParams): Response | null {
   const found = /^\/v1\/branches\/([^/]+)\/(leads|offers)(?:\/([^/]+))?$/.exec(path);
   if (!found || method !== "GET") return null;
@@ -1777,7 +1785,7 @@ function leadsAnswer(method: string, path: string, query: URLSearchParams): Resp
     const lead = leads.find((one) => one.id === id);
     if (!lead) return refusal(404, "NOT_FOUND");
     // The detail names the product by its snapshot (`product`), not by the summary's title and image.
-    const detail: Record<string, unknown> = { ...lead, ...planted };
+    const detail: Record<string, unknown> = { ...lead, ...nestedPlanted(lead), ...planted };
     delete detail.title;
     delete detail.image;
     return json(200, detail);
@@ -1793,14 +1801,12 @@ function leadsAnswer(method: string, path: string, query: URLSearchParams): Resp
         state: lead.state,
         quantity: lead.quantity,
         condition: lead.condition,
-        zone: lead.zone,
         expires_at: lead.expires_at,
         received_at: lead.received_at,
         title: lead.title,
         ...(lead.image === undefined ? {} : { image: lead.image }),
-        requirements: lead.requirements,
-        matches: lead.matches,
         ...(offer ? { offer_state: offer.state } : {}),
+        ...nestedPlanted(lead),
         ...planted,
       };
     });
