@@ -4,9 +4,10 @@
 -- condition, quantity, private budget, description, zones and photos; a material edit makes a new
 -- revision, never changing an earlier one. Its expiry is stored and read against the server's clock at
 -- each read (T1): `expired` is never stored. Its dispatch rows record that a branch was told once per
--- routing (a publication or a renewal): never a grant, since every branch's read asks the eligibility
--- predicate again (ADR-045). The budget is this table's alone and leaves only in its buyer's own
--- answers (T8). Expansion only (T59).
+-- routing (a publication, or a fulfilled request opened again): never a grant, since every branch's read
+-- asks the eligibility predicate again (ADR-045). The budget is kept in this table, and in the receipts
+-- of its buyer's own commands (`app.idempotency_record`), which replay an answer to that buyer alone; it
+-- leaves only in its buyer's own answers (T8). Expansion only (T59).
 
 -- ---- The buyer's own uploads: a request's photos now, a support case's evidence from slice 8. No
 -- merchant: a buyer's upload is its uploader's alone.
@@ -46,8 +47,8 @@ CREATE TRIGGER intent_kept BEFORE DELETE ON app.intent
 CREATE TRIGGER intent_no_truncate BEFORE TRUNCATE ON app.intent
   FOR EACH STATEMENT EXECUTE FUNCTION app.refuse_change('requests are kept');
 
--- A request keeps its buyer, reference and first instant; its version, revision and routing only move
--- up; a closed request stays closed.
+-- A request keeps its buyer, reference and first instant; its version, revision, routing and expiry only
+-- move up; a closed or removed request stays as it is (FQ74).
 CREATE FUNCTION app.keep_intent() RETURNS trigger
   LANGUAGE plpgsql SET search_path = '' AS $$
 BEGIN
@@ -57,12 +58,12 @@ BEGIN
       USING ERRCODE = 'integrity_constraint_violation';
   END IF;
   IF NEW.version <> OLD.version + 1 OR NEW.revision < OLD.revision OR NEW.routing < OLD.routing
-     OR NEW.updated_at < OLD.updated_at THEN
+     OR NEW.expires_at < OLD.expires_at OR NEW.updated_at < OLD.updated_at THEN
     RAISE EXCEPTION 'app.intent: update refused: each change is one version up, and nothing moves back'
       USING ERRCODE = 'integrity_constraint_violation';
   END IF;
-  IF OLD.state = 'closed' AND NEW.state <> 'closed' THEN
-    RAISE EXCEPTION 'app.intent: update refused: a closed request stays closed'
+  IF OLD.state IN ('closed', 'removed') AND NEW.state <> OLD.state THEN
+    RAISE EXCEPTION 'app.intent: update refused: a closed or removed request stays as it is'
       USING ERRCODE = 'integrity_constraint_violation';
   END IF;
   RETURN NEW;
@@ -95,6 +96,10 @@ CREATE TRIGGER intent_revision_kept BEFORE UPDATE OR DELETE ON app.intent_revisi
   FOR EACH ROW EXECUTE FUNCTION app.refuse_change('a revision is never changed');
 CREATE TRIGGER intent_revision_no_truncate BEFORE TRUNCATE ON app.intent_revision
   FOR EACH STATEMENT EXECUTE FUNCTION app.refuse_change('revisions are kept');
+-- A request's current revision is one of its own, checked when its transaction commits (the request is
+-- written before its first revision, and a material edit raises the number before writing the row).
+ALTER TABLE app.intent ADD CONSTRAINT intent_current_revision
+  FOREIGN KEY (id, revision) REFERENCES app.intent_revision (intent_id, revision) DEFERRABLE INITIALLY DEFERRED;
 
 -- A revision names a published version of its entry: a draft or a discarded one never reaches a request.
 CREATE FUNCTION app.intent_revision_published() RETURNS trigger

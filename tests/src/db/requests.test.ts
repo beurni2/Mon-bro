@@ -114,12 +114,26 @@ async function upload(sp: TransactionSql, usr: string, purpose: string, mer: str
 }
 
 describe("app.intent", () => {
-  it("keeps its buyer, reference and first instant; moves one version up at each change; stays closed once closed", async () => {
+  it("keeps its buyer, reference and first instant; moves one version up at each change; stays closed or removed once so", async () => {
     await rolledBack(sql, async (tx) => {
       const w = await world(tx);
       const int = await intent(tx, w);
       await tx`UPDATE app.intent SET version = 2, revision = 2, updated_at = ${LATER} WHERE id = ${int}`;
       const change = (set: (sp: TransactionSql) => Promise<unknown>) => sqlState(tx, set);
+      // Its current revision is one of its own, checked at commit (here, at once): revision 2 has no row yet.
+      expect(await change((sp) => sp`SET CONSTRAINTS app.intent_current_revision IMMEDIATE`)).toBe(FOREIGN);
+      await tx`
+        INSERT INTO app.intent_revision (intent_id, revision, entry_id, entry_version, requirements, condition,
+                                         quantity, warranty, accepts_alternatives, created_at)
+        VALUES (${int}, 2, ${w.vrt}, 1, '[]'::jsonb, 'used', 1, 'preferred', false, ${LATER})`;
+      expect(await change((sp) => sp`SET CONSTRAINTS app.intent_current_revision IMMEDIATE`)).toBe("none");
+      await tx`SET CONSTRAINTS app.intent_current_revision DEFERRED`;
+      expect(
+        await change(
+          (sp) =>
+            sp`UPDATE app.intent SET version = 3, expires_at = expires_at - interval '1 second' WHERE id = ${int}`,
+        ),
+      ).toBe(REFUSED);
       expect(
         await change((sp) => sp`UPDATE app.intent SET version = 3, reference = ${reference()} WHERE id = ${int}`),
       ).toBe(REFUSED);
@@ -136,6 +150,13 @@ describe("app.intent", () => {
         REFUSED,
       );
       expect(await change((sp) => sp`DELETE FROM app.intent WHERE id = ${int}`)).toBe(REFUSED);
+      const removed = await intent(tx, w);
+      await tx`UPDATE app.intent SET version = 2, state = 'removed' WHERE id = ${removed}`;
+      for (const state of ["active", "closed"]) {
+        expect(
+          await change((sp) => sp`UPDATE app.intent SET version = 3, state = ${state} WHERE id = ${removed}`),
+        ).toBe(REFUSED);
+      }
     });
   });
 

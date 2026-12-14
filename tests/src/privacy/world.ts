@@ -38,7 +38,9 @@
 // Requests (B07, B08; slice 3; docs/plans/stage-2-requests.md section 6): a requests place of its own
 // (an open locality and zone, requests switched on there, and an approved merchant's branch registering
 // the catalog's variant, so the predicate admits it), and the buyers' requests reaching it, in each
-// state a command meets, each id, reference, budget and description for its buyer alone (T8).
+// state a command meets, each id, reference, budget and description for its buyer alone (T8). Each was
+// told to the place's branch and to the world's first branch and its competitor's too, so the staff of
+// branches told of a request are among the roles every buyer's route refuses.
 import { randomInt, randomUUID } from "node:crypto";
 import { runStaffCommand, type Clock } from "@monbro/api";
 import {
@@ -199,8 +201,11 @@ export interface PlantedWorld extends World {
   totp(secret: Buffer): Promise<string>;
   /** The role's account's version now. */
   version(role: PersonRole): Promise<number>;
-  /** Sets the role's account at `reads` counted reads of the registration counts, in a window starting now (0022). */
-  readLimit(role: PersonRole, reads: number): Promise<void>;
+  /**
+   * Sets the role's account at `reads` counted reads of `scope` (the registration counts unless said;
+   * 0022, 0023), in a window starting now.
+   */
+  readLimit(role: PersonRole, reads: number, scope?: "catalog_counts" | "intent_preview"): Promise<void>;
   /** A new open zone no buyer chose, in a locality of its own, for a Studio change to act on. */
   freshZone(): Promise<string>;
   /** A live preview of a fresh zone's archive, made by an operator who isn't one of the world's. */
@@ -478,6 +483,9 @@ export interface Requests {
   readonly version: number;
   readonly photo: string;
   readonly foreignPhoto: string;
+  /** The owning buyer's request photos the worker hasn't passed: one waiting, one refused. */
+  readonly pendingPhoto: string;
+  readonly rejectedPhoto: string;
   readonly intents: Readonly<
     Record<"read" | "editing" | "closing" | "replayed" | "expired" | "lapsed" | "closed" | "reserved" | "other", string>
   >;
@@ -1249,13 +1257,24 @@ export async function plantWorld(
   const suggestions = await plantSuggestions();
   const requests = await plantRequests();
 
-  /** A buyer's ready upload (no merchant), its checked copy in the fake Storage (db/migrations/0023). */
-  async function buyerUpload(tx: TransactionSql, id: string, uploader: string): Promise<void> {
+  /**
+   * A buyer's upload (no merchant; db/migrations/0023), ready with its checked copy in the fake Storage
+   * unless `status` says the worker hasn't passed it.
+   */
+  async function buyerUpload(
+    tx: TransactionSql,
+    id: string,
+    uploader: string,
+    status: "ready" | "pending" | "rejected" = "ready",
+  ): Promise<void> {
+    const ready = status === "ready";
     await tx`
-      INSERT INTO app.upload (id, merchant_id, uploader_id, purpose, content_type, byte_size, status,
+      INSERT INTO app.upload (id, merchant_id, uploader_id, purpose, content_type, byte_size, status, rejection,
                               ready_byte_size, width, height, url_expires_at, created_at, ready_at, updated_at)
-      VALUES (${id}, NULL, ${uploader}, 'request_photo', 'image/jpeg', 120000, 'ready', 54321, 1200, 900, ${AT},
-              ${DAY_BEFORE}, ${AT}, ${AT})`;
+      VALUES (${id}, NULL, ${uploader}, 'request_photo', 'image/jpeg', 120000, ${status},
+              ${status === "rejected" ? "unreadable" : null}, ${ready ? 54321 : null}, ${ready ? 1200 : null},
+              ${ready ? 900 : null}, ${AT}, ${DAY_BEFORE}, ${ready ? AT : null}, ${AT})`;
+    if (!ready) return;
     storage.objects.set(`monbro-private/checked/${id}`, {
       bytes: new Uint8Array([1, 2, 3]),
       contentType: "image/jpeg",
@@ -1269,8 +1288,10 @@ export async function plantWorld(
    * locality, with its preview and history row, the reason Studio's admin's alone; an approved merchant
    * whose owner isn't a role, its branch there registering the catalog's variant), then each request
    * with its first revision of that variant, new, its zones (the buyer's open Mes zones, and the place's
-   * zone added), its dispatch to the place's branch, and its state. The merchant and its branch are in
-   * Studio's queue (S03) and S14's lists, for those who read them there.
+   * zone added), its dispatch to the place's branch and to the world's first branch and the
+   * competitor's (planted as told whatever the predicate says of them now: a dispatch is a record, never
+   * a grant, ADR-045), and its state. The merchant and its branch are in Studio's queue (S03) and S14's
+   * lists, for those who read them there.
    */
   async function plantRequests(): Promise<Requests> {
     const place = {
@@ -1315,9 +1336,13 @@ export async function plantWorld(
     };
     const photo = random("upl");
     const foreignPhoto = random("upl");
+    const pendingPhoto = random("upl");
+    const rejectedPhoto = random("upl");
     sentinels.push(
       shopSentinel("the owning buyer's request photo's id", [photo], ["buyer.owner"]),
       shopSentinel("a request photo of an account that isn't a role", [foreignPhoto], []),
+      shopSentinel("the owning buyer's waiting request photo's id", [pendingPhoto], ["buyer.owner"]),
+      shopSentinel("the owning buyer's refused request photo's id", [rejectedPhoto], ["buyer.owner"]),
     );
     let version = 0;
     await sql.begin(async (tx) => {
@@ -1377,6 +1402,8 @@ export async function plantWorld(
       version = published?.number ?? 0;
       await buyerUpload(tx, photo, owner);
       await buyerUpload(tx, foreignPhoto, place.owner);
+      await buyerUpload(tx, pendingPhoto, owner, "pending");
+      await buyerUpload(tx, rejectedPhoto, owner, "rejected");
 
       const plant = async (which: keyof Requests["intents"], buyer: string, state: string, lapsed: boolean) => {
         const id = ids[which];
@@ -1403,7 +1430,8 @@ export async function plantWorld(
                  (${id}, ${place.zone}, 'added', ${created})`;
         await tx`
           INSERT INTO app.intent_dispatch (intent_id, routing, branch_id, revision, dispatched_at)
-          VALUES (${id}, 1, ${place.branch}, 1, ${created})`;
+          VALUES (${id}, 1, ${place.branch}, 1, ${created}), (${id}, 1, ${branch}, 1, ${created}),
+                 (${id}, 1, ${competitorBranch}, 1, ${created})`;
       };
       await plant("read", owner, "active", false);
       await tx`INSERT INTO app.intent_photo (intent_id, upload_id, position, attached_at)
@@ -1421,6 +1449,8 @@ export async function plantWorld(
       version,
       photo,
       foreignPhoto,
+      pendingPhoto,
+      rejectedPhoto,
       intents: ids,
     };
   }
@@ -2181,10 +2211,10 @@ export async function plantWorld(
       const [row] = await sql<{ version: number }[]>`SELECT version FROM app.app_user WHERE id = ${personId(role)}`;
       return row?.version ?? 0;
     },
-    async readLimit(role, reads) {
+    async readLimit(role, reads, scope = "catalog_counts") {
       await sql`
         INSERT INTO app.read_limit (user_id, scope, window_started_at, reads)
-        VALUES (${personId(role)}, 'catalog_counts', pg_catalog.clock_timestamp(), ${reads})
+        VALUES (${personId(role)}, ${scope}, pg_catalog.clock_timestamp(), ${reads})
         ON CONFLICT (user_id, scope)
         DO UPDATE SET window_started_at = EXCLUDED.window_started_at, reads = EXCLUDED.reads`;
     },

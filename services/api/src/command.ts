@@ -142,6 +142,23 @@ async function reserve(tx: postgres.TransactionSql, receipt: Receipt): Promise<R
   return { kind, status: stored.status, answer: stored.answer };
 }
 
+/**
+ * Whether `receipt`'s key already holds a committed answer, read without a lock: for a limit taken
+ * before the command's transaction, which lets such a key through so a replay is never limited
+ * (./read-limits.ts). A receipt reserved by a command still running reads as none.
+ */
+export async function receiptKept(
+  tx: postgres.TransactionSql,
+  receipt: Pick<Receipt, "callerId" | "operationId" | "key">,
+): Promise<boolean> {
+  const rows = await tx`
+    SELECT 1 FROM app.idempotency_record
+    WHERE caller_id = ${receipt.callerId} AND operation_id = ${receipt.operationId}
+      AND idempotency_key = ${receipt.key} AND status IS NOT NULL
+  `;
+  return rows.length > 0;
+}
+
 function sendText(reply: FastifyReply, status: number, text: string): FastifyReply {
   return reply.code(status).header("cache-control", NO_STORE).type(JSON_TYPE).send(text);
 }

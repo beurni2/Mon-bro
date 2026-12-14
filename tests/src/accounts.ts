@@ -279,11 +279,17 @@ export async function removeIntents(tx: TransactionSql, which: PendingQuery<Row[
   await tx`ALTER TABLE app.intent_zone DISABLE TRIGGER intent_zone_kept`;
   await tx`DELETE FROM app.intent_zone WHERE intent_id = ANY(${ids})`;
   await tx`ALTER TABLE app.intent_zone ENABLE TRIGGER intent_zone_kept`;
+  // A request and its revisions name each other (`intent_current_revision`, checked at commit), so they
+  // go in one statement, checked at its end: a check left for the commit would hold the tables'
+  // triggers from being switched back on.
   await tx`ALTER TABLE app.intent_revision DISABLE TRIGGER intent_revision_kept`;
-  await tx`DELETE FROM app.intent_revision WHERE intent_id = ANY(${ids})`;
-  await tx`ALTER TABLE app.intent_revision ENABLE TRIGGER intent_revision_kept`;
   await tx`ALTER TABLE app.intent DISABLE TRIGGER intent_kept`;
-  await tx`DELETE FROM app.intent WHERE id = ANY(${ids})`;
+  await tx`SET CONSTRAINTS app.intent_current_revision IMMEDIATE`;
+  await tx`
+    WITH revisions AS (DELETE FROM app.intent_revision WHERE intent_id = ANY(${ids}))
+    DELETE FROM app.intent WHERE id = ANY(${ids})`;
+  await tx`SET CONSTRAINTS app.intent_current_revision DEFERRED`;
+  await tx`ALTER TABLE app.intent_revision ENABLE TRIGGER intent_revision_kept`;
   await tx`ALTER TABLE app.intent ENABLE TRIGGER intent_kept`;
 }
 

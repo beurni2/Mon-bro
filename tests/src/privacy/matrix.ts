@@ -1300,7 +1300,10 @@ function publication(kind: "fresh" | "replay" | "mismatch" | "nobody" | "archive
  * revision; its quantity, which makes one (T26); at a version it hasn't reached; or without `If-Match`.
  * The new budget and description are its buyer's alone (T8).
  */
-function intentEdit(which: keyof Requests["intents"], kind: "immaterial" | "material" | "stale" | "unmatched") {
+function intentEdit(
+  which: keyof Requests["intents"],
+  kind: "immaterial" | "material" | "stale" | "unmatched" | "foreign" | "taken",
+) {
   return async ({ world, role }: CellContext): Promise<Prepared> => {
     const w = planted(world);
     const readers: Role[] = [buyerOf(which)];
@@ -1310,6 +1313,8 @@ function intentEdit(which: keyof Requests["intents"], kind: "immaterial" | "mate
     const sentinels: Sentinel[] = [note, budget];
     let body: Record<string, unknown> = { max_total_xof: budget.amount, description: note.name };
     if (kind === "material") body = { quantity: 2, description: note.name };
+    else if (kind === "foreign") body = { ...body, photo_upload_ids: [w.requests.foreignPhoto] };
+    else if (kind === "taken") body = { ...body, photo_upload_ids: [w.requests.photo] };
     else if (isPerson(role)) {
       const photo = await w.freshRequestPhoto(role);
       sentinels.push({ label: `${role}'s photo for a request (${which})`, forms: [photo], visibleTo: [role] });
@@ -5943,6 +5948,17 @@ export const MATRIX: readonly Row[] = [
           }),
         cells: byKind(UNAUTHENTICATED, self(404, "NOT_FOUND"), UNAUTHENTICATED),
       },
+      {
+        // Last: each person's account set at its limit of previews (60 in ten minutes), which
+        // createIntent's first state sets back to none, since publications share it.
+        name: "past the account's limit of previews",
+        database: "answers",
+        request: async ({ world, role }) => {
+          if (isPerson(role)) await planted(world).readLimit(role, 60, "intent_preview");
+          return { body: requestTerms(world) };
+        },
+        cells: byKind(UNAUTHENTICATED, self(429, "RATE_LIMITED"), UNAUTHENTICATED),
+      },
     ],
   },
   {
@@ -5954,7 +5970,11 @@ export const MATRIX: readonly Row[] = [
       {
         name: "a request reaching the requests place, with a photo",
         database: "answers",
-        request: publication("fresh"),
+        request: async (context) => {
+          // previewIntent's last state left each account at the limit publications share.
+          if (isPerson(context.role)) await planted(context.world).readLimit(context.role, 0, "intent_preview");
+          return publication("fresh")(context);
+        },
         cells: byKind(UNAUTHENTICATED, self(201), UNAUTHENTICATED),
       },
       {
@@ -6010,6 +6030,18 @@ export const MATRIX: readonly Row[] = [
         name: "the owning buyer's request past its expiry",
         database: "answers",
         params: intentAt("expired"),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "the owning buyer's closed request",
+        database: "answers",
+        params: intentAt("closed"),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "the owning buyer's reserved request",
+        database: "answers",
+        params: intentAt("reserved"),
         cells: buyerCells(self(200)),
       },
       {
@@ -6085,6 +6117,20 @@ export const MATRIX: readonly Row[] = [
         params: intentAt("editing"),
         request: intentEdit("editing", "unmatched"),
         cells: buyerCells(self(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "with another account's photo",
+        database: "answers",
+        params: intentAt("editing"),
+        request: intentEdit("editing", "foreign"),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+      {
+        name: "with a photo another request shows",
+        database: "answers",
+        params: intentAt("editing"),
+        request: intentEdit("editing", "taken"),
+        cells: buyerCells(NOT_FOUND_SELF),
       },
       {
         name: "a request past its expiry",
@@ -6261,6 +6307,18 @@ export const MATRIX: readonly Row[] = [
         name: "the owning buyer's request photo",
         database: "answers",
         params: (world) => ({ upload_id: planted(world).requests.photo }),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "the owning buyer's photo still waiting for its check",
+        database: "answers",
+        params: (world) => ({ upload_id: planted(world).requests.pendingPhoto }),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "the owning buyer's photo the check refused",
+        database: "answers",
+        params: (world) => ({ upload_id: planted(world).requests.rejectedPhoto }),
         cells: buyerCells(self(200)),
       },
       {

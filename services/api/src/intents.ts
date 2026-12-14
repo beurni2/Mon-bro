@@ -13,8 +13,15 @@
 // Publishing, a material edit, an added zone and a renewal ask the eligibility predicate
 // (./authz/eligibility.ts, its one caller). With no branch admitted, NO_ELIGIBLE_BRANCH, and nothing is
 // written (ai §7.2). Otherwise each branch it admits gets one dispatch row and one `intent.dispatched`
-// event per routing (a publication or a renewal), with ids alone (T46): a record of who was told, never
-// a grant (ADR-045). The budget goes into no event, row but the request's, or answer but its buyer's.
+// event per routing, with ids alone (T46): a record of who was told, never a grant (ADR-045). A
+// publication opens the first routing and a fulfilled request opened again the next; an edit or a
+// renewal tells only a branch the routing hasn't told (the contract's "newly eligible"), so no branch
+// hears of one open request twice. The budget goes into no event or row but the request's and its
+// buyer's own receipts, and no answer but its buyer's.
+//
+// The predicate's answer is counted: previewIntent, and a publication or an edit that changes the
+// product, the requirements, the condition or the zones (each tells whether any branch is admitted),
+// share the account's `intent_preview` limit, taken before the command's transaction (./read-limits.ts).
 //
 // Expiry is seven days from the server's clock after the locks (FQ25; T1), read at every read: an
 // active request at or past it reads `expired`, which is never stored.
@@ -29,6 +36,8 @@ import { randomInt } from "node:crypto";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
 import { problem } from "./answers.ts";
+import type { Person } from "./authz/actor.ts";
+import { decide } from "./authz/decide.ts";
 import { eligibleBranches, type DemandRequirement } from "./authz/eligibility.ts";
 import {
   canonicalJson,
@@ -37,6 +46,7 @@ import {
   lockGeography,
   lockSwitches,
   outbox,
+  receiptKept,
   requestHash,
   runCommand,
   type Finish,
@@ -192,10 +202,17 @@ const givenOf = (kept: readonly Kept[]): RequirementInput[] =>
       : { type: "boolean", ...common, value: requirement.value };
   });
 
-/** Two kept lists say the same, whatever their order. */
+/**
+ * Two kept lists ask the same, whatever their order: where a requirement came from (`source`) is how it
+ * was given, not a term, so a change of it alone makes no revision (T26).
+ */
 const sameRequirements = (a: readonly Kept[], b: readonly Kept[]): boolean => {
   const key = (list: readonly Kept[]) =>
-    canonicalJson([...list].sort((x, y) => (x.key < y.key ? -1 : x.key > y.key ? 1 : 0)));
+    canonicalJson(
+      [...list]
+        .map((requirement) => ({ ...requirement, source: undefined }))
+        .sort((x, y) => (x.key < y.key ? -1 : x.key > y.key ? 1 : 0)),
+    );
   return key(a) === key(b);
 };
 
@@ -246,25 +263,38 @@ const PHOTOS: Refused = { refusal: "NOT_FOUND", facts: { param: "photo_upload_id
 const NOT_READY: Refused = { refusal: "MEDIA_NOT_READY", facts: { param: "photo_upload_ids" } };
 
 /**
- * Whether `ids` may be attached to a request of `userId`'s: each the buyer's own `request_photo` upload,
- * never attached to a request before (one taken off stays with its request) and not discarded (FQ40),
- * else NOT_FOUND (T7); each ready, else MEDIA_NOT_READY. Read after the uploads' lock
- * (`lockMyUploads`), in a statement of its own, so it sees an attachment committed while this waited.
+ * Whether `ids` may be attached to a request of the caller's: each the caller's own upload by the
+ * authorization module (`decide`'s `upload.own`, T6), made for a request (`request_photo`), never
+ * attached to a request before (one taken off stays with its request) and not discarded (FQ40), else
+ * NOT_FOUND (T7); each ready, else MEDIA_NOT_READY. Read after the uploads' lock (`lockMyUploads`), in a
+ * statement of its own, so it sees an attachment committed while this waited.
  */
 async function photosRefused(
   tx: postgres.TransactionSql,
-  userId: string,
+  who: { readonly person: Person; readonly now: ServerNow },
   ids: readonly string[],
 ): Promise<Refused | undefined> {
   if (ids.length === 0) return undefined;
-  const rows = await tx<{ status: string }[]>`
-    SELECT u.status FROM app.upload u
-    WHERE u.id = ANY (${[...ids]}) AND u.uploader_id = ${userId} AND u.merchant_id IS NULL
-      AND u.purpose = 'request_photo' AND u.status <> 'discarded'
-      AND NOT EXISTS (SELECT 1 FROM app.intent_photo p WHERE p.upload_id = u.id)
+  const rows = await tx<
+    { merchant_id: string | null; uploader_id: string; purpose: string; status: string; attached: boolean }[]
+  >`
+    SELECT u.merchant_id, u.uploader_id, u.purpose, u.status,
+           EXISTS (SELECT 1 FROM app.intent_photo p WHERE p.upload_id = u.id) AS attached
+    FROM app.upload u WHERE u.id = ANY (${[...ids]})
   `;
-  if (rows.length !== ids.length) return PHOTOS;
-  return rows.some((row) => row.status !== "ready") ? NOT_READY : undefined;
+  const attachable = rows.filter(
+    (row) =>
+      decide(
+        who.person,
+        { action: "upload.own", uploaderId: row.merchant_id === null ? row.uploader_id : "", purpose: row.purpose },
+        who.now,
+      ).allowed &&
+      row.purpose === "request_photo" &&
+      row.status !== "discarded" &&
+      !row.attached,
+  );
+  if (attachable.length !== ids.length) return PHOTOS;
+  return attachable.some((row) => row.status !== "ready") ? NOT_READY : undefined;
 }
 
 /** The photos the request shows now, in order. */
@@ -566,6 +596,33 @@ async function lockIntent(tx: postgres.TransactionSql, intentId: string): Promis
   return row;
 }
 
+/**
+ * The account's turn at the predicate's answer for a command (./read-limits.ts, `intent_preview`): a
+ * publication, and an edit that changes the product, the requirements, the condition or the zones, each
+ * tell whether any branch is admitted for terms the caller chose (NO_ELIGIBLE_BRANCH, the answer's
+ * `eligible_branches`), so they share previewIntent's limit, or the limit would count nothing. Taken in
+ * a short transaction of its own, before the command's, which locks only the limit's row; a key whose
+ * receipt has committed passes untouched, so a replay is never limited (the read-limits header's rule).
+ */
+async function predicateTurn(
+  deps: Deps,
+  userId: string,
+  receipt?: { readonly callerId: string; readonly operationId: string; readonly key: string },
+): Promise<Refusing> {
+  return deps.sql.begin(async (tx) => {
+    if (receipt !== undefined && (await receiptKept(tx, receipt))) return undefined;
+    const read = await takeRead(deps, tx, userId, "intent_preview");
+    return "refusal" in read ? read : undefined;
+  });
+}
+
+/** Whether an edit asks the predicate for new terms: a product, requirements, a condition or zones given. */
+const asksPredicate = (body: ChangeBody): boolean =>
+  body.product !== undefined ||
+  body.requirements !== undefined ||
+  body.condition !== undefined ||
+  (body.extra_zone_ids !== undefined && body.extra_zone_ids.length > 0);
+
 // ---- The operations.
 
 /**
@@ -608,11 +665,12 @@ export async function previewIntent(deps: Deps, request: FastifyRequest, reply: 
 }
 
 /**
- * Publishes a request (createIntent; B07 / Publier ma recherche; spec §4; ai §7.3), as one command
- * (T54): the receipt; the shared locks and the photos' (`lockMyUploads`); the clock and the policy (an
- * account signed in to the app); the terms (`checkedTerms`; with no zone at all, INVALID_REQUEST naming
- * `extra_zone_ids`); the photos (`photosRefused`); then the predicate: with no branch admitted,
- * NO_ELIGIBLE_BRANCH and nothing written. Otherwise the request (a fresh reference, seven days by the
+ * Publishes a request (createIntent; B07 / Publier ma recherche; spec §4; ai §7.3): the policy (an
+ * account signed in to the app) and the account's turn at the predicate (`predicateTurn`; a key already
+ * answered passes), holding nothing; then one command (T54): the receipt; the shared locks and the
+ * photos' (`lockMyUploads`); the clock and the policy again; the terms (`checkedTerms`; with no zone at
+ * all, INVALID_REQUEST naming `extra_zone_ids`); the photos (`photosRefused`); then the predicate: with
+ * no branch admitted, NO_ELIGIBLE_BRANCH and nothing written. Otherwise the request (a fresh reference, seven days by the
  * server's clock), its first revision, its zones and photos, a dispatch to each branch admitted, and
  * `intent.published`. Text that looks like contact details isn't refused: the app warns (T14).
  */
@@ -638,6 +696,10 @@ export async function createIntent(deps: Deps, request: FastifyRequest, reply: F
       return "refusal" in who ? who : undefined;
     },
   };
+  const before = await deps.sql.begin((tx) => allowed(deps, tx, request, { action: "app.call" }, false));
+  if ("refusal" in before) return problem(reply, before.refusal, before.facts);
+  const turn = await predicateTurn(deps, before.person.userId, receipt);
+  if (turn) return problem(reply, turn.refusal, turn.facts);
   const photos = [...(body.photo_upload_ids ?? [])];
   return runCommand(
     deps,
@@ -654,7 +716,7 @@ export async function createIntent(deps: Deps, request: FastifyRequest, reply: F
       if ("refusal" in terms) return terms;
       const zoneIds = [...terms.mine, ...terms.added];
       if (zoneIds.length === 0) return { refusal: "INVALID_REQUEST", facts: { param: "extra_zone_ids" } };
-      const refused = await photosRefused(tx, userId, photos);
+      const refused = await photosRefused(tx, who, photos);
       if (refused) return refused;
       const branches = await eligibleBranches(tx, {
         entryId: terms.named.entryId,
@@ -811,25 +873,33 @@ function editRefused(state: IntentState): Refused | undefined {
 
 /**
  * Edits a request (updateIntent; B08 / Modifier ma recherche; spec §4, §28), as one command with
- * `If-Match` (T54): the policy first, holding nothing; the shared locks, the request, the photos'
- * uploads; the clock and the policy again; `If-Match` (missing INVALID_REQUEST, stale
+ * `If-Match` (T54): the policy first, holding nothing, then, for an edit that asks the predicate
+ * (`asksPredicate`), the account's turn at it (`predicateTurn`); the shared locks, the request, the
+ * photos' uploads; the clock and the policy again; `If-Match` (missing INVALID_REQUEST, stale
  * VERSION_CONFLICT); an expired request INTENT_EXPIRED, any other not active STATE_CONFLICT.
  *
  * A material edit (the product, the requirements, the condition, the quantity, the warranty or whether
  * alternatives are welcome, when one differs from the current revision) makes a new revision (T26); a
  * new product is checked as a publication's, and the requirements, given or kept, against the product's
- * schema. Zones are only added (each open, else ZONE_NOT_ACTIVE; at most 50 added in all, else
- * INVALID_REQUEST naming `extra_zone_ids`; one it reaches already adds nothing). A material edit or an
+ * schema. Zones are only added (one it reaches already adds nothing, whatever it is now; each other open,
+ * else ZONE_NOT_ACTIVE; at most 50 added in all, else INVALID_REQUEST naming `extra_zone_ids`). A material edit or an
  * added zone asks the predicate for the new terms: none admitted, NO_ELIGIBLE_BRANCH and nothing
  * changed; otherwise each branch admitted that this routing hasn't told yet is told. The budget, the
  * description and the photos aren't material: they make no revision and no dispatch, and the budget
- * reaches no event (T8). Offers to reconfirm or withdrawn: slice 4's, empty until then.
+ * reaches no event (T8). A photo the caller can't attach answers NOT_FOUND exactly as a missing request
+ * does, naming nothing (T7). Offers to reconfirm or withdrawn: slice 4's, empty until then.
  */
 export async function updateIntent(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   const { intent_id: intentId } = request.params as { intent_id: string };
   const body = request.body as ChangeBody;
   const expected = ifMatch(request.headers["if-match"]);
   const photos = body.photo_upload_ids === undefined ? undefined : [...body.photo_upload_ids];
+  if (expected !== undefined && asksPredicate(body)) {
+    const refused = await deps.sql.begin((tx) => mayAtIntent(deps, tx, request, intentId));
+    if (refused) return problem(reply, refused.refusal, refused.facts);
+    const turn = await predicateTurn(deps, callerId(request));
+    if (turn) return problem(reply, turn.refusal, turn.facts);
+  }
   return runCommand(
     deps,
     reply,
@@ -881,12 +951,12 @@ export async function updateIntent(deps: Deps, request: FastifyRequest, reply: F
         warranty !== row.warranty ||
         alternatives !== row.accepts_alternatives;
 
-      // The zones: only added.
-      const extras = [...(body.extra_zone_ids ?? [])];
-      if ((await openOf(tx, extras)).size !== extras.length) return NOT_ACTIVE;
+      // The zones: only added; one the request reaches already is no change, whatever it is now.
+      const extras = [...new Set(body.extra_zone_ids ?? [])];
       const zones = await zonesOf(tx, intentId);
       const reached = new Set(zones.map((zone) => zone.id));
       const added = extras.filter((zone) => !reached.has(zone)).sort();
+      if ((await openOf(tx, added)).size !== added.length) return NOT_ACTIVE;
       if (zones.filter((zone) => zone.source === "added").length + added.length > ADDED_ZONES_MAX) {
         return { refusal: "INVALID_REQUEST", facts: { param: "extra_zone_ids" } };
       }
@@ -895,7 +965,10 @@ export async function updateIntent(deps: Deps, request: FastifyRequest, reply: F
       const shown = await currentPhotos(tx, intentId);
       if (photos !== undefined) {
         const fresh = photos.filter((id) => !shown.includes(id));
-        const photoRefusal = await photosRefused(tx, locked.user_id, fresh);
+        const photoRefusal = await photosRefused(tx, who, fresh);
+        // On a request's own path, a photo the caller can't attach answers exactly as a missing request,
+        // naming nothing (T7: the privacy matrix compares it with a guessed request id).
+        if (photoRefusal?.refusal === "NOT_FOUND") return { refusal: "NOT_FOUND" };
         if (photoRefusal) return photoRefusal;
       }
 
@@ -1017,12 +1090,13 @@ async function versionedCommand(
 }
 
 /**
- * Extends a request (renewIntent; B08 / Prolonger; spec §4; T1, T26), with a key and `If-Match`: seven
- * days from the server's clock after the locks. An active or expired request stays as it is; a
- * fulfilled one opens again, explicitly, as a new revision of the same terms (each earlier offer needs
- * its shop's reconfirmation). Reserved, closed or removed: STATE_CONFLICT. The predicate again for the
- * current terms: none admitted, NO_ELIGIBLE_BRANCH and nothing changed; otherwise a new routing, which
- * tells each branch admitted now, and `intent.renewed`.
+ * Extends a request (renewIntent; B08 / Prolonger; spec §4; T1, T26, T46), with a key and `If-Match`:
+ * seven days from the server's clock after the locks. Reserved, closed or removed: STATE_CONFLICT. The
+ * predicate again for the current terms: none admitted, NO_ELIGIBLE_BRANCH and nothing changed. An
+ * active or expired request keeps its routing, and only a branch it hasn't told is told (the contract's
+ * "newly eligible"), so renewing again tells no shop twice; a fulfilled one opens again, explicitly, as a
+ * new revision of the same terms in a new routing, which tells each branch admitted now (each earlier
+ * offer needs its shop's reconfirmation). Then `intent.renewed`.
  */
 export async function renewIntent(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   const { intent_id: intentId } = request.params as { intent_id: string };
@@ -1041,8 +1115,8 @@ export async function renewIntent(deps: Deps, request: FastifyRequest, reply: Fa
     if (branches.length === 0) return { refusal: "NO_ELIGIBLE_BRANCH" };
     const at = pgInstant(now.epochMicroseconds);
     const version = locked.version + 1;
-    const routing = locked.routing + 1;
     const reopened = locked.state === "fulfilled";
+    const routing = reopened ? locked.routing + 1 : locked.routing;
     const revision = reopened ? locked.revision + 1 : locked.revision;
     await tx`
       UPDATE app.intent

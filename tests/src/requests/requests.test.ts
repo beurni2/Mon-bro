@@ -310,6 +310,38 @@ describe("previewIntent (ai §7.3; T65, T73)", () => {
     ]);
     expect((await preview(undefined)).statusCode).toBe(401);
   });
+
+  it("counts a publication and an edit asking the predicate at the same limit; a key already answered and a budget edit pass", async () => {
+    const zone = await area();
+    await seller(zone, [[hisense, "new"]]);
+    const awa = await shopper([zone]);
+    await kit.sql`
+      INSERT INTO app.read_limit (user_id, scope, window_started_at, reads)
+      VALUES (${awa.id}, 'intent_preview', ${instant()}, 59)`;
+    const key = randomUUID();
+    const first = await create(awa, publication(), key);
+    expect(first.statusCode).toBe(201);
+    const id = first.json<Json>()["id"] as string;
+    const replay = await create(awa, publication(), key);
+    expect(replay.body).toBe(first.body);
+    const refused = await create(awa, publication(), randomUUID());
+    expect(refused.statusCode).toBe(429);
+    expect(refused.json<Json>()).toMatchObject({ code: "RATE_LIMITED" });
+    expect((await edit(awa, id, { max_total_xof: BUDGET + 1 }, 1)).statusCode).toBe(200);
+    expect((await edit(awa, id, { quantity: 2 }, 2)).statusCode).toBe(200);
+    for (const change of [{ condition: "used" }, { extra_zone_ids: [await area()] }, { requirements: [] }]) {
+      const answer = await edit(awa, id, change, 3);
+      expect(answer.json<Json>(), JSON.stringify(change)).toMatchObject({ code: "RATE_LIMITED" });
+    }
+    expect((await preview(awa)).statusCode).toBe(429);
+    const mine = await kit.sql<{ count: number }[]>`SELECT count(*)::int FROM app.intent WHERE user_id = ${awa.id}`;
+    expect(mine[0]?.count).toBe(1);
+    const [limit] = await kit.sql<{ reads: number }[]>`
+      SELECT reads FROM app.read_limit WHERE user_id = ${awa.id} AND scope = 'intent_preview'`;
+    expect(limit?.reads).toBe(60);
+    const ben = await shopper([zone]);
+    expect((await edit(ben, id, { condition: "used" }, 3)).statusCode).toBe(404);
+  });
 });
 
 describe("createIntent (spec §4; ai §7.3; T8, T54, T65)", () => {
@@ -526,6 +558,73 @@ describe("createIntent (spec §4; ai §7.3; T8, T54, T65)", () => {
     );
     expect(answer.json<Json>()).toMatchObject({ code: "ZONE_NOT_ACTIVE", param: "extra_zone_ids" });
   });
+
+  it("reads the switches once their lock is free: requests switched off in its only zone meanwhile, no branch admitted (T24)", async () => {
+    const zone = await area();
+    await seller(zone, [[hisense, "new"]]);
+    const awa = await shopper([zone]);
+    const answer = await whileLocked(
+      kit,
+      () => create(awa),
+      async (tx) => {
+        // As an apply writes it (./studio-switches.ts): the preview, the change and the switch together.
+        const at = instant();
+        const [previewId, switchId] = [uid("fsp"), uid("fsw")];
+        await tx`
+          INSERT INTO app.feature_switch_preview (id, operator_id, key, scope, scope_id, enabled, switch_version,
+                                                  impact_branches, impact_buyers, impact_open_requests, created_at,
+                                                  expires_at)
+          VALUES (${previewId}, ${admin.id}, 'requests', 'zone', ${zone}, false, 0, 1, 1, 0, ${at},
+                  ${at}::timestamptz + interval '10 minutes')`;
+        await tx`
+          INSERT INTO app.feature_switch_change (id, preview_id, switch_id, key, scope, scope_id, scope_name, enabled,
+                                                 reason, operator_id, impact_branches, impact_buyers,
+                                                 impact_open_requests, version, effective_at)
+          VALUES (${uid("fsc")}, ${previewId}, ${switchId}, 'requests', 'zone', ${zone}, 'Zone', false, 'Incident',
+                  ${admin.id}, 1, 1, 0, 1, ${at})`;
+        await tx`
+          INSERT INTO app.feature_switch (id, key, scope, scope_id, zone_id, enabled, version, created_at, changed_at)
+          VALUES (${switchId}, 'requests', 'zone', ${zone}, ${zone}, false, 1, ${at}, ${at})`;
+      },
+      "switches",
+    );
+    expect(answer.json<Json>()).toMatchObject({ code: "NO_ELIGIBLE_BRANCH" });
+    expect((await list(awa)).json<Json>()["items"]).toEqual([]);
+  });
+
+  it("takes no catalog lock: an archive committed while it waits is read (NOT_FOUND), one after keeps the request's snapshot", async () => {
+    const zone = await area();
+    const lasting = await catalog.variant(idOf(family), `Lumio 43 ${word("v")} ${tag}`, {
+      attributes: [size(43), wifi(true)],
+      conditions: ["new"],
+    });
+    const leaving = await catalog.variant(idOf(family), `Vistar 43 ${word("v")} ${tag}`, {
+      attributes: [size(43), wifi(true)],
+      conditions: ["new"],
+    });
+    await seller(zone, [
+      [lasting, "new"],
+      [leaving, "new"],
+    ]);
+    const awa = await shopper([zone]);
+    const naming = (entry: Json) => publication({ product: { entry_id: idOf(entry), version: 1 }, requirements: [] });
+    const waited = await whileLocked(
+      kit,
+      () => create(awa, naming(leaving)),
+      async () => {
+        await catalog.archive(idOf(leaving));
+      },
+    );
+    expect(waited.json<Json>()).toMatchObject({ code: "NOT_FOUND", param: "entry_id" });
+    expect((await list(awa)).json<Json>()["items"]).toEqual([]);
+    const id = (await published(awa, naming(lasting)))["id"] as string;
+    await catalog.archive(idOf(lasting));
+    expect((await read(awa, id)).json<Json>()).toMatchObject({
+      state: "active",
+      eligible_branches: 0,
+      product: { entry_id: idOf(lasting), version: 1, archived: true },
+    });
+  });
 });
 
 describe("getIntent and listMyIntents (B08; T1, T7)", () => {
@@ -717,6 +816,21 @@ describe("updateIntent (spec §4, §28; T26, T8)", () => {
     expect(past.json<Json>()).toMatchObject({ code: "INVALID_REQUEST", param: "extra_zone_ids" });
   });
 
+  it("takes a zone it reaches, closed since, as no change, and a requirement's source alone as no revision", async () => {
+    const zone = await area();
+    const added = await area();
+    await seller(zone, [[hisense, "new"]]);
+    const awa = await shopper([zone]);
+    const id = (await published(awa, publication({ extra_zone_ids: [added] })))["id"] as string;
+    await kit.sql`UPDATE app.zone SET active = false WHERE id = ${added}`;
+    const resent = await edit(awa, id, { extra_zone_ids: [added], description: `${NOTE} bis` }, 1);
+    expect(resent.json<Json>()).toMatchObject({ material: false, intent: { version: 2, revision: 1 } });
+    const confirmed = [{ type: "number", key: "ecran_pouces", value: 43, importance: "required", source: "confirmed" }];
+    const same = await edit(awa, id, { requirements: confirmed }, 2);
+    expect(same.json<Json>()).toMatchObject({ material: false, intent: { version: 3, revision: 1 } });
+    expect((await told(id)).map((row) => row.revision)).toEqual([1]);
+  });
+
   it("checks a new product as a publication does: an old version refused, an exact variant a new revision", async () => {
     const zone = await area();
     await seller(zone, [[hisense, "new"]]);
@@ -754,10 +868,11 @@ describe("updateIntent (spec §4, §28; T26, T8)", () => {
         { upload_id: three, detached: false },
       ].sort((a, b) => (a.upload_id < b.upload_id ? -1 : 1)),
     );
-    expect((await edit(awa, id, { photo_upload_ids: [one] }, 2)).json<Json>()).toMatchObject({
-      code: "NOT_FOUND",
-      param: "photo_upload_ids",
-    });
+    // On the request's own path, exactly as a missing request answers (T7).
+    const reattached = await edit(awa, id, { photo_upload_ids: [one] }, 2);
+    const missing = await edit(awa, uid("int"), { photo_upload_ids: [one] }, 2);
+    expect(reattached.statusCode).toBe(404);
+    expect(comparable(reattached)).toBe(comparable(missing));
   });
 
   it("refuses an expired request INTENT_EXPIRED and a closed one STATE_CONFLICT", async () => {
@@ -774,20 +889,63 @@ describe("updateIntent (spec §4, §28; T26, T8)", () => {
     admin = await operator(kit, "admin");
   });
 
-  it("lets one of two edits at one version win, the other VERSION_CONFLICT, on real connections (T26, T54)", async () => {
+  it("waits for the request, then refuses an edit or a close at a version another change took meanwhile (T24, T26, T54)", async () => {
     const zone = await area();
     await seller(zone, [[hisense, "new"]]);
     const awa = await shopper([zone]);
     const id = (await published(awa))["id"] as string;
-    const answers = await Promise.all([edit(awa, id, { quantity: 2 }, 1), edit(awa, id, { quantity: 3 }, 1)]);
+    // A close commits while the edit waits on the request's row: the edit reads the new version after
+    // its lock, never the one before (without the lock it would write over it and the database refuse).
+    const edited = await whileHolding(
+      (tx) => tx`SELECT 1 FROM app.intent WHERE id = ${id} FOR NO KEY UPDATE`,
+      () => edit(awa, id, { quantity: 2 }, 1),
+      async (tx) => {
+        await tx`UPDATE app.intent SET state = 'closed', version = 2, updated_at = ${instant()} WHERE id = ${id}`;
+      },
+    );
+    expect(edited.json<Json>()).toMatchObject({ code: "VERSION_CONFLICT", current_version: 2 });
+    const other = (await published(awa))["id"] as string;
+    // And an edit commits while a close waits.
+    const closed = await whileHolding(
+      (tx) => tx`SELECT 1 FROM app.intent WHERE id = ${other} FOR NO KEY UPDATE`,
+      () => close(awa, other, 1),
+      async (tx) => {
+        await tx`UPDATE app.intent SET version = 2, max_total_xof = ${BUDGET + 5}, updated_at = ${instant()}
+                 WHERE id = ${other}`;
+      },
+    );
+    expect(closed.json<Json>()).toMatchObject({ code: "VERSION_CONFLICT", current_version: 2 });
+    expect((await read(awa, other)).json<Json>()).toMatchObject({ state: "active", max_total_xof: BUDGET + 5 });
+    const answers = await Promise.all([edit(awa, other, { quantity: 2 }, 2), edit(awa, other, { quantity: 3 }, 2)]);
     expect(answers.map((answer) => answer.statusCode).sort()).toEqual([200, 409]);
-    const lost = answers.find((answer) => answer.statusCode === 409);
-    expect(lost?.json<Json>()).toMatchObject({ code: "VERSION_CONFLICT", current_version: 2 });
+  });
+
+  it("saves Mes zones while a publication naming the account holds its key (no cycle with the geography's lock)", async () => {
+    const zone = await area();
+    const awa = await shopper([zone]);
+    const me = await call(kit, "GET", "/v1/me", awa.access);
+    const version = me.json<Json>()["version"] as number;
+    const saved = await kit.sql.begin(async (tx) => {
+      // What a publication's insert of the request takes on its buyer's account (`intent.user_id`).
+      await tx`SELECT 1 FROM app.app_user WHERE id = ${awa.id} FOR KEY SHARE`;
+      return Promise.race([
+        call(kit, "PUT", "/v1/me/zones", awa.access, {
+          payload: { locality_id: city.id, zone_ids: [zone] },
+          headers: { "if-match": `"${String(version)}"` },
+        }),
+        new Promise<"waited">((resolve) => {
+          setTimeout(() => {
+            resolve("waited");
+          }, 5_000);
+        }),
+      ]);
+    });
+    expect(saved === "waited" ? saved : saved.statusCode).toBe(200);
   });
 });
 
 describe("renewIntent and closeIntent (spec §4; T1, T26, T54)", () => {
-  it("renews an expired request for seven days from the server's clock, routing it again to every branch admitted now", async () => {
+  it("renews an expired request for seven days from the server's clock, telling only a branch admitted since (T46)", async () => {
     const zone = await area();
     const first = await seller(zone, [[hisense, "new"]]);
     let awa = await shopper([zone]);
@@ -801,14 +959,24 @@ describe("renewIntent and closeIntent (spec §4; T1, T26, T54)", () => {
     const intent = answer.json<Json>();
     expect(intent).toMatchObject({ state: "active", revision: 1, version: 2, eligible_branches: 2 });
     expect(micros(intent["expires_at"]) - micros(intent["server_time"])).toBe(WEEK_US);
-    expect((await told(id)).filter((row) => row.routing === 2).map((row) => row.branch_id)).toEqual(
-      [first.branchId, second.branchId].sort(),
+    expect(await told(id)).toEqual(
+      [first.branchId, second.branchId].sort().map((branch) => ({ routing: 1, branch_id: branch, revision: 1 })),
     );
     expect((await events(id)).find((event) => event.event_type === "intent.renewed")?.payload).toEqual({
       intent_id: id,
       revision: 1,
-      routing: 2,
+      routing: 1,
     });
+    const dispatched = async () =>
+      (await events(id)).filter((event) => event.event_type === "intent.dispatched").map((event) => event.payload);
+    expect(await dispatched()).toEqual([
+      { intent_id: id, branch_id: first.branchId, routing: 1, revision: 1 },
+      { intent_id: id, branch_id: second.branchId, routing: 1, revision: 1 },
+    ]);
+    // Renewing again, active, tells no shop twice.
+    expect((await renew(awa, id, 2)).statusCode).toBe(201);
+    expect((await told(id)).length).toBe(2);
+    expect((await dispatched()).length).toBe(2);
   });
 
   it("opens a fulfilled request again as a new revision of the same terms", async () => {
@@ -819,6 +987,10 @@ describe("renewIntent and closeIntent (spec §4; T1, T26, T54)", () => {
     await plantState(id, "fulfilled");
     const answer = await renew(awa, id, 2);
     expect(answer.json<Json>()).toMatchObject({ state: "active", revision: 2, version: 3 });
+    expect((await told(id)).map((row) => [row.routing, row.revision])).toEqual([
+      [1, 1],
+      [2, 2],
+    ]);
     const revisions = await kit.sql<{ revision: number; condition: string }[]>`
       SELECT revision, condition FROM app.intent_revision WHERE intent_id = ${id} ORDER BY revision`;
     expect(revisions).toEqual([
@@ -859,7 +1031,7 @@ describe("renewIntent and closeIntent (spec §4; T1, T26, T54)", () => {
     kit.clock.advance(1_000);
     const retry = await renew(awa, id, 1, key);
     expect(retry.body).toBe(first.body);
-    expect(new Set((await told(id)).map((row) => row.routing))).toEqual(new Set([1, 2]));
+    expect((await told(id)).map((row) => row.routing)).toEqual([1]);
   });
 
   it("reads the clock for the new expiry once the request is free: a renewal that waited counts from then (T1)", async () => {
@@ -936,6 +1108,29 @@ describe("Studio's previews count the open requests (S01, S02, S14; T8)", () => 
     // No other feature touches a request.
     expect(await switches({ key: "daily_prices", scope: "locality", scope_id: town.id, enabled: true })).toBe(0);
     expect(await preview("/v1/studio/catalog-archive-previews", { entry_id: idOf(tv) }, "affected")).toBe(1);
+
+    // Shown, not compared: a request published after a geography or switch preview leaves it fresh to apply.
+    const made = async (url: string, payload: Json) => {
+      const answer = await call(kit, "POST", url, admin.access, { payload });
+      return answer.json<Json>()["preview_id"] as string;
+    };
+    const archiving = await made("/v1/studio/geography-previews", { action: "archive_zone", target_id: zone });
+    const off = await made("/v1/studio/feature-switch-previews", {
+      key: "requests",
+      scope: "branch",
+      scope_id: at.branchId,
+      enabled: false,
+    });
+    await published(awa, naming);
+    const apply = (url: string, previewId: string) =>
+      call(kit, "POST", url, admin.access, {
+        payload: { preview_id: previewId, reason: "Pilote" },
+        headers: { "idempotency-key": randomUUID() },
+      });
+    const switchedOff = await apply("/v1/studio/feature-switch-changes", off);
+    expect(switchedOff.statusCode, switchedOff.body).toBe(201);
+    const archived = await apply("/v1/studio/geography-changes", archiving);
+    expect(archived.statusCode, archived.body).toBe(201);
   });
 });
 

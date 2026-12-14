@@ -10,9 +10,10 @@
 // there's none), for the operator who made it, for PREVIEW_MINUTES. Applying it is a command
 // (./command.ts): its receipt; the switches' lock whole; the clock; the policy; then the preview
 // checked again: another operator's, or none, NOT_FOUND; paid joins turned on outside `dev`,
-// PAID_JOINS_LOCKED (T44); expired, the switch's version moved, or its counts different now,
-// PREVIEW_STALE. The change makes or flips the switch and writes its history row, the audit event
-// and an outbox event together. Nothing is deleted: a switch is undone by another change.
+// PAID_JOINS_LOCKED (T44); expired, the switch's version moved, or its branches or buyers counted
+// differently now (open requests are shown, not compared), PREVIEW_STALE. The change makes or flips
+// the switch and writes its history row, the audit event and an outbox event together. Nothing is
+// deleted: a switch is undone by another change.
 
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
@@ -345,10 +346,9 @@ export async function applyFeatureSwitch(
     const current = await switchAt(tx, preview.key, preview.scope, preview.scope_id);
     if ((current?.version ?? 0) !== preview.switch_version) return { refusal: "PREVIEW_STALE" };
     const impact = await impactOf(tx, preview.key, preview.scope, preview.scope_id, now);
-    const counted =
-      impact.branches === preview.impact_branches &&
-      impact.buyers === preview.impact_buyers &&
-      impact.open_requests === preview.impact_open_requests;
+    // Open requests are shown, not compared: they expire and close without the switches' lock, so a
+    // count of them would make an apply stale with nothing in the switch changed (the contract's rule).
+    const counted = impact.branches === preview.impact_branches && impact.buyers === preview.impact_buyers;
     const facts = await scopeOf(tx, preview.scope, preview.scope_id);
     if (!counted || facts === null) return { refusal: "PREVIEW_STALE" };
 

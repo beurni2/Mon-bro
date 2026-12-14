@@ -41,9 +41,10 @@ export const pendingPath = (uploadId: string) => `pending/${uploadId}`;
 export const checkedPath = (uploadId: string) => `checked/${uploadId}`;
 
 /**
- * Locks `ids`' uploads that `userId` made as a buyer (no merchant), by id, for a command that attaches
- * them (a request's photos): the last of its locks, before the clock (T1), as `lockUploads`. Another
- * person's id, or none, locks nothing: the command refuses it later as missing (T7).
+ * Locks `ids`' uploads that `userId` made as a buyer (no merchant), by id in code-point order
+ * (ADR-042), for a command that attaches them (a request's photos): the last of its locks, before the
+ * clock (T1), as `lockUploads`. Another person's id, or none, locks nothing: the command refuses it
+ * later as missing (T7).
  */
 export async function lockMyUploads(
   tx: postgres.TransactionSql,
@@ -54,13 +55,14 @@ export async function lockMyUploads(
   await tx`
     SELECT id FROM app.upload
     WHERE id = ANY(${[...ids]}) AND uploader_id = ${userId} AND merchant_id IS NULL
-    ORDER BY id FOR UPDATE
+    ORDER BY id COLLATE "C" FOR UPDATE
   `;
 }
 
 /**
- * Locks `ids`' uploads of the merchant, by id, for a command that attaches them (a branch's photos,
- * a submission's documents): the last of the slice's locks, taken before the clock (T1). A statement
+ * Locks `ids`' uploads of the merchant, by id in code-point order (ADR-042), for a command that
+ * attaches them (a branch's photos, a submission's documents): the last of the slice's locks, taken
+ * before the clock (T1). A statement
  * after it sees every attachment committed before the lock was granted, so two commands attaching
  * one upload can't both find it free. An id of another merchant, or none, locks nothing: the command
  * refuses it later as missing (T7).
@@ -72,7 +74,8 @@ export async function lockUploads(
 ): Promise<void> {
   if (ids === undefined || ids.length === 0) return;
   await tx`
-    SELECT id FROM app.upload WHERE id = ANY(${[...ids]}) AND merchant_id = ${merchantId} ORDER BY id FOR UPDATE
+    SELECT id FROM app.upload WHERE id = ANY(${[...ids]}) AND merchant_id = ${merchantId}
+    ORDER BY id COLLATE "C" FOR UPDATE
   `;
 }
 

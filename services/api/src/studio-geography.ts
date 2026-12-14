@@ -6,10 +6,11 @@
 // A preview counts who a change would affect, against the geography's version, for the operator
 // who made it, for PREVIEW_MINUTES. Applying it is a command (./command.ts): its receipt; the
 // geography's lock taken whole; the clock; the policy; then the preview checked again: another operator's,
-// or none, is NOT_FOUND; expired, made against an older version, or counting differently now,
-// PREVIEW_STALE. The change sets the target's switch, raises the version, and writes the history
-// row, the audit event and an outbox event together. Nothing is deleted: an archived zone stays for
-// history and for the buyers who chose it (`Me.archived_zones`), and a change is undone by another.
+// or none, is NOT_FOUND; expired, made against an older version, or counting branches or buyers
+// differently now (open requests are shown, not compared), PREVIEW_STALE. The change sets the
+// target's switch, raises the version, and writes the history row, the audit event and an outbox
+// event together. Nothing is deleted: an archived zone stays for history and for the buyers who chose
+// it (`Me.archived_zones`), and a change is undone by another.
 
 import { OPERATIONS } from "@monbro/contracts";
 import type { FastifyReply, FastifyRequest } from "fastify";
@@ -293,10 +294,9 @@ export async function applyGeographyChange(
     const expired = now.epochMicroseconds >= (fromMicros(preview.expires_us) ?? 0n);
     if (expired || preview.geography_version !== version) return { refusal: "PREVIEW_STALE" };
     const impact = await impactOf(tx, preview.action, preview.target_id, now);
-    const counted =
-      impact.branches === preview.impact_branches &&
-      impact.buyers === preview.impact_buyers &&
-      impact.open_requests === preview.impact_open_requests;
+    // Open requests are shown, not compared: they expire and close without this lock, so a count of
+    // them would make an apply stale with nothing in the geography changed (the contract's rule).
+    const counted = impact.branches === preview.impact_branches && impact.buyers === preview.impact_buyers;
     if (!counted) return { refusal: "PREVIEW_STALE" };
 
     const { kind, active } = shapeOf(preview.action);

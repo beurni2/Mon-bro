@@ -117,7 +117,9 @@ export const Impact = named(
   Type.Object({
     branches: count("Branches affected."),
     buyers: count("Buyers whose Mes zones it touches."),
-    open_requests: count("Open requests that reach an affected zone (zero until Stage 2)."),
+    open_requests: count(
+      "Open requests that reach an affected zone, shown for the operator: requests expire and close on their own, so a different count when the change is applied doesn't make the preview stale.",
+    ),
   }),
 );
 

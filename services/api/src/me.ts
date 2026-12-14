@@ -94,7 +94,13 @@ export async function getMe(deps: Deps, request: FastifyRequest, reply: FastifyR
   return send(reply, 200, "self", "Me", answer.me);
 }
 
-/** The account's row locked, then the clock, the policy and `If-Match`'s version (T54's steps 2 to 5). */
+/**
+ * The command's shared locks (`alsoLock`), then the account's row, then the clock, the policy and
+ * `If-Match`'s version (T54's steps 2 to 5). The advisory locks come before any row lock (ADR-042), and
+ * the row is held `FOR NO KEY UPDATE`, which a request naming the account (`app.intent.user_id`, whose
+ * key check takes `FOR KEY SHARE`) doesn't wait for, so a publication holding the geography's lock and
+ * a save of Mes zones never wait on each other in a cycle.
+ */
 async function checkedAccount(
   deps: Deps,
   tx: postgres.TransactionSql,
@@ -104,8 +110,8 @@ async function checkedAccount(
 ): Promise<{ userId: string; now: ServerNow } | Extract<Outcome, { refusal: unknown }>> {
   const actor = request.authenticated?.actor;
   if (actor?.kind === "person" && expected !== undefined) {
-    await tx`SELECT id FROM app.app_user WHERE id = ${actor.userId} FOR UPDATE`;
     await alsoLock(tx);
+    await tx`SELECT id FROM app.app_user WHERE id = ${actor.userId} FOR NO KEY UPDATE`;
   }
   const own = await ownAccount(deps, tx, request);
   if ("refusal" in own) return { refusal: own.refusal };

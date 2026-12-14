@@ -18,7 +18,7 @@ export const INTENT_OPERATIONS: Operation[] = [
     path: "/v1/intent-previews",
     summary: "Count the branches a draft would reach",
     description:
-      "For the buyer reviewing a draft (B07 / Vérifie ta recherche; ai §7.3): how many branches the eligibility predicate admits for its terms now, in Mes zones and the zones added, naming none (T65, T73). Nothing is kept or sent. A read sent as a `POST`, so the terms stay out of URLs and logs. An added zone that isn't active answers ZONE_NOT_ACTIVE.",
+      "For the buyer reviewing a draft (B07 / Vérifie ta recherche; ai §7.3): how many branches the eligibility predicate admits for its terms now, in Mes zones and the zones added, naming none (T65, T73). Nothing is kept or sent. A read sent as a `POST`, so the terms stay out of URLs and logs. An added zone that isn't active answers ZONE_NOT_ACTIVE. Counted: an account's previews, publications (createIntent) and edits that change the product, the requirements, the condition or the zones (updateIntent) share one limit of 60 in ten minutes from the first, then RATE_LIMITED with `retry_after_seconds`, before anything is looked up.",
     body: i.IntentPreviewRequest,
     ok: { status: 200, json: i.IntentPreview },
     errors: ["ZONE_NOT_ACTIVE"],
@@ -29,7 +29,7 @@ export const INTENT_OPERATIONS: Operation[] = [
     path: "/v1/intents",
     summary: "Publish a request",
     description:
-      "Publishes the buyer's request (spec §4; ai §7.3): the product by catalog identity at the version the buyer saw, snapshotted with its requirements, zones and a seven-day expiry by the server's clock (T1, T64). Dispatch goes to the branches the predicate admits, deduplicated per branch (T65), through the outbox. With none eligible, NO_ELIGIBLE_BRANCH, and nothing is published or sent (ai §7.2). The budget is kept for the server's comparisons and reaches no shop (T8). Visible text that looks like contact details isn't refused: the app warns before publishing (T14). An added zone that isn't active answers ZONE_NOT_ACTIVE; a photo not ready, MEDIA_NOT_READY.",
+      "Publishes the buyer's request (spec §4; ai §7.3): the product by catalog identity at the version the buyer saw, snapshotted with its requirements, zones and a seven-day expiry by the server's clock (T1, T64). Dispatch goes to the branches the predicate admits, deduplicated per branch (T65), through the outbox. With none eligible, NO_ELIGIBLE_BRANCH, and nothing is published or sent (ai §7.2). The budget is kept for the server's comparisons and reaches no shop (T8). Visible text that looks like contact details isn't refused: the app warns before publishing (T14). An added zone that isn't active answers ZONE_NOT_ACTIVE; a photo not ready, MEDIA_NOT_READY. Each publication takes a turn at previewIntent's limit before anything is written (RATE_LIMITED, nothing kept, so the same key may be sent again); a retry under a key already answered is never limited.",
     idempotent: true,
     body: i.IntentCreate,
     ok: { status: 201, json: i.Intent },
@@ -59,7 +59,7 @@ export const INTENT_OPERATIONS: Operation[] = [
     path: "/v1/intents/{intent_id}",
     summary: "Edit a request",
     description:
-      "For its buyer, with `If-Match` so two phones can't replace each other's edits (spec §4, §28; T54). A material edit makes a new revision: earlier offers are marked to reconfirm, and those whose branch isn't eligible for the new terms are withdrawn (FQ69). Zones are only added, which reaches new branches without touching compatible offers. A lower budget recomputes the buyer's matches and tells no shop (T8). An edit no branch is eligible for answers NO_ELIGIBLE_BRANCH and changes nothing. An expired request answers INTENT_EXPIRED; a reserved, closed, fulfilled or removed one (FQ74), STATE_CONFLICT.",
+      "For its buyer, with `If-Match` so two phones can't replace each other's edits (spec §4, §28; T54). A material edit makes a new revision: earlier offers are marked to reconfirm, and those whose branch isn't eligible for the new terms are withdrawn (FQ69). Zones are only added, which reaches new branches without touching compatible offers. A lower budget recomputes the buyer's matches and tells no shop (T8). An edit no branch is eligible for answers NO_ELIGIBLE_BRANCH and changes nothing. An expired request answers INTENT_EXPIRED; a reserved, closed, fulfilled or removed one (FQ74), STATE_CONFLICT. An edit that gives a product, requirements, a condition or zones takes a turn at previewIntent's limit first (RATE_LIMITED, nothing changed). A zone the request already reaches is no change, even if closed since.",
     versioned: true,
     body: i.IntentChange,
     ok: { status: 200, json: i.IntentRevision },
