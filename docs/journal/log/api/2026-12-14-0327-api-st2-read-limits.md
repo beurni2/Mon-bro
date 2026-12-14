@@ -1,0 +1,8 @@
+#### 2026-12-14 03:27 UTC · api · api/st2-read-limits · PR none
+
+**Did:** Recorded PR #135's merge (`37106c5`; 0021 on `dev`, the probe 82 of 82): this lane's state, its ten audit rows ("Merged as `37106c5` (PR #135); 0021 on `dev`") and `docs/progress/api.md`. Wrote `docs/plans/stage-2-read-limits.md`: a per-account limit on `countCatalogRegistrations` (60 reads in 10 minutes, migration 0022 `app.read_limit`, `services/api/src/read-limits.ts` `takeRead`), its tests first, the matrix's state past the limit; slice 3's migration becomes 0023. Next 3 no longer lists the limit; the public catalog reads' per-caller limit waits for slice 7's.
+**Why:** Slice 2c's part 2 privacy review, finding 1: one account can poll a zone's counts, though the contract says the read may answer RATE_LIMITED; slice 3's `previewIntent` counts the same way, so the limit comes first.
+**Verified:** PR #135's runs on `main`: `ci` 49166203678, `web` 49166203688, `deploy-dev` 49166203698 (`migrate: applied 0021_suggestions.sql`; "supabase-probe: all 82 checks passed"); on `dev`, the suggestion routes answer 401 without a session. The journal guards.
+**Not verified:** Nothing built yet on this branch.
+**Decisions and questions:** The limit's value (60 in 10 minutes) is a default in one place, written in the contract's description; not a founder's question (spec §32 names limits without numbers). The promise to the app lane (2026-12-14 01:35 UTC) is in the plan's section 3.
+**Next:** Tests first, then migration 0022, `read-limits.ts`, the handler's call, the contract's description and the matrix's state (the plan's section 6, step 2).
