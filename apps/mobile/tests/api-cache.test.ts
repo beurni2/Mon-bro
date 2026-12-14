@@ -81,6 +81,7 @@ test("PERSISTED lists whole key shapes: the account's own lists and the market's
     ["branch", "*", "proposals"],
     ["my-intents"],
     ["my-suggestions"],
+    ["branch", "*", "leads"],
   ]);
   expect(isPersistedKey(keys.zones("loc-1"))).toBe(true);
   expect(isPersistedKey(keys.merchant("m-1"))).toBe(true);
@@ -93,6 +94,11 @@ test("PERSISTED lists whole key shapes: the account's own lists and the market's
   expect(isPersistedKey(keys.branch("b-1", "products"))).toBe(true);
   // Slice 3b: the branch's proposals, for Mes produits' pending cards offline.
   expect(isPersistedKey(keys.branch("b-1", "proposals"))).toBe(true);
+  // Slice 5: the branch's leads, kept; one lead (its photos' signed URLs, T14) and the branch's
+  // offer stay in memory.
+  expect(isPersistedKey(keys.branch("b-1", "leads"))).toBe(true);
+  expect(isPersistedKey(keys.branch("b-1", "lead", "int-1"))).toBe(false);
+  expect(isPersistedKey(keys.branch("b-1", "offer", "off-1"))).toBe(false);
   expect(isPersistedKey(keys.myIntents())).toBe(true);
   // Part 4d: the buyer's suggestions, by their cards' fields (src/api/suggestions.ts `ownSuggestion`);
   // one suggestion, with Studio's messages, stays in memory.

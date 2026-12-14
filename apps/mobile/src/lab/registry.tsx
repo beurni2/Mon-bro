@@ -131,6 +131,7 @@ import {
   labCatalog,
   labCompose,
   labFind,
+  labLeads,
   labMerchant,
   labMine,
   labProducts,
@@ -140,6 +141,9 @@ import {
   labSuggest,
 } from "../../fixtures/lab.ts";
 import { cardOf } from "../pro/ProductsFlow.tsx";
+import { leadCardOf, leadPageOf } from "../pro/leadWords.ts";
+import type { LeadDetail, OwnLead, OwnOffer } from "../api/leads.ts";
+import { Lead, Leads } from "../screens/Leads.tsx";
 import { availabilityWord, conditionWord, exactLine } from "../pro/productWords.ts";
 import { pagesOf } from "../api/products.ts";
 import { isLocal } from "../session/address.ts";
@@ -362,6 +366,36 @@ const products = (offline: boolean, none = false) =>
     />,
   );
 const { tcl, poloM, poloS, hisense } = labProducts.cards;
+/** M05 · Demandes for Maison Awa · Gounghin (slice 5), as handoff 3's part 2 F16 to F21 draw it,
+ * seen by a sales clerk ("Rôle · Vente"). */
+const vente = rolesLine(["sales_clerk"]);
+const requests = (children: ReactNode) => (
+  <WithTabs active="demandes" pro>
+    {children}
+  </WithTabs>
+);
+const leadsList = (items: readonly OwnLead[], offline = false) =>
+  requests(
+    <Leads
+      header={awaHeader}
+      role={vente}
+      zone={fixtures.pro.branch}
+      items={items.map((one) => leadCardOf(one, labLeads.registrations, labLeads.serverTime))}
+      stale={offline ? { refreshedAt: labLeads.serverTime, onRetry: noop } : null}
+      onOpen={noop}
+      offline={offline}
+    />,
+  );
+const leadPage = (lead: LeadDetail | null, offer: OwnOffer | null) =>
+  requests(
+    <Lead
+      header={awaHeader}
+      role={vente}
+      place={awaPlace}
+      view={leadPageOf(lead, offer, labLeads.registrations)}
+      onList={noop}
+    />,
+  );
 /** F05 as the Lab shows it: no result (F11), or "Marque" open with its list, or with a list
  * that couldn't be read (built from components). */
 const productSearch = (none: boolean, brands: "closed" | "open" | "failed" = "closed") =>
@@ -1334,6 +1368,20 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   ),
   "M04-rien-a-traiter": () => pro("home", "accueil"),
   "M05-aucune-demande": () => pro("requests", "demandes"),
+  "M05-liste": () => leadsList(labLeads.list),
+  "M05-liste-etats": () => leadsList(labLeads.states),
+  "M05-liste-etats-bas": () => atEnd(leadsList(labLeads.states)),
+  "M05-liste-hors-ligne": () => leadsList(labLeads.list, true),
+  "M05-detail": () => leadPage(labLeads.open, null),
+  "M05-detail-bas": () => atEnd(leadPage(labLeads.open, null)),
+  "M05-a-reconfirmer": () => leadPage(labLeads.reconfirm, labLeads.offerToReconfirm),
+  "M05-a-reconfirmer-bas": () => atEnd(leadPage(labLeads.reconfirm, labLeads.offerToReconfirm)),
+  "M05-expiree": () => leadPage(labLeads.expired, null),
+  "M05-deja-repondu": () => leadPage(labLeads.answered, labLeads.offer),
+  "M05-deja-repondu-bas": () => atEnd(leadPage(labLeads.answered, labLeads.offer)),
+  "M05-demande-close": () => leadPage(labLeads.closed, labLeads.offerEnded),
+  "M05-en-pause": () => leadPage(labLeads.paused, null),
+  "M05-demande-introuvable": () => leadPage(null, null),
   "M06-aucune-offre": () => (
     <WithTabs active="offres" pro>
       <ProEmpty tab="offers" scope={fixtures.pro} onBack={noop} onRequests={noop} onCatalog={noop} />

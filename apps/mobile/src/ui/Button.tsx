@@ -18,6 +18,9 @@ type Props = {
   busyLabel?: string;
   icon?: IconName;
   hint?: string;
+  /** What a screen reader says when the words need their context (F16's "Voir cette demande",
+   * one per card): "Voir la demande Téléviseur 43 pouces". */
+  spoken?: string | undefined;
   testID?: string;
   /** For the reader's focus to come back to it (src/ui/a11y.ts `useFocusOnClose`). */
   ref?: Ref<ComponentRef<typeof Pressable> | null> | undefined;
@@ -32,6 +35,7 @@ export function Button({
   busyLabel,
   icon,
   hint,
+  spoken,
   testID,
   ref,
 }: Props) {
@@ -42,7 +46,7 @@ export function Button({
       testID={testID}
       onPress={inactive ? undefined : onPress}
       accessibilityRole="button"
-      accessibilityLabel={busy && busyLabel ? busyLabel : label}
+      accessibilityLabel={busy && busyLabel ? busyLabel : (spoken ?? label)}
       accessibilityHint={hint}
       accessibilityState={{ disabled: inactive, busy: Boolean(busy) }}
       style={({ pressed }) => [

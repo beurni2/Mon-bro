@@ -241,6 +241,7 @@ export function ProEmpty({
   onBack,
   onRequests,
   onCatalog,
+  onProducts,
   header,
 }: {
   tab: ProTab;
@@ -250,6 +251,9 @@ export function ProEmpty({
   onRequests?: () => void;
   /** Opens M07 · Catalogue partagé (M06, slice 6). */
   onCatalog?: () => void;
+  /** Opens Mes produits from M05 / Aucune demande (Stage 2 slice 5): only registered products
+   * bring requests (T65). For a role that may register. */
+  onProducts?: (() => void) | undefined;
   header?: ReactNode;
 }) {
   const empty = EMPTY[tab];
@@ -291,6 +295,9 @@ export function ProEmpty({
           ) : null}
           {tab === "offers" && onCatalog ? (
             <Link label={tp("catalogEntry")} onPress={onCatalog} chevron testID="pro-catalog" />
+          ) : null}
+          {tab === "requests" && onProducts ? (
+            <Link label={tp("leads.toProducts")} onPress={onProducts} chevron testID="leads-to-products" />
           ) : null}
         </>
       )}

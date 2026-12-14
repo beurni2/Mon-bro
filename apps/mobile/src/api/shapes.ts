@@ -5,6 +5,7 @@
 import type { Static } from "typebox";
 import type {
   Branch,
+  BranchOffer,
   BranchProduct,
   BranchProductBatch,
   BranchProductPage,
@@ -33,6 +34,8 @@ import type {
   IntentPreview,
   IntentPreviewRequest,
   IntentRevision,
+  Lead,
+  LeadPage,
   LocalityList,
   Me,
   Merchant,
@@ -105,6 +108,11 @@ export type IntentPageBody = Static<typeof IntentPage>;
 export type IntentSummaryBody = IntentPageBody["items"][number];
 export type IntentChangeBody = Static<typeof IntentChange>;
 export type IntentRevisionBody = Static<typeof IntentRevision>;
+/** Slice 5 (M05): a branch's leads, one lead, and its own offer. */
+export type LeadPageBody = Static<typeof LeadPage>;
+export type LeadSummaryBody = LeadPageBody["items"][number];
+export type LeadBody = Static<typeof Lead>;
+export type BranchOfferBody = Static<typeof BranchOffer>;
 /** An invitation waiting for the caller, with what it would give at its branch: the api lane adds
  * `capabilities` in its slice 7 (agreed 2026-12-10); until the contract has it, it may be absent. */
 export type InvitationBody = ProBody["invitations"][number];
@@ -841,3 +849,86 @@ const isIntentSummary = (value: unknown) =>
 /** `GET /v1/me/intents` (B08): the buyer's requests, with the server's time. */
 export const isIntentPage = (value: unknown): value is IntentPageBody =>
   isPageOf(value, isIntentSummary) && isInstant((value as Fields).server_time);
+
+// Stage 2, slice 5: Espace Pro's Demandes (M05; T8, T14, T20, T65).
+
+const LEAD_STATES = ["open", "paused", "ended"];
+const BRANCH_OFFER_STATES = ["sent", "to_reconfirm", "withdrawn", "expired", "declined", "ended", "reserved"];
+const isLeadCondition = oneOf("new", "used", "either");
+
+/** One of the branch's registrations a lead matched (ai §7.2): what an offer comes from. */
+const isLeadMatch = (value: unknown) =>
+  isObject(value) &&
+  isText(value.registration_id) &&
+  isVariantSummary(value.variant) &&
+  isCondition(value.condition) &&
+  typeof value.alternative === "boolean";
+
+/** What a lead's summary and its detail share: no budget, buyer name or phone in either (T8). */
+const isLeadBase = (value: Fields) =>
+  isText(value.id) &&
+  isBranchRef(value.branch) &&
+  oneOf(...LEAD_STATES)(value.state) &&
+  isWhole(value.quantity, 1) &&
+  isLeadCondition(value.condition) &&
+  isRef(value.zone) &&
+  isInstant(value.expires_at) &&
+  isInstant(value.received_at) &&
+  isListOf(value.requirements, isRequirement) &&
+  isListOf(value.matches, isLeadMatch);
+
+const isLeadSummary = (value: unknown) =>
+  isObject(value) &&
+  isLeadBase(value) &&
+  isText(value.title) &&
+  isOptional(value.image, isCatalogImage) &&
+  isOptional(value.offer_state, oneOf(...BRANCH_OFFER_STATES));
+
+/** `GET /v1/branches/{id}/leads` (M05): the branch's leads, with the server's time. */
+export const isLeadPage = (value: unknown): value is LeadPageBody =>
+  isPageOf(value, isLeadSummary) && isInstant((value as Fields).server_time);
+
+/** `GET /v1/branches/{id}/leads/{intent_id}` (M05's detail): the request as the branch may read it,
+ * its reference photos through signed URLs (T14), its matches and the branch's own offers. */
+export const isLead = (value: unknown): value is LeadBody =>
+  isObject(value) &&
+  isLeadBase(value) &&
+  isWhole(value.revision, 1) &&
+  isIntentProduct(value.product) &&
+  typeof value.description === "string" &&
+  typeof value.accepts_alternatives === "boolean" &&
+  oneOf("required", "preferred", "not_needed")(value.warranty) &&
+  isListOf(value.photos, isPrivatePhoto) &&
+  isListOf(
+    value.offers,
+    (offer) =>
+      isObject(offer) && isText(offer.id) && isWhole(offer.version, 1) && oneOf(...BRANCH_OFFER_STATES)(offer.state),
+  ) &&
+  isOptional(value.thread_id, isText) &&
+  isInstant(value.server_time);
+
+const isOfferFee = (value: unknown) => isObject(value) && isText(value.label) && isWhole(value.amount_xof, 0);
+
+/** `GET /v1/branches/{id}/offers/{offer_id}` (F18, F20, F21): the branch's own offer, its photos by
+ * id alone (T71), never whether the buyer sees it (T8). */
+export const isBranchOffer = (value: unknown): value is BranchOfferBody =>
+  isObject(value) &&
+  isText(value.id) &&
+  isWhole(value.version, 1) &&
+  isText(value.intent_id) &&
+  isWhole(value.intent_revision, 1) &&
+  isBranchRef(value.branch) &&
+  isObject(value.product) &&
+  isVariantSummary(value.product.variant) &&
+  isWhole(value.product.catalog_version, 1) &&
+  isCondition(value.product.condition) &&
+  typeof value.product.alternative === "boolean" &&
+  isWhole(value.quantity, 1) &&
+  isWhole(value.unit_price_xof, 0) &&
+  isListOf(value.fees, isOfferFee) &&
+  isWhole(value.total_xof, 0) &&
+  isInstant(value.valid_until) &&
+  isWhole(value.warranty_months, 0) &&
+  oneOf(...BRANCH_OFFER_STATES)(value.state) &&
+  isInstant(value.sent_at) &&
+  isInstant(value.server_time);

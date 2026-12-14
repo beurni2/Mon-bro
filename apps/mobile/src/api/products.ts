@@ -85,7 +85,7 @@ type Summary = {
     | undefined;
 };
 
-function ownImage(image: NonNullable<Summary["image"]>): OwnImage {
+export function ownImage(image: NonNullable<Summary["image"]>): OwnImage {
   const sizes = [...image.sizes].sort((a, b) => a.width - b.width);
   const size = sizes.find((one) => one.width >= PHOTO_PIXELS) ?? sizes.at(-1);
   return { kind: image.kind, alt: image.alt_text, url: size?.url ?? "" };
