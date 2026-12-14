@@ -39,6 +39,7 @@ import {
   patteDoie,
   pissy,
   pressBack,
+  refusal,
   removeFakeApi,
   reply,
   sent,
@@ -289,6 +290,47 @@ test("a try with no answer keeps its key with the draft: after a restart the sam
   expect(posts[1]?.key).toBe(first?.key);
   expect(world.intents).toHaveLength(1);
   expect(await kept()).toBeNull();
+});
+
+test("too many tries judge nothing: after a try with no answer the key stays; a first try's goes", async () => {
+  signIn();
+  await openWith();
+  await toPreview();
+  const tooMany = refusal(429, "RATE_LIMITED", { retry_after_seconds: 30 });
+  // A first try refused for too many tries: nothing was judged, and no key is kept for the next.
+  reply("POST /v1/intents", tooMany);
+  await fireEvent.press(screen.getByTestId("preview-publish"));
+  await settle();
+  expect(await screen.findByTestId("preview-stopped")).toBeTruthy();
+  expect((await kept())?.draft.pending).toBeUndefined();
+
+  // A try with no answer, then too many tries: the first try may have published, so its key stays.
+  reply(
+    "POST /v1/intents",
+    (next) => {
+      next();
+      return Promise.reject(new TypeError("Network request failed"));
+    },
+    refusal(429, "RATE_LIMITED", { retry_after_seconds: 30 }),
+  );
+  await fireEvent.press(screen.getByTestId("preview-publish"));
+  await settle();
+  expect(await screen.findByTestId("preview-lost")).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("preview-publish"));
+  await settle();
+  expect(await screen.findByTestId("preview-lost")).toBeTruthy();
+  const lost = sent("POST", "/v1/intents")[1];
+  expect((await kept())?.draft.pending?.key).toBe(lost?.key);
+
+  // The next try sends that key again: the server's answer is the request the lost try made.
+  await fireEvent.press(screen.getByTestId("preview-publish"));
+  await settle();
+  expect(await screen.findByTestId("published-double")).toBeTruthy();
+  const posts = sent("POST", "/v1/intents");
+  expect(posts).toHaveLength(4);
+  expect(posts[1]?.key).not.toBe(posts[0]?.key);
+  expect(posts.slice(1).map((one) => one.key)).toEqual([lost?.key, lost?.key, lost?.key]);
+  expect(world.intents).toHaveLength(1);
 });
 
 test("a changed request after a try with no answer is a new key; a refusal on its merits keeps none", async () => {

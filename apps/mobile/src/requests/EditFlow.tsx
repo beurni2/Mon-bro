@@ -27,6 +27,7 @@ import { useEffect, useRef, useState } from "react";
 import { BackHandler } from "react-native";
 
 import { useApi } from "../api/ApiContext.tsx";
+import { keepsKey } from "../api/commands.ts";
 import { editIntent, intentQuery, stateNow } from "../api/intents.ts";
 import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
@@ -400,8 +401,8 @@ export function EditScreen() {
         say({ kind: "changed" });
         return;
       }
-      // Too many tries: this one wasn't read, so a held try stays held.
-      if (refused.kind !== "rateLimited") hold(null);
+      // Too many tries or an ended session: this one wasn't judged, so a held try stays held.
+      if (!keepsKey(error)) hold(null);
       if (refused.kind === "changed" || refused.kind === "expired")
         void client.invalidateQueries({ queryKey: keys.intent(opened.id) });
       if (refused.kind === "productMoved") void client.invalidateQueries({ queryKey: keys.composeEntry(entryId) });

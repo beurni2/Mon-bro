@@ -6,7 +6,7 @@ import { dehydrate, MutationObserver, onlineManager, type QueryClient } from "@t
 import { renderHook } from "@testing-library/react-native";
 
 import { createQueryClient, persistOptions } from "../src/api/cache.ts";
-import { commandHeaders, newCommand, useCommand } from "../src/api/commands.ts";
+import { commandHeaders, keepsKey, newCommand, useCommand } from "../src/api/commands.ts";
 import { send } from "../src/api/http.ts";
 import { FailureError, fetched } from "../src/api/query.ts";
 
@@ -38,6 +38,7 @@ test("a command keeps its key on every try until the server answers it; the next
   const answers: (() => Promise<Response>)[] = [
     () => Promise.reject(new TypeError("Network request failed")),
     () => Promise.resolve(new Response("<html>502</html>", { status: 502 })),
+    () => Promise.resolve(json(429, { code: "RATE_LIMITED", message: "…", request_id: "r", retry_after_seconds: 30 })),
     () => Promise.resolve(json(201, { id: "m-1" })),
     () => Promise.resolve(json(409, { code: "VERSION_CONFLICT", message: "…", request_id: "r", current_version: 4 })),
     () => Promise.resolve(json(201, { id: "m-2" })),
@@ -60,13 +61,35 @@ test("a command keeps its key on every try until the server answers it; the next
       command.settle(error);
     }
   };
-  for (let i = 0; i < 5; i += 1) await attempt();
-  // offline and unavailable keep the key; the receipt ends the action; a refusal on its merits too.
+  for (let i = 0; i < 6; i += 1) await attempt();
+  // offline, unavailable and too many tries keep the key; the receipt ends the action; a refusal on
+  // its merits too.
   expect(keys[0]).toBe(keys[1]);
   expect(keys[1]).toBe(keys[2]);
-  expect(keys[3]).not.toBe(keys[2]);
+  expect(keys[2]).toBe(keys[3]);
   expect(keys[4]).not.toBe(keys[3]);
+  expect(keys[5]).not.toBe(keys[4]);
   expect(new Set(keys).size).toBe(3);
+});
+
+test("keepsKey: no answer, too many tries and an ended session keep the key; any answer on its merits ends it", () => {
+  const kept = [
+    { kind: "offline" },
+    { kind: "unavailable" },
+    { kind: "rateLimited", waitSeconds: 30 },
+    { kind: "signedOut" },
+  ] as const;
+  for (const failure of kept) expect(keepsKey(new FailureError(failure))).toBe(true);
+  const ended = [
+    { kind: "versionConflict", currentVersion: 4 },
+    { kind: "stateConflict" },
+    { kind: "invalid", param: "brand" },
+    { kind: "missing", param: null },
+    { kind: "forbidden" },
+    { kind: "idempotencyMismatch" },
+  ] as const;
+  for (const failure of ended) expect(keepsKey(new FailureError(failure))).toBe(false);
+  expect(keepsKey(new Error("not the API's"))).toBe(false);
 });
 
 test("a versioned write sends If-Match with the version read, in quotes, of one to ten digits", () => {

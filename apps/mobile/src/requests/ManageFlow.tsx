@@ -21,7 +21,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useApi } from "../api/ApiContext.tsx";
-import { newCommand } from "../api/commands.ts";
+import { keepsKey, newCommand } from "../api/commands.ts";
 import { addIntentZones, closeIntent, intentQuery, renewIntent, stateNow, type Zone } from "../api/intents.ts";
 import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
@@ -168,7 +168,9 @@ export function useManage(found: IntentBody | null | undefined) {
         if (mounted.current) say({ kind: "lost" }, sent.version);
         return;
       }
-      hold(null);
+      // A refusal that judged nothing (too many tries, an ended session) leaves a try with no answer
+      // held: its key may have been applied, and the next press sends it again (T54).
+      if (!keepsKey(error)) hold(null);
       const failed = noticeOf(error);
       if (failed.readAgain) void client.invalidateQueries({ queryKey: keys.intent(sent.id) });
       if (!mounted.current) return;
@@ -394,7 +396,8 @@ export function AddZonesScreen() {
         if (mounted.current) say({ kind: fresh ? "changed" : "lost" });
         return;
       }
-      lost.current = null;
+      // As for the commands: too many tries or an ended session leave a try with no answer held.
+      if (!keepsKey(error)) lost.current = null;
       const failed = noticeOf(error);
       if (failed.readAgain) void client.invalidateQueries({ queryKey: keys.intent(found.id) });
       // A zone closed meanwhile: the city's zones read again, so it's no longer offered.

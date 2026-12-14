@@ -362,3 +362,20 @@ A photo with a suggestion or an answer (the api lane's slice 3); the product des
 ### States (the Lab)
 
 `B05-aucun-resultat` (now with F04's card and « Proposer ce produit »), `B06-produit-a-suggerer` (F11), `B06-suggestion-envoyee` (F12), `B08-suggestion-en-revue` (F26), `B08-informations-demandees` (F27), `B08-produit-ajoute` (F28); built from components: `B05-aucun-resultat-invite`, `B06-coordonnees-suggestion`, `B08-ma-suggestion`, `B08-suggestion-refusee`; after the review, the stopped states: `B06-suggestion-a-corriger`, `B06-suggestion-non-confirmee`, `B06-suggestion-hors-ligne`, `B08-reponse-non-confirmee`, `B08-suggestion-changee`, `B08-suggestion-introuvable`, `B08-suggestion-hors-ligne`, `B08-suggestions-non-lues`.
+
+## After part 4d: a refusal that judged nothing
+
+4d's review found that too many tries (RATE_LIMITED) and an ended session judge nothing: the server rolls a refusal back with its receipt (`services/api/src/command.ts`), so the same key is judged afresh. B07's publish and B08's commands dropped a try with no answer's key on a 429, so the next press was a new command: for publish, a second request if the lost one had been made (T54); for B08's zones, « La recherche a changé » in place of reading the request that holds them. 4d kept the key in its own flows (`unjudged`); this branch (`app/st2-command-keys`) makes it one rule for every command.
+
+- `apps/mobile/src/api/commands.ts` `keepsKey(error)`: no answer (`retryable`), RATE_LIMITED or `signedOut`. `useCommand`'s `settle` keeps the key after any of them (Espace Pro's commands).
+- B07's publish, F11's suggestion and F27's answer: a try that followed one with no answer keeps that key and still says « non confirmée »; a first try's key goes, so a later offline press doesn't say a try may have gone.
+- B08's commands and zones, and B08's edit (which kept it only after RATE_LIMITED): what they hold stays held.
+
+### Tests first
+
+- `tests/api-commands.test.ts`: a 429 keeps the key; `keepsKey` for each kind of failure.
+- `tests/publish.test.tsx`: a first 429 keeps no pending key; lost, then 429, then the same key, « Envoi en double », one request.
+- `tests/manage.test.tsx`: a renewal lost, then 429, then the same key and If-Match, extended once; zones lost, then 429, then the request read, the zones added.
+- `tests/suggest.test.tsx`: the suggestion's and the answer's rate-limit tests say the new rule.
+
+No screen changes, so no Lab state.

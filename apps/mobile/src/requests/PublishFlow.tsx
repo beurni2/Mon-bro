@@ -13,7 +13,7 @@ import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 
 import { useApi } from "../api/ApiContext.tsx";
-import { newCommand } from "../api/commands.ts";
+import { keepsKey, newCommand } from "../api/commands.ts";
 import { intentBody, intentQuery, previewQuery, publishIntent, termsBody, type Zone } from "../api/intents.ts";
 import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
@@ -334,6 +334,13 @@ export function PreviewScreen() {
       // No answer, or one that says nothing of what was done: the key stays for the next try.
       if (retryable(error)) {
         stop({ kind: "lost" });
+        return;
+      }
+      // A refusal that judged nothing (too many tries, an ended session): a try that followed one
+      // with no answer keeps that key, which may have published; a first try's key goes.
+      if (keepsKey(error)) {
+        if (!again) await hold(null);
+        stop({ kind: again ? "lost" : "failed" });
         return;
       }
       // An answer on its merits: nothing was published, and the next try is a new command.
