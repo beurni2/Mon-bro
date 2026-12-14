@@ -7,7 +7,10 @@
 // the app. The queue adds a used fan waiting for its shop's answer, without consent, and the other
 // states. Slice 4b's decisions answer as decideCatalogSubmission would: approved and registered,
 // matched and not, information requested, rejected, and the proposal read again after a conflict
-// (answered again by the shop, withdrawn). A reference photo is a short-lived address under the smoke
+// (answered again by the shop, withdrawn). Slice 4d's decisions on the buyer's suggestion answer as
+// decideCatalogSuggestion would: resolved to the Télésahel 43TS, information requested, rejected,
+// an entry or a message the API won't take, and the suggestion read again after a conflict (answered
+// again by the buyer). A reference photo is a short-lived address under the smoke
 // tests' storage origin, opened as
 // a link and never loaded (FQ56; T60). The buyer is Debby of the contract's world: the answers plant
 // Debby's name and number in a field the contract doesn't name (`PLANTED_BUYER`), which no page may
@@ -179,6 +182,31 @@ const suggestionAnswered = {
     },
   ],
 };
+
+const suggestionDecision = {
+  operation: "decideCatalogSuggestion",
+  method: "POST",
+  path: "/v1/studio/catalog-suggestions/{suggestion_id}/decisions",
+  status: 201,
+} as const;
+/** What Ben asks the buyer in slice 4d's request, and the note the buyer never reads. */
+export const SUGGESTION_ASKED = "Est-ce le 43TS ou le 43TS-B ? Regarde la plaque au dos de la télévision.";
+export const SUGGESTION_NOTE = "Deux modèles Télésahel de 43 pouces existent.";
+export const SUGGESTION_REJECTED = "Ce modèle n’est pas vendu au Burkina Faso : choisis une télévision du catalogue.";
+/** The buyer's suggestion as a decision left it: no longer in a duplicate group. */
+const suggestionDecided = (fields: Readonly<Record<string, unknown>>) => ({
+  ...suggestionAnswered,
+  duplicates: [],
+  version: 4,
+  decided_at: SERVER_TIME,
+  decided_by: ben,
+  ...fields,
+});
+const refusedDecision = (param: string, id: string) => ({
+  ...suggestionDecision,
+  status: 422,
+  body: { code: "INVALID_REQUEST", message: "La demande est incomplète ou mal formée.", request_id: id, param },
+});
 
 export const SUBMISSION_FIXTURES: Readonly<Record<string, WebFixture>> = {
   // F29's queue across the states and both sources, oldest first, with another page behind it.
@@ -401,10 +429,57 @@ export const SUBMISSION_FIXTURES: Readonly<Record<string, WebFixture>> = {
       ...suggestionAsked,
       status: "rejected",
       duplicates: [],
-      reason: "Ce modèle n’est pas vendu au Burkina Faso : choisis une télévision du catalogue.",
+      reason: SUGGESTION_REJECTED,
       version: 3,
       decided_at: SERVER_TIME,
       decided_by: ben,
     },
   },
+  // Slice 4d: read again after a conflict: the buyer answered a second question meanwhile, still
+  // waiting for Studio at a new version.
+  "web-suggestion-moved": {
+    ...suggestion,
+    body: {
+      ...suggestionAnswered,
+      version: 5,
+      exchanges: [
+        ...suggestionAnswered.exchanges,
+        { kind: "request", message: "La télévision a-t-elle le Wi-Fi ?", by: ben, at: "2026-12-02T08:00:00Z" },
+        { kind: "answer", message: "Oui, avec le Wi-Fi.", at: "2026-12-02T08:20:00Z" },
+      ],
+    },
+  },
+  // decideCatalogSuggestion's answers (F31): resolved to the Télésahel 43TS, the buyer's details
+  // planted beside it as everywhere in this story.
+  "web-suggestion-decided-resolved": {
+    ...suggestionDecision,
+    body: suggestionDecided({
+      status: "resolved",
+      entry: { id: telesahel.id, kind: "variant", title: telesahel.label },
+    }),
+  },
+  // Information requested: waiting for the buyer, with the message the buyer reads and Studio's note.
+  "web-suggestion-decided-asked": {
+    ...suggestionDecision,
+    body: {
+      ...suggestionAnswered,
+      status: "needs_information",
+      duplicates: [],
+      version: 4,
+      exchanges: [
+        ...suggestionAnswered.exchanges,
+        { kind: "request", message: SUGGESTION_ASKED, reason: SUGGESTION_NOTE, by: ben, at: SERVER_TIME },
+      ],
+    },
+  },
+  // Rejected, with the reason the buyer reads.
+  "web-suggestion-decided-rejected": {
+    ...suggestionDecision,
+    body: suggestionDecided({ status: "rejected", reason: SUGGESTION_REJECTED }),
+  },
+  // An entry the API won't take (not published, archived, or no entry): INVALID_REQUEST naming
+  // `entry_id`, nothing written.
+  "web-suggestion-entry-refused": refusedDecision("entry_id", "req_web_suggestion_entry_refused"),
+  // A message the API won't take though Studio let it through: INVALID_REQUEST naming `message`.
+  "web-suggestion-message-refused": refusedDecision("message", "req_web_suggestion_message_refused"),
 };

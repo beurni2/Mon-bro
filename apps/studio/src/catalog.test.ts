@@ -15,10 +15,13 @@ import {
   mergeBody,
   packText,
   proposedLine,
+  suggestionBody,
+  suggestionDecidable,
   variantLine,
   withinCategory,
   type Draft,
   type ProposalStatus,
+  type SuggestionDraft,
 } from "./catalog.ts";
 import { commandOf, settlesDoubt, unansweredAfter, unansweredOf } from "./command.ts";
 import { t } from "./strings.ts";
@@ -170,6 +173,76 @@ describe("a decision's body (decideCatalogSubmission, slice 4b)", () => {
       decisionBody(draft("request_information", { variant: VARIANT, asDescribed: true, message: "Lequel ?" })),
     ).toEqual({
       body: { outcome: "request_information", message: "Lequel ?" },
+    });
+  });
+});
+
+describe("a decision's body on a buyer's suggestion (decideCatalogSuggestion, slice 4d)", () => {
+  const draft = (outcome: SuggestionDraft["outcome"], fields: Partial<SuggestionDraft> = {}): SuggestionDraft => ({
+    outcome,
+    entry: "",
+    message: "",
+    reason: "",
+    ...fields,
+  });
+  const ENTRY = "prd_smart_tv_43";
+
+  it("waits for Studio only while submitted", () => {
+    expect((["submitted", "needs_information", "resolved", "rejected"] as const).map(suggestionDecidable)).toEqual([
+      true,
+      false,
+      false,
+      false,
+    ]);
+  });
+
+  it("resolves to the published entry named, with a note for the record Studio asks for every decision", () => {
+    expect(suggestionBody(draft("resolve", { entry: ENTRY, reason: "  Même téléviseur.  " }))).toEqual({
+      body: { outcome: "resolve", entry_id: ENTRY, reason: "Même téléviseur." },
+    });
+    expect(suggestionBody(draft("resolve", { reason: "Même téléviseur." }))).toEqual({ missing: ["entry"] });
+    expect(suggestionBody(draft("resolve", { entry: "../x", reason: "Même téléviseur." }))).toEqual({
+      missing: ["entry"],
+    });
+    expect(suggestionBody(draft("resolve", { entry: ENTRY, reason: "x".repeat(501) }))).toEqual({
+      missing: ["reason"],
+    });
+    expect(suggestionBody(draft("resolve"))).toEqual({ missing: ["entry", "reason"] });
+  });
+
+  it("asks for information with the message the buyer reads, Studio's own note only when written", () => {
+    expect(
+      suggestionBody(draft("request_information", { message: " Connais-tu le modèle ? ", reason: " Deux modèles. " })),
+    ).toEqual({ body: { outcome: "request_information", message: "Connais-tu le modèle ?", reason: "Deux modèles." } });
+    expect(suggestionBody(draft("request_information", { message: "Connais-tu le modèle ?", reason: "  " }))).toEqual({
+      body: { outcome: "request_information", message: "Connais-tu le modèle ?" },
+    });
+    expect(suggestionBody(draft("request_information", { reason: "Deux modèles." }))).toEqual({
+      missing: ["message"],
+    });
+    expect(suggestionBody(draft("request_information", { message: "Lequel ?", reason: "x".repeat(501) }))).toEqual({
+      missing: ["reason"],
+    });
+  });
+
+  it("rejects with the reason the buyer reads, trimmed, at most the contract's 500 characters", () => {
+    expect(suggestionBody(draft("reject", { reason: " Pas vendu ici. " }))).toEqual({
+      body: { outcome: "reject", reason: "Pas vendu ici." },
+    });
+    expect(suggestionBody(draft("reject"))).toEqual({ missing: ["reason"] });
+    expect(suggestionBody(draft("reject", { reason: "x".repeat(501) }))).toEqual({ missing: ["reason"] });
+    expect(suggestionBody(draft("reject", { reason: "x".repeat(500) }))).toMatchObject({ body: { outcome: "reject" } });
+  });
+
+  it("sends nothing a decision doesn't take: no entry or message with a rejection, no entry with a request", () => {
+    expect(suggestionBody(draft("reject", { entry: ENTRY, message: "Lequel ?", reason: "Non" }))).toEqual({
+      body: { outcome: "reject", reason: "Non" },
+    });
+    expect(suggestionBody(draft("request_information", { entry: ENTRY, message: "Lequel ?" }))).toEqual({
+      body: { outcome: "request_information", message: "Lequel ?" },
+    });
+    expect(suggestionBody(draft("resolve", { entry: ENTRY, message: "Lequel ?", reason: "Oui" }))).toEqual({
+      body: { outcome: "resolve", entry_id: ENTRY, reason: "Oui" },
     });
   });
 });
