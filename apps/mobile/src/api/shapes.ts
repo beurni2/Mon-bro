@@ -809,7 +809,7 @@ const isRequestReference = (value: unknown) =>
 export const isIntent = (value: unknown): value is IntentBody =>
   isObject(value) &&
   isText(value.id) &&
-  isOptional(value.reference, isRequestReference) &&
+  isRequestReference(value.reference) &&
   isIntentState(value.state) &&
   isWhole(value.revision, 1) &&
   isIntentProduct(value.product) &&
@@ -844,7 +844,7 @@ export const isIntentRevision = (value: unknown): value is IntentRevisionBody =>
 const isIntentSummary = (value: unknown) =>
   isObject(value) &&
   isText(value.id) &&
-  isOptional(value.reference, isRequestReference) &&
+  isRequestReference(value.reference) &&
   isIntentState(value.state) &&
   isText(value.title) &&
   isOptional(value.image, isCatalogImage) &&
@@ -874,7 +874,7 @@ const isLeadMatch = (value: unknown) =>
 /** What a lead's summary and its detail share: no budget, buyer name or phone in either (T8). */
 const isLeadBase = (value: Fields) =>
   isText(value.id) &&
-  isOptional(value.reference, isRequestReference) &&
+  isRequestReference(value.reference) &&
   isBranchRef(value.branch) &&
   oneOf(...LEAD_STATES)(value.state) &&
   isWhole(value.quantity, 1) &&

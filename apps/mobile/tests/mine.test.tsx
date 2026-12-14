@@ -335,10 +335,21 @@ test("Home's search field and Trouve-moi ça open B05; a composed draft kept ope
   expect(await screen.findByTestId("compose-resume")).toBeTruthy();
 });
 
-test("a request served without a short reference (the contract keeps it optional for now) says its version as before", async () => {
+test("a request served without its short reference is refused like any answer the app can't read", async () => {
   signIn();
-  published({ reference: undefined });
+  published();
+  // Required since the api lane's PR #153: the read and its two retries answer without one.
+  const without = async (next: () => Response) => {
+    const body = (await next().json()) as Record<string, unknown>;
+    delete body.reference;
+    return json(200, body);
+  };
+  reply("GET /v1/intents/int_1", without, without, without);
   await open("/recherches/int_1");
-  expect(await screen.findByTestId("request")).toBeTruthy();
-  expect(text("request-version")).toBe(tb("mine.version", { revision: "1" }));
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(5_000);
+  });
+  expect(await screen.findByTestId("request-stopped")).toBeTruthy();
+  expect(screen.getByText(tb("mine.failedTitle"))).toBeTruthy();
+  expect(screen.queryByTestId("request-version")).toBeNull();
 });

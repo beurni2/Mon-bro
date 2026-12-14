@@ -45,8 +45,8 @@ export type MatchView = CardView & {
 /** A lead as F16's card shows it. */
 export type LeadCardView = {
   id: string;
-  /** F16's « Recherche RCH7-K4TX » (FQ48); none for a lead served without one. */
-  reference: Said | null;
+  /** F16's « Recherche RCH7-K4TX » (FQ48). */
+  reference: Said;
   title: string;
   /** What isn't a plain open lead: the branch's offer, a pause, a lead that ended. */
   badge: string | null;
@@ -58,7 +58,7 @@ export type LeadCardView = {
 /** The request as the detail's first card shows it. */
 export type RequestView = {
   card: CardView;
-  /** « Recherche RCH7-K4TX · version 1 », or « Recherche · version 1 » without a reference. */
+  /** « Recherche RCH7-K4TX · version 1 ». */
   version: Said;
   rows: Row[];
   expires: When;
@@ -145,14 +145,10 @@ function LeadCard({ lead, onOpen }: { lead: LeadCardView; onOpen: () => void }) 
   return (
     <>
       <Card testID={`leads-item-${lead.id}`}>
-        {lead.reference || lead.badge ? (
-          <View style={styles.badges}>
-            {lead.reference ? (
-              <Badge label={lead.reference.text} spoken={lead.reference.spoken} testID={`leads-reference-${lead.id}`} />
-            ) : null}
-            {lead.badge ? <Badge label={lead.badge} testID={`leads-badge-${lead.id}`} /> : null}
-          </View>
-        ) : null}
+        <View style={styles.badges}>
+          <Badge label={lead.reference.text} spoken={lead.reference.spoken} testID={`leads-reference-${lead.id}`} />
+          {lead.badge ? <Badge label={lead.badge} testID={`leads-badge-${lead.id}`} /> : null}
+        </View>
         <Txt variant="section">{lead.title}</Txt>
         <Rows bare rows={lead.rows} />
         <TimeLine when={lead.expires} testID={`leads-expires-${lead.id}`} />

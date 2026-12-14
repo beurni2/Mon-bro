@@ -576,13 +576,18 @@ test("each lead says its request's reference, as F16, F17 and F21 draw it, kept 
   expect(line.props.accessibilityLabel).toBe(tp("leads.reference", { reference: "B 9 D K, 3 T S N" }));
 });
 
-test("a lead served without a reference (the contract keeps it optional for now) shows no badge for it and its version as before", async () => {
+test("a lead served without its reference is refused like any answer the app can't read", async () => {
   awa();
-  const lead = addLead(BRANCH, { reference: undefined });
+  const lead = addLead(BRANCH);
+  // Required since the api lane's PR #153: the read and its own retries answer without one.
+  const without = async (next: () => Response) => {
+    const body = (await next().json()) as { items: Record<string, unknown>[] };
+    for (const item of body.items) delete item.reference;
+    return json(200, body);
+  };
+  reply(`GET ${LEADS}`, without, without, without);
   await open();
-  expect(await screen.findByTestId(`leads-item-${lead.id}`)).toBeTruthy();
-  expect(screen.queryByTestId(`leads-reference-${lead.id}`)).toBeNull();
-  await fireEvent.press(screen.getByTestId(`leads-open-${lead.id}`));
-  expect(await screen.findByTestId("lead-open")).toBeTruthy();
-  expect(screen.getByTestId("lead-version").props.children).toBe(tp("leads.version", { revision: 1 }));
+  await waitRetries();
+  expect(await screen.findByTestId("leads-stopped")).toBeTruthy();
+  expect(screen.queryByTestId(`leads-item-${lead.id}`)).toBeNull();
 });

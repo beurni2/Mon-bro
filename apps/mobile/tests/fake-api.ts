@@ -526,9 +526,8 @@ function buyerAnswer(method: string, path: string, body: unknown): Response | nu
 // server's clock (T1).
 export type FakeIntent = {
   id: string;
-  /** The short reference the server draws at publication (FQ48); left out only to test a request
-   * served without one, while the contract keeps it optional. */
-  reference?: string | undefined;
+  /** The short reference the server draws at publication (FQ48). */
+  reference: string;
   state: "active" | "reserved" | "closed" | "expired" | "fulfilled" | "removed";
   revision: number;
   product: { kind: string; entry_id: string; version: number; title: string; brand?: string; archived: boolean };
@@ -591,7 +590,7 @@ function intentTermsRefused(sent: IntentTerms): Response | null {
 
 const summaryOf = (intent: FakeIntent) => ({
   id: intent.id,
-  ...(intent.reference === undefined ? {} : { reference: intent.reference }),
+  reference: intent.reference,
   state: intent.state,
   title: intent.product.title,
   quantity: intent.quantity,
@@ -1618,8 +1617,8 @@ export const LEAD_TIME = "2026-12-09T08:00:00.000Z";
 
 export type FakeLead = {
   id: string;
-  /** The request's short reference (FQ48); left out only to test a lead served without one. */
-  reference?: string | undefined;
+  /** The request's short reference (FQ48). */
+  reference: string;
   branch: Branch["ref"];
   state: "open" | "paused" | "ended";
   revision: number;
@@ -1819,7 +1818,7 @@ function leadsAnswer(method: string, path: string, query: URLSearchParams): Resp
       const offer = lead.offers.at(-1);
       return {
         id: lead.id,
-        ...(lead.reference === undefined ? {} : { reference: lead.reference }),
+        reference: lead.reference,
         branch: lead.branch,
         state: lead.state,
         quantity: lead.quantity,

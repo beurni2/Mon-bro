@@ -484,9 +484,9 @@ test("a request's short reference is read on the buyer's request, its list and a
     ])
       expect(read(wrong)).toBe(false);
   }
-  // Optional until the app's fixtures carry it: an answer without one is still read.
-  expect(isIntent(without(intent))).toBe(true);
-  expect(isIntentPage({ ...page, items: [without(summary ?? {})] })).toBe(true);
-  expect(isLeadPage({ ...leads, items: [without(leadSummary ?? {})] })).toBe(true);
-  expect(isLead(without(lead))).toBe(true);
+  // Required since the api lane's PR #153: an answer without one is refused.
+  expect(isIntent(without(intent))).toBe(false);
+  expect(isIntentPage({ ...page, items: [without(summary ?? {})] })).toBe(false);
+  expect(isLeadPage({ ...leads, items: [without(leadSummary ?? {})] })).toBe(false);
+  expect(isLead(without(lead))).toBe(false);
 });
