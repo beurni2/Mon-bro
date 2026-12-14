@@ -88,10 +88,15 @@ const ownMatch = (match: LeadSummaryBody["matches"][number]): OwnMatch => ({
   alternative: match.alternative,
 });
 
+/** The request's short reference (FQ48), kept when the answer carries one. Read through a
+ * `string | undefined` so this stays right whether the contract has it optional or required. */
+const withReference = (reference: string | undefined): { reference?: string } =>
+  reference === undefined ? {} : { reference };
+
 /** The fields kept, by name (T9's whitelist, on this side). */
 export const ownLead = (lead: LeadSummaryBody): OwnLead => ({
   id: lead.id,
-  ...(lead.reference === undefined ? {} : { reference: lead.reference }),
+  ...withReference(lead.reference),
   state: lead.state,
   title: lead.title,
   ...(lead.image ? { image: ownImage(lead.image) } : {}),
@@ -159,7 +164,7 @@ export type LeadDetail = Omit<OwnLead, "title" | "image" | "offerState"> & {
 
 const leadDetail = (lead: LeadBody): LeadDetail => ({
   id: lead.id,
-  ...(lead.reference === undefined ? {} : { reference: lead.reference }),
+  ...withReference(lead.reference),
   state: lead.state,
   quantity: lead.quantity,
   condition: lead.condition,
