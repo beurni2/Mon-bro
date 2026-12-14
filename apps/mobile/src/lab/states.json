@@ -218,6 +218,9 @@
     "id": "B06-suggestion-hors-ligne"
   },
   {
+    "id": "B06-suggestion-trop-d-essais"
+  },
+  {
     "id": "B07-zones-par-defaut",
     "reference": "design/reference/screens/B07-zones-par-defaut.png"
   },
@@ -251,6 +254,9 @@
   },
   {
     "id": "B07-publication-non-confirmee"
+  },
+  {
+    "id": "B07-trop-d-essais"
   },
   {
     "id": "B07-coordonnees-detectees",
@@ -421,6 +427,9 @@
   },
   {
     "id": "B08-reponse-non-confirmee"
+  },
+  {
+    "id": "B08-reponse-trop-d-essais"
   },
   {
     "id": "B08-suggestion-changee"

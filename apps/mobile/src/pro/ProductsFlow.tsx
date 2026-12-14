@@ -65,6 +65,7 @@ import {
   type RowView,
   type StateFilter,
 } from "../screens/Products.tsx";
+import { waitText } from "../screens/failures.ts";
 import type { Stopped } from "../screens/Register.tsx";
 import { CATALOG_TASKS } from "./CatalogFlow.tsx";
 import { useProContext, type BranchAccess, type ProContextState } from "./context.tsx";
@@ -78,10 +79,12 @@ import {
   keepBranches,
   MOST_SELECTED,
   pick,
+  restoreInFlight,
   selectionsOf,
   settleRegistration,
   unpick,
   useSelection,
+  type InFlight,
   type Picked,
 } from "./selection.ts";
 import { hasCapability, rolesLine } from "./words.ts";
@@ -96,6 +99,11 @@ export const PROPOSAL = "/pro/boutique/produits/proposition";
 
 export const failureOf = (error: unknown): Failure =>
   error instanceof FailureError ? error.failure : { kind: "unavailable" };
+/** Too many tries, in Espace Pro's words: the server's wait as it gave it, or "plus tard"; the app
+ * never invents one. */
+const tooManyPro = (wait: number | null) =>
+  wait === null ? tp("products.review.rateLimitedLater") : tp("products.review.rateLimited", { time: waitText(wait) });
+
 const stopKind = (error: unknown) => (failureOf(error).kind === "offline" ? "offline" : "unavailable");
 
 /** Why a read isn't there yet, if it has stopped: its failure, or the phone offline. */
@@ -331,10 +339,18 @@ export function ProductsHome() {
       }
     } catch (failed) {
       command.settle(failed);
-      const kind = failureOf(failed).kind;
-      // A lost answer says nobody knows yet, and the list is read again to show what the server holds.
+      const failure = failureOf(failed);
+      const kind = failure.kind;
+      // A lost answer says nobody knows yet, and the list is read again to show what the server holds;
+      // too many tries say the server's wait (the command keeps its key, T54).
       const unknown = kind === "offline" || kind === "unavailable";
-      setError({ registration, text: tp(unknown ? "products.availabilityUnknown" : "products.availabilityFailed") });
+      setError({
+        registration,
+        text:
+          failure.kind === "rateLimited"
+            ? tooManyPro(failure.waitSeconds)
+            : tp(unknown ? "products.availabilityUnknown" : "products.availabilityFailed"),
+      });
       if (unknown) void products.refetch();
       if (kind === "forbidden" || kind === "missing")
         void client.invalidateQueries({ queryKey: keys.pro(), exact: true });
@@ -771,8 +787,10 @@ export function ProductsReview() {
     setBusy(true);
     setRefusal(undefined);
     const sent = [...selectionAtSend()];
+    let before: InFlight | null = null;
     try {
       const held = await holdRegistration(branchId, new Date().toISOString());
+      before = held.before;
       const answer = await registerProducts(send, branchId, held.key, held.body);
       const settled = answer.data.results.flatMap((one) =>
         one.outcome === "rejected" ? [] : [one.product.variant.id],
@@ -788,6 +806,13 @@ export function ProductsReview() {
           // Nobody knows whether the server did it: the key stays with the body (F08), and the list
           // is read again to see what it holds.
           void products.refetch();
+          break;
+        case "rateLimited":
+        case "signedOut":
+          // Nothing judged (T54): a try with no answer before this one stays in flight with its key,
+          // which may have registered; this try's own key did nothing.
+          await restoreInFlight(branchId, before).catch(() => undefined);
+          if (failure.kind === "rateLimited") setRefusal(tooManyPro(failure.waitSeconds));
           break;
         case "forbidden":
           await dropInFlight(branchId).catch(() => undefined);
@@ -852,6 +877,7 @@ export function ProductsReview() {
         waiting={rows.length - count}
         triedAt={inFlight.triedAt}
         now={products.data?.at ?? new Date().toISOString()}
+        refusal={refusal}
         onRetry={() => {
           void register();
         }}
@@ -983,6 +1009,9 @@ export function ProductsChange() {
       if (failure.kind === "offline" || failure.kind === "unavailable") {
         setStopped(failure.kind);
         setUnanswered(changes);
+      } else if (failure.kind === "rateLimited" || failure.kind === "signedOut") {
+        // Nothing judged (T54): a try with no answer stays so, under its key (`useCommand` keeps it).
+        if (failure.kind === "rateLimited") setRefusal(tooManyPro(failure.waitSeconds));
       } else if (failure.kind === "forbidden" || failure.kind === "missing") {
         setUnanswered(null);
         setRefusal(tp(failure.kind === "forbidden" ? "products.review.forbidden" : "products.review.gone"));

@@ -194,8 +194,8 @@ export function SuggestScreen() {
     else router.dismissTo(SEARCH);
   };
   // A stop shows on the form, whichever screen pressed.
-  const stop = (why: SuggestStopped["kind"]) => {
-    setStopped({ kind: why });
+  const stop = (why: Exclude<SuggestStopped["kind"], "rateLimited"> | SuggestStopped) => {
+    setStopped(typeof why === "string" ? { kind: why } : why);
     setContact(false);
   };
   // The pending suggestion of the draft as last kept, or held here when the phone couldn't keep it.
@@ -242,10 +242,13 @@ export function SuggestScreen() {
         return;
       }
       // Nothing judged (too many tries, an ended session): a try that followed one with no answer
-      // keeps that key, which may have been kept; a first try's key goes, since nothing went.
+      // keeps that key, which the server may have kept; another try gives back what was held before
+      // it (nothing, or a try of other fields), since its own key did nothing.
       if (keepsKey(error)) {
-        if (!again) await hold(null);
-        stop(again ? "lost" : "failed");
+        if (!again) await hold(pending);
+        if (failure?.kind === "rateLimited")
+          stop({ kind: "rateLimited", wait: failure.waitSeconds, held: again !== null });
+        else stop(again ? "lost" : "failed");
         return;
       }
       // An answer on its merits: nothing was kept, and the next try is a new command.
@@ -496,13 +499,14 @@ export function SuggestionScreen() {
   const answerBody: SuggestionAnswerBody = { message };
   // The answer to this version: another version read is another command.
   const mark = bodyMark(JSON.stringify({ version: found.version, body: answerBody }));
-  const stop = (why: SuggestStopped["kind"]) => {
-    setStopped({ kind: why });
+  const stop = (why: Exclude<SuggestStopped["kind"], "rateLimited"> | SuggestStopped) => {
+    setStopped(typeof why === "string" ? { kind: why } : why);
     setContact(false);
   };
   const submit = async () => {
     if (sending.current) return;
-    const again = held.current?.body === mark ? held.current : null;
+    const before = held.current;
+    const again = before?.body === mark ? before : null;
     if (!online) {
       stop(again ? "lost" : "offline");
       return;
@@ -524,11 +528,13 @@ export function SuggestionScreen() {
         stop("lost");
         return;
       }
-      // Nothing judged (too many tries, an ended session): as for the suggestion, only a try with
-      // no answer before it keeps its key.
+      // Nothing judged (too many tries, an ended session): as for the suggestion, a try with no
+      // answer before it keeps its key, and another try gives back what was held before it.
       if (keepsKey(failed)) {
-        if (!again) held.current = null;
-        stop(again ? "lost" : "failed");
+        if (!again) held.current = before;
+        if (failure?.kind === "rateLimited")
+          stop({ kind: "rateLimited", wait: failure.waitSeconds, held: again !== null });
+        else stop(again ? "lost" : "failed");
         return;
       }
       held.current = null;

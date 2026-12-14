@@ -37,9 +37,16 @@ import type { IntentBody, IntentChangeBody } from "../api/shapes.ts";
 import { tb } from "../copy/index.ts";
 import { failureOf } from "../prefs/save.ts";
 import { ComposeForm, ComposeWaiting, type ComposeStopped, type PhotoState } from "../screens/Compose.tsx";
-import { EditBlocked, EditDoneScreen, EditLeave, EditReview, type EditDone, type EditStop } from "../screens/Edit.tsx";
+import {
+  EditBlocked,
+  EditDoneScreen,
+  EditLeave,
+  EditReview,
+  tooManyWords,
+  type EditDone,
+  type EditStop,
+} from "../screens/Edit.tsx";
 import { FindFamily, FindResults, type FindStopped } from "../screens/Find.tsx";
-import { noticeWords } from "../screens/Manage.tsx";
 import { RequestWaiting, type RequestStopped } from "../screens/Request.tsx";
 import { useAnnounce } from "../ui/a11y.ts";
 import { seemsToHoldContact } from "./contact.ts";
@@ -71,7 +78,7 @@ function stopOf(error: unknown): EditStop {
 /** A stop's words for a screen reader. */
 function stopWords(stop: EditStop): string {
   if (stop.kind === "rateLimited") {
-    const words = noticeWords(stop);
+    const words = tooManyWords(stop);
     return `${words.title}. ${words.body}`;
   }
   if (stop.kind === "productMoved") return `${tb("edit.failedTitle")}. ${tb("edit.productMoved")}`;
@@ -412,7 +419,7 @@ export function EditScreen() {
         void client.invalidateQueries({ queryKey: keys.findSearch(findSearched) });
         void client.invalidateQueries({ queryKey: keys.family(familyId) });
       }
-      if (mounted.current) say(refused);
+      if (mounted.current) say(refused.kind === "rateLimited" ? { ...refused, held: wasHeld !== null } : refused);
     } finally {
       sending.current = false;
       if (mounted.current) setBusy(false);

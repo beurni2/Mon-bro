@@ -473,6 +473,7 @@
     "lostBody": "Ta recherche a peut-être été publiée. Si tu réessaies, elle ne sera pas publiée deux fois.",
     "failedTitle": "La publication n’a pas abouti",
     "failedBody": "Ta recherche est conservée sur ce téléphone. Tu peux réessayer.",
+    "rateLimitedBody": "Ta recherche n’a pas été publiée. Elle est conservée sur ce téléphone.",
     "zoneClosed": "Une zone ajoutée n’est plus desservie. Retire-la de cette recherche pour continuer.",
     "toZones": "Modifier les zones de cette recherche",
     "photoLapsed": "Ta photo n’est plus disponible. Ajoute-la à nouveau ou retire-la, puis reviens à l’aperçu.",
@@ -712,6 +713,7 @@
     "lostBody": "Ta suggestion a peut-être été envoyée. Réessaie sans la modifier : elle ne sera pas envoyée deux fois.",
     "failedTitle": "Envoi impossible pour le moment",
     "failedBody": "Rien n’a été envoyé. Réessaie dans un instant.",
+    "rateLimitedBody": "Rien n’a été envoyé.",
     "retry": "Réessayer",
     "draft": {
       "badge": "Brouillon privé",

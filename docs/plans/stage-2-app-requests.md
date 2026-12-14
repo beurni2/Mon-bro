@@ -379,3 +379,13 @@ A photo with a suggestion or an answer (the api lane's slice 3); the product des
 - `tests/suggest.test.tsx`: the suggestion's and the answer's rate-limit tests say the new rule.
 
 No screen changes, so no Lab state.
+
+### After the review
+
+A fresh subagent's review (no must-fix) found three more places, fixed in the branch's second commit:
+
+- Mes produits' registration (F08) holds its key in the branch's selection, not `useCommand`, and dropped it on a 429: `holdRegistration` returns what was in flight before, and `restoreInFlight` gives it back after a refusal that judged nothing (a lost try stays in flight with its key and time); F08 or the review says the server's wait (`products.review.rateLimited`). The changes and an availability say it too.
+- The wait was hidden: B07, F11 and F27 say « Trop d’essais. Réessaie dans 00:42. » (`tooManyTitle`), with no button but their own send, and a body that keeps what is known: a held try's « … a peut-être été … » words, else nothing published or sent. B08's commands, zones and edit say the lost try's words in place of « Rien n’a changé » while one is held, and read its outcome after a 429 as after a lost answer.
+- A try of other terms refused without being judged gives back the lost try held before it.
+
+Lab states built from components: `B07-trop-d-essais`, `B06-suggestion-trop-d-essais`, `B08-reponse-trop-d-essais`.

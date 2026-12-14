@@ -1,0 +1,13 @@
+#### 2026-12-14 01:33 UTC · app · app/st2-command-keys · PR none
+
+**Did:** A fresh subagent reviewed `f3ba874` (no must-fix, three should-fix, three nits) and the findings are fixed. Mes produits' registration (F08) gives back what was in flight before a try refused without being judged (`src/pro/selection.ts` `holdRegistration` returns `before`, `restoreInFlight`), with the server's wait on F08 or the review (`src/screens/Products.tsx` `RegistrationResume` `refusal`; `products.review.rateLimited`, `rateLimitedLater`); the changes and an availability say the wait too. B07, F11 and F27 say « Trop d’essais. Réessaie dans 00:42. » (`src/screens/failures.ts` `tooManyTitle`) with no button but their send, and a body that keeps a held try's doubt (`held`) or says nothing went (`publish.rateLimitedBody`, `suggest.rateLimitedBody`); B08's commands, zones and edit use the lost try's words while one is held, and read its outcome after a 429 as after a lost answer (`src/requests/ManageFlow.tsx` `holdsTry`). A try of other terms refused without being judged gives back the lost try held before it. Three Lab states built from components (227) and their inventory rows.
+
+**Why:** the review: "one rule for every command" had missed F08, which dropped a lost try's key on a 429 and said « Vérifiez votre sélection »; the wait was hidden behind an immediate « Réessayer » that the server would refuse again; and « Rien n’a changé » isn't known while a lost try is held.
+
+**Verified:** `CI=1 npx jest`: 1 284 tests in 44 suites, all passed; typecheck, ESLint, Prettier, the copy lint and `node scripts/lab-states.mts` clean. Each fix checked by undoing it (publish's and the suggestion's give-back, the answer's, manage's and edit's words, F08's restore and `before`, the availability's wait, B08's two reads after a held 429): every one fails a test. `ci` 49189972467 passed on `f3ba874`; `main`'s `app` run on `80d156f` (49186180033) passed.
+
+**Not verified:** this commit's `ci` and shots; no flow test of a 401 after a lost try (an ended session deletes the draft and empties the cache before the flow's `catch`; `keepsKey` is unit-tested for it).
+
+**Decisions and questions:** new words for the wait's body, built from the lanes' existing ones (« Ta recherche n’a pas été publiée. Elle est conservée sur ce téléphone. », « Rien n’a été envoyé. », « Trop d’essais. Réessayez dans {time}. »), flagged in the PR; the three new states go to the next handoff. The client rule assumes the API refuses a 429 before a command commits: relayed to the api lane. No new FQ.
+
+**Next:** push, `ci`, the shots of the three new states and F08, open the PR, the founder's card (`docs/journal/app.md` section 1, "Next, in order", step 1).

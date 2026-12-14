@@ -214,14 +214,18 @@ export const selectionsOf = (items: readonly Picked[]): Selection[] =>
   }));
 
 /** The key for sending the selection now: the one in flight if it sent this same body, else a new
- * one, written with the body and the try's time before anything is sent. */
-export async function holdRegistration(branchId: string, triedAt: string): Promise<{ key: string; body: Selection[] }> {
+ * one, written with the body and the try's time before anything is sent. `before` is what was in
+ * flight until then, for `restoreInFlight` after a refusal that judged nothing. */
+export async function holdRegistration(
+  branchId: string,
+  triedAt: string,
+): Promise<{ key: string; body: Selection[]; before: InFlight | null }> {
   const now = selectionAt(branchId);
   const body = selectionsOf(now.items);
   const text = JSON.stringify(body);
   const key = now.inFlight?.body === text ? now.inFlight.key : newCommand().key;
   await update(branchId, (one) => ({ ...one, inFlight: { key, body: text, triedAt } }));
-  return { key, body };
+  return { key, body, before: now.inFlight };
 }
 
 /** The registration answered: the rows it settled leave the selection, and nothing is in flight. */
@@ -234,6 +238,11 @@ export const settleRegistration = (branchId: string, settled: readonly string[])
 
 /** The registration was refused on its merits: nothing is in flight, the selection stays. */
 export const dropInFlight = (branchId: string) => update(branchId, (now) => ({ ...now, inFlight: null }));
+
+/** A refusal that judged nothing (too many tries, an ended session, T54): what was in flight before
+ * the try comes back, its key and time; the try's own key did nothing. */
+export const restoreInFlight = (branchId: string, before: InFlight | null) =>
+  update(branchId, (now) => ({ ...now, inFlight: before }));
 
 function subscribe(listener: () => void) {
   listeners.add(listener);

@@ -19,7 +19,7 @@ import { Button } from "../ui/Button.tsx";
 import { FailurePanel, StatusCard } from "../ui/Card.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { Txt } from "../ui/Txt.tsx";
-import { waitText } from "./failures.ts";
+import { tooManyTitle } from "./failures.ts";
 import type { Place } from "./Places.tsx";
 import { ZoneChoice, ZonesLine } from "./Publish.tsx";
 
@@ -42,7 +42,9 @@ export type ManageNotice =
         | "expiredNow"
         | "noZones";
     }
-  | { kind: "rateLimited"; wait: number | null };
+  /** Too many tries; `held`: a try of this command with no answer is still held, and may have been
+   * applied, so the words don't say nothing changed. */
+  | { kind: "rateLimited"; wait: number | null; held?: boolean | undefined };
 
 /** The commands B08's detail offers, as its request's state allows them (the contract refuses the
  * rest): each present only when its handler is given. */
@@ -92,12 +94,8 @@ export function noticeWords(notice: ManageNotice): { title: string; body: string
       return { title: tb("manage.zonesClosedNowTitle"), body: tb("manage.zonesClosedNowBody") };
     case "rateLimited":
       return {
-        // The server's wait as it gave it, or none: the app never invents one.
-        title:
-          notice.wait === null
-            ? tb("manage.rateLimitedLater")
-            : tb("manage.rateLimited", { time: waitText(notice.wait) }),
-        body: tb("manage.rateLimitedBody"),
+        title: tooManyTitle(notice.wait),
+        body: tb(notice.held ? "manage.lostBody" : "manage.rateLimitedBody"),
       };
   }
 }

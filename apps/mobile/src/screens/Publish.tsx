@@ -42,6 +42,7 @@ import { Screen } from "../ui/Screen.tsx";
 import { color, hairline, radius } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 import { ProductHead } from "./Compose.tsx";
+import { tooManyTitle } from "./failures.ts";
 import { ZoneBoxes, type Place } from "./Places.tsx";
 
 /** The count as it stands: being read, read, or stopped (`zoneClosed`: a zone added closed since). */
@@ -451,6 +452,13 @@ export function NoneEligible({
   );
 }
 
+/** Why the last press published nothing, or may not have: `lost`, sent and no answer came;
+ * `rateLimited`, too many tries, with the server's wait, and `held` when a try with no answer before
+ * it is still held, so it may have published. */
+export type PreviewStopped =
+  | { kind: "offline" | "lost" | "failed" | "zoneClosed" | "photoLapsed" | "productMoved" }
+  | { kind: "rateLimited"; wait: number | null; held: boolean };
+
 export type PreviewProps = {
   onBack: () => void;
   product: ComposeProduct;
@@ -467,7 +475,7 @@ export type PreviewProps = {
   onPublish: () => void;
   busy: boolean;
   /** Why the last press didn't publish, when it didn't. */
-  stopped?: { kind: "offline" | "lost" | "failed" | "zoneClosed" | "photoLapsed" | "productMoved" } | null | undefined;
+  stopped?: PreviewStopped | null | undefined;
   onRetry: () => void;
 };
 
@@ -520,7 +528,12 @@ export function Preview(props: PreviewProps) {
       <Txt variant="title" accessibilityRole="header">
         {tb("publish.previewTitle")}
       </Txt>
-      {stopped ? (
+      {stopped?.kind === "rateLimited" ? (
+        // Nothing to press here: "Publier ma recherche" sends again once the wait is over.
+        <FailurePanel tone="wait" icon="clock" title={tooManyTitle(stopped.wait)} testID="preview-rateLimited">
+          {tb(stopped.held ? "publish.lostBody" : "publish.rateLimitedBody")}
+        </FailurePanel>
+      ) : stopped ? (
         stopped.kind === "offline" || stopped.kind === "lost" || stopped.kind === "failed" ? (
           <FailurePanel
             tone="stopped"

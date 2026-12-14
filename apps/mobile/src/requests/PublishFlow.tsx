@@ -6,8 +6,9 @@
 // T65, T73); then "Vérifie ta recherche", the contact-details warning (T14) and "Publier ma
 // recherche" under one key across its retries (T54), kept with the draft before it's sent, so a
 // try after leaving B07 or restarting the app sends it again while the request is unchanged. A
-// request published clears the draft and opens Recherche publiée over Recherches; a refusal
-// publishes nothing and keeps the draft; a try whose answer never came says it may have published.
+// request published clears the draft and opens Recherche publiée over Recherches; a refusal on its
+// merits publishes nothing and keeps the draft; a try whose answer never came says it may have
+// published, and still does after a refusal that judged nothing (too many tries, an ended session).
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
@@ -26,7 +27,15 @@ import { failureOf } from "../prefs/save.ts";
 import { useBuyerScope } from "../prefs/scope.ts";
 import { tb } from "../copy/index.ts";
 import { ComposeWaiting, type ComposeStopped } from "../screens/Compose.tsx";
-import { ContactWarning, NoneEligible, Preview, Published, ZonesForm, type Count } from "../screens/Publish.tsx";
+import {
+  ContactWarning,
+  NoneEligible,
+  Preview,
+  Published,
+  ZonesForm,
+  type Count,
+  type PreviewStopped,
+} from "../screens/Publish.tsx";
 import { useSession } from "../session/SessionProvider.tsx";
 import { Button } from "../ui/Button.tsx";
 import { seemsToHoldContact } from "./contact.ts";
@@ -244,10 +253,9 @@ export function ZonesScreen() {
   );
 }
 
-/** Why the last press of "Publier ma recherche" published nothing, or may not have (`lost`: sent,
- * and no answer came). */
-type Stopped =
-  { kind: "offline" | "lost" | "failed" | "zoneClosed" | "photoLapsed" | "productMoved" } | { kind: "none" };
+/** Why the last press of "Publier ma recherche" published nothing, or may not have (the preview's
+ * stops), or `none`: no shop can answer it now. */
+type Stopped = PreviewStopped | { kind: "none" };
 
 /** B07 · Étape 3 sur 3: Aperçu boutique, Coordonnées détectées, and Aucune boutique when the server
  * found none at publishing. */
@@ -337,10 +345,14 @@ export function PreviewScreen() {
         return;
       }
       // A refusal that judged nothing (too many tries, an ended session): a try that followed one
-      // with no answer keeps that key, which may have published; a first try's key goes.
+      // with no answer keeps that key, which may have published; another try gives back what was
+      // held before it (nothing, or a try of other terms), since its own key did nothing.
       if (keepsKey(error)) {
-        if (!again) await hold(null);
-        stop({ kind: again ? "lost" : "failed" });
+        if (!again) await hold(pending);
+        const failure = error instanceof FailureError ? error.failure : null;
+        if (failure?.kind === "rateLimited")
+          stop({ kind: "rateLimited", wait: failure.waitSeconds, held: again !== null });
+        else stop({ kind: again ? "lost" : "failed" });
         return;
       }
       // An answer on its merits: nothing was published, and the next try is a new command.

@@ -14,6 +14,12 @@ export function waitText(seconds: number): string {
   return seconds < 3600 ? countdown(seconds) : tb("signin.waitHours", { count: Math.ceil(seconds / 3600) });
 }
 
+/** Too many tries, as a buyer's write says it (B07, B08, F11, F27): the server's wait as it gave it,
+ * or "plus tard" when it gave none; the app never invents one. */
+export function tooManyTitle(wait: number | null): string {
+  return wait === null ? tb("manage.rateLimitedLater") : tb("manage.rateLimited", { time: waitText(wait) });
+}
+
 /** The failures that belong to the field the person typed in, shown and announced there. */
 export const onField = (failure: Failure | null) => failure === "invalid" || failure === "incomplete";
 
