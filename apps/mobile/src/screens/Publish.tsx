@@ -15,8 +15,8 @@
 //   key (T54): one request, opened by "Voir ma recherche".
 // Built from components: the city's other zones open to add, the count being read or stopped, and
 // a publish that stopped. The flow (src/requests/PublishFlow.tsx) holds every piece of state; these
-// screens only draw it. No short reference: the contract names a request by its id (FQ48), so the
-// frames' "RCH-4827" isn't drawn.
+// screens only draw it. The request's short reference (FQ48) heads F19's and F18's line, as the
+// frames draw « Recherche RCH-4827 », once the server has drawn it at publication.
 import { formatAmount, formatDateTime, formatFullDateTime } from "@monbro/domain/format";
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
