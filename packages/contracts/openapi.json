@@ -1373,6 +1373,7 @@
                       "items": [
                         {
                           "id": "int_tv43_a",
+                          "reference": "RCH7-K4TX",
                           "branch": {
                             "id": "br_boutique_a_gounghin",
                             "merchant_id": "mer_boutique_a",
@@ -1668,6 +1669,7 @@
                     "summary": "Ben's request as Boutique A reads it: no budget, name or phone",
                     "value": {
                       "id": "int_tv43_a",
+                      "reference": "RCH7-K4TX",
                       "branch": {
                         "id": "br_boutique_a_gounghin",
                         "merchant_id": "mer_boutique_a",
@@ -10668,6 +10670,7 @@
                     "summary": "Ben's request, published",
                     "value": {
                       "id": "int_tv43_a",
+                      "reference": "RCH7-K4TX",
                       "state": "active",
                       "revision": 1,
                       "product": {
@@ -10906,6 +10909,7 @@
                     "summary": "Ben's request, with its private budget",
                     "value": {
                       "id": "int_tv43_a",
+                      "reference": "RCH7-K4TX",
                       "state": "active",
                       "revision": 1,
                       "product": {
@@ -10995,6 +10999,7 @@
                     "summary": "Its product archived since: no branch becomes eligible; revise or close",
                     "value": {
                       "id": "int_tv43_a",
+                      "reference": "RCH7-K4TX",
                       "state": "active",
                       "revision": 1,
                       "product": {
@@ -11216,6 +11221,7 @@
                     "value": {
                       "intent": {
                         "id": "int_tv43_a",
+                        "reference": "RCH7-K4TX",
                         "state": "active",
                         "revision": 2,
                         "product": {
@@ -11313,6 +11319,7 @@
                     "value": {
                       "intent": {
                         "id": "int_tv43_a",
+                        "reference": "RCH7-K4TX",
                         "state": "active",
                         "revision": 1,
                         "product": {
@@ -11568,6 +11575,7 @@
                     "summary": "Closed by Ben: no branch is eligible for a closed request",
                     "value": {
                       "id": "int_tv43_a",
+                      "reference": "RCH7-K4TX",
                       "state": "closed",
                       "revision": 1,
                       "product": {
@@ -12378,6 +12386,7 @@
                     "summary": "Seven more days from the renewal, on 8 December at 10:00",
                     "value": {
                       "id": "int_tv43_a",
+                      "reference": "RCH7-K4TX",
                       "state": "active",
                       "revision": 1,
                       "product": {
@@ -13566,6 +13575,7 @@
                       "items": [
                         {
                           "id": "int_tv43_a",
+                          "reference": "RCH7-K4TX",
                           "state": "active",
                           "title": "Smart TV 43 pouces",
                           "image": {
@@ -39207,7 +39217,7 @@
           "intent_id": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
-            "description": "The request's reference (FQ48)."
+            "description": "The request's id, which the lead's operations take."
           },
           "intent_revision": {
             "type": "integer",
@@ -43799,6 +43809,11 @@
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
             "description": "An opaque id."
           },
+          "reference": {
+            "type": "string",
+            "pattern": "^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$",
+            "description": "The request's short reference, the one its shops read (FQ48). Drawn once when the request is published, from letters and digits a person can read out (no 0, O, 1 or I), unique among requests. Served on every request from slice 3 (optional in the schema only until the app's fixtures carry it). A label only: every operation takes the request's id, so a reference opens nothing (T7), and it names nothing else (FQ48)."
+          },
           "state": {
             "$ref": "#/components/schemas/IntentState"
           },
@@ -44315,6 +44330,11 @@
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
             "description": "An opaque id."
           },
+          "reference": {
+            "type": "string",
+            "pattern": "^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$",
+            "description": "The request's short reference. Drawn once when the request is published, from letters and digits a person can read out (no 0, O, 1 or I), unique among requests. Served on every request from slice 3 (optional in the schema only until the app's fixtures carry it). A label only: every operation takes the request's id, so a reference opens nothing (T7), and it names nothing else (FQ48)."
+          },
           "state": {
             "$ref": "#/components/schemas/IntentState"
           },
@@ -44402,7 +44422,12 @@
           "id": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
-            "description": "The request's id: its reference for the shop (FQ48)."
+            "description": "The request's id, which the branch's operations take."
+          },
+          "reference": {
+            "type": "string",
+            "pattern": "^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$",
+            "description": "The request's short reference, which the branch's staff read and say (FQ48). Drawn once when the request is published, from letters and digits a person can read out (no 0, O, 1 or I), unique among requests. Served on every request from slice 3 (optional in the schema only until the app's fixtures carry it). A label only: every operation takes the request's id, so a reference opens nothing (T7), and it names nothing else (FQ48)."
           },
           "branch": {
             "$ref": "#/components/schemas/BranchRef"
@@ -44594,7 +44619,12 @@
           "id": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
-            "description": "The request's id: its reference for the shop (FQ48)."
+            "description": "The request's id, which the branch's operations take."
+          },
+          "reference": {
+            "type": "string",
+            "pattern": "^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$",
+            "description": "The request's short reference, which the branch's staff read and say (FQ48). Drawn once when the request is published, from letters and digits a person can read out (no 0, O, 1 or I), unique among requests. Served on every request from slice 3 (optional in the schema only until the app's fixtures carry it). A label only: every operation takes the request's id, so a reference opens nothing (T7), and it names nothing else (FQ48)."
           },
           "branch": {
             "$ref": "#/components/schemas/BranchRef"

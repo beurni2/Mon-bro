@@ -47,9 +47,12 @@ const requestPhotoId = "upl_tv43_reference";
 const requestPhoto = (now: string) => photo(requestPhotoId, `requests/${requestPhotoId}`, now);
 
 const intentId = "int_tv43_a";
+/** The request's short reference (FQ48): Ben and Boutique A read the same one. */
+const intentReference = "RCH7-K4TX";
 const threadId = "thr_tv43_boutique_a";
 const intentAt = (now: string) => ({
   id: intentId,
+  reference: intentReference,
   state: "active",
   revision: 1,
   product,
@@ -135,6 +138,7 @@ const match = {
 };
 const leadBase = {
   id: intentId,
+  reference: intentReference,
   branch: branches.boutiqueAGounghin,
   state: "open",
   quantity: 1,
@@ -229,6 +233,7 @@ export const INTENT_EXAMPLES: Record<string, Examples> = {
         items: [
           {
             id: intentId,
+            reference: intentReference,
             state: "active",
             title: familyTv43.title,
             image: imageTv43,
