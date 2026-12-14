@@ -8,8 +8,8 @@ import { named, opt } from "../registry.ts";
 
 export const UploadPurpose = named(
   "UploadPurpose",
-  "What an upload is for, which decides where it ends up (ADR-010): a verification document stays private and is read only through Studio's short-lived URLs; a branch or catalog photo becomes a public derivative, shown on no public page until its merchant is approved (Stage 7).",
-  Type.Enum(["verification_document", "branch_photo", "catalog_photo"]),
+  "What an upload is for, which decides where it ends up (ADR-010): a verification document stays private and is read only through Studio's short-lived URLs; a branch or catalog photo becomes a public derivative, shown on no public page until its merchant is approved (Stage 7); an offer's photo of the actual item stays private, read by the request's buyer and Studio alone through short-lived URLs (T14, T71), never made public.",
+  Type.Enum(["verification_document", "branch_photo", "catalog_photo", "offer_photo"]),
 );
 
 export const UploadContentType = named(
@@ -20,7 +20,7 @@ export const UploadContentType = named(
 
 export const UploadCreate = named(
   "UploadCreate",
-  "Ask for a signed upload URL, for a merchant whose owner or manager the caller is. The upload belongs to the caller and that merchant: no one else can attach it.",
+  "Ask for a signed upload URL, for a merchant whose owner or manager the caller is, or, for an `offer_photo`, whose staff answering requests at one of its branches the caller is (spec §18). The upload belongs to the caller and that merchant: no one else can attach it.",
   input({
     purpose: UploadPurpose,
     content_type: UploadContentType,

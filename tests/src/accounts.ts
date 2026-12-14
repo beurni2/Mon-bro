@@ -40,8 +40,8 @@ export async function removeMerchants(
     LOCK TABLE app.branch_photo, app.verification_document, app.verification_event, app.catalog_proposal_photo,
                app.catalog_proposal_exchange, app.catalog_proposal IN ACCESS EXCLUSIVE MODE`;
   await tx`LOCK TABLE app.catalog_image, app.catalog_version IN ACCESS EXCLUSIVE MODE`;
-  // What 0023 and 0024 keep: the requests these accounts made, those told to or reported by the merchants'
-  // branches or these accounts, and those showing a photo of theirs.
+  // What 0023 to 0025 keep: the requests these accounts made, those told to, reported or offered on by the
+  // merchants' branches or these accounts, and those showing a photo of theirs.
   await removeIntents(
     tx,
     tx`SELECT id FROM app.intent WHERE user_id = ANY(${users})
@@ -50,6 +50,12 @@ export async function removeMerchants(
        UNION SELECT r.intent_id FROM app.intent_report r JOIN app.branch b ON b.id = r.branch_id
              WHERE b.merchant_id = ANY(${merchants}) OR r.user_id = ANY(${users})
        UNION SELECT p.intent_id FROM app.intent_photo p JOIN app.upload u ON u.id = p.upload_id
+             WHERE u.merchant_id = ANY(${merchants}) OR u.uploader_id = ANY(${users})
+       UNION SELECT o.intent_id FROM app.offer o JOIN app.branch b ON b.id = o.branch_id
+             WHERE b.merchant_id = ANY(${merchants})
+       UNION SELECT v.intent_id FROM app.offer_version v WHERE v.sent_by = ANY(${users})
+       UNION SELECT o.intent_id FROM app.offer_photo p JOIN app.offer o ON o.id = p.offer_id
+             JOIN app.upload u ON u.id = p.upload_id
              WHERE u.merchant_id = ANY(${merchants}) OR u.uploader_id = ANY(${users})`,
   );
   await tx`ALTER TABLE app.staff_grant DISABLE TRIGGER staff_grant_kept`;
@@ -174,11 +180,14 @@ export async function removeCatalog(tx: TransactionSql, categoryIds: readonly st
   const categories = categoryIds as string[];
   // First, as in removeMerchants: the library and the versions, before any stock or catalog table.
   await tx`LOCK TABLE app.catalog_image, app.catalog_version IN ACCESS EXCLUSIVE MODE`;
-  // The requests whose revisions name one of these categories' entries (0023), next, as in removeMerchants.
+  // The requests whose revisions name one of these categories' entries (0023), or whose offers sell one
+  // (0025), next, as in removeMerchants.
   await removeIntents(
     tx,
     tx`SELECT r.intent_id AS id FROM app.intent_revision r JOIN app.catalog_entry e ON e.id = r.entry_id
-       WHERE e.category_id = ANY(${categories})`,
+       WHERE e.category_id = ANY(${categories})
+       UNION SELECT v.intent_id FROM app.offer_version v JOIN app.catalog_entry e ON e.id = v.variant_id
+             WHERE e.category_id = ANY(${categories})`,
   );
   await tx`LOCK TABLE app.product, app.variant IN ACCESS EXCLUSIVE MODE`;
   // What 0018 and 0011 keep of these variants: their registrations and stock lines at any branch,
@@ -262,17 +271,33 @@ async function removeSuggestions(tx: TransactionSql, which: PendingQuery<Row[]>)
 
 /**
  * Removes the requests `which` names (a query of their ids) with their revisions, zones, photos and
- * dispatches, which db/migrations/0023 keeps, and their reports, which 0024 keeps: their tables locked whole, after the library and the
+ * dispatches, which db/migrations/0023 keeps, their reports, which 0024 keeps, and their offers with their
+ * versions and photos, which 0025 keeps: their tables locked whole, after the library and the
  * catalog's versions and before any stock table (`removeMerchants`, `removeCatalog`), so two files
  * cleaning up at once queue rather than deadlock; their triggers set aside in this transaction alone.
  */
 export async function removeIntents(tx: TransactionSql, which: PendingQuery<Row[]>): Promise<void> {
   await tx`
-    LOCK TABLE app.intent_report, app.intent_dispatch, app.intent_photo, app.intent_zone, app.intent_revision,
-               app.intent
+    LOCK TABLE app.offer_photo, app.offer_version, app.offer, app.intent_report, app.intent_dispatch,
+               app.intent_photo, app.intent_zone, app.intent_revision, app.intent
     IN ACCESS EXCLUSIVE MODE`;
   const ids = (await tx<{ id: string }[]>`${which}`).map((row) => row.id);
   if (ids.length === 0) return;
+  const offers = tx`SELECT id FROM app.offer WHERE intent_id = ANY(${ids})`;
+  await tx`ALTER TABLE app.offer_photo DISABLE TRIGGER offer_photo_kept`;
+  await tx`DELETE FROM app.offer_photo WHERE offer_id IN (${offers})`;
+  await tx`ALTER TABLE app.offer_photo ENABLE TRIGGER offer_photo_kept`;
+  // An offer and its versions name each other (`offer_current_version`, checked at commit): one statement,
+  // checked at its end, as a request and its revisions below.
+  await tx`ALTER TABLE app.offer_version DISABLE TRIGGER offer_version_kept`;
+  await tx`ALTER TABLE app.offer DISABLE TRIGGER offer_kept`;
+  await tx`SET CONSTRAINTS app.offer_current_version IMMEDIATE`;
+  await tx`
+    WITH versions AS (DELETE FROM app.offer_version WHERE intent_id = ANY(${ids}))
+    DELETE FROM app.offer WHERE intent_id = ANY(${ids})`;
+  await tx`SET CONSTRAINTS app.offer_current_version DEFERRED`;
+  await tx`ALTER TABLE app.offer_version ENABLE TRIGGER offer_version_kept`;
+  await tx`ALTER TABLE app.offer ENABLE TRIGGER offer_kept`;
   await tx`ALTER TABLE app.intent_report DISABLE TRIGGER intent_report_kept`;
   await tx`DELETE FROM app.intent_report WHERE intent_id = ANY(${ids})`;
   await tx`ALTER TABLE app.intent_report ENABLE TRIGGER intent_report_kept`;

@@ -108,7 +108,7 @@ export async function verify(
     WHERE merchant_id = ${merchantId}`;
 }
 
-export type UploadPurpose = "branch_photo" | "verification_document" | "catalog_photo";
+export type UploadPurpose = "branch_photo" | "verification_document" | "catalog_photo" | "offer_photo";
 
 export interface PlantedUpload {
   readonly status?: "pending" | "processing" | "ready" | "rejected";

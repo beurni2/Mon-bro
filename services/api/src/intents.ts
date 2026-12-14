@@ -65,6 +65,7 @@ import { takeRead } from "./read-limits.ts";
 import { send } from "./respond.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, fromMicros, pgInstant } from "./time/instants.ts";
+import { buyerOffersOn, leftBehind, offersReceived } from "./offer-states.ts";
 import { lockMyUploads } from "./uploads.ts";
 
 /** A request's life from its publication or renewal (FQ25: seven days). */
@@ -410,8 +411,12 @@ export interface IntentRow {
   readonly accepts_alternatives: boolean;
 }
 
-/** The requests `rest` selects (a fragment after `WHERE`, on the request `i`), each with its current revision. */
-export function intentRows(tx: postgres.TransactionSql, rest: postgres.PendingQuery<postgres.Row[]>) {
+/**
+ * The requests `rest` selects (a fragment after `WHERE`, on the request `i`), each with its current
+ * revision's terms, or with revision `at`'s (a number) when given: a branch whose lead ended reads the
+ * revision its offer answered (./leads.ts).
+ */
+export function intentRows(tx: postgres.TransactionSql, rest: postgres.PendingQuery<postgres.Row[]>, at?: number) {
   return tx<IntentRow[]>`
     SELECT i.id, i.user_id, i.reference, i.state, i.revision, i.routing, i.max_total_xof::int4 AS max_total_xof,
            i.description, i.version,
@@ -421,7 +426,7 @@ export function intentRows(tx: postgres.TransactionSql, rest: postgres.PendingQu
            r.entry_id, r.entry_version, e.kind, e.archived_at IS NOT NULL AS archived, v.version AS product,
            r.requirements, r.condition, r.quantity, r.warranty, r.accepts_alternatives
     FROM app.intent i
-    JOIN app.intent_revision r ON r.intent_id = i.id AND r.revision = i.revision
+    JOIN app.intent_revision r ON r.intent_id = i.id AND r.revision = ${at === undefined ? tx`i.revision` : at}
     JOIN app.catalog_entry e ON e.id = r.entry_id
     JOIN LATERAL (${versionNumbered(tx, tx`r.entry_id`, tx`r.entry_version`)}) v ON true
     WHERE ${rest}
@@ -478,7 +483,8 @@ export function requirementsOf(row: IntentRow): Record<string, unknown>[] {
 
 /**
  * The contract's Intent, for its buyer: with the budget (T8), the photos by id (their URLs are signed
- * after the transaction, `withPhotoUrls`), and how many branches the predicate admits now.
+ * after the transaction, `withPhotoUrls`), how many branches the predicate admits now, and how many
+ * offers the buyer can list (./offer-states.ts `offersReceived`).
  */
 async function intentOf(
   tx: postgres.TransactionSql,
@@ -515,8 +521,7 @@ async function intentOf(
     warranty: row.warranty,
     photos: photos.map((id) => ({ id })),
     eligible_branches: eligible.length,
-    // The offers the buyer can see: slice 4's.
-    offers_received: 0,
+    offers_received: (await offersReceived(tx, [intentId])).get(intentId) ?? 0,
     version: row.version,
     expires_at: contractInstant(expires),
     created_at: contractInstant(fromMicros(row.created_us) ?? 0n),
@@ -842,6 +847,10 @@ export async function listMyIntents(deps: Deps, request: FastifyRequest, reply: 
     );
     const shown = rows.slice(0, limit);
     const last = rows.length > limit ? shown.at(-1) : undefined;
+    const received = await offersReceived(
+      tx,
+      shown.map((row) => row.id),
+    );
     return {
       page: {
         items: shown.map((row) => ({
@@ -851,7 +860,7 @@ export async function listMyIntents(deps: Deps, request: FastifyRequest, reply: 
           title: contentOf(row.product).title,
           ...(row.product.shown_image === null ? {} : { image: catalogImageOf(deps.storage, row.product.shown_image) }),
           quantity: row.quantity,
-          offers_received: 0,
+          offers_received: received.get(row.id) ?? 0,
           expires_at: contractInstant(fromMicros(row.expires_us) ?? 0n),
           updated_at: contractInstant(fromMicros(row.updated_us) ?? 0n),
         })),
@@ -887,7 +896,10 @@ function editRefused(state: IntentState): Refused | undefined {
  * changed; otherwise each branch admitted that this routing hasn't told yet is told. The budget, the
  * description and the photos aren't material: they make no revision and no dispatch, and the budget
  * reaches no event (T8). A photo the caller can't attach answers NOT_FOUND exactly as a missing request
- * does, naming nothing (T7). Offers to reconfirm or withdrawn: slice 4's, empty until then.
+ * does, naming nothing (T7). A material edit names the offers the buyer can list after it (within the
+ * budget then, T8) that now wait for their shop's reconfirmation (T26), and those it withdrew because the
+ * new terms no longer take them from their registration (FQ69; ./offer-states.ts `stillAnswering`); an
+ * edit that isn't material names none.
  */
 export async function updateIntent(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   const { intent_id: intentId } = request.params as { intent_id: string };
@@ -972,6 +984,11 @@ export async function updateIntent(deps: Deps, request: FastifyRequest, reply: F
         if (photoRefusal) return photoRefusal;
       }
 
+      // The offers' states before the edit, for the ones a material edit withdraws (FQ69).
+      const before = material
+        ? new Map((await buyerOffersOn(tx, intentId, now)).map((one) => [one.row.id, one.state] as const))
+        : new Map<string, string>();
+
       // The predicate, for an edit that changes who may answer.
       let branches: string[] = [];
       if (material || added.length > 0) {
@@ -1028,11 +1045,24 @@ export async function updateIntent(deps: Deps, request: FastifyRequest, reply: F
         requestId: request.id,
         now,
       });
+      // After it, within the budget now: those waiting for their shop, and those the buyer could see before
+      // that it withdrew: left behind by its terms alone, never one its shop withdrew or paused meanwhile
+      // (FQ69, FQ83).
+      const after = material ? await buyerOffersOn(tx, intentId, now) : [];
+      const offerIds = (state: "to_reconfirm" | "withdrawn") =>
+        after
+          .filter((one) =>
+            state === "to_reconfirm"
+              ? one.state === state
+              : leftBehind(one) && before.has(one.row.id) && before.get(one.row.id) !== "withdrawn",
+          )
+          .map((one) => one.row.id)
+          .sort();
       const value = {
         intent: await intentOf(tx, deps, intentId, now),
         material,
-        reconfirm_offer_ids: [],
-        withdrawn_offer_ids: [],
+        reconfirm_offer_ids: offerIds("to_reconfirm"),
+        withdrawn_offer_ids: offerIds("withdrawn"),
         server_time: contractInstant(now.epochMicroseconds),
       };
       return { ok: { status: 200, audience: "self", schema: "IntentRevision", value, now } };

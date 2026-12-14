@@ -268,6 +268,45 @@ export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Recor
       "updated_at",
     ],
     IntentRevision: ["intent", "material", "reconfirm_offer_ids", "withdrawn_offer_ids", "server_time"],
+    // The buyer's own request's private offers (B09; T8, T14, T27, T71, T73): the offering branch, the
+    // product as snapshotted, the terms, the actual item's photos signed for the buyer alone, the state and
+    // the version before; never a registration, stock, who sent it, or an offer above the budget.
+    IntentMatchPage: ["items", "next_cursor", "server_time"],
+    BuyerOffer: [
+      "id",
+      "version",
+      "intent_id",
+      "intent_revision",
+      "branch",
+      "product",
+      "quantity",
+      "unit_price_xof",
+      "fees",
+      "total_xof",
+      "valid_until",
+      "warranty_months",
+      "note",
+      "thread_id",
+      "server_time",
+      "photos",
+      "state",
+      "storefront_id",
+      "received_at",
+      "revised_at",
+      "previous",
+    ],
+    OfferVersion: [
+      "version",
+      "product",
+      "unit_price_xof",
+      "fees",
+      "total_xof",
+      "valid_until",
+      "warranty_months",
+      "note",
+    ],
+    OfferProduct: ["variant", "catalog_version", "condition", "alternative"],
+    OfferFee: ["label", "amount_xof"],
     // The buyer's own suggestions of missing products (cat §6.3; FQ55): what they wrote, Studio's
     // requests by what they read, a rejection's reason, the entry's public card; never the operator,
     // Studio's own note, a resolution's note or the duplicate group.
@@ -463,6 +502,44 @@ export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Recor
     ],
     LeadMatch: ["registration_id", "variant", "condition", "alternative"],
     LeadOfferSummary: ["id", "version", "state"],
+    // The branch's own offers (M06, M10; T8, T10, T71): the terms it sent, its photos by id alone, its
+    // state; never whether the buyer sees it, the budget, the buyer or another branch's offer.
+    BranchOffer: [
+      "id",
+      "version",
+      "intent_id",
+      "intent_revision",
+      "branch",
+      "product",
+      "quantity",
+      "unit_price_xof",
+      "fees",
+      "total_xof",
+      "valid_until",
+      "warranty_months",
+      "note",
+      "thread_id",
+      "server_time",
+      "photo_ids",
+      "state",
+      "sent_at",
+    ],
+    BranchOfferPage: ["items", "next_cursor", "server_time"],
+    BranchOfferSummary: [
+      "id",
+      "version",
+      "intent_id",
+      "intent_revision",
+      "branch",
+      "product",
+      "quantity",
+      "total_xof",
+      "valid_until",
+      "state",
+      "sent_at",
+    ],
+    OfferProduct: ["variant", "catalog_version", "condition", "alternative"],
+    OfferFee: ["label", "amount_xof"],
     ReportReceipt: ["id", "received_at"],
     BranchRef: ["id", "merchant_id", "name", "zone"],
     ZoneRef: ["id", "name"],
@@ -865,6 +942,11 @@ const intentUrls = (...at: string[]): SignedPlace[] => [
   { audience: "self", path: [...at, "photos", "[]", "url"], kind: "read", object: { sibling: "id" } },
   squares("self", ...at, "product", "image"),
 ];
+const offerUrls = (...at: string[]): SignedPlace[] => [
+  { audience: "self", path: [...at, "photos", "[]", "url"], kind: "read", object: { sibling: "id" } },
+  squares("self", ...at, "product", "variant", "image"),
+  squares("self", ...at, "previous", "product", "variant", "image"),
+];
 const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   createUpload: [{ audience: "self", path: ["upload_url"], kind: "upload", object: { sibling: "upload_id" } }],
   createBranch: [BRANCH_PHOTOS],
@@ -927,6 +1009,16 @@ const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
     squares("lead", "product", "image"),
     squares("lead", "matches", "[]", "variant", "image"),
   ],
+  // Slice 4: an offer's product's squares, to its branch and its buyer; its photos of the actual item (each
+  // its own checked copy) and the version before's squares, to the buyer alone (T14, T71).
+  createOffer: [squares("lead", "product", "variant", "image")],
+  reviseOffer: [squares("lead", "product", "variant", "image")],
+  withdrawOffer: [squares("lead", "product", "variant", "image")],
+  getBranchOffer: [squares("lead", "product", "variant", "image")],
+  listBranchOffers: [squares("lead", "items", "[]", "product", "variant", "image")],
+  getOffer: offerUrls(),
+  declineOffer: offerUrls(),
+  listIntentMatches: offerUrls("items", "[]"),
 };
 
 /**

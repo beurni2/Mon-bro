@@ -392,7 +392,11 @@ export interface OutboxEvent {
     | "intent.renewed"
     | "intent.closed"
     | "intent.dispatched"
-    | "intent.reported";
+    | "intent.reported"
+    | "offer.sent"
+    | "offer.revised"
+    | "offer.withdrawn"
+    | "offer.declined";
   readonly aggregateType:
     | "locality"
     | "zone"
@@ -405,7 +409,8 @@ export interface OutboxEvent {
     | "catalog_entry"
     | "catalog_image"
     | "branch_product"
-    | "intent";
+    | "intent"
+    | "offer";
   readonly aggregateId: string;
   readonly aggregateVersion: number;
   readonly requestId: string;

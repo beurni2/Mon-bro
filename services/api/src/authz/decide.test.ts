@@ -380,7 +380,7 @@ describe("the authorization module", () => {
   });
 
   describe("uploads (createUpload, getUpload; ADR-010, T6, T7)", () => {
-    const create = (purpose: "verification_document" | "branch_photo" | "catalog_photo"): Request => ({
+    const create = (purpose: "verification_document" | "branch_photo" | "catalog_photo" | "offer_photo"): Request => ({
       action: "upload.create",
       merchantId: BOUTIQUE,
       purpose,
@@ -405,6 +405,19 @@ describe("the authorization module", () => {
         expect(decide(competitorStaff, create(purpose), NOW), purpose).toEqual(NOT_FOUND);
         expect(decide(ben, create(purpose), NOW), purpose).toEqual(NOT_FOUND);
       }
+    });
+
+    it("takes an offer's photo also from whoever answers requests at one of its branches (spec §18; T71)", () => {
+      expect(decide(owner, create("offer_photo"), NOW)).toEqual(ALLOW);
+      expect(decide(at("manager", PISSY), create("offer_photo"), NOW)).toEqual(ALLOW);
+      expect(decide(at("sales_clerk"), create("offer_photo"), NOW)).toEqual(ALLOW);
+      for (const role of ["cashier", "finance"] as const) {
+        expect(decide(at(role), create("offer_photo"), NOW), role).toEqual(FORBIDDEN);
+      }
+      expect(decide(competitorStaff, create("offer_photo"), NOW)).toEqual(NOT_FOUND);
+      expect(decide(ben, create("offer_photo"), NOW)).toEqual(NOT_FOUND);
+      const revoked = at("sales_clerk", GOUNGHIN, { revokedAt: NOW_US - 1n });
+      expect(decide(revoked, create("offer_photo"), NOW)).toEqual(NOT_FOUND);
     });
 
     it("counts only active grants: a revoked manager is refused as staff no longer is", () => {

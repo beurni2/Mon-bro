@@ -114,6 +114,16 @@ import {
   updateIntent,
 } from "./intents.ts";
 import { getLead, listLeads, reportIntent } from "./leads.ts";
+import {
+  createOffer,
+  declineOffer,
+  getBranchOffer,
+  getOffer,
+  listBranchOffers,
+  listIntentMatches,
+  reviseOffer,
+  withdrawOffer,
+} from "./offers.ts";
 import { submitVerification } from "./verification.ts";
 
 export type Handler = (deps: Deps, request: FastifyRequest, reply: FastifyReply) => Promise<FastifyReply>;
@@ -232,9 +242,18 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   listLeads,
   getLead,
   reportIntent,
+  createOffer,
+  reviseOffer,
+  withdrawOffer,
+  getBranchOffer,
+  listBranchOffers,
+  getOffer,
+  declineOffer,
+  listIntentMatches,
 };
 
-const SLICE_4 = "Stage 2, slice 4 (api/st2-offers): offers, matches and threads (docs/plans/stage-2-api.md section 7)";
+const SLICE_4 =
+  "Stage 2, slice 4 part 2 (api/st2-threads): the buyer's and the branches' threads (docs/plans/stage-2-offers.md section 1)";
 const SLICE_5 =
   "Stage 2, slice 5 (api/st2-reservations): reservations and the pickup code (docs/plans/stage-2-api.md section 8)";
 const SLICE_6 =
@@ -249,14 +268,6 @@ const SLICE_8 =
  * doesn't serve.
  */
 export const PLANNED: Readonly<Record<string, string>> = {
-  createOffer: SLICE_4,
-  reviseOffer: SLICE_4,
-  withdrawOffer: SLICE_4,
-  listBranchOffers: SLICE_4,
-  getBranchOffer: SLICE_4,
-  getOffer: SLICE_4,
-  declineOffer: SLICE_4,
-  listIntentMatches: SLICE_4,
   listIntentThreads: SLICE_4,
   openLeadThread: SLICE_4,
   openOfferThread: SLICE_4,

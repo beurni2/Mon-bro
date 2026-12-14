@@ -71,6 +71,8 @@ describe("the privacy matrix", () => {
       "seller.version_ineligible",
       "seller.merchant_unapproved",
       "seller.eligibility_lost",
+      "seller.stock_unknown",
+      "seller.offer_holder_lost_eligibility",
       "studio.support",
       "studio.finance",
       "studio.admin",

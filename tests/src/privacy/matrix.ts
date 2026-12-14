@@ -17,15 +17,18 @@ import {
   LEAD_READERS,
   MERCHANT_STAFF,
   nameSentinel,
+  OFFER_SELLERS,
   OPEN_FOR_LEADS,
   PERSON_ROLES,
   phoneSentinel,
+  priceSentinel,
   PROPOSAL_READERS,
   random,
   SECOND_BRANCH_STAFF,
   SUSPENDED_BRANCH_STAFF,
   type CatalogSeller,
   type Credentials,
+  type OfferShop,
   type PersonRole,
   type Proposals,
   type Requests,
@@ -79,8 +82,6 @@ export const PENDING = {
   "plan.member": "Stage 7 (Plans d'achat)",
   "plan.non_member": "Stage 7 (Plans d'achat)",
   "seller.plan_participants_ineligible": "Stage 7 (Plans d'achat)",
-  "seller.stock_unknown": "Stage 2 slice 4 (offers)",
-  "seller.offer_holder_lost_eligibility": "Stage 2 slice 4 (offers)",
 } as const satisfies Partial<Record<Role, string>>;
 
 export type ActiveRole = Exclude<Role, keyof typeof PENDING>;
@@ -519,18 +520,18 @@ function uploadCells(owner: Cell, manager: Cell = FORBIDDEN_PRO): Record<ActiveR
 }
 
 /**
- * A request for a signed upload URL for `merchant` (the world's, unless named): a photo, a
- * verification document's PDF, or a PDF named a photo; with a fresh key, none, or the key and body
- * the caller sent just before (a replay signs a fresh URL for the same upload).
+ * A request for a signed upload URL for `merchant` (the world's, unless named): a photo, an offer's photo
+ * of the actual item (slice 4), a verification document's PDF, or a PDF named a photo; with a fresh key,
+ * none, or the key and body the caller sent just before (a replay signs a fresh URL for the same upload).
  */
 function uploadRequest(
-  kind: "photo" | "document" | "pdf_photo" | "replay" | "keyless",
+  kind: "photo" | "offer_photo" | "document" | "pdf_photo" | "replay" | "keyless",
   merchant: (w: ReturnType<typeof planted>) => string = (w) => w.shops.merchant,
 ) {
   return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
     const w = planted(world);
     const body = {
-      purpose: kind === "document" ? "verification_document" : "branch_photo",
+      purpose: kind === "document" ? "verification_document" : kind === "offer_photo" ? "offer_photo" : "branch_photo",
       content_type: kind === "document" || kind === "pdf_photo" ? "application/pdf" : "image/jpeg",
       byte_size: 120_000,
       merchant_id: merchant(w),
@@ -1462,6 +1463,173 @@ function intentCommand(
       });
       if (first.statusCode !== 201) throw new Error(`privacy: the buyer's first ${path} answered ${first.body}`);
     }
+    return { headers: { ...headers, ...ifMatch } };
+  };
+}
+
+/** An offer of the world's (`Requests["offers"]`). */
+type OfferOf = keyof Requests["offers"];
+
+/** The shop each offer of the world's comes from, and the request it answers. */
+const OFFER_OF: Readonly<Record<OfferOf, { readonly shop: OfferShop; readonly intent: keyof Requests["intents"] }>> = {
+  within: { shop: "place", intent: "read" },
+  above: { shop: "rival", intent: "read" },
+  rivals: { shop: "rival", intent: "other" },
+  reconfirm: { shop: "place", intent: "reconfirm" },
+  expired: { shop: "place", intent: "outdated" },
+  withdrawn: { shop: "place", intent: "withdrawn" },
+  declined: { shop: "place", intent: "declined" },
+  ended: { shop: "seller.offer_holder_lost_eligibility", intent: "revised" },
+};
+
+/** The sales clerk, a role, who answers requests at each shop of `Requests["offerShops"]`. */
+const CLERK_OF: Readonly<Record<OfferShop, PersonRole>> = {
+  place: "seller.eligible_branch",
+  rival: "seller.competing_branch",
+  "seller.stock_unknown": "seller.stock_unknown",
+  "seller.offer_holder_lost_eligibility": "seller.offer_holder_lost_eligibility",
+};
+
+/**
+ * The cells of an offer operation at `shop`'s branch (M06, M10; T7, T10, T20): its sales clerk `allowed`;
+ * anyone else NOT_FOUND, as for a missing branch or offer; the guest and Studio's sessions UNAUTHENTICATED.
+ */
+function offerCells(shop: OfferShop, allowed: Cell): Record<ActiveRole, Cell> {
+  return shopCells({ [CLERK_OF[shop]]: allowed });
+}
+
+/** An offer of the world's at the branch that sent it, or at `at`'s, for the path. */
+function branchOfferAt(which: OfferOf, at: OfferShop = OFFER_OF[which].shop) {
+  return (world: World) => {
+    const { requests } = planted(world);
+    return { branch_id: requests.offerShops[at].branch, offer_id: requests.offers[which] };
+  };
+}
+
+/** An offer of the world's, for the buyer's path. */
+function offerAt(which: OfferOf) {
+  return (world: World) => ({ offer_id: planted(world).requests.offers[which] });
+}
+
+/**
+ * An offer's terms (spec §5; M06): answering a request of the world's at its current revision, or the one
+ * before (`older`), for the quantity it asks, valid to its expiry, with a twelve-month warranty, at `price`,
+ * with `note` and `photos`.
+ */
+async function offerTerms(
+  world: World,
+  which: keyof Requests["intents"],
+  price: number,
+  note: string,
+  options: { readonly older?: boolean; readonly photos?: readonly string[] } = {},
+): Promise<Record<string, unknown>> {
+  const w = planted(world);
+  const request = await w.intentState(w.requests.intents[which]);
+  return {
+    intent_revision: options.older ? request.revision - 1 : request.revision,
+    quantity: request.quantity,
+    unit_price_xof: price,
+    fees: [],
+    valid_until: request.expiresAt,
+    warranty_months: 12,
+    note,
+    ...(options.photos === undefined ? {} : { photo_upload_ids: options.photos }),
+  };
+}
+
+/**
+ * An offer the cell's caller sends (createOffer; M06; spec §5) on a request of the world's, from `shop`'s
+ * registration at its branch, as `kind` names it: fresh, with a photo of the actual item when the caller is
+ * the shop's sales clerk; the same key and body that clerk sent just before (a replay); the same key with
+ * another note; at the revision before the request's current one; or without a key. Its price, note and
+ * photo for the shop's clerk and the request's buyer once sent (T8, T71), and no one's if refused.
+ */
+function offerRequest(
+  which: keyof Requests["intents"],
+  shop: OfferShop,
+  kind: "fresh" | "replay" | "mismatch" | "older" | "keyless" = "fresh",
+  registration?: (w: ReturnType<typeof planted>) => string,
+) {
+  return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const at = w.requests.offerShops[shop];
+    const clerk = role === CLERK_OF[shop];
+    const readers: Role[] = clerk ? [role, buyerOf(which)] : [];
+    const price = priceSentinel(`${role}'s price for an offer (${which}, ${kind})`, readers);
+    const note = nameSentinel(`${role}'s note on an offer (${which}, ${kind})`, readers);
+    const sentinels: Sentinel[] = [price, note];
+    let photos: string[] | undefined;
+    if (kind === "fresh" && clerk) {
+      const photo = await w.freshOfferPhoto(shop);
+      sentinels.push({ label: `${role}'s photo for an offer (${which})`, forms: [photo], visibleTo: readers });
+      photos = [photo];
+    }
+    const body = async (text: string) => ({
+      branch_id: at.branch,
+      registration_id: registration ? registration(w) : at.registration,
+      ...(await offerTerms(world, which, price.amount, text, {
+        older: kind === "older",
+        ...(photos === undefined ? {} : { photos }),
+      })),
+    });
+    const { key, headers } = keyed(kind === "keyless");
+    if ((kind === "replay" || kind === "mismatch") && credentials && clerk) {
+      const first =
+        kind === "replay" ? note : nameSentinel(`what ${role} first notes on an offer under the key`, readers);
+      if (first !== note) sentinels.push(first);
+      const answer = await inject({
+        method: "POST",
+        url: `/v1/intents/${w.requests.intents[which]}/offers`,
+        headers: { authorization: `Bearer ${credentials.access}`, "idempotency-key": key },
+        payload: await body(first.name),
+        as: { role, audience: "lead" },
+      });
+      if (answer.statusCode !== 201) throw new Error(`privacy: ${role}'s first offer answered ${answer.body}`);
+    }
+    return { body: await body(note.name), headers, sentinels };
+  };
+}
+
+/**
+ * A revision of an offer of the world's (reviseOffer; M06; spec §5; T26, T27) at `at`'s branch, restating
+ * its terms against its request's current revision, as `kind` names it: at the version it has now; at a
+ * version it hasn't reached; without `If-Match`; or without a key. Its new price and note for the offer's
+ * clerk and its buyer (the clerk alone above the budget) once made, and no one's if refused.
+ */
+function offerRevision(
+  which: OfferOf,
+  kind: "current" | "stale" | "unmatched" | "keyless",
+  options: { readonly at?: OfferShop; readonly above?: boolean } = {},
+) {
+  return async ({ world, role }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const { shop, intent } = OFFER_OF[which];
+    const sent = kind === "current" && role === CLERK_OF[shop] && (options.at ?? shop) === shop;
+    const readers: Role[] = sent ? (options.above ? [role] : [role, buyerOf(intent)]) : [];
+    const price = priceSentinel(`${role}'s new price for an offer (${which}, ${kind})`, readers, options.above);
+    const note = nameSentinel(`${role}'s new note on an offer (${which}, ${kind})`, readers);
+    const version = await w.offerVersion(w.requests.offers[which]);
+    const ifMatch = kind === "unmatched" ? {} : { "if-match": kind === "stale" ? another(version) : current(version) };
+    const { headers } = keyed(kind === "keyless");
+    return {
+      body: await offerTerms(world, intent, price.amount, note.name),
+      headers: { ...headers, ...ifMatch },
+      sentinels: [price, note],
+    };
+  };
+}
+
+/**
+ * A withdrawal by its branch or a decline by its buyer of an offer of the world's (withdrawOffer, declineOffer;
+ * M06, B09; spec §5; T27), as `kind` names it: at the version it has now; at a version it hasn't reached;
+ * without `If-Match`; or without a key.
+ */
+function offerCommand(which: OfferOf, kind: "current" | "stale" | "unmatched" | "keyless") {
+  return async ({ world }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const version = await w.offerVersion(w.requests.offers[which]);
+    const ifMatch = kind === "unmatched" ? {} : { "if-match": kind === "stale" ? another(version) : current(version) };
+    const { headers } = keyed(kind === "keyless");
     return { headers: { ...headers, ...ifMatch } };
   };
 }
@@ -2862,6 +3030,13 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         request: uploadRequest("replay"),
         cells: uploadCells(self(201), self(201)),
+      },
+      {
+        // Anyone who answers requests there (an offer's actual item, T71): its sales clerk too.
+        name: "a photo of an offer's actual item",
+        database: "answers",
+        request: uploadRequest("offer_photo"),
+        cells: { ...uploadCells(self(201), self(201)), "seller.eligible_branch": self(201) },
       },
       {
         name: "a verification document",
@@ -6484,6 +6659,24 @@ export const MATRIX: readonly Row[] = [
         request: () => Promise.resolve({ query: { limit: "100" } }),
         cells: shopCells({ [role]: ofLead(200) }),
       })),
+      // Slice 4's shops' branches: each admitted to the world's open requests; the offer holder's lists the
+      // request its buyer revised past its registration too, ended at the revision its offer answered (FQ69).
+      ...OFFER_SELLERS.map((role): State => ({
+        name: `${role}'s branch`,
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).requests.offerShops[role].branch }),
+        request: () => Promise.resolve({ query: { limit: "100" } }),
+        cells: shopCells({ [role]: ofLead(200) }),
+      })),
+      {
+        name: "seller.offer_holder_lost_eligibility's ended leads",
+        database: "answers",
+        params: (world) => ({
+          branch_id: planted(world).requests.offerShops["seller.offer_holder_lost_eligibility"].branch,
+        }),
+        request: () => Promise.resolve({ query: { state: "ended" } }),
+        cells: shopCells({ "seller.offer_holder_lost_eligibility": ofLead(200) }),
+      },
       {
         name: "an unknown branch",
         database: "answers",
@@ -6546,6 +6739,39 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         params: leadAt("first", "read"),
         cells: leadCells("first", NOT_FOUND_PRO),
+      },
+      {
+        name: "a request its buyer revised since the place's offer, at its branch",
+        database: "answers",
+        params: leadAt("place", "reconfirm"),
+        cells: leadCells("place", ofLead(200)),
+      },
+      {
+        name: "an open request, at seller.stock_unknown's branch",
+        database: "answers",
+        params: (world) => {
+          const { requests } = planted(world);
+          return { branch_id: requests.offerShops["seller.stock_unknown"].branch, intent_id: requests.intents.read };
+        },
+        cells: shopCells({ "seller.stock_unknown": ofLead(200) }),
+      },
+      {
+        name: "a request its buyer revised past the branch's offer, at that branch (ended, FQ69)",
+        database: "answers",
+        params: (world) => {
+          const { requests } = planted(world);
+          return {
+            branch_id: requests.offerShops["seller.offer_holder_lost_eligibility"].branch,
+            intent_id: requests.intents.revised,
+          };
+        },
+        cells: shopCells({ "seller.offer_holder_lost_eligibility": ofLead(200) }),
+      },
+      {
+        name: "a request its buyer revised past every branch, at the requests place's",
+        database: "answers",
+        params: leadAt("place", "revised"),
+        cells: shopCells({}),
       },
       {
         name: "the request naming the catalog seller roles' family, at the requests place's branch",
@@ -6637,6 +6863,536 @@ export const MATRIX: readonly Row[] = [
         params: (world) => ({ branch_id: planted(world).requests.branch, intent_id: unknownId("int") }),
         request: leadReport("fresh", "place", "read"),
         cells: shopCells({}),
+      },
+    ],
+  },
+  {
+    // The branch's own offer (M06; spec §5; T7, T8, T10, T71): its sales clerk alone, in its state for the
+    // branch now, its photos by id; another branch's, NOT_FOUND exactly as a missing one.
+    operationId: "getBranchOffer",
+    states: [
+      {
+        name: "the place's offer, with its photo",
+        database: "answers",
+        params: branchOfferAt("within"),
+        cells: offerCells("place", ofLead(200)),
+      },
+      {
+        name: "the rival's offer above its request's budget",
+        database: "answers",
+        params: branchOfferAt("above"),
+        cells: offerCells("rival", ofLead(200)),
+      },
+      {
+        name: "an offer on a request its buyer revised since",
+        database: "answers",
+        params: branchOfferAt("reconfirm"),
+        cells: offerCells("place", ofLead(200)),
+      },
+      {
+        name: "an offer past its validity",
+        database: "answers",
+        params: branchOfferAt("expired"),
+        cells: offerCells("place", ofLead(200)),
+      },
+      {
+        name: "an offer its branch withdrew",
+        database: "answers",
+        params: branchOfferAt("withdrawn"),
+        cells: offerCells("place", ofLead(200)),
+      },
+      {
+        name: "an offer its buyer declined",
+        database: "answers",
+        params: branchOfferAt("declined"),
+        cells: offerCells("place", ofLead(200)),
+      },
+      {
+        name: "an offer whose request its buyer revised past the branch's registration (ended, FQ69)",
+        database: "answers",
+        params: branchOfferAt("ended"),
+        cells: offerCells("seller.offer_holder_lost_eligibility", ofLead(200)),
+      },
+      {
+        name: "the place's offer, at the rival's branch",
+        database: "answers",
+        params: branchOfferAt("within", "rival"),
+        cells: shopCells({}),
+      },
+      {
+        name: "an unknown offer",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).requests.branch, offer_id: unknownId("off") }),
+        cells: shopCells({}),
+      },
+    ],
+  },
+  {
+    // Espace Pro's Offres (M10; spec §5, §18; T7, T8, T10): the branch's own offers, for its staff who may
+    // answer requests (FQ35), never whether a buyer sees one; anyone else NOT_FOUND, as for a missing branch.
+    operationId: "listBranchOffers",
+    states: [
+      {
+        name: "the requests place's branch",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).requests.offerShops.place.branch }),
+        cells: offerCells("place", ofLead(200)),
+      },
+      {
+        name: "the place's offers to reconfirm",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).requests.offerShops.place.branch }),
+        request: queried({ state: "to_reconfirm" }),
+        cells: offerCells("place", ofLead(200)),
+      },
+      {
+        name: "the rival's branch",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).requests.offerShops.rival.branch }),
+        cells: offerCells("rival", ofLead(200)),
+      },
+      ...OFFER_SELLERS.map((role): State => ({
+        name: `${role}'s branch`,
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).requests.offerShops[role].branch }),
+        cells: offerCells(role, ofLead(200)),
+      })),
+      {
+        name: "the world's first branch, which offered nothing",
+        database: "answers",
+        params: leadAt("first"),
+        cells: leadCells("first", ofLead(200)),
+      },
+      {
+        name: "a cursor that isn't an id",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).requests.offerShops.place.branch }),
+        request: queried({ cursor: "not an id" }),
+        cells: offerCells("place", ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "an unknown branch",
+        database: "answers",
+        params: () => ({ branch_id: unknownId("brn") }),
+        cells: shopCells({}),
+      },
+    ],
+  },
+  {
+    // An offer (B09; spec §5; T7, T8, T14, T27, T71): its request's buyer alone, in its state now, its photos
+    // through URLs signed for them; one above the budget, and anyone else's, NOT_FOUND as a missing one.
+    operationId: "getOffer",
+    states: [
+      {
+        name: "the place's offer, with its photo",
+        database: "answers",
+        params: offerAt("within"),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "the rival's offer above the budget",
+        database: "answers",
+        params: offerAt("above"),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+      {
+        name: "the rival's offer on the other buyer's request",
+        database: "answers",
+        params: offerAt("rivals"),
+        cells: buyerCells(NOT_FOUND_SELF, self(200)),
+      },
+      {
+        name: "an offer to reconfirm",
+        database: "answers",
+        params: offerAt("reconfirm"),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "an offer past its validity",
+        database: "answers",
+        params: offerAt("expired"),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "an offer its branch withdrew",
+        database: "answers",
+        params: offerAt("withdrawn"),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "an offer the buyer declined",
+        database: "answers",
+        params: offerAt("declined"),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "an offer the buyer's revision no longer takes from its branch (withdrawn, FQ69)",
+        database: "answers",
+        params: offerAt("ended"),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "an unknown offer",
+        database: "answers",
+        params: () => ({ offer_id: unknownId("off") }),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+    ],
+  },
+  {
+    // The comparison (B09; spec §5; FQ51, FQ61; T7, T8, T27, T28, T66, T73): a request's offers for its buyer
+    // alone, never one above the budget; anyone else NOT_FOUND, as for a missing request.
+    operationId: "listIntentMatches",
+    states: [
+      {
+        name: "the owning buyer's request, one offer within its budget and one above",
+        database: "answers",
+        params: intentAt("read"),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "by comparable total, the active ones",
+        database: "answers",
+        params: intentAt("read"),
+        request: queried({ sort: "total", state: "active" }),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "the other buyer's request",
+        database: "answers",
+        params: intentAt("other"),
+        cells: buyerCells(NOT_FOUND_SELF, self(200)),
+      },
+      {
+        name: "a request revised past an offer's registration (FQ69)",
+        database: "answers",
+        params: intentAt("revised"),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "a cursor that isn't an id",
+        database: "answers",
+        params: intentAt("read"),
+        request: queried({ cursor: "not an id" }),
+        cells: buyerCells(self(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "an unknown request",
+        database: "answers",
+        params: () => ({ intent_id: unknownId("int") }),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+    ],
+  },
+  {
+    // Sending an offer (M06; spec §5; cat §7, §8.1; FQ82; T7, T8, T22, T26, T54, T65): the sales clerk of a
+    // branch the predicate admits, from its registration, the stock behind it; anyone else NOT_FOUND before
+    // the key is read, as for a missing request or branch.
+    operationId: "createOffer",
+    states: [
+      {
+        name: "an open request, from the place's registration, with a photo",
+        database: "answers",
+        params: intentAt("editing"),
+        request: offerRequest("editing", "place"),
+        cells: offerCells("place", ofLead(201)),
+      },
+      {
+        name: "the same key and body again",
+        database: "answers",
+        params: intentAt("lapsed"),
+        request: offerRequest("lapsed", "place", "replay"),
+        cells: offerCells("place", ofLead(201)),
+      },
+      {
+        name: "the same key with another note",
+        database: "answers",
+        params: intentAt("other"),
+        request: offerRequest("other", "place", "mismatch"),
+        cells: offerCells("place", ofBranch(409, "IDEMPOTENCY_MISMATCH")),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: intentAt("editing"),
+        request: offerRequest("editing", "place", "keyless"),
+        cells: offerCells("place", ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "a registration that already offered on the request",
+        database: "answers",
+        params: intentAt("read"),
+        request: offerRequest("read", "place"),
+        cells: offerCells("place", ofBranch(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "the revision before the request's current one",
+        database: "answers",
+        params: intentAt("reconfirm"),
+        request: offerRequest("reconfirm", "rival", "older"),
+        cells: offerCells("rival", ofBranch(409, "OFFER_STALE")),
+      },
+      {
+        name: "a registration of unknown availability",
+        database: "answers",
+        params: intentAt("read"),
+        request: offerRequest("read", "seller.stock_unknown"),
+        cells: offerCells("seller.stock_unknown", ofBranch(409, "STOCK_CONFLICT")),
+      },
+      // A request no longer open, to a branch that never offered on it: as a missing one (T7).
+      {
+        name: "a request its buyer closed, the branch never having offered",
+        database: "answers",
+        params: intentAt("closed"),
+        request: offerRequest("closed", "place"),
+        cells: shopCells({}),
+      },
+      {
+        name: "a request past its expiry, the branch never having offered",
+        database: "answers",
+        params: intentAt("expired"),
+        request: offerRequest("expired", "place"),
+        cells: shopCells({}),
+      },
+      // One the branch offered on, that no longer admits it: STATE_CONFLICT, as its ended lead reads (FQ69).
+      {
+        name: "a request its buyer revised past the registration the branch offered from",
+        database: "answers",
+        params: intentAt("revised"),
+        request: offerRequest("revised", "seller.offer_holder_lost_eligibility"),
+        cells: offerCells("seller.offer_holder_lost_eligibility", ofBranch(409, "STATE_CONFLICT")),
+      },
+      // At each catalog seller role's branch, from its own registration, the request naming their family:
+      // NOT_FOUND for its sales clerk too, exactly as a missing request, at the draft and the send (T65).
+      ...CATALOG_SELLERS.map((role): State => ({
+        name: `the request naming the catalog seller roles' family, from ${role}'s registration`,
+        database: "answers",
+        params: (world) => ({ intent_id: planted(world).requests.catalog }),
+        request: async (context) => {
+          const w = planted(context.world);
+          const prepared = await offerRequest(
+            "read",
+            "place",
+            "fresh",
+            () => w.requests.sellerRegistrations[role],
+          )(context);
+          return { ...prepared, body: { ...prepared.body, branch_id: w.requests.sellers[role] } };
+        },
+        cells: shopCells({}),
+      })),
+      {
+        name: "an unknown request",
+        database: "answers",
+        params: () => ({ intent_id: unknownId("int") }),
+        request: offerRequest("read", "place"),
+        cells: shopCells({}),
+      },
+      {
+        name: "an unknown branch",
+        database: "answers",
+        params: intentAt("read"),
+        request: async (context) => {
+          const prepared = await offerRequest("read", "place")(context);
+          return { ...prepared, body: { ...prepared.body, branch_id: unknownId("brn") } };
+        },
+        cells: shopCells({}),
+      },
+    ],
+  },
+  {
+    // Revising or reconfirming an offer (M06; spec §5; T26, T27, T54, T65): its branch's sales clerk, with a
+    // key and If-Match, while the request's current revision still takes its registration; another branch's
+    // offer NOT_FOUND before either is read (T7, T10).
+    operationId: "reviseOffer",
+    states: [
+      {
+        name: "an offer on a request its buyer revised, reconfirmed",
+        database: "answers",
+        params: branchOfferAt("reconfirm"),
+        request: offerRevision("reconfirm", "current"),
+        cells: offerCells("place", ofLead(201)),
+      },
+      {
+        name: "the rival's offer above the budget, revised",
+        database: "answers",
+        params: branchOfferAt("above"),
+        request: offerRevision("above", "current", { above: true }),
+        cells: offerCells("rival", ofLead(201)),
+      },
+      {
+        name: "a version the offer hasn't reached",
+        database: "answers",
+        params: branchOfferAt("within"),
+        request: offerRevision("within", "stale"),
+        cells: offerCells("place", ofBranch(409, "VERSION_CONFLICT")),
+      },
+      {
+        name: "no If-Match",
+        database: "answers",
+        params: branchOfferAt("within"),
+        request: offerRevision("within", "unmatched"),
+        cells: offerCells("place", ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: branchOfferAt("within"),
+        request: offerRevision("within", "keyless"),
+        cells: offerCells("place", ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "an offer its branch withdrew",
+        database: "answers",
+        params: branchOfferAt("withdrawn"),
+        request: offerRevision("withdrawn", "current"),
+        cells: offerCells("place", ofBranch(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "an offer whose request no longer takes its registration (FQ69)",
+        database: "answers",
+        params: branchOfferAt("ended"),
+        request: offerRevision("ended", "current"),
+        cells: offerCells("seller.offer_holder_lost_eligibility", ofBranch(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "the place's offer, at the rival's branch",
+        database: "answers",
+        params: branchOfferAt("within", "rival"),
+        request: offerRevision("within", "current", { at: "rival" }),
+        cells: shopCells({}),
+      },
+      {
+        name: "an unknown offer",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).requests.branch, offer_id: unknownId("off") }),
+        request: offerRevision("within", "current", { at: "rival" }),
+        cells: shopCells({}),
+      },
+    ],
+  },
+  {
+    // Withdrawing an offer (M06; spec §5; T27, T54): its branch's sales clerk, with a key and If-Match, while
+    // the offer stands; another branch's NOT_FOUND before either is read (T7, T10).
+    operationId: "withdrawOffer",
+    states: [
+      {
+        name: "an offer past its validity",
+        database: "answers",
+        params: branchOfferAt("expired"),
+        request: offerCommand("expired", "current"),
+        cells: offerCells("place", ofLead(201)),
+      },
+      {
+        name: "an offer whose request no longer takes its registration (FQ69)",
+        database: "answers",
+        params: branchOfferAt("ended"),
+        request: offerCommand("ended", "current"),
+        cells: offerCells("seller.offer_holder_lost_eligibility", ofLead(201)),
+      },
+      {
+        name: "a version the offer hasn't reached",
+        database: "answers",
+        params: branchOfferAt("within"),
+        request: offerCommand("within", "stale"),
+        cells: offerCells("place", ofBranch(409, "VERSION_CONFLICT")),
+      },
+      {
+        name: "no If-Match",
+        database: "answers",
+        params: branchOfferAt("within"),
+        request: offerCommand("within", "unmatched"),
+        cells: offerCells("place", ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: branchOfferAt("within"),
+        request: offerCommand("within", "keyless"),
+        cells: offerCells("place", ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "an offer its buyer declined",
+        database: "answers",
+        params: branchOfferAt("declined"),
+        request: offerCommand("declined", "current"),
+        cells: offerCells("place", ofBranch(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "the rival's offer, at the place's branch",
+        database: "answers",
+        params: branchOfferAt("rivals", "place"),
+        request: offerCommand("rivals", "current"),
+        cells: shopCells({}),
+      },
+      {
+        name: "an unknown offer",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).requests.branch, offer_id: unknownId("off") }),
+        request: offerCommand("within", "current"),
+        cells: shopCells({}),
+      },
+    ],
+  },
+  {
+    // Declining an offer (B09; spec §5; T8, T27, T54): its request's buyer alone, with a key and If-Match;
+    // one above the budget, and anyone else's, NOT_FOUND before either is read (T7).
+    operationId: "declineOffer",
+    states: [
+      {
+        name: "the rival's offer on the other buyer's request",
+        database: "answers",
+        params: offerAt("rivals"),
+        request: offerCommand("rivals", "current"),
+        cells: buyerCells(NOT_FOUND_SELF, self(201)),
+      },
+      {
+        name: "the rival's offer above the budget",
+        database: "answers",
+        params: offerAt("above"),
+        request: offerCommand("above", "current"),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+      {
+        name: "the rival's offer above the budget, without a key",
+        database: "answers",
+        params: offerAt("above"),
+        request: offerCommand("above", "keyless"),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+      {
+        name: "a version the offer hasn't reached",
+        database: "answers",
+        params: offerAt("within"),
+        request: offerCommand("within", "stale"),
+        cells: buyerCells(self(409, "VERSION_CONFLICT")),
+      },
+      {
+        name: "no If-Match",
+        database: "answers",
+        params: offerAt("within"),
+        request: offerCommand("within", "unmatched"),
+        cells: buyerCells(self(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: offerAt("within"),
+        request: offerCommand("within", "keyless"),
+        cells: buyerCells(self(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "an offer its branch withdrew",
+        database: "answers",
+        params: offerAt("withdrawn"),
+        request: offerCommand("withdrawn", "current"),
+        cells: buyerCells(self(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "an unknown offer",
+        database: "answers",
+        params: () => ({ offer_id: unknownId("off") }),
+        request: offerCommand("within", "current"),
+        cells: buyerCells(NOT_FOUND_SELF),
       },
     ],
   },

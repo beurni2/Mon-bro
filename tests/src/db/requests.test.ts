@@ -291,7 +291,9 @@ describe("a request's zones and photos", () => {
       await upload(tx, w.usr, "case_evidence");
       expect(await sqlState(tx, (sp) => upload(sp, w.usr, "request_photo", w.mer))).toBe(CHECK);
       expect(await sqlState(tx, (sp) => upload(sp, w.usr, "branch_photo"))).toBe(CHECK);
-      expect(await sqlState(tx, (sp) => upload(sp, w.usr, "offer_photo", w.mer))).toBe(CHECK);
+      // An offer's photo of the actual item (0025): a shop's, with its merchant.
+      await upload(tx, w.usr, "offer_photo", w.mer);
+      expect(await sqlState(tx, (sp) => upload(sp, w.usr, "offer_photo"))).toBe(CHECK);
     });
   });
 });
