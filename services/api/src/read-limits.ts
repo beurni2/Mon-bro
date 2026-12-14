@@ -12,14 +12,16 @@
 // lock order; whoever takes a limit's row in a transaction that locks anything else needs an ADR placing
 // it in that order first (ADR-042).
 //
-// On a command (none yet): a limit answers before the command's transaction, or as a refusal inside it,
-// which `runCommand` rolls back with its receipt (./command.ts), never after the command commits, and a
-// committed key's replay is never limited. Two consequences for whoever builds one. A count taken inside
-// `runCommand` is rolled back by any refusal, so a limit on failed attempts (a wrong pickup code) can't
-// live there. A limit taken before the transaction must let through a key that already has a committed
-// receipt, which `runCommand` checks only inside its transaction, or it would limit a replay. The app
-// reuses an Idempotency-Key after a RATE_LIMITED or an UNAUTHENTICATED (its app/st2-command-keys rule,
-// promised 2026-12-14): tell the app lane before changing this.
+// On a command (createIntent, and updateIntent when it asks the predicate again, take intent_preview's
+// turn: ./intents.ts, predicateTurn): a limit answers before the command's transaction, or as a refusal
+// inside it, which `runCommand` rolls back with its receipt (./command.ts), never after the command
+// commits, and a committed key's replay is never limited (`receiptKept`). Two consequences for whoever
+// builds one. A count taken inside `runCommand` is rolled back by any refusal, so a limit on failed
+// attempts (a wrong pickup code) can't live there. A limit taken before the transaction must let
+// through a key that already has a committed receipt, which `runCommand` checks only inside its
+// transaction, or it would limit a replay. The app reuses an Idempotency-Key after a RATE_LIMITED or an
+// UNAUTHENTICATED (its app/st2-command-keys rule, promised 2026-12-14): tell the app lane before
+// changing this.
 
 import type postgres from "postgres";
 import type { Deps } from "./deps.ts";
