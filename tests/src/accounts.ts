@@ -309,6 +309,7 @@ export async function removeAccounts(
     await tx`DELETE FROM app.studio_role WHERE user_id = ANY(${users})`;
     await tx`DELETE FROM app.buyer_zone WHERE user_id = ANY(${users})`;
     await tx`DELETE FROM app.buyer_interest WHERE user_id = ANY(${users})`;
+    await tx`DELETE FROM app.read_limit WHERE user_id = ANY(${users})`;
     await tx`DELETE FROM app.idempotency_record WHERE caller_id = ANY(${users})`;
     await removeSuggestions(tx, tx`SELECT id FROM app.catalog_suggestion WHERE buyer_id = ANY(${users})`);
     await tx`DELETE FROM app.user_phone WHERE user_id = ANY(${users})`;
