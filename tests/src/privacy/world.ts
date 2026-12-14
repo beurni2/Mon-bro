@@ -51,6 +51,13 @@
 // for a missing request. The other states: requests each failing one term (closed, past expiry,
 // reserved) and the world's first branch, which no request admits (its merchant isn't approved) and
 // whose cashier and finance may not answer requests at all.
+// Offers (slice 4 part 1; docs/plans/stage-2-offers.md): the place's branch and the rival hold offers on
+// the open requests, the rival's within one budget and above another, in each state a buyer or a branch
+// reads (current, to reconfirm, expired, withdrawn, declined), their prices, notes and the actual item's
+// photo for their branch and their buyer alone (T8, T71). Slice 4's two seller roles (`OFFER_SELLERS`)
+// are the sales clerks of two more approved shops there registering the variant: one of unknown
+// availability, the other holding an offer on a request its buyer revised to a condition it doesn't
+// register (FQ69).
 import { randomInt, randomUUID } from "node:crypto";
 import { runStaffCommand, type Clock } from "@monbro/api";
 import {
@@ -95,6 +102,19 @@ export const CATALOG_SELLERS = [
 ] as const satisfies readonly ActiveRole[];
 export type CatalogSeller = (typeof CATALOG_SELLERS)[number];
 
+/**
+ * Slice 4's seller roles (TECH-DESIGN section 9), each the sales clerk of an approved shop of the
+ * requests place registering the catalog's variant, new, so the predicate admits its branch to the world's
+ * open requests: `seller.stock_unknown`, whose registration's availability is unknown (it reads the leads,
+ * and its offer is refused for its stock); `seller.offer_holder_lost_eligibility`, holding an offer on
+ * revision 1 of a request its buyer revised to a condition it doesn't register (`Requests` `revised`; FQ69).
+ */
+export const OFFER_SELLERS = [
+  "seller.stock_unknown",
+  "seller.offer_holder_lost_eligibility",
+] as const satisfies readonly ActiveRole[];
+export type OfferSeller = (typeof OFFER_SELLERS)[number];
+
 /** The roles that are people signed in to the app: the buyers and the shops' staff. */
 export const PERSON_ROLES = [
   "buyer.owner",
@@ -109,6 +129,7 @@ export const PERSON_ROLES = [
   "staff.revoked",
   "staff.suspended_branch",
   ...CATALOG_SELLERS,
+  ...OFFER_SELLERS,
 ] as const satisfies readonly ActiveRole[];
 export type PersonRole = (typeof PERSON_ROLES)[number];
 type StaffWorldRole = Exclude<PersonRole, "buyer.owner" | "buyer.other">;
@@ -156,11 +177,11 @@ export const DOSSIER_READERS: readonly Role[] = ["studio.admin", "studio.support
  */
 export const PROPOSAL_READERS: readonly Role[] = ["studio.admin"];
 /**
- * Who reads the world's open requests as leads (M05, M06; T65): the sales clerks of the two branches
- * the predicate admits, the requests place's (`seller.eligible_branch`) and the rival's
- * (`seller.competing_branch`), each at their own branch. Never a budget (T8).
+ * Who reads the world's open requests as leads (M05, M06; T65): the sales clerks of the branches the
+ * predicate admits, each at their own branch: the requests place's (`seller.eligible_branch`), the
+ * rival's (`seller.competing_branch`) and slice 4's two shops' (`OFFER_SELLERS`). Never a budget (T8).
  */
-export const LEAD_READERS: readonly Role[] = ["seller.eligible_branch", "seller.competing_branch"];
+export const LEAD_READERS: readonly Role[] = ["seller.eligible_branch", "seller.competing_branch", ...OFFER_SELLERS];
 
 /** A planted value, in each form it could leak in, and the roles that may see it in an answer. */
 export interface Sentinel {
@@ -312,8 +333,21 @@ export interface PlantedWorld extends World {
   readonly suggestions: Suggestions;
   /** The buyers' requests and the place they reach (`Requests`). */
   readonly requests: Requests;
-  /** A request's stored state and version now (slice 3). */
-  intentState(intentId: string): Promise<{ readonly state: string; readonly version: number }>;
+  /**
+   * A request's stored state and version now (slice 3), its current revision with that revision's
+   * quantity, and its expiry (an instant of the contract's), which an offer's validity may reach (slice 4).
+   */
+  intentState(intentId: string): Promise<{
+    readonly state: string;
+    readonly version: number;
+    readonly revision: number;
+    readonly quantity: number;
+    readonly expiresAt: string;
+  }>;
+  /** An offer's version now (slice 4). */
+  offerVersion(offerId: string): Promise<number>;
+  /** A new ready photo of the actual item (`offer_photo`) of the shop's merchant by its sales clerk, never attached. */
+  freshOfferPhoto(shop: OfferShop): Promise<string>;
   /** A new ready request photo of the role's account (`request_photo`, no merchant), never attached. */
   freshRequestPhoto(role: PersonRole): Promise<string>;
   /**
@@ -531,7 +565,23 @@ export interface Requests {
   readonly pendingPhoto: string;
   readonly rejectedPhoto: string;
   readonly intents: Readonly<
-    Record<"read" | "editing" | "closing" | "replayed" | "expired" | "lapsed" | "closed" | "reserved" | "other", string>
+    Record<
+      | "read"
+      | "editing"
+      | "closing"
+      | "replayed"
+      | "expired"
+      | "lapsed"
+      | "closed"
+      | "reserved"
+      | "other"
+      | "reconfirm"
+      | "outdated"
+      | "withdrawn"
+      | "declined"
+      | "revised",
+      string
+    >
   >;
   /**
    * The owning buyer's open request naming the catalog seller roles' family, a 43″ screen at least,
@@ -541,14 +591,56 @@ export interface Requests {
   readonly catalog: string;
   /** Each catalog seller role's branch (`CATALOG_SELLERS`). */
   readonly sellers: Readonly<Record<CatalogSeller, string>>;
+  /** Each catalog seller role's registration's id (none made for `seller.category_only`'s or `seller.registration_pending`'s). */
+  readonly sellerRegistrations: Readonly<Record<CatalogSeller, string>>;
+  /**
+   * The shops whose offers the world plants or whose clerks send them (slice 4): the requests place's,
+   * the rival's and slice 4's two (`OFFER_SELLERS`), each with its branch, its registration of the
+   * catalog's variant, new (available but for `seller.stock_unknown`'s, unknown), its merchant and its
+   * sales clerk's account. The place's and the rival's lines of it hold five free units.
+   */
+  readonly offerShops: Readonly<Record<OfferShop, OfferShopIds>>;
+  /**
+   * The offers (spec §5; slice 4), each sent at version 1 answering revision 1 at the price, note and
+   * validity its kind needs, for its branch's sales clerk and its request's buyer alone (T8, T10): the
+   * place's `within` on `read`, with `offerPhoto`, the actual item's photo; the rival's `above` on `read`,
+   * its total above that request's budget, so its buyer never reads it; the rival's `rivals` on `other`;
+   * the place's `reconfirm` on `reconfirm`, which its buyer revised since (revision 2, either condition);
+   * `expired` on `outdated`, past its validity; `withdrawn` and `declined`, so stored; and `ended`,
+   * `seller.offer_holder_lost_eligibility`'s on `revised`, which its buyer revised to a used one.
+   */
+  readonly offers: Readonly<
+    Record<"within" | "above" | "rivals" | "reconfirm" | "expired" | "withdrawn" | "declined" | "ended", string>
+  >;
+  readonly offerPhoto: string;
+}
+
+/** The shops of `Requests["offerShops"]`. */
+export type OfferShop = "place" | "rival" | OfferSeller;
+export interface OfferShopIds {
+  readonly branch: string;
+  readonly registration: string;
+  readonly merchant: string;
+  readonly clerk: string;
 }
 
 /**
  * The world's requests still open when the leads' rows run (matrix.ts): `read`, `editing` and `other`
  * stay active through the buyers' rows, and `lapsed` is renewed by renewIntent's; `closing` and
- * `replayed` are closed by closeIntent's, and the rest never open.
+ * `replayed` are closed by closeIntent's; slice 4's `reconfirm`, `outdated`, `withdrawn` and `declined`
+ * stay active, read by every branch they admit; `revised` admits no branch at its revision 2; and the
+ * rest never open.
  */
-export const OPEN_FOR_LEADS: readonly (keyof Requests["intents"])[] = ["read", "editing", "lapsed", "other"];
+export const OPEN_FOR_LEADS: readonly (keyof Requests["intents"])[] = [
+  "read",
+  "editing",
+  "lapsed",
+  "other",
+  "reconfirm",
+  "outdated",
+  "withdrawn",
+  "declined",
+];
 
 const AT = "2026-12-02T08:40:00Z";
 const DAY_BEFORE = "2026-12-01T08:40:00Z";
@@ -612,6 +704,18 @@ export function nameSentinel(label: string, visibleTo: readonly Role[]): Sentine
  */
 export function amountSentinel(label: string, visibleTo: readonly Role[]): Sentinel & { amount: number } {
   const digits = Array.from({ length: 9 }, () => String(randomInt(1, 6))).join("");
+  return { label, amount: Number(digits), forms: [digits], visibleTo };
+}
+
+/**
+ * An offer's price in whole F CFA (spec §5; T8, T32), for its branch and its buyer: within any request's
+ * budget, eight digits each 1 to 5 (a budget's nine digits make at least 111 111 111); above every budget,
+ * nine digits, the first 6 to 9 and the others 1 to 5 (at least 611 111 111). Like a budget, neither holds
+ * a planted code (two digits of 6 to 9 in a row) and nothing else in an answer holds it by chance.
+ */
+export function priceSentinel(label: string, visibleTo: readonly Role[], above = false): Sentinel & { amount: number } {
+  const rest = Array.from({ length: 8 }, () => String(randomInt(1, 6))).join("");
+  const digits = above ? `${String(randomInt(6, 10))}${rest}` : rest;
   return { label, amount: Number(digits), forms: [digits], visibleTo };
 }
 
@@ -927,6 +1031,7 @@ export async function plantWorld(
         "staff.revoked",
         "staff.suspended_branch",
         ...CATALOG_SELLERS,
+        ...OFFER_SELLERS,
       ] as const
     ).map((role): [string, StaffWorldRole] => {
       staffUsers[role] = random("usr");
@@ -1344,6 +1449,26 @@ export async function plantWorld(
     });
   }
 
+  /** A merchant's upload by `uploader`, ready with its checked copy in the fake Storage (db/migrations/0025). */
+  async function merchantUpload(
+    tx: TransactionSql,
+    id: string,
+    merchant: string,
+    uploader: string,
+    purpose: "offer_photo",
+  ): Promise<void> {
+    await tx`
+      INSERT INTO app.upload (id, merchant_id, uploader_id, purpose, content_type, byte_size, status, ready_byte_size,
+                              width, height, url_expires_at, created_at, ready_at, updated_at)
+      VALUES (${id}, ${merchant}, ${uploader}, ${purpose}, 'image/jpeg', 120000, 'ready', 54321, 1200, 900, ${AT},
+              ${DAY_BEFORE}, ${AT}, ${AT})`;
+    storage.objects.set(`monbro-private/checked/${id}`, {
+      bytes: new Uint8Array([1, 2, 3]),
+      contentType: "image/jpeg",
+      cacheControl: "no-store",
+    });
+  }
+
   /**
    * Requests (`Requests`), written as createIntent writes them (db/migrations/0023), then moved as the
    * commands move them: the requests place first (its locality and zone; requests switched on at the
@@ -1364,9 +1489,10 @@ export async function plantWorld(
      * An approved merchant of the place (its id, business name and branch for Studio's dossier readers
      * and its sales clerk `clerk`, who reads them in Espace Pro and in each lead; its registration's id,
      * in each lead's matches, for that clerk alone, unless `registers` is false; its owner, its number
-     * and the grants for no role).
+     * and the grants for no role). The buyers its offers reach (`buyers`) read its merchant's id and its
+     * branch's id and name, the offer's `branch` (spec §5: every priced item names its branch).
      */
-    const approved = (label: string, clerk: StaffWorldRole, registers = true) => {
+    const approved = (label: string, clerk: StaffWorldRole, registers = true, buyers: readonly Role[] = []) => {
       const shop = {
         clerk,
         merchant: random("mer"),
@@ -1376,7 +1502,7 @@ export async function plantWorld(
         registration: random("bpr"),
         merchantName: nameSentinel(`${label}'s merchant's name`, [...DOSSIER_READERS, clerk]),
         merchantPhone: phoneSentinel(`${label}'s merchant's number`),
-        branchName: nameSentinel(`${label}'s branch's name`, [...DOSSIER_READERS, clerk]),
+        branchName: nameSentinel(`${label}'s branch's name`, [...DOSSIER_READERS, clerk, ...buyers]),
         ownerName: nameSentinel(`${label}'s owner's name`, []),
         ownerPhone: phoneSentinel(`${label}'s owner's number`),
         grants: { owner: random("grt"), clerk: random("grt") },
@@ -1388,8 +1514,8 @@ export async function plantWorld(
         shop.branchName,
         shop.ownerName,
         shop.ownerPhone,
-        shopSentinel(`${label}'s merchant's id`, [shop.merchant], [...DOSSIER_READERS, clerk]),
-        shopSentinel(`${label}'s branch's id`, [shop.branch], [...DOSSIER_READERS, clerk]),
+        shopSentinel(`${label}'s merchant's id`, [shop.merchant], [...DOSSIER_READERS, clerk, ...buyers]),
+        shopSentinel(`${label}'s branch's id`, [shop.branch], [...DOSSIER_READERS, clerk, ...buyers]),
         shopSentinel(`${label}'s verification's id`, [shop.verification], DOSSIER_READERS),
         shopSentinel(`${label}'s owner's id`, [shop.owner], []),
         ...(registers ? [shopSentinel(`${label}'s registration's id`, [shop.registration], [clerk])] : []),
@@ -1398,8 +1524,17 @@ export async function plantWorld(
       );
       return shop;
     };
-    const own = approved("the requests place", "seller.eligible_branch");
-    const rival = approved("the requests place's rival", "seller.competing_branch");
+    // The buyers read the branch of each offer they see: the owning buyer the place's and the holder's, the
+    // other buyer the rival's (`Requests["offers"]`; the rival's offer on `read` is above its budget).
+    const own = approved("the requests place", "seller.eligible_branch", true, ["buyer.owner"]);
+    const rival = approved("the requests place's rival", "seller.competing_branch", true, ["buyer.other"]);
+    const unknown = approved("seller.stock_unknown's shop", "seller.stock_unknown");
+    const holder = approved(
+      "seller.offer_holder_lost_eligibility's shop",
+      "seller.offer_holder_lost_eligibility",
+      true,
+      ["buyer.owner"],
+    );
     // The catalog seller roles' shops, the roles' family and variants, and the request naming it.
     const sellers = Object.fromEntries(
       CATALOG_SELLERS.map((role) => [
@@ -1436,7 +1571,23 @@ export async function plantWorld(
       closed: random("int"),
       reserved: random("int"),
       other: random("int"),
+      reconfirm: random("int"),
+      outdated: random("int"),
+      withdrawn: random("int"),
+      declined: random("int"),
+      revised: random("int"),
     };
+    const offers = {
+      within: random("off"),
+      above: random("off"),
+      rivals: random("off"),
+      reconfirm: random("off"),
+      expired: random("off"),
+      withdrawn: random("off"),
+      declined: random("off"),
+      ended: random("off"),
+    };
+    const offerPhoto = random("upl");
     const photo = random("upl");
     const foreignPhoto = random("upl");
     const pendingPhoto = random("upl");
@@ -1518,7 +1669,7 @@ export async function plantWorld(
                  WHERE entry_id = ${id} AND number = 2`;
         await tx`UPDATE app.catalog_entry SET version = 2, updated_at = ${AT} WHERE id = ${id}`;
       }
-      for (const shop of [own, rival, ...CATALOG_SELLERS.map((role) => sellers[role])]) {
+      for (const shop of [own, rival, unknown, holder, ...CATALOG_SELLERS.map((role) => sellers[role])]) {
         await tx`INSERT INTO app.app_user (id, display_name, version, created_at, updated_at)
                  VALUES (${shop.owner}, ${shop.ownerName.name}, 1, ${AT}, ${AT})`;
         await tx`INSERT INTO app.user_phone (user_id, phone_e164, verified_at)
@@ -1550,18 +1701,26 @@ export async function plantWorld(
                                         version, submitted_at, decided_at, created_at, updated_at)
           VALUES (${shop.verification}, ${shop.merchant}, ${status}, ${activities}::text[], ${tx.json(items)}, NULL, 3,
                   ${DAY_BEFORE}, ${AT}, ${DAY_BEFORE}, ${AT})`;
-        const registered = (id: string, variant: string, condition: "new" | "used", available = true) => tx`
+        const registered = (
+          id: string,
+          variant: string,
+          condition: "new" | "used",
+          availability: "available" | "unavailable" | "unknown" = "available",
+        ) => tx`
           INSERT INTO app.branch_product (id, branch_id, variant_id, condition, state, availability, confirmed_at,
                                           registered_at, updated_at, version)
-          VALUES (${id}, ${shop.branch}, ${variant}, ${condition}, 'active', ${available ? "available" : "unavailable"},
-                  ${AT}, ${AT}, ${AT}, 1)`;
+          VALUES (${id}, ${shop.branch}, ${variant}, ${condition}, 'active', ${availability}, ${AT}, ${AT}, ${AT}, 1)`;
         switch (shop.clerk) {
           case "seller.eligible_branch":
             await registered(shop.registration, catalog.variant, "new");
             await registered(fitsAtPlace, variants.fits, "new");
             break;
           case "seller.competing_branch":
+          case "seller.offer_holder_lost_eligibility":
             await registered(shop.registration, catalog.variant, "new");
+            break;
+          case "seller.stock_unknown":
+            await registered(shop.registration, catalog.variant, "new", "unknown");
             break;
           case "seller.category_only":
           case "seller.registration_pending":
@@ -1571,7 +1730,7 @@ export async function plantWorld(
             await tx`UPDATE app.branch_product SET state = 'paused', version = 2 WHERE id = ${shop.registration}`;
             break;
           case "seller.unavailable":
-            await registered(shop.registration, variants.fits, "new", false);
+            await registered(shop.registration, variants.fits, "new", "unavailable");
             break;
           case "seller.attribute_unknown":
             await registered(shop.registration, variants.unstated, "new");
@@ -1618,10 +1777,16 @@ export async function plantWorld(
         const role: Role = buyer === owner ? "buyer.owner" : "buyer.other";
         const label = `the ${role === "buyer.owner" ? "owning" : "other"} buyer's request (${which})`;
         // Open when the leads' rows run: its branches' sales clerks read it, never its budget (T8, T65).
-        const readers: Role[] = OPEN_FOR_LEADS.includes(which) ? [role, ...LEAD_READERS] : [role];
+        // `revised` admits no branch at its revision 2: the branch whose offer answered revision 1 reads its
+        // id and reference in that ended lead, never its description, which the buyer may change (FQ69).
+        const readers: Role[] = OPEN_FOR_LEADS.includes(which)
+          ? [role, ...LEAD_READERS]
+          : which === "revised"
+            ? [role, "seller.offer_holder_lost_eligibility"]
+            : [role];
         const reference = referenceSentinel(`${label}'s reference`, readers);
         const budget = amountSentinel(`${label}'s budget`, [role]);
-        const note = nameSentinel(`${label}'s description`, readers);
+        const note = nameSentinel(`${label}'s description`, which === "revised" ? [role] : readers);
         sentinels.push(shopSentinel(`${label}'s id`, [id], readers), reference, budget, note);
         const created = lapsed ? DAY_BEFORE : AT;
         await tx`
@@ -1651,6 +1816,132 @@ export async function plantWorld(
       await plant("closed", owner, "closed", false);
       await plant("reserved", owner, "reserved", false);
       await plant("other", other, "active", false);
+
+      // Slice 4's offers (`Requests["offers"]`), on slice 4's requests and on `read` and `other`, each sent
+      // at version 1 answering revision 1 as createOffer writes it (db/migrations/0025): the catalog's
+      // variant at its published version, new, one of it, no fee, a twelve-month warranty, valid to the
+      // request's expiry unless its kind says otherwise. Its id, price and note for its branch's sales
+      // clerk and its buyer; one above its request's budget, for its clerk alone (T8).
+      for (const which of ["reconfirm", "outdated", "withdrawn", "declined", "revised"] as const) {
+        await plant(which, owner, "active", false);
+      }
+      await tx`INSERT INTO app.intent_dispatch (intent_id, routing, branch_id, revision, dispatched_at)
+               VALUES (${ids.revised}, 1, ${holder.branch}, 1, ${AT})`;
+      // Five free units at the place's branch and the rival's, for the offers the matrix's clerks send.
+      for (const shop of [own, rival]) {
+        const keeper = { user: staffUsers[shop.clerk], grant: shop.grants.clerk, branch: shop.branch };
+        await record(tx, keeper, catalog.variant, "received", 5, null, AT);
+      }
+      await merchantUpload(tx, offerPhoto, own.merchant, staffUsers[own.clerk], "offer_photo");
+      const offer = async (o: {
+        readonly id: string;
+        readonly label: string;
+        readonly shop: ReturnType<typeof approved>;
+        readonly intent: keyof Requests["intents"];
+        readonly buyer: Role;
+        readonly above?: boolean;
+        readonly validUntil?: string;
+        readonly photo?: string;
+        readonly state?: "withdrawn" | "declined";
+      }) => {
+        const readers: Role[] = o.above ? [o.shop.clerk] : [o.shop.clerk, o.buyer];
+        const price = priceSentinel(`${o.label}'s price`, readers, o.above);
+        const note = nameSentinel(`${o.label}'s note`, readers);
+        sentinels.push(shopSentinel(`${o.label}'s id`, [o.id], readers), price, note);
+        if (o.photo !== undefined) sentinels.push(shopSentinel(`${o.label}'s photo's id`, [o.photo], readers));
+        const intentId = ids[o.intent];
+        await tx`
+          INSERT INTO app.offer (id, intent_id, branch_id, registration_id, alternative, version, state, created_at,
+                                 updated_at)
+          VALUES (${o.id}, ${intentId}, ${o.shop.branch}, ${o.shop.registration}, false, 1, 'sent', ${AT}, ${AT})`;
+        await tx`
+          INSERT INTO app.offer_version (offer_id, version, intent_id, intent_revision, intent_expires_at, variant_id,
+                                         catalog_version, condition, quantity, unit_price_xof, fees, total_xof,
+                                         valid_until, warranty_months, note, sent_by, sent_at)
+          SELECT ${o.id}, 1, i.id, 1, i.expires_at, ${catalog.variant}, ${version}, 'new', 1, ${price.amount},
+                 '[]'::jsonb, ${price.amount}, COALESCE(${o.validUntil ?? null}::timestamptz, i.expires_at), 12,
+                 ${note.name}, ${staffUsers[o.shop.clerk]}, ${AT}
+          FROM app.intent i WHERE i.id = ${intentId}`;
+        if (o.photo !== undefined) {
+          await tx`INSERT INTO app.offer_photo (offer_id, version, upload_id, position)
+                   VALUES (${o.id}, 1, ${o.photo}, 0)`;
+        }
+        if (o.state === "withdrawn") {
+          await tx`UPDATE app.offer SET state = 'withdrawn', withdrawn_at = ${AT}, updated_at = ${AT}
+                   WHERE id = ${o.id}`;
+        }
+        if (o.state === "declined") {
+          await tx`UPDATE app.offer SET state = 'declined', declined_at = ${AT}, updated_at = ${AT}
+                   WHERE id = ${o.id}`;
+        }
+      };
+      const placed = { shop: own, buyer: "buyer.owner" } as const;
+      await offer({
+        ...placed,
+        id: offers.within,
+        label: "the place's offer on read",
+        intent: "read",
+        photo: offerPhoto,
+      });
+      await offer({
+        id: offers.above,
+        label: "the rival's offer above read's budget",
+        shop: rival,
+        intent: "read",
+        buyer: "buyer.owner",
+        above: true,
+      });
+      await offer({
+        id: offers.rivals,
+        label: "the rival's offer on other",
+        shop: rival,
+        intent: "other",
+        buyer: "buyer.other",
+      });
+      await offer({ ...placed, id: offers.reconfirm, label: "the place's offer to reconfirm", intent: "reconfirm" });
+      await offer({
+        ...placed,
+        id: offers.expired,
+        label: "the place's expired offer",
+        intent: "outdated",
+        validUntil: "2026-12-03T08:40:00Z",
+      });
+      await offer({
+        ...placed,
+        id: offers.withdrawn,
+        label: "the place's withdrawn offer",
+        intent: "withdrawn",
+        state: "withdrawn",
+      });
+      await offer({
+        ...placed,
+        id: offers.declined,
+        label: "the place's declined offer",
+        intent: "declined",
+        state: "declined",
+      });
+      await offer({
+        id: offers.ended,
+        label: "seller.offer_holder_lost_eligibility's offer",
+        shop: holder,
+        intent: "revised",
+        buyer: "buyer.owner",
+      });
+      // The buyer's revisions since, as updateIntent writes them: `reconfirm` to either condition, which every
+      // branch still meets, its offer to reconfirm (T26); `revised` to used, which no branch registers, its
+      // holder's offer ended (FQ69).
+      for (const [which, condition] of [
+        ["reconfirm", "either"],
+        ["revised", "used"],
+      ] as const) {
+        await tx`
+          INSERT INTO app.intent_revision (intent_id, revision, entry_id, entry_version, requirements, condition,
+                                           quantity, warranty, accepts_alternatives, created_at)
+          SELECT intent_id, 2, entry_id, entry_version, requirements, ${condition}, quantity, warranty,
+                 accepts_alternatives, ${AT}
+          FROM app.intent_revision WHERE intent_id = ${ids[which]} AND revision = 1`;
+        await tx`UPDATE app.intent SET revision = 2, version = 2, updated_at = ${AT} WHERE id = ${ids[which]}`;
+      }
 
       // The owning buyer's request naming the roles' family: a 43″ screen at least (the schema's
       // comparison), new, in Mes zones and the place's zone. Told to the place's branch, which the
@@ -1703,6 +1994,27 @@ export async function plantWorld(
         CatalogSeller,
         string
       >,
+      sellerRegistrations: Object.fromEntries(
+        CATALOG_SELLERS.map((role) => [role, sellers[role].registration]),
+      ) as Record<CatalogSeller, string>,
+      offerShops: {
+        place: shopIds(own),
+        rival: shopIds(rival),
+        "seller.stock_unknown": shopIds(unknown),
+        "seller.offer_holder_lost_eligibility": shopIds(holder),
+      },
+      offers,
+      offerPhoto,
+    };
+  }
+
+  /** A shop of `Requests["offerShops"]`, by its ids. */
+  function shopIds(shop: { branch: string; registration: string; merchant: string; clerk: StaffWorldRole }) {
+    return {
+      branch: shop.branch,
+      registration: shop.registration,
+      merchant: shop.merchant,
+      clerk: staffUsers[shop.clerk],
     };
   }
 
@@ -2559,9 +2871,25 @@ export async function plantWorld(
     suggestions,
     requests,
     async intentState(intentId) {
-      const [row] = await sql<{ state: string; version: number }[]>`
-        SELECT state, version FROM app.intent WHERE id = ${intentId}`;
-      return row ?? { state: "missing", version: 0 };
+      const [row] = await sql<
+        { state: string; version: number; revision: number; quantity: number; expires_at: Date }[]
+      >`
+        SELECT i.state, i.version, i.revision, r.quantity, i.expires_at
+        FROM app.intent i JOIN app.intent_revision r ON r.intent_id = i.id AND r.revision = i.revision
+        WHERE i.id = ${intentId}`;
+      if (row === undefined) return { state: "missing", version: 0, revision: 1, quantity: 1, expiresAt: AT };
+      const { state, version, revision, quantity } = row;
+      return { state, version, revision, quantity, expiresAt: row.expires_at.toISOString() };
+    },
+    async offerVersion(offerId) {
+      const [row] = await sql<{ version: number }[]>`SELECT version FROM app.offer WHERE id = ${offerId}`;
+      return row?.version ?? 0;
+    },
+    async freshOfferPhoto(shop) {
+      const id = random("upl");
+      const { merchant, clerk } = requests.offerShops[shop];
+      await sql.begin((tx) => merchantUpload(tx, id, merchant, clerk, "offer_photo"));
+      return id;
     },
     async freshRequestPhoto(role) {
       const id = random("upl");

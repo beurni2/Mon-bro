@@ -14,8 +14,11 @@
 // registrations (T8, T10). Its photos are signed after the transaction (T14), once the predicate admitted
 // the branch, and kept in no receipt.
 //
-// No offer exists before slice 4, so every lead reads `open`: slice 4 adds the ended leads a branch offered
-// on, as of the revision its offer answered, and slice 5 the paused ones while a request is reserved.
+// A lead the predicate admits the branch to reads `open`, with the branch's matching registrations and,
+// when the request welcomes them, its alternatives (FQ82). A branch that offered on a request keeps reading
+// it once the predicate no longer admits it, whatever ended it (FQ69): `ended`, at the revision its latest
+// offer answered, with no matches, its own offers, and no description or photos, which the buyer may have
+// changed since for other shops (T65). Slice 5 adds the paused ones while a request is reserved.
 //
 // A command that can admit a branch to open requests tells it of them (`dispatchNewlyAdmitted`, in that
 // command, after its writes): a registration made, resumed, available again or moved by a merge; Studio
@@ -30,7 +33,13 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
 import { problem } from "./answers.ts";
 import type { Person } from "./authz/actor.ts";
-import { admittedIntents, eligibleBranches, matchingRegistrations, type AdmittedIntent } from "./authz/eligibility.ts";
+import {
+  admittedIntents,
+  eligibleBranches,
+  isEligible,
+  matchingRegistrations,
+  type AdmittedIntent,
+} from "./authz/eligibility.ts";
 import { idempotencyKey, outbox, requestHash, runCommand, type Outcome } from "./command.ts";
 import { contentOf, variantCard, versionOf, type VersionJson } from "./catalog-entries.ts";
 import { catalogImageOf } from "./catalog-images.ts";
@@ -45,6 +54,15 @@ import {
   withPhotoUrls,
   type IntentRow,
 } from "./intents.ts";
+import {
+  alternativeRegistrations,
+  branchState,
+  offerRows,
+  requestOpen,
+  stillAnswering,
+  type BranchState,
+  type OfferRow,
+} from "./offer-states.ts";
 import { photoList } from "./photos.ts";
 import { allowed, type Refused } from "./pro.ts";
 import { send } from "./respond.ts";
@@ -54,7 +72,7 @@ import { contractInstant, fromMicros, pgInstant } from "./time/instants.ts";
 type Reason = "prohibited" | "contact_details" | "abusive" | "spam" | "other";
 
 /** The asking branch as a lead names it (the contract's BranchRef): its zone is the one the lead reaches it in. */
-interface BranchRef {
+export interface BranchRef {
   readonly id: string;
   readonly merchant_id: string;
   readonly name: string;
@@ -62,7 +80,7 @@ interface BranchRef {
 }
 
 /** The caller the policy let through at the branch, at the clock sampled after their grants. */
-interface Asked {
+export interface Asked {
   readonly person: Person;
   readonly now: ServerNow;
   readonly branch: BranchRef;
@@ -84,7 +102,7 @@ async function branchRef(tx: postgres.TransactionSql, branchId: string): Promise
  * FORBIDDEN; anyone else, and anyone at a branch that isn't there, NOT_FOUND (T7), a guest UNAUTHENTICATED
  * either way. `hold` keeps the caller's grants held to the end of a command (./pro.ts `caller`).
  */
-async function mayAnswer(
+export async function mayAnswer(
   deps: Deps,
   tx: postgres.TransactionSql,
   request: FastifyRequest,
@@ -111,14 +129,31 @@ async function mayAnswer(
 }
 
 /**
- * The policy, then the predicate on one request: NOT_FOUND for one it doesn't admit the branch to, as for
- * none. With `pin`, once the predicate admitted the branch, the request is held `FOR SHARE`, then the
- * clock is read again and the predicate asked again (T1): no edit or close commits between that and the
- * reads after it, so what the branch reads is the revision it was admitted to (T65). Only an admitted
- * branch ever waits for the lock, behind a request command's `FOR NO KEY UPDATE`, so a refused one learns
- * nothing from a wait (T7); a dispatch's key-share lock doesn't conflict. The read holds nothing else, so
- * no one holding this waits on it.
+ * The predicate on one request for a branch the policy let through (`who`): the request it admits the
+ * branch to, held `FOR SHARE` once admitted, with the clock read again and the predicate asked again
+ * (T1), so no edit or close commits between that and the reads after it, and what the branch reads is
+ * the revision it was admitted to (T65); undefined for one it doesn't admit the branch to, as for none.
+ * Only an admitted branch ever waits for the lock, behind a request command's `FOR NO KEY UPDATE`, so a
+ * refused one learns nothing from a wait (T7); a dispatch's key-share lock doesn't conflict. In a read the
+ * request's lock is the only one held, so no one holding this waits on it; a command (./offers.ts) takes
+ * it first among T24's.
  */
+export async function pinAdmitted(
+  deps: Deps,
+  tx: postgres.TransactionSql,
+  who: Asked,
+  branchId: string,
+  intentId: string,
+): Promise<(AdmittedIntent & { readonly now: ServerNow }) | undefined> {
+  const [admitted] = await admittedIntents(tx, branchId, pgInstant(who.now.epochMicroseconds), [intentId]);
+  if (admitted === undefined) return undefined;
+  await tx`SELECT 1 FROM app.intent WHERE id = ${intentId} FOR SHARE`;
+  const now = await deps.clock.sample(tx);
+  const [held] = await admittedIntents(tx, branchId, pgInstant(now.epochMicroseconds), [intentId]);
+  return held === undefined ? undefined : { ...held, now };
+}
+
+/** The policy, then the predicate on one request, unpinned: NOT_FOUND for one it doesn't admit the branch to. */
 async function mayRead(
   deps: Deps,
   tx: postgres.TransactionSql,
@@ -126,17 +161,11 @@ async function mayRead(
   branchId: string,
   intentId: string,
   hold: boolean,
-  pin = false,
 ): Promise<(Asked & { readonly admitted: AdmittedIntent }) | Refused> {
   const who = await mayAnswer(deps, tx, request, branchId, hold);
   if ("refusal" in who) return who;
   const [admitted] = await admittedIntents(tx, branchId, pgInstant(who.now.epochMicroseconds), [intentId]);
-  if (admitted === undefined) return { refusal: "NOT_FOUND" };
-  if (!pin) return { ...who, admitted };
-  await tx`SELECT 1 FROM app.intent WHERE id = ${intentId} FOR SHARE`;
-  const now = await deps.clock.sample(tx);
-  const [held] = await admittedIntents(tx, branchId, pgInstant(now.epochMicroseconds), [intentId]);
-  return held === undefined ? { refusal: "NOT_FOUND" } : { ...who, now, admitted: held };
+  return admitted === undefined ? { refusal: "NOT_FOUND" } : { ...who, admitted };
 }
 
 function callerId(request: FastifyRequest): string {
@@ -148,14 +177,17 @@ function callerId(request: FastifyRequest): string {
 
 /**
  * When the branch received each request: its first dispatch to the branch, in any routing; for a branch
- * admitted without one (a switch or a zone opened since, a registration racing the publication), the
- * current revision's time, the earliest it could have been told. With the entry's category and the
- * categories above it (three deep at most, as every category filter reads them), for the list's filter.
+ * admitted without one (a switch or a zone opened since, a registration racing the publication), the time
+ * of the revision it reads or of its first offer on it, whichever came first, the earliest it could have
+ * been told. With the entry's category and the categories above it (three deep at most, as every category
+ * filter reads them), for the list's filter. Read at the revision `at` names for a request (an ended
+ * lead's), else at the current one.
  */
 async function receivedOf(
   tx: postgres.TransactionSql,
   branchId: string,
   ids: readonly string[],
+  at: ReadonlyMap<string, number> = new Map(),
 ): Promise<{ id: string; received_us: string; categories: string[] }[]> {
   if (ids.length === 0) return [];
   return tx<{ id: string; received_us: string; categories: string[] }[]>`
@@ -164,13 +196,16 @@ async function receivedOf(
            (EXTRACT(EPOCH FROM COALESCE(
               (SELECT pg_catalog.min(d.dispatched_at) FROM app.intent_dispatch d
                WHERE d.intent_id = i.id AND d.branch_id = ${branchId}),
-              r.created_at)) * 1000000)::int8::text AS received_us
-    FROM app.intent i
-    JOIN app.intent_revision r ON r.intent_id = i.id AND r.revision = i.revision
+              LEAST(r.created_at,
+                    (SELECT pg_catalog.min(o.created_at) FROM app.offer o
+                     WHERE o.intent_id = i.id AND o.branch_id = ${branchId})))) * 1000000)::int8::text AS received_us
+    FROM ROWS FROM (pg_catalog.unnest(${[...ids]}::text[]), pg_catalog.unnest(${ids.map((id) => at.get(id) ?? 0)}::int4[]))
+      AS asked (id, revision)
+    JOIN app.intent i ON i.id = asked.id
+    JOIN app.intent_revision r ON r.intent_id = i.id AND r.revision = COALESCE(NULLIF(asked.revision, 0), i.revision)
     JOIN app.catalog_entry e ON e.id = r.entry_id
     JOIN app.category c ON c.id = e.category_id
     LEFT JOIN app.category up ON up.id = c.parent_id
-    WHERE i.id = ANY (${[...ids]}::text[])
   `;
 }
 
@@ -178,16 +213,12 @@ async function receivedOf(
  * Where a lead the branch was told of stands in its order, by its first dispatch to the branch: the place
  * a cursor names once its request has left the list. None for a request never told to it.
  */
-async function toldPlace(
-  tx: postgres.TransactionSql,
-  branchId: string,
-  intentId: string,
-): Promise<{ us: bigint; id: string } | undefined> {
+async function toldPlace(tx: postgres.TransactionSql, branchId: string, intentId: string): Promise<bigint | undefined> {
   const [row] = await tx<{ us: string | null }[]>`
     SELECT (EXTRACT(EPOCH FROM pg_catalog.min(dispatched_at)) * 1000000)::int8::text AS us
     FROM app.intent_dispatch WHERE intent_id = ${intentId} AND branch_id = ${branchId}
   `;
-  return row?.us === null || row?.us === undefined ? undefined : { us: BigInt(row.us), id: intentId };
+  return row?.us === null || row?.us === undefined ? undefined : BigInt(row.us);
 }
 
 /** The zones each request reaches, by id: the predicate's accepted zones. */
@@ -202,9 +233,33 @@ async function zoneIdsOf(tx: postgres.TransactionSql, ids: readonly string[]): P
 }
 
 /**
- * The branch's registrations the request matched (the contract's LeadMatch; ai §7.2): those that satisfy
- * its current revision's terms by the predicate's own function, each with its variant's published card
- * and its condition, in variant then condition order. `alternative` is false until slice 4 brings them.
+ * The branch's registrations an offer on the request may come from now (ai §7.2; FQ82): `exact`, those
+ * that satisfy its current revision's terms by the predicate's own function, none when the predicate
+ * doesn't admit the branch; and, when the request welcomes them and the branch is admitted, its
+ * `alternatives` (./offer-states.ts `alternativeRegistrations`). Each in code-point order of its ids.
+ */
+export async function leadMatches(
+  tx: postgres.TransactionSql,
+  branchId: string,
+  row: IntentRow,
+  zoneIds: readonly string[],
+): Promise<{ readonly exact: string[]; readonly alternatives: string[] }> {
+  const exact = await matchingRegistrations(tx, branchId, {
+    entryId: row.entry_id,
+    requirements: row.requirements,
+    condition: row.condition,
+    zoneIds,
+    open: true,
+  });
+  if (exact.length === 0 || !row.accepts_alternatives) return { exact, alternatives: [] };
+  const asked = { entryId: row.entry_id, condition: row.condition };
+  return { exact, alternatives: await alternativeRegistrations(tx, branchId, asked, exact) };
+}
+
+/**
+ * The lead's `matches` (the contract's LeadMatch): `leadMatches`' registrations, each with its variant's
+ * published card and its condition, the exact ones first and then the alternatives, each in variant then
+ * condition order. None when the predicate doesn't admit the branch.
  */
 async function matchesOf(
   tx: postgres.TransactionSql,
@@ -213,14 +268,9 @@ async function matchesOf(
   row: IntentRow,
   zoneIds: readonly string[],
 ): Promise<Record<string, unknown>[]> {
-  const ids = await matchingRegistrations(tx, branchId, {
-    entryId: row.entry_id,
-    requirements: row.requirements,
-    condition: row.condition,
-    zoneIds,
-    open: true,
-  });
-  if (ids.length === 0) return [];
+  const { exact, alternatives } = await leadMatches(tx, branchId, row, zoneIds);
+  if (exact.length === 0) return [];
+  const ids = [...exact, ...alternatives];
   const rows = await tx<{ id: string; variant_id: string; condition: "new" | "used"; published: VersionJson | null }[]>`
     SELECT p.id, p.variant_id, p.condition, published.version AS published
     FROM app.branch_product p
@@ -228,55 +278,148 @@ async function matchesOf(
     WHERE p.id = ANY (${ids}::text[])
     ORDER BY p.variant_id COLLATE "C", p.condition, p.id COLLATE "C"
   `;
-  return rows.map((match) => {
+  const alternative = new Set(alternatives);
+  return [
+    ...rows.filter((match) => !alternative.has(match.id)),
+    ...rows.filter((match) => alternative.has(match.id)),
+  ].map((match) => {
     if (match.published === null) throw new Error("leads: a matched registration without a published version");
     return {
       registration_id: match.id,
       variant: variantCard(match.variant_id, match.published, deps.storage),
       condition: match.condition,
-      alternative: false,
+      alternative: alternative.has(match.id),
     };
   });
 }
 
+/** One of the branch's own offers on a lead, with its state for the branch now. */
+interface Own {
+  readonly row: OfferRow;
+  readonly state: BranchState;
+}
+
+/**
+ * The branch's own offers, by request (all of its requests, or those of `only`), first made first, each
+ * with its state for the branch now (./offer-states.ts `branchState`): one on a request no longer open, or
+ * that its terms no longer take (`stillAnswering`), reads `ended` (FQ69).
+ */
+async function ownOffers(
+  tx: postgres.TransactionSql,
+  branchId: string,
+  now: ServerNow,
+  only?: readonly string[],
+): Promise<Map<string, Own[]>> {
+  const rows = await offerRows(
+    tx,
+    tx`o.branch_id = ${branchId} AND (${only === undefined} OR o.intent_id = ANY (${[...(only ?? [])]}::text[]))
+       ORDER BY o.created_at, o.id COLLATE "C"`,
+  );
+  const answering = await stillAnswering(
+    tx,
+    rows.filter((row) => requestOpen(row, now)),
+  );
+  const offers = new Map<string, Own[]>();
+  for (const row of rows) {
+    const own = { row, state: branchState(row, now, answering.has(row.id)) };
+    offers.set(row.intent_id, [...(offers.get(row.intent_id) ?? []), own]);
+  }
+  return offers;
+}
+
+/** The latest sent of a branch's offers on a lead: the lead's `offer_state`, and an ended lead's revision. */
+function latestOf(offers: readonly Own[] | undefined): Own | undefined {
+  let latest: Own | undefined;
+  for (const own of offers ?? []) {
+    if (latest === undefined) {
+      latest = own;
+      continue;
+    }
+    const [a, b] = [BigInt(own.row.sent_us), BigInt(latest.row.sent_us)];
+    if (a > b || (a === b && own.row.id > latest.row.id)) latest = own;
+  }
+  return latest;
+}
+
+/** The contract's LeadOfferSummary. */
+const offerSummary = (own: Own) => ({ id: own.row.id, version: own.row.version, state: own.state });
+
+/**
+ * When an ended lead reads as leaving the branch's queue: the request's expiry now while the branch is
+ * still eligible for its current terms (it reached its end with the branch, by a close or its expiry),
+ * else the expiry its latest offer saw, so a renewal after the branch lost it shows nowhere it doesn't
+ * reach (the contract's `expires_at`).
+ */
+async function endedExpiry(
+  tx: postgres.TransactionSql,
+  branchId: string,
+  current: IntentRow,
+  zoneIds: readonly string[],
+  latest: Own,
+): Promise<string> {
+  const demand = {
+    entryId: current.entry_id,
+    requirements: current.requirements,
+    condition: current.condition,
+    zoneIds,
+    open: true,
+  };
+  return (await isEligible(tx, branchId, demand)) ? current.expires_us : latest.row.terms_expires_us;
+}
+
 /** The fields a lead's summary and detail share (the contract's leadFields). */
-function leadFields(row: IntentRow, branch: BranchRef, receivedUs: string): Record<string, unknown> {
+function leadFields(
+  row: IntentRow,
+  branch: BranchRef,
+  receivedUs: string,
+  ended?: { readonly expiresUs: string },
+): Record<string, unknown> {
   return {
     id: row.id,
     reference: row.reference,
     branch,
-    state: "open",
+    state: ended === undefined ? "open" : "ended",
     quantity: row.quantity,
     condition: row.condition,
     zone: branch.zone,
-    expires_at: contractInstant(fromMicros(row.expires_us) ?? 0n),
+    expires_at: contractInstant(fromMicros(ended?.expiresUs ?? row.expires_us) ?? 0n),
     received_at: contractInstant(fromMicros(receivedUs) ?? 0n),
   };
 }
 
 /**
- * A cursor: the last lead shown, by its id alone (the contract's cursor carries no time). Its place is
- * where it stands now in the branch's list, or, once it has left, its first dispatch to the branch. One
- * that names no place (a lead that left with no dispatch recorded, a request the branch was never told
- * of, an id that names nothing) starts the list again from its top: a page may then repeat leads, never
- * skip one, and the answer is the same whatever the id names (T7).
+ * A cursor: the last lead shown, by whether it was open or ended (`o.` or `e.`; none reads as open) and its
+ * id: the contract's cursor is opaque and carries no time. Its place is where the lead stands now in the
+ * branch's list, or, once it has left, its first dispatch to the branch, read with the rank it was shown
+ * at, so a lead that ended between two pages skips nothing still open. One that names no place (a lead
+ * that left with no dispatch recorded, a request the branch was never told of, an id that names nothing)
+ * starts the list again from its top: a page may then repeat leads, never skip one, and the answer is the
+ * same whatever the id names (T7).
  */
-const CURSOR = /^[A-Za-z0-9_-]{1,64}$/u;
+const CURSOR = /^(?:([oe])\.)?([A-Za-z0-9_-]{1,64})$/u;
 
-/** Newest received first, then by id (code points), so the page's order is total. */
-function byPlace(a: { us: bigint; id: string }, b: { us: bigint; id: string }): number {
+interface Place {
+  /** 0 for an open lead, 1 for an ended one: open first. */
+  readonly rank: number;
+  readonly us: bigint;
+  readonly id: string;
+}
+
+/** Open first, then the newest received, then by id (code points), so the page's order is total. */
+function byPlace(a: Place, b: Place): number {
+  if (a.rank !== b.rank) return a.rank - b.rank;
   if (a.us !== b.us) return a.us > b.us ? -1 : 1;
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
 
 /**
- * A branch's Demandes (listLeads; M05): the requests the predicate admits the branch to now, open first
- * (all of them until slice 4), then the newest received, then id. `state` paused or ended answers an
- * empty page until slices 4 and 5; `category_id` keeps the requests whose entry is in that category or one
- * under it. The cursor names the last lead shown, read at its place, so a request leaving meanwhile skips
- * nothing after it; one naming no place starts again from the top. A request that arrives, or whose first
- * dispatch comes, while a branch pages through shows at the top of the next first page, as anything new
- * does in a newest-first list.
+ * A branch's Demandes (listLeads; M05): the requests the predicate admits the branch to now, `open`, then
+ * those it offered on that it no longer admits it to, `ended` (FQ69), each by the newest received, then id.
+ * `state` keeps one of them (paused answers an empty page until slice 5); `category_id` keeps the requests
+ * whose entry, at the revision the branch reads, is in that category or one under it. The cursor names the
+ * last lead shown, read at its place, so a request leaving meanwhile skips nothing after it; one naming no
+ * place starts again from the top. A request that arrives, or whose first dispatch comes, while a branch
+ * pages through shows at the top of the next first page, as anything new does in a newest-first list.
  */
 export async function listLeads(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   const { branch_id: branchId } = request.params as { branch_id: string };
@@ -290,25 +433,32 @@ export async function listLeads(deps: Deps, request: FastifyRequest, reply: Fast
   const answer = await deps.sql.begin(async (tx) => {
     const who = await mayAnswer(deps, tx, request, branchId, false);
     if ("refusal" in who) return who;
-    if (query.cursor !== undefined && !CURSOR.test(query.cursor)) return { invalid: "cursor" };
-    const admitted =
-      query.state === undefined || query.state === "open"
-        ? await admittedIntents(tx, branchId, pgInstant(who.now.epochMicroseconds))
-        : [];
+    const cursor = query.cursor === undefined ? undefined : CURSOR.exec(query.cursor);
+    if (cursor === null) return { invalid: "cursor" };
+    const admitted = await admittedIntents(tx, branchId, pgInstant(who.now.epochMicroseconds));
+    const admittedIds = new Set(admitted.map((one) => one.intentId));
     const versions = new Map(admitted.map((one) => [one.intentId, one.version] as const));
-    const everyPlace = (
-      await receivedOf(
-        tx,
-        branchId,
-        admitted.map((one) => one.intentId),
-      )
-    )
+    const offers = await ownOffers(tx, branchId, who.now);
+    // An ended lead reads the revision its latest offer answered.
+    const endedAt = new Map<string, number>();
+    for (const [intentId, own] of offers) {
+      const latest = latestOf(own);
+      if (!admittedIds.has(intentId) && latest !== undefined) endedAt.set(intentId, latest.row.intent_revision);
+    }
+    const openIds = query.state === undefined || query.state === "open" ? [...admittedIds] : [];
+    const endedIds = query.state === undefined || query.state === "ended" ? [...endedAt.keys()] : [];
+    const everyPlace = [
+      ...(await receivedOf(tx, branchId, openIds)).map((one) => ({ ...one, rank: 0 })),
+      ...(await receivedOf(tx, branchId, endedIds, endedAt)).map((one) => ({ ...one, rank: 1 })),
+    ]
       .map((one) => ({ ...one, us: BigInt(one.received_us) }))
       .sort(byPlace);
-    const after =
-      query.cursor === undefined
-        ? undefined
-        : (everyPlace.find((one) => one.id === query.cursor) ?? (await toldPlace(tx, branchId, query.cursor)));
+    let after: Place | undefined;
+    if (cursor !== undefined) {
+      const id = cursor[2] ?? "";
+      const us = everyPlace.find((one) => one.id === id)?.us ?? (await toldPlace(tx, branchId, id));
+      after = us === undefined ? undefined : { rank: cursor[1] === "e" ? 1 : 0, us, id };
+    }
     const places = everyPlace
       .filter((one) => query.category_id === undefined || one.categories.includes(query.category_id))
       .filter((one) => after === undefined || byPlace(one, after) > 0);
@@ -322,12 +472,31 @@ export async function listLeads(deps: Deps, request: FastifyRequest, reply: Fast
     const zones = await zoneIdsOf(tx, ids);
     const items: Record<string, unknown>[] = [];
     for (const place of shown) {
+      const row = rows.get(place.id);
+      if (row === undefined) continue;
+      const latest = latestOf(offers.get(place.id));
+      const offerState = latest === undefined ? {} : { offer_state: latest.state };
+      if (place.rank === 1 && latest !== undefined) {
+        const [terms] = await intentRows(tx, tx`i.id = ${place.id}`, latest.row.intent_revision);
+        if (terms === undefined) continue;
+        const expiresUs = await endedExpiry(tx, branchId, row, zones.get(row.id) ?? [], latest);
+        items.push({
+          ...leadFields(terms, who.branch, place.received_us, { expiresUs }),
+          title: contentOf(terms.product).title,
+          ...(terms.product.shown_image === null
+            ? {}
+            : { image: catalogImageOf(deps.storage, terms.product.shown_image) }),
+          requirements: requirementsOf(terms),
+          matches: [],
+          ...offerState,
+        });
+        continue;
+      }
       // Each statement reads what had committed when it began (READ COMMITTED): a request edited or closed
       // since the predicate admitted it is left out of this page rather than shown at a revision the
       // predicate didn't read, and one whose matches are gone since (a registration paused meanwhile) too.
       // The next read shows it as it is then (T65).
-      const row = rows.get(place.id);
-      if (row === undefined || row.state !== "active" || row.version !== versions.get(place.id)) continue;
+      if (row.state !== "active" || row.version !== versions.get(place.id)) continue;
       const matches = await matchesOf(tx, deps, branchId, row, zones.get(row.id) ?? []);
       if (matches.length === 0) continue;
       items.push({
@@ -336,13 +505,14 @@ export async function listLeads(deps: Deps, request: FastifyRequest, reply: Fast
         ...(row.product.shown_image === null ? {} : { image: catalogImageOf(deps.storage, row.product.shown_image) }),
         requirements: requirementsOf(row),
         matches,
+        ...offerState,
       });
     }
     const last = places.length > limit ? shown.at(-1) : undefined;
     return {
       page: {
         items,
-        ...(last === undefined ? {} : { next_cursor: last.id }),
+        ...(last === undefined ? {} : { next_cursor: `${last.rank === 1 ? "e" : "o"}.${last.id}` }),
         server_time: contractInstant(who.now.epochMicroseconds),
       },
     };
@@ -353,42 +523,72 @@ export async function listLeads(deps: Deps, request: FastifyRequest, reply: Fast
 }
 
 /**
- * A lead (getLead; M06): the request as the branch may read it now, its current revision while the
- * predicate admits the branch (slice 4 keeps an offering branch's revision once it doesn't), with its
- * description, its photos by id (signed after the transaction), the branch's matching registrations and
- * its own offers (none before slice 4). A request the predicate doesn't admit the branch to, NOT_FOUND.
+ * A lead (getLead; M06): the request as the branch may read it now. While the predicate admits the branch,
+ * its current revision, with its description, its photos by id (signed after the transaction), the
+ * branch's matching registrations with its alternatives (FQ82), and its own offers. Once it doesn't, for a
+ * branch that offered on it, `ended` (FQ69): the revision its latest offer answered, no matches, its own
+ * offers, and neither the description nor the photos, which the buyer may have changed since for other
+ * shops (T65). For any other branch, NOT_FOUND, as for a missing request (T7).
  */
 export async function getLead(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   const { branch_id: branchId, intent_id: intentId } = request.params as { branch_id: string; intent_id: string };
   const answer = await deps.sql.begin(async (tx) => {
-    const who = await mayRead(deps, tx, request, branchId, intentId, false, true);
+    const who = await mayAnswer(deps, tx, request, branchId, false);
     if ("refusal" in who) return who;
-    const [row] = await intentRows(tx, tx`i.id = ${intentId}`);
-    const [received] = await receivedOf(tx, branchId, [intentId]);
-    if (row === undefined || received === undefined) {
-      throw new Error("leads: an admitted request went missing in its own transaction");
-    }
+    const admitted = await pinAdmitted(deps, tx, who, branchId, intentId);
+    const now = admitted?.now ?? who.now;
+    const offers = (await ownOffers(tx, branchId, now, [intentId])).get(intentId) ?? [];
     const zones = await zoneIdsOf(tx, [intentId]);
-    // The predicate's registrations: none left since it answered (a registration paused meanwhile, which
-    // the request's lock doesn't hold) reads as not admitted (T65).
-    const matches = await matchesOf(tx, deps, branchId, row, zones.get(intentId) ?? []);
-    if (matches.length === 0) return { refusal: "NOT_FOUND" as const };
-    const photos = await currentPhotos(tx, intentId);
+    const [row] = await intentRows(tx, tx`i.id = ${intentId}`);
+    if (admitted !== undefined && row !== undefined) {
+      // The predicate's registrations: none left since it answered (a registration paused meanwhile, which
+      // the request's lock doesn't hold) reads as not admitted (T65).
+      const matches = await matchesOf(tx, deps, branchId, row, zones.get(intentId) ?? []);
+      if (matches.length > 0) {
+        const [received] = await receivedOf(tx, branchId, [intentId]);
+        if (received === undefined) throw new Error("leads: an admitted request went missing in its own transaction");
+        const photos = await currentPhotos(tx, intentId);
+        const lead: Record<string, unknown> = {
+          ...leadFields(row, who.branch, received.received_us),
+          revision: row.revision,
+          product: productOf(row, deps),
+          requirements: requirementsOf(row),
+          description: row.description,
+          accepts_alternatives: row.accepts_alternatives,
+          warranty: row.warranty,
+          photos: photos.map((id) => ({ id })),
+          matches,
+          offers: offers.map(offerSummary),
+          server_time: contractInstant(now.epochMicroseconds),
+        };
+        return { lead, now };
+      }
+    }
+    // Ended for this branch: only one that offered on it reads it.
+    const latest = latestOf(offers);
+    if (latest === undefined || row === undefined) return { refusal: "NOT_FOUND" as const };
+    const ended = offers.map((own) => ({ ...own, state: branchState(own.row, now, false) }));
+    const revision = latest.row.intent_revision;
+    const [terms] = await intentRows(tx, tx`i.id = ${intentId}`, revision);
+    const [received] = await receivedOf(tx, branchId, [intentId], new Map([[intentId, revision]]));
+    if (terms === undefined || received === undefined) {
+      throw new Error("leads: an offered request went missing in its own transaction");
+    }
+    const expiresUs = await endedExpiry(tx, branchId, row, zones.get(intentId) ?? [], latest);
     const lead: Record<string, unknown> = {
-      ...leadFields(row, who.branch, received.received_us),
-      revision: row.revision,
-      product: productOf(row, deps),
-      requirements: requirementsOf(row),
-      description: row.description,
-      accepts_alternatives: row.accepts_alternatives,
-      warranty: row.warranty,
-      photos: photos.map((id) => ({ id })),
-      matches,
-      // The branch's own offers on it: slice 4's.
-      offers: [],
-      server_time: contractInstant(who.now.epochMicroseconds),
+      ...leadFields(terms, who.branch, received.received_us, { expiresUs }),
+      revision,
+      product: productOf(terms, deps),
+      requirements: requirementsOf(terms),
+      description: "",
+      accepts_alternatives: terms.accepts_alternatives,
+      warranty: terms.warranty,
+      photos: [],
+      matches: [],
+      offers: ended.map(offerSummary),
+      server_time: contractInstant(now.epochMicroseconds),
     };
-    return { lead, now: who.now };
+    return { lead, now };
   });
   if ("refusal" in answer) return problem(reply, answer.refusal, answer.facts);
   await withPhotoUrls(deps, photoList(answer.lead["photos"]), answer.now);

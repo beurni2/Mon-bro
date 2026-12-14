@@ -62,7 +62,7 @@ import { audit, idempotencyKey, ifMatch, outbox, requestHash, runCommand, type O
 import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
 import { dispatchNewlyAdmitted } from "./leads.ts";
-import { openRequestsNaming } from "./open-requests.ts";
+import { openOffersNaming, openRequestsNaming } from "./open-requests.ts";
 import { send } from "./respond.ts";
 import { lockVariants } from "./stock-ledger.ts";
 import { PREVIEW_MINUTES } from "./studio-geography.ts";
@@ -577,7 +577,9 @@ interface Affected {
  * registration's batch waits for (ADR-053), so the archive's own count can't move under it. The open
  * requests whose current revision names the entry, at `now` (slice 3; ./open-requests.ts), which keep
  * their snapshot: a request takes no catalog lock (ADR-051), so one published while the archive
- * applies reads as one published just before it. Open offers are 0 until slice 4 adds their count.
+ * applies reads as one published just before it. A variant's open offers, those whose current version names
+ * it (slice 4; ./open-requests.ts), likewise: an offer takes no catalog lock, so one sent while the archive
+ * applies reads as one sent just before it, and keeps its snapshot (T72). A family is named by no offer.
  */
 async function affectedBy(tx: Tx, row: EntryRow, now: ServerNow): Promise<Affected> {
   const [open] = await tx<{ open_requests: number }[]>`
@@ -591,10 +593,17 @@ async function affectedBy(tx: Tx, row: EntryRow, now: ServerNow): Promise<Affect
     `;
     return { variants: counted?.variants ?? 0, registrations: 0, open_requests, open_offers: 0 };
   }
-  const [registered] = await tx<{ registrations: number }[]>`
-    SELECT count(*)::int AS registrations FROM app.branch_product WHERE variant_id = ${row.id} AND state = 'active'
+  const [registered] = await tx<{ registrations: number; open_offers: number }[]>`
+    SELECT (SELECT count(*)::int FROM app.branch_product WHERE variant_id = ${row.id} AND state = 'active')
+             AS registrations,
+           (${openOffersNaming(tx, row.id, now)}) AS open_offers
   `;
-  return { variants: 0, registrations: registered?.registrations ?? 0, open_requests, open_offers: 0 };
+  return {
+    variants: 0,
+    registrations: registered?.registrations ?? 0,
+    open_requests,
+    open_offers: registered?.open_offers ?? 0,
+  };
 }
 
 const sameAffected = (a: Affected, b: Affected): boolean =>

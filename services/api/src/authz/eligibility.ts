@@ -76,6 +76,46 @@ export async function matchingRegistrations(
   return rows.map((row) => row.id);
 }
 
+/** A branch and a request, as `currentMatches` asks of them. */
+export interface BranchRequest {
+  readonly branchId: string;
+  readonly intentId: string;
+}
+
+/**
+ * For each branch and request asked, the branch's registrations that satisfy the request's current
+ * revision's terms now, read as if the request were open (`app.matching_registrations`, the predicate's
+ * own): whether an offer from one of them still answers the request (slice 4; T26, FQ69). None for a pair
+ * the predicate doesn't admit, whatever term fails or whether the request exists. Keyed by `pairKey`, each
+ * in code-point order of the registrations' ids.
+ */
+export async function currentMatches(
+  tx: postgres.TransactionSql,
+  asked: readonly BranchRequest[],
+): Promise<Map<string, string[]>> {
+  if (asked.length === 0) return new Map();
+  const rows = await tx<{ branch_id: string; intent_id: string; id: string }[]>`
+    SELECT asked.branch_id, asked.intent_id, m.id
+    FROM ROWS FROM (pg_catalog.unnest(${asked.map((one) => one.branchId)}::text[]),
+                   pg_catalog.unnest(${asked.map((one) => one.intentId)}::text[]))
+      AS asked (branch_id, intent_id)
+    JOIN app.intent i ON i.id = asked.intent_id
+    JOIN app.intent_revision r ON r.intent_id = i.id AND r.revision = i.revision
+    CROSS JOIN LATERAL app.matching_registrations(
+      asked.branch_id::app.id, r.entry_id, r.requirements, r.condition,
+      ARRAY(SELECT z.zone_id::text FROM app.intent_zone z WHERE z.intent_id = i.id), true) AS m (id)
+    ORDER BY m.id COLLATE "C"`;
+  const matches = new Map<string, string[]>();
+  for (const row of rows) {
+    const key = pairKey({ branchId: row.branch_id, intentId: row.intent_id });
+    matches.set(key, [...(matches.get(key) ?? []), row.id]);
+  }
+  return matches;
+}
+
+/** `currentMatches`' key for a branch and a request. */
+export const pairKey = (pair: BranchRequest): string => `${pair.branchId} ${pair.intentId}`;
+
 /** An open request the predicate admits a branch to: its id, its routing, its current revision and version. */
 export interface AdmittedIntent {
   readonly intentId: string;

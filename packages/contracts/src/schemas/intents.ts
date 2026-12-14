@@ -326,7 +326,7 @@ export const LeadMatch = named(
 
 export const BranchOfferState = named(
   "BranchOfferState",
-  "What the branch knows of its offer: sent; to_reconfirm after the request's revision (T26); withdrawn by the branch; expired at its validity; declined by the buyer (T27); ended with the lead, for a reason it isn't told (FQ69); reserved by the buyer. Whether the buyer sees it is never said: an offer above the budget reads exactly like any other, and is never declined (T8).",
+  "What the branch knows of its offer: sent; to_reconfirm after the request's revision (T26); withdrawn by the branch; expired at its validity; declined by the buyer (T27); ended with the lead, or once the request's current revision no longer takes it from its registration (the branch answers again from one that matches), for a reason it isn't told (FQ69); reserved by the buyer. Whether the buyer sees it is never said: an offer above the budget reads exactly like any other, and is never declined (T8).",
   Type.Enum(["sent", "to_reconfirm", "withdrawn", "expired", "declined", "ended", "reserved"]),
 );
 
@@ -515,7 +515,7 @@ const offerFields = {
 
 export const BuyerOfferState = named(
   "BuyerOfferState",
-  "active: comparable and reservable; to_reconfirm: waiting for the shop after the buyer's revision (T26); withdrawn by its shop, for a revision its branch isn't eligible for (FQ69), or because its registration was paused, removed or made unavailable (cat §5.3); expired; declined by the buyer; reserved; suspended with its request's removal by Mon Bro (spec §19; FQ74). Only active is reservable; the others stay readable with their action disabled (T27).",
+  "active: comparable and reservable; to_reconfirm: waiting for the shop after the buyer's revision (T26); withdrawn by its shop, for a revision that no longer takes it from its branch's registration (FQ69), or because its registration was paused, removed or made unavailable (cat §5.3); expired; declined by the buyer; reserved; suspended with its request's removal by Mon Bro (spec §19; FQ74). Only active is reservable; the others stay readable with their action disabled (T27).",
   Type.Enum(["active", "to_reconfirm", "withdrawn", "expired", "declined", "reserved", "suspended"]),
 );
 

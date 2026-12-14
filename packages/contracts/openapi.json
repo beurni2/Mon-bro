@@ -39175,7 +39175,7 @@
         }
       },
       "BranchOfferState": {
-        "description": "What the branch knows of its offer: sent; to_reconfirm after the request's revision (T26); withdrawn by the branch; expired at its validity; declined by the buyer (T27); ended with the lead, for a reason it isn't told (FQ69); reserved by the buyer. Whether the buyer sees it is never said: an offer above the budget reads exactly like any other, and is never declined (T8).",
+        "description": "What the branch knows of its offer: sent; to_reconfirm after the request's revision (T26); withdrawn by the branch; expired at its validity; declined by the buyer (T27); ended with the lead, or once the request's current revision no longer takes it from its registration (the branch answers again from one that matches), for a reason it isn't told (FQ69); reserved by the buyer. Whether the buyer sees it is never said: an offer above the budget reads exactly like any other, and is never declined (T8).",
         "type": "string",
         "enum": [
           "sent",
@@ -40294,7 +40294,7 @@
         }
       },
       "BuyerOfferState": {
-        "description": "active: comparable and reservable; to_reconfirm: waiting for the shop after the buyer's revision (T26); withdrawn by its shop, for a revision its branch isn't eligible for (FQ69), or because its registration was paused, removed or made unavailable (cat §5.3); expired; declined by the buyer; reserved; suspended with its request's removal by Mon Bro (spec §19; FQ74). Only active is reservable; the others stay readable with their action disabled (T27).",
+        "description": "active: comparable and reservable; to_reconfirm: waiting for the shop after the buyer's revision (T26); withdrawn by its shop, for a revision that no longer takes it from its branch's registration (FQ69), or because its registration was paused, removed or made unavailable (cat §5.3); expired; declined by the buyer; reserved; suspended with its request's removal by Mon Bro (spec §19; FQ74). Only active is reservable; the others stay readable with their action disabled (T27).",
         "type": "string",
         "enum": [
           "active",
@@ -52293,7 +52293,7 @@
         ]
       },
       "UploadCreate": {
-        "description": "Ask for a signed upload URL, for a merchant whose owner or manager the caller is. The upload belongs to the caller and that merchant: no one else can attach it.",
+        "description": "Ask for a signed upload URL, for a merchant whose owner or manager the caller is, or, for an `offer_photo`, whose staff answering requests at one of its branches the caller is (spec §18). The upload belongs to the caller and that merchant: no one else can attach it.",
         "type": "object",
         "required": [
           "purpose",
@@ -52323,12 +52323,13 @@
         "additionalProperties": false
       },
       "UploadPurpose": {
-        "description": "What an upload is for, which decides where it ends up (ADR-010): a verification document stays private and is read only through Studio's short-lived URLs; a branch or catalog photo becomes a public derivative, shown on no public page until its merchant is approved (Stage 7).",
+        "description": "What an upload is for, which decides where it ends up (ADR-010): a verification document stays private and is read only through Studio's short-lived URLs; a branch or catalog photo becomes a public derivative, shown on no public page until its merchant is approved (Stage 7); an offer's photo of the actual item stays private, read by the request's buyer and Studio alone through short-lived URLs (T14, T71), never made public.",
         "type": "string",
         "enum": [
           "verification_document",
           "branch_photo",
-          "catalog_photo"
+          "catalog_photo",
+          "offer_photo"
         ]
       },
       "UploadStatus": {

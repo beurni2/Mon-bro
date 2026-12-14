@@ -118,8 +118,9 @@ export type Request =
   /**
    * An upload for a merchant (createUpload; ADR-010): a verification document, its owner alone, who
    * alone submits the verification it goes in; a branch or catalog photo, the owner or whoever holds
-   * `manage_branches` at one of its branches (FQ35). Its other staff can see the merchant, so they're
-   * refused; to anyone else it doesn't exist (T7).
+   * `manage_branches` at one of its branches (FQ35); an offer's photo of the actual item, also whoever
+   * holds `answer_requests` at one of them (spec §18; T71). Its other staff can see the merchant, so
+   * they're refused; to anyone else it doesn't exist (T7).
    */
   | { readonly action: "upload.create"; readonly merchantId: string; readonly purpose: UploadPurpose }
   /**
@@ -138,7 +139,7 @@ export type Request =
 export const BUYER_UPLOADS: readonly string[] = ["request_photo", "case_evidence"];
 
 /** What an upload is for (the contract's UploadPurpose). */
-export type UploadPurpose = "verification_document" | "branch_photo" | "catalog_photo";
+export type UploadPurpose = "verification_document" | "branch_photo" | "catalog_photo" | "offer_photo";
 
 /**
  * The tasks that name a catalog variant (spec §6, §9, §18): answering a request with an exact
@@ -234,7 +235,9 @@ function mayUpload(
   const allowed =
     purpose === "verification_document"
       ? owns(grants, merchantId, now)
-      : owns(grants, merchantId, now) || capableSomewhere(grants, merchantId, "manage_branches", now);
+      : owns(grants, merchantId, now) ||
+        capableSomewhere(grants, merchantId, "manage_branches", now) ||
+        (purpose === "offer_photo" && capableSomewhere(grants, merchantId, "answer_requests", now));
   if (allowed) return ALLOW;
   return worksAt(grants, merchantId, now) ? refuse("FORBIDDEN") : refuse("NOT_FOUND");
 }
