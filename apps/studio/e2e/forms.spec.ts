@@ -48,7 +48,7 @@ const PAGES: readonly Shown[] = [
     forms: 1,
     choices: { getStudioCatalogProposal: "example=web-proposal-v2", listCategories: "example=web-categories-tv" },
   },
-  { path: "/catalogue/suggestions/csg_telesahel_43ts", heading: "Examiner la suggestion", forms: 0 },
+  { path: "/catalogue/suggestions/csg_telesahel_43ts", heading: "Examiner la suggestion", forms: 1 },
   { path: "/catalogue/fusion", heading: "Choisir le doublon", forms: 2 },
   {
     path: "/catalogue/fusion?doublon=var_smart_tv_43_doublon&cible=var_smart_tv_43",

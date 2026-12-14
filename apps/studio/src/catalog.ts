@@ -1,10 +1,10 @@
-// S02's catalog (spec §6, §19, §24, §26; cat §6.1; ux §19, §27; T54, T59; FQ79), the parts that are
-// rules rather than layout: whether a proposal waits for Studio's decision, how a proposed pack
-// reads, the decision bodies the contract takes (decideCatalogSubmission, slice 4b) and what a form
-// still lacks, and the checks a merge asks for
-// before it's sent. The queue's filters and submissions v2's words are src/submissions.ts's since
+// S02's catalog (spec §6, §19, §24, §26; cat §6.1, §6.3; ux §19, §27; T54, T59; FQ79), the parts that
+// are rules rather than layout: whether a proposal or a buyer's suggestion waits for Studio's
+// decision, how a proposed pack reads, the decision bodies the contract takes (decideCatalogSubmission,
+// slice 4b; decideCatalogSuggestion, slice 4d) and what a form still lacks, and the checks a merge
+// asks for before it's sent. The queue's filters and submissions v2's words are src/submissions.ts's since
 // slice 4a. The pages and the server steps use these; src/catalog.test.ts tests them.
-import type { ProposalBody, VariantBody } from "./api.ts";
+import type { ProposalBody, SuggestionBody, VariantBody } from "./api.ts";
 import { cleanReason } from "./command.ts";
 import { t } from "./strings.ts";
 
@@ -149,6 +149,73 @@ export function decisionBody(draft: Draft): { readonly body: DecisionBody } | { 
     case "request_information": {
       const message = cleanReason(draft.message);
       // Studio's own note is optional: absent when nothing was typed, lacking only when too long.
+      const typed = draft.reason.trim() !== "";
+      if (message === null) missing.push("message");
+      if (typed && reason === null) missing.push("reason");
+      if (missing.length > 0 || message === null) return { missing };
+      return { body: { outcome: "request_information", message, ...(typed && reason !== null ? { reason } : {}) } };
+    }
+    case "reject":
+      return reason === null ? { missing: ["reason"] } : { body: { outcome: "reject", reason } };
+  }
+}
+
+/** True when a buyer's suggestion waits for Studio's decision: decideCatalogSuggestion answers
+ * STATE_CONFLICT to any other (waiting for the buyer's answer, resolved or rejected). */
+export function suggestionDecidable(status: SuggestionBody["status"]): boolean {
+  return status === "submitted";
+}
+
+/** A decision on a buyer's suggestion (cat §6.3): resolve it to a published entry, ask the buyer for
+ * information, or reject it. */
+export type SuggestionOutcome = "resolve" | "request_information" | "reject";
+
+/** What a suggestion's decision form holds, as the operator filled it in. */
+export interface SuggestionDraft {
+  readonly outcome: SuggestionOutcome;
+  /** The published family or variant chosen, for a resolution; "" when none. */
+  readonly entry: string;
+  /** What the buyer reads, for a request for information. */
+  readonly message: string;
+  /** The note or the reason as typed. */
+  readonly reason: string;
+}
+
+/** A field a suggestion's decision still needs: the entry, the message the buyer reads, or the note
+ * or reason. */
+export type SuggestionMissing = "entry" | "message" | "reason";
+
+export type SuggestionDecisionBody =
+  | { outcome: "resolve"; entry_id: string; reason: string }
+  | { outcome: "request_information"; message: string; reason?: string }
+  | { outcome: "reject"; reason: string };
+
+/**
+ * The body the contract takes for a suggestion's draft, or what it still lacks (slice 4d), each text
+ * trimmed and at most the contract's 500 characters:
+ * - a resolution names the published family or variant, with a note: the contract makes the note
+ *   optional, Studio asks it for every decision as 4b does (ux §19's review lists the reason), an
+ *   audit note the buyer never reads;
+ * - a request for information carries the message the buyer reads and answers, and Studio's own
+ *   note only when one was written;
+ * - a rejection carries the reason the buyer reads.
+ * A decision sends only its own fields.
+ */
+export function suggestionBody(
+  draft: SuggestionDraft,
+): { readonly body: SuggestionDecisionBody } | { readonly missing: readonly SuggestionMissing[] } {
+  const reason = cleanReason(draft.reason);
+  const missing: SuggestionMissing[] = [];
+  switch (draft.outcome) {
+    case "resolve": {
+      const entry = idOf(draft.entry);
+      if (entry === null) missing.push("entry");
+      if (reason === null) missing.push("reason");
+      if (entry === null || reason === null) return { missing };
+      return { body: { outcome: "resolve", entry_id: entry, reason } };
+    }
+    case "request_information": {
+      const message = cleanReason(draft.message);
       const typed = draft.reason.trim() !== "";
       if (message === null) missing.push("message");
       if (typed && reason === null) missing.push("reason");

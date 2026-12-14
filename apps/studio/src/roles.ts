@@ -23,6 +23,7 @@ export const OPERATION_ROLES = {
   decideCatalogSubmission: ["admin"],
   listStudioCatalogSubmissions: ["admin"],
   getStudioCatalogSuggestion: ["admin"],
+  decideCatalogSuggestion: ["admin"],
   previewVariantMerge: ["admin"],
   mergeVariants: ["admin"],
   listFeatureSwitches: ["admin"],

@@ -1698,8 +1698,88 @@
       "resolvedNote": "L’acheteur vérifie l’entrée avant de publier sa demande. Rien n’est envoyé aux boutiques.",
       "reason": "Motif transmis à l’acheteur",
       "waitingBuyer": "En attente de la réponse de l’acheteur.",
-      "decideLater": "La décision sur une suggestion n’est pas encore disponible dans Studio.",
-      "back": "Revenir à la file"
+      "back": "Revenir à la file",
+      "resolve": "Résoudre vers une entrée publiée",
+      "ask": "Demander des informations",
+      "reject": "Refuser avec un motif",
+      "decideNote": "L’acheteur reçoit la décision dans l’app ; il n’est jamais nommé ici.",
+      "noDecision": "Cette suggestion est déjà décidée : aucune autre décision n’est possible.",
+      "noVersion": "La page n’a pas envoyé la version de la suggestion : rechargez-la avant de décider.",
+      "form": {
+        "back": "Revenir à la suggestion",
+        "noteHelp": "Note interne, gardée dans le dossier : l’acheteur ne la lit pas. Elle est obligatoire pour enregistrer la décision.",
+        "after": "État après confirmation"
+      },
+      "resolveForm": {
+        "title": "Résoudre la suggestion",
+        "chooseTitle": "Entrée à retenir",
+        "chooseHelp": "Une famille ou une variante publiée, ni archivée ni fusionnée. L’acheteur vérifie qu’elle correspond à ce qu’il cherche.",
+        "searchLabel": "Chercher une entrée publiée",
+        "searchPlaceholder": "Télésahel 43",
+        "searchHelp": "Mots du titre, une marque, un modèle ou un code-barres.",
+        "searchButton": "Chercher",
+        "results": "Résultats pour « {q} »",
+        "noResult": "Aucune entrée publiée ne correspond à « {q} ».",
+        "allRefused": "Les entrées trouvées pour « {q} » ont été refusées par le service.",
+        "searchUnavailable": "La recherche ne répond pas pour le moment. Réessayez.",
+        "entryMissing": "Choisissez l’entrée publiée.",
+        "entryRefused": "Cette entrée ne peut pas être choisie : elle n’est pas publiée, ou elle a été archivée. Choisissez-en une autre.",
+        "code": "Identifiant stable : {id}",
+        "codeVersion": "Identifiant stable : {id} · version publiée {number}",
+        "panelTitle": "Note de résolution",
+        "buyer": "L’acheteur vérifie l’entrée avant de publier sa demande. Rien n’est envoyé aux boutiques.",
+        "confirm": "Confirmer la résolution"
+      },
+      "askForm": {
+        "title": "Demander une précision",
+        "suggestionTitle": "Suggestion en attente de réponse",
+        "source": "Source",
+        "sourceBuyer": "Acheteur",
+        "after": "État après envoi",
+        "panelTitle": "Message adressé à l’acheteur",
+        "messageLabel": "Votre message",
+        "messageHelp": "Ce que l’acheteur lit et à quoi il répond, en 500 caractères au plus. Mon Bro tutoie les acheteurs.",
+        "messageMissing": "Écrivez le message adressé à l’acheteur, en 500 caractères au plus.",
+        "placeholder": "Écrire le message",
+        "noteHelp": "Facultatif. Note interne, gardée dans le dossier : l’acheteur ne la lit pas.",
+        "kept": "L’acheteur garde sa suggestion et peut répondre dans son suivi.",
+        "confirm": "Envoyer la demande de précision"
+      },
+      "rejectForm": {
+        "title": "Refuser la suggestion",
+        "current": "État actuel",
+        "visibleTitle": "L’acheteur recevra ce motif",
+        "visible": "Le motif explique la décision et reste visible dans le suivi de sa suggestion. Mon Bro tutoie les acheteurs.",
+        "panelTitle": "Motif visible par l’acheteur",
+        "label": "Motif du refus",
+        "help": "Dites ce qui manque ou ce qui ne convient pas, ou comment trouver le produit au catalogue.",
+        "missing": "Indiquez le motif du refus, en 500 caractères au plus.",
+        "confirm": "Confirmer le refus"
+      },
+      "recorded": {
+        "resolved": "Suggestion résolue",
+        "asked": "Demande de précision envoyée",
+        "rejected": "Suggestion refusée",
+        "entryLine": "{title} · {kind} · {id}",
+        "buyerTitle": "Suggestion acheteur · {id}",
+        "buyerResolved": "L’acheteur doit vérifier l’identité résolue puis publier lui-même. Son brouillon reste privé. Rien n’est envoyé aux boutiques.",
+        "buyerAsked": "L’acheteur lit votre message dans le suivi de sa suggestion et peut y répondre.",
+        "buyerRejected": "L’acheteur pourra lire le motif dans le suivi de sa suggestion.",
+        "openEntry": "Ouvrir l’entrée",
+        "kindFamily": "Famille",
+        "kindVariant": "Variante"
+      },
+      "conflict": {
+        "changedTitle": "Suggestion modifiée",
+        "changedCard": "La suggestion a changé",
+        "body": "La suggestion a été rechargée.",
+        "now": "Suggestion · {status}",
+        "reload": "Recharger la suggestion"
+      },
+      "problem": {
+        "gone": "Cette suggestion n’est plus accessible.",
+        "changed": "La suggestion a changé depuis votre lecture : l’acheteur a répondu ou l’a corrigée. Elle a été rechargée ; vérifiez-la, puis confirmez à nouveau."
+      }
     },
     "approve": {
       "title": "Approuver comme nouvelle variante",

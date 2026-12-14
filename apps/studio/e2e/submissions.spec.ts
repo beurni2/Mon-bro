@@ -4,7 +4,7 @@
 // product as the shop's answer corrected it and as sent, a reference photo as private evidence, the
 // consent, the exchanges, the duplicate group, waiting for the shop, withdrawn, and decided with the
 // registration as the API answered it; a buyer's suggestion, named by its id alone. Slice 4b's
-// decisions are e2e/decisions.spec.ts's.
+// decisions are e2e/decisions.spec.ts's, and 4d's on a suggestion e2e/suggestion-decisions.spec.ts's.
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
 import { accessible, mock, plant, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
@@ -375,9 +375,6 @@ test("a buyer's suggestion is read by its id alone, with its exchanges and its g
     /^Demande de Studio · 2\s+décembre à 0?7\s+h$/u,
     /^Réponse de l’acheteur · 2\s+décembre à 07:30$/u,
   ]);
-  await expect(page.getByRole("region", { name: "En revue" })).toContainText(
-    "La décision sur une suggestion n’est pas encore disponible dans Studio.",
-  );
   const group = page.getByRole("region", { name: "Dossiers regroupés" });
   await expect(group.getByRole("link")).toHaveText("Boutique · Maison Awa · Gounghin");
   await expect(group.getByRole("link")).toHaveAttribute(
@@ -388,7 +385,12 @@ test("a buyer's suggestion is read by its id alone, with its exchanges and its g
     "href",
     "/catalogue?statut=submitted&source=buyer",
   );
-  await expect(page.getByRole("main").getByRole("button")).toHaveCount(0);
+  // Slice 4d's decisions, for an administrator, while it waits for Studio.
+  await expect(page.getByRole("region", { name: "Poursuivre la revue" }).getByRole("button")).toHaveText([
+    "Résoudre vers une entrée publiée",
+    "Demander des informations",
+    "Refuser avec un motif",
+  ]);
   await accessible(page);
   await shoot(page, "S02-suggestion");
 });

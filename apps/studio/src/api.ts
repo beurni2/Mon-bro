@@ -133,6 +133,7 @@ export type OperationId =
   | "listCategories"
   | "listStudioCatalogSubmissions"
   | "getStudioCatalogSuggestion"
+  | "decideCatalogSuggestion"
   | "getStudioCatalogProposal"
   | "decideCatalogSubmission"
   | "searchVariants"
