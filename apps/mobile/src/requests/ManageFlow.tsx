@@ -21,7 +21,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useApi } from "../api/ApiContext.tsx";
-import { newCommand } from "../api/commands.ts";
+import { keepsKey, newCommand } from "../api/commands.ts";
 import { addIntentZones, closeIntent, intentQuery, renewIntent, stateNow, type Zone } from "../api/intents.ts";
 import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
@@ -52,6 +52,11 @@ const targetOf = (intent: IntentBody): Target => ({
   version: intent.version,
   was: stateNow({ state: intent.state, expiresAt: intent.expires_at }, intent.server_time),
 });
+
+/** A notice said while a try with no answer is still held (lost, or too many tries after it): a read
+ * of the request then says what that try did. */
+const holdsTry = (notice: ManageNotice) =>
+  notice.kind === "lost" || (notice.kind === "rateLimited" && notice.held === true);
 
 /** The way a failed command is said, and whether the request is read again. */
 function noticeOf(error: unknown): { notice: ManageNotice; readAgain: boolean } {
@@ -168,11 +173,16 @@ export function useManage(found: IntentBody | null | undefined) {
         if (mounted.current) say({ kind: "lost" }, sent.version);
         return;
       }
-      hold(null);
+      // A refusal that judged nothing (too many tries, an ended session) leaves a try with no answer
+      // held: its key may have been applied, and the next press sends it again (T54).
+      if (!keepsKey(error)) hold(null);
       const failed = noticeOf(error);
       if (failed.readAgain) void client.invalidateQueries({ queryKey: keys.intent(sent.id) });
       if (!mounted.current) return;
-      say(failed.notice, sent.version);
+      say(
+        failed.notice.kind === "rateLimited" && again ? { ...failed.notice, held: true } : failed.notice,
+        sent.version,
+      );
       // The question no longer fits a request that changed, or that no shop can answer now.
       if (failed.readAgain || failed.notice.kind === "noneNow") setAsk(null);
     } finally {
@@ -189,7 +199,7 @@ export function useManage(found: IntentBody | null | undefined) {
     if (ask && held.current?.target.id === ask.target.id)
       void client.invalidateQueries({ queryKey: keys.intent(ask.target.id) });
     setAsk(null);
-    setSaid((was) => (was?.notice.kind === "lost" ? was : null));
+    setSaid((was) => (was && holdsTry(was.notice) ? was : null));
   }, [ask, client]);
 
   // What the detail shows of the last command, as the request now reads: a result only while the
@@ -200,7 +210,7 @@ export function useManage(found: IntentBody | null | undefined) {
   const notice: ManageNotice | null =
     said === null
       ? null
-      : moved && said.notice.kind === "lost"
+      : moved && holdsTry(said.notice)
         ? { kind: "changed" }
         : moved && (said.notice.kind === "extended" || said.notice.kind === "reopened")
           ? null
@@ -294,7 +304,7 @@ export function AddZonesScreen() {
   const own = found?.zones.map((zone) => ({ id: zone.id, name: zone.name })) ?? [];
   // Zones ticked that a read shows the request now holds: a try with no answer added them.
   const pending = picked.filter((zone) => !own.some((one) => one.id === zone.id));
-  const addedSince = said?.notice.kind === "lost" && picked.length > 0 && pending.length === 0;
+  const addedSince = said !== null && holdsTry(said.notice) && picked.length > 0 && pending.length === 0;
   const shownDone = done ?? (addedSince && found ? found.zones.map((zone) => zone.name) : null);
   const state = found ? stateNow({ state: found.state, expiresAt: found.expires_at }, found.server_time) : null;
   // Only an active request takes zones: an expired one says so, any other no longer takes them.
@@ -394,12 +404,14 @@ export function AddZonesScreen() {
         if (mounted.current) say({ kind: fresh ? "changed" : "lost" });
         return;
       }
-      lost.current = null;
+      // As for the commands: too many tries or an ended session leave a try with no answer held.
+      if (!keepsKey(error)) lost.current = null;
       const failed = noticeOf(error);
       if (failed.readAgain) void client.invalidateQueries({ queryKey: keys.intent(found.id) });
       // A zone closed meanwhile: the city's zones read again, so it's no longer offered.
       if (failed.notice.kind === "zoneClosed") void client.invalidateQueries({ queryKey: keys.zones(city?.id ?? "") });
-      if (mounted.current) say(failed.notice);
+      if (mounted.current)
+        say(failed.notice.kind === "rateLimited" && tried ? { ...failed.notice, held: true } : failed.notice);
     } finally {
       sending.current = false;
       if (mounted.current) setBusy(false);

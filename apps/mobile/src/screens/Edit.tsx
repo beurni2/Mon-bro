@@ -24,7 +24,7 @@ import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { Txt } from "../ui/Txt.tsx";
 import { ProductHead } from "./Compose.tsx";
-import { noticeWords } from "./Manage.tsx";
+import { tooManyTitle } from "./failures.ts";
 import { PrivateBudget, requirementsLine, valueText } from "./Publish.tsx";
 
 /** Why "Enregistrer les modifications" didn't save, when it didn't. */
@@ -32,7 +32,16 @@ export type EditStop =
   | {
       kind: "offline" | "lost" | "failed" | "changed" | "none" | "expired" | "photo" | "productMoved" | "productGone";
     }
-  | { kind: "rateLimited"; wait: number | null };
+  /** `held`: the try with no answer before it is still held, and may have saved. */
+  | { kind: "rateLimited"; wait: number | null; held?: boolean | undefined };
+
+/** Too many tries' words: the server's wait, and whether an earlier try may have saved. */
+export function tooManyWords(stop: { wait: number | null; held?: boolean | undefined }): {
+  title: string;
+  body: string;
+} {
+  return { title: tooManyTitle(stop.wait), body: tb(stop.held ? "edit.lostBody" : "manage.rateLimitedBody") };
+}
 
 /** What the edit did, from the answer (`known`) or, after a try whose answer never came, from the
  * request read again: the counts then aren't known. `revision` is the request's "Version N" as B08
@@ -141,7 +150,7 @@ function StopPanel({
   onProduct: () => void;
 }) {
   if (stop.kind === "rateLimited") {
-    const words = noticeWords(stop);
+    const words = tooManyWords(stop);
     return (
       <FailurePanel tone="wait" icon="clock" title={words.title} testID="edit-rate-limited">
         {words.body}

@@ -8,18 +8,29 @@
 // A screen holds its action's command with `useCommand`: `key()` gives the same key for every try
 // until the server has answered the action, and `settle(error)` starts a new command for the next
 // action once it has (a receipt, or a refusal on its merits), but keeps the key after `offline` or
-// `unavailable`, when nobody knows whether the server did it. `key(body)` also starts a new command
-// when what's sent changed since the last try (another document chosen, say): that's another
-// action, which a server that did the first refuses on its merits, never IDEMPOTENCY_MISMATCH.
+// `unavailable`, when nobody knows whether the server did it, and after a refusal that judged
+// nothing (`keepsKey`: RATE_LIMITED, or a session that ended): the server rolls a refusal back with
+// its receipt, so the same key is judged afresh, and a try that followed a lost answer still sends
+// the key that answer may have used. `key(body)` also starts a new command when what's sent changed
+// since the last try (another document chosen, say): that's another action, which a server that did
+// the first refuses on its merits, never IDEMPOTENCY_MISMATCH.
 import { randomUUID } from "expo-crypto";
 import { useMemo, useRef } from "react";
 
-import { retryable } from "./query.ts";
+import { FailureError, retryable } from "./query.ts";
 
 export type Command = { readonly key: string };
 
 export function newCommand(): Command {
   return { key: randomUUID() };
+}
+
+/** Whether a command's key stays for the next try after `error`: no answer (`retryable`), or a
+ * refusal that judged nothing, too many tries or a session that ended. */
+export function keepsKey(error: unknown): boolean {
+  if (retryable(error)) return true;
+  const kind = error instanceof FailureError ? error.failure.kind : null;
+  return kind === "rateLimited" || kind === "signedOut";
 }
 
 export type HeldCommand = { key: (body?: string) => string; settle: (error?: unknown) => void };
@@ -33,7 +44,7 @@ export function useCommand(): HeldCommand {
         return held.current.command.key;
       },
       settle: (error?: unknown) => {
-        if (!retryable(error)) held.current = null;
+        if (!keepsKey(error)) held.current = null;
       },
     }),
     [],

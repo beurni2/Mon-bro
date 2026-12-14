@@ -1116,6 +1116,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B07-apercu-boutique-bas": () => atEnd(publishPreview({})),
   "B07-publication-impossible": () => publishPreview({ stopped: { kind: "offline" } }),
   "B07-publication-non-confirmee": () => publishPreview({ stopped: { kind: "lost" } }),
+  "B07-trop-d-essais": () => publishPreview({ stopped: { kind: "rateLimited", wait: 42, held: false } }),
   "B07-coordonnees-detectees": () => (
     <ContactWarning
       onBack={noop}
@@ -1147,6 +1148,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B06-suggestion-a-corriger": () => suggestForm({ errors: { brand: tb("suggest.errors.text") }, attempt: 1 }),
   "B06-suggestion-non-confirmee": () => atEnd(suggestForm({ stopped: { kind: "lost" } })),
   "B06-suggestion-hors-ligne": () => atEnd(suggestForm({ stopped: { kind: "offline" } })),
+  "B06-suggestion-trop-d-essais": () => atEnd(suggestForm({ stopped: { kind: "rateLimited", wait: 42, held: false } })),
   "B07-recherche-publiee": () => published(false),
   "B07-envoi-en-double": () => published(true),
   "B08-suggestion-en-revue": () =>
@@ -1180,6 +1182,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       { onSearch: noop },
     ),
   "B08-reponse-non-confirmee": () => atEnd(suggestionAsked({}, { kind: "lost" })),
+  "B08-reponse-trop-d-essais": () => atEnd(suggestionAsked({}, { kind: "rateLimited", wait: 42, held: true })),
   "B08-suggestion-changee": () =>
     suggestionAsked({
       said: { text: tb("suggest.view.changed"), body: tb("suggest.view.changedBody"), tone: "changed" },

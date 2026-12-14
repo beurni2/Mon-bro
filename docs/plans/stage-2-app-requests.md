@@ -362,3 +362,30 @@ A photo with a suggestion or an answer (the api lane's slice 3); the product des
 ### States (the Lab)
 
 `B05-aucun-resultat` (now with F04's card and « Proposer ce produit »), `B06-produit-a-suggerer` (F11), `B06-suggestion-envoyee` (F12), `B08-suggestion-en-revue` (F26), `B08-informations-demandees` (F27), `B08-produit-ajoute` (F28); built from components: `B05-aucun-resultat-invite`, `B06-coordonnees-suggestion`, `B08-ma-suggestion`, `B08-suggestion-refusee`; after the review, the stopped states: `B06-suggestion-a-corriger`, `B06-suggestion-non-confirmee`, `B06-suggestion-hors-ligne`, `B08-reponse-non-confirmee`, `B08-suggestion-changee`, `B08-suggestion-introuvable`, `B08-suggestion-hors-ligne`, `B08-suggestions-non-lues`.
+
+## After part 4d: a refusal that judged nothing
+
+4d's review found that too many tries (RATE_LIMITED) and an ended session judge nothing: the server rolls a refusal back with its receipt (`services/api/src/command.ts`), so the same key is judged afresh. B07's publish and B08's commands dropped a try with no answer's key on a 429, so the next press was a new command: for publish, a second request if the lost one had been made (T54); for B08's zones, « La recherche a changé » in place of reading the request that holds them. 4d kept the key in its own flows (`unjudged`); this branch (`app/st2-command-keys`) makes it one rule for every command.
+
+- `apps/mobile/src/api/commands.ts` `keepsKey(error)`: no answer (`retryable`), RATE_LIMITED or `signedOut`. `useCommand`'s `settle` keeps the key after any of them (Espace Pro's commands).
+- B07's publish, F11's suggestion and F27's answer: a try that followed one with no answer keeps that key and still says « non confirmée »; a first try's key goes, so a later offline press doesn't say a try may have gone.
+- B08's commands and zones, and B08's edit (which kept it only after RATE_LIMITED): what they hold stays held.
+
+### Tests first
+
+- `tests/api-commands.test.ts`: a 429 keeps the key; `keepsKey` for each kind of failure.
+- `tests/publish.test.tsx`: a first 429 keeps no pending key; lost, then 429, then the same key, « Envoi en double », one request.
+- `tests/manage.test.tsx`: a renewal lost, then 429, then the same key and If-Match, extended once; zones lost, then 429, then the request read, the zones added.
+- `tests/suggest.test.tsx`: the suggestion's and the answer's rate-limit tests say the new rule.
+
+No screen changes, so no Lab state.
+
+### After the review
+
+A fresh subagent's review (no must-fix) found three more places, fixed in the branch's second commit:
+
+- Mes produits' registration (F08) holds its key in the branch's selection, not `useCommand`, and dropped it on a 429: `holdRegistration` returns what was in flight before, and `restoreInFlight` gives it back after a refusal that judged nothing (a lost try stays in flight with its key and time); F08 or the review says the server's wait (`products.review.rateLimited`). The changes and an availability say it too.
+- The wait was hidden: B07, F11 and F27 say « Trop d’essais. Réessaie dans 00:42. » (`tooManyTitle`), with no button but their own send, and a body that keeps what is known: a held try's « … a peut-être été … » words, else nothing published or sent. B08's commands, zones and edit say the lost try's words in place of « Rien n’a changé » while one is held, and read its outcome after a 429 as after a lost answer.
+- A try of other terms refused without being judged gives back the lost try held before it.
+
+Lab states built from components: `B07-trop-d-essais`, `B06-suggestion-trop-d-essais`, `B08-reponse-trop-d-essais`.

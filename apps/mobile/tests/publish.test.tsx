@@ -20,6 +20,7 @@
 // - nothing of a request but its list's whitelisted fields reaches the phone's storage.
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { formatAmount } from "@monbro/domain/format";
+import { onlineManager } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { act, fireEvent, renderRouter, screen, within } from "expo-router/testing-library";
 
@@ -39,6 +40,7 @@ import {
   patteDoie,
   pissy,
   pressBack,
+  refusal,
   removeFakeApi,
   reply,
   sent,
@@ -289,6 +291,94 @@ test("a try with no answer keeps its key with the draft: after a restart the sam
   expect(posts[1]?.key).toBe(first?.key);
   expect(world.intents).toHaveLength(1);
   expect(await kept()).toBeNull();
+});
+
+test("too many tries judge nothing: the server's wait said; after a try with no answer the key stays, a first try's goes", async () => {
+  signIn();
+  await openWith();
+  await toPreview();
+  const press = async () => {
+    await fireEvent.press(screen.getByTestId("preview-publish"));
+    await settle();
+  };
+  const offline = async (to: boolean) => {
+    await act(() => {
+      onlineManager.setOnline(!to);
+    });
+  };
+  // A first try refused for too many tries: the wait said, nothing judged, and no key kept for the
+  // next; offline afterwards, nothing says a try may have published.
+  reply("POST /v1/intents", refusal(429, "RATE_LIMITED", { retry_after_seconds: 30 }));
+  await press();
+  expect(await screen.findByTestId("preview-rateLimited")).toBeTruthy();
+  expect(screen.getByText(tb("manage.rateLimited", { time: "00:30" }))).toBeTruthy();
+  expect(screen.getByText(tb("publish.rateLimitedBody"))).toBeTruthy();
+  expect(screen.queryByTestId("preview-retry")).toBeNull();
+  expect((await kept())?.draft.pending).toBeUndefined();
+  await offline(true);
+  await press();
+  expect(screen.getByText(tb("publish.offlineTitle"))).toBeTruthy();
+  await offline(false);
+
+  // A try with no answer, then too many tries: the lost try may have published, so its key stays,
+  // and the wait says so.
+  reply(
+    "POST /v1/intents",
+    (next) => {
+      next();
+      return Promise.reject(new TypeError("Network request failed"));
+    },
+    refusal(429, "RATE_LIMITED", { retry_after_seconds: 30 }),
+  );
+  await press();
+  expect(await screen.findByTestId("preview-lost")).toBeTruthy();
+  await press();
+  expect(await screen.findByTestId("preview-rateLimited")).toBeTruthy();
+  expect(screen.getByText(tb("publish.lostBody"))).toBeTruthy();
+  const lost = sent("POST", "/v1/intents")[1];
+  expect((await kept())?.draft.pending?.key).toBe(lost?.key);
+  await offline(true);
+  await press();
+  expect(screen.getByTestId("preview-lost")).toBeTruthy();
+  await offline(false);
+
+  // The next try sends that key again: the server's answer is the request the lost try made.
+  await press();
+  expect(await screen.findByTestId("published-double")).toBeTruthy();
+  const posts = sent("POST", "/v1/intents");
+  expect(posts).toHaveLength(4);
+  expect(posts[1]?.key).not.toBe(posts[0]?.key);
+  expect(posts.slice(1).map((one) => one.key)).toEqual([lost?.key, lost?.key, lost?.key]);
+  expect(world.intents).toHaveLength(1);
+});
+
+test("a changed request refused for too many tries gives back the try with no answer before it", async () => {
+  signIn();
+  await openWith({ extraZones: [ouaga2000] });
+  await toPreview();
+  reply("POST /v1/intents", () => Promise.reject(new TypeError("Network request failed")));
+  await fireEvent.press(screen.getByTestId("preview-publish"));
+  await settle();
+  expect(await screen.findByTestId("preview-lost")).toBeTruthy();
+  const first = (await kept())?.draft.pending;
+  expect(first?.key).toBe(sent("POST", "/v1/intents")[0]?.key);
+  // The zone added taken off: another request, under another key, refused without being judged.
+  await act(() => {
+    router.back();
+  });
+  await settle();
+  await fireEvent.press(await screen.findByTestId(`publish-extra-${ouaga2000.id}`));
+  await settle();
+  await toPreview();
+  reply("POST /v1/intents", refusal(429, "RATE_LIMITED", { retry_after_seconds: 30 }));
+  await fireEvent.press(screen.getByTestId("preview-publish"));
+  await settle();
+  expect(await screen.findByTestId("preview-rateLimited")).toBeTruthy();
+  expect(screen.getByText(tb("publish.rateLimitedBody"))).toBeTruthy();
+  expect(sent("POST", "/v1/intents")[1]?.key).not.toBe(first?.key);
+  // The lost try's key is held again, for its own terms.
+  expect((await kept())?.draft.pending).toEqual(first);
+  expect(world.intents).toEqual([]);
 });
 
 test("a changed request after a try with no answer is a new key; a refusal on its merits keeps none", async () => {

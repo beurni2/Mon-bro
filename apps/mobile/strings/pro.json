@@ -787,7 +787,9 @@
       "empty": "Aucun produit sélectionné.",
       "forbidden": "Votre rôle ne permet pas de gérer les produits de cette boutique.",
       "gone": "Cette boutique n’est plus accessible depuis ce compte.",
-      "invalid": "Vérifiez votre sélection, puis réessayez."
+      "invalid": "Vérifiez votre sélection, puis réessayez.",
+      "rateLimited": "Trop d’essais. Réessayez dans {time}.",
+      "rateLimitedLater": "Trop d’essais. Réessayez plus tard."
     },
     "resume": {
       "title": "Enregistrement à reprendre",

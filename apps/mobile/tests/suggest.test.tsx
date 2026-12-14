@@ -301,22 +301,69 @@ test("an answer lost after the server kept the suggestion: the try sends the sam
   expect((await kept())?.suggestion?.id).toBe("sug_1");
 });
 
-test("too many tries or a session that ended judge nothing: the key stays for the next try", async () => {
+test("too many tries judge nothing: the server's wait said; after a try with no answer the key stays, a first try's goes", async () => {
   signIn();
   await open("/trouve-moi-ca/suggerer", {});
+  const offline = async (to: boolean) => {
+    await act(() => {
+      onlineManager.setOnline(!to);
+    });
+  };
+  // A first try refused for too many tries: the wait said, nothing went, so nothing is held, and
+  // offline afterwards nothing says a try may have gone.
   reply("POST /v1/catalog/suggestions", refusal(429, "RATE_LIMITED", { retry_after_seconds: 30 }));
   await press("suggest-send");
-  expect(await screen.findByTestId("suggest-failed")).toBeTruthy();
-  expect((await kept())?.suggesting?.key).toBe(posts()[0]?.key);
-  // After a lost answer, a refusal that judged nothing still can't say nothing went.
+  expect(await screen.findByTestId("suggest-rateLimited")).toBeTruthy();
+  expect(screen.getByText(tb("manage.rateLimited", { time: "00:30" }))).toBeTruthy();
+  expect(screen.getByText(tb("suggest.rateLimitedBody"))).toBeTruthy();
+  expect(screen.queryByTestId("suggest-retry")).toBeNull();
+  expect((await kept())?.suggesting).toBeUndefined();
+  await offline(true);
+  await press("suggest-send");
+  expect(screen.getByTestId("suggest-offline")).toBeTruthy();
+  await offline(false);
+
+  // After a try with no answer, a refusal that judged nothing can't say nothing went: the key stays.
   reply("POST /v1/catalog/suggestions", lost, refusal(429, "RATE_LIMITED", { retry_after_seconds: 30 }));
-  await press("suggest-retry");
   await press("suggest-retry");
   expect(await screen.findByTestId("suggest-lost")).toBeTruthy();
   await press("suggest-retry");
+  expect(await screen.findByTestId("suggest-rateLimited")).toBeTruthy();
+  expect(screen.getByText(tb("suggest.lostBody"))).toBeTruthy();
+  expect((await kept())?.suggesting?.key).toBe(posts()[1]?.key);
+  await offline(true);
+  await press("suggest-send");
+  expect(screen.getByTestId("suggest-lost")).toBeTruthy();
+  await offline(false);
+  await press("suggest-retry");
   expect(posts()).toHaveLength(4);
-  expect(new Set(posts().map((one) => one.key)).size).toBe(1);
+  expect(posts()[0]?.key).not.toBe(posts()[1]?.key);
+  expect(
+    new Set(
+      posts()
+        .slice(1)
+        .map((one) => one.key),
+    ).size,
+  ).toBe(1);
   expect(await screen.findByTestId("suggest-sent")).toBeTruthy();
+});
+
+test("a try of other words refused for too many tries gives back the try with no answer before it", async () => {
+  signIn();
+  await open("/trouve-moi-ca/suggerer", {});
+  reply("POST /v1/catalog/suggestions", lost);
+  await press("suggest-send");
+  expect(await screen.findByTestId("suggest-lost")).toBeTruthy();
+  const first = (await kept())?.suggesting;
+  expect(first?.key).toBe(posts()[0]?.key);
+  // Other words: another command, refused without being judged; the lost try stays held.
+  await type("suggest-brand", "Hisense");
+  reply("POST /v1/catalog/suggestions", refusal(429, "RATE_LIMITED", { retry_after_seconds: 30 }));
+  await press("suggest-send");
+  expect(await screen.findByTestId("suggest-rateLimited")).toBeTruthy();
+  expect(screen.getByText(tb("suggest.rateLimitedBody"))).toBeTruthy();
+  expect(posts()[1]?.key).not.toBe(first?.key);
+  expect((await kept())?.suggesting).toEqual(first);
 });
 
 test("Android's Back closes the number's warning, not the form", async () => {
@@ -517,7 +564,7 @@ test("Informations demandées: an answer lost after the server kept it gets its 
   expect(world.suggestions[0]?.exchanges).toHaveLength(2);
 });
 
-test("Informations demandées: too many tries keep the answer's key; Android's Back closes the number's warning", async () => {
+test("Informations demandées: too many tries judge nothing, as for the suggestion; Android's Back closes the number's warning", async () => {
   signIn();
   asked();
   await open("/trouve-moi-ca/suggestion/sug_1");
@@ -532,11 +579,58 @@ test("Informations demandées: too many tries keep the answer's key; Android's B
   await press("suggestion-answer-send");
   reply("POST /v1/catalog/suggestions/sug_1/answers", refusal(429, "RATE_LIMITED", { retry_after_seconds: 30 }));
   await press("suggestion-contact-send");
-  expect(await screen.findByTestId("suggestion-answer-failed")).toBeTruthy();
+  // A first try refused for too many tries: the wait said, nothing to press but the send button.
+  expect(await screen.findByTestId("suggestion-answer-rateLimited")).toBeTruthy();
+  expect(screen.getByText(tb("suggest.rateLimitedBody"))).toBeTruthy();
+  expect(screen.queryByTestId("suggestion-answer-retry")).toBeNull();
+  // The next is another command. That one's answer is lost after the server kept it, then too many
+  // tries again: its key stays, said as a try that may have gone, and the last try gets its receipt
+  // (T54).
+  reply(
+    "POST /v1/catalog/suggestions/sug_1/answers",
+    (next) => {
+      next();
+      return lost();
+    },
+    refusal(429, "RATE_LIMITED", { retry_after_seconds: 30 }),
+  );
+  await press("suggestion-answer-send");
+  expect(await screen.findByTestId("suggestion-answer-lost")).toBeTruthy();
   await press("suggestion-answer-retry");
-  expect(answers()).toHaveLength(2);
-  expect(answers()[1]?.key).toBe(answers()[0]?.key);
+  expect(await screen.findByTestId("suggestion-answer-rateLimited")).toBeTruthy();
+  expect(screen.getByText(tb("suggest.view.answerLostBody"))).toBeTruthy();
+  await press("suggestion-answer-send");
   expect(await screen.findByTestId("suggestion-review")).toBeTruthy();
+  const keysSent = answers().map((one) => one.key);
+  expect(keysSent).toHaveLength(4);
+  expect(keysSent[1]).not.toBe(keysSent[0]);
+  expect(keysSent.slice(1)).toEqual([keysSent[1], keysSent[1], keysSent[1]]);
+  expect(world.suggestions[0]?.exchanges).toHaveLength(2);
+});
+
+test("Informations demandées: an answer of other words refused for too many tries gives back the lost answer before it", async () => {
+  signIn();
+  asked();
+  await open("/trouve-moi-ca/suggestion/sug_1");
+  await type("suggestion-answer", "Oui, le Wi-Fi est indiqué.");
+  reply("POST /v1/catalog/suggestions/sug_1/answers", lost);
+  await press("suggestion-answer-send");
+  expect(await screen.findByTestId("suggestion-answer-lost")).toBeTruthy();
+  // Other words: another command, refused without being judged.
+  await type("suggestion-answer", "Oui, avec le Wi-Fi.");
+  reply("POST /v1/catalog/suggestions/sug_1/answers", refusal(429, "RATE_LIMITED", { retry_after_seconds: 30 }));
+  await press("suggestion-answer-send");
+  expect(await screen.findByTestId("suggestion-answer-rateLimited")).toBeTruthy();
+  expect(screen.getByText(tb("suggest.rateLimitedBody"))).toBeTruthy();
+  // The first words again: the lost answer's key, held all along.
+  await type("suggestion-answer", "Oui, le Wi-Fi est indiqué.");
+  await press("suggestion-answer-send");
+  expect(await screen.findByTestId("suggestion-review")).toBeTruthy();
+  const keysSent = answers().map((one) => one.key);
+  expect(keysSent).toHaveLength(3);
+  expect(keysSent[1]).not.toBe(keysSent[0]);
+  expect(keysSent[2]).toBe(keysSent[0]);
+  expect(world.suggestions[0]?.exchanges).toHaveLength(2);
 });
 
 const tclBody = () => ({ ...TCL, attributes: TCL.attributes });

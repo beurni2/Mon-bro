@@ -1015,6 +1015,8 @@ export type RegistrationResumeProps = {
   onRetry: () => void;
   busy: boolean;
   offline: boolean;
+  /** A try refused without being judged (too many tries): the wait, the try in flight kept. */
+  refusal?: string | undefined;
 };
 
 /** F08 · Enregistrement à reprendre. */
@@ -1060,6 +1062,7 @@ export function RegistrationResume(props: RegistrationResumeProps) {
       >
         {body}
       </FailurePanel>
+      <Problems refusal={props.refusal} id="products-resume" />
       {props.rows.map((row) => (
         <Row key={row.id} row={row} id={`products-row-${row.id}`} />
       ))}

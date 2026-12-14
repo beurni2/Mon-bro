@@ -300,6 +300,8 @@ test("too many tries keep a lost try held; the next Réessayer finds it saved", 
   await fireEvent.press(screen.getByTestId("edit-retry"));
   await settle();
   expect(await screen.findByTestId("edit-rate-limited")).toBeTruthy();
+  // The lost try may have saved: the wait doesn't say nothing changed.
+  expect(within(screen.getByTestId("edit-rate-limited")).getByText(tb("edit.lostBody"))).toBeTruthy();
   expect(screen.queryByTestId("edit-keep-editing")).toBeNull();
 
   await save();
@@ -307,6 +309,22 @@ test("too many tries keep a lost try held; the next Réessayer finds it saved", 
   expect(edits()[2]?.body).toEqual(edits()[0]?.body);
   expect(await screen.findByTestId("edit-done")).toBeTruthy();
   expect(world.intents[0]?.version).toBe(2);
+});
+
+test("a first try refused for too many tries: the server's wait, and nothing changed", async () => {
+  signIn();
+  published();
+  await startEdit();
+  await fireEvent.changeText(screen.getByTestId("compose-quantity"), "3");
+  await toReview();
+  reply(
+    "PATCH /v1/intents/int_1",
+    json(429, { code: "RATE_LIMITED", message: "x", request_id: "r", retry_after_seconds: 42 }),
+  );
+  await save();
+  expect(await screen.findByTestId("edit-rate-limited")).toBeTruthy();
+  expect(within(screen.getByTestId("edit-rate-limited")).getByText(tb("manage.rateLimitedBody"))).toBeTruthy();
+  expect(world.intents[0]?.version).toBe(1);
 });
 
 test("with a try held, leaving goes back to the request and reads it again", async () => {

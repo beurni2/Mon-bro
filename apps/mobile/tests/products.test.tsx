@@ -463,6 +463,51 @@ test("a lost answer keeps the selection and its key: F08 says what the server co
   expect(screen.queryByText(tp("products.done.unchanged"))).toBeNull();
 });
 
+test("too many tries after a lost answer judge nothing: the registration stays in flight under its key, the wait said", async () => {
+  await openAs("/pro/boutique/produits/recherche");
+  await settle();
+  await choose(TCL.id, "new");
+  await fireEvent.press(screen.getByTestId("products-review"));
+  reply(`POST ${PRODUCTS}`, lostAfterDone, refusal(429, "RATE_LIMITED", { retry_after_seconds: 30 }));
+  await fireEvent.press(await screen.findByTestId("products-send"));
+  expect(await screen.findByTestId("products-resume")).toBeTruthy();
+  const triedAt = selectionAt(BRANCH).inFlight?.triedAt;
+  await fireEvent.press(screen.getByTestId("products-retry"));
+  await settle();
+  // Still F08, with the server's wait: the lost try may have registered, its key and time kept.
+  expect(screen.getByTestId("products-resume")).toBeTruthy();
+  expect(screen.getByTestId("products-resume-refusal").props.children).toBe(
+    tp("products.review.rateLimited", { time: "00:30" }),
+  );
+  expect(selectionAt(BRANCH).inFlight).toMatchObject({ key: sent("POST", PRODUCTS)[0]?.key, triedAt });
+
+  await fireEvent.press(screen.getByTestId("products-retry"));
+  expect(await screen.findByTestId("products-done")).toBeTruthy();
+  const keysSent = sent("POST", PRODUCTS).map((one) => one.key);
+  expect(keysSent).toEqual([keysSent[0], keysSent[0], keysSent[0]]);
+  expect(world.products.get(BRANCH)).toHaveLength(1);
+  // The server replays its first answer for the same key: registered, not "already there".
+  expect(screen.getByText(tp("products.done.registered"))).toBeTruthy();
+});
+
+test("a first registration refused for too many tries keeps nothing in flight: the wait said, the next send another command", async () => {
+  await openAs("/pro/boutique/produits/recherche");
+  await settle();
+  await choose(TCL.id, "new");
+  await fireEvent.press(screen.getByTestId("products-review"));
+  reply(`POST ${PRODUCTS}`, refusal(429, "RATE_LIMITED", {}));
+  await fireEvent.press(await screen.findByTestId("products-send"));
+  await settle();
+  expect(screen.getByTestId("products-review-refusal").props.children).toBe(tp("products.review.rateLimitedLater"));
+  expect(screen.queryByTestId("products-resume")).toBeNull();
+  expect(selectionAt(BRANCH).inFlight).toBeNull();
+  await fireEvent.press(screen.getByTestId("products-send"));
+  expect(await screen.findByTestId("products-done")).toBeTruthy();
+  const [first, second] = sent("POST", PRODUCTS);
+  expect(second?.key).not.toBe(first?.key);
+  expect(world.products.get(BRANCH)).toHaveLength(1);
+});
+
 test("a registration in flight keeps its key across a restart, and the retry sends it", async () => {
   await openAs("/pro/boutique/produits/recherche");
   await settle();
@@ -655,6 +700,18 @@ test("an availability change whose answer was lost says nobody knows yet and rea
   await fireEvent.press(screen.getByTestId("products-availability-bpr_1_var_tcl_43-unavailable"));
   expect(sent("POST", CHANGES)).toHaveLength(1);
   expect(screen.queryByText(tp("products.availabilityUnknown"))).toBeNull();
+});
+
+test("an availability refused for too many tries says the server's wait, and changes nothing", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  registered(BRANCH, TCL, { availability: "available" });
+  signIn();
+  await renderRouter(app, { initialUrl: "/pro/boutique/produits" });
+  await fireEvent.press(await screen.findByTestId("products-availability-bpr_1_var_tcl_43"));
+  reply(`POST ${CHANGES}`, refusal(429, "RATE_LIMITED", { retry_after_seconds: 30 }));
+  await fireEvent.press(screen.getByTestId("products-availability-bpr_1_var_tcl_43-unavailable"));
+  expect(await screen.findByText(tp("products.review.rateLimited", { time: "00:30" }))).toBeTruthy();
+  expect(world.products.get(BRANCH)?.[0]?.availability).toBe("available");
 });
 
 test("while one availability is on its way, the other cards' choices wait", async () => {

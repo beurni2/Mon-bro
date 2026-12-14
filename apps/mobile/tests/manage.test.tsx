@@ -243,6 +243,33 @@ test("an answer lost on the way: Action non confirmée; Réessayer sends the sam
   expect(await screen.findByTestId("manage-extended")).toBeTruthy();
 });
 
+test("too many tries after a try with no answer judge nothing: the next press sends that key, applied once", async () => {
+  signIn();
+  published();
+  await open("/recherches/int_1");
+  reply(
+    "POST /v1/intents/int_1/renewal",
+    lostAfterDone,
+    json(429, { code: "RATE_LIMITED", message: "x", request_id: "r", retry_after_seconds: 42 }),
+  );
+  await fireEvent.press(await screen.findByTestId("manage-extend"));
+  await settle();
+  expect(await screen.findByTestId("manage-lost")).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("manage-retry"));
+  await settle();
+  expect(await screen.findByTestId("manage-rateLimited")).toBeTruthy();
+  // The lost try may have been applied: the wait doesn't say nothing changed.
+  expect(within(screen.getByTestId("manage-rateLimited")).getByText(tb("manage.lostBody"))).toBeTruthy();
+  // Later, the same command again: the lost try's key and version, and the server answers what it did.
+  await fireEvent.press(screen.getByTestId("manage-extend"));
+  await settle();
+  expect(renewals()).toHaveLength(3);
+  expect(renewals().map((one) => one.key)).toEqual(Array(3).fill(renewals()[0]?.key));
+  expect(renewals()[2]?.ifMatch).toBe('"1"');
+  expect(world.intents[0]?.version).toBe(2);
+  expect(await screen.findByTestId("manage-extended")).toBeTruthy();
+});
+
 test("offline nothing goes; after a try with no answer, offline it stays Action non confirmée", async () => {
   signIn();
   published();
@@ -336,6 +363,32 @@ test("zones added whose answer was lost: the retry's VERSION_CONFLICT reads the 
   expect(world.intents[0]?.version).toBe(2);
 });
 
+test("zones whose answer was lost, then too many tries: the next send still reads the request, which holds them", async () => {
+  signIn();
+  published();
+  await open("/recherches/int_1/zones");
+  await fireEvent.press(await screen.findByTestId(`publish-zone-${ouaga2000.id}`));
+  reply(
+    "PATCH /v1/intents/int_1",
+    lostAfterDone,
+    json(429, { code: "RATE_LIMITED", message: "x", request_id: "r", retry_after_seconds: 42 }),
+  );
+  await fireEvent.press(screen.getByTestId("manage-zones-send"));
+  await settle();
+  expect(await screen.findByTestId("manage-lost")).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("manage-retry"));
+  await settle();
+  expect(await screen.findByTestId("manage-rateLimited")).toBeTruthy();
+  // The lost try may have been applied: the wait doesn't say nothing changed.
+  expect(within(screen.getByTestId("manage-rateLimited")).getByText(tb("manage.lostBody"))).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("manage-zones-send"));
+  await settle();
+  expect(edits()).toHaveLength(3);
+  expect(await screen.findByTestId("manage-zones-added")).toBeTruthy();
+  expect(world.intents[0]?.zones.filter((zone) => zone.id === ouaga2000.id)).toHaveLength(1);
+  expect(world.intents[0]?.version).toBe(2);
+});
+
 test("zones on a request that expired meanwhile, or a zone that closed: said, and nothing added", async () => {
   signIn();
   published();
@@ -364,6 +417,26 @@ const readAgain = () =>
     await jest.advanceTimersByTimeAsync(400);
   });
 const noAnswer = () => Promise.reject(new TypeError("Network request failed"));
+
+test("zones whose answer was lost, then too many tries: a read of the request that holds them says they were added", async () => {
+  signIn();
+  published();
+  await open("/recherches/int_1/zones");
+  await fireEvent.press(await screen.findByTestId(`publish-zone-${ouaga2000.id}`));
+  reply(
+    "PATCH /v1/intents/int_1",
+    lostAfterDone,
+    json(429, { code: "RATE_LIMITED", message: "x", request_id: "r", retry_after_seconds: 42 }),
+  );
+  await fireEvent.press(screen.getByTestId("manage-zones-send"));
+  await settle();
+  await fireEvent.press(await screen.findByTestId("manage-retry"));
+  await settle();
+  expect(await screen.findByTestId("manage-rateLimited")).toBeTruthy();
+  await readAgain();
+  expect(await screen.findByTestId("manage-zones-added")).toBeTruthy();
+  expect(edits()).toHaveLength(2);
+});
 
 test("a try with no answer, the request read again unchanged: Réessayer sends the same key and version", async () => {
   signIn();
@@ -404,6 +477,24 @@ test("a try with no answer that went through, then read again: said changed, and
   expect(renewals()[1]?.ifMatch).toBe('"1"');
   expect(world.intents[0]?.version).toBe(2);
   expect(await screen.findByTestId("manage-extended")).toBeTruthy();
+});
+
+test("a try with no answer, then too many tries, then read again: said changed, as for the try alone", async () => {
+  signIn();
+  published();
+  await open("/recherches/int_1");
+  reply(
+    "POST /v1/intents/int_1/renewal",
+    lostAfterDone,
+    json(429, { code: "RATE_LIMITED", message: "x", request_id: "r", retry_after_seconds: 42 }),
+  );
+  await fireEvent.press(await screen.findByTestId("manage-extend"));
+  await settle();
+  await fireEvent.press(await screen.findByTestId("manage-retry"));
+  await settle();
+  expect(await screen.findByTestId("manage-rateLimited")).toBeTruthy();
+  await readAgain();
+  expect(await screen.findByTestId("manage-changed")).toBeTruthy();
 });
 
 test("a close with no answer, then Garder ma recherche: still said, the request read again, no Réessayer on the detail", async () => {
@@ -509,6 +600,7 @@ test("too many tries: the server's wait said, with nothing to press", async () =
   await settle();
   expect(await screen.findByTestId("manage-rateLimited")).toBeTruthy();
   expect(screen.getByText(tb("manage.rateLimited", { time: "00:42" }))).toBeTruthy();
+  expect(within(screen.getByTestId("manage-rateLimited")).getByText(tb("manage.rateLimitedBody"))).toBeTruthy();
   expect(screen.queryByTestId("manage-retry")).toBeNull();
 });
 

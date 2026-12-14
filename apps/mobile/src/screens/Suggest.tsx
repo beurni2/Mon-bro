@@ -29,6 +29,7 @@ import { Screen } from "../ui/Screen.tsx";
 import { TextField } from "../ui/TextField.tsx";
 import { color, radius } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
+import { tooManyTitle } from "./failures.ts";
 import { EntryPhoto } from "./Find.tsx";
 import { StalePanel, type Stale } from "./Stale.tsx";
 
@@ -71,8 +72,12 @@ export function DraftCard({ draft, testID = "suggest-draft" }: { draft: DraftSho
   );
 }
 
-/** Why the last send went nowhere, or may have gone (`lost`: sent, and no answer came). */
-export type SuggestStopped = { kind: "offline" | "lost" | "failed" };
+/** Why the last send went nowhere, or may have gone (`lost`: sent, and no answer came;
+ * `rateLimited`: too many tries, with the server's wait, and `held` when a try with no answer before
+ * it is still held, so it may have gone). */
+export type SuggestStopped =
+  { kind: "offline" | "lost" | "failed" } | { kind: "rateLimited"; wait: number | null; held: boolean };
+type SendWords = Record<"offline" | "lost" | "failed", { title: string; body: string }>;
 
 /** The send's problem, under the fields: offline, an answer that never came (the next try sends
  * the same key: never twice), or the service. */
@@ -85,10 +90,17 @@ function SendProblem({
   stopped: SuggestStopped | null | undefined;
   onRetry: () => void;
   /** The titles and bodies: a suggestion's or an answer's. */
-  words: Record<SuggestStopped["kind"], { title: string; body: string }>;
+  words: SendWords;
   id: string;
 }) {
   if (!stopped) return null;
+  if (stopped.kind === "rateLimited")
+    // Nothing to press here: the send button sends again once the wait is over.
+    return (
+      <FailurePanel tone="wait" icon="clock" title={tooManyTitle(stopped.wait)} testID={`${id}-rateLimited`}>
+        {stopped.held ? words.lost.body : tb("suggest.rateLimitedBody")}
+      </FailurePanel>
+    );
   const said = words[stopped.kind];
   return (
     <FailurePanel
@@ -103,13 +115,13 @@ function SendProblem({
   );
 }
 
-const sendWords = (): Record<SuggestStopped["kind"], { title: string; body: string }> => ({
+const sendWords = (): SendWords => ({
   offline: { title: tb("suggest.offlineTitle"), body: tb("suggest.offlineBody") },
   lost: { title: tb("suggest.lostTitle"), body: tb("suggest.lostBody") },
   failed: { title: tb("suggest.failedTitle"), body: tb("suggest.failedBody") },
 });
 
-const answerWords = (): Record<SuggestStopped["kind"], { title: string; body: string }> => ({
+const answerWords = (): SendWords => ({
   offline: { title: tb("suggest.view.answerOfflineTitle"), body: tb("suggest.offlineBody") },
   lost: { title: tb("suggest.view.answerLostTitle"), body: tb("suggest.view.answerLostBody") },
   failed: { title: tb("suggest.view.answerFailedTitle"), body: tb("suggest.failedBody") },
