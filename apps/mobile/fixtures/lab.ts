@@ -669,6 +669,8 @@ const leadRequirements = [
   { key: "ecran_pouces", label: "Écran", display: "43 pouces", importance: "required" as const },
   { key: "smart_tv", label: "Smart TV", display: "Oui", importance: "required" as const, yes: true },
   { key: "wifi", label: "Wi-Fi", display: "Oui", importance: "required" as const, yes: true },
+  // F17's preference row ("Résolution · préférence"), with a value: a lead never carries "Je ne sais pas".
+  { key: "resolution", label: "Résolution", display: "4K", importance: "preferred" as const },
 ];
 const leadBase = {
   id: "int_tv43",
