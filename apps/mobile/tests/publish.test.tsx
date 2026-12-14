@@ -29,6 +29,7 @@ import { tb } from "../src/copy/index.ts";
 import { saveDraft, type FindDraft } from "../src/requests/draft.ts";
 import type { Terms } from "../src/requests/terms.ts";
 import { FIND_DRAFT } from "../src/session/storage.ts";
+import { shownReference } from "../src/ui/reference.ts";
 import {
   app,
   ben,
@@ -640,7 +641,8 @@ test("« Recherche publiée » says the reference the server drew, letter by let
   const reference = world.intents[0]?.reference ?? "";
   expect(reference).toMatch(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/u);
   const line = screen.getByTestId("published-line");
-  expect(String(line.props.children)).toMatch(new RegExp(`^Recherche ${reference} · \\d`, "u"));
+  // Whole on one line: a word joiner on each side of its hyphen (src/ui/reference.ts).
+  expect(String(line.props.children)).toMatch(new RegExp(`^Recherche ${shownReference(reference)} · \\d`, "u"));
   expect(line.props.accessibilityLabel).toMatch(/^Recherche R C H \d, K 4 T X · /u);
 });
 
@@ -660,7 +662,7 @@ test("« Envoi en double » says the same request's reference, published on its 
   expect(world.intents).toHaveLength(1);
   const reference = world.intents[0]?.reference ?? "";
   expect(String(screen.getByTestId("published-line").props.children)).toMatch(
-    new RegExp(`^Recherche ${reference} · publiée le \\d`, "u"),
+    new RegExp(`^Recherche ${shownReference(reference)} · publiée le \\d`, "u"),
   );
 });
 

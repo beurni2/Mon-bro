@@ -26,7 +26,7 @@ import { countText } from "../requests/terms.ts";
 import { Button } from "../ui/Button.tsx";
 import { Badge, Card, FailurePanel, StatusCard } from "../ui/Card.tsx";
 import { Link } from "../ui/Link.tsx";
-import { spokenReference } from "../ui/reference.ts";
+import { shownReference, spokenReference } from "../ui/reference.ts";
 import { Screen } from "../ui/Screen.tsx";
 import { Txt } from "../ui/Txt.tsx";
 import { ActiveCommands, ManageNoticePanel, Reopened, type OpenerRef, type RequestManage } from "./Manage.tsx";
@@ -65,6 +65,7 @@ const versionOf = (revision: number, reference: string | undefined) =>
   reference === undefined
     ? tb("mine.version", { revision: String(revision) })
     : tb("mine.referenceVersion", { reference, revision: String(revision) });
+
 /** B08 · Ma recherche while it's read, when the read stopped, or when it isn't there (T7). */
 export function RequestWaiting({
   onBack,
@@ -171,7 +172,7 @@ export function Request({
           accessibilityLabel={versionOf(intent.revision, intent.reference && spokenReference(intent.reference))}
           testID="request-version"
         >
-          {versionOf(intent.revision, intent.reference)}
+          {versionOf(intent.revision, intent.reference && shownReference(intent.reference))}
         </Txt>
         <Txt variant="sub" testID="request-line">
           {line}

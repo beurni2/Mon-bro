@@ -39,8 +39,8 @@ import { CheckRow } from "../ui/Choice.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
+import { shownReference, spokenReference } from "../ui/reference.ts";
 import { color, hairline, radius } from "../ui/theme.ts";
-import { spokenReference } from "../ui/reference.ts";
 import { Txt } from "../ui/Txt.tsx";
 import { ProductHead } from "./Compose.tsx";
 import { tooManyTitle } from "./failures.ts";
@@ -707,7 +707,7 @@ export function Published({
     said === undefined
       ? tb("publish.publishedAt", { date })
       : tb(twice ? "publish.doubleReference" : "publish.reference", { reference: said, date });
-  const published = lineOf(formatDateTime(createdAt, now), reference);
+  const published = lineOf(formatDateTime(createdAt, now), reference && shownReference(reference));
   const publishedSpoken = lineOf(formatFullDateTime(createdAt), reference && spokenReference(reference));
   return (
     <Screen

@@ -141,7 +141,7 @@ Branch `app/st2-requests-publish`, from `main` at `9754d19` (PR #116, 12 Decembe
 
 - `previewIntent` (`POST /v1/intent-previews`): the branches the eligibility predicate admits for a draft's terms now, in Mes zones and the zones added, naming none (T65, T73); nothing kept. `createIntent` (`POST /v1/intents`, idempotent): the request published, or NO_ELIGIBLE_BRANCH with nothing sent (ai §7.2), ZONE_NOT_ACTIVE, MEDIA_NOT_READY, or INVALID_REQUEST naming `version` when the catalog moved on (T64). `listMyIntents` and `getIntent`: the buyer's own requests, the detail with its private budget, its photos through short-lived URLs (T14) and `server_time` (T1). All need an account, so a guest signs in before B07.
 - None is on `dev` yet: they come with the api lane's requests slice (`api/st2-requests`). Until then the part runs on the fake API and the Lab, like 4b's photo.
-- The contract names a request by its `id` alone (FQ48): no short reference like the frames' "RCH-4827". The api lane plans none for now (12 December); the screens say "Version N" alone and INVENTORY records the difference.
+- The contract names a request by its `id` alone (FQ48): no short reference like the frames' "RCH-4827". The api lane plans none for now (12 December); the screens say "Version N" alone and INVENTORY records the difference. (Superseded on 14 December: the api lane's PR #148 serves a short `reference`, and "The request's short reference", below, shows it.)
 
 ### Routes and data
 
@@ -434,6 +434,8 @@ Handoff 3's frames draw it as « Recherche RCH-4827 » (an illustration; the rea
 
 While the schema keeps it optional, a request without one shows the line as before. An answer with a reference that doesn't match the pattern is refused like any malformed answer (`src/api/shapes.ts`). B07's preview (F15) draws one too, but a request has no reference before it is published, so the preview shows none.
 
+On screen the reference stays whole on one line: `shownReference` (`src/ui/reference.ts`) puts a word joiner (U+2060, no width) on each side of its hyphen, since a hyphen followed by a letter lets a line break there at 200 % text or 320 points. A screen reader hears it letter by letter, the two groups apart (`spokenReference`: « P 3 V N, 8 J R C »), never as a word. What is kept on the phone is the reference as the server sent it, without the joiners.
+
 Every typed `Intent`, `IntentSummary`, `LeadSummary` and `Lead` fixture carries a reference: the Lab's (`src/lab/registry.tsx`, `fixtures/lab.ts`), the fake API's (`tests/fake-api.ts`, which draws one at publication as the server does) and the tests' own (`tests/edit-rules.test.ts`). Then the api lane is told, and makes the field required.
 
 ### Tests first
@@ -442,4 +444,9 @@ Every typed `Intent`, `IntentSummary`, `LeadSummary` and `Lead` fixture carries 
 - `tests/publish.test.tsx`: « Recherche publiée » and « Envoi en double » say the reference the server drew; a request without one says « Publiée le … » as before.
 - `tests/mine.test.tsx` (or the request page's tests): B08 says « Recherche {reference} · version {n} ».
 - `tests/leads.test.tsx`: the list, the detail and a closed lead each say the reference; the list keeps it on the phone and nothing else new (`tests/persisted.ts`).
+- `tests/reference.test.ts`: `shownReference` and `spokenReference`, character by character, since the screens' tests build their expected words with them.
 - The Lab's states for B07 / Recherche publiée, B07 / Envoi en double, B08 and M05 show it; the `app` run's shots compared with F16 to F21 and F18 to F25.
+
+### Follow-up, once the api lane makes `reference` required
+
+A small branch drops the fallbacks: the shapes refuse an answer without a reference, `reference` becomes required in `OwnLead` and the fake API, the "served without" tests become refusal tests, and `BUSTER` in `src/api/cache.ts` goes up, so a list kept on the phone before, without references, is dropped at launch and read again.

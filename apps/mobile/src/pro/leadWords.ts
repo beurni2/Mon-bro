@@ -15,7 +15,7 @@ import type {
 } from "../api/leads.ts";
 import type { OwnProduct } from "../api/products.ts";
 import { tp } from "../copy/index.ts";
-import { spokenReference } from "../ui/reference.ts";
+import { shownReference, spokenReference } from "../ui/reference.ts";
 import type {
   LeadCardView,
   LeadKind,
@@ -24,6 +24,7 @@ import type {
   OfferView,
   RequestView,
   Row,
+  Said,
   When,
 } from "../screens/Leads.tsx";
 import { cardOf } from "./ProductsFlow.tsx";
@@ -99,13 +100,13 @@ export function badgeOf(lead: Pick<OwnLead, "state" | "offerState" | "expiresAt"
 }
 
 /** « Recherche RCH7-K4TX », or with its version (F17 to F20): letter by letter to a screen reader. */
-function referenceOf(reference: string | undefined, revision?: number): When | null {
+function referenceOf(reference: string | undefined, revision?: number): Said | null {
   if (reference === undefined) return null;
   const said = (shown: string) =>
     revision === undefined
       ? tp("leads.reference", { reference: shown })
       : tp("leads.referenceVersion", { reference: shown, revision });
-  return { text: said(reference), spoken: said(spokenReference(reference)) };
+  return { text: said(shownReference(reference)), spoken: said(spokenReference(reference)) };
 }
 
 /** One of F16's cards. */

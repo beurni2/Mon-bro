@@ -25,8 +25,11 @@ import { ProStalePanel, type ProStale } from "./Pro.tsx";
 import { CardHead, Dock, RoleLine, type CardView } from "./Products.tsx";
 import { Offline, Problems, type Stopped } from "./Register.tsx";
 
+/** A line as a screen shows it and as a screen reader hears it. */
+export type Said = { text: string; spoken: string };
+
 /** A date as a screen shows it and as a screen reader hears it (T4). */
-export type When = { text: string; spoken: string };
+export type When = Said;
 
 export type Row = { label: string; value: string; testID?: string };
 
@@ -42,7 +45,7 @@ export type MatchView = CardView & {
 export type LeadCardView = {
   id: string;
   /** F16's « Recherche RCH7-K4TX » (FQ48); none for a lead served without one. */
-  reference: When | null;
+  reference: Said | null;
   title: string;
   /** What isn't a plain open lead: the branch's offer, a pause, a lead that ended. */
   badge: string | null;
@@ -55,7 +58,7 @@ export type LeadCardView = {
 export type RequestView = {
   card: CardView;
   /** « Recherche RCH7-K4TX · version 1 », or « Recherche · version 1 » without a reference. */
-  version: When;
+  version: Said;
   rows: Row[];
   expires: When;
 };
@@ -81,7 +84,7 @@ export type LeadPageView = {
   /** None for a lead gone (NOT_FOUND). */
   request: RequestView | null;
   /** F21's « Recherche RCH7-K4TX » under the neutral line; none for a lead gone. */
-  reference: When | null;
+  reference: Said | null;
   description: string | null;
   photos: readonly { id: string; url: string }[];
   matches: MatchView[];

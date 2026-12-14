@@ -564,8 +564,10 @@ type IntentSent = IntentTerms & {
 };
 const WEEK_MS = 7 * 24 * 3_600_000;
 
-/** A short reference as the server draws one (FQ48), the nth: « RCH2-K4TX », « RCH3-K4TX »… */
-export const fakeReference = (n: number) => `RCH${"23456789"[n % 8] ?? "2"}-K4TX`;
+/** A short reference as the server draws one (FQ48), the nth: « RCH2-K4TX », « RCH3-K4TX »… through
+ * the 32 signs the pattern allows, so 32 in a row differ. A test that asserts a lead's reference names
+ * it, rather than count on the order the fake draws them in. */
+export const fakeReference = (n: number) => `RCH${"23456789ABCDEFGHJKLMNPQRSTUVWXYZ"[n % 32] ?? "2"}-K4TX`;
 
 /** A request's terms checked as the server checks them, or its refusal. */
 function intentTermsRefused(sent: IntentTerms): Response | null {

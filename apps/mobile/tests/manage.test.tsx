@@ -171,7 +171,7 @@ test("a fulfilled request: Rouvrir pour un autre article asks, then F25 says it 
   ).toBeTruthy();
   // A new revision: earlier offers wait for their shops (T26).
   expect(screen.getByTestId("request-version").props.children).toBe(
-    tb("mine.referenceVersion", { reference: "RCH2-K4TX", revision: "2" }),
+    tb("mine.referenceVersion", { reference: "RCH2\u2060-\u2060K4TX", revision: "2" }),
   );
   expect(screen.queryByTestId("request-offers")).toBeNull();
   expect(screen.getByTestId("manage-commands")).toBeTruthy();

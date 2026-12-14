@@ -117,7 +117,9 @@ test("a request's detail: the budget for the buyer alone, and each state's card"
   await open("/recherches/int_1");
   expect(await screen.findByTestId("request")).toBeTruthy();
   // The request's short reference, as F20 draws it, and letter by letter to a screen reader (FQ48).
-  expect(text("request-version")).toBe(tb("mine.referenceVersion", { reference: "RCH2-K4TX", revision: "1" }));
+  expect(text("request-version")).toBe(
+    tb("mine.referenceVersion", { reference: "RCH2\u2060-\u2060K4TX", revision: "1" }),
+  );
   expect(screen.getByTestId("request-version").props.accessibilityLabel).toBe(
     tb("mine.referenceVersion", { reference: "R C H 2, K 4 T X", revision: "1" }),
   );
@@ -232,6 +234,8 @@ test("the list is kept on the phone by its whitelisted fields, and read offline 
           updated_at: intent.updated_at,
           max_total_xof: 999_777,
           description: "secret-sentinel-5e1d",
+          // The request's short reference: Recherches' list doesn't show it, so it isn't kept (FQ48).
+          reference: "Z8LF-5GUY",
         },
       ],
       server_time: SERVER_TIME,
@@ -242,6 +246,7 @@ test("the list is kept on the phone by its whitelisted fields, and read offline 
   expect(persisted()).toContain(TV_FAMILY.title);
   expect(persisted()).not.toContain("999777");
   expect(persisted()).not.toContain("secret-sentinel-5e1d");
+  expect(persisted()).not.toContain("Z8LF-5GUY");
   expect(persisted()).not.toContain("185000");
 
   await act(() => {
