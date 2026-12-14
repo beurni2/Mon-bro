@@ -26,6 +26,12 @@ export type Audience =
   | "owner"
   /** A branch's staff about that branch, as the authorization module lets them read it (spec §18; T20). */
   | "branch"
+  /**
+   * An eligible branch's staff about a buyer's request (Demandes, M05, M06; spec §5; T8, T10, T65): what
+   * the predicate lets them read, never the budget, a buyer's name or phone, the request's other zones or
+   * another branch's registrations.
+   */
+  | "lead"
   /** The public storefront as guests will see it (W03; T16): previewed by the owner or a manager. */
   | "storefront"
   /** Studio's staff, through a Studio session (spec §19, §32). */
@@ -498,6 +504,77 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     BranchProductRejected: ["outcome", "variant_id", "condition", "registration_id", "reason"],
     ...VARIANT_CARD,
     ...STATED,
+  },
+  lead: {
+    // A request as an eligible branch's staff read it (ai §7.2; FQ48): the short reference, the asking
+    // branch and its zone alone, the product as the revision names it, the requirements, the description
+    // and the photos (URLs signed for this read, T14), the branch's own matching registrations by their
+    // published cards, and its own offers. Never `max_total_xof`, the buyer, the other zones, a dispatch
+    // or another branch (T8, T10).
+    LeadPage: ["items:LeadSummary[]", "next_cursor", "server_time"],
+    LeadSummary: [
+      "id",
+      "reference",
+      "branch:BranchRef",
+      "state",
+      "quantity",
+      "condition",
+      "zone:ZoneRef",
+      "expires_at",
+      "received_at",
+      "title",
+      "image:CatalogImage",
+      "requirements:Requirement[]",
+      "matches:LeadMatch[]",
+      "offer_state",
+    ],
+    Lead: [
+      "id",
+      "reference",
+      "branch:BranchRef",
+      "state",
+      "quantity",
+      "condition",
+      "zone:ZoneRef",
+      "expires_at",
+      "received_at",
+      "revision",
+      "product:IntentProduct",
+      "requirements:Requirement[]",
+      "description",
+      "accepts_alternatives",
+      "warranty",
+      "photos:PrivatePhoto[]",
+      "matches:LeadMatch[]",
+      "offers:LeadOfferSummary[]",
+      "thread_id",
+      "server_time",
+    ],
+    LeadMatch: ["registration_id", "variant:CatalogVariantSummary", "condition", "alternative"],
+    LeadOfferSummary: ["id", "version", "state"],
+    ReportReceipt: ["id", "received_at"],
+    BranchRef: ["id", "merchant_id", "name", "zone:ZoneRef"],
+    ZoneRef: ["id", "name"],
+    IntentProduct: [
+      "kind",
+      "entry_id",
+      "version",
+      "title",
+      "brand",
+      "model",
+      "grade",
+      "pack:Pack",
+      "image:CatalogImage",
+      "archived",
+    ],
+    ChoiceRequirement: ["type", "key", "label", "display", "importance", "source", "value"],
+    NumberRequirement: ["type", "key", "label", "display", "importance", "source", "value", "comparison"],
+    BooleanRequirement: ["type", "key", "label", "display", "importance", "source", "value"],
+    PrivatePhoto: ["id", "url", "url_expires_at"],
+    ...VARIANT_CARD,
+    ...STATED,
+    Pack: ["count", "container", "size:PackSize"],
+    PackSize: ["value", "unit"],
   },
   storefront: {
     StorefrontPreview: ["storefront:PublicStorefront", "published", "server_time"],

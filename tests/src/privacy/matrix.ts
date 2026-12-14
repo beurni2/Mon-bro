@@ -13,8 +13,10 @@ import {
   BRANCH_REF_READERS,
   DOSSIER_READERS,
   FIRST_BRANCH_STAFF,
+  LEAD_READERS,
   MERCHANT_STAFF,
   nameSentinel,
+  OPEN_FOR_LEADS,
   PERSON_ROLES,
   phoneSentinel,
   PROPOSAL_READERS,
@@ -1225,6 +1227,80 @@ function intentAt(which: keyof Requests["intents"]) {
 /** Who a request of the world's is for: its buyer alone (T8). */
 const buyerOf = (which: keyof Requests["intents"]): Role => (which === "other" ? "buyer.other" : "buyer.owner");
 
+/** A cell whose answer is a lead, for the staff of the branch reading it (T9, T65). */
+function ofLead(status: number): Cell {
+  return { status, audience: "lead" };
+}
+
+/**
+ * Where a lead is read (`Requests`): the requests place's branch, the rival's there (both admitted to
+ * the world's open requests), or the world's first branch, which no request admits.
+ */
+type LeadBranch = "place" | "rival" | "first";
+function leadBranch(w: ReturnType<typeof planted>, at: LeadBranch): string {
+  return at === "place" ? w.requests.branch : at === "rival" ? w.requests.rival : w.shops.branch;
+}
+
+/** A lead's path: `at`'s branch and, but for the list, a request of the world's. */
+function leadAt(at: LeadBranch, which?: keyof Requests["intents"]) {
+  return (world: World) => {
+    const w = planted(world);
+    return { branch_id: leadBranch(w, at), ...(which === undefined ? {} : { intent_id: w.requests.intents[which] }) };
+  };
+}
+
+/**
+ * The cells of a lead operation (M05, M06; T7, T65; FQ35): at the requests place's branch or the
+ * rival's, its sales clerk `allowed`; at the world's first branch, its owner, manager and sales clerk
+ * `allowed`, and its cashier and finance FORBIDDEN, who may not answer requests; anyone else NOT_FOUND,
+ * as for a missing branch.
+ */
+function leadCells(at: LeadBranch, allowed: Cell): Record<ActiveRole, Cell> {
+  if (at === "place") return shopCells({ "seller.eligible_branch": allowed });
+  if (at === "rival") return shopCells({ "seller.competing_branch": allowed });
+  return shopCells({
+    "staff.owner": allowed,
+    "staff.manager": allowed,
+    "seller.eligible_branch": allowed,
+    "staff.finance": FORBIDDEN_PRO,
+    "cashier.branch": FORBIDDEN_PRO,
+  });
+}
+
+/**
+ * A report of a request of the world's from `at`'s branch (reportIntent; spec §19), as `kind` names it:
+ * a fresh one; the same key and body sent just before by the branch's sales clerk (a replay); the same
+ * key with another note; or without a key. Its note is for Studio's moderation alone (slice 8): no
+ * answer of the run and no log line carries it (T13).
+ */
+function leadReport(
+  kind: "fresh" | "replay" | "mismatch" | "keyless",
+  at: LeadBranch,
+  which: keyof Requests["intents"],
+) {
+  return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const note = nameSentinel(`what ${role} writes in a report (${kind})`, []);
+    const sentinels: Sentinel[] = [note];
+    const body = (text: string) => ({ reason: "contact_details", note: text });
+    const { key, headers } = keyed(kind === "keyless");
+    const clerk: ActiveRole = at === "rival" ? "seller.competing_branch" : "seller.eligible_branch";
+    if ((kind === "replay" || kind === "mismatch") && credentials && role === clerk) {
+      const first = kind === "replay" ? note : nameSentinel(`what ${role} first writes in a report under the key`, []);
+      if (first !== note) sentinels.push(first);
+      const answer = await inject({
+        method: "POST",
+        url: `/v1/branches/${leadBranch(w, at)}/leads/${w.requests.intents[which]}/reports`,
+        headers: { authorization: `Bearer ${credentials.access}`, "idempotency-key": key },
+        payload: body(first.name),
+        as: { role, audience: "lead" },
+      });
+      if (answer.statusCode !== 201) throw new Error(`privacy: ${role}'s first report answered ${answer.body}`);
+    }
+    return { body: body(note.name), headers, sentinels };
+  };
+}
+
 /**
  * A request's terms (B07; spec §4): the catalog's variant at its published version, new, one of it, in
  * Mes zones and the requests place's zone, which the predicate admits the place's branch for (T65).
@@ -1306,10 +1382,13 @@ function intentEdit(
 ) {
   return async ({ world, role }: CellContext): Promise<Prepared> => {
     const w = planted(world);
-    const readers: Role[] = [buyerOf(which)];
+    // A request still open when the leads' rows run: its branches' sales clerks read its new
+    // description and photos there, never its budget (T8, T65).
+    const open = OPEN_FOR_LEADS.includes(which);
+    const readers: Role[] = open ? [buyerOf(which), ...LEAD_READERS] : [buyerOf(which)];
     const { version } = await w.intentState(w.requests.intents[which]);
     const note = nameSentinel(`a request's new description (${which}, ${kind})`, readers);
-    const budget = amountSentinel(`a request's new budget (${which}, ${kind})`, readers);
+    const budget = amountSentinel(`a request's new budget (${which}, ${kind})`, [buyerOf(which)]);
     const sentinels: Sentinel[] = [note, budget];
     let body: Record<string, unknown> = { max_total_xof: budget.amount, description: note.name };
     if (kind === "material") body = { quantity: 2, description: note.name };
@@ -1317,7 +1396,9 @@ function intentEdit(
     else if (kind === "taken") body = { ...body, photo_upload_ids: [w.requests.photo] };
     else if (isPerson(role)) {
       const photo = await w.freshRequestPhoto(role);
-      sentinels.push({ label: `${role}'s photo for a request (${which})`, forms: [photo], visibleTo: [role] });
+      // Attached only when the caller is the request's buyer.
+      const visibleTo: Role[] = open && role === buyerOf(which) ? [role, ...LEAD_READERS] : [role];
+      sentinels.push({ label: `${role}'s photo for a request (${which})`, forms: [photo], visibleTo });
       body = { ...body, photo_upload_ids: [photo] };
     }
     const ifMatch = kind === "unmatched" ? {} : { "if-match": kind === "stale" ? another(version) : current(version) };
@@ -6332,6 +6413,156 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         params: () => ({ upload_id: unknownId("upl") }),
         cells: buyerCells(NOT_FOUND_SELF),
+      },
+    ],
+  },
+  {
+    // A branch's Demandes (M05; spec §5, §18; T7, T8, T65): the requests the predicate admits the branch
+    // to now, for its staff who may answer requests (FQ35), never a budget, a buyer or another branch's
+    // registrations; a dispatch grants nothing, so the world's first branch, told of every request but
+    // admitted to none, lists none. Anyone else NOT_FOUND, as for a missing branch. A hundred to a page,
+    // so the world's own requests show beside those the run's publications made.
+    operationId: "listLeads",
+    states: [
+      {
+        name: "the requests place's branch",
+        database: "answers",
+        params: leadAt("place"),
+        request: () => Promise.resolve({ query: { limit: "100" } }),
+        cells: leadCells("place", ofLead(200)),
+      },
+      {
+        name: "the rival's branch in the requests place",
+        database: "answers",
+        params: leadAt("rival"),
+        request: () => Promise.resolve({ query: { limit: "100" } }),
+        cells: leadCells("rival", ofLead(200)),
+      },
+      {
+        name: "the world's first branch, which no request admits",
+        database: "answers",
+        params: leadAt("first"),
+        cells: leadCells("first", ofLead(200)),
+      },
+      {
+        name: "an unknown branch",
+        database: "answers",
+        params: () => ({ branch_id: unknownId("brn") }),
+        cells: shopCells({}),
+      },
+    ],
+  },
+  {
+    // A lead (M06; spec §5; T7, T8, T10, T65): the request as the branch reads it while the predicate
+    // admits it, its description and photos (through URLs signed for the reader) but never its budget or
+    // buyer; a request it doesn't admit the branch to, closed, past its expiry or reserved, NOT_FOUND
+    // exactly as a missing one.
+    operationId: "getLead",
+    states: [
+      {
+        name: "an open request with a photo, at the requests place's branch",
+        database: "answers",
+        params: leadAt("place", "read"),
+        cells: leadCells("place", ofLead(200)),
+      },
+      {
+        name: "the other buyer's request, at the rival's branch",
+        database: "answers",
+        params: leadAt("rival", "other"),
+        cells: leadCells("rival", ofLead(200)),
+      },
+      {
+        name: "a request renewed after its expiry",
+        database: "answers",
+        params: leadAt("place", "lapsed"),
+        cells: leadCells("place", ofLead(200)),
+      },
+      {
+        name: "a request its buyer closed",
+        database: "answers",
+        params: leadAt("place", "closing"),
+        cells: shopCells({}),
+      },
+      {
+        name: "a request past its expiry",
+        database: "answers",
+        params: leadAt("place", "expired"),
+        cells: shopCells({}),
+      },
+      {
+        name: "a reserved request",
+        database: "answers",
+        params: leadAt("place", "reserved"),
+        cells: shopCells({}),
+      },
+      {
+        name: "an open request, at the world's first branch, which no request admits",
+        database: "answers",
+        params: leadAt("first", "read"),
+        cells: leadCells("first", NOT_FOUND_PRO),
+      },
+      {
+        name: "an unknown request",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).requests.branch, intent_id: unknownId("int") }),
+        cells: shopCells({}),
+      },
+    ],
+  },
+  {
+    // A branch's report of a request (spec §19; T13, T54, T65): through the policy and the predicate
+    // first, then the key; the receipt carries ids alone, and the note is for Studio's moderation, in no
+    // answer or log line.
+    operationId: "reportIntent",
+    states: [
+      {
+        name: "an open request, at the requests place's branch",
+        database: "answers",
+        params: leadAt("place", "read"),
+        request: leadReport("fresh", "place", "read"),
+        cells: leadCells("place", ofLead(201)),
+      },
+      {
+        name: "the same key and body again",
+        database: "answers",
+        params: leadAt("place", "read"),
+        request: leadReport("replay", "place", "read"),
+        cells: leadCells("place", ofLead(201)),
+      },
+      {
+        name: "the same key with another note",
+        database: "answers",
+        params: leadAt("place", "read"),
+        request: leadReport("mismatch", "place", "read"),
+        cells: leadCells("place", ofBranch(409, "IDEMPOTENCY_MISMATCH")),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: leadAt("place", "read"),
+        request: leadReport("keyless", "place", "read"),
+        cells: leadCells("place", ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "a request its buyer closed",
+        database: "answers",
+        params: leadAt("place", "closing"),
+        request: leadReport("fresh", "place", "closing"),
+        cells: shopCells({}),
+      },
+      {
+        name: "an open request, at the world's first branch, which no request admits",
+        database: "answers",
+        params: leadAt("first", "read"),
+        request: leadReport("fresh", "first", "read"),
+        cells: leadCells("first", NOT_FOUND_PRO),
+      },
+      {
+        name: "an unknown request",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).requests.branch, intent_id: unknownId("int") }),
+        request: leadReport("fresh", "place", "read"),
+        cells: shopCells({}),
       },
     ],
   },

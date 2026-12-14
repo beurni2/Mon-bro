@@ -28,6 +28,7 @@ import {
 import { audit, idempotencyKey, outbox, requestHash, runCommand, type Outcome } from "./command.ts";
 import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
+import { dispatchToBranch, opensDemand } from "./leads.ts";
 import {
   lineOrder,
   lockLine,
@@ -333,6 +334,7 @@ export async function mergeVariants(deps: Deps, request: FastifyRequest, reply: 
     // its own state, so a merge never grants a branch demand it didn't have (ADR-053). Where the
     // target's catalog entry wouldn't take it (registerBranchProducts' rules, read under the target's
     // lock, which a publication or an archive takes first), it is removed too.
+    const opened = new Set<string>();
     for (const row of moving) {
       const kept =
         !registrable(takes.get(target.id), row.condition) ||
@@ -349,6 +351,7 @@ export async function mergeVariants(deps: Deps, request: FastifyRequest, reply: 
       `;
       if (changed === undefined) throw new Error("studio-merge: a locked registration went missing");
       await registrationChanged(tx, changed, { requestId: request.id, now });
+      if (!kept && opensDemand(changed)) opened.add(changed.branch_id);
     }
     const version = source.version + 1;
     await tx`
@@ -394,6 +397,11 @@ export async function mergeVariants(deps: Deps, request: FastifyRequest, reply: 
         now,
         payload: { entry_id: source.id, kind: "variant", category_id: entry.category_id },
       });
+    }
+    // A branch whose registration moved to the target, active and not unavailable, is told of the open
+    // requests it is newly admitted to through it (T46), once the merge is written; in code-point order.
+    for (const branchId of [...opened].sort()) {
+      await dispatchToBranch(tx, { branchId, requestId: request.id, now });
     }
     const [name] = await tx<{ display_name: string | null }[]>`
       SELECT display_name FROM app.app_user WHERE id = ${operator.userId}

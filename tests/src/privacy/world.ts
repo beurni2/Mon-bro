@@ -38,9 +38,16 @@
 // Requests (B07, B08; slice 3; docs/plans/stage-2-requests.md section 6): a requests place of its own
 // (an open locality and zone, requests switched on there, and an approved merchant's branch registering
 // the catalog's variant, so the predicate admits it), and the buyers' requests reaching it, in each
-// state a command meets, each id, reference, budget and description for its buyer alone (T8). Each was
-// told to the place's branch and to the world's first branch and its competitor's too, so the staff of
-// branches told of a request are among the roles every buyer's route refuses.
+// state a command meets, each budget for its buyer alone (T8). Each was told to the place's branch and
+// to the world's first branch and its competitor's too, so the staff of branches told of a request are
+// among the roles every buyer's route refuses.
+// Leads (M05, M06; slice 3 part 2; docs/plans/stage-2-leads.md section 4): the place's branch has a
+// sales clerk who is a role (`seller.eligible_branch`), and a second approved merchant (the rival) has
+// a branch there registering the variant too, its sales clerk `seller.competing_branch`: the predicate
+// admits both branches to the open requests, whose ids, references, descriptions and photos those two
+// may read, each at its own branch (T65). TECH-DESIGN section 9's other seller roles are states: requests
+// each failing one term (closed, past expiry, reserved) and the world's first branch, which no request
+// admits (its merchant isn't approved) and whose cashier and finance may not answer requests at all.
 import { randomInt, randomUUID } from "node:crypto";
 import { runStaffCommand, type Clock } from "@monbro/api";
 import {
@@ -121,6 +128,12 @@ export const DOSSIER_READERS: readonly Role[] = ["studio.admin", "studio.support
  * note, its photos and the decision. Never support or finance.
  */
 export const PROPOSAL_READERS: readonly Role[] = ["studio.admin"];
+/**
+ * Who reads the world's open requests as leads (M05, M06; T65): the sales clerks of the two branches
+ * the predicate admits, the requests place's (`seller.eligible_branch`) and the rival's
+ * (`seller.competing_branch`), each at their own branch. Never a budget (T8).
+ */
+export const LEAD_READERS: readonly Role[] = ["seller.eligible_branch", "seller.competing_branch"];
 
 /** A planted value, in each form it could leak in, and the roles that may see it in an answer. */
 export interface Sentinel {
@@ -472,14 +485,18 @@ export type Suggestions = Readonly<
  * that variant's published version. The owning buyer's requests, each reaching Mes zones (its open
  * ones) and `zone`, told to `branch`: `read` (active, with `photo`), `editing`, `closing` and
  * `replayed` (active, for an edit and two closes), `expired` and `lapsed` (past their expiry, to read
- * and edit, and to renew), `closed` and `reserved`; and the other buyer's `other`, active. Each id,
- * reference, budget and description is its buyer's alone. `foreignPhoto` is a ready request photo of
- * an account that isn't a role, which no caller may attach.
+ * and edit, and to renew), `closed` and `reserved`; and the other buyer's `other`, active. Each budget
+ * is its buyer's alone; each id, reference and description too, but for the requests open when the
+ * leads' rows run (`read`, `editing`, `lapsed` once renewed, and `other`), which `LEAD_READERS` read at
+ * their own branches. `foreignPhoto` is a ready request photo of an account that isn't a role, which no
+ * caller may attach. `rival`: a second approved merchant's branch in `zone`, registering the variant
+ * too, never told of the requests (it reads them through the predicate alone, ADR-045).
  */
 export interface Requests {
   readonly zone: string;
   readonly locality: string;
   readonly branch: string;
+  readonly rival: string;
   readonly version: number;
   readonly photo: string;
   readonly foreignPhoto: string;
@@ -490,6 +507,13 @@ export interface Requests {
     Record<"read" | "editing" | "closing" | "replayed" | "expired" | "lapsed" | "closed" | "reserved" | "other", string>
   >;
 }
+
+/**
+ * The world's requests still open when the leads' rows run (matrix.ts): `read`, `editing` and `other`
+ * stay active through the buyers' rows, and `lapsed` is renewed by renewIntent's; `closing` and
+ * `replayed` are closed by closeIntent's, and the rest never open.
+ */
+export const OPEN_FOR_LEADS: readonly (keyof Requests["intents"])[] = ["read", "editing", "lapsed", "other"];
 
 const AT = "2026-12-02T08:40:00Z";
 const DAY_BEFORE = "2026-12-01T08:40:00Z";
@@ -1285,44 +1309,58 @@ export async function plantWorld(
   /**
    * Requests (`Requests`), written as createIntent writes them (db/migrations/0023), then moved as the
    * commands move them: the requests place first (its locality and zone; requests switched on at the
-   * locality, with its preview and history row, the reason Studio's admin's alone; an approved merchant
-   * whose owner isn't a role, its branch there registering the catalog's variant), then each request
+   * locality, with its preview and history row, the reason Studio's admin's alone; two approved
+   * merchants whose owners aren't roles, each with a branch there registering the catalog's variant and
+   * a sales clerk who is: the place's own, and the rival), then each request
    * with its first revision of that variant, new, its zones (the buyer's open Mes zones, and the place's
    * zone added), its dispatch to the place's branch and to the world's first branch and the
    * competitor's (planted as told whatever the predicate says of them now: a dispatch is a record, never
-   * a grant, ADR-045), and its state. The merchant and its branch are in Studio's queue (S03) and S14's
-   * lists, for those who read them there.
+   * a grant, ADR-045), and its state. The merchants and their branches are in Studio's queue (S03) and
+   * S14's lists, for those who read them there, and in Espace Pro for their sales clerks (getMyPro).
    */
   async function plantRequests(): Promise<Requests> {
-    const place = {
-      locality: random("loc"),
-      zone: random("zon"),
-      merchant: random("mer"),
-      branch: random("brn"),
-      owner: random("usr"),
-      verification: random("ver"),
-      registration: random("bpr"),
-    };
-    const merchantName = nameSentinel("the requests place's merchant's name", DOSSIER_READERS);
-    const merchantPhone = phoneSentinel("the requests place's merchant's number");
-    const branchName = nameSentinel("the requests place's branch's name", DOSSIER_READERS);
-    const ownerName = nameSentinel("the requests place's owner's name", []);
-    const ownerPhone = phoneSentinel("the requests place's owner's number");
+    const place = { locality: random("loc"), zone: random("zon") };
     const switchReason = nameSentinel("the requests place's switch's reason", ["studio.admin"]);
-    phones.push(ownerPhone.e164);
-    sentinels.push(
-      merchantName,
-      merchantPhone,
-      branchName,
-      ownerName,
-      ownerPhone,
-      switchReason,
-      shopSentinel("the requests place's merchant's id", [place.merchant], DOSSIER_READERS),
-      shopSentinel("the requests place's branch's id", [place.branch], DOSSIER_READERS),
-      shopSentinel("the requests place's verification's id", [place.verification], DOSSIER_READERS),
-      shopSentinel("the requests place's owner's id", [place.owner], []),
-      shopSentinel("the requests place's registration's id", [place.registration], []),
-    );
+    sentinels.push(switchReason);
+    /**
+     * An approved merchant of the place (its id, business name and branch for Studio's dossier readers
+     * and its sales clerk `clerk`, who reads them in Espace Pro and in each lead; its registration's id,
+     * in each lead's matches, for that clerk alone; its owner, its number and the grants for no role).
+     */
+    const approved = (label: string, clerk: StaffWorldRole) => {
+      const shop = {
+        clerk,
+        merchant: random("mer"),
+        branch: random("brn"),
+        owner: random("usr"),
+        verification: random("ver"),
+        registration: random("bpr"),
+        merchantName: nameSentinel(`${label}'s merchant's name`, [...DOSSIER_READERS, clerk]),
+        merchantPhone: phoneSentinel(`${label}'s merchant's number`),
+        branchName: nameSentinel(`${label}'s branch's name`, [...DOSSIER_READERS, clerk]),
+        ownerName: nameSentinel(`${label}'s owner's name`, []),
+        ownerPhone: phoneSentinel(`${label}'s owner's number`),
+        grants: { owner: random("grt"), clerk: random("grt") },
+      };
+      phones.push(shop.ownerPhone.e164);
+      sentinels.push(
+        shop.merchantName,
+        shop.merchantPhone,
+        shop.branchName,
+        shop.ownerName,
+        shop.ownerPhone,
+        shopSentinel(`${label}'s merchant's id`, [shop.merchant], [...DOSSIER_READERS, clerk]),
+        shopSentinel(`${label}'s branch's id`, [shop.branch], [...DOSSIER_READERS, clerk]),
+        shopSentinel(`${label}'s verification's id`, [shop.verification], DOSSIER_READERS),
+        shopSentinel(`${label}'s owner's id`, [shop.owner], []),
+        shopSentinel(`${label}'s registration's id`, [shop.registration], [clerk]),
+        shopSentinel(`${label}'s owner's grant's id`, [shop.grants.owner], []),
+        shopSentinel(`${label}'s sales clerk's grant's id`, [shop.grants.clerk], []),
+      );
+      return shop;
+    };
+    const own = approved("the requests place", "seller.eligible_branch");
+    const rival = approved("the requests place's rival", "seller.competing_branch");
     const ids = {
       read: random("int"),
       editing: random("int"),
@@ -1339,7 +1377,7 @@ export async function plantWorld(
     const pendingPhoto = random("upl");
     const rejectedPhoto = random("upl");
     sentinels.push(
-      shopSentinel("the owning buyer's request photo's id", [photo], ["buyer.owner"]),
+      shopSentinel("the owning buyer's request photo's id", [photo], ["buyer.owner", ...LEAD_READERS]),
       shopSentinel("a request photo of an account that isn't a role", [foreignPhoto], []),
       shopSentinel("the owning buyer's waiting request photo's id", [pendingPhoto], ["buyer.owner"]),
       shopSentinel("the owning buyer's refused request photo's id", [rejectedPhoto], ["buyer.owner"]),
@@ -1370,38 +1408,42 @@ export async function plantWorld(
         INSERT INTO app.feature_switch (id, key, scope, scope_id, locality_id, enabled, version, created_at, changed_at)
         VALUES (${switchId}, 'requests', 'locality', ${place.locality}, ${place.locality}, true, 1, ${DAY_BEFORE},
                 ${DAY_BEFORE})`;
-      await tx`INSERT INTO app.app_user (id, display_name, version, created_at, updated_at)
-               VALUES (${place.owner}, ${ownerName.name}, 1, ${AT}, ${AT})`;
-      await tx`INSERT INTO app.user_phone (user_id, phone_e164, verified_at)
-               VALUES (${place.owner}, ${ownerPhone.e164}, ${AT})`;
-      await tx`INSERT INTO app.merchant (id, business_name, business_phone_e164, version, created_at, updated_at)
-               VALUES (${place.merchant}, ${merchantName.name}, ${merchantPhone.e164}, 1, ${AT}, ${AT})`;
-      await tx`INSERT INTO app.merchant_category (merchant_id, category_id) VALUES (${place.merchant}, ${category})`;
-      await tx`
-        INSERT INTO app.branch (id, merchant_id, public_id, name, zone_id, locality_id, address, landmark, hours,
-                                version, created_at, updated_at)
-        VALUES (${place.branch}, ${place.merchant}, ${random("bq")}, ${branchName.name}, ${place.zone},
-                ${place.locality}, 'Rue 12', NULL, ${tx.json([{ day: "monday", opens: "08:00", closes: "19:00" }])}, 1,
-                ${AT}, ${AT})`;
-      await tx`
-        INSERT INTO app.staff_grant (id, merchant_id, branch_id, user_id, role, starts_at, created_at, updated_at)
-        VALUES (${random("grt")}, ${place.merchant}, NULL, ${place.owner}, 'owner', ${AT}, ${AT}, ${AT})`;
-      await tx`
-        INSERT INTO app.verification (id, merchant_id, status, permitted_activities, requested_items, reason, version,
-                                      submitted_at, decided_at, created_at, updated_at)
-        VALUES (${place.verification}, ${place.merchant}, 'approved', '{answer_requests}', '[]'::jsonb, NULL, 3,
-                ${DAY_BEFORE}, ${AT}, ${DAY_BEFORE}, ${AT})`;
-      await tx`
-        INSERT INTO app.branch_product (id, branch_id, variant_id, condition, state, availability, confirmed_at,
-                                        registered_at, updated_at, version)
-        VALUES (${place.registration}, ${place.branch}, ${catalog.variant}, 'new', 'active', 'available', ${AT}, ${AT},
-                ${AT}, 1)`;
+      for (const shop of [own, rival]) {
+        await tx`INSERT INTO app.app_user (id, display_name, version, created_at, updated_at)
+                 VALUES (${shop.owner}, ${shop.ownerName.name}, 1, ${AT}, ${AT})`;
+        await tx`INSERT INTO app.user_phone (user_id, phone_e164, verified_at)
+                 VALUES (${shop.owner}, ${shop.ownerPhone.e164}, ${AT})`;
+        await tx`INSERT INTO app.merchant (id, business_name, business_phone_e164, version, created_at, updated_at)
+                 VALUES (${shop.merchant}, ${shop.merchantName.name}, ${shop.merchantPhone.e164}, 1, ${AT}, ${AT})`;
+        await tx`INSERT INTO app.merchant_category (merchant_id, category_id) VALUES (${shop.merchant}, ${category})`;
+        await tx`
+          INSERT INTO app.branch (id, merchant_id, public_id, name, zone_id, locality_id, address, landmark, hours,
+                                  version, created_at, updated_at)
+          VALUES (${shop.branch}, ${shop.merchant}, ${random("bq")}, ${shop.branchName.name}, ${place.zone},
+                  ${place.locality}, 'Rue 12', NULL, ${tx.json([{ day: "monday", opens: "08:00", closes: "19:00" }])},
+                  1, ${AT}, ${AT})`;
+        await tx`
+          INSERT INTO app.staff_grant (id, merchant_id, branch_id, user_id, role, starts_at, created_at, updated_at)
+          VALUES (${shop.grants.owner}, ${shop.merchant}, NULL, ${shop.owner}, 'owner', ${AT}, ${AT}, ${AT}),
+                 (${shop.grants.clerk}, ${shop.merchant}, ${shop.branch}, ${staffUsers[shop.clerk]},
+                  'sales_clerk', ${AT}, ${AT}, ${AT})`;
+        await tx`
+          INSERT INTO app.verification (id, merchant_id, status, permitted_activities, requested_items, reason,
+                                        version, submitted_at, decided_at, created_at, updated_at)
+          VALUES (${shop.verification}, ${shop.merchant}, 'approved', '{answer_requests}', '[]'::jsonb, NULL, 3,
+                  ${DAY_BEFORE}, ${AT}, ${DAY_BEFORE}, ${AT})`;
+        await tx`
+          INSERT INTO app.branch_product (id, branch_id, variant_id, condition, state, availability, confirmed_at,
+                                          registered_at, updated_at, version)
+          VALUES (${shop.registration}, ${shop.branch}, ${catalog.variant}, 'new', 'active', 'available', ${AT},
+                  ${AT}, ${AT}, 1)`;
+      }
       const [published] = await tx<{ number: number }[]>`
         SELECT max(number)::int AS number FROM app.catalog_version
         WHERE entry_id = ${catalog.variant} AND state = 'published'`;
       version = published?.number ?? 0;
       await buyerUpload(tx, photo, owner);
-      await buyerUpload(tx, foreignPhoto, place.owner);
+      await buyerUpload(tx, foreignPhoto, own.owner);
       await buyerUpload(tx, pendingPhoto, owner, "pending");
       await buyerUpload(tx, rejectedPhoto, owner, "rejected");
 
@@ -1409,10 +1451,12 @@ export async function plantWorld(
         const id = ids[which];
         const role: Role = buyer === owner ? "buyer.owner" : "buyer.other";
         const label = `the ${role === "buyer.owner" ? "owning" : "other"} buyer's request (${which})`;
-        const reference = referenceSentinel(`${label}'s reference`, [role]);
+        // Open when the leads' rows run: its branches' sales clerks read it, never its budget (T8, T65).
+        const readers: Role[] = OPEN_FOR_LEADS.includes(which) ? [role, ...LEAD_READERS] : [role];
+        const reference = referenceSentinel(`${label}'s reference`, readers);
         const budget = amountSentinel(`${label}'s budget`, [role]);
-        const note = nameSentinel(`${label}'s description`, [role]);
-        sentinels.push(shopSentinel(`${label}'s id`, [id], [role]), reference, budget, note);
+        const note = nameSentinel(`${label}'s description`, readers);
+        sentinels.push(shopSentinel(`${label}'s id`, [id], readers), reference, budget, note);
         const created = lapsed ? DAY_BEFORE : AT;
         await tx`
           INSERT INTO app.intent (id, user_id, reference, state, revision, routing, max_total_xof, description,
@@ -1430,7 +1474,7 @@ export async function plantWorld(
                  (${id}, ${place.zone}, 'added', ${created})`;
         await tx`
           INSERT INTO app.intent_dispatch (intent_id, routing, branch_id, revision, dispatched_at)
-          VALUES (${id}, 1, ${place.branch}, 1, ${created}), (${id}, 1, ${branch}, 1, ${created}),
+          VALUES (${id}, 1, ${own.branch}, 1, ${created}), (${id}, 1, ${branch}, 1, ${created}),
                  (${id}, 1, ${competitorBranch}, 1, ${created})`;
       };
       await plant("read", owner, "active", false);
@@ -1445,7 +1489,8 @@ export async function plantWorld(
     return {
       zone: place.zone,
       locality: place.locality,
-      branch: place.branch,
+      branch: own.branch,
+      rival: rival.branch,
       version,
       photo,
       foreignPhoto,

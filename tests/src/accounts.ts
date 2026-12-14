@@ -40,13 +40,15 @@ export async function removeMerchants(
     LOCK TABLE app.branch_photo, app.verification_document, app.verification_event, app.catalog_proposal_photo,
                app.catalog_proposal_exchange, app.catalog_proposal IN ACCESS EXCLUSIVE MODE`;
   await tx`LOCK TABLE app.catalog_image, app.catalog_version IN ACCESS EXCLUSIVE MODE`;
-  // What 0023 keeps: the requests these accounts made, those told to the merchants' branches, and those
-  // showing a photo of theirs.
+  // What 0023 and 0024 keep: the requests these accounts made, those told to or reported by the merchants'
+  // branches or these accounts, and those showing a photo of theirs.
   await removeIntents(
     tx,
     tx`SELECT id FROM app.intent WHERE user_id = ANY(${users})
        UNION SELECT d.intent_id FROM app.intent_dispatch d JOIN app.branch b ON b.id = d.branch_id
              WHERE b.merchant_id = ANY(${merchants})
+       UNION SELECT r.intent_id FROM app.intent_report r JOIN app.branch b ON b.id = r.branch_id
+             WHERE b.merchant_id = ANY(${merchants}) OR r.user_id = ANY(${users})
        UNION SELECT p.intent_id FROM app.intent_photo p JOIN app.upload u ON u.id = p.upload_id
              WHERE u.merchant_id = ANY(${merchants}) OR u.uploader_id = ANY(${users})`,
   );
@@ -260,16 +262,20 @@ async function removeSuggestions(tx: TransactionSql, which: PendingQuery<Row[]>)
 
 /**
  * Removes the requests `which` names (a query of their ids) with their revisions, zones, photos and
- * dispatches, which db/migrations/0023 keeps: their tables locked whole, after the library and the
+ * dispatches, which db/migrations/0023 keeps, and their reports, which 0024 keeps: their tables locked whole, after the library and the
  * catalog's versions and before any stock table (`removeMerchants`, `removeCatalog`), so two files
  * cleaning up at once queue rather than deadlock; their triggers set aside in this transaction alone.
  */
 export async function removeIntents(tx: TransactionSql, which: PendingQuery<Row[]>): Promise<void> {
   await tx`
-    LOCK TABLE app.intent_dispatch, app.intent_photo, app.intent_zone, app.intent_revision, app.intent
+    LOCK TABLE app.intent_report, app.intent_dispatch, app.intent_photo, app.intent_zone, app.intent_revision,
+               app.intent
     IN ACCESS EXCLUSIVE MODE`;
   const ids = (await tx<{ id: string }[]>`${which}`).map((row) => row.id);
   if (ids.length === 0) return;
+  await tx`ALTER TABLE app.intent_report DISABLE TRIGGER intent_report_kept`;
+  await tx`DELETE FROM app.intent_report WHERE intent_id = ANY(${ids})`;
+  await tx`ALTER TABLE app.intent_report ENABLE TRIGGER intent_report_kept`;
   await tx`ALTER TABLE app.intent_dispatch DISABLE TRIGGER intent_dispatch_kept`;
   await tx`DELETE FROM app.intent_dispatch WHERE intent_id = ANY(${ids})`;
   await tx`ALTER TABLE app.intent_dispatch ENABLE TRIGGER intent_dispatch_kept`;
