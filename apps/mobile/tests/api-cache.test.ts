@@ -81,6 +81,7 @@ test("PERSISTED lists whole key shapes: the account's own lists and the market's
     ["branch", "*", "proposals"],
     ["my-intents"],
     ["my-suggestions"],
+    ["branch", "*", "leads"],
   ]);
   expect(isPersistedKey(keys.zones("loc-1"))).toBe(true);
   expect(isPersistedKey(keys.merchant("m-1"))).toBe(true);
@@ -93,6 +94,11 @@ test("PERSISTED lists whole key shapes: the account's own lists and the market's
   expect(isPersistedKey(keys.branch("b-1", "products"))).toBe(true);
   // Slice 3b: the branch's proposals, for Mes produits' pending cards offline.
   expect(isPersistedKey(keys.branch("b-1", "proposals"))).toBe(true);
+  // Slice 5: the branch's leads, kept; one lead (its photos' signed URLs, T14) and the branch's
+  // offer stay in memory.
+  expect(isPersistedKey(keys.branch("b-1", "leads"))).toBe(true);
+  expect(isPersistedKey(keys.branch("b-1", "lead", "int-1"))).toBe(false);
+  expect(isPersistedKey(keys.branch("b-1", "offer", "off-1"))).toBe(false);
   expect(isPersistedKey(keys.myIntents())).toBe(true);
   // Part 4d: the buyer's suggestions, by their cards' fields (src/api/suggestions.ts `ownSuggestion`);
   // one suggestion, with Studio's messages, stays in memory.
@@ -252,6 +258,27 @@ test("purgeLostAccess removes exactly the branches and merchants not listed", ()
       .getAll()
       .map((query) => query.queryKey),
   ).toEqual([keys.branch("b-1", "stock")]);
+});
+
+test("purgeLostAccess removes a branch's leads, a lead and its offer once answer_requests is no longer held there, and nothing else (T20)", () => {
+  const client = newClient();
+  const leadKeys = [
+    keys.branch("b-1", "leads"),
+    keys.branch("b-1", "lead", "int-1"),
+    keys.branch("b-1", "offer", "off-1", "1"),
+  ];
+  for (const key of [...leadKeys, keys.branch("b-1", "products"), keys.branch("b-1", "stock")])
+    client.setQueryData(key, fetched({}));
+  const all = () =>
+    client
+      .getQueryCache()
+      .getAll()
+      .map((query) => query.queryKey);
+  purgeLostAccess(client, { merchants: [], branches: [{ branch: { id: "b-1" }, capabilities: ["answer_requests"] }] });
+  expect(all()).toHaveLength(5);
+  // A clerk made cashier: still at the branch, without answer_requests.
+  purgeLostAccess(client, { merchants: [], branches: [{ branch: { id: "b-1" }, capabilities: ["confirm_pickups"] }] });
+  expect(all().sort()).toEqual([keys.branch("b-1", "products"), keys.branch("b-1", "stock")].sort());
 });
 
 test("a restored cache gives each answer with the server's time of its last refresh (the offline read)", async () => {

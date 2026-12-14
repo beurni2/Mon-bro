@@ -656,3 +656,96 @@ export const labMine = {
   ],
   listTime: "2026-12-02T10:20:00.000Z",
 };
+
+/** Demandes' data (slice 5), as handoff 3's part 2 F16 to F21 draw it at Maison Awa · Gounghin: Ben's
+ * request for a 43-inch television, any brand, Smart TV and Wi-Fi required, new, quantity 1, which
+ * reached the branch through its registered TCL (new, active, available); its offer at 135 000 F CFA
+ * with 12 months' warranty, valid until 4 décembre à 18 h; the request expiring on 9 décembre à 10 h.
+ * No budget, name or phone exists here (T8); the buyer's reference photo is shown by its labelled
+ * private placeholder (no image is invented, FQ19). In the shapes src/api/leads.ts keeps. */
+const leadTcl = labProducts.registered[0] ?? registration("bpr_tcl", tcl, "active", "available");
+const leadMatch = { registration: leadTcl.id, variant: tcl, condition: "new" as const, alternative: false };
+const leadRequirements = [
+  { key: "ecran_pouces", label: "Écran", display: "43 pouces", importance: "required" as const },
+  { key: "smart_tv", label: "Smart TV", display: "Oui", importance: "required" as const, yes: true },
+  { key: "wifi", label: "Wi-Fi", display: "Oui", importance: "required" as const, yes: true },
+  // F17's preference row ("Résolution · préférence"), with a value: a lead never carries "Je ne sais pas".
+  { key: "resolution", label: "Résolution", display: "4K", importance: "preferred" as const },
+];
+const leadBase = {
+  id: "int_tv43",
+  state: "open" as const,
+  quantity: 1,
+  condition: "new" as const,
+  zone: "Gounghin",
+  expiresAt: "2026-12-09T10:00:00.000Z",
+  receivedAt: "2026-12-02T08:40:00.000Z",
+  requirements: leadRequirements,
+  matches: [leadMatch],
+};
+const leadDetail = {
+  ...leadBase,
+  revision: 1,
+  product: { kind: "family" as const, title: "Téléviseur 43 pouces" },
+  description: "Je cherche un téléviseur neuf de 43 pouces, Smart TV avec Wi-Fi.",
+  acceptsAlternatives: true,
+  warranty: "not_needed" as const,
+  photos: [{ id: "upl_tv43_reference", url: "" }],
+  offers: [] as { id: string; version: number; state: "sent" | "to_reconfirm" | "ended" }[],
+  serverTime: "2026-12-02T09:30:00.000Z",
+};
+const leadOffer = {
+  id: "off_tv43",
+  version: 1,
+  state: "sent" as const,
+  intentRevision: 1,
+  variant: tcl,
+  condition: "new" as const,
+  alternative: false,
+  quantity: 1,
+  unitPrice: 135_000,
+  fees: 0,
+  total: 135_000,
+  validUntil: "2026-12-04T18:00:00.000Z",
+  warrantyMonths: 12,
+  serverTime: "2026-12-02T09:30:00.000Z",
+};
+export const labLeads = {
+  registrations: labProducts.registered,
+  serverTime: "2026-12-02T09:30:00.000Z",
+  /** F16's card, and the list's other cards in their states (built from components). */
+  list: [{ ...leadBase, title: "Téléviseur 43 pouces" }],
+  states: [
+    { ...leadBase, title: "Téléviseur 43 pouces" },
+    { ...leadBase, id: "int_tv50", title: "Téléviseur 50 pouces", offerState: "sent" as const },
+    { ...leadBase, id: "int_tv32", title: "Téléviseur 32 pouces", offerState: "to_reconfirm" as const, quantity: 2 },
+    { ...leadBase, id: "int_tv55", title: "Téléviseur 55 pouces", state: "paused" as const },
+    {
+      ...leadBase,
+      id: "int_tv40",
+      title: "Téléviseur 40 pouces",
+      state: "ended" as const,
+      offerState: "ended" as const,
+    },
+  ],
+  /** F17: open, nothing sent yet. */
+  open: leadDetail,
+  /** F18: the request's version 2, for 2, after the offer for version 1. */
+  reconfirm: {
+    ...leadDetail,
+    revision: 2,
+    quantity: 2,
+    offers: [{ id: "off_tv43", version: 1, state: "to_reconfirm" as const }],
+  },
+  /** F19: seen a minute after its expiry, by the server's time. */
+  expired: { ...leadDetail, serverTime: "2026-12-09T10:01:00.000Z" },
+  /** F20: answered. */
+  answered: { ...leadDetail, offers: [{ id: "off_tv43", version: 1, state: "sent" as const }] },
+  /** F21: ended, its offer readable. */
+  closed: { ...leadDetail, state: "ended" as const, offers: [{ id: "off_tv43", version: 1, state: "ended" as const }] },
+  /** "Demande en pause" (built from components). */
+  paused: { ...leadDetail, state: "paused" as const },
+  offer: leadOffer,
+  offerToReconfirm: { ...leadOffer, state: "to_reconfirm" as const },
+  offerEnded: { ...leadOffer, state: "ended" as const },
+};

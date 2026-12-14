@@ -580,6 +580,57 @@
     "reference": "design/reference/screens/M05-aucune-demande.png"
   },
   {
+    "id": "M05-liste",
+    "reference": "design/reference/screens/M05-liste.png"
+  },
+  {
+    "id": "M05-liste-etats"
+  },
+  {
+    "id": "M05-liste-etats-bas"
+  },
+  {
+    "id": "M05-liste-hors-ligne"
+  },
+  {
+    "id": "M05-detail",
+    "reference": "design/reference/screens/M05-detail.png"
+  },
+  {
+    "id": "M05-detail-bas",
+    "reference": "design/reference/screens/M05-detail.png"
+  },
+  {
+    "id": "M05-a-reconfirmer",
+    "reference": "design/reference/screens/M05-a-reconfirmer.png"
+  },
+  {
+    "id": "M05-a-reconfirmer-bas",
+    "reference": "design/reference/screens/M05-a-reconfirmer.png"
+  },
+  {
+    "id": "M05-expiree",
+    "reference": "design/reference/screens/M05-expiree.png"
+  },
+  {
+    "id": "M05-deja-repondu",
+    "reference": "design/reference/screens/M05-deja-repondu.png"
+  },
+  {
+    "id": "M05-deja-repondu-bas",
+    "reference": "design/reference/screens/M05-deja-repondu.png"
+  },
+  {
+    "id": "M05-demande-close",
+    "reference": "design/reference/screens/M05-demande-close.png"
+  },
+  {
+    "id": "M05-en-pause"
+  },
+  {
+    "id": "M05-demande-introuvable"
+  },
+  {
     "id": "M06-aucune-offre",
     "reference": "design/reference/screens/M06-aucune-offre.png"
   },

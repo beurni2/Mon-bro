@@ -5,6 +5,9 @@ import openapi from "@monbro/contracts/openapi.json";
 
 import {
   isBranch,
+  isBranchOffer,
+  isLead,
+  isLeadPage,
   isBuyerUpload,
   isCategorySchema,
   isBranchProductBatch,
@@ -400,4 +403,45 @@ test("a buyer's suggestion is read in each status, with its exchanges and its en
   const resolved = suggestions.find((one) => one.status === "resolved");
   expect(resolved?.entry).toBeDefined();
   expect(isCatalogSuggestion({ ...resolved, entry: { id: "x" } })).toBe(false);
+});
+
+test("a branch's leads, one lead and its own offer are read as the contract gives them (M05; app/st2-pro-demandes)", () => {
+  const pages = examples("listLeads") as { items: Record<string, unknown>[] }[];
+  expect(pages.length).toBeGreaterThan(0);
+  for (const value of pages) expect(isLeadPage(value)).toBe(true);
+  const [page] = pages;
+  const [summary] = page?.items ?? [];
+  expect(summary).toBeDefined();
+  expect(isLeadPage({ ...page, server_time: undefined })).toBe(false);
+  expect(isLeadPage({ ...page, items: [{ ...summary, state: "active" }] })).toBe(false);
+  expect(isLeadPage({ ...page, items: [{ ...summary, quantity: 0 }] })).toBe(false);
+  expect(isLeadPage({ ...page, items: [{ ...summary, branch: undefined }] })).toBe(false);
+  expect(isLeadPage({ ...page, items: [{ ...summary, matches: [{ registration_id: "bpr_1" }] }] })).toBe(false);
+  expect(isLeadPage({ ...page, items: [{ ...summary, offer_state: "active" }] })).toBe(false);
+  // A newer contract's field is read past, never kept (src/api/leads.ts keeps a lead's by name).
+  expect(isLeadPage({ ...page, items: [{ ...summary, something_new: 1 }] })).toBe(true);
+
+  const leads = examples("getLead") as Record<string, unknown>[];
+  expect(leads.length).toBeGreaterThan(0);
+  for (const value of leads) expect(isLead(value)).toBe(true);
+  const [lead] = leads;
+  expect(isLead({ ...lead, revision: 0 })).toBe(false);
+  expect(isLead({ ...lead, server_time: undefined })).toBe(false);
+  expect(
+    isLead({
+      ...lead,
+      photos: [{ id: "upl_1", url: "http://example.invalid/x", url_expires_at: "2026-12-02T10:30:00Z" }],
+    }),
+  ).toBe(false);
+  expect(isLead({ ...lead, offers: [{ id: "off_1", version: 1, state: "active" }] })).toBe(false);
+  expect(isLead({ ...lead, warranty: "maybe" })).toBe(false);
+
+  const offers = [...examples("getBranchOffer"), ...examples("createOffer")] as Record<string, unknown>[];
+  expect(offers.length).toBeGreaterThan(1);
+  for (const value of offers) expect(isBranchOffer(value)).toBe(true);
+  const [offer] = offers;
+  expect(isBranchOffer({ ...offer, total_xof: 1.5 })).toBe(false);
+  expect(isBranchOffer({ ...offer, state: "active" })).toBe(false);
+  expect(isBranchOffer({ ...offer, product: { ...(offer?.product as object), condition: "either" } })).toBe(false);
+  expect(isBranchOffer({ ...offer, fees: [{ label: "Installation", amount_xof: -1 }] })).toBe(false);
 });
