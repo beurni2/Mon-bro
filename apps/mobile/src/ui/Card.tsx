@@ -247,13 +247,22 @@ export function Checks({ title, items, testID }: { title: string; items: readonl
   );
 }
 
+/** A word of one letter keeps to the word after it, as French typography wants (no « À » alone at
+ * a line's end): on Android « À reconfirmer » still broke after « À » in a pill as wide as its words,
+ * with HANG, at every width and at 200 %. With no break left there, the words stay together. */
+export function keepShortWords(label: string): string {
+  return label.replace(/(^|\s)([A-Za-zÀ-ÖØ-öø-ÿ]) (?=\S)/g, "$1$2\u00A0");
+}
+
 /** A label on a pill (handoff 1's F30 "Boutique active", F32's role): words, never colour alone. */
 export function Badge({ label, testID }: { label: string; testID?: string }) {
   return (
     <View style={styles.badge} testID={testID}>
-      {/* HANG: on Android a badge's last word was lost ("Votre produit correspondant"), as a button's. */}
-      <Txt variant="fine" tone="ink">
-        {label + HANG}
+      {/* HANG: on Android a badge's last word was lost ("Votre produit correspondant"), as a button's.
+          The simple strategy breaks a line only where the words don't fit (Android's default weighs
+          the whole paragraph); a long badge still wraps at 320 points and 200 %. */}
+      <Txt variant="fine" tone="ink" textBreakStrategy="simple">
+        {keepShortWords(label) + HANG}
       </Txt>
     </View>
   );
