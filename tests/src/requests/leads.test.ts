@@ -394,7 +394,7 @@ describe("listLeads and getLead (M05, M06; ai §7.2; T8, T10, T65)", () => {
     await missingTo(who, at.branchId, closing["id"] as string);
     await missingTo(who, at.branchId, reserving["id"] as string);
     await missingTo(who, at.branchId, removing["id"] as string);
-    // The registration paused, then resumed: gone, then back (the predicate at each read, never a dispatch).
+    // The registration paused, then resumed: gone, then back (the predicate decides at each read).
     const registration = idOf(at.registrations[0] ?? {});
     await change(at, [{ action: "pause", registration_id: registration, expected_version: 1 }]);
     await missingTo(who, at.branchId, expiring["id"] as string);
@@ -432,7 +432,7 @@ describe("listLeads and getLead (M05, M06; ai §7.2; T8, T10, T65)", () => {
     expect((await lead(who, at.branchId, id)).json<Json>()).toMatchObject({ revision: 2, quantity: 2 });
   });
 
-  it("orders by when the branch received each, newest first, and pages by place (T65)", async () => {
+  it("orders by when the branch received each, newest first, and pages after the last one shown (T7, T65)", async () => {
     const zone = await area();
     const at = await seller(zone.id, [[hisense, "new"]]);
     const awa = await shopper([zone.id]);
@@ -451,23 +451,64 @@ describe("listLeads and getLead (M05, M06; ai §7.2; T8, T10, T65)", () => {
     expect(all["next_cursor"]).toBeUndefined();
     const page = (await leads(who, at.branchId, "?limit=1")).json<Json>();
     expect((page["items"] as Json[]).map((item) => item["id"])).toEqual([third["id"]]);
-    // The next one leaves meanwhile: the page after the cursor starts after its place, skipping nothing.
-    const closed = await call(kit, "POST", `/v1/intents/${second["id"] as string}/closure`, awa.access, {
+    // The one shown last leaves meanwhile: the next page starts after its place, skipping nothing.
+    const closed = await call(kit, "POST", `/v1/intents/${third["id"] as string}/closure`, awa.access, {
       payload: {},
       headers: { "if-match": '"1"', "idempotency-key": randomUUID() },
     });
     expect(closed.statusCode).toBe(201);
     const next = (await leads(who, at.branchId, `?limit=1&cursor=${page["next_cursor"] as string}`)).json<Json>();
-    expect((next["items"] as Json[]).map((item) => item["id"])).toEqual([first["id"]]);
-    expect(next["next_cursor"]).toBeUndefined();
-    const bad = await leads(who, at.branchId, `?cursor=${second["id"] as string}`);
+    expect((next["items"] as Json[]).map((item) => item["id"])).toEqual([second["id"]]);
+    const last = (await leads(who, at.branchId, `?limit=1&cursor=${next["next_cursor"] as string}`)).json<Json>();
+    expect((last["items"] as Json[]).map((item) => item["id"])).toEqual([first["id"]]);
+    expect(last["next_cursor"]).toBeUndefined();
+    // A cursor naming nothing, or a request this branch was never told, is refused alike (T7).
+    const far = await area();
+    await seller(far.id, [[hisense, "new"]]);
+    const elsewhere = await shopper([far.id]);
+    const untold = (await published(elsewhere))["id"] as string;
+    const bad = await leads(who, at.branchId, `?cursor=int_${word("n")}`);
     expect(bad.json<Json>()).toMatchObject({ code: "INVALID_REQUEST", param: "cursor" });
+    expect(comparable(await leads(who, at.branchId, `?cursor=${untold}`))).toBe(comparable(bad));
+    expect((await leads(who, at.branchId, "?cursor=a%20b")).json<Json>()).toMatchObject({ param: "cursor" });
     // Filters: another category's, nothing; open, all; paused and ended, none before slices 4 and 5.
     expect(ids(await leads(who, at.branchId, `?category_id=${fridges}`))).toEqual([]);
-    expect(ids(await leads(who, at.branchId, `?category_id=${screens}`))).toEqual([third["id"], first["id"]]);
-    expect(ids(await leads(who, at.branchId, "?state=open"))).toEqual([third["id"], first["id"]]);
+    expect(ids(await leads(who, at.branchId, `?category_id=${screens}`))).toEqual([second["id"], first["id"]]);
+    expect(ids(await leads(who, at.branchId, "?state=open"))).toEqual([second["id"], first["id"]]);
     expect(ids(await leads(who, at.branchId, "?state=paused"))).toEqual([]);
     expect(ids(await leads(who, at.branchId, "?state=ended"))).toEqual([]);
+  });
+
+  it("filters by a category with its subcategories, as a product's own category or an ancestor (M05)", async () => {
+    const zone = await area();
+    const sets = await catalog.category(`Téléviseurs ${tag}`, screens);
+    const big = await catalog.family(sets, `Grand écran ${word("t")} ${tag}`, { attributes: [] });
+    const set = await catalog.variant(idOf(big), `Écranor 55 ${word("v")} ${tag}`, {
+      attributes: [size(55)],
+      conditions: ["new"],
+    });
+    const at = await seller(
+      zone.id,
+      [
+        [hisense, "new"],
+        [set, "new"],
+        [cooler, "new"],
+      ],
+      [screens, sets, fridges],
+    );
+    const awa = await shopper([zone.id]);
+    const tv = (await published(awa))["id"] as string;
+    const nested = (await published(awa, publication({ product: { entry_id: idOf(big), version: 1 } })))[
+      "id"
+    ] as string;
+    const cold = (
+      await published(awa, publication({ product: { entry_id: idOf(cooler), version: 1 }, requirements: [] }))
+    )["id"] as string;
+    const who = await clerk(at);
+    expect(new Set(ids(await leads(who, at.branchId)))).toEqual(new Set([tv, nested, cold]));
+    expect(new Set(ids(await leads(who, at.branchId, `?category_id=${screens}`)))).toEqual(new Set([tv, nested]));
+    expect(ids(await leads(who, at.branchId, `?category_id=${sets}`))).toEqual([nested]);
+    expect(ids(await leads(who, at.branchId, `?category_id=${fridges}`))).toEqual([cold]);
   });
 
   it("signs the request's photos for an hour less a margin, after the predicate, and shows none detached (T14)", async () => {
@@ -483,8 +524,16 @@ describe("listLeads and getLead (M05, M06; ai §7.2; T8, T10, T65)", () => {
     expect(shown?.["url"]).toContain(`checked/${upload}`);
     const now = BigInt(Date.parse(detail["server_time"] as string));
     expect(BigInt(Date.parse(shown?.["url_expires_at"] as string)) - now).toBe(3_570_000n);
-    // The list shows no photo; a guessed request's photo is never signed.
+    // The list signs and shows no photo; a branch the predicate refuses gets no signature either (T7).
+    const signing = (from: number) =>
+      kit.storage.calls.slice(from).filter((one) => one.paths.some((path) => path.includes(upload)));
+    let from = kit.storage.calls.length;
     expect((await leads(who, at.branchId)).body).not.toContain(upload);
+    expect(signing(from)).toEqual([]);
+    const refused = await seller(zone.id, [[hisense, "used"]]);
+    from = kit.storage.calls.length;
+    await missingTo(await clerk(refused), refused.branchId, id);
+    expect(signing(from)).toEqual([]);
     const removed = await call(kit, "PATCH", `/v1/intents/${id}`, awa.access, {
       payload: { photo_upload_ids: [] },
       headers: { "if-match": '"1"' },
@@ -497,12 +546,17 @@ describe("listLeads and getLead (M05, M06; ai §7.2; T8, T10, T65)", () => {
 });
 
 describe("dispatch to a branch a registration newly admits (T46; ADR-045)", () => {
-  it("tells it once per routing, ids only, when it registers or resumes; a branch admitted otherwise reads the revision's time", async () => {
+  it("tells it once per routing, ids only, when it registers, resumes, is available again or is approved", async () => {
     const zone = await area();
     await seller(zone.id, [[hisense, "new"]]);
+    // Paused before the request is published: not told then.
+    const waiting = await seller(zone.id, [[hisense, "new"]]);
+    const waitingRow = idOf(waiting.registrations[0] ?? {});
+    await change(waiting, [{ action: "pause", registration_id: waitingRow, expected_version: 1 }]);
     const awa = await shopper([zone.id]);
     const intent = await published(awa);
     const id = intent["id"] as string;
+    expect(await told(id, waiting.branchId)).toEqual([]);
     kit.clock.advance(60_000);
     const late = await seller(zone.id, [[hisense, "new"]]);
     expect(await told(id, late.branchId)).toEqual([{ routing: 1, revision: 1 }]);
@@ -520,16 +574,74 @@ describe("dispatch to a branch a registration newly admits (T46; ADR-045)", () =
     await change(late, [{ action: "pause", registration_id: registration, expected_version: 1 }]);
     await change(late, [{ action: "resume", registration_id: registration, expected_version: 2 }]);
     expect(await told(id, late.branchId)).toEqual([{ routing: 1, revision: 1 }]);
-    // A branch admitted by its merchant's approval, with no registration change: no dispatch, and it
-    // reads the request as received at its revision's time.
+    // Resumed after the request: told then.
+    await change(waiting, [{ action: "resume", registration_id: waitingRow, expected_version: 2 }]);
+    expect(await told(id, waiting.branchId)).toEqual([{ routing: 1, revision: 1 }]);
+    // Registered as unavailable: told only once it's available again (cat §8.1).
+    const out = await seller(zone.id, []);
+    const registered = await call(kit, "POST", `/v1/branches/${out.branchId}/products`, out.owner.access, {
+      payload: {
+        selections: [{ variant_id: idOf(hisense), condition: "new", availability: "unavailable" }],
+        confirmed: true,
+      },
+      headers: { "idempotency-key": randomUUID() },
+    });
+    expect(registered.statusCode).toBe(201);
+    expect(await told(id, out.branchId)).toEqual([]);
+    const outRow = idOf((registered.json<Json>()["results"] as Json[])[0]?.["registration"] as Json);
+    await change(out, [
+      { action: "set_availability", registration_id: outRow, expected_version: 1, availability: "available" },
+    ]);
+    expect(await told(id, out.branchId)).toEqual([{ routing: 1, revision: 1 }]);
+    // A merchant Studio approves (S03): each of its branches told in the decision's transaction.
     const pending = await shop(kit, zone.id, [screens], { business_name: `Boutique ${word("b")}` });
-    await verify(kit, pending.merchantId, "draft");
+    await kit.sql`
+      UPDATE app.verification SET status = 'submitted', submitted_at = created_at WHERE merchant_id = ${pending.merchantId}`;
     await register(pending, [[hisense, "new"]]);
     expect(await told(id, pending.branchId)).toEqual([]);
-    await verify(kit, pending.merchantId, "approved", ACTIVITIES);
-    const items = (await leads(await clerk(pending), pending.branchId)).json<Json>()["items"] as Json[];
+    const [dossier] = await kit.sql<{ id: string; version: number }[]>`
+      SELECT id, version FROM app.verification WHERE merchant_id = ${pending.merchantId}`;
+    const decided = await call(kit, "POST", `/v1/studio/verifications/${dossier?.id ?? ""}/decisions`, admin.access, {
+      payload: { decision: "approve", permitted_activities: ACTIVITIES },
+      headers: { "if-match": `"${String(dossier?.version)}"`, "idempotency-key": randomUUID() },
+    });
+    expect(decided.statusCode).toBe(201);
+    expect(await told(id, pending.branchId)).toEqual([{ routing: 1, revision: 1 }]);
+    // A branch admitted by a feature switch, which tells nobody before Stage 5's sweep: no dispatch, and
+    // it reads the request as received at its revision's time.
+    const dark = await seller(zone.id, []);
+    await switched("requests", "branch", dark.branchId, false);
+    await register(dark, [[hisense, "new"]]);
+    expect(await told(id, dark.branchId)).toEqual([]);
+    await switched("requests", "branch", dark.branchId, true);
+    expect(await told(id, dark.branchId)).toEqual([]);
+    const items = (await leads(await clerk(dark), dark.branchId)).json<Json>()["items"] as Json[];
     expect(items.map((item) => [item["id"], item["received_at"]])).toEqual([[id, intent["created_at"]]]);
     admin = await operator(kit, "admin");
+  });
+
+  it("tells a branch a variant's new published version admits, in the publication's transaction (T64, T65)", async () => {
+    const zone = await area();
+    const plain = await catalog.variant(idOf(family), `Plato 43 ${word("v")} ${tag}`, {
+      attributes: [size(43)],
+      conditions: ["new"],
+    });
+    const at = await seller(zone.id, [[plain, "new"]]);
+    await seller(zone.id, [[hisense, "new"]]);
+    const awa = await shopper([zone.id]);
+    const connected = publication({
+      requirements: [
+        { type: "number", key: "ecran_pouces", value: 43, importance: "required", source: "explicit" },
+        { type: "boolean", key: "wifi", value: true, importance: "required", source: "explicit" },
+      ],
+    });
+    const id = (await published(awa, connected))["id"] as string;
+    expect(await told(id, at.branchId)).toEqual([]);
+    await missingTo(await clerk(at), at.branchId, id);
+    // Studio states the variant's Wi-Fi in its next version: the branch is told at that publication.
+    await catalog.publish(await catalog.save(plain, { attributes: [size(43), wifi(true)] }));
+    expect(await told(id, at.branchId)).toEqual([{ routing: 1, revision: 1 }]);
+    expect(ids(await leads(await clerk(at), at.branchId))).toEqual([id]);
   });
 
   it("tells a branch Studio's decision registers through its consent, and one a merge moves onto the requested variant (cat §6.2; ADR-053)", async () => {

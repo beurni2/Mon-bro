@@ -87,7 +87,7 @@ CREATE TABLE app.intent_report (
   user_id app.id NOT NULL REFERENCES app.app_user (id),
   revision integer NOT NULL,
   reason text NOT NULL CHECK (reason IN ('prohibited', 'contact_details', 'abusive', 'spam', 'other')),
-  note text CHECK (note IS NULL OR pg_catalog.char_length(note) BETWEEN 1 AND 500),
+  note text CHECK (note IS NULL OR app.is_reason(note)),
   created_at timestamptz NOT NULL,
   FOREIGN KEY (intent_id, revision) REFERENCES app.intent_revision (intent_id, revision)
 );

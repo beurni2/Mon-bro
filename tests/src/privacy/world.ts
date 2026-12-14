@@ -45,9 +45,12 @@
 // sales clerk who is a role (`seller.eligible_branch`), and a second approved merchant (the rival) has
 // a branch there registering the variant too, its sales clerk `seller.competing_branch`: the predicate
 // admits both branches to the open requests, whose ids, references, descriptions and photos those two
-// may read, each at its own branch (T65). TECH-DESIGN section 9's other seller roles are states: requests
-// each failing one term (closed, past expiry, reserved) and the world's first branch, which no request
-// admits (its merchant isn't approved) and whose cashier and finance may not answer requests at all.
+// may read, each at its own branch (T65). TECH-DESIGN section 9's catalog seller roles (`CATALOG_SELLERS`)
+// are sales clerks of ten more merchants' branches in the place, each one term short of the place's own
+// branch for the request naming their family (`Requests["catalog"]`): every demand route answers them as
+// for a missing request. The other states: requests each failing one term (closed, past expiry,
+// reserved) and the world's first branch, which no request admits (its merchant isn't approved) and
+// whose cashier and finance may not answer requests at all.
 import { randomInt, randomUUID } from "node:crypto";
 import { runStaffCommand, type Clock } from "@monbro/api";
 import {
@@ -69,6 +72,29 @@ import { removeAccounts, removeCategories, removeSwitches } from "../accounts.ts
 import { letters } from "../random.ts";
 import type { ActiveRole, Role } from "./matrix.ts";
 
+/**
+ * The catalog's seller roles (docs/TECH-DESIGN.md section 9; ADR-045; cat §8.1): each a sales clerk at a
+ * branch of a merchant of its own in the requests place, with one difference from the place's own
+ * branch for the request naming the roles' family (`Requests["catalog"]`), so the predicate refuses it
+ * there and on every demand surface (T65): no registration of it, only a consented proposal waiting,
+ * its registration paused, marked unavailable, of a variant not stating the required screen size, in
+ * the used condition, in another zone of the place, of a variant since archived, its merchant asked
+ * for information, or told of the request and then restricted from answering requests.
+ */
+export const CATALOG_SELLERS = [
+  "seller.category_only",
+  "seller.registration_pending",
+  "seller.registration_paused",
+  "seller.unavailable",
+  "seller.attribute_unknown",
+  "seller.wrong_condition",
+  "seller.wrong_zone",
+  "seller.version_ineligible",
+  "seller.merchant_unapproved",
+  "seller.eligibility_lost",
+] as const satisfies readonly ActiveRole[];
+export type CatalogSeller = (typeof CATALOG_SELLERS)[number];
+
 /** The roles that are people signed in to the app: the buyers and the shops' staff. */
 export const PERSON_ROLES = [
   "buyer.owner",
@@ -82,6 +108,7 @@ export const PERSON_ROLES = [
   "staff.finance",
   "staff.revoked",
   "staff.suspended_branch",
+  ...CATALOG_SELLERS,
 ] as const satisfies readonly ActiveRole[];
 export type PersonRole = (typeof PERSON_ROLES)[number];
 type StaffWorldRole = Exclude<PersonRole, "buyer.owner" | "buyer.other">;
@@ -506,6 +533,14 @@ export interface Requests {
   readonly intents: Readonly<
     Record<"read" | "editing" | "closing" | "replayed" | "expired" | "lapsed" | "closed" | "reserved" | "other", string>
   >;
+  /**
+   * The owning buyer's open request naming the catalog seller roles' family, a 43″ screen at least,
+   * new, in the place's zone: the place's branch is told of it and admitted (its sales clerk
+   * `seller.eligible_branch` reads it), and `seller.eligibility_lost`'s branch was told of it.
+   */
+  readonly catalog: string;
+  /** Each catalog seller role's branch (`CATALOG_SELLERS`). */
+  readonly sellers: Readonly<Record<CatalogSeller, string>>;
 }
 
 /**
@@ -517,6 +552,8 @@ export const OPEN_FOR_LEADS: readonly (keyof Requests["intents"])[] = ["read", "
 
 const AT = "2026-12-02T08:40:00Z";
 const DAY_BEFORE = "2026-12-01T08:40:00Z";
+/** A 43″ screen, as a catalog version states it (cat §5.1). */
+const SCREEN_43 = { type: "number", key: "ecran_pouces", value: 43 };
 
 /**
  * An id or name for the world's own rows, its tail letters only (96 random bits). In hex, as it was,
@@ -889,6 +926,7 @@ export async function plantWorld(
         "seller.competing_branch",
         "staff.revoked",
         "staff.suspended_branch",
+        ...CATALOG_SELLERS,
       ] as const
     ).map((role): [string, StaffWorldRole] => {
       staffUsers[role] = random("usr");
@@ -1361,6 +1399,28 @@ export async function plantWorld(
     };
     const own = approved("the requests place", "seller.eligible_branch");
     const rival = approved("the requests place's rival", "seller.competing_branch");
+    // The catalog seller roles' shops, the roles' family and variants, and the request naming it.
+    const sellers = Object.fromEntries(
+      CATALOG_SELLERS.map((role) => [role, approved(`${role}'s shop`, role)]),
+    ) as Record<CatalogSeller, ReturnType<typeof approved>>;
+    const far = random("zon");
+    const family = random("prd");
+    const variants = { fits: random("var"), unstated: random("var"), archived: random("var") };
+    const fitsAtPlace = random("bpr");
+    const pending = random("cpr");
+    const catalogRequest = random("int");
+    const pendingRole = "seller.registration_pending";
+    const pendingName = nameSentinel("the waiting consented proposal's product name", [
+      pendingRole,
+      ...PROPOSAL_READERS,
+    ]);
+    const pendingNote = nameSentinel("the waiting consented proposal's note to Studio", PROPOSAL_READERS);
+    sentinels.push(
+      shopSentinel("the place's registration of the roles' family's variant's id", [fitsAtPlace], [own.clerk]),
+      shopSentinel("the waiting consented proposal's id", [pending], [pendingRole, ...PROPOSAL_READERS]),
+      pendingName,
+      pendingNote,
+    );
     const ids = {
       read: random("int"),
       editing: random("int"),
@@ -1408,7 +1468,47 @@ export async function plantWorld(
         INSERT INTO app.feature_switch (id, key, scope, scope_id, locality_id, enabled, version, created_at, changed_at)
         VALUES (${switchId}, 'requests', 'locality', ${place.locality}, ${place.locality}, true, 1, ${DAY_BEFORE},
                 ${DAY_BEFORE})`;
-      for (const shop of [own, rival]) {
+      // The catalog seller roles' family: a Stage 1 product of the world's category, adopted as every
+      // Stage 1 product is (0015), with three variants: `fits` (a 43″ screen, new or used, from its
+      // second published version), `unstated` (no screen size stated) and `archived` (43″, new; archived
+      // once a branch registered it). A second zone of the place, which no request reaches.
+      await tx`INSERT INTO app.zone (id, locality_id, name, active, created_at, updated_at)
+               VALUES (${far}, ${place.locality}, ${random("Zone")}, true, ${AT}, ${AT})`;
+      const productName = `Écran ${letters(8)}`;
+      await tx`INSERT INTO app.product (id, category_id, name, name_key, created_at)
+               VALUES (${family}, ${category}, ${productName}, ${fold(productName)}, ${AT})`;
+      for (const [id, brand] of [
+        [variants.fits, "Ajusto"],
+        [variants.unstated, "Muet"],
+        [variants.archived, "Ancien"],
+      ] as const) {
+        const of: VariantFacts = { productName, brand, pack: { count: 1 }, specs: [] };
+        const label = variantLabel(of);
+        await tx`
+          INSERT INTO app.variant (id, product_id, label, brand, grade, pack_count, pack_container, size_value, size_unit,
+                                   specs, equivalence_key, search_text, status, merged_into, version, created_at,
+                                   updated_at)
+          VALUES (${id}, ${family}, ${label}, ${brand}, NULL, 1, NULL, NULL, NULL, '[]'::jsonb, ${equivalenceKey(of)},
+                  ${searchText(of, label)}, 'active', NULL, 1, ${AT}, ${AT})`;
+        await tx`SELECT app.adopt_catalog_variant(${id}, ${AT}::timestamptz, NULL)`;
+      }
+      for (const [id, conditions] of [
+        [variants.fits, ["new", "used"]],
+        [variants.archived, ["new"]],
+      ] as const) {
+        await tx`
+          INSERT INTO app.catalog_version (entry_id, kind, category_id, number, state, ready_for_review, schema_version,
+                                           title, brand, grade, generic, pack_count, pack_container, size_value,
+                                           size_unit, attributes, conditions, aliases, placeholder, saved_at, saved_by)
+          SELECT entry_id, kind, category_id, 2, 'draft', false, schema_version, title, brand, grade, generic,
+                 pack_count, pack_container, size_value, size_unit, ${tx.json([SCREEN_43])}, ${[...conditions]}::text[],
+                 aliases, placeholder, ${AT}, saved_by
+          FROM app.catalog_version WHERE entry_id = ${id} AND number = 1`;
+        await tx`UPDATE app.catalog_version SET state = 'published', published_at = ${AT}
+                 WHERE entry_id = ${id} AND number = 2`;
+        await tx`UPDATE app.catalog_entry SET version = 2, updated_at = ${AT} WHERE id = ${id}`;
+      }
+      for (const shop of [own, rival, ...CATALOG_SELLERS.map((role) => sellers[role])]) {
         await tx`INSERT INTO app.app_user (id, display_name, version, created_at, updated_at)
                  VALUES (${shop.owner}, ${shop.ownerName.name}, 1, ${AT}, ${AT})`;
         await tx`INSERT INTO app.user_phone (user_id, phone_e164, verified_at)
@@ -1419,25 +1519,80 @@ export async function plantWorld(
         await tx`
           INSERT INTO app.branch (id, merchant_id, public_id, name, zone_id, locality_id, address, landmark, hours,
                                   version, created_at, updated_at)
-          VALUES (${shop.branch}, ${shop.merchant}, ${random("bq")}, ${shop.branchName.name}, ${place.zone},
-                  ${place.locality}, 'Rue 12', NULL, ${tx.json([{ day: "monday", opens: "08:00", closes: "19:00" }])},
-                  1, ${AT}, ${AT})`;
+          VALUES (${shop.branch}, ${shop.merchant}, ${random("bq")}, ${shop.branchName.name},
+                  ${shop.clerk === "seller.wrong_zone" ? far : place.zone}, ${place.locality}, 'Rue 12', NULL,
+                  ${tx.json([{ day: "monday", opens: "08:00", closes: "19:00" }])}, 1, ${AT}, ${AT})`;
         await tx`
           INSERT INTO app.staff_grant (id, merchant_id, branch_id, user_id, role, starts_at, created_at, updated_at)
           VALUES (${shop.grants.owner}, ${shop.merchant}, NULL, ${shop.owner}, 'owner', ${AT}, ${AT}, ${AT}),
                  (${shop.grants.clerk}, ${shop.merchant}, ${shop.branch}, ${staffUsers[shop.clerk]},
                   'sales_clerk', ${AT}, ${AT}, ${AT})`;
+        // Approved to answer requests, but the merchant Studio asked for information, and the one it
+        // restricted to daily prices after its branch was told of the roles' request.
+        const [status, activities, items]: [string, string[], string[]] =
+          shop.clerk === "seller.merchant_unapproved"
+            ? ["needs_information", [], ["identity_document"]]
+            : shop.clerk === "seller.eligibility_lost"
+              ? ["restricted", ["confirm_daily_prices"], []]
+              : ["approved", ["answer_requests"], []];
         await tx`
           INSERT INTO app.verification (id, merchant_id, status, permitted_activities, requested_items, reason,
                                         version, submitted_at, decided_at, created_at, updated_at)
-          VALUES (${shop.verification}, ${shop.merchant}, 'approved', '{answer_requests}', '[]'::jsonb, NULL, 3,
+          VALUES (${shop.verification}, ${shop.merchant}, ${status}, ${activities}::text[], ${tx.json(items)}, NULL, 3,
                   ${DAY_BEFORE}, ${AT}, ${DAY_BEFORE}, ${AT})`;
-        await tx`
+        const registered = (id: string, variant: string, condition: "new" | "used", available = true) => tx`
           INSERT INTO app.branch_product (id, branch_id, variant_id, condition, state, availability, confirmed_at,
                                           registered_at, updated_at, version)
-          VALUES (${shop.registration}, ${shop.branch}, ${catalog.variant}, 'new', 'active', 'available', ${AT},
-                  ${AT}, ${AT}, 1)`;
+          VALUES (${id}, ${shop.branch}, ${variant}, ${condition}, 'active', ${available ? "available" : "unavailable"},
+                  ${AT}, ${AT}, ${AT}, 1)`;
+        switch (shop.clerk) {
+          case "seller.eligible_branch":
+            await registered(shop.registration, catalog.variant, "new");
+            await registered(fitsAtPlace, variants.fits, "new");
+            break;
+          case "seller.competing_branch":
+            await registered(shop.registration, catalog.variant, "new");
+            break;
+          case "seller.category_only":
+          case "seller.registration_pending":
+            break;
+          case "seller.registration_paused":
+            await registered(shop.registration, variants.fits, "new");
+            await tx`UPDATE app.branch_product SET state = 'paused', version = 2 WHERE id = ${shop.registration}`;
+            break;
+          case "seller.unavailable":
+            await registered(shop.registration, variants.fits, "new", false);
+            break;
+          case "seller.attribute_unknown":
+            await registered(shop.registration, variants.unstated, "new");
+            break;
+          case "seller.wrong_condition":
+            await registered(shop.registration, variants.fits, "used");
+            break;
+          case "seller.version_ineligible":
+            await registered(shop.registration, variants.archived, "new");
+            break;
+          default:
+            await registered(shop.registration, variants.fits, "new");
+        }
       }
+      // The archived variant, archived as archiveCatalogEntry does it, after the branch registered it.
+      await tx`UPDATE app.catalog_entry SET archived_at = ${AT}, version = version + 1, updated_at = ${AT}
+               WHERE id = ${variants.archived}`;
+      await tx`UPDATE app.variant SET status = 'archived', version = version + 1, updated_at = ${AT}
+               WHERE id = ${variants.archived}`;
+      // A proposal of the family's product, consented and waiting for Studio: no registration yet (CAT-04).
+      const proposer = sellers[pendingRole];
+      const proposed: VariantFacts = { productName: pendingName.name, brand: "Ajusto", pack: { count: 1 }, specs: [] };
+      await tx`
+        INSERT INTO app.catalog_proposal (id, merchant_id, branch_id, proposer_id, category_id, product_name, brand,
+                                          grade, pack_count, pack_container, size_value, size_unit, specs,
+                                          equivalence_key, note, request_id, created_at, status, consented_at,
+                                          condition, attributes, schema_version)
+        VALUES (${pending}, ${proposer.merchant}, ${proposer.branch}, ${staffUsers[pendingRole]}, ${category},
+                ${pendingName.name}, 'Ajusto', NULL, 1, NULL, NULL, NULL, '[]'::jsonb, ${equivalenceKey(proposed)},
+                ${pendingNote.name}, ${`req_${letters(11)}`}, ${DAY_BEFORE}, 'submitted', ${DAY_BEFORE}, 'new',
+                ${tx.json([SCREEN_43])}, 1)`;
       const [published] = await tx<{ number: number }[]>`
         SELECT max(number)::int AS number FROM app.catalog_version
         WHERE entry_id = ${catalog.variant} AND state = 'published'`;
@@ -1485,6 +1640,39 @@ export async function plantWorld(
       await plant("closed", owner, "closed", false);
       await plant("reserved", owner, "reserved", false);
       await plant("other", other, "active", false);
+
+      // The owning buyer's request naming the roles' family: a 43″ screen at least (the schema's
+      // comparison), new, in Mes zones and the place's zone. Told to the place's branch, which the
+      // predicate admits by its `fits` registration, and to `seller.eligibility_lost`'s before Studio
+      // restricted its merchant. Its id, reference and description for the buyer and the place's clerk;
+      // its budget for the buyer alone (T8).
+      {
+        const label = "the owning buyer's request for the roles' family";
+        const readers: Role[] = ["buyer.owner", own.clerk];
+        const reference = referenceSentinel(`${label}'s reference`, readers);
+        const budget = amountSentinel(`${label}'s budget`, ["buyer.owner"]);
+        const note = nameSentinel(`${label}'s description`, readers);
+        sentinels.push(shopSentinel(`${label}'s id`, [catalogRequest], readers), reference, budget, note);
+        const requirements = [{ ...SCREEN_43, comparison: "at_least", importance: "required", source: "explicit" }];
+        await tx`
+          INSERT INTO app.intent (id, user_id, reference, state, revision, routing, max_total_xof, description,
+                                  version, expires_at, created_at, updated_at)
+          VALUES (${catalogRequest}, ${owner}, ${reference.reference}, 'active', 1, 1, ${budget.amount}, ${note.name}, 1,
+                  pg_catalog.clock_timestamp() + interval '7 days', ${AT}, ${AT})`;
+        await tx`
+          INSERT INTO app.intent_revision (intent_id, revision, entry_id, entry_version, requirements, condition,
+                                           quantity, warranty, accepts_alternatives, created_at)
+          VALUES (${catalogRequest}, 1, ${family}, 1, ${tx.json(requirements)}, 'new', 1, 'preferred', false, ${AT})`;
+        await tx`
+          INSERT INTO app.intent_zone (intent_id, zone_id, source, added_at)
+          VALUES (${catalogRequest}, ${zone}, 'mes_zones', ${AT}),
+                 (${catalogRequest}, ${ownZones.owner.open.id}, 'mes_zones', ${AT}),
+                 (${catalogRequest}, ${place.zone}, 'added', ${AT})`;
+        await tx`
+          INSERT INTO app.intent_dispatch (intent_id, routing, branch_id, revision, dispatched_at)
+          VALUES (${catalogRequest}, 1, ${own.branch}, 1, ${AT}),
+                 (${catalogRequest}, 1, ${sellers["seller.eligibility_lost"].branch}, 1, ${AT})`;
+      }
     });
     return {
       zone: place.zone,
@@ -1497,6 +1685,11 @@ export async function plantWorld(
       pendingPhoto,
       rejectedPhoto,
       intents: ids,
+      catalog: catalogRequest,
+      sellers: Object.fromEntries(CATALOG_SELLERS.map((role) => [role, sellers[role].branch])) as Record<
+        CatalogSeller,
+        string
+      >,
     };
   }
 

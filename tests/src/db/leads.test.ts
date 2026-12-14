@@ -1,9 +1,10 @@
 // A branch's report of a request holds the shapes db/migrations/0024_leads.sql gives it, whatever the API
 // sends (docs/plans/stage-2-leads.md section 3; spec §19; T13, T46, T59): one of five reasons, an optional
-// note of 1 to 500 characters, the revision the reporter read (one the request has), and the reporter's
-// branch and account; kept as received, never changed, deleted or truncated; ids, the reason and the note
-// only. Row-level security is on, as on every `app` table (closed.test.ts). Each test writes its own rows,
-// with random ids, in a transaction that is rolled back.
+// note of 1 to 500 characters with no space at either end (app.is_reason), the revision the reporter
+// read (one the request has), and the reporter's branch and account; kept as received, never changed,
+// deleted or truncated; ids, the reason and the note only. Row-level security is on, as on every `app`
+// table (closed.test.ts). Each test writes its own rows, with random ids, in a transaction that is rolled
+// back.
 import type { TransactionSql } from "postgres";
 import { afterAll, describe, expect, it } from "vitest";
 import { appSql, rolledBack, sqlState } from "../database.ts";
@@ -103,7 +104,7 @@ const reported =
                ${made.revision ?? 1}, ${made.reason ?? "spam"}, ${made.note === undefined ? null : made.note}, ${AT})`;
 
 describe("app.intent_report", () => {
-  it("takes one of five reasons, a note of 1 to 500 characters or none, for a revision the request has", async () => {
+  it("takes one of five reasons, a trimmed note of 1 to 500 characters or none, for a revision the request has", async () => {
     await rolledBack(sql, async (tx) => {
       const w = await world(tx);
       for (const reason of ["prohibited", "contact_details", "abusive", "spam", "other"])
@@ -115,6 +116,8 @@ describe("app.intent_report", () => {
       expect(await sqlState(tx, reported(w, { reason: "fraud" }))).toBe(CHECK);
       expect(await sqlState(tx, reported(w, { note: "" }))).toBe(CHECK);
       expect(await sqlState(tx, reported(w, { note: "x".repeat(501) }))).toBe(CHECK);
+      expect(await sqlState(tx, reported(w, { note: " Contact" }))).toBe(CHECK);
+      expect(await sqlState(tx, reported(w, { note: "Contact\n" }))).toBe(CHECK);
       expect(await sqlState(tx, reported(w, { revision: 2 }))).toBe(FOREIGN);
       expect(await sqlState(tx, reported(w, { branch: id("brn") }))).toBe(FOREIGN);
       expect(await sqlState(tx, reported(w, { user: id("usr") }))).toBe(FOREIGN);

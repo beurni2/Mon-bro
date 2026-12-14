@@ -26,7 +26,7 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
 import { problem } from "./answers.ts";
 import type { Person } from "./authz/actor.ts";
-import { admittedIntents, matchingRegistrations, type AdmittedIntent } from "./authz/eligibility.ts";
+import { admittedIntents, eligibleBranches, matchingRegistrations, type AdmittedIntent } from "./authz/eligibility.ts";
 import { idempotencyKey, outbox, requestHash, runCommand, type Outcome } from "./command.ts";
 import { contentOf, variantCard, versionOf, type VersionJson } from "./catalog-entries.ts";
 import { catalogImageOf } from "./catalog-images.ts";
@@ -106,7 +106,13 @@ async function mayAnswer(
   return "refusal" in who ? who : { ...who, branch };
 }
 
-/** The policy, then the predicate on one request: NOT_FOUND for one it doesn't admit the branch to, as for none. */
+/**
+ * The policy, then the predicate on one request: NOT_FOUND for one it doesn't admit the branch to, as for
+ * none. With `pin`, the request is held `FOR SHARE` before the predicate, so no edit or close commits
+ * between the predicate and the reads after it: what the branch reads is the revision it was admitted to
+ * (T65). A request command's `FOR NO KEY UPDATE` waits for the read; a dispatch's key-share lock doesn't.
+ * The read holds nothing else, so it waits on no one holding this.
+ */
 async function mayRead(
   deps: Deps,
   tx: postgres.TransactionSql,
@@ -114,9 +120,11 @@ async function mayRead(
   branchId: string,
   intentId: string,
   hold: boolean,
+  pin = false,
 ): Promise<(Asked & { readonly admitted: AdmittedIntent }) | Refused> {
   const who = await mayAnswer(deps, tx, request, branchId, hold);
   if ("refusal" in who) return who;
+  if (pin) await tx`SELECT 1 FROM app.intent WHERE id = ${intentId} FOR SHARE`;
   const [admitted] = await admittedIntents(tx, branchId, pgInstant(who.now.epochMicroseconds), [intentId]);
   return admitted === undefined ? { refusal: "NOT_FOUND" } : { ...who, admitted };
 }
@@ -130,18 +138,19 @@ function callerId(request: FastifyRequest): string {
 
 /**
  * When the branch received each request: its first dispatch to the branch, in any routing; for a branch
- * admitted without one (its merchant approved, a switch or a zone opened since, a registration racing the
- * publication), the current revision's time, the earliest it could have been told. With the entry's
- * category, for the list's filter.
+ * admitted without one (a switch or a zone opened since, a registration racing the publication), the
+ * current revision's time, the earliest it could have been told. With the entry's category and the
+ * categories above it (three deep at most, as every category filter reads them), for the list's filter.
  */
 async function receivedOf(
   tx: postgres.TransactionSql,
   branchId: string,
   ids: readonly string[],
-): Promise<{ id: string; received_us: string; category_id: string }[]> {
+): Promise<{ id: string; received_us: string; categories: string[] }[]> {
   if (ids.length === 0) return [];
-  return tx<{ id: string; received_us: string; category_id: string }[]>`
-    SELECT i.id, e.category_id,
+  return tx<{ id: string; received_us: string; categories: string[] }[]>`
+    SELECT i.id,
+           pg_catalog.array_remove(ARRAY[c.id, c.parent_id, up.parent_id]::text[], NULL) AS categories,
            (EXTRACT(EPOCH FROM COALESCE(
               (SELECT pg_catalog.min(d.dispatched_at) FROM app.intent_dispatch d
                WHERE d.intent_id = i.id AND d.branch_id = ${branchId}),
@@ -149,8 +158,26 @@ async function receivedOf(
     FROM app.intent i
     JOIN app.intent_revision r ON r.intent_id = i.id AND r.revision = i.revision
     JOIN app.catalog_entry e ON e.id = r.entry_id
+    JOIN app.category c ON c.id = e.category_id
+    LEFT JOIN app.category up ON up.id = c.parent_id
     WHERE i.id = ANY (${[...ids]}::text[])
   `;
+}
+
+/**
+ * Where a lead the branch was told of stands in its order, by its first dispatch to the branch: the place
+ * a cursor names once its request has left the list. None for a request never told to it.
+ */
+async function toldPlace(
+  tx: postgres.TransactionSql,
+  branchId: string,
+  intentId: string,
+): Promise<{ us: bigint; id: string } | undefined> {
+  const [row] = await tx<{ us: string | null }[]>`
+    SELECT (EXTRACT(EPOCH FROM pg_catalog.min(dispatched_at)) * 1000000)::int8::text AS us
+    FROM app.intent_dispatch WHERE intent_id = ${intentId} AND branch_id = ${branchId}
+  `;
+  return row?.us === null || row?.us === undefined ? undefined : { us: BigInt(row.us), id: intentId };
 }
 
 /** The zones each request reaches, by id: the predicate's accepted zones. */
@@ -217,8 +244,13 @@ function leadFields(row: IntentRow, branch: BranchRef, receivedUs: string): Reco
   };
 }
 
-/** A cursor: the last lead's place, by when it was received and its id. It names a place, never a request. */
-const CURSOR = /^(\d{1,20})\.([A-Za-z0-9_-]{1,64})$/u;
+/**
+ * A cursor: the last lead shown, by its id alone (the contract's cursor carries no time). Its place is
+ * where it stands now in the branch's list, or, once it has left, its first dispatch to the branch; an id
+ * the branch was never told of and doesn't list now names no place (INVALID_REQUEST), whether or not
+ * such a request exists (T7).
+ */
+const CURSOR = /^[A-Za-z0-9_-]{1,64}$/u;
 
 /** Newest received first, then by id (code points), so the page's order is total. */
 function byPlace(a: { us: bigint; id: string }, b: { us: bigint; id: string }): number {
@@ -229,8 +261,10 @@ function byPlace(a: { us: bigint; id: string }, b: { us: bigint; id: string }): 
 /**
  * A branch's Demandes (listLeads; M05): the requests the predicate admits the branch to now, open first
  * (all of them until slice 4), then the newest received, then id. `state` paused or ended answers an
- * empty page until slices 4 and 5; `category_id` keeps the requests whose entry is in that category. The
- * cursor is the last lead's place, so a request leaving meanwhile skips nothing after it.
+ * empty page until slices 4 and 5; `category_id` keeps the requests whose entry is in that category or one
+ * under it. The cursor names the last lead shown, read at its place, so a request leaving meanwhile skips
+ * nothing after it. A request that arrives, or whose first dispatch comes, while a branch pages through
+ * shows at the top of the next first page, as anything new does in a newest-first list.
  */
 export async function listLeads(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   const { branch_id: branchId } = request.params as { branch_id: string };
@@ -244,27 +278,29 @@ export async function listLeads(deps: Deps, request: FastifyRequest, reply: Fast
   const answer = await deps.sql.begin(async (tx) => {
     const who = await mayAnswer(deps, tx, request, branchId, false);
     if ("refusal" in who) return who;
-    let after: { us: bigint; id: string } | null = null;
-    if (query.cursor !== undefined) {
-      const match = CURSOR.exec(query.cursor);
-      if (match === null) return { invalid: "cursor" };
-      after = { us: BigInt(match[1] ?? "0"), id: match[2] ?? "" };
-    }
+    if (query.cursor !== undefined && !CURSOR.test(query.cursor)) return { invalid: "cursor" };
     const admitted =
       query.state === undefined || query.state === "open"
         ? await admittedIntents(tx, branchId, pgInstant(who.now.epochMicroseconds))
         : [];
-    const places = (
+    const versions = new Map(admitted.map((one) => [one.intentId, one.version] as const));
+    const everyPlace = (
       await receivedOf(
         tx,
         branchId,
         admitted.map((one) => one.intentId),
       )
     )
-      .filter((one) => query.category_id === undefined || one.category_id === query.category_id)
-      .map((one) => ({ us: BigInt(one.received_us), id: one.id, received_us: one.received_us }))
-      .sort(byPlace)
-      .filter((one) => after === null || byPlace(one, after) > 0);
+      .map((one) => ({ ...one, us: BigInt(one.received_us) }))
+      .sort(byPlace);
+    let after: { us: bigint; id: string } | undefined;
+    if (query.cursor !== undefined) {
+      after = everyPlace.find((one) => one.id === query.cursor) ?? (await toldPlace(tx, branchId, query.cursor));
+      if (after === undefined) return { invalid: "cursor" };
+    }
+    const places = everyPlace
+      .filter((one) => query.category_id === undefined || one.categories.includes(query.category_id))
+      .filter((one) => after === undefined || byPlace(one, after) > 0);
     const shown = places.slice(0, limit);
     const ids = shown.map((one) => one.id);
     const rows = new Map(
@@ -275,21 +311,27 @@ export async function listLeads(deps: Deps, request: FastifyRequest, reply: Fast
     const zones = await zoneIdsOf(tx, ids);
     const items: Record<string, unknown>[] = [];
     for (const place of shown) {
+      // Each statement reads what had committed when it began (READ COMMITTED): a request edited or closed
+      // since the predicate admitted it is left out of this page rather than shown at a revision the
+      // predicate didn't read, and one whose matches are gone since (a registration paused meanwhile) too.
+      // The next read shows it as it is then (T65).
       const row = rows.get(place.id);
-      if (row === undefined) throw new Error("leads: an admitted request went missing in its own transaction");
+      if (row === undefined || row.state !== "active" || row.version !== versions.get(place.id)) continue;
+      const matches = await matchesOf(tx, deps, branchId, row, zones.get(row.id) ?? []);
+      if (matches.length === 0) continue;
       items.push({
         ...leadFields(row, who.branch, place.received_us),
         title: contentOf(row.product).title,
         ...(row.product.shown_image === null ? {} : { image: catalogImageOf(deps.storage, row.product.shown_image) }),
         requirements: requirementsOf(row),
-        matches: await matchesOf(tx, deps, branchId, row, zones.get(row.id) ?? []),
+        matches,
       });
     }
     const last = places.length > limit ? shown.at(-1) : undefined;
     return {
       page: {
         items,
-        ...(last === undefined ? {} : { next_cursor: `${last.received_us}.${last.id}` }),
+        ...(last === undefined ? {} : { next_cursor: last.id }),
         server_time: contractInstant(who.now.epochMicroseconds),
       },
     };
@@ -308,7 +350,7 @@ export async function listLeads(deps: Deps, request: FastifyRequest, reply: Fast
 export async function getLead(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   const { branch_id: branchId, intent_id: intentId } = request.params as { branch_id: string; intent_id: string };
   const answer = await deps.sql.begin(async (tx) => {
-    const who = await mayRead(deps, tx, request, branchId, intentId, false);
+    const who = await mayRead(deps, tx, request, branchId, intentId, false, true);
     if ("refusal" in who) return who;
     const [row] = await intentRows(tx, tx`i.id = ${intentId}`);
     const [received] = await receivedOf(tx, branchId, [intentId]);
@@ -316,6 +358,10 @@ export async function getLead(deps: Deps, request: FastifyRequest, reply: Fastif
       throw new Error("leads: an admitted request went missing in its own transaction");
     }
     const zones = await zoneIdsOf(tx, [intentId]);
+    // The predicate's registrations: none left since it answered (a registration paused meanwhile, which
+    // the request's lock doesn't hold) reads as not admitted (T65).
+    const matches = await matchesOf(tx, deps, branchId, row, zones.get(intentId) ?? []);
+    if (matches.length === 0) return { refusal: "NOT_FOUND" as const };
     const photos = await currentPhotos(tx, intentId);
     const lead: Record<string, unknown> = {
       ...leadFields(row, who.branch, received.received_us),
@@ -326,7 +372,7 @@ export async function getLead(deps: Deps, request: FastifyRequest, reply: Fastif
       accepts_alternatives: row.accepts_alternatives,
       warranty: row.warranty,
       photos: photos.map((id) => ({ id })),
-      matches: await matchesOf(tx, deps, branchId, row, zones.get(intentId) ?? []),
+      matches,
       // The branch's own offers on it: slice 4's.
       offers: [],
       server_time: contractInstant(who.now.epochMicroseconds),
@@ -398,15 +444,12 @@ export async function reportIntent(deps: Deps, request: FastifyRequest, reply: F
 
 // ---- Telling a branch newly eligible.
 
-/** Whether a registration as written may admit its branch to demand: active, and not marked unavailable. */
-export const opensDemand = (row: { readonly state: string; readonly availability: string }): boolean =>
-  row.state === "active" && row.availability !== "unavailable";
-
 /**
  * Tells `branchId` of each open request the predicate admits it to now that its routing hasn't told it
  * (T46; ADR-045): one dispatch row and one `intent.dispatched` event each, ids only. Called by a command
- * that made one of the branch's registrations active and not unavailable, after its writes, in its
- * transaction, at its clock. Answers how many were told.
+ * that wrote one of the branch's registrations (made, resumed, available again, moved by a merge) or
+ * approved its merchant, after its writes, in its transaction, at its clock: the predicate decides which
+ * requests, never the caller. Answers how many were told.
  */
 export async function dispatchToBranch(
   tx: postgres.TransactionSql,
@@ -420,6 +463,57 @@ export async function dispatchToBranch(
       revision: admitted.revision,
       version: admitted.version,
       branches: [to.branchId],
+      requestId: to.requestId,
+      now: to.now,
+    });
+  }
+  return told;
+}
+
+/**
+ * Tells each branch the predicate admits now, and that their routing hasn't told, of the open requests
+ * naming one of `entryIds` or the family of one (T46; ADR-045): after a catalog change that can admit
+ * branches by registrations they already held, a merge (the requests naming the duplicate now read as
+ * the target, `became`) or a variant's new published version (an attribute stated, a condition
+ * allowed). In the change's transaction, at its clock; the requests in code-point order, each with its
+ * branches in that order, as a request's own dispatch tells them. Answers how many were told.
+ */
+export async function dispatchForEntries(
+  tx: postgres.TransactionSql,
+  to: { readonly entryIds: readonly string[]; readonly requestId: string; readonly now: ServerNow },
+): Promise<number> {
+  const at = pgInstant(to.now.epochMicroseconds);
+  const named = await tx<{ id: string }[]>`
+    SELECT i.id
+    FROM app.intent i
+    JOIN app.intent_revision r ON r.intent_id = i.id AND r.revision = i.revision
+    WHERE i.state = 'active' AND i.expires_at > ${at}
+      AND (r.entry_id = ANY (${[...to.entryIds]}::text[])
+           OR r.entry_id IN (SELECT e.family_id FROM app.catalog_entry e
+                             WHERE e.id = ANY (${[...to.entryIds]}::text[]) AND e.family_id IS NOT NULL))
+    ORDER BY i.id COLLATE "C"
+  `;
+  if (named.length === 0) return 0;
+  const ids = named.map((row) => row.id);
+  const zones = await zoneIdsOf(tx, ids);
+  let told = 0;
+  const rows = (await intentRows(tx, tx`i.id = ANY (${ids}::text[])`)).sort((a, b) =>
+    a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
+  );
+  for (const row of rows) {
+    const branches = await eligibleBranches(tx, {
+      entryId: row.entry_id,
+      requirements: row.requirements,
+      condition: row.condition,
+      zoneIds: zones.get(row.id) ?? [],
+      open: true,
+    });
+    told += await dispatch(tx, {
+      intentId: row.id,
+      routing: row.routing,
+      revision: row.revision,
+      version: row.version,
+      branches,
       requestId: to.requestId,
       now: to.now,
     });

@@ -26,6 +26,7 @@ import {
 } from "./command.ts";
 import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
+import { dispatchToBranch } from "./leads.ts";
 import { photoList, photosOf, signPhotos } from "./photos.ts";
 import { branchOf, branchRow, categoriesOf, NOT_STARTED } from "./pro.ts";
 import { send } from "./respond.ts";
@@ -504,6 +505,14 @@ export async function decideVerification(
         now,
         payload: { merchant_id: locked.merchant_id, status },
       });
+      if (activities.includes("answer_requests")) {
+        // A merchant newly permitted to answer requests: each of its branches is told of the open
+        // requests the predicate now admits it to (T46, T65; slice 3 part 2), in code-point order.
+        const branches = await tx<{ id: string }[]>`
+          SELECT id FROM app.branch WHERE merchant_id = ${locked.merchant_id} ORDER BY id COLLATE "C"
+        `;
+        for (const branch of branches) await dispatchToBranch(tx, { branchId: branch.id, requestId: request.id, now });
+      }
       const dossier = await dossierOf(tx, verificationId);
       if (dossier === null) throw new Error("studio-verification: the verification went missing under its lock");
       return { ok: { status: 201, audience: "studio", schema: "StudioVerification", value: dossier, now } };

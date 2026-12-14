@@ -11,6 +11,7 @@ import { askCode, hidden, planted, studioToken } from "./steps.ts";
 import {
   amountSentinel,
   BRANCH_REF_READERS,
+  CATALOG_SELLERS,
   DOSSIER_READERS,
   FIRST_BRANCH_STAFF,
   LEAD_READERS,
@@ -23,6 +24,7 @@ import {
   random,
   SECOND_BRANCH_STAFF,
   SUSPENDED_BRANCH_STAFF,
+  type CatalogSeller,
   type Credentials,
   type PersonRole,
   type Proposals,
@@ -49,6 +51,19 @@ export const ROLES = [
   "staff.finance",
   "staff.revoked",
   "staff.suspended_branch",
+  "seller.category_only",
+  "seller.registration_pending",
+  "seller.registration_paused",
+  "seller.unavailable",
+  "seller.attribute_unknown",
+  "seller.wrong_condition",
+  "seller.wrong_zone",
+  "seller.version_ineligible",
+  "seller.merchant_unapproved",
+  "seller.eligibility_lost",
+  "seller.plan_participants_ineligible",
+  "seller.stock_unknown",
+  "seller.offer_holder_lost_eligibility",
   "studio.support",
   "studio.finance",
   "studio.admin",
@@ -63,6 +78,9 @@ export const PENDING = {
   "plan.creator": "Stage 7 (Plans d'achat)",
   "plan.member": "Stage 7 (Plans d'achat)",
   "plan.non_member": "Stage 7 (Plans d'achat)",
+  "seller.plan_participants_ineligible": "Stage 7 (Plans d'achat)",
+  "seller.stock_unknown": "Stage 2 slice 4 (offers)",
+  "seller.offer_holder_lost_eligibility": "Stage 2 slice 4 (offers)",
 } as const satisfies Partial<Record<Role, string>>;
 
 export type ActiveRole = Exclude<Role, keyof typeof PENDING>;
@@ -1268,6 +1286,17 @@ function leadCells(at: LeadBranch, allowed: Cell): Record<ActiveRole, Cell> {
 }
 
 /**
+ * The request naming the catalog seller roles' family (`Requests["catalog"]`), at `role`'s branch, or at
+ * the requests place's, which the predicate admits.
+ */
+function roleRequestAt(role: CatalogSeller | "place") {
+  return (world: World) => {
+    const { requests } = planted(world);
+    return { branch_id: role === "place" ? requests.branch : requests.sellers[role], intent_id: requests.catalog };
+  };
+}
+
+/**
  * A report of a request of the world's from `at`'s branch (reportIntent; spec §19), as `kind` names it:
  * a fresh one; the same key and body sent just before by the branch's sales clerk (a replay); the same
  * key with another note; or without a key. Its note is for Studio's moderation alone (slice 8): no
@@ -1382,9 +1411,11 @@ function intentEdit(
 ) {
   return async ({ world, role }: CellContext): Promise<Prepared> => {
     const w = planted(world);
-    // A request still open when the leads' rows run: its branches' sales clerks read its new
-    // description and photos there, never its budget (T8, T65).
-    const open = OPEN_FOR_LEADS.includes(which);
+    // An edit its buyer makes, of a request still open when the leads' rows run: its branches' sales
+    // clerks read the new description and photo there, never its budget (T8, T65). Any other edit is
+    // refused, and its values are its buyer's alone.
+    const applied = (kind === "immaterial" || kind === "material") && role === buyerOf(which);
+    const open = applied && OPEN_FOR_LEADS.includes(which);
     const readers: Role[] = open ? [buyerOf(which), ...LEAD_READERS] : [buyerOf(which)];
     const { version } = await w.intentState(w.requests.intents[which]);
     const note = nameSentinel(`a request's new description (${which}, ${kind})`, readers);
@@ -1397,7 +1428,7 @@ function intentEdit(
     else if (isPerson(role)) {
       const photo = await w.freshRequestPhoto(role);
       // Attached only when the caller is the request's buyer.
-      const visibleTo: Role[] = open && role === buyerOf(which) ? [role, ...LEAD_READERS] : [role];
+      const visibleTo: Role[] = open ? [role, ...LEAD_READERS] : [role];
       sentinels.push({ label: `${role}'s photo for a request (${which})`, forms: [photo], visibleTo });
       body = { ...body, photo_upload_ids: [photo] };
     }
@@ -6444,6 +6475,15 @@ export const MATRIX: readonly Row[] = [
         params: leadAt("first"),
         cells: leadCells("first", ofLead(200)),
       },
+      // Each catalog seller role's branch, one term short of the request naming their family: its sales
+      // clerk lists none of the world's requests (TECH-DESIGN section 9; CAT-01 to CAT-03).
+      ...CATALOG_SELLERS.map((role): State => ({
+        name: `${role}'s branch`,
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).requests.sellers[role] }),
+        request: () => Promise.resolve({ query: { limit: "100" } }),
+        cells: shopCells({ [role]: ofLead(200) }),
+      })),
       {
         name: "an unknown branch",
         database: "answers",
@@ -6478,6 +6518,12 @@ export const MATRIX: readonly Row[] = [
         cells: leadCells("place", ofLead(200)),
       },
       {
+        name: "a request its buyer's edits revised, with their description and photo",
+        database: "answers",
+        params: leadAt("place", "editing"),
+        cells: leadCells("place", ofLead(200)),
+      },
+      {
         name: "a request its buyer closed",
         database: "answers",
         params: leadAt("place", "closing"),
@@ -6501,6 +6547,20 @@ export const MATRIX: readonly Row[] = [
         params: leadAt("first", "read"),
         cells: leadCells("first", NOT_FOUND_PRO),
       },
+      {
+        name: "the request naming the catalog seller roles' family, at the requests place's branch",
+        database: "answers",
+        params: roleRequestAt("place"),
+        cells: leadCells("place", ofLead(200)),
+      },
+      // At each catalog seller role's branch, the same request: NOT_FOUND for its sales clerk too, exactly
+      // as a missing request (T7, T65).
+      ...CATALOG_SELLERS.map((role): State => ({
+        name: `the request naming the catalog seller roles' family, at ${role}'s branch`,
+        database: "answers",
+        params: roleRequestAt(role),
+        cells: shopCells({}),
+      })),
       {
         name: "an unknown request",
         database: "answers",
@@ -6557,6 +6617,20 @@ export const MATRIX: readonly Row[] = [
         request: leadReport("fresh", "first", "read"),
         cells: leadCells("first", NOT_FOUND_PRO),
       },
+      {
+        name: "the request naming the catalog seller roles' family, at the requests place's branch",
+        database: "answers",
+        params: roleRequestAt("place"),
+        request: leadReport("fresh", "place", "read"),
+        cells: leadCells("place", ofLead(201)),
+      },
+      ...CATALOG_SELLERS.map((role): State => ({
+        name: `the request naming the catalog seller roles' family, at ${role}'s branch`,
+        database: "answers",
+        params: roleRequestAt(role),
+        request: leadReport("fresh", "place", "read"),
+        cells: shopCells({}),
+      })),
       {
         name: "an unknown request",
         database: "answers",

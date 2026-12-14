@@ -28,7 +28,7 @@ import {
 import { audit, idempotencyKey, outbox, requestHash, runCommand, type Outcome } from "./command.ts";
 import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
-import { dispatchToBranch, opensDemand } from "./leads.ts";
+import { dispatchForEntries, dispatchToBranch } from "./leads.ts";
 import {
   lineOrder,
   lockLine,
@@ -351,7 +351,7 @@ export async function mergeVariants(deps: Deps, request: FastifyRequest, reply: 
       `;
       if (changed === undefined) throw new Error("studio-merge: a locked registration went missing");
       await registrationChanged(tx, changed, { requestId: request.id, now });
-      if (!kept && opensDemand(changed)) opened.add(changed.branch_id);
+      if (!kept) opened.add(changed.branch_id);
     }
     const version = source.version + 1;
     await tx`
@@ -398,11 +398,14 @@ export async function mergeVariants(deps: Deps, request: FastifyRequest, reply: 
         payload: { entry_id: source.id, kind: "variant", category_id: entry.category_id },
       });
     }
-    // A branch whose registration moved to the target, active and not unavailable, is told of the open
-    // requests it is newly admitted to through it (T46), once the merge is written; in code-point order.
+    // Once the merge is written, the branches it newly admits are told (T46): each whose registration
+    // moved to the target, of the open requests it is admitted to now, in code-point order; then each
+    // holding the target, of the open requests that name the duplicate, which the predicate now reads as
+    // the target (`became`). The predicate decides which.
     for (const branchId of [...opened].sort()) {
       await dispatchToBranch(tx, { branchId, requestId: request.id, now });
     }
+    await dispatchForEntries(tx, { entryIds: [source.id], requestId: request.id, now });
     const [name] = await tx<{ display_name: string | null }[]>`
       SELECT display_name FROM app.app_user WHERE id = ${operator.userId}
     `;
