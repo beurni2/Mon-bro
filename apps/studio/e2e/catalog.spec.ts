@@ -6,7 +6,7 @@
 // Studio's server sent the API: each merge's body, and its Idempotency-Key kept across a retry.
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
-import { accessible, mock, plant, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
+import { accessible, mock, plant, refusedInDoubt, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const MERGES = "/v1/studio/variant-merges";
@@ -332,4 +332,33 @@ test("support is refused the merge before choosing anything; a duplicate chosen 
     page.getByText("Le doublon et la référence conservée doivent être deux références différentes."),
   ).toBeVisible();
   await expect(page.getByRole("button", { name: "Prévisualiser la fusion" })).toHaveCount(0);
+});
+
+test("a merge refused after one that got no answer says the first may have been made, never that nothing changed", async ({
+  page,
+  context,
+}) => {
+  await openMerge(page, context, { mergeVariants: "code=502" });
+  await page.getByRole("button", { name: "Prévisualiser la fusion" }).click();
+  for (const check of ["Même marque", "Même variante", "Même conditionnement"]) {
+    await page.getByRole("checkbox", { name: check }).check();
+  }
+  const reason = page.getByRole("textbox", { name: "Motif de la décision" });
+  await reason.fill("Même téléviseur.");
+  const merge = page.getByRole("button", { name: "Fusionner les références" });
+  await merge.click();
+  await expect(page.getByRole("alert").filter({ hasText: "Réponse non reçue" })).toBeVisible();
+  // Edited, it goes under a new key, so the first one stays in doubt whatever this one's answer.
+  await mock(context, { getVariant: "example=web-tv-pair", mergeVariants: "code=422, example=INVALID_REQUEST" });
+  await reason.fill("Même téléviseur, même boîte.");
+  await merge.click();
+  const problem = page.getByRole("alert").filter({ hasText: "Fusion non faite" });
+  await expect(problem.getByRole("heading")).toBeFocused();
+  await refusedInDoubt(
+    page,
+    "Un envoi précédent est resté sans réponse\u00a0: la fusion a peut-être été faite. Vérifiez le doublon avant de recommencer.",
+  );
+  const keys = (await sent(MERGES)).map((r) => r.idempotencyKey);
+  expect(keys).toHaveLength(2);
+  expect(keys[1]).not.toBe(keys[0]);
 });

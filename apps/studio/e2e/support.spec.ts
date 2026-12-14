@@ -6,7 +6,17 @@
 // token. No page shows more of a number than its last two digits.
 import { expect, test, type BrowserContext, type Page, type Response } from "@playwright/test";
 
-import { accessible, BASE, mock, plant, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
+import {
+  accessible,
+  BASE,
+  mock,
+  plant,
+  refusedInDoubt,
+  resetSeen,
+  seenByApi,
+  shoot,
+  studioSession,
+} from "./helpers.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const TOKEN = "mock-access-token-studio";
@@ -483,4 +493,28 @@ test.describe("before the page's scripts run", () => {
     const [revocation] = await sent("/v1/studio/account-accesses/acs_ben_1/session-revocations");
     expect(revocation?.body).toEqual({ reason: "Numéro déclaré perdu ; sécuriser le compte." });
   });
+});
+
+test("S04 / Récupération: a refusal after a revocation that got no answer says it may have been made, never that nothing changed", async ({
+  page,
+  context,
+}) => {
+  await signedIn(context, { getStudioAccount: "example=web-account-ben", revokeStudioAccountSessions: "code=502" });
+  await page.goto("/litiges/comptes/acs_ben_1/recuperation");
+  const card = page.getByRole("form", { name: "Numéro perdu ou réattribué" });
+  await reasonField(page).fill("Numéro déclaré perdu ; sécuriser le compte.");
+  await card.getByRole("button", { name: "Révoquer les anciennes sessions" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Action peut-être faite" })).toBeVisible();
+  // Edited, it goes under a new key, so the first one stays in doubt whatever this one's answer.
+  await mock(context, {
+    getStudioAccount: "example=web-account-ben",
+    revokeStudioAccountSessions: "code=422, example=INVALID_REQUEST",
+  });
+  await reasonField(page).fill("Numéro déclaré perdu ; sécuriser le compte au plus vite.");
+  await card.getByRole("button", { name: "Révoquer les anciennes sessions" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Action non faite" })).toBeVisible();
+  await refusedInDoubt(page, "Un envoi précédent est resté sans réponse\u00a0: il a peut-être été enregistré.");
+  const tries = await sent("/v1/studio/account-accesses/acs_ben_1/session-revocations");
+  expect(tries).toHaveLength(2);
+  expect(tries[1]?.idempotencyKey).not.toBe(tries[0]?.idempotencyKey);
 });

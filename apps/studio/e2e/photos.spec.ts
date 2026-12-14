@@ -9,7 +9,17 @@
 // and the decision opens (or 404, where the original can't be shown).
 import { expect, test, type BrowserContext, type Page, type Request } from "@playwright/test";
 
-import { accessible, BASE, mock, plant, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
+import {
+  accessible,
+  BASE,
+  mock,
+  plant,
+  refusedInDoubt,
+  resetSeen,
+  seenByApi,
+  shoot,
+  studioSession,
+} from "./helpers.ts";
 import { ORIGINAL, STORAGE, UPLOAD } from "./photo-fixtures.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
@@ -828,4 +838,35 @@ test("S02 / Photo retirée / refus de l'API: a changed image read again, a repla
   await expect(page.getByRole("link", { name: "Retirer l’image" })).toHaveCount(0);
   await page.goto(REVOKE);
   await expect(title(page)).toHaveText("Accès refusé");
+});
+
+test("S02 / Approbation d'une photo: a refusal after a decision that got no answer says the decision may have been recorded, never that nothing changed", async ({
+  page,
+  context,
+}) => {
+  await storage(context);
+  const answers = {
+    getStudioCatalogImage: "example=web-photo-to-review-then-representative",
+    createCatalogImageReadUrl: "example=web-photo-original",
+  } as const;
+  await signedIn(context, { ...answers, decideCatalogImage: "code=502" });
+  await page.goto("/catalogue/photos/img_telesahel_43ts");
+  await expect(page.getByRole("button", { name: "Approuver l’image" })).toBeEnabled();
+  await page.getByRole("radio", { name: /^représentative/u }).check();
+  await page.getByRole("checkbox", { name: "L’image correspond à l’entrée décrite" }).check();
+  await page.getByLabel("Source", { exact: true }).fill("Licence de l’agence Sahel Images, contrat 2026-14");
+  await page.getByRole("radio", { name: "Licence" }).check();
+  const alt = page.getByLabel("Texte alternatif français");
+  await alt.fill("Téléviseur 43 pouces, vu de face");
+  await page.getByRole("button", { name: "Approuver l’image" }).click();
+  await expect(result(page)).toHaveText("Décision peut-être enregistrée");
+  // Edited, it goes under a new key, so the first one stays in doubt whatever this one's answer.
+  await mock(context, { ...answers, decideCatalogImage: "code=422, example=INVALID_REQUEST" });
+  await alt.fill("Téléviseur 43 pouces noir, vu de face");
+  await page.getByRole("button", { name: "Approuver l’image" }).click();
+  await expect(result(page)).toHaveText("Décision non enregistrée");
+  await refusedInDoubt(page, "Un envoi précédent est resté sans réponse\u00a0: il a peut-être été enregistré.");
+  const tries = await sent(`${IMAGE}/decisions`, "POST");
+  expect(tries).toHaveLength(2);
+  expect(tries[1]?.idempotencyKey).not.toBe(tries[0]?.idempotencyKey);
 });

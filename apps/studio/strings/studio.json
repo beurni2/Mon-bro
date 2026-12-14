@@ -158,7 +158,10 @@
     "retry": "Réessayer",
     "refreshed": "Dernière actualisation · {time}",
     "unchanged": "Le service ne répond pas. Rien n’a été modifié.",
-    "unchangedRefused": "La demande n’a pas abouti. Rien n’a été modifié."
+    "noAnswer": "Le service ne répond pas.",
+    "unchangedRefused": "La demande n’a pas abouti. Rien n’a été modifié.",
+    "notTaken": "La demande n’a pas abouti.",
+    "earlier": "Un envoi précédent est resté sans réponse : il a peut-être été enregistré."
   },
   "refused": {
     "title": "Accès refusé",
@@ -818,7 +821,6 @@
       "nothing": "Rien n’a été enregistré.",
       "earlier": "Un envoi précédent est resté sans réponse : la décision a peut-être été enregistrée.",
       "doubtTitle": "Décision peut-être enregistrée",
-      "refused": "La demande n’a pas abouti.",
       "unticked": "« Même identité et même état que la proposition » a été décoché : vérifiez la description à nouveau avant de le cocher."
     },
     "merge": {
@@ -1582,6 +1584,7 @@
       "parentGone": "Cette catégorie parente n’existe plus. Choisissez-en une autre.",
       "createUnknownTitle": "Réponse non reçue",
       "createUnknown": "Le service n’a pas répondu : la catégorie a peut-être été créée. Créez à nouveau sans rien modifier : elle ne sera créée qu’une fois.",
+      "createMaybe": "Un envoi précédent resté sans réponse a peut-être créé la catégorie : vérifiez la liste des catégories avant d’en créer une autre.",
       "doubtChanged": "Une création précédente est restée sans réponse. Vérifiez dans l’arbre si la catégorie existe avant d’envoyer un autre nom.",
       "toTree": "Voir l’arbre des catégories"
     },
@@ -2100,6 +2103,7 @@
       "createUnknownTitle": "Dossier peut-être ouvert",
       "createUnknown": "Le service n’a pas répondu. Le dossier a peut-être été ouvert : réessayer sans rien changer reprend la même demande, sans en ouvrir un autre.",
       "doubtChanged": "Un dossier a peut-être déjà été ouvert avec les mots précédents. Revenez à la recherche et relancez-la pour voir les dossiers du compte avant d’en ouvrir un autre.",
+      "maybeOpened": "Un envoi précédent resté sans réponse a peut-être déjà ouvert un dossier.",
       "failedTitle": "Compte non ouvert",
       "resolvedTitle": "Dossier résolu",
       "resolved": "Ce dossier a été résolu entre-temps. Choisissez un autre dossier ou ouvrez-en un nouveau.",
@@ -2705,7 +2709,6 @@
       "changed": "L’image a changé depuis la lecture de la page : elle est relue. Vérifiez les entrées et le remplacement, puis retirez-la à nouveau.",
       "goneTitle": "Image introuvable",
       "failedTitle": "Retrait non enregistré",
-      "notTaken": "La demande n’a pas abouti.",
       "maybeYours": "Votre tentative restée sans réponse l’a peut-être retirée.",
       "decidedRevokedTitle": "Image déjà retirée",
       "decidedRevoked": "Cette image est déjà retirée : sa fiche garde le motif et la date du retrait.",

@@ -6,7 +6,7 @@
 // each query, each publication's body, Idempotency-Key and If-Match.
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
-import { accessible, mock, plant, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
+import { accessible, mock, plant, refusedInDoubt, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const ENTRY = "/catalogue/produits/var_telesahel_43ts";
@@ -621,4 +621,50 @@ test("an entry the API doesn't show, or an id Studio wouldn't send, is missing e
   await expect(title(page)).toHaveText("Entrée introuvable");
   expect(await sent("/v1/studio/catalog-entries/var inconnue")).toHaveLength(0);
   expect((await seenByApi()).filter((r) => r.path.startsWith("/v1/studio/catalog-entries/"))).toHaveLength(0);
+});
+
+test("a publication refused after one that got no answer says the first may have gone through, never that nothing changed", async ({
+  page,
+  context,
+}) => {
+  await openEntry(page, context, { publishCatalogEntry: "code=502" });
+  await page.getByRole("button", { name: "Vérifier avant publication" }).click();
+  const publish = page.getByRole("button", { name: "Publier la version 2" });
+  await publish.click();
+  await expect(page.getByRole("alert").filter({ hasText: "Réponse non reçue" })).toBeVisible();
+  // With a note, it goes under a new key, so the first one stays in doubt whatever this one's answer.
+  await mock(context, {
+    getStudioCatalogEntry: "example=web-entry-telesahel",
+    publishCatalogEntry: "code=422, example=INVALID_REQUEST",
+  });
+  await page.getByRole("textbox", { name: "Motif" }).fill("Wi-Fi vérifié.");
+  await publish.click();
+  const problem = page.getByRole("alert").filter({ hasText: "Publication non enregistrée" });
+  await expect(problem.getByRole("heading")).toBeFocused();
+  await refusedInDoubt(page, "Un envoi précédent est resté sans réponse\u00a0: il a peut-être été enregistré.");
+  const keys = (await sent(PUBLICATIONS)).map((r) => r.idempotencyKey);
+  expect(keys).toHaveLength(2);
+  expect(keys[1]).not.toBe(keys[0]);
+});
+
+test("a discard refused after one that got no answer says the first may have gone through, never that nothing changed", async ({
+  page,
+  context,
+}) => {
+  await openEntry(page, context, { discardCatalogDraft: "code=502" });
+  await page.getByRole("button", { name: "Abandonner le brouillon" }).click();
+  const confirm = page.getByRole("region", { name: "Brouillon version 2 · Télésahel 43TS · 43 pouces" });
+  await confirm.getByRole("button", { name: "Abandonner le brouillon" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Réponse non reçue" })).toBeVisible();
+  // The same key, refused without settling it: the first stays in doubt.
+  await mock(context, {
+    getStudioCatalogEntry: "example=web-entry-telesahel",
+    discardCatalogDraft: "code=409, example=IDEMPOTENCY_MISMATCH",
+  });
+  await confirm.getByRole("button", { name: "Abandonner le brouillon" }).click();
+  const problem = page.getByRole("alert").filter({ hasText: "Abandon non enregistré" });
+  await expect(problem.getByRole("heading")).toBeFocused();
+  await refusedInDoubt(page, "Un envoi précédent est resté sans réponse\u00a0: il a peut-être été enregistré.");
+  const [first, second] = await sent(DISCARDS);
+  expect(second?.idempotencyKey).toBe(first?.idempotencyKey);
 });

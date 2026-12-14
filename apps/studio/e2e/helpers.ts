@@ -86,6 +86,16 @@ export const studioSession = (accessLeftSeconds = 900) => ({
   received_at: Date.now(),
 });
 
+/** A refusal while an earlier send is still in doubt (it got no answer, and then either the operator
+ * changed what they sent, so it went under another key, or the API refused the same key without
+ * settling it, src/command.ts settlesDoubt): the page says the request didn't go through and that the
+ * earlier send may have been recorded (`earlier`, the flow's words), never "Rien n’a été modifié". */
+export async function refusedInDoubt(page: Page, earlier: string): Promise<void> {
+  await expect(page.getByText("La demande n’a pas abouti.", { exact: true })).toBeVisible();
+  await expect(page.getByText(earlier, { exact: true })).toBeVisible();
+  await expect(page.getByText(/Rien n’a été modifié/u)).toHaveCount(0);
+}
+
 /** No WCAG 2.2 A or AA violation axe can find (docs/TECH-DESIGN.md section 9). */
 export async function accessible(page: Page): Promise<void> {
   // Next sets the title after a navigation: wait for it, and fail if it never comes.

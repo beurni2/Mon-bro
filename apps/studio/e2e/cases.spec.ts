@@ -8,7 +8,17 @@
 // is an admin's; a case Studio opened offers no message to a buyer who never reads it.
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
-import { accessible, BASE, mock, plant, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
+import {
+  accessible,
+  BASE,
+  mock,
+  plant,
+  refusedInDoubt,
+  resetSeen,
+  seenByApi,
+  shoot,
+  studioSession,
+} from "./helpers.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const TOKEN = "mock-access-token-studio";
@@ -545,4 +555,29 @@ test("S04 / Dossier introuvable, a case address Studio refuses before asking, an
   await page.goto("/litiges/dossiers/cas_debby_a");
   await expect(title(page)).toHaveText("Dossier indisponible");
   await expect(page.getByRole("link", { name: "Réessayer" })).toHaveAttribute("href", "/litiges/dossiers/cas_debby_a");
+});
+
+test("S04 / Dossier: a refusal after an action that got no answer says it may have been made, never that nothing changed", async ({
+  page,
+  context,
+}) => {
+  await signedIn(context, { getStudioSupportCase: "example=web-case-held", updateStudioSupportCase: "code=502" });
+  await page.goto("/litiges/dossiers/cas_debby_a");
+  await expect(title(page)).toHaveText("Dossier C2XL-9PDF");
+  const message = page.getByRole("textbox", { name: "Message", exact: true });
+  await message.fill(MESSAGE);
+  await pressAndWait(page, "Envoyer le message");
+  await expect(result(page)).toHaveText("Action peut-être faite");
+  // Edited, it goes under a new key, so the first one stays in doubt whatever this one's answer.
+  await mock(context, {
+    getStudioSupportCase: "example=web-case-held",
+    updateStudioSupportCase: "code=422, example=INVALID_REQUEST",
+  });
+  await message.fill(`${MESSAGE} Merci.`);
+  await pressAndWait(page, "Envoyer le message");
+  await expect(result(page)).toHaveText("Action non faite");
+  await refusedInDoubt(page, "Un envoi précédent est resté sans réponse\u00a0: il a peut-être été enregistré.");
+  const tries = await sent(`${DEBBY}/actions`, "POST");
+  expect(tries).toHaveLength(2);
+  expect(tries[1]?.idempotencyKey).not.toBe(tries[0]?.idempotencyKey);
 });

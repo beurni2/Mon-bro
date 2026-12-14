@@ -363,10 +363,11 @@ function ProblemPanel({ problem, doubt }: { readonly problem: SaveProblem; reado
       return panel(
         t("catalog.schemas.unsavedTitle"),
         <>
-          <p>{t("common.unchangedRefused")}</p>
+          <p>{t(doubt ? "common.notTaken" : "common.unchangedRefused")}</p>
           {problem.reference === null ? null : (
             <p className="secondary">{t("common.reference", { reference: problem.reference })}</p>
           )}
+          {doubt ? <p className="strong">{t("catalog.schemas.maybeOwnSave")}</p> : null}
         </>,
       );
     case "schemaRefused":
