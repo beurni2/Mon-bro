@@ -713,9 +713,13 @@ function intentEdit(intent: FakeIntent, state: string, sent: Partial<IntentSent>
     return refusal(422, "INVALID_REQUEST", { param: "max_total_xof" });
   if (sent.description !== undefined && (sent.description !== sent.description.trim() || sent.description.length < 1))
     return refusal(422, "INVALID_REQUEST", { param: "description" });
-  for (const id of sent.photo_upload_ids ?? [])
-    if (world.uploads.get(id)?.status !== "ready")
-      return refusal(409, "MEDIA_NOT_READY", { param: "photo_upload_ids" });
+  // A photo the buyer may not attach (gone, or never theirs) answers like a missing request, naming
+  // nothing (the api lane's PR #148); one not checked yet, MEDIA_NOT_READY.
+  for (const id of sent.photo_upload_ids ?? []) {
+    const upload = world.uploads.get(id);
+    if (!upload) return refusal(404, "NOT_FOUND");
+    if (upload.status !== "ready") return refusal(409, "MEDIA_NOT_READY", { param: "photo_upload_ids" });
+  }
   const material =
     sent.product !== undefined ||
     sent.requirements !== undefined ||
@@ -794,9 +798,13 @@ function intentsAnswer(
       return refusal(422, "INVALID_REQUEST", { param: "max_total_xof" });
     if (sent.description !== sent.description.trim() || sent.description.length < 1)
       return refusal(422, "INVALID_REQUEST", { param: "description" });
-    for (const id of sent.photo_upload_ids ?? [])
-      if (world.uploads.get(id)?.status !== "ready")
-        return refusal(409, "MEDIA_NOT_READY", { param: "photo_upload_ids" });
+    // A photo the buyer may not attach (gone, or never theirs): NOT_FOUND naming it (the api lane's
+    // PR #148); one not checked yet, MEDIA_NOT_READY.
+    for (const id of sent.photo_upload_ids ?? []) {
+      const upload = world.uploads.get(id);
+      if (!upload) return refusal(404, "NOT_FOUND", { param: "photo_upload_ids" });
+      if (upload.status !== "ready") return refusal(409, "MEDIA_NOT_READY", { param: "photo_upload_ids" });
+    }
     if (world.eligible === 0) return refusal(409, "NO_ELIGIBLE_BRANCH");
     const entry =
       world.entries.find((one) => one.id === sent.product.entry_id) ??

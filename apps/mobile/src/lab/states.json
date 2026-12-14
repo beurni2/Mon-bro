@@ -235,6 +235,9 @@
     "id": "B07-comptage"
   },
   {
+    "id": "B07-comptage-trop-d-essais"
+  },
+  {
     "id": "B07-zone-fermee"
   },
   {
@@ -368,6 +371,9 @@
   },
   {
     "id": "B08-modification-recherche-changee"
+  },
+  {
+    "id": "B08-modification-photo-indisponible"
   },
   {
     "id": "B08-modification-recherche-expiree"

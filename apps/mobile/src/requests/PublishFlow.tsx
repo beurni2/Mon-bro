@@ -10,7 +10,7 @@
 // merits publishes nothing and keeps the draft; a try whose answer never came says it may have
 // published, and still does after a refusal that judged nothing (too many tries, an ended session).
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
+import { Redirect, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 
 import { useApi } from "../api/ApiContext.tsx";
@@ -123,16 +123,18 @@ function useCount(composed: Composed): { count: Count; serverTime: string | null
   const send = useApi();
   const { product, schema, terms } = composed;
   const body = product && schema && terms ? termsBody(product, schema, terms, composed.extra) : null;
+  const counted = body !== null && composed.ready && composed.signedIn;
   const preview = useQuery({
     queryKey: keys.intentPreview(JSON.stringify(body)),
     queryFn: previewQuery(
       send,
       body ?? { product: { entry_id: "", version: 1 }, requirements: [], condition: "new", quantity: 1 },
     ),
-    enabled: body !== null && composed.ready && composed.signedIn,
+    enabled: counted,
     staleTime: 0,
   });
   const refused = preview.error ? failureOf(preview.error) : null;
+  const limited = refused?.kind === "rateLimited" ? refused : null;
   const count: Count = preview.data
     ? { kind: "read", eligible: preview.data.data.eligible_branches }
     : offline(preview)
@@ -141,8 +143,30 @@ function useCount(composed: Composed): { count: Count; serverTime: string | null
         ? // A zone added that closed since: the buyer takes it off (B07), and the count reads again.
           refused?.kind === "rule" && refused.code === "ZONE_NOT_ACTIVE"
           ? { kind: "zoneClosed" }
-          : { kind: "failed" }
+          : // Too many reads (previewIntent shares a limit with publishing and edits, the api lane's
+            // PR #148): the server's wait, then the count reads again on its own.
+            limited
+            ? { kind: "rateLimited", wait: limited.waitSeconds }
+            : { kind: "failed" }
         : { kind: "loading" };
+  // Read again once the server's wait ends, while this screen is shown and no read is under way,
+  // and only then; with no wait given, with the next change of terms or zones, or the next visit.
+  const focused = useIsFocused();
+  const waiting = counted && preview.fetchStatus === "idle" && limited?.waitSeconds;
+  const waitEnds = waiting ? preview.errorUpdatedAt + waiting * 1000 : null;
+  const readAgain = preview.refetch;
+  useEffect(() => {
+    if (waitEnds === null || !focused) return;
+    const timer = setTimeout(
+      () => {
+        void readAgain();
+      },
+      Math.max(0, waitEnds - Date.now()),
+    );
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [waitEnds, focused, readAgain]);
   return {
     count,
     serverTime: preview.data?.data.server_time ?? null,
@@ -361,6 +385,9 @@ export function PreviewScreen() {
       if (failure?.kind === "rule" && failure.code === "NO_ELIGIBLE_BRANCH") stop({ kind: "none" });
       else if (failure?.kind === "rule" && failure.code === "ZONE_NOT_ACTIVE") stop({ kind: "zoneClosed" });
       else if (failure?.kind === "rule" && failure.code === "MEDIA_NOT_READY") stop({ kind: "photoLapsed" });
+      // A photo the buyer may no longer attach (its upload lapsed): NOT_FOUND naming it (the api
+      // lane's PR #148), where any other NOT_FOUND is the product's.
+      else if (failure?.kind === "missing" && failure.param === "photo_upload_ids") stop({ kind: "photoLapsed" });
       else if (failure?.kind === "invalid" && failure.param === "version") {
         // The catalog moved on (T64): read the product again, and check the terms before publishing.
         stop({ kind: "productMoved" });

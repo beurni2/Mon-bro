@@ -30,7 +30,17 @@ import { PrivateBudget, requirementsLine, valueText } from "./Publish.tsx";
 /** Why "Enregistrer les modifications" didn't save, when it didn't. */
 export type EditStop =
   | {
-      kind: "offline" | "lost" | "failed" | "changed" | "none" | "expired" | "photo" | "productMoved" | "productGone";
+      kind:
+        | "offline"
+        | "lost"
+        | "failed"
+        | "changed"
+        | "none"
+        | "expired"
+        | "photo"
+        | "photoGone"
+        | "productMoved"
+        | "productGone";
     }
   /** `held`: the try with no answer before it is still held, and may have saved. */
   | { kind: "rateLimited"; wait: number | null; held?: boolean | undefined };
@@ -162,7 +172,7 @@ function StopPanel({
       ? { label: tb("edit.see"), onPress: onSee, testID: "edit-stop-see" }
       : stop.kind === "none"
         ? { label: tb("edit.noneEdit"), onPress: onForm, testID: "edit-stop-form" }
-        : stop.kind === "productMoved"
+        : stop.kind === "productMoved" || stop.kind === "photoGone"
           ? { label: tb("edit.keepEditing"), onPress: onForm, testID: "edit-stop-form" }
           : stop.kind === "productGone"
             ? { label: tb("edit.chooseProduct"), onPress: onProduct, testID: "edit-stop-product" }
@@ -224,7 +234,11 @@ export function EditReview(props: EditReviewProps) {
   const ended = stop?.kind === "changed" || stop?.kind === "expired";
   const shut = ended || props.held;
   // A stop that leads back to the form has its own button for it.
-  const toForm = stop?.kind === "none" || stop?.kind === "productMoved" || stop?.kind === "productGone";
+  const toForm =
+    stop?.kind === "none" ||
+    stop?.kind === "productMoved" ||
+    stop?.kind === "productGone" ||
+    stop?.kind === "photoGone";
   const offers = props.offers > 0;
   return (
     <Screen
@@ -237,7 +251,8 @@ export function EditReview(props: EditReviewProps) {
           onPress={props.onSave}
           busy={props.busy}
           busyLabel={tb("edit.saving")}
-          disabled={ended || stop?.kind === "productGone"}
+          // After a new photo the server no longer had, the form first: the edit without it may be empty.
+          disabled={ended || stop?.kind === "productGone" || stop?.kind === "photoGone"}
           testID="edit-save"
         />
       }

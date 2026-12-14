@@ -93,5 +93,11 @@ export function useReferencePhoto() {
       setFile(null);
       setPhoto({ kind: "none" });
     },
+    /** Back to what the screen's fields say (a new photo the server no longer had, B08). */
+    reset: () => {
+      forgetPicked(file);
+      setFile(null);
+      setPhoto(null);
+    },
   };
 }

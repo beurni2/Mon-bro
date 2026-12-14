@@ -52,7 +52,8 @@ export type Count =
   | { kind: "read"; eligible: number }
   | { kind: "offline" }
   | { kind: "failed" }
-  | { kind: "zoneClosed" };
+  | { kind: "zoneClosed" }
+  | { kind: "rateLimited"; wait: number | null };
 
 /** "Gounghin, Pissy et Patte d’Oie". */
 export function zoneList(names: readonly string[]): string {
@@ -88,6 +89,12 @@ function CountCard({ count, onRetry, onZones }: { count: Count; onRetry: () => v
         testID="publish-count-zone-closed"
       >
         {tb("publish.zoneClosed")}
+      </FailurePanel>
+    );
+  if (count.kind === "rateLimited")
+    return (
+      <FailurePanel tone="wait" icon="clock" title={tooManyTitle(count.wait)} testID="publish-count-limited">
+        {tb(count.wait === null ? "publish.countLimitedLater" : "publish.countLimited")}
       </FailurePanel>
     );
   if (count.kind === "offline" || count.kind === "failed")
