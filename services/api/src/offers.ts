@@ -16,8 +16,9 @@
 // ids alone.
 //
 // One command per write (T54): the key, the policy, then T24's locks (the request `FOR SHARE`, the offer
-// `FOR NO KEY UPDATE`, the registration and its stock line `FOR SHARE`, the uploads), the clock after them
-// (T1), the checks, the rows, an outbox event with ids only (T46), the receipt.
+// `FOR NO KEY UPDATE`, the registration's variant, the registration and its stock line `FOR SHARE`, the
+// uploads; ADR-042, ADR-053), the policy again with the clock after them (T1), the checks, the rows, an
+// outbox event with ids only (T46), the receipt.
 
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
@@ -51,10 +52,11 @@ import { allowed, type Refused } from "./pro.ts";
 import { send } from "./respond.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, fromMicros, pgInstant, requestedInstant } from "./time/instants.ts";
+import { lockVariants } from "./stock-ledger.ts";
 import { lockUploads } from "./uploads.ts";
 
 /** The largest comparable total an offer may have (T32; the contract's `unit_price_xof`). */
-export const OFFER_TOTAL_MAX = 1_000_000_000;
+const OFFER_TOTAL_MAX = 1_000_000_000;
 
 interface FeeInput {
   readonly label: string;
@@ -184,7 +186,7 @@ function buyerOfferOf(
       : {
           previous: {
             version: previous.version,
-            product: productOf(previous, row.alternative, deps),
+            product: productOf(previous, previous.alternative, deps),
             unit_price_xof: previous.unit_price_xof,
             fees: feesOf(previous.fees),
             total_xof: previous.total_xof,
@@ -240,25 +242,61 @@ async function answerable(
   return (await isEligible(tx, branchId, { ...demandOf(row, zones), open: true })) ? { row, zones } : undefined;
 }
 
+/**
+ * Where the branch stands on the request the path names at `now`, as its leads read it (T7, T65; FQ69):
+ * open, the request open and the predicate admitting the branch to its current terms, with them; `ended`,
+ * a request the branch offered on that is no longer open or no longer admits it (STATE_CONFLICT, for a
+ * reason not told); undefined for any other, which the branch can't read: NOT_FOUND exactly as a missing
+ * one. A close, an expiry and a revision the branch doesn't meet read alike, and a request no longer open
+ * never says whether its terms would admit the branch.
+ */
+async function standing(
+  tx: postgres.TransactionSql,
+  branchId: string,
+  intentId: string,
+  now: ServerNow,
+): Promise<{ readonly row: IntentRow; readonly zones: string[] } | "ended" | undefined> {
+  const [row] = await intentRows(tx, tx`i.id = ${intentId}`);
+  if (row === undefined) return undefined;
+  if (stateAt(row.state, fromMicros(row.expires_us) ?? 0n, now) === "active") {
+    const zones = await zoneIds(tx, intentId);
+    if (await isEligible(tx, branchId, { ...demandOf(row, zones), open: true })) return { row, zones };
+  }
+  const [offered] = await tx`SELECT 1 FROM app.offer WHERE intent_id = ${intentId} AND branch_id = ${branchId}`;
+  return offered === undefined ? undefined : "ended";
+}
+
 // ---- The checks a send makes.
 
-/** The registration an offer comes from, locked `FOR SHARE` (a pause waits), when it is the branch's. */
+/** The registration an offer comes from, as locked. */
 interface Registration {
   readonly variant_id: string;
   readonly condition: "new" | "used";
   readonly availability: "unknown" | "available" | "unavailable";
 }
 
+/**
+ * The branch's registration, locked in ADR-053's order: its variant `FOR SHARE` first (an archive or a merge
+ * of it waits, or went first), read before any lock, then the registration `FOR SHARE` (a pause waits).
+ * Undefined for none of the branch's, which takes no lock (T7); `moved` for one a merge moved to another
+ * variant in between, which the caller refuses (STATE_CONFLICT: the branch sends again, reading it moved).
+ */
 async function lockRegistration(
   tx: postgres.TransactionSql,
   branchId: string,
   registrationId: string,
-): Promise<Registration | undefined> {
+): Promise<Registration | "moved" | undefined> {
+  const [seen] = await tx<{ variant_id: string }[]>`
+    SELECT variant_id FROM app.branch_product WHERE id = ${registrationId} AND branch_id = ${branchId}
+  `;
+  if (seen === undefined) return undefined;
+  await lockVariants(tx, [seen.variant_id], "share");
   const [row] = await tx<Registration[]>`
     SELECT variant_id, condition, availability FROM app.branch_product
     WHERE id = ${registrationId} AND branch_id = ${branchId} FOR SHARE
   `;
-  return row;
+  if (row === undefined) return undefined;
+  return row.variant_id === seen.variant_id ? row : "moved";
 }
 
 /**
@@ -296,12 +334,13 @@ const totalOf = (body: Terms) =>
   body.unit_price_xof * body.quantity + body.fees.reduce((sum, fee) => sum + fee.amount_xof, 0);
 
 /**
- * The stock behind a send (cat §8.1; T22): the registration marked `available` and its line holding at
- * least the quantity free; else STOCK_CONFLICT with the free units, 0 for an unknown availability. Nothing
- * is allocated before a reservation (slice 5).
+ * The stock behind a send (cat §8.1; T22): the registration marked `available` (stock is confirmed before
+ * any offer), else STOCK_CONFLICT without `available`, since its line's units are not what's in question;
+ * and its line holding at least the quantity free, else STOCK_CONFLICT with the free units, which are true
+ * (T24). Nothing is allocated before a reservation (slice 5).
  */
 function stockRefused(registration: Registration, free: number, quantity: number): Refused | undefined {
-  if (registration.availability !== "available") return { refusal: "STOCK_CONFLICT", facts: { available: 0 } };
+  if (registration.availability !== "available") return { refusal: "STOCK_CONFLICT" };
   return free < quantity ? { refusal: "STOCK_CONFLICT", facts: { available: free } } : undefined;
 }
 
@@ -369,6 +408,7 @@ async function writeVersion(
     readonly number: number;
     readonly row: IntentRow;
     readonly registration: Registration;
+    readonly alternative: boolean;
     readonly catalogVersion: number;
     readonly body: Terms;
     readonly sentBy: string;
@@ -378,14 +418,15 @@ async function writeVersion(
   const { body } = version;
   await tx`
     INSERT INTO app.offer_version (offer_id, version, intent_id, intent_revision, intent_expires_at, variant_id,
-                                   catalog_version, condition, quantity, unit_price_xof, fees, total_xof,
-                                   valid_until, warranty_months, note, sent_by, sent_at)
+                                   catalog_version, condition, alternative, quantity, unit_price_xof, fees,
+                                   total_xof, valid_until, warranty_months, note, photo_count, sent_by, sent_at)
     VALUES (${version.offerId}, ${version.number}, ${version.row.id}, ${version.row.revision},
             ${pgInstant(fromMicros(version.row.expires_us) ?? 0n)}, ${version.registration.variant_id},
-            ${version.catalogVersion}, ${version.registration.condition}, ${body.quantity}, ${body.unit_price_xof},
+            ${version.catalogVersion}, ${version.registration.condition}, ${version.alternative}, ${body.quantity},
+            ${body.unit_price_xof},
             ${tx.json(feesOf(body.fees))}, ${totalOf(body)},
             ${pgInstant(requestedInstant(body.valid_until) ?? 0n)}, ${body.warranty_months}, ${body.note ?? null},
-            ${version.sentBy}, ${pgInstant(version.now.epochMicroseconds)})
+            ${(body.photo_upload_ids ?? []).length}, ${version.sentBy}, ${pgInstant(version.now.epochMicroseconds)})
   `;
   for (const [position, uploadId] of (body.photo_upload_ids ?? []).entries()) {
     await tx`
@@ -415,32 +456,35 @@ async function branchAnswer(
 
 /**
  * Sends an offer on a lead (createOffer; M06), as one command with a key (T54): the policy at the branch
- * named (`answer_requests`, T20), holding the caller's grants; the predicate on the request's current terms
- * as if open, NOT_FOUND for a branch it doesn't admit, which never learns of a newer revision (T7, T65);
- * T24's locks: the request `FOR SHARE` (an edit, renewal or close waits), the registration and its stock
- * line `FOR SHARE`, the uploads; the clock after them (T1), and the predicate again. Then, in order: a
- * request no longer open, STATE_CONFLICT for a reason not told; an older revision OFFER_STALE, a later one
+ * named (`answer_requests`, T20), holding the caller's grants; where the branch stands on the request
+ * (`standing`): NOT_FOUND for one it can't read, which never learns of a newer revision or of a closed
+ * request's terms (T7, T65), STATE_CONFLICT for a lead of its that ended, for a reason not told (FQ69);
+ * T24's locks: the request `FOR SHARE` (an edit, renewal or close waits), the registration's variant, the
+ * registration and its stock line `FOR SHARE`, the uploads; then the policy again, with the clock after
+ * the locks (T1), and where it stands again. Then, in order: an older revision OFFER_STALE, a later one
  * INVALID_REQUEST naming `intent_revision`; a registration none of the lead's matches or alternatives
  * (FQ82), INVALID_REQUEST naming `registration_id`; the terms (`termsRefused`); an offer from that
- * registration on the request already, STATE_CONFLICT (the branch revises its own); the stock
- * (`stockRefused`); the photos (`photosRefused`). The offer, its first version with the catalog snapshot
- * (T72), its photos, and `offer.sent` with ids only (T46). The answer is the same within or above the
- * buyer's budget (T8). A retry with the key answers its receipt once the policy, and the request the path names
- * as the branch may read it (admitted as if open, or one it offered on, FQ69), are asked again: a key reused on a
- * request it can't see answers NOT_FOUND, as that request does (T7).
+ * registration on the request already, STATE_CONFLICT (the branch revises its own; one withdrawn or
+ * declined is final for it, FQ83); the stock (`stockRefused`); the photos (`photosRefused`). The offer,
+ * its first version with the catalog snapshot (T72) and its label, its photos, and `offer.sent` with ids
+ * only (T46). The answer is the same within or above the buyer's budget (T8). A retry with the key answers
+ * its receipt once the policy and where the branch stands are asked again: a key reused on a request the
+ * branch can't read answers NOT_FOUND, as that request does (T7).
  */
 export async function createOffer(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   const { intent_id: intentId } = request.params as { intent_id: string };
   const body = request.body as CreateBody;
   const branchId = body.branch_id;
+  // The policy and where the branch stands, before anything else, so a caller who can't read the lead
+  // learns nothing (T7).
+  const mayRead = async (tx: postgres.TransactionSql): Promise<Refused | undefined> => {
+    const who = await mayAnswer(deps, tx, request, branchId, false);
+    if ("refusal" in who) return who;
+    return (await standing(tx, branchId, intentId, who.now)) === undefined ? NOT_FOUND : undefined;
+  };
   const key = idempotencyKey(request.headers["idempotency-key"]);
   if (key === undefined) {
-    // The policy and the predicate first, so a caller who can't see the lead learns nothing (T7).
-    const refused = await deps.sql.begin(async (tx): Promise<Refused | undefined> => {
-      const who = await mayAnswer(deps, tx, request, branchId, false);
-      if ("refusal" in who) return who;
-      return (await answerable(tx, branchId, intentId)) === undefined ? NOT_FOUND : undefined;
-    });
+    const refused = await deps.sql.begin(mayRead);
     if (refused) return problem(reply, refused.refusal, refused.facts);
     return problem(reply, "INVALID_REQUEST", { param: "Idempotency-Key" });
   }
@@ -449,36 +493,36 @@ export async function createOffer(deps: Deps, request: FastifyRequest, reply: Fa
     operationId: "createOffer",
     key,
     hash: requestHash(request.method, request.url, request.body),
-    mayReplay: async (tx: postgres.TransactionSql) => {
-      const who = await mayAnswer(deps, tx, request, branchId, false);
-      if ("refusal" in who) return who;
-      if ((await answerable(tx, branchId, intentId)) !== undefined) return undefined;
-      const [offered] = await tx`SELECT 1 FROM app.offer WHERE intent_id = ${intentId} AND branch_id = ${branchId}`;
-      return offered === undefined ? NOT_FOUND : undefined;
-    },
+    mayReplay: mayRead,
   };
   return runCommand(deps, reply, receipt, async (tx): Promise<Outcome> => {
     const policy = await mayAnswer(deps, tx, request, branchId, true);
     if ("refusal" in policy) return policy;
-    if ((await answerable(tx, branchId, intentId)) === undefined) return NOT_FOUND;
+    const first = await standing(tx, branchId, intentId, policy.now);
+    if (first === undefined) return NOT_FOUND;
+    if (first === "ended") return CONFLICT;
     await tx`SELECT 1 FROM app.intent WHERE id = ${intentId} FOR SHARE`;
     const registration = await lockRegistration(tx, branchId, body.registration_id);
-    const free = registration === undefined ? 0 : await lockFree(tx, branchId, registration);
+    const free = typeof registration === "object" ? await lockFree(tx, branchId, registration) : 0;
     await lockUploads(tx, policy.branch.merchant_id, body.photo_upload_ids);
-    const now = await deps.clock.sample(tx);
-    const who = { ...policy, now };
-    const current = await answerable(tx, branchId, intentId);
+    // The policy again after the locks, at the clock read after them: a grant that ended or was revoked
+    // while this waited refuses it (T1, T54).
+    const who = await mayAnswer(deps, tx, request, branchId, false);
+    if ("refusal" in who) return who;
+    const { now } = who;
+    const current = await standing(tx, branchId, intentId, now);
     if (current === undefined) return NOT_FOUND;
+    if (current === "ended") return CONFLICT;
     const { row, zones } = current;
-    if (stateAt(row.state, fromMicros(row.expires_us) ?? 0n, now) !== "active") return CONFLICT;
     if (body.intent_revision < row.revision) return { refusal: "OFFER_STALE" };
     if (body.intent_revision > row.revision) return invalid("intent_revision");
     const { exact, alternatives } = await leadMatches(tx, branchId, row, zones);
     if (exact.length === 0) return NOT_FOUND;
-    const alternative = alternatives.includes(body.registration_id);
+    const alternative = !exact.includes(body.registration_id) && alternatives.includes(body.registration_id);
     if (registration === undefined || (!exact.includes(body.registration_id) && !alternative)) {
       return invalid("registration_id");
     }
+    if (registration === "moved") return CONFLICT;
     const termsRefusal = termsRefused(body, row, now);
     if (termsRefusal) return termsRefusal;
     const [existing] = await tx`
@@ -497,9 +541,8 @@ export async function createOffer(deps: Deps, request: FastifyRequest, reply: Fa
     // An offer from this registration made meanwhile, by a send that committed after this one read none:
     // the branch revises its own.
     const made = await tx`
-      INSERT INTO app.offer (id, intent_id, branch_id, registration_id, alternative, version, state, created_at,
-                             updated_at)
-      VALUES (${offerId}, ${intentId}, ${branchId}, ${body.registration_id}, ${alternative}, 1, 'sent', ${at}, ${at})
+      INSERT INTO app.offer (id, intent_id, branch_id, registration_id, version, state, created_at, updated_at)
+      VALUES (${offerId}, ${intentId}, ${branchId}, ${body.registration_id}, 1, 'sent', ${at}, ${at})
       ON CONFLICT (intent_id, registration_id) DO NOTHING
       RETURNING id
     `;
@@ -509,6 +552,7 @@ export async function createOffer(deps: Deps, request: FastifyRequest, reply: Fa
       number: 1,
       row,
       registration,
+      alternative,
       catalogVersion,
       body,
       sentBy: who.person.userId,
@@ -596,12 +640,14 @@ function versionRefused(request: FastifyRequest, version: number): Refused | und
  * Revises or reconfirms the branch's offer (reviseOffer; M06), with a key and `If-Match` (T54): a new
  * version restating every term against the request's current revision (T26), its catalog snapshot read
  * again (T72), which the buyer accepts afresh before reserving (T27). After the policy, T24's locks: the
- * request `FOR SHARE`, the offer `FOR NO KEY UPDATE`, the registration and its stock line `FOR SHARE`, the
- * uploads; the clock; `If-Match`. Then, in order: an offer withdrawn or declined, a request no longer open,
- * a branch the predicate no longer admits, or a registration no longer among the lead's matches (or
- * alternatives, for an alternative): STATE_CONFLICT, for a reason not told; an older revision OFFER_STALE;
- * the terms; the stock; the photos (those already on the offer may stay). An expired offer may be revised
- * while its lead is open, with a new validity. Then `offer.revised`, ids only (T46).
+ * request `FOR SHARE`, the offer `FOR NO KEY UPDATE`, the registration's variant, the registration and its
+ * stock line `FOR SHARE`, the uploads; the policy again, with the clock after them (T1); `If-Match`. Then,
+ * in order: an offer withdrawn or declined, a request no longer open, a branch the predicate no longer
+ * admits, or a registration among neither the lead's matches nor its alternatives: STATE_CONFLICT, for a
+ * reason not told; an older revision OFFER_STALE; the terms; the stock; the photos (those already on the
+ * offer may stay). The new version's label says which of the two the registration is now, so an offer a
+ * revision moved from one to the other is reconfirmed as it now stands (FQ83). An expired offer may be
+ * revised while its lead is open, with a new validity. Then `offer.revised`, ids only (T46).
  */
 export async function reviseOffer(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   const { branch_id: branchId, offer_id: offerId } = request.params as { branch_id: string; offer_id: string };
@@ -611,10 +657,12 @@ export async function reviseOffer(deps: Deps, request: FastifyRequest, reply: Fa
     await tx`SELECT 1 FROM app.offer WHERE id = ${offerId} FOR NO KEY UPDATE`;
     const registration = await lockRegistration(tx, branchId, owned.registration_id);
     if (registration === undefined) throw new Error("offers: an offer's registration went missing");
-    const free = await lockFree(tx, branchId, registration);
+    const free = registration === "moved" ? 0 : await lockFree(tx, branchId, registration);
     await lockUploads(tx, policy.branch.merchant_id, body.photo_upload_ids);
-    const now = await deps.clock.sample(tx);
-    const who = { ...policy, now };
+    // The policy again after the locks, at the clock read after them (T1, T54).
+    const who = await mayAnswer(deps, tx, request, branchId, false);
+    if ("refusal" in who) return who;
+    const { now } = who;
     const [offer] = await offerRows(tx, tx`o.id = ${offerId}`);
     if (offer === undefined) return NOT_FOUND;
     const versionRefusal = versionRefused(request, offer.version);
@@ -625,7 +673,9 @@ export async function reviseOffer(deps: Deps, request: FastifyRequest, reply: Fa
     const { row, zones } = current;
     if (stateAt(row.state, fromMicros(row.expires_us) ?? 0n, now) !== "active") return CONFLICT;
     const { exact, alternatives } = await leadMatches(tx, branchId, row, zones);
-    if (!(offer.alternative ? alternatives : exact).includes(owned.registration_id)) return CONFLICT;
+    const alternative = !exact.includes(owned.registration_id);
+    if (alternative && !alternatives.includes(owned.registration_id)) return CONFLICT;
+    if (registration === "moved") return CONFLICT;
     if (body.intent_revision < row.revision) return { refusal: "OFFER_STALE" };
     if (body.intent_revision > row.revision) return invalid("intent_revision");
     const termsRefusal = termsRefused(body, row, now);
@@ -646,6 +696,7 @@ export async function reviseOffer(deps: Deps, request: FastifyRequest, reply: Fa
       number: version,
       row,
       registration,
+      alternative,
       catalogVersion,
       body,
       sentBy: who.person.userId,
@@ -666,7 +717,8 @@ export async function reviseOffer(deps: Deps, request: FastifyRequest, reply: Fa
 
 /**
  * Withdraws the branch's offer (withdrawOffer; M06), with a key and `If-Match` (T54): the offer locked
- * `FOR NO KEY UPDATE`, the clock, `If-Match`; one withdrawn or declined already answers STATE_CONFLICT
+ * `FOR NO KEY UPDATE`, the policy again with the clock after it (T1), `If-Match`; one withdrawn or
+ * declined already answers STATE_CONFLICT
  * (slice 5: a reserved one too, its reservation decides). Withdrawn for good, its buyer reads it so (spec
  * §5), and `offer.withdrawn`, ids only (T46).
  */
@@ -677,7 +729,9 @@ export async function withdrawOffer(deps: Deps, request: FastifyRequest, reply: 
       SELECT version, state FROM app.offer WHERE id = ${offerId} FOR NO KEY UPDATE
     `;
     if (locked === undefined) return NOT_FOUND;
-    const now = await deps.clock.sample(tx);
+    const who = await mayAnswer(deps, tx, request, branchId, false);
+    if ("refusal" in who) return who;
+    const { now } = who;
     const versionRefusal = versionRefused(request, locked.version);
     if (versionRefusal) return versionRefusal;
     if (locked.state !== "sent") return CONFLICT;
@@ -799,7 +853,7 @@ async function buyerRead(
   offerId: string,
   now: ServerNow,
 ): Promise<Record<string, unknown> | undefined> {
-  const [row] = await offerRows(tx, tx`o.id = ${offerId}`);
+  const [row] = await offerRows(tx, tx`o.id = ${offerId}`, { budget: true });
   if (row === undefined || !withinBudget(row)) return undefined;
   const answering = requestOpen(row, now) && (await stillAnswering(tx, [row])).has(row.id);
   const photos = (await photosOf(tx, [row])).get(row.id) ?? [];
@@ -830,20 +884,25 @@ export async function getOffer(deps: Deps, request: FastifyRequest, reply: Fasti
 
 /**
  * Declines an offer (declineOffer; B09), for its request's buyer, with a key and `If-Match` the version read
- * (T54): the request `FOR SHARE`, so the budget compared is the one committed, then the offer `FOR NO KEY
- * UPDATE`, the clock; one above the budget NOT_FOUND as a missing one (T8); `If-Match`; one the buyer reads
- * withdrawn, declined or suspended (slice 5: reserved) STATE_CONFLICT. Declined for good, readable to both
- * (T27), and `offer.declined`, ids only (T46).
+ * (T54). Before the key, as on a replay: the policy, then an offer above the budget now NOT_FOUND exactly as
+ * a missing one (T7, T8), so neither a missing key, a reused one nor a replay tells it apart. Then the
+ * request `FOR SHARE`, so the budget compared is the one committed, the offer `FOR NO KEY UPDATE`, the
+ * clock; the budget again (T8); `If-Match`; one the buyer reads withdrawn, declined or suspended (slice 5:
+ * reserved) STATE_CONFLICT. Declined for good, readable to both (T27), and `offer.declined`, ids only (T46).
  */
 export async function declineOffer(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   const { offer_id: offerId } = request.params as { offer_id: string };
   const may = async (tx: postgres.TransactionSql) => {
-    const [owner] = await tx<{ user_id: string; intent_id: string }[]>`
-      SELECT i.user_id, i.id AS intent_id FROM app.offer o JOIN app.intent i ON i.id = o.intent_id WHERE o.id = ${offerId}
+    const [owner] = await tx<{ user_id: string; intent_id: string; within: boolean }[]>`
+      SELECT i.user_id, i.id AS intent_id, ov.total_xof <= i.max_total_xof AS within
+      FROM app.offer o
+      JOIN app.offer_version ov ON ov.offer_id = o.id AND ov.version = o.version
+      JOIN app.intent i ON i.id = o.intent_id
+      WHERE o.id = ${offerId}
     `;
     const who = await mayAtRequest(deps, tx, request, owner?.user_id);
     if ("refusal" in who) return who;
-    return owner === undefined ? NOT_FOUND : { intentId: owner.intent_id };
+    return owner === undefined || !owner.within ? NOT_FOUND : { intentId: owner.intent_id };
   };
   const key = idempotencyKey(request.headers["idempotency-key"]);
   if (key === undefined) {

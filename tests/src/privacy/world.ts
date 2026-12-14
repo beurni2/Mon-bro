@@ -1592,7 +1592,10 @@ export async function plantWorld(
     const foreignPhoto = random("upl");
     const pendingPhoto = random("upl");
     const rejectedPhoto = random("upl");
+    // `revised`'s photo: its buyer's alone, never in the ended lead its offer's holder reads (FQ69).
+    const revisedPhoto = random("upl");
     sentinels.push(
+      shopSentinel("the photo of the owning buyer's revised request", [revisedPhoto], ["buyer.owner"]),
       shopSentinel("the owning buyer's request photo's id", [photo], ["buyer.owner", ...LEAD_READERS]),
       shopSentinel(
         "the photo of the owning buyer's request for the roles' family",
@@ -1825,10 +1828,14 @@ export async function plantWorld(
       for (const which of ["reconfirm", "outdated", "withdrawn", "declined", "revised"] as const) {
         await plant(which, owner, "active", false);
       }
+      await buyerUpload(tx, revisedPhoto, owner);
+      await tx`INSERT INTO app.intent_photo (intent_id, upload_id, position, attached_at)
+               VALUES (${ids.revised}, ${revisedPhoto}, 0, ${AT})`;
       await tx`INSERT INTO app.intent_dispatch (intent_id, routing, branch_id, revision, dispatched_at)
                VALUES (${ids.revised}, 1, ${holder.branch}, 1, ${AT})`;
-      // Five free units at the place's branch and the rival's, for the offers the matrix's clerks send.
-      for (const shop of [own, rival]) {
+      // Five free units at the place's branch and the rival's, for the offers the matrix's clerks send, and
+      // at the holder's, so its offer stands as sent and reads ended once `revised` no longer takes it.
+      for (const shop of [own, rival, holder]) {
         const keeper = { user: staffUsers[shop.clerk], grant: shop.grants.clerk, branch: shop.branch };
         await record(tx, keeper, catalog.variant, "received", 5, null, AT);
       }
@@ -1851,16 +1858,16 @@ export async function plantWorld(
         if (o.photo !== undefined) sentinels.push(shopSentinel(`${o.label}'s photo's id`, [o.photo], readers));
         const intentId = ids[o.intent];
         await tx`
-          INSERT INTO app.offer (id, intent_id, branch_id, registration_id, alternative, version, state, created_at,
-                                 updated_at)
-          VALUES (${o.id}, ${intentId}, ${o.shop.branch}, ${o.shop.registration}, false, 1, 'sent', ${AT}, ${AT})`;
+          INSERT INTO app.offer (id, intent_id, branch_id, registration_id, version, state, created_at, updated_at)
+          VALUES (${o.id}, ${intentId}, ${o.shop.branch}, ${o.shop.registration}, 1, 'sent', ${AT}, ${AT})`;
         await tx`
           INSERT INTO app.offer_version (offer_id, version, intent_id, intent_revision, intent_expires_at, variant_id,
-                                         catalog_version, condition, quantity, unit_price_xof, fees, total_xof,
-                                         valid_until, warranty_months, note, sent_by, sent_at)
-          SELECT ${o.id}, 1, i.id, 1, i.expires_at, ${catalog.variant}, ${version}, 'new', 1, ${price.amount},
+                                         catalog_version, condition, alternative, quantity, unit_price_xof, fees,
+                                         total_xof, valid_until, warranty_months, note, sent_by, sent_at,
+                                         photo_count)
+          SELECT ${o.id}, 1, i.id, 1, i.expires_at, ${catalog.variant}, ${version}, 'new', false, 1, ${price.amount},
                  '[]'::jsonb, ${price.amount}, COALESCE(${o.validUntil ?? null}::timestamptz, i.expires_at), 12,
-                 ${note.name}, ${staffUsers[o.shop.clerk]}, ${AT}
+                 ${note.name}, ${staffUsers[o.shop.clerk]}, ${AT}, ${o.photo === undefined ? 0 : 1}
           FROM app.intent i WHERE i.id = ${intentId}`;
         if (o.photo !== undefined) {
           await tx`INSERT INTO app.offer_photo (offer_id, version, upload_id, position)

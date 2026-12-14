@@ -82,6 +82,15 @@ async function receive(at: Shop, variant: Json, condition: "new" | "used", quant
   if (answer.statusCode !== 201) throw new Error(`offers: receiving answered ${answer.body}`);
 }
 
+/** Sells `quantity` units over the counter at the shop's branch, from its free units (M11). */
+async function sell(at: Shop, variant: Json, condition: "new" | "used", quantity: number): Promise<void> {
+  const answer = await call(kit, "POST", `/v1/branches/${at.branchId}/stock-movements`, at.owner.access, {
+    payload: { variant_id: idOf(variant), reason: "shelf_sale", quantity, condition },
+    headers: { "idempotency-key": randomUUID() },
+  });
+  if (answer.statusCode !== 201) throw new Error(`offers: selling answered ${answer.body}`);
+}
+
 async function register(at: Shop, rows: readonly Row[], availability: "available" | "unknown"): Promise<Json[]> {
   if (rows.length === 0) return [];
   const answer = await call(kit, "POST", `/v1/branches/${at.branchId}/products`, at.owner.access, {
@@ -340,6 +349,35 @@ async function untilWaitingOn(pid: number): Promise<number[]> {
     if (look === 250) throw new Error("offers: nothing waited on the lock");
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
+}
+
+/** Waits until `count` backends wait on the locks of any of `pids`. */
+async function untilWaitingOnAny(pids: readonly number[], count: number): Promise<void> {
+  for (let look = 0; ; look += 1) {
+    const rows = await kit.sql<{ pid: number }[]>`
+      SELECT pid FROM pg_catalog.pg_stat_activity
+      WHERE pg_catalog.pg_blocking_pids(pid) && ${[...pids]}::int[]`;
+    if (rows.length >= count) return;
+    if (look === 250) throw new Error("offers: fewer than expected waited on the locks");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}
+
+/** The backend running `tx`. */
+async function pidOf(tx: TransactionSql): Promise<number> {
+  const [me] = await tx<{ pid: number }[]>`SELECT pg_catalog.pg_backend_pid() AS pid`;
+  return me?.pid ?? 0;
+}
+
+/** Writes the request's revision 2, for `quantity` units, as updateIntent does while it holds the request. */
+async function revisedMeanwhile(tx: TransactionSql, intentId: string, quantity: number): Promise<void> {
+  await tx`
+    INSERT INTO app.intent_revision (intent_id, revision, entry_id, entry_version, requirements, condition,
+                                     quantity, warranty, accepts_alternatives, created_at)
+    SELECT intent_id, 2, entry_id, entry_version, requirements, condition, ${quantity}, warranty,
+           accepts_alternatives, created_at
+    FROM app.intent_revision WHERE intent_id = ${intentId} AND revision = 1`;
+  await tx`UPDATE app.intent SET revision = 2, version = version + 1 WHERE id = ${intentId}`;
 }
 
 /**
@@ -636,7 +674,7 @@ describe("createOffer (M06; spec §5; cat §7, §8.1; T20, T22, T26, T54, T65, T
     });
   });
 
-  it("confirms the stock: available and its line holding the quantity free, else STOCK_CONFLICT with the free units, allocating nothing (T22, T23; cat §8.1)", async () => {
+  it("confirms the stock: available and its line holding the quantity free, else STOCK_CONFLICT (with the free units only when available), allocating nothing (T22, T23; cat §8.1)", async () => {
     const zone = await area();
     const unknown = await seller(zone.id, [[hisense, "new"]], { availability: "unknown" });
     const empty = await seller(zone.id, [[hisense, "new"]], { stock: 0 });
@@ -645,7 +683,7 @@ describe("createOffer (M06; spec §5; cat §7, §8.1; T20, T22, T26, T54, T65, T
     const intent = await published(awa, publication({ quantity: 2 }));
     const id = idOf(intent);
     for (const [at, available] of [
-      [unknown, 0],
+      [unknown, undefined],
       [empty, 0],
       [short, 1],
     ] as const) {
@@ -654,8 +692,31 @@ describe("createOffer (M06; spec §5; cat §7, §8.1; T20, T22, T26, T54, T65, T
       expect((await lead(who, at.branchId, id)).statusCode).toBe(200);
       const answer = await send(who, id, terms(intent, at, reg(at)));
       expect(answer.statusCode).toBe(409);
-      expect(answer.json<Json>()).toMatchObject({ code: "STOCK_CONFLICT", available });
+      const body = answer.json<Json>();
+      expect(body).toMatchObject({ code: "STOCK_CONFLICT" });
+      // Availability not confirmed: the line's units aren't what's in question, so none are told.
+      if (available === undefined) expect(body).not.toHaveProperty("available");
+      else expect(body).toMatchObject({ available });
     }
+    // Marked unavailable, a registration is no match (cat §8.1): the branch, admitted through another, names
+    // it as for any registration the lead doesn't hold.
+    const both = await seller(zone.id, [
+      [hisense, "new"],
+      [vista, "new"],
+    ]);
+    const off = reg(both, 1);
+    await change(both, [
+      {
+        action: "set_availability",
+        registration_id: idOf(off),
+        expected_version: await versionOf(off),
+        availability: "unavailable",
+      },
+    ]);
+    expect((await send(await clerk(both), id, terms(intent, both, off))).json<Json>()).toMatchObject({
+      code: "INVALID_REQUEST",
+      param: "registration_id",
+    });
     await receive(short, hisense, "new", 1);
     const sent = made(await send(await clerk(short), id, terms(intent, short, reg(short))));
     expect(sent).toMatchObject({ quantity: 2, total_xof: 2 * PRICE + FEE.amount_xof });
@@ -702,10 +763,20 @@ describe("createOffer (M06; spec §5; cat §7, §8.1; T20, T22, T26, T54, T65, T
       intent_revision: 2,
       quantity: 2,
     });
-    // Closed, or expired: STATE_CONFLICT, for a reason not told.
+    // Closed: as a missing request to a branch that never offered on it (T7); STATE_CONFLICT, for a reason
+    // not told, to one that did, as its ended lead reads (FQ69).
     const closing = await published(awa);
+    const two = await seller(zone.id, [
+      [hisense, "new"],
+      [vista, "new"],
+    ]);
+    const helper = await clerk(two);
+    made(await send(helper, idOf(closing), terms(closing, two, reg(two, 0))));
     expect((await close(awa, idOf(closing), 1)).statusCode).toBe(201);
-    expect((await send(who, idOf(closing), terms(closing, at, reg(at)))).json<Json>()).toMatchObject({
+    expect(comparable(await send(who, idOf(closing), terms(closing, at, reg(at))))).toBe(
+      comparable(await send(who, nowhere("int"), terms(closing, at, reg(at)))),
+    );
+    expect((await send(helper, idOf(closing), terms(closing, two, reg(two, 1)))).json<Json>()).toMatchObject({
       code: "STATE_CONFLICT",
     });
   });
@@ -923,6 +994,36 @@ describe("the buyer's offers: getOffer, listIntentMatches, declineOffer (B09; FQ
     const latest = (await offer(awa, idOf(sent))).json<Json>();
     expect((latest["photos"] as Json[]).map(idOf)).toEqual([back]);
     expect(JSON.stringify(latest["previous"])).not.toContain(front);
+  });
+
+  it("answers a decline of an offer above the budget as for a missing one: without a key, with a key used for another, or replayed once the budget drops (T7, T8, T54)", async () => {
+    const zone = await area();
+    const cheap = await seller(zone.id, [[hisense, "new"]]);
+    const dear = await seller(zone.id, [[hisense, "new"]]);
+    const awa = await shopper([zone.id]);
+    const intent = await published(awa);
+    const id = idOf(intent);
+    const within = made(await send(cheap.owner, id, terms(intent, cheap, reg(cheap))));
+    const above = made(await send(dear.owner, id, terms(intent, dear, reg(dear), { unit_price_xof: BUDGET })));
+    const missing = nowhere("off");
+    const key = randomUUID();
+    const declined = made(await decline(awa, idOf(within), 1, key));
+    expect(declined).toMatchObject({ state: "declined" });
+    const absent = comparable(await decline(awa, missing, 1));
+    // An offer the buyer sees is told apart: its key asked for, its key's reuse refused, its replay answered.
+    expect((await decline(awa, idOf(within), 1, null)).json<Json>()).toMatchObject({ param: "Idempotency-Key" });
+    expect((await decline(awa, idOf(within), 1, key)).json<Json>()).toEqual(declined);
+    // One above the budget: as a missing one, whatever the key.
+    expect(comparable(await decline(awa, idOf(above), 1, null))).toBe(absent);
+    expect(comparable(await decline(awa, idOf(above), 1, key))).toBe(absent);
+    // The budget lowered below the declined offer's total (no shop told, T8): its replay reads it missing too.
+    expect((await edit(awa, id, { max_total_xof: PRICE }, 1)).json<Json>()).toMatchObject({ material: false });
+    expect(comparable(await decline(awa, idOf(within), 1, key))).toBe(absent);
+    expect(comparable(await offer(awa, idOf(within)))).toBe(comparable(await offer(awa, missing)));
+    // Its branch reads it declined, whatever the buyer can see.
+    expect((await branchOffer(cheap.owner, cheap.branchId, idOf(within))).json<Json>()).toMatchObject({
+      state: "declined",
+    });
   });
 });
 
@@ -1197,6 +1298,117 @@ describe("each state both sides read (spec §5; cat §5.3; FQ69, FQ74; T1, T26, 
     expect(ids(await branchOffers(who, at.branchId, "?state=declined"))).toEqual([idOf(declining)]);
     expect(new Set(ids(await branchOffers(who, at.branchId)))).toEqual(new Set([idOf(withdrawing), idOf(declining)]));
   });
+
+  it("labels each version as its registration answered the request then: an alternative a revision makes a match, and back; ended once alternatives aren't welcome (FQ82, FQ83)", async () => {
+    const zone = await area();
+    const at = await seller(zone.id, [
+      [hisense, "new"],
+      [small, "new"],
+    ]);
+    const awa = await shopper([zone.id]);
+    const who = await clerk(at);
+    let current = await published(awa, publication({ accepts_alternatives: true }));
+    const id = idOf(current);
+    const at32 = [{ type: "number", key: "ecran_pouces", value: 32, importance: "required", source: "explicit" }];
+    const at43 = [{ type: "number", key: "ecran_pouces", value: 43, importance: "required", source: "explicit" }];
+    const editTo = async (payload: Json): Promise<Json> => {
+      const answer = (await edit(awa, id, payload, current["version"] as number)).json<Json>();
+      current = answer["intent"] as Json;
+      return answer;
+    };
+    const sent = made(await send(who, id, terms(current, at, reg(at, 1))));
+    const offerId = idOf(sent);
+    expect(sent["product"]).toMatchObject({ variant: { id: idOf(small) }, alternative: true });
+    // At least 32″: the small screen now meets the request; the offer waits for its shop, whose next
+    // version answers as a match.
+    expect(await editTo({ requirements: at32 })).toMatchObject({
+      material: true,
+      reconfirm_offer_ids: [offerId],
+      withdrawn_offer_ids: [],
+    });
+    const second = made(await revise(who, at.branchId, offerId, restated(terms(current, at, reg(at, 1))), 1));
+    expect(second).toMatchObject({ version: 2, product: { alternative: false }, state: "sent" });
+    expect((await offer(awa, offerId)).json<Json>()).toMatchObject({
+      version: 2,
+      product: { alternative: false },
+      state: "active",
+    });
+    // At least 43″ again: an alternative once more, still welcome.
+    expect(await editTo({ requirements: at43 })).toMatchObject({
+      reconfirm_offer_ids: [offerId],
+      withdrawn_offer_ids: [],
+    });
+    const third = made(await revise(who, at.branchId, offerId, restated(terms(current, at, reg(at, 1))), 2));
+    expect(third).toMatchObject({ version: 3, product: { alternative: true } });
+    // Alternatives no longer welcome: withdrawn for the buyer, by the edit; ended for the shop, which can't
+    // reconfirm it, its lead still open through its match.
+    expect(await editTo({ accepts_alternatives: false })).toMatchObject({
+      reconfirm_offer_ids: [],
+      withdrawn_offer_ids: [offerId],
+    });
+    expect(await states(awa, at, offerId)).toEqual({ buyer: "withdrawn", branch: "ended" });
+    expect(
+      (await revise(who, at.branchId, offerId, restated(terms(current, at, reg(at, 1))), 3)).json<Json>(),
+    ).toMatchObject({ code: "STATE_CONFLICT" });
+    expect((await lead(who, at.branchId, id)).json<Json>()).toMatchObject({
+      state: "open",
+      offers: [{ id: offerId, version: 3, state: "ended" }],
+    });
+  });
+
+  it("withdraws an offer once its line holds less than its quantity free, on both sides, and stands again when units come back; an edit meanwhile names it neither way (spec §5; T22)", async () => {
+    const zone = await area();
+    const at = await seller(zone.id, [[hisense, "new"]], { stock: 2 });
+    const awa = await shopper([zone.id]);
+    const intent = await published(awa, publication({ quantity: 2, max_total_xof: 2 * BUDGET }));
+    const id = idOf(intent);
+    const sent = made(await send(at.owner, id, terms(intent, at, reg(at))));
+    expect(await states(awa, at, idOf(sent))).toEqual({ buyer: "active", branch: "sent" });
+    await sell(at, hisense, "new", 1);
+    expect(await states(awa, at, idOf(sent))).toEqual({ buyer: "withdrawn", branch: "withdrawn" });
+    expect(items(await leads(at.owner, at.branchId))[0]).toMatchObject({ id, state: "open", offer_state: "withdrawn" });
+    // A material edit while it's short: not its shop's to reconfirm, nor withdrawn by the edit (FQ69).
+    expect((await edit(awa, id, { warranty: "required" }, 1)).json<Json>()).toMatchObject({
+      material: true,
+      reconfirm_offer_ids: [],
+      withdrawn_offer_ids: [],
+    });
+    await receive(at, hisense, "new", 1);
+    expect(await states(awa, at, idOf(sent))).toEqual({ buyer: "to_reconfirm", branch: "to_reconfirm" });
+  });
+
+  it("pages through the open leads, then the ended ones: a lead that ends between two pages shows again, never skipped (FQ69; T7)", async () => {
+    const zone = await area();
+    const at = await seller(zone.id, [[hisense, "new"]]);
+    const awa = await shopper([zone.id]);
+    const who = await clerk(at);
+    const first = await published(awa);
+    kit.clock.advance(1_000);
+    const second = await published(awa);
+    kit.clock.advance(1_000);
+    const third = await published(awa);
+    for (const intent of [first, second]) made(await send(who, idOf(intent), terms(intent, at, reg(at))));
+    expect((await close(awa, idOf(first), 1)).statusCode).toBe(201);
+    const page = async (cursor?: unknown): Promise<Json> =>
+      (await leads(who, at.branchId, `?limit=1${typeof cursor === "string" ? `&cursor=${cursor}` : ""}`)).json<Json>();
+    const shown = (one: Json) => (one["items"] as Json[]).map((item) => [item["id"], item["state"]]);
+    const one = await page();
+    expect(shown(one)).toEqual([[idOf(third), "open"]]);
+    const two = await page(one["next_cursor"]);
+    expect(shown(two)).toEqual([[idOf(second), "open"]]);
+    // The one shown last ends: read at its place among the open, the next page starts with the ended.
+    expect((await close(awa, idOf(second), 1)).statusCode).toBe(201);
+    const three = await page(two["next_cursor"]);
+    expect(shown(three)).toEqual([[idOf(second), "ended"]]);
+    const four = await page(three["next_cursor"]);
+    expect(shown(four)).toEqual([[idOf(first), "ended"]]);
+    expect(four["next_cursor"]).toBeUndefined();
+    expect(shown((await leads(who, at.branchId)).json<Json>())).toEqual([
+      [idOf(third), "open"],
+      [idOf(second), "ended"],
+      [idOf(first), "ended"],
+    ]);
+  });
 });
 
 describe("the races T24's locks settle (T1, T24, T26, T65)", () => {
@@ -1210,15 +1422,7 @@ describe("the races T24's locks settle (T1, T24, T26, T65)", () => {
     const stale = await whileHolding(
       (tx) => tx`SELECT 1 FROM app.intent WHERE id = ${id} FOR NO KEY UPDATE`,
       () => send(at.owner, id, terms(intent, at, reg(at))),
-      async (tx) => {
-        await tx`
-          INSERT INTO app.intent_revision (intent_id, revision, entry_id, entry_version, requirements, condition,
-                                           quantity, warranty, accepts_alternatives, created_at)
-          SELECT intent_id, 2, entry_id, entry_version, requirements, condition, 2, warranty, accepts_alternatives,
-                 created_at
-          FROM app.intent_revision WHERE intent_id = ${id} AND revision = 1`;
-        await tx`UPDATE app.intent SET revision = 2, version = version + 1 WHERE id = ${id}`;
-      },
+      (tx) => revisedMeanwhile(tx, id, 2),
     );
     expect(stale.json<Json>()).toMatchObject({ code: "OFFER_STALE" });
     // The offer holds the request while it waits on its stock line; the buyer's edit waits for it, then
@@ -1296,10 +1500,11 @@ describe("the races T24's locks settle (T1, T24, T26, T65)", () => {
         await tx`
           INSERT INTO app.offer_version (offer_id, version, intent_id, intent_revision, intent_expires_at, variant_id,
                                          catalog_version, condition, quantity, unit_price_xof, fees, total_xof,
-                                         valid_until, warranty_months, note, sent_by, sent_at)
+                                         valid_until, warranty_months, note, sent_by, sent_at, alternative,
+                                         photo_count)
           SELECT offer_id, 2, intent_id, intent_revision, intent_expires_at, variant_id, catalog_version, condition,
                  quantity, unit_price_xof - 1000, fees, total_xof - 1000, valid_until, warranty_months, note, sent_by,
-                 sent_at
+                 sent_at, alternative, 1
           FROM app.offer_version WHERE offer_id = ${offerId} AND version = 1`;
         await tx`INSERT INTO app.offer_photo (offer_id, version, upload_id, position) VALUES (${offerId}, 2, ${second}, 0)`;
       },
@@ -1314,5 +1519,135 @@ describe("the races T24's locks settle (T1, T24, T26, T65)", () => {
       photos: [{ id: second }],
       previous: { version: 1, unit_price_xof: PRICE },
     });
+  });
+
+  it("asks the policy again after the locks: a grant that ends while a send or a withdrawal waits answers as for a missing one (T1, T7, T20)", async () => {
+    const zone = await area();
+    const at = await seller(zone.id, [[hisense, "new"]]);
+    const awa = await shopper([zone.id]);
+    const intent = await published(awa);
+    const id = idOf(intent);
+    const minute = () => new Date(Number(kit.clock.peek().epochMicroseconds / 1000n) + 60_000).toISOString();
+    const leaving = await staff(kit, at.merchantId, at.branchId, "sales_clerk", { endsAt: minute() });
+    const late = await whileHolding(
+      (tx) => tx`SELECT 1 FROM app.intent WHERE id = ${id} FOR NO KEY UPDATE`,
+      () => send(leaving, id, terms(intent, at, reg(at))),
+      () => {
+        kit.clock.advance(61_000);
+        return Promise.resolve();
+      },
+    );
+    expect(late.statusCode).toBe(404);
+    expect(comparable(late)).toBe(comparable(await send(leaving, nowhere("int"), terms(intent, at, reg(at)))));
+    expect(await kit.sql`SELECT 1 FROM app.offer WHERE intent_id = ${id}`).toHaveLength(0);
+    const sent = made(await send(at.owner, id, terms(intent, at, reg(at))));
+    const going = await staff(kit, at.merchantId, at.branchId, "sales_clerk", { endsAt: minute() });
+    const refused = await whileHolding(
+      (tx) => tx`SELECT 1 FROM app.offer WHERE id = ${idOf(sent)} FOR UPDATE`,
+      () => withdraw(going, at.branchId, idOf(sent), 1),
+      () => {
+        kit.clock.advance(61_000);
+        return Promise.resolve();
+      },
+    );
+    expect(comparable(refused)).toBe(comparable(await withdraw(going, at.branchId, nowhere("off"), 1)));
+    expect(await states(awa, at, idOf(sent))).toEqual({ buyer: "active", branch: "sent" });
+  });
+
+  it("two sends from one registration at once make one offer; the other answers STATE_CONFLICT (T24, T54)", async () => {
+    const zone = await area();
+    const at = await seller(zone.id, [[hisense, "new"]]);
+    const awa = await shopper([zone.id]);
+    const intent = await published(awa);
+    const id = idOf(intent);
+    const body = terms(intent, at, reg(at));
+    const pending: { other?: Promise<LightMyRequestResponse> } = {};
+    const first = await whileHolding(
+      (tx) => tx`SELECT 1 FROM app.intent WHERE id = ${id} FOR NO KEY UPDATE`,
+      () => send(at.owner, id, body),
+      async (tx, [sender]) => {
+        pending.other = send(at.owner, id, body);
+        await untilWaitingOnAny([await pidOf(tx), sender ?? 0], 2);
+      },
+    );
+    const other = await (pending.other ?? Promise.reject(new Error("offers: the second send didn't start")));
+    const both = [first, other].sort((a, b) => a.statusCode - b.statusCode);
+    expect(both.map((answer) => answer.statusCode)).toEqual([201, 409]);
+    expect(both[1]?.json<Json>()).toMatchObject({ code: "STATE_CONFLICT" });
+    expect(await kit.sql`SELECT 1 FROM app.offer WHERE intent_id = ${id}`).toHaveLength(1);
+  });
+
+  it("a revision racing a withdrawal or a decline: the first whole, the other refused (T24, T27, T54)", async () => {
+    const zone = await area();
+    const at = await seller(zone.id, [
+      [hisense, "new"],
+      [vista, "new"],
+    ]);
+    const awa = await shopper([zone.id]);
+    const intent = await published(awa);
+    const id = idOf(intent);
+    const body = (index: number) => terms(intent, at, reg(at, index));
+    /** Runs `first`, then `second` behind it, both waiting on a hold of the offer. */
+    const queued = async (
+      offerId: string,
+      first: () => Promise<LightMyRequestResponse>,
+      second: () => Promise<LightMyRequestResponse>,
+    ): Promise<[LightMyRequestResponse, LightMyRequestResponse]> => {
+      const pending: { second?: Promise<LightMyRequestResponse> } = {};
+      const answer = await whileHolding(
+        (tx) => tx`SELECT 1 FROM app.offer WHERE id = ${offerId} FOR UPDATE`,
+        first,
+        async (tx, [waiting]) => {
+          pending.second = second();
+          await untilWaitingOnAny([await pidOf(tx), waiting ?? 0], 2);
+        },
+      );
+      return [answer, await (pending.second ?? Promise.reject(new Error("offers: the second didn't start")))];
+    };
+    // Withdrawn first: the revision behind it finds it withdrawn.
+    const one = made(await send(at.owner, id, body(0)));
+    const [withdrawn, late] = await queued(
+      idOf(one),
+      () => withdraw(at.owner, at.branchId, idOf(one), 1),
+      () => revise(at.owner, at.branchId, idOf(one), restated(body(0), { unit_price_xof: PRICE - 1_000 }), 1),
+    );
+    expect(made(withdrawn)).toMatchObject({ version: 1, state: "withdrawn" });
+    expect(late.json<Json>()).toMatchObject({ code: "STATE_CONFLICT" });
+    // Revised first: the buyer's decline of the version read answers VERSION_CONFLICT, the new one active.
+    const two = made(await send(at.owner, id, body(1)));
+    const [revised, stale] = await queued(
+      idOf(two),
+      () => revise(at.owner, at.branchId, idOf(two), restated(body(1), { unit_price_xof: PRICE - 1_000 }), 1),
+      () => decline(awa, idOf(two), 1),
+    );
+    expect(made(revised)).toMatchObject({ version: 2, unit_price_xof: PRICE - 1_000 });
+    expect(stale.json<Json>()).toMatchObject({ code: "VERSION_CONFLICT", current_version: 2 });
+    expect(await states(awa, at, idOf(two))).toEqual({ buyer: "active", branch: "sent" });
+    // Declined first: the revision behind it finds it declined.
+    const [declined, refused] = await queued(
+      idOf(two),
+      () => decline(awa, idOf(two), 2),
+      () => revise(at.owner, at.branchId, idOf(two), restated(body(1)), 2),
+    );
+    expect(made(declined)).toMatchObject({ version: 2, state: "declined" });
+    expect(refused.json<Json>()).toMatchObject({ code: "STATE_CONFLICT" });
+    expect(await states(awa, at, idOf(two))).toEqual({ buyer: "declined", branch: "declined" });
+  });
+
+  it("a revision waiting on the buyer's edit answers OFFER_STALE (T24, T26)", async () => {
+    const zone = await area();
+    const at = await seller(zone.id, [[hisense, "new"]]);
+    const awa = await shopper([zone.id]);
+    const intent = await published(awa);
+    const id = idOf(intent);
+    const body = terms(intent, at, reg(at));
+    const sent = made(await send(at.owner, id, body));
+    const stale = await whileHolding(
+      (tx) => tx`SELECT 1 FROM app.intent WHERE id = ${id} FOR NO KEY UPDATE`,
+      () => revise(at.owner, at.branchId, idOf(sent), restated(body, { unit_price_xof: PRICE - 1_000 }), 1),
+      (tx) => revisedMeanwhile(tx, id, 1),
+    );
+    expect(stale.json<Json>()).toMatchObject({ code: "OFFER_STALE" });
+    expect(await states(awa, at, idOf(sent))).toEqual({ buyer: "to_reconfirm", branch: "to_reconfirm" });
   });
 });

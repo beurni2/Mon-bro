@@ -1,11 +1,13 @@
 // A branch's offer holds the shapes db/migrations/0025_offers.sql gives it, whatever the API sends
 // (docs/plans/stage-2-offers.md section 3; spec §5; FQ82; T22, T26, T27, T32, T46, T59, T71, T72): sent first
-// at version 1 from its own branch's registration, one per request and registration; it keeps its request,
-// branch, registration and label; while sent it is revised one version up, or withdrawn or declined for
-// good; each version is its offer's current one at the quantity its revision asks, selling its
-// registration's variant at a published catalog version, with a total that is the price times the
-// quantity plus at most five whole fees, at most 1 000 000 000 F CFA, kept as sent; its photos are ready
-// `offer_photo` uploads of its merchant, one offer's alone, kept, and in use. No budget, phone or name.
+// at version 1 from its own branch's registration, one per request and registration (FQ83); it keeps its
+// request, branch and registration; while sent it is revised one version up, or withdrawn or declined for
+// good; each version is its offer's current one answering its request's current revision at the quantity
+// it asks, selling its registration's variant at its latest published catalog version, a variant still in
+// the catalog, labelled an alternative or not, with a total that is the price times the quantity plus at
+// most five whole fees, at most 1 000 000 000 F CFA, kept as sent; its photos fill the places it made,
+// ready `offer_photo` uploads of its merchant, one offer's alone, kept, and in use, none added after. No
+// budget, phone or name.
 // Row-level security is on, as on every `app` table (closed.test.ts). Each test writes its own rows, with
 // random ids, in a transaction that is rolled back.
 import type { TransactionSql } from "postgres";
@@ -129,9 +131,9 @@ interface Made {
 const offered =
   (w: World, made: Made = {}) =>
   (sp: TransactionSql) =>
-    sp`INSERT INTO app.offer (id, intent_id, branch_id, registration_id, alternative, version, state, withdrawn_at,
-                              declined_at, created_at, updated_at)
-       VALUES (${made.id ?? id("off")}, ${w.int}, ${made.branch ?? w.brn}, ${made.registration ?? w.bpr}, false,
+    sp`INSERT INTO app.offer (id, intent_id, branch_id, registration_id, version, state, withdrawn_at, declined_at,
+                              created_at, updated_at)
+       VALUES (${made.id ?? id("off")}, ${w.int}, ${made.branch ?? w.brn}, ${made.registration ?? w.bpr},
                ${made.version ?? 1}, ${made.state ?? "sent"}, ${made.state === "withdrawn" ? AT : null},
                ${made.state === "declined" ? AT : null}, ${made.at ?? AT}, ${made.at ?? AT})`;
 
@@ -149,6 +151,9 @@ interface Terms {
   readonly expires?: string;
   readonly warranty?: number;
   readonly note?: string | null;
+  readonly alternative?: boolean;
+  /** The places its photos fill: 0 unless said. */
+  readonly photos?: number;
   readonly sentAt?: string;
 }
 
@@ -157,15 +162,16 @@ const sent =
   (w: World, off: string, terms: Terms = {}) =>
   (sp: TransactionSql) =>
     sp`INSERT INTO app.offer_version (offer_id, version, intent_id, intent_revision, intent_expires_at, variant_id,
-                                      catalog_version, condition, quantity, unit_price_xof, fees, total_xof,
-                                      valid_until, warranty_months, note, sent_by, sent_at)
+                                      catalog_version, condition, alternative, quantity, unit_price_xof, fees,
+                                      total_xof, valid_until, warranty_months, note, photo_count, sent_by, sent_at)
        VALUES (${off}, ${terms.version ?? 1}, ${w.int}, ${terms.revision ?? 1}, ${terms.expires ?? WEEK},
                ${terms.variant ?? w.vrt},
-               ${terms.catalogVersion ?? 1}, ${terms.condition ?? "new"}, ${terms.quantity ?? 2},
-               ${terms.price ?? 80000},
+               ${terms.catalogVersion ?? 1}, ${terms.condition ?? "new"}, ${terms.alternative ?? false},
+               ${terms.quantity ?? 2}, ${terms.price ?? 80000},
                ${sp.json(terms.fees ?? [{ label: "Livraison", amount_xof: 5000 }])},
                ${terms.total ?? 165000}, ${terms.validUntil ?? DAY}, ${terms.warranty ?? 12},
-               ${terms.note === undefined ? "Carton d’origine" : terms.note}, ${w.clerk}, ${terms.sentAt ?? AT})`;
+               ${terms.note === undefined ? "Carton d’origine" : terms.note}, ${terms.photos ?? 0}, ${w.clerk},
+               ${terms.sentAt ?? AT})`;
 
 /** A ready upload of `merchant` for `purpose`, by `w.clerk`. */
 async function upload(tx: TransactionSql, w: World, merchant: string | null, purpose = "offer_photo") {
@@ -186,6 +192,8 @@ const shown =
 
 /** Checks the deferred key at once: an offer's current version is one of its own. */
 const settled = (sp: TransactionSql) => sp`SET CONSTRAINTS app.offer_current_version IMMEDIATE`;
+/** Checks at once, as at commit, that each version's photos fill its places. */
+const filled = (sp: TransactionSql) => sp`SET CONSTRAINTS app.offer_version_photos IMMEDIATE`;
 
 describe("app.offer", () => {
   it("is sent first at version 1, from its own branch's registration, one per request and registration", async () => {
@@ -213,7 +221,7 @@ describe("app.offer", () => {
     });
   });
 
-  it("keeps its request, branch, registration and label; is revised one version up, or withdrawn or declined for good", async () => {
+  it("keeps its request, branch and registration; is revised one version up, or withdrawn or declined for good", async () => {
     await rolledBack(sql, async (tx) => {
       const w = await world(tx);
       const off = id("off");
@@ -224,7 +232,6 @@ describe("app.offer", () => {
       expect(await change((sp) => sp`UPDATE app.offer SET registration_id = ${w.rivalBpr} WHERE id = ${off}`)).toBe(
         REFUSED,
       );
-      expect(await change((sp) => sp`UPDATE app.offer SET alternative = true WHERE id = ${off}`)).toBe(REFUSED);
       expect(await change((sp) => sp`UPDATE app.offer SET created_at = ${LATER} WHERE id = ${off}`)).toBe(REFUSED);
       // Two versions up, or a state changed with a new version, or the same version still sent.
       expect(await change((sp) => sp`UPDATE app.offer SET version = 3, updated_at = ${LATER} WHERE id = ${off}`)).toBe(
@@ -355,6 +362,46 @@ describe("app.offer_version", () => {
     });
   });
 
+  it("answers its request's current revision, at its variant's latest published version, of a variant still in the catalog (T26, T72; ADR-053)", async () => {
+    await rolledBack(sql, async (tx) => {
+      const w = await world(tx);
+      const off = id("off");
+      await offered(w, { id: off })(tx);
+      const version = (terms: Terms) => sqlState(tx, sent(w, off, terms));
+      // The buyer revised the request: revision 1 is no longer what an offer answers.
+      await tx`
+        INSERT INTO app.intent_revision (intent_id, revision, entry_id, entry_version, requirements, condition,
+                                         quantity, warranty, accepts_alternatives, created_at)
+        SELECT intent_id, 2, entry_id, entry_version, requirements, condition, quantity, warranty,
+               accepts_alternatives, ${LATER}
+        FROM app.intent_revision WHERE intent_id = ${w.int} AND revision = 1`;
+      await tx`UPDATE app.intent SET revision = 2, version = 2, updated_at = ${LATER} WHERE id = ${w.int}`;
+      expect(await version({ revision: 1 })).toBe(REFUSED);
+      // The variant's version 2, published: version 1 is no longer its latest.
+      await tx`
+        INSERT INTO app.catalog_version (entry_id, kind, category_id, number, state, ready_for_review, schema_version,
+                                         title, brand, grade, generic, pack_count, pack_container, size_value,
+                                         size_unit, attributes, conditions, aliases, placeholder, saved_at, saved_by)
+        SELECT entry_id, kind, category_id, 2, 'draft', false, schema_version, title, brand, grade, generic,
+               pack_count, pack_container, size_value, size_unit, attributes, conditions, aliases, placeholder,
+               ${LATER}, NULL
+        FROM app.catalog_version WHERE entry_id = ${w.vrt} AND number = 1`;
+      await tx`UPDATE app.catalog_version SET state = 'published', published_at = ${LATER}
+               WHERE entry_id = ${w.vrt} AND number = 2`;
+      expect(await version({ revision: 2, catalogVersion: 1 })).toBe(REFUSED);
+      // An alternative's label is the version's own.
+      expect(await version({ revision: 2, catalogVersion: 2, alternative: true })).toBe("none");
+      // Archived since: no new version sells it (the rival's offer).
+      await tx`UPDATE app.catalog_entry SET archived_at = ${LATER}, version = version + 1, updated_at = ${LATER}
+               WHERE id = ${w.vrt}`;
+      const rival = id("off");
+      await offered(w, { id: rival, branch: w.rivalBrn, registration: w.rivalBpr })(tx);
+      expect(await sqlState(tx, sent(w, rival, { revision: 2, catalogVersion: 2, price: 79000, total: 163000 }))).toBe(
+        REFUSED,
+      );
+    });
+  });
+
   it("is kept as sent: no update, delete or truncate", async () => {
     await rolledBack(sql, async (tx) => {
       const w = await world(tx);
@@ -388,7 +435,6 @@ describe("app.offer_version", () => {
           WHERE table_schema = 'app' AND table_name = ${table} ORDER BY column_name`
       ).map((column) => column.column_name);
     expect(await columns("offer")).toEqual([
-      "alternative",
       "branch_id",
       "created_at",
       "declined_at",
@@ -401,6 +447,7 @@ describe("app.offer_version", () => {
       "withdrawn_at",
     ]);
     expect(await columns("offer_version")).toEqual([
+      "alternative",
       "catalog_version",
       "condition",
       "fees",
@@ -409,6 +456,7 @@ describe("app.offer_version", () => {
       "intent_revision",
       "note",
       "offer_id",
+      "photo_count",
       "quantity",
       "sent_at",
       "sent_by",
@@ -424,12 +472,15 @@ describe("app.offer_version", () => {
 });
 
 describe("app.offer_photo", () => {
-  it("shows a ready offer photo of the offering merchant, on one offer alone, at most six, kept and in use", async () => {
+  it("shows a ready offer photo of the offering merchant, on one offer alone, in the places its version made, kept and in use", async () => {
     await rolledBack(sql, async (tx) => {
       const w = await world(tx);
       const off = id("off");
       await offered(w, { id: off })(tx);
-      await sent(w, off)(tx);
+      await sent(w, off, { photos: 2 })(tx);
+      // Its places unfilled when it would commit.
+      expect(await sqlState(tx, filled)).toBe(REFUSED);
+      await tx`SET CONSTRAINTS app.offer_version_photos DEFERRED`;
       const photo = await upload(tx, w, w.mer);
       await shown(off, photo)(tx);
       expect(await tx`SELECT app.upload_in_use(${photo}) AS used`).toEqual([{ used: true }]);
@@ -445,18 +496,25 @@ describe("app.offer_photo", () => {
       expect(await sqlState(tx, shown(off, await upload(tx, w, null, "request_photo"), 1))).toBe(REFUSED);
       // A merchant's purpose: an offer photo with no merchant isn't one.
       expect(await sqlState(tx, async (sp) => upload(sp, w, null))).toBe(CHECK);
-      // Its place once per version, from 0 to 5; a version the offer isn't at.
+      // Its place once per version, among those its version made; a version the offer isn't at.
       expect(await sqlState(tx, shown(off, await upload(tx, w, w.mer), 0))).toBe(UNIQUE);
-      expect(await sqlState(tx, shown(off, await upload(tx, w, w.mer), 6))).toBe(CHECK);
+      expect(await sqlState(tx, shown(off, await upload(tx, w, w.mer), 2))).toBe(REFUSED);
+      expect(await sqlState(tx, shown(off, await upload(tx, w, w.mer), 6))).toBe(REFUSED);
+      expect(await sqlState(tx, shown(off, await upload(tx, w, w.mer), -1))).toBe(CHECK);
       expect(await sqlState(tx, shown(off, await upload(tx, w, w.mer), 1, 2))).toBe(REFUSED);
+      await shown(off, await upload(tx, w, w.mer), 1)(tx);
+      // Every place filled: the version may commit, and no photo can join it after.
+      expect(await sqlState(tx, filled)).toBe("none");
+      await tx`SET CONSTRAINTS app.offer_version_photos DEFERRED`;
       // On the rival's offer, never the same upload as another offer's.
       const rival = id("off");
       await offered(w, { id: rival, branch: w.rivalBrn, registration: w.rivalBpr })(tx);
-      await sent(w, rival, { price: 79000, total: 163000 })(tx);
+      await sent(w, rival, { price: 79000, total: 163000, photos: 1 })(tx);
       expect(await sqlState(tx, shown(rival, photo))).toBe(REFUSED);
+      await shown(rival, await upload(tx, w, w.rivalMer))(tx);
       // A later version may show it again; an earlier one can't take a new one.
       await tx`UPDATE app.offer SET version = 2, updated_at = ${LATER} WHERE id = ${off}`;
-      await sent(w, off, { version: 2, price: 78000, total: 161000, sentAt: LATER })(tx);
+      await sent(w, off, { version: 2, price: 78000, total: 161000, sentAt: LATER, photos: 1 })(tx);
       await shown(off, photo, 0, 2)(tx);
       expect(await sqlState(tx, shown(off, await upload(tx, w, w.mer), 1, 1))).toBe(REFUSED);
       // Kept.

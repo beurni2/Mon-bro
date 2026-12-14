@@ -65,7 +65,7 @@ import { takeRead } from "./read-limits.ts";
 import { send } from "./respond.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, fromMicros, pgInstant } from "./time/instants.ts";
-import { buyerOffersOn, offersReceived } from "./offer-states.ts";
+import { buyerOffersOn, leftBehind, offersReceived } from "./offer-states.ts";
 import { lockMyUploads } from "./uploads.ts";
 
 /** A request's life from its publication or renewal (FQ25: seven days). */
@@ -399,8 +399,6 @@ export interface IntentRow {
   readonly expires_us: string;
   readonly created_us: string;
   readonly updated_us: string;
-  /** The revision the terms below are read at: the current one, unless the caller named another. */
-  readonly terms_revision: number;
   readonly entry_id: string;
   readonly entry_version: number;
   readonly kind: Kind;
@@ -425,8 +423,8 @@ export function intentRows(tx: postgres.TransactionSql, rest: postgres.PendingQu
            (EXTRACT(EPOCH FROM i.expires_at) * 1000000)::int8::text AS expires_us,
            (EXTRACT(EPOCH FROM i.created_at) * 1000000)::int8::text AS created_us,
            (EXTRACT(EPOCH FROM i.updated_at) * 1000000)::int8::text AS updated_us,
-           r.revision AS terms_revision, r.entry_id, r.entry_version, e.kind, e.archived_at IS NOT NULL AS archived,
-           v.version AS product, r.requirements, r.condition, r.quantity, r.warranty, r.accepts_alternatives
+           r.entry_id, r.entry_version, e.kind, e.archived_at IS NOT NULL AS archived, v.version AS product,
+           r.requirements, r.condition, r.quantity, r.warranty, r.accepts_alternatives
     FROM app.intent i
     JOIN app.intent_revision r ON r.intent_id = i.id AND r.revision = ${at === undefined ? tx`i.revision` : at}
     JOIN app.catalog_entry e ON e.id = r.entry_id
@@ -1048,14 +1046,15 @@ export async function updateIntent(deps: Deps, request: FastifyRequest, reply: F
         now,
       });
       // After it, within the budget now: those waiting for their shop, and those the buyer could see before
-      // that it withdrew.
+      // that it withdrew: left behind by its terms alone, never one its shop withdrew or paused meanwhile
+      // (FQ69, FQ83).
       const after = material ? await buyerOffersOn(tx, intentId, now) : [];
       const offerIds = (state: "to_reconfirm" | "withdrawn") =>
         after
-          .filter(
-            (one) =>
-              one.state === state &&
-              (state === "to_reconfirm" || (before.has(one.row.id) && before.get(one.row.id) !== "withdrawn")),
+          .filter((one) =>
+            state === "to_reconfirm"
+              ? one.state === state
+              : leftBehind(one) && before.has(one.row.id) && before.get(one.row.id) !== "withdrawn",
           )
           .map((one) => one.row.id)
           .sort();

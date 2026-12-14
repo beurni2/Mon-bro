@@ -4,12 +4,13 @@
 //
 // Only what a person did is stored (db/migrations/0025_offers.sql): sent, withdrawn by its branch, declined
 // by its buyer. Everything else is read at each read, by the server's clock (T1): whether its validity
-// has passed, its request is still open, its registration still active and available, the request
+// has passed, its request is still open, its registration still behind it as at a send (active, available,
+// its line holding the quantity free: spec §5's "withdraw a match when stock... expires"), the request
 // revised since (to reconfirm, T26), and whether the request's current terms still take the offer from
 // its registration: the eligibility predicate's own matches for its branch, or its alternatives (FQ69,
-// FQ82; `stillAnswering`). The buyer never lists, and can't read, an offer whose total is above the
-// request's budget now (T8); the branch's states never depend on the budget, so its own offer reads the
-// same whether the buyer sees it or not.
+// FQ82, FQ83; `stillAnswering`). The buyer never lists, and can't read, an offer whose total is above the
+// request's budget now (T8), and only the buyer's reads select the budget; the branch's states never
+// depend on it, so its own offer reads the same whether the buyer sees it or not.
 
 import type postgres from "postgres";
 import { currentMatches, pairKey } from "./authz/eligibility.ts";
@@ -40,7 +41,6 @@ export interface OfferRow {
   readonly intent_id: string;
   readonly branch_id: string;
   readonly registration_id: string;
-  readonly alternative: boolean;
   readonly version: number;
   readonly stored: Stored;
   readonly created_us: string;
@@ -50,6 +50,8 @@ export interface OfferRow {
   readonly variant_id: string;
   readonly catalog_version: number;
   readonly condition: "new" | "used";
+  /** Whether the version answered as an "Alternative" (FQ82). */
+  readonly alternative: boolean;
   readonly quantity: number;
   readonly unit_price_xof: number;
   readonly fees: Fee[];
@@ -66,7 +68,8 @@ export interface OfferRow {
   readonly request_state: RequestState;
   readonly request_revision: number;
   readonly request_expires_us: string;
-  readonly budget_xof: number;
+  /** The request's budget now, for the buyer's reads alone (`offerRows`' `budget`); null on a branch's (T8). */
+  readonly budget_xof: number | null;
   /** The request's current terms an alternative is read against (FQ82). */
   readonly request_entry_id: string;
   readonly request_condition: "new" | "used" | "either";
@@ -74,6 +77,8 @@ export interface OfferRow {
   /** The registration now. */
   readonly registration_state: "active" | "paused" | "removed";
   readonly availability: "unknown" | "available" | "unavailable";
+  /** The free units of the registration's line now (its branch, variant and condition): 0 for none. */
+  readonly free: number;
   /** The branch, as the contract's BranchRef names it. */
   readonly merchant_id: string;
   readonly branch_name: string;
@@ -84,26 +89,36 @@ export interface OfferRow {
 const us = (column: postgres.PendingQuery<postgres.Row[]>, tx: postgres.TransactionSql) =>
   tx`(EXTRACT(EPOCH FROM ${column}) * 1000000)::int8::text`;
 
-/** The offers `rest` selects (a fragment after `WHERE`, on the offer `o`), each at its current version. */
-export function offerRows(tx: postgres.TransactionSql, rest: postgres.PendingQuery<postgres.Row[]>) {
+/**
+ * The offers `rest` selects (a fragment after `WHERE`, on the offer `o`), each at its current version, in
+ * no order. `budget` selects the request's budget, for its buyer's reads alone (T8).
+ */
+export function offerRows(
+  tx: postgres.TransactionSql,
+  rest: postgres.PendingQuery<postgres.Row[]>,
+  options: { readonly budget?: boolean } = {},
+) {
   return tx<OfferRow[]>`
-    SELECT o.id, o.intent_id, o.branch_id, o.registration_id, o.alternative, o.version, o.state AS stored,
+    SELECT o.id, o.intent_id, o.branch_id, o.registration_id, ov.alternative, o.version, o.state AS stored,
            ${us(tx`o.created_at`, tx)} AS created_us,
            ov.intent_revision, ${us(tx`ov.intent_expires_at`, tx)} AS terms_expires_us, ov.variant_id,
            ov.catalog_version, ov.condition, ov.quantity, ov.unit_price_xof::int4 AS unit_price_xof, ov.fees,
            ov.total_xof::int4 AS total_xof, ${us(tx`ov.valid_until`, tx)} AS valid_until_us, ov.warranty_months,
            ov.note, ov.sent_by, ${us(tx`ov.sent_at`, tx)} AS sent_us, snapshot.version AS product,
            i.user_id AS buyer_id, i.state AS request_state, i.revision AS request_revision,
-           ${us(tx`i.expires_at`, tx)} AS request_expires_us, i.max_total_xof::int4 AS budget_xof,
+           ${us(tx`i.expires_at`, tx)} AS request_expires_us,
+           ${options.budget === true ? tx`i.max_total_xof::int4` : tx`NULL::int4`} AS budget_xof,
            rc.entry_id AS request_entry_id, rc.condition AS request_condition,
            rc.accepts_alternatives AS request_accepts_alternatives,
-           p.state AS registration_state, p.availability,
+           p.state AS registration_state, p.availability, COALESCE(s.free, 0)::int4 AS free,
            b.merchant_id, b.name AS branch_name, z.id AS zone_id, z.name AS zone_name
     FROM app.offer o
     JOIN app.offer_version ov ON ov.offer_id = o.id AND ov.version = o.version
     JOIN app.intent i ON i.id = o.intent_id
     JOIN app.intent_revision rc ON rc.intent_id = i.id AND rc.revision = i.revision
     JOIN app.branch_product p ON p.id = o.registration_id
+    LEFT JOIN app.branch_stock s
+      ON s.branch_id = p.branch_id AND s.variant_id = p.variant_id AND s.condition = p.condition
     JOIN app.branch b ON b.id = o.branch_id
     JOIN app.zone z ON z.id = b.zone_id
     JOIN LATERAL (${versionNumbered(tx, tx`ov.variant_id`, tx`ov.catalog_version`)}) snapshot ON true
@@ -118,6 +133,7 @@ export interface VersionRow {
   readonly variant_id: string;
   readonly catalog_version: number;
   readonly condition: "new" | "used";
+  readonly alternative: boolean;
   readonly unit_price_xof: number;
   readonly fees: Fee[];
   readonly total_xof: number;
@@ -135,7 +151,7 @@ export async function previousVersions(
   const asked = offers.filter((offer) => offer.version > 1);
   if (asked.length === 0) return new Map();
   const rows = await tx<VersionRow[]>`
-    SELECT ov.offer_id, ov.version, ov.variant_id, ov.catalog_version, ov.condition,
+    SELECT ov.offer_id, ov.version, ov.variant_id, ov.catalog_version, ov.condition, ov.alternative,
            ov.unit_price_xof::int4 AS unit_price_xof, ov.fees, ov.total_xof::int4 AS total_xof,
            ${us(tx`ov.valid_until`, tx)} AS valid_until_us, ov.warranty_months, ov.note, snapshot.version AS product
     FROM ROWS FROM (pg_catalog.unnest(${asked.map((offer) => offer.id)}::text[]),
@@ -171,9 +187,13 @@ export function requestOpen(row: Pick<OfferRow, "request_state" | "request_expir
   return row.request_state === "active" && now.epochMicroseconds < (fromMicros(row.request_expires_us) ?? 0n);
 }
 
-/** Whether the offer's registration still stands behind it: active and not marked unavailable (cat §5.3). */
-function registrationStands(row: Pick<OfferRow, "registration_state" | "availability">): boolean {
-  return row.registration_state === "active" && row.availability !== "unavailable";
+/**
+ * Whether the offer's registration still stands behind it as at a send (cat §5.3, §8.1; spec §5): active,
+ * marked available, and its line holding at least the offer's quantity free now. Read again at each read,
+ * so an offer whose stock comes back stands again; nothing is allocated before a reservation (slice 5).
+ */
+function registrationStands(row: Pick<OfferRow, "registration_state" | "availability" | "free" | "quantity">): boolean {
+  return row.registration_state === "active" && row.availability === "available" && row.free >= row.quantity;
 }
 
 /** Whether the offer's validity has passed at `now` (T1). */
@@ -187,16 +207,18 @@ function lapsed(row: Pick<OfferRow, "valid_until_us">, now: ServerNow): boolean 
  * budget recomputes it at the next read, and tells no shop.
  */
 export function withinBudget(row: Pick<OfferRow, "total_xof" | "budget_xof">): boolean {
-  return row.total_xof <= row.budget_xof;
+  return row.budget_xof !== null && row.total_xof <= row.budget_xof;
 }
 
 /**
  * The offers among `rows` that the request's current terms still take, by offer id, read as if the request
  * were open (the caller reads that apart): its registration among its branch's matches for them, the
- * predicate's own (./authz/eligibility.ts `currentMatches`); for an alternative, among the branch's
- * alternatives, which only a branch the predicate admits has (FQ82). One the terms no longer take reads
- * withdrawn for its buyer and ended for its branch (FQ69), and can't be reconfirmed: the branch answers
- * again from a registration that matches. One statement for the matches, and one per alternative.
+ * predicate's own (./authz/eligibility.ts `currentMatches`), or, when the request welcomes alternatives,
+ * among the branch's alternatives, which only a branch the predicate admits has (FQ82), whichever the
+ * offer's version answered as: a revision may move a registration from one to the other, and the branch's
+ * next version says which (FQ83). One the terms no longer take reads withdrawn for its buyer and ended for
+ * its branch (FQ69, FQ83), and can't be reconfirmed: the branch answers again from a registration that
+ * matches. One statement for the matches, and one per offer not among them.
  */
 export async function stillAnswering(tx: postgres.TransactionSql, rows: readonly OfferRow[]): Promise<Set<string>> {
   const pairs = new Map(
@@ -209,8 +231,8 @@ export async function stillAnswering(tx: postgres.TransactionSql, rows: readonly
   const answering = new Set<string>();
   for (const row of rows) {
     const exact = matches.get(pairKey({ branchId: row.branch_id, intentId: row.intent_id })) ?? [];
-    if (!row.alternative) {
-      if (exact.includes(row.registration_id)) answering.add(row.id);
+    if (exact.includes(row.registration_id)) {
+      answering.add(row.id);
       continue;
     }
     if (exact.length === 0 || !row.request_accepts_alternatives) continue;
@@ -225,8 +247,9 @@ export async function stillAnswering(tx: postgres.TransactionSql, rows: readonly
 /**
  * The offer's state for its buyer at `now` (the contract's BuyerOfferState), `answering` saying whether the
  * request's current terms still take it (`stillAnswering`). In this order: declined by the buyer;
- * suspended with its request's removal (FQ74); withdrawn by its shop, with its registration paused,
- * removed or unavailable (cat §5.3), or, while the request is open, no longer taken by its terms (FQ69);
+ * suspended with its request's removal (FQ74); withdrawn by its shop, with its registration no longer
+ * behind it (paused, removed, not marked available, or its line short of the quantity: cat §5.3, spec §5),
+ * or, while the request is open, no longer taken by its terms (FQ69, FQ83);
  * expired once its validity passed or its request is no longer open; to reconfirm when it answers an
  * older revision (T26); else active, the only reservable one (T27).
  */
@@ -242,15 +265,16 @@ export function buyerState(row: OfferRow, now: ServerNow, answering: boolean): B
 
 /**
  * The offer's state for its branch at `now` (the contract's BranchOfferState), `answering` saying whether
- * the request's current terms still take it (`stillAnswering`). In this order: withdrawn, by the branch or
- * with its registration paused, removed or unavailable; declined by the buyer; ended once the request is
- * no longer open or its terms no longer take the offer, whatever ended it (a close, an expiry, a removal
- * or a revision the registration doesn't meet read alike, FQ69); expired at its validity; to reconfirm
- * when it answers an older revision (T26); else sent. Never whether the buyer sees it (T8).
+ * the request's current terms still take it (`stillAnswering`). In this order: declined by the buyer, as
+ * the buyer reads it; withdrawn, by the branch or with its registration no longer behind it; ended once
+ * the request is no longer open or its terms no longer take the offer, whatever ended it (a close, an
+ * expiry, a removal or a revision the registration doesn't meet read alike, FQ69, FQ83); expired at its
+ * validity; to reconfirm when it answers an older revision (T26); else sent. Never whether the buyer sees
+ * it (T8).
  */
 export function branchState(row: OfferRow, now: ServerNow, answering: boolean): BranchState {
-  if (row.stored === "withdrawn" || !registrationStands(row)) return "withdrawn";
   if (row.stored === "declined") return "declined";
+  if (row.stored === "withdrawn" || !registrationStands(row)) return "withdrawn";
   if (!requestOpen(row, now) || !answering) return "ended";
   if (lapsed(row, now)) return "expired";
   return row.intent_revision < row.request_revision ? "to_reconfirm" : "sent";
@@ -269,11 +293,20 @@ export interface Listed {
  * is open (FQ69).
  */
 export async function buyerOffersOn(tx: postgres.TransactionSql, intentId: string, now: ServerNow): Promise<Listed[]> {
-  const listed = (await offerRows(tx, tx`o.intent_id = ${intentId}`)).filter(withinBudget);
+  const listed = (await offerRows(tx, tx`o.intent_id = ${intentId}`, { budget: true })).filter(withinBudget);
   const first = listed[0];
   if (first === undefined) return [];
   const answering = requestOpen(first, now) ? await stillAnswering(tx, listed) : new Set<string>();
   return listed.map((row) => ({ row, state: buyerState(row, now, answering.has(row.id)) }));
+}
+
+/**
+ * Whether a listed offer reads withdrawn only because the request's terms no longer take it (FQ69, FQ83):
+ * still sent by its shop, its registration still behind it. An edit names these alone among what it
+ * withdrew, so a withdrawal or a pause committed while it ran never reads as the edit's.
+ */
+export function leftBehind(one: Listed): boolean {
+  return one.state === "withdrawn" && one.row.stored === "sent" && registrationStands(one.row);
 }
 
 /** A demand's terms that alternatives read: the entry asked for and the condition it accepts. */

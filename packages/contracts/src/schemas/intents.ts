@@ -287,7 +287,7 @@ export const IntentChange = named(
 
 export const IntentRevision = named(
   "IntentRevision",
-  "An edit made (spec §28): the request now, whether it made a new revision, the offers that wait for reconfirmation, and those withdrawn because their branch isn't eligible for the new terms (FQ69).",
+  "An edit made (spec §28): the request now, whether it made a new revision, the offers that wait for reconfirmation, and those withdrawn because the new terms no longer take them from their registration (FQ69, FQ83).",
   Type.Object({
     intent: Intent,
     material: Type.Boolean({ description: "A new revision: earlier offers need their shop's reconfirmation." }),
@@ -297,7 +297,7 @@ export const IntentRevision = named(
     }),
     withdrawn_offer_ids: Type.Array(id(), {
       description:
-        'Offers the buyer could see, now "Cette offre n’est plus disponible pour ta recherche modifiée." (FQ69). An offer above the budget is never named (T8).',
+        'Offers the buyer could see, now "Cette offre n’est plus disponible pour ta recherche modifiée." (FQ69, FQ83): withdrawn by the edit alone, never one its shop withdrew or paused meanwhile. An offer above the budget is never named (T8).',
     }),
     server_time: serverTime(),
   }),
@@ -326,7 +326,7 @@ export const LeadMatch = named(
 
 export const BranchOfferState = named(
   "BranchOfferState",
-  "What the branch knows of its offer: sent; to_reconfirm after the request's revision (T26); withdrawn by the branch; expired at its validity; declined by the buyer (T27); ended with the lead, or once the request's current revision no longer takes it from its registration (the branch answers again from one that matches), for a reason it isn't told (FQ69); reserved by the buyer. Whether the buyer sees it is never said: an offer above the budget reads exactly like any other, and is never declined (T8).",
+  "What the branch knows of its offer: sent; to_reconfirm after the request's revision (T26); withdrawn by the branch, or while its registration is paused, removed, not available or short of the quantity's free stock (it stands again once the registration does); expired at its validity; declined by the buyer (T27); ended with the lead, or once the request's current revision no longer takes it from its registration (the branch answers again from another registration that matches), for a reason it isn't told (FQ69, FQ83); reserved by the buyer. Whether the buyer sees it is never said: an offer above the budget reads exactly like any other, and is never declined (T8).",
   Type.Enum(["sent", "to_reconfirm", "withdrawn", "expired", "declined", "ended", "reserved"]),
 );
 
@@ -484,7 +484,10 @@ export const OfferProduct = named(
     variant: CatalogVariantSummary,
     catalog_version: Type.Integer({ minimum: 1 }),
     condition: ItemCondition,
-    alternative: Type.Boolean({ description: 'Labelled "Alternative" (spec §5).' }),
+    alternative: Type.Boolean({
+      description:
+        'Labelled "Alternative" (spec §5): as this version answered the request. A later version says it afresh, since a revision may change it (FQ83).',
+    }),
   }),
 );
 
@@ -515,7 +518,7 @@ const offerFields = {
 
 export const BuyerOfferState = named(
   "BuyerOfferState",
-  "active: comparable and reservable; to_reconfirm: waiting for the shop after the buyer's revision (T26); withdrawn by its shop, for a revision that no longer takes it from its branch's registration (FQ69), or because its registration was paused, removed or made unavailable (cat §5.3); expired; declined by the buyer; reserved; suspended with its request's removal by Mon Bro (spec §19; FQ74). Only active is reservable; the others stay readable with their action disabled (T27).",
+  "active: comparable and reservable; to_reconfirm: waiting for the shop after the buyer's revision (T26); withdrawn by its shop, for a revision that no longer takes it from its registration (FQ69, FQ83), or while its registration is paused, removed, not available or short of the quantity's free stock (cat §5.3; spec §5); expired; declined by the buyer; reserved; suspended with its request's removal by Mon Bro (spec §19; FQ74). Only active is reservable; the others stay readable with their action disabled (T27).",
   Type.Enum(["active", "to_reconfirm", "withdrawn", "expired", "declined", "reserved", "suspended"]),
 );
 

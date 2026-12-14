@@ -520,18 +520,18 @@ function uploadCells(owner: Cell, manager: Cell = FORBIDDEN_PRO): Record<ActiveR
 }
 
 /**
- * A request for a signed upload URL for `merchant` (the world's, unless named): a photo, a
- * verification document's PDF, or a PDF named a photo; with a fresh key, none, or the key and body
- * the caller sent just before (a replay signs a fresh URL for the same upload).
+ * A request for a signed upload URL for `merchant` (the world's, unless named): a photo, an offer's photo
+ * of the actual item (slice 4), a verification document's PDF, or a PDF named a photo; with a fresh key,
+ * none, or the key and body the caller sent just before (a replay signs a fresh URL for the same upload).
  */
 function uploadRequest(
-  kind: "photo" | "document" | "pdf_photo" | "replay" | "keyless",
+  kind: "photo" | "offer_photo" | "document" | "pdf_photo" | "replay" | "keyless",
   merchant: (w: ReturnType<typeof planted>) => string = (w) => w.shops.merchant,
 ) {
   return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
     const w = planted(world);
     const body = {
-      purpose: kind === "document" ? "verification_document" : "branch_photo",
+      purpose: kind === "document" ? "verification_document" : kind === "offer_photo" ? "offer_photo" : "branch_photo",
       content_type: kind === "document" || kind === "pdf_photo" ? "application/pdf" : "image/jpeg",
       byte_size: 120_000,
       merchant_id: merchant(w),
@@ -3030,6 +3030,13 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         request: uploadRequest("replay"),
         cells: uploadCells(self(201), self(201)),
+      },
+      {
+        // Anyone who answers requests there (an offer's actual item, T71): its sales clerk too.
+        name: "a photo of an offer's actual item",
+        database: "answers",
+        request: uploadRequest("offer_photo"),
+        cells: { ...uploadCells(self(201), self(201)), "seller.eligible_branch": self(201) },
       },
       {
         name: "a verification document",
@@ -7132,26 +7139,28 @@ export const MATRIX: readonly Row[] = [
         request: offerRequest("read", "seller.stock_unknown"),
         cells: offerCells("seller.stock_unknown", ofBranch(409, "STOCK_CONFLICT")),
       },
+      // A request no longer open, to a branch that never offered on it: as a missing one (T7).
       {
-        name: "a request its buyer closed",
+        name: "a request its buyer closed, the branch never having offered",
         database: "answers",
         params: intentAt("closed"),
         request: offerRequest("closed", "place"),
-        cells: offerCells("place", ofBranch(409, "STATE_CONFLICT")),
+        cells: shopCells({}),
       },
       {
-        name: "a request past its expiry",
+        name: "a request past its expiry, the branch never having offered",
         database: "answers",
         params: intentAt("expired"),
         request: offerRequest("expired", "place"),
-        cells: offerCells("place", ofBranch(409, "STATE_CONFLICT")),
+        cells: shopCells({}),
       },
+      // One the branch offered on, that no longer admits it: STATE_CONFLICT, as its ended lead reads (FQ69).
       {
-        name: "a request its buyer revised past the branch's registration",
+        name: "a request its buyer revised past the registration the branch offered from",
         database: "answers",
         params: intentAt("revised"),
         request: offerRequest("revised", "seller.offer_holder_lost_eligibility"),
-        cells: shopCells({}),
+        cells: offerCells("seller.offer_holder_lost_eligibility", ofBranch(409, "STATE_CONFLICT")),
       },
       // At each catalog seller role's branch, from its own registration, the request naming their family:
       // NOT_FOUND for its sales clerk too, exactly as a missing request, at the draft and the send (T65).
@@ -7341,6 +7350,13 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         params: offerAt("above"),
         request: offerCommand("above", "current"),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+      {
+        name: "the rival's offer above the budget, without a key",
+        database: "answers",
+        params: offerAt("above"),
+        request: offerCommand("above", "keyless"),
         cells: buyerCells(NOT_FOUND_SELF),
       },
       {

@@ -17,8 +17,9 @@
 // A lead the predicate admits the branch to reads `open`, with the branch's matching registrations and,
 // when the request welcomes them, its alternatives (FQ82). A branch that offered on a request keeps reading
 // it once the predicate no longer admits it, whatever ended it (FQ69): `ended`, at the revision its latest
-// offer answered, with no matches, its own offers, and no description or photos, which the buyer may have
-// changed since for other shops (T65). Slice 5 adds the paused ones while a request is reserved.
+// offer answered and the request's expiry that offer saw, with no matches, its own offers, and no
+// description or photos, which the buyer may have changed since for other shops (T65). Slice 5 adds the
+// paused ones while a request is reserved.
 //
 // A command that can admit a branch to open requests tells it of them (`dispatchNewlyAdmitted`, in that
 // command, after its writes): a registration made, resumed, available again or moved by a merge; Studio
@@ -33,13 +34,7 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
 import { problem } from "./answers.ts";
 import type { Person } from "./authz/actor.ts";
-import {
-  admittedIntents,
-  eligibleBranches,
-  isEligible,
-  matchingRegistrations,
-  type AdmittedIntent,
-} from "./authz/eligibility.ts";
+import { admittedIntents, eligibleBranches, matchingRegistrations, type AdmittedIntent } from "./authz/eligibility.ts";
 import { idempotencyKey, outbox, requestHash, runCommand, type Outcome } from "./command.ts";
 import { contentOf, variantCard, versionOf, type VersionJson } from "./catalog-entries.ts";
 import { catalogImageOf } from "./catalog-images.ts";
@@ -135,10 +130,9 @@ export async function mayAnswer(
  * the revision it was admitted to (T65); undefined for one it doesn't admit the branch to, as for none.
  * Only an admitted branch ever waits for the lock, behind a request command's `FOR NO KEY UPDATE`, so a
  * refused one learns nothing from a wait (T7); a dispatch's key-share lock doesn't conflict. In a read the
- * request's lock is the only one held, so no one holding this waits on it; a command (./offers.ts) takes
- * it first among T24's.
+ * request's lock is the only one held, so no one holding this waits on it.
  */
-export async function pinAdmitted(
+async function pinAdmitted(
   deps: Deps,
   tx: postgres.TransactionSql,
   who: Asked,
@@ -310,11 +304,12 @@ async function ownOffers(
   now: ServerNow,
   only?: readonly string[],
 ): Promise<Map<string, Own[]>> {
-  const rows = await offerRows(
-    tx,
-    tx`o.branch_id = ${branchId} AND (${only === undefined} OR o.intent_id = ANY (${[...(only ?? [])]}::text[]))
-       ORDER BY o.created_at, o.id COLLATE "C"`,
-  );
+  const rows = (
+    await offerRows(
+      tx,
+      tx`o.branch_id = ${branchId} AND (${only === undefined} OR o.intent_id = ANY (${[...(only ?? [])]}::text[]))`,
+    )
+  ).sort(firstMade);
   const answering = await stillAnswering(
     tx,
     rows.filter((row) => requestOpen(row, now)),
@@ -327,7 +322,14 @@ async function ownOffers(
   return offers;
 }
 
-/** The latest sent of a branch's offers on a lead: the lead's `offer_state`, and an ended lead's revision. */
+/** First made first, then by id (code points). */
+function firstMade(a: OfferRow, b: OfferRow): number {
+  const [x, y] = [BigInt(a.created_us), BigInt(b.created_us)];
+  if (x !== y) return x < y ? -1 : 1;
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+}
+
+/** The latest sent of a branch's offers on a lead: an ended lead's revision. */
 function latestOf(offers: readonly Own[] | undefined): Own | undefined {
   let latest: Own | undefined;
   for (const own of offers ?? []) {
@@ -341,31 +343,21 @@ function latestOf(offers: readonly Own[] | undefined): Own | undefined {
   return latest;
 }
 
+/**
+ * The lead's `offer_state`: the state of the branch's live offer on it, if any (sent, then to reconfirm,
+ * then expired, the latest sent among each), else its latest sent offer's, so an open lead never reads
+ * "historique" while one of its offers still waits on the branch.
+ */
+function leadOfferState(offers: readonly Own[] | undefined): BranchState | undefined {
+  for (const state of ["sent", "to_reconfirm", "expired"] as const) {
+    const live = latestOf(offers?.filter((own) => own.state === state));
+    if (live !== undefined) return live.state;
+  }
+  return latestOf(offers)?.state;
+}
+
 /** The contract's LeadOfferSummary. */
 const offerSummary = (own: Own) => ({ id: own.row.id, version: own.row.version, state: own.state });
-
-/**
- * When an ended lead reads as leaving the branch's queue: the request's expiry now while the branch is
- * still eligible for its current terms (it reached its end with the branch, by a close or its expiry),
- * else the expiry its latest offer saw, so a renewal after the branch lost it shows nowhere it doesn't
- * reach (the contract's `expires_at`).
- */
-async function endedExpiry(
-  tx: postgres.TransactionSql,
-  branchId: string,
-  current: IntentRow,
-  zoneIds: readonly string[],
-  latest: Own,
-): Promise<string> {
-  const demand = {
-    entryId: current.entry_id,
-    requirements: current.requirements,
-    condition: current.condition,
-    zoneIds,
-    open: true,
-  };
-  return (await isEligible(tx, branchId, demand)) ? current.expires_us : latest.row.terms_expires_us;
-}
 
 /** The fields a lead's summary and detail share (the contract's leadFields). */
 function leadFields(
@@ -475,13 +467,14 @@ export async function listLeads(deps: Deps, request: FastifyRequest, reply: Fast
       const row = rows.get(place.id);
       if (row === undefined) continue;
       const latest = latestOf(offers.get(place.id));
-      const offerState = latest === undefined ? {} : { offer_state: latest.state };
+      const state = leadOfferState(offers.get(place.id));
+      const offerState = state === undefined ? {} : { offer_state: state };
       if (place.rank === 1 && latest !== undefined) {
         const [terms] = await intentRows(tx, tx`i.id = ${place.id}`, latest.row.intent_revision);
         if (terms === undefined) continue;
-        const expiresUs = await endedExpiry(tx, branchId, row, zones.get(row.id) ?? [], latest);
+        // The request's expiry its latest offer saw: nothing the buyer did after the branch lost it (T65).
         items.push({
-          ...leadFields(terms, who.branch, place.received_us, { expiresUs }),
+          ...leadFields(terms, who.branch, place.received_us, { expiresUs: latest.row.terms_expires_us }),
           title: contentOf(terms.product).title,
           ...(terms.product.shown_image === null
             ? {}
@@ -574,9 +567,8 @@ export async function getLead(deps: Deps, request: FastifyRequest, reply: Fastif
     if (terms === undefined || received === undefined) {
       throw new Error("leads: an offered request went missing in its own transaction");
     }
-    const expiresUs = await endedExpiry(tx, branchId, row, zones.get(intentId) ?? [], latest);
     const lead: Record<string, unknown> = {
-      ...leadFields(terms, who.branch, received.received_us, { expiresUs }),
+      ...leadFields(terms, who.branch, received.received_us, { expiresUs: latest.row.terms_expires_us }),
       revision,
       product: productOf(terms, deps),
       requirements: requirementsOf(terms),
