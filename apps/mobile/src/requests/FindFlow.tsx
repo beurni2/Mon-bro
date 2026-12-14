@@ -5,8 +5,9 @@
 // the phone is offline; for a signed-in buyer, one count read for the page's entries in Mes zones
 // (ai §7.3), none for a guest, keyed by Mes zones so a change of zones reads them again, and drawn
 // only as last answered: never one that failed to refresh, never offline. Under the api lane's count
-// limit (RATE_LIMITED), the counts read in the same zones within its window stay, and the counts are
-// read again once the server's wait ends (`countsKept`; plan, "After the count limit"). Choosing a model, or a
+// limit (RATE_LIMITED), the counts read in the same zones within its 10-minute window stay while no
+// read is under way, each until it is 10 minutes old, and B05 reads again once the server's wait
+// ends, when it's shown (`countsKept`; plan, "After the count limit"). Choosing a model, or a
 // family with "Garder toutes les marques", keeps it in the draft and opens the composer (B06, part
 // 4b; src/requests/ComposeFlow.tsx); "Garder mon brouillon" keeps the words and closes Trouve-moi
 // ça. With nothing found, a signed-in buyer's "Proposer ce produit" keeps the words and opens B06 /
@@ -18,7 +19,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { useApi } from "../api/ApiContext.tsx";
 import { keys } from "../api/keys.ts";
-import { FailureError } from "../api/query.ts";
+import { FailureError, type Fetched } from "../api/query.ts";
 import { buyerSearchQuery, countsKept, countsQuery, familyQuery, type BuyerEntry } from "../api/requests.ts";
 import { failureOf } from "../prefs/save.ts";
 import { useBuyerScope } from "../prefs/scope.ts";
@@ -137,34 +138,59 @@ export function FindSearch() {
   const client = useQueryClient();
   const refused = counts.error instanceof FailureError ? counts.error.failure : null;
   const limited = refused?.kind === "rateLimited" ? refused : null;
+  // When a kept count last left the window (below): B05 measures the window up to then too.
+  const [aged, setAged] = useState(0);
   let countsShown: Record<string, number> | null = null;
+  let keptUntil: number | null = null;
   if (scope.signedIn && counts.fetchStatus !== "paused") {
     if (counts.status === "success") countsShown = counts.data.data;
-    else if (limited && zones !== null) {
-      // The limit refused the read: what was read in these zones within its window before stays.
+    else if (limited && zones !== null && counts.fetchStatus === "idle") {
+      // The limit refused the read, and none is under way: what was read in these zones within its
+      // window before stays.
       const reads = client
         .getQueryCache()
         .findAll({ queryKey: keys.countsIn(zones) })
         .map((query) => ({
-          counts: (query.state.data as { data: Record<string, number> } | undefined)?.data,
+          counts: (query.state.data as Fetched<Record<string, number>> | undefined)?.data,
           at: query.state.dataUpdatedAt,
         }));
-      countsShown = countsKept(reads, ids, counts.errorUpdatedAt);
+      const kept = countsKept(reads, ids, Math.max(counts.errorUpdatedAt, aged));
+      countsShown = kept?.counts ?? null;
+      keptUntil = kept?.until ?? null;
     }
   }
-  // Read again once the server's wait ends, and only then; with no wait given, on the next search.
-  const waitMs = counted && limited?.waitSeconds ? limited.waitSeconds * 1000 : null;
-  const refusedAt = counts.errorUpdatedAt;
-  const readCounts = counts.refetch;
+  // A kept count goes once its read is 10 minutes old, though B05 stays open.
   useEffect(() => {
-    if (waitMs === null) return;
-    const timer = setTimeout(() => {
-      void readCounts();
-    }, waitMs);
+    if (keptUntil === null) return;
+    const until = keptUntil;
+    const timer = setTimeout(
+      () => {
+        setAged(Math.max(Date.now(), until));
+      },
+      Math.max(0, until - Date.now()),
+    );
     return () => {
       clearTimeout(timer);
     };
-  }, [waitMs, refusedAt, readCounts]);
+  }, [keptUntil]);
+  // Read again once the server's wait ends, while B05 is shown (under the composer, when it's shown
+  // again) and no read is under way, and only then; with no wait given, with the next read a search,
+  // Mes zones or a visit asks.
+  const waiting = counted && counts.fetchStatus === "idle" && limited?.waitSeconds;
+  const waitEnds = waiting ? counts.errorUpdatedAt + waiting * 1000 : null;
+  const readCounts = counts.refetch;
+  useEffect(() => {
+    if (waitEnds === null || !focused) return;
+    const timer = setTimeout(
+      () => {
+        void readCounts();
+      },
+      Math.max(0, waitEnds - Date.now()),
+    );
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [waitEnds, focused, readCounts]);
 
   const now = new Date().toISOString();
   const loading = current !== "" && !search.data && search.fetchStatus === "fetching";

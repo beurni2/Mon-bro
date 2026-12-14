@@ -9,13 +9,23 @@ test("the newest count read for an entry within the window is kept, whichever re
     { counts: { a: 4, b: 1 }, at: NOW - 60_000 },
     { counts: { a: 2 }, at: NOW - 5 * 60_000 },
   ];
-  expect(countsKept(reads, ["a", "b", "c"], NOW)).toEqual({ a: 4, b: 1 });
-  expect(countsKept([...reads].reverse(), ["a", "b", "c"], NOW)).toEqual({ a: 4, b: 1 });
+  // Until the oldest count kept leaves the window: here both come from the newest read.
+  const until = NOW - 60_000 + COUNTS_WINDOW_MS;
+  expect(countsKept(reads, ["a", "b", "c"], NOW)).toEqual({ counts: { a: 4, b: 1 }, until });
+  expect(countsKept([...reads].reverse(), ["a", "b", "c"], NOW)).toEqual({ counts: { a: 4, b: 1 }, until });
+  // Each count from its newest read: the window ends with the oldest of them.
+  expect(countsKept([...reads, { counts: { c: 7 }, at: NOW - 8 * 60_000 }], ["a", "c"], NOW)).toEqual({
+    counts: { a: 4, c: 7 },
+    until: NOW - 8 * 60_000 + COUNTS_WINDOW_MS,
+  });
 });
 
 test("a read at the window's end, a read never answered and an entry never counted keep nothing", () => {
   expect(countsKept([{ counts: { a: 4 }, at: NOW - COUNTS_WINDOW_MS }], ["a"], NOW)).toBeNull();
-  expect(countsKept([{ counts: { a: 4 }, at: NOW - COUNTS_WINDOW_MS + 1 }], ["a"], NOW)).toEqual({ a: 4 });
+  expect(countsKept([{ counts: { a: 4 }, at: NOW - COUNTS_WINDOW_MS + 1 }], ["a"], NOW)).toEqual({
+    counts: { a: 4 },
+    until: NOW + 1,
+  });
   expect(
     countsKept(
       [
@@ -30,5 +40,8 @@ test("a read at the window's end, a read never answered and an entry never count
 });
 
 test("zero stays zero", () => {
-  expect(countsKept([{ counts: { a: 0 }, at: NOW }], ["a"], NOW)).toEqual({ a: 0 });
+  expect(countsKept([{ counts: { a: 0 }, at: NOW }], ["a"], NOW)).toEqual({
+    counts: { a: 0 },
+    until: NOW + COUNTS_WINDOW_MS,
+  });
 });

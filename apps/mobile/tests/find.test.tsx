@@ -26,6 +26,7 @@ import { clearAccount, FIND_DRAFT } from "../src/session/storage.ts";
 import {
   app,
   ben,
+  held,
   HISENSE,
   installFakeApi,
   ouaga2000,
@@ -274,6 +275,167 @@ test("a count refusal with no wait asks nothing more by itself, and the next sea
   await search("tcl");
   expect(countReads()).toBe(2);
   expect(screen.getByTestId(`find-count-${TCL.id}`).props.children).toBe(tb("find.modelCountOne"));
+});
+
+test("under the count limit, a kept count goes from the screen once its read is 10 minutes old, while B05 stays open", async () => {
+  signIn();
+  world.counts = { [HISENSE.id]: 2 };
+  await open();
+  await search("hisense");
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(9 * 60_000);
+  });
+  reply("POST /v1/catalog/counts", limited(600));
+  await act(async () => {
+    void queryClient.invalidateQueries({ queryKey: ["counts"] });
+    await jest.advanceTimersByTimeAsync(1000);
+  });
+  expect(countReads()).toBe(2);
+  expect(screen.getByTestId(`find-count-${HISENSE.id}`)).toBeTruthy();
+
+  // A minute later the count read first is 10 minutes old: it goes, though the wait goes on.
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(60_000);
+  });
+  expect(screen.queryByTestId(`find-count-${HISENSE.id}`)).toBeNull();
+  expect(countReads()).toBe(2);
+});
+
+test("under the count limit, no kept count is drawn while the read at the wait's end is under way", async () => {
+  signIn();
+  world.counts = { [HISENSE.id]: 2 };
+  await open();
+  await search("hisense");
+  reply("POST /v1/catalog/counts", limited(60));
+  await act(async () => {
+    void queryClient.invalidateQueries({ queryKey: ["counts"] });
+    await jest.advanceTimersByTimeAsync(1000);
+  });
+  expect(screen.getByTestId(`find-count-${HISENSE.id}`)).toBeTruthy();
+
+  const read = held();
+  reply("POST /v1/catalog/counts", read.reply);
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(60_000);
+  });
+  expect(countReads()).toBe(3);
+  expect(screen.queryByTestId(`find-count-${HISENSE.id}`)).toBeNull();
+  world.counts = { [HISENSE.id]: 5 };
+  await read.release();
+  await settle();
+  expect(screen.getByTestId(`find-count-${HISENSE.id}`).props.children).toBe(tb("find.modelCount", { count: 5 }));
+});
+
+test("under the count limit, back on B05 an hour later, no kept count is drawn while the read is under way, nor the old one after", async () => {
+  signIn();
+  world.counts = { [HISENSE.id]: 2 };
+  await open("/accueil");
+  await act(() => {
+    navigation.push("/trouve-moi-ca");
+  });
+  await settle();
+  await search("hisense");
+  reply("POST /v1/catalog/counts", limited(600));
+  await act(async () => {
+    void queryClient.invalidateQueries({ queryKey: ["counts"] });
+    await jest.advanceTimersByTimeAsync(1000);
+  });
+  expect(screen.getByTestId(`find-count-${HISENSE.id}`)).toBeTruthy();
+  expect(await pressBack()).toBe(true);
+  await settle();
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(60 * 60_000);
+  });
+  // Left, B05 asked nothing when its wait ended.
+  expect(countReads()).toBe(2);
+
+  let answer: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  reply("POST /v1/catalog/counts", () => gate.then(() => limited(600)));
+  await act(() => {
+    navigation.push("/trouve-moi-ca");
+  });
+  await settle();
+  expect(await screen.findByTestId(`find-model-${HISENSE.id}`)).toBeTruthy();
+  expect(countReads()).toBe(3);
+  expect(screen.queryByTestId(`find-count-${HISENSE.id}`)).toBeNull();
+  await act(async () => {
+    answer();
+    await gate;
+    await jest.advanceTimersByTimeAsync(400);
+  });
+  expect(screen.queryByTestId(`find-count-${HISENSE.id}`)).toBeNull();
+});
+
+test("under the count limit, the wait's read goes with the search it was for and with B05 left", async () => {
+  signIn();
+  world.counts = { [HISENSE.id]: 2, [TCL.id]: 1 };
+  await open("/accueil");
+  await act(() => {
+    navigation.push("/trouve-moi-ca");
+  });
+  await settle();
+  await search("hisense");
+  reply("POST /v1/catalog/counts", limited(300));
+  await act(async () => {
+    void queryClient.invalidateQueries({ queryKey: ["counts"] });
+    await jest.advanceTimersByTimeAsync(1000);
+  });
+  expect(countReads()).toBe(2);
+  // A new search, answered: the refused read's wait asks nothing when it ends.
+  await search("tcl");
+  expect(countReads()).toBe(3);
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(400_000);
+  });
+  expect(countReads()).toBe(3);
+
+  reply("POST /v1/catalog/counts", limited(300));
+  await act(async () => {
+    void queryClient.invalidateQueries({ queryKey: ["counts"] });
+    await jest.advanceTimersByTimeAsync(1000);
+  });
+  expect(countReads()).toBe(4);
+  // B05 left: nothing is asked when the wait ends.
+  expect(await pressBack()).toBe(true);
+  await settle();
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(400_000);
+  });
+  expect(countReads()).toBe(4);
+});
+
+test("under the count limit, B05 under the composer reads nothing until it's shown again, then reads once the wait has ended", async () => {
+  signIn();
+  world.counts = { [HISENSE.id]: 2 };
+  await open("/accueil");
+  await act(() => {
+    navigation.push("/trouve-moi-ca");
+  });
+  await settle();
+  await search("hisense");
+  reply("POST /v1/catalog/counts", limited(300));
+  await act(async () => {
+    void queryClient.invalidateQueries({ queryKey: ["counts"] });
+    await jest.advanceTimersByTimeAsync(1000);
+  });
+  expect(countReads()).toBe(2);
+  await fireEvent.press(screen.getByTestId(`find-choose-${HISENSE.id}`));
+  await settle();
+  expect(await screen.findByTestId("compose")).toBeTruthy();
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(400_000);
+  });
+  expect(countReads()).toBe(2);
+
+  world.counts = { [HISENSE.id]: 4 };
+  expect(await pressBack()).toBe(true);
+  await settle();
+  expect(await screen.findByTestId("find")).toBeTruthy();
+  expect(countReads()).toBe(3);
+  expect(screen.getByTestId(`find-count-${HISENSE.id}`).props.children).toBe(tb("find.modelCount", { count: 4 }));
 });
 
 test("a guest's search sends no count and shows none", async () => {

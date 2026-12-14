@@ -396,9 +396,9 @@ The api lane's PR #144 (`725ebea`, live on `dev`; `docs/plans/stage-2-read-limit
 
 Before this branch, a refused read drew no count: a new search's counts were missing, and a refresh of the same search (staleTime 30 seconds, or Mes zones read again) hid the counts already shown.
 
-- **A read refused by the limit** keeps what the phone read in this window. For each entry on the page, B05 shows the newest count read for it in the same Mes zones within the last 10 minutes (the server's window), from any search's counts in memory, and none for an entry never counted. The window is measured from when each answer arrived, on the phone's clock: a duration, never an instant against the server's (T1).
+- **A read refused by the limit** keeps what the phone read in this window. For each entry on the page, B05 shows the newest count read for it in the same Mes zones within the last 10 minutes (the server's window), from any search's counts in memory, and none for an entry never counted. A kept count goes from the screen once its read is 10 minutes old, though B05 stays open, and none is drawn while a read is under way, as while loading. The window is measured from when each answer arrived, on the phone's clock, by the cache's own times: it is the app's rule for how long a count may stand, and nothing the server decides depends on it (T1). A clock set back meanwhile keeps a count longer by as much; accepted.
 - **Any other failure** still leaves no number standing as if current (part 4a's rule and its test).
-- **When the server's wait ends**, B05 reads the counts once more, and only then. With no wait given, it reads on the next search or visit. No new words: a count missing reads like a count not yet read (T73, never a guessed one).
+- **When the server's wait ends**, B05 reads the counts once more, while it's shown: under the composer or « Proposer ce produit », it reads when it's shown again. A new search for other words, a change of Mes zones or a visit during the wait reads too; the server refuses it at once, and its refusal keeps the counts the same way. With no wait given, B05 reads with the next of those; the same words searched again read only the results. No new words: a count missing reads like a count not yet read (T73, never a guessed one).
 
 ### Tests first (`tests/find.test.tsx`)
 
@@ -407,5 +407,14 @@ Before this branch, a refused read drew no count: a new search's counts were mis
 - Counts read more than 10 minutes before, or for other zones, are not kept.
 - A refusal with no wait sets no timer, and the next search reads again.
 - Part 4a's test stands: a refresh that fails otherwise draws no count.
+
+### After the review
+
+A fresh subagent reviewed `aed487b`: one must-fix, one should-fix, five nits. Fixed, each with a test written first that failed:
+
+- (must-fix) A kept count stayed while B05 stayed open, up to the window plus the server's wait, and coming back to B05 drew a count of any age while its read was under way: `countsKept` also says when the oldest kept count leaves the window, B05 measures the window up to then, and no kept count is drawn while a read is under way. Tests: "a kept count goes from the screen once its read is 10 minutes old, while B05 stays open", "back on B05 an hour later, no kept count is drawn while the read is under way, nor the old one after", "no kept count is drawn while the read at the wait's end is under way".
+- (should-fix) Nothing tested that the wait's read goes with its search and with B05: "the wait's read goes with the search it was for and with B05 left".
+- (nit) The wait's read went on a B05 hidden under the composer: it waits until B05 is shown, then reads if the wait has ended ("B05 under the composer reads nothing until it's shown again…"). The timer now counts from the refusal, not from when it was set.
+- (nits) The cast is `Fetched`; the comment on the phone's clock says what a clock set back does; the plan says what a new search, new zones or a visit during the wait do, and that the same words searched again read only the results (all accepted as they are: each refused read costs one small answer).
 
 No new state for the Lab: the screen draws the counts it is given, as before.

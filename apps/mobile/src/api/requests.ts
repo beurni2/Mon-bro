@@ -180,15 +180,17 @@ export const countsQuery =
 export const COUNTS_WINDOW_MS = 10 * 60 * 1000;
 
 /** Under the count limit, the counts B05 keeps (docs/plans/stage-2-app-requests.md, "After the count
- * limit"): for each id, the newest count read in the same zones within the window before `now` (the
- * refusal), from any search's read; none for an id never counted (T73: never a guessed count); null
- * when none is kept. `at` and `now` are on the phone's clock: a duration is measured, never an
- * instant against the server's (T1). */
+ * limit"): for each id, the newest count read in the same zones within the window before `now`, from
+ * any search's read; none for an id never counted (T73: never a guessed count); with `until`, when
+ * the oldest of them leaves the window; null when none is kept. `at` and `now` are the cache's own
+ * times, on the phone's clock: the window is the app's rule for how long a count may stand, and
+ * nothing the server decides depends on it (T1). A clock set back between a read and `now` can keep
+ * a count longer, by that much. */
 export function countsKept(
   reads: readonly { counts: Readonly<Record<string, number>> | undefined; at: number }[],
   ids: readonly string[],
   now: number,
-): Record<string, number> | null {
+): { counts: Record<string, number>; until: number } | null {
   const kept: Record<string, number> = {};
   const keptAt = new Map<string, number>();
   for (const read of reads) {
@@ -202,7 +204,8 @@ export function countsKept(
       keptAt.set(id, read.at);
     }
   }
-  return keptAt.size > 0 ? kept : null;
+  if (keptAt.size === 0) return null;
+  return { counts: kept, until: Math.min(...keptAt.values()) + COUNTS_WINDOW_MS };
 }
 
 /** An entry's stated values with their types, as the request will name them: a value whose type
