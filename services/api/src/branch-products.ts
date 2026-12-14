@@ -27,7 +27,7 @@ import { versionOf, variantCard, type VersionJson } from "./catalog-entries.ts";
 import { audit, idempotencyKey, outbox, requestHash, runCommand, type Outcome, type Refusing } from "./command.ts";
 import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
-import { dispatchToBranch } from "./leads.ts";
+import { dispatchNewlyAdmitted } from "./leads.ts";
 import { allowed, branchFacts, type Refused } from "./pro.ts";
 import { send } from "./respond.ts";
 import { lockVariants, type Condition } from "./stock-ledger.ts";
@@ -435,7 +435,8 @@ export async function registerBranchProducts(
       }
       if (inserted.length > 0) {
         made.set(`${selection.variant_id} ${selection.condition}`, { id, made: true });
-        written = true;
+        // Only a registration that may grant can admit the branch to anything; the predicate decides what.
+        written ||= availability !== "unavailable";
         await audit(tx, {
           actorId: who.person.userId,
           action: "branch_product.register",
@@ -473,7 +474,7 @@ export async function registerBranchProducts(
     });
     // The open requests the branch is admitted to now and wasn't told of in their routing are told of it
     // (T46), after the writes: the predicate decides which.
-    if (written) await dispatchToBranch(tx, { branchId, requestId: request.id, now: who.now });
+    if (written) await dispatchNewlyAdmitted(tx, { branchIds: [branchId], requestId: request.id, now: who.now });
     return batchAnswer(deps, tx, branchId, results, who.now);
   });
 }
@@ -614,14 +615,14 @@ export async function updateBranchProducts(
       // The outbox tells what demand reads (state, availability); a confirmation alone changes neither.
       if (written.state !== row.state || written.availability !== row.availability) {
         await registrationChanged(tx, written, { requestId: request.id, now: who.now });
-        moved = true;
+        // A pause, a removal or "unavailable" admits nothing; a resume or availability again may.
+        moved ||= written.state === "active" && written.availability !== "unavailable";
       }
       results.push({ outcome: "changed", row: sent, registrationId: row.id });
     }
-    // A registration's state or availability changed (resumed or available again, say): the open requests
-    // the branch is admitted to now and wasn't told of in their routing are told of it (T46), after the
-    // writes; the predicate decides which.
-    if (moved) await dispatchToBranch(tx, { branchId, requestId: request.id, now: who.now });
+    // A registration resumed or available again: the open requests the branch is admitted to now and
+    // wasn't told of in their routing are told of it (T46), after the writes; the predicate decides which.
+    if (moved) await dispatchNewlyAdmitted(tx, { branchIds: [branchId], requestId: request.id, now: who.now });
     return batchAnswer(deps, tx, branchId, results, who.now);
   });
 }

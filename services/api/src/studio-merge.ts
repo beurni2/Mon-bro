@@ -28,7 +28,7 @@ import {
 import { audit, idempotencyKey, outbox, requestHash, runCommand, type Outcome } from "./command.ts";
 import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
-import { dispatchForEntries, dispatchToBranch } from "./leads.ts";
+import { dispatchNewlyAdmitted } from "./leads.ts";
 import {
   lineOrder,
   lockLine,
@@ -351,7 +351,8 @@ export async function mergeVariants(deps: Deps, request: FastifyRequest, reply: 
       `;
       if (changed === undefined) throw new Error("studio-merge: a locked registration went missing");
       await registrationChanged(tx, changed, { requestId: request.id, now });
-      if (!kept) opened.add(changed.branch_id);
+      // Moved so that it may grant: its branch may be newly admitted (the predicate decides).
+      if (!kept && changed.state === "active" && changed.availability !== "unavailable") opened.add(changed.branch_id);
     }
     const version = source.version + 1;
     await tx`
@@ -399,13 +400,10 @@ export async function mergeVariants(deps: Deps, request: FastifyRequest, reply: 
       });
     }
     // Once the merge is written, the branches it newly admits are told (T46): each whose registration
-    // moved to the target, of the open requests it is admitted to now, in code-point order; then each
-    // holding the target, of the open requests that name the duplicate, which the predicate now reads as
-    // the target (`became`). The predicate decides which.
-    for (const branchId of [...opened].sort()) {
-      await dispatchToBranch(tx, { branchId, requestId: request.id, now });
-    }
-    await dispatchForEntries(tx, { entryIds: [source.id], requestId: request.id, now });
+    // moved to the target, of the open requests it is admitted to now; and each the predicate admits to
+    // an open request naming the duplicate, which it now reads as the target (`became`). The predicate
+    // decides which.
+    await dispatchNewlyAdmitted(tx, { branchIds: [...opened], entryIds: [source.id], requestId: request.id, now });
     const [name] = await tx<{ display_name: string | null }[]>`
       SELECT display_name FROM app.app_user WHERE id = ${operator.userId}
     `;

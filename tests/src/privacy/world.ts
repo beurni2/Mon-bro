@@ -1363,9 +1363,10 @@ export async function plantWorld(
     /**
      * An approved merchant of the place (its id, business name and branch for Studio's dossier readers
      * and its sales clerk `clerk`, who reads them in Espace Pro and in each lead; its registration's id,
-     * in each lead's matches, for that clerk alone; its owner, its number and the grants for no role).
+     * in each lead's matches, for that clerk alone, unless `registers` is false; its owner, its number
+     * and the grants for no role).
      */
-    const approved = (label: string, clerk: StaffWorldRole) => {
+    const approved = (label: string, clerk: StaffWorldRole, registers = true) => {
       const shop = {
         clerk,
         merchant: random("mer"),
@@ -1391,7 +1392,7 @@ export async function plantWorld(
         shopSentinel(`${label}'s branch's id`, [shop.branch], [...DOSSIER_READERS, clerk]),
         shopSentinel(`${label}'s verification's id`, [shop.verification], DOSSIER_READERS),
         shopSentinel(`${label}'s owner's id`, [shop.owner], []),
-        shopSentinel(`${label}'s registration's id`, [shop.registration], [clerk]),
+        ...(registers ? [shopSentinel(`${label}'s registration's id`, [shop.registration], [clerk])] : []),
         shopSentinel(`${label}'s owner's grant's id`, [shop.grants.owner], []),
         shopSentinel(`${label}'s sales clerk's grant's id`, [shop.grants.clerk], []),
       );
@@ -1401,7 +1402,10 @@ export async function plantWorld(
     const rival = approved("the requests place's rival", "seller.competing_branch");
     // The catalog seller roles' shops, the roles' family and variants, and the request naming it.
     const sellers = Object.fromEntries(
-      CATALOG_SELLERS.map((role) => [role, approved(`${role}'s shop`, role)]),
+      CATALOG_SELLERS.map((role) => [
+        role,
+        approved(`${role}'s shop`, role, role !== "seller.category_only" && role !== "seller.registration_pending"),
+      ]),
     ) as Record<CatalogSeller, ReturnType<typeof approved>>;
     const far = random("zon");
     const family = random("prd");
@@ -1409,6 +1413,7 @@ export async function plantWorld(
     const fitsAtPlace = random("bpr");
     const pending = random("cpr");
     const catalogRequest = random("int");
+    const catalogPhoto = random("upl");
     const pendingRole = "seller.registration_pending";
     const pendingName = nameSentinel("the waiting consented proposal's product name", [
       pendingRole,
@@ -1438,6 +1443,11 @@ export async function plantWorld(
     const rejectedPhoto = random("upl");
     sentinels.push(
       shopSentinel("the owning buyer's request photo's id", [photo], ["buyer.owner", ...LEAD_READERS]),
+      shopSentinel(
+        "the photo of the owning buyer's request for the roles' family",
+        [catalogPhoto],
+        ["buyer.owner", own.clerk],
+      ),
       shopSentinel("a request photo of an account that isn't a role", [foreignPhoto], []),
       shopSentinel("the owning buyer's waiting request photo's id", [pendingPhoto], ["buyer.owner"]),
       shopSentinel("the owning buyer's refused request photo's id", [rejectedPhoto], ["buyer.owner"]),
@@ -1598,6 +1608,7 @@ export async function plantWorld(
         WHERE entry_id = ${catalog.variant} AND state = 'published'`;
       version = published?.number ?? 0;
       await buyerUpload(tx, photo, owner);
+      await buyerUpload(tx, catalogPhoto, owner);
       await buyerUpload(tx, foreignPhoto, own.owner);
       await buyerUpload(tx, pendingPhoto, owner, "pending");
       await buyerUpload(tx, rejectedPhoto, owner, "rejected");
@@ -1644,8 +1655,8 @@ export async function plantWorld(
       // The owning buyer's request naming the roles' family: a 43″ screen at least (the schema's
       // comparison), new, in Mes zones and the place's zone. Told to the place's branch, which the
       // predicate admits by its `fits` registration, and to `seller.eligibility_lost`'s before Studio
-      // restricted its merchant. Its id, reference and description for the buyer and the place's clerk;
-      // its budget for the buyer alone (T8).
+      // restricted its merchant. Its id, reference, description and photo for the buyer and the place's
+      // clerk; its budget for the buyer alone (T8).
       {
         const label = "the owning buyer's request for the roles' family";
         const readers: Role[] = ["buyer.owner", own.clerk];
@@ -1672,6 +1683,8 @@ export async function plantWorld(
           INSERT INTO app.intent_dispatch (intent_id, routing, branch_id, revision, dispatched_at)
           VALUES (${catalogRequest}, 1, ${own.branch}, 1, ${AT}),
                  (${catalogRequest}, 1, ${sellers["seller.eligibility_lost"].branch}, 1, ${AT})`;
+        await tx`INSERT INTO app.intent_photo (intent_id, upload_id, position, attached_at)
+                 VALUES (${catalogRequest}, ${catalogPhoto}, 0, ${AT})`;
       }
     });
     return {

@@ -5,6 +5,7 @@
 // request; the order and its cursor; the photos; and the dispatch to a branch a registration newly admits.
 import { randomUUID } from "node:crypto";
 import type { LightMyRequestResponse } from "fastify";
+import type { TransactionSql } from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { comparable, makeKit, type Json } from "../identity/kit.ts";
 import { buyer, call, label, operator, Places } from "../geography/places.ts";
@@ -194,6 +195,36 @@ async function missingTo(who: Person, branchId: string, intentId: string): Promi
   expect(comparable(await report(who, branchId, intentId, { reason: "spam" }, key))).toBe(
     comparable(await report(who, branchId, nowhere, { reason: "spam" }, randomUUID())),
   );
+}
+
+/**
+ * Runs `request` while another transaction holds `lock`: once the request is seen waiting on it, `during`
+ * runs in that transaction, which then commits. A request that never waits fails here (as
+ * ../catalog/branch-products.test.ts does it).
+ */
+async function whileHolding(
+  lock: (tx: TransactionSql) => Promise<unknown>,
+  request: () => Promise<LightMyRequestResponse>,
+  during: (tx: TransactionSql) => Promise<void>,
+): Promise<LightMyRequestResponse> {
+  const started: Promise<LightMyRequestResponse>[] = [];
+  await kit.sql.begin(async (tx) => {
+    const [me] = await tx<{ pid: number }[]>`SELECT pg_catalog.pg_backend_pid() AS pid`;
+    await lock(tx);
+    started.push(request());
+    for (let look = 0; ; look += 1) {
+      const [row] = await kit.sql<{ waiting: number }[]>`
+        SELECT count(*)::int AS waiting FROM pg_catalog.pg_stat_activity
+        WHERE ${me?.pid ?? 0}::int = ANY(pg_catalog.pg_blocking_pids(pid))`;
+      if ((row?.waiting ?? 0) > 0) break;
+      if (look === 250) throw new Error("leads: the request never waited on the lock");
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    await during(tx);
+  });
+  const [answer] = started;
+  if (answer === undefined) throw new Error("leads: the request didn't start");
+  return answer;
 }
 
 beforeAll(async () => {
@@ -409,6 +440,61 @@ describe("listLeads and getLead (M05, M06; ai §7.2; T8, T10, T65)", () => {
     admin = await operator(kit, "admin");
   });
 
+  it("reads a request a command held only once it commits, at the clock after the lock: reserved or expired meanwhile, gone (T1, T7, T65)", async () => {
+    const zone = await area();
+    const at = await seller(zone.id, [[hisense, "new"]]);
+    const awa = await shopper([zone.id]);
+    const reserving = (await published(awa))["id"] as string;
+    const expiring = (await published(awa))["id"] as string;
+    const held = (id: string) => (tx: TransactionSql) =>
+      tx`SELECT 1 FROM app.intent WHERE id = ${id} FOR NO KEY UPDATE`;
+    const nowhere = `int_${word("n")}${randomUUID().slice(0, 8)}`;
+    let who = await clerk(at);
+    // Reserved (slice 5) while getLead waits on the request's lock: the predicate, asked again after it,
+    // refuses, exactly as for a missing request.
+    const reserved = await whileHolding(
+      held(reserving),
+      () => lead(who, at.branchId, reserving),
+      async (tx) => {
+        await tx`UPDATE app.intent SET state = 'reserved', version = version + 1 WHERE id = ${reserving}`;
+      },
+    );
+    expect(comparable(reserved)).toBe(comparable(await lead(who, at.branchId, nowhere)));
+    // Its expiry passes while getLead waits: the clock read after the lock decides (T1).
+    kit.clock.advance(7 * DAY_MS - 1);
+    who = await again(who);
+    expect((await lead(who, at.branchId, expiring)).statusCode).toBe(200);
+    const expired = await whileHolding(
+      held(expiring),
+      () => lead(who, at.branchId, expiring),
+      async () => {
+        kit.clock.advance(1);
+        await Promise.resolve();
+      },
+    );
+    expect(comparable(expired)).toBe(comparable(await lead(who, at.branchId, nowhere)));
+    admin = await operator(kit, "admin");
+  });
+
+  it("leaves out of a page a request reserved after the predicate admitted it, before its rows were read (T65)", async () => {
+    const zone = await area();
+    const at = await seller(zone.id, [[hisense, "new"]]);
+    const awa = await shopper([zone.id]);
+    const kept = (await published(awa))["id"] as string;
+    const reserving = (await published(awa))["id"] as string;
+    const who = await clerk(at);
+    // The list reads the categories after the predicate: held there, the request is reserved and committed.
+    const page = await whileHolding(
+      (tx) => tx`LOCK TABLE app.category IN ACCESS EXCLUSIVE MODE`,
+      () => leads(who, at.branchId),
+      async () => {
+        await kit.sql`UPDATE app.intent SET state = 'reserved', version = version + 1 WHERE id = ${reserving}`;
+      },
+    );
+    expect(page.statusCode).toBe(200);
+    expect(ids(page)).toEqual([kept]);
+  });
+
   it("reads a budget edit as no change, and a material edit as a new revision (T8, T26)", async () => {
     const zone = await area();
     const at = await seller(zone.id, [[hisense, "new"]]);
@@ -462,21 +548,53 @@ describe("listLeads and getLead (M05, M06; ai §7.2; T8, T10, T65)", () => {
     const last = (await leads(who, at.branchId, `?limit=1&cursor=${next["next_cursor"] as string}`)).json<Json>();
     expect((last["items"] as Json[]).map((item) => item["id"])).toEqual([first["id"]]);
     expect(last["next_cursor"]).toBeUndefined();
-    // A cursor naming nothing, or a request this branch was never told, is refused alike (T7).
+    // A cursor naming nothing, or a request this branch was never told, starts again from the top, alike
+    // (T7); one no id could be is refused.
     const far = await area();
     await seller(far.id, [[hisense, "new"]]);
     const elsewhere = await shopper([far.id]);
     const untold = (await published(elsewhere))["id"] as string;
-    const bad = await leads(who, at.branchId, `?cursor=int_${word("n")}`);
-    expect(bad.json<Json>()).toMatchObject({ code: "INVALID_REQUEST", param: "cursor" });
-    expect(comparable(await leads(who, at.branchId, `?cursor=${untold}`))).toBe(comparable(bad));
-    expect((await leads(who, at.branchId, "?cursor=a%20b")).json<Json>()).toMatchObject({ param: "cursor" });
+    const unknown = await leads(who, at.branchId, `?limit=1&cursor=int_${word("n")}`);
+    expect(unknown.json<Json>()).toEqual((await leads(who, at.branchId, "?limit=1")).json<Json>());
+    expect(ids(unknown)).toEqual([second["id"]]);
+    expect(comparable(await leads(who, at.branchId, `?limit=1&cursor=${untold}`))).toBe(comparable(unknown));
+    expect((await leads(who, at.branchId, "?cursor=a%20b")).json<Json>()).toMatchObject({
+      code: "INVALID_REQUEST",
+      param: "cursor",
+    });
     // Filters: another category's, nothing; open, all; paused and ended, none before slices 4 and 5.
     expect(ids(await leads(who, at.branchId, `?category_id=${fridges}`))).toEqual([]);
     expect(ids(await leads(who, at.branchId, `?category_id=${screens}`))).toEqual([second["id"], first["id"]]);
     expect(ids(await leads(who, at.branchId, "?state=open"))).toEqual([second["id"], first["id"]]);
     expect(ids(await leads(who, at.branchId, "?state=paused"))).toEqual([]);
     expect(ids(await leads(who, at.branchId, "?state=ended"))).toEqual([]);
+  });
+
+  it("starts again from the top once a lead the branch was never told of has left: repeats, never skips (T7)", async () => {
+    const zone = await area();
+    await seller(zone.id, [[hisense, "new"]]);
+    // Admitted by a feature switch, so told of nothing (Stage 5's sweep will).
+    const dark = await seller(zone.id, []);
+    await switched("requests", "branch", dark.branchId, false);
+    await register(dark, [[hisense, "new"]]);
+    const awa = await shopper([zone.id]);
+    const first = (await published(awa))["id"] as string;
+    kit.clock.advance(1_000);
+    const second = (await published(awa))["id"] as string;
+    await switched("requests", "branch", dark.branchId, true);
+    expect([...(await told(first, dark.branchId)), ...(await told(second, dark.branchId))]).toEqual([]);
+    const who = await clerk(dark);
+    const page = (await leads(who, dark.branchId, "?limit=1")).json<Json>();
+    expect((page["items"] as Json[]).map((item) => item["id"])).toEqual([second]);
+    const closed = await call(kit, "POST", `/v1/intents/${second}/closure`, awa.access, {
+      payload: {},
+      headers: { "if-match": '"1"', "idempotency-key": randomUUID() },
+    });
+    expect(closed.statusCode).toBe(201);
+    const next = (await leads(who, dark.branchId, `?limit=1&cursor=${page["next_cursor"] as string}`)).json<Json>();
+    expect((next["items"] as Json[]).map((item) => item["id"])).toEqual([first]);
+    expect(next["next_cursor"]).toBeUndefined();
+    admin = await operator(kit, "admin");
   });
 
   it("filters by a category with its subcategories, as a product's own category or an ancestor (M05)", async () => {
@@ -487,14 +605,22 @@ describe("listLeads and getLead (M05, M06; ai §7.2; T8, T10, T65)", () => {
       attributes: [size(55)],
       conditions: ["new"],
     });
+    // A third level: a request's category two below the one filtered on.
+    const curved = await catalog.category(`Incurvés ${tag}`, sets);
+    const arc = await catalog.family(curved, `Écran incurvé ${word("t")} ${tag}`, { attributes: [] });
+    const bent = await catalog.variant(idOf(arc), `Arcéo 65 ${word("v")} ${tag}`, {
+      attributes: [size(65)],
+      conditions: ["new"],
+    });
     const at = await seller(
       zone.id,
       [
         [hisense, "new"],
         [set, "new"],
+        [bent, "new"],
         [cooler, "new"],
       ],
-      [screens, sets, fridges],
+      [screens, sets, curved, fridges],
     );
     const awa = await shopper([zone.id]);
     const tv = (await published(awa))["id"] as string;
@@ -504,10 +630,12 @@ describe("listLeads and getLead (M05, M06; ai §7.2; T8, T10, T65)", () => {
     const cold = (
       await published(awa, publication({ product: { entry_id: idOf(cooler), version: 1 }, requirements: [] }))
     )["id"] as string;
+    const deep = (await published(awa, publication({ product: { entry_id: idOf(arc), version: 1 } })))["id"] as string;
     const who = await clerk(at);
-    expect(new Set(ids(await leads(who, at.branchId)))).toEqual(new Set([tv, nested, cold]));
-    expect(new Set(ids(await leads(who, at.branchId, `?category_id=${screens}`)))).toEqual(new Set([tv, nested]));
-    expect(ids(await leads(who, at.branchId, `?category_id=${sets}`))).toEqual([nested]);
+    expect(new Set(ids(await leads(who, at.branchId)))).toEqual(new Set([tv, nested, cold, deep]));
+    expect(new Set(ids(await leads(who, at.branchId, `?category_id=${screens}`)))).toEqual(new Set([tv, nested, deep]));
+    expect(new Set(ids(await leads(who, at.branchId, `?category_id=${sets}`)))).toEqual(new Set([nested, deep]));
+    expect(ids(await leads(who, at.branchId, `?category_id=${curved}`))).toEqual([deep]);
     expect(ids(await leads(who, at.branchId, `?category_id=${fridges}`))).toEqual([cold]);
   });
 
@@ -649,7 +777,7 @@ describe("dispatch to a branch a registration newly admits (T46; ADR-045)", () =
     const facts = { attributes: [size(43), wifi(true)], conditions: ["new"] };
     const target = await catalog.variant(idOf(family), `Vistéo 43 ${word("v")} ${tag}`, facts);
     const duplicate = await catalog.variant(idOf(family), `Vistéo 43 bis ${word("v")} ${tag}`, facts);
-    await seller(zone.id, [[target, "new"]]);
+    const holder = await seller(zone.id, [[target, "new"]]);
     const awa = await shopper([zone.id]);
     const exact = publication({ product: { entry_id: idOf(target), version: 1 }, requirements: [] });
     const id = (await published(awa, exact))["id"] as string;
@@ -689,9 +817,40 @@ describe("dispatch to a branch a registration newly admits (T46; ADR-045)", () =
     const twin = await seller(zone.id, [[duplicate, "new"]]);
     expect(await told(id, twin.branchId)).toEqual([]);
     await missingTo(await clerk(twin), twin.branchId, id);
+    // A request naming the duplicate: told to the twin alone, until the merge makes it read as the target,
+    // whose holders are told then though the merge wrote none of their registrations.
+    const named = (
+      await published(awa, publication({ product: { entry_id: idOf(duplicate), version: 1 }, requirements: [] }))
+    )["id"] as string;
+    expect(await told(named, twin.branchId)).toEqual([{ routing: 1, revision: 1 }]);
+    expect(await told(named, holder.branchId)).toEqual([]);
+    await missingTo(await clerk(holder), holder.branchId, named);
     await mergeInto(duplicate, target);
     expect(await told(id, twin.branchId)).toEqual([{ routing: 1, revision: 1 }]);
-    expect(ids(await leads(await clerk(twin), twin.branchId))).toEqual([id]);
+    expect(new Set(ids(await leads(await clerk(twin), twin.branchId)))).toEqual(new Set([id, named]));
+    for (const branchId of [holder.branchId, proposer.branchId]) {
+      expect(await told(named, branchId)).toEqual([{ routing: 1, revision: 1 }]);
+    }
+    expect(new Set(ids(await leads(await clerk(holder), holder.branchId)))).toEqual(new Set([id, named]));
+  });
+
+  it("follows a chain of merges: a request naming a variant merged earlier reaches the last target's holders (ADR-053)", async () => {
+    const zone = await area();
+    const facts = { attributes: [size(43), wifi(true)], conditions: ["new"] };
+    const oldest = await catalog.variant(idOf(family), `Lumio 43 ${word("v")} ${tag}`, facts);
+    const middle = await catalog.variant(idOf(family), `Lumio 43 bis ${word("v")} ${tag}`, facts);
+    const last = await catalog.variant(idOf(family), `Lumio 43 ter ${word("v")} ${tag}`, facts);
+    await seller(zone.id, [[oldest, "new"]]);
+    const keeper = await seller(zone.id, [[last, "new"]]);
+    const awa = await shopper([zone.id]);
+    const exact = publication({ product: { entry_id: idOf(oldest), version: 1 }, requirements: [] });
+    const id = (await published(awa, exact))["id"] as string;
+    await mergeInto(oldest, middle);
+    expect(await told(id, keeper.branchId)).toEqual([]);
+    // The request names `oldest`, merged into `middle`, now merged into `last`, which the keeper holds.
+    await mergeInto(middle, last);
+    expect(await told(id, keeper.branchId)).toEqual([{ routing: 1, revision: 1 }]);
+    expect(ids(await leads(await clerk(keeper), keeper.branchId))).toEqual([id]);
   });
 });
 

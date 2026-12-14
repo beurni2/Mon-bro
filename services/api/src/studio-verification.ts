@@ -26,7 +26,7 @@ import {
 } from "./command.ts";
 import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
-import { dispatchToBranch } from "./leads.ts";
+import { dispatchNewlyAdmitted } from "./leads.ts";
 import { photoList, photosOf, signPhotos } from "./photos.ts";
 import { branchOf, branchRow, categoriesOf, NOT_STARTED } from "./pro.ts";
 import { send } from "./respond.ts";
@@ -511,7 +511,7 @@ export async function decideVerification(
         const branches = await tx<{ id: string }[]>`
           SELECT id FROM app.branch WHERE merchant_id = ${locked.merchant_id} ORDER BY id COLLATE "C"
         `;
-        for (const branch of branches) await dispatchToBranch(tx, { branchId: branch.id, requestId: request.id, now });
+        await dispatchNewlyAdmitted(tx, { branchIds: branches.map((one) => one.id), requestId: request.id, now });
       }
       const dossier = await dossierOf(tx, verificationId);
       if (dossier === null) throw new Error("studio-verification: the verification went missing under its lock");
