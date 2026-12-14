@@ -29,7 +29,7 @@ const ATTRIBUTE_KEY = "^[a-z][a-z0-9_]{0,39}$";
 const reference = (description: string) =>
   Type.String({
     pattern: "^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$",
-    description: `${description} Drawn once when the request is published, from letters and digits a person can read out (no 0, O, 1 or I), unique among requests. Served on every request from slice 3 (optional in the schema only until the app's fixtures carry it). A label only: every operation takes the request's id, so a reference opens nothing (T7), and it names nothing else (FQ48).`,
+    description: `${description} Drawn once when the request is published, from letters and digits a person can read out (no 0, O, 1 or I), unique among requests. Served on every request. A label only: every operation takes the request's id, so a reference opens nothing (T7), and it names nothing else (FQ48).`,
   });
 
 // What the buyer asks for.
@@ -220,7 +220,7 @@ export const Intent = named(
   "A request, for its buyer alone: with its private budget (T8). Its revision changes with every material edit (T26).",
   Type.Object({
     id: id(),
-    reference: opt(reference("The request's short reference, the one its shops read (FQ48).")),
+    reference: reference("The request's short reference, the one its shops read (FQ48)."),
     state: IntentState,
     revision: Type.Integer({ minimum: 1, description: "The requirement version offers answer (T26)." }),
     product: IntentProduct,
@@ -248,7 +248,7 @@ export const IntentSummary = named(
   "A request in the buyer's list (B08), without its budget or photos.",
   Type.Object({
     id: id(),
-    reference: opt(reference("The request's short reference.")),
+    reference: reference("The request's short reference."),
     state: IntentState,
     title: Type.String({ description: "The product's title." }),
     image: opt(CatalogImage),
@@ -338,7 +338,7 @@ export const LeadOfferSummary = named(
 
 const leadFields = {
   id: id("The request's id, which the branch's operations take."),
-  reference: opt(reference("The request's short reference, which the branch's staff read and say (FQ48).")),
+  reference: reference("The request's short reference, which the branch's staff read and say (FQ48)."),
   branch: BranchRef,
   state: LeadState,
   quantity: Type.Integer({ minimum: 1 }),

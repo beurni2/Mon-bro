@@ -43783,6 +43783,7 @@
         "type": "object",
         "required": [
           "id",
+          "reference",
           "state",
           "revision",
           "product",
@@ -43812,7 +43813,7 @@
           "reference": {
             "type": "string",
             "pattern": "^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$",
-            "description": "The request's short reference, the one its shops read (FQ48). Drawn once when the request is published, from letters and digits a person can read out (no 0, O, 1 or I), unique among requests. Served on every request from slice 3 (optional in the schema only until the app's fixtures carry it). A label only: every operation takes the request's id, so a reference opens nothing (T7), and it names nothing else (FQ48)."
+            "description": "The request's short reference, the one its shops read (FQ48). Drawn once when the request is published, from letters and digits a person can read out (no 0, O, 1 or I), unique among requests. Served on every request. A label only: every operation takes the request's id, so a reference opens nothing (T7), and it names nothing else (FQ48)."
           },
           "state": {
             "$ref": "#/components/schemas/IntentState"
@@ -44317,6 +44318,7 @@
         "type": "object",
         "required": [
           "id",
+          "reference",
           "state",
           "title",
           "quantity",
@@ -44333,7 +44335,7 @@
           "reference": {
             "type": "string",
             "pattern": "^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$",
-            "description": "The request's short reference. Drawn once when the request is published, from letters and digits a person can read out (no 0, O, 1 or I), unique among requests. Served on every request from slice 3 (optional in the schema only until the app's fixtures carry it). A label only: every operation takes the request's id, so a reference opens nothing (T7), and it names nothing else (FQ48)."
+            "description": "The request's short reference. Drawn once when the request is published, from letters and digits a person can read out (no 0, O, 1 or I), unique among requests. Served on every request. A label only: every operation takes the request's id, so a reference opens nothing (T7), and it names nothing else (FQ48)."
           },
           "state": {
             "$ref": "#/components/schemas/IntentState"
@@ -44400,6 +44402,7 @@
         "type": "object",
         "required": [
           "id",
+          "reference",
           "branch",
           "state",
           "quantity",
@@ -44427,7 +44430,7 @@
           "reference": {
             "type": "string",
             "pattern": "^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$",
-            "description": "The request's short reference, which the branch's staff read and say (FQ48). Drawn once when the request is published, from letters and digits a person can read out (no 0, O, 1 or I), unique among requests. Served on every request from slice 3 (optional in the schema only until the app's fixtures carry it). A label only: every operation takes the request's id, so a reference opens nothing (T7), and it names nothing else (FQ48)."
+            "description": "The request's short reference, which the branch's staff read and say (FQ48). Drawn once when the request is published, from letters and digits a person can read out (no 0, O, 1 or I), unique among requests. Served on every request. A label only: every operation takes the request's id, so a reference opens nothing (T7), and it names nothing else (FQ48)."
           },
           "branch": {
             "$ref": "#/components/schemas/BranchRef"
@@ -44604,6 +44607,7 @@
         "type": "object",
         "required": [
           "id",
+          "reference",
           "branch",
           "state",
           "quantity",
@@ -44624,7 +44628,7 @@
           "reference": {
             "type": "string",
             "pattern": "^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$",
-            "description": "The request's short reference, which the branch's staff read and say (FQ48). Drawn once when the request is published, from letters and digits a person can read out (no 0, O, 1 or I), unique among requests. Served on every request from slice 3 (optional in the schema only until the app's fixtures carry it). A label only: every operation takes the request's id, so a reference opens nothing (T7), and it names nothing else (FQ48)."
+            "description": "The request's short reference, which the branch's staff read and say (FQ48). Drawn once when the request is published, from letters and digits a person can read out (no 0, O, 1 or I), unique among requests. Served on every request. A label only: every operation takes the request's id, so a reference opens nothing (T7), and it names nothing else (FQ48)."
           },
           "branch": {
             "$ref": "#/components/schemas/BranchRef"
