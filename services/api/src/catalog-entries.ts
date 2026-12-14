@@ -128,6 +128,22 @@ export const versionOf = (sql: Sql, entry: postgres.PendingQuery<postgres.Row[]>
   ORDER BY v.number DESC LIMIT 1`;
 
 /**
+ * Version `number` of entry `entry` (columns or values) as `versionJson`, whatever its state: a request's
+ * revision names a published one, which never changes once published (T64, T72).
+ */
+export const versionNumbered = (
+  sql: Sql,
+  entry: postgres.PendingQuery<postgres.Row[]>,
+  number: postgres.PendingQuery<postgres.Row[]>,
+) => sql`
+  SELECT ${versionJson(sql)} AS version
+  FROM app.catalog_version v
+  JOIN app.category_schema s ON s.category_id = v.category_id AND s.number = v.schema_version
+  LEFT JOIN app.app_user su ON su.id = v.saved_by
+  LEFT JOIN app.app_user pu ON pu.id = v.published_by
+  WHERE v.entry_id = ${entry} AND v.number = ${number}`;
+
+/**
  * The entries as Studio reads them, by id, one statement so an entry's version and its versions come
  * from one snapshot. A variant's family by its current title (its draft's, else its published
  * version's); its comparison key and the variant Stage 1 merged it into once Stage 1's row exists;
@@ -220,7 +236,7 @@ export function valuesOf(values: readonly ValueInput[], schema: readonly Attribu
 }
 
 /** The contract's Pack. */
-function packJson(pack: PackFacts): Record<string, unknown> {
+export function packJson(pack: PackFacts): Record<string, unknown> {
   return {
     count: pack.count,
     ...(pack.container === undefined ? {} : { container: pack.container }),

@@ -21,9 +21,11 @@ import { fold } from "./catalog-text.ts";
 import { audit, idempotencyKey, lockSwitches, outbox, requestHash, runCommand, type Outcome } from "./command.ts";
 import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
+import { openRequestsReaching } from "./open-requests.ts";
 import { send } from "./respond.ts";
 import { PREVIEW_MINUTES } from "./studio-geography.ts";
 import { studioActor } from "./studio-verification.ts";
+import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, fromMicros, later, pgInstant } from "./time/instants.ts";
 
 /** The contract's features, in its order (FeatureKey), which the list follows. */
@@ -90,13 +92,26 @@ async function switchAt(
 }
 
 /**
- * Who a switch reaches, counted now: the branches in the locality or the zone, of the merchant, or
+ * Who a switch reaches, counted at `now`: the branches in the locality or the zone, of the merchant, or
  * the branch itself; the buyers whose Mes zones are in that locality or hold that zone, or, for a
- * merchant or a branch, hold a zone one of its branches is in. Requests arrive with Stage 2, so those
- * count none yet.
+ * merchant or a branch, hold a zone one of its branches is in; and, for the requests' switch alone, the
+ * open requests that reach one of those zones (./open-requests.ts): no other feature touches a request.
+ * A request is made under the switches' lock, shared, so none is made while a change holds it whole.
  */
-async function impactOf(tx: postgres.TransactionSql, scope: Scope, scopeId: string): Promise<Impact> {
-  const [row] = await tx<{ branches: number; buyers: number }[]>`
+async function impactOf(
+  tx: postgres.TransactionSql,
+  key: Key,
+  scope: Scope,
+  scopeId: string,
+  now: ServerNow,
+): Promise<Impact> {
+  const zones = tx`
+    SELECT id FROM app.zone
+    WHERE (${scope} = 'locality' AND locality_id = ${scopeId}) OR (${scope} = 'zone' AND id = ${scopeId})
+    UNION SELECT zone_id FROM app.branch
+    WHERE (${scope} = 'merchant' AND merchant_id = ${scopeId}) OR (${scope} = 'branch' AND id = ${scopeId})
+  `;
+  const [row] = await tx<Impact[]>`
     WITH reached AS (
       SELECT id, zone_id FROM app.branch
       WHERE (${scope} = 'locality' AND locality_id = ${scopeId}) OR (${scope} = 'zone' AND zone_id = ${scopeId})
@@ -106,9 +121,10 @@ async function impactOf(tx: postgres.TransactionSql, scope: Scope, scopeId: stri
            (SELECT count(DISTINCT user_id)::int FROM app.buyer_zone
             WHERE (${scope} = 'locality' AND locality_id = ${scopeId})
                OR (${scope} = 'zone' AND zone_id = ${scopeId})
-               OR (${scope} IN ('merchant', 'branch') AND zone_id IN (SELECT zone_id FROM reached))) AS buyers
+               OR (${scope} IN ('merchant', 'branch') AND zone_id IN (SELECT zone_id FROM reached))) AS buyers,
+           ${key === "requests" ? tx`(${openRequestsReaching(tx, zones, now)})` : tx`0`} AS open_requests
   `;
-  return { branches: row?.branches ?? 0, buyers: row?.buyers ?? 0, open_requests: 0 };
+  return { branches: row?.branches ?? 0, buyers: row?.buyers ?? 0, open_requests: row?.open_requests ?? 0 };
 }
 
 /** A scope's name and a branch's zone, as the contract's switches carry them. */
@@ -198,7 +214,7 @@ export async function previewFeatureSwitch(
     if ((current?.enabled ?? unsetMeans(body.scope)) === body.enabled) {
       return { refusal: "INVALID_REQUEST", facts: { param: "enabled" } };
     }
-    const impact = await impactOf(tx, body.scope, body.scope_id);
+    const impact = await impactOf(tx, body.key, body.scope, body.scope_id, now);
     const id = newId("fsp");
     const expires = later(now, PREVIEW_MINUTES * 60_000);
     await tx`
@@ -328,7 +344,7 @@ export async function applyFeatureSwitch(
     if (now.epochMicroseconds < made || now.epochMicroseconds >= expires) return { refusal: "PREVIEW_STALE" };
     const current = await switchAt(tx, preview.key, preview.scope, preview.scope_id);
     if ((current?.version ?? 0) !== preview.switch_version) return { refusal: "PREVIEW_STALE" };
-    const impact = await impactOf(tx, preview.scope, preview.scope_id);
+    const impact = await impactOf(tx, preview.key, preview.scope, preview.scope_id, now);
     const counted =
       impact.branches === preview.impact_branches &&
       impact.buyers === preview.impact_buyers &&

@@ -35,6 +35,10 @@
 // resolved and rejected, and the other buyer's, each id, name and text for its buyer and Studio's
 // admin alone, never a shop's; one names the catalog's public product, so Studio's duplicate groups
 // join it to the shops' proposals of that name (docs/plans/stage-2-submissions.md).
+// Requests (B07, B08; slice 3; docs/plans/stage-2-requests.md section 6): a requests place of its own
+// (an open locality and zone, requests switched on there, and an approved merchant's branch registering
+// the catalog's variant, so the predicate admits it), and the buyers' requests reaching it, in each
+// state a command meets, each id, reference, budget and description for its buyer alone (T8).
 import { randomInt, randomUUID } from "node:crypto";
 import { runStaffCommand, type Clock } from "@monbro/api";
 import {
@@ -261,6 +265,12 @@ export interface PlantedWorld extends World {
   suggestionState(suggestionId: string): Promise<{ readonly status: string; readonly version: number }>;
   /** Buyers' suggestions of products the catalog lacks (`Suggestions`). */
   readonly suggestions: Suggestions;
+  /** The buyers' requests and the place they reach (`Requests`). */
+  readonly requests: Requests;
+  /** A request's stored state and version now (slice 3). */
+  intentState(intentId: string): Promise<{ readonly state: string; readonly version: number }>;
+  /** A new ready request photo of the role's account (`request_photo`, no merchant), never attached. */
+  freshRequestPhoto(role: PersonRole): Promise<string>;
   /**
    * The catalog (S02, M07): an active variant in the world's category, one merged into it, a word of
    * their label to search for, the proposals (`Proposals`), and the photo of the one to read.
@@ -450,6 +460,29 @@ export type Suggestions = Readonly<
   Record<"review" | "resolve" | "request" | "refuse" | "asked" | "resolved" | "rejected" | "other" | "twin", string>
 >;
 
+/**
+ * Requests (B07, B08; slice 3; spec §4): `zone`, the open zone of a locality of its own where requests
+ * are switched on and an approved merchant's branch (`branch`) registers the catalog's variant, new and
+ * available, so the predicate admits that branch for a request of it reaching `zone` (T65); `version`,
+ * that variant's published version. The owning buyer's requests, each reaching Mes zones (its open
+ * ones) and `zone`, told to `branch`: `read` (active, with `photo`), `editing`, `closing` and
+ * `replayed` (active, for an edit and two closes), `expired` and `lapsed` (past their expiry, to read
+ * and edit, and to renew), `closed` and `reserved`; and the other buyer's `other`, active. Each id,
+ * reference, budget and description is its buyer's alone. `foreignPhoto` is a ready request photo of
+ * an account that isn't a role, which no caller may attach.
+ */
+export interface Requests {
+  readonly zone: string;
+  readonly locality: string;
+  readonly branch: string;
+  readonly version: number;
+  readonly photo: string;
+  readonly foreignPhoto: string;
+  readonly intents: Readonly<
+    Record<"read" | "editing" | "closing" | "replayed" | "expired" | "lapsed" | "closed" | "reserved" | "other", string>
+  >;
+}
+
 const AT = "2026-12-02T08:40:00Z";
 const DAY_BEFORE = "2026-12-01T08:40:00Z";
 
@@ -501,6 +534,25 @@ export function nameSentinel(label: string, visibleTo: readonly Role[]): Sentine
   const core = letters(5);
   const name = `Sentinelle ${core}`;
   return { label, name, forms: [name, core], visibleTo };
+}
+
+/**
+ * An amount in whole F CFA, a request's private budget (T8): nine digits, each 1 to 5, so it can never
+ * hold a planted code (whose first digit is 6 to 9), a number's forms (each holds a 0 or a 6), nor fit
+ * in an instant's digits (eight at most in a row), and nothing else in an answer holds it by chance.
+ */
+export function amountSentinel(label: string, visibleTo: readonly Role[]): Sentinel & { amount: number } {
+  const digits = Array.from({ length: 9 }, () => String(randomInt(1, 6))).join("");
+  return { label, amount: Number(digits), forms: [digits], visibleTo };
+}
+
+/** A request's short reference as the API draws it (FQ48), with a digit, so no letters-only id holds it. */
+export function referenceSentinel(label: string, visibleTo: readonly Role[]): Sentinel & { reference: string } {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const chars = Array.from({ length: 8 }, () => alphabet[randomInt(0, alphabet.length)] ?? "A");
+  chars[randomInt(0, 8)] = "23456789"[randomInt(0, 8)] ?? "2";
+  const reference = `${chars.slice(0, 4).join("")}-${chars.slice(4).join("")}`;
+  return { label, reference, forms: [reference], visibleTo };
 }
 
 /**
@@ -1195,6 +1247,183 @@ export async function plantWorld(
   const { keepers, receipts } = await plantStock();
   const registrations = await plantRegistrations();
   const suggestions = await plantSuggestions();
+  const requests = await plantRequests();
+
+  /** A buyer's ready upload (no merchant), its checked copy in the fake Storage (db/migrations/0023). */
+  async function buyerUpload(tx: TransactionSql, id: string, uploader: string): Promise<void> {
+    await tx`
+      INSERT INTO app.upload (id, merchant_id, uploader_id, purpose, content_type, byte_size, status,
+                              ready_byte_size, width, height, url_expires_at, created_at, ready_at, updated_at)
+      VALUES (${id}, NULL, ${uploader}, 'request_photo', 'image/jpeg', 120000, 'ready', 54321, 1200, 900, ${AT},
+              ${DAY_BEFORE}, ${AT}, ${AT})`;
+    storage.objects.set(`monbro-private/checked/${id}`, {
+      bytes: new Uint8Array([1, 2, 3]),
+      contentType: "image/jpeg",
+      cacheControl: "no-store",
+    });
+  }
+
+  /**
+   * Requests (`Requests`), written as createIntent writes them (db/migrations/0023), then moved as the
+   * commands move them: the requests place first (its locality and zone; requests switched on at the
+   * locality, with its preview and history row, the reason Studio's admin's alone; an approved merchant
+   * whose owner isn't a role, its branch there registering the catalog's variant), then each request
+   * with its first revision of that variant, new, its zones (the buyer's open Mes zones, and the place's
+   * zone added), its dispatch to the place's branch, and its state. The merchant and its branch are in
+   * Studio's queue (S03) and S14's lists, for those who read them there.
+   */
+  async function plantRequests(): Promise<Requests> {
+    const place = {
+      locality: random("loc"),
+      zone: random("zon"),
+      merchant: random("mer"),
+      branch: random("brn"),
+      owner: random("usr"),
+      verification: random("ver"),
+      registration: random("bpr"),
+    };
+    const merchantName = nameSentinel("the requests place's merchant's name", DOSSIER_READERS);
+    const merchantPhone = phoneSentinel("the requests place's merchant's number");
+    const branchName = nameSentinel("the requests place's branch's name", DOSSIER_READERS);
+    const ownerName = nameSentinel("the requests place's owner's name", []);
+    const ownerPhone = phoneSentinel("the requests place's owner's number");
+    const switchReason = nameSentinel("the requests place's switch's reason", ["studio.admin"]);
+    phones.push(ownerPhone.e164);
+    sentinels.push(
+      merchantName,
+      merchantPhone,
+      branchName,
+      ownerName,
+      ownerPhone,
+      switchReason,
+      shopSentinel("the requests place's merchant's id", [place.merchant], DOSSIER_READERS),
+      shopSentinel("the requests place's branch's id", [place.branch], DOSSIER_READERS),
+      shopSentinel("the requests place's verification's id", [place.verification], DOSSIER_READERS),
+      shopSentinel("the requests place's owner's id", [place.owner], []),
+      shopSentinel("the requests place's registration's id", [place.registration], []),
+    );
+    const ids = {
+      read: random("int"),
+      editing: random("int"),
+      closing: random("int"),
+      replayed: random("int"),
+      expired: random("int"),
+      lapsed: random("int"),
+      closed: random("int"),
+      reserved: random("int"),
+      other: random("int"),
+    };
+    const photo = random("upl");
+    const foreignPhoto = random("upl");
+    sentinels.push(
+      shopSentinel("the owning buyer's request photo's id", [photo], ["buyer.owner"]),
+      shopSentinel("a request photo of an account that isn't a role", [foreignPhoto], []),
+    );
+    let version = 0;
+    await sql.begin(async (tx) => {
+      await tx`INSERT INTO app.locality (id, name, country_code, time_zone, active, created_at, updated_at)
+               VALUES (${place.locality}, ${random("Ville")}, 'BF', 'Africa/Ouagadougou', true, ${AT}, ${AT})`;
+      await tx`INSERT INTO app.zone (id, locality_id, name, active, created_at, updated_at)
+               VALUES (${place.zone}, ${place.locality}, ${random("Zone")}, true, ${AT}, ${AT})`;
+      const [where] = await tx<{ name: string }[]>`SELECT name FROM app.locality WHERE id = ${place.locality}`;
+      const switcher = random("usr");
+      const previewId = random("fsp");
+      const switchId = random("fsw");
+      await tx`
+        INSERT INTO app.feature_switch_preview (id, operator_id, key, scope, scope_id, enabled, switch_version,
+                                                impact_branches, impact_buyers, impact_open_requests, created_at,
+                                                expires_at)
+        VALUES (${previewId}, ${switcher}, 'requests', 'locality', ${place.locality}, true, 0, 0, 0, 0, ${DAY_BEFORE},
+                ${DAY_BEFORE}::timestamptz + interval '10 minutes')`;
+      await tx`
+        INSERT INTO app.feature_switch_change (id, preview_id, switch_id, key, scope, scope_id, scope_name, enabled,
+                                               reason, operator_id, impact_branches, impact_buyers,
+                                               impact_open_requests, version, effective_at)
+        VALUES (${random("fsc")}, ${previewId}, ${switchId}, 'requests', 'locality', ${place.locality},
+                ${where?.name ?? ""}, true, ${switchReason.name}, ${switcher}, 0, 0, 0, 1, ${DAY_BEFORE})`;
+      await tx`
+        INSERT INTO app.feature_switch (id, key, scope, scope_id, locality_id, enabled, version, created_at, changed_at)
+        VALUES (${switchId}, 'requests', 'locality', ${place.locality}, ${place.locality}, true, 1, ${DAY_BEFORE},
+                ${DAY_BEFORE})`;
+      await tx`INSERT INTO app.app_user (id, display_name, version, created_at, updated_at)
+               VALUES (${place.owner}, ${ownerName.name}, 1, ${AT}, ${AT})`;
+      await tx`INSERT INTO app.user_phone (user_id, phone_e164, verified_at)
+               VALUES (${place.owner}, ${ownerPhone.e164}, ${AT})`;
+      await tx`INSERT INTO app.merchant (id, business_name, business_phone_e164, version, created_at, updated_at)
+               VALUES (${place.merchant}, ${merchantName.name}, ${merchantPhone.e164}, 1, ${AT}, ${AT})`;
+      await tx`INSERT INTO app.merchant_category (merchant_id, category_id) VALUES (${place.merchant}, ${category})`;
+      await tx`
+        INSERT INTO app.branch (id, merchant_id, public_id, name, zone_id, locality_id, address, landmark, hours,
+                                version, created_at, updated_at)
+        VALUES (${place.branch}, ${place.merchant}, ${random("bq")}, ${branchName.name}, ${place.zone},
+                ${place.locality}, 'Rue 12', NULL, ${tx.json([{ day: "monday", opens: "08:00", closes: "19:00" }])}, 1,
+                ${AT}, ${AT})`;
+      await tx`
+        INSERT INTO app.staff_grant (id, merchant_id, branch_id, user_id, role, starts_at, created_at, updated_at)
+        VALUES (${random("grt")}, ${place.merchant}, NULL, ${place.owner}, 'owner', ${AT}, ${AT}, ${AT})`;
+      await tx`
+        INSERT INTO app.verification (id, merchant_id, status, permitted_activities, requested_items, reason, version,
+                                      submitted_at, decided_at, created_at, updated_at)
+        VALUES (${place.verification}, ${place.merchant}, 'approved', '{answer_requests}', '[]'::jsonb, NULL, 3,
+                ${DAY_BEFORE}, ${AT}, ${DAY_BEFORE}, ${AT})`;
+      await tx`
+        INSERT INTO app.branch_product (id, branch_id, variant_id, condition, state, availability, confirmed_at,
+                                        registered_at, updated_at, version)
+        VALUES (${place.registration}, ${place.branch}, ${catalog.variant}, 'new', 'active', 'available', ${AT}, ${AT},
+                ${AT}, 1)`;
+      const [published] = await tx<{ number: number }[]>`
+        SELECT max(number)::int AS number FROM app.catalog_version
+        WHERE entry_id = ${catalog.variant} AND state = 'published'`;
+      version = published?.number ?? 0;
+      await buyerUpload(tx, photo, owner);
+      await buyerUpload(tx, foreignPhoto, place.owner);
+
+      const plant = async (which: keyof Requests["intents"], buyer: string, state: string, lapsed: boolean) => {
+        const id = ids[which];
+        const role: Role = buyer === owner ? "buyer.owner" : "buyer.other";
+        const label = `the ${role === "buyer.owner" ? "owning" : "other"} buyer's request (${which})`;
+        const reference = referenceSentinel(`${label}'s reference`, [role]);
+        const budget = amountSentinel(`${label}'s budget`, [role]);
+        const note = nameSentinel(`${label}'s description`, [role]);
+        sentinels.push(shopSentinel(`${label}'s id`, [id], [role]), reference, budget, note);
+        const created = lapsed ? DAY_BEFORE : AT;
+        await tx`
+          INSERT INTO app.intent (id, user_id, reference, state, revision, routing, max_total_xof, description,
+                                  version, expires_at, created_at, updated_at)
+          VALUES (${id}, ${buyer}, ${reference.reference}, ${state}, 1, 1, ${budget.amount}, ${note.name}, 1,
+                  ${lapsed ? AT : tx`pg_catalog.clock_timestamp() + interval '7 days'`}, ${created}, ${created})`;
+        await tx`
+          INSERT INTO app.intent_revision (intent_id, revision, entry_id, entry_version, requirements, condition,
+                                           quantity, warranty, accepts_alternatives, created_at)
+          VALUES (${id}, 1, ${catalog.variant}, ${version}, '[]'::jsonb, 'new', 1, 'preferred', false, ${created})`;
+        const mine = buyer === owner ? ownZones.owner.open.id : ownZones.other.open.id;
+        await tx`
+          INSERT INTO app.intent_zone (intent_id, zone_id, source, added_at)
+          VALUES (${id}, ${zone}, 'mes_zones', ${created}), (${id}, ${mine}, 'mes_zones', ${created}),
+                 (${id}, ${place.zone}, 'added', ${created})`;
+        await tx`
+          INSERT INTO app.intent_dispatch (intent_id, routing, branch_id, revision, dispatched_at)
+          VALUES (${id}, 1, ${place.branch}, 1, ${created})`;
+      };
+      await plant("read", owner, "active", false);
+      await tx`INSERT INTO app.intent_photo (intent_id, upload_id, position, attached_at)
+               VALUES (${ids.read}, ${photo}, 0, ${AT})`;
+      for (const which of ["editing", "closing", "replayed"] as const) await plant(which, owner, "active", false);
+      for (const which of ["expired", "lapsed"] as const) await plant(which, owner, "active", true);
+      await plant("closed", owner, "closed", false);
+      await plant("reserved", owner, "reserved", false);
+      await plant("other", other, "active", false);
+    });
+    return {
+      zone: place.zone,
+      locality: place.locality,
+      branch: place.branch,
+      version,
+      photo,
+      foreignPhoto,
+      intents: ids,
+    };
+  }
 
   /**
    * Buyers' suggestions (`Suggestions`), written as the commands write them (db/migrations/0021): each
@@ -2047,6 +2276,17 @@ export async function plantWorld(
       return row ?? { status: "missing", version: 0 };
     },
     suggestions,
+    requests,
+    async intentState(intentId) {
+      const [row] = await sql<{ state: string; version: number }[]>`
+        SELECT state, version FROM app.intent WHERE id = ${intentId}`;
+      return row ?? { state: "missing", version: 0 };
+    },
+    async freshRequestPhoto(role) {
+      const id = random("upl");
+      await sql.begin((tx) => buyerUpload(tx, id, personId(role)));
+      return id;
+    },
     async freshZone() {
       const id = random("zon");
       await sql`INSERT INTO app.zone (id, locality_id, name, active, created_at, updated_at)
@@ -2081,7 +2321,7 @@ export async function plantWorld(
     images,
     async remove() {
       await removeAccounts(sql, phones, installations);
-      const localities = [locality, listed, closed, changes];
+      const localities = [locality, listed, closed, changes, requests.locality];
       await sql.begin(async (tx) => {
         // The world's categories (its own and those cells made under it), their schema versions, its
         // variants and entries, and those Studio's accepts made from its proposals (removed above).

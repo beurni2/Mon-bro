@@ -5,7 +5,7 @@
 import type { StudioRole } from "@monbro/api";
 import type { LightMyRequestResponse } from "fastify";
 import type { TransactionSql } from "postgres";
-import { categoryTree, removeCategories, removeMerchants, removeSwitches } from "../accounts.ts";
+import { categoryTree, removeCategories, removeIntents, removeMerchants, removeSwitches } from "../accounts.ts";
 import { letters, randomId } from "../random.ts";
 import type { Kit, Json } from "../identity/kit.ts";
 
@@ -87,6 +87,11 @@ export class Places {
         merchants.map((row) => row.id),
       );
       await removeCategories(tx, categories);
+      await removeIntents(
+        tx,
+        tx`SELECT z.intent_id AS id FROM app.intent_zone z JOIN app.zone p ON p.id = z.zone_id
+           WHERE p.locality_id = ANY(${this.#localities})`,
+      );
     });
     await sql.begin((tx) => removeSwitches(tx, this.#localities, []));
     await sql`DELETE FROM app.buyer_zone WHERE locality_id = ANY(${this.#localities})`;

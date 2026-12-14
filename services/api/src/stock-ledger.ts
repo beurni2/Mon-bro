@@ -6,13 +6,15 @@
 // is never counted, offered or reserved as new.
 //
 // The lock order, for everything that moves stock, now and in later stages: T24's list with the
-// catalog's variant before the stock (ADR-040) and the branch's registration between them (ADR-053):
-//   1. campaign;
+// catalog's variant before the stock (ADR-040) and the branch's registration between them (ADR-053),
+// and Stage 2's request after the campaign (ADR-042; ./intents.ts `lockIntent`, slice 3), the offer
+// after it (slice 4), and the reservation, purchase and pickup credential in participation's place:
+//   1. campaign, then request (then offer);
 //   2. the variants: shared by a branch's movement (so no merge runs under it), taken whole by a
 //      merge (so no movement lands on a duplicate while its units move), several always in id order;
 //   3. the branch's registrations (./branch-products.ts), in id order;
 //   4. branch stock and pool, each line in branch, then variant, then condition order;
-//   5. participation, finance rows.
+//   5. participation (a reservation, its purchase, its pickup credential), finance rows.
 // The variant comes before its lines because a merge moves stock at every branch at once: with the
 // variant held, a movement can't make a new line of the duplicate behind the merge's back, nor land
 // on one the merge has emptied. "Id order" is code-point order, as JavaScript compares strings and as

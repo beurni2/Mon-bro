@@ -369,7 +369,12 @@ export interface OutboxEvent {
     | "catalog_image.approved"
     | "catalog_image.revoked"
     | "branch_product.registered"
-    | "branch_product.changed";
+    | "branch_product.changed"
+    | "intent.published"
+    | "intent.revised"
+    | "intent.renewed"
+    | "intent.closed"
+    | "intent.dispatched";
   readonly aggregateType:
     | "locality"
     | "zone"
@@ -381,7 +386,8 @@ export interface OutboxEvent {
     | "category"
     | "catalog_entry"
     | "catalog_image"
-    | "branch_product";
+    | "branch_product"
+    | "intent";
   readonly aggregateId: string;
   readonly aggregateVersion: number;
   readonly requestId: string;

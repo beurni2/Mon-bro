@@ -32,6 +32,8 @@ const MINUTE = 60_000;
 export const READ_LIMITS = {
   /** countCatalogRegistrations (B05, B07): a page of counts per search; the contract says so. */
   catalog_counts: { reads: 60, window: 10 * MINUTE },
+  /** previewIntent (B07 / Vérifie ta recherche): a draft's count before publishing; the contract says so. */
+  intent_preview: { reads: 60, window: 10 * MINUTE },
 } as const;
 
 export type ReadScope = keyof typeof READ_LIMITS;
