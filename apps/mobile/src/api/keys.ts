@@ -32,6 +32,8 @@ export const keys = {
   /** Registration counts for some entries in the buyer's zones, by those zones too so a change of
    * Mes zones reads them again (B05): memory only, of the moment. */
   counts: (zones: string, entryIds: string) => ["counts", zones, entryIds] as const,
+  /** Every count read in those zones, whatever its entries (B05 under the count limit). */
+  countsIn: (zones: string) => ["counts", zones] as const,
   /** Trouve-moi ça's draft, read from the phone (src/requests/draft.ts): never persisted. */
   findDraft: (tag: string) => ["find-draft", tag] as const,
   /** The entry a draft names, read again for the composer (B06): memory only. */

@@ -169,6 +169,113 @@ test("the counts are read again when Mes zones change, and none is drawn once a 
   expect(screen.getByTestId(`find-family-${TV_FAMILY.id}`)).toBeTruthy();
 });
 
+// The api lane's count limit (PR #144): 60 reads in 10 minutes per account, past which the counts
+// answer 429 RATE_LIMITED with the server's wait, before anything is looked up.
+const limited = (seconds?: number) =>
+  refusal(429, "RATE_LIMITED", seconds === undefined ? {} : { retry_after_seconds: seconds });
+const countReads = () => sent("POST", "/v1/catalog/counts").length;
+
+test("under the count limit, a refresh keeps the counts read in the window, read again once the server's wait ends", async () => {
+  signIn();
+  world.counts = { [TV_FAMILY.id]: 3, [HISENSE.id]: 2 };
+  await open();
+  await search("smart tv");
+  expect(countReads()).toBe(1);
+
+  reply("POST /v1/catalog/counts", limited(120));
+  await act(async () => {
+    void queryClient.invalidateQueries({ queryKey: ["counts"] });
+    await jest.advanceTimersByTimeAsync(10_000);
+  });
+  expect(countReads()).toBe(2);
+  expect(screen.getByText(tb("find.countFamily", { count: 3 }))).toBeTruthy();
+  expect(screen.getByTestId(`find-count-${HISENSE.id}`).props.children).toBe(tb("find.modelCount", { count: 2 }));
+  expect(screen.getByText(tb("find.notAdded"))).toBeTruthy();
+
+  // Nothing more is asked until the server's wait ends; then one read, whose counts are shown.
+  world.counts = { [TV_FAMILY.id]: 5, [HISENSE.id]: 2 };
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(100_000);
+  });
+  expect(countReads()).toBe(2);
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(20_000);
+  });
+  expect(countReads()).toBe(3);
+  expect(screen.getByText(tb("find.countFamily", { count: 5 }))).toBeTruthy();
+});
+
+test("under the count limit, a new search shows the counts read in the window for the same entries, none for others", async () => {
+  signIn();
+  world.counts = { [TV_FAMILY.id]: 3, [HISENSE.id]: 2, [TCL.id]: 1 };
+  await open();
+  await search("hisense");
+  expect(screen.getByTestId(`find-count-${HISENSE.id}`).props.children).toBe(tb("find.modelCount", { count: 2 }));
+
+  reply("POST /v1/catalog/counts", limited(300));
+  await search("smart tv");
+  expect(countReads()).toBe(2);
+  expect(screen.getByTestId(`find-family-${TV_FAMILY.id}`)).toBeTruthy();
+  expect(screen.getByTestId(`find-count-${HISENSE.id}`).props.children).toBe(tb("find.modelCount", { count: 2 }));
+  // Never a guessed count: the family and TCL weren't counted before.
+  expect(screen.queryByTestId(`find-count-${TV_FAMILY.id}`)).toBeNull();
+  expect(screen.queryByTestId(`find-count-${TCL.id}`)).toBeNull();
+  expect(screen.queryByText(tb("find.notAdded"))).toBeNull();
+});
+
+test("under the count limit, counts read over 10 minutes before, or in other zones, aren't kept", async () => {
+  signIn();
+  world.counts = { [HISENSE.id]: 2 };
+  await open();
+  await search("hisense");
+  expect(screen.getByTestId(`find-count-${HISENSE.id}`)).toBeTruthy();
+
+  // Mes zones change and their read is refused: the count read for the zones before isn't theirs.
+  world.profile = { ...world.profile, zones: [...world.profile.zones, ouaga2000], version: 5 };
+  reply("POST /v1/catalog/counts", limited(60));
+  await act(() => {
+    void queryClient.invalidateQueries({ queryKey: keys.me() });
+  });
+  await settle();
+  expect(countReads()).toBe(2);
+  expect(screen.queryByTestId(`find-count-${HISENSE.id}`)).toBeNull();
+
+  // The wait ends: read again for these zones. Ten minutes later, a refused refresh keeps nothing.
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(61_000);
+  });
+  expect(countReads()).toBe(3);
+  expect(screen.getByTestId(`find-count-${HISENSE.id}`)).toBeTruthy();
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(10 * 60_000);
+  });
+  reply("POST /v1/catalog/counts", limited(60));
+  await act(async () => {
+    void queryClient.invalidateQueries({ queryKey: ["counts"] });
+    await jest.advanceTimersByTimeAsync(1000);
+  });
+  expect(countReads()).toBe(4);
+  expect(screen.queryByTestId(`find-count-${HISENSE.id}`)).toBeNull();
+});
+
+test("a count refusal with no wait asks nothing more by itself, and the next search reads the counts", async () => {
+  signIn();
+  world.counts = { [HISENSE.id]: 2, [TCL.id]: 1 };
+  await open();
+  reply("POST /v1/catalog/counts", limited());
+  await search("hisense");
+  expect(countReads()).toBe(1);
+  expect(screen.queryByTestId(`find-count-${HISENSE.id}`)).toBeNull();
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(10 * 60_000);
+  });
+  expect(countReads()).toBe(1);
+
+  await search("tcl");
+  expect(countReads()).toBe(2);
+  expect(screen.getByTestId(`find-count-${TCL.id}`).props.children).toBe(tb("find.modelCountOne"));
+});
+
 test("a guest's search sends no count and shows none", async () => {
   world.counts = { [TV_FAMILY.id]: 3, [HISENSE.id]: 2 };
   await open();

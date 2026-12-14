@@ -4,19 +4,22 @@
 // ça's draft on the phone, with the time it was kept (src/requests/draft.ts), which B05 shows when
 // the phone is offline; for a signed-in buyer, one count read for the page's entries in Mes zones
 // (ai §7.3), none for a guest, keyed by Mes zones so a change of zones reads them again, and drawn
-// only as last answered: never one that failed to refresh, never offline. Choosing a model, or a
+// only as last answered: never one that failed to refresh, never offline. Under the api lane's count
+// limit (RATE_LIMITED), the counts read in the same zones within its window stay, and the counts are
+// read again once the server's wait ends (`countsKept`; plan, "After the count limit"). Choosing a model, or a
 // family with "Garder toutes les marques", keeps it in the draft and opens the composer (B06, part
 // 4b; src/requests/ComposeFlow.tsx); "Garder mon brouillon" keeps the words and closes Trouve-moi
 // ça. With nothing found, a signed-in buyer's "Proposer ce produit" keeps the words and opens B06 /
 // Produit à suggérer over B05 (part 4d; src/requests/SuggestFlow.tsx). Leaving by either back (the chevron, Android's, a swipe) keeps the words typed, with the
 // product the draft already names. Coming back opens it on the draft's words, searched again.
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 
 import { useApi } from "../api/ApiContext.tsx";
 import { keys } from "../api/keys.ts";
-import { buyerSearchQuery, countsQuery, familyQuery, type BuyerEntry } from "../api/requests.ts";
+import { FailureError } from "../api/query.ts";
+import { buyerSearchQuery, countsKept, countsQuery, familyQuery, type BuyerEntry } from "../api/requests.ts";
 import { failureOf } from "../prefs/save.ts";
 import { useBuyerScope } from "../prefs/scope.ts";
 import { FindFamily, FindResults, type FindStopped } from "../screens/Find.tsx";
@@ -125,13 +128,43 @@ export function FindSearch() {
   const ids = items?.map((one) => one.id) ?? [];
   // Mes zones by id, once the profile is read: the counts are of those zones.
   const zones = scope.me?.zones.map((one) => one.id).join(",") ?? null;
+  const counted = scope.signedIn && zones !== null && ids.length > 0;
   const counts = useQuery({
     queryKey: keys.counts(zones ?? "", ids.join(",")),
     queryFn: countsQuery(send, ids),
-    enabled: scope.signedIn && zones !== null && ids.length > 0,
+    enabled: counted,
   });
-  const countsShown =
-    scope.signedIn && counts.status === "success" && counts.fetchStatus !== "paused" ? counts.data.data : null;
+  const client = useQueryClient();
+  const refused = counts.error instanceof FailureError ? counts.error.failure : null;
+  const limited = refused?.kind === "rateLimited" ? refused : null;
+  let countsShown: Record<string, number> | null = null;
+  if (scope.signedIn && counts.fetchStatus !== "paused") {
+    if (counts.status === "success") countsShown = counts.data.data;
+    else if (limited && zones !== null) {
+      // The limit refused the read: what was read in these zones within its window before stays.
+      const reads = client
+        .getQueryCache()
+        .findAll({ queryKey: keys.countsIn(zones) })
+        .map((query) => ({
+          counts: (query.state.data as { data: Record<string, number> } | undefined)?.data,
+          at: query.state.dataUpdatedAt,
+        }));
+      countsShown = countsKept(reads, ids, counts.errorUpdatedAt);
+    }
+  }
+  // Read again once the server's wait ends, and only then; with no wait given, on the next search.
+  const waitMs = counted && limited?.waitSeconds ? limited.waitSeconds * 1000 : null;
+  const refusedAt = counts.errorUpdatedAt;
+  const readCounts = counts.refetch;
+  useEffect(() => {
+    if (waitMs === null) return;
+    const timer = setTimeout(() => {
+      void readCounts();
+    }, waitMs);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [waitMs, refusedAt, readCounts]);
 
   const now = new Date().toISOString();
   const loading = current !== "" && !search.data && search.fetchStatus === "fetching";

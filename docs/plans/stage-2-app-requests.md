@@ -389,3 +389,23 @@ A fresh subagent's review (no must-fix) found three more places, fixed in the br
 - A try of other terms refused without being judged gives back the lost try held before it.
 
 Lab states built from components: `B07-trop-d-essais`, `B06-suggestion-trop-d-essais`, `B08-reponse-trop-d-essais`.
+
+## After the count limit: B05's counts under RATE_LIMITED
+
+The api lane's PR #144 (`725ebea`, live on `dev`; `docs/plans/stage-2-read-limits.md`) limits `countCatalogRegistrations` to 60 reads in 10 minutes per account, in a window fixed from its first read. Past that it answers 429 RATE_LIMITED with `retry_after_seconds` (1 to 600) before anything is looked up. Its plan asks that "B05 and B07 keep the counts they had and say nothing new until the wait ends", and leaves the app's own words to this lane. Only B05 reads these counts (`src/requests/FindFlow.tsx`). B07's own count comes from `previewIntent`, with the api lane's slice 3, and part 4g's B05 inside "Modifier ma recherche" shows none. RATE_LIMITED is never retried (`src/api/query.ts` `retryable`).
+
+Before this branch, a refused read drew no count: a new search's counts were missing, and a refresh of the same search (staleTime 30 seconds, or Mes zones read again) hid the counts already shown.
+
+- **A read refused by the limit** keeps what the phone read in this window. For each entry on the page, B05 shows the newest count read for it in the same Mes zones within the last 10 minutes (the server's window), from any search's counts in memory, and none for an entry never counted. The window is measured from when each answer arrived, on the phone's clock: a duration, never an instant against the server's (T1).
+- **Any other failure** still leaves no number standing as if current (part 4a's rule and its test).
+- **When the server's wait ends**, B05 reads the counts once more, and only then. With no wait given, it reads on the next search or visit. No new words: a count missing reads like a count not yet read (T73, never a guessed one).
+
+### Tests first (`tests/find.test.tsx`)
+
+- A refresh refused by the limit keeps the counts shown, with one read sent, and no other read until `retry_after_seconds` passes. Then one read, and its counts are shown.
+- A new search refused by the limit shows the counts read earlier in the window for the entries it shares with the earlier search, in the same zones. An entry never counted draws none, and « Les nombres ne s'additionnent pas » follows the counts shown.
+- Counts read more than 10 minutes before, or for other zones, are not kept.
+- A refusal with no wait sets no timer, and the next search reads again.
+- Part 4a's test stands: a refresh that fails otherwise draws no count.
+
+No new state for the Lab: the screen draws the counts it is given, as before.
