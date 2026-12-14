@@ -7,7 +7,7 @@ import { Pressable, StyleSheet, useWindowDimensions, View, type ViewStyle } from
 import { Icon, type IconName } from "./Icon.tsx";
 import { Link } from "./Link.tsx";
 import { color, hairline, radius, touch } from "./theme.ts";
-import { Txt } from "./Txt.tsx";
+import { HANG, Txt } from "./Txt.tsx";
 
 export function Card({
   children,
@@ -251,8 +251,9 @@ export function Checks({ title, items, testID }: { title: string; items: readonl
 export function Badge({ label, testID }: { label: string; testID?: string }) {
   return (
     <View style={styles.badge} testID={testID}>
+      {/* HANG: on Android a badge's last word was lost ("Votre produit correspondant"), as a button's. */}
       <Txt variant="fine" tone="ink">
-        {label}
+        {label + HANG}
       </Txt>
     </View>
   );

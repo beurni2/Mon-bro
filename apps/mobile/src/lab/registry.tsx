@@ -1367,7 +1367,12 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     </WithTabs>
   ),
   "M04-rien-a-traiter": () => pro("home", "accueil"),
-  "M05-aucune-demande": () => pro("requests", "demandes"),
+  // With slice 5's way to Mes produits, for a role that registers products.
+  "M05-aucune-demande": () => (
+    <WithTabs active="demandes" pro>
+      <ProEmpty tab="requests" scope={fixtures.pro} onBack={noop} onRequests={noop} onProducts={noop} />
+    </WithTabs>
+  ),
   "M05-liste": () => leadsList(labLeads.list),
   "M05-liste-etats": () => leadsList(labLeads.states),
   "M05-liste-etats-bas": () => atEnd(leadsList(labLeads.states)),
