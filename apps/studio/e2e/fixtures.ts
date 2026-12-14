@@ -991,6 +991,11 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
       campaign_eligibility: { status: "pending", missing: ["paid_feature"] },
     }),
   },
+  // The same dossier rejected meanwhile: what a refusal whose answer was lost may have recorded.
+  "web-awa-rejected": {
+    ...dossier,
+    body: awaDecided("rejected", {}, "Adresse introuvable."),
+  },
   // F43: the decisions recorded, as decideVerification answers them.
   "web-awa-decided-approved": {
     ...decided,

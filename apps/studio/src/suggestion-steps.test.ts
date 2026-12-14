@@ -300,6 +300,13 @@ describe("a decision on a suggestion", () => {
     expect(stateIn(await decide(doubt, reject, 3, "tok", undefined))).toMatchObject({ unanswered: KEY });
   });
 
+  it("puts a first decision throttled in no doubt: the throttle came before its key", async () => {
+    called.mockResolvedValueOnce(refusal(429, "RATE_LIMITED"));
+    const throttled = stateIn(await decide(form("reject"), reject, 3, "tok", undefined));
+    expect(throttled).toMatchObject({ view: "reject" });
+    expect(throttled).not.toHaveProperty("unanswered");
+  });
+
   it("says at the entry's field when the API won't take it, dropping it, keeping it out of the choices and reading the suggestion again", async () => {
     called.mockResolvedValueOnce(refusal(422, "INVALID_REQUEST", "entry_id"));
     const outcome = await decide(form("resolve", { refused: [FAMILY] }), resolve, 3, "tok", undefined);

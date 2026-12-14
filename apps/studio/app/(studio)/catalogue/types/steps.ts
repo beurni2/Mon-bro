@@ -20,6 +20,7 @@ import { randomUUID } from "node:crypto";
 
 import { call, type ApiResult, type StudioShopTypeBody, type StudioShopTypeListBody } from "../../../../src/api.ts";
 import {
+  answerOf,
   commandOf,
   digestOf,
   keyFor,
@@ -301,11 +302,7 @@ export async function createType(
       state: { view: "form", command, typed, ...unansweredOf(still), problem: { kind: "unreachable" } },
     };
   }
-  const unanswered = unansweredAfter(
-    from.unanswered,
-    command.key,
-    result.kind === "error" && settlesDoubt(result.error.code),
-  );
+  const unanswered = unansweredAfter(from.unanswered, command.key, answerOf(result));
   const doubt = unanswered === undefined ? {} : { unanswered };
   const form = (fields: Pick<CreateFormState, "invalid" | "problem">, next: CommandKey = command): CreateOutcome => ({
     ended: false,

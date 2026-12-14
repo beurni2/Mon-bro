@@ -7,7 +7,9 @@
 //   the same (src/geography.ts keyFor), so a double press or a retry after a lost answer gets the
 //   first receipt, never a second change.
 // - A change that got no answer may have been made: the page says so, and a retry with the same
-//   reason sends the same key, so it gets the first receipt (./flow.tsx ProblemPanel).
+//   reason sends the same key, so it gets the first receipt (./flow.tsx ProblemPanel). It stays in
+//   doubt until an answer to its own key settles it (`unanswered`, src/command.ts unansweredAfter),
+//   so a refusal after the reason was edited, under another key, never says nothing changed.
 // - A preview the API no longer takes (expired, out of date, or not this operator's) shows "Aperçu
 //   périmé" (F29) with the reason kept, and the list read again: if the change is already in place
 //   (made by another operator, or by a first attempt whose answer was lost), the page says so
@@ -24,7 +26,7 @@ import { randomUUID } from "node:crypto";
 import { formatDateTime } from "@monbro/domain/format";
 
 import { call, type ApiResult, type GeographyChangeBody, type GeographyPreviewBody } from "../../../src/api.ts";
-import { clip } from "../../../src/command.ts";
+import { answerOf, clip, unansweredAfter, unansweredOf } from "../../../src/command.ts";
 import {
   cleanReason,
   digestOf,
@@ -64,6 +66,8 @@ export type GeographyState =
       readonly reason: string;
       /** True when the change was sent without a reason the contract takes (no JavaScript). */
       readonly reasonMissing?: boolean;
+      /** The key of a change that got no answer and may have been made ("*" for several). */
+      readonly unanswered?: string;
       readonly problem?: Problem;
     }
   | {
@@ -157,7 +161,7 @@ export function stateOf(value: unknown): GeographyState {
     const key = command["key"];
     const sentFor = command["sentFor"];
     if (!isText(key, 64) || !(sentFor === null || isText(sentFor, 64))) return LIST;
-    return { view: "preview", preview, command: { key, sentFor }, reason };
+    return { view: "preview", preview, command: { key, sentFor }, reason, ...unansweredOf(value["unanswered"]) };
   }
   if (value["view"] === "stale" && isRecord(value["picked"])) {
     const picked = pickedOf(`${String(value["picked"]["action"])}:${String(value["picked"]["targetId"])}`);
@@ -240,7 +244,7 @@ export async function applyChange(
 ): Promise<Outcome> {
   const text = clip(typed, REASON_MAX + 100);
   const reason = cleanReason(text);
-  const kept = { view: "preview", preview: from.preview, reason: text } as const;
+  const kept = { view: "preview", preview: from.preview, reason: text, ...unansweredOf(from.unanswered) } as const;
   if (reason === null) return next({ ...kept, command: from.command, reasonMissing: true });
   const body = { preview_id: from.preview.body.preview_id, reason };
   const command = keyFor(from.command, await digestOf(body), randomUUID);
@@ -258,6 +262,9 @@ export async function applyChange(
     return next({ view: "applied", change: result.data, effectiveAt, preview: from.preview }, true);
   }
   const picked = { action: from.preview.body.action, targetId: from.preview.body.target_id };
+  // An answer to this key settles it, but a key conflict; a throttle leaves the doubt as it was.
+  const doubt = unansweredOf(unansweredAfter(from.unanswered, command.key, answerOf(result)));
+  const stays = { view: "preview", preview: from.preview, reason: text, ...doubt } as const;
   if (result.kind === "error") {
     const code: string = result.error.code;
     if (code === "UNAUTHENTICATED") return { ended: true };
@@ -266,8 +273,8 @@ export async function applyChange(
     if (STALE.has(code)) return next({ view: "stale", picked, preview: from.preview, reason: text }, true);
     // Not expected (keyFor changes the key with the body), but a new key is the way out.
     if (code === "IDEMPOTENCY_MISMATCH") {
-      return next({ ...kept, command: { key: randomUUID(), sentFor: null }, problem: problemOf(result) });
+      return next({ ...stays, command: { key: randomUUID(), sentFor: null }, problem: problemOf(result) });
     }
   }
-  return next({ ...kept, command, problem: problemOf(result) });
+  return next({ ...stays, command, problem: problemOf(result) });
 }

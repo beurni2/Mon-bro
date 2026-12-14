@@ -20,10 +20,10 @@ import { randomUUID } from "node:crypto";
 
 import { call, type CatalogImageBody } from "../../../../../src/api.ts";
 import {
+  answerOf,
   commandOf,
   digestOf,
   keyFor,
-  settlesDoubt,
   unansweredAfter,
   unansweredOf,
   type CommandKey,
@@ -131,11 +131,7 @@ export async function decide(
     ifMatch: version,
     mock,
   });
-  const unanswered = unansweredAfter(
-    from.unanswered,
-    command.key,
-    result.ok || (result.kind === "error" && settlesDoubt(result.error.code)),
-  );
+  const unanswered = unansweredAfter(from.unanswered, command.key, answerOf(result));
   const base = { image, command, ...(unanswered === undefined ? {} : { unanswered }) };
   const ending = (outcome: Result, reread = false, state: DecisionState = base) =>
     next({ ...state, last: { typed, result: outcome } }, reread);

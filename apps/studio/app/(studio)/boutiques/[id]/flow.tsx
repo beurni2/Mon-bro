@@ -48,7 +48,7 @@ import { StatusPanel } from "../../status.tsx";
 import { verificationStep } from "./actions.ts";
 import { DocumentCard } from "./document-card.tsx";
 import { DocumentReader } from "./document.tsx";
-import type { FormState, Problem, VerificationState } from "./steps.ts";
+import type { FormState, FormView, Problem, VerificationState } from "./steps.ts";
 
 /** The dossier's categories by name, in its order; their ids when the catalog couldn't be read. */
 export interface CategoryNames {
@@ -159,7 +159,15 @@ export function VerificationFlow({
     case "recorded":
       return <RecordedView {...shared} record={state.record} at={state.at} />;
     case "conflict":
-      return <ConflictView {...shared} code={state.code} reason={state.kept.reason} />;
+      return (
+        <ConflictView
+          {...shared}
+          code={state.code}
+          reason={state.kept.reason}
+          form={state.kept.view}
+          uncertain={state.uncertain === true}
+        />
+      );
     case "refused":
       return (
         <>
@@ -285,8 +293,8 @@ function EligibilityCard({
 
 /** What a decision's step didn't get through, with the request's reference when there is one. A
  * decision that got no answer may have been recorded, and its retry with nothing changed gets the
- * first receipt (T54). */
-function ProblemPanel({ problem }: { readonly problem: Problem }) {
+ * first receipt (T54); a refusal says nothing changed only when no earlier decision is in doubt. */
+function ProblemPanel({ problem, doubt }: { readonly problem: Problem; readonly doubt: boolean }) {
   const unknown = problem.kind === "unreachable";
   return (
     <StatusPanel
@@ -300,7 +308,8 @@ function ProblemPanel({ problem }: { readonly problem: Problem }) {
       {problem.kind === "gone" ? <p>{t("verification.problem.gone")}</p> : null}
       {problem.kind === "refused" ? (
         <>
-          <p>{t("common.unchangedRefused")}</p>
+          <p>{t(doubt ? "common.notTaken" : "common.unchangedRefused")}</p>
+          {doubt ? <p className="strong">{t("common.earlier")}</p> : null}
           <p className="secondary">{t("common.reference", { reference: problem.reference })}</p>
         </>
       ) : null}
@@ -751,7 +760,9 @@ function CorrectionView({ state, ...shared }: Shared & { readonly state: FormSta
                 }}
                 onBlur={leave}
               />
-              {state.problem === undefined ? null : <ProblemPanel problem={state.problem} />}
+              {state.problem === undefined ? null : (
+                <ProblemPanel problem={state.problem} doubt={state.unanswered !== undefined} />
+              )}
               <FormButtons
                 shared={shared}
                 label={t("verification.correction.send")}
@@ -856,7 +867,9 @@ function DecisionView({ state, ...shared }: Shared & { readonly state: FormState
             </dl>
             <p>{t("verification.decision.effectBody")}</p>
             <div className="decision">
-              {state.problem === undefined ? null : <ProblemPanel problem={state.problem} />}
+              {state.problem === undefined ? null : (
+                <ProblemPanel problem={state.problem} doubt={state.unanswered !== undefined} />
+              )}
               <FormButtons
                 shared={shared}
                 label={t("verification.decision.confirm")}
@@ -925,7 +938,9 @@ function RejectView({ state, ...shared }: Shared & { readonly state: FormState }
                   <dd>{statusWord("rejected")}</dd>
                 </div>
               </dl>
-              {state.problem === undefined ? null : <ProblemPanel problem={state.problem} />}
+              {state.problem === undefined ? null : (
+                <ProblemPanel problem={state.problem} doubt={state.unanswered !== undefined} />
+              )}
               <FormButtons
                 shared={shared}
                 label={t("verification.reject.confirm")}
@@ -984,18 +999,39 @@ function RecordedView({ record, at, ...shared }: Shared & { readonly record: Ver
   );
 }
 
+/** The statuses each form's decisions leave a dossier in. */
+const FORM_STATUSES: Readonly<Record<FormView, readonly VerificationStatus[]>> = {
+  correction: ["needs_information"],
+  decision: ["approved", "restricted"],
+  reject: ["rejected"],
+};
+
 /** "Le dossier a changé" (handoff 2's F44): another decision was recorded (STATE_CONFLICT), or the
  * dossier changed since it was read (VERSION_CONFLICT). The dossier was read again behind this step;
- * the reason typed is kept for the next decision. */
+ * the reason typed is kept for the next decision. After an earlier decision from this form that got
+ * no answer (`uncertain`), the card says it may have been recorded; a status this form's decisions
+ * leave may be the operator's own, so it isn't called another's. */
 function ConflictView({
   code,
   reason,
+  form,
+  uncertain,
   ...shared
-}: Shared & { readonly code: "VERSION_CONFLICT" | "STATE_CONFLICT"; readonly reason: string }) {
+}: Shared & {
+  readonly code: "VERSION_CONFLICT" | "STATE_CONFLICT";
+  readonly reason: string;
+  readonly form: FormView;
+  readonly uncertain: boolean;
+}) {
   const { verification, today } = shared;
   const last = lastEvent(verification.history);
+  const maybeYours = uncertain && FORM_STATUSES[form].includes(verification.status);
   const titleKey: StringKey =
-    code === "STATE_CONFLICT" ? "verification.conflict.decidedTitle" : "verification.conflict.changedTitle";
+    code === "STATE_CONFLICT"
+      ? maybeYours
+        ? "verification.conflict.recordedTitle"
+        : "verification.conflict.decidedTitle"
+      : "verification.conflict.changedTitle";
   return (
     <>
       <StepHead shared={shared} title={t("verification.conflict.title")} />
@@ -1003,6 +1039,11 @@ function ConflictView({
         <div className="stack">
           <CircleCard id="conflict" icon="clock" tone="warn" title={t(titleKey)}>
             <p>{t("verification.conflict.body")}</p>
+            {uncertain ? (
+              <p className="strong">
+                {t(code === "STATE_CONFLICT" && maybeYours ? "verification.conflict.maybeYours" : "common.earlier")}
+              </p>
+            ) : null}
             {last === null ? null : (
               <p className="secondary">
                 {t("verification.conflict.now", {

@@ -12,10 +12,10 @@ import { randomUUID } from "node:crypto";
 
 import { call } from "../../../../../src/api.ts";
 import {
+  answerOf,
   commandOf,
   digestOf,
   keyFor,
-  settlesDoubt,
   unansweredAfter,
   unansweredOf,
   type CommandKey,
@@ -109,11 +109,7 @@ export async function createCategory(
     const still = unansweredAfter(from.unanswered, command.key, false);
     return stay({ view: "form", command, ...typed, ...unansweredOf(still), problem: { kind: "unreachable" } });
   }
-  const unanswered = unansweredAfter(
-    from.unanswered,
-    command.key,
-    result.kind === "error" && settlesDoubt(result.error.code),
-  );
+  const unanswered = unansweredAfter(from.unanswered, command.key, answerOf(result));
   const doubt = unanswered === undefined ? {} : { unanswered };
   const form = (fields: Pick<FormState, "invalid" | "problem">, next: CommandKey = command): CreateOutcome =>
     stay({ view: "form", command: next, ...typed, ...doubt, ...fields });

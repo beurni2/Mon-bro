@@ -10,7 +10,10 @@
 //   had gone through and the operator then edits the reason, the new key meets the version that
 //   moved: VERSION_CONFLICT, still never a second decision.
 // - A decision that got no answer may have been recorded: the page says so, and a retry with
-//   nothing changed sends the same key (./flow.tsx ProblemPanel).
+//   nothing changed sends the same key (./flow.tsx ProblemPanel). It stays in doubt until an answer
+//   to its own key settles it (`unanswered`, src/command.ts unansweredAfter): a refusal after the
+//   reason was edited, under another key, never says nothing changed, and a conflict says the
+//   decision recorded may be the operator's own.
 // - A dossier changed since it was read (VERSION_CONFLICT) or already decided (STATE_CONFLICT)
 //   shows "Le dossier a changé" (handoff 2's F44) with the reason typed kept, and the dossier read
 //   again behind it. The reason fills only the same form and decision again, so an approval's
@@ -30,12 +33,15 @@ import { formatDateTime } from "@monbro/domain/format";
 
 import { call, type ApiResult, type DocumentReadUrlBody, type VerificationBody } from "../../../../src/api.ts";
 import {
+  answerOf,
   cleanReason,
   clip,
   commandOf,
   digestOf,
   keyFor,
   REASON_MAX,
+  unansweredAfter,
+  unansweredOf,
   type CommandKey,
 } from "../../../../src/command.ts";
 import type { StudioRole } from "../../../../src/roles.ts";
@@ -71,6 +77,8 @@ export type FormState = {
   readonly draft: Draft;
   /** What the decision still lacks, after a send without it. */
   readonly missing?: readonly Missing[];
+  /** The key of a decision that got no answer and may have been recorded ("*" for several). */
+  readonly unanswered?: string;
   readonly problem?: Problem;
 };
 
@@ -101,6 +109,8 @@ export type VerificationState =
       readonly view: "conflict";
       readonly code: "VERSION_CONFLICT" | "STATE_CONFLICT";
       readonly kept: Kept;
+      /** True when an earlier decision got no answer: the change found may be the operator's own. */
+      readonly uncertain?: true;
     }
   | {
       readonly view: "refused";
@@ -213,7 +223,7 @@ export function stateOf(value: unknown): DossierState | FormState {
     const command = commandOf(value["command"]);
     const draft = draftIn(view, value["draft"]);
     if (verification === null || version === null || command === null || draft === null) return DOSSIER;
-    return { view, verification, version, command, draft };
+    return { view, verification, version, command, draft, ...unansweredOf(value["unanswered"]) };
   }
   if (value["view"] === "dossier") return { view: "dossier", kept: keptOf(value["kept"]) };
   return DOSSIER;
@@ -246,7 +256,7 @@ const next = (state: VerificationState, reread = false): Outcome => ({ ended: fa
 /** Sends a decision from its form, for the dossier and version the form opened with. */
 export async function decide(from: FormState, draft: Draft, token: string, mock: string | undefined): Promise<Outcome> {
   const { verification: verificationId, version } = from;
-  const kept = { view: from.view, verification: verificationId, version, draft } as const;
+  const kept = { view: from.view, verification: verificationId, version, draft, ...unansweredOf(from.unanswered) };
   const checked = decisionBody(draft);
   if ("missing" in checked) return next({ ...kept, command: from.command, missing: checked.missing });
   const { body } = checked;
@@ -265,6 +275,9 @@ export async function decide(from: FormState, draft: Draft, token: string, mock:
     const at = decidedAt === undefined ? "" : formatDateTime(decidedAt, { now: result.answeredAt ?? decidedAt });
     return next({ view: "recorded", record: result.data, at }, true);
   }
+  // An answer to this key settles it, but a key conflict; a throttle leaves the doubt as it was.
+  const unanswered = unansweredAfter(from.unanswered, command.key, answerOf(result));
+  const stays = { view: from.view, verification: verificationId, version, draft, ...unansweredOf(unanswered) };
   if (result.kind === "error") {
     const code: string = result.error.code;
     if (code === "UNAUTHENTICATED") return { ended: true };
@@ -272,18 +285,21 @@ export async function decide(from: FormState, draft: Draft, token: string, mock:
       return next({ view: "refused", roles: await viewerRoles(), reference: result.error.request_id });
     }
     if (code === "VERSION_CONFLICT" || code === "STATE_CONFLICT") {
+      // This answer settled its own key: what's still in doubt is an earlier decision, which may be
+      // the change found.
+      const conflict = { reason: draft.reason, view: from.view, decision: draft.decision };
       return next(
-        { view: "conflict", code, kept: { reason: draft.reason, view: from.view, decision: draft.decision } },
+        { view: "conflict", code, kept: conflict, ...(unanswered === undefined ? {} : { uncertain: true }) },
         true,
       );
     }
-    if (code === "NOT_FOUND") return next({ ...kept, command, problem: { kind: "gone" } }, true);
+    if (code === "NOT_FOUND") return next({ ...stays, command, problem: { kind: "gone" } }, true);
     // Not expected (keyFor changes the key with the body), but a new key is the way out.
     if (code === "IDEMPOTENCY_MISMATCH") {
-      return next({ ...kept, command: { key: randomUUID(), sentFor: null }, problem: problemOf(result) });
+      return next({ ...stays, command: { key: randomUUID(), sentFor: null }, problem: problemOf(result) });
     }
   }
-  return next({ ...kept, command, problem: problemOf(result) });
+  return next({ ...stays, command, problem: problemOf(result) });
 }
 
 /** A document's link, ready, or why there's none. */

@@ -41,12 +41,12 @@ import { randomUUID } from "node:crypto";
 
 import { call, type ApiResult, type CatalogEntryBody, type PublishPreviewBody } from "../../../../../src/api.ts";
 import {
+  answerOf,
   clip,
   commandOf,
   digestOf,
   keyFor,
   REASON_MAX,
-  settlesDoubt,
   unansweredAfter,
   unansweredOf,
   type CommandKey,
@@ -297,11 +297,7 @@ export async function publish(
     ifMatch: target.version,
     mock,
   });
-  const unanswered = unansweredAfter(
-    from.unanswered,
-    command.key,
-    result.ok || (result.kind === "error" && settlesDoubt(result.error.code)),
-  );
+  const unanswered = unansweredAfter(from.unanswered, command.key, answerOf(result));
   const doubt = unanswered === undefined ? {} : { unanswered };
   // Not read again: the page keeps the entry as it was, the "before" of F21's "Changement publié";
   // "Ouvrir l'entrée publiée" reads it again.
@@ -439,11 +435,7 @@ export async function discard(from: DiscardState, token: string, mock: string | 
     ifMatch: target.version,
     mock,
   });
-  const unanswered = unansweredAfter(
-    from.unanswered,
-    command.key,
-    result.ok || (result.kind === "error" && settlesDoubt(result.error.code)),
-  );
+  const unanswered = unansweredAfter(from.unanswered, command.key, answerOf(result));
   const doubt = unanswered === undefined ? {} : { unanswered };
   if (result.ok) return reread({ view: "discarded", record: result.data });
   if (result.kind === "unreachable")

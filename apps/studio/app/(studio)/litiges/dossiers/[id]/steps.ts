@@ -17,12 +17,12 @@ import { randomUUID } from "node:crypto";
 
 import { call, type SupportCaseBody } from "../../../../../src/api.ts";
 import {
+  answerOf,
   clip,
   commandOf,
   digestOf,
   keyFor,
   REASON_MAX,
-  settlesDoubt,
   unansweredAfter,
   unansweredOf,
   type CommandKey,
@@ -278,14 +278,12 @@ async function send(
     ifMatch: version,
     mock,
   });
-  const answered = result.ok
-    ? pickCase(result.data) !== null
-    : result.kind === "error" && settlesDoubt(result.error.code);
+  const answered = result.ok ? pickCase(result.data) !== null : answerOf(result);
   const doubtKey = unansweredAfter(from.unanswered[action], command.key, answered);
   const others = withoutDoubt(from, action);
-  // This attempt joins those in doubt only when it got no answer.
+  // This attempt joins those in doubt only when it got no answer (a throttled one wasn't made).
   const kept = from.doubts[action] ?? [];
-  const attempts = answered ? kept : [...kept, { typed, version, since: readAt }].slice(-DOUBTS_KEPT);
+  const attempts = answered === false ? [...kept, { typed, version, since: readAt }].slice(-DOUBTS_KEPT) : kept;
   const state = (key: CommandKey = command): CaseActionState => ({
     commands: { ...from.commands, [action]: key },
     unanswered: doubtKey === undefined ? others.unanswered : { ...others.unanswered, [action]: doubtKey },

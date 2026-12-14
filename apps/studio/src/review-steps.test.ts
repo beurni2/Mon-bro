@@ -103,6 +103,15 @@ describe("the decision", () => {
     expect(stateIn(again).unanswered).toBeUndefined();
   });
 
+  it("puts a first decision throttled in no doubt, and keeps one through a throttle", async () => {
+    called.mockResolvedValueOnce(refusal(429, "RATE_LIMITED"));
+    expect(stateIn(await run(UNSENT, KEPT)).unanswered).toBeUndefined();
+    called.mockResolvedValueOnce(unreachable).mockResolvedValueOnce(refusal(429, "RATE_LIMITED"));
+    const first = await run(UNSENT, KEPT);
+    const key = sentWith(1)?.idempotencyKey;
+    expect(stateIn(await run(stateIn(first), KEPT)).unanswered).toBe(key);
+  });
+
   it("sends edited words under a new key, and says a decision found made may be the operator's own", async () => {
     called.mockResolvedValueOnce(unreachable);
     const first = await run(UNSENT, KEPT);

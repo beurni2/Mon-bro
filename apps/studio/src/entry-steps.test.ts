@@ -222,6 +222,13 @@ describe("publishing a previewed draft", () => {
     });
   });
 
+  it("puts a first attempt throttled in no doubt: the throttle came before its key", async () => {
+    called.mockResolvedValueOnce(refusal("RATE_LIMITED"));
+    const throttled = stateAfter(await publish(preview(), ["var_smart_tv_43_generique"], "", "tok", undefined));
+    expect(throttled).toMatchObject({ view: "preview" });
+    expect(throttled).not.toHaveProperty("unanswered");
+  });
+
   it("turns the preview into the checks' view with those the API refused marked, only the contract's", async () => {
     called.mockResolvedValueOnce(refusal("CATALOG_CHECKS_FAILED", { failed_checks: ["image", "invented"] }));
     const state = stateAfter(await publish(preview(), ["var_smart_tv_43_generique"], "", "tok", undefined));

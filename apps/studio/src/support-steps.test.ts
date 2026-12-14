@@ -203,14 +203,15 @@ describe("choosing an account", () => {
 
 describe("the state the browser sends back", () => {
   it("is taken only as Studio wrote it", () => {
-    const state = reasonState({ created: benCase, caseUnanswered: CASE_KEY });
+    const state = reasonState({ created: benCase, caseUnanswered: CASE_KEY, openUnanswered: KEY });
     expect(stateOf(JSON.parse(JSON.stringify(state)))).toEqual(state);
+    expect(stateOf({ ...state, openUnanswered: "*" })).toEqual({ ...state, openUnanswered: "*" });
     expect(stateOf({ view: "search", found })).toEqual({ view: "search", found });
     expect(stateOf({ ...state, match: { ...debby, suffix: "70124527" } })).toEqual(START);
     expect(stateOf({ ...state, openCommand: { key: "nope", sentFor: null } })).toEqual(START);
-    expect(stateOf({ ...state, created: { id: "x", reference: "nope" }, caseUnanswered: "nope" })).toEqual(
-      reasonState(),
-    );
+    expect(
+      stateOf({ ...state, created: { id: "x", reference: "nope" }, caseUnanswered: "nope", openUnanswered: "nope" }),
+    ).toEqual(reasonState());
     expect(stateOf({ view: "refused" })).toEqual(START);
     expect(stateOf("reason")).toEqual(START);
   });
@@ -356,6 +357,14 @@ describe("opening the account", () => {
     expect(reasonIn(await open(throttled, newCase, "tok", undefined)).caseUnanswered).toBeUndefined();
   });
 
+  it("puts a first attempt throttled in no doubt: the throttle came before its key", async () => {
+    const newCase = sent({ case: "new", statement: "Numéro déclaré perdu." });
+    called.mockResolvedValueOnce(refusal(429, "RATE_LIMITED"));
+    const throttled = reasonIn(await open(reasonState(), newCase, "tok", undefined));
+    expect(throttled.problem).toEqual({ kind: "refused", reference: "req_rate_limited" });
+    expect(throttled.caseUnanswered).toBeUndefined();
+  });
+
   it("reads each refusal of the access", async () => {
     called.mockResolvedValueOnce(refusal(422, "INVALID_REQUEST", "case_id"));
     expect(reasonIn(await open(reasonState(), sent(), "tok", undefined)).problem).toEqual({ kind: "notThisAccount" });
@@ -384,5 +393,44 @@ describe("opening the account", () => {
     const state = reasonIn(await open(reasonState(), sent(), "tok", undefined));
     expect(state.problem).toEqual({ kind: "openUnknown" });
     expect(state.openCommand.key).toBe(KEY);
+    expect(state.openUnanswered).toBe(KEY);
+  });
+
+  it("keeps an access that got no answer in doubt through a refusal of another reason, sent under another key", async () => {
+    called.mockResolvedValueOnce(unreachable).mockResolvedValueOnce(refusal(422, "INVALID_REQUEST", "reason"));
+    const lost = reasonIn(await open(reasonState(), sent(), "tok", undefined));
+    expect(lost.openUnanswered).toBe(KEY);
+    const refused = reasonIn(await open(lost, sent({ reason: "Autre motif." }), "tok", undefined));
+    expect(refused.problem).toEqual({ kind: "refused", reference: "req_invalid_request" });
+    expect(refused.openUnanswered).toBe(KEY);
+    expect(refused.openCommand.key).not.toBe(KEY);
+    // Without a reason nothing is sent, and the doubt stays.
+    expect(reasonIn(await open(refused, sent({ reason: "" }), "tok", undefined)).openUnanswered).toBe(KEY);
+  });
+
+  it("settles an access in doubt with its own key's answer, keeps it through a throttle, and adds none for a first throttled", async () => {
+    called
+      .mockResolvedValueOnce(unreachable)
+      .mockResolvedValueOnce(refusal(429, "RATE_LIMITED"))
+      .mockResolvedValueOnce(refusal(422, "INVALID_REQUEST", "reason"));
+    const lost = reasonIn(await open(reasonState(), sent(), "tok", undefined));
+    const throttled = reasonIn(await open(lost, sent(), "tok", undefined));
+    expect(throttled.openUnanswered).toBe(KEY);
+    expect(reasonIn(await open(throttled, sent(), "tok", undefined)).openUnanswered).toBeUndefined();
+    called.mockResolvedValueOnce(refusal(429, "RATE_LIMITED"));
+    expect(reasonIn(await open(reasonState(), sent(), "tok", undefined)).openUnanswered).toBeUndefined();
+  });
+
+  it("keeps an access in doubt when a resolved case leaves the list, and the key of a conflict on it", async () => {
+    called.mockResolvedValueOnce(refusal(409, "STATE_CONFLICT"));
+    const doubtful = reasonState({ openUnanswered: "6d1e2f3a-4b5c-4d6e-8f70-819203a4b5c6" });
+    expect(reasonIn(await open(doubtful, sent(), "tok", undefined))).toMatchObject({
+      problem: { kind: "resolved" },
+      openUnanswered: "6d1e2f3a-4b5c-4d6e-8f70-819203a4b5c6",
+    });
+    called.mockResolvedValueOnce(refusal(409, "IDEMPOTENCY_MISMATCH"));
+    const mismatch = reasonIn(await open(reasonState(), sent(), "tok", undefined));
+    expect(mismatch.openUnanswered).toBe(KEY);
+    expect(mismatch.openCommand.key).not.toBe(KEY);
   });
 });

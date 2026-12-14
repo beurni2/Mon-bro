@@ -26,12 +26,12 @@ import { formatDateTime } from "@monbro/domain/format";
 import { call, type ApiResult, type MergeBody, type MergePreviewBody } from "../../../../src/api.ts";
 import { idOf, MERGE_CHECKS, mergeBody, type MergeCheck, type MergeMissing } from "../../../../src/catalog.ts";
 import {
+  answerOf,
   clip,
   commandOf,
   digestOf,
   keyFor,
   REASON_MAX,
-  settlesDoubt,
   unansweredAfter,
   unansweredOf,
   type CommandKey,
@@ -289,11 +289,7 @@ export async function applyMerge(
   }
   const source = from.preview.body.source.id;
   const target = from.preview.body.target.id;
-  const unanswered = unansweredAfter(
-    from.unanswered,
-    command.key,
-    result.kind === "error" && settlesDoubt(result.error.code),
-  );
+  const unanswered = unansweredAfter(from.unanswered, command.key, answerOf(result));
   const unsure = uncertainIf(unanswered !== undefined);
   const stillDoubt = unanswered === undefined ? {} : { unanswered };
   if (result.kind === "error") {

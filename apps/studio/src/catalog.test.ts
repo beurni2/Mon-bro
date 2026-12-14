@@ -5,7 +5,7 @@
 // by a send that got no answer (T54).
 import { describe, expect, it } from "vitest";
 
-import type { VariantBody } from "./api.ts";
+import type { ApiErrorBody, VariantBody } from "./api.ts";
 import {
   capitalised,
   decidable,
@@ -23,7 +23,7 @@ import {
   type ProposalStatus,
   type SuggestionDraft,
 } from "./catalog.ts";
-import { commandOf, settlesDoubt, unansweredAfter, unansweredOf } from "./command.ts";
+import { answerOf, commandOf, settlesDoubt, unansweredAfter, unansweredOf } from "./command.ts";
 import { t } from "./strings.ts";
 
 const NB = " ";
@@ -303,6 +303,25 @@ describe("an attempt that got no answer", () => {
     expect(settlesDoubt("IDEMPOTENCY_MISMATCH")).toBe(false);
     for (const code of ["STATE_CONFLICT", "VERSION_CONFLICT", "INVALID_REQUEST", "NOT_FOUND", "FORBIDDEN"]) {
       expect(settlesDoubt(code)).toBe(true);
+    }
+  });
+
+  it("is left as it was by a throttle, which the API gives before it looks up the key: that attempt wasn't made", () => {
+    expect(unansweredAfter(undefined, KEY, null)).toBeUndefined();
+    expect(unansweredAfter(KEY, KEY, null)).toBe(KEY);
+    expect(unansweredAfter(KEY, OTHER, null)).toBe(KEY);
+    expect(unansweredAfter("*", KEY, null)).toBe("*");
+  });
+
+  it("reads an answer as settling its attempt, leaving it in doubt, or saying it wasn't made", () => {
+    const error = (code: ApiErrorBody["code"]) =>
+      ({ ok: false, kind: "error", status: 400, error: { code, message: code, request_id: "req_x" } }) as const;
+    expect(answerOf({ ok: true, status: 200, data: {} })).toBe(true);
+    expect(answerOf({ ok: false, kind: "unreachable" })).toBe(false);
+    expect(answerOf(error("IDEMPOTENCY_MISMATCH"))).toBe(false);
+    expect(answerOf(error("RATE_LIMITED"))).toBeNull();
+    for (const code of ["STATE_CONFLICT", "VERSION_CONFLICT", "INVALID_REQUEST", "NOT_FOUND", "FORBIDDEN"] as const) {
+      expect(answerOf(error(code))).toBe(true);
     }
   });
 

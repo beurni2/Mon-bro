@@ -370,6 +370,7 @@ function ReasonView({
           problem={state.problem}
           act={act}
           doubt={state.caseUnanswered !== undefined}
+          openDoubt={state.openUnanswered !== undefined}
           created={state.created !== undefined}
         />
       )}
@@ -513,16 +514,18 @@ function ReasonView({
 }
 
 /** A refusal says nothing changed only when nothing did: not after a case was opened here (`created`),
- * nor while one opened earlier got no answer (`doubt`). */
+ * nor while a case's opening (`doubt`) or the access's (`openDoubt`) got no answer. */
 function OpenProblemPanel({
   problem,
   act,
   doubt,
+  openDoubt,
   created,
 }: {
   readonly problem: OpenProblem;
   readonly act: Act;
   readonly doubt: boolean;
+  readonly openDoubt: boolean;
   readonly created: boolean;
 }) {
   // Back to the results, to search again: a step of the page, so its state starts over there.
@@ -533,11 +536,9 @@ function OpenProblemPanel({
       </button>
     </form>
   );
-  const panel = (title: string, ...lines: string[]) => (
+  const panel = (title: string, ...lines: (string | null)[]) => (
     <StatusPanel tone="critical" title={title} role="alert" titleId="problem-title">
-      {lines.map((line) => (
-        <p key={line}>{line}</p>
-      ))}
+      {lines.map((line) => (line === null ? null : <p key={line}>{line}</p>))}
     </StatusPanel>
   );
   switch (problem.kind) {
@@ -569,23 +570,13 @@ function OpenProblemPanel({
         </StatusPanel>
       );
     case "refused":
-      return doubt
-        ? panel(
-            t("support.reason.failedTitle"),
-            t("common.notTaken"),
-            t("support.reason.maybeOpened"),
-            t("common.reference", { reference: problem.reference }),
-          )
-        : created
-          ? panel(
-              t("support.reason.failedTitle"),
-              t("common.notTaken"),
-              t("common.reference", { reference: problem.reference }),
-            )
-          : panel(
-              t("support.reason.failedTitle"),
-              t("common.unchangedRefused"),
-              t("common.reference", { reference: problem.reference }),
-            );
+      // Nothing changed only when no case was opened here and no send is in doubt.
+      return panel(
+        t("support.reason.failedTitle"),
+        t(doubt || openDoubt || created ? "common.notTaken" : "common.unchangedRefused"),
+        doubt ? t("support.reason.maybeOpened") : null,
+        openDoubt ? t("support.reason.maybeAccess") : null,
+        t("common.reference", { reference: problem.reference }),
+      );
   }
 }

@@ -34,13 +34,13 @@ import {
 } from "../../../../../../src/api.ts";
 import { idOf } from "../../../../../../src/catalog.ts";
 import {
+  answerOf,
   cleanReason,
   clip,
   commandOf,
   digestOf,
   keyFor,
   REASON_MAX,
-  settlesDoubt,
   unansweredAfter,
   unansweredOf,
   type CommandKey,
@@ -314,9 +314,9 @@ export async function applyArchive(
     };
     return next({ view: "archived", archive });
   }
-  // An answer to this key settles it, but a key conflict or a throttle (src/command.ts settlesDoubt).
-  const answered = result.kind === "error" && settlesDoubt(result.error.code);
-  const unanswered = unansweredAfter(from.unanswered, command.key, answered);
+  // An answer to this key settles it, but a key conflict; a throttle leaves the doubt as it was
+  // (src/command.ts answerOf).
+  const unanswered = unansweredAfter(from.unanswered, command.key, answerOf(result));
   const unsure = uncertainIf(unanswered !== undefined);
   const stillDoubt = unanswered === undefined ? {} : { unanswered };
   if (result.kind === "error") {

@@ -261,6 +261,13 @@ describe("a change", () => {
     expect(stateIn(await applySwitch(first, "Pause", "tok", undefined))).toMatchObject({ unanswered: KEY });
   });
 
+  it("puts a first attempt throttled in no doubt: the throttle came before its key", async () => {
+    called.mockResolvedValueOnce(refusal(429, "RATE_LIMITED"));
+    const throttled = stateIn(await applySwitch(previewing, "Pause", "tok", undefined));
+    expect(throttled).toMatchObject({ view: "preview" });
+    expect(throttled).not.toHaveProperty("unanswered");
+  });
+
   it("keeps its doubt when sent again without a reason", async () => {
     const doubt = { ...previewing, unanswered: KEY };
     expect(stateIn(await applySwitch(doubt, "", "tok", undefined))).toMatchObject({
