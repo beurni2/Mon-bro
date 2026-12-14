@@ -4,13 +4,16 @@
 // they chose that are no longer active count nothing, as the predicate reads them) and the active zones
 // a request would add. The counts are the eligibility predicate's own, through its one caller
 // (./authz/eligibility.ts `registrationCounts`): no term is re-implemented here (T6). They name no
-// branch, price, stock or quote (T73), and an id that names no published entry counts zero (T7).
+// branch, price, stock or quote (T73), and an id that names no published entry counts zero (T7). Each
+// account may read them only so often (./read-limits.ts, `catalog_counts`), before anything it asks
+// is looked at, so one account can't poll a zone's counts.
 
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { problem } from "./answers.ts";
 import { registrationCounts } from "./authz/eligibility.ts";
 import type { Deps } from "./deps.ts";
 import { ownAccount } from "./me.ts";
+import { takeRead } from "./read-limits.ts";
 import { send } from "./respond.ts";
 import { contractInstant } from "./time/instants.ts";
 
@@ -23,6 +26,8 @@ export async function countCatalogRegistrations(
   const answer = await deps.sql.begin(async (tx) => {
     const own = await ownAccount(deps, tx, request);
     if ("refusal" in own) return own;
+    const turn = await takeRead(deps, tx, own.userId, "catalog_counts");
+    if ("refusal" in turn) return turn;
     const extras = body.extra_zone_ids ?? [];
     if (extras.length > 0) {
       // An added zone must be open now, its locality too (spec §28's extra zones; the contract's
@@ -35,9 +40,9 @@ export async function countCatalogRegistrations(
     const mine = await tx<{ zone_id: string }[]>`SELECT zone_id FROM app.buyer_zone WHERE user_id = ${own.userId}`;
     const zones = [...new Set([...mine.map((row) => row.zone_id), ...extras])];
     const counts = await registrationCounts(tx, body.entry_ids, zones);
-    return { counts, now: own.now };
+    return { counts, now: turn.now };
   });
-  if ("refusal" in answer) return problem(reply, answer.refusal);
+  if ("refusal" in answer) return problem(reply, answer.refusal, "facts" in answer ? answer.facts : undefined);
   if ("notActive" in answer) return problem(reply, "ZONE_NOT_ACTIVE", { param: "extra_zone_ids" });
   return send(reply, 200, "self", "CatalogCounts", {
     items: answer.counts.map((count) => ({ entry_id: count.entryId, registrations: count.registrations })),

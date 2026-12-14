@@ -195,6 +195,8 @@ export interface PlantedWorld extends World {
   totp(secret: Buffer): Promise<string>;
   /** The role's account's version now. */
   version(role: PersonRole): Promise<number>;
+  /** Sets the role's account at `reads` counted reads of the registration counts, in a window starting now (0022). */
+  readLimit(role: PersonRole, reads: number): Promise<void>;
   /** A new open zone no buyer chose, in a locality of its own, for a Studio change to act on. */
   freshZone(): Promise<string>;
   /** A live preview of a fresh zone's archive, made by an operator who isn't one of the world's. */
@@ -1949,6 +1951,13 @@ export async function plantWorld(
     async version(role) {
       const [row] = await sql<{ version: number }[]>`SELECT version FROM app.app_user WHERE id = ${personId(role)}`;
       return row?.version ?? 0;
+    },
+    async readLimit(role, reads) {
+      await sql`
+        INSERT INTO app.read_limit (user_id, scope, window_started_at, reads)
+        VALUES (${personId(role)}, 'catalog_counts', pg_catalog.clock_timestamp(), ${reads})
+        ON CONFLICT (user_id, scope)
+        DO UPDATE SET window_started_at = EXCLUDED.window_started_at, reads = EXCLUDED.reads`;
     },
     shops: {
       merchant,

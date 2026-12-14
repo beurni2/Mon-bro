@@ -4195,6 +4195,16 @@ export const MATRIX: readonly Row[] = [
           Promise.resolve({ body: { entry_ids: [planted(world).catalog.variant], extra_zone_ids: [world.ids.zone] } }),
         cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
       },
+      {
+        // Last: each person's account set at its limit (60 reads in 10 minutes; docs/plans/stage-2-read-limits.md).
+        name: "past the account's limit of counted reads",
+        database: "answers",
+        request: async ({ world, role }) => {
+          if (isPerson(role)) await planted(world).readLimit(role, 60);
+          return { body: { entry_ids: [planted(world).catalog.variant], extra_zone_ids: [world.ids.zone] } };
+        },
+        cells: byKind(UNAUTHENTICATED, self(429, "RATE_LIMITED"), UNAUTHENTICATED),
+      },
     ],
   },
   {
