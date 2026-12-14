@@ -286,6 +286,13 @@ describe("a merge that got no answer", () => {
     if (doubtful.view !== "preview") throw new Error("still the preview");
     expect(stateIn(await applyMerge(doubtful, ALL, "Même TV", "tok", undefined))).toMatchObject({ unanswered: KEY });
   });
+
+  it("puts a first attempt throttled in no doubt: the throttle came before its key", async () => {
+    called.mockResolvedValueOnce(refusal(429, "RATE_LIMITED"));
+    const throttled = stateIn(await applyMerge(previewing(), ALL, "Même TV", "tok", undefined));
+    expect(throttled).toMatchObject({ view: "preview" });
+    expect(throttled).not.toHaveProperty("unanswered");
+  });
 });
 
 describe("a preview whose time ran out in the page", () => {

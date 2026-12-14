@@ -145,17 +145,19 @@ const stateWord = (active: boolean) => t(active ? "geography.state.active" : "ge
 /** "1 zone", "4 zones": French keeps 0 and 1 singular. */
 const count = (n: number, one: StringKey, many: StringKey) => t(n > 1 ? many : one, { count: n });
 
-/** Why a step didn't go through, with the request's reference when there is one. A refusal or a
- * failed preview changed nothing; a change that got no answer may have been made, and its retry
- * with the same reason gets the first receipt (T54). */
+/** Why a step didn't go through, with the request's reference when there is one. A change that got
+ * no answer may have been made, and its retry with the same reason gets the first receipt (T54). A
+ * refusal or a failed preview changed nothing, unless an earlier change is still in doubt (`doubt`). */
 function ProblemPanel({
   problem,
   step,
   level = 2,
+  doubt = false,
 }: {
   readonly problem: Problem;
   readonly step: "preview" | "apply";
   readonly level?: 2 | 3;
+  readonly doubt?: boolean;
 }) {
   const unknown = step === "apply" && problem.kind === "unreachable";
   return (
@@ -176,7 +178,8 @@ function ProblemPanel({
       {problem.kind === "unreachable" ? <p>{t(unknown ? "geography.problem.unknown" : "common.unchanged")}</p> : null}
       {problem.kind === "refused" ? (
         <>
-          <p>{t("common.unchangedRefused")}</p>
+          <p>{t(doubt ? "common.notTaken" : "common.unchangedRefused")}</p>
+          {doubt ? <p className="strong">{t("common.earlier")}</p> : null}
           <p className="secondary">{t("common.reference", { reference: problem.reference })}</p>
         </>
       ) : null}
@@ -504,7 +507,9 @@ function PreviewView({ state, ...shared }: Shared & { readonly state: Extract<Ge
               <p id="reason-error" className="field-error" role="alert">
                 {state.reasonMissing === true && empty ? t("geography.preview.reasonMissing") : null}
               </p>
-              {state.problem === undefined ? null : <ProblemPanel problem={state.problem} step="apply" level={3} />}
+              {state.problem === undefined ? null : (
+                <ProblemPanel problem={state.problem} step="apply" level={3} doubt={state.unanswered !== undefined} />
+              )}
               <p className="secondary with-icon">
                 <Icon name="clock" />
                 {t("geography.preview.validFor", { time: duration(left) })}

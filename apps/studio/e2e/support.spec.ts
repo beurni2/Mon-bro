@@ -250,6 +250,32 @@ test("S04 / Motif d'accès: an account's open case is chosen first; a case resol
   await expect(page.getByRole("table", { name: "Comptes trouvés, masqués" }).getByRole("row")).toHaveCount(3);
 });
 
+test("S04 / Motif d'accès: a refusal after an access that got no answer says the account may be open, never that nothing changed", async ({
+  page,
+  context,
+}) => {
+  const accounts = { searchStudioAccounts: "example=web-accounts-two" } as const;
+  await signedIn(context, { ...accounts, openStudioAccount: "code=502" });
+  await page.goto("/litiges");
+  await searchFor(page, "0001");
+  await page.getByRole("button", { name: "Indiquer le motif d’accès au compte B3KD-5RWU", exact: true }).click();
+  await expect(page.getByRole("combobox", { name: "Dossier associé" })).toHaveValue("cas_ben_recovery");
+  await reasonField(page).fill("Examiner la déclaration de numéro perdu.");
+  const openIt = page.getByRole("button", { name: "Ouvrir le compte pour ce dossier" });
+  await openIt.click();
+  await expect(page.getByRole("alert").filter({ hasText: "Accès peut-être ouvert" })).toBeVisible();
+  // Edited, it goes under a new key, so the first one stays in doubt whatever this one's answer.
+  await mock(context, { ...accounts, openStudioAccount: "code=422, example=INVALID_REQUEST" });
+  await reasonField(page).fill("Examiner la déclaration de numéro perdu par téléphone.");
+  await openIt.click();
+  await expect(page.locator("#problem-title")).toBeFocused();
+  await refusedInDoubt(page, "Un envoi précédent resté sans réponse a peut-être déjà ouvert l’accès.");
+  const keys = (await sent("/v1/studio/account-accesses")).map((r) => r.idempotencyKey);
+  expect(keys).toHaveLength(2);
+  expect(keys[1]).not.toBe(keys[0]);
+  await shoot(page, "S04-motif-refuse-apres-doute", ["1280", "390"]);
+});
+
 test("S04 / Compte: the access and the account, still masked, with the requests its case allows", async ({
   page,
   context,

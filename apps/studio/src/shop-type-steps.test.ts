@@ -370,6 +370,13 @@ describe("createType", () => {
     expect(mismatch.command.key).toMatch(UUID);
   });
 
+  it("puts a first attempt throttled in no doubt: the throttle came before its key", async () => {
+    called.mockResolvedValueOnce(refusal(429, "RATE_LIMITED"));
+    const throttled = createState(await createType(NEW, NEW_TYPE, "tok", undefined)) as CreateFormState;
+    expect(throttled.view).toBe("form");
+    expect(throttled).not.toHaveProperty("unanswered");
+  });
+
   it("says a name another type has, a category or a family refused", async () => {
     for (const [param, invalid] of [
       ["name", { name: "taken" }],

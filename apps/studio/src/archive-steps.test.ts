@@ -342,6 +342,13 @@ describe("an archive that got no answer", () => {
       unanswered: KEY,
     });
   });
+
+  it("puts a first attempt throttled in no doubt: the throttle came before its key", async () => {
+    called.mockResolvedValueOnce(refusal(429, "RATE_LIMITED"));
+    const throttled = stateIn(await applyArchive(previewing(), "Doublon retiré", "tok", undefined));
+    expect(throttled).toMatchObject({ view: "preview", problem: { kind: "refused" } });
+    expect(throttled).not.toHaveProperty("unanswered");
+  });
 });
 
 describe("what goes to the browser (T9)", () => {

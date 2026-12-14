@@ -187,6 +187,13 @@ describe("an attempt with no answer", () => {
     expect(conflict).toMatchObject({ reread: true });
   });
 
+  it("puts a first attempt throttled in no doubt: the throttle came before its key", async () => {
+    called.mockResolvedValueOnce(refusal(429, "RATE_LIMITED"));
+    const throttled = stateIn(await run(UNSENT, "note", { text: NOTE }));
+    expect(throttled.unanswered.note).toBeUndefined();
+    expect(throttled.doubts.note).toBeUndefined();
+  });
+
   it("sent again at a new version, reads the case first: one that shows it is done, nothing sent", async () => {
     called.mockResolvedValueOnce(unreachable);
     const first = stateIn(await run(UNSENT, "note", { text: NOTE }));

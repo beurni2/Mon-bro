@@ -8,7 +8,7 @@ import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import Schema from "typebox/schema";
 
 import { WEB_FIXTURES } from "./fixtures.ts";
-import { accessible, mock, plant, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
+import { accessible, mock, plant, refusedInDoubt, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 
@@ -320,6 +320,29 @@ test("a change that got no answer may have been made: the page says so, and its 
   await expect.poll(async () => (await sent("/v1/studio/geography-changes")).length).toBe(2);
   const [first, second] = (await sent("/v1/studio/geography-changes")).map((r) => r.idempotencyKey);
   expect(second).toBe(first);
+});
+
+test("a refusal after a change that got no answer says it may have been made, never that nothing changed", async ({
+  page,
+  context,
+}) => {
+  await openGeography(page, context, { applyGeographyChange: "code=502" });
+  await page.getByRole("button", { name: "Désactiver Pissy" }).click();
+  await reasonField(page).fill("Fermeture de démonstration");
+  const confirm = page.getByRole("button", { name: "Désactiver la zone" });
+  await confirm.click();
+  await expect(page.getByRole("alert").filter({ hasText: "Réponse non reçue" })).toBeVisible();
+  // Edited, it goes under a new key, so the first one stays in doubt whatever this one's answer.
+  await mock(context, { applyGeographyChange: "code=422, example=INVALID_REQUEST" });
+  await reasonField(page).fill("Fermeture de la zone de démonstration");
+  await confirm.click();
+  const problem = page.getByRole("alert").filter({ hasText: "Changement non enregistré" });
+  await expect(problem.getByRole("heading", { name: "Changement non enregistré" })).toBeFocused();
+  await refusedInDoubt(page, "Un envoi précédent est resté sans réponse\u00a0: il a peut-être été enregistré.");
+  const keys = (await sent("/v1/studio/geography-changes")).map((r) => r.idempotencyKey);
+  expect(keys).toHaveLength(2);
+  expect(keys[1]).not.toBe(keys[0]);
+  await shoot(page, "S01-changement-refuse-apres-doute", ["1280", "390"]);
 });
 
 test("a change already in place when its preview went stale says so, and never offers the opposite change", async ({

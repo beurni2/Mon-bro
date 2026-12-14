@@ -214,6 +214,41 @@ describe("a change", () => {
     expect(edited).toMatchObject({ command: { key: keys[2] } });
   });
 
+  describe("in doubt", () => {
+    const KEY = "0f8b6c1e-6a4e-4c1f-9a51-3b8d1c2e4f70";
+    const keyed = { ...previewing, command: { key: KEY, sentFor: null } };
+
+    it("stays in doubt after no answer, through a refusal of the reason edited, sent under another key", async () => {
+      called.mockResolvedValueOnce(unreachable).mockResolvedValueOnce(refusal(422, "INVALID_REQUEST"));
+      const lost = stateIn(await applyChange(keyed, "Fermeture", "tok", undefined));
+      expect(lost).toMatchObject({ view: "preview", unanswered: KEY });
+      if (lost.view !== "preview") return;
+      const refused = stateIn(await applyChange(lost, "Fermeture de la zone", "tok", undefined));
+      expect(refused).toMatchObject({ view: "preview", unanswered: KEY, problem: { kind: "refused" } });
+      expect(called.mock.calls[1]?.[1].idempotencyKey).not.toBe(KEY);
+    });
+
+    it("is settled by its own key's answer, and kept without a reason", async () => {
+      called.mockResolvedValueOnce(unreachable).mockResolvedValueOnce(refusal(422, "INVALID_REQUEST"));
+      const lost = stateIn(await applyChange(keyed, "Fermeture", "tok", undefined));
+      if (lost.view !== "preview") return;
+      expect(stateIn(await applyChange(lost, "", "tok", undefined))).toMatchObject({
+        reasonMissing: true,
+        unanswered: KEY,
+      });
+      expect(stateIn(await applyChange(lost, "Fermeture", "tok", undefined))).not.toHaveProperty("unanswered");
+    });
+
+    it("keeps the key of a conflict on it in doubt, and puts a first change throttled in none", async () => {
+      called.mockResolvedValueOnce(refusal(409, "IDEMPOTENCY_MISMATCH"));
+      expect(stateIn(await applyChange(keyed, "Fermeture", "tok", undefined))).toMatchObject({ unanswered: KEY });
+      called.mockResolvedValueOnce(refusal(429, "RATE_LIMITED"));
+      const throttled = stateIn(await applyChange(keyed, "Fermeture", "tok", undefined));
+      expect(throttled).toMatchObject({ view: "preview", problem: { kind: "refused" } });
+      expect(throttled).not.toHaveProperty("unanswered");
+    });
+  });
+
   it.each(["STATE_CONFLICT", "NOT_FOUND", "PREVIEW_STALE"])(
     "refused as %s shows the stale preview, with the reason, the list read again",
     async (code) => {
@@ -266,6 +301,13 @@ describe("the state the browser sends back", () => {
       reason: "x",
     };
     expect(stateOf(stale)).toEqual(stale);
+  });
+
+  it("keeps a change in doubt as a UUID or *, and nothing else", () => {
+    const KEY = "0f8b6c1e-6a4e-4c1f-9a51-3b8d1c2e4f70";
+    expect(stateOf({ ...previewing, unanswered: KEY })).toEqual({ ...previewing, unanswered: KEY });
+    expect(stateOf({ ...previewing, unanswered: "*" })).toEqual({ ...previewing, unanswered: "*" });
+    expect(stateOf({ ...previewing, unanswered: "key-first" })).toEqual(previewing);
   });
 
   it("keeps a stale preview's mark of a change in place, and only as true", () => {

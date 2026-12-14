@@ -11,6 +11,8 @@
 //   key): once opened, the page keeps it and opens the account with it, so a retry after the access
 //   failed never opens a second case; while its opening is in doubt, only the same words are sent
 //   again (`unansweredAfter`), since other words would need another key and could open a second.
+//   An access that got no answer stays in doubt the same way (`openUnanswered`), so a refusal after
+//   the reason was edited never says nothing changed while the account may be open.
 // - A resolved case (STATE_CONFLICT) leaves the account's list, a case not of this account
 //   (INVALID_REQUEST naming case_id) asks for another, an account gone (NOT_FOUND) asks for a new
 //   search; FORBIDDEN shows the refused state without signing out; 401 ends the session. The reason
@@ -21,13 +23,13 @@ import { formatDateTime } from "@monbro/domain/format";
 
 import { call, type AccountSearchResultBody, type AccountViewBody, type SupportCaseBody } from "../../../src/api.ts";
 import {
+  answerOf,
   cleanReason,
   clip,
   commandOf,
   digestOf,
   keyFor,
   REASON_MAX,
-  settlesDoubt,
   unansweredAfter,
   unansweredOf,
   type CommandKey,
@@ -96,6 +98,8 @@ export interface ReasonState {
   readonly created?: CaseRef;
   /** The key of a new case's opening that got no answer, "*" for several. */
   readonly caseUnanswered?: string;
+  /** The key of an access's opening that got no answer, "*" for several. */
+  readonly openUnanswered?: string;
   readonly missing?: readonly Missing[];
   readonly problem?: OpenProblem;
 }
@@ -164,6 +168,7 @@ export function stateOf(value: unknown): SearchState | ReasonState {
       openCommand,
       ...(created === null ? {} : { created }),
       ...caseDoubt(value["caseUnanswered"]),
+      ...openDoubt(value["openUnanswered"]),
     };
   }
   if (value["view"] === "search") {
@@ -178,11 +183,16 @@ function caseDoubt(value: unknown): { caseUnanswered?: string } {
   return unanswered === undefined ? {} : { caseUnanswered: unanswered };
 }
 
+function openDoubt(value: unknown): { openUnanswered?: string } {
+  const { unanswered } = unansweredOf(value);
+  return unanswered === undefined ? {} : { openUnanswered: unanswered };
+}
+
 const stay = (state: SupportState): Outcome => ({ ended: false, state });
 
 /** The form's state without what the last send said (its problem, what it lacked), and without the
- * new case's doubt when `doubt` is false. */
-function base(from: ReasonState, doubt = true): ReasonState {
+ * new case's doubt when `doubt` is false; the access's doubt is `open`. */
+function base(from: ReasonState, doubt: boolean, open: string | undefined): ReasonState {
   return {
     view: "reason",
     match: from.match,
@@ -191,6 +201,7 @@ function base(from: ReasonState, doubt = true): ReasonState {
     openCommand: from.openCommand,
     ...(from.created === undefined ? {} : { created: from.created }),
     ...(doubt && from.caseUnanswered !== undefined ? { caseUnanswered: from.caseUnanswered } : {}),
+    ...openDoubt(open),
   };
 }
 
@@ -267,7 +278,7 @@ export interface Sent {
  * what the form lacks.
  */
 export async function open(from: ReasonState, sent: Sent, token: string, mock: string | undefined): Promise<Outcome> {
-  const kept = base(from);
+  const kept = base(from, true, from.openUnanswered);
   const reason = cleanReason(clip(sent.reason, KEPT_REASON));
   const fresh = sent.case === "new";
   const chosen = fresh ? null : (casesOf(from).find((c) => c.id === sent.case) ?? null);
@@ -312,7 +323,7 @@ async function openCase(
     idempotencyKey: caseCommand.key,
     mock,
   });
-  const rest = base(from, false);
+  const rest = base(from, false, from.openUnanswered);
   if (result.ok) {
     const created = pickCase(result.data);
     if (created !== null) {
@@ -323,11 +334,7 @@ async function openCase(
     const still = unansweredAfter(from.caseUnanswered, caseCommand.key, false);
     return { outcome: stay({ ...rest, caseCommand, ...caseDoubt(still), problem: { kind: "createUnknown" } }) };
   }
-  const still = unansweredAfter(
-    from.caseUnanswered,
-    caseCommand.key,
-    result.kind === "error" && settlesDoubt(result.error.code),
-  );
+  const still = unansweredAfter(from.caseUnanswered, caseCommand.key, answerOf(result));
   const after = (problem: OpenProblem, command: CommandKey = caseCommand): CaseOpening => ({
     outcome: stay({ ...rest, caseCommand: command, ...caseDoubt(still), problem }),
   });
@@ -363,8 +370,12 @@ async function openAccount(
     idempotencyKey: openCommand.key,
     mock,
   });
+  // An answer to this key settles it, but a key conflict; a throttle leaves the doubt as it was. An
+  // access answered with what Studio won't read stays in doubt, so its retry gets the same receipt.
+  const answered = result.ok ? pickAccount(result.data) !== null : answerOf(result);
+  const doubt = unansweredAfter(from.openUnanswered, openCommand.key, answered);
   const after = (problem: OpenProblem, state: ReasonState = from, command: CommandKey = openCommand): Outcome =>
-    stay({ ...state, openCommand: command, problem });
+    stay({ ...base(state, true, doubt), openCommand: command, problem });
   if (result.ok) {
     const opened = pickAccount(result.data);
     return opened === null ? after({ kind: "openUnknown" }) : { ended: false, opened: opened.access.id };

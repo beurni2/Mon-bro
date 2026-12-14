@@ -14,13 +14,13 @@ import { randomUUID } from "node:crypto";
 
 import { call, type AccountActionBody } from "../../../../../src/api.ts";
 import {
+  answerOf,
   cleanReason,
   clip,
   commandOf,
   digestOf,
   keyFor,
   REASON_MAX,
-  settlesDoubt,
   unansweredAfter,
   unansweredOf,
   type CommandKey,
@@ -154,9 +154,7 @@ export async function act(
     idempotencyKey: command.key,
     mock,
   });
-  const answered = result.ok
-    ? pickAction(result.data) !== null
-    : result.kind === "error" && settlesDoubt(result.error.code);
+  const answered = result.ok ? pickAction(result.data) !== null : answerOf(result);
   const doubt = unansweredAfter(from.unanswered[kind], command.key, answered);
   const others = Object.fromEntries(Object.entries(from.unanswered).filter(([other]) => other !== kind));
   const unanswered = doubt === undefined ? others : { ...others, [kind]: doubt };

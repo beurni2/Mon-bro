@@ -42,12 +42,12 @@ import {
   type SuggestionOutcome,
 } from "../../../../../src/catalog.ts";
 import {
+  answerOf,
   clip,
   commandOf,
   digestOf,
   keyFor,
   REASON_MAX,
-  settlesDoubt,
   unansweredAfter,
   unansweredOf,
   type CommandKey,
@@ -414,11 +414,7 @@ export async function decide(
     // The receipt goes back to the browser with the contract's fields alone (T9, T13).
     return next({ view: "recorded", record: pickSuggestion(result.data), at }, true);
   }
-  const unanswered = unansweredAfter(
-    from.unanswered,
-    command.key,
-    result.kind === "error" && settlesDoubt(result.error.code),
-  );
+  const unanswered = unansweredAfter(from.unanswered, command.key, answerOf(result));
   const stillDoubt = unanswered === undefined ? {} : { unanswered };
   const stay = (problem: Problem, reread = false, key: CommandKey = command) =>
     next({ ...kept, ...stillDoubt, seen: version, command: key, problem }, reread);

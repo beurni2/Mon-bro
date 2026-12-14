@@ -390,6 +390,14 @@ describe("creating an entry", () => {
     });
   });
 
+  it("puts a first attempt throttled in no doubt: the throttle came before its key", async () => {
+    const parent = { kind: "family", id: "cat_televiseurs" } as const;
+    called.mockResolvedValueOnce(ok(CATEGORIES)).mockResolvedValueOnce(refusal("RATE_LIMITED"));
+    const throttled = await create(fresh(), parent, familyForm(), "tok", undefined);
+    if (throttled.ended || "created" in throttled || throttled.state.view !== "form") throw new Error("outcome");
+    expect(throttled.state).not.toHaveProperty("unanswered");
+  });
+
   it("keeps a creation answered with an id Studio won't open in doubt, so its retry gets the same receipt (T54)", async () => {
     const parent = { kind: "family", id: "cat_televiseurs" } as const;
     called.mockResolvedValueOnce(ok(CATEGORIES));

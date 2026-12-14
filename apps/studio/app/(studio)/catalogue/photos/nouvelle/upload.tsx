@@ -14,6 +14,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type SyntheticEvent } from "react";
 
+import { unansweredAfter, unansweredOf } from "../../../../../src/command.ts";
 import { CONTENT_TYPES, fileProblem, type FileProblem, type Ticket } from "../../../../../src/photos.ts";
 import { t } from "../../../../../src/strings.ts";
 import { useHydrated } from "../../../../use-hydrated.ts";
@@ -61,14 +62,29 @@ async function put(ticket: Ticket, file: File): Promise<boolean> {
   }
 }
 
+/** The file's facts as Studio's server is told them. */
+interface SentFile {
+  readonly type: string;
+  readonly size: number;
+  readonly sha256: string;
+}
+
+const sameFile = (a: SentFile, b: SentFile) => a.type === b.type && a.size === b.size && a.sha256 === b.sha256;
+
 export function PhotoUpload() {
   const hydrated = useHydrated();
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   const [problem, setProblem] = useState<FileProblem | null>(null);
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
-  // The key and the image it made: kept for this page while the file is the same (./steps.ts).
-  const command = useRef<UploadState>({});
+  // The key and the image it made: kept for this page while the file is the same (./steps.ts). The
+  // page makes its first key itself, once each time it's shown (one shown again from the browser's
+  // history starts over), so a send whose answer never came back goes again under the same key.
+  const [first] = useState<UploadState>(() => ({ command: { key: crypto.randomUUID(), sentFor: null } }));
+  const command = useRef<UploadState>(first);
+  // The file last sent under that key. Another file takes a new key here: a send whose answer never
+  // came back leaves the key unmarked (Studio's server marks it only in its answer, keyFor).
+  const sentFile = useRef<SentFile | null>(null);
   const busy = phase.kind === "preparing" || phase.kind === "sending";
 
   // A send that ended takes the focus to what it says; a file refused, to its field. Each request is
@@ -92,10 +108,26 @@ export function PhotoUpload() {
     setProblem(null);
     setPhase({ kind: "preparing" });
     let outcome: PageOutcome;
+    let sentWith: string | undefined;
     try {
-      outcome = await ticketStep(command.current, { type: file.type, size: file.size, sha256: await sha256Of(file) });
+      const facts = { type: file.type, size: file.size, sha256: await sha256Of(file) };
+      if (sentFile.current !== null && !sameFile(sentFile.current, facts)) {
+        const { unanswered } = command.current;
+        command.current = {
+          command: { key: crypto.randomUUID(), sentFor: null },
+          ...(unanswered === undefined ? {} : { unanswered }),
+        };
+      }
+      sentFile.current = facts;
+      sentWith = command.current.command?.key;
+      outcome = await ticketStep(command.current, facts);
     } catch {
-      // Studio's own server didn't answer: nothing is known of the image, the same file sends the same key.
+      // Studio's own server didn't answer: the send may have made an image, and stays in doubt; the
+      // same file sends the same key.
+      if (sentWith !== undefined) {
+        const doubt = unansweredAfter(command.current.unanswered, sentWith, false);
+        command.current = { ...command.current, ...unansweredOf(doubt) };
+      }
       setPhase({ kind: "unknown", state: command.current });
       setFocusOn("result");
       return;
@@ -238,7 +270,8 @@ function ResultPanel({ phase, onRetry }: { readonly phase: Phase; readonly onRet
     case "refused":
       return (
         <StatusPanel tone="critical" title={t("photos.upload.failedTitle")} role="alert" titleId="result-title">
-          <p>{t("common.unchangedRefused")}</p>
+          <p>{t(phase.state.unanswered === undefined ? "common.unchangedRefused" : "common.notTaken")}</p>
+          {phase.state.unanswered === undefined ? null : <p className="strong">{t("common.earlier")}</p>}
           <p className="secondary">{t("common.reference", { reference: phase.reference })}</p>
           <p className="secondary">{t("common.help")}</p>
         </StatusPanel>

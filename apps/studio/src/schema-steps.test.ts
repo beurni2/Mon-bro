@@ -213,6 +213,13 @@ describe("publish", () => {
     });
   });
 
+  it("puts a first attempt throttled in no doubt: the throttle came before its key", async () => {
+    called.mockResolvedValueOnce(refusal(429, "RATE_LIMITED"));
+    const throttled = publishState(await publish(FRESH, TARGET, REASON, "tok", undefined)).state;
+    expect(throttled).toMatchObject({ view: "form" });
+    expect(throttled).not.toHaveProperty("unanswered");
+  });
+
   it("reads the page again when the draft changed, the reason and the doubt kept", async () => {
     called.mockResolvedValueOnce(refusal(412, "VERSION_CONFLICT"));
     const doubtful: PublishForm = { ...FRESH, command: { key: KEY, sentFor: "x".repeat(43) }, unanswered: KEY };
@@ -639,6 +646,13 @@ describe("createCategory", () => {
     expect(createState(await createCategory(first, "Maison", "", "tok", undefined))).toMatchObject({
       unanswered: KEY,
     });
+  });
+
+  it("puts a first creation throttled in no doubt: the throttle came before its key", async () => {
+    called.mockResolvedValueOnce(refusal(429, "RATE_LIMITED"));
+    const throttled = createState(await createCategory(NEW, "Maison", "", "tok", undefined));
+    expect(throttled).toMatchObject({ view: "form" });
+    expect(throttled).not.toHaveProperty("unanswered");
   });
 
   it("shows the refused state after FORBIDDEN, ends the session after 401, takes a new key after a mismatch", async () => {

@@ -16,13 +16,13 @@ import { randomUUID } from "node:crypto";
 
 import { call, type ApiResult } from "../../../../../src/api.ts";
 import {
+  answerOf,
   cleanReason,
   clip,
   commandOf,
   digestOf,
   keyFor,
   REASON_MAX,
-  settlesDoubt,
   unansweredAfter,
   unansweredOf,
   type CommandKey,
@@ -131,11 +131,7 @@ export async function publish(
     ifMatch: target.version,
     mock,
   });
-  const unanswered = unansweredAfter(
-    from.unanswered,
-    command.key,
-    result.ok || (result.kind === "error" && settlesDoubt(result.error.code)),
-  );
+  const unanswered = unansweredAfter(from.unanswered, command.key, answerOf(result));
   const doubt = unanswered === undefined ? {} : { unanswered };
   const form = (problem: PublishProblem, next: CommandKey = command): FormState => ({
     view: "form",

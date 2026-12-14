@@ -190,6 +190,13 @@ describe("an action on the account opened", () => {
     expect(throttled.problem).toEqual({ kind: "refused", reference: "req_rate_limited" });
   });
 
+  it("puts a first attempt throttled in no doubt: the throttle came before its key", async () => {
+    called.mockResolvedValueOnce(refusal(429, "RATE_LIMITED"));
+    const throttled = formIn(await act(form(), "revoke_sessions", "acs_ben_1", REASON, "tok", undefined));
+    expect(throttled.unanswered).toEqual({});
+    expect(throttled.problem).toEqual({ kind: "refused", reference: "req_rate_limited" });
+  });
+
   it("starts with no key, and makes each at the first send, so a page shown again never reuses one", async () => {
     expect(UNSENT).toEqual({ view: "form", commands: {}, unanswered: {} });
     const first = requestStateOf(UNSENT);

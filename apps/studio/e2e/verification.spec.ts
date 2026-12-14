@@ -8,7 +8,7 @@
 // pages are searched for a full phone number.
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
-import { accessible, mock, plant, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
+import { accessible, mock, plant, refusedInDoubt, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 /** The contract's example link (createDocumentReadUrl's `url`). */
@@ -579,6 +579,77 @@ test("a decision that got no answer may have been recorded: its retry sends the 
   await expect(page.getByRole("region", { name: "Vérification de la boutique · Approuvée" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Refuser le dossier" })).toHaveCount(0);
 });
+
+test("a refusal after a decision that got no answer says it may have been recorded, never that nothing changed", async ({
+  page,
+  context,
+}) => {
+  await openDossier(page, context, { decideVerification: "code=502" });
+  await page.getByRole("button", { name: "Refuser le dossier" }).click();
+  const reason = page.getByRole("textbox", { name: "Motif du refus" });
+  await reason.fill("Adresse introuvable.");
+  const confirm = page.getByRole("button", { name: "Confirmer le refus" });
+  await confirm.click();
+  await expect(page.getByRole("alert").filter({ hasText: "Réponse non reçue" })).toBeVisible();
+  // Edited, it goes under a new key, so the first one stays in doubt whatever this one's answer.
+  await mock(context, {
+    getStudioVerification: "example=web-awa",
+    decideVerification: "code=422, example=INVALID_REQUEST",
+  });
+  await reason.fill("Adresse et façade introuvables.");
+  await confirm.click();
+  const problem = page.getByRole("alert").filter({ hasText: "Décision non enregistrée" });
+  await expect(problem.getByRole("heading")).toBeFocused();
+  await refusedInDoubt(page, "Un envoi précédent est resté sans réponse\u00a0: il a peut-être été enregistré.");
+  const keys = (await sent(DECISIONS)).map((r) => r.idempotencyKey);
+  expect(keys).toHaveLength(2);
+  expect(keys[1]).not.toBe(keys[0]);
+  await shoot(page, "S03-decision-refusee-apres-doute", ["1280", "390"]);
+});
+
+for (const [found, card, maybe] of [
+  ["web-awa-rejected", "Une décision a été enregistrée", true],
+  ["web-awa-approved", "Une autre décision a été enregistrée", false],
+] as const) {
+  test(`a decision found after one that got no answer is called another's only when this form couldn't have made it (${found}, F44)`, async ({
+    page,
+    context,
+  }) => {
+    await openDossier(page, context, { decideVerification: "code=502" });
+    await page.getByRole("button", { name: "Refuser le dossier" }).click();
+    const reason = page.getByRole("textbox", { name: "Motif du refus" });
+    await reason.fill("Adresse introuvable.");
+    await page.getByRole("button", { name: "Confirmer le refus" }).click();
+    await expect(page.getByRole("alert").filter({ hasText: "Réponse non reçue" })).toBeVisible();
+    // The edited refusal, under a new key, meets a decision recorded meanwhile: the first refusal's,
+    // if it's a refusal; another operator's, if not.
+    await mock(context, {
+      getStudioVerification: `example=${found}`,
+      decideVerification: "code=409, example=STATE_CONFLICT",
+    });
+    await reason.fill("Adresse et façade introuvables.");
+    await page.getByRole("button", { name: "Confirmer le refus" }).click();
+    await expect(title(page)).toHaveText("Le dossier a changé");
+    const conflict = page.getByRole("region", { name: card });
+    await expect(conflict).toBeVisible();
+    const yours = page.getByText(
+      "Un envoi précédent est resté sans réponse\u00a0: la décision enregistrée est peut-être la vôtre.",
+    );
+    await expect(yours).toHaveCount(maybe ? 1 : 0);
+    // Not this refusal's status: the first may still have been recorded before it, and the card says so.
+    await expect(
+      conflict.getByText("Un envoi précédent est resté sans réponse\u00a0: il a peut-être été enregistré."),
+    ).toHaveCount(maybe ? 0 : 1);
+    await expect(page.getByRole("region", { name: "Votre motif saisi" })).toContainText(
+      "Adresse et façade introuvables.",
+    );
+    if (maybe) {
+      await expect(page.getByText("Une autre décision a été enregistrée")).toHaveCount(0);
+      await accessible(page);
+      await shoot(page, "S03-conflit-apres-doute", ["1280", "390"]);
+    }
+  });
+}
 
 test("a decision whose session has ended goes to the sign-in, which says why", async ({ page, context }) => {
   await openDossier(page, context, { decideVerification: "code=401, example=UNAUTHENTICATED" });

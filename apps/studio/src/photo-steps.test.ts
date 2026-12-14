@@ -107,7 +107,38 @@ describe("the upload's ticket", () => {
     const first = stateIn(await ask({}));
     const second = await ask(first, { ...JPEG, sha256: "b".repeat(64) });
     expect(sentWith(1)?.idempotencyKey).not.toBe(sentWith(0)?.idempotencyKey);
-    expect(second).toEqual({ kind: "unknown", state: { command: stateIn(second).command } });
+    // The new file's send got no answer: it stays in doubt, under its own key.
+    expect(second).toEqual({
+      kind: "unknown",
+      state: { command: stateIn(second).command, unanswered: sentWith(1)?.idempotencyKey },
+    });
+  });
+
+  it("keeps a send that got no answer in doubt through another file's refusal, which settles nothing of it", async () => {
+    called.mockResolvedValueOnce(unreachable).mockResolvedValueOnce(refusal(422, "INVALID_REQUEST"));
+    const lost = stateIn(await ask({}));
+    expect(lost.unanswered).toBe(sentWith(0)?.idempotencyKey);
+    const refused = await ask(lost, { ...JPEG, sha256: "b".repeat(64) });
+    expect(refused).toMatchObject({ kind: "refused", state: { unanswered: sentWith(0)?.idempotencyKey } });
+    expect(sentWith(1)?.idempotencyKey).not.toBe(sentWith(0)?.idempotencyKey);
+  });
+
+  it("is settled by its own key's answer, and puts a first send throttled in no doubt", async () => {
+    called.mockResolvedValueOnce(unreachable).mockResolvedValueOnce(refusal(422, "INVALID_REQUEST"));
+    const lost = stateIn(await ask({}));
+    expect(stateIn(await ask(lost))).not.toHaveProperty("unanswered");
+    called.mockResolvedValueOnce(refusal(429, "RATE_LIMITED"));
+    expect(stateIn(await ask({}))).not.toHaveProperty("unanswered");
+  });
+
+  it("sends under the page's own key, unsent yet, so a send whose answer never came back to the page goes again under it", async () => {
+    called.mockResolvedValueOnce(unreachable).mockResolvedValueOnce(ok(ticket()));
+    const page: UploadState = { command: { key: "0b7b2d0e-8a51-4e8b-9e3e-2a0c4d6f8b1a", sentFor: null } };
+    // Studio's own answer was lost: the page still holds the state it had, and sends it again.
+    await ask(page);
+    await ask(page);
+    expect(sentWith(0)?.idempotencyKey).toBe(page.command?.key);
+    expect(sentWith(1)?.idempotencyKey).toBe(page.command?.key);
   });
 
   it("keeps the key after no answer, so the retry makes no second image", async () => {
@@ -154,11 +185,16 @@ describe("the upload's ticket", () => {
     called.mockResolvedValueOnce(refusal(422, "INVALID_REQUEST", "Idempotency-Key"));
     expect(await ask({})).toMatchObject({ kind: "refused", reference: "req_invalid_request" });
     called.mockResolvedValueOnce(refusal(409, "IDEMPOTENCY_MISMATCH"));
-    expect(await ask({ command: { key: "0b7b2d0e-8a51-4e8b-9e3e-2a0c4d6f8b1a", sentFor: null } })).toEqual({
+    // A new key is the way out; the conflicting one stays in doubt, since the API keeps a key only
+    // for a command it made.
+    const mismatch = await ask({ command: { key: "0b7b2d0e-8a51-4e8b-9e3e-2a0c4d6f8b1a", sentFor: null } });
+    expect(mismatch).toMatchObject({
       kind: "refused",
-      state: {},
+      state: { unanswered: "0b7b2d0e-8a51-4e8b-9e3e-2a0c4d6f8b1a", command: { sentFor: null } },
       reference: "req_idempotency_mismatch",
     });
+    expect(stateIn(mismatch).command?.key).toMatch(UUID);
+    expect(stateIn(mismatch).command?.key).not.toBe("0b7b2d0e-8a51-4e8b-9e3e-2a0c4d6f8b1a");
   });
 
   it("reads the file's facts and the state the browser sent back, refusing what it wouldn't send", () => {
@@ -182,6 +218,9 @@ describe("the upload's ticket", () => {
     expect(uploadStateOf({ command, image: "../x" })).toEqual({ command });
     expect(uploadStateOf({ command: { key: "x" }, image: "img_new" })).toEqual({});
     expect(uploadStateOf("x")).toEqual({});
+    expect(uploadStateOf({ command, unanswered: command.key })).toEqual({ command, unanswered: command.key });
+    expect(uploadStateOf({ command, unanswered: "*" })).toEqual({ command, unanswered: "*" });
+    expect(uploadStateOf({ command, unanswered: "../x" })).toEqual({ command });
   });
 });
 
@@ -235,6 +274,15 @@ describe("an image's decision", () => {
     const outcome = await run(UNSENT, REJECT);
     expect(sentWith()?.body).toEqual({ outcome: "reject", reason: "Un numéro de téléphone est visible." });
     expect(resultIn(outcome)).toEqual({ kind: "done", outcome: "reject" });
+  });
+
+  it("puts a first decision throttled in no doubt, and keeps one through a throttle", async () => {
+    called.mockResolvedValueOnce(refusal(429, "RATE_LIMITED"));
+    expect(stateIn(await run(UNSENT, REJECT)).unanswered).toBeUndefined();
+    called.mockResolvedValueOnce(unreachable).mockResolvedValueOnce(refusal(429, "RATE_LIMITED"));
+    const first = await run(UNSENT, REJECT);
+    const key = sentWith(1)?.idempotencyKey;
+    expect(stateIn(await run(stateIn(first), REJECT)).unanswered).toBe(key);
   });
 
   it("sends nothing while a field is missing, and keeps what was typed", async () => {

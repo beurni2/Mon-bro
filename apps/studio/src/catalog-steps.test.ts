@@ -373,6 +373,13 @@ describe("a decision", () => {
     expect(stateIn(await decide(first, approve, 3, "tok", undefined))).toMatchObject({ unanswered: KEY });
   });
 
+  it("puts a first attempt throttled in no doubt: the throttle came before its key", async () => {
+    called.mockResolvedValueOnce(refusal(429, "RATE_LIMITED"));
+    const throttled = stateIn(await decide(form("approve"), approve, 3, "tok", undefined));
+    expect(throttled).toMatchObject({ view: "approve" });
+    expect(throttled).not.toHaveProperty("unanswered");
+  });
+
   it("says at the variant's field when the API won't take it, dropping it, keeping it out of the choices and reading the proposal again", async () => {
     called.mockResolvedValueOnce(refusal(422, "INVALID_REQUEST", "entry_id"));
     const other = { id: "var_ecranor_43ex1", label: "Écranor 43EX1", line: "" };

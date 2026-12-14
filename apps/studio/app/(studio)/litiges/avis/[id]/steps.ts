@@ -18,12 +18,12 @@ import { randomUUID } from "node:crypto";
 
 import { call, type ReviewReportBody } from "../../../../../src/api.ts";
 import {
+  answerOf,
   clip,
   commandOf,
   digestOf,
   keyFor,
   REASON_MAX,
-  settlesDoubt,
   unansweredAfter,
   unansweredOf,
   type CommandKey,
@@ -124,11 +124,7 @@ export async function decide(
     idempotencyKey: command.key,
     mock,
   });
-  const unanswered = unansweredAfter(
-    from.unanswered,
-    command.key,
-    result.ok || (result.kind === "error" && settlesDoubt(result.error.code)),
-  );
+  const unanswered = unansweredAfter(from.unanswered, command.key, answerOf(result));
   const base = { report, command, ...(unanswered === undefined ? {} : { unanswered }) };
   const ending = (outcome: Result, reread = false, state: DecisionState = base) =>
     next({ ...state, last: { typed, result: outcome } }, reread);

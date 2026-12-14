@@ -5,7 +5,12 @@
 //   (its type, its size and its SHA-256, worked out in the browser; src/command.ts keyFor): a double
 //   press, a retry after a lost answer, or a retry after the file's `PUT` failed returns the same
 //   image with a freshly signed URL, never a second image. Once the file has arrived, the same key
-//   answers STATE_CONFLICT, and the page goes to the image. Another file takes a new key.
+//   answers STATE_CONFLICT, and the page goes to the image. Another file takes a new key. The page
+//   makes its first key itself (./upload.tsx), so a send whose answer was lost, even Studio's own,
+//   goes again under the same key.
+// - A send that got no answer stays in doubt until an answer to its own key settles it
+//   (`unanswered`, src/command.ts unansweredAfter), so a refusal for another file never says nothing
+//   changed while the first may have made an image.
 // - The ticket is kept only under the storage origin's upload path (src/photos.ts pickTicket), and
 //   only when it declares the file's own type, else nothing is sent (T15). It goes back only to the
 //   page that asked, never into its address, a cookie, a log or the page's HTML.
@@ -15,7 +20,15 @@
 import { randomUUID } from "node:crypto";
 
 import { call, type CatalogImageUploadBody } from "../../../../../src/api.ts";
-import { commandOf, digestOf, keyFor, type CommandKey } from "../../../../../src/command.ts";
+import {
+  answerOf,
+  commandOf,
+  digestOf,
+  keyFor,
+  unansweredAfter,
+  unansweredOf,
+  type CommandKey,
+} from "../../../../../src/command.ts";
 import {
   CONTENT_TYPES,
   MAX_BYTES,
@@ -38,6 +51,8 @@ export interface FileFacts {
 export interface UploadState {
   readonly command?: CommandKey;
   readonly image?: string;
+  /** The key of a send that got no answer and may have made an image ("*" for several). */
+  readonly unanswered?: string;
 }
 
 /** How asking ended, as the page says it. Each but the session's end carries the state to keep. */
@@ -78,14 +93,15 @@ export function factsOf(value: unknown): FileFacts | null {
   return { type, size, sha256 };
 }
 
-/** The state the browser sent back, checked: the key and its file, and the image; anything
- * malformed is the state before any send. */
+/** The state the browser sent back, checked: the key and its file, the image, and a send in doubt;
+ * anything malformed is the state before any send. */
 export function uploadStateOf(value: unknown): UploadState {
   if (!isRecord(value)) return {};
+  const doubt = unansweredOf(value["unanswered"]);
   const command = commandOf(value["command"]);
-  if (command === null) return {};
+  if (command === null) return doubt;
   const image = photoIdOf(value["image"]);
-  return image === null ? { command } : { command, image };
+  return image === null ? { command, ...doubt } : { command, image, ...doubt };
 }
 
 /** Asks where to put the file. */
@@ -102,9 +118,6 @@ export async function askTicket(
     await digestOf({ type: facts.type, size: facts.size, sha256: facts.sha256 }),
     randomUUID,
   );
-  // Another file, another key: the image the last one made isn't this one's.
-  const same = previous.command?.key === command.key;
-  const kept: UploadState = same && previous.image !== undefined ? { command, image: previous.image } : { command };
   const result = await call<CatalogImageUploadBody>("createStudioCatalogUpload", {
     method: "post",
     path: "/v1/studio/catalog-images",
@@ -113,9 +126,15 @@ export async function askTicket(
     idempotencyKey: command.key,
     mock,
   });
+  // An answer to this key settles it, but a key conflict; a throttle leaves the doubt as it was.
+  const doubt = unansweredOf(unansweredAfter(previous.unanswered, command.key, answerOf(result)));
+  // Another file, another key: the image the last one made isn't this one's.
+  const same = previous.command?.key === command.key;
+  const kept: UploadState =
+    same && previous.image !== undefined ? { command, image: previous.image, ...doubt } : { command, ...doubt };
   if (result.ok) {
     const image = isRecord(result.data) ? photoIdOf(result.data["image_id"]) : null;
-    const state: UploadState = image === null ? kept : { command, image };
+    const state: UploadState = image === null ? kept : { command, image, ...doubt };
     const ticket = pickTicket(result.data, storage);
     // Storage is told the type the API was asked for, the file's own, or nothing is sent.
     const declared = ticket?.headers.find((header) => header.name.toLowerCase() === "content-type");
@@ -134,8 +153,9 @@ export async function askTicket(
     case "STATE_CONFLICT":
       return { kind: "arrived", state: kept, image: kept.image ?? null };
     case "IDEMPOTENCY_MISMATCH":
-      // Not expected (keyFor changes the key with the file), but a new key is the way out.
-      return { kind: "refused", state: {}, reference };
+      // Not expected (keyFor changes the key with the file), but a new key is the way out; the key
+      // stays in doubt, since the API keeps a key only for a command it made.
+      return { kind: "refused", state: { command: { key: randomUUID(), sentFor: null }, ...doubt }, reference };
     default:
       if (code === "INVALID_REQUEST" && result.error.param === "content_type") {
         return { kind: "file", state: kept, problem: "type" };

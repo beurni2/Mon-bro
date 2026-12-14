@@ -319,6 +319,134 @@ test("S02 / Ajouter une photo / envoi peut-être préparé: no answer, then the 
   expect(requested.filter((r) => r.method === "PUT")).toHaveLength(1);
 });
 
+test("S02 / Ajouter une photo / refus après un envoi sans réponse: another file refused says the first may have made an image, never that nothing changed", async ({
+  page,
+  context,
+}) => {
+  const requested = await storage(context);
+  await signedIn(context, { createStudioCatalogUpload: "code=502" });
+  await page.goto("/catalogue/photos/nouvelle");
+  await expect(page.getByRole("button", { name: "Envoyer la photo" })).toBeEnabled();
+  await page.getByLabel("Fichier de la photo").setInputFiles(JPEG);
+  await page.getByRole("button", { name: "Envoyer la photo" }).click();
+  await expect(result(page)).toHaveText("Envoi peut-être préparé");
+  // Another file: another key, so the first stays in doubt whatever this one's answer.
+  await mock(context, { createStudioCatalogUpload: "code=422, example=INVALID_REQUEST" });
+  await page
+    .getByLabel("Fichier de la photo")
+    .setInputFiles({ ...JPEG, name: "autre.jpg", buffer: Buffer.from("other bytes, still no picture") });
+  await page.getByRole("button", { name: "Envoyer la photo" }).click();
+  await expect(result(page)).toHaveText("Envoi non préparé");
+  await expect(result(page)).toBeFocused();
+  await refusedInDoubt(page, "Un envoi précédent est resté sans réponse\u00a0: il a peut-être été enregistré.");
+  const keys = (await sent(LIBRARY, "POST")).map((r) => r.idempotencyKey);
+  expect(keys).toHaveLength(2);
+  expect(keys[1]).not.toBe(keys[0]);
+  expect(requested).toHaveLength(0);
+  await shoot(page, "S02-ajouter-une-photo-refus-apres-doute", ["390", "1280"]);
+});
+
+test("S02 / Ajouter une photo / réponse perdue en route: the first key comes with the page, so the retry sends it again", async ({
+  page,
+  context,
+}) => {
+  await storage(context);
+  await signedIn(context, {
+    createStudioCatalogUpload: "example=web-photo-ticket",
+    getStudioCatalogImage: "example=web-photo-checking",
+  });
+  await page.goto("/catalogue/photos/nouvelle");
+  await expect(page.getByRole("button", { name: "Envoyer la photo" })).toBeEnabled();
+  // Studio's server asks the API, but its answer never reaches the page.
+  let lost = false;
+  await page.route(
+    (url) => url.pathname === "/catalogue/photos/nouvelle",
+    async (route) => {
+      if (route.request().method() !== "POST" || lost) {
+        await route.fallback();
+        return;
+      }
+      lost = true;
+      await route.fetch();
+      await route.abort("connectionreset");
+    },
+  );
+  await page.getByLabel("Fichier de la photo").setInputFiles(JPEG);
+  await page.getByRole("button", { name: "Envoyer la photo" }).click();
+  await expect(result(page)).toHaveText("Envoi peut-être préparé");
+  await page.getByRole("button", { name: "Envoyer la photo" }).click();
+  await expect(page).toHaveURL(`${BASE}/catalogue/photos/img_web_new`);
+  const keys = (await sent(LIBRARY, "POST")).map((r) => r.idempotencyKey);
+  expect(keys).toHaveLength(2);
+  expect(keys[0]).toMatch(UUID);
+  expect(keys[1]).toBe(keys[0]);
+});
+
+test("S02 / Ajouter une photo / réponse perdue, puis un autre fichier refusé: the lost send stays in doubt, and the other file goes under a new key", async ({
+  page,
+  context,
+}) => {
+  await storage(context);
+  await signedIn(context, { createStudioCatalogUpload: "example=web-photo-ticket" });
+  await page.goto("/catalogue/photos/nouvelle");
+  await expect(page.getByRole("button", { name: "Envoyer la photo" })).toBeEnabled();
+  let lost = false;
+  await page.route(
+    (url) => url.pathname === "/catalogue/photos/nouvelle",
+    async (route) => {
+      if (route.request().method() !== "POST" || lost) {
+        await route.fallback();
+        return;
+      }
+      lost = true;
+      await route.fetch();
+      await route.abort("connectionreset");
+    },
+  );
+  await page.getByLabel("Fichier de la photo").setInputFiles(JPEG);
+  await page.getByRole("button", { name: "Envoyer la photo" }).click();
+  await expect(result(page)).toHaveText("Envoi peut-être préparé");
+  await mock(context, { createStudioCatalogUpload: "code=422, example=INVALID_REQUEST" });
+  await page
+    .getByLabel("Fichier de la photo")
+    .setInputFiles({ ...JPEG, name: "autre.jpg", buffer: Buffer.from("other bytes, still no picture") });
+  await page.getByRole("button", { name: "Envoyer la photo" }).click();
+  await expect(result(page)).toHaveText("Envoi non préparé");
+  await refusedInDoubt(page, "Un envoi précédent est resté sans réponse\u00a0: il a peut-être été enregistré.");
+  const keys = (await sent(LIBRARY, "POST")).map((r) => r.idempotencyKey);
+  expect(keys).toHaveLength(2);
+  expect(keys[1]).toMatch(UUID);
+  expect(keys[1]).not.toBe(keys[0]);
+});
+
+test("S02 / Ajouter une photo / retour arrière: the page shown again from the history makes a new key, so the next file is never the last one's", async ({
+  page,
+  context,
+}) => {
+  await storage(context);
+  await signedIn(context, {
+    createStudioCatalogUpload: "example=web-photo-ticket",
+    getStudioCatalogImage: "example=web-photo-checking",
+  });
+  await page.goto("/catalogue/photos/nouvelle");
+  await expect(page.getByRole("button", { name: "Envoyer la photo" })).toBeEnabled();
+  await page.getByLabel("Fichier de la photo").setInputFiles(JPEG);
+  await page.getByRole("button", { name: "Envoyer la photo" }).click();
+  await expect(page).toHaveURL(`${BASE}/catalogue/photos/img_web_new`);
+  await page.goBack();
+  await expect(page).toHaveURL(`${BASE}/catalogue/photos/nouvelle`);
+  await expect(page.getByRole("button", { name: "Envoyer la photo" })).toBeEnabled();
+  await page
+    .getByLabel("Fichier de la photo")
+    .setInputFiles({ ...JPEG, name: "autre.jpg", buffer: Buffer.from("other bytes, still no picture") });
+  await page.getByRole("button", { name: "Envoyer la photo" }).click();
+  await expect.poll(async () => (await sent(LIBRARY, "POST")).length).toBe(2);
+  const keys = (await sent(LIBRARY, "POST")).map((r) => r.idempotencyKey);
+  expect(keys[0]).toMatch(UUID);
+  expect(keys[1]).toMatch(UUID);
+  expect(keys[1]).not.toBe(keys[0]);
+});
+
 test("S02 / Ajouter une photo / refusé: a role that can't upload reads why, and nothing is put", async ({
   page,
   context,

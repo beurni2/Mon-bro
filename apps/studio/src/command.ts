@@ -3,6 +3,7 @@
 // API's clock. S01's geography (./geography.ts), S02's catalogue (./catalog.ts) and S03's
 // verification (./verification.ts) use them; src/geography.test.ts and src/catalog.test.ts test
 // them.
+import type { ApiResult } from "./api.ts";
 
 /** Seconds a preview or a document's link had left when the API answered, on the API's clock (T1):
  * the page counts down from there with the browser's monotonic clock, never comparing its own date
@@ -57,9 +58,15 @@ export async function digestOf(body: unknown): Promise<string> {
  * The key of a command's attempt that got no answer, which may have been applied: after an attempt
  * sent with `key`, the attempt still in doubt. An answer to the same key settles it (the API returns
  * the first receipt for a key it applied, T54); an answer to another key (the body was edited since)
- * settles nothing about the first, and "*" stands for several keys in doubt.
+ * settles nothing about the first, and "*" stands for several keys in doubt. An attempt that wasn't
+ * made (`answered` null: a throttle, `answerOf`) leaves the doubt as it was.
  */
-export function unansweredAfter(previous: string | undefined, key: string, answered: boolean): string | undefined {
+export function unansweredAfter(
+  previous: string | undefined,
+  key: string,
+  answered: boolean | null,
+): string | undefined {
+  if (answered === null) return previous;
   if (answered) return previous === key ? undefined : previous;
   return previous === undefined || previous === key ? key : "*";
 }
@@ -76,6 +83,20 @@ export function unansweredAfter(previous: string | undefined, key: string, answe
  */
 export function settlesDoubt(code: string): boolean {
   return code !== "RATE_LIMITED" && code !== "IDEMPOTENCY_MISMATCH";
+}
+
+/**
+ * What an answer says of the attempt it answers, for `unansweredAfter`: true when it settles it (a
+ * success, or an error answer that settlesDoubt names); false when it leaves it in doubt (no answer,
+ * or a key conflict); null when it says the attempt wasn't made: a throttle, which the API gives
+ * before it looks up the key, so a send throttled with no doubt before it leaves none, and one in
+ * doubt before it stays so (the API lane's rule for any limiter on a command: its 429 comes before
+ * the command's transaction, never after a commit).
+ */
+export function answerOf(result: ApiResult<unknown>): boolean | null {
+  if (result.ok) return true;
+  if (result.kind === "unreachable") return false;
+  return result.error.code === "RATE_LIMITED" ? null : settlesDoubt(result.error.code);
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
