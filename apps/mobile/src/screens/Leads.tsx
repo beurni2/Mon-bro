@@ -4,8 +4,9 @@
 //   per lead: the product, the quantity, the condition, the required attributes and the expiry, then
 //   the branch's registered product it matched, its catalog photo labelled (or the labelled
 //   placeholder, FQ56), then "Voir cette demande". No budget, buyer name or phone exists here (T8);
-//   F16's "Recherche RCH-4827" is left out (FQ48: no short reference), and a badge says what isn't
-//   a plain open lead (the branch's offer, a pause, or a lead that ended, FQ69).
+//   the request's short reference badge comes first, as F16's « Recherche RCH-4827 » (FQ48), then
+//   a badge says what isn't a plain open lead (the branch's offer, a pause, or a lead that ended,
+//   FQ69).
 // - F17 · Détail, F18 · À reconfirmer, F19 · Expirée, F20 · Déjà répondu and F21 · Demande close,
 //   by the state the flow gives (src/pro/leadWords.ts `leadPageOf`), with "Demande en pause" built
 //   from components. The buttons that open slice 6's composer and offer come with it.
