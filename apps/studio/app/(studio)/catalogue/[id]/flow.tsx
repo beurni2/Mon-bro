@@ -632,7 +632,7 @@ function ProblemPanel({
       ) : null}
       {problem?.kind === "refused" ? (
         <>
-          <p>{t(unanswered ? "catalog.problem.refused" : "common.unchangedRefused")}</p>
+          <p>{t(unanswered ? "common.notTaken" : "common.unchangedRefused")}</p>
           <p className="secondary">{t("common.reference", { reference: problem.reference })}</p>
         </>
       ) : null}

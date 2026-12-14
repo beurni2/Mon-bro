@@ -147,7 +147,7 @@ function ProblemPanel({ problem, doubt }: { readonly problem: PublishProblem; re
           titleId="problem-title"
           level={3}
         >
-          <p>{t("common.unchangedRefused")}</p>
+          <p>{t(doubt ? "common.notTaken" : "common.unchangedRefused")}</p>
           {problem.reference === "" ? null : (
             <p className="secondary">{t("common.reference", { reference: problem.reference })}</p>
           )}

@@ -167,9 +167,9 @@ function ProblemPanel({ problem, doubt }: { readonly problem: CreateProblem; rea
           role="alert"
           titleId="problem-title"
         >
-          <p>{t("common.unchangedRefused")}</p>
+          <p>{t(doubt ? "common.notTaken" : "common.unchangedRefused")}</p>
+          {doubt ? <p className="strong">{t("catalog.schemas.createMaybe")}</p> : null}
           <p className="secondary">{t("common.reference", { reference: problem.reference })}</p>
-          {doubt ? <p className="strong">{t("catalog.schemas.createUnknown")}</p> : null}
         </StatusPanel>
       );
     case "doubtChanged":

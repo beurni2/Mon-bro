@@ -180,7 +180,7 @@ function ResultPanel({
       return (
         <StatusPanel tone="critical" role="alert" titleId="result-title" title={t("photos.revoke.failedTitle")}>
           {/* With an attempt still in doubt, nothing says it wasn't made: the line by the button says it may have been. */}
-          <p>{t(doubt ? "photos.revoke.notTaken" : "common.unchangedRefused")}</p>
+          <p>{t(doubt ? "common.notTaken" : "common.unchangedRefused")}</p>
           <p className="secondary">{t("common.reference", { reference: result.reference })}</p>
           <p className="secondary">{t("common.help")}</p>
           <Link className="link-button" href={imageHref(image.id)} prefetch={false}>

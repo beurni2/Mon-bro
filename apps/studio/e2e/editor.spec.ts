@@ -8,7 +8,7 @@
 // If-Match.
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
-import { accessible, mock, plant, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
+import { accessible, mock, plant, refusedInDoubt, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const ENTRY = "/catalogue/produits/var_telesahel_43ts";
@@ -460,4 +460,30 @@ test("creating is an administrator's, and a family that isn't there takes no var
   await page.goto("/catalogue/produits/nouvelle-famille?categorie=cat_inconnue");
   await expect(page.getByRole("status", { name: "Catégorie introuvable" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Choisir la catégorie" })).toBeVisible();
+});
+
+test("a creation refused after one that got no answer says the first may have been made, never that nothing changed (T54)", async ({
+  page,
+  context,
+}) => {
+  await signIn(context, { getStudioCatalogEntry: "example=web-entries-by-id", createCatalogVariant: "code=502" });
+  await page.goto("/catalogue/produits/nouvelle-variante?famille=prd_smart_tv_43");
+  await expect(title(page)).toHaveText("Ajouter une variante");
+  const form = fields(page);
+  await form.getByRole("textbox", { name: "Titre" }).fill("Télésahel 43TW · 43 pouces");
+  await form.getByRole("textbox", { name: "Marque" }).fill("Télésahel");
+  await form.getByRole("textbox", { name: "Référence fabricant" }).fill("43TW");
+  await page.getByRole("button", { name: "Créer le brouillon" }).click();
+  await expect(page.getByRole("alert", { name: "Réponse non reçue" })).toBeVisible();
+  // The same form under the same key, refused without settling it: the first stays in doubt.
+  await mock(context, {
+    getStudioCatalogEntry: "example=web-entries-by-id",
+    createCatalogVariant: "code=409, example=IDEMPOTENCY_MISMATCH",
+  });
+  await page.getByRole("button", { name: "Créer le brouillon" }).click();
+  await expect(page.getByRole("alert", { name: "Brouillon non créé" })).toBeVisible();
+  await refusedInDoubt(page, "Un envoi précédent est resté sans réponse\u00a0: il a peut-être été enregistré.");
+  const posts = await sent("/v1/studio/catalog-variants", "POST");
+  expect(posts).toHaveLength(2);
+  expect(posts[1]?.idempotencyKey).toBe(posts[0]?.idempotencyKey);
 });

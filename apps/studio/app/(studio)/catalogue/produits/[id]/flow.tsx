@@ -1205,13 +1205,16 @@ function VariantsCard({
 }
 
 /** Why a step didn't go through, in its words: what happened, what changed (nothing, or perhaps the
- * step itself when no answer came), and the reference. */
+ * step itself when no answer came), and the reference. A refusal while an earlier attempt is in doubt
+ * (`doubt`) says so, never that nothing changed. */
 function ProblemPanel({
   problem,
   step,
+  doubt = false,
 }: {
   readonly problem: Problem;
   readonly step: "preview" | "publish" | "discard" | "save";
+  readonly doubt?: boolean;
 }) {
   const unknown = problem.kind === "unreachable";
   const title = unknown
@@ -1234,9 +1237,14 @@ function ProblemPanel({
               ? "catalog.entries.problem.unknownPublish"
               : step === "discard"
                 ? "catalog.entries.problem.unknownDiscard"
-                : "catalog.entries.problem.unknownPreview",
+                : doubt
+                  ? "common.noAnswer"
+                  : "catalog.entries.problem.unknownPreview",
           )}
         </p>
+      ) : null}
+      {problem.kind === "unreachable" && doubt && step !== "publish" && step !== "discard" ? (
+        <p className="strong">{t("common.earlier")}</p>
       ) : null}
       {problem.kind === "gone" ? <p>{t("catalog.entries.problem.gone")}</p> : null}
       {problem.kind === "stale" ? <p>{t("catalog.entries.problem.stale")}</p> : null}
@@ -1253,7 +1261,8 @@ function ProblemPanel({
       ) : null}
       {problem.kind === "refused" ? (
         <>
-          <p>{t("common.unchangedRefused")}</p>
+          <p>{t(doubt ? "common.notTaken" : "common.unchangedRefused")}</p>
+          {doubt ? <p className="strong">{t("common.earlier")}</p> : null}
           {problem.reference === null ? null : (
             <p className="secondary">{t("common.reference", { reference: problem.reference })}</p>
           )}
@@ -1329,6 +1338,7 @@ function ChecksView({ entry, badge, act, pending, titleRef, state }: Shared & { 
         <ProblemPanel
           problem={state.problem}
           step={state.problem.kind === "checks" || state.problem.kind === "stale" ? "publish" : "preview"}
+          doubt={state.unanswered !== undefined}
         />
       )}
       <div className="recordgrid">
@@ -1498,7 +1508,9 @@ function ReadyView({ entry, badge, act, pending, titleRef, state }: Shared & { r
         <p className="secondary">{sub}</p>
       </PageHead>
       <Doubt step="publish" unanswered={state.unanswered} problem={state.problem} />
-      {state.problem === undefined ? null : <ProblemPanel problem={state.problem} step="publish" />}
+      {state.problem === undefined ? null : (
+        <ProblemPanel problem={state.problem} step="publish" doubt={state.unanswered !== undefined} />
+      )}
       {state.missing === undefined ? null : (
         <StatusPanel
           tone="critical"
@@ -1675,7 +1687,9 @@ function DiscardView({ entry, badge, act, pending, titleRef, state }: Shared & {
     <>
       <PageHead section={SECTION()} badge={badge} title={t("catalog.entries.discardView.title")} titleRef={titleRef} />
       <Doubt step="discard" unanswered={state.unanswered} problem={state.problem} />
-      {state.problem === undefined ? null : <ProblemPanel problem={state.problem} step="discard" />}
+      {state.problem === undefined ? null : (
+        <ProblemPanel problem={state.problem} step="discard" doubt={state.unanswered !== undefined} />
+      )}
       <CircleCard
         id="discard"
         icon="warning"

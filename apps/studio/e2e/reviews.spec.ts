@@ -6,7 +6,17 @@
 // retry, no If-Match, the body the contract names. Support reads that the decision is an admin's.
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
-import { accessible, BASE, mock, plant, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
+import {
+  accessible,
+  BASE,
+  mock,
+  plant,
+  refusedInDoubt,
+  resetSeen,
+  seenByApi,
+  shoot,
+  studioSession,
+} from "./helpers.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const TOKEN = "mock-access-token-studio";
@@ -402,4 +412,27 @@ test("S04 / Avis signalé: a report gone when the decision is sent is said where
   // The step ends: no form, and the report isn't read again.
   await expect(page.getByRole("radio")).toHaveCount(0);
   expect(await sent(AWA)).toHaveLength(1);
+});
+
+test("S04 / Avis signalé: a refusal after a decision that got no answer says the decision may have been recorded, never that nothing changed", async ({
+  page,
+  context,
+}) => {
+  const answers = { getStudioReviewReport: "example=web-review-open-then-hidden" } as const;
+  await signedIn(context, { ...answers, decideStudioReviewReport: "code=502" });
+  await page.goto("/litiges/avis/rpt_rev_awa_b");
+  await page.getByRole("radio", { name: /Masquer l’avis/u }).check();
+  const reason = page.getByRole("textbox", { name: "Motif" });
+  await reason.fill("L’avis contient un numéro de téléphone.");
+  await decideAndWait(page);
+  await expect(result(page)).toHaveText("Décision peut-être enregistrée");
+  // Edited, it goes under a new key, so the first one stays in doubt whatever this one's answer.
+  await mock(context, { ...answers, decideStudioReviewReport: "code=422, example=INVALID_REQUEST" });
+  await reason.fill("L’avis contient un numéro de téléphone personnel.");
+  await decideAndWait(page);
+  await expect(result(page)).toBeFocused();
+  await refusedInDoubt(page, "Un envoi précédent est resté sans réponse\u00a0: il a peut-être été enregistré.");
+  const tries = await sent(`${AWA}/decision`, "POST");
+  expect(tries).toHaveLength(2);
+  expect(tries[1]?.idempotencyKey).not.toBe(tries[0]?.idempotencyKey);
 });

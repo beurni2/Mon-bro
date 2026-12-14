@@ -26,10 +26,13 @@ function ResultPanel({
   result,
   reason,
   back,
+  doubt,
 }: {
   readonly result: Result;
   readonly reason: string;
   readonly back: string;
+  /** An earlier send still in doubt: a refusal then says it may have been recorded, never that nothing changed. */
+  readonly doubt: boolean;
 }) {
   const panel = (tone: "neutral" | "critical", title: string, body: ReactNode, role: "status" | "alert") => (
     <StatusPanel tone={tone} title={title} role={role} titleId="result-title">
@@ -76,7 +79,8 @@ function ResultPanel({
         "critical",
         t("reviews.decision.failedTitle"),
         <>
-          <p>{t("common.unchangedRefused")}</p>
+          <p>{t(doubt ? "common.notTaken" : "common.unchangedRefused")}</p>
+          {doubt ? <p className="strong">{t("common.earlier")}</p> : null}
           <p className="secondary">{t("common.reference", { reference: result.reference })}</p>
           <p className="secondary">{t("common.help")}</p>
         </>,
@@ -155,7 +159,12 @@ export function ReviewDecision({
   return (
     <>
       {state.last === undefined ? null : (
-        <ResultPanel result={state.last.result} reason={state.last.typed.reason} back={back} />
+        <ResultPanel
+          result={state.last.result}
+          reason={state.last.typed.reason}
+          back={back}
+          doubt={state.unanswered !== undefined}
+        />
       )}
       {!open || ended ? null : admin ? (
         <section className="card stack" aria-labelledby="decision-title">

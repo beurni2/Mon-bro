@@ -34,7 +34,17 @@ const DONE: Readonly<Record<CaseAction, StringKey>> = {
 
 /** The panel saying how the last step ended; none for a step refused for a missing field (said
  * beside the field) or before any step. */
-function ResultPanel({ action, result }: { readonly action: CaseAction; readonly result: Result }) {
+function ResultPanel({
+  action,
+  result,
+  doubt,
+}: {
+  readonly action: CaseAction;
+  readonly result: Result;
+  /** An earlier send of the page still in doubt: a refusal then says it may have been made, never that
+   * nothing changed. */
+  readonly doubt: boolean;
+}) {
   const panel = (tone: "neutral" | "critical", title: string, body: ReactNode, role: "status" | "alert") => (
     <StatusPanel tone={tone} title={title} role={role} titleId="result-title">
       {body}
@@ -70,7 +80,8 @@ function ResultPanel({ action, result }: { readonly action: CaseAction; readonly
         "critical",
         t("cases.actions.failedTitle"),
         <>
-          <p>{t("common.unchangedRefused")}</p>
+          <p>{t(doubt ? "common.notTaken" : "common.unchangedRefused")}</p>
+          {doubt ? <p className="strong">{t("common.earlier")}</p> : null}
           <p className="secondary">{t("common.reference", { reference: result.reference })}</p>
           <p className="secondary">{t("common.help")}</p>
         </>,
@@ -239,7 +250,13 @@ export function CaseActions({
 
   return (
     <div className="stack">
-      {state.last === undefined ? null : <ResultPanel action={state.last.action} result={state.last.result} />}
+      {state.last === undefined ? null : (
+        <ResultPanel
+          action={state.last.action}
+          result={state.last.result}
+          doubt={Object.keys(state.unanswered).length > 0}
+        />
+      )}
       {!allowed.take && !allowed.decisionForAdmin ? null : (
         <section className="card stack" aria-labelledby="actions-title">
           <h2 id="actions-title" className="card-lead">

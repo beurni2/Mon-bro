@@ -8,7 +8,7 @@
 // API.
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
-import { accessible, mock, plant, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
+import { accessible, mock, plant, refusedInDoubt, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const SCHEMAS = "/catalogue/schemas";
@@ -562,4 +562,27 @@ test("an empty tree, the service not answering, a refusal and a missing category
   await page.goto(TV);
   await expect(page.getByRole("link", { name: "Modifier le brouillon" })).toHaveCount(0);
   await expect(publish(page)).toHaveCount(0);
+});
+
+test("a schema's publication refused after one that got no answer says the first may have published it, never that nothing changed", async ({
+  page,
+  context,
+}) => {
+  await signIn(context, { getStudioCategory: "example=web-category-televiseurs", publishCategorySchema: "code=502" });
+  await page.goto(TV);
+  await reason(page).fill(REASON);
+  await publish(page).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Réponse non reçue" })).toBeVisible();
+  // Edited, it goes under a new key, so the first one stays in doubt whatever this one's answer.
+  await mock(context, {
+    listStudioCategories: "example=web-categories",
+    getStudioCategory: "example=web-category-televiseurs",
+    publishCategorySchema: "code=422, example=INVALID_REQUEST",
+  });
+  await reason(page).fill(`${REASON} Vérifié.`);
+  await publish(page).click();
+  await refusedInDoubt(page, "Un envoi précédent resté sans réponse l’a peut-être publié.");
+  const posts = await sent(PUBLICATIONS, "POST");
+  expect(posts).toHaveLength(2);
+  expect(posts[1]?.idempotencyKey).not.toBe(posts[0]?.idempotencyKey);
 });

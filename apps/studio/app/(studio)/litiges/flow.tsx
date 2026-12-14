@@ -365,7 +365,14 @@ function ReasonView({
           <WithReferences text={t("support.reason.sub", { reference: match.reference })} />
         </p>
       </PageHead>
-      {state.problem === undefined ? null : <OpenProblemPanel problem={state.problem} act={act} />}
+      {state.problem === undefined ? null : (
+        <OpenProblemPanel
+          problem={state.problem}
+          act={act}
+          doubt={state.caseUnanswered !== undefined}
+          created={state.created !== undefined}
+        />
+      )}
       <div className="recordgrid">
         <div className="stack">
           <section className="card stack" aria-labelledby="account-title">
@@ -505,7 +512,19 @@ function ReasonView({
   );
 }
 
-function OpenProblemPanel({ problem, act }: { readonly problem: OpenProblem; readonly act: Act }) {
+/** A refusal says nothing changed only when nothing did: not after a case was opened here (`created`),
+ * nor while one opened earlier got no answer (`doubt`). */
+function OpenProblemPanel({
+  problem,
+  act,
+  doubt,
+  created,
+}: {
+  readonly problem: OpenProblem;
+  readonly act: Act;
+  readonly doubt: boolean;
+  readonly created: boolean;
+}) {
   // Back to the results, to search again: a step of the page, so its state starts over there.
   const back = (
     <form action={act} onSubmit={sendWith(act)}>
@@ -550,10 +569,23 @@ function OpenProblemPanel({ problem, act }: { readonly problem: OpenProblem; rea
         </StatusPanel>
       );
     case "refused":
-      return panel(
-        t("support.reason.failedTitle"),
-        t("common.unchangedRefused"),
-        t("common.reference", { reference: problem.reference }),
-      );
+      return doubt
+        ? panel(
+            t("support.reason.failedTitle"),
+            t("common.notTaken"),
+            t("support.reason.maybeOpened"),
+            t("common.reference", { reference: problem.reference }),
+          )
+        : created
+          ? panel(
+              t("support.reason.failedTitle"),
+              t("common.notTaken"),
+              t("common.reference", { reference: problem.reference }),
+            )
+          : panel(
+              t("support.reason.failedTitle"),
+              t("common.unchangedRefused"),
+              t("common.reference", { reference: problem.reference }),
+            );
   }
 }

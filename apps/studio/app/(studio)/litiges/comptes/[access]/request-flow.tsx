@@ -94,7 +94,8 @@ export function RequestFlow({
     request === "recovery" ? ["revoke_sessions", "record_recovery"] : ["record_deletion"];
   const offered = kinds.filter((kind) => account.allowed.includes(kind));
   const invalid = state.missing === true && cleanReason(reason) === null;
-  const doubt = state.problem === undefined && Object.keys(state.unanswered).length > 0;
+  const inDoubt = Object.keys(state.unanswered).length > 0;
+  const doubt = state.problem === undefined && inDoubt;
   const onSubmit = (event: SyntheticEvent<HTMLFormElement, SubmitEvent>) => {
     const submitter = event.nativeEvent.submitter;
     setPressed(submitter instanceof HTMLButtonElement ? submitter.value : null);
@@ -137,7 +138,7 @@ export function RequestFlow({
           />
         </p>
       </PageHead>
-      {state.problem === undefined ? null : <ProblemPanel problem={state.problem} />}
+      {state.problem === undefined ? null : <ProblemPanel problem={state.problem} doubt={inDoubt} />}
       {doubt ? (
         <p className="strong" role="status">
           {t("support.request.doubt")}
@@ -214,7 +215,8 @@ export function RequestFlow({
   );
 }
 
-function ProblemPanel({ problem }: { readonly problem: RequestProblem }) {
+/** `doubt`: an earlier action still in doubt, so a refusal says nothing changed only without one. */
+function ProblemPanel({ problem, doubt }: { readonly problem: RequestProblem; readonly doubt: boolean }) {
   switch (problem.kind) {
     case "unknown":
       return (
@@ -237,7 +239,8 @@ function ProblemPanel({ problem }: { readonly problem: RequestProblem }) {
     case "refused":
       return (
         <StatusPanel tone="critical" title={t("support.request.failedTitle")} role="alert" titleId="problem-title">
-          <p>{t("common.unchangedRefused")}</p>
+          <p>{t(doubt ? "common.notTaken" : "common.unchangedRefused")}</p>
+          {doubt ? <p className="strong">{t("common.earlier")}</p> : null}
           <p className="secondary">{t("common.reference", { reference: problem.reference })}</p>
         </StatusPanel>
       );

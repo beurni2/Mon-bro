@@ -120,8 +120,18 @@ export function MergeFlow({
 }
 
 /** What a step didn't get through, with the request's reference when there is one. A merge that got
- * no answer may have been made, and its retry with nothing changed gets the first receipt (T54). */
-function ProblemPanel({ problem, step }: { readonly problem: Problem; readonly step: "preview" | "merge" }) {
+ * no answer may have been made, and its retry with nothing changed gets the first receipt (T54); a
+ * step refused or unanswered while a merge is in doubt (`doubt`) never says nothing changed: the merge
+ * step says the merge may have been made, the out-of-date view's card already does. */
+function ProblemPanel({
+  problem,
+  step,
+  doubt = false,
+}: {
+  readonly problem: Problem;
+  readonly step: "preview" | "merge";
+  readonly doubt?: boolean;
+}) {
   const unknown = problem.kind === "unreachable" && step === "merge";
   const titleKey: StringKey = unknown
     ? "catalog.merge.unknownTitle"
@@ -130,11 +140,14 @@ function ProblemPanel({ problem, step }: { readonly problem: Problem; readonly s
       : "catalog.merge.previewFailedTitle";
   return (
     <StatusPanel tone="critical" role="alert" titleId="problem-title" level={3} title={t(titleKey)}>
-      {problem.kind === "unreachable" ? <p>{t(unknown ? "catalog.merge.unknown" : "common.unchanged")}</p> : null}
+      {problem.kind === "unreachable" ? (
+        <p>{t(unknown ? "catalog.merge.unknown" : doubt ? "common.noAnswer" : "common.unchanged")}</p>
+      ) : null}
       {problem.kind === "gone" ? <p>{t("catalog.merge.variantGone")}</p> : null}
       {problem.kind === "refused" ? (
         <>
-          <p>{t("common.unchangedRefused")}</p>
+          <p>{t(doubt ? "common.notTaken" : "common.unchangedRefused")}</p>
+          {doubt && step === "merge" ? <p className="strong">{t("catalog.merge.maybeMerged")}</p> : null}
           <p className="secondary">{t("common.reference", { reference: problem.reference })}</p>
         </>
       ) : null}
@@ -541,7 +554,9 @@ function PreviewView({ state, ...shared }: Shared & { readonly state: Extract<Me
                 <Icon name="warning" />
                 {t("catalog.merge.final")}
               </p>
-              {state.problem === undefined ? null : <ProblemPanel problem={state.problem} step="merge" />}
+              {state.problem === undefined ? null : (
+                <ProblemPanel problem={state.problem} step="merge" doubt={state.unanswered !== undefined} />
+              )}
               <p className="secondary with-icon">
                 <Icon name="clock" />
                 {expired ? t("catalog.merge.expired") : t("catalog.merge.validFor", { time: duration(left) })}
@@ -584,7 +599,9 @@ function StaleView({
       >
         <p className="secondary">{t("catalog.merge.subtitle")}</p>
       </PageHead>
-      {state.problem === undefined ? null : <ProblemPanel problem={state.problem} step="preview" />}
+      {state.problem === undefined ? null : (
+        <ProblemPanel problem={state.problem} step="preview" doubt={state.uncertain === true} />
+      )}
       <div className="recordgrid">
         <div className="stack">
           {preview === null ? null : (

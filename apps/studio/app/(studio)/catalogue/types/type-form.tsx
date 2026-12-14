@@ -238,7 +238,7 @@ function ProblemPanel({
           titleId="problem-title"
           level={3}
         >
-          <p>{t("common.unchangedRefused")}</p>
+          <p>{t(doubt ? "common.notTaken" : "common.unchangedRefused")}</p>
           {problem.reference === null ? null : (
             <p className="secondary">{t("common.reference", { reference: problem.reference })}</p>
           )}
@@ -616,9 +616,16 @@ export function NewTypeForm({
           <p>{t("catalog.shopTypes.createUnknown")}</p>
         </StatusPanel>
       ) : (
-        <ProblemPanel problem={state.problem} doubt={false} categories={categories} />
+        <ProblemPanel
+          problem={state.problem}
+          doubt={doubt && state.problem.kind === "refused"}
+          categories={categories}
+        />
       )}
-      {doubt && state.problem?.kind !== "unreachable" && state.problem?.kind !== "doubtChanged" ? (
+      {doubt &&
+      state.problem?.kind !== "unreachable" &&
+      state.problem?.kind !== "doubtChanged" &&
+      state.problem?.kind !== "refused" ? (
         <p className="strong" role="status">
           {t("catalog.shopTypes.createUnknown")}
         </p>
