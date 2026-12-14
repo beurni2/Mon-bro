@@ -77,9 +77,10 @@ test("an approval names the published variant Studio prepared, ticked as describ
     /Smart TV 43 pouces\s+· Neuf\s*Télésahel\s+· 43TS\s+· À l’unité\s+· 43 pouces\s+· Wi-Fi\s+: Oui/u,
   );
   const prepare = page.getByRole("region", { name: "Préparer la variante" });
-  const editor = prepare.getByRole("link", { name: "Ouvrir les produits du catalogue (nouvelle fenêtre)" });
-  await expect(editor).toHaveAttribute("href", "/catalogue/produits");
-  await expect(editor).toHaveAttribute("target", "_blank");
+  // The editor opens prefilled from the proposal and comes back with the variant (slice 4c,
+  // e2e/proposal-editor.spec.ts).
+  const editor = prepare.getByRole("link", { name: "Préparer la variante dans l’éditeur" });
+  await expect(editor).toHaveAttribute("href", "/catalogue/produits/nouvelle-variante?proposition=cpr_telesahel_43ts");
   // An approval names the variant made for it: the close references are no choice here.
   await expect(page.getByRole("group", { name: "Références proches" })).toHaveCount(0);
   const asDescribed = page.getByRole("checkbox", { name: "Même identité et même état que la proposition" });

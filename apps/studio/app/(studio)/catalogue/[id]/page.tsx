@@ -4,7 +4,14 @@
 // category is named from the catalog's list (the contract's listCategories); when it can't be read,
 // the proposal shows its id under a notice saying why. `?file=<state>&source=<source>` are the
 // queue's filters the proposal was opened from, which "Revenir à la file" keeps (ux §19;
-// src/submissions.ts `submissionHref`).
+// src/submissions.ts `submissionHref`). `?approuver=<variant>` is the catalog's editor coming back
+// with the variant it prepared for this proposal (slice 4c): while the proposal waits for Studio,
+// with its version, and the viewer may decide, the page reads that variant (getStudioCatalogEntry)
+// and opens the approval with it chosen when it's a published variant of the proposal's category
+// (or one of its subcategories), or saying why it can't be (./steps.ts preparedOf, preparedForm); a
+// proposal that doesn't wait for Studio says the variant stays in the catalog, unless its decision
+// names that variant. The browser then drops `?approuver=` from the address (./flow.tsx), so a
+// reload opens the proposal as it is.
 // A session the API no longer takes (401) is signed out at /deconnexion; a role the page lacks (403)
 // shows the refused state and keeps the session; a proposal the API doesn't show answers as missing
 // (T7). When the overview can't say what the viewer's roles are, the actions are offered and the API
@@ -13,18 +20,19 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import { call, type CategoryListBody, type ProposalBody } from "../../../../src/api.ts";
-import { idOf } from "../../../../src/catalog.ts";
+import { call, type CatalogEntryBody, type CategoryListBody, type ProposalBody } from "../../../../src/api.ts";
+import { decidable, idOf, withinCategory } from "../../../../src/catalog.ts";
 import { mockCookie, sessionState } from "../../../../src/cookies.ts";
 import { pickProposal } from "../../../../src/proposal-pick.ts";
 import { allows } from "../../../../src/roles.ts";
-import { filtersOf, queueHref, submissionHref } from "../../../../src/submissions.ts";
+import { describedNow, filtersOf, queueHref, submissionHref } from "../../../../src/submissions.ts";
 import { t } from "../../../../src/strings.ts";
 import { environmentBadge, viewerRoles } from "../../../../src/viewer.ts";
 import { PageHead } from "../../head.tsx";
 import { Refused } from "../../refused.tsx";
 import { StatusPanel } from "../../status.tsx";
 import { ProposalFlow } from "./flow.tsx";
+import { preparedForm, preparedOf, type ProposalState } from "./steps.ts";
 
 export const metadata: Metadata = { title: t("catalog.proposal.pageTitle") };
 
@@ -38,7 +46,9 @@ export default async function ProposalPage({
   const session = await sessionState();
   if (session === null) redirect("/connexion");
   const { id } = await params;
-  const filters = filtersOf(await searchParams, "file");
+  const query = await searchParams;
+  const filters = filtersOf(query, "file");
+  const preparedId = idOf(query["approuver"]);
   const back = queueHref(filters);
   const section = t("catalog.section");
   const proposalId = idOf(id);
@@ -111,6 +121,33 @@ export default async function ProposalPage({
 
   // The proposal goes to its steps in the browser with the contract's fields alone (T9).
   const proposal = pickProposal(result.data);
+  const canDecide = roles === null || allows(roles, "decideCatalogSubmission");
+  let initial: ProposalState | undefined;
+  let preparedLeft: string | undefined;
+  if (preparedId !== null && !decidable(proposal.status)) {
+    // A decision that names the variant says it already; another says it stays in the catalog.
+    if (proposal.variant?.id !== preparedId) preparedLeft = preparedId;
+  } else if (preparedId !== null && proposal.version !== undefined && canDecide) {
+    const read = await call<CatalogEntryBody>("getStudioCatalogEntry", {
+      method: "get",
+      path: `/v1/studio/catalog-entries/${encodeURIComponent(preparedId)}`,
+      token: session.access_token,
+      mock,
+    });
+    const tree = categories.ok ? categories.data.items : null;
+    const root = describedNow(proposal).category_id;
+    const prepared = preparedOf(preparedId, read, (category) => withinCategory(tree, root, category));
+    if (prepared === "ended") redirect("/deconnexion?motif=session");
+    if ("refused" in prepared) {
+      return (
+        <>
+          <PageHead section={section} badge={badge} title={t("refused.title")} />
+          <Refused operation="getStudioCatalogEntry" scope="page" roles={roles} reference={prepared.refused} />
+        </>
+      );
+    }
+    initial = preparedForm(proposal.id, proposal.version, prepared);
+  }
   const known = categories.ok ? new Map(categories.data.items.map((c) => [c.id, c.name])) : null;
   const category =
     known === null
@@ -126,7 +163,9 @@ export default async function ProposalPage({
       now={result.answeredAt ?? null}
       back={back}
       filters={filters}
-      canDecide={roles === null || allows(roles, "decideCatalogSubmission")}
+      canDecide={canDecide}
+      initial={initial}
+      preparedLeft={preparedLeft}
     />
   );
 }

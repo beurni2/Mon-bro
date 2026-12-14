@@ -40,7 +40,13 @@ import { randomUUID } from "node:crypto";
 
 import { formatDateTime } from "@monbro/domain/format";
 
-import { call, type ApiResult, type CatalogPageBody, type ProposalBody } from "../../../../src/api.ts";
+import {
+  call,
+  type ApiResult,
+  type CatalogEntryBody,
+  type CatalogPageBody,
+  type ProposalBody,
+} from "../../../../src/api.ts";
 import { decisionBody, idOf, type Draft, type Missing, type Outcome } from "../../../../src/catalog.ts";
 import {
   clip,
@@ -56,6 +62,7 @@ import {
 import { attributesLine, versionLine } from "../../../../src/entries.ts";
 import { pickProposal } from "../../../../src/proposal-pick.ts";
 import type { StudioRole } from "../../../../src/roles.ts";
+import { t } from "../../../../src/strings.ts";
 import { viewerRoles } from "../../../../src/viewer.ts";
 
 /** Why a step didn't go through, when the page stays where it was. */
@@ -89,6 +96,16 @@ export interface Choice {
   readonly version?: number;
 }
 
+/** The variant the catalog's editor prepared for this proposal (slice 4c: the editor's "Revenir à la
+ * proposition", `?approuver=<id>`), as the page read it: a published variant to choose, or why it
+ * can't be chosen (a draft not published yet; a family, an archived or merged variant, or an id that
+ * names nothing; a variant outside the proposal's category; a read that failed). */
+export type Prepared =
+  { readonly kind: "ready"; readonly choice: Choice } | { readonly kind: PreparedIssue; readonly id: string };
+
+const PREPARED_ISSUES = ["draft", "unusable", "elsewhere", "unreadable"] as const;
+export type PreparedIssue = (typeof PREPARED_ISSUES)[number];
+
 /** A search for a variant: the words, and what came back (null when it failed). */
 export interface Search {
   readonly q: string;
@@ -113,6 +130,8 @@ export type FormState = {
   readonly seen?: number;
   /** The variants the API wouldn't take for this decision, left out of the choices. */
   readonly refused?: readonly string[];
+  /** For an approval opened from the editor: the variant it prepared. */
+  readonly prepared?: Prepared;
 };
 
 export type ProposalState =
@@ -234,6 +253,7 @@ export function stateOf(value: unknown): ProposalState {
   const search = choosesVariant(view) ? searchOf(value["search"]) : undefined;
   const seen = value["seen"];
   const refused = refusedOf(view, value["refused"]);
+  const prepared = view === "approve" ? preparedIn(value["prepared"]) : undefined;
   return {
     view,
     proposal,
@@ -243,7 +263,21 @@ export function stateOf(value: unknown): ProposalState {
     ...unansweredOf(value["unanswered"]),
     ...(isVersion(seen) ? { seen } : {}),
     ...(refused === undefined ? {} : { refused }),
+    ...(prepared === undefined ? {} : { prepared }),
   };
+}
+
+/** The variant prepared, as the browser sent it back: a choice, or the kind of issue with an id. */
+function preparedIn(value: unknown): Prepared | undefined {
+  if (!isRecord(value)) return undefined;
+  const kind = value["kind"];
+  if (kind === "ready") {
+    const choice = choiceOf(value["choice"]);
+    return choice === null ? undefined : { kind, choice };
+  }
+  const issue = PREPARED_ISSUES.find((k) => k === kind);
+  const id = idOf(value["id"]);
+  return issue === undefined || id === null ? undefined : { kind: issue, id };
 }
 
 /** The variants refused, as the browser sent them back: ids, for a form that chooses one. */
@@ -267,6 +301,58 @@ export function openForm(view: FormView, proposal: string, seen: number | null):
   };
 }
 
+/**
+ * The variant the editor prepared, as the page read it (getStudioCatalogEntry, `?approuver=<id>`):
+ * a published variant, neither archived nor merged, in the proposal's category or one of its
+ * subcategories (`within`: false outside it, null when that can't be said), is offered with its
+ * family and published version; a variant never published is a draft to publish first; a variant
+ * of another category isn't offered as the one prepared for this proposal; anything else (a family,
+ * an archived or merged variant, another entry, an id the API doesn't show) can't be chosen; a read
+ * that failed says so. A session the API no longer takes ends; a role it refuses is refused, as
+ * every Studio page says it. The API still decides what the approval may name (INVALID_REQUEST
+ * naming `entry_id`).
+ */
+export function preparedOf(
+  id: string,
+  result: ApiResult<CatalogEntryBody>,
+  within: (category: string) => boolean | null = () => null,
+): Prepared | "ended" | { readonly refused: string } {
+  if (!result.ok) {
+    if (result.kind === "error" && result.error.code === "UNAUTHENTICATED") return "ended";
+    if (result.kind === "error" && result.error.code === "FORBIDDEN") return { refused: result.error.request_id };
+    return result.kind === "error" && result.error.code === "NOT_FOUND"
+      ? { kind: "unusable", id }
+      : { kind: "unreadable", id };
+  }
+  const entry = result.data;
+  if (entry.id !== id || entry.kind !== "variant" || entry.state === "archived" || entry.merged_into !== undefined) {
+    return { kind: "unusable", id };
+  }
+  if (within(entry.category_id) === false) return { kind: "elsewhere", id };
+  if (entry.published === undefined) return { kind: "draft", id };
+  if (entry.state !== "published") return { kind: "unusable", id };
+  const { published } = entry;
+  const line = [
+    entry.family === undefined ? "" : t("catalog.approve.preparedFamily", { title: entry.family.title }),
+    choiceLine(published),
+  ]
+    .filter((part) => part !== "")
+    .join("\u00A0· ");
+  return { kind: "ready", choice: { id, label: published.title, line, version: published.number } };
+}
+
+/** The approval opened from the editor (slice 4c), at the version the page showed, with a new key:
+ * the variant prepared chosen when it can be, "Même identité et même état que la proposition" left
+ * for the operator to tick (FQ79), nothing typed. */
+export function preparedForm(proposal: string, seen: number | null, prepared: Prepared): FormState {
+  const opened = openForm("approve", proposal, seen);
+  return {
+    ...opened,
+    draft: { ...opened.draft, variant: prepared.kind === "ready" ? prepared.choice.id : "" },
+    prepared,
+  };
+}
+
 /** The parts of a form a step keeps as they were. */
 function keptOf(from: FormState, draft: Draft) {
   return {
@@ -275,6 +361,7 @@ function keptOf(from: FormState, draft: Draft) {
     draft,
     ...(from.search === undefined ? {} : { search: from.search }),
     ...(from.refused === undefined ? {} : { refused: from.refused }),
+    ...(from.prepared === undefined ? {} : { prepared: from.prepared }),
   } as const;
 }
 
@@ -338,6 +425,7 @@ export async function findVariants(
     ...(from.unanswered === undefined ? {} : { unanswered: from.unanswered }),
     ...(seen === null ? {} : { seen }),
     ...(from.refused === undefined ? {} : { refused: from.refused }),
+    ...(from.prepared === undefined ? {} : { prepared: from.prepared }),
   };
   // Words outside the contract's length (Enter pressed on a choice sends the search's empty
   // field) search nothing and keep the last results, so the choice made among them stays.

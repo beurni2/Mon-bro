@@ -4,8 +4,8 @@
 // or what a form still lacks. Studio's server builds every body from what the form sent and the
 // entry and category schema it read itself, never from what the browser says the entry was. The
 // pages are app/(studio)/catalogue/produits/; src/entry-form.test.ts tests these.
-import type { CatalogEntryBody, StudioCategoryListBody } from "./api.ts";
-import type { Condition, EntryKind, EntryVersion } from "./entries.ts";
+import type { CatalogEntryBody, ProposalBody, StudioCategoryListBody } from "./api.ts";
+import type { Attribute, Condition, EntryKind, EntryVersion } from "./entries.ts";
 
 export type StudioCategory = StudioCategoryListBody["items"][number];
 export type SchemaAttribute = NonNullable<StudioCategory["schema"]>["attributes"][number];
@@ -157,6 +157,94 @@ export function valuesOf(version: EntryVersion): FormValues {
     ready: version.ready_for_review,
     image: imageValueOf(version),
   };
+}
+
+/** A shop's words for something the form can't hold, or holds otherwise: "Couleur", "Noir". */
+export interface StatedWords {
+  readonly label: string;
+  readonly value: string;
+}
+
+/** A new variant's form as it starts from a shop's proposal (slice 4c; cat §6.1), with what it
+ * couldn't take and what the family states otherwise. */
+export interface ProposalStart {
+  readonly values: FormValues;
+  /** What the shop stated that the form can't take: an attribute the category's schema doesn't have
+   * (or has with another type, or without that choice), and Stage 1's free specs. */
+  readonly left: readonly StatedWords[];
+  /** The proposal's attributes the family states with another value: the family's stays. */
+  readonly differs: readonly StatedWords[];
+  /** The barcode the shop gave, never put in the form: a catalog barcode is one verified, and exact
+   * lookup reads it once published (cat §3.3), so the operator types it after checking it. */
+  readonly barcode?: string;
+}
+
+/** Whether a stated attribute fits the schema's: its type, and for a choice one of its choices. */
+function fits(schema: SchemaAttribute, stated: Attribute): boolean {
+  if (schema.type !== stated.type) return false;
+  if (stated.type === "choice") return "choices" in schema && schema.choices.some((c) => c.value === stated.value);
+  return true;
+}
+
+/**
+ * A new variant's form from a shop's proposal as it stands now (cat §6.1, §3.2): its product's name
+ * as the title, its brand, model, grade, barcode and pack, the attributes the category's published
+ * schema has, keyed by it, and the condition sold as the one allowed (new when it says none). Exact
+ * when it names a brand or a model (the form then asks for the other), generic otherwise (FQ53). The
+ * family's values are the family's (shown read, and the body states them, variantCreateBody). No
+ * alias, and no image: the shop's reference photos never become the catalog's image (T71). Every
+ * field stays the operator's to change.
+ */
+export function proposalValues(
+  described: ProposalBody["proposed"],
+  condition: Condition | undefined,
+  schema: readonly SchemaAttribute[],
+  family: readonly Attribute[],
+): ProposalStart {
+  const bySchema = new Map(schema.map((a) => [a.key, a]));
+  const byFamily = new Set(family.map((a) => a.key));
+  const attributes: Record<string, string> = {};
+  const left: StatedWords[] = [];
+  for (const stated of described.attributes ?? []) {
+    if (byFamily.has(stated.key)) continue;
+    const attribute = bySchema.get(stated.key);
+    if (attribute !== undefined && fits(attribute, stated)) attributes[stated.key] = typedOf(stated);
+    else left.push({ label: stated.label, value: stated.display });
+  }
+  for (const spec of described.specs) left.push({ label: spec.label, value: spec.value });
+  const pack = described.pack;
+  return {
+    values: {
+      ...EMPTY,
+      title: described.product_name,
+      brand: described.brand ?? "",
+      model: described.model ?? "",
+      grade: described.grade ?? "",
+      generic: described.brand === undefined && described.model === undefined,
+      packCount: String(pack.count),
+      packSize: pack.size === undefined ? "" : String(pack.size.value).replace(".", ","),
+      packUnit: pack.size?.unit ?? "",
+      packContainer: pack.container ?? "",
+      attributes,
+      conditions: [condition ?? "new"],
+    },
+    left,
+    differs: statedOtherwise(described, family),
+    ...(described.gtin === undefined ? {} : { barcode: described.gtin }),
+  };
+}
+
+/** The proposal's attributes a family states with another value ("Écran", "50 pouces"): a variant of
+ * that family would state the family's (the check `family`), so the family may not be the one. */
+export function statedOtherwise(
+  described: ProposalBody["proposed"],
+  family: readonly Attribute[],
+): readonly StatedWords[] {
+  const byFamily = new Map(family.map((a) => [a.key, a]));
+  return (described.attributes ?? []).flatMap((stated) => {
+    const fixed = byFamily.get(stated.key);
+    return fixed !== undefined && fixed.value !== stated.value ? [{ label: stated.label, value: stated.display }] : [];
+  });
 }
 
 /** What the published version fixes (T64; CAT-07; cat §8.2): its brand, model, grade, pack and

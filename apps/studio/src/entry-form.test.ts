@@ -17,6 +17,7 @@ import {
   numberOf,
   packOf,
   PLACEHOLDER_IMAGE,
+  proposalValues,
   changedFields,
   rebase,
   sameValues,
@@ -519,5 +520,136 @@ describe("a refusal once the operator changed the field", () => {
     expect(changedFields(values(), values({ attributes: { ecran_pouces: "32" } }))).toEqual(
       new Set(["attribute_ecran_pouces"]),
     );
+  });
+});
+
+describe("a new variant's start from a shop's proposal (slice 4c; cat §6.1; T71)", () => {
+  const described = {
+    category_id: "cat_televiseurs",
+    product_name: "Smart TV 43 pouces",
+    brand: "Télésahel",
+    model: "43TS",
+    gtin: "6181234567890",
+    pack: { count: 1 },
+    specs: [],
+    attributes: [screen, wifi],
+  };
+
+  it("takes the shop's words, its pack, its attributes by the schema's keys and its condition, with no alias and no image", () => {
+    const start = proposalValues(described, "used", SCHEMA, []);
+    expect(start.values).toEqual({
+      ...EMPTY,
+      title: "Smart TV 43 pouces",
+      brand: "Télésahel",
+      model: "43TS",
+      generic: false,
+      attributes: { ecran_pouces: "43", wifi: "true" },
+      conditions: ["used"],
+    });
+    expect(start.left).toEqual([]);
+    expect(start.differs).toEqual([]);
+  });
+
+  it("leaves the shop's barcode out of the form, to be checked before it's typed (cat §3.3)", () => {
+    const start = proposalValues(described, "used", SCHEMA, []);
+    expect(start.values.gtin).toBe("");
+    expect(start.barcode).toBe("6181234567890");
+    const { gtin, ...withoutBarcode } = described;
+    expect(gtin).toBeDefined();
+    expect(proposalValues(withoutBarcode, "used", SCHEMA, []).barcode).toBeUndefined();
+  });
+
+  it("starts new when the proposal says no condition, and a pack's size and container as the form writes them", () => {
+    const start = proposalValues(
+      {
+        ...described,
+        brand: undefined,
+        model: undefined,
+        grade: "Premier choix",
+        gtin: undefined,
+        product_name: "Riz parfumé",
+        pack: { count: 2, container: "sac", size: { value: 2.5, unit: "kg" } },
+        attributes: [],
+      } as never,
+      undefined,
+      SCHEMA,
+      [],
+    );
+    expect(start.values).toMatchObject({
+      title: "Riz parfumé",
+      brand: "",
+      model: "",
+      grade: "Premier choix",
+      generic: true,
+      packCount: "2",
+      packSize: "2,5",
+      packUnit: "kg",
+      packContainer: "sac",
+      conditions: ["new"],
+    });
+  });
+
+  it("is exact as soon as it names a brand or a model, so the form asks for the other", () => {
+    const noBrand = { ...described, brand: undefined } as never;
+    expect(proposalValues(noBrand, "new", SCHEMA, []).values.generic).toBe(false);
+    const noModel = { ...described, model: undefined } as never;
+    expect(proposalValues(noModel, "new", SCHEMA, []).values).toMatchObject({ generic: false, model: "" });
+  });
+
+  it("leaves the family's values to the family, and says those the proposal states otherwise", () => {
+    const start = proposalValues(
+      { ...described, attributes: [{ ...screen, value: 50, display: "50 pouces" }, wifi] },
+      "new",
+      SCHEMA,
+      [screen],
+    );
+    expect(start.values.attributes).toEqual({ wifi: "true" });
+    expect(start.differs).toEqual([{ label: "Écran", value: "50 pouces" }]);
+    // The same value is no difference.
+    expect(proposalValues(described, "new", SCHEMA, [screen]).differs).toEqual([]);
+  });
+
+  it("says what the form can't take: an attribute the schema lacks or states another way, an unknown choice, a free spec", () => {
+    const start = proposalValues(
+      {
+        ...described,
+        attributes: [
+          screen,
+          { type: "choice", key: "couleur", label: "Couleur", value: "noir", display: "Noir", on_card: false },
+          { type: "choice", key: "resolution", label: "Résolution", value: "uhd", display: "4K", on_card: false },
+          { type: "number", key: "wifi", label: "Wi-Fi", value: 1, display: "1", on_card: true },
+        ],
+        specs: [{ key: "taille", label: "Taille", value: "M" }],
+      },
+      "new",
+      SCHEMA,
+      [],
+    );
+    expect(start.values.attributes).toEqual({ ecran_pouces: "43" });
+    expect(start.left).toEqual([
+      { label: "Couleur", value: "Noir" },
+      { label: "Résolution", value: "4K" },
+      { label: "Wi-Fi", value: "1" },
+      { label: "Taille", value: "M" },
+    ]);
+  });
+
+  it("starts a body the API takes once the family is chosen, with no barcode until one is typed", () => {
+    const start = proposalValues(described, "new", SCHEMA, [screen]);
+    expect(variantCreateBody("prd_smart_tv_43", SCHEMA, version({ attributes: [screen] }), start.values)).toEqual({
+      body: {
+        family_id: "prd_smart_tv_43",
+        title: "Smart TV 43 pouces",
+        brand: "Télésahel",
+        model: "43TS",
+        generic: false,
+        pack: { count: 1 },
+        attributes: [
+          { type: "number", key: "ecran_pouces", value: 43 },
+          { type: "boolean", key: "wifi", value: true },
+        ],
+        conditions: ["new"],
+      },
+    });
   });
 });

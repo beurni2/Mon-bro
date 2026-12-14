@@ -12,6 +12,8 @@ import {
   findVariants,
   formOf,
   openForm,
+  preparedForm,
+  preparedOf,
   stateOf,
   versionOf,
   type FormState,
@@ -603,5 +605,125 @@ describe("the state the browser sends back", () => {
     ]) {
       expect(stateOf(value)).toEqual({ view: "proposal" });
     }
+  });
+});
+
+describe("the variant the editor prepared (slice 4c, ?approuver=)", () => {
+  const ready = {
+    kind: "ready",
+    choice: {
+      id: TELESAHEL,
+      label: "Télésahel 43TS · 43 pouces",
+      line: `Télésahel${NB}· 43TS${NB}· 1 unité${NB}· Écran 43${NB}pouces`,
+      version: 2,
+    },
+  } as const;
+
+  it("is a published variant, neither merged nor archived, offered with its family and published version", () => {
+    const read = preparedOf(TELESAHEL, { ok: true, status: 200, data: entry(TELESAHEL) });
+    expect(read).toEqual({ kind: "ready", choice: { ...ready.choice, line: expect.any(String) as string } });
+    if (read === "ended" || "refused" in read || read.kind !== "ready") throw new Error("not ready");
+    expect(read.choice.line).toContain("Écran");
+    const named = preparedOf(TELESAHEL, {
+      ok: true,
+      status: 200,
+      data: entry(TELESAHEL, { family: { id: "prd_smart_tv_43", title: "Smart TV 43 pouces" } }),
+    });
+    if (named === "ended" || "refused" in named || named.kind !== "ready") throw new Error("not ready");
+    expect(named.choice.line.startsWith(`Famille Smart TV 43 pouces${NB}· `)).toBe(true);
+  });
+
+  it("isn't offered as the proposal's when it is in another category; one that can't be said is offered", () => {
+    const read = { ok: true, status: 200, data: entry(TELESAHEL) } as const;
+    expect(preparedOf(TELESAHEL, read, () => false)).toEqual({ kind: "elsewhere", id: TELESAHEL });
+    expect(preparedOf(TELESAHEL, read, () => null)).toMatchObject({ kind: "ready" });
+    expect(preparedOf(TELESAHEL, read, (category) => category === "cat_televiseurs")).toMatchObject({
+      kind: "ready",
+    });
+  });
+
+  it("says a draft isn't published yet, and anything else can't be chosen; a read that failed, unreadable; a role refused, refused", () => {
+    expect(preparedOf(TELESAHEL, { ok: true, status: 200, data: unpublished(TELESAHEL) })).toEqual({
+      kind: "draft",
+      id: TELESAHEL,
+    });
+    for (const fields of [
+      { kind: "family" as const },
+      { state: "archived" as const },
+      { merged_into: { id: "var_other", label: "Autre" } },
+    ]) {
+      expect(preparedOf(TELESAHEL, { ok: true, status: 200, data: entry(TELESAHEL, fields) })).toEqual({
+        kind: "unusable",
+        id: TELESAHEL,
+      });
+    }
+    // Another entry than the one asked for is no answer about it.
+    expect(preparedOf(TELESAHEL, { ok: true, status: 200, data: entry("var_other") })).toEqual({
+      kind: "unusable",
+      id: TELESAHEL,
+    });
+    expect(preparedOf(TELESAHEL, refusal(404, "NOT_FOUND"))).toEqual({ kind: "unusable", id: TELESAHEL });
+    expect(preparedOf(TELESAHEL, unreachable)).toEqual({ kind: "unreadable", id: TELESAHEL });
+    // A role the API refuses is refused, as every Studio page says it, with its reference.
+    expect(preparedOf(TELESAHEL, refusal(403, "FORBIDDEN"))).toEqual({ refused: "req_forbidden" });
+    expect(preparedOf(TELESAHEL, refusal(401, "UNAUTHENTICATED"))).toBe("ended");
+  });
+
+  it('opens the approval at the version shown, with a new key, the variant chosen and "as described" unticked (FQ79)', () => {
+    const opened = preparedForm(PROPOSAL_ID, 3, ready);
+    expect(opened).toEqual({
+      view: "approve",
+      proposal: PROPOSAL_ID,
+      command: { key: expect.stringMatching(/^[0-9a-f-]{36}$/u) as string, sentFor: null },
+      draft: { outcome: "approve", variant: TELESAHEL, asDescribed: false, message: "", reason: "" },
+      seen: 3,
+      prepared: ready,
+    });
+    // One that can't be chosen opens the approval with nothing chosen, saying why.
+    expect(preparedForm(PROPOSAL_ID, 3, { kind: "draft", id: TELESAHEL })).toMatchObject({
+      draft: { variant: "" },
+      prepared: { kind: "draft", id: TELESAHEL },
+    });
+  });
+
+  it("stays through a search, a conflict and a refusal of the variant, which then leaves the choices", async () => {
+    const from = form("approve", { draft: approve, seen: 3, prepared: ready });
+    called.mockResolvedValueOnce({ ok: true, status: 200, data: { items: [] } });
+    expect(stateIn(await findVariants(from, approve, "tele", 3, "tok", undefined))).toMatchObject({ prepared: ready });
+    called.mockResolvedValueOnce(refusal(409, "VERSION_CONFLICT"));
+    expect(stateIn(await decide(from, approve, 3, "tok", undefined))).toMatchObject({ prepared: ready });
+    called.mockResolvedValueOnce(refusal(422, "INVALID_REQUEST", "entry_id"));
+    expect(stateIn(await decide(from, approve, 3, "tok", undefined))).toMatchObject({
+      prepared: ready,
+      refused: [TELESAHEL],
+      draft: { variant: "" },
+    });
+  });
+
+  it("comes back from the browser only well-formed, and only for an approval", () => {
+    const sent = { ...form("approve", { draft: draft("approve", { variant: TELESAHEL }) }), prepared: ready };
+    expect(stateOf(sent)).toEqual(sent);
+    expect(stateOf({ ...sent, prepared: { kind: "draft", id: TELESAHEL } })).toEqual({
+      ...sent,
+      prepared: { kind: "draft", id: TELESAHEL },
+    });
+    expect(stateOf({ ...sent, prepared: { kind: "elsewhere", id: TELESAHEL } })).toEqual({
+      ...sent,
+      prepared: { kind: "elsewhere", id: TELESAHEL },
+    });
+    const without = { ...sent, prepared: undefined };
+    for (const prepared of [
+      { kind: "ready", choice: { ...ready.choice, id: "../x" } },
+      { kind: "ready" },
+      { kind: "draft", id: "../x" },
+      { kind: "maybe", id: TELESAHEL },
+      { refused: "req_x" },
+      "ready",
+    ]) {
+      expect(stateOf({ ...sent, prepared })).toEqual(without);
+    }
+    const matching = { ...form("match"), prepared: ready };
+    const matchWithout = { ...matching, prepared: undefined };
+    expect(stateOf(matching)).toEqual(matchWithout);
   });
 });

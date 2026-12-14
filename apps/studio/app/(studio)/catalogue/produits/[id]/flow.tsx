@@ -161,6 +161,8 @@ interface Shared {
   readonly titleRef: RefObject<HTMLHeadingElement | null>;
   /** The viewer may archive (an administrator, or roles unknown: the API decides). */
   readonly canArchive: boolean;
+  /** The shop's proposal the entry is prepared for (slice 4c, `?proposition=`), or null. */
+  readonly proposal: string | null;
 }
 
 const START: EntryState = { view: "entry" };
@@ -180,6 +182,7 @@ export function EntryFlow({
   canEdit,
   editor,
   created,
+  proposal = null,
 }: {
   readonly entry: CatalogEntryBody;
   readonly category: string;
@@ -195,14 +198,17 @@ export function EntryFlow({
   readonly editor: Editor | null;
   /** The entry was just created (a new family or variant opens here). */
   readonly created: boolean;
+  /** The shop's proposal the entry is prepared for (slice 4c), kept in the address. */
+  readonly proposal?: string | null;
 }) {
   const [state, act, pending] = useActionState(entryStep, START);
   const title = useRef<HTMLHeadingElement>(null);
   const shown = useRef<string>("entry");
-  // "Brouillon créé" is said once: the address loses `?cree=1`, so a reload doesn't say it again.
+  // "Brouillon créé" is said once: the address loses `?cree=1`, so a reload doesn't say it again;
+  // it keeps the proposal the entry is prepared for.
   useEffect(() => {
-    if (created) window.history.replaceState(null, "", hrefOf(entry.id));
-  }, [created, entry.id]);
+    if (created) window.history.replaceState(null, "", forProposal(hrefOf(entry.id), proposal));
+  }, [created, entry.id, proposal]);
   useEffect(() => {
     const failed =
       "problem" in state ||
@@ -228,6 +234,7 @@ export function EntryFlow({
     pending,
     titleRef: title,
     canArchive,
+    proposal,
   };
   switch (state.view) {
     case "entry":
@@ -425,6 +432,7 @@ function EntryView({
   canPublish,
   canDiscard,
   canArchive,
+  proposal,
   unread = false,
 }: Shared & {
   readonly state: Extract<EntryState, { view: "entry" }>;
@@ -458,7 +466,7 @@ function EntryView({
       {unread ? (
         <StatusPanel tone="neutral" role="status" title={t("catalog.entries.edit.unreadTitle")}>
           <p>{t("catalog.entries.edit.unread")}</p>
-          <Link className="link-button" href={hrefOf(entry.id)} prefetch={false}>
+          <Link className="link-button" href={forProposal(hrefOf(entry.id), proposal)} prefetch={false}>
             {t("common.retry")}
           </Link>
         </StatusPanel>
@@ -500,6 +508,7 @@ function EntryView({
           {variants === null ? null : <VariantsCard variants={variants} />}
         </div>
         <div className="stack">
+          <ProposalCard entry={entry} proposal={proposal} />
           {version === undefined ? null : <PhotoCard entry={entry} version={version} />}
           <VersionsCard entry={entry} when={when} />
           <UsageCard entry={entry} when={when} />
@@ -748,8 +757,60 @@ function ArchiveLink({ entry, canArchive }: { readonly entry: CatalogEntryBody; 
   );
 }
 
+/** An address in the catalog, with the shop's proposal it works for (slice 4c), when there is one. */
+const forProposal = (href: string, proposal: string | null) =>
+  proposal === null ? href : `${href}${href.includes("?") ? "&" : "?"}proposition=${encodeURIComponent(proposal)}`;
+
 /** Where a new variant of this family, or another entry beside this one, is created. */
-const newVariantHref = (familyId: string) => `${BACK}/nouvelle-variante?famille=${encodeURIComponent(familyId)}`;
+const newVariantHref = (familyId: string, proposal: string | null = null) =>
+  forProposal(`${BACK}/nouvelle-variante?famille=${encodeURIComponent(familyId)}`, proposal);
+
+/**
+ * "Proposition d’une boutique" (slice 4c; built from components): an entry made for a shop's
+ * proposal shows the way back to it. A variant goes back to the proposal's approval with it chosen
+ * (`?approuver=`; the proposal's page reads it and says if it can't be chosen yet); a family offers
+ * to add the proposal's variant to it.
+ */
+function ProposalCard({ entry, proposal }: { readonly entry: CatalogEntryBody; readonly proposal: string | null }) {
+  if (proposal === null) return null;
+  const back = `/catalogue/${encodeURIComponent(proposal)}`;
+  if (entry.kind === "family") {
+    return (
+      <section className="card" aria-labelledby="for-proposal">
+        <h2 id="for-proposal">{t("catalog.entries.proposal.title")}</h2>
+        <p>{t("catalog.entries.proposal.family", { id: proposal })}</p>
+        {entry.state === "archived" ? null : (
+          <Link className="secondary-button wide-button" href={newVariantHref(entry.id, proposal)} prefetch={false}>
+            {t("catalog.entries.proposal.addVariant")}
+          </Link>
+        )}
+        <Link className="link-button" href={back} prefetch={false}>
+          {t("catalog.entries.proposal.back")}
+        </Link>
+      </section>
+    );
+  }
+  return (
+    <section className="card" aria-labelledby="for-proposal">
+      <h2 id="for-proposal">{t("catalog.entries.proposal.title")}</h2>
+      <p>
+        {t(
+          entry.published === undefined
+            ? "catalog.entries.proposal.variant"
+            : "catalog.entries.proposal.variantPublished",
+          { id: proposal },
+        )}
+      </p>
+      <Link
+        className={entry.published === undefined ? "link-button" : "secondary-button wide-button"}
+        href={`${back}?approuver=${encodeURIComponent(entry.id)}`}
+        prefetch={false}
+      >
+        {t("catalog.entries.proposal.back")}
+      </Link>
+    </section>
+  );
+}
 const anotherHref = (entry: CatalogEntryBody) =>
   entry.kind === "family"
     ? `${BACK}/nouvelle-famille?categorie=${encodeURIComponent(entry.category_id)}`
@@ -873,6 +934,7 @@ function EditorView({
   canArchive,
   editor,
   created,
+  proposal,
 }: Shared & {
   readonly state: Extract<EntryState, { view: "entry" }>;
   readonly variants: Variants;
@@ -1009,6 +1071,7 @@ function EditorView({
           )}
         </div>
         <div className="stack">
+          <ProposalCard entry={entry} proposal={proposal} />
           <PhotoCard
             entry={entry}
             version={version}
@@ -1024,7 +1087,7 @@ function EditorView({
           {variants === null ? (
             <VersionsCard entry={entry} when={when} />
           ) : (
-            <VariantsCard variants={variants} add={newVariantHref(entry.id)} />
+            <VariantsCard variants={variants} add={newVariantHref(entry.id, proposal)} />
           )}
           {/* Each button keeps its own key: "Annuler les modifications" never becomes, under the
               press that made the form clean, the submit button that took its place. */}
@@ -1511,6 +1574,7 @@ function PublishedView({
   titleRef,
   record,
   note,
+  proposal,
 }: Shared & { readonly record: CatalogEntryBody; readonly note: string | null }) {
   const published = record.published;
   const number = published?.number ?? 0;
@@ -1587,6 +1651,7 @@ function PublishedView({
             </p>
             <p>{note ?? t("catalog.entries.publishedView.noNote")}</p>
           </section>
+          <ProposalCard entry={record} proposal={proposal} />
           <form action={act}>
             <button type="submit" name="intent" value="back" className="secondary-button wide" disabled={pending}>
               {t("catalog.entries.publishedView.open")}
