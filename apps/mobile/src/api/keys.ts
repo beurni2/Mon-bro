@@ -48,6 +48,12 @@ export const keys = {
   myIntents: () => ["my-intents"] as const,
   /** One request of the buyer's (B08): its budget and signed photo URLs, memory only (T8, T14). */
   intent: (intentId: string) => ["intent", intentId] as const,
+  /** Part 4d (B08): the buyer's suggestions of missing products, their fields whitelisted
+   * (src/api/suggestions.ts `ownSuggestion`): kept on the phone for reading offline; no details, no
+   * message. */
+  mySuggestions: () => ["my-suggestions"] as const,
+  /** One suggestion of the buyer's, with its exchanges and the catalog's entry: memory only. */
+  suggestion: (suggestionId: string) => ["suggestion", suggestionId] as const,
   /** An upload's ticket holds its signed URL: never persisted (T14). */
   upload: (uploadId: string) => ["upload", uploadId] as const,
 };
@@ -86,6 +92,10 @@ export const PERSISTED: readonly (readonly string[])[] = [
   // Part 4c (B08): the buyer's requests, read offline with the time of their last refresh; their
   // fields whitelisted (src/api/intents.ts `ownIntent`): no budget, no photo (T8, T14).
   ["my-intents"],
+  // Part 4d (B08): the buyer's suggestions, read offline with the time of their last refresh; their
+  // fields whitelisted (src/api/suggestions.ts `ownSuggestion`): the product's name and brand, the
+  // status and times, never the details or a message.
+  ["my-suggestions"],
 ];
 
 /** Whether a query's key is one of PERSISTED's shapes, segment for segment. */

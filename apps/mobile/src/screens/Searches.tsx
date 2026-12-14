@@ -9,6 +9,9 @@
 //   new offer and new message, and "Comparer les 2 offres", are B09's (slice 5); "Mes alertes" is
 //   Stage 3's.
 // - Offline with the list kept: "Hors connexion" and the time of its last refresh (T52).
+// - Part 4d, after handoff 3's F26: once the buyer has a suggestion (or a draft waits on one), the
+//   requests sit under "Recherches publiées" ("Aucune recherche publiée" when none), and "Brouillons
+//   privés" follows: the draft's card and each suggestion's (src/screens/Suggest.tsx).
 import { formatDateTime, formatFullDateTime } from "@monbro/domain/format";
 import { Pressable, StyleSheet, View } from "react-native";
 
@@ -22,6 +25,7 @@ import { Screen } from "../ui/Screen.tsx";
 import { color, hairline, radius } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 import { StalePanel, type Stale } from "./Stale.tsx";
+import { DraftCard, SuggestionCard, type DraftShown, type SuggestionCardView } from "./Suggest.tsx";
 
 export type SearchesTab = "current" | "history";
 
@@ -42,7 +46,42 @@ export type SearchesProps = {
   onOpen?: ((intentId: string) => void) | undefined;
   /** "Créer une recherche": Trouve-moi ça (B05). */
   onCreate?: (() => void) | undefined;
+  /** Part 4d: the private drafts, for a signed-in buyer: the draft that waits on a suggestion, the
+   * buyer's suggestions as last read (`failed` when none could be), and opening one. */
+  drafts?: Drafts | null | undefined;
 };
+
+export type Drafts = {
+  draft: DraftShown | null;
+  suggestions: readonly SuggestionCardView[];
+  failed?: boolean | undefined;
+  onOpen: (suggestionId: string) => void;
+};
+
+/** "Brouillons privés" (F26): the draft's card, then each suggestion's. */
+function DraftsSection({ drafts }: { drafts: Drafts }) {
+  return (
+    <>
+      <Txt variant="section" testID="searches-drafts">
+        {tb("searches.drafts")}
+      </Txt>
+      {drafts.draft ? <DraftCard draft={drafts.draft} testID="searches-draft" /> : null}
+      {drafts.suggestions.map((one) => (
+        <SuggestionCard key={one.id} suggestion={one} onOpen={drafts.onOpen} />
+      ))}
+      {drafts.failed ? (
+        <Txt variant="sub" testID="searches-suggestions-failed">
+          {tb("searches.suggestionsFailed")}
+        </Txt>
+      ) : null}
+    </>
+  );
+}
+
+/** Whether the drafts' section shows: a draft waiting on a suggestion, a suggestion, or a read of
+ * them that failed. */
+const hasDrafts = (drafts: Drafts | null | undefined): drafts is Drafts =>
+  Boolean(drafts && (drafts.draft || drafts.suggestions.length > 0 || drafts.failed));
 
 const offersText = (count: number) =>
   count === 0
@@ -116,7 +155,17 @@ function RequestCard({
   );
 }
 
-export function Searches({ zones, mine, tab = "current", onTab, loading, stopped, onOpen, onCreate }: SearchesProps) {
+export function Searches({
+  zones,
+  mine,
+  tab = "current",
+  onTab,
+  loading,
+  stopped,
+  onOpen,
+  onCreate,
+  drafts,
+}: SearchesProps) {
   const create = onCreate ? (
     <Button kind="secondary" label={tb("searches.create")} onPress={onCreate} testID="searches-create" />
   ) : null;
@@ -160,15 +209,26 @@ export function Searches({ zones, mine, tab = "current", onTab, loading, stopped
             {create}
           </>
         )}
+        {hasDrafts(drafts) ? <DraftsSection drafts={drafts} /> : null}
       </Screen>
     );
   }
   const shown = mine.items.filter((one) => tabOf(stateNow(one, mine.serverTime)) === tab);
+  const sectioned = hasDrafts(drafts);
   return (
     <Screen testID="searches" tabbed>
       <Txt variant="title">{tb("searches.title")}</Txt>
       {stopped?.kind === "offline" ? <StalePanel stale={stopped.stale} id="searches" /> : null}
-      {mine.items.length === 0 ? (
+      {sectioned ? (
+        <Txt variant="section" testID="searches-published">
+          {tb("searches.published")}
+        </Txt>
+      ) : null}
+      {mine.items.length === 0 && sectioned ? (
+        <StatusCard icon="search" title={tb("searches.noPublishedTitle")} testID="searches-none-published">
+          <Txt>{tb("searches.noPublishedBody")}</Txt>
+        </StatusCard>
+      ) : mine.items.length === 0 ? (
         <>
           {empty}
           {create}
@@ -207,6 +267,7 @@ export function Searches({ zones, mine, tab = "current", onTab, loading, stopped
           {tab === "current" ? create : null}
         </>
       )}
+      {sectioned ? <DraftsSection drafts={drafts} /> : null}
     </Screen>
   );
 }

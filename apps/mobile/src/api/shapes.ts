@@ -20,6 +20,10 @@ import type {
   CatalogProposalCreate,
   CatalogProposalWithdrawal,
   CatalogProposalPage,
+  CatalogSuggestion,
+  CatalogSuggestionAnswer,
+  CatalogSuggestionCreate,
+  CatalogSuggestionPage,
   CategoryList,
   CategorySchema,
   Intent,
@@ -62,6 +66,11 @@ export type UploadBody = Static<typeof Upload>;
 export type VariantBody = Static<typeof Variant>;
 export type VariantPageBody = Static<typeof VariantPage>;
 export type ProposalBody = Static<typeof CatalogProposal>;
+/** Part 4d (B06, B08): a buyer's suggestion of a missing product, as its buyer reads it. */
+export type SuggestionBody = Static<typeof CatalogSuggestion>;
+export type SuggestionPageBody = Static<typeof CatalogSuggestionPage>;
+export type SuggestionCreateBody = Static<typeof CatalogSuggestionCreate>;
+export type SuggestionAnswerBody = Static<typeof CatalogSuggestionAnswer>;
 export type ProposalPageBody = Static<typeof CatalogProposalPage>;
 /** What `proposeVariant`, `answerCatalogProposal` and `withdrawCatalogProposal` send (requests:
  * checked at compile time, not by a guard). */
@@ -401,6 +410,49 @@ export function isCatalogProposal(value: unknown): value is ProposalBody {
 
 /** `GET /v1/merchants/{id}/catalog-proposals`. */
 export const isCatalogProposalPage = (value: unknown): value is ProposalPageBody => isPageOf(value, isCatalogProposal);
+
+/** Part 4d: every status the contract names for a buyer's suggestion. */
+export const SUGGESTION_STATUSES = ["submitted", "needs_information", "resolved", "rejected"] as const;
+
+/** A product as the buyer described it, or as their latest answer corrected it. */
+const isSuggested = (value: unknown) =>
+  isObject(value) &&
+  isText(value.product_name) &&
+  isOptional(value.category_id, isText) &&
+  isOptionalText(value.brand) &&
+  isOptionalText(value.details) &&
+  isOptional(value.attributes, (attributes) => isListOf(attributes, isAttributeValue));
+
+/** Studio's request for information about a suggestion, or the buyer's answer to it. */
+const isSuggestionExchange = (value: unknown) =>
+  isObject(value) &&
+  oneOf("request", "answer")(value.kind) &&
+  typeof value.message === "string" &&
+  isOptional(value.corrected, isSuggested) &&
+  isInstant(value.at);
+
+/** A buyer's suggestion of a missing product (B06, B08; cat §6.3): its entry once resolved, as the
+ * catalog shows it; Studio's reason once rejected. */
+export function isCatalogSuggestion(value: unknown): value is SuggestionBody {
+  return (
+    isObject(value) &&
+    isText(value.id) &&
+    isSuggested(value.suggested) &&
+    isOptional(value.current, isSuggested) &&
+    typeof value.status === "string" &&
+    (SUGGESTION_STATUSES as readonly string[]).includes(value.status) &&
+    isListOf(value.exchanges, isSuggestionExchange) &&
+    isOptional(value.entry, isCatalogEntry) &&
+    isOptional(value.reason, (reason) => typeof reason === "string") &&
+    isWhole(value.version, 1) &&
+    isInstant(value.created_at) &&
+    isOptional(value.decided_at, isInstant)
+  );
+}
+
+/** `GET /v1/me/catalog-suggestions`. */
+export const isCatalogSuggestionPage = (value: unknown): value is SuggestionPageBody =>
+  isPageOf(value, isCatalogSuggestion);
 
 /** A branch's counts for one variant: on hand is free, reserved and pooled together (spec §9). */
 const isCounts = (value: unknown) =>

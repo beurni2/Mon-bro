@@ -19,7 +19,13 @@
 // draft into the account at sign-in: B06's "Continuer vers les zones" marks it (`carryUntil`, a
 // code's life), and only the sign-in that B06 opened takes it (`settleGuestDraft`, from B02); any
 // other sign-in deletes it, as does a mark too old, so a shared phone never hands one person's
-// words to the next account.
+// words to the next account. Part 4d adds the suggestion of a missing product the draft waits on
+// (`suggestion`: its id, the product's name and brand, as B06 / Suggestion envoyée and Recherches'
+// card show them), and the key of a suggestion whose answer never came (`suggesting`, T54), with a
+// mark of what it sent and the fields themselves, until the answer comes, so a try after a restart
+// opens B06 on what went and sends the same key while the suggestion is the same. A draft waits on a
+// suggestion only while it names no entry (`waitsOn`): a keep that names one, or changes the words,
+// drops the suggestion and its pending key unless it gives them.
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
@@ -61,10 +67,27 @@ export type FindDraft = {
   carryUntil?: string | undefined;
   /** Part 4c: a publish whose answer never came: its key, and the mark of the body it sent. */
   pending?: Pending | undefined;
+  /** Part 4d: the suggestion of a missing product this draft waits on. */
+  suggestion?: DraftSuggestion | undefined;
+  /** Part 4d: a suggestion sent without an answer: its key, the mark of the body and what it sent. */
+  suggesting?: PendingSuggestion | undefined;
 };
+
+/** The suggestion a draft waits on (B06, B08): its id, and the product as the buyer named it. */
+export type DraftSuggestion = { id: string; name: string; brand?: string | undefined };
 
 /** A publish sent without an answer: its idempotency key and `bodyMark` of what it sent. */
 export type Pending = { key: string; body: string };
+
+/** What a suggestion sent: its name, and its brand and details when given (`CatalogSuggestionCreate`). */
+export type SentSuggestion = { name: string; brand?: string | undefined; details?: string | undefined };
+
+/** A suggestion sent without an answer: its key, the mark of its body and the fields it sent. */
+export type PendingSuggestion = Pending & { sent: SentSuggestion };
+
+/** The suggestion a draft waits on: one it names, while it names no catalog entry; else null. */
+export const waitsOn = (draft: FindDraft | null | undefined): DraftSuggestion | null =>
+  draft?.suggestion && draft.chosen === null ? draft.suggestion : null;
 
 /** A short mark of a body (53 bits, cyrb53): the same body gives the same mark, so a try sends the
  * key kept only while what it sends is unchanged. Not a secret: the draft keeps the body's fields. */
@@ -209,6 +232,51 @@ function pendingOf(value: unknown): Pending | undefined {
   return { key: value.key, body: value.body };
 }
 
+/** The longest name, brand and details kept: the contract's (`CatalogSuggestionCreate`). */
+const MOST_SUGGESTED_NAME = 80;
+const MOST_SUGGESTED_BRAND = 60;
+const MOST_SUGGESTED_DETAILS = 500;
+
+/** A text kept only when given, within `most`: undefined when absent, null when it can't be trusted. */
+function optionalText(value: unknown, most: number): string | undefined | null {
+  if (value === undefined) return undefined;
+  return typeof value === "string" && value !== "" && value.length <= most ? value : null;
+}
+
+/** A pending suggestion as the app wrote it, or undefined for one it can't trust. */
+function pendingSuggestionOf(value: unknown): PendingSuggestion | undefined {
+  const pending = pendingOf(value);
+  if (!pending || !isObject(value) || !isObject(value.sent)) return undefined;
+  const { name } = value.sent;
+  const brand = optionalText(value.sent.brand, MOST_SUGGESTED_BRAND);
+  const details = optionalText(value.sent.details, MOST_SUGGESTED_DETAILS);
+  if (
+    typeof name !== "string" ||
+    name === "" ||
+    name.length > MOST_SUGGESTED_NAME ||
+    brand === null ||
+    details === null
+  )
+    return undefined;
+  return { ...pending, sent: { name, ...(brand ? { brand } : {}), ...(details ? { details } : {}) } };
+}
+
+/** A suggestion as the app wrote it, or undefined for one it can't trust. */
+function suggestionOf(value: unknown): DraftSuggestion | undefined {
+  if (
+    !isObject(value) ||
+    typeof value.id !== "string" ||
+    !ID.test(value.id) ||
+    typeof value.name !== "string" ||
+    value.name === "" ||
+    value.name.length > MOST_SUGGESTED_NAME ||
+    (value.brand !== undefined &&
+      (typeof value.brand !== "string" || value.brand === "" || value.brand.length > MOST_SUGGESTED_BRAND))
+  )
+    return undefined;
+  return { id: value.id, name: value.name, ...(typeof value.brand === "string" ? { brand: value.brand } : {}) };
+}
+
 /** The draft as the app wrote it, field by field, or null for none, one kept too long ago or a note
  * it can't trust. */
 function draftOf(value: unknown): FindDraft | null {
@@ -220,6 +288,10 @@ function draftOf(value: unknown): FindDraft | null {
   if (value.extraZones !== undefined && extraZones === undefined) return null;
   const pending = value.pending === undefined ? undefined : pendingOf(value.pending);
   if (value.pending !== undefined && pending === undefined) return null;
+  const suggestion = value.suggestion === undefined ? undefined : suggestionOf(value.suggestion);
+  if (value.suggestion !== undefined && suggestion === undefined) return null;
+  const suggesting = value.suggesting === undefined ? undefined : pendingSuggestionOf(value.suggesting);
+  if (value.suggesting !== undefined && suggesting === undefined) return null;
   if (
     value.carryUntil !== undefined &&
     (typeof value.carryUntil !== "string" || Number.isNaN(Date.parse(value.carryUntil)))
@@ -242,6 +314,8 @@ function draftOf(value: unknown): FindDraft | null {
     ...(extraZones && extraZones.length > 0 ? { extraZones } : {}),
     ...(typeof value.carryUntil === "string" ? { carryUntil: value.carryUntil } : {}),
     ...(pending ? { pending } : {}),
+    ...(suggestion && chosen === null ? { suggestion } : {}),
+    ...(suggesting ? { suggesting } : {}),
   };
 }
 
@@ -312,9 +386,11 @@ export async function saveDraft(tag: string, draft: FindDraft): Promise<void> {
 /** The session's draft, and a way to keep a new one (saved, then shown at once) or to delete it.
  * A draft kept without `terms` keeps the composer's fields already kept: B05's words and choice
  * don't undo them (a product's own answers go with `termsFor` when another product is chosen).
- * So with the zones added and a pending publish (whose mark no longer matches once the request
- * changes): kept unless given. A guest's mark to carry is kept only when given: any other keep
- * means the guest went on without signing in. `now()` is the draft as last kept, ahead of the
+ * So with the zones added, a pending publish (whose mark no longer matches once the request
+ * changes). Part 4d's suggestion and pending suggestion are kept unless given while the words stay
+ * and no entry is named: a draft that names one, or other words, no longer waits on the suggestion,
+ * and B06 no longer opens on what it sent. A guest's mark to carry is kept only when given: any
+ * other keep means the guest went on without signing in. `now()` is the draft as last kept, ahead of the
  * screen's render. Without a session read yet, nothing is read or kept. */
 export function useFindDraft(): {
   draft: FindDraft | null | undefined;
@@ -339,16 +415,23 @@ export function useFindDraft(): {
       const terms = "terms" in draft ? draft.terms : now?.terms;
       const extraZones = "extraZones" in draft ? draft.extraZones : now?.extraZones;
       const pending = "pending" in draft ? draft.pending : now?.pending;
+      const same = draft.words === now?.words && draft.chosen === null;
+      const suggestion = "suggestion" in draft ? draft.suggestion : same ? now.suggestion : undefined;
+      const suggesting = "suggesting" in draft ? draft.suggesting : same ? now.suggesting : undefined;
       const next: FindDraft = {
         ...draft,
         ...(terms ? { terms } : {}),
         ...(extraZones && extraZones.length > 0 ? { extraZones } : {}),
         ...(pending ? { pending } : {}),
+        ...(suggestion && draft.chosen === null ? { suggestion } : {}),
+        ...(suggesting ? { suggesting } : {}),
       };
       if (!terms) delete next.terms;
       if (!extraZones || extraZones.length === 0) delete next.extraZones;
       if (!next.carryUntil) delete next.carryUntil;
       if (!pending) delete next.pending;
+      if (!suggestion || draft.chosen !== null) delete next.suggestion;
+      if (!suggesting) delete next.suggesting;
       // Shown first, then written: a keep that follows at once (B05's leaving under the composer)
       // builds on this one, not on the draft before it. One the phone couldn't write is taken back,
       // unless another came after it.

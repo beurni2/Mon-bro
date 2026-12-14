@@ -325,3 +325,40 @@ As 4f's; and NOT_FOUND naming `entry_id` (the new product was archived meanwhile
 ### Not in 4g
 
 The offers behind the counts (slice 5); B05's counts inside the edit (with the request's own zones, once `previewIntent` is on `dev` in the api lane's slice 3).
+
+## Part 4d in detail
+
+Branch `app/st2-requests-suggestions`, from `main` at `f4cfdc9` (PR #137; the api lane's PR #135, slice 2d part 2, on `dev` with migration 0021; 13 December 2026).
+
+### What the endpoints give
+
+- `suggestCatalogProduct` (`POST /v1/catalog/suggestions`, idempotent): `product_name` (80), `brand` (60), `details` (500), optionally `category_id` with `attributes`. No budget, zone, phone or photo (a photo waits for the api lane's slice 3, the buyer's uploads). An email address or a messaging link in a text answers INVALID_REQUEST naming its field; a phone number is kept as written, after the app's warning (FQ80).
+- `listMyCatalogSuggestions` (`GET /v1/me/catalog-suggestions`, newest first, `status`, pages), `getMyCatalogSuggestion` (another buyer's answers NOT_FOUND, T7), `answerCatalogSuggestion` (idempotent, `If-Match`: a `message`, optionally the product described again; STATE_CONFLICT when it isn't waiting for an answer).
+- `CatalogSuggestion`: `suggested` as sent, `current` after a correction, `status` (submitted, needs_information, resolved, rejected), `exchanges` (Studio's requests and the buyer's answers, never the operator), `entry` once resolved (the published entry as the catalog shows it), `reason` once rejected, `version`, `created_at`, `decided_at`. No shop ever sees a suggestion; nothing is published for the buyer (cat §6.3; FQ55; T64).
+- `holdsContactDetails` and `holdsContactAddress` in `@monbro/domain/text` (FQ80).
+
+### Routes and data
+
+- **B05 / Aucun résultat** (F04): for a signed-in buyer, the card « Ta recherche reste privée » and « Proposer ce produit » above « Garder mon brouillon »; a guest reads that suggesting a product needs an account (new copy), with « Garder mon brouillon » alone: a guest's suggestion through sign-in is a later step.
+- **B06 / Produit à suggérer** (F11, `app/trouve-moi-ca/suggerer.tsx`, `src/requests/SuggestFlow.tsx`, `src/screens/Suggest.tsx`): « Nom du produit » (the search's words), « Marque · si tu la connais », « Les détails que tu connais », and the private draft's card (« Brouillon privé », the draft's title and terms, « Aucune boutique ne voit ce brouillon. », « Conservé sur ce téléphone. La suggestion est suivie séparément. »), « Envoyer ma suggestion ». F11's photo waits for the api lane's slice 3 (a difference on its row). The phone's checks: a name; the contract's lengths. Contact details (`holdsContactDetails`): an email address or a messaging link is refused on its field before anything goes, since the server refuses them; a phone number warns first, with « Envoyer tel quel » sending the same body under the same key (T14, FQ80). One key for every retry of one suggestion, kept with the draft before it goes (`FindDraft.suggesting`, T54), so a lost answer and a restart send the same key; the server's INVALID_REQUEST said on its field.
+- **B06 / Suggestion envoyée** (F12, `app/trouve-moi-ca/suggestion-envoyee.tsx`): « Ta suggestion est envoyée. », its card with the time sent, the draft's card, « Voir dans Recherches ». The draft keeps the suggestion's id, name and brand (`FindDraft.suggestion`).
+- **B08 / Recherches** (F26): when the buyer has suggestions, « Recherches publiées » above the list, then « Brouillons privés »: the draft's card when it waits on a suggestion, and each suggestion's card (« Suggestion · En revue », « Informations demandées », « Produit ajouté », « Refusée »), its time sent and « Voir ma suggestion ». The list is kept on the phone by its whitelisted fields (`["my-suggestions"]`; `src/api/suggestions.ts` `ownSuggestion`: id, status, name, brand, times; never a message), read offline with its time (T52).
+- **B08 / Ma suggestion** (`app/trouve-moi-ca/suggestion/[id].tsx`, outside the tabs as F27 and F28 draw it, its back returning to Recherches; read afresh each time, memory only): submitted (built from components), F27 · Informations demandées (Studio's latest request with its time, earlier exchanges, « Ta réponse » (500), « Envoyer ma réponse » with `If-Match` and its own key; the same contact checks), F28 · Produit ajouté (the entry as the catalog shows it, its photo or the labelled missing state, « Nom officiel du catalogue », its attributes; the draft's card; « Vérifier le produit et reprendre » keeps the entry in Trouve-moi ça's draft with the draft's terms and opens the composer, which reads it again, T64; « Ce n’est pas mon produit » opens B05 on the name), rejected (Studio's reason; « Chercher un autre produit », built from components). VERSION_CONFLICT and STATE_CONFLICT read the suggestion again and say so. After the review: a draft waits on a suggestion only while it names no entry and keeps its words (`waitsOn`: choosing an entry or searching other words drops the link and the pending key); F28's two links keep the draft's terms only when the draft waits on this suggestion, and start a new draft over another search's; a send with no answer keeps the fields it sent, so F11 opens on them after a restart; RATE_LIMITED and an ended session keep the key; Android's Back and iOS's swipe close the number's warning.
+- `src/requests/contact.ts` calls `holdsContactDetails` alone (B07's warning too), as its header promised.
+
+### Not in 4d
+
+A photo with a suggestion or an answer (the api lane's slice 3); the product described again in an answer; choosing a category and its attributes in the suggestion; a guest's suggestion through sign-in; a draft kept past its seven days for a suggestion still waiting (the suggestion stays in Recherches; « Vérifier le produit et reprendre » starts a new draft from it).
+
+### Tests first (`tests/suggest.test.tsx`)
+
+- B05 / Aucun résultat: « Proposer ce produit » for a signed-in buyer opens F11 on the words; a guest sees no button.
+- F11: nothing sent without a name; the body's fields and nothing else (no budget, zone or phone of the account); one key across a lost answer, kept across a restart; an email or a link refused on its field, nothing sent; a phone number warns, « Envoyer tel quel » sends the same body and key; INVALID_REQUEST naming `brand` said on it; F12 after, the draft linked.
+- B08: the drafts' section with the draft and each suggestion's card; kept offline by its whitelisted fields (no `details`, no message); none without suggestions.
+- F27: the answer with `If-Match` and its key, across a lost answer; STATE_CONFLICT and VERSION_CONFLICT read again; contact checks.
+- F28: « Vérifier le produit et reprendre » keeps the entry and the terms, opens the composer; « Ce n’est pas mon produit » opens B05 on the name; rejected with its reason; another buyer's (NOT_FOUND) reads as gone.
+- The guard: the four operations' contract examples; each status.
+
+### States (the Lab)
+
+`B05-aucun-resultat` (now with F04's card and « Proposer ce produit »), `B06-produit-a-suggerer` (F11), `B06-suggestion-envoyee` (F12), `B08-suggestion-en-revue` (F26), `B08-informations-demandees` (F27), `B08-produit-ajoute` (F28); built from components: `B05-aucun-resultat-invite`, `B06-coordonnees-suggestion`, `B08-ma-suggestion`, `B08-suggestion-refusee`; after the review, the stopped states: `B06-suggestion-a-corriger`, `B06-suggestion-non-confirmee`, `B06-suggestion-hors-ligne`, `B08-reponse-non-confirmee`, `B08-suggestion-changee`, `B08-suggestion-introuvable`, `B08-suggestion-hors-ligne`, `B08-suggestions-non-lues`.

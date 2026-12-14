@@ -9,9 +9,9 @@
 // - F03 · Modèle à préciser: "Un modèle précis ou toutes marques ?", the family's models side by
 //   side (one under the other when the text is large for the screen), then the family with what it
 //   fixes ("Obligatoire" for a feature every model has) and "Garder toutes les marques".
-// - F04 · Aucun résultat: "Aucun produit trouvé" and "Garder mon brouillon". F04's privacy card and
-//   "Proposer ce produit" wait for part 4d, which lets a buyer suggest the product: until then they'd
-//   promise what nothing offers.
+// - F04 · Aucun résultat: "Aucun produit trouvé", "Ta recherche reste privée", and for a signed-in
+//   buyer "Proposer ce produit" (part 4d: src/screens/Suggest.tsx) above "Garder mon brouillon". A
+//   guest reads that suggesting it needs an account (built from components).
 // - F05 · Brouillon hors ligne: the words kept on the phone with the time they were kept, nothing
 //   sent, and "Réessayer".
 // Built from components: the search being read, and a search that failed. Results are catalog
@@ -40,18 +40,20 @@ export type FindStopped = { kind: "offline"; keptAt?: string | undefined } | { k
 const photoKind = (entry: BuyerEntry) => entry.image?.kind ?? (entry.kind === "family" ? "representative" : "exact");
 
 /** The entry's catalog photo with its label, or the labelled placeholder (FQ56): `small` beside a
- * family's title, `wide` across a model's card. */
-export function EntryPhoto({ entry, size }: { entry: BuyerEntry; size: "small" | "wide" }) {
+ * family's title, `wide` across a model's card, `full` across B08 / Produit ajouté's card (F28),
+ * whose placeholder is as tall as the photo would be (4:3), or taller for large text. */
+export function EntryPhoto({ entry, size }: { entry: BuyerEntry; size: "small" | "wide" | "full" }) {
+  const { fontScale } = useWindowDimensions();
   const kind = tb(`find.photoKind.${photoKind(entry)}`);
-  const box = [styles.photo, size === "wide" ? styles.photoWide : styles.photoSmall];
+  const box = [styles.photo, size === "small" ? styles.photoSmall : styles.photoWide];
   if (entry.image) {
     const alt = entry.image.alt.trim();
     return (
       <View style={box} testID={`find-photo-${entry.id}`}>
         <Image
-          source={{ uri: size === "wide" ? entry.image.wide : entry.image.thumb }}
+          source={{ uri: size === "small" ? entry.image.thumb : entry.image.wide }}
           resizeMode="contain"
-          style={size === "wide" ? styles.imageWide : styles.imageSmall}
+          style={size === "small" ? styles.imageSmall : styles.imageWide}
           accessible
           accessibilityLabel={alt ? tb("find.photoSpokenOf", { alt, kind }) : tb("find.photoSpoken", { kind })}
         />
@@ -64,7 +66,7 @@ export function EntryPhoto({ entry, size }: { entry: BuyerEntry; size: "small" |
   }
   return (
     <View
-      style={[box, styles.dashed]}
+      style={[box, styles.dashed, size === "full" && fontScale <= 1.3 ? styles.missingFull : null]}
       accessible
       accessibilityLabel={tb("find.photoNoneSpoken", { kind })}
       testID={`find-photo-${entry.id}`}
@@ -189,6 +191,9 @@ export type FindResultsProps = {
   /** Part 4g: B05 inside "Modifier ma recherche", choosing the request's new product: under
    * Recherches' tab, back to the edit, no "Garder mon brouillon" (nothing of it is kept on the phone). */
   edit?: boolean | undefined;
+  /** Part 4d: "Proposer ce produit" when nothing was found, for a signed-in buyer; none for a guest,
+   * who reads that it needs an account. */
+  onSuggest?: (() => void) | undefined;
 };
 
 /** B05 · Résultats, Aucun résultat and Brouillon hors ligne. */
@@ -204,7 +209,10 @@ export function FindResults(props: FindResultsProps) {
     stopped?.kind === "offline" ? (
       <Button label={tb("find.retry")} onPress={props.onRetry} testID="find-retry" />
     ) : none && !props.edit ? (
-      <Button kind="text" label={tb("find.keepDraft")} onPress={props.onKeepDraft} testID="find-keep-draft" />
+      <View style={styles.stack}>
+        {props.onSuggest ? <Button label={tb("find.suggest")} onPress={props.onSuggest} testID="find-suggest" /> : null}
+        <Button kind="text" label={tb("find.keepDraft")} onPress={props.onKeepDraft} testID="find-keep-draft" />
+      </View>
     ) : undefined;
   return (
     <Screen
@@ -288,6 +296,11 @@ export function FindResults(props: FindResultsProps) {
             {tb("find.noneTitle")}
           </Txt>
           <Txt testID="find-none">{tb("find.noneBody")}</Txt>
+          {props.edit ? null : (
+            <StatusCard icon="lock" title={tb("find.privateTitle")} testID="find-private">
+              <Txt>{props.onSuggest ? tb("find.privateBody") : tb("find.suggestGuest")}</Txt>
+            </StatusCard>
+          )}
         </>
       ) : results ? (
         <>
@@ -436,6 +449,7 @@ const styles = StyleSheet.create({
   // at 104, abad38c's shots).
   photoSmall: { minWidth: 104, minHeight: 120 },
   photoWide: { alignSelf: "stretch", minHeight: 150 },
+  missingFull: { aspectRatio: 4 / 3 },
   dashed: { borderWidth: 1.5, borderStyle: "dashed", borderColor: hairline.card, backgroundColor: color.cream },
   imageSmall: { width: 92, height: 92, borderRadius: radius.control },
   imageWide: { width: "100%", aspectRatio: 4 / 3, borderRadius: radius.control },

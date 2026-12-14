@@ -7,7 +7,8 @@
 // only as last answered: never one that failed to refresh, never offline. Choosing a model, or a
 // family with "Garder toutes les marques", keeps it in the draft and opens the composer (B06, part
 // 4b; src/requests/ComposeFlow.tsx); "Garder mon brouillon" keeps the words and closes Trouve-moi
-// ça. Leaving by either back (the chevron, Android's, a swipe) keeps the words typed, with the
+// ça. With nothing found, a signed-in buyer's "Proposer ce produit" keeps the words and opens B06 /
+// Produit à suggérer over B05 (part 4d; src/requests/SuggestFlow.tsx). Leaving by either back (the chevron, Android's, a swipe) keeps the words typed, with the
 // product the draft already names. Coming back opens it on the draft's words, searched again.
 import { useQuery } from "@tanstack/react-query";
 import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
@@ -24,6 +25,7 @@ import { useFindDraft, type Chosen, type FindDraft } from "./draft.ts";
 
 const HOME = "/accueil";
 const COMPOSER = "/trouve-moi-ca/composer";
+const SUGGEST = "/trouve-moi-ca/suggerer";
 
 const chosenOf = (entry: BuyerEntry): Chosen => ({
   kind: entry.kind,
@@ -52,8 +54,10 @@ function useClose() {
 }
 
 /** Keeps the entry chosen in the draft, then opens the composer (B06) over B05, which stays open
- * under it for "Changer de produit". The composer's fields already kept stay (src/requests/draft.ts). */
-function useChoose() {
+ * under it for "Changer de produit". The composer's fields already kept stay (src/requests/draft.ts);
+ * a suggestion the draft waited on doesn't, once it names an entry. "Proposer ce produit" keeps the
+ * words the same way, with no entry, and opens B06 / Produit à suggérer. */
+function useChoose(to: typeof COMPOSER | typeof SUGGEST = COMPOSER) {
   const router = useRouter();
   const { keep } = useFindDraft();
   return (draft: Omit<FindDraft, "keptAt">) => {
@@ -63,7 +67,7 @@ function useChoose() {
     void keep({ ...draft, keptAt: new Date().toISOString() })
       .catch(() => undefined)
       .then(() => {
-        router.push(COMPOSER);
+        router.push(to);
       });
   };
 }
@@ -81,6 +85,7 @@ export function FindSearch() {
   const { draft, keep } = useFindDraft();
   const close = useClose();
   const choose = useChoose();
+  const suggest = useChoose(SUGGEST);
   // The words typed and the words searched both start from the draft once it's read; words typed
   // before it's read are the buyer's, and the draft's aren't searched under them.
   const [typed, setTyped] = useState<string | null>(null);
@@ -174,6 +179,14 @@ export function FindSearch() {
       onKeepDraft={() => {
         close({ words: current, chosen: draft?.chosen ?? null });
       }}
+      {...(scope.signedIn
+        ? {
+            onSuggest: () => {
+              // A product missing from the catalog: no entry is chosen.
+              suggest({ words: current, chosen: null });
+            },
+          }
+        : {})}
       now={now}
     />
   );

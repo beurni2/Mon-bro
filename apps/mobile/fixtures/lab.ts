@@ -441,6 +441,28 @@ const tvFamily = {
   version: 1,
 };
 
+/** A suggestion of a missing product (part 4d), as handoff 3's part 1 F11, F12 and F26 to F28 draw it
+ * for Ben: the television the catalog lacks, sent on 2 December at 10:10, Studio's question at
+ * 11:00, his answer, and the product added at 12:00 as the TCL model, which has no approved
+ * photograph yet (the labelled placeholder, FQ56). A refusal's reason is built from components. */
+export const labSuggest = {
+  id: "csg_tcl_43",
+  name: "Téléviseur 43 pouces",
+  brand: "TCL",
+  details: "Smart TV de 43 pouces. Modèle à identifier.",
+  /** Built from components: details with a seller's number, said before they go (T14). */
+  withNumber: "Smart TV de 43 pouces, vue chez un vendeur au 70 12 34 56.",
+  sentAt: "2026-12-02T10:10:00.000Z",
+  question: "Ce téléviseur propose-t-il une connexion Wi-Fi\u00A0?",
+  askedAt: "2026-12-02T11:00:00.000Z",
+  answer: "Oui, le Wi-Fi est indiqué.",
+  decidedAt: "2026-12-02T12:00:00.000Z",
+  entry: tclModel,
+  reason: "Ce modèle n’est pas vendu au Burkina Faso pour le moment.",
+  /** The screens' now: after Studio decided. */
+  now: "2026-12-02T12:10:00.000Z",
+};
+
 export const labFind = {
   words: "téléviseur 43",
   /** F04's words: a product the catalog doesn't hold yet. */
