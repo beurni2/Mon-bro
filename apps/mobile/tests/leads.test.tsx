@@ -13,12 +13,13 @@
 import { dehydrate, onlineManager } from "@tanstack/react-query";
 import { router as navigation } from "expo-router";
 import { formatAmount, formatDateTime } from "@monbro/domain/format";
-import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
+import { act, fireEvent, renderRouter, screen, within } from "expo-router/testing-library";
 
 import { asAnswered, persistOptions } from "../src/api/cache.ts";
 import { queryClient } from "../src/api/client.ts";
 import { keys } from "../src/api/keys.ts";
 import { tp } from "../src/copy/index.ts";
+import { HANG } from "../src/ui/Txt.tsx";
 import {
   addLead,
   addMerchant,
@@ -250,7 +251,11 @@ test("F18: an offer to reconfirm after the buyer's revision says so, with its ol
   expect(screen.getByTestId("lead-offer-total").props.accessibilityLabel).toBe(
     `${tp("leads.oldTotalOne")}, ${formatAmount(135_000)}`,
   );
-  expect(screen.getByTestId("lead-offer-badge")).toBeTruthy();
+  // « À » keeps to « reconfirmer »: on Android the badge read « À » alone (ad54963's shots).
+  const badge = screen.getByTestId("lead-offer-badge");
+  const words = within(badge).getByText(tp("leads.badges.to_reconfirm"));
+  expect(words.props.children).toBe(`À\u00A0reconfirmer${HANG}`);
+  expect(words.props.textBreakStrategy).toBe("simple");
 });
 
 test("F20: a lead already answered shows the offer's state, total, warranty and validity", async () => {
