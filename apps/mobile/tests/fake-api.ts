@@ -1101,7 +1101,8 @@ export type Variant = {
   merged_into?: { id: string; label: string };
   version: number;
 };
-export type Counts = { on_hand: number; free: number; reserved: number; pooled: number };
+/** `uncovered`: reserved units the branch no longer has (the api lane's slice 5 part 2), only above zero. */
+export type Counts = { on_hand: number; free: number; reserved: number; pooled: number; uncovered?: number };
 /** A branch's line of a variant in one condition (ADR-052). */
 export type Line = {
   variant: { id: string; label: string };
@@ -1120,6 +1121,7 @@ export type Movement = {
   free_delta: number;
   reserved_delta: number;
   pooled_delta: number;
+  uncovered_delta?: number;
   counts_after: Counts;
   version_after: number;
   note?: string;

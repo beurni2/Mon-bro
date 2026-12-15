@@ -847,6 +847,9 @@
     "id": "M11-stock"
   },
   {
+    "id": "M11-stock-manquant"
+  },
+  {
     "id": "M11-historique",
     "reference": "design/reference/screens/M11-historique.png"
   },
@@ -856,6 +859,9 @@
   },
   {
     "id": "M11-hors-connexion"
+  },
+  {
+    "id": "M11-historique-manquant"
   },
   {
     "id": "M11-comptage",
