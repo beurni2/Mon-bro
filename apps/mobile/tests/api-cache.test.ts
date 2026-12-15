@@ -134,6 +134,12 @@ test("PERSISTED lists whole key shapes: the account's own lists and the market's
     // Slice 4c: a count, and one request with its budget and photos' URLs, memory only (T8, T14).
     keys.intentPreview('{"quantity":1}'),
     keys.intent("int-1"),
+    // Slice 6b: the request's offers in each order, one offer, and the revisions checked, memory
+    // only: prices, terms and the item's photos' signed URLs never reach the phone (T14).
+    keys.matches("int-1", "received"),
+    keys.matchesOf("int-1"),
+    keys.theirOffer("off-1"),
+    ["checked-offers"],
     ["my-intents", "int-1"],
     keys.branch("b-1", "products", "active"),
     keys.merchant("m-1", "submission"),

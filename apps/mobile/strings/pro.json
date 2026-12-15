@@ -465,7 +465,9 @@
       "countFirst": "Comptage initial",
       "discrepancy": "Écart",
       "merge_in": "Fusion de références",
-      "merge_out": "Fusion de références"
+      "merge_out": "Fusion de références",
+      "reserve": "Réservation d’un acheteur",
+      "release": "Réservation libérée"
     },
     "units": "{n} unités",
     "unit": "{n} unité",
@@ -473,6 +475,7 @@
     "removed": "−{units}",
     "by": "{who} · {when}",
     "byStudio": "Équipe Mon Bro",
+    "byReservation": "Mon Bro",
     "byBranch": "Membre de la boutique",
     "note": "Motif · {note}",
     "count": "Compter le stock",

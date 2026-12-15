@@ -47,6 +47,9 @@ import { EditBlocked, EditDoneScreen, EditLeave, EditReview, type EditReviewProp
 import { changeOf } from "../requests/edit.ts";
 import type { Terms } from "../requests/terms.ts";
 import { Request, RequestWaiting } from "../screens/Request.tsx";
+import { CompareOffers, TheirOfferPage, type CompareProps, type TheirOfferProps } from "../screens/Compare.tsx";
+import { compareOf, referenceOf, type RequestFacts } from "../requests/matchWords.ts";
+import type { TheirOffer } from "../api/matches.ts";
 import type { IntentBody } from "../api/shapes.ts";
 import {
   ComposeForm,
@@ -129,6 +132,7 @@ import { ComponentsSheet } from "./ComponentsSheet.tsx";
 import {
   fixtures,
   labCatalog,
+  labCompare,
   labCompose,
   labFind,
   labLeads,
@@ -625,7 +629,7 @@ const movementItems = labCatalog.movements.map((movement) => ({
   units: movementUnits(movement),
   by: recordedBy(movement),
   at: movement.recorded_at,
-  note: movement.note,
+  ...(movement.note === undefined ? {} : { note: movement.note }),
 }));
 const stockLines = labCatalog.lines.map((line) => ({ ...line, conditionWord: conditionWord(line.condition) }));
 /** The TV's new line: the catalog allows it used too, and the branch holds none used yet. */
@@ -1017,6 +1021,7 @@ const request = (
         intent={intent}
         onBack={noop}
         onHelp={noop}
+        onCompare={noop}
         stopped={stopped}
         manage={{ ...commandsFor(intent.state, intent.server_time, intent.expires_at), ...manage }}
       />
@@ -1039,6 +1044,51 @@ const extended = {
   updated_at: labMine.extendedRead,
   server_time: labMine.extendedRead,
 };
+/** B09 · Comparer les offres for Ben's television (slice 6b), as handoff 0's F03 and handoff 3's
+ * part 1 F31 draw it; its other states built from components. */
+const compareNow = Date.parse(labCompare.now);
+const compare = (
+  props: Partial<CompareProps> = {},
+  data: { offers?: readonly TheirOffer[]; request?: RequestFacts } = {},
+) => (
+  <WithTabs active="recherches">
+    <CompareOffers
+      onBack={noop}
+      view={compareOf(data.offers ?? labCompare.offers, data.request ?? labCompare.request, compareNow)}
+      budget={labCompare.budget}
+      onRetry={noop}
+      sort={{ value: "received", open: false, onOpen: noop, onChoose: noop }}
+      onOpen={noop}
+      {...props}
+    />
+  </WithTabs>
+);
+/** B09 · Offre privée, as handoff 3's part 1 F29, F30 and F32 to F34 draw it; the declined offer,
+ * the decline's question and an offer not there built from components. */
+const theirOfferPage = (offer: TheirOffer | null, more: Partial<TheirOfferProps> = {}) => {
+  const request = more.request ?? labCompare.request;
+  return (
+    <WithTabs active="recherches">
+      <TheirOfferPage
+        onBack={noop}
+        backLabel={tb("compare.backOffers")}
+        offer={offer}
+        request={request}
+        reference={referenceOf(request.reference, request.title)}
+        now={compareNow}
+        checked={false}
+        onCheck={noop}
+        onRetry={noop}
+        decline={{ asking: false, busy: false, onAsk: noop, onConfirm: noop, onCancel: noop }}
+        onOthers={noop}
+        onRequest={noop}
+        offline={false}
+        {...more}
+      />
+    </WithTabs>
+  );
+};
+const [hisenseOffer] = labCompare.offers;
 /** B08 · Ajouter des zones (built from components). */
 const addZones = (props: Partial<AddZonesProps>) => (
   <WithTabs active="recherches">
@@ -1411,6 +1461,27 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       <RequestWaiting onBack={noop} stopped={{ kind: "gone" }} onRetry={noop} />
     </WithTabs>
   ),
+  "B09-comparer": () => compare(),
+  "B09-comparer-bas": () => atEnd(compare()),
+  "B09-trier": () => compare({ sort: { value: "received", open: true, onOpen: noop, onChoose: noop } }),
+  "B09-comparer-hors-ligne": () =>
+    compare({ stale: { kind: "offline", stale: { refreshedAt: labCompare.now, onRetry: noop } } }),
+  "B09-a-reconfirmer": () =>
+    compare({ budget: labCompare.editedBudget }, { offers: labCompare.waiting, request: labCompare.edited }),
+  "B09-offre": () => theirOfferPage(hisenseOffer ?? null),
+  "B09-offre-bas": () => atEnd(theirOfferPage(hisenseOffer ?? null)),
+  "B09-alternative": () => theirOfferPage(labCompare.alternative, { request: labCompare.alternativeRequest }),
+  "B09-offre-retiree": () => theirOfferPage(labCompare.withdrawn, { request: labCompare.edited }),
+  "B09-offre-modifiee": () => theirOfferPage(labCompare.revised, { now: Date.parse(labCompare.revisedNow) }),
+  "B09-offre-expiree": () => theirOfferPage(hisenseOffer ?? null, { now: Date.parse(labCompare.expiredNow) }),
+  "B09-decliner": () =>
+    atEnd(
+      theirOfferPage(hisenseOffer ?? null, {
+        decline: { asking: true, busy: false, onAsk: noop, onConfirm: noop, onCancel: noop },
+      }),
+    ),
+  "B09-offre-declinee": () => theirOfferPage(labCompare.declined),
+  "B09-offre-introuvable": () => theirOfferPage(null, { request: null, reference: null, stopped: { kind: "gone" } }),
   "B15-aucun-plan-dans-tes-zones": () => (
     <WithTabs active="bons-plans">
       <Plans kind="offers" zones={fixtures.zones} onKind={noop} />

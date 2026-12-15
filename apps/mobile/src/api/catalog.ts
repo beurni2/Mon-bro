@@ -69,17 +69,20 @@ export const ownLine = (line: StockLineBody): OwnLine => ({
   updated_at: line.updated_at,
 });
 
-/** A movement, field by field as the app reads it: who recorded it by name alone, never the grant. */
+/** A movement, field by field as the app reads it: who recorded it by name alone, never the grant. A
+ * reservation's hold and release (the api lane's slice 5) name no one: never the buyer (FQ48). */
 export type OwnMovement = {
   id: string;
   variant: { id: string; label: string };
   condition: LineCondition;
-  reason: MovementBody["reason"];
+  reason: MovementBody["reason"] | "reserve" | "release";
   on_hand_delta: number;
+  /** What a reservation holds (+) or releases (−); 0 for a branch's own movements. */
+  reserved_delta: number;
   counts_after: OwnLine["counts"];
   version_after: number;
   note?: string;
-  recorded_by: { source: "branch" | "studio"; display_name?: string };
+  recorded_by: { source: "branch" | "studio" | "reservation"; display_name?: string };
   recorded_at: string;
 };
 
@@ -89,12 +92,17 @@ export const ownMovement = (movement: MovementBody): OwnMovement => ({
   condition: movement.condition,
   reason: movement.reason,
   on_hand_delta: movement.on_hand_delta,
+  reserved_delta: movement.reserved_delta,
   counts_after: ownCounts(movement.counts_after),
   version_after: movement.version_after,
   ...(movement.note === undefined ? {} : { note: movement.note }),
+  // A person's name only on a branch's own movement (the contract says it comes "with branch"):
+  // a reservation's hold or release names no one, whatever an answer carries (T9, FQ48).
   recorded_by: {
     source: movement.recorded_by.source,
-    ...(movement.recorded_by.display_name === undefined ? {} : { display_name: movement.recorded_by.display_name }),
+    ...(movement.recorded_by.source !== "branch" || movement.recorded_by.display_name === undefined
+      ? {}
+      : { display_name: movement.recorded_by.display_name }),
   },
   recorded_at: movement.recorded_at,
 });
