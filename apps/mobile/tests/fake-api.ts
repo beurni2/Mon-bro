@@ -1123,7 +1123,7 @@ export type Movement = {
   counts_after: Counts;
   version_after: number;
   note?: string;
-  recorded_by: { source: "branch"; display_name?: string };
+  recorded_by: { source: "branch" | "reservation"; display_name?: string };
   recorded_at: string;
 };
 export type Proposal = {

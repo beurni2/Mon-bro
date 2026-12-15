@@ -220,6 +220,11 @@ test("a stock line whose counts don't add up, or a variant without its pack, is 
   expect(isVariant({ ...variant, status: "deleted" })).toBe(false);
   const [movement] = examples("recordStockMovement") as Record<string, unknown>[];
   expect(isStockMovement({ ...movement, reason: "gift" })).toBe(false);
+  // A reservation's hold and release (the api lane's slice 5): Mon Bro moved them, naming no one.
+  const held = { ...movement, reason: "reserve", recorded_by: { source: "reservation" } };
+  expect(isStockMovement(held)).toBe(true);
+  expect(isStockMovement({ ...held, reason: "release" })).toBe(true);
+  expect(isStockMovement({ ...held, recorded_by: { source: "buyer" } })).toBe(false);
 });
 
 test("slice 7a: the storefront preview's examples pass its guard, and one missing what F42 shows is refused", () => {

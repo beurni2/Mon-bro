@@ -1143,6 +1143,22 @@ describe("M07 and M11 (slice 6)", () => {
     expect(screen.getByText(`52${NBSP}unités`)).toBeTruthy();
   });
 
+  test("a reservation's hold and release read their own words, the units held or freed unsigned, by Mon Bro (FQ48)", async () => {
+    await show("M11-historique");
+    expect(screen.getByTestId("stock-movement-mvt_release").props.accessibilityLabel).toBe(
+      [
+        `${tp("stock.reason.release")}, 2${NBSP}unités`,
+        tp("stock.by", { who: tp("stock.byReservation"), when: formatFullDateTime("2026-12-02T07:50:00.000Z") }),
+      ].join(". "),
+    );
+    expect(screen.getByTestId("stock-movement-mvt_reserve").props.accessibilityLabel).toBe(
+      [
+        `${tp("stock.reason.reserve")}, 2${NBSP}unités`,
+        tp("stock.by", { who: tp("stock.byReservation"), when: formatFullDateTime("2026-12-01T18:20:00.000Z") }),
+      ].join(". "),
+    );
+  });
+
   test("F38's Vérification nécessaire shows while units are reserved or in a Plan d'offre, and only then", async () => {
     const committed = await show("M11-ecart");
     expect(screen.getByTestId("stock-gap-check")).toBeTruthy();
