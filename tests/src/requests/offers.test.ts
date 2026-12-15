@@ -996,6 +996,125 @@ describe("the buyer's offers: getOffer, listIntentMatches, declineOffer (B09; FQ
     expect(JSON.stringify(latest["previous"])).not.toContain(front);
   });
 
+  it("compares with the version before at its quantity, and leaves it out while its total is above the budget now: in a read, the list and a decline's replay (T8, T26, T27, T54)", async () => {
+    const zone = await area();
+    const at = await seller(zone.id, [[hisense, "new"]]);
+    const awa = await shopper([zone.id]);
+    // A budget two units fit in, for the edit that asks for two.
+    const intent = await published(awa, publication({ max_total_xof: 2 * BUDGET }));
+    const id = idOf(intent);
+    const sent = made(await send(at.owner, id, terms(intent, at, reg(at))));
+    // Two units now: the shop reconfirms at two (version 2), then lowers its price (version 3).
+    const current = (await edit(awa, id, { quantity: 2 }, 1)).json<Json>()["intent"] as Json;
+    const two = restated(terms(current, at, reg(at)));
+    made(await revise(at.owner, at.branchId, idOf(sent), two, 1));
+    const second = 2 * PRICE + FEE.amount_xof;
+    const reconfirmed = (await offer(awa, idOf(sent))).json<Json>();
+    expect(reconfirmed).toMatchObject({
+      version: 2,
+      quantity: 2,
+      total_xof: second,
+      previous: { version: 1, quantity: 1, unit_price_xof: PRICE, total_xof: PRICE + FEE.amount_xof },
+    });
+    expect(Object.keys(reconfirmed["previous"] as Json)).toEqual([
+      "version",
+      "product",
+      "quantity",
+      "unit_price_xof",
+      "fees",
+      "total_xof",
+      "valid_until",
+      "warranty_months",
+    ]);
+    const cheaper = PRICE - 50_000;
+    made(await revise(at.owner, at.branchId, idOf(sent), restated(two, { unit_price_xof: cheaper }), 2));
+    const third = 2 * cheaper + FEE.amount_xof;
+    expect((await offer(awa, idOf(sent))).json<Json>()).toMatchObject({
+      version: 3,
+      total_xof: third,
+      previous: { version: 2, quantity: 2, total_xof: second },
+    });
+    const branchRead = async () => ({
+      ...(await branchOffer(at.owner, at.branchId, idOf(sent))).json<Json>(),
+      server_time: null,
+    });
+    const before = await branchRead();
+    // The budget lowered to the version before's total: still compared, at most the budget.
+    expect((await edit(awa, id, { max_total_xof: second }, 2)).json<Json>()).toMatchObject({ material: false });
+    expect((await offer(awa, idOf(sent))).json<Json>()).toMatchObject({ previous: { version: 2 } });
+    // One franc under it: the offer still read and listed, without the version before (T8).
+    expect((await edit(awa, id, { max_total_xof: second - 1 }, 3)).json<Json>()).toMatchObject({ material: false });
+    const read = (await offer(awa, idOf(sent))).json<Json>();
+    expect(read).toMatchObject({ version: 3, total_xof: third, state: "active" });
+    expect(read).not.toHaveProperty("previous");
+    expect(Object.keys(read)).toEqual(BUYER_KEYS.filter((key) => key in read));
+    const [listed] = items(await matches(awa, id));
+    expect({ ...listed, server_time: null }).toEqual({ ...read, server_time: null });
+    // Raised again, compared again; a decline answers with it, and its replay leaves it out once the
+    // budget is under it again, as a fresh read does (T54's receipt, read through T8).
+    expect((await edit(awa, id, { max_total_xof: 2 * BUDGET }, 4)).statusCode).toBe(200);
+    expect((await offer(awa, idOf(sent))).json<Json>()).toMatchObject({ previous: { version: 2 } });
+    const key = randomUUID();
+    const declined = made(await decline(awa, idOf(sent), 3, key));
+    expect(declined).toMatchObject({ state: "declined", previous: { version: 2, total_xof: second } });
+    expect((await decline(awa, idOf(sent), 3, key)).json<Json>()).toEqual(declined);
+    expect((await edit(awa, id, { max_total_xof: second - 1 }, 5)).statusCode).toBe(200);
+    const replayed = await decline(awa, idOf(sent), 3, key);
+    expect(replayed.statusCode).toBe(201);
+    expect(replayed.json<Json>()).toEqual(
+      Object.fromEntries(Object.entries(declined).filter(([field]) => field !== "previous")),
+    );
+    expect((await offer(awa, idOf(sent))).json<Json>()).not.toHaveProperty("previous");
+    // Raised once more: the replay answers as first made, its fields in the contract's order (T73).
+    expect((await edit(awa, id, { max_total_xof: 2 * BUDGET }, 6)).statusCode).toBe(200);
+    const again = (await decline(awa, idOf(sent), 3, key)).json<Json>();
+    expect(again).toEqual(declined);
+    expect(Object.keys(again)).toEqual(Object.keys(declined));
+    // Its branch read none of it (T8).
+    expect(await branchRead()).toEqual({ ...before, state: "declined" });
+  });
+
+  it("shows an offer its shop revised from above the budget to under it without the version above, which its buyer never read (T8, T27)", async () => {
+    const zone = await area();
+    const at = await seller(zone.id, [[hisense, "new"]]);
+    const awa = await shopper([zone.id]);
+    const intent = await published(awa);
+    const id = idOf(intent);
+    const body = terms(intent, at, reg(at), { unit_price_xof: BUDGET });
+    const sent = made(await send(at.owner, id, body));
+    expect(comparable(await offer(awa, idOf(sent)))).toBe(comparable(await offer(awa, nowhere("off"))));
+    const revised = made(await revise(at.owner, at.branchId, idOf(sent), restated(body, { unit_price_xof: PRICE }), 1));
+    expect(revised).toMatchObject({ version: 2, total_xof: PRICE + FEE.amount_xof });
+    const read = await offer(awa, idOf(sent));
+    // Its times as the contract describes them: the first send, then the revision; with no version to
+    // compare, B09 shows no Offre modifiée.
+    expect(read.json<Json>()).toMatchObject({
+      version: 2,
+      total_xof: PRICE + FEE.amount_xof,
+      state: "active",
+      received_at: sent["sent_at"],
+      revised_at: revised["sent_at"],
+    });
+    expect(read.json<Json>()).not.toHaveProperty("previous");
+    expect(read.body).not.toContain(String(BUDGET));
+    const page = await matches(awa, id);
+    expect(ids(page)).toEqual([idOf(sent)]);
+    expect(page.body).not.toContain(String(BUDGET));
+    // Declined so, its answer without the version above, and its replay too.
+    const key = randomUUID();
+    const declined = made(await decline(awa, idOf(sent), 2, key));
+    expect(declined).toMatchObject({ state: "declined", version: 2 });
+    expect(declined).not.toHaveProperty("previous");
+    expect(JSON.stringify(declined)).not.toContain(String(BUDGET));
+    // The budget raised over it: the buyer compares both versions (T27); the decline's replay answers as
+    // first made, never adding what its receipt didn't keep (T54).
+    expect((await edit(awa, id, { max_total_xof: 2 * BUDGET }, 1)).statusCode).toBe(200);
+    expect((await offer(awa, idOf(sent))).json<Json>()).toMatchObject({
+      previous: { version: 1, quantity: 1, unit_price_xof: BUDGET, total_xof: BUDGET + FEE.amount_xof },
+    });
+    expect((await decline(awa, idOf(sent), 2, key)).json<Json>()).toEqual(declined);
+  });
+
   it("answers a decline of an offer above the budget as for a missing one: without a key, with a key used for another, or replayed once the budget drops (T7, T8, T54)", async () => {
     const zone = await area();
     const cheap = await seller(zone.id, [[hisense, "new"]]);
@@ -1149,7 +1268,8 @@ describe("each state both sides read (spec §5; cat §5.3; FQ69, FQ74; T1, T26, 
     expect(await states(awa, at, idOf(sent))).toEqual({ buyer: "active", branch: "sent" });
     expect((await offer(awa, idOf(sent))).json<Json>()).toMatchObject({
       version: 2,
-      previous: { version: 1, unit_price_xof: PRICE },
+      quantity: 2,
+      previous: { version: 1, quantity: 1, unit_price_xof: PRICE },
     });
     const events = await kit.sql<{ event_type: string; payload: Json }[]>`
       SELECT event_type, payload FROM app.outbox_event WHERE aggregate_id = ${idOf(sent)} ORDER BY event_type`;

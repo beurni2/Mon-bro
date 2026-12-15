@@ -33,8 +33,9 @@ import {
   projectRef,
   readVariables,
   type DatabaseParts,
+  type DevApp,
 } from "./environment.ts";
-import { createApp, existingApps, flyFor, organizations, SLUG, stageSecrets } from "./fly.ts";
+import { createApp, existingApps, flyFor, organizations, secretNames, SLUG, stageSecrets, type Fly } from "./fly.ts";
 import { deploy } from "./deploy.ts";
 import { OpsError } from "./ops-error.ts";
 import { seed } from "./seed.ts";
@@ -261,22 +262,65 @@ function newKey(ctx: OpsContext, name: string): string {
   return key;
 }
 
+/**
+ * The server keys each app reads, each a 32-byte key made here. `PICKUP_KEY` (slice 5k) is the pickup
+ * code's own, apart from the sign-in's, so that a new SESSION_KEY or TOTP_KEY never voids a code.
+ */
+const KEYS = {
+  api: ["SESSION_KEY", "TOTP_KEY", "PICKUP_KEY"],
+  studio: ["MONBRO_STUDIO_COOKIE_KEY"],
+} as const satisfies Partial<Record<DevApp, readonly string[]>>;
+/**
+ * The secret `bootstrap` stages on the API before any key: a list of the API's secrets without it isn't
+ * the app's, and would have `keys` replace every key (everyone signed out, Studio's second factors
+ * unreadable, every pickup code void), so nothing is staged.
+ */
+const API_ANCHOR = "DATABASE_URL";
+
 const keysScript: Script = {
   about:
-    "make SESSION_KEY and TOTP_KEY and stage them on monbro-api-dev, and MONBRO_STUDIO_COOKIE_KEY on monbro-studio-dev, printing none; running it again signs everyone out",
+    "after bootstrap, make each of SESSION_KEY, TOTP_KEY and PICKUP_KEY that monbro-api-dev lacks, and MONBRO_STUDIO_COOKIE_KEY if monbro-studio-dev lacks it, and stage them, printing none; a key an app has, deployed or staged, is kept, so running it again signs no one out and voids no pickup code",
   async run(ctx) {
     optionsOf(ctx.args, {}, "keys");
-    const api = flyFor(ctx.spawn, ctx.env, "api");
-    const studio = flyFor(ctx.spawn, ctx.env, "studio");
-    const session = newKey(ctx, "SESSION_KEY");
-    const totp = newKey(ctx, "TOTP_KEY");
-    const cookie = newKey(ctx, "MONBRO_STUDIO_COOKIE_KEY");
-    if (new Set([session, totp, cookie]).size !== 3)
+    // Each token named as it is read (tools/ci/ops_steps_test.py reads the variables a script's flyFor calls name).
+    const apps = [
+      { app: "api", fly: flyFor(ctx.spawn, ctx.env, "api") },
+      { app: "studio", fly: flyFor(ctx.spawn, ctx.env, "studio") },
+    ] as const;
+    // Every list first: nothing is made or staged unless both apps answered.
+    const lacking: { app: "api" | "studio"; fly: Fly; kept: string[]; missing: string[] }[] = [];
+    for (const { app, fly } of apps) {
+      const held = await secretNames(fly);
+      if (app === "api" && !held.has(API_ANCHOR)) {
+        throw new OpsError(
+          `keys: ${DEV_APPS.api.name}'s list of secrets doesn't name ${API_ANCHOR}, which bootstrap stages first, so it isn't trusted and nothing is staged`,
+        );
+      }
+      const names: readonly string[] = KEYS[app];
+      lacking.push({
+        app,
+        fly,
+        kept: names.filter((name) => held.has(name)),
+        missing: names.filter((name) => !held.has(name)),
+      });
+    }
+    const made = lacking.map(({ missing }) =>
+      Object.fromEntries(missing.map((name) => [name, newKey(ctx, name)] as const)),
+    );
+    const values = made.flatMap((keys) => Object.values(keys));
+    if (new Set(values).size !== values.length)
       throw new OpsError("keys: two keys came out the same, so nothing is staged");
-    const onApi = await stageSecrets(api, { SESSION_KEY: session, TOTP_KEY: totp });
-    ctx.say(`keys: staged ${onApi.join(", ")} on ${DEV_APPS.api.name}, for its next deploy`);
-    const onStudio = await stageSecrets(studio, { MONBRO_STUDIO_COOKIE_KEY: cookie });
-    ctx.say(`keys: staged ${onStudio.join(", ")} on ${DEV_APPS.studio.name}, for its next deploy`);
+    for (const [index, { app, fly, kept }] of lacking.entries()) {
+      const name = DEV_APPS[app].name;
+      const keys = made[index] ?? {};
+      if (kept.length > 0) ctx.say(`keys: kept ${kept.join(", ")} on ${name}, as it has them`);
+      if (Object.keys(keys).length === 0) {
+        ctx.say(`keys: nothing to stage on ${name}`);
+        continue;
+      }
+      const staged = await stageSecrets(fly, keys);
+      ctx.say(`keys: staged ${staged.join(", ")} on ${name}, for its next deploy`);
+    }
   },
 };
 

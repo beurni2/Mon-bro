@@ -524,10 +524,17 @@ export const BuyerOfferState = named(
 
 export const OfferVersion = named(
   "OfferVersion",
-  'An earlier version of an offer\'s terms, for "Comparer les changements" (B09 / Offre modifiée; T27).',
+  "The offer's version before its current one, for \"Comparer les changements\" (B09 / Offre modifiée; T27). Left out while its total is above the request's budget now, as an offer above it is (T8).",
   Type.Object({
     version: Type.Integer({ minimum: 1 }),
     product: OfferProduct,
+    quantity: opt(
+      Type.Integer({
+        minimum: 1,
+        description:
+          "The quantity it was for, which a revision of the request may have changed since (T26): every answer made since it was added carries it (a decline's replay answers as first made); optional so that clients typed before it still read the contract.",
+      }),
+    ),
     unit_price_xof: amountXof("One unit's price."),
     fees: Type.Array(OfferFee),
     total_xof: amountXof("The comparable total then."),
@@ -548,8 +555,14 @@ export const BuyerOffer = named(
     }),
     state: BuyerOfferState,
     storefront_id: opt(id("The branch's public storefront, for B31, once published.")),
-    received_at: instant("When the buyer could first see it: the default order (FQ61)."),
-    revised_at: opt(instant("When its shop last revised it: the `recent` sort's time, with `received_at` before any.")),
+    received_at: instant(
+      "When its shop first sent it: the default order (FQ61). An offer first sent above the budget keeps this time, though the buyer could read it only later (T8).",
+    ),
+    revised_at: opt(
+      instant(
+        "When its shop last revised it: the `recent` sort's time, with `received_at` before any. Not by itself a change the buyer saw: B09's Offre modifiée compares only with `previous`, which a version above the budget leaves out (T8).",
+      ),
+    ),
     previous: opt(OfferVersion),
   }),
 );

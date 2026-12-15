@@ -44,7 +44,8 @@ const RUN_TIMEOUT_MS = 120_000;
 /** The one file in the image that isn't code or data: Supabase's root, which the pooler's TLS trusts (src/db/tls.ts). */
 const ROOT_CA = "/app/services/api/src/db/supabase-root-2021.crt";
 const DEV_TOOLS = ["vitest", "@stoplight", "eslint", "typescript", "prettier", "@types"];
-const SECRET_LIKE = /SECRET|TOKEN|PASSWORD|API_?KEY|SERVICE_?KEY|SESSION_KEY|TOTP_KEY|DATABASE_URL|DEV_TEST_CODES/i;
+const SECRET_LIKE =
+  /SECRET|TOKEN|PASSWORD|API_?KEY|SERVICE_?KEY|SESSION_KEY|TOTP_KEY|PICKUP_KEY|DATABASE_URL|DEV_TEST_CODES/i;
 
 function fail(message: string): never {
   console.error(`image: ${message}`);

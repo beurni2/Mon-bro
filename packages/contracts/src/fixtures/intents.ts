@@ -122,6 +122,7 @@ const reconfirmed = {
 const previousTerms = {
   version: 1,
   product: ecranorProduct,
+  quantity: 1,
   unit_price_xof: 165_000,
   fees: [{ label: "Installation", amount_xof: 5_000 }],
   total_xof: 170_000,

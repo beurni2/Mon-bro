@@ -16851,6 +16851,7 @@
                           "condition": "new",
                           "alternative": false
                         },
+                        "quantity": 1,
                         "unit_price_xof": 165000,
                         "fees": [
                           {
@@ -40280,13 +40281,13 @@
             "type": "string",
             "format": "date-time",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
-            "description": "When the buyer could first see it: the default order (FQ61)."
+            "description": "When its shop first sent it: the default order (FQ61). An offer first sent above the budget keeps this time, though the buyer could read it only later (T8)."
           },
           "revised_at": {
             "type": "string",
             "format": "date-time",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
-            "description": "When its shop last revised it: the `recent` sort's time, with `received_at` before any."
+            "description": "When its shop last revised it: the `recent` sort's time, with `received_at` before any. Not by itself a change the buyer saw: B09's Offre modifiée compares only with `previous`, which a version above the budget leaves out (T8)."
           },
           "previous": {
             "$ref": "#/components/schemas/OfferVersion"
@@ -45598,7 +45599,7 @@
         "additionalProperties": false
       },
       "OfferVersion": {
-        "description": "An earlier version of an offer's terms, for \"Comparer les changements\" (B09 / Offre modifiée; T27).",
+        "description": "The offer's version before its current one, for \"Comparer les changements\" (B09 / Offre modifiée; T27). Left out while its total is above the request's budget now, as an offer above it is (T8).",
         "type": "object",
         "required": [
           "version",
@@ -45616,6 +45617,11 @@
           },
           "product": {
             "$ref": "#/components/schemas/OfferProduct"
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The quantity it was for, which a revision of the request may have changed since (T26): every answer made since it was added carries it (a decline's replay answers as first made); optional so that clients typed before it still read the contract."
           },
           "unit_price_xof": {
             "type": "integer",
