@@ -11,10 +11,11 @@
 //
 // A release at the deadline never touches the request: its lock comes before the line's (ADR-042), so a
 // command holding a line can't take it. A request whose hold has passed reads as it would unreserved
-// (`app.intent_state`; ./intents.ts `stateAt`), whatever its stored state says.
+// (`app.intent_state`; ./request-state.ts `stateAt`), whatever its stored state says.
 
 import type postgres from "postgres";
 import { outbox } from "./command.ts";
+import { newId } from "./ids.ts";
 import { move, type Line, type LineKey } from "./stock-ledger.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { pgInstant } from "./time/instants.ts";
@@ -31,24 +32,30 @@ export interface Held {
 }
 
 /**
- * Ends `held` as `state` at `now`, after its line's lock (`line`, the line it holds) and its own: its units
- * back to free stock, its code void (T13), the reservation ended one version up, and its event with ids
- * only (T46). Answers the line after the release. The caller checked it's still reserved under its lock.
+ * Ends `held` at `now`, after its line's lock (`line`, the line it holds) and its own: its units back to
+ * free stock, its code void (T13), the reservation ended one version up, and its event with ids only
+ * (T46). Cancelled by its buyer, the release carries the command's key and request (T22, T54); expired at
+ * its deadline, it has no key of its own (the reservation makes it once) and a request of its own, never
+ * the command that happened to lock the line. Answers the line after the release. The caller checked it's
+ * still reserved under its lock.
  */
 export async function endHold(
   tx: postgres.TransactionSql,
   line: Line,
   held: Held,
-  state: "cancelled" | "expired",
+  end:
+    { readonly state: "cancelled"; readonly key: string; readonly requestId: string } | { readonly state: "expired" },
   now: ServerNow,
-  requestId: string,
 ): Promise<Line> {
+  const { state } = end;
+  const key = end.state === "cancelled" ? end.key : null;
+  const requestId = end.state === "cancelled" ? end.requestId : newId("req");
   const at = pgInstant(now.epochMicroseconds);
   const released = await move(tx, line, {
     reason: "release",
     delta: { on_hand: 0, free: held.quantity, reserved: -held.quantity, pooled: 0 },
     recorder: { source: "reservation", buyerId: held.user_id, reservationId: held.id },
-    key: null,
+    key,
     requestId,
     now,
   });
@@ -77,15 +84,11 @@ export async function endHold(
 
 /**
  * Releases the line's reservations whose deadline has passed at `now` and that no case holds (A05), once
- * each, in id order. The caller holds `line`'s lock and read `now` after its locks (T1); each reservation
- * is locked after the line. Answers the line after the releases.
+ * each, in id order, each under a request of its own (`endHold`). The caller holds `line`'s lock and read
+ * `now` after its locks (T1); each reservation is locked after the line. Answers the line after the
+ * releases.
  */
-export async function releaseLapsed(
-  tx: postgres.TransactionSql,
-  line: Line,
-  now: ServerNow,
-  requestId: string,
-): Promise<Line> {
+export async function releaseLapsed(tx: postgres.TransactionSql, line: Line, now: ServerNow): Promise<Line> {
   const at = pgInstant(now.epochMicroseconds);
   const lapsed = await tx<Held[]>`
     SELECT id, user_id, intent_id, offer_id, branch_id, quantity, version FROM app.reservation
@@ -95,7 +98,7 @@ export async function releaseLapsed(
     FOR NO KEY UPDATE
   `;
   let after = line;
-  for (const held of lapsed) after = await endHold(tx, after, held, "expired", now, requestId);
+  for (const held of lapsed) after = await endHold(tx, after, held, { state: "expired" }, now);
   return after;
 }
 

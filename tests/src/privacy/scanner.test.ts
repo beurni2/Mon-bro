@@ -87,6 +87,44 @@ describe("the leak scanner", () => {
     expect(details(found, "sentinel")).toEqual(["the owning buyer's name is in the body"]);
   });
 
+  it("lets a further reader see a sentinel only in its own operations, and catches it elsewhere", async () => {
+    const narrower = {
+      ...world.sentinels[0],
+      label: "a name the other buyer reads in getHealth alone",
+      visibleTo: [],
+      alsoTo: { roles: ["buyer.other"], onlyIn: ["getHealth"] },
+    };
+    const elsewhere = {
+      ...narrower,
+      label: "a name the other buyer reads in getMe alone",
+      alsoTo: { roles: ["buyer.other"], onlyIn: ["getMe"] },
+    };
+    const app = () =>
+      Promise.resolve(
+        syntheticApp((made) =>
+          made.get("/v1/health", (_request, reply) =>
+            errorAnswer(reply, 422, "INVALID_REQUEST", `Bonjour ${world.ownerName}`),
+          ),
+        ),
+      );
+    const allowed = await runMatrix({
+      matrix: [ROW],
+      world: { ...world, sentinels: [narrower as Sentinel] },
+      build: app,
+    });
+    expect(allowed.findings.filter((finding) => finding.check === "sentinel").map((finding) => finding.where)).toEqual(
+      ACTIVE_ROLES.filter((role) => role !== "buyer.other").map((role) => `getHealth as ${role}, the database answers`),
+    );
+    const refused = await runMatrix({
+      matrix: [ROW],
+      world: { ...world, sentinels: [elsewhere as Sentinel] },
+      build: app,
+    });
+    expect(refused.findings.filter((finding) => finding.check === "sentinel").map((finding) => finding.where)).toEqual(
+      ACTIVE_ROLES.map((role) => `getHealth as ${role}, the database answers`),
+    );
+  });
+
   it("catches a sentinel its readers see only in other operations' answers, for every role", async () => {
     const elsewhere = { ...world.sentinels[0], label: "a name for getMe alone", onlyIn: ["getMe"] };
     const report = await runMatrix({

@@ -12,7 +12,6 @@
 
 import type { ClaimedJob, WorkerDeps } from "./jobs.ts";
 import { finishJob, waitJob } from "./jobs.ts";
-import { newId } from "./ids.ts";
 import { releaseLapsed } from "./reservation-holds.ts";
 import { lockLine, lockVariants, type Condition } from "./stock-ledger.ts";
 import { fromMicros } from "./time/instants.ts";
@@ -39,7 +38,6 @@ export async function lapseReservation(deps: WorkerDeps, job: ClaimedJob): Promi
       condition: seen.condition,
     });
     const now = await deps.clock.sample(tx);
-    const requestId = newId("req");
     const [before] = await tx<{ state: string; on_hold: boolean; deadline_us: string }[]>`
       SELECT state, on_hold, (EXTRACT(EPOCH FROM deadline) * 1000000)::int8::text AS deadline_us
       FROM app.reservation WHERE id = ${job.subjectId}
@@ -52,7 +50,7 @@ export async function lapseReservation(deps: WorkerDeps, job: ClaimedJob): Promi
       const wait = Math.min(MAX_WAIT_MS, Math.ceil(Number(deadline - now.epochMicroseconds) / 1000));
       return (await waitJob(tx, job, now, wait)) ? "early" : "superseded";
     }
-    await releaseLapsed(tx, line, now, requestId);
+    await releaseLapsed(tx, line, now);
     return (await finishJob(tx, job, now)) ? "released" : "superseded";
   });
 }

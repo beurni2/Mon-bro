@@ -6,7 +6,7 @@
 //
 // A buyer reserves an offer they can see (their own request's, within its budget: T7, T8) at the version
 // they reviewed, as one command (T54): the request `FOR NO KEY UPDATE`, which moves to reserved, the offer
-// `FOR NO KEY UPDATE`, the variants `FOR SHARE` (the offer's, and the line of the request's lapsed
+// `FOR NO KEY UPDATE`, the variants `FOR SHARE` (the offer's, and the variant of the request's lapsed
 // reservation, if any), the registration `FOR SHARE`, the lines `FOR UPDATE` in the ledger's order, then
 // the reservations they hold (ADR-042; ./stock-ledger.ts). The clock after them (T1); every lapsed hold on
 // those lines released first (./reservation-holds.ts); the checks in the contract's order
@@ -305,8 +305,8 @@ async function mayReserve(
   request: FastifyRequest,
   offerId: string,
 ): Promise<{ readonly person: Person; readonly now: ServerNow; readonly intentId: string } | Refused> {
-  const [owner] = await tx<{ user_id: string; intent_id: string; within: boolean }[]>`
-    SELECT i.user_id, i.id AS intent_id, ov.total_xof <= i.max_total_xof AS within
+  const [owner] = await tx<{ user_id: string; intent_id: string; total_xof: number; budget_xof: number | null }[]>`
+    SELECT i.user_id, i.id AS intent_id, ov.total_xof::int4 AS total_xof, i.max_total_xof::int4 AS budget_xof
     FROM app.offer o
     JOIN app.offer_version ov ON ov.offer_id = o.id AND ov.version = o.version
     JOIN app.intent i ON i.id = o.intent_id
@@ -318,7 +318,7 @@ async function mayReserve(
   }
   const who = await allowed(deps, tx, request, { action: "intent.own", buyerId: owner.user_id }, false);
   if ("refusal" in who) return who;
-  return owner.within ? { ...who, intentId: owner.intent_id } : NOT_FOUND;
+  return withinBudget(owner) ? { ...who, intentId: owner.intent_id } : NOT_FOUND;
 }
 
 /**
@@ -605,7 +605,7 @@ export async function createReservation(
     if ("refusal" in who) return who;
     const { now } = who;
     const lines = new Map<string, Line>();
-    for (const line of locked) lines.set(lineName(line), await releaseLapsed(tx, line, now, request.id));
+    for (const line of locked) lines.set(lineName(line), await releaseLapsed(tx, line, now));
     const line = lines.get(lineName(wanted));
     if (line === undefined) throw new Error("reservations: the offer's line went unlocked");
     const [offer] = await offerRows(tx, tx`o.id = ${offerId}`, now, { budget: true });
@@ -909,8 +909,8 @@ export async function cancelReservation(
     if (expected === undefined) return invalid("If-Match");
     if (!readsReserved(held, now)) return CONFLICT;
     if (expected !== held.version) return { refusal: "VERSION_CONFLICT", facts: { current_version: held.version } };
-    const released = await releaseLapsed(tx, line, now, request.id);
-    await endHold(tx, released, held, "cancelled", now, request.id);
+    const released = await releaseLapsed(tx, line, now);
+    await endHold(tx, released, held, { state: "cancelled", key: receipt.key, requestId: request.id }, now);
     await tx`
       UPDATE app.intent
       SET state = 'active', reserved_until = NULL, version = ${intent.version + 1},
@@ -933,16 +933,20 @@ export async function getPickupCode(deps: Deps, request: FastifyRequest, reply: 
   const answer = await deps.sql.begin(async (tx) => {
     const who = await mayOwn(deps, tx, request, reservationId);
     if ("refusal" in who) return who;
-    const held = await reservationAt(tx, reservationId, false);
-    if (held === undefined || !readsReserved(held, who.now)) return CONFLICT;
-    const [credential] = await tx<{ sealed: Buffer }[]>`
-      SELECT sealed FROM app.pickup_credential WHERE reservation_id = ${reservationId} AND voided_at IS NULL
+    // The reservation and its current code in one read, so a cancellation or a release committing between
+    // two reads can't leave a reserved reservation without its code: one ended since reads as it now is.
+    const [held] = await tx<(Pick<LockedReservation, "stored" | "on_hold" | "deadline_us"> & { sealed: Buffer })[]>`
+      SELECT r.state AS stored, r.on_hold, (EXTRACT(EPOCH FROM r.deadline) * 1000000)::int8::text AS deadline_us,
+             c.sealed
+      FROM app.reservation r
+      JOIN app.pickup_credential c ON c.reservation_id = r.id AND c.voided_at IS NULL
+      WHERE r.id = ${reservationId}
     `;
-    if (credential === undefined) throw new Error("reservations: a reserved reservation without its current code");
+    if (held === undefined || !readsReserved(held, who.now)) return CONFLICT;
     return {
       code: {
         reservation_id: reservationId,
-        code: openPickupCode(keysOf(deps), reservationId, credential.sealed),
+        code: openPickupCode(keysOf(deps), reservationId, held.sealed),
         expires_at: instant(held.deadline_us),
         server_time: contractInstant(who.now.epochMicroseconds),
       },

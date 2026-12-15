@@ -264,7 +264,8 @@ export async function mergeVariants(deps: Deps, request: FastifyRequest, reply: 
     const target = preview === undefined ? undefined : variants.get(preview.target_variant_id);
     const usable = source?.status === "active" && target?.status === "active";
     const registrations = usable ? await lockRegistrations(tx, source.id, target.id) : [];
-    // Which lines to lock; their counts are read again under the locks.
+    // Which lines to lock, by branch and condition alone: their counts are read again under the locks, at
+    // the clock read after them (T1), so the clock sampled here decides nothing.
     const found = usable ? await sourceLines(tx, source.id, await deps.clock.sample(tx)) : [];
     const locks: { out: Line; into: Line }[] = [];
     if (usable) {
@@ -287,7 +288,12 @@ export async function mergeVariants(deps: Deps, request: FastifyRequest, reply: 
       const [entry] = await tx<{ family_id: string | null }[]>`
         SELECT family_id FROM app.catalog_entry WHERE id = ${source.id}
       `;
-      if (entry !== undefined) await lockEntryAndFamily(tx, source.id, entry.family_id);
+      if (entry !== undefined) {
+        await lockEntryAndFamily(tx, source.id, entry.family_id);
+        // Its draft, which the merge discards, after the entry as Studio's save takes them, and before any
+        // reservation a release below locks (ADR-051: catalog versions before reservations).
+        await tx`SELECT 1 FROM app.catalog_version WHERE entry_id = ${source.id} AND state = 'draft' FOR UPDATE`;
+      }
     }
     const now = await deps.clock.sample(tx);
     const operator = studioActor(request, "mergeVariants", now);
@@ -303,7 +309,7 @@ export async function mergeVariants(deps: Deps, request: FastifyRequest, reply: 
     // (A05): the preview counted those units free, and a release moves none on hand.
     const pairs: { out: Line; into: Line; units: number; locked: number }[] = [];
     for (const { out, into } of locks) {
-      const released = await releaseLapsed(tx, out, now, request.id);
+      const released = await releaseLapsed(tx, out, now);
       pairs.push({ out: released, into, units: released.on_hand, locked: out.version });
     }
     if (pairs.some(({ out }) => out.reserved + out.pooled > 0)) return { refusal: "UNITS_COMMITTED" };

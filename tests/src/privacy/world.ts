@@ -194,6 +194,8 @@ export interface Sentinel {
   readonly visibleTo: readonly Role[];
   /** If given, the only operations whose answers those roles may read it in; elsewhere no one may. */
   readonly onlyIn?: readonly string[];
+  /** Further roles that may read it, each only in these operations' answers (a narrower audience). */
+  readonly alsoTo?: { readonly roles: readonly Role[]; readonly onlyIn: readonly string[] };
 }
 
 /** A signed-in role's credentials for one request. */
@@ -799,6 +801,21 @@ export function referenceSentinel(label: string, visibleTo: readonly Role[]): Se
 }
 
 /**
+ * The operations whose answers show the owning buyer the first branch, where its reservations are: a
+ * reservation's branch and pickup place, and its reserved offers' branch (B22).
+ */
+export const OWNER_RESERVATION_READS: readonly string[] = [
+  "previewReservation",
+  "createReservation",
+  "getReservation",
+  "listMyReservations",
+  "cancelReservation",
+  "getOffer",
+  "listIntentMatches",
+  "declineOffer",
+];
+
+/**
  * A sign-in code no answer can carry by chance: its first two digits 6 to 9, so it can't sit inside
  * an instant's digits (a year, a month, an hour, minutes or seconds start lower), a count or a wait;
  * never a number's last six digits; and the world's ids and names hold no digit (`random`).
@@ -1024,9 +1041,11 @@ export async function plantWorld(
   const businessPhone = phoneSentinel("the merchant's business number");
   const competitorPhone = phoneSentinel("the competitor's business number");
   // The owning buyer holds reservations at the first branch (`Requests["reservations"]`), so reads its name,
-  // id, merchant's id and landmark there, in Reservation.branch and its pickup place (B22).
-  const branchName = nameSentinel("the first branch's name", [...refs(FIRST_BRANCH_STAFF), "buyer.owner"]);
-  const landmark = nameSentinel("the first branch's landmark", [...FIRST_BRANCH_STAFF, "buyer.owner"]);
+  // id, merchant's id and landmark there, in a reservation's branch and pickup place and its reserved offers'
+  // branch (B22), and nowhere else: the branch is suspended for every other buyer's read.
+  const ownerReads = { roles: ["buyer.owner"] as const, onlyIn: OWNER_RESERVATION_READS };
+  const branchName = { ...nameSentinel("the first branch's name", refs(FIRST_BRANCH_STAFF)), alsoTo: ownerReads };
+  const landmark = { ...nameSentinel("the first branch's landmark", FIRST_BRANCH_STAFF), alsoTo: ownerReads };
   const otherBranchName = nameSentinel("the second branch's name", refs(SECOND_BRANCH_STAFF));
   const archivedBranchName = nameSentinel("the branch in the archived zone's name", refs(["staff.owner"]));
   const suspendedBranchName = nameSentinel("the suspended branch's name", refs(SUSPENDED_BRANCH_STAFF));
@@ -1060,8 +1079,11 @@ export async function plantWorld(
     suspendedBranchName,
     competitorBranchName,
     reason,
-    shopSentinel("the merchant's id", [merchant], [...refs(MERCHANT_STAFF), ...DOSSIER_READERS, "buyer.owner"]),
-    shopSentinel("the first branch's id", [branch], [...refs(FIRST_BRANCH_STAFF), "buyer.owner"]),
+    {
+      ...shopSentinel("the merchant's id", [merchant], [...refs(MERCHANT_STAFF), ...DOSSIER_READERS]),
+      alsoTo: ownerReads,
+    },
+    { ...shopSentinel("the first branch's id", [branch], refs(FIRST_BRANCH_STAFF)), alsoTo: ownerReads },
     shopSentinel("the second branch's id", [otherBranch], refs(SECOND_BRANCH_STAFF)),
     shopSentinel("the branch in the archived zone's id", [archivedBranch], refs(["staff.owner"])),
     shopSentinel("the suspended branch's id", [suspendedBranch], refs(SUSPENDED_BRANCH_STAFF)),

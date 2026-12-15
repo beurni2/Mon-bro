@@ -432,7 +432,7 @@ export async function recordStockMovement(
       return { refusal: "INVALID_REQUEST", facts: { param: "condition" } };
     if (locked === null) return { refusal: "STATE_CONFLICT" };
     // What the line's lapsed reservations hold goes back to free stock first, once (A05).
-    const line = await releaseLapsed(tx, locked, who.now, request.id);
+    const line = await releaseLapsed(tx, locked, who.now);
     const expected = body.expected_version;
     const versionMoved =
       body.reason === "count"

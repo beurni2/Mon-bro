@@ -557,16 +557,71 @@ describe("createReservation (B22; spec §4, §14, §28; T13, T22, T23, T46, T54,
     });
   });
 
-  it("refuses an offer whose registration is paused, or whose branch is suspended since (A14; FQ46): STATE_CONFLICT", async () => {
-    const { at, awa, offer } = await world();
+  it("refuses an offer whose registration is paused, or whose branch no longer answers requests since: its switch off, its zone closed, its merchant no longer approved (A14; FQ46): STATE_CONFLICT", async () => {
+    const { zone, at, awa, offer } = await world();
     const registration = idOf(reg(at));
+    const conflict = async (): Promise<void> => {
+      expect((await reserve(awa, reservation(offer))).json<Json>()).toMatchObject({ code: "STATE_CONFLICT" });
+    };
     await kit.sql`UPDATE app.branch_product SET state = 'paused', version = version + 1 WHERE id = ${registration}`;
-    expect((await reserve(awa, reservation(offer))).json<Json>()).toMatchObject({ code: "STATE_CONFLICT" });
+    await conflict();
     await kit.sql`UPDATE app.branch_product SET state = 'active', version = version + 1 WHERE id = ${registration}`;
     await switched("requests", "branch", at.branchId, false);
-    expect((await reserve(awa, reservation(offer))).json<Json>()).toMatchObject({ code: "STATE_CONFLICT" });
+    await conflict();
     await switched("requests", "branch", at.branchId, true);
+    await kit.sql`UPDATE app.zone SET active = false WHERE id = ${zone.id}`;
+    await conflict();
+    await kit.sql`UPDATE app.zone SET active = true WHERE id = ${zone.id}`;
+    await verify(kit, at.merchantId, "restricted");
+    await conflict();
+    await verify(kit, at.merchantId, "approved", ACTIVITIES);
     expect((await reserve(awa, reservation(offer))).statusCode).toBe(201);
+  });
+
+  it("answers the first refusal in the contract's order when several apply", async () => {
+    // A wrong term at the current version, with the request revised since: INVALID_REQUEST before OFFER_STALE.
+    const edits = await world();
+    const edited = await call(kit, "PATCH", `/v1/intents/${idOf(edits.intent)}`, edits.awa.access, {
+      payload: { quantity: 2 },
+      headers: matched(edits.intent["version"] as number),
+    });
+    expect(edited.statusCode, edited.body).toBe(200);
+    expect(
+      (await reserve(edits.awa, reservation(edits.offer, { accepted_total_xof: TOTAL - 1 }))).json<Json>(),
+    ).toMatchObject({ code: "INVALID_REQUEST", param: "accepted_total_xof" });
+    // Withdrawn and past its validity: OFFER_STALE before STATE_CONFLICT.
+    const brief = await world();
+    const soon = new Date(Number(kit.clock.peek().epochMicroseconds / 1000n) + HOUR_MS).toISOString();
+    const short = await offered(await published(brief.awa), brief.at, { valid_until: soon });
+    const withdrawn = await call(
+      kit,
+      "POST",
+      `/v1/branches/${brief.at.branchId}/offers/${idOf(short)}/withdrawal`,
+      brief.at.owner.access,
+      { payload: {}, headers: { ...keyed(randomUUID()), ...matched(1) } },
+    );
+    expect(withdrawn.statusCode, withdrawn.body).toBe(201);
+    kit.clock.advance(HOUR_MS);
+    expect((await reserve(await again(brief.awa), reservation(short))).json<Json>()).toMatchObject({
+      code: "OFFER_STALE",
+    });
+    // A registration paused, or a branch switched off, with its line empty: STATE_CONFLICT before STOCK_CONFLICT.
+    const empty = await world({ stock: 1 });
+    await movement(empty.at, hisense, "shelf_sale", 1);
+    expect((await reserve(empty.awa, reservation(empty.offer))).json<Json>()).toMatchObject({
+      code: "STOCK_CONFLICT",
+      available: 0,
+    });
+    const registration = idOf(reg(empty.at));
+    await kit.sql`UPDATE app.branch_product SET state = 'paused', version = version + 1 WHERE id = ${registration}`;
+    expect((await reserve(empty.awa, reservation(empty.offer))).json<Json>()).toMatchObject({
+      code: "STATE_CONFLICT",
+    });
+    await kit.sql`UPDATE app.branch_product SET state = 'active', version = version + 1 WHERE id = ${registration}`;
+    await switched("requests", "branch", empty.at.branchId, false);
+    expect((await reserve(empty.awa, reservation(empty.offer))).json<Json>()).toMatchObject({
+      code: "STATE_CONFLICT",
+    });
   });
 
   it("pauses the request's other offers: they read as they are to the buyer, ended to their branches, and can't be reserved (spec §4)", async () => {
@@ -596,6 +651,32 @@ describe("createReservation (B22; spec §4, §14, §28; T13, T22, T23, T46, T54,
       },
     );
     expect(withdrawal.json<Json>()).toMatchObject({ code: "STATE_CONFLICT" });
+  });
+});
+
+describe("the threads while reserved (FQ85's default; spec §4, §5)", () => {
+  it("reads every thread of the request read-only while the hold lasts, the reserved branch's too, and open again once cancelled", async () => {
+    const { at, awa, offer } = await world();
+    const opened = await call(kit, "POST", `/v1/offers/${idOf(offer)}/threads`, awa.access, {
+      payload: {},
+      headers: keyed(randomUUID()),
+    });
+    const threadId = idOf(made(opened));
+    const say = (who: Who, body: string) =>
+      call(kit, "POST", `/v1/threads/${threadId}/messages`, who?.access, {
+        payload: { body, ...(who === awa ? {} : { branch_id: at.branchId }) },
+        headers: keyed(randomUUID()),
+      });
+    const state = async () =>
+      (await call(kit, "GET", `/v1/threads/${threadId}/messages`, awa.access)).json<Json>()["thread"] as Json;
+    made(await say(awa, "Bonjour, est-il encore disponible ?"));
+    const id = idOf(made(await reserve(awa, reservation(offer))));
+    expect((await state())["state"]).toBe("read_only");
+    expect((await say(awa, "Je passe demain.")).json<Json>()).toMatchObject({ code: "STATE_CONFLICT" });
+    expect((await say(at.owner, "Nous vous attendons.")).json<Json>()).toMatchObject({ code: "STATE_CONFLICT" });
+    made(await cancel(awa, id, 1));
+    expect((await state())["state"]).toBe("open");
+    made(await say(awa, "Finalement, je réfléchis."));
   });
 });
 
@@ -753,6 +834,15 @@ describe("a lapse (A05; T1): read expired at its deadline, released once by whic
     expect((await read(later, idOf(first))).json<Json>()["state"]).toBe("expired");
     expect(await reasons(at, hisense)).toEqual(["received", "reserve", "release"]);
     expect(second["state"]).toBe("reserved");
+    // The release has no key and a request of its own, never the command that happened to make it.
+    const moves = await kit.sql<{ reservation_id: string; reason: string; key: string | null; request_id: string }[]>`
+      SELECT reservation_id, reason, idempotency_key AS key, request_id FROM app.stock_move
+      WHERE reservation_id IN (${idOf(first)}, ${idOf(second)}) AND reason IN ('release', 'reserve')
+      ORDER BY recorded_at, version_after`;
+    const release = moves.find((row) => row.reason === "release");
+    const reserving = moves.find((row) => row.reservation_id === idOf(second));
+    expect(release?.key).toBeNull();
+    expect(release?.request_id).not.toBe(reserving?.request_id);
     // The same offer again, once that one is cancelled.
     made(await cancel(later, idOf(second), 1));
     expect(made(await reserve(later, reservation(offer)))["state"]).toBe("reserved");
@@ -774,10 +864,19 @@ describe("cancelReservation (B22; spec §4, §14; A05; T54)", () => {
     expect(comparable(await cancel(stranger, id, 1))).toBe(
       comparable(await cancel(stranger, `rsv_${word("n")}${randomUUID().slice(0, 8)}`, 1)),
     );
+    const shown = (await code(awa, id)).json<Json>()["code"] as string;
     const key = randomUUID();
     const answer = await cancel(awa, id, 1, key);
     expect(answer.statusCode, answer.body).toBe(201);
     expect(answer.json<Json>()).toMatchObject({ state: "cancelled", version: 2 });
+    expect(answer.body).not.toContain(shown);
+    // The release is the command's: its key and its request, as the event's (T22, T54).
+    const [released] = await kit.sql<{ idempotency_key: string; request_id: string }[]>`
+      SELECT idempotency_key, request_id FROM app.stock_move WHERE reservation_id = ${id} AND reason = 'release'`;
+    const [told] = await kit.sql<{ request_id: string }[]>`
+      SELECT correlation_id AS request_id FROM app.outbox_event
+      WHERE aggregate_id = ${id} AND event_type = 'reservation.cancelled'`;
+    expect(released).toEqual({ idempotency_key: key, request_id: told?.request_id });
     expect(comparable(await cancel(awa, id, 1, key))).toBe(comparable(answer));
     expect((await cancel(awa, id, 2)).json<Json>()).toMatchObject({ code: "STATE_CONFLICT" });
     expect(await reasons(at, hisense)).toEqual(["received", "reserve", "release"]);
@@ -968,20 +1067,49 @@ describe("the races T24's locks settle (ADR-042; A08)", () => {
     expect(answer.json<Json>()).toMatchObject({ code: "STATE_CONFLICT" });
   });
 
-  it("a cancellation and the lapse job on one line release once, whichever takes the line first", async () => {
+  it("a cancellation and the lapse job before the deadline: the cancellation releases once, the job waits or finds it ended", async () => {
     const { at, awa, offer } = await world({ stock: 1 });
     const id = idOf(made(await reserve(awa, reservation(offer))));
-    const [cancelled] = await whileHolding(
+    const [cancelled, lapse] = await whileHolding(
       (tx) =>
         tx`SELECT 1 FROM app.branch_stock WHERE branch_id = ${at.branchId} AND variant_id = ${idOf(hisense)} FOR UPDATE`,
-      async () => {
-        const first = cancel(awa, id, 1);
-        await new Promise((resolve) => setTimeout(resolve, 150));
-        return Promise.all([first, lapseNow(id)]);
-      },
+      () => Promise.all([cancel(awa, id, 1), lapseNow(id)]),
       2,
     );
     expect(cancelled.statusCode, cancelled.body).toBe(201);
+    expect(["early", "ended"]).toContain(lapse);
+    expect(await reasons(at, hisense)).toEqual(["received", "reserve", "release"]);
+  });
+
+  it("the lapse job due at the deadline and another buyer's reservation on the line release once, whichever takes it first (A05, A08)", async () => {
+    const zone = await area();
+    const at = await seller(zone.id, [[hisense, "new"]], { stock: 1 });
+    const awa = await shopper([zone.id]);
+    const ali = await shopper([zone.id]);
+    const one = await offered(await published(awa), at);
+    const two = await offered(await published(ali), at);
+    const id = idOf(made(await reserve(awa, reservation(one))));
+    kit.clock.advance(DAY_MS);
+    const aliNow = await again(ali);
+    const [lapse, second] = await whileHolding(
+      (tx) =>
+        tx`SELECT 1 FROM app.branch_stock WHERE branch_id = ${at.branchId} AND variant_id = ${idOf(hisense)} FOR UPDATE`,
+      () => Promise.all([lapseNow(id), reserve(aliNow, reservation(two))]),
+      2,
+    );
+    expect(["released", "ended"]).toContain(lapse);
+    expect(second.statusCode, second.body).toBe(201);
+    expect(await reasons(at, hisense)).toEqual(["received", "reserve", "release", "reserve"]);
+    const owner = await again(at.owner);
+    expect(await counts({ ...at, owner }, hisense)).toEqual({ on_hand: 1, free: 0, reserved: 1, pooled: 0 });
+  });
+
+  it("the job first at the deadline releases; a cancellation after it finds the reservation expired, one release", async () => {
+    const { at, awa, offer } = await world({ stock: 1 });
+    const id = idOf(made(await reserve(awa, reservation(offer))));
+    kit.clock.advance(DAY_MS);
+    expect(await lapseNow(id)).toBe("released");
+    expect((await cancel(await again(awa), id, 1)).json<Json>()).toMatchObject({ code: "STATE_CONFLICT" });
     expect(await reasons(at, hisense)).toEqual(["received", "reserve", "release"]);
   });
 });

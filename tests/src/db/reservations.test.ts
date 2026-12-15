@@ -23,9 +23,10 @@ const DAY = "2026-12-03T08:40:00Z";
 const DEADLINE = "2026-12-03T18:00:00Z";
 const WEEK = "2026-12-09T08:40:00Z";
 const CHECK = "23514";
-const FOREIGN = "23503";
 const UNIQUE = "23505";
 const REFUSED = "23000";
+/** A division by zero: a test's way to undo a savepoint whose checks all passed. */
+const DIVIDED = "22012";
 const REQUEST = `req_${"d".repeat(22)}`;
 const KEY = "00000000-0000-4000-8000-000000000000";
 
@@ -147,6 +148,7 @@ interface Reserving {
   readonly branch?: string;
   readonly registration?: string;
   readonly user?: string;
+  readonly offerVersion?: number;
   readonly quantity?: number;
   readonly price?: number;
   readonly total?: number;
@@ -165,7 +167,8 @@ const reservationRow =
                                     variant_id, catalog_version, condition, alternative, quantity, unit_price_xof, fees,
                                     total_xof, deadline, pickup_address, pickup_landmark, pickup_hours, state, on_hold,
                                     version, created_at, updated_at, ended_at)
-       VALUES (${r.id ?? id("rsv")}, ${r.user ?? w.usr}, ${w.int}, ${r.offer ?? w.off}, 1, ${r.branch ?? w.brn},
+       VALUES (${r.id ?? id("rsv")}, ${r.user ?? w.usr}, ${w.int}, ${r.offer ?? w.off}, ${r.offerVersion ?? 1},
+               ${r.branch ?? w.brn},
                ${r.registration ?? w.bpr}, ${w.vrt}, 1, 'new', false, ${r.quantity ?? 2}, ${r.price ?? 80000},
                ${sp.json([{ label: "Livraison", amount_xof: 5000 }])}, ${r.total ?? 165000}, ${r.deadline ?? DEADLINE},
                'Rue 12', 'Face à la pharmacie', '[]'::jsonb, ${r.state ?? "reserved"}, ${r.onHold ?? false},
@@ -241,8 +244,12 @@ async function reserved(tx: TransactionSql, w: World): Promise<string> {
   return rsv;
 }
 
+/** The reservation's commit-time rules, on its own rows, its movements' and its credentials'. */
+const WHOLE = "app.reservation_whole, app.reservation_move_whole, app.reservation_code_whole";
 /** Checks the reservation's commit-time rules at once, as at commit. */
-const whole = (sp: TransactionSql) => sp`SET CONSTRAINTS app.reservation_whole IMMEDIATE`;
+const whole = (sp: TransactionSql) => sp.unsafe(`SET CONSTRAINTS ${WHOLE} IMMEDIATE`);
+/** Leaves them to the commit again. */
+const deferred = (sp: TransactionSql) => sp.unsafe(`SET CONSTRAINTS ${WHOLE} DEFERRED`);
 
 describe("app.intent_state", () => {
   it("reads reserved only while the hold lasts; past it, active or expired by the request's expiry", async () => {
@@ -295,10 +302,27 @@ describe("app.reservation", () => {
       // A total other than the version's; a deadline under 24 hours.
       expect(await made({ total: 160000 })).toBe(REFUSED);
       expect(await made({ deadline: "2026-12-03T08:39:59Z" })).toBe(CHECK);
-      // A buyer that isn't there.
-      expect(await made({ user: id("usr") })).toBe(FOREIGN);
+      // Someone other than the request's buyer, whether or not they're there.
+      const other = id("usr");
+      expect(await made({ user: other })).toBe(REFUSED);
+      await tx`INSERT INTO app.app_user (id, version, created_at, updated_at) VALUES (${other}, 1, ${AT}, ${AT})`;
+      expect(await made({ user: other })).toBe(REFUSED);
       // Exactly 24 hours, and the version's terms, are fine.
       expect(await made({ deadline: DAY })).toBe("none");
+      // Once the offer is revised, its older version can't be reserved, even with that version's terms.
+      await tx`UPDATE app.offer SET version = 2, updated_at = ${LATER} WHERE id = ${w.rivalOff}`;
+      await tx`
+        INSERT INTO app.offer_version (offer_id, version, intent_id, intent_revision, intent_expires_at, variant_id,
+                                       catalog_version, condition, alternative, quantity, unit_price_xof, fees,
+                                       total_xof, valid_until, warranty_months, note, photo_count, sent_by, sent_at)
+        SELECT offer_id, 2, intent_id, intent_revision, intent_expires_at, variant_id, catalog_version, condition,
+               alternative, quantity, unit_price_xof, fees, total_xof, valid_until, warranty_months, note, photo_count,
+               sent_by, ${LATER}
+        FROM app.offer_version WHERE offer_id = ${w.rivalOff} AND version = 1`;
+      const rival = { offer: w.rivalOff, branch: w.rivalBrn, registration: w.rivalBpr };
+      expect(await made({ ...rival, deadline: DAY })).toBe(REFUSED);
+      // Its current version passes the insert's checks: what stops it is the request's reservation made above.
+      expect(await made({ ...rival, offerVersion: 2, deadline: DAY })).toBe(UNIQUE);
     });
   });
 
@@ -369,7 +393,7 @@ describe("a reservation at commit", () => {
     await rolledBack(sql, async (tx) => {
       const w = await world(tx);
       // Each part left out in turn.
-      const without = async (leave: "move" | "purchase" | "credential" | "request" | "until" | "voided") => {
+      const without = async (leave: "move" | "purchase" | "amount" | "credential" | "request" | "until" | "voided") => {
         return sqlState(tx, async (sp) => {
           const rsv = id("rsv");
           await reservationRow(w, { id: rsv })(sp);
@@ -377,13 +401,13 @@ describe("a reservation at commit", () => {
             await movement(w, rsv)(sp);
             await applied(w, [5, 3, 2, 0], 2)(sp);
           }
-          if (leave !== "purchase") await purchaseRow(rsv)(sp);
+          if (leave !== "purchase") await purchaseRow(rsv, reference(), leave === "amount" ? 160000 : 165000)(sp);
           if (leave !== "credential") await credentialRow(w, rsv, { voidedAt: leave === "voided" ? LATER : null })(sp);
           if (leave !== "request") await requestReserved(w, leave === "until" ? WEEK : DEADLINE)(sp);
           await whole(sp);
         });
       };
-      for (const part of ["move", "purchase", "credential", "request", "until", "voided"] as const) {
+      for (const part of ["move", "purchase", "amount", "credential", "request", "until", "voided"] as const) {
         expect(await without(part), part).toBe(REFUSED);
       }
       // Whole, it commits.
@@ -397,7 +421,7 @@ describe("a reservation at commit", () => {
       const w = await world(tx);
       const rsv = await reserved(tx, w);
       await whole(tx);
-      await tx`SET CONSTRAINTS app.reservation_whole DEFERRED`;
+      await deferred(tx);
       const release = movement(w, rsv, {
         reason: "release",
         delta: [0, 2, -2, 0],
@@ -405,9 +429,11 @@ describe("a reservation at commit", () => {
         version: 3,
         key: null,
       });
-      const ended = (state: string) => (sp: TransactionSql) =>
-        sp`UPDATE app.reservation SET state = ${state}, version = 2, updated_at = ${LATER}, ended_at = ${LATER}
-           WHERE id = ${rsv}`;
+      const ended =
+        (state: string, at = state === "expired" ? DEADLINE : LATER) =>
+        (sp: TransactionSql) =>
+          sp`UPDATE app.reservation SET state = ${state}, version = 2, updated_at = ${at}, ended_at = ${at}
+             WHERE id = ${rsv}`;
       const voided = (sp: TransactionSql) =>
         sp`UPDATE app.pickup_credential SET voided_at = ${LATER} WHERE reservation_id = ${rsv}`;
       // Expired without its release, or without its code voided.
@@ -426,16 +452,42 @@ describe("a reservation at commit", () => {
           await whole(sp);
         }),
       ).toBe(REFUSED);
-      // A release while still reserved.
+      // A release, or a void, alone, while still reserved: the reservation's own row untouched.
       expect(
         await sqlState(tx, async (sp) => {
           await release(sp);
           await applied(w, [5, 5, 0, 0], 3)(sp);
-          await sp`UPDATE app.reservation SET on_hold = false, version = 2, updated_at = ${LATER} WHERE id = ${rsv}`;
           await whole(sp);
         }),
       ).toBe(REFUSED);
-      // Whole: released once, voided, ended.
+      expect(
+        await sqlState(tx, async (sp) => {
+          await voided(sp);
+          await whole(sp);
+        }),
+      ).toBe(REFUSED);
+      // Expired before its deadline.
+      expect(
+        await sqlState(tx, async (sp) => {
+          await ended("expired", LATER)(sp);
+          await release(sp);
+          await applied(w, [5, 5, 0, 0], 3)(sp);
+          await voided(sp);
+          await whole(sp);
+        }),
+      ).toBe(REFUSED);
+      // Cancelled before it, whole: past the checks, then undone (division by zero) for the case below.
+      expect(
+        await sqlState(tx, async (sp) => {
+          await ended("cancelled")(sp);
+          await release(sp);
+          await applied(w, [5, 5, 0, 0], 3)(sp);
+          await voided(sp);
+          await whole(sp);
+          await sp`SELECT 1 / 0`;
+        }),
+      ).toBe(DIVIDED);
+      // Whole: released once, voided, expired at its deadline.
       await ended("expired")(tx);
       await release(tx);
       await applied(w, [5, 5, 0, 0], 3)(tx);

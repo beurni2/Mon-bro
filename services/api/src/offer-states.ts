@@ -76,7 +76,7 @@ export interface OfferRow {
   readonly request_state: RequestState;
   readonly request_revision: number;
   readonly request_expires_us: string;
-  /** The request's hold while stored reserved (./intents.ts `reservedUntilUs`), else null. */
+  /** The request's hold while stored reserved (./request-state.ts `reservedUntilUs`), else null. */
   readonly request_reserved_until_us: string | null;
   /** A reservation of this offer is held now: reserved, before its deadline or held by a case. */
   readonly reserved: boolean;
@@ -213,7 +213,7 @@ export async function photosOf(
 
 type RequestFacts = Pick<OfferRow, "request_state" | "request_expires_us" | "request_reserved_until_us">;
 
-/** The request's state at `now` (T1; ./intents.ts `stateAt`): reserved only while its hold lasts. */
+/** The request's state at `now` (T1; ./request-state.ts `stateAt`): reserved only while its hold lasts. */
 export function requestStateAt(row: RequestFacts, now: ServerNow) {
   return stateAt(
     { state: row.request_state, expires_us: row.request_expires_us, reserved_until_us: row.request_reserved_until_us },

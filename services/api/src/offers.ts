@@ -358,12 +358,6 @@ function termsRefused(body: Terms, row: IntentRow, now: ServerNow): Refused | un
 const totalOf = (body: Terms) =>
   body.unit_price_xof * body.quantity + body.fees.reduce((sum, fee) => sum + fee.amount_xof, 0);
 
-/**
- * The stock behind a send (cat §8.1; T22): the registration marked `available` (stock is confirmed before
- * any offer), else STOCK_CONFLICT without `available`, since its line's units are not what's in question;
- * and its line holding at least the quantity free, else STOCK_CONFLICT with the free units, which are true
- * (T24). Nothing is allocated before a reservation (slice 5).
- */
 /** The line's free units at `now`: as locked, with those reservations past their deadline still hold. */
 async function freeAt(
   tx: postgres.TransactionSql,
@@ -375,6 +369,12 @@ async function freeAt(
   return locked + (await lapsedOn(tx, { branchId, variantId: registration.variant_id, ...registration }, now));
 }
 
+/**
+ * The stock behind a send (cat §8.1; T22): the registration marked `available` (stock is confirmed before
+ * any offer), else STOCK_CONFLICT without `available`, since its line's units are not what's in question;
+ * and its line holding at least the quantity free (`freeAt`), else STOCK_CONFLICT with the free units,
+ * which are true (T24). A send allocates nothing: a reservation does (./reservations.ts).
+ */
 function stockRefused(registration: Registration, free: number, quantity: number): Refused | undefined {
   if (registration.availability !== "available") return { refusal: "STOCK_CONFLICT" };
   return free < quantity ? { refusal: "STOCK_CONFLICT", facts: { available: free } } : undefined;

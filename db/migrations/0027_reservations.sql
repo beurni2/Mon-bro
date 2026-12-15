@@ -84,8 +84,8 @@ CREATE TRIGGER reservation_kept BEFORE DELETE ON app.reservation
 CREATE TRIGGER reservation_no_truncate BEFORE TRUNCATE ON app.reservation
   FOR EACH STATEMENT EXECUTE FUNCTION app.refuse_change('reservations are kept');
 
--- A reservation is made reserved, at version 1, from the offer's own branch and registration, with the
--- offer version's terms. It keeps them: only its state, hold, deadline (a case's, slice 8), version and
+-- A reservation is made reserved, at version 1, by its request's buyer, from the offer's own branch and
+-- registration, at the offer's current version, with that version's terms. It keeps them: only its state, hold, deadline (a case's, slice 8), version and
 -- times move, one version at a time, and an ended reservation stays as it ended.
 CREATE FUNCTION app.keep_reservation() RETURNS trigger
   LANGUAGE plpgsql SET search_path = '' AS $$
@@ -95,15 +95,16 @@ BEGIN
   IF TG_OP = 'INSERT' THEN
     SELECT * INTO v FROM app.offer_version ov WHERE ov.offer_id = NEW.offer_id AND ov.version = NEW.offer_version;
     IF NEW.state <> 'reserved' OR NEW.version <> 1 OR NEW.on_hold OR NEW.updated_at <> NEW.created_at
+       OR NOT EXISTS (SELECT 1 FROM app.intent i WHERE i.id = NEW.intent_id AND i.user_id = NEW.user_id)
        OR NOT EXISTS (SELECT 1 FROM app.offer o
                       WHERE o.id = NEW.offer_id AND o.intent_id = NEW.intent_id AND o.branch_id = NEW.branch_id
-                        AND o.registration_id = NEW.registration_id)
+                        AND o.registration_id = NEW.registration_id AND o.version = NEW.offer_version)
        OR ROW(v.intent_id, v.variant_id, v.catalog_version, v.condition, v.alternative, v.quantity,
               v.unit_price_xof, v.fees, v.total_xof)
           IS DISTINCT FROM
           ROW(NEW.intent_id, NEW.variant_id, NEW.catalog_version, NEW.condition, NEW.alternative, NEW.quantity,
               NEW.unit_price_xof, NEW.fees, NEW.total_xof) THEN
-      RAISE EXCEPTION 'app.reservation: insert refused: a reservation is made reserved, at version 1, with its offer version''s terms'
+      RAISE EXCEPTION 'app.reservation: insert refused: a reservation is made reserved, at version 1, by its buyer, with its offer''s current terms'
         USING ERRCODE = 'integrity_constraint_violation';
     END IF;
     RETURN NEW;
@@ -248,17 +249,22 @@ CREATE TRIGGER stock_move_for_its_reservation BEFORE INSERT ON app.stock_move
   FOR EACH ROW EXECUTE FUNCTION app.check_reservation_move();
 
 -- And at commit, as the reservation then stands (T13, T22, T23; spec §4, §14): it was made with its units
--- reserved, its purchase and a credential; while reserved, its units are still reserved, one credential is
--- current, and its request is reserved until its deadline (or for as long as a case holds it); once
--- cancelled or expired, its units were released, once, and no credential is current.
-CREATE FUNCTION app.reservation_kept_whole() RETURNS trigger
+-- reserved, its purchase for its total and a credential; while reserved, its units are still reserved, one
+-- credential is current, and its request is reserved until its deadline (or for as long as a case holds
+-- it); once cancelled or expired, its units were released, once, and no credential is current; expired
+-- only at or after its deadline, with no case holding it. Checked whenever the reservation, one of its
+-- movements or one of its credentials is written, so a release or a void alone can't leave it reserved.
+-- Its request's side is checked when the reservation is written: a request whose hold has lapsed reads
+-- unreserved (`app.intent_state`), so a renewal or a close may store it so before the release is made.
+CREATE FUNCTION app.check_reservation_whole(subject app.id) RETURNS void
   LANGUAGE plpgsql SET search_path = '' AS $$
 DECLARE
   r app.reservation;
 BEGIN
-  SELECT * INTO r FROM app.reservation x WHERE x.id = NEW.id;
+  SELECT * INTO r FROM app.reservation x WHERE x.id = subject;
   IF NOT EXISTS (SELECT 1 FROM app.stock_move m WHERE m.reservation_id = r.id AND m.reason = 'reserve')
-     OR NOT EXISTS (SELECT 1 FROM app.purchase p WHERE p.reservation_id = r.id)
+     OR NOT EXISTS (SELECT 1 FROM app.purchase p WHERE p.reservation_id = r.id AND p.amount_due_xof = r.total_xof)
+     OR (r.state = 'expired' AND (r.on_hold OR r.ended_at < r.deadline))
      OR NOT EXISTS (SELECT 1 FROM app.pickup_credential c WHERE c.reservation_id = r.id)
      OR (r.state IN ('cancelled', 'expired'))
         <> EXISTS (SELECT 1 FROM app.stock_move m WHERE m.reservation_id = r.id AND m.reason = 'release')
@@ -271,10 +277,25 @@ BEGIN
     RAISE EXCEPTION 'app.reservation: commit refused: a reservation moves with its units, its purchase, its code and its request'
       USING ERRCODE = 'integrity_constraint_violation';
   END IF;
+END
+$$;
+CREATE FUNCTION app.reservation_kept_whole() RETURNS trigger
+  LANGUAGE plpgsql SET search_path = '' AS $$
+BEGIN
+  IF TG_TABLE_NAME = 'reservation' THEN
+    PERFORM app.check_reservation_whole(NEW.id);
+  ELSE
+    PERFORM app.check_reservation_whole(NEW.reservation_id);
+  END IF;
   RETURN NULL;
 END
 $$;
 CREATE CONSTRAINT TRIGGER reservation_whole AFTER INSERT OR UPDATE ON app.reservation
+  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION app.reservation_kept_whole();
+CREATE CONSTRAINT TRIGGER reservation_move_whole AFTER INSERT ON app.stock_move
+  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.reservation_id IS NOT NULL)
+  EXECUTE FUNCTION app.reservation_kept_whole();
+CREATE CONSTRAINT TRIGGER reservation_code_whole AFTER INSERT OR UPDATE ON app.pickup_credential
   DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION app.reservation_kept_whole();
 
 -- ---- The worker's job that releases a reservation at its deadline (A05), one per reservation, due then.

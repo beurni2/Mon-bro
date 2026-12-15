@@ -1367,6 +1367,8 @@ export function scanAnswer(
   if (inBody.size > 0 || inHeaders.some(([, hits]) => hits.size > 0)) {
     for (const sentinel of sentinels) {
       if (sentinel.visibleTo.includes(answer.role) && (sentinel.onlyIn?.includes(op.id) ?? true)) continue;
+      const also = sentinel.alsoTo;
+      if (also !== undefined && also.roles.includes(answer.role) && also.onlyIn.includes(op.id)) continue;
       if (inBody.has(sentinel)) add("sentinel", `${sentinel.label} is in the body`);
       for (const [header, hits] of inHeaders) {
         if (hits.has(sentinel)) add("sentinel", `${sentinel.label} is in the ${header} header`);
