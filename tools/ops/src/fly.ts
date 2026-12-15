@@ -2,14 +2,16 @@
 // knows how `flyctl` is run and what it prints, so the scripts are tested against a fake: a session
 // can't run `flyctl` (docs/LIMITATIONS.md), so the argument lists and the JSON were read from its
 // source (superfly/flyctl's internal/command/orgs/list.go, apps/list.go, apps/create.go and
-// secrets/import.go, and superfly/fly-go's types.go, read on 8 December 2026), and the first real
-// call is `ops fly-apps` on `main`. Adapted from Tadayo's tools/ops/src/fly.ts (beurni2/tadayo at
+// secrets/import.go, and superfly/fly-go's types.go, read on 8 December 2026; secrets/list.go at
+// v0.5.28, the version `ops` installs, read on 15 December 2026), and the first real call is `ops
+// fly-apps` on `main`. Adapted from Tadayo's tools/ops/src/fly.ts (beurni2/tadayo at
 // 9e4fda0, ADR-018).
 //
 // A `Fly` is bound to one token and what that token is for:
 // - the organization's (FLY_API_TOKEN_ORG): list the organizations and the apps, and make one of
 //   `dev`'s three apps;
-// - one app's deploy token (FLY_API_TOKEN_API, _SITE, _STUDIO): stage secrets on that app; and,
+// - one app's deploy token (FLY_API_TOKEN_API, _SITE, _STUDIO): list the names of that app's
+//   secrets (never a value: flyctl has none to give) and stage secrets on it; and,
 //   for `deploy` (deploy.ts, docs/plans/stage-0-deploy.md section 3), log Docker in to that app's
 //   repository of Fly's registry, deploy one commit's image there with the app's fly.toml, and list
 //   the app's Machines. The token reaches `docker login` only through `flyctl auth docker`, which
@@ -109,6 +111,7 @@ export function allowed(scope: FlyScope, args: readonly string[]): boolean {
   }
   const name = DEV_APPS[scope].name;
   if (exactly(args, ["secrets", "import", "--stage", "-a", name]) || exactly(args, ["auth", "docker"])) return true;
+  if (exactly(args, ["secrets", "list", "-a", name, "--json"])) return true;
   if (exactly(args, ["machines", "list", "--app", name, "--json"])) return true;
   const [verb, configFlag, config, appFlag, app, imageFlag, image, ...rest] = args;
   const configPath = `/infra/${scope}/fly.toml`;
@@ -229,6 +232,31 @@ export async function createApp(fly: Fly, app: DevAppName, org: string): Promise
   if (!SLUG.test(org)) throw new OpsError("an organization's slug is lowercase letters, digits and hyphens");
   const result = await fly.run(["apps", "create", app, "--org", org]);
   if (result.code !== 0) throw new OpsError(`flyctl couldn't make ${app}: ${why(result)}`);
+}
+
+/**
+ * The names of the secrets the app the token is for holds, deployed or staged (`secrets list --json`: a
+ * list of `{ "name", "digest", "status"?, "created_at"?, "updated_at"? }`, the digest a hash of the
+ * value, never the value). Only the names are read. flyctl makes its list before writing it, so an
+ * empty one is `[]`: anything but a list of named entries, `null` included, is a list it can't read, and
+ * stops the run, since a caller takes a name missing here for a secret to make.
+ */
+export async function secretNames(fly: Fly): Promise<Set<string>> {
+  if (fly.scope === "org") throw new OpsError("secrets are listed with an app's deploy token, not the organization's");
+  const app = DEV_APPS[fly.scope].name;
+  const result = await fly.run(["secrets", "list", "-a", app, "--json"]);
+  if (result.code !== 0) throw new OpsError(`flyctl couldn't list ${app}'s secrets: ${why(result)}`);
+  const answer = jsonOf(result);
+  if (!Array.isArray(answer)) throw new OpsError(`flyctl's list of ${app}'s secrets isn't a list`);
+  const names = new Set<string>();
+  for (const entry of answer as unknown[]) {
+    const name = typeof entry === "object" && entry !== null ? (entry as Record<string, unknown>)["name"] : undefined;
+    if (typeof name !== "string" || name === "") {
+      throw new OpsError(`flyctl's list of ${app}'s secrets has an entry with no name it can read`);
+    }
+    names.add(name);
+  }
+  return names;
 }
 
 /**

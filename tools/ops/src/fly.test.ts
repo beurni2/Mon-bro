@@ -2,7 +2,17 @@
 import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { failed, ok, recordingSpawn } from "./fakes.ts";
-import { allowed, createApp, deployArgs, existingApps, flyFor, imageTag, organizations, stageSecrets } from "./fly.ts";
+import {
+  allowed,
+  createApp,
+  deployArgs,
+  existingApps,
+  flyFor,
+  imageTag,
+  organizations,
+  secretNames,
+  stageSecrets,
+} from "./fly.ts";
 
 const ENV = {
   FLY_API_TOKEN_ORG: "org-token-value",
@@ -31,6 +41,12 @@ describe("the calls each token may make", () => {
     ["api", ["secrets", "import", "-a", "monbro-api-dev"], false],
     ["api", ["secrets", "import", "--stage", "-a", "monbro-api-dev", "-a", "other"], false],
     ["api", ["secrets", "list", "-a", "monbro-api-dev"], false],
+    ["api", ["secrets", "list", "-a", "monbro-api-dev", "--json"], true],
+    ["studio", ["secrets", "list", "-a", "monbro-studio-dev", "--json"], true],
+    ["api", ["secrets", "list", "-a", "monbro-studio-dev", "--json"], false],
+    ["org", ["secrets", "list", "-a", "monbro-api-dev", "--json"], false],
+    ["api", ["secrets", "list", "--json", "-a", "monbro-api-dev"], false],
+    ["api", ["secrets", "unset", "SESSION_KEY", "-a", "monbro-api-dev"], false],
     ["api", ["apps", "list", "--json"], false],
     ["studio", ["secrets", "import", "--stage", "-a", "monbro-studio-dev"], true],
     ["site", ["secrets", "import", "--stage", "-a", "monbro-site-dev"], true],
@@ -173,6 +189,41 @@ describe("what the scripts read of flyctl's answers", () => {
     await expect(existingApps(flyFor(down.spawn, ENV, "org"))).rejects.toThrow(
       /couldn't list the apps: exit code 1: Error: unauthorized/u,
     );
+  });
+
+  it("reads the names of an app's secrets, deployed or staged, never anything else, and refuses a list it can't read", async () => {
+    const list = JSON.stringify([
+      { name: "SESSION_KEY", digest: "a1b2c3d4", status: "Deployed", created_at: "2026-12-08T03:00:00Z" },
+      { name: "PICKUP_KEY", digest: "e5f6a7b8", status: "Staged" },
+      { name: "DATABASE_URL", digest: "c9d0e1f2" },
+    ]);
+    const { spawn, calls } = recordingSpawn(() => ok(`${list}\n`));
+    expect([...(await secretNames(flyFor(spawn, ENV, "api")))]).toEqual(["SESSION_KEY", "PICKUP_KEY", "DATABASE_URL"]);
+    expect(calls[0]?.args).toEqual(["secrets", "list", "-a", "monbro-api-dev", "--json"]);
+    expect(calls[0]?.options.env?.["FLY_API_TOKEN"]).toBe("api-token-value");
+    expect(calls[0]?.options.input).toBeUndefined();
+    const none = recordingSpawn(() => ok("[]\n"));
+    expect([...(await secretNames(flyFor(none.spawn, ENV, "studio")))]).toEqual([]);
+    // Anything else is refused, `null` too: flyctl never writes it, and a caller takes a missing name for a key to make.
+    for (const answer of [
+      "null\n",
+      '{"name":"SESSION_KEY"}',
+      '[{"Name":"SESSION_KEY"}]',
+      '[{"name":""}]',
+      "[null]",
+      "not json",
+      "",
+    ]) {
+      const odd = recordingSpawn(() => ok(answer));
+      await expect(secretNames(flyFor(odd.spawn, ENV, "api")), answer).rejects.toThrow(
+        /list of monbro-api-dev's secrets/u,
+      );
+    }
+    const down = recordingSpawn(() => failed("Error: unauthorized"));
+    await expect(secretNames(flyFor(down.spawn, ENV, "api"))).rejects.toThrow(
+      /couldn't list monbro-api-dev's secrets: exit code 1: Error: unauthorized/u,
+    );
+    await expect(secretNames(flyFor(spawn, ENV, "org"))).rejects.toThrow(/deploy token, not the organization's/u);
   });
 
   it("makes an app in the organization named, and says why it couldn't", async () => {

@@ -307,35 +307,164 @@ describe("the scripts that connect as monbro_app", () => {
 });
 
 describe("keys", () => {
-  it("stages SESSION_KEY and TOTP_KEY on the API and the cookie key on Studio, each with its own token, printing none", async () => {
-    const result = await run("keys");
+  const key = (n: number) => fakeKey(n).toString("base64url");
+  /** flyctl answering each app's `secrets list` with the names given, and anything else as `ok()`. */
+  const holding =
+    (api: readonly string[], studio: readonly string[]) =>
+    (call: SpawnCall): ReturnType<typeof ok> => {
+      if (call.args[1] !== "list") return ok();
+      const names = call.args[3] === "monbro-api-dev" ? api : studio;
+      return ok(JSON.stringify(names.map((name, i) => ({ name, digest: `d1g35t${String(i)}`, status: "Deployed" }))));
+    };
+  const lists = [
+    ["secrets", "list", "-a", "monbro-api-dev", "--json"],
+    ["secrets", "list", "-a", "monbro-studio-dev", "--json"],
+  ];
+
+  it("lists both apps' secrets first, then makes and stages every key each lacks, each with its own token, printing none", async () => {
+    const result = await run("keys", [], { spawn: holding(["DATABASE_URL"], []) });
     expect(result.error).toBeUndefined();
-    const [api, studio] = result.calls;
-    const key = (n: number) => fakeKey(n).toString("base64url");
-    expect(api?.args).toEqual(["secrets", "import", "--stage", "-a", "monbro-api-dev"]);
+    expect(result.calls.map((call) => call.args)).toEqual([
+      ...lists,
+      ["secrets", "import", "--stage", "-a", "monbro-api-dev"],
+      ["secrets", "import", "--stage", "-a", "monbro-studio-dev"],
+    ]);
+    const [listApi, listStudio, api, studio] = result.calls;
+    expect(listApi?.options.env?.["FLY_API_TOKEN"]).toBe("api-token-value");
+    expect(listStudio?.options.env?.["FLY_API_TOKEN"]).toBe("studio-token-value");
     expect(api?.options.env?.["FLY_API_TOKEN"]).toBe("api-token-value");
-    expect(api?.options.input).toBe(`SESSION_KEY=${key(1)}\nTOTP_KEY=${key(2)}\n`);
-    expect(studio?.args).toEqual(["secrets", "import", "--stage", "-a", "monbro-studio-dev"]);
+    expect(api?.options.input).toBe(`PICKUP_KEY=${key(3)}\nSESSION_KEY=${key(1)}\nTOTP_KEY=${key(2)}\n`);
     expect(studio?.options.env?.["FLY_API_TOKEN"]).toBe("studio-token-value");
-    expect(studio?.options.input).toBe(`MONBRO_STUDIO_COOKIE_KEY=${key(3)}\n`);
-    expect(result.held).toEqual([key(1), key(2), key(3)]);
+    expect(studio?.options.input).toBe(`MONBRO_STUDIO_COOKIE_KEY=${key(4)}\n`);
+    expect(result.held).toEqual([key(1), key(2), key(3), key(4)]);
     expect(result.said).toEqual([
-      "keys: staged SESSION_KEY, TOTP_KEY on monbro-api-dev, for its next deploy",
+      "keys: staged PICKUP_KEY, SESSION_KEY, TOTP_KEY on monbro-api-dev, for its next deploy",
       "keys: staged MONBRO_STUDIO_COOKIE_KEY on monbro-studio-dev, for its next deploy",
     ]);
-    expectNoSecret(result, [key(1), key(2), key(3)]);
+    expectNoSecret(result, [key(1), key(2), key(3), key(4), "d1g35t"]);
   });
 
-  it("stages nothing when a token is missing or a key isn't random", async () => {
+  it("keeps every key an app has, deployed or staged, and stages only the one it lacks: PICKUP_KEY on dev today", async () => {
+    const result = await run("keys", [], {
+      spawn: holding(["DATABASE_URL", "SESSION_KEY", "TOTP_KEY"], ["MONBRO_STUDIO_COOKIE_KEY"]),
+    });
+    expect(result.error).toBeUndefined();
+    expect(result.calls.map((call) => call.args)).toEqual([
+      ...lists,
+      ["secrets", "import", "--stage", "-a", "monbro-api-dev"],
+    ]);
+    expect(result.calls[2]?.options.input).toBe(`PICKUP_KEY=${key(1)}\n`);
+    expect(result.held).toEqual([key(1)]);
+    expect(result.said).toEqual([
+      "keys: kept SESSION_KEY, TOTP_KEY on monbro-api-dev, as it has them",
+      "keys: staged PICKUP_KEY on monbro-api-dev, for its next deploy",
+      "keys: kept MONBRO_STUDIO_COOKIE_KEY on monbro-studio-dev, as it has them",
+      "keys: nothing to stage on monbro-studio-dev",
+    ]);
+    expectNoSecret(result, [key(1), "d1g35t"]);
+
+    // Run again once it's staged: nothing is made, nothing staged, no one signed out.
+    const again = await run("keys", [], {
+      spawn: holding(["DATABASE_URL", "SESSION_KEY", "TOTP_KEY", "PICKUP_KEY"], ["MONBRO_STUDIO_COOKIE_KEY"]),
+    });
+    expect(again.error).toBeUndefined();
+    expect(again.calls.map((call) => call.args)).toEqual(lists);
+    expect(again.held).toEqual([]);
+    expect(again.said).toEqual([
+      "keys: kept SESSION_KEY, TOTP_KEY, PICKUP_KEY on monbro-api-dev, as it has them",
+      "keys: nothing to stage on monbro-api-dev",
+      "keys: kept MONBRO_STUDIO_COOKIE_KEY on monbro-studio-dev, as it has them",
+      "keys: nothing to stage on monbro-studio-dev",
+    ]);
+  });
+
+  it("leaves what one app staged when the other's import fails, and a second run finishes the job without making it again", async () => {
+    // Studio's import fails after the API's staged: the error names Studio; a run after it makes only Studio's key.
+    const studioDown = await run("keys", [], {
+      spawn: (call) =>
+        call.args[1] === "import" && call.args[4] === "monbro-studio-dev"
+          ? failed("Error: unauthorized")
+          : holding(["DATABASE_URL"], [])(call),
+    });
+    expect(studioDown.error?.message).toBe(
+      "flyctl couldn't stage MONBRO_STUDIO_COOKIE_KEY on monbro-studio-dev: exit code 1: Error: unauthorized",
+    );
+    expect(studioDown.calls.map((call) => call.args)).toEqual([
+      ...lists,
+      ["secrets", "import", "--stage", "-a", "monbro-api-dev"],
+      ["secrets", "import", "--stage", "-a", "monbro-studio-dev"],
+    ]);
+    const after = await run("keys", [], {
+      spawn: holding(["DATABASE_URL", "PICKUP_KEY", "SESSION_KEY", "TOTP_KEY"], []),
+    });
+    expect(after.error).toBeUndefined();
+    expect(after.calls.map((call) => call.args)).toEqual([
+      ...lists,
+      ["secrets", "import", "--stage", "-a", "monbro-studio-dev"],
+    ]);
+    expect(after.calls[2]?.options.input).toBe(`MONBRO_STUDIO_COOKIE_KEY=${key(1)}\n`);
+    // The API's import fails: Studio's is never tried.
+    const apiDown = await run("keys", [], {
+      spawn: (call) =>
+        call.args[1] === "import" && call.args[4] === "monbro-api-dev"
+          ? failed("Error: unauthorized")
+          : holding(["DATABASE_URL"], [])(call),
+    });
+    expect(apiDown.error?.message).toBe(
+      "flyctl couldn't stage PICKUP_KEY, SESSION_KEY, TOTP_KEY on monbro-api-dev: exit code 1: Error: unauthorized",
+    );
+    expect(apiDown.calls.map((call) => call.args)).toEqual([
+      ...lists,
+      ["secrets", "import", "--stage", "-a", "monbro-api-dev"],
+    ]);
+    for (const result of [studioDown, after, apiDown]) expectNoSecret(result, [key(1), key(2), key(3), key(4)]);
+  });
+
+  it("stages nothing when a token is missing, a list fails or can't be read or isn't the API's, or a key isn't random", async () => {
     const missing = await run("keys", [], { env: { ...ENV, FLY_API_TOKEN_STUDIO: undefined } });
     expect(missing.error?.message).toBe("set FLY_API_TOKEN_STUDIO");
     expect(missing.calls).toHaveLength(0);
-    const zeros = await run("keys", [], { random: (bytes) => Buffer.alloc(bytes) });
+    // Studio's list fails after the API's answered: nothing made, nothing staged on either.
+    const down = await run("keys", [], {
+      spawn: (call) =>
+        call.args[3] === "monbro-studio-dev" ? failed("Error: unauthorized") : holding(["DATABASE_URL"], [])(call),
+    });
+    expect(down.error?.message).toBe(
+      "flyctl couldn't list monbro-studio-dev's secrets: exit code 1: Error: unauthorized",
+    );
+    expect(down.calls.map((call) => call.args)).toEqual(lists);
+    expect(down.held).toEqual([]);
+    for (const answer of ["not json", "null"]) {
+      const odd = await run("keys", [], { spawn: () => ok(answer) });
+      expect(odd.error?.message, answer).toBe("flyctl's list of monbro-api-dev's secrets isn't a list");
+      expect(odd.calls, answer).toHaveLength(1);
+    }
+    // A list of the API's secrets without the DATABASE_URL bootstrap staged isn't the app's: no key replaced.
+    for (const api of [[], ["SESSION_KEY", "TOTP_KEY"]]) {
+      const stranger = await run("keys", [], { spawn: holding(api, []) });
+      expect(stranger.error?.message).toBe(
+        "keys: monbro-api-dev's list of secrets doesn't name DATABASE_URL, which bootstrap stages first, so it isn't trusted and nothing is staged",
+      );
+      expect(stranger.calls.map((call) => call.args)).toEqual(lists.slice(0, 1));
+      expect(stranger.held).toEqual([]);
+    }
+    const zeros = await run("keys", [], {
+      spawn: holding(["DATABASE_URL"], []),
+      random: (bytes) => Buffer.alloc(bytes),
+    });
     expect(zeros.error?.message).toBe("keys: the SESSION_KEY made isn't one the API would take, so nothing is staged");
-    expect(zeros.calls).toHaveLength(0);
-    const same = await run("keys", [], { random: (bytes) => Buffer.from(Array.from({ length: bytes }, (_, i) => i)) });
+    expect(zeros.calls.map((call) => call.args)).toEqual(lists);
+    const counting = (bytes: number) => Buffer.from(Array.from({ length: bytes }, (_, i) => i));
+    const same = await run("keys", [], { spawn: holding(["DATABASE_URL", "SESSION_KEY"], []), random: counting });
     expect(same.error?.message).toBe("keys: two keys came out the same, so nothing is staged");
-    expect(same.calls).toHaveLength(0);
+    expect(same.calls.map((call) => call.args)).toEqual(lists);
+    // Alike across the two apps alone: the API lacks only PICKUP_KEY, Studio its cookie key.
+    const across = await run("keys", [], {
+      spawn: holding(["DATABASE_URL", "SESSION_KEY", "TOTP_KEY"], []),
+      random: counting,
+    });
+    expect(across.error?.message).toBe("keys: two keys came out the same, so nothing is staged");
+    expect(across.calls.map((call) => call.args)).toEqual(lists);
   });
 });
 
