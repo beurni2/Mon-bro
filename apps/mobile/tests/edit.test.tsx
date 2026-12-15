@@ -639,7 +639,8 @@ test("Changer de produit: B05 inside the edit, then one edit with the new produc
   world.editOffers = { reconfirm: ["off_1"], withdrawn: ["off_2"] };
   hisenseNewOnly();
   // Trouve-moi ça's own draft, on the phone: the edit leaves it as it is (T66).
-  await saveDraft("tag-ben", { words: "polo", chosen: null, keptAt: "2026-12-08T08:00:00.000Z" });
+  // Kept now: a draft kept more than KEPT_DAYS ago is deleted when read, whatever the day the test runs.
+  await saveDraft("tag-ben", { words: "polo", chosen: null, keptAt: new Date().toISOString() });
   const draftBefore = await AsyncStorage.getItem(FIND_DRAFT);
   await startEdit();
   await fireEvent.changeText(screen.getByTestId("compose-description"), "Pour la chambre.");
