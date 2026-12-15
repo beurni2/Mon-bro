@@ -4,7 +4,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { describe, expect, it } from "vitest";
 import { routesOf, runMatrix } from "./harness.ts";
-import { ACTIVE_ROLES, byKind, everyRole, type Row } from "./matrix.ts";
+import { ACTIVE_ROLES, byKind, everyRole, type Cell, type Row } from "./matrix.ts";
 import { operationAt, pathMatches } from "./operations.ts";
 import type { Check, Finding } from "./scanner.ts";
 import { errorAnswer, fakeWorld, syntheticApp } from "./synthetic.ts";
@@ -188,6 +188,79 @@ describe("the harness", () => {
     expect(only(leaky, "t7")).toEqual([
       "getMerchant as guest, hidden from the caller, a guessed id: doesn't answer as the cell's UNAUTHENTICATED does",
     ]);
+  });
+
+  it("holds a FORBIDDEN cell marked beforeLookup to the same answer for a guessed id, and only such a cell", async () => {
+    const signedOut: Cell = { status: 401, code: "UNAUTHENTICATED", audience: "everyone" };
+    const first: Cell = { status: 403, code: "FORBIDDEN", audience: "everyone", beforeLookup: true };
+    const unmarked: Cell = { status: 403, code: "FORBIDDEN", audience: "everyone" };
+    const missing: Cell = { status: 404, code: "NOT_FOUND", audience: "everyone", beforeLookup: true };
+    const row = (cell: Cell): Row => ({
+      operationId: "getMerchant",
+      states: [
+        {
+          name: "hidden from the caller",
+          database: "answers",
+          params: (w) => ({ merchant_id: (w as typeof world).hidden }),
+          cells: byKind(signedOut, cell, cell),
+        },
+      ],
+    });
+    /** Refused with 403 for the ids `refused` picks, 404 for the rest, once signed in. */
+    const refusing = (refused: (id: string) => boolean) => (app: FastifyInstance) => {
+      health(app);
+      app.get<{ Params: { merchant_id: string } }>("/v1/merchants/:merchant_id", (request, reply) => {
+        if (request.headers.authorization === undefined) return errorAnswer(reply, 401, "UNAUTHENTICATED");
+        return refused(request.params.merchant_id)
+          ? errorAnswer(reply, 403, "FORBIDDEN")
+          : errorAnswer(reply, 404, "NOT_FOUND");
+      });
+    };
+    const signedIn = ACTIVE_ROLES.filter((role) => role !== "guest");
+    const guessed = (found: readonly Finding[]) =>
+      only(found, "t7").filter((line) => line.includes(", a guessed id: "));
+
+    // Refused before anything is looked up, the same for every id: it passes.
+    expect(
+      await findings(
+        refusing(() => true),
+        [HEALTH_ROW, row(first)],
+      ),
+    ).toEqual([]);
+    // Refused only for the real merchant: a guessed id answers 404, so the 403 says it exists.
+    const leaky = await findings(
+      refusing((id) => id === world.hidden),
+      [HEALTH_ROW, row(first)],
+    );
+    expect(guessed(leaky)).toEqual(
+      signedIn.map(
+        (role) =>
+          `getMerchant as ${role}, hidden from the caller, a guessed id: doesn't answer as the cell's FORBIDDEN does`,
+      ),
+    );
+    // Unmarked, a FORBIDDEN cell's guessed id must answer NOT_FOUND, as before.
+    expect(
+      guessed(
+        await findings(
+          refusing(() => true),
+          [HEALTH_ROW, row(unmarked)],
+        ),
+      ),
+    ).toEqual(
+      signedIn.map(
+        (role) => `getMerchant as ${role}, hidden from the caller, a guessed id: answered 403, not 404 NOT_FOUND`,
+      ),
+    );
+    // The mark on any other cell changes nothing: a guessed id answering 403 is still caught.
+    const marked404 = await findings(
+      refusing((id) => id !== world.hidden),
+      [HEALTH_ROW, row(missing)],
+    );
+    expect(guessed(marked404)).toEqual(
+      signedIn.map(
+        (role) => `getMerchant as ${role}, hidden from the caller, a guessed id: answered 403, not 404 NOT_FOUND`,
+      ),
+    );
   });
 
   it("catches a value a cell's request planted, echoed back or logged, and a session's token echoed back", async () => {

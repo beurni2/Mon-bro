@@ -2089,7 +2089,9 @@ export async function plantWorld(
         shop: own,
         buyer: owner,
         readers: ["buyer.owner"],
-        opener: "buyer",
+        // The branch opened it from its lead while the request was open: its buyer, with no offer from it,
+        // never could (openOfferThread).
+        opener: "branch",
         messages: [{ id: messages.closes, author: "buyer" }],
       });
       // The place's clerk reported the buyer's question (reportThreadMessage): its id and note no one's

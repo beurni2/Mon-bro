@@ -546,6 +546,35 @@ describe("sendThreadMessage, listThreadMessages and listIntentThreads (B09, M06;
     );
   });
 
+  it("pages by the database's microseconds: two messages inside one millisecond are each shown once, in order", async () => {
+    const { at, seller: sam, awa, intent } = await scene();
+    const threadId = idOf(made(await openLead(sam, idOf(intent), at.branchId)));
+    const first = made(await say(awa, threadId, "Un"));
+    // Two fast sends a second later, 100 and 900 microseconds into one millisecond (the fake clock keeps
+    // milliseconds, the database microseconds): a cursor read through a JS Date would skip the earlier one.
+    const early = nowhere("msg");
+    const late = nowhere("msg");
+    for (const [id, offset, body] of [
+      [early, "1.0001 seconds", "Deux"],
+      [late, "1.0009 seconds", "Trois"],
+    ] as const) {
+      await kit.sql`
+        INSERT INTO app.thread_message (id, thread_id, author, sent_by, delivery_id, body, sent_at)
+        SELECT ${id}, thread_id, author, sent_by, ${randomUUID()}, ${body}, sent_at + ${offset}::interval
+        FROM app.thread_message WHERE id = ${idOf(first)}
+      `;
+    }
+    const shown: string[] = [];
+    let cursor: string | undefined;
+    for (let pages = 0; pages < 4; pages += 1) {
+      const page = read(await messages(awa, threadId, `?limit=1${cursor === undefined ? "" : `&cursor=${cursor}`}`));
+      shown.push(...(page["items"] as Json[]).map(idOf));
+      cursor = page["next_cursor"] as string | undefined;
+      if (cursor === undefined) break;
+    }
+    expect(shown).toEqual([late, early, idOf(first)]);
+  });
+
   it("lists a request's threads for its buyer, the newest message first (one with none by when it opened), each in its state now", async () => {
     const { at, awa, intent, zone } = await scene();
     const id = idOf(intent);
@@ -567,6 +596,28 @@ describe("sendThreadMessage, listThreadMessages and listIntentThreads (B09, M06;
     // The third shop pauses: its thread read-only, still listed.
     await set(third, "pause");
     expect(items(await threads(awa, id)).map((thread) => thread["state"])).toEqual(["open", "read_only", "open"]);
+  });
+
+  it("lets a shop whose only offer is above the budget open its lead's thread, which the buyer reads, never the offer (FQ84; T8)", async () => {
+    const { at, seller: sam, awa, intent } = await scene();
+    const id = idOf(intent);
+    const offer = await offered(at, intent);
+    expect((await edit(awa, id, { max_total_xof: PRICE - 1 }, 1)).statusCode).toBe(200);
+    const thread = made(await openLead(sam, id, at.branchId));
+    const threadId = idOf(thread);
+    made(await say(sam, threadId, ANSWER, at.branchId));
+    expect(items(await threads(awa, id)).map(idOf)).toEqual([threadId]);
+    expect(items(await messages(awa, threadId))).toMatchObject([{ author: "branch", body: ANSWER }]);
+    // The offer stays exactly as a missing one to its buyer (T8): nothing of the thread names it.
+    expect(comparable(await openOffer(awa, idOf(offer)))).toBe(comparable(await openOffer(awa, nowhere("off"))));
+    expect(read(await call(kit, "GET", `/v1/intents/${id}/matches`, awa.access))["items"]).toEqual([]);
+    for (const answer of [await threads(awa, id), await messages(awa, threadId)]) {
+      expect(answer.body).not.toContain(idOf(offer));
+    }
+    // The shop sees its own offer name the thread, as always.
+    expect(
+      read(await call(kit, "GET", `/v1/branches/${at.branchId}/offers/${idOf(offer)}`, at.owner.access)),
+    ).toMatchObject({ thread_id: threadId });
   });
 
   it("reads read-only for both sides once the lead ended: no send, a report still taken; the holder keeps reading, a branch that never offered no longer (FQ69; FQ74; T1, T65)", async () => {
@@ -615,16 +666,21 @@ describe("sendThreadMessage, listThreadMessages and listIntentThreads (B09, M06;
     expect((await say(next.awa, removed, ASK)).json<Json>()).toMatchObject({ code: "STATE_CONFLICT" });
   });
 
-  it("shows a message Studio hid with an empty body, to both sides, and keeps it (spec §19)", async () => {
+  it("shows a message Studio hid with an empty body, to both sides and to a retry with its key, and keeps it (spec §19)", async () => {
     const { at, seller: sam, awa, intent } = await scene();
     const threadId = idOf(made(await openLead(sam, idOf(intent), at.branchId)));
-    const message = made(await say(sam, threadId, "Appelez le 70 12 34 56", at.branchId));
+    const key = randomUUID();
+    const message = made(await say(sam, threadId, "Appelez le 70 12 34 56", at.branchId, key));
     await kit.sql`UPDATE app.thread_message SET hidden_at = sent_at WHERE id = ${idOf(message)}`;
     for (const who of [awa, sam]) {
       const page = await messages(who, threadId);
       expect(items(page)).toEqual([{ ...message, body: "", hidden: true }]);
       expect(page.body).not.toContain("70 12 34 56");
     }
+    // A retry with the key answers the message as it is now, not as its receipt kept it.
+    const retried = await say(sam, threadId, "Appelez le 70 12 34 56", at.branchId, key);
+    expect(made(retried)).toEqual({ ...message, body: "", hidden: true });
+    expect(retried.body).not.toContain("70 12 34 56");
     const [row] = await kit.sql<{ body: string }[]>`SELECT body FROM app.thread_message WHERE id = ${idOf(message)}`;
     expect(row?.body).toBe("Appelez le 70 12 34 56");
   });

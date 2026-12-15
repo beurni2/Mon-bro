@@ -14,7 +14,7 @@
 // another part plays (`GATE`).
 import { buildApp, connect, prepareClock, type Clock } from "@monbro/api";
 import { fakeStorage, recordingSms, testAuth } from "@monbro/api/testing";
-import type { Sql } from "postgres";
+import type { ReservedSql, Sql } from "postgres";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { appSql } from "../database.ts";
 import { runMatrix, type Target } from "./harness.ts";
@@ -28,6 +28,8 @@ import { drawNumbersFrom, plantWorld, type PlantedWorld } from "./world.ts";
  * so no world is removed while another part plays. A removal deletes rows that a Studio list or a count in
  * another part may be reading between two of its statements (test cleanup alone deletes them: production
  * keeps them). A part that starts late queues behind a removal that waits for the gate, and plants after it.
+ * The connection is reserved for the whole run, so the pool never retires it (`max_lifetime`) with the lock,
+ * and each unlock must find the lock still held.
  */
 const GATE = 4_026_001;
 
@@ -66,22 +68,36 @@ export function matrixPart(
   const storage = fakeStorage({ objects: new SharedObjects(inject("privacyObjects")) });
   let clock: Clock;
   let world: PlantedWorld | undefined;
+  let held: ReservedSql | undefined;
   const pools: Sql[] = [];
+  const unlocked = async (on: ReservedSql, shared: boolean): Promise<void> => {
+    const [row] = shared
+      ? await on<{ ok: boolean }[]>`SELECT pg_catalog.pg_advisory_unlock_shared(${GATE}) AS ok`
+      : await on<{ ok: boolean }[]>`SELECT pg_catalog.pg_advisory_unlock(${GATE}) AS ok`;
+    if (row?.ok !== true) throw new Error("privacy: the gate's lock was lost before its unlock");
+  };
 
   // Each hook may wait at the gate for another part's whole run.
   beforeAll(async () => {
     drawNumbersFrom(PARTS.indexOf(part), PARTS.length);
-    await gate`SELECT pg_catalog.pg_advisory_lock_shared(${GATE})`;
+    held = await gate.reserve();
+    await held`SELECT pg_catalog.pg_advisory_lock_shared(${GATE})`;
     clock = await prepareClock("prod", sql);
     world = await plantWorld(sql, auth, sms, clock, codes, storage);
   }, 20 * 60_000);
   afterAll(async () => {
-    await gate`SELECT pg_catalog.pg_advisory_unlock_shared(${GATE})`;
-    await gate`SELECT pg_catalog.pg_advisory_lock(${GATE})`;
     try {
-      await world?.remove();
+      if (held !== undefined) {
+        await unlocked(held, true);
+        await held`SELECT pg_catalog.pg_advisory_lock(${GATE})`;
+        try {
+          await world?.remove();
+        } finally {
+          await unlocked(held, false);
+        }
+      }
     } finally {
-      await gate`SELECT pg_catalog.pg_advisory_unlock(${GATE})`;
+      held?.release();
       for (const pool of pools) await pool.end({ timeout: 5 });
       await sql.end({ timeout: 5 });
       await gate.end({ timeout: 5 });

@@ -43,7 +43,10 @@ type Reason = "prohibited" | "contact_details" | "abusive" | "spam" | "other";
 const NOT_FOUND: Refused = { refusal: "NOT_FOUND" };
 const CONFLICT: Refused = { refusal: "STATE_CONFLICT" };
 
-/** A thread's version in its events: a thread has none, so each carries 1 (the outbox's column needs one). */
+/**
+ * A thread's version in its events: a thread has none, so each carries 1 (the outbox's column needs one).
+ * Its events are never ordered or deduplicated by version: a consumer dedupes by `event_id` (T55).
+ */
 const THREAD_VERSION = 1;
 
 const instant = (us: string) => contractInstant(fromMicros(us) ?? 0n);
@@ -289,14 +292,17 @@ export async function listThreadMessages(
     const facts = await factsOf(tx, threadId);
     const who = await asReader(deps, tx, request, facts);
     if ("refusal" in who) return who;
-    let after: { readonly sent_at: Date; readonly id: string } | undefined;
+    // The cursor is a message of this thread. Its time is compared inside
+    // SQL, never through a JS Date, which keeps only milliseconds while
+    // sent_at keeps microseconds (two sends in one millisecond stay apart).
+    let after: string | undefined;
     if (query.cursor !== undefined) {
       const [found] = ID.test(query.cursor)
-        ? await tx<{ sent_at: Date; id: string }[]>`
-            SELECT sent_at, id FROM app.thread_message WHERE id = ${query.cursor} AND thread_id = ${threadId}`
+        ? await tx<{ id: string }[]>`
+            SELECT id FROM app.thread_message WHERE id = ${query.cursor} AND thread_id = ${threadId}`
         : [];
       if (found === undefined) return { invalid: "cursor" };
-      after = found;
+      after = found.id;
     }
     const rows = await tx<MessageRow[]>`
       SELECT m.id, m.author, m.body, m.hidden_at IS NOT NULL AS hidden,
@@ -306,8 +312,11 @@ export async function listThreadMessages(
         ${
           after === undefined
             ? tx``
-            : tx`AND (m.sent_at < ${after.sent_at}
-                      OR (m.sent_at = ${after.sent_at} AND m.id COLLATE "C" > ${after.id} COLLATE "C"))`
+            : tx`AND EXISTS (
+                   SELECT 1 FROM app.thread_message c
+                   WHERE c.id = ${after}
+                     AND (m.sent_at < c.sent_at
+                          OR (m.sent_at = c.sent_at AND m.id COLLATE "C" > c.id COLLATE "C")))`
         }
       ORDER BY m.sent_at DESC, m.id COLLATE "C"
       LIMIT ${limit + 1}
@@ -491,7 +500,8 @@ function messageTurn(
  * its key the message's delivery id: the buyer naming no branch, or staff naming the thread's (T20; another
  * branch NOT_FOUND, the branch's other staff FORBIDDEN); the request `FOR SHARE`; the policy again with the
  * clock after it (T1); a read-only thread STATE_CONFLICT; the message, `thread.message_sent` with ids and
- * the author's side (T46), the receipt. A retry with the key answers the same message, once. Text that looks
+ * the author's side (T46), the receipt. A retry with the key answers the same message, once, as it is now:
+ * hidden since, its body empty (`finish`; the receipt's copy is Studio's to purge, slice 8). Text that looks
  * like contact details isn't refused: the other side reports it (`contact_details`).
  */
 export async function sendThreadMessage(
@@ -521,43 +531,65 @@ export async function sendThreadMessage(
   };
   const turn = await messageTurn(deps, request, receipt);
   if (turn) return problem(reply, turn.refusal, turn.facts);
-  return runCommand(deps, reply, receipt, async (tx): Promise<Outcome> => {
-    const facts = await factsOf(tx, threadId);
-    const first = await asWriter(deps, tx, request, facts, body.branch_id, true);
-    if ("refusal" in first) return first;
-    if (facts === undefined) throw new Error("threads: a party without its thread");
-    await tx`SELECT 1 FROM app.intent WHERE id = ${facts.intent_id} FOR SHARE`;
-    const who = await asWriter(deps, tx, request, facts, body.branch_id, false);
-    if ("refusal" in who) return who;
-    if (!who.open) return CONFLICT;
-    const id = newId("msg");
-    const [row] = await tx<MessageRow[]>`
+  return runCommand(
+    deps,
+    reply,
+    receipt,
+    async (tx): Promise<Outcome> => {
+      const facts = await factsOf(tx, threadId);
+      const first = await asWriter(deps, tx, request, facts, body.branch_id, true);
+      if ("refusal" in first) return first;
+      if (facts === undefined) throw new Error("threads: a party without its thread");
+      await tx`SELECT 1 FROM app.intent WHERE id = ${facts.intent_id} FOR SHARE`;
+      const who = await asWriter(deps, tx, request, facts, body.branch_id, false);
+      if ("refusal" in who) return who;
+      if (!who.open) return CONFLICT;
+      const id = newId("msg");
+      const [row] = await tx<MessageRow[]>`
       INSERT INTO app.thread_message (id, thread_id, author, sent_by, delivery_id, body, sent_at)
       VALUES (${id}, ${threadId}, ${who.side}, ${who.person.userId}, ${key}, ${body.body},
               ${pgInstant(who.now.epochMicroseconds)})
       RETURNING id, author, body, false AS hidden, (EXTRACT(EPOCH FROM sent_at) * 1000000)::int8::text AS sent_us
     `;
-    if (row === undefined) throw new Error("threads: a message went missing in its own transaction");
-    await outbox(tx, {
-      type: "thread.message_sent",
-      aggregateType: "thread",
-      aggregateId: threadId,
-      aggregateVersion: THREAD_VERSION,
-      requestId: request.id,
-      now: who.now,
-      payload: {
-        thread_id: threadId,
-        message_id: id,
-        intent_id: facts.intent_id,
-        branch_id: facts.branch_id,
-        author: who.side,
-      },
-    });
-    return {
-      ok: { status: 201, audience: audienceOf(who.side), schema: "ThreadMessage", value: messageOf(row), now: who.now },
-    };
-  });
+      if (row === undefined) throw new Error("threads: a message went missing in its own transaction");
+      await outbox(tx, {
+        type: "thread.message_sent",
+        aggregateType: "thread",
+        aggregateId: threadId,
+        aggregateVersion: THREAD_VERSION,
+        requestId: request.id,
+        now: who.now,
+        payload: {
+          thread_id: threadId,
+          message_id: id,
+          intent_id: facts.intent_id,
+          branch_id: facts.branch_id,
+          author: who.side,
+        },
+      });
+      return {
+        ok: {
+          status: 201,
+          audience: audienceOf(who.side),
+          schema: "ThreadMessage",
+          value: messageOf(row),
+          now: who.now,
+        },
+      };
+    },
+    hiddenSince(deps),
+  );
 }
+
+/** `runCommand`'s finish for a sent message: a message Studio hid since answers with its body empty. */
+const hiddenSince =
+  (deps: Deps) =>
+  async (answer: Readonly<Record<string, unknown>>): Promise<Record<string, unknown>> => {
+    const [row] = await deps.sql<{ hidden: boolean }[]>`
+      SELECT hidden_at IS NOT NULL AS hidden FROM app.thread_message WHERE id = ${String(answer.id)}
+    `;
+    return row?.hidden === true ? { ...answer, body: "", hidden: true } : { ...answer };
+  };
 
 // ---- Reporting.
 
