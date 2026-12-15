@@ -12,8 +12,8 @@
 //
 // The buyer reads the request's offers alone (T66), each in its state now (./offer-states.ts); an offer
 // whose total is above the budget now is never listed and answers NOT_FOUND (T7, T8), while its branch reads
-// it exactly as any other. The buyer's photos are signed after the transaction (T14); the branch reads their
-// ids alone.
+// it exactly as any other; the version before is left out of the comparison while its total is above it.
+// The buyer's photos are signed after the transaction (T14); the branch reads their ids alone.
 //
 // One command per write (T54): the key, the policy, then T24's locks (the request `FOR SHARE`, the offer
 // `FOR NO KEY UPDATE`, the registration's variant, the registration and its stock line `FOR SHARE`, the
@@ -35,6 +35,7 @@ import {
   branchState,
   buyerOffersOn,
   buyerState,
+  comparablePrevious,
   offerRows,
   photosOf,
   previousVersions,
@@ -166,7 +167,8 @@ function branchSummaryOf(row: OfferRow, state: BranchState, deps: Pick<Deps, "st
 
 /**
  * The contract's BuyerOffer: the photos by id, their URLs signed after the transaction (T14); when the buyer
- * could first see it (its first send, FQ61), its latest revision's time, and the version before (T27).
+ * could first see it (its first send, FQ61), its latest revision's time, and the version before with its
+ * quantity (T27), unless that version's total is above the budget now (`comparablePrevious`, T8).
  */
 function buyerOfferOf(
   row: OfferRow,
@@ -188,6 +190,7 @@ function buyerOfferOf(
           previous: {
             version: previous.version,
             product: productOf(previous, previous.alternative, deps),
+            quantity: previous.quantity,
             unit_price_xof: previous.unit_price_xof,
             fees: feesOf(previous.fees),
             total_xof: previous.total_xof,
@@ -199,13 +202,30 @@ function buyerOfferOf(
   };
 }
 
-/** `runCommand`'s finish for a BuyerOffer: its photos' URLs signed, never kept in the receipt (T14). */
+/**
+ * `runCommand`'s finish for a BuyerOffer: its photos' URLs signed, never kept in the receipt (T14); and,
+ * since it runs for a replay too, the version before left out once its total is above the budget now (T8),
+ * as a fresh read leaves it out (`comparablePrevious`).
+ */
 function finishBuyerOffer(deps: Deps): Finish {
   return async (answer) => {
     const out = structuredClone(answer) as Record<string, unknown>;
+    if (out["previous"] !== undefined && !(await previousWithin(deps, String(out["id"]), out["previous"])))
+      delete out["previous"];
     await withPhotoUrls(deps, photoList(out["photos"]));
     return out;
   };
+}
+
+/** Whether a stored answer's version before is within its request's budget now (T8), read after the commit. */
+async function previousWithin(deps: Pick<Deps, "sql">, offerId: string, previous: unknown): Promise<boolean> {
+  const total = (previous as { total_xof?: unknown } | null)?.total_xof;
+  if (typeof total !== "number") return false;
+  const [row] = await deps.sql<{ budget_xof: number }[]>`
+    SELECT i.max_total_xof::int4 AS budget_xof FROM app.offer o JOIN app.intent i ON i.id = o.intent_id
+    WHERE o.id = ${offerId}
+  `;
+  return withinBudget({ total_xof: total, budget_xof: row?.budget_xof ?? null });
 }
 
 // ---- The request's terms and the predicate.
@@ -858,7 +878,7 @@ async function buyerRead(
   if (row === undefined || !withinBudget(row)) return undefined;
   const answering = requestOpen(row, now) && (await stillAnswering(tx, [row])).has(row.id);
   const photos = (await photosOf(tx, [row])).get(row.id) ?? [];
-  const previous = (await previousVersions(tx, [row])).get(row.id);
+  const previous = comparablePrevious(row, (await previousVersions(tx, [row])).get(row.id));
   return buyerOfferOf(row, buyerState(row, now, answering), photos, previous, deps, now);
 }
 
@@ -1012,7 +1032,14 @@ export async function listIntentMatches(
       now: who.now,
       page: {
         items: shown.map((one) =>
-          buyerOfferOf(one.row, one.state, photos.get(one.row.id) ?? [], previous.get(one.row.id), deps, who.now),
+          buyerOfferOf(
+            one.row,
+            one.state,
+            photos.get(one.row.id) ?? [],
+            comparablePrevious(one.row, previous.get(one.row.id)),
+            deps,
+            who.now,
+          ),
         ),
         ...(last === undefined ? {} : { next_cursor: last.row.id }),
         server_time: contractInstant(who.now.epochMicroseconds),
