@@ -650,6 +650,41 @@ const countedMove =
               ${m.reason === "release" ? null : KEY}, ${REQUEST}, ${m.at ?? AT}, ${m.reservation ?? null})`;
   };
 
+/**
+ * A merge of a duplicate of `w.vrt` into it, previewed and made (no movement yet; its balance is the
+ * commit's), so a test can write the merge's movements on `w.brn`'s line. Answers the merge's id.
+ */
+async function merged(tx: TransactionSql, w: World): Promise<string> {
+  const [dup, pvw, mrg] = [id("var"), id("vmp"), id("vmg")];
+  await tx`
+    INSERT INTO app.variant (id, product_id, label, pack_count, specs, equivalence_key, search_text, status, version,
+                             created_at, updated_at)
+    SELECT ${dup}, product_id, ${`Doublon · ${dup}`}, 1, '[]'::jsonb, ${id("key")}, 'smart tv', 'active', 1, ${AT}, ${AT}
+    FROM app.variant WHERE id = ${w.vrt}`;
+  await tx`
+    INSERT INTO app.variant_merge_preview (id, operator_id, source_variant_id, target_variant_id, source_version,
+                                           target_version, branches, stock_lines, units, lines, created_at, expires_at)
+    VALUES (${pvw}, 'usr_admin', ${dup}, ${w.vrt}, 1, 1, 0, 0, 0, '[]'::jsonb, ${AT}, ${LATER})`;
+  await tx`
+    INSERT INTO app.variant_merge (id, preview_id, source_variant_id, target_variant_id, reason, operator_id,
+                                   movements, merged_at)
+    VALUES (${mrg}, ${pvw}, ${dup}, ${w.vrt}, 'Doublon du même téléviseur', 'usr_admin', 2, ${AT})`;
+  return mrg;
+}
+
+/** A merge's movement of `w.brn`'s line, as Studio's: no grant, the merge named. */
+const mergeMove = (w: World, merge: string, reason: string, delta: Counted, after: Counted) => (sp: TransactionSql) => {
+  const [dh, df, dr, dp, du] = delta;
+  const [ah, af, ar, ap, au] = after;
+  return sp`
+    INSERT INTO app.stock_move (id, branch_id, variant_id, condition, reason, on_hand_delta, free_delta,
+                                reserved_delta, pooled_delta, uncovered_delta, on_hand_after, free_after,
+                                reserved_after, pooled_after, uncovered_after, version_after, source, recorder_id,
+                                merge_id, idempotency_key, request_id, recorded_at)
+    VALUES (${id("smv")}, ${w.brn}, ${w.vrt}, 'new', ${reason}, ${dh}, ${df}, ${dr}, ${dp}, ${du}, ${ah}, ${af},
+            ${ar}, ${ap}, ${au}, 3, 'studio', 'usr_admin', ${merge}, ${KEY}, ${REQUEST}, ${AT})`;
+};
+
 /** Applies a movement's change to `w.brn`'s line, uncovered units included. */
 const appliedCounts = (w: World, counts: Counted, version: number, at = AT) => {
   const [h, f, r, p, u] = counts;
@@ -719,10 +754,24 @@ describe("a line's uncovered units (0028)", () => {
       // A release moving units on hand, or uncovering units.
       expect(await move("release", [-1, 0, -2, 0, -1], [4, 3, 0, 0, 0])).toBe(CHECK);
       expect(await move("release", [0, 3, -2, 0, 1], [5, 6, 0, 0, 1])).toBe(CHECK);
-      // Each as it may be: a receipt covering first (here, nothing to cover), past the checks, then undone.
+      // A merge's: units brought in uncovering; units taken out with uncovered units, or leaving some.
+      const merge = await merged(tx, w);
+      const merging = (reason: string, delta: Counted, after: Counted) =>
+        sqlState(tx, mergeMove(w, merge, reason, delta, after));
+      expect(await merging("merge_in", [1, 2, 0, 0, 1], [6, 5, 2, 0, 1])).toBe(CHECK);
+      expect(await merging("merge_out", [-1, 0, 0, 0, 1], [0, 0, 2, 0, 2])).toBe(CHECK);
+      expect(await merging("merge_out", [-1, -1, 0, 0, 0], [0, 0, 2, 0, 2])).toBe(CHECK);
+      // Each as it may be: a receipt covering first (here, nothing to cover), and units merged in covering
+      // the line's uncovered one first, past the checks, then undone.
       expect(
         await sqlState(tx, async (sp) => {
           await countedMove(w, { reason: "received", delta: [1, 1, 0, 0, 0], after: [6, 4, 2, 0, 0], version: 3 })(sp);
+          await sp`SELECT 1 / 0`;
+        }),
+      ).toBe(DIVIDED);
+      expect(
+        await sqlState(tx, async (sp) => {
+          await mergeMove(w, merge, "merge_in", [3, 2, 0, 0, -1], [4, 2, 2, 0, 0])(sp);
           await sp`SELECT 1 / 0`;
         }),
       ).toBe(DIVIDED);
@@ -773,6 +822,46 @@ describe("a line's exception (0028)", () => {
           await exceptionsNow(sp);
         }),
       ).toBe(REFUSED);
+      // A snapshot names the reservations the line held when the exception opened, by the line's versions:
+      // here an exception opened and closed by two movements (the line's own rules left to the commit), its
+      // snapshot naming the reservation it held, whole, and leaving it out, refused; then, with the reservation
+      // released before it opened, leaving it out, whole, and naming it, refused.
+      const openedAndClosed = async (sp: TransactionSql, version: number, naming: boolean) => {
+        const [opener, closer, exc] = [id("smv"), id("smv"), id("sxc")];
+        await countedMove(w, { ...DISCREPANCY, id: opener, version })(sp);
+        await countedMove(w, {
+          reason: "received",
+          id: closer,
+          delta: [1, 0, 0, 0, -1],
+          after: [2, 0, 2, 0, 0],
+          version: version + 1,
+        })(sp);
+        await openedOn(w, exc, opener)(sp);
+        if (naming) await snapshotOf(exc, rsv)(sp);
+        await sp`UPDATE app.stock_exception SET closed_by = ${closer}, closed_at = ${AT} WHERE id = ${exc}`;
+        await exceptionsNow(sp);
+      };
+      const releasedFirst = countedMove(w, {
+        reason: "release",
+        reservation: rsv,
+        delta: [0, 2, -2, 0, 0],
+        after: [5, 5, 0, 0, 0],
+        version: 3,
+      });
+      for (const [released, naming, state] of [
+        [false, true, DIVIDED],
+        [false, false, REFUSED],
+        [true, false, DIVIDED],
+        [true, true, REFUSED],
+      ] as const) {
+        expect(
+          await sqlState(tx, async (sp) => {
+            if (released) await releasedFirst(sp);
+            await openedAndClosed(sp, released ? 4 : 3, naming);
+            await sp`SELECT 1 / 0`;
+          }),
+        ).toBe(state);
+      }
       // Opened at another time than its movement's, or on a movement that uncovered nothing.
       expect(
         await sqlState(tx, async (sp) => {
@@ -893,6 +982,8 @@ describe("a line's exception (0028)", () => {
             sp`UPDATE app.stock_exception_reservation SET reservation_id = ${id("rsv")} WHERE exception_id = ${exc}`,
         ),
       ).toBe(REFUSED);
+      // Nothing joins it once closed.
+      expect(await sqlState(tx, snapshotOf(exc, id("rsv")))).toBe(REFUSED);
     });
     // Truncating, in a transaction of its own (one with rows waiting for the commit's checks can't).
     await rolledBack(sql, async (tx) => {

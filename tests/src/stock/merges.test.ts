@@ -106,16 +106,15 @@ async function reserveOne(branchId: string, variantId: string): Promise<void> {
 }
 
 /**
- * Leaves the line one reserved unit the branch doesn't have, by hand, as a discrepancy past free stock would
- * (spec §9): on hand 0, reserved 1, uncovered 1, from a line holding 1 unit free.
+ * Leaves the line one reserved unit the branch doesn't have (spec §9): its one free unit reserved by hand
+ * (`reserveOne`), then a discrepancy of it through the route, which uncovers it and opens the line's
+ * exception: on hand 0, reserved 1, uncovered 1. Answers the discrepancy's movement.
  */
-async function uncoverOne(branchId: string, variantId: string): Promise<void> {
-  await kit.sql.begin(async (tx) => {
-    await tx`ALTER TABLE app.branch_stock DISABLE TRIGGER branch_stock_moves`;
-    await tx`UPDATE app.branch_stock SET on_hand = 0, free = 0, reserved = 1, uncovered = 1
-             WHERE branch_id = ${branchId} AND variant_id = ${variantId}`;
-    await tx`ALTER TABLE app.branch_stock ENABLE TRIGGER branch_stock_moves`;
-  });
+async function uncoverOne(branchId: string, variantId: string): Promise<string> {
+  await reserveOne(branchId, variantId);
+  const broken = await stock(branchId, variantId, { reason: "discrepancy", quantity: 1, note: "Sac percé" });
+  if (broken.statusCode !== 201) throw new Error(`merges: the discrepancy answered ${broken.body}`);
+  return broken.json<Json>()["id"] as string;
 }
 
 /**
@@ -272,17 +271,25 @@ describe("merging (mergeVariants)", () => {
     const [duplicate, target] = [await article(), await article()];
     await receive(boutique.branchId, duplicate.id, 3);
     await receive(boutique.branchId, target.id, 1);
-    await uncoverOne(boutique.branchId, target.id);
+    const opened = await uncoverOne(boutique.branchId, target.id);
+    const exception = () => kit.sql`
+      SELECT opened_by, closed_by FROM app.stock_exception
+      WHERE branch_id = ${boutique.branchId} AND variant_id = ${target.id}`;
+    expect(await exception()).toEqual([{ opened_by: opened, closed_by: null }]);
     const answer = await merge(admin.access, await previewed(duplicate.id, target.id));
     expect(answer.statusCode, answer.body).toBe(201);
     const [line] = await kit.sql`
       SELECT on_hand, free, reserved, uncovered FROM app.branch_stock
       WHERE branch_id = ${boutique.branchId} AND variant_id = ${target.id}`;
     expect(line).toEqual({ on_hand: 3, free: 2, reserved: 1, uncovered: 0 });
-    const [arrived] = await kit.sql`
-      SELECT on_hand_delta, free_delta, uncovered_delta FROM app.stock_move
+    const [arrived] = await kit.sql<
+      { id: string; on_hand_delta: number; free_delta: number; uncovered_delta: number }[]
+    >`
+      SELECT id, on_hand_delta, free_delta, uncovered_delta FROM app.stock_move
       WHERE branch_id = ${boutique.branchId} AND variant_id = ${target.id} AND reason = 'merge_in'`;
-    expect(arrived).toEqual({ on_hand_delta: 3, free_delta: 2, uncovered_delta: -1 });
+    expect(arrived).toMatchObject({ on_hand_delta: 3, free_delta: 2, uncovered_delta: -1 });
+    // The units it brought closed the line's exception.
+    expect(await exception()).toEqual([{ opened_by: opened, closed_by: arrived?.id }]);
   });
 
   it("archives the duplicate's entry, then discards its draft, after a save holding the entry (ADR-051)", async () => {
@@ -447,5 +454,24 @@ describe("races between a merge and a branch's movements (T24)", () => {
     expect(answers.map((answer) => answer.statusCode).sort()).toEqual([201, 409]);
     expect(answers.map((answer) => answer.json<Json>()["code"]).filter(Boolean)).toEqual(["PREVIEW_STALE"]);
     expect(await lineOf(boutique.branchId, target.id)).toEqual({ on_hand: 2, free: 2, version: 1 });
+  });
+});
+
+describe("a line with promises it can't cover (spec §9)", () => {
+  it("stays in the branch's lines once its variant is archived, while it holds them", async () => {
+    const variant = await article();
+    await receive(boutique.branchId, variant.id, 1);
+    await uncoverOne(boutique.branchId, variant.id);
+    await kit.sql`UPDATE app.variant SET status = 'archived', version = version + 1 WHERE id = ${variant.id}`;
+    const lines = await call(
+      kit,
+      "GET",
+      `/v1/branches/${boutique.branchId}/stock?variant_id=${variant.id}`,
+      manager.access,
+    );
+    expect(lines.statusCode, lines.body).toBe(200);
+    expect(lines.json<Json>()["items"]).toMatchObject([
+      { counts: { on_hand: 0, free: 0, reserved: 1, pooled: 0, uncovered: 1 } },
+    ]);
   });
 });

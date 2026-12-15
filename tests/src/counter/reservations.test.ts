@@ -1236,6 +1236,45 @@ describe("spec §9's physical exceptions: promises kept, uncovered, and nothing 
     expect(await exceptions(at)).toEqual([{ open: false, reservations: byId(idOf(mineHeld), theirs) }]);
   });
 
+  it("a second shortfall uncovers more under the same exception, past on hand refused with the units on hand; it closes once every unit is covered", async () => {
+    const zone = await area();
+    const at = await seller(zone.id, [[hisense, "new"]], { stock: 2 });
+    const awa = await shopper([zone.id]);
+    const ali = await shopper([zone.id]);
+    const mineHeld = idOf(made(await reserve(awa, reservation(await offered(await published(awa), at)))));
+    const theirs = idOf(made(await reserve(ali, reservation(await offered(await published(ali), at)))));
+    expect((await recorded(at, { reason: "discrepancy", quantity: 1, note: "Écran fissuré" })).statusCode).toBe(201);
+    expect(await counts(at, hisense)).toEqual({ on_hand: 1, free: 0, reserved: 2, pooled: 0, uncovered: 1 });
+    // One unit on hand, none free: more broken than on hand is refused with the units on hand.
+    const past = await recorded(at, { reason: "discrepancy", quantity: 2, note: "Deux écrans tombés" });
+    expect(past.json<Json>()).toMatchObject({ code: "STOCK_CONFLICT", available: 1 });
+    const more = await recorded(at, { reason: "discrepancy", quantity: 1, note: "Écran tombé" });
+    expect(more.statusCode, more.body).toBe(201);
+    expect(more.json<Json>()).toMatchObject({
+      on_hand_delta: -1,
+      free_delta: 0,
+      uncovered_delta: 1,
+      counts_after: { on_hand: 0, free: 0, reserved: 2, pooled: 0, uncovered: 2 },
+    });
+    const both = byId(mineHeld, theirs);
+    expect(await exceptions(at)).toEqual([{ open: true, reservations: both }]);
+    // One received covers one of the two: still open, both still flagged.
+    expect((await recorded(at, { reason: "received", quantity: 1 })).statusCode).toBe(201);
+    expect(await counts(at, hisense)).toEqual({ on_hand: 1, free: 0, reserved: 2, pooled: 0, uncovered: 1 });
+    expect((await read(awa, mineHeld)).json<Json>()["stock_exception"]).toBe(true);
+    expect(await exceptions(at)).toEqual([{ open: true, reservations: both }]);
+    // A count that finds both covers the last and closes it, once.
+    const found = await recorded(at, { reason: "count", counted_on_hand: 2, expected_version: await lineVersion(at) });
+    expect(found.json<Json>()).toMatchObject({
+      on_hand_delta: 1,
+      free_delta: 0,
+      uncovered_delta: -1,
+      counts_after: { on_hand: 2, free: 0, reserved: 2, pooled: 0 },
+    });
+    expect((await read(ali, theirs)).json<Json>()["stock_exception"]).toBe(false);
+    expect(await exceptions(at)).toEqual([{ open: false, reservations: both }]);
+  });
+
   it("a lapse covers first: at every read with the worker stopped, then once by its release", async () => {
     const { at, awa, offer } = await world({ stock: 1 });
     const id = idOf(made(await reserve(awa, reservation(offer))));

@@ -50,7 +50,7 @@ import {
 } from "./pickup-codes.ts";
 import { allowed, branchFacts, type Refused } from "./pro.ts";
 import { takeRead } from "./read-limits.ts";
-import { endHold, lapsedFreeOn, lapsedUnits, releaseLapsed, type Held } from "./reservation-holds.ts";
+import { endHold, freeOn, lapsedUnits, releaseLapsed, type Held } from "./reservation-holds.ts";
 import { send } from "./respond.ts";
 import { lineOrder, lockLine, lockVariants, move, type Condition, type Line, type LineKey } from "./stock-ledger.ts";
 import type { ServerNow } from "./time/clock.ts";
@@ -467,12 +467,8 @@ export async function previewReservation(
       SELECT variant_id, condition, state, availability FROM app.branch_product WHERE id = ${offer.registration_id}
     `;
     const [variant] = await tx<{ status: string }[]>`SELECT status FROM app.variant WHERE id = ${offer.variant_id}`;
-    const line = lineOf(offer);
-    const [stock] = await tx<{ free: number }[]>`
-      SELECT free FROM app.branch_stock
-      WHERE branch_id = ${line.branchId} AND variant_id = ${line.variantId} AND condition = ${line.condition}
-    `;
-    const free = (stock?.free ?? 0) + (await lapsedFreeOn(tx, line, now));
+    // Unlocked, so the line and its lapsed units are read in one statement (one snapshot).
+    const free = await freeOn(tx, lineOf(offer), now);
     const refused = await reserveRefused(
       tx,
       body,

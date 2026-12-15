@@ -98,7 +98,9 @@ function cursorLine(cursor: string): { variantId: string; condition: Condition }
 /**
  * A branch's lines (listBranchStock; M11), by variant label in French order, then by variant id, then
  * by condition, new first (ADR-052). A line shows while its variant is active, or while it holds
- * units: a merged duplicate's emptied line goes, its history stays. The cursor names the last line.
+ * units or promises them (on hand or uncovered, spec §9): a merged duplicate's emptied line goes, its
+ * history stays, and an archived variant's line stays while a reservation it can't cover holds. The
+ * cursor names the last line.
  */
 export async function listBranchStock(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   const { branch_id: branchId } = request.params as { branch_id: string };
@@ -107,7 +109,7 @@ export async function listBranchStock(deps: Deps, request: FastifyRequest, reply
   const answer = await deps.sql.begin(async (tx) => {
     const who = await mayRead(deps, tx, request, branchId);
     if ("refusal" in who) return who;
-    const shown = tx`s.branch_id = ${branchId} AND s.version >= 1 AND (v.status = 'active' OR s.on_hand > 0)`;
+    const shown = tx`s.branch_id = ${branchId} AND s.version >= 1 AND (v.status = 'active' OR s.on_hand + s.uncovered > 0)`;
     let after: { label: string; id: string; condition: Condition } | null = null;
     if (query.cursor !== undefined) {
       const line = cursorLine(query.cursor);

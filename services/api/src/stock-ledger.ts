@@ -243,11 +243,12 @@ export async function move(
         AND r.state = 'reserved'
     `;
   } else if (line.uncovered > 0 && after.uncovered === 0) {
-    await tx`
+    const closed = await tx`
       UPDATE app.stock_exception SET closed_by = ${id}, closed_at = ${at}
       WHERE branch_id = ${line.branchId} AND variant_id = ${line.variantId} AND condition = ${line.condition}
         AND closed_at IS NULL
     `;
+    if (closed.count !== 1) throw new Error("stock-ledger: a line with uncovered units had no open exception");
   }
   return {
     movement: {

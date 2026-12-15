@@ -140,7 +140,7 @@ export const StockMovement = named(
     uncovered_delta: opt(
       Type.Integer({
         description:
-          "Given only when not zero: the change to the line's uncovered units (spec §9). Positive when a count or a discrepancy found fewer units than were promised; negative when units received, a count, or a reservation's release covered them.",
+          "Given only when not zero: the change to the line's uncovered units (spec §9). Positive when a count or a discrepancy found fewer units than were promised; negative when units received, a merge's units, a count, or a reservation's release covered them.",
       }),
     ),
     counts_after: StockCounts,

@@ -148,7 +148,7 @@ export const COUNTER_EXAMPLES: Record<string, Examples> = {
       value: { ...reservationAt(READ), branch_standing: "suspended" },
     },
     stock_exception: {
-      summary: "The branch's count found fewer units than it holds: still collectable at its terms",
+      summary: "The branch's line has fewer units than it promised: still collectable at its terms",
       value: { ...reservationAt(READ), stock_exception: true },
     },
     expired: {

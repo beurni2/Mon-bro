@@ -280,8 +280,9 @@ async function removeSuggestions(tx: TransactionSql, which: PendingQuery<Row[]>)
 
 /**
  * Removes the stock lines' exceptions `which` names (a query of their ids) with their snapshots, which
- * db/migrations/0028 keeps: their tables locked whole, before the ledger's (`removeIntents`,
- * `removeMerchants`, `removeCatalog`), their delete triggers set aside in this transaction alone.
+ * db/migrations/0028 keeps: their tables locked whole (by `removeIntents` and `removeMerchants` before the
+ * ledger's, by `removeCatalog` after it, each cleanup already serialized by the request tables'
+ * locks `removeIntents` takes first), their delete triggers set aside in this transaction alone.
  */
 async function removeStockExceptions(tx: TransactionSql, which: PendingQuery<Row[]>): Promise<void> {
   await tx`LOCK TABLE app.stock_exception_reservation, app.stock_exception IN ACCESS EXCLUSIVE MODE`;

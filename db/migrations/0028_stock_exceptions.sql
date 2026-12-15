@@ -196,6 +196,19 @@ ALTER TABLE app.stock_exception_reservation ENABLE ROW LEVEL SECURITY;
 CREATE INDEX stock_exception_reservation_by_reservation ON app.stock_exception_reservation (reservation_id);
 CREATE TRIGGER stock_exception_reservation_kept BEFORE UPDATE OR DELETE ON app.stock_exception_reservation
   FOR EACH ROW EXECUTE FUNCTION app.refuse_change('an exception''s snapshot is kept as taken');
+-- A snapshot is taken as its exception opens: nothing joins a closed one.
+CREATE FUNCTION app.snapshot_while_open() RETURNS trigger
+  LANGUAGE plpgsql SET search_path = '' AS $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM app.stock_exception e WHERE e.id = NEW.exception_id AND e.closed_at IS NULL) THEN
+    RAISE EXCEPTION 'app.stock_exception_reservation: insert refused: a closed exception''s snapshot is kept as taken'
+      USING ERRCODE = 'integrity_constraint_violation';
+  END IF;
+  RETURN NEW;
+END
+$$;
+CREATE TRIGGER stock_exception_reservation_taken BEFORE INSERT ON app.stock_exception_reservation
+  FOR EACH ROW EXECUTE FUNCTION app.snapshot_while_open();
 CREATE TRIGGER stock_exception_reservation_no_truncate BEFORE TRUNCATE ON app.stock_exception_reservation
   FOR EACH STATEMENT EXECUTE FUNCTION app.refuse_change('exceptions'' snapshots are kept');
 
@@ -203,7 +216,23 @@ CREATE TRIGGER stock_exception_reservation_no_truncate BEFORE TRUNCATE ON app.st
 -- written: the line has an open exception exactly while it has uncovered units; the open one names every
 -- reservation of its line stored reserved; each of its exceptions opened on a movement of that line that
 -- took it from none uncovered, at that movement's time, and closed, if it did, on a later one that took it
--- back to none, at its time; and each snapshot names reservations of its own line.
+-- back to none, at its time; and each snapshot names exactly the reservations of its own line reserved when
+-- it opened (`app.held_when`), by the line's versions, not by times two commands may share.
+-- Whether `reservation` held its units when movement `opened` was recorded: its reserve on the movement's
+-- line came before it, by the line's version, and its release, if any, didn't (a lapse released by the
+-- same command before the movement came before it).
+CREATE FUNCTION app.held_when(reservation app.id, opened app.id) RETURNS boolean
+  LANGUAGE sql STABLE SET search_path = '' AS $$
+  SELECT EXISTS (SELECT 1 FROM app.stock_move m JOIN app.stock_move o ON o.id = opened
+                 WHERE m.reservation_id = reservation AND m.reason = 'reserve'
+                   AND ROW(m.branch_id, m.variant_id, m.condition) = ROW(o.branch_id, o.variant_id, o.condition)
+                   AND m.version_after < o.version_after)
+     AND NOT EXISTS (SELECT 1 FROM app.stock_move m JOIN app.stock_move o ON o.id = opened
+                     WHERE m.reservation_id = reservation AND m.reason = 'release'
+                       AND ROW(m.branch_id, m.variant_id, m.condition) = ROW(o.branch_id, o.variant_id, o.condition)
+                       AND m.version_after < o.version_after)
+$$;
+
 CREATE FUNCTION app.check_stock_exceptions(line_branch app.id, line_variant app.id, line_condition text)
   RETURNS void
   LANGUAGE plpgsql SET search_path = '' AS $$
@@ -240,7 +269,16 @@ BEGIN
           JOIN app.stock_exception e ON e.id = x.exception_id
           JOIN app.reservation r ON r.id = x.reservation_id
           WHERE e.branch_id = line_branch AND e.variant_id = line_variant AND e.condition = line_condition
-            AND ROW(r.branch_id, r.variant_id, r.condition) IS DISTINCT FROM ROW(e.branch_id, e.variant_id, e.condition)) THEN
+            AND (ROW(r.branch_id, r.variant_id, r.condition) IS DISTINCT FROM ROW(e.branch_id, e.variant_id, e.condition)
+                 OR NOT app.held_when(r.id, e.opened_by)))
+     OR EXISTS (
+          SELECT 1 FROM app.stock_exception e
+          JOIN app.reservation r
+            ON r.branch_id = e.branch_id AND r.variant_id = e.variant_id AND r.condition = e.condition
+          WHERE e.branch_id = line_branch AND e.variant_id = line_variant AND e.condition = line_condition
+            AND app.held_when(r.id, e.opened_by)
+            AND NOT EXISTS (SELECT 1 FROM app.stock_exception_reservation x
+                            WHERE x.exception_id = e.id AND x.reservation_id = r.id)) THEN
     RAISE EXCEPTION 'app.stock_exception: commit refused: a line''s exception is open exactly while units are uncovered, with its reservations'
       USING ERRCODE = 'integrity_constraint_violation';
   END IF;

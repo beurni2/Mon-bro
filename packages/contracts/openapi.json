@@ -19418,7 +19418,7 @@
                     }
                   },
                   "stock_exception": {
-                    "summary": "The branch's count found fewer units than it holds: still collectable at its terms",
+                    "summary": "The branch's line has fewer units than it promised: still collectable at its terms",
                     "value": {
                       "id": "res_tv43_a",
                       "reference": "K7QM-4TXD",
@@ -39068,7 +39068,7 @@
           "stock_exceptions": {
             "type": "integer",
             "minimum": 0,
-            "description": "With `adjust_stock`: lines whose count found fewer units than they hold (spec §9)."
+            "description": "With `adjust_stock`: lines with fewer units than they promised, until covered (spec §9)."
           },
           "unanswered_leads": {
             "type": "integer",
@@ -40077,7 +40077,7 @@
           },
           "stock_exception": {
             "type": "boolean",
-            "description": "The branch's count found fewer units of this line than it holds (spec §9): the reservation stays counted and can still be collected at its accepted terms or cancelled, while operations follow up. It holds nothing by itself."
+            "description": "While it reads reserved: its branch's line has fewer units than it promised (spec §9), a count or a discrepancy having found fewer than its reservations hold, until units received, a release or a count cover them. Every reservation of the line reads it while that lasts. The reservation stays counted and can still be collected at its accepted terms or cancelled, while operations follow up. It holds nothing by itself."
           },
           "purchase_id": {
             "type": "string",
@@ -43259,7 +43259,7 @@
           "available": {
             "type": "integer",
             "minimum": 0,
-            "description": "With STOCK_CONFLICT: the free stock now."
+            "description": "With STOCK_CONFLICT: the free stock now, or for a discrepancy the units on hand."
           },
           "missing": {
             "type": "array",
@@ -46943,7 +46943,7 @@
           },
           "stock_exception": {
             "type": "boolean",
-            "description": "The branch's count found fewer units of this line than it holds (spec §9): the reservation stays counted and can still be collected at its accepted terms or cancelled, while operations follow up. It holds nothing by itself."
+            "description": "While it reads reserved: its branch's line has fewer units than it promised (spec §9), a count or a discrepancy having found fewer than its reservations hold, until units received, a release or a count cover them. Every reservation of the line reads it while that lasts. The reservation stays counted and can still be collected at its accepted terms or cancelled, while operations follow up. It holds nothing by itself."
           },
           "purchase_id": {
             "type": "string",
@@ -48157,7 +48157,7 @@
           },
           "uncovered_delta": {
             "type": "integer",
-            "description": "Given only when not zero: the change to the line's uncovered units (spec §9). Positive when a count or a discrepancy found fewer units than were promised; negative when units received, a count, or a reservation's release covered them."
+            "description": "Given only when not zero: the change to the line's uncovered units (spec §9). Positive when a count or a discrepancy found fewer units than were promised; negative when units received, a merge's units, a count, or a reservation's release covered them."
           },
           "counts_after": {
             "$ref": "#/components/schemas/StockCounts"
@@ -53175,7 +53175,7 @@
         }
       },
       "STOCK_CONFLICT": {
-        "summary": "The movement would take free stock below zero: nothing was moved (T22, T23). `available` is the free stock now.",
+        "summary": "The movement or reservation would take more units than the line can give: nothing was moved (T22, T23). `available` is what it could take now: the free stock, or for a discrepancy the units on hand (spec §9).",
         "value": {
           "code": "STOCK_CONFLICT",
           "message": "Le stock disponible ne permet pas ce mouvement.",

@@ -127,12 +127,19 @@ export function lapsedUnits(
 }
 
 /**
- * The free units `line`'s reservations past their deadline at `now` will give back (`lapsedUnits`, for one
- * line): their units less the line's uncovered units they cover first. 0 for a line no movement has made.
+ * `line`'s free units at `now`, with or without what it stores as free: what its reservations past their
+ * deadline will give back (`lapsedUnits`, for one line), less the line's uncovered units they cover first,
+ * read in the same statement as the line. 0 for a line no movement has made. A caller that holds the line
+ * locked may add the rest to the free units it read under the lock; one that doesn't reads them together.
  */
-export async function lapsedFreeOn(tx: postgres.TransactionSql, line: LineKey, now: ServerNow): Promise<number> {
+async function freeAtRead(
+  tx: postgres.TransactionSql,
+  line: LineKey,
+  now: ServerNow,
+  stored: boolean,
+): Promise<number> {
   const [row] = await tx<{ units: number }[]>`
-    SELECT (l.units - LEAST(l.units, s.uncovered))::int4 AS units
+    SELECT (${stored ? tx`s.free` : tx`0`} + l.units - LEAST(l.units, s.uncovered))::int4 AS units
     FROM app.branch_stock s
     CROSS JOIN LATERAL (SELECT ${lapsedUnits(
       tx,
@@ -143,3 +150,11 @@ export async function lapsedFreeOn(tx: postgres.TransactionSql, line: LineKey, n
   `;
   return row?.units ?? 0;
 }
+
+/** The free units `line`'s lapsed reservations will give back, for a caller holding the line locked. */
+export const lapsedFreeOn = (tx: postgres.TransactionSql, line: LineKey, now: ServerNow): Promise<number> =>
+  freeAtRead(tx, line, now, false);
+
+/** `line`'s free units at `now`, read whole in one statement, for a caller that doesn't lock the line. */
+export const freeOn = (tx: postgres.TransactionSql, line: LineKey, now: ServerNow): Promise<number> =>
+  freeAtRead(tx, line, now, true);
