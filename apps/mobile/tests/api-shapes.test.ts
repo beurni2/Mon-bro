@@ -7,6 +7,8 @@ import {
   isBranch,
   isBranchOffer,
   isBranchOfferPage,
+  isBuyerOffer,
+  isIntentMatchPage,
   isLead,
   isLeadPage,
   isBuyerUpload,
@@ -508,4 +510,49 @@ test("a request's short reference is read on the buyer's request, its list and a
   expect(isIntentPage({ ...page, items: [without(summary ?? {})] })).toBe(false);
   expect(isLeadPage({ ...leads, items: [without(leadSummary ?? {})] })).toBe(false);
   expect(isLead(without(lead))).toBe(false);
+});
+
+test("the buyer's offers are read as the contract gives them, and one missing what B09 shows is refused (app/st2-offers-compare)", () => {
+  const pages = examples("listIntentMatches") as { items: Record<string, unknown>[] }[];
+  expect(pages.length).toBeGreaterThan(1);
+  for (const value of pages) expect(isIntentMatchPage(value)).toBe(true);
+  const offers = [...examples("getOffer"), ...examples("declineOffer")] as Record<string, unknown>[];
+  expect(offers.length).toBeGreaterThan(2);
+  for (const value of offers) expect(isBuyerOffer(value)).toBe(true);
+  const revised = offers.find((one) => one.previous !== undefined);
+  expect(revised).toBeDefined();
+  const [offer] = offers as [Record<string, unknown>];
+  const page = pages.find((one) => one.items.length > 0) as { items: Record<string, unknown>[] };
+  const [card] = page.items as [Record<string, unknown>];
+  // What B09's card and page show, each one required.
+  for (const field of [
+    "branch",
+    "product",
+    "total_xof",
+    "valid_until",
+    "warranty_months",
+    "state",
+    "received_at",
+    "server_time",
+  ]) {
+    expect([field, isBuyerOffer({ ...offer, [field]: undefined })]).toEqual([field, false]);
+    expect([field, isIntentMatchPage({ ...page, items: [{ ...card, [field]: undefined }] })]).toEqual([field, false]);
+  }
+  expect(isBuyerOffer({ ...offer, total_xof: 1.5 })).toBe(false);
+  expect(isBuyerOffer({ ...offer, state: "sent" })).toBe(false);
+  expect(isBuyerOffer({ ...offer, product: { ...(offer.product as object), condition: "either" } })).toBe(false);
+  expect(isBuyerOffer({ ...offer, fees: [{ label: "Livraison", amount_xof: -1 }] })).toBe(false);
+  expect(
+    isBuyerOffer({
+      ...offer,
+      photos: [{ id: "upl_1", url: "http://example.invalid/x", url_expires_at: "2026-12-02T10:30:00Z" }],
+    }),
+  ).toBe(false);
+  // F33's earlier version must state its terms, or there is nothing to compare.
+  expect(isBuyerOffer({ ...revised, previous: { version: 1 } })).toBe(false);
+  expect(isBuyerOffer({ ...revised, previous: { ...(revised?.previous as object), total_xof: "160000" } })).toBe(false);
+  expect(isIntentMatchPage({ ...page, server_time: undefined })).toBe(false);
+  expect(isIntentMatchPage({ ...page, next_cursor: 3 })).toBe(false);
+  // A field the contract adds later is no reason to refuse the page.
+  expect(isIntentMatchPage({ ...page, items: [{ ...card, something_new: 1 }] })).toBe(true);
 });

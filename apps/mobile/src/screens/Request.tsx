@@ -44,7 +44,7 @@ const dated = (key: "expires" | "expiredOn" | "closedBy" | "publishedAt" | "vali
   spoken: tb(`mine.${key}`, { date: formatFullDateTime(at) }),
 });
 
-function Received({ count }: { count: number }) {
+function Received({ count, onCompare }: { count: number; onCompare?: (() => void) | undefined }) {
   return (
     <Card testID="request-history">
       <Txt variant="section">{tb("mine.historyTitle")}</Txt>
@@ -55,6 +55,10 @@ function Received({ count }: { count: number }) {
             ? tb("mine.receivedOne")
             : tb("mine.received", { count: countText(count) })}
       </Txt>
+      {/* B09 (part 6b): the offers received stay readable in the request's history. */}
+      {count > 0 && onCompare ? (
+        <Link label={tb("compare.openHistory")} chevron onPress={onCompare} testID="request-compare" />
+      ) : null}
     </Card>
   );
 }
@@ -105,6 +109,7 @@ export function Request({
   stopped,
   manage,
   openerRef,
+  onCompare,
 }: {
   intent: IntentBody;
   onBack: () => void;
@@ -115,6 +120,8 @@ export function Request({
   manage?: RequestManage | undefined;
   /** The button that opens a question: "Fermer ma recherche", or "Rouvrir pour un autre article". */
   openerRef?: OpenerRef | undefined;
+  /** B09 (part 6b): the request's offers, once it has received some. */
+  onCompare?: (() => void) | undefined;
 }) {
   const now = intent.server_time;
   const state = stateNow({ state: intent.state, expiresAt: intent.expires_at }, now);
@@ -182,7 +189,9 @@ export function Request({
       {state === "closed" ? (
         <DateLine {...dated("closedBy", intent.updated_at, now)} testID="request-closed-at" />
       ) : null}
-      {reopenedAt ? <Reopened at={reopenedAt} now={now} /> : null}
+      {reopenedAt ? (
+        <Reopened at={reopenedAt} now={now} onHistory={intent.offers_received > 0 ? onCompare : undefined} />
+      ) : null}
       {state === "active" ? <PrivateBudget budget={intent.max_total_xof} quantity={intent.quantity} /> : null}
       {state === "active" && !reopenedAt && intent.offers_received === 0 ? (
         <StatusCard icon="clock" title={tb("mine.noAnswerTitle")} testID="request-no-answer">
@@ -214,11 +223,15 @@ export function Request({
           <Txt variant="sub" accessibilityLabel={published.spoken}>
             {published.text}
           </Txt>
+          {onCompare ? <Link label={tb("compare.open")} chevron onPress={onCompare} testID="request-compare" /> : null}
         </StatusCard>
       ) : null}
       {state === "reserved" ? (
         <StatusCard icon="clock" title={tb("mine.pausedTitle")} testID="request-paused">
           <Txt>{tb("mine.pausedBody")}</Txt>
+          {intent.offers_received > 0 && onCompare ? (
+            <Link label={tb("compare.openHistory")} chevron onPress={onCompare} testID="request-compare" />
+          ) : null}
         </StatusCard>
       ) : null}
       {state === "closed" ? (
@@ -226,7 +239,7 @@ export function Request({
           <StatusCard icon="check" title={tb("mine.closedTitle")} testID="request-closed">
             <Txt>{tb("mine.closedBody")}</Txt>
           </StatusCard>
-          <Received count={intent.offers_received} />
+          <Received count={intent.offers_received} onCompare={onCompare} />
         </>
       ) : null}
       {state === "expired" ? (
@@ -235,6 +248,9 @@ export function Request({
           <Txt variant="sub" accessibilityLabel={dated("expiredOn", intent.expires_at, now).spoken}>
             {dated("expiredOn", intent.expires_at, now).text}
           </Txt>
+          {intent.offers_received > 0 && onCompare ? (
+            <Link label={tb("compare.openHistory")} chevron onPress={onCompare} testID="request-compare" />
+          ) : null}
         </StatusCard>
       ) : null}
       {state === "fulfilled" ? (
@@ -242,13 +258,16 @@ export function Request({
           <StatusCard icon="check" title={tb("mine.fulfilledTitle")} testID="request-fulfilled">
             <Txt>{tb("mine.fulfilledBody")}</Txt>
           </StatusCard>
-          <Received count={intent.offers_received} />
+          <Received count={intent.offers_received} onCompare={onCompare} />
         </>
       ) : null}
       {state === "removed" ? (
         <StatusCard icon="warning" title={tb("mine.removedTitle")} testID="request-removed">
           <Txt>{tb("mine.removedBody")}</Txt>
           <Link label={tb("mine.help")} chevron onPress={onHelp} testID="request-help" />
+          {intent.offers_received > 0 && onCompare ? (
+            <Link label={tb("compare.openHistory")} chevron onPress={onCompare} testID="request-compare" />
+          ) : null}
         </StatusCard>
       ) : null}
       {state === "active" ? <DateLine {...dated("expires", intent.expires_at, now)} testID="request-expires" /> : null}

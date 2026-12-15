@@ -1,8 +1,9 @@
 # Stage 2, app lane, slice 6: offers (M06, B09) and their threads
 
-Branch `app/st2-offers`, from `main` at `8fa768d` (14 December 2026). This is the app lane's Stage 2 plan, row 6 (`docs/plans/stage-2-app.md`).
+Branch `app/st2-offers`, from `main` at `8fa768d` (14 December 2026), merged as PR #157 (`5413014`); part 6b on `app/st2-offers-compare`, from `main` at `5413014` (15 December 2026). This is the app lane's Stage 2 plan, row 6 (`docs/plans/stage-2-app.md`).
 
 **Sources:**
+
 - spec §4 (revisions), §5 (a merchant's response: available stock, unit price and mandatory charges, current photos, validity; the buyer's comparable total for the requested quantity; staff see their own offer's status; an above-budget response acknowledged in the same neutral words as any other; an edit is a new version needing the buyer's fresh acceptance), §18 (staff capabilities); cat §4.1 (actual-item photos for a used item or a visible defect), §7, §8.1; ai §7.2; ux §06 (B09), §16 (M05–M06, M06), §23.
 - Handoff 3's frames: part 2's F22 to F27 (`design/reference/screens/M06-*.png`), part 1's F29 to F36 and F61 (`B09-*.png`), handoff 0's F03 (`B09-comparer.png`), and handoff 2's F14 (M06 / Aucune offre).
 - The contract (the api lane's PR #156, `8fa768d`): `createOffer`, `reviseOffer`, `withdrawOffer`, `getBranchOffer`, `listBranchOffers`, `getOffer`, `declineOffer`, `listIntentMatches` (`packages/contracts/src/operations/intents.ts`; `OfferCreate`, `OfferRevise`, `BranchOffer`, `BranchOfferSummary`, `BuyerOffer`, `OfferVersion` in `schemas/intents.ts`), and `createUpload` for an `offer_photo`.
@@ -11,6 +12,7 @@ Branch `app/st2-offers`, from `main` at `8fa768d` (14 December 2026). This is th
 ## What the endpoints give, and when
 
 Offers are live on `dev` since the api lane's PR #156 (migration 0025, probe 92/92). Its readings, relayed to this lane on 14 December:
+
 - A state is read at each read: an offer whose registration is paused, removed or unavailable, or whose line is short of the quantity, reads `withdrawn` on both sides, and comes back when the units do. FQ83: an offer a new revision no longer takes from its registration reads withdrawn to the buyer and `ended` to the branch; the lead stays open to the branch if another of its registrations matches.
 - One offer per request and registration; a withdrawal or a decline is final for it. An expired offer may be revised while its lead is open, with a new validity.
 - `product.alternative` is per version; a reconfirmation relabels it.
@@ -29,9 +31,9 @@ Threads (`listIntentThreads`, `openLeadThread`, `openOfferThread`, `listThreadMe
 ## 6a: where it lives
 
 - Each tab keeps its own way through an offer, so Back returns where the person came from:
-    - in Demandes, `app/pro/demandes/offre.tsx` is the composer and its preview (F22, F23) for a lead (`?demande=`), from M05's "Préparer une offre" (F17's dock), and `app/pro/demandes/mon-offre.tsx` the branch's offer on it (`?id=`), from M05's "Voir mon offre" (F20) and "Ouvrir mon offre" (F18); a new offer, once sent, takes the composer's place;
-    - in Offres, `app/pro/offres/offre.tsx` is the branch's offer from the list, and `app/pro/offres/reviser.tsx` its revision (`?demande=&offre=`);
-    - a revision, once sent, goes back to the offer's page it came from (`dismissTo`), which says « La nouvelle version de votre offre a été envoyée. » each time.
+  - in Demandes, `app/pro/demandes/offre.tsx` is the composer and its preview (F22, F23) for a lead (`?demande=`), from M05's "Préparer une offre" (F17's dock), and `app/pro/demandes/mon-offre.tsx` the branch's offer on it (`?id=`), from M05's "Voir mon offre" (F20) and "Ouvrir mon offre" (F18); a new offer, once sent, takes the composer's place;
+  - in Offres, `app/pro/offres/offre.tsx` is the branch's offer from the list, and `app/pro/offres/reviser.tsx` its revision (`?demande=&offre=`);
+  - a revision, once sent, goes back to the offer's page it came from (`dismissTo`), which says « La nouvelle version de votre offre a été envoyée. » each time.
 - `app/pro/offres/index.tsx`: Offres lists the branch's offers (`listBranchOffers`, built from components); M06 / Aucune offre (F14) when there are none, as built.
 - The flow in `src/pro/OffersFlow.tsx`, the screens in `src/screens/Offers.tsx`, the words in `src/pro/offerWords.ts` (the Lab uses them too), the commands and reads in `src/api/offers.ts`, the composer's drafts in `src/pro/offerDrafts.ts`.
 - Every command and read names the active branch (T20); a screen opened for one branch closes when another is chosen, back to the new branch's tab.
@@ -45,6 +47,7 @@ Threads (`listIntentThreads`, `openLeadThread`, `openOfferThread`, `listThreadMe
 ## 6a: the screens
 
 **M06 / Rédaction (F22).** "Votre offre privée", « Recherche RCH7-K4TX · version 2 · quantité demandée 1 », then:
+
 - "Votre produit correspondant": the registration the lead matched, its card with the catalog photo labelled (or the labelled placeholder, FQ56), "Alternative" when it is one, and État, Inscription and Disponibilité as Mes produits reads them. Several matches: each is a choice, none preselected; one: it's chosen.
 - "Stock de cette boutique": the variant's line in that condition (`listBranchStock`, `variant_id` and `condition`): Stock physique, Réservations ordinaires, Alloué au Plan d’offre, Stock libre; left out if the branch counts none yet, with "Aucun stock n’est encore compté pour ce produit dans cette boutique."
 - "Je confirme la disponibilité de ce produit dans cette boutique.", unticked; nothing is previewed before it's ticked.
@@ -62,6 +65,7 @@ Threads (`listIntentThreads`, `openLeadThread`, `openOfferThread`, `listThreadMe
 **After a send:** the offer's page, with « Votre offre a été envoyée. » whatever the buyer's budget (spec §5; T8): the same words, the same state and the same page for every offer the server accepts.
 
 **The branch's offer, by its state:**
+
 - `sent`: « Offre envoyée » (built from components): the offer card as F23's, "Réviser mon offre" and "Retirer mon offre" (asked first: « Retirer cette offre ? L’acheteur ne pourra plus la réserver. Ce retrait est définitif. »).
 - `to_reconfirm`: F26 · Revoir votre offre: "À reconfirmer" with « La version 2 de la demande porte sur 2 articles. Votre brouillon est conservé. », "Demande actuelle" (the lead's current revision), "Brouillon conservé · version 1" (the offer as sent: quantity, unit price, old total) with « Ajustez la quantité et confirmez le stock avant de renvoyer votre offre. », "Reconfirmer sans modification" (the same terms on the current revision; held, as F26 draws it, when the quantity changed), and "Réviser mon offre". F26's "Modifiée le …" is left out: the contract gives no time for the revision (as F18).
 - `declined`: F25 · Offre refusée: « L’acheteur a décliné votre offre. », « Cette réponse reste dans votre historique. », the request's reference, the offer, "Revenir aux demandes". F25's time is left out: the contract gives no time for the decline.
@@ -95,3 +99,68 @@ From the frames: `M06-redaction` (with `-bas`), `M06-apercu-acheteur` (with `-ba
 ## 6a: what the independent review changed
 
 A fresh reviewer read the slice before the first commit. Fixed: a proposal sent from its draft no longer deletes the branch's offers' drafts (`dropProposal`, and `restoreProposals` takes its old registrations out of M03's list); a revision's draft carries its base version, the form waits for the offer read afresh and remounts on a new version; nothing is kept before something is typed, and the draft goes after a send, a reconfirmation or a withdrawal; a revision stays on the offer's own registration; a lead already answered opens its offer; nothing navigates once the composer has closed (T20); the validities count from the server's time moved on at the preview and when opened (T1); a screen closed for another branch goes to its own tab's home; the page's refusals have their own words; a 429 says the server's wait and keeps the key; F26's reconfirmation restates the offer's fee lines and note as read; the dock shows "Réviser mon offre" only when a revision is allowed; sign-out forgets the offers' drafts before anything waits. Answered, not changed: a picked photo shows as a labelled line, not a thumbnail, as 5b's photo card and the frames' placeholders do (for the next handoff); Offres for a role without `answer_requests` stays Stage 1's empty tab and reads nothing.
+
+## 6b: where it lives
+
+Branch `app/st2-offers-compare`, from `main` at `5413014`, on the api lane's PR #156 (`getOffer`, `declineOffer`, `listIntentMatches`; on `dev` since 23:47 UTC on 14 December). Threads (6c) and reservations (slice 7) stay out: B09 offers no "Réserver" and no "Poser une question privée" yet.
+
+- `apps/mobile/src/api/matches.ts`: `matchesQuery(send, intentId, sort)`, every page of `listIntentMatches` with the sort asked (`received`, the default, `total` or `recent`; FQ61, T28), each offer kept once where it first came; `theirOfferQuery(send, offerId)` (`getOffer`, NOT_FOUND read as not there); `declineOffer(send, key, offerId, version)`, under one key for every retry and `If-Match` the version read (T54). An answer about another request, or another offer, is no answer. Each offer is whitelisted to what B09 shows (`theirOffer`): no `storefront_id`, no `thread_id` until 6c. Offers and their photos' signed URLs stay in memory, never on the phone (T14; `src/api/keys.ts` lists no key for them).
+- `src/api/shapes.ts`: `isBuyerOffer`, `isIntentMatchPage`.
+- `src/requests/matchWords.ts`: the cards and the page by state, in the buyer's words (tu).
+- `src/screens/Compare.tsx`: `CompareOffers` and `TheirOffer`.
+- `src/requests/CompareFlow.tsx`: the comparison and an offer, over the request read alongside (its title, revision, quantity, budget and whether it welcomes alternatives).
+- Routes in Recherches' stack: `app/(acheteur)/recherches/[id]/offres.tsx` (the comparison) and `offre.tsx` (`?offre=<id>`).
+- B08 / Ma recherche: "Comparer les offres" under "N offres reçues" while the request is open, and "Voir les offres reçues" under its history's count once it's reserved, closed, expired or fulfilled.
+
+## 6b: the screens
+
+**B09 / Comparer (F03).** "Comparer les offres", « Téléviseur 43 pouces · quantité 1 », the buyer's own budget (« Ton budget total · 150 000 F CFA », T8: theirs alone), then one card per offer, every card the same fields in the same order and no ranking (T73): its state's badge (« Offre privée », « Alternative », « À reconfirmer », « Offre expirée », « Offre retirée », « Offre déclinée », « Offre réservée »), the product as the offer names it (T72), « Branche · Zone », « Total pour 1 article » and the total, État, Garantie, Frais, Disponibilité, « Expire le … », and "Voir cette offre". In receipt order by default; "Trier les offres" offers « Ordre d’arrivée », « Total le plus bas » and « Plus récentes » (built from components: F03 draws no sort). An active offer past its validity by the server's time reads « Offre expirée » at once (T1, T2's rule at read time; ux §07). Offers made for an earlier version of the request come after « Ta recherche a changé » and « Offres pour la version 1 · quantité 1 » (F31), « À reconfirmer », with « Tu pourras réserver après confirmation des nouveaux totaux et quantités par chaque boutique. ». An offer above the budget never appears: the server never lists it (T8).
+
+**B09 / Offre (F29).** « Recherche RCH7-K4TX · Téléviseur 43 pouces », the badge, the product with its catalog photo labelled « exacte » apart (T71), « Branche · Zone », « Neuf · quantité 1 », « Total pour 1 article » with « Prix unitaire » and each fee, État, the product's attributes, « Garantie déclarée », Disponibilité, "L’article proposé par la boutique" with the shop's photos of the actual item through their signed URLs, never cached (T14), « Les photos de l’article sont distinctes du visuel du catalogue. », « Offre valable jusqu’au … », the branch's card (its name and zone), and "Décliner cette offre", asked first.
+
+**B09 / Alternative (F30).** « Alternative », « Autre produit proposé », « {offered} au lieu de {requested}. », and "Produit initialement demandé" with the request's product and « Cette recherche accepte les alternatives. ». F30's « Tu as accepté ce changement de marque. » and its time aren't said: the buyer accepted alternatives in the request, never this one, and the contract gives no such time.
+
+**B09 / Offre modifiée (F33).** An offer with `previous`: « La boutique a modifié son offre. », « Branche · Zone · Produit », « Modifiée le … » (`revised_at`), "Comparer les changements": « Avant » the old total struck through, « Nouveau total », État, Garantie and Validité each « · inchangé(e) » or the new value highlighted, then « Vérifie cette nouvelle version avant de réserver. » and "Vérifier la nouvelle offre", which shows the new version whole (F29). Which version the buyer checked is kept in memory for the session only.
+
+**B09 / Offre expirée (F34).** « Offre expirée », « Cette offre ne peut plus être réservée. », « Expirée le … », and "Revenir aux autres offres".
+
+**B09 / Offre retirée (F32).** « Historique de l’offre »: for an offer made for an earlier version (FQ69), « Cette offre n’est plus disponible pour ta recherche modifiée. »; for any other withdrawal, « Cette offre n’est plus disponible. »; then « Elle reste lisible dans ton historique. », the offer with « Ancien total pour 1 article », and "Revenir à ma recherche". No reason, ever. F32's "Ta recherche modifiée" with the changed requirement isn't drawn: the contract gives the buyer no difference between revisions.
+
+**Built from components:** « Offre déclinée » (« Tu as décliné cette offre. »), « Offre réservée » (slice 7 draws its own), « Offre suspendue » for a request Mon Bro removed (FQ74's words, no reason), the decline asked first (« Décliner cette offre ? », « La boutique verra que tu as décliné son offre. Tu ne pourras plus la réserver. », "Décliner définitivement", "Garder cette offre"), the sort, being read, offline with the last answer's time when it was read before (T52, from memory only), stopped, and gone (T7: an offer above the budget reads as gone, never as above it).
+
+**Decline.** `declineOffer` with the version read; a retry keeps its key; VERSION_CONFLICT reads the offer again and shows what changed (F33); STATE_CONFLICT reads it again and says it can't be declined any more; NOT_FOUND reads as gone; RATE_LIMITED keeps the key and says to wait; a lost answer keeps the key and says it isn't known.
+
+## 6b: tests first (`tests/compare.test.tsx`, `tests/match-words.test.ts`, `tests/api-shapes.test.ts`, `tests/api-cache.test.ts`)
+
+- An offer above the budget is never listed and its page reads as gone, like any offer not the buyer's (T7, T8).
+- Receipt order by default; each sort asks the server and keeps its answer's order; every card has the same fields in the same order (T73).
+- An active offer past its validity by the server's time reads expired on its card and page (T1).
+- An offer for an earlier version reads « À reconfirmer » after the request's change; a withdrawal for an earlier version says FQ69's words, any other the neutral ones.
+- A revised offer opens on "Comparer les changements" until "Vérifier la nouvelle offre".
+- Decline: asked first; one key for its retries, `If-Match` the version read; each refusal.
+- No offer, price or photo URL reaches the phone's storage; an answer about another request or offer is refused.
+
+## 6b: the Lab's states
+
+From the frames: `B09-comparer` (with `-bas`), `B09-offre` (with `-bas`), `B09-alternative`, `B09-a-reconfirmer`, `B09-offre-retiree`, `B09-offre-modifiee`, `B09-offre-expiree`. Built from components: `B09-trier`, `B09-decliner`, `B09-offre-declinee`, `B09-comparer-hors-ligne`, `B09-offre-introuvable`.
+
+## 6b: what the independent review changed
+
+A fresh reviewer read the slice before its first commit (1 must-fix, 9 should-fix, 9 nits). Fixed:
+
+- **The server's time on a page shown again (must-fix, T1).** `useServerNow` (`src/requests/CompareFlow.tsx`) moved the server's time on only from its first half-minute tick, so an answer kept in memory and shown again read as new: an offer that had lapsed meanwhile read active with « Décliner cette offre » for up to 30 s. The phone's clock is now read when the screen opens and the elapsed time counted from the answer; the next tick comes at the soonest validity's end (at the latest after 30 s), so an offer reads expired at that instant. Tests: "an offer kept in memory and shown again is as old as it is …", and the expiry test now checks 19 s (active) and 20 s (expired).
+- **The comparison read again on return:** back from an offer, or its tab pressed again, the request and its offers are read again (`useIsFocused`, as B08's list), so a revision, a new state or an offer gone shows on its card (T27).
+- **A new order keeps what's shown** until the server answers it (`keepPreviousData`); the picker shows the order of the cards on screen, so offline the cards, the order and the offline panel stay, and the buyer can go back.
+- **F32's « Ancienne offre valable jusqu’au … »** on an offer kept as history, and on its card; a card kept as history no longer says « Expire le … ».
+- **The photo of the actual item:** with none, a screen reader hears « … visuel non disponible »; with one, the image is opaque over its placeholder.
+- **The decline for a screen reader:** the question, each outcome and the decline are announced (`useAnnounce`); focus comes back to « Décliner cette offre » when the question closes (`useFocusOnClose`); Android's back closes the question and iOS's swipe back is off while it shows, as B08's questions. A press that gets through offline sends nothing; a try nobody knows the end of stops being offered once the offer, read again, is out of the comparison; the notice shows on F33 too (a decline refused for a newer version opens it).
+- **F33 for a new quantity:** the earlier version names no quantity in the contract; it is read back from its terms (the server's total is the unit price times the quantity plus the fees, `services/api/src/offers.ts`), and when it differs the earlier total reads « Ancien total pour 1 article » (`quantityOf`, `changesOf`). The api lane answered (03:12 UTC, 15 December): the arithmetic holds (`app.offer_version` checks a unit price of at least 1 and a quantity of 1 to 1 000), and a small api PR after #159 adds an optional `quantity` to `OfferVersion`; the app will read it when present and keep the arithmetic as its fallback (next app PR).
+- **An earlier version above the budget is never shown (T8):** the api lane confirmed showing it isn't intended and will leave it out of `getOffer`; until then the app drops `previous` when its total is above the request's `max_total_xof` from the buyer's own `getIntent` (`withinBudget`, `src/requests/matchWords.ts`), so the offer opens as a first one, with no F33. Tests: "an earlier version above the budget is never shown …" (undoing it fails it) and "an earlier version is kept up to the budget …".
+- **A request that isn't there** reads B08's « Cette recherche n’est pas disponible », not an offer's words (T7, same for one that isn't the buyer's).
+- **Older offers by version:** offers for several earlier versions each get their own heading, the latest first.
+- **Words in the strings file:** the spoken totals, F33's line and the photo's spoken words are in `strings/buyer.json`.
+- **The cards keep no photo:** the comparison's cards draw none, so their signed URLs aren't kept even in memory.
+- **B08's links:** F25's « Consulter l’historique précédent » on a request just reopened, and « Voir les offres reçues » on a request Mon Bro removed (its offers read « Offre suspendue », FQ74); the Lab's B08 states pass the link.
+- **Tests added:** a double tap sends once and nothing is sent offline; a decline refused for a newer version shows F33 with the refusal; a refusal on its merits starts a new key and RATE_LIMITED keeps it; back from a decline the card reads « Offre déclinée »; the request gone; the new order offline; the photo's spoken words; a removed request's offers. Each fix checked by undoing it: the phone's clock at opening, the validity's timer, the re-read on focus, `keepPreviousData`, the offline guard, the double-tap guard, the request's own words, the notice on F33, the versions' order, the cards' photos: each fails a test.
+
+Answered, not changed: F34's « Disponibilité · En stock » on an expired offer reads « Plus disponible » (nothing is held for it once its validity has passed; on its inventory row); ux §23's highlight of a changed term is the new value without « · inchangé(e) », as F33 draws the unchanged ones (no frame draws a changed one; for the next handoff); two cards tapped at once push two pages, as every list in the app; the « Avant » of a version the buyer never opened is the api lane's to decide (above).

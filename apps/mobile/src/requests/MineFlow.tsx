@@ -272,6 +272,9 @@ export function MineDetailScreen() {
         }}
         manage={commands}
         openerRef={opener}
+        onCompare={() => {
+          router.push({ pathname: "/recherches/[id]/offres", params: { id: found.id } });
+        }}
       />
     </>
   );

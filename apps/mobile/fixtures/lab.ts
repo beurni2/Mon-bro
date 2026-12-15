@@ -824,3 +824,84 @@ export const labOffers = {
     }),
   ],
 };
+
+/** B09's data (slice 6b), as handoff 0's F03 and handoff 3's part 1 F29 to F34 draw Ben's comparison
+ * for his television: the Hisense at Wend Électronique · Pissy for 125 000 F CFA with 6 months, and
+ * the TCL at Maison Awa · Gounghin for 135 000 F CFA with 12 months, both new, without fees and
+ * valid until 4 December at 18 h, read on 2 December at 10:20, in the shapes src/api/matches.ts
+ * keeps. F30 offers the TCL in place of the Hisense; F31's request asks for 2 since 13:30; F33's
+ * Hisense went to 135 000 F CFA at 13:40; F34 reads it after its validity. No photo of the actual
+ * item: the labelled missing-photo state (FQ19, FQ56). */
+const wendPissy = { id: "br_wend_pissy", name: "Wend Électronique", zone: "Pissy" };
+const awaBranch = { id: "br_maison_awa_gounghin", name: "Maison Awa", zone: "Gounghin" };
+const theirTerms = (variant: typeof hisenseModel, total: number, warrantyMonths: number) => ({
+  variant,
+  condition: "new" as const,
+  alternative: false,
+  unitPrice: total,
+  fees: [] as { label: string; amount: number }[],
+  total,
+  validUntil: "2026-12-04T18:00:00.000Z",
+  warrantyMonths,
+});
+type TheirState = "active" | "to_reconfirm" | "withdrawn" | "expired" | "declined" | "reserved" | "suspended";
+const theirOffer = (
+  id: string,
+  branch: typeof wendPissy,
+  terms: ReturnType<typeof theirTerms>,
+  receivedAt: string,
+) => ({
+  ...terms,
+  id,
+  version: 1,
+  intentId: "int_tv43_a",
+  intentRevision: 1,
+  branch,
+  quantity: 1,
+  photos: [] as { id: string; url: string }[],
+  state: "active" as TheirState,
+  receivedAt,
+  revisedAt: null as string | null,
+  previous: null as (ReturnType<typeof theirTerms> & { version: number }) | null,
+});
+const hisenseOffer = theirOffer(
+  "off_tv43_wend",
+  wendPissy,
+  theirTerms(hisenseModel, 125_000, 6),
+  "2026-12-02T09:10:00.000Z",
+);
+const tclOffer = theirOffer("off_tv43_awa", awaBranch, theirTerms(tclModel, 135_000, 12), "2026-12-02T09:40:00.000Z");
+const compareRequest = {
+  reference: "RCH7-K4TX",
+  title: "Téléviseur 43 pouces",
+  revision: 1,
+  quantity: 1,
+  acceptsAlternatives: true,
+};
+export const labCompare = {
+  now: "2026-12-02T10:20:00.000Z",
+  budget: { amount: 150_000, quantity: 1 },
+  request: compareRequest,
+  offers: [hisenseOffer, tclOffer],
+  /** F30: the TCL, for a request that named the Hisense and welcomes alternatives. */
+  alternativeRequest: { ...compareRequest, title: hisenseModel.title },
+  alternative: { ...tclOffer, alternative: true },
+  /** F31: the request edited to 2 articles; both offers wait for their shop. */
+  edited: { ...compareRequest, revision: 2, quantity: 2 },
+  editedBudget: { amount: 150_000, quantity: 2 },
+  waiting: [hisenseOffer, tclOffer].map((one) => ({ ...one, state: "to_reconfirm" as const })),
+  /** F32: the Hisense withdrawn after the edit; built from components, declined by Ben. */
+  withdrawn: { ...hisenseOffer, state: "withdrawn" as TheirState },
+  declined: { ...hisenseOffer, state: "declined" as TheirState },
+  /** F33: the Hisense revised at 13:40, read at 13:45. */
+  revised: {
+    ...hisenseOffer,
+    ...theirTerms(hisenseModel, 135_000, 6),
+    version: 2,
+    revisedAt: "2026-12-02T13:40:00.000Z",
+    previous: { ...theirTerms(hisenseModel, 125_000, 6), version: 1 },
+  },
+  revisedNow: "2026-12-02T13:45:00.000Z",
+  /** F34: read on 4 December at 18:05, five minutes after its validity. */
+  expiredNow: "2026-12-04T18:05:00.000Z",
+};

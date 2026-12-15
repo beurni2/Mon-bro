@@ -246,6 +246,9 @@ export const world: {
   offers: Map<string, FakeOffer>;
   /** Slice 6a (M06): the registration each offer came from (one offer per request and registration). */
   offerRegistrations: Map<string, string>;
+  /** Slice 6b (B09): the offers on the buyer's requests, as the server holds them, above the budget
+   * or not: the server never lists those above it (T8). */
+  theirOffers: FakeTheirOffer[];
 } = {
   profile: newAccount(),
   open: {},
@@ -279,6 +282,7 @@ export const world: {
   leads: new Map(),
   offers: new Map(),
   offerRegistrations: new Map(),
+  theirOffers: [],
 };
 
 const branchBody = (branch: Branch) => ({
@@ -1784,6 +1788,118 @@ export function addOffer(lead: FakeLead, more: Partial<FakeOffer> = {}): FakeOff
   return offer;
 }
 
+// Slice 6b (B09): a request's offers for its buyer (`listIntentMatches`, `getOffer`, `declineOffer`).
+
+export type FakeTheirOffer = Record<string, unknown> & {
+  id: string;
+  intent_id: string;
+  version: number;
+  state: string;
+  total_xof: number;
+  received_at: string;
+  revised_at?: string;
+};
+
+export const WEND_PISSY = {
+  id: "bra_wend_pissy",
+  merchant_id: "mer_wend",
+  name: "Wend Électronique",
+  zone: pissy,
+};
+export const AWA_GOUNGHIN = {
+  id: "bra_awa_gounghin",
+  merchant_id: "mer_awa",
+  name: "Maison Awa",
+  zone: gounghin,
+};
+
+/** What B09 never shows, planted in every offer the fake answers: its whitelist drops it (T9). */
+export const OFFER_SENTINEL = "Note-sentinelle-B09";
+
+/** An offer on the buyer's request, as the server holds it: the Hisense at Wend Électronique · Pissy,
+ * by default, within the budget. */
+export function theirOffer(intent: FakeIntent, more: Partial<FakeTheirOffer> = {}): FakeTheirOffer {
+  const offer: FakeTheirOffer = {
+    id: `off_${String(world.theirOffers.length + 1)}`,
+    version: 1,
+    intent_id: intent.id,
+    intent_revision: intent.revision,
+    branch: WEND_PISSY,
+    product: { variant: cardOfEntry(HISENSE), catalog_version: 1, condition: "new", alternative: false },
+    quantity: intent.quantity,
+    unit_price_xof: 125_000,
+    fees: [],
+    total_xof: 125_000 * intent.quantity,
+    valid_until: "2026-12-11T18:00:00.000Z",
+    warranty_months: 6,
+    note: OFFER_SENTINEL,
+    storefront_id: "sto_sentinel",
+    photos: [
+      {
+        id: `pho_offer_${String(world.theirOffers.length + 1)}`,
+        url: `https://${STORAGE}/private/offer-${String(world.theirOffers.length + 1)}.jpg?token=signed`,
+        url_expires_at: "2026-12-09T08:15:00.000Z",
+      },
+    ],
+    state: "active",
+    received_at: `2026-12-08T09:${String(10 + world.theirOffers.length).padStart(2, "0")}:00.000Z`,
+    ...more,
+  };
+  world.theirOffers.push(offer);
+  return offer;
+}
+
+/** The buyer's request an offer answers, when it's within its budget: one above it is not there (T8). */
+function shownOffer(id: string): { offer: FakeTheirOffer; intent: FakeIntent } | null {
+  const offer = world.theirOffers.find((one) => one.id === id);
+  const intent = world.intents.find((one) => one.id === offer?.intent_id);
+  if (!offer || !intent || offer.total_xof > intent.max_total_xof) return null;
+  return { offer, intent };
+}
+
+function theirOffersAnswer(
+  method: string,
+  path: string,
+  query: URLSearchParams,
+  ifMatch: string | undefined,
+): Response | null {
+  const listed = /^\/v1\/intents\/([^/]+)\/matches$/.exec(path);
+  if (method === "GET" && listed) {
+    const intent = world.intents.find((one) => one.id === listed[1]);
+    if (!intent) return refusal(404, "NOT_FOUND");
+    const sort = query.get("sort") ?? "received";
+    const recent = (one: FakeTheirOffer) => one.revised_at ?? one.received_at;
+    const items = world.theirOffers
+      .filter((one) => one.intent_id === intent.id && one.total_xof <= intent.max_total_xof)
+      .sort(
+        (a, b) =>
+          (sort === "total"
+            ? a.total_xof - b.total_xof
+            : sort === "recent"
+              ? recent(b).localeCompare(recent(a))
+              : a.received_at.localeCompare(b.received_at)) || a.id.localeCompare(b.id),
+      )
+      .map((one) => ({ ...one, server_time: world.intentTime }));
+    return json(200, { ...paged(items, query), server_time: world.intentTime });
+  }
+  const one = /^\/v1\/offers\/([^/]+)$/.exec(path);
+  if (method === "GET" && one) {
+    const shown = shownOffer(one[1] ?? "");
+    return shown ? json(200, { ...shown.offer, server_time: world.intentTime }) : refusal(404, "NOT_FOUND");
+  }
+  const declined = /^\/v1\/offers\/([^/]+)\/decline$/.exec(path);
+  if (method === "POST" && declined) {
+    const shown = shownOffer(declined[1] ?? "");
+    if (!shown) return refusal(404, "NOT_FOUND");
+    if (ifMatch !== `"${String(shown.offer.version)}"`)
+      return refusal(409, "VERSION_CONFLICT", { current_version: shown.offer.version });
+    if (shown.offer.state === "reserved") return refusal(409, "STATE_CONFLICT");
+    shown.offer.state = "declined";
+    return json(201, { ...shown.offer, server_time: world.intentTime });
+  }
+  return null;
+}
+
 /** What the server would never send a shop, planted in every lead the fake answers (T8). */
 const planted = {
   max_total_xof: LEAD_SENTINELS.budget,
@@ -2281,6 +2397,7 @@ export function answer(
     intentsAnswer(method, path, query, ifMatch, body) ??
     suggestionsAnswer(method, path, query, ifMatch, body) ??
     offersAnswer(method, path, ifMatch, body) ??
+    theirOffersAnswer(method, path, query, ifMatch) ??
     leadsAnswer(method, path, query) ??
     buyerAnswer(method, path, body);
   if (pro) return pro;
@@ -2375,6 +2492,7 @@ export async function installFakeApi(): Promise<void> {
   world.leads = new Map();
   world.offers = new Map();
   world.offerRegistrations = new Map();
+  world.theirOffers = [];
   resetFiles();
   backs.length = 0;
   // Expo Router's testing library fakes the timers, and TanStack tells its observers through a
