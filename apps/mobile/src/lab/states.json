@@ -501,6 +501,33 @@
     "id": "B09-offre-introuvable"
   },
   {
+    "id": "B09-conversation",
+    "reference": "design/reference/screens/B09-conversation.png"
+  },
+  {
+    "id": "B09-conversation-bas",
+    "reference": "design/reference/screens/B09-conversation.png"
+  },
+  {
+    "id": "B09-conversation-sans-reponse",
+    "reference": "design/reference/screens/B09-conversation-sans-reponse.png"
+  },
+  {
+    "id": "B09-conversation-fermee"
+  },
+  {
+    "id": "B09-conversation-message-masque"
+  },
+  {
+    "id": "B09-conversation-coordonnees"
+  },
+  {
+    "id": "B09-conversation-non-confirmee"
+  },
+  {
+    "id": "B09-conversation-introuvable"
+  },
+  {
     "id": "B15-aucun-plan-dans-tes-zones",
     "reference": "design/reference/screens/B15-aucun-plan-dans-tes-zones.png"
   },
@@ -736,6 +763,17 @@
   },
   {
     "id": "M06-offres"
+  },
+  {
+    "id": "M06-conversation",
+    "reference": "design/reference/screens/M06-conversation.png"
+  },
+  {
+    "id": "M06-conversation-bas",
+    "reference": "design/reference/screens/M06-conversation.png"
+  },
+  {
+    "id": "M06-conversation-fermee"
   },
   {
     "id": "M07-catalogue-partage"

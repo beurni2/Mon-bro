@@ -53,6 +53,9 @@ import type {
   StockMovementPage,
   StockPage,
   StorefrontPreview,
+  Thread,
+  ThreadMessage,
+  ThreadMessagePage,
   Upload,
   UploadTicket,
   Variant,
@@ -127,6 +130,10 @@ export type OfferReviseBody = Static<typeof OfferRevise>;
 /** Slice 6b (B09): an offer as its request's buyer reads it, and the request's offers. */
 export type BuyerOfferBody = Static<typeof BuyerOffer>;
 export type IntentMatchPageBody = Static<typeof IntentMatchPage>;
+/** Slice 6c (B09, M06): a private thread between a request's buyer and one branch, and its messages. */
+export type ThreadBody = Static<typeof Thread>;
+export type ThreadMessageBody = Static<typeof ThreadMessage>;
+export type ThreadMessagePageBody = Static<typeof ThreadMessagePage>;
 /** An invitation waiting for the caller, with what it would give at its branch: the api lane adds
  * `capabilities` in its slice 7 (agreed 2026-12-10); until the contract has it, it may be absent. */
 export type InvitationBody = ProBody["invitations"][number];
@@ -968,6 +975,7 @@ export const isBranchOffer = (value: unknown): value is BranchOfferBody =>
   isListOf(value.photo_ids, isText) &&
   oneOf(...BRANCH_OFFER_STATES)(value.state) &&
   isInstant(value.sent_at) &&
+  isOptional(value.thread_id, isText) &&
   isInstant(value.server_time);
 
 /** One of the branch's offers as Offres lists it (slice 6a): its product, total, validity and state,
@@ -1034,8 +1042,35 @@ export const isBuyerOffer = (value: unknown): value is BuyerOfferBody =>
       isOptional(previous.quantity, (quantity) => isWhole(quantity, 1)) &&
       isOfferTerms(previous),
   ) &&
+  isOptional(value.thread_id, isText) &&
   isInstant(value.server_time);
 
 /** `GET /v1/intents/{id}/matches` (B09): the request's offers in the order asked. */
 export const isIntentMatchPage = (value: unknown): value is IntentMatchPageBody =>
   isPageOf(value, isBuyerOffer) && isInstant((value as Fields).server_time);
+
+// Stage 2, slice 6c: the private threads (B09, M06; spec §5; T10, FQ48).
+
+/** A thread between a request's buyer and one branch: open, or read-only once the request ended for
+ * the branch. */
+export const isThread = (value: unknown): value is ThreadBody =>
+  isObject(value) &&
+  isText(value.id) &&
+  isText(value.intent_id) &&
+  isBranchRef(value.branch) &&
+  oneOf("open", "read_only")(value.state) &&
+  isOptional(value.last_message_at, isInstant) &&
+  isInstant(value.created_at);
+
+/** One message, by its side alone, never a person (FQ48); a hidden one has an empty body. */
+export const isThreadMessage = (value: unknown): value is ThreadMessageBody =>
+  isObject(value) &&
+  isText(value.id) &&
+  oneOf("buyer", "branch")(value.author) &&
+  typeof value.body === "string" &&
+  typeof value.hidden === "boolean" &&
+  isInstant(value.sent_at);
+
+/** `GET /v1/threads/{id}/messages`: the thread as it is now, then a page of messages, newest first. */
+export const isThreadMessagePage = (value: unknown): value is ThreadMessagePageBody =>
+  isPageOf(value, isThreadMessage) && isThread((value as Fields).thread) && isInstant((value as Fields).server_time);

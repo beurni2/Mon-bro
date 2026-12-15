@@ -140,6 +140,9 @@ test("PERSISTED lists whole key shapes: the account's own lists and the market's
     keys.matchesOf("int-1"),
     keys.theirOffer("off-1"),
     ["checked-offers"],
+    // Slice 6c: a conversation's messages, either side's, memory only (T14).
+    keys.thread("thr-1"),
+    ["thread"],
     ["my-intents", "int-1"],
     keys.branch("b-1", "products", "active"),
     keys.merchant("m-1", "submission"),

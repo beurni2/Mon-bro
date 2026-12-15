@@ -249,6 +249,8 @@ export const world: {
   /** Slice 6b (B09): the offers on the buyer's requests, as the server holds them, above the budget
    * or not: the server never lists those above it (T8). */
   theirOffers: FakeTheirOffer[];
+  /** Slice 6c (B09, M06): the private threads, one per request and branch, with their messages. */
+  threads: FakeThread[];
 } = {
   profile: newAccount(),
   open: {},
@@ -283,6 +285,7 @@ export const world: {
   offers: new Map(),
   offerRegistrations: new Map(),
   theirOffers: [],
+  threads: [],
 };
 
 const branchBody = (branch: Branch) => ({
@@ -1857,6 +1860,7 @@ const served = (offer: FakeTheirOffer, intent: FakeIntent) => {
   return {
     ...rest,
     ...(before && before.total_xof <= intent.max_total_xof ? { previous: before } : {}),
+    ...threadIdOf(offer.intent_id, (offer.branch as { id: string }).id),
     server_time: world.intentTime,
   };
 };
@@ -1910,6 +1914,146 @@ function theirOffersAnswer(
     return json(201, served(shown.offer, shown.intent));
   }
   return null;
+}
+
+/** The request's thread with a branch, as an offer or a lead names it once it's open. */
+const threadIdOf = (intentId: string, branchId: string) => {
+  const one = threadOf(intentId, branchId);
+  return one ? { thread_id: one.id } : {};
+};
+
+// Slice 6c (B09, M06): the private threads (the api lane's PR #158; docs/plans/stage-2-threads.md).
+
+/** What a thread or a message must never show, planted in every answer about one (FQ48, T9). */
+export const THREAD_SENTINELS = { name: "Prénom-sentinelle-6c", phone: "+22670112233", staff: "Vendeur-sentinelle" };
+
+export type FakeMessage = { id: string; author: "buyer" | "branch"; body: string; hidden: boolean; sent_at: string };
+export type FakeThread = {
+  id: string;
+  intent_id: string;
+  branch: Branch["ref"];
+  state: "open" | "read_only";
+  created_at: string;
+  /** Oldest first, as sent. */
+  messages: FakeMessage[];
+};
+
+/** The request's thread with a branch, if one is open. */
+export const threadOf = (intentId: string, branchId: string) =>
+  world.threads.find((one) => one.intent_id === intentId && one.branch.id === branchId);
+
+/** A thread the test starts with, its messages given oldest first. */
+export function thread(
+  intentId: string,
+  branch: Branch["ref"],
+  messages: Partial<FakeMessage>[] = [],
+  more: Partial<FakeThread> = {},
+): FakeThread {
+  const made: FakeThread = {
+    id: `thr_${String(world.threads.length + 1)}`,
+    intent_id: intentId,
+    branch,
+    state: "open",
+    created_at: "2026-12-08T09:30:00.000Z",
+    messages: [],
+    ...more,
+  };
+  world.threads.push(made);
+  for (const message of messages) addMessage(made, message.author ?? "buyer", message.body ?? "", message);
+  return made;
+}
+
+let sentCount = 0;
+
+function addMessage(into: FakeThread, author: "buyer" | "branch", body: string, more: Partial<FakeMessage> = {}) {
+  sentCount += 1;
+  const message: FakeMessage = {
+    id: `msg_${String(sentCount)}`,
+    author,
+    body,
+    hidden: false,
+    sent_at: `2026-12-08T10:${String(sentCount % 60).padStart(2, "0")}:00.000Z`,
+    ...more,
+  };
+  into.messages.push(message);
+  return message;
+}
+
+/** A thread as the server answers it: its branch and state, and, planted, what it must never show. */
+const threadBody = (one: FakeThread) => {
+  const last = one.messages.at(-1);
+  return {
+    id: one.id,
+    intent_id: one.intent_id,
+    branch: one.branch,
+    state: one.state,
+    ...(last ? { last_message_at: last.sent_at } : {}),
+    created_at: one.created_at,
+    buyer: { display_name: THREAD_SENTINELS.name, phone: THREAD_SENTINELS.phone },
+  };
+};
+
+/** A message as the server answers it: a hidden one with an empty body on both sides (spec §19). */
+const messageBody = (message: FakeMessage) => ({
+  ...message,
+  body: message.hidden ? "" : message.body,
+  sent_by: { display_name: message.author === "buyer" ? THREAD_SENTINELS.name : THREAD_SENTINELS.staff },
+  phone: THREAD_SENTINELS.phone,
+});
+
+/** An open or reused thread, and the 201 both answer with. */
+function openThread(intentId: string, branch: Branch["ref"]): Response {
+  const there = threadOf(intentId, branch.id);
+  if (there) return json(201, threadBody(there));
+  const made = thread(intentId, branch, [], { created_at: "2026-12-08T09:50:00.000Z" });
+  return json(201, threadBody(made));
+}
+
+/** Who sends: staff name the thread's branch and need `answer_requests` there; the buyer names none. */
+function threadAuthor(into: FakeThread, branchId: unknown): Response | "buyer" | "branch" {
+  if (branchId === undefined) return "buyer";
+  if (branchId !== into.branch.id) return refusal(404, "NOT_FOUND");
+  const access = accessAt(into.branch.id);
+  if (!access) return refusal(404, "NOT_FOUND");
+  if (!access.capabilities.includes("answer_requests")) return refusal(403, "FORBIDDEN");
+  return "branch";
+}
+
+function threadsAnswer(method: string, path: string, query: URLSearchParams, body: unknown): Response | null {
+  const fromOffer = /^\/v1\/offers\/([^/]+)\/threads$/.exec(path);
+  if (method === "POST" && fromOffer) {
+    // The buyer asks an offer's shop: one above the budget, or not theirs, isn't there (T7, T8).
+    const shown = shownOffer(fromOffer[1] ?? "");
+    if (!shown) return refusal(404, "NOT_FOUND");
+    if (shown.intent.state !== "active") return refusal(409, "STATE_CONFLICT");
+    return openThread(shown.intent.id, shown.offer.branch as Branch["ref"]);
+  }
+  const fromLead = /^\/v1\/intents\/([^/]+)\/threads$/.exec(path);
+  if (method === "POST" && fromLead) {
+    const branchId = (body as { branch_id?: string } | undefined)?.branch_id ?? "";
+    const access = accessAt(branchId);
+    const lead = leadAt(branchId, fromLead[1] ?? "");
+    if (!access || !lead) return refusal(404, "NOT_FOUND");
+    if (!access.capabilities.includes("answer_requests")) return refusal(403, "FORBIDDEN");
+    if (!leadOpen(lead)) return refusal(409, "STATE_CONFLICT");
+    return openThread(lead.id, lead.branch);
+  }
+  const messages = /^\/v1\/threads\/([^/]+)\/messages$/.exec(path);
+  if (!messages) return null;
+  const one = world.threads.find((each) => each.id === messages[1]);
+  if (!one) return refusal(404, "NOT_FOUND");
+  if (method === "GET") {
+    const newest = [...one.messages].reverse().map(messageBody);
+    return json(200, { thread: threadBody(one), ...paged(newest, query), server_time: world.intentTime });
+  }
+  if (method !== "POST") return null;
+  const sent = body as { body?: string; branch_id?: string } | undefined;
+  const author = threadAuthor(one, sent?.branch_id);
+  if (author instanceof Response) return author;
+  if (one.state === "read_only") return refusal(409, "STATE_CONFLICT");
+  const text = sent?.body ?? "";
+  if (text.trim() === "" || text.length > 1000) return refusal(422, "INVALID_REQUEST", { param: "body" });
+  return json(201, messageBody(addMessage(one, author, text)));
 }
 
 /** What the server would never send a shop, planted in every lead the fake answers (T8). */
@@ -2102,13 +2246,20 @@ function leadsAnswer(method: string, path: string, query: URLSearchParams): Resp
   }
   if (kind === "offers") {
     const offer = id === undefined ? undefined : world.offers.get(id);
-    return offer && offer.branch.id === branchId ? json(200, offer) : refusal(404, "NOT_FOUND");
+    return offer && offer.branch.id === branchId
+      ? json(200, { ...offer, ...threadIdOf(String(offer.intent_id), branchId) })
+      : refusal(404, "NOT_FOUND");
   }
   if (id !== undefined) {
     const lead = leads.find((one) => one.id === id);
     if (!lead) return refusal(404, "NOT_FOUND");
     // The detail names the product by its snapshot (`product`), not by the summary's title and image.
-    const detail: Record<string, unknown> = { ...lead, ...nestedPlanted(lead), ...planted };
+    const detail: Record<string, unknown> = {
+      ...lead,
+      ...nestedPlanted(lead),
+      ...planted,
+      ...threadIdOf(lead.id, branchId),
+    };
     delete detail.title;
     delete detail.image;
     return json(200, detail);
@@ -2410,6 +2561,7 @@ export function answer(
     suggestionsAnswer(method, path, query, ifMatch, body) ??
     offersAnswer(method, path, ifMatch, body) ??
     theirOffersAnswer(method, path, query, ifMatch) ??
+    threadsAnswer(method, path, query, body) ??
     leadsAnswer(method, path, query) ??
     buyerAnswer(method, path, body);
   if (pro) return pro;
@@ -2505,6 +2657,8 @@ export async function installFakeApi(): Promise<void> {
   world.offers = new Map();
   world.offerRegistrations = new Map();
   world.theirOffers = [];
+  world.threads = [];
+  sentCount = 0;
   resetFiles();
   backs.length = 0;
   // Expo Router's testing library fakes the timers, and TanStack tells its observers through a

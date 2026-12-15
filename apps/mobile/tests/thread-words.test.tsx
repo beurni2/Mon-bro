@@ -1,0 +1,121 @@
+// The conversations' reading and words, apart from the screens (docs/plans/stage-2-app-offers.md,
+// part 6c): what a thread and a message keep of an answer (T9; FQ48), a hidden message's words
+// dropped by the app itself (spec §19), the pages folded oldest first, each message once, a message
+// just sent shown once, the request's quantity on the shop's card (T26), and the conversation
+// following its newest message (src/ui/Screen.tsx `endKey`).
+import { fireEvent, render, screen } from "@testing-library/react-native";
+import { ScrollView, Text } from "react-native";
+
+import { foldPages, ownThread, threadLine, type ThreadLine, type ThreadPage } from "../src/api/threads.ts";
+import type { ThreadBody, ThreadMessageBody } from "../src/api/shapes.ts";
+import { tb, tp } from "../src/copy/index.ts";
+import { proCard } from "../src/pro/threadWords.ts";
+import { openedPages, withSent } from "../src/requests/ThreadFlow.tsx";
+import { waitingOf } from "../src/requests/threadWords.ts";
+import { Screen } from "../src/ui/Screen.tsx";
+import { THREAD_SENTINELS } from "./fake-api.ts";
+
+const planted = {
+  buyer: { display_name: THREAD_SENTINELS.name, phone: THREAD_SENTINELS.phone },
+  sent_by: { display_name: THREAD_SENTINELS.staff },
+  phone: THREAD_SENTINELS.phone,
+};
+
+const threadBody = {
+  id: "thr_1",
+  intent_id: "int_1",
+  branch: { id: "brn_1", merchant_id: "mer_1", name: "Maison Awa", zone: { id: "zon_1", name: "Gounghin" } },
+  state: "open",
+  created_at: "2026-12-02T09:12:00Z",
+  last_message_at: "2026-12-02T09:25:00Z",
+  ...planted,
+} as unknown as ThreadBody;
+
+const message = (id: string, more: Partial<ThreadMessageBody> = {}) =>
+  ({
+    id,
+    author: "buyer",
+    body: `Mots ${id}`,
+    hidden: false,
+    sent_at: "2026-12-02T09:25:00Z",
+    ...planted,
+    ...more,
+  }) as unknown as ThreadMessageBody;
+
+const line = (id: string): ThreadLine => threadLine(message(id));
+const page = (ids: string[], nextCursor: string | null): ThreadPage => ({
+  thread: ownThread(threadBody),
+  items: ids.map(line),
+  nextCursor,
+  serverTime: "2026-12-02T09:30:00Z",
+});
+
+test("a thread keeps its id, request, branch and state, and nothing of a person (T9, FQ48)", () => {
+  const kept = ownThread(threadBody);
+  expect(Object.keys(kept).sort()).toEqual(["branch", "id", "intentId", "state"]);
+  expect(kept.branch).toEqual({ id: "brn_1", name: "Maison Awa", zone: "Gounghin" });
+  for (const one of Object.values(THREAD_SENTINELS)) expect(JSON.stringify(kept)).not.toContain(one);
+});
+
+test("a message keeps its side, words and time, and nothing of a person; a hidden one keeps no words, whatever the answer says (T9, spec §19)", () => {
+  const kept = threadLine(message("msg_1"));
+  expect(Object.keys(kept).sort()).toEqual(["author", "body", "hidden", "id", "sentAt"]);
+  for (const one of Object.values(THREAD_SENTINELS)) expect(JSON.stringify(kept)).not.toContain(one);
+  const hidden = threadLine(message("msg_2", { hidden: true, body: "Appelle-moi au 70 11 22 33" }));
+  expect(hidden.body).toBe("");
+  expect(JSON.stringify(hidden)).not.toContain("70 11 22 33");
+});
+
+test("pages read further back fold the oldest first, each message once", () => {
+  // The newest page first, as read; a message sent between two reads comes on both.
+  const folded = foldPages([page(["m3", "m4", "m5"], "c1"), page(["m1", "m2", "m3"], null)]);
+  expect(folded?.items.map((one) => one.id)).toEqual(["m1", "m2", "m3", "m4", "m5"]);
+  expect(folded?.nextCursor).toBeNull();
+  expect(foldPages([page(["m3"], "c1")])?.nextCursor).toBe("c1");
+  expect(foldPages([])).toBeNull();
+});
+
+test("a message just sent shows once, at the end, until the thread is read again", () => {
+  const pages = openedPages(ownThread(threadBody), "2026-12-02T09:30:00Z");
+  const once = withSent(pages, line("m1"));
+  expect(once?.pages[0]?.data.items.map((one) => one.id)).toEqual(["m1"]);
+  expect(withSent(once, line("m1"))).toBe(once);
+  expect(withSent(undefined, line("m1"))).toBeUndefined();
+});
+
+test("F36's wait follows only the buyer's own last message", () => {
+  const now = "2026-12-02T09:30:00Z";
+  expect(waitingOf([line("m1")], now)).not.toBeNull();
+  expect(waitingOf([line("m1"), threadLine(message("m2", { author: "branch" }))], now)).toBeNull();
+  expect(waitingOf([], now)).toBeNull();
+});
+
+test("the shop's card says the request's quantity now, not the offer's (T26)", () => {
+  const card = proCard(
+    { variant: { title: "TCL 43″" } as never, total: 135_000, warrantyMonths: 12 },
+    { reference: "RCH7-K4TX", product: { kind: "family", title: "Téléviseur 43 pouces" } as never, quantity: 2 },
+  );
+  expect(card.request).toBe(tp("thread.request", { title: "Téléviseur 43 pouces", count: "2" }));
+});
+
+test("a conversation scrolls to its end for each newest message, and stays where it is otherwise", async () => {
+  const scrollToEnd = (ScrollView.prototype as unknown as { scrollToEnd: jest.Mock }).scrollToEnd;
+  scrollToEnd.mockClear();
+  const view = (newest: string | null) => (
+    <Screen endKey={newest}>
+      <Text>{tb("thread.title")}</Text>
+    </Screen>
+  );
+  const shown = await render(view(null));
+  await fireEvent(screen.getByText(tb("thread.title")), "contentSizeChange", 390, 1000);
+  expect(scrollToEnd).not.toHaveBeenCalled();
+  await shown.rerender(view("m1"));
+  await fireEvent(screen.getByText(tb("thread.title")), "contentSizeChange", 390, 2000);
+  expect(scrollToEnd).toHaveBeenCalledTimes(1);
+  // Older messages added above, or the field growing: the reader stays where they are.
+  await fireEvent(screen.getByText(tb("thread.title")), "contentSizeChange", 390, 2600);
+  expect(scrollToEnd).toHaveBeenCalledTimes(1);
+  await shown.rerender(view("m2"));
+  await fireEvent(screen.getByText(tb("thread.title")), "contentSizeChange", 390, 2700);
+  expect(scrollToEnd).toHaveBeenCalledTimes(2);
+});

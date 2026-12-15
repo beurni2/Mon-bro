@@ -528,6 +528,8 @@ export type OfferPageProps = {
   onWithdraw: () => void;
   onKeep: () => void;
   onLeads: () => void;
+  /** M06 / Conversation (6c): the thread with the buyer, while the lead takes one or once open. */
+  onConversation?: (() => void) | undefined;
   offline: boolean;
 };
 
@@ -594,6 +596,9 @@ export function OfferPage(props: OfferPageProps) {
           </Txt>
           <OfferCardBlock view={view.card} testID="offer-card" />
         </>
+      ) : null}
+      {view && props.onConversation ? (
+        <Link label={tp("thread.open")} onPress={props.onConversation} chevron testID="offer-thread" />
       ) : null}
       {view?.withdraw && !props.asking ? (
         <Button

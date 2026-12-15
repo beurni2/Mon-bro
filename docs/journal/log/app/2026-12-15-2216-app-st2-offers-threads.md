@@ -1,0 +1,13 @@
+#### 2026-12-15 22:16 UTC · app · app/st2-offers-threads · PR none
+
+**Did:** Built slice 6c, the private conversations, on the api lane's PR #158 (on `dev`): B09 / Conversation and Conversation sans réponse (F35, F36), reached from B09 / Offre's « Poser une question privée », and M06 / Conversation (F27), reached from the branch's offer by « Conversation avec l’acheteur ». The first message opens the request's thread with the branch (`openOfferThread`, or `openLeadThread` naming the branch, T20), then each message goes under its own delivery id, the same for every retry of the same words (T10, T54); the messages are read when the screen opens and every 30 s while it shows and the phone is online, page by page further back, in memory only (T14); a message names its side, the buyer by the request's reference to the shop (FQ48); a hidden message shows Mon Bro's note, a closed thread is read only, contact-like words are said, never refused. Code in `apps/mobile/src/api/threads.ts`, `src/screens/Thread.tsx`, `src/requests/ThreadFlow.tsx`, `src/pro/ThreadFlow.tsx` and their words files; eleven Lab states; the inventory's three rows built and six from components; FQ34's default gains the words no frame draws; the plan's 6c sections. Recorded PR #163's merge (`79846d7`) and `main`'s `ci` and `deploy-dev` there.
+
+**Why:** Stage 2's slice 6c (`docs/plans/stage-2-app-offers.md`): the buyer asks the offering branch privately before reserving, and the branch answers (spec §5; ux §06, §16).
+
+**Verified:** `CI=1 npx jest` in `apps/mobile`: 55 suites, 1 565 tests (`tests/threads.test.tsx` 23, `tests/thread-words.test.tsx` 7); a fresh subagent reviewed the slice (no must-fix, 10 should-fix, all fixed; 8 nits fixed or answered), and each fix was undone once to see a test fail. `npx tsc --noEmit -p .`, `npx eslint .` and the copy lint clean; `journal_check.py --branch` and `--all`, `log_numbers.py`, `ci_config_guard.py` and `pnpm run format:check` passed.
+
+**Not verified:** This commit's `ci` and `app` runs and the shots against F35, F36 and F27; a conversation on `dev` from both sides (the founder's, with steps once merged); `main`'s `app` run on `79846d7`, still running.
+
+**Decisions and questions:** Reporting a message and a request's threads listed wait for part 6d. No speech-bubble icon on « Poser une question privée » (none in the brand's set, T50), for the next handoff. The words F35, F36 and F27 don't draw are FQ34's default (`docs/QUESTIONS.md`).
+
+**Next:** `ci` and the `app` run's shots here, then the PR, its number in a journal-only commit and the founder's card.

@@ -1,0 +1,562 @@
+// B09 / Conversation and M06 / Conversation (docs/plans/stage-2-app-offers.md, part 6c), over Expo
+// Router's testing library and the fake API in tests/fake-api.ts:
+// - B09's « Poser une question privée » opens the conversation; the first message opens the thread
+//   (`openOfferThread`), then goes under its delivery id, the buyer naming no branch (T10, T54);
+// - a send whose answer was lost is retried with the same delivery id, and lands once (T10);
+// - too many messages says the server's wait, keeps the words and the key;
+// - F36's wait for a reply after the buyer's last message; the branch's reply by its name, never a
+//   person's (FQ48);
+// - a closed thread is read, never written; a hidden message shows Mon Bro's note, never its words;
+// - an offer above the budget reads as not there (T7, T8);
+// - M06's conversation: the branch opens its lead's thread naming itself and sends with its id (T20),
+//   the buyer by the request's reference alone (FQ48);
+// - nothing of a thread reaches the phone's storage (T14), and nothing planted is shown.
+import { formatAmount } from "@monbro/domain/format";
+import { onlineManager } from "@tanstack/react-query";
+import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
+
+import { purgeLostAccess } from "../src/api/cache.ts";
+import { queryClient } from "../src/api/client.ts";
+import { keys } from "../src/api/keys.ts";
+import { tb, tp } from "../src/copy/index.ts";
+import { THREAD_REFRESH_MS } from "../src/requests/ThreadFlow.tsx";
+import { tooManyTitle } from "../src/screens/failures.ts";
+import { shownReference } from "../src/ui/reference.ts";
+import {
+  addLead,
+  addMerchant,
+  addOffer,
+  app,
+  AWA_GOUNGHIN,
+  ben,
+  gounghin,
+  held,
+  installFakeApi,
+  json,
+  LEAD_SENTINELS,
+  pissy,
+  published,
+  refusal,
+  registered,
+  removeFakeApi,
+  reply,
+  sent,
+  session,
+  TCL,
+  theirOffer,
+  thread,
+  THREAD_SENTINELS,
+  world,
+  WEND_PISSY,
+} from "./fake-api.ts";
+import { persisted } from "./persisted.ts";
+
+const SecureStore = jest.requireMock<{ __items: Map<string, string> }>("expo-secure-store");
+
+let mockKeys = 0;
+jest.mock("expo-crypto", () => ({
+  randomUUID: () => {
+    mockKeys += 1;
+    return `00000000-0000-4000-8000-${String(mockKeys).padStart(12, "0")}`;
+  },
+}));
+
+beforeEach(installFakeApi);
+afterEach(removeFakeApi);
+afterAll(() => {
+  queryClient.clear();
+});
+
+function signIn() {
+  SecureStore.__items.set("mb.session", JSON.stringify({ ...session, cache_tag: "tag-ben" }));
+  world.profile = ben();
+}
+
+const settle = () =>
+  act(async () => {
+    await jest.advanceTimersByTimeAsync(400);
+  });
+
+async function open(url: string) {
+  await renderRouter(app, { initialUrl: url });
+  await settle();
+}
+
+async function press(testID: string) {
+  await fireEvent.press(screen.getByTestId(testID));
+  await settle();
+}
+
+async function write(words: string) {
+  await fireEvent.changeText(screen.getByTestId("thread-field"), words);
+  await settle();
+}
+
+const shown = () => JSON.stringify(screen.toJSON());
+const planted = [THREAD_SENTINELS.name, THREAD_SENTINELS.phone, THREAD_SENTINELS.staff];
+const expectNonePlanted = (text: string) => {
+  for (const one of planted) expect(text).not.toContain(one);
+};
+
+const QUESTION = "La garantie de 12 mois figure-t-elle sur le reçu ?";
+const ANSWER = "Oui, la garantie de 12 mois sera indiquée sur votre reçu.";
+
+/** A request of Ben's with an offer from Wend Électronique · Pissy, within the budget. */
+function asked(more: Parameters<typeof theirOffer>[1] = {}) {
+  signIn();
+  const intent = published({ offers_received: 2 });
+  const offer = theirOffer(intent, more);
+  return { intent, offer };
+}
+
+test("« Poser une question privée » opens the conversation; the first message opens the thread, then goes under its delivery id (T10)", async () => {
+  const { intent, offer } = asked();
+  await open(`/recherches/${intent.id}/offre?offre=${offer.id}`);
+  await press("offer-ask");
+  expect(screen).toHavePathname(`/recherches/${intent.id}/conversation`);
+  expect(screen.getByTestId("thread-branch").props.children).toBe(WEND_PISSY.name);
+  expect(screen.getByText(tb("thread.reference", { reference: shownReference(intent.reference) }))).toBeTruthy();
+  expect(screen.getByText(formatAmount(offer.total_xof))).toBeTruthy();
+  expect(screen.getByText(tb("thread.compareCount", { count: "2" }))).toBeTruthy();
+  // Nothing to send yet: the button waits for words.
+  expect(screen.getByTestId("thread-send").props.accessibilityState).toMatchObject({ disabled: true });
+  expect(sent("POST", `/v1/offers/${offer.id}/threads`)).toHaveLength(0);
+
+  await write(QUESTION);
+  await press("thread-send");
+  const opened = sent("POST", `/v1/offers/${offer.id}/threads`);
+  expect(opened).toHaveLength(1);
+  const thr = world.threads[0];
+  expect(thr?.branch.id).toBe(WEND_PISSY.id);
+  const sends = sent("POST", `/v1/threads/${thr?.id ?? ""}/messages`);
+  expect(sends).toHaveLength(1);
+  // The buyer names no branch; the delivery id is the send's own key, not the opening's.
+  expect(sends[0]?.body).toEqual({ body: QUESTION });
+  expect(sends[0]?.key).toBeTruthy();
+  expect(sends[0]?.key).not.toBe(opened[0]?.key);
+  expect(thr?.messages.map((one) => one.body)).toEqual([QUESTION]);
+  // Sent: in the list as « Toi », the field empty, F36's wait for a reply.
+  expect(screen.getByText(QUESTION)).toBeTruthy();
+  expect(screen.getByText(tb("thread.you"))).toBeTruthy();
+  expect(screen.getByTestId("thread-field").props.value).toBe("");
+  expect(screen.getByTestId("thread-waiting-reply")).toBeTruthy();
+  expect(screen.getByText(tb("thread.waitingBody"))).toBeTruthy();
+  expectNonePlanted(shown());
+  // Nothing of the thread on the phone (T14).
+  expect(persisted()).not.toContain(QUESTION);
+  expect(persisted()).not.toContain(thr?.id ?? "?");
+});
+
+test("the branch's reply shows by its name, never a person's (FQ48), and F36's wait ends", async () => {
+  const { intent, offer } = asked({ branch: AWA_GOUNGHIN });
+  thread(intent.id, AWA_GOUNGHIN, [
+    { author: "buyer", body: QUESTION },
+    { author: "branch", body: ANSWER },
+  ]);
+  await open(`/recherches/${intent.id}/conversation?offre=${offer.id}`);
+  expect(screen.getByText(QUESTION)).toBeTruthy();
+  expect(screen.getByText(ANSWER)).toBeTruthy();
+  expect(
+    screen.getByText(tb("thread.branch", { branch: AWA_GOUNGHIN.name, zone: AWA_GOUNGHIN.zone.name })),
+  ).toBeTruthy();
+  expect(screen.queryByTestId("thread-waiting-reply")).toBeNull();
+  expect(screen.getByText(tb("thread.private"))).toBeTruthy();
+  expect(screen.getByTestId("thread-field").props.placeholder).toBe(
+    tb("thread.placeholder", { branch: AWA_GOUNGHIN.name }),
+  );
+  // No second thread: the offer names the one there is.
+  expect(sent("POST", `/v1/offers/${offer.id}/threads`)).toHaveLength(0);
+  expectNonePlanted(shown());
+  expect(persisted()).not.toContain(ANSWER);
+  // What's kept of the thread in memory names no person either (T9, FQ48).
+  const thr = world.threads[0];
+  const kept = JSON.stringify(queryClient.getQueryData(keys.thread(thr?.id ?? "")));
+  expect(kept).toContain(ANSWER);
+  expectNonePlanted(kept);
+});
+
+test("a send whose answer was lost is tried again with the same delivery id, and lands once (T10)", async () => {
+  const { intent, offer } = asked();
+  const thr = thread(intent.id, WEND_PISSY);
+  await open(`/recherches/${intent.id}/conversation?offre=${offer.id}`);
+  await write(QUESTION);
+  reply(`POST /v1/threads/${thr.id}/messages`, (next) => {
+    next();
+    return Promise.reject(new TypeError("Network request failed"));
+  });
+  await press("thread-send");
+  expect(screen.getByText(tb("thread.lostTitle"))).toBeTruthy();
+  expect(screen.getByTestId("thread-field").props.value).toBe(QUESTION);
+  await press("thread-retry");
+  const sends = sent("POST", `/v1/threads/${thr.id}/messages`);
+  expect(sends).toHaveLength(2);
+  expect(sends[1]?.key).toBe(sends[0]?.key);
+  expect(thr.messages).toHaveLength(1);
+  expect(screen.getAllByText(QUESTION)).toHaveLength(1);
+  expect(screen.queryByText(tb("thread.lostTitle"))).toBeNull();
+});
+
+test("too many messages: the server's wait said, the words kept, the same delivery id next time", async () => {
+  const { intent, offer } = asked();
+  const thr = thread(intent.id, WEND_PISSY);
+  await open(`/recherches/${intent.id}/conversation?offre=${offer.id}`);
+  await write(QUESTION);
+  reply(`POST /v1/threads/${thr.id}/messages`, refusal(429, "RATE_LIMITED", { retry_after_seconds: 42 }));
+  await press("thread-send");
+  expect(screen.getByText(tooManyTitle(42))).toBeTruthy();
+  expect(screen.getByText(tb("thread.rateLimitedBody"))).toBeTruthy();
+  expect(screen.getByTestId("thread-field").props.value).toBe(QUESTION);
+  expect(thr.messages).toHaveLength(0);
+  await press("thread-send");
+  const sends = sent("POST", `/v1/threads/${thr.id}/messages`);
+  expect(sends[1]?.key).toBe(sends[0]?.key);
+  expect(thr.messages).toHaveLength(1);
+});
+
+test("other words are another message, under a new delivery id", async () => {
+  const { intent, offer } = asked();
+  const thr = thread(intent.id, WEND_PISSY);
+  await open(`/recherches/${intent.id}/conversation?offre=${offer.id}`);
+  await write(QUESTION);
+  reply(`POST /v1/threads/${thr.id}/messages`, new TypeError("Network request failed"));
+  await press("thread-send");
+  await write("Et la livraison ?");
+  await press("thread-send");
+  const sends = sent("POST", `/v1/threads/${thr.id}/messages`);
+  expect(sends).toHaveLength(2);
+  expect(sends[1]?.key).not.toBe(sends[0]?.key);
+});
+
+test("a closed thread is read, never written", async () => {
+  const { intent, offer } = asked();
+  thread(intent.id, WEND_PISSY, [{ author: "buyer", body: QUESTION }], { state: "read_only" });
+  await open(`/recherches/${intent.id}/conversation?offre=${offer.id}`);
+  expect(screen.getByText(QUESTION)).toBeTruthy();
+  expect(screen.getByTestId("thread-closed")).toBeTruthy();
+  expect(screen.queryByTestId("thread-field")).toBeNull();
+  // A closed thread waits for nothing.
+  expect(screen.queryByTestId("thread-waiting-reply")).toBeNull();
+});
+
+test("a send refused because the request ended for the branch closes the thread (STATE_CONFLICT)", async () => {
+  const { intent, offer } = asked();
+  const thr = thread(intent.id, WEND_PISSY);
+  await open(`/recherches/${intent.id}/conversation?offre=${offer.id}`);
+  await write(QUESTION);
+  thr.state = "read_only";
+  await press("thread-send");
+  expect(screen.getByTestId("thread-closed")).toBeTruthy();
+  expect(screen.queryByTestId("thread-field")).toBeNull();
+  expect(thr.messages).toHaveLength(0);
+});
+
+test("a message Mon Bro hid shows its note, never its words, even an answer that still carried them", async () => {
+  const { intent, offer } = asked();
+  const thr = thread(intent.id, WEND_PISSY, [{ author: "branch", body: ANSWER }]);
+  // The server sends a hidden message without its words; were it ever to carry them, the app drops them.
+  reply(`GET /v1/threads/${thr.id}/messages`, async (next) => {
+    const page = (await next().json()) as { items: Record<string, unknown>[] };
+    return json(200, {
+      ...page,
+      items: page.items.map((one) => ({ ...one, hidden: true, body: "Appelle-moi au 70 11 22 33" })),
+    });
+  });
+  await open(`/recherches/${intent.id}/conversation?offre=${offer.id}`);
+  expect(screen.getByText(tb("thread.hidden"))).toBeTruthy();
+  expect(shown()).not.toContain("Appelle-moi");
+  // Not even in memory.
+  expect(JSON.stringify(queryClient.getQueryData(keys.thread(thr.id)))).not.toContain("Appelle-moi");
+});
+
+test("words that look like contact details are said, not refused", async () => {
+  const { intent, offer } = asked();
+  thread(intent.id, WEND_PISSY);
+  await open(`/recherches/${intent.id}/conversation?offre=${offer.id}`);
+  await write("Appelle-moi au 70 11 22 33");
+  expect(screen.getByTestId("thread-contact")).toBeTruthy();
+  expect(screen.getByTestId("thread-send").props.accessibilityState).toMatchObject({ disabled: false });
+});
+
+test("an offer above the budget: the conversation reads as not there (T7, T8)", async () => {
+  signIn();
+  const intent = published({ offers_received: 1 });
+  const offer = theirOffer(intent, { total_xof: intent.max_total_xof + 1 });
+  await open(`/recherches/${intent.id}/conversation?offre=${offer.id}`);
+  expect(screen.getByTestId("thread-gone")).toBeTruthy();
+  expect(screen.queryByTestId("thread-field")).toBeNull();
+  expect(shown()).not.toContain(WEND_PISSY.name);
+});
+
+test("older messages are read page by page, the oldest at the top", async () => {
+  const { intent, offer } = asked();
+  const many = Array.from({ length: 35 }, (_, index) => ({
+    author: "buyer" as const,
+    body: `Message ${String(index + 1)}`,
+  }));
+  thread(intent.id, WEND_PISSY, many);
+  await open(`/recherches/${intent.id}/conversation?offre=${offer.id}`);
+  expect(screen.getByText("Message 35")).toBeTruthy();
+  expect(screen.queryByText("Message 5")).toBeNull();
+  await press("thread-older");
+  expect(screen.getByText("Message 1")).toBeTruthy();
+  expect(screen.queryByTestId("thread-older")).toBeNull();
+  // Every message once, the oldest at the top.
+  const order = screen
+    .getAllByTestId(/^thread-message-msg_\d+-body$/)
+    .map((one) => String((one.props as { children?: unknown }).children));
+  expect(order).toEqual(many.map((one) => one.body));
+});
+
+test("the first message keeps its field while the thread opened is first read", async () => {
+  const { intent, offer } = asked();
+  await open(`/recherches/${intent.id}/offre?offre=${offer.id}`);
+  await press("offer-ask");
+  await write(QUESTION);
+  const hold = held();
+  reply("GET /v1/threads/thr_1/messages", hold.reply);
+  await press("thread-send");
+  expect(world.threads[0]?.messages.map((one) => one.body)).toEqual([QUESTION]);
+  // The first read hasn't answered: the message shows, the field is there, nothing reads « Chargement ».
+  expect(screen.getByText(QUESTION)).toBeTruthy();
+  expect(screen.getByTestId("thread-field")).toBeTruthy();
+  expect(screen.queryByTestId("thread-loading")).toBeNull();
+  await hold.release();
+  await settle();
+  expect(screen.getAllByText(QUESTION)).toHaveLength(1);
+});
+
+test("a first message whose answer was lost, its thread opened, is tried again in that thread, never opening another (T10)", async () => {
+  const { intent, offer } = asked();
+  await open(`/recherches/${intent.id}/offre?offre=${offer.id}`);
+  await press("offer-ask");
+  await write(QUESTION);
+  reply("POST /v1/threads/thr_1/messages", (next) => {
+    next();
+    return Promise.reject(new TypeError("Network request failed"));
+  });
+  await press("thread-send");
+  expect(screen.getByText(tb("thread.lostTitle"))).toBeTruthy();
+  await press("thread-retry");
+  expect(sent("POST", `/v1/offers/${offer.id}/threads`)).toHaveLength(1);
+  const sends = sent("POST", "/v1/threads/thr_1/messages");
+  expect(sends).toHaveLength(2);
+  expect(sends[1]?.key).toBe(sends[0]?.key);
+  expect(world.threads[0]?.messages.map((one) => one.body)).toEqual([QUESTION]);
+  expect(screen.getAllByText(QUESTION)).toHaveLength(1);
+});
+
+test("a thread whose opening was lost opens again under the same key; nothing was sent meanwhile (T10)", async () => {
+  const { intent, offer } = asked();
+  await open(`/recherches/${intent.id}/offre?offre=${offer.id}`);
+  await press("offer-ask");
+  await write(QUESTION);
+  reply(`POST /v1/offers/${offer.id}/threads`, (next) => {
+    next();
+    return Promise.reject(new TypeError("Network request failed"));
+  });
+  await press("thread-send");
+  expect(screen.getByText(tb("thread.openLostBody"))).toBeTruthy();
+  expect(screen.getByTestId("thread-field").props.value).toBe(QUESTION);
+  expect(world.threads[0]?.messages).toEqual([]);
+  await press("thread-retry");
+  const opened = sent("POST", `/v1/offers/${offer.id}/threads`);
+  expect(opened).toHaveLength(2);
+  expect(opened[1]?.key).toBe(opened[0]?.key);
+  expect(world.threads).toHaveLength(1);
+  expect(world.threads[0]?.messages.map((one) => one.body)).toEqual([QUESTION]);
+});
+
+test("a thread answered for another branch or request is no answer: none of its messages show (T7, T20)", async () => {
+  const { intent, offer } = asked();
+  const thr = thread(intent.id, WEND_PISSY, [{ author: "branch", body: ANSWER }]);
+  const other = async (next: () => Response) => {
+    const page = (await next().json()) as { thread: Record<string, unknown> };
+    return json(200, { ...page, thread: { ...page.thread, branch: AWA_GOUNGHIN } });
+  };
+  const route = `GET /v1/threads/${thr.id}/messages`;
+  reply(route, other, other, other);
+  await open(`/recherches/${intent.id}/conversation?offre=${offer.id}`);
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(5000);
+  });
+  expect(screen.queryByText(ANSWER)).toBeNull();
+  expect(screen.getByTestId("thread-failed")).toBeTruthy();
+  expect(screen.queryByTestId("thread-field")).toBeNull();
+});
+
+test("offline, Envoyer is held and nothing is sent (T52)", async () => {
+  const { intent, offer } = asked();
+  const thr = thread(intent.id, WEND_PISSY);
+  await open(`/recherches/${intent.id}/conversation?offre=${offer.id}`);
+  await write(QUESTION);
+  await act(() => {
+    onlineManager.setOnline(false);
+  });
+  try {
+    expect(screen.getByTestId("thread-send").props.accessibilityState).toMatchObject({ disabled: true });
+    await press("thread-send");
+    expect(sent("POST", `/v1/threads/${thr.id}/messages`)).toHaveLength(0);
+  } finally {
+    await act(() => {
+      onlineManager.setOnline(true);
+    });
+  }
+});
+
+test("the branch's reply comes in while the conversation shows, read every half minute, not offline", async () => {
+  const { intent, offer } = asked();
+  const thr = thread(intent.id, WEND_PISSY, [{ author: "buyer", body: QUESTION }]);
+  await open(`/recherches/${intent.id}/conversation?offre=${offer.id}`);
+  expect(screen.getByTestId("thread-waiting-reply")).toBeTruthy();
+  const reads = () => sent("GET", `/v1/threads/${thr.id}/messages`).length;
+  thr.messages.push({
+    id: "msg_reply",
+    author: "branch",
+    body: ANSWER,
+    hidden: false,
+    sent_at: "2026-12-08T11:00:00.000Z",
+  });
+  await act(() => {
+    onlineManager.setOnline(false);
+  });
+  const before = reads();
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(THREAD_REFRESH_MS + 1000);
+  });
+  expect(reads()).toBe(before);
+  expect(screen.queryByText(ANSWER)).toBeNull();
+  await act(() => {
+    onlineManager.setOnline(true);
+  });
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(THREAD_REFRESH_MS + 1000);
+  });
+  expect(screen.getByText(ANSWER)).toBeTruthy();
+  expect(screen.queryByTestId("thread-waiting-reply")).toBeNull();
+});
+
+// Espace Pro (M06 / Conversation).
+
+const BRANCH = "brn_mer_1_1";
+
+function awaWithOffer() {
+  signIn();
+  addMerchant("Maison Awa", [gounghin], "approved");
+  registered(BRANCH, TCL, { condition: "new", availability: "available" });
+  const lead = addLead(BRANCH);
+  const offer = addOffer(lead);
+  return { lead, offer };
+}
+
+test("M06's conversation: the branch opens its lead's thread naming itself, and sends with its id (T20)", async () => {
+  const { lead, offer } = awaWithOffer();
+  await open(`/pro/offres/offre?id=${offer.id}`);
+  await press("offer-thread");
+  expect(screen).toHavePathname("/pro/offres/conversation");
+  expect(screen.getByText(tp("thread.reference", { reference: shownReference(lead.reference) }))).toBeTruthy();
+  expect(screen.getByText(tp("thread.yourOffer", { product: TCL.title }))).toBeTruthy();
+  expect(screen.getByText(tp("leads.months", { count: 12 }))).toBeTruthy();
+  // The branch named above its send (T20).
+  expect(screen.getByText("Maison Awa · Gounghin")).toBeTruthy();
+  await write(ANSWER);
+  await press("thread-send");
+  const opened = sent("POST", `/v1/intents/${lead.id}/threads`);
+  expect(opened).toHaveLength(1);
+  expect(opened[0]?.body).toEqual({ branch_id: BRANCH });
+  const thr = world.threads[0];
+  const sends = sent("POST", `/v1/threads/${thr?.id ?? ""}/messages`);
+  expect(sends[0]?.body).toEqual({ body: ANSWER, branch_id: BRANCH });
+  expect(thr?.messages.map((one) => [one.author, one.body])).toEqual([["branch", ANSWER]]);
+  expect(screen.getByText(tp("thread.you", { zone: "Gounghin" }))).toBeTruthy();
+  expect(persisted()).not.toContain(ANSWER);
+});
+
+test("M06's conversation names the buyer by the request's reference alone (FQ48)", async () => {
+  const { lead, offer } = awaWithOffer();
+  const thr = thread(lead.id, lead.branch, [{ author: "buyer", body: QUESTION }]);
+  offer.thread_id = thr.id;
+  await open(`/pro/offres/conversation?id=${offer.id}`);
+  expect(screen.getByText(QUESTION)).toBeTruthy();
+  expect(screen.getByText(tp("thread.buyer", { reference: shownReference(lead.reference) }))).toBeTruthy();
+  // The branch's side is kept under the branch: it goes when the branch's access does (T20).
+  expect(queryClient.getQueryData(keys.thread(thr.id))).toBeUndefined();
+  expect(queryClient.getQueryData(keys.branch(BRANCH, "thread", thr.id))).toBeDefined();
+  purgeLostAccess(queryClient, {
+    merchants: [],
+    branches: [{ branch: { id: BRANCH }, capabilities: ["confirm_pickups"] }],
+  });
+  expect(queryClient.getQueryData(keys.branch(BRANCH, "thread", thr.id))).toBeUndefined();
+  const text = shown();
+  expectNonePlanted(text);
+  for (const one of [String(LEAD_SENTINELS.budget), LEAD_SENTINELS.name, LEAD_SENTINELS.phone])
+    expect(text).not.toContain(one);
+});
+
+test("M06's conversation on an ended lead is read, never written", async () => {
+  const { lead, offer } = awaWithOffer();
+  thread(lead.id, lead.branch, [{ author: "buyer", body: QUESTION }], { state: "read_only" });
+  lead.state = "ended";
+  await open(`/pro/offres/conversation?id=${offer.id}`);
+  expect(screen.getByText(QUESTION)).toBeTruthy();
+  expect(screen.getByTestId("thread-closed")).toBeTruthy();
+  expect(screen.queryByTestId("thread-field")).toBeNull();
+});
+
+test("M06: a send whose answer was lost is tried again under the same delivery id, once; too many says the wait (T10)", async () => {
+  const { lead, offer } = awaWithOffer();
+  const thr = thread(lead.id, lead.branch, [{ author: "buyer", body: QUESTION }]);
+  offer.thread_id = thr.id;
+  await open(`/pro/offres/conversation?id=${offer.id}`);
+  await write(ANSWER);
+  const route = `POST /v1/threads/${thr.id}/messages`;
+  reply(route, (next) => {
+    next();
+    return Promise.reject(new TypeError("Network request failed"));
+  });
+  await press("thread-send");
+  expect(screen.getByTestId("thread-command-stopped")).toBeTruthy();
+  expect(screen.getByTestId("thread-field").props.value).toBe(ANSWER);
+  reply(route, refusal(429, "RATE_LIMITED", { retry_after_seconds: 42 }));
+  await press("thread-command-retry");
+  expect(screen.getByTestId("thread-command-refusal")).toBeTruthy();
+  await press("thread-send");
+  const sends = sent("POST", `/v1/threads/${thr.id}/messages`);
+  expect(sends).toHaveLength(3);
+  expect(new Set(sends.map((one) => one.key)).size).toBe(1);
+  expect(thr.messages.map((one) => one.body)).toEqual([QUESTION, ANSWER]);
+  expect(screen.getAllByText(ANSWER)).toHaveLength(1);
+});
+
+test("M06: a send refused because the request ended for the branch closes the conversation (STATE_CONFLICT)", async () => {
+  const { lead, offer } = awaWithOffer();
+  const thr = thread(lead.id, lead.branch, [{ author: "buyer", body: QUESTION }]);
+  offer.thread_id = thr.id;
+  await open(`/pro/offres/conversation?id=${offer.id}`);
+  await write(ANSWER);
+  thr.state = "read_only";
+  await press("thread-send");
+  expect(screen.getByText(tp("thread.readOnlyRefused"))).toBeTruthy();
+  expect(screen.getByTestId("thread-closed")).toBeTruthy();
+  expect(screen.queryByTestId("thread-field")).toBeNull();
+  expect(screen.getByText(QUESTION)).toBeTruthy();
+  expect(thr.messages).toHaveLength(1);
+});
+
+test("M06: another branch chosen closes the conversation; nothing of it is read for that branch (T20)", async () => {
+  signIn();
+  addMerchant("Maison Awa", [gounghin, pissy], "approved");
+  registered(BRANCH, TCL, { condition: "new", availability: "available" });
+  const lead = addLead(BRANCH);
+  const offer = addOffer(lead);
+  const thr = thread(lead.id, lead.branch, [{ author: "buyer", body: QUESTION }]);
+  offer.thread_id = thr.id;
+  await open(`/pro/offres/conversation?id=${offer.id}`);
+  expect(screen.getByText(QUESTION)).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("pro-switch"));
+  await fireEvent.press(await screen.findByTestId("switch-branch-brn_mer_1_2"));
+  await fireEvent.press(screen.getByTestId("switch-open"));
+  await settle();
+  expect(screen.queryByText(QUESTION)).toBeNull();
+  expect(screen.queryByTestId("thread")).toBeNull();
+  expect(world.calls.filter((call) => call.path.includes("brn_mer_1_2") && call.path.includes("thread"))).toEqual([]);
+});

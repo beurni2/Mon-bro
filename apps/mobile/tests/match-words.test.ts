@@ -52,12 +52,13 @@ const request: RequestFacts = {
   acceptsAlternatives: true,
 };
 
-test("only what B09 shows gets past theirOffer: never the shop's note, its storefront or the thread (T9)", () => {
+test("only what B09 shows gets past theirOffer: never the shop's note or its storefront; the buyer's own thread by its id (T9, 6c)", () => {
   const body = example("active");
   const kept = JSON.stringify(theirOffer(body));
   expect(kept).not.toContain(body.note ?? "note");
   expect(kept).not.toContain((body as unknown as { storefront_id: string }).storefront_id);
-  expect(kept).not.toContain((body as unknown as { thread_id: string }).thread_id);
+  // Slice 6c: the thread between the buyer and this branch, opened from B09 (`thread_id`, the buyer's own).
+  expect(theirOffer(body).threadId).toBe((body as unknown as { thread_id: string }).thread_id);
   expect(kept).not.toContain("merchant");
   expect(Object.keys(theirOffer(body)).sort()).toEqual(
     [
@@ -74,6 +75,7 @@ test("only what B09 shows gets past theirOffer: never the shop's note, its store
       "receivedAt",
       "revisedAt",
       "state",
+      "threadId",
       "total",
       "unitPrice",
       "validUntil",
