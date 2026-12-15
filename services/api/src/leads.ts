@@ -18,8 +18,10 @@
 // when the request welcomes them, its alternatives (FQ82). A branch that offered on a request keeps reading
 // it once the predicate no longer admits it, whatever ended it (FQ69): `ended`, at the revision its latest
 // offer answered and the request's expiry that offer saw, with no matches, its own offers, and no
-// description or photos, which the buyer may have changed since for other shops (T65). Slice 5 adds the
-// paused ones while a request is reserved.
+// description or photos, which the buyer may have changed since for other shops (T65). While a request is
+// reserved (./request-state.ts), no branch is admitted to it: one that offered reads it `ended`, as after a
+// close or an expiry, and the others no longer find it, so no branch learns of a reservation elsewhere
+// (T10); once it's cancelled or lapses, it reads as before, as after a renewal. `paused` is never answered.
 //
 // A command that can admit a branch to open requests tells it of them (`dispatchNewlyAdmitted`, in that
 // command, after its writes): a registration made, resumed, available again or moved by a merge; Studio
@@ -308,6 +310,7 @@ async function ownOffers(
     await offerRows(
       tx,
       tx`o.branch_id = ${branchId} AND (${only === undefined} OR o.intent_id = ANY (${[...(only ?? [])]}::text[]))`,
+      now,
     )
   ).sort(firstMade);
   const answering = await stillAnswering(
@@ -407,7 +410,7 @@ function byPlace(a: Place, b: Place): number {
 /**
  * A branch's Demandes (listLeads; M05): the requests the predicate admits the branch to now, `open`, then
  * those it offered on that it no longer admits it to, `ended` (FQ69), each by the newest received, then id.
- * `state` keeps one of them (paused answers an empty page until slice 5); `category_id` keeps the requests
+ * `state` keeps one of them (paused answers an empty page: a reserved request reads as above); `category_id` keeps the requests
  * whose entry, at the revision the branch reads, is in that category or one under it. The cursor names the
  * last lead shown, read at its place, so a request leaving meanwhile skips nothing after it; one naming no
  * place starts again from the top. A request that arrives, or whose first dispatch comes, while a branch
@@ -711,7 +714,7 @@ export async function dispatchNewlyAdmitted(
       SELECT i.id
       FROM app.intent i
       JOIN app.intent_revision r ON r.intent_id = i.id AND r.revision = i.revision
-      WHERE i.state = 'active' AND i.expires_at > ${at}
+      WHERE app.intent_state(i.state, i.expires_at, i.reserved_until, ${at}) = 'active'
         AND (r.entry_id IN (SELECT f.id FROM became_from f)
              OR r.entry_id IN (SELECT e.family_id FROM app.catalog_entry e
                                WHERE e.id IN (SELECT f.id FROM became_from f) AND e.family_id IS NOT NULL))

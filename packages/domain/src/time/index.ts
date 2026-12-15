@@ -14,3 +14,4 @@ export {
   type TimesProblem,
   type Window,
 } from "./windows.ts";
+export { HOLD_LIFETIME, holdDeadline, type OpeningPeriod, type Weekday } from "./holds.ts";

@@ -1,5 +1,5 @@
 // `test:db` (ci's db-tests step): the database's own rules, and the sign-in, the geography, the catalog, Espace
-// Pro, Studio's switches and the buyer's requests through the API, against Postgres as `monbro_app` (ADR-020).
+// Pro, Studio's switches, the buyer's requests and the counter's reservations through the API, against Postgres as `monbro_app` (ADR-020).
 // The migrations run once, before the files (src/global-setup.ts).
 import { defineConfig } from "vitest/config";
 
@@ -16,6 +16,7 @@ export default defineConfig({
       "src/studio/**/*.test.ts",
       "src/authz/**/*.test.ts",
       "src/requests/**/*.test.ts",
+      "src/counter/**/*.test.ts",
     ],
     globalSetup: ["src/global-setup.ts"],
     testTimeout: 20_000,

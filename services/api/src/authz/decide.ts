@@ -61,6 +61,13 @@ export type Request =
    */
   | { readonly action: "intent.own"; readonly buyerId: string }
   /**
+   * A buyer's reservation and its pickup code (getReservation, cancelReservation, getPickupCode,
+   * reissuePickupCode; B22, B23; spec §14), with its buyer as the database has it: its buyer alone (T13).
+   * To anyone else, the branch's staff and its owner included, it's missing (T7); a branch reads its
+   * reservations only through `confirm_pickups` there (M12), never a code.
+   */
+  | { readonly action: "reservation.own"; readonly buyerId: string }
+  /**
    * A buyer's own upload (getMyUpload; a replay of createMyUpload), with its uploader and purpose as the
    * database has them: its uploader alone, and only a buyer's purpose (a request's photo, a case's
    * evidence). A shop's upload read through it, or anyone else's, is missing (T7).
@@ -268,6 +275,7 @@ export function decide(actor: Actor, request: Request, now: ServerNow): Decision
     case "suggestion.own":
       return actor.userId === request.buyerId ? ALLOW : refuse("NOT_FOUND");
     case "intent.own":
+    case "reservation.own":
       return actor.userId === request.buyerId ? ALLOW : refuse("NOT_FOUND");
     case "upload.own":
       return actor.userId === request.uploaderId && BUYER_UPLOADS.includes(request.purpose)

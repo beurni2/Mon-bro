@@ -1,8 +1,8 @@
 // Open requests and offers, counted for Studio's previews (S01's geography changes, S14's switches, S02's
 // archives; slices 3 and 4, docs/plans/stage-2-requests.md section 4, docs/plans/stage-2-offers.md). A
-// request is open while it's active and unexpired at the server's instant (T1): a reserved one takes no
-// new offer, and a closed, expired, fulfilled or removed one none at all. Counts only, never a request's
-// or an offer's details (T8).
+// request is open while it reads active at the server's instant (T1; `app.intent_state`, db/migrations/0027):
+// a reserved one takes no new offer while its hold lasts, and a closed, expired, fulfilled or removed one
+// none at all. Counts only, never a request's or an offer's details (T8).
 
 import type postgres from "postgres";
 import type { ServerNow } from "./time/clock.ts";
@@ -17,7 +17,8 @@ export function openRequestsReaching(
   return tx`
     SELECT count(DISTINCT iz.intent_id)::int
     FROM app.intent_zone iz JOIN app.intent i ON i.id = iz.intent_id
-    WHERE iz.zone_id IN (${zones}) AND i.state = 'active' AND i.expires_at > ${pgInstant(now.epochMicroseconds)}
+    WHERE iz.zone_id IN (${zones})
+      AND app.intent_state(i.state, i.expires_at, i.reserved_until, ${pgInstant(now.epochMicroseconds)}) = 'active'
   `;
 }
 
@@ -30,7 +31,8 @@ export function openRequestsNaming(
   return tx`
     SELECT count(*)::int
     FROM app.intent i JOIN app.intent_revision r ON r.intent_id = i.id AND r.revision = i.revision
-    WHERE r.entry_id = ${entryId} AND i.state = 'active' AND i.expires_at > ${pgInstant(now.epochMicroseconds)}
+    WHERE r.entry_id = ${entryId}
+      AND app.intent_state(i.state, i.expires_at, i.reserved_until, ${pgInstant(now.epochMicroseconds)}) = 'active'
   `;
 }
 
@@ -55,6 +57,7 @@ export function openOffersNaming(
     JOIN app.intent i ON i.id = o.intent_id
     JOIN app.branch_product p ON p.id = o.registration_id
     WHERE (v.variant_id = ${variantId} OR p.variant_id = ${variantId}) AND o.state = 'sent' AND v.valid_until > ${at}
-      AND i.state = 'active' AND i.expires_at > ${at} AND p.state = 'active' AND p.availability <> 'unavailable'
+      AND app.intent_state(i.state, i.expires_at, i.reserved_until, ${at}) = 'active'
+      AND p.state = 'active' AND p.availability <> 'unavailable'
   `;
 }

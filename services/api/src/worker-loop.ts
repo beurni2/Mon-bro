@@ -13,6 +13,7 @@
 import { CatalogImageFault, deriveCatalogImage, withdrawCatalogImage } from "./catalog-image-jobs.ts";
 import { errorKind } from "./health.ts";
 import { claimJob, failJob, type ClaimedJob, type JobKind, type WorkerDeps } from "./jobs.ts";
+import { lapseReservation } from "./reservation-lapse.ts";
 import { StorageFault } from "./storage/supabase.ts";
 import { checkUpload, UploadCheckFault } from "./upload-check.ts";
 import { ensureRetention, retainUploads } from "./upload-retention.ts";
@@ -25,6 +26,7 @@ const HANDLERS: Record<JobKind, (deps: WorkerDeps, job: ClaimedJob) => Promise<s
   "upload.retention": (deps, job) => retainUploads(deps, job),
   "catalog_image.derive": deriveCatalogImage,
   "catalog_image.withdraw": withdrawCatalogImage,
+  "reservation.lapse": lapseReservation,
 };
 
 /** The wait between looks when no job is due. */

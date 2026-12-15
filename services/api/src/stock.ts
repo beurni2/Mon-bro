@@ -4,7 +4,9 @@
 // The branch's staff read its lines and their history (`decide`'s `branch.read`: the owner, and
 // anyone whose grant is at that branch); whoever holds `adjust_stock` there (the owner, a manager)
 // records a movement, through the ledger (./stock-ledger.ts), as one command (T54): the receipt; the
-// branch; the variant shared, then the line locked; the clock; the policy; then the movement.
+// branch; the variant shared, then the line locked; the clock; the policy; the line's reservations past
+// their deadline released (./reservation-holds.ts); then the movement. A line reads the units such a
+// reservation still holds as free, as its release will make them (T1).
 
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
@@ -15,12 +17,14 @@ import { namedEntries, stockConditionAllowed } from "./branch-products.ts";
 import { idempotencyKey, requestHash, runCommand, type Outcome, type Refusing } from "./command.ts";
 import type { Deps } from "./deps.ts";
 import { allowed, branchFacts, type Refused } from "./pro.ts";
+import { lapsedUnits, releaseLapsed } from "./reservation-holds.ts";
 import { send } from "./respond.ts";
 import {
   countedSince,
   lockLine,
   lockVariants,
   move,
+  movedOnHandSince,
   ON_HAND_MAX,
   type Condition,
   type Counts,
@@ -107,8 +111,14 @@ export async function listBranchStock(deps: Deps, request: FastifyRequest, reply
       if (!from) return { invalid: "cursor" };
       after = { label: from.label, id: line.variantId, condition: line.condition };
     }
+    const lapsed = lapsedUnits(
+      tx,
+      { branch: tx`s.branch_id`, variant: tx`s.variant_id`, condition: tx`s.condition` },
+      pgInstant(who.now.epochMicroseconds),
+    );
     const rows = await tx<LineRow[]>`
-      SELECT s.variant_id, v.label, s.condition, s.on_hand, s.free, s.reserved, s.pooled, s.version,
+      SELECT s.variant_id, v.label, s.condition, s.on_hand, s.free + ${lapsed} AS free,
+             s.reserved - ${lapsed} AS reserved, s.pooled, s.version,
              (EXTRACT(EPOCH FROM s.updated_at) * 1000000)::int8::text AS updated_us
       FROM app.branch_stock s JOIN app.variant v ON v.id = s.variant_id
       WHERE ${shown}
@@ -138,12 +148,15 @@ interface MovementRow extends Movement {
   readonly condition: Condition;
   readonly label: string;
   readonly note: string | null;
-  readonly source: "branch" | "studio";
+  readonly source: "branch" | "studio" | "reservation";
   readonly grantId: string | null;
   readonly displayName: string | null;
 }
 
-/** A movement as the branch's staff read it (the contract's StockMovement): never Studio's operator. */
+/**
+ * A movement as the branch's staff read it (the contract's StockMovement): never Studio's operator, nor a
+ * reservation's buyer (FQ48): a merge says `studio` and a reserve or release `reservation`, alone.
+ */
 function movementOf(row: MovementRow): Record<string, unknown> {
   return {
     id: row.id,
@@ -165,7 +178,7 @@ function movementOf(row: MovementRow): Record<string, unknown> {
             ...(row.grantId === null ? {} : { grant_id: row.grantId }),
             ...(row.displayName === null ? {} : { display_name: row.displayName }),
           }
-        : { source: "studio" },
+        : { source: row.source },
     recorded_at: contractInstant(row.recordedUs),
   };
 }
@@ -188,7 +201,7 @@ interface MovementDbRow {
   pooled_after: number;
   version_after: number;
   note: string | null;
-  source: "branch" | "studio";
+  source: "branch" | "studio" | "reservation";
   grant_id: string | null;
   display_name: string | null;
   recorded_us: string;
@@ -332,11 +345,16 @@ async function mayAdjust(
   return allowed(deps, tx, request, { action: "branch.capability", branch, capability: "adjust_stock" });
 }
 
-/** The movement's deltas from the line, or the refusal it meets (after the policy, so nothing is said to others). */
+/**
+ * The movement's deltas from the line, or the refusal it meets (after the policy, so nothing is said to
+ * others). `versionMoved`: for a count, a movement of units on hand landed since the version it started
+ * from (./stock-ledger.ts `movedOnHandSince`: a reservation's reserve or release moves none); for another,
+ * a count landed since the version it was queued against, or that version is newer than the line's.
+ */
 function deltaOf(body: MovementBody, line: Line, versionMoved: boolean): Counts | Refused {
   const none = { reserved: 0, pooled: 0 };
   if (body.reason === "count") {
-    if (body.expected_version !== line.version) {
+    if (versionMoved) {
       return { refusal: "VERSION_CONFLICT", facts: line.version >= 1 ? { current_version: line.version } : {} };
     }
     const change = body.counted_on_hand - line.on_hand;
@@ -403,7 +421,7 @@ export async function recordStockMovement(
       (await namedEntries(tx, [body.variant_id])).get(body.variant_id),
       condition,
     );
-    const line =
+    const locked =
       variant?.status === "active" && allowedHere
         ? await lockLine(tx, { branchId, variantId: body.variant_id, condition })
         : null;
@@ -412,12 +430,14 @@ export async function recordStockMovement(
     if (variant === undefined) return { refusal: "NOT_FOUND", facts: { param: "variant_id" } };
     if (variant.status === "active" && !allowedHere)
       return { refusal: "INVALID_REQUEST", facts: { param: "condition" } };
-    if (line === null) return { refusal: "STATE_CONFLICT" };
+    if (locked === null) return { refusal: "STATE_CONFLICT" };
+    // What the line's lapsed reservations hold goes back to free stock first, once (A05).
+    const line = await releaseLapsed(tx, locked, who.now);
     const expected = body.expected_version;
     const versionMoved =
-      body.reason !== "count" &&
-      expected !== undefined &&
-      (expected > line.version || (await countedSince(tx, line, expected)));
+      body.reason === "count"
+        ? await movedOnHandSince(tx, line, body.expected_version)
+        : expected !== undefined && (expected > line.version || (await countedSince(tx, line, expected)));
     const delta = deltaOf(body, line, versionMoved);
     if ("refusal" in delta) return delta;
     const grantId = await grantFor(tx, who.person, branch, who.now);

@@ -1,7 +1,8 @@
 // The API's process, ADR-024's `server.ts` (docs/TECH-DESIGN.md sections 3 and 6; `main.ts` until
 // slice 8a). It reads its configuration from the environment: MONBRO_ENV (`dev` or `prod`, nothing
 // else: the clock refuses anything else, T5), DATABASE_URL (as `monbro_app`, a secret: never logged,
-// T57), the sign-in's SESSION_KEY, TOTP_KEY and, on `dev` only, DEV_TEST_CODES (./auth/config.ts),
+// T57), the sign-in's SESSION_KEY and TOTP_KEY, the pickup codes' PICKUP_KEY and, on `dev` only,
+// DEV_TEST_CODES (./auth/config.ts),
 // Storage's SUPABASE_URL and SUPABASE_SECRET_KEY (./storage/config.ts; ADR-038), and PORT. The image runs it (infra/api/Dockerfile), and slice 8b gives it `dev`'s configuration. `prod` has no SMS provider until FQ11, so it
 // refuses to start: it would answer every code request and send nothing.
 

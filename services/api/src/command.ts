@@ -399,7 +399,10 @@ export interface OutboxEvent {
     | "offer.declined"
     | "thread.opened"
     | "thread.message_sent"
-    | "thread.message_reported";
+    | "thread.message_reported"
+    | "reservation.created"
+    | "reservation.cancelled"
+    | "reservation.expired";
   readonly aggregateType:
     | "locality"
     | "zone"
@@ -414,7 +417,8 @@ export interface OutboxEvent {
     | "branch_product"
     | "intent"
     | "offer"
-    | "thread";
+    | "thread"
+    | "reservation";
   readonly aggregateId: string;
   readonly aggregateVersion: number;
   readonly requestId: string;
