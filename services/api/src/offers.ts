@@ -131,6 +131,7 @@ function offerFields(row: OfferRow, deps: Pick<Deps, "storage">, now: ServerNow)
     valid_until: instant(row.valid_until_us),
     warranty_months: row.warranty_months,
     ...(row.note === null ? {} : { note: row.note }),
+    ...(row.thread_id === null ? {} : { thread_id: row.thread_id }),
     server_time: contractInstant(now.epochMicroseconds),
   };
 }
@@ -250,7 +251,7 @@ async function answerable(
  * one. A close, an expiry and a revision the branch doesn't meet read alike, and a request no longer open
  * never says whether its terms would admit the branch.
  */
-async function standing(
+export async function standing(
   tx: postgres.TransactionSql,
   branchId: string,
   intentId: string,

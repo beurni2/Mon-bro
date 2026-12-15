@@ -17217,7 +17217,7 @@
       "post": {
         "operationId": "openOfferThread",
         "summary": "Ask an offer's shop privately",
-        "description": "For the request's buyer (B09: ask privately): opens the one thread between the request and the offer's branch, or answers the one it has (spec §5: the same thread on retries). An offer above the budget, and anyone else's, answer NOT_FOUND (T7, T8); a request closed, expired or fulfilled, STATE_CONFLICT.",
+        "description": "For the request's buyer (B09: ask privately): opens the one thread between the request and the offer's branch, or answers the one it has (spec §5: the same thread on retries). An offer above the budget, and anyone else's, answer NOT_FOUND (T7, T8); a request closed, expired, fulfilled or removed, or one that no longer admits the offer's branch (its thread would be read-only), STATE_CONFLICT.",
         "parameters": [
           {
             "name": "offer_id",
@@ -37426,7 +37426,7 @@
       "get": {
         "operationId": "listThreadMessages",
         "summary": "Read a thread",
-        "description": "For its buyer and its branch's staff holding `answer_requests` alone (spec §5): a branch's staff through the predicate, or through its offer on that revision (T65). The newest messages first. Anyone else gets NOT_FOUND (T7, T10).",
+        "description": "For its buyer and its branch's staff holding `answer_requests` alone (spec §5): a branch's staff through the predicate, or through its offer on that revision (T65). The thread in its state now, then the newest messages first. Anyone else gets NOT_FOUND (T7, T10), the branch's other staff included. A cursor that names none of the thread's messages answers INVALID_REQUEST naming `cursor`.",
         "parameters": [
           {
             "name": "thread_id",
@@ -37643,7 +37643,7 @@
       "post": {
         "operationId": "sendThreadMessage",
         "summary": "Send a message",
-        "description": "For its buyer, or its branch's staff holding `answer_requests` with the branch named (T20). The app sends the message's delivery id as the `Idempotency-Key`, so a retried send returns the same message, once (spec §5). A read-only thread answers STATE_CONFLICT; other staff of the branch, FORBIDDEN.",
+        "description": "For its buyer, or its branch's staff holding `answer_requests` with the branch named (T20). The app sends the message's delivery id as the `Idempotency-Key`, so a retried send returns the same message, once (spec §5). A read-only thread answers STATE_CONFLICT; other staff of the branch, FORBIDDEN. Counted: an account sends 60 messages in ten minutes from the first, across its threads, then RATE_LIMITED with `retry_after_seconds`, before anything is looked up (nothing kept, so the same key may be sent again); a retry under a key already answered is never limited. Text that looks like contact details isn't refused: the other side may report it.",
         "parameters": [
           {
             "name": "thread_id",
@@ -37829,7 +37829,7 @@
       "post": {
         "operationId": "reportThreadMessage",
         "summary": "Report a message",
-        "description": "For the thread's other party, staff naming the branch (T20): reports a message to Studio with a reason (spec §19). Its author isn't told who reported it. Staff of the branch without `answer_requests` get FORBIDDEN.",
+        "description": "For the thread's other party, staff naming the branch (T20): reports a message to Studio with a reason (spec §19), the thread open or read-only. Its author isn't told who reported it. Staff of the branch without `answer_requests` get FORBIDDEN, and so does a message of the caller's own side.",
         "parameters": [
           {
             "name": "thread_id",

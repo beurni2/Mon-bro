@@ -28,12 +28,14 @@ import {
   SUSPENDED_BRANCH_STAFF,
   type CatalogSeller,
   type Credentials,
+  type MessageOf,
   type OfferShop,
   type PersonRole,
   type Proposals,
   type Requests,
   type Sentinel,
   type Suggestions,
+  type ThreadOf,
   type World,
 } from "./world.ts";
 
@@ -92,6 +94,12 @@ export interface Cell {
   readonly status: number;
   readonly code?: ErrorCodeName;
   readonly audience: ScannerAudience;
+  /**
+   * On a FORBIDDEN cell: the answer comes before the path's object is looked up, so a guessed id must answer
+   * exactly as the cell does (T7), where it must otherwise answer NOT_FOUND: a branch's staff without the
+   * capability, the body naming the branch, whose policy is asked first (T20). Nothing else honours it.
+   */
+  readonly beforeLookup?: true;
 }
 
 /**
@@ -372,6 +380,8 @@ function ofStorefront(status: number): Cell {
 // refusals share these cells, whichever audience the route's answer has.
 const NOT_FOUND_PRO = ofBranch(404, "NOT_FOUND");
 const FORBIDDEN_PRO = ofBranch(403, "FORBIDDEN");
+/** FORBIDDEN by the policy on the branch the body names, before the path's object is looked up (T7, T20). */
+const FORBIDDEN_FIRST: Cell = { ...FORBIDDEN_PRO, beforeLookup: true };
 
 /**
  * The cells of an Espace Pro operation on the world's merchant or one of its branches: the guest
@@ -1631,6 +1641,144 @@ function offerCommand(which: OfferOf, kind: "current" | "stale" | "unmatched" | 
     const ifMatch = kind === "unmatched" ? {} : { "if-match": kind === "stale" ? another(version) : current(version) };
     const { headers } = keyed(kind === "keyless");
     return { headers: { ...headers, ...ifMatch } };
+  };
+}
+
+/**
+ * A thread of the world's (`Requests["threads"]`): the request it's on, its buyer, its branch's shop and
+ * that branch's sales clerk, the only staff who reads it (T10).
+ */
+const THREAD_OF: Readonly<
+  Record<
+    ThreadOf,
+    {
+      readonly intent: keyof Requests["intents"];
+      readonly buyer: PersonRole;
+      readonly shop: OfferShop;
+      readonly clerk: PersonRole;
+    }
+  >
+> = {
+  place: { intent: "read", buyer: "buyer.owner", shop: "place", clerk: "seller.eligible_branch" },
+  unknown: { intent: "read", buyer: "buyer.owner", shop: "seller.stock_unknown", clerk: "seller.stock_unknown" },
+  rivals: { intent: "other", buyer: "buyer.other", shop: "rival", clerk: "seller.competing_branch" },
+  held: {
+    intent: "revised",
+    buyer: "buyer.owner",
+    shop: "seller.offer_holder_lost_eligibility",
+    clerk: "seller.offer_holder_lost_eligibility",
+  },
+  closed: { intent: "closed", buyer: "buyer.owner", shop: "place", clerk: "seller.eligible_branch" },
+};
+
+/**
+ * The cells of a thread's read (B09, M06; spec §5; T7, T10): its buyer `buyer`, its branch's sales clerk
+ * `clerk`; anyone else NOT_FOUND, as for a missing thread, the branch's other staff included (the read
+ * names no branch); the guest and Studio's sessions UNAUTHENTICATED (it's the app's).
+ */
+function threadCells(which: ThreadOf, buyer: Cell, clerk: Cell): Record<ActiveRole, Cell> {
+  const of = THREAD_OF[which];
+  return { ...buyerCells(NOT_FOUND_SELF, NOT_FOUND_SELF), [of.buyer]: buyer, [of.clerk]: clerk };
+}
+
+/** A thread of the world's, for the path. */
+function threadAt(which: ThreadOf) {
+  return (world: World) => ({ thread_id: planted(world).requests.threads[which] });
+}
+
+/** A message of the world's in a thread of the world's (its own, or another's), for the path. */
+function messageAt(which: ThreadOf, message: MessageOf) {
+  return (world: World) => {
+    const { requests } = planted(world);
+    return { thread_id: requests.threads[which], message_id: requests.messages[message] };
+  };
+}
+
+/** Who a thread's write names: the buyer no branch, the branch's clerk its branch, or the world's first branch. */
+type ThreadSide = "buyer" | "branch" | "first";
+function sideBranch(w: ReturnType<typeof planted>, which: ThreadOf, as: ThreadSide): { branch_id?: string } {
+  if (as === "buyer") return {};
+  return { branch_id: as === "first" ? w.shops.branch : w.requests.offerShops[THREAD_OF[which].shop].branch };
+}
+
+/**
+ * The branch's thread on a lead (openLeadThread; M06; spec §5), naming `at`'s branch, or the world's first
+ * branch, which no request admits: as `kind` names it, with a fresh key; the same key and body sent just
+ * before by the branch's clerk (a replay); or without a key.
+ */
+function leadThreadRequest(
+  which: keyof Requests["intents"],
+  at: OfferShop | "first",
+  kind: "fresh" | "replay" | "keyless" = "fresh",
+) {
+  return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const body = { branch_id: at === "first" ? w.shops.branch : w.requests.offerShops[at].branch };
+    const { key, headers } = keyed(kind === "keyless");
+    if (kind === "replay" && credentials && at !== "first" && role === CLERK_OF[at]) {
+      const answer = await inject({
+        method: "POST",
+        url: `/v1/intents/${w.requests.intents[which]}/threads`,
+        headers: { authorization: `Bearer ${credentials.access}`, "idempotency-key": key },
+        payload: body,
+        as: { role, audience: "lead" },
+      });
+      if (answer.statusCode !== 201) throw new Error(`privacy: ${role}'s first open answered ${answer.body}`);
+    }
+    return { body, headers };
+  };
+}
+
+/** The buyer's thread with an offer's branch (openOfferThread; B09; spec §5), with a key unless `keyless`. */
+function offerThreadRequest(kind: "fresh" | "keyless" = "fresh") {
+  return (): Promise<Prepared> => Promise.resolve({ body: {}, headers: keyed(kind === "keyless").headers });
+}
+
+/**
+ * A message in a thread of the world's (sendThreadMessage; B09, M06; spec §5; T20, T54), written as `as`
+ * says; as `kind` names it, with a fresh key, the same key and body sent just before by that side (a
+ * replay), or without a key. Its text for the thread's buyer and its branch's clerk once `sent` by the
+ * side it's written as; no one's otherwise.
+ */
+function messageRequest(
+  which: ThreadOf,
+  as: ThreadSide,
+  sent: boolean,
+  kind: "fresh" | "replay" | "keyless" = "fresh",
+) {
+  return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const of = THREAD_OF[which];
+    const sender = as === "buyer" ? of.buyer : as === "branch" ? of.clerk : undefined;
+    const readers: Role[] = sent && role === sender ? [of.buyer, of.clerk] : [];
+    const text = nameSentinel(`what ${role} writes in a thread (${which}, as ${as}, ${kind})`, readers);
+    const body = { body: text.name, ...sideBranch(w, which, as) };
+    const { key, headers } = keyed(kind === "keyless");
+    if (kind === "replay" && credentials && role === sender) {
+      const answer = await inject({
+        method: "POST",
+        url: `/v1/threads/${w.requests.threads[which]}/messages`,
+        headers: { authorization: `Bearer ${credentials.access}`, "idempotency-key": key },
+        payload: body,
+        as: { role, audience: as === "buyer" ? "self" : "lead" },
+      });
+      if (answer.statusCode !== 201) throw new Error(`privacy: ${role}'s first message answered ${answer.body}`);
+    }
+    return { body, headers, sentinels: [text] };
+  };
+}
+
+/**
+ * A report of a thread's message to Studio (reportThreadMessage; spec §19), written as `as` says, with a key
+ * unless `keyless`. Its note is for Studio's moderation alone (slice 8): no answer of the run and no log line
+ * carries it (T13).
+ */
+function threadReport(which: ThreadOf, as: ThreadSide, kind: "fresh" | "keyless" = "fresh") {
+  return ({ world, role }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const note = nameSentinel(`what ${role} writes reporting a thread's message (${which}, as ${as}, ${kind})`, []);
+    const body = { reason: "contact_details", note: note.name, ...sideBranch(w, which, as) };
+    return Promise.resolve({ body, headers: keyed(kind === "keyless").headers, sentinels: [note] });
   };
 }
 
@@ -7392,6 +7540,364 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         params: () => ({ offer_id: unknownId("off") }),
         request: offerCommand("within", "current"),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+    ],
+  },
+  {
+    // A request's threads (B09; spec §5; T7, T10): its buyer alone, every branch's that opened one, each in
+    // its state now; anyone else NOT_FOUND, as for a missing request.
+    operationId: "listIntentThreads",
+    states: [
+      {
+        name: "the owning buyer's request, with the place's and seller.stock_unknown's threads",
+        database: "answers",
+        params: intentAt("read"),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "the other buyer's request, with the rival's thread",
+        database: "answers",
+        params: intentAt("other"),
+        cells: buyerCells(NOT_FOUND_SELF, self(200)),
+      },
+      {
+        name: "a request its buyer revised past the holder's offer, its thread read-only (FQ69)",
+        database: "answers",
+        params: intentAt("revised"),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "a closed request, its thread read-only",
+        database: "answers",
+        params: intentAt("closed"),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "an unknown request",
+        database: "answers",
+        params: () => ({ intent_id: unknownId("int") }),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+    ],
+  },
+  {
+    // Opening a thread on a lead (M06; spec §5; T7, T20, T54, T65): staff naming the branch, holding
+    // `answer_requests`, through the predicate: the branch's one thread with the buyer, the same on every
+    // retry; a lead ended for a branch that offered STATE_CONFLICT; anyone else NOT_FOUND (T7).
+    operationId: "openLeadThread",
+    states: [
+      {
+        name: "the place's lead on read, its thread there",
+        database: "answers",
+        params: intentAt("read"),
+        request: leadThreadRequest("read", "place"),
+        cells: offerCells("place", ofLead(201)),
+      },
+      {
+        name: "the rival's lead on editing, a new thread",
+        database: "answers",
+        params: intentAt("editing"),
+        request: leadThreadRequest("editing", "rival"),
+        cells: offerCells("rival", ofLead(201)),
+      },
+      {
+        name: "the same key and body again",
+        database: "answers",
+        params: intentAt("read"),
+        request: leadThreadRequest("read", "place", "replay"),
+        cells: offerCells("place", ofLead(201)),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: intentAt("read"),
+        request: leadThreadRequest("read", "place", "keyless"),
+        cells: offerCells("place", ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "the world's first branch, which no request admits",
+        database: "answers",
+        params: intentAt("read"),
+        request: leadThreadRequest("read", "first"),
+        cells: shopCells({ "staff.finance": FORBIDDEN_FIRST, "cashier.branch": FORBIDDEN_FIRST }),
+      },
+      {
+        name: "a request its buyer revised past the branch's offer (FQ69)",
+        database: "answers",
+        params: intentAt("revised"),
+        request: leadThreadRequest("revised", "seller.offer_holder_lost_eligibility"),
+        cells: offerCells("seller.offer_holder_lost_eligibility", ofBranch(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "a request its buyer closed, the branch never having offered",
+        database: "answers",
+        params: intentAt("closed"),
+        request: leadThreadRequest("closed", "place"),
+        cells: shopCells({}),
+      },
+      {
+        name: "an unknown request",
+        database: "answers",
+        params: () => ({ intent_id: unknownId("int") }),
+        request: leadThreadRequest("read", "place"),
+        cells: shopCells({}),
+      },
+    ],
+  },
+  {
+    // Asking an offer's shop privately (B09; spec §5; T7, T8, T54): the request's buyer alone; an offer
+    // above the budget, and anyone else's, NOT_FOUND before the key is read (T7, T8); a request that no
+    // longer admits the offer's branch STATE_CONFLICT.
+    operationId: "openOfferThread",
+    states: [
+      {
+        name: "the place's offer on read, its thread there",
+        database: "answers",
+        params: offerAt("within"),
+        request: offerThreadRequest(),
+        cells: buyerCells(self(201)),
+      },
+      {
+        name: "the rival's offer on the other buyer's request, its thread there",
+        database: "answers",
+        params: offerAt("rivals"),
+        request: offerThreadRequest(),
+        cells: buyerCells(NOT_FOUND_SELF, self(201)),
+      },
+      {
+        name: "the rival's offer above the budget",
+        database: "answers",
+        params: offerAt("above"),
+        request: offerThreadRequest(),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+      {
+        name: "the rival's offer above the budget, without a key",
+        database: "answers",
+        params: offerAt("above"),
+        request: offerThreadRequest("keyless"),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: offerAt("within"),
+        request: offerThreadRequest("keyless"),
+        cells: buyerCells(self(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "an offer the buyer's revision no longer takes from its branch (FQ69)",
+        database: "answers",
+        params: offerAt("ended"),
+        request: offerThreadRequest(),
+        cells: buyerCells(self(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "an unknown offer",
+        database: "answers",
+        params: () => ({ offer_id: unknownId("off") }),
+        request: offerThreadRequest(),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+    ],
+  },
+  {
+    // Reading a thread (B09, M06; spec §5; FQ48; T7, T10): its buyer and its branch's sales clerk alone, the
+    // thread in its state now, then its messages, a hidden one's body empty (spec §19); anyone else
+    // NOT_FOUND, as for a missing thread.
+    operationId: "listThreadMessages",
+    states: [
+      {
+        name: "the place's thread on read, a message hidden",
+        database: "answers",
+        params: threadAt("place"),
+        cells: threadCells("place", self(200), ofLead(200)),
+      },
+      {
+        name: "seller.stock_unknown's thread on the same request",
+        database: "answers",
+        params: threadAt("unknown"),
+        cells: threadCells("unknown", self(200), ofLead(200)),
+      },
+      {
+        name: "the rival's thread on the other buyer's request",
+        database: "answers",
+        params: threadAt("rivals"),
+        cells: threadCells("rivals", self(200), ofLead(200)),
+      },
+      {
+        name: "the holder's thread, read-only since the buyer's revision (FQ69)",
+        database: "answers",
+        params: threadAt("held"),
+        cells: threadCells("held", self(200), ofLead(200)),
+      },
+      {
+        name: "a closed request's thread, with a branch that never offered",
+        database: "answers",
+        params: threadAt("closed"),
+        cells: threadCells("closed", self(200), NOT_FOUND_PRO),
+      },
+      {
+        name: "a page of one",
+        database: "answers",
+        params: threadAt("place"),
+        request: queried({ limit: "1" }),
+        cells: threadCells("place", self(200), ofLead(200)),
+      },
+      {
+        name: "a cursor naming none of the thread's messages",
+        database: "answers",
+        params: threadAt("place"),
+        request: queried({ cursor: unknownId("msg") }),
+        cells: threadCells("place", self(422, "INVALID_REQUEST"), ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "an unknown thread",
+        database: "answers",
+        params: () => ({ thread_id: unknownId("thr") }),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+    ],
+  },
+  {
+    // Sending in a thread (B09, M06; spec §5; T7, T10, T20, T54): its buyer naming no branch, or its
+    // branch's sales clerk naming it; a read-only thread STATE_CONFLICT; the world's first branch's cashier
+    // and finance FORBIDDEN where they name it; anyone else NOT_FOUND, as for a missing thread.
+    operationId: "sendThreadMessage",
+    states: [
+      {
+        name: "the place's thread on read, as the buyer",
+        database: "answers",
+        params: threadAt("place"),
+        request: messageRequest("place", "buyer", true),
+        cells: buyerCells(self(201)),
+      },
+      {
+        name: "the place's thread on read, as the branch",
+        database: "answers",
+        params: threadAt("place"),
+        request: messageRequest("place", "branch", true),
+        cells: offerCells("place", ofLead(201)),
+      },
+      {
+        name: "the rival's thread on the other buyer's request, as the buyer",
+        database: "answers",
+        params: threadAt("rivals"),
+        request: messageRequest("rivals", "buyer", true),
+        cells: buyerCells(NOT_FOUND_SELF, self(201)),
+      },
+      {
+        name: "the same key and body again, as the buyer",
+        database: "answers",
+        params: threadAt("place"),
+        request: messageRequest("place", "buyer", true, "replay"),
+        cells: buyerCells(self(201)),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: threadAt("place"),
+        request: messageRequest("place", "buyer", false, "keyless"),
+        cells: buyerCells(self(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "the holder's thread, read-only since the buyer's revision, as the branch (FQ69)",
+        database: "answers",
+        params: threadAt("held"),
+        request: messageRequest("held", "branch", false),
+        cells: offerCells("seller.offer_holder_lost_eligibility", ofBranch(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "the holder's read-only thread, as the buyer",
+        database: "answers",
+        params: threadAt("held"),
+        request: messageRequest("held", "buyer", false),
+        cells: buyerCells(self(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "a closed request's thread, as the buyer",
+        database: "answers",
+        params: threadAt("closed"),
+        request: messageRequest("closed", "buyer", false),
+        cells: buyerCells(self(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "naming the world's first branch",
+        database: "answers",
+        params: threadAt("place"),
+        request: messageRequest("place", "first", false),
+        cells: shopCells({ "staff.finance": FORBIDDEN_FIRST, "cashier.branch": FORBIDDEN_FIRST }),
+      },
+      {
+        name: "an unknown thread",
+        database: "answers",
+        params: () => ({ thread_id: unknownId("thr") }),
+        request: messageRequest("place", "buyer", false),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+    ],
+  },
+  {
+    // Reporting a thread's message to Studio (spec §19; T7, T13, T54): the thread's other side, the thread
+    // open or read-only; one's own side's FORBIDDEN; its note Studio's alone (slice 8); anyone else
+    // NOT_FOUND, as for a missing thread.
+    operationId: "reportThreadMessage",
+    states: [
+      {
+        name: "the branch's answer on the place's thread, by the buyer",
+        database: "answers",
+        params: messageAt("place", "answered"),
+        request: threadReport("place", "buyer"),
+        cells: buyerCells(self(201)),
+      },
+      {
+        name: "the buyer's question on the place's thread, by the branch",
+        database: "answers",
+        params: messageAt("place", "asked"),
+        request: threadReport("place", "branch"),
+        cells: offerCells("place", ofLead(201)),
+      },
+      {
+        name: "the buyer's own question, by the buyer",
+        database: "answers",
+        params: messageAt("place", "asked"),
+        request: threadReport("place", "buyer"),
+        cells: buyerCells(self(403, "FORBIDDEN")),
+      },
+      {
+        name: "the holder's message on its read-only thread, by the buyer (FQ69)",
+        database: "answers",
+        params: messageAt("held", "holds"),
+        request: threadReport("held", "buyer"),
+        cells: buyerCells(self(201)),
+      },
+      {
+        name: "a message of another thread",
+        database: "answers",
+        params: messageAt("place", "unknowns"),
+        request: threadReport("place", "buyer"),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+      {
+        name: "naming the world's first branch",
+        database: "answers",
+        params: messageAt("place", "asked"),
+        request: threadReport("place", "first"),
+        cells: shopCells({ "staff.finance": FORBIDDEN_FIRST, "cashier.branch": FORBIDDEN_FIRST }),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: messageAt("place", "answered"),
+        request: threadReport("place", "buyer", "keyless"),
+        cells: buyerCells(self(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "an unknown thread",
+        database: "answers",
+        params: () => ({ thread_id: unknownId("thr"), message_id: unknownId("msg") }),
+        request: threadReport("place", "buyer"),
         cells: buyerCells(NOT_FOUND_SELF),
       },
     ],

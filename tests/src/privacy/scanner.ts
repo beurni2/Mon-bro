@@ -307,6 +307,13 @@ export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Recor
     ],
     OfferProduct: ["variant", "catalog_version", "condition", "alternative"],
     OfferFee: ["label", "amount_xof"],
+    // The buyer's threads (B09; spec §5; FQ48; T10): the branch, the state and times; each message's side,
+    // text and time; never a person's name, phone or account. A report's receipt.
+    ThreadList: ["items"],
+    Thread: ["id", "intent_id", "branch", "state", "last_message_at", "created_at"],
+    ThreadMessagePage: ["thread", "items", "next_cursor", "server_time"],
+    ThreadMessage: ["id", "author", "body", "hidden", "sent_at"],
+    ReportReceipt: ["id", "received_at"],
     // The buyer's own suggestions of missing products (cat §6.3; FQ55): what they wrote, Studio's
     // requests by what they read, a rejection's reason, the entry's public card; never the operator,
     // Studio's own note, a resolution's note or the duplicate group.
@@ -541,6 +548,10 @@ export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Recor
     OfferProduct: ["variant", "catalog_version", "condition", "alternative"],
     OfferFee: ["label", "amount_xof"],
     ReportReceipt: ["id", "received_at"],
+    // The branch's thread with a buyer (M06, M10; FQ48; T10): never the buyer, nor which staff member wrote.
+    Thread: ["id", "intent_id", "branch", "state", "last_message_at", "created_at"],
+    ThreadMessagePage: ["thread", "items", "next_cursor", "server_time"],
+    ThreadMessage: ["id", "author", "body", "hidden", "sent_at"],
     BranchRef: ["id", "merchant_id", "name", "zone"],
     ZoneRef: ["id", "name"],
     IntentProduct: ["kind", "entry_id", "version", "title", "brand", "model", "grade", "pack", "image", "archived"],

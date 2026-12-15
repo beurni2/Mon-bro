@@ -13,10 +13,10 @@
 // it in that order first (ADR-042).
 //
 // On a command (createIntent, and updateIntent when it asks the predicate again, take intent_preview's
-// turn: ./intents.ts, predicateTurn): a limit answers before the command's transaction, or as a refusal
-// inside it, which `runCommand` rolls back with its receipt (./command.ts), never after the command
-// commits, and a committed key's replay is never limited (`receiptKept`). Two consequences for whoever
-// builds one. A count taken inside `runCommand` is rolled back by any refusal, so a limit on failed
+// turn: ./intents.ts, predicateTurn; sendThreadMessage takes thread_messages': ./threads.ts, messageTurn):
+// a limit answers before the command's transaction, or as a refusal inside it, which `runCommand` rolls
+// back with its receipt (./command.ts), never after the command commits, and a committed key's replay is
+// never limited (`receiptKept`). Two consequences for whoever builds one. A count taken inside `runCommand` is rolled back by any refusal, so a limit on failed
 // attempts (a wrong pickup code) can't live there. A limit taken before the transaction must let
 // through a key that already has a committed receipt, which `runCommand` checks only inside its
 // transaction, or it would limit a replay. The app reuses an Idempotency-Key after a RATE_LIMITED or an
@@ -36,6 +36,11 @@ export const READ_LIMITS = {
   catalog_counts: { reads: 60, window: 10 * MINUTE },
   /** previewIntent (B07 / Vérifie ta recherche): a draft's count before publishing; the contract says so. */
   intent_preview: { reads: 60, window: 10 * MINUTE },
+  /**
+   * sendThreadMessage (B09, M06): an account's messages, across its threads (docs/TECH-DESIGN.md section 6:
+   * rate limits on thread messages); the contract says so.
+   */
+  thread_messages: { reads: 60, window: 10 * MINUTE },
 } as const;
 
 export type ReadScope = keyof typeof READ_LIMITS;

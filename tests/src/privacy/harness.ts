@@ -9,7 +9,8 @@
 //   answers in any way unlike a guessed id (status, headers or body, all but the request's own id),
 //   or a malformed id that answers anything but 404 or 422, or echoes the id. An answer the
 //   contract gives before any lookup (UNAUTHENTICATED without a session; FORBIDDEN on Studio's
-//   routes without its session) is the same for any id, so there the guessed and malformed ids
+//   routes without its session, or where a cell says so: a branch's staff without the capability,
+//   the body naming the branch, T20) is the same for any id, so there the guessed and malformed ids
 //   must answer exactly as the cell does;
 // - shape, whitelist, sentinel and log: the leak scanner's, on every answer and log line of the run.
 //
@@ -56,7 +57,13 @@ export interface Target {
 }
 
 export interface RunOptions {
+  /** The whole matrix: coverage is checked against it. */
   readonly matrix: readonly Row[];
+  /**
+   * The rows this run plays: all of `matrix` unless named, as one part of it that runs beside the others
+   * (./matrix-part.ts), each part with its own world.
+   */
+  readonly rows?: readonly Row[];
   readonly world: World;
   /** Builds the app as it runs with its database answering, or unreachable. */
   readonly build: (database: State["database"]) => Promise<Target>;
@@ -195,9 +202,16 @@ export function handedOut(answer: Answer): Sentinel[] {
   return found;
 }
 
-/** An answer the contract gives before looking anything up, so the same for every id (T7). */
+/**
+ * An answer the contract gives before looking anything up, so the same for every id (T7): UNAUTHENTICATED
+ * without a session; FORBIDDEN on Studio's routes without its session; and a FORBIDDEN cell the matrix marks
+ * `beforeLookup` (a branch's staff without the capability, where the body names the branch and its policy is
+ * asked before the path's object, T20).
+ */
 function beforeLookup(op: DocOperation, cell: Cell): boolean {
-  return cell.code === "UNAUTHENTICATED" || (cell.code === "FORBIDDEN" && op.path.startsWith("/v1/studio/"));
+  if (cell.code === "UNAUTHENTICATED") return true;
+  if (cell.code !== "FORBIDDEN") return false;
+  return op.path.startsWith("/v1/studio/") || cell.beforeLookup === true;
 }
 
 /** The text of a malformed id as a handler might echo it, decoded where it decodes. */
@@ -266,6 +280,7 @@ function urlOf(op: DocOperation, params: Readonly<Record<string, string>>, query
 
 export async function runMatrix(options: RunOptions): Promise<Report> {
   const { matrix, world } = options;
+  const played = options.rows ?? matrix;
   const whitelists = options.whitelists ?? SCANNER_WHITELISTS;
   const operations = documentOperations();
   const byId = new Map(operations.map((op) => [op.id, op]));
@@ -307,7 +322,7 @@ export async function runMatrix(options: RunOptions): Promise<Report> {
       }
     }
 
-    for (const row of matrix) {
+    for (const row of played) {
       const op = byId.get(row.operationId);
       if (!op) continue;
       const names = pathParameters(op.path);

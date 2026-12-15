@@ -370,6 +370,15 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     ],
     OfferProduct: ["variant:CatalogVariantSummary", "catalog_version", "condition", "alternative"],
     OfferFee: ["label", "amount_xof"],
+    // The buyer's threads with the branches answering their request (B09; spec §5; FQ48; T10): each branch
+    // by name and zone, open or read-only, when it opened and when its last message came; each message's
+    // side, text (empty once Studio hid it) and time; never a person's name, phone or account. A report's
+    // receipt.
+    ThreadList: ["items:Thread[]"],
+    Thread: ["id", "intent_id", "branch:BranchRef", "state", "last_message_at", "created_at"],
+    ThreadMessagePage: ["thread:Thread", "items:ThreadMessage[]", "next_cursor", "server_time"],
+    ThreadMessage: ["id", "author", "body", "hidden", "sent_at"],
+    ReportReceipt: ["id", "received_at"],
     // The buyer about their own suggestions of missing products (B06, B08; cat §6.3; FQ55): what they
     // wrote and corrected, Studio's requests by what they read, a rejection's reason, and the entry it
     // resolved to by its public card (as everyone reads it); never the operator, Studio's own note, a
@@ -633,6 +642,11 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     OfferProduct: ["variant:CatalogVariantSummary", "catalog_version", "condition", "alternative"],
     OfferFee: ["label", "amount_xof"],
     ReportReceipt: ["id", "received_at"],
+    // The branch's thread with a buyer (M06, M10; spec §5; FQ48; T10): as the buyer reads it, never the
+    // buyer's name, phone or account, nor which staff member wrote a message.
+    Thread: ["id", "intent_id", "branch:BranchRef", "state", "last_message_at", "created_at"],
+    ThreadMessagePage: ["thread:Thread", "items:ThreadMessage[]", "next_cursor", "server_time"],
+    ThreadMessage: ["id", "author", "body", "hidden", "sent_at"],
     BranchRef: ["id", "merchant_id", "name", "zone:ZoneRef"],
     ZoneRef: ["id", "name"],
     IntentProduct: [

@@ -542,7 +542,7 @@ describe("an offer's events", () => {
         expect(await sqlState(tx, event(type)), type).toBe("none");
       }
       expect(await sqlState(tx, event("offer.reserved"))).toBe(CHECK);
-      expect(await sqlState(tx, event("offer.sent", "thread"))).toBe(CHECK);
+      expect(await sqlState(tx, event("offer.sent", "reservation"))).toBe(CHECK);
     });
   });
 });

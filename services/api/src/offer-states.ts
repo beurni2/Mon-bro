@@ -84,6 +84,8 @@ export interface OfferRow {
   readonly branch_name: string;
   readonly zone_id: string;
   readonly zone_name: string;
+  /** The request and branch's thread, once open (./threads.ts; spec §5): one for all the branch's offers on it. */
+  readonly thread_id: string | null;
 }
 
 const us = (column: postgres.PendingQuery<postgres.Row[]>, tx: postgres.TransactionSql) =>
@@ -111,7 +113,7 @@ export function offerRows(
            rc.entry_id AS request_entry_id, rc.condition AS request_condition,
            rc.accepts_alternatives AS request_accepts_alternatives,
            p.state AS registration_state, p.availability, COALESCE(s.free, 0)::int4 AS free,
-           b.merchant_id, b.name AS branch_name, z.id AS zone_id, z.name AS zone_name
+           b.merchant_id, b.name AS branch_name, z.id AS zone_id, z.name AS zone_name, t.id AS thread_id
     FROM app.offer o
     JOIN app.offer_version ov ON ov.offer_id = o.id AND ov.version = o.version
     JOIN app.intent i ON i.id = o.intent_id
@@ -121,6 +123,7 @@ export function offerRows(
       ON s.branch_id = p.branch_id AND s.variant_id = p.variant_id AND s.condition = p.condition
     JOIN app.branch b ON b.id = o.branch_id
     JOIN app.zone z ON z.id = b.zone_id
+    LEFT JOIN app.thread t ON t.intent_id = o.intent_id AND t.branch_id = o.branch_id
     JOIN LATERAL (${versionNumbered(tx, tx`ov.variant_id`, tx`ov.catalog_version`)}) snapshot ON true
     WHERE ${rest}
   `;

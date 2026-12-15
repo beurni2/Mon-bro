@@ -40,8 +40,8 @@ export async function removeMerchants(
     LOCK TABLE app.branch_photo, app.verification_document, app.verification_event, app.catalog_proposal_photo,
                app.catalog_proposal_exchange, app.catalog_proposal IN ACCESS EXCLUSIVE MODE`;
   await tx`LOCK TABLE app.catalog_image, app.catalog_version IN ACCESS EXCLUSIVE MODE`;
-  // What 0023 to 0025 keep: the requests these accounts made, those told to, reported or offered on by the
-  // merchants' branches or these accounts, and those showing a photo of theirs.
+  // What 0023 to 0026 keep: the requests these accounts made, those told to, reported, offered or written on
+  // by the merchants' branches or these accounts, and those showing a photo of theirs.
   await removeIntents(
     tx,
     tx`SELECT id FROM app.intent WHERE user_id = ANY(${users})
@@ -56,7 +56,13 @@ export async function removeMerchants(
        UNION SELECT v.intent_id FROM app.offer_version v WHERE v.sent_by = ANY(${users})
        UNION SELECT o.intent_id FROM app.offer_photo p JOIN app.offer o ON o.id = p.offer_id
              JOIN app.upload u ON u.id = p.upload_id
-             WHERE u.merchant_id = ANY(${merchants}) OR u.uploader_id = ANY(${users})`,
+             WHERE u.merchant_id = ANY(${merchants}) OR u.uploader_id = ANY(${users})
+       UNION SELECT t.intent_id FROM app.thread t JOIN app.branch b ON b.id = t.branch_id
+             WHERE b.merchant_id = ANY(${merchants})
+       UNION SELECT t.intent_id FROM app.thread_message m JOIN app.thread t ON t.id = m.thread_id
+             WHERE m.sent_by = ANY(${users})
+       UNION SELECT t.intent_id FROM app.thread_message_report r JOIN app.thread t ON t.id = r.thread_id
+             WHERE r.user_id = ANY(${users})`,
   );
   await tx`ALTER TABLE app.staff_grant DISABLE TRIGGER staff_grant_kept`;
   await tx`DELETE FROM app.staff_grant WHERE merchant_id = ANY(${merchants}) OR user_id = ANY(${users})`;
@@ -271,18 +277,30 @@ async function removeSuggestions(tx: TransactionSql, which: PendingQuery<Row[]>)
 
 /**
  * Removes the requests `which` names (a query of their ids) with their revisions, zones, photos and
- * dispatches, which db/migrations/0023 keeps, their reports, which 0024 keeps, and their offers with their
- * versions and photos, which 0025 keeps: their tables locked whole, after the library and the
+ * dispatches, which db/migrations/0023 keeps, their reports, which 0024 keeps, their offers with their
+ * versions and photos, which 0025 keeps, and their threads with their messages and reports, which 0026
+ * keeps: their tables locked whole, after the library and the
  * catalog's versions and before any stock table (`removeMerchants`, `removeCatalog`), so two files
  * cleaning up at once queue rather than deadlock; their triggers set aside in this transaction alone.
  */
 export async function removeIntents(tx: TransactionSql, which: PendingQuery<Row[]>): Promise<void> {
   await tx`
-    LOCK TABLE app.offer_photo, app.offer_version, app.offer, app.intent_report, app.intent_dispatch,
-               app.intent_photo, app.intent_zone, app.intent_revision, app.intent
+    LOCK TABLE app.thread_message_report, app.thread_message, app.thread, app.offer_photo, app.offer_version,
+               app.offer, app.intent_report, app.intent_dispatch, app.intent_photo, app.intent_zone,
+               app.intent_revision, app.intent
     IN ACCESS EXCLUSIVE MODE`;
   const ids = (await tx<{ id: string }[]>`${which}`).map((row) => row.id);
   if (ids.length === 0) return;
+  const threads = tx`SELECT id FROM app.thread WHERE intent_id = ANY(${ids})`;
+  await tx`ALTER TABLE app.thread_message_report DISABLE TRIGGER thread_message_report_kept`;
+  await tx`DELETE FROM app.thread_message_report WHERE thread_id IN (${threads})`;
+  await tx`ALTER TABLE app.thread_message_report ENABLE TRIGGER thread_message_report_kept`;
+  await tx`ALTER TABLE app.thread_message DISABLE TRIGGER thread_message_not_deleted`;
+  await tx`DELETE FROM app.thread_message WHERE thread_id IN (${threads})`;
+  await tx`ALTER TABLE app.thread_message ENABLE TRIGGER thread_message_not_deleted`;
+  await tx`ALTER TABLE app.thread DISABLE TRIGGER thread_kept`;
+  await tx`DELETE FROM app.thread WHERE intent_id = ANY(${ids})`;
+  await tx`ALTER TABLE app.thread ENABLE TRIGGER thread_kept`;
   const offers = tx`SELECT id FROM app.offer WHERE intent_id = ANY(${ids})`;
   await tx`ALTER TABLE app.offer_photo DISABLE TRIGGER offer_photo_kept`;
   await tx`DELETE FROM app.offer_photo WHERE offer_id IN (${offers})`;

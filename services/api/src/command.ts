@@ -396,7 +396,10 @@ export interface OutboxEvent {
     | "offer.sent"
     | "offer.revised"
     | "offer.withdrawn"
-    | "offer.declined";
+    | "offer.declined"
+    | "thread.opened"
+    | "thread.message_sent"
+    | "thread.message_reported";
   readonly aggregateType:
     | "locality"
     | "zone"
@@ -410,7 +413,8 @@ export interface OutboxEvent {
     | "catalog_image"
     | "branch_product"
     | "intent"
-    | "offer";
+    | "offer"
+    | "thread";
   readonly aggregateId: string;
   readonly aggregateVersion: number;
   readonly requestId: string;
