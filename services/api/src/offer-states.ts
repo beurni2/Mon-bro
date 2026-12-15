@@ -137,6 +137,7 @@ export interface VersionRow {
   readonly catalog_version: number;
   readonly condition: "new" | "used";
   readonly alternative: boolean;
+  readonly quantity: number;
   readonly unit_price_xof: number;
   readonly fees: Fee[];
   readonly total_xof: number;
@@ -154,7 +155,7 @@ export async function previousVersions(
   const asked = offers.filter((offer) => offer.version > 1);
   if (asked.length === 0) return new Map();
   const rows = await tx<VersionRow[]>`
-    SELECT ov.offer_id, ov.version, ov.variant_id, ov.catalog_version, ov.condition, ov.alternative,
+    SELECT ov.offer_id, ov.version, ov.variant_id, ov.catalog_version, ov.condition, ov.alternative, ov.quantity,
            ov.unit_price_xof::int4 AS unit_price_xof, ov.fees, ov.total_xof::int4 AS total_xof,
            ${us(tx`ov.valid_until`, tx)} AS valid_until_us, ov.warranty_months, ov.note, snapshot.version AS product
     FROM ROWS FROM (pg_catalog.unnest(${asked.map((offer) => offer.id)}::text[]),
@@ -211,6 +212,20 @@ function lapsed(row: Pick<OfferRow, "valid_until_us">, now: ServerNow): boolean 
  */
 export function withinBudget(row: Pick<OfferRow, "total_xof" | "budget_xof">): boolean {
   return row.budget_xof !== null && row.total_xof <= row.budget_xof;
+}
+
+/**
+ * The offer's version before its current one, as its buyer may compare it now (T27): left out while its
+ * total is above the request's budget now (T8), as an offer above it is, so the buyer never reads terms
+ * above the budget, even once the shop revised under it. Read at each read: a budget raised shows it again.
+ */
+export function comparablePrevious(
+  row: Pick<OfferRow, "budget_xof">,
+  previous: VersionRow | undefined,
+): VersionRow | undefined {
+  return previous !== undefined && withinBudget({ total_xof: previous.total_xof, budget_xof: row.budget_xof })
+    ? previous
+    : undefined;
 }
 
 /**

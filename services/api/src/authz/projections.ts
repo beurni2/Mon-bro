@@ -361,6 +361,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     OfferVersion: [
       "version",
       "product:OfferProduct",
+      "quantity",
       "unit_price_xof",
       "fees:OfferFee[]",
       "total_xof",

@@ -298,6 +298,7 @@ export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Recor
     OfferVersion: [
       "version",
       "product",
+      "quantity",
       "unit_price_xof",
       "fees",
       "total_xof",
