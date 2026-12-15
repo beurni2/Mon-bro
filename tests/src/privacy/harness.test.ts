@@ -8,7 +8,7 @@ import { ACTIVE_ROLES, byKind, everyRole, type Row } from "./matrix.ts";
 import { operationAt, pathMatches } from "./operations.ts";
 import type { Check, Finding } from "./scanner.ts";
 import { errorAnswer, fakeWorld, syntheticApp } from "./synthetic.ts";
-import { phoneSentinel, plantedCode, random, type Sentinel } from "./world.ts";
+import { drawNumbersFrom, phoneSentinel, plantedCode, random, type Sentinel } from "./world.ts";
 
 const HEALTH_ROW: Row = {
   operationId: "getHealth",
@@ -450,6 +450,25 @@ describe("the world's numbers", () => {
     const drawn = Array.from({ length: 3000 }, () => phoneSentinel("a drawn number").e164);
     expect(new Set(drawn).size).toBe(drawn.length);
     for (const phone of drawn) expect(phone).toMatch(/^\+22600\d{6}$/u);
+  });
+
+  it("draws a part's numbers from its own share of the range, so worlds side by side never take one number", () => {
+    drawNumbersFrom(2, 4);
+    try {
+      for (let draw = 0; draw < 1000; draw += 1) {
+        const local = Number(phoneSentinel("a drawn number").e164.slice(-6));
+        expect(local).toBeGreaterThanOrEqual(500_000);
+        expect(local).toBeLessThan(750_000);
+      }
+      expect(() => {
+        drawNumbersFrom(4, 4);
+      }).toThrow();
+      expect(() => {
+        drawNumbersFrom(0, 0);
+      }).toThrow();
+    } finally {
+      drawNumbersFrom(0, 1);
+    }
   });
 
   it("never end in a planted code, nor is a code ever a number's last six digits (a guard for whole numbers in answers)", () => {

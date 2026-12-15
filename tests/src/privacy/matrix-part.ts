@@ -1,0 +1,122 @@
+// The privacy matrix over the API's own routes (docs/TECH-DESIGN.md section 9; T6, T7, T9, T13), played in
+// parts side by side (docs/plans/stage-2-threads.md section 6). Its run is every row's states, as every
+// role, each with its guessed and malformed ids and a fresh session per request: thousands of answers,
+// one at a time, growing with each slice (549 s in `ci` before slice 2c, 442 s on its own after slice 4's
+// offers, 650 s in a session). So each part's file plants its own world and plays a contiguous group of
+// the rows (`PARTS`), in its own process, beside the others: every part checks coverage against the whole
+// matrix and scans every answer and its own log lines, and together the parts play every row, state, role
+// and check the single run played (`matrix.test.ts` proves the groups cover the rows once, in order). A
+// group starts where its rows plant their own objects, so no row reads what a row of another part wrote
+// (the offers' rows read requests the requests' rows renewed, so they share a part). Each world draws its
+// sign-in numbers from its own share of the synthetic range (./world.ts `drawNumbersFrom`), so two worlds
+// never take one number's sign-in limits; their fake Storages share their objects (./shared-objects.ts), so
+// a Studio queue listing another world's photo signs it as Storage would; and no world is removed while
+// another part plays (`GATE`).
+import { buildApp, connect, prepareClock, type Clock } from "@monbro/api";
+import { fakeStorage, recordingSms, testAuth } from "@monbro/api/testing";
+import type { Sql } from "postgres";
+import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
+import { appSql } from "../database.ts";
+import { runMatrix, type Target } from "./harness.ts";
+import { ACTIVE_ROLES, MATRIX, type Row } from "./matrix.ts";
+import { SharedObjects } from "./shared-objects.ts";
+import { drawNumbersFrom, plantWorld, type PlantedWorld } from "./world.ts";
+
+/**
+ * The parts' gate, a session's advisory lock on a connection of each part's own: a part holds it shared
+ * from before it plants its world until its rows are played, then waits for it alone to remove its world,
+ * so no world is removed while another part plays. A removal deletes rows that a Studio list or a count in
+ * another part may be reading between two of its statements (test cleanup alone deletes them: production
+ * keeps them). A part that starts late queues behind a removal that waits for the gate, and plants after it.
+ */
+const GATE = 4_026_001;
+
+/** Each part's first row: a part plays from it to the next part's first, the last to the matrix's end. */
+export const PARTS = ["getHealth", "searchVariants", "previewIntent"] as const;
+export type Part = (typeof PARTS)[number];
+
+/** The rows a part plays, in the matrix's order. */
+export function rowsOf(part: Part): readonly Row[] {
+  const index = (operationId: string): number => {
+    const at = MATRIX.findIndex((row) => row.operationId === operationId);
+    if (at < 0) throw new Error(`privacy: no row ${operationId} starts a part`);
+    return at;
+  };
+  const next = PARTS[PARTS.indexOf(part) + 1];
+  return MATRIX.slice(index(part), next === undefined ? MATRIX.length : index(next));
+}
+
+/**
+ * Declares a part's run: its world planted before, removed after, and the one test that plays its rows.
+ * `also` declares more tests on the same world and its codes (`matrix.test.ts`'s, about the matrix as a
+ * whole).
+ */
+export function matrixPart(
+  part: Part,
+  also?: (planted: { readonly world: () => PlantedWorld; readonly codes: ReadonlyMap<string, string> }) => void,
+): void {
+  const sql = appSql(4);
+  const gate = appSql(1);
+  // The keys and the SMS adapter the app and the world share: the world opens sessions and seals secrets
+  // with the app's keys, and fixes each sign-in number's code in the adapter's test numbers before the app
+  // is asked for it, so the scanner knows every code before any answer.
+  const codes = new Map<string, string>();
+  const auth = { ...testAuth(), testCodes: codes };
+  const sms = recordingSms(auth);
+  const storage = fakeStorage({ objects: new SharedObjects(inject("privacyObjects")) });
+  let clock: Clock;
+  let world: PlantedWorld | undefined;
+  const pools: Sql[] = [];
+
+  // Each hook may wait at the gate for another part's whole run.
+  beforeAll(async () => {
+    drawNumbersFrom(PARTS.indexOf(part), PARTS.length);
+    await gate`SELECT pg_catalog.pg_advisory_lock_shared(${GATE})`;
+    clock = await prepareClock("prod", sql);
+    world = await plantWorld(sql, auth, sms, clock, codes, storage);
+  }, 20 * 60_000);
+  afterAll(async () => {
+    await gate`SELECT pg_catalog.pg_advisory_unlock_shared(${GATE})`;
+    await gate`SELECT pg_catalog.pg_advisory_lock(${GATE})`;
+    try {
+      await world?.remove();
+    } finally {
+      await gate`SELECT pg_catalog.pg_advisory_unlock(${GATE})`;
+      for (const pool of pools) await pool.end({ timeout: 5 });
+      await sql.end({ timeout: 5 });
+      await gate.end({ timeout: 5 });
+    }
+  }, 20 * 60_000);
+
+  const planted = (): PlantedWorld => {
+    if (world === undefined) throw new Error("privacy: the world isn't planted yet");
+    return world;
+  };
+
+  function build(database: "answers" | "unreachable"): Promise<Target> {
+    const logs: string[] = [];
+    // Unreachable: a real connection refused, on a loopback port nothing listens on.
+    const pool = database === "answers" ? sql : connect("postgresql://monbro_app:unused@127.0.0.1:1/postgres");
+    if (pool !== sql) pools.push(pool);
+    const app = buildApp(
+      { sql: pool, clock, auth, sms, environment: "dev", storage },
+      { logStream: { write: (line) => void logs.push(line.trimEnd()) } },
+    );
+    return Promise.resolve({ app, logs });
+  }
+
+  const rows = rowsOf(part);
+  describe(`the privacy matrix, from ${part} to ${rows.at(-1)?.operationId ?? part}`, () => {
+    also?.({ world: planted, codes });
+
+    // Its time limit is the part's size, not something it checks: the whole run's was ten minutes until
+    // slice 2c's registrations brought `ci`'s run near it, then fifteen, until the parts.
+    it("finds nothing wrong in any cell, answer or log line", { timeout: 15 * 60_000 }, async () => {
+      const report = await runMatrix({ matrix: MATRIX, rows, world: planted(), build });
+      expect(report.findings).toEqual([]);
+      // Each row, each state, each role at least once.
+      const cells = rows.reduce((sum, row) => sum + row.states.length * ACTIVE_ROLES.length, 0);
+      expect(report.answers).toBeGreaterThanOrEqual(cells);
+    });
+  });
+}

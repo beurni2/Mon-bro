@@ -56,7 +56,13 @@ export interface Target {
 }
 
 export interface RunOptions {
+  /** The whole matrix: coverage is checked against it. */
   readonly matrix: readonly Row[];
+  /**
+   * The rows this run plays: all of `matrix` unless named, as one part of it that runs beside the others
+   * (./matrix-part.ts), each part with its own world.
+   */
+  readonly rows?: readonly Row[];
   readonly world: World;
   /** Builds the app as it runs with its database answering, or unreachable. */
   readonly build: (database: State["database"]) => Promise<Target>;
@@ -266,6 +272,7 @@ function urlOf(op: DocOperation, params: Readonly<Record<string, string>>, query
 
 export async function runMatrix(options: RunOptions): Promise<Report> {
   const { matrix, world } = options;
+  const played = options.rows ?? matrix;
   const whitelists = options.whitelists ?? SCANNER_WHITELISTS;
   const operations = documentOperations();
   const byId = new Map(operations.map((op) => [op.id, op]));
@@ -307,7 +314,7 @@ export async function runMatrix(options: RunOptions): Promise<Report> {
       }
     }
 
-    for (const row of matrix) {
+    for (const row of played) {
       const op = byId.get(row.operationId);
       if (!op) continue;
       const names = pathParameters(op.path);

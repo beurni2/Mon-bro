@@ -57,8 +57,12 @@ function fakeToken(): string {
   return [...randomBytes(24)].map((byte) => `${alphabet[byte >> 4] ?? ""}${alphabet[byte & 15] ?? ""}`).join("");
 }
 
-export function fakeStorage(): FakeStorage {
-  const objects = new Map<string, StoredObject>();
+/**
+ * The fake, with `objects` as its store when given: a Map of the test's own that may see objects another
+ * process put (the privacy matrix's parts, each with its own world, read one another's in Studio's queues).
+ */
+export function fakeStorage(options: { readonly objects?: Map<string, StoredObject> } = {}): FakeStorage {
+  const objects = options.objects ?? new Map<string, StoredObject>();
   const calls: FakeCall[] = [];
   const tokens = new Map<string, string>();
   const reads = new Map<string, { readonly name: string; readonly seconds: number }>();

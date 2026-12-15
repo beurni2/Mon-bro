@@ -665,6 +665,21 @@ export function random(prefix: string): string {
 const TAKEN_NUMBERS = new Set<string>();
 
 /**
+ * Which part of the synthetic range this process draws its numbers from: all of it, unless the privacy
+ * matrix runs in parts side by side (./matrix-part.ts), each in its own process with its own world, which
+ * can't see what the others drew. Each part draws from its own share, so two worlds never take one number.
+ */
+let share = { part: 0, of: 1 };
+
+/** Draws this process's numbers from part `part` (from 0) of `of` equal shares of the synthetic range. */
+export function drawNumbersFrom(part: number, of: number): void {
+  if (!Number.isInteger(of) || of < 1 || of > 100 || !Number.isInteger(part) || part < 0 || part >= of) {
+    throw new Error(`privacy: no share ${String(part)} of ${String(of)} of the numbers`);
+  }
+  share = { part, of };
+}
+
+/**
  * The last six digits of every number taken, and every code planted: a code is never a number's
  * last six digits, nor a number's a code. A guard only: no answer carries a whole number today (each
  * shows its last two digits), and if one ever rightly does, it can't hold a planted code by chance.
@@ -679,7 +694,8 @@ const PLANTED_CODES = new Set<string>();
  */
 export function phoneSentinel(label: string, visibleTo: readonly Role[] = []): Sentinel & { e164: string } {
   let local: string;
-  do local = `00${String(randomInt(0, 1_000_000)).padStart(6, "0")}`;
+  const size = Math.floor(1_000_000 / share.of);
+  do local = `00${String(randomInt(share.part * size, (share.part + 1) * size)).padStart(6, "0")}`;
   while (TAKEN_NUMBERS.has(`+226${local}`) || PLANTED_CODES.has(local.slice(-6)));
   TAKEN_NUMBERS.add(`+226${local}`);
   TAKEN_ENDINGS.add(local.slice(-6));

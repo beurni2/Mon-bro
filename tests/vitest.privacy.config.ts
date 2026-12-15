@@ -5,7 +5,8 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     include: ["src/privacy/**/*.test.ts"],
-    globalSetup: ["src/global-setup.ts"],
+    // The migrations, then the directory the matrix's parts share their fake Storage's objects in.
+    globalSetup: ["src/global-setup.ts", "src/privacy/parts-setup.ts"],
     testTimeout: 30_000,
   },
 });
