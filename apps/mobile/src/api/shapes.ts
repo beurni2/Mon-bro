@@ -492,7 +492,19 @@ export const isStockLine = (value: unknown): value is StockLineBody =>
 /** `GET /v1/branches/{id}/stock`. */
 export const isStockPage = (value: unknown): value is StockPageBody => isPageOf(value, isStockLine);
 
-const MOVEMENT_REASONS = ["received", "shelf_sale", "count", "discrepancy", "merge_out", "merge_in"];
+/** Stage 1's reasons, then a reservation's hold and its release (the api lane's slice 5: they move
+ * units between free and reserved, none on hand). */
+const MOVEMENT_REASONS = [
+  "received",
+  "shelf_sale",
+  "count",
+  "discrepancy",
+  "merge_out",
+  "merge_in",
+  "reserve",
+  "release",
+];
+const MOVEMENT_SOURCES = ["branch", "studio", "reservation"];
 
 /** One movement of a branch's ledger, never edited (T22). */
 export function isStockMovement(value: unknown): value is MovementBody {
@@ -512,7 +524,8 @@ export function isStockMovement(value: unknown): value is MovementBody {
     isWhole(value.version_after, 1) &&
     isOptional(value.note, (note) => typeof note === "string") &&
     isObject(value.recorded_by) &&
-    (value.recorded_by.source === "branch" || value.recorded_by.source === "studio") &&
+    typeof value.recorded_by.source === "string" &&
+    MOVEMENT_SOURCES.includes(value.recorded_by.source) &&
     isOptional(value.recorded_by.display_name, (name) => typeof name === "string") &&
     isText(value.recorded_at)
   );

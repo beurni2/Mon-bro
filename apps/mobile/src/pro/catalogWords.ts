@@ -4,7 +4,8 @@
 // reason and units, and a proposal's status. The words not in the frames come from the spec and are
 // flagged in the PR; FQ30's default names the Plan d'offre's units.
 import { tp } from "../copy/index.ts";
-import type { MovementBody, ProposalBody, VariantBody } from "../api/shapes.ts";
+import type { OwnMovement } from "../api/catalog.ts";
+import type { ProposalBody, VariantBody } from "../api/shapes.ts";
 
 const NNBSP = "\u202F";
 const NBSP = "\u00A0";
@@ -54,21 +55,27 @@ export type ProposalStatus = ProposalBody["status"];
 export const proposalStatusWord = (status: ProposalStatus): string => tp(`catalog.status.${status}`);
 
 /** A movement's reason in words; a line's first count is "Comptage initial" (F37). */
-export function movementWord(movement: Pick<MovementBody, "reason" | "version_after">): string {
+export function movementWord(movement: Pick<OwnMovement, "reason" | "version_after">): string {
   if (movement.reason === "count" && movement.version_after === 1) return tp("stock.reason.countFirst");
   return tp(`stock.reason.${movement.reason}`);
 }
 
-/** A movement's units: what a count found ("50 unités", F37), else what moved, signed. */
-export function movementUnits(movement: Pick<MovementBody, "reason" | "on_hand_delta" | "counts_after">): string {
+/** A movement's units: what a count found ("50 unités", F37); what a reservation held or released,
+ * none of them leaving the shelf ("2 unités", its reason saying which); else what moved, signed. */
+export function movementUnits(
+  movement: Pick<OwnMovement, "reason" | "on_hand_delta" | "reserved_delta" | "counts_after">,
+): string {
   if (movement.reason === "count") return unitsWord(movement.counts_after.on_hand);
+  if (movement.reason === "reserve" || movement.reason === "release")
+    return unitsWord(Math.abs(movement.reserved_delta));
   const units = unitsWord(movement.on_hand_delta);
   return movement.on_hand_delta < 0 ? tp("stock.removed", { units }) : tp("stock.added", { units });
 }
 
-/** Who recorded a movement: the person's name if they have one, else the branch, or Mon Bro's team
- * for a merge. */
-export function recordedBy(movement: Pick<MovementBody, "recorded_by">): string {
+/** Who recorded a movement: the person's name if they have one, else the branch, Mon Bro's team for a
+ * merge, or Mon Bro for a reservation's hold and release (never the buyer, FQ48). */
+export function recordedBy(movement: Pick<OwnMovement, "recorded_by">): string {
   if (movement.recorded_by.source === "studio") return tp("stock.byStudio");
+  if (movement.recorded_by.source === "reservation") return tp("stock.byReservation");
   return movement.recorded_by.display_name ?? tp("stock.byBranch");
 }

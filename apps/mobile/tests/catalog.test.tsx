@@ -371,6 +371,37 @@ test("a discrepancy takes the units below stock on hand, with what happened, and
   expect(screen.getByLabelText(`${tp("stock.onHand")}, 7${NBSP}unités`)).toBeTruthy();
 });
 
+test("a reservation's hold and release read in the history by their own words, naming no one (FQ48)", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  stockAt(BRANCH, TV, { on_hand: 10, free: 10 });
+  const at = (minute: string, reason: "reserve" | "release", free: number, reserved: number) => ({
+    id: `mvt_${reason}`,
+    branch_id: BRANCH,
+    variant: { id: TV.id, label: TV.label },
+    condition: "new" as const,
+    reason,
+    on_hand_delta: 0,
+    free_delta: reason === "reserve" ? -2 : 2,
+    reserved_delta: reason === "reserve" ? 2 : -2,
+    pooled_delta: 0,
+    counts_after: { on_hand: 10, free, reserved, pooled: 0 },
+    version_after: reason === "reserve" ? 2 : 3,
+    recorded_by: { source: "reservation" as const },
+    recorded_at: `2026-12-09T07:${minute}:00.000Z`,
+  });
+  world.movements.unshift(at("10", "reserve", 8, 2));
+  world.movements.unshift(at("40", "release", 10, 0));
+  signIn();
+  await renderRouter(app, { initialUrl: `/pro/boutique/article?variant=${TV.id}` });
+  expect(await screen.findByText(tp("stock.reason.reserve"))).toBeTruthy();
+  expect(screen.getByText(tp("stock.reason.release"))).toBeTruthy();
+  // What was held and released, none of it off the shelf: never « +0 unités ».
+  expect(screen.getAllByText(`2${NBSP}unités`)).toHaveLength(2);
+  expect(screen.queryByText(`+0${NBSP}unités`)).toBeNull();
+  expect(screen.getAllByText(new RegExp(`^${tp("stock.byReservation")} · `))).toHaveLength(2);
+  expect(screen.queryByText(new RegExp(tp("stock.byBranch")))).toBeNull();
+});
+
 test("the server's refusals are said: not enough free stock, with what's free, and a reference no longer active", async () => {
   addMerchant("Maison Awa", [gounghin], "approved");
   stockAt(BRANCH, TV, { on_hand: 10 });
