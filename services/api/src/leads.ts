@@ -533,6 +533,11 @@ export async function getLead(deps: Deps, request: FastifyRequest, reply: Fastif
     const offers = (await ownOffers(tx, branchId, now, [intentId])).get(intentId) ?? [];
     const zones = await zoneIdsOf(tx, [intentId]);
     const [row] = await intentRows(tx, tx`i.id = ${intentId}`);
+    // The branch's thread with the buyer, once open (./threads.ts): read as the lead is, open or ended.
+    const [thread] = await tx<{ id: string }[]>`
+      SELECT id FROM app.thread WHERE intent_id = ${intentId} AND branch_id = ${branchId}
+    `;
+    const threadId = thread === undefined ? {} : { thread_id: thread.id };
     if (admitted !== undefined && row !== undefined) {
       // The predicate's registrations: none left since it answered (a registration paused meanwhile, which
       // the request's lock doesn't hold) reads as not admitted (T65).
@@ -552,6 +557,7 @@ export async function getLead(deps: Deps, request: FastifyRequest, reply: Fastif
           photos: photos.map((id) => ({ id })),
           matches,
           offers: offers.map(offerSummary),
+          ...threadId,
           server_time: contractInstant(now.epochMicroseconds),
         };
         return { lead, now };
@@ -578,6 +584,7 @@ export async function getLead(deps: Deps, request: FastifyRequest, reply: Fastif
       photos: [],
       matches: [],
       offers: ended.map(offerSummary),
+      ...threadId,
       server_time: contractInstant(now.epochMicroseconds),
     };
     return { lead, now };

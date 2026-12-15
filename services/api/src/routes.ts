@@ -92,6 +92,14 @@ import {
 } from "./suggestions.ts";
 import { mergeVariants, previewVariantMerge } from "./studio-merge.ts";
 import {
+  listIntentThreads,
+  listThreadMessages,
+  openLeadThread,
+  openOfferThread,
+  reportThreadMessage,
+  sendThreadMessage,
+} from "./threads.ts";
+import {
   applyFeatureSwitch,
   listFeatureSwitchChanges,
   listFeatureSwitches,
@@ -250,10 +258,14 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   getOffer,
   declineOffer,
   listIntentMatches,
+  listIntentThreads,
+  openLeadThread,
+  openOfferThread,
+  listThreadMessages,
+  sendThreadMessage,
+  reportThreadMessage,
 };
 
-const SLICE_4 =
-  "Stage 2, slice 4 part 2 (api/st2-threads): the buyer's and the branches' threads (docs/plans/stage-2-offers.md section 1)";
 const SLICE_5 =
   "Stage 2, slice 5 (api/st2-reservations): reservations and the pickup code (docs/plans/stage-2-api.md section 8)";
 const SLICE_6 =
@@ -268,12 +280,6 @@ const SLICE_8 =
  * doesn't serve.
  */
 export const PLANNED: Readonly<Record<string, string>> = {
-  listIntentThreads: SLICE_4,
-  openLeadThread: SLICE_4,
-  openOfferThread: SLICE_4,
-  listThreadMessages: SLICE_4,
-  sendThreadMessage: SLICE_4,
-  reportThreadMessage: SLICE_4,
   previewReservation: SLICE_5,
   createReservation: SLICE_5,
   getReservation: SLICE_5,

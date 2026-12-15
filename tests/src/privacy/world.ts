@@ -613,7 +613,27 @@ export interface Requests {
     Record<"within" | "above" | "rivals" | "reconfirm" | "expired" | "withdrawn" | "declined" | "ended", string>
   >;
   readonly offerPhoto: string;
+  /**
+   * The threads (spec §5; slice 4 part 2), each between a request's buyer and one branch: `place` on `read`
+   * with the place's branch; `unknown` on `read` with `seller.stock_unknown`'s; `rivals` on `other` with the
+   * rival's; `held` on `revised` with the holder's, read-only since its revision (FQ69); `closed` on `closed`
+   * with the place's branch, which never offered there, so its buyer alone reads it. Each thread's id and
+   * its messages' ids and bodies for its buyer and its branch's sales clerk alone (T10; FQ48).
+   */
+  readonly threads: Readonly<Record<ThreadOf, string>>;
+  /**
+   * Their messages: on `place`, the buyer's question `asked` (which the place's clerk reported, its note
+   * Studio's alone, T13), the branch's answer `answered` and `hidden`, a branch's message Studio hid, its
+   * body no one's (spec §19); `unknowns` on `unknown` and `holds` on `held`, the branch's; `others` on
+   * `rivals` and `closes` on `closed`, the buyer's.
+   */
+  readonly messages: Readonly<Record<MessageOf, string>>;
 }
+
+/** The threads of `Requests["threads"]`. */
+export type ThreadOf = "place" | "unknown" | "rivals" | "held" | "closed";
+/** The messages of `Requests["messages"]`. */
+export type MessageOf = "asked" | "answered" | "hidden" | "unknowns" | "others" | "holds" | "closes";
 
 /** The shops of `Requests["offerShops"]`. */
 export type OfferShop = "place" | "rival" | OfferSeller;
@@ -1544,7 +1564,8 @@ export async function plantWorld(
     // other buyer the rival's (`Requests["offers"]`; the rival's offer on `read` is above its budget).
     const own = approved("the requests place", "seller.eligible_branch", true, ["buyer.owner"]);
     const rival = approved("the requests place's rival", "seller.competing_branch", true, ["buyer.other"]);
-    const unknown = approved("seller.stock_unknown's shop", "seller.stock_unknown");
+    // `seller.stock_unknown`'s branch: the owning buyer reads it in its thread on `read` (`Requests["threads"]`).
+    const unknown = approved("seller.stock_unknown's shop", "seller.stock_unknown", true, ["buyer.owner"]);
     const holder = approved(
       "seller.offer_holder_lost_eligibility's shop",
       "seller.offer_holder_lost_eligibility",
@@ -1604,6 +1625,22 @@ export async function plantWorld(
       ended: random("off"),
     };
     const offerPhoto = random("upl");
+    const threads = {
+      place: random("thr"),
+      unknown: random("thr"),
+      rivals: random("thr"),
+      held: random("thr"),
+      closed: random("thr"),
+    };
+    const messages = {
+      asked: random("msg"),
+      answered: random("msg"),
+      hidden: random("msg"),
+      unknowns: random("msg"),
+      others: random("msg"),
+      holds: random("msg"),
+      closes: random("msg"),
+    };
     const photo = random("upl");
     const foreignPhoto = random("upl");
     const pendingPhoto = random("upl");
@@ -1966,6 +2003,108 @@ export async function plantWorld(
         await tx`UPDATE app.intent SET revision = 2, version = 2, updated_at = ${AT} WHERE id = ${ids[which]}`;
       }
 
+      // Slice 4 part 2's threads (`Requests["threads"]`), as openLeadThread, openOfferThread and
+      // sendThreadMessage write them (db/migrations/0026): each thread's id and its messages' ids and bodies
+      // for its buyer and its branch's sales clerk alone (T10), a message naming its side, never its sender
+      // (FQ48); each message's delivery id no one's; `hidden`'s body no one's once Studio hid it (spec §19).
+      const bodies = new Map<string, string>();
+      const conversation = async (t: {
+        readonly id: string;
+        readonly label: string;
+        readonly intent: keyof Requests["intents"];
+        readonly shop: ReturnType<typeof approved>;
+        readonly buyer: string;
+        readonly readers: readonly Role[];
+        readonly opener: "buyer" | "branch";
+        readonly messages: readonly { readonly id: string; readonly author: "buyer" | "branch"; hidden?: true }[];
+      }) => {
+        sentinels.push(shopSentinel(`${t.label}'s id`, [t.id], t.readers));
+        await tx`INSERT INTO app.thread (id, intent_id, branch_id, opened_by, created_at)
+                 VALUES (${t.id}, ${ids[t.intent]}, ${t.shop.branch}, ${t.opener}, ${AT})`;
+        for (const [position, m] of t.messages.entries()) {
+          const what = `${t.label}'s message ${String(position + 1)}`;
+          const body = nameSentinel(`${what}'s body`, m.hidden ? [] : t.readers);
+          const delivery = randomUUID();
+          bodies.set(m.id, body.name);
+          sentinels.push(
+            shopSentinel(`${what}'s id`, [m.id], t.readers),
+            body,
+            shopSentinel(`${what}'s delivery id`, [delivery], []),
+          );
+          const by = m.author === "buyer" ? t.buyer : staffUsers[t.shop.clerk];
+          await tx`
+            INSERT INTO app.thread_message (id, thread_id, author, sent_by, delivery_id, body, sent_at)
+            VALUES (${m.id}, ${t.id}, ${m.author}, ${by}, ${delivery}, ${body.name}, ${AT})`;
+          if (m.hidden) await tx`UPDATE app.thread_message SET hidden_at = ${AT} WHERE id = ${m.id}`;
+        }
+      };
+      await conversation({
+        id: threads.place,
+        label: "the place's thread on read",
+        intent: "read",
+        shop: own,
+        buyer: owner,
+        readers: ["buyer.owner", own.clerk],
+        opener: "branch",
+        messages: [
+          { id: messages.asked, author: "buyer" },
+          { id: messages.answered, author: "branch" },
+          { id: messages.hidden, author: "branch", hidden: true },
+        ],
+      });
+      await conversation({
+        id: threads.unknown,
+        label: "seller.stock_unknown's thread on read",
+        intent: "read",
+        shop: unknown,
+        buyer: owner,
+        readers: ["buyer.owner", unknown.clerk],
+        opener: "branch",
+        messages: [{ id: messages.unknowns, author: "branch" }],
+      });
+      await conversation({
+        id: threads.rivals,
+        label: "the rival's thread on other",
+        intent: "other",
+        shop: rival,
+        buyer: other,
+        readers: ["buyer.other", rival.clerk],
+        opener: "buyer",
+        messages: [{ id: messages.others, author: "buyer" }],
+      });
+      await conversation({
+        id: threads.held,
+        label: "seller.offer_holder_lost_eligibility's thread on revised",
+        intent: "revised",
+        shop: holder,
+        buyer: owner,
+        readers: ["buyer.owner", holder.clerk],
+        opener: "branch",
+        messages: [{ id: messages.holds, author: "branch" }],
+      });
+      await conversation({
+        id: threads.closed,
+        label: "the place's thread on the closed request",
+        intent: "closed",
+        shop: own,
+        buyer: owner,
+        readers: ["buyer.owner"],
+        opener: "buyer",
+        messages: [{ id: messages.closes, author: "buyer" }],
+      });
+      // The place's clerk reported the buyer's question (reportThreadMessage): its id and note no one's
+      // until Studio's queue (slice 8, T13).
+      {
+        const report = random("rpt");
+        const note = nameSentinel("what the place's clerk wrote reporting a thread's message", []);
+        sentinels.push(note, shopSentinel("the place's clerk's report of a thread's message's id", [report], []));
+        await tx`
+          INSERT INTO app.thread_message_report (id, message_id, thread_id, reported_by, user_id, reason, note, body,
+                                                 created_at)
+          VALUES (${report}, ${messages.asked}, ${threads.place}, 'branch', ${staffUsers[own.clerk]},
+                  'contact_details', ${note.name}, ${bodies.get(messages.asked) ?? ""}, ${AT})`;
+      }
+
       // The owning buyer's request naming the roles' family: a 43″ screen at least (the schema's
       // comparison), new, in Mes zones and the place's zone. Told to the place's branch, which the
       // predicate admits by its `fits` registration, and to `seller.eligibility_lost`'s before Studio
@@ -2028,6 +2167,8 @@ export async function plantWorld(
       },
       offers,
       offerPhoto,
+      threads,
+      messages,
     };
   }
 
