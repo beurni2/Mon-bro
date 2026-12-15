@@ -276,7 +276,7 @@ describe("Dockerfile", () => {
 
   it("names no secret, key, password or environment file in what it sets or copies, and adds nothing from outside", () => {
     const secretLike =
-      /(SECRET|TOKEN|PASSWORD|API_?KEY|SERVICE_?KEY|SESSION_KEY|TOTP_KEY|DATABASE_URL|DEV_TEST_CODES|\.env\b|\.pem\b|id_rsa)/i;
+      /(SECRET|TOKEN|PASSWORD|API_?KEY|SERVICE_?KEY|SESSION_KEY|TOTP_KEY|PICKUP_KEY|DATABASE_URL|DEV_TEST_CODES|\.env\b|\.pem\b|id_rsa)/i;
     for (const instruction of dockerfile()) {
       expect(`${instruction.name} ${instruction.args}`).not.toMatch(secretLike);
     }
