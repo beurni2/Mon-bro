@@ -625,7 +625,7 @@ const movementItems = labCatalog.movements.map((movement) => ({
   units: movementUnits(movement),
   by: recordedBy(movement),
   at: movement.recorded_at,
-  note: movement.note,
+  ...(movement.note === undefined ? {} : { note: movement.note }),
 }));
 const stockLines = labCatalog.lines.map((line) => ({ ...line, conditionWord: conditionWord(line.condition) }));
 /** The TV's new line: the catalog allows it used too, and the branch holds none used yet. */

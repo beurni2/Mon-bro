@@ -96,9 +96,13 @@ export const ownMovement = (movement: MovementBody): OwnMovement => ({
   counts_after: ownCounts(movement.counts_after),
   version_after: movement.version_after,
   ...(movement.note === undefined ? {} : { note: movement.note }),
+  // A person's name only on a branch's own movement (the contract says it comes "with branch"):
+  // a reservation's hold or release names no one, whatever an answer carries (T9, FQ48).
   recorded_by: {
     source: movement.recorded_by.source,
-    ...(movement.recorded_by.display_name === undefined ? {} : { display_name: movement.recorded_by.display_name }),
+    ...(movement.recorded_by.source !== "branch" || movement.recorded_by.display_name === undefined
+      ? {}
+      : { display_name: movement.recorded_by.display_name }),
   },
   recorded_at: movement.recorded_at,
 });

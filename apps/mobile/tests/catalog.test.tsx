@@ -386,7 +386,8 @@ test("a reservation's hold and release read in the history by their own words, n
     pooled_delta: 0,
     counts_after: { on_hand: 10, free, reserved, pooled: 0 },
     version_after: reason === "reserve" ? 2 : 3,
-    recorded_by: { source: "reservation" as const },
+    // Planted: a name the app must never keep or show beside a reservation's movement (FQ48).
+    recorded_by: { source: "reservation" as const, display_name: "SENTINEL_BUYER_NAME" },
     recorded_at: `2026-12-09T07:${minute}:00.000Z`,
   });
   world.movements.unshift(at("10", "reserve", 8, 2));
@@ -400,6 +401,8 @@ test("a reservation's hold and release read in the history by their own words, n
   expect(screen.queryByText(`+0${NBSP}unités`)).toBeNull();
   expect(screen.getAllByText(new RegExp(`^${tp("stock.byReservation")} · `))).toHaveLength(2);
   expect(screen.queryByText(new RegExp(tp("stock.byBranch")))).toBeNull();
+  expect(screen.queryByText(/SENTINEL_BUYER_NAME/)).toBeNull();
+  expect(savedCache()).not.toContain("SENTINEL_BUYER_NAME");
 });
 
 test("the server's refusals are said: not enough free stock, with what's free, and a reference no longer active", async () => {
