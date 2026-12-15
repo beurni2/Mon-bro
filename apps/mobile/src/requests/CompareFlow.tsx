@@ -32,7 +32,7 @@ import {
 } from "../screens/Compare.tsx";
 import { tooManyTitle } from "../screens/failures.ts";
 import { useAnnounce, useFocusOnClose } from "../ui/a11y.ts";
-import { compareOf, mayDecline, referenceOf, stateAt, withinBudget, type RequestFacts } from "./matchWords.ts";
+import { compareOf, mayDecline, referenceOf, stateAt, type RequestFacts } from "./matchWords.ts";
 
 /** How often, at the longest, the server's time is moved on by the phone's clock between reads. */
 const TICK_MS = 30_000;
@@ -339,7 +339,7 @@ export function TheirOfferScreen() {
   }
 
   const checked = mine ? checkedVersions.data[mine.id] === mine.version : false;
-  const ready = mine && found ? { offer: withinBudget(mine, found.max_total_xof), request: factsOf(found) } : null;
+  const ready = mine && found ? { offer: mine, request: factsOf(found) } : null;
   return (
     <>
       <Stack.Screen options={{ gestureEnabled: !asking }} />

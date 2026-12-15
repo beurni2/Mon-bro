@@ -301,7 +301,7 @@ test("a revised offer opens on Comparer les changements until Vérifier la nouve
   expect(screen.getByTestId("offer-head")).toBeTruthy();
 });
 
-test("an earlier version above the budget is never shown: the offer opens as a first one (T8)", async () => {
+test("an earlier version the server leaves out above the budget: the offer opens as a first one (T8)", async () => {
   signIn();
   const intent = published({ offers_received: 1, max_total_xof: 185_000 });
   const offer = theirOffer(intent, {

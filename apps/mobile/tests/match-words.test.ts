@@ -20,7 +20,6 @@ import {
   stateAt,
   statusOf,
   termsRowsOf,
-  withinBudget,
   type RequestFacts,
 } from "../src/requests/matchWords.ts";
 
@@ -217,6 +216,22 @@ test("a reconfirmation for another quantity labels the earlier total with its ow
   expect(changes?.beforeSpoken.startsWith(tb("compare.oldTotalForOne"))).toBe(true);
 });
 
+test("the earlier version's own quantity, when the answer says it, wins over the one read back", () => {
+  const before = revised.previous as NonNullable<TheirOffer["previous"]>;
+  // Terms that read back as 2 articles, said to be for 1: the answer's word stands.
+  const said = offer({
+    quantity: 2,
+    previous: { ...before, unitPrice: 60_000, fees: [], total: 120_000, quantity: 1 },
+  });
+  expect(changesOf(said, NOW)?.beforeLabel).toBe(tb("compare.oldTotalForOne"));
+  // The same terms with no quantity said read back as 2, the offer's own: « Avant ».
+  const unsaid = offer({
+    quantity: 2,
+    previous: { ...before, unitPrice: 60_000, fees: [], total: 120_000, quantity: null },
+  });
+  expect(changesOf(unsaid, NOW)?.beforeLabel).toBe(tb("compare.before"));
+});
+
 test("F29's price rows: the unit price, then each fee, or « Frais obligatoires » at 0 F CFA", () => {
   expect(priceRowsOf(active)).toEqual([
     { label: tb("compare.unitPrice"), value: formatAmount(165_000) },
@@ -232,16 +247,6 @@ test("F29's price rows: the unit price, then each fee, or « Frais obligatoires 
   expect(terms[0]?.label).toBe(tb("compare.condition"));
   expect(terms.at(-1)?.label).toBe(tb("compare.warrantyDeclared"));
   expect(terms.slice(1, -1).map((row) => row.value)).toEqual(active.variant.attributes.map((one) => one.display));
-});
-
-test("an earlier version is kept up to the budget and left out above it, the offer itself unchanged (T8)", () => {
-  const before = revised.previous;
-  if (!before) throw new Error("the revised example has an earlier version");
-  expect(withinBudget(revised, before.total)).toBe(revised);
-  const hidden = withinBudget(revised, before.total - 1);
-  expect(hidden.previous).toBeNull();
-  expect({ ...hidden, previous: revised.previous }).toEqual(revised);
-  expect(withinBudget(active, 1)).toBe(active);
 });
 
 test("the buyer may decline only an offer still in the comparison", () => {

@@ -1015,7 +1015,11 @@ export const isBuyerOffer = (value: unknown): value is BuyerOfferBody =>
   isOptional(value.revised_at, isInstant) &&
   isOptional(
     value.previous,
-    (previous) => isObject(previous) && isWhole(previous.version, 1) && isOfferTerms(previous),
+    (previous) =>
+      isObject(previous) &&
+      isWhole(previous.version, 1) &&
+      isOptional(previous.quantity, (quantity) => isWhole(quantity, 1)) &&
+      isOfferTerms(previous),
   ) &&
   isInstant(value.server_time);
 

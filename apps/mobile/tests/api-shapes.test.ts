@@ -521,6 +521,11 @@ test("the buyer's offers are read as the contract gives them, and one missing wh
   for (const value of offers) expect(isBuyerOffer(value)).toBe(true);
   const revised = offers.find((one) => one.previous !== undefined);
   expect(revised).toBeDefined();
+  // The earlier version's quantity (the api lane's PR #161): optional, a whole number of at least 1.
+  const before = (revised as { previous: Record<string, unknown> }).previous;
+  expect(isBuyerOffer({ ...revised, previous: { ...before, quantity: undefined } })).toBe(true);
+  expect(isBuyerOffer({ ...revised, previous: { ...before, quantity: 0 } })).toBe(false);
+  expect(isBuyerOffer({ ...revised, previous: { ...before, quantity: 1.5 } })).toBe(false);
   const [offer] = offers as [Record<string, unknown>];
   const page = pages.find((one) => one.items.length > 0) as { items: Record<string, unknown>[] };
   const [card] = page.items as [Record<string, unknown>];

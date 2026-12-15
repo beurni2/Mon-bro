@@ -48,8 +48,10 @@ export type TheirOffer = TheirTerms & {
   state: MatchState;
   receivedAt: string;
   revisedAt: string | null;
-  /** The version a revision replaced, for "Comparer les changements" (T27). */
-  previous: (TheirTerms & { version: number }) | null;
+  /** The version a revision replaced, for "Comparer les changements" (T27), with the quantity it was
+   * for when the answer says it (null in an answer from before the api lane's PR #161). The server
+   * leaves it out while its total is above the request's budget (T8). */
+  previous: (TheirTerms & { version: number; quantity: number | null }) | null;
 };
 
 /** A request's offers, or one offer, with the server's time of the answer. */
@@ -85,7 +87,9 @@ export const theirOffer = (body: BuyerOfferBody): TheirOffer => ({
   state: body.state,
   receivedAt: body.received_at,
   revisedAt: body.revised_at ?? null,
-  previous: body.previous ? { ...termsOf(body.previous), version: body.previous.version } : null,
+  previous: body.previous
+    ? { ...termsOf(body.previous), version: body.previous.version, quantity: body.previous.quantity ?? null }
+    : null,
 });
 
 /** The most pages read in one go: a request gets far fewer offers. */

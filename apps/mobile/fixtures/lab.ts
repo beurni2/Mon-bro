@@ -862,7 +862,7 @@ const theirOffer = (
   state: "active" as TheirState,
   receivedAt,
   revisedAt: null as string | null,
-  previous: null as (ReturnType<typeof theirTerms> & { version: number }) | null,
+  previous: null as (ReturnType<typeof theirTerms> & { version: number; quantity: number | null }) | null,
 });
 const hisenseOffer = theirOffer(
   "off_tv43_wend",
@@ -899,7 +899,7 @@ export const labCompare = {
     ...theirTerms(hisenseModel, 135_000, 6),
     version: 2,
     revisedAt: "2026-12-02T13:40:00.000Z",
-    previous: { ...theirTerms(hisenseModel, 125_000, 6), version: 1 },
+    previous: { ...theirTerms(hisenseModel, 125_000, 6), version: 1, quantity: 1 },
   },
   revisedNow: "2026-12-02T13:45:00.000Z",
   /** F34: read on 4 December at 18:05, five minutes after its validity. */

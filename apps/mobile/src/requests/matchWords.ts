@@ -229,9 +229,9 @@ export function alternativeOf(offer: TheirOffer, request: RequestFacts) {
 /** One row of F33's "Comparer les changements": the new value, or the old one « · inchangé(e) ». */
 export type ChangeRow = { label: string; value: string; changed: boolean };
 
-/** The quantity a version priced: the server's total is the unit price times the quantity plus the
- * fees (services/api/src/offers.ts), so it reads back exactly; null when it can't be (a unit price of
- * 0 F CFA). The contract's earlier version names no quantity of its own. */
+/** The quantity a version priced, for an answer that doesn't say it (`OfferVersion.quantity` came with
+ * the api lane's PR #161): the server's total is the unit price times the quantity plus the fees
+ * (services/api/src/offers.ts), so it reads back exactly; null when it can't be. */
 export function quantityOf(terms: Pick<TheirTerms, "unitPrice" | "fees" | "total">): number | null {
   if (terms.unitPrice <= 0) return null;
   const quantity = (terms.total - terms.fees.reduce((sum, fee) => sum + fee.amount, 0)) / terms.unitPrice;
@@ -240,12 +240,12 @@ export function quantityOf(terms: Pick<TheirTerms, "unitPrice" | "fees" | "total
 
 /** F33: the total before and after, and État, Garantie and Validité (ux §23: the changed amount,
  * condition or expiry highlighted). A reconfirmation for a new quantity labels the earlier total with
- * its own quantity (« Ancien total pour 1 article »), so two totals for different quantities never read
- * as one before and after. */
+ * its own quantity (« Ancien total pour 1 article »), the one the answer says or else read back from
+ * its terms, so two totals for different quantities never read as one before and after. */
 export function changesOf(offer: TheirOffer, now: number) {
   const before = offer.previous;
   if (!before) return null;
-  const quantityBefore = quantityOf(before);
+  const quantityBefore = before.quantity ?? quantityOf(before);
   const beforeLabel =
     quantityBefore !== null && quantityBefore !== offer.quantity
       ? totalLabel(quantityBefore, true)
@@ -305,12 +305,4 @@ export const isHistory = (state: MatchState) => state === "withdrawn" || state =
 
 /** Whether the buyer may decline it: only an offer still in the comparison (the contract refuses a
  * reserved one, and the others are out of it already). */
-/**
- * An earlier version above the budget is never shown (T8): the buyer sees the offer as a first one,
- * as if that version had never reached them. The api lane will leave it out of getOffer itself;
- * until then the app does, against the request's budget as its own getIntent reads it.
- */
-export const withinBudget = (offer: TheirOffer, maxTotal: number): TheirOffer =>
-  offer.previous && offer.previous.total > maxTotal ? { ...offer, previous: null } : offer;
-
 export const mayDecline = (state: MatchState) => state === "active" || state === "to_reconfirm";

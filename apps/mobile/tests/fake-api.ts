@@ -1849,6 +1849,18 @@ export function theirOffer(intent: FakeIntent, more: Partial<FakeTheirOffer> = {
   return offer;
 }
 
+/** An offer as the server answers it to its buyer: its earlier version left out while that total is
+ * above the request's budget now (T8; the api lane's PR #161). */
+const served = (offer: FakeTheirOffer, intent: FakeIntent) => {
+  const { previous, ...rest } = offer;
+  const before = previous as { total_xof: number } | undefined;
+  return {
+    ...rest,
+    ...(before && before.total_xof <= intent.max_total_xof ? { previous: before } : {}),
+    server_time: world.intentTime,
+  };
+};
+
 /** The buyer's request an offer answers, when it's within its budget: one above it is not there (T8). */
 function shownOffer(id: string): { offer: FakeTheirOffer; intent: FakeIntent } | null {
   const offer = world.theirOffers.find((one) => one.id === id);
@@ -1879,13 +1891,13 @@ function theirOffersAnswer(
               ? recent(b).localeCompare(recent(a))
               : a.received_at.localeCompare(b.received_at)) || a.id.localeCompare(b.id),
       )
-      .map((one) => ({ ...one, server_time: world.intentTime }));
+      .map((one) => served(one, intent));
     return json(200, { ...paged(items, query), server_time: world.intentTime });
   }
   const one = /^\/v1\/offers\/([^/]+)$/.exec(path);
   if (method === "GET" && one) {
     const shown = shownOffer(one[1] ?? "");
-    return shown ? json(200, { ...shown.offer, server_time: world.intentTime }) : refusal(404, "NOT_FOUND");
+    return shown ? json(200, served(shown.offer, shown.intent)) : refusal(404, "NOT_FOUND");
   }
   const declined = /^\/v1\/offers\/([^/]+)\/decline$/.exec(path);
   if (method === "POST" && declined) {
@@ -1895,7 +1907,7 @@ function theirOffersAnswer(
       return refusal(409, "VERSION_CONFLICT", { current_version: shown.offer.version });
     if (shown.offer.state === "reserved") return refusal(409, "STATE_CONFLICT");
     shown.offer.state = "declined";
-    return json(201, { ...shown.offer, server_time: world.intentTime });
+    return json(201, served(shown.offer, shown.intent));
   }
   return null;
 }
