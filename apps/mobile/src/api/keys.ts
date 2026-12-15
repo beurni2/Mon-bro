@@ -56,6 +56,12 @@ export const keys = {
   mySuggestions: () => ["my-suggestions"] as const,
   /** One suggestion of the buyer's, with its exchanges and the catalog's entry: memory only. */
   suggestion: (suggestionId: string) => ["suggestion", suggestionId] as const,
+  /** Slice 6b (B09): a request's offers in one order, and one offer: their prices and the signed URLs
+   * of their photos stay in memory only (T14, T71). */
+  matches: (intentId: string, sort: string) => ["matches", intentId, sort] as const,
+  /** Every order of one request's offers, to read them all again after a decline. */
+  matchesOf: (intentId: string) => ["matches", intentId] as const,
+  theirOffer: (offerId: string) => ["their-offer", offerId] as const,
   /** An upload's ticket holds its signed URL: never persisted (T14). */
   upload: (uploadId: string) => ["upload", uploadId] as const,
 };
