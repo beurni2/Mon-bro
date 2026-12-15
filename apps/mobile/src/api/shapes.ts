@@ -11,6 +11,7 @@ import type {
   BranchProductBatch,
   BranchProductPage,
   BranchProductRegistration,
+  BuyerOffer,
   BuyerUpload,
   CatalogBrandPage,
   CatalogCounts,
@@ -31,6 +32,7 @@ import type {
   Intent,
   IntentChange,
   IntentCreate,
+  IntentMatchPage,
   IntentPage,
   IntentPreview,
   IntentPreviewRequest,
@@ -122,6 +124,9 @@ export type BranchOfferPageBody = Static<typeof BranchOfferPage>;
 export type BranchOfferSummaryBody = BranchOfferPageBody["items"][number];
 export type OfferCreateBody = Static<typeof OfferCreate>;
 export type OfferReviseBody = Static<typeof OfferRevise>;
+/** Slice 6b (B09): an offer as its request's buyer reads it, and the request's offers. */
+export type BuyerOfferBody = Static<typeof BuyerOffer>;
+export type IntentMatchPageBody = Static<typeof IntentMatchPage>;
 /** An invitation waiting for the caller, with what it would give at its branch: the api lane adds
  * `capabilities` in its slice 7 (agreed 2026-12-10); until the contract has it, it may be absent. */
 export type InvitationBody = ProBody["invitations"][number];
@@ -987,3 +992,50 @@ const isBranchOfferSummary = (value: unknown) =>
 /** `GET /v1/branches/{id}/offers` (Offres): the branch's offers, newest sent first. */
 export const isBranchOfferPage = (value: unknown): value is BranchOfferPageBody =>
   isPageOf(value, isBranchOfferSummary) && isInstant((value as Fields).server_time);
+
+// Stage 2, slice 6b: the buyer's comparison (B09; T8, T14, T71, T72, T73).
+
+const BUYER_OFFER_STATES = ["active", "to_reconfirm", "withdrawn", "expired", "declined", "reserved", "suspended"];
+
+/** The terms an offer and its earlier version both state. */
+const isOfferTerms = (value: Fields) =>
+  isObject(value.product) &&
+  isVariantSummary(value.product.variant) &&
+  isWhole(value.product.catalog_version, 1) &&
+  isCondition(value.product.condition) &&
+  typeof value.product.alternative === "boolean" &&
+  isWhole(value.unit_price_xof, 0) &&
+  isListOf(value.fees, isOfferFee) &&
+  isWhole(value.total_xof, 0) &&
+  isInstant(value.valid_until) &&
+  isWhole(value.warranty_months, 0) &&
+  isOptionalText(value.note);
+
+/** `GET /v1/offers/{id}` and `POST /v1/offers/{id}/decline` (B09): an offer for its request's
+ * buyer, its photos of the actual item through short-lived URLs (T14, T71). */
+export const isBuyerOffer = (value: unknown): value is BuyerOfferBody =>
+  isObject(value) &&
+  isText(value.id) &&
+  isWhole(value.version, 1) &&
+  isText(value.intent_id) &&
+  isWhole(value.intent_revision, 1) &&
+  isBranchRef(value.branch) &&
+  isOfferTerms(value) &&
+  isWhole(value.quantity, 1) &&
+  isListOf(value.photos, isPrivatePhoto) &&
+  oneOf(...BUYER_OFFER_STATES)(value.state) &&
+  isInstant(value.received_at) &&
+  isOptional(value.revised_at, isInstant) &&
+  isOptional(
+    value.previous,
+    (previous) =>
+      isObject(previous) &&
+      isWhole(previous.version, 1) &&
+      isOptional(previous.quantity, (quantity) => isWhole(quantity, 1)) &&
+      isOfferTerms(previous),
+  ) &&
+  isInstant(value.server_time);
+
+/** `GET /v1/intents/{id}/matches` (B09): the request's offers in the order asked. */
+export const isIntentMatchPage = (value: unknown): value is IntentMatchPageBody =>
+  isPageOf(value, isBuyerOffer) && isInstant((value as Fields).server_time);

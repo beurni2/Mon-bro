@@ -450,6 +450,57 @@
     "id": "B08-suggestions-non-lues"
   },
   {
+    "id": "B09-comparer",
+    "reference": "design/reference/screens/B09-comparer.png"
+  },
+  {
+    "id": "B09-comparer-bas",
+    "reference": "design/reference/screens/B09-comparer.png"
+  },
+  {
+    "id": "B09-trier"
+  },
+  {
+    "id": "B09-comparer-hors-ligne"
+  },
+  {
+    "id": "B09-a-reconfirmer",
+    "reference": "design/reference/screens/B09-a-reconfirmer.png"
+  },
+  {
+    "id": "B09-offre",
+    "reference": "design/reference/screens/B09-offre.png"
+  },
+  {
+    "id": "B09-offre-bas",
+    "reference": "design/reference/screens/B09-offre.png"
+  },
+  {
+    "id": "B09-alternative",
+    "reference": "design/reference/screens/B09-alternative.png"
+  },
+  {
+    "id": "B09-offre-retiree",
+    "reference": "design/reference/screens/B09-offre-retiree.png"
+  },
+  {
+    "id": "B09-offre-modifiee",
+    "reference": "design/reference/screens/B09-offre-modifiee.png"
+  },
+  {
+    "id": "B09-offre-expiree",
+    "reference": "design/reference/screens/B09-offre-expiree.png"
+  },
+  {
+    "id": "B09-decliner"
+  },
+  {
+    "id": "B09-offre-declinee"
+  },
+  {
+    "id": "B09-offre-introuvable"
+  },
+  {
     "id": "B15-aucun-plan-dans-tes-zones",
     "reference": "design/reference/screens/B15-aucun-plan-dans-tes-zones.png"
   },

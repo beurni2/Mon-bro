@@ -17,6 +17,7 @@ import type { Zone } from "../api/intents.ts";
 import { tb } from "../copy/index.ts";
 import { Button } from "../ui/Button.tsx";
 import { FailurePanel, StatusCard } from "../ui/Card.tsx";
+import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { Txt } from "../ui/Txt.tsx";
 import { tooManyTitle } from "./failures.ts";
@@ -150,13 +151,16 @@ export function ManageNoticePanel({ notice, onRetry }: { notice: ManageNotice; o
 }
 
 /** F25's card: the request opened again for another unit. */
-export function Reopened({ at, now }: { at: string; now: string }) {
+export function Reopened({ at, now, onHistory }: { at: string; now: string; onHistory?: (() => void) | undefined }) {
   return (
     <StatusCard icon="check" edge="confirmed" title={tb("manage.reopenedTitle")} testID="manage-reopened-another">
       <Txt>{tb("manage.reopenedBody")}</Txt>
       <Txt variant="sub" accessibilityLabel={tb("manage.reopenedAt", { date: formatFullDateTime(at) })}>
         {tb("manage.reopenedAt", { date: formatDateTime(at, { now }) })}
       </Txt>
+      {onHistory ? (
+        <Link label={tb("compare.previousHistory")} chevron onPress={onHistory} testID="request-compare" />
+      ) : null}
     </StatusCard>
   );
 }

@@ -1248,5 +1248,20 @@ describe("M07 and M11 (slice 6)", () => {
       const style = StyleSheet.flatten(head.props.style as StyleProp<ViewStyle>);
       expect(style?.flexDirection ?? "column").toBe(row ? "row" : "column");
     });
+
+    // B09 / Offre modifiée (F33): at 200 % « Nouveau total » broke onto two lines beside the earlier
+    // total; the two totals stack instead.
+    test.each([
+      [390, 2, "stacks", false],
+      [320, 1.3, "stacks", false],
+      [390, 1.3, "keeps them side by side", true],
+      [320, 1, "keeps them side by side", true],
+    ])("%i points at text ×%d, F33's two totals %s", async (width, fontScale, _what, row) => {
+      Dimensions.set({ window: { ...window, width, fontScale } });
+      await show("B09-offre-modifiee");
+      const totals = screen.getByTestId("offer-before-after");
+      const style = StyleSheet.flatten(totals.props.style as StyleProp<ViewStyle>);
+      expect(style?.flexDirection ?? "column").toBe(row ? "row" : "column");
+    });
   });
 });

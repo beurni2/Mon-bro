@@ -222,6 +222,31 @@ test("M21's states each sit beside their own frame (app/st1-pro-staff)", () => {
     expect(STATES.find((s) => s.id === id)?.reference).toBeUndefined();
 });
 
+test("B09's states each sit beside their own frame (app/st2-offers-compare)", () => {
+  const framed: [string, string][] = [
+    ["B09-comparer", "B09-comparer"],
+    ["B09-comparer-bas", "B09-comparer"],
+    ["B09-a-reconfirmer", "B09-a-reconfirmer"],
+    ["B09-offre", "B09-offre"],
+    ["B09-offre-bas", "B09-offre"],
+    ["B09-alternative", "B09-alternative"],
+    ["B09-offre-retiree", "B09-offre-retiree"],
+    ["B09-offre-modifiee", "B09-offre-modifiee"],
+    ["B09-offre-expiree", "B09-offre-expiree"],
+  ];
+  for (const [id, frame] of framed)
+    expect(STATES.find((s) => s.id === id)?.reference).toBe(`design/reference/screens/${frame}.png`);
+  // Built from the components: no frame yet, for the next handoff.
+  for (const id of [
+    "B09-trier",
+    "B09-comparer-hors-ligne",
+    "B09-decliner",
+    "B09-offre-declinee",
+    "B09-offre-introuvable",
+  ])
+    expect(STATES.find((s) => s.id === id)?.reference).toBeUndefined();
+});
+
 test("lab:states prints the list", () => {
   const printed = execFileSync(process.execPath, [join(__dirname, "../scripts/lab-states.mts")], { encoding: "utf8" });
   expect(JSON.parse(printed)).toEqual(STATES);
