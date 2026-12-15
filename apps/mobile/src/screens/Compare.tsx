@@ -346,6 +346,8 @@ export type TheirOfferProps = {
 
 function Changes({ offer, now }: { offer: TheirOffer; now: number }) {
   const changes = changesOf(offer, now);
+  // At large text the two totals stack, the earlier above the new, so « Nouveau total » stays whole.
+  const stacked = useStacked();
   if (!changes) return null;
   return (
     <Card testID="offer-changes">
@@ -355,8 +357,8 @@ function Changes({ offer, now }: { offer: TheirOffer; now: number }) {
       <Txt variant="sub" style={styles.semibold}>
         {changes.totalLabel}
       </Txt>
-      <View style={styles.beforeAfter}>
-        <View style={styles.grow} accessible accessibilityLabel={changes.beforeSpoken}>
+      <View style={stacked ? styles.stack : styles.beforeAfter} testID="offer-before-after">
+        <View style={stacked ? styles.stack : styles.grow} accessible accessibilityLabel={changes.beforeSpoken}>
           <Txt variant="sub" style={styles.semibold}>
             {changes.beforeLabel}
           </Txt>
@@ -365,7 +367,7 @@ function Changes({ offer, now }: { offer: TheirOffer; now: number }) {
           </Txt>
         </View>
         <View
-          style={styles.grow}
+          style={stacked ? styles.stack : styles.grow}
           accessible
           accessibilityLabel={tb("compare.newTotalSpoken", { amount: changes.after.spoken })}
         >
