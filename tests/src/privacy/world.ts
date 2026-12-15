@@ -64,8 +64,11 @@ import {
   equivalenceKey,
   fold,
   newSecret,
+  pickupDigest,
+  pickupKeys,
   plantSession,
   seal,
+  sealPickupCode,
   searchText,
   totpAt,
   variantLabel,
@@ -266,7 +269,11 @@ export interface PlantedWorld extends World {
    * Sets the role's account at `reads` counted reads of `scope` (the registration counts unless said;
    * 0022, 0023), in a window starting now.
    */
-  readLimit(role: PersonRole, reads: number, scope?: "catalog_counts" | "intent_preview"): Promise<void>;
+  readLimit(
+    role: PersonRole,
+    reads: number,
+    scope?: "catalog_counts" | "intent_preview" | "pickup_reissues",
+  ): Promise<void>;
   /** A new open zone no buyer chose, in a locality of its own, for a Studio change to act on. */
   freshZone(): Promise<string>;
   /** A live preview of a fresh zone's archive, made by an operator who isn't one of the world's. */
@@ -346,6 +353,16 @@ export interface PlantedWorld extends World {
   }>;
   /** An offer's version now (slice 4). */
   offerVersion(offerId: string): Promise<number>;
+  /** An offer's current version's terms, as a buyer reserving it sends them back (B22; slice 5). */
+  offerTerms(offerId: string): Promise<{
+    readonly version: number;
+    readonly branch: string;
+    readonly variant: string;
+    readonly quantity: number;
+    readonly total: number;
+  }>;
+  /** A reservation's version now (slice 5). */
+  reservationVersion(reservationId: string): Promise<number>;
   /** A new ready photo of the actual item (`offer_photo`) of the shop's merchant by its sales clerk, never attached. */
   freshOfferPhoto(shop: OfferShop): Promise<string>;
   /** A new ready request photo of the role's account (`request_photo`, no merchant), never attached. */
@@ -579,7 +596,9 @@ export interface Requests {
       | "outdated"
       | "withdrawn"
       | "declined"
-      | "revised",
+      | "revised"
+      | "holding"
+      | "lapsing",
       string
     >
   >;
@@ -628,7 +647,22 @@ export interface Requests {
    * `rivals` and `closes` on `closed`, the buyer's.
    */
   readonly messages: Readonly<Record<MessageOf, string>>;
+  /**
+   * Reservations (B22, B23, M12; slice 5; docs/plans/stage-2-reservations.md): the owning buyer's `held`, on
+   * `holding`, reserved two days from the world's planting, its code planted; and `lapsed`, on `lapsing`, its
+   * deadline a day after AT, so it's stored reserved but reads expired, and its request reads active again
+   * (A05; T1). Each reserves one unit of the catalog's variant, new, at the world's first branch, through
+   * that branch's offer (`reservedOffers`): the branch whose merchant Studio asked for information since, so
+   * each reads its branch suspended (FQ46). The first branch's line holds their two units reserved. Each
+   * reservation's id, reference, purchase's id and amount are for its buyer and the branch's staff who
+   * confirm pickups (staff.owner, cashier.branch); the code is its buyer's alone, in getPickupCode alone (T13).
+   */
+  readonly reservations: Readonly<Record<ReservationOf, string>>;
+  readonly reservedOffers: Readonly<Record<ReservationOf, string>>;
 }
+
+/** The reservations of `Requests["reservations"]`. */
+export type ReservationOf = "held" | "lapsed";
 
 /** The threads of `Requests["threads"]`. */
 export type ThreadOf = "place" | "unknown" | "rivals" | "held" | "closed";
@@ -989,8 +1023,10 @@ export async function plantWorld(
   const competitorName = nameSentinel("the competitor's business name", [...C_STAFF, ...DOSSIER_READERS]);
   const businessPhone = phoneSentinel("the merchant's business number");
   const competitorPhone = phoneSentinel("the competitor's business number");
-  const branchName = nameSentinel("the first branch's name", refs(FIRST_BRANCH_STAFF));
-  const landmark = nameSentinel("the first branch's landmark", FIRST_BRANCH_STAFF);
+  // The owning buyer holds reservations at the first branch (`Requests["reservations"]`), so reads its name,
+  // id, merchant's id and landmark there, in Reservation.branch and its pickup place (B22).
+  const branchName = nameSentinel("the first branch's name", [...refs(FIRST_BRANCH_STAFF), "buyer.owner"]);
+  const landmark = nameSentinel("the first branch's landmark", [...FIRST_BRANCH_STAFF, "buyer.owner"]);
   const otherBranchName = nameSentinel("the second branch's name", refs(SECOND_BRANCH_STAFF));
   const archivedBranchName = nameSentinel("the branch in the archived zone's name", refs(["staff.owner"]));
   const suspendedBranchName = nameSentinel("the suspended branch's name", refs(SUSPENDED_BRANCH_STAFF));
@@ -1024,8 +1060,8 @@ export async function plantWorld(
     suspendedBranchName,
     competitorBranchName,
     reason,
-    shopSentinel("the merchant's id", [merchant], [...refs(MERCHANT_STAFF), ...DOSSIER_READERS]),
-    shopSentinel("the first branch's id", [branch], refs(FIRST_BRANCH_STAFF)),
+    shopSentinel("the merchant's id", [merchant], [...refs(MERCHANT_STAFF), ...DOSSIER_READERS, "buyer.owner"]),
+    shopSentinel("the first branch's id", [branch], [...refs(FIRST_BRANCH_STAFF), "buyer.owner"]),
     shopSentinel("the second branch's id", [otherBranch], refs(SECOND_BRANCH_STAFF)),
     shopSentinel("the branch in the archived zone's id", [archivedBranch], refs(["staff.owner"])),
     shopSentinel("the suspended branch's id", [suspendedBranch], refs(SUSPENDED_BRANCH_STAFF)),
@@ -1613,6 +1649,8 @@ export async function plantWorld(
       withdrawn: random("int"),
       declined: random("int"),
       revised: random("int"),
+      holding: random("int"),
+      lapsing: random("int"),
     };
     const offers = {
       within: random("off"),
@@ -1625,6 +1663,8 @@ export async function plantWorld(
       ended: random("off"),
     };
     const offerPhoto = random("upl");
+    const reservations = { held: random("rsv"), lapsed: random("rsv") };
+    const reservedOffers = { held: random("off"), lapsed: random("off") };
     const threads = {
       place: random("thr"),
       unknown: random("thr"),
@@ -1847,9 +1887,11 @@ export async function plantWorld(
         const created = lapsed ? DAY_BEFORE : AT;
         await tx`
           INSERT INTO app.intent (id, user_id, reference, state, revision, routing, max_total_xof, description,
-                                  version, expires_at, created_at, updated_at)
+                                  version, expires_at, reserved_until, created_at, updated_at)
           VALUES (${id}, ${buyer}, ${reference.reference}, ${state}, 1, 1, ${budget.amount}, ${note.name}, 1,
-                  ${lapsed ? AT : tx`pg_catalog.clock_timestamp() + interval '7 days'`}, ${created}, ${created})`;
+                  ${lapsed ? AT : tx`pg_catalog.clock_timestamp() + interval '7 days'`},
+                  ${state === "reserved" ? tx`pg_catalog.clock_timestamp() + interval '7 days'` : null}, ${created},
+                  ${created})`;
         await tx`
           INSERT INTO app.intent_revision (intent_id, revision, entry_id, entry_version, requirements, condition,
                                            quantity, warranty, accepts_alternatives, created_at)
@@ -2141,6 +2183,132 @@ export async function plantWorld(
         await tx`INSERT INTO app.intent_photo (intent_id, upload_id, position, attached_at)
                  VALUES (${catalogRequest}, ${catalogPhoto}, 0, ${AT})`;
       }
+
+      // Slice 5's reservations (`Requests["reservations"]`), as createReservation writes them
+      // (db/migrations/0027): the request, the world's first branch's offer on it at version 1, the reservation
+      // with that version's terms and the branch's pickup place, the reserve movement on the first branch's line
+      // under a key of the buyer's, the purchase, the code's digest and sealed copy, and the request reserved
+      // until the deadline. Each is made after the line's last movement (`plantStock`, within a day of AT), so
+      // its instants are its own. No lapse job: reads need none (T1), and nothing here runs the worker.
+      {
+        const keys = pickupKeys(auth.pickupKey);
+        // The first branch's staff who answer requests read its offers (listBranchOffers), each naming its
+        // request; those who confirm pickups read its reservations (listBranchReservations); the buyer both.
+        const answering: Role[] = ["staff.owner", "staff.manager", "seller.eligible_branch"];
+        const confirming: Role[] = ["staff.owner", "cashier.branch"];
+        const [later] = await tx<{ at: string }[]>`
+          SELECT (pg_catalog.date_trunc('second', pg_catalog.clock_timestamp()) + interval '2 days')::text AS at`;
+        const plans = [
+          {
+            which: "lapsed",
+            intent: "lapsing",
+            since: DAY_BEFORE,
+            created: "2026-12-03T09:00:00Z",
+            deadline: "2026-12-04T09:00:00Z",
+          },
+          { which: "held", intent: "holding", since: AT, created: "2026-12-03T10:00:00Z", deadline: later?.at ?? "" },
+        ] as const;
+        for (const r of plans) {
+          const label = `the owning buyer's ${r.which} reservation`;
+          const intentId = ids[r.intent];
+          const offerId = reservedOffers[r.which];
+          const reservationId = reservations[r.which];
+          const purchaseId = random("pur");
+          // The branch that offered reads the request's id and reference in its ended lead, never more (FQ69).
+          const reference = referenceSentinel(`${label}'s request's reference`, ["buyer.owner", ...answering]);
+          const budget = amountSentinel(`${label}'s request's budget`, ["buyer.owner"]);
+          const description = nameSentinel(`${label}'s request's description`, ["buyer.owner"]);
+          const price = priceSentinel(`${label}'s price`, ["buyer.owner", ...answering, ...confirming]);
+          const note = nameSentinel(`${label}'s offer's note`, ["buyer.owner", ...answering]);
+          const purchase = referenceSentinel(`${label}'s purchase's reference`, ["buyer.owner", ...confirming]);
+          const code = plantedCode();
+          sentinels.push(
+            shopSentinel(`${label}'s request's id`, [intentId], ["buyer.owner", ...answering]),
+            reference,
+            budget,
+            description,
+            price,
+            note,
+            purchase,
+            shopSentinel(`${label}'s offer's id`, [offerId], ["buyer.owner", ...answering]),
+            shopSentinel(`${label}'s id`, [reservationId], ["buyer.owner", ...confirming]),
+            shopSentinel(`${label}'s purchase's id`, [purchaseId], ["buyer.owner", ...confirming]),
+            // The code: its buyer's, in getPickupCode's answer alone, while it reads reserved (T13).
+            {
+              label: `${label}'s pickup code`,
+              forms: [code],
+              visibleTo: r.which === "held" ? ["buyer.owner"] : [],
+              onlyIn: ["getPickupCode"],
+            },
+          );
+          await tx`
+            INSERT INTO app.intent (id, user_id, reference, state, revision, routing, max_total_xof, description,
+                                    version, expires_at, reserved_until, created_at, updated_at)
+            VALUES (${intentId}, ${owner}, ${reference.reference}, 'reserved', 1, 1, ${budget.amount},
+                    ${description.name}, 1, pg_catalog.clock_timestamp() + interval '7 days',
+                    ${r.deadline}::timestamptz, ${r.since}, ${r.since})`;
+          await tx`
+            INSERT INTO app.intent_revision (intent_id, revision, entry_id, entry_version, requirements, condition,
+                                             quantity, warranty, accepts_alternatives, created_at)
+            VALUES (${intentId}, 1, ${catalog.variant}, ${version}, '[]'::jsonb, 'new', 1, 'preferred', false,
+                    ${r.since})`;
+          // Mes zones alone, where no branch is admitted, so the request reads as no lead once a hold lapses.
+          await tx`
+            INSERT INTO app.intent_zone (intent_id, zone_id, source, added_at)
+            VALUES (${intentId}, ${zone}, 'mes_zones', ${r.since}),
+                   (${intentId}, ${ownZones.owner.open.id}, 'mes_zones', ${r.since})`;
+          await tx`
+            INSERT INTO app.intent_dispatch (intent_id, routing, branch_id, revision, dispatched_at)
+            VALUES (${intentId}, 1, ${branch}, 1, ${r.since})`;
+          await tx`
+            INSERT INTO app.offer (id, intent_id, branch_id, registration_id, version, state, created_at, updated_at)
+            VALUES (${offerId}, ${intentId}, ${branch}, ${registrations.first}, 1, 'sent', ${r.since}, ${r.since})`;
+          await tx`
+            INSERT INTO app.offer_version (offer_id, version, intent_id, intent_revision, intent_expires_at, variant_id,
+                                           catalog_version, condition, alternative, quantity, unit_price_xof, fees,
+                                           total_xof, valid_until, warranty_months, note, sent_by, sent_at,
+                                           photo_count)
+            SELECT ${offerId}, 1, i.id, 1, i.expires_at, ${catalog.variant}, ${version}, 'new', false, 1,
+                   ${price.amount}, '[]'::jsonb, ${price.amount}, i.expires_at, 12, ${note.name},
+                   ${staffUsers["seller.eligible_branch"]}, ${r.since}, 0
+            FROM app.intent i WHERE i.id = ${intentId}`;
+          await tx`
+            INSERT INTO app.reservation (id, user_id, intent_id, offer_id, offer_version, branch_id, registration_id,
+                                         variant_id, catalog_version, condition, alternative, quantity, unit_price_xof,
+                                         fees, total_xof, deadline, pickup_address, pickup_landmark, pickup_hours,
+                                         state, on_hold, version, created_at, updated_at)
+            SELECT ${reservationId}, ${owner}, ${intentId}, ${offerId}, 1, b.id, ${registrations.first},
+                   ${catalog.variant}, ${version}, 'new', false, 1, ${price.amount}, '[]'::jsonb, ${price.amount},
+                   ${r.deadline}::timestamptz, b.address, b.landmark, b.hours, 'reserved', false, 1, ${r.created},
+                   ${r.created}
+            FROM app.branch b WHERE b.id = ${branch}`;
+          const [line] = await tx<{ on_hand: number; free: number; reserved: number; version: number }[]>`
+            SELECT on_hand, free, reserved, version FROM app.branch_stock
+            WHERE branch_id = ${branch} AND variant_id = ${catalog.variant} AND condition = 'new'
+            FOR UPDATE`;
+          if (!line) throw new Error("privacy: the first branch's line wasn't made");
+          await tx`
+            INSERT INTO app.stock_move (id, branch_id, variant_id, condition, reason, on_hand_delta, free_delta,
+                                        reserved_delta, pooled_delta, on_hand_after, free_after, reserved_after,
+                                        pooled_after, version_after, note, source, recorder_id, grant_id,
+                                        reservation_id, idempotency_key, request_id, recorded_at)
+            VALUES (${random("smv")}, ${branch}, ${catalog.variant}, 'new', 'reserve', 0, -1, 1, 0, ${line.on_hand},
+                    ${line.free - 1}, ${line.reserved + 1}, 0, ${line.version + 1}, NULL, 'reservation', ${owner}, NULL,
+                    ${reservationId}, ${randomUUID()}, ${`req_${letters(11)}`}, ${r.created})`;
+          await tx`
+            UPDATE app.branch_stock
+            SET free = ${line.free - 1}, reserved = ${line.reserved + 1}, version = ${line.version + 1},
+                updated_at = ${r.created}
+            WHERE branch_id = ${branch} AND variant_id = ${catalog.variant} AND condition = 'new'`;
+          await tx`
+            INSERT INTO app.purchase (id, reservation_id, reference, amount_due_xof, state, created_at)
+            VALUES (${purchaseId}, ${reservationId}, ${purchase.reference}, ${price.amount}, 'pending', ${r.created})`;
+          await tx`
+            INSERT INTO app.pickup_credential (id, reservation_id, digest, sealed, issued_by, request_id, issued_at)
+            VALUES (${random("pkc")}, ${reservationId}, ${pickupDigest(keys, reservationId, code)},
+                    ${sealPickupCode(keys, reservationId, code)}, ${owner}, ${`req_${letters(11)}`}, ${r.created})`;
+        }
+      }
     });
     return {
       zone: place.zone,
@@ -2171,6 +2339,8 @@ export async function plantWorld(
       offerPhoto,
       threads,
       messages,
+      reservations,
+      reservedOffers,
     };
   }
 
@@ -3049,6 +3219,18 @@ export async function plantWorld(
     },
     async offerVersion(offerId) {
       const [row] = await sql<{ version: number }[]>`SELECT version FROM app.offer WHERE id = ${offerId}`;
+      return row?.version ?? 0;
+    },
+    async offerTerms(offerId) {
+      const [row] = await sql<{ version: number; branch: string; variant: string; quantity: number; total: number }[]>`
+        SELECT o.version, o.branch_id AS branch, v.variant_id AS variant, v.quantity, v.total_xof::int4 AS total
+        FROM app.offer o JOIN app.offer_version v ON v.offer_id = o.id AND v.version = o.version
+        WHERE o.id = ${offerId}`;
+      if (row === undefined) throw new Error(`privacy: no offer ${offerId}`);
+      return row;
+    },
+    async reservationVersion(reservationId) {
+      const [row] = await sql<{ version: number }[]>`SELECT version FROM app.reservation WHERE id = ${reservationId}`;
       return row?.version ?? 0;
     },
     async freshOfferPhoto(shop) {

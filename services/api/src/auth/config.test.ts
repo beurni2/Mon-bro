@@ -8,18 +8,24 @@ import { devTestNumbers } from "./sms.ts";
 const key = () => randomBytes(32).toString("base64url");
 
 describe("the sign-in's configuration", () => {
-  it("takes two different random 32-byte keys, and refuses anything else without quoting it", () => {
+  it("takes three different random 32-byte keys, and refuses anything else without quoting it", () => {
     const sessionKey = key();
-    const config = readAuthConfig("dev", { SESSION_KEY: sessionKey, TOTP_KEY: key() });
+    const config = readAuthConfig("dev", { SESSION_KEY: sessionKey, TOTP_KEY: key(), PICKUP_KEY: key() });
     expect(config.sessionKey).toHaveLength(32);
     expect(config.testCodes.size).toBe(0);
+    expect(config.pickupKey).toHaveLength(32);
     for (const env of [
-      { TOTP_KEY: key() },
-      { SESSION_KEY: "short-secret-value", TOTP_KEY: key() },
-      { SESSION_KEY: randomBytes(31).toString("base64url"), TOTP_KEY: key() },
-      { SESSION_KEY: sessionKey, TOTP_KEY: sessionKey },
-      { SESSION_KEY: Buffer.alloc(32).toString("base64url"), TOTP_KEY: key() },
-      { SESSION_KEY: key(), TOTP_KEY: Buffer.alloc(32, 7).toString("base64url") },
+      { TOTP_KEY: key(), PICKUP_KEY: key() },
+      { SESSION_KEY: "short-secret-value", TOTP_KEY: key(), PICKUP_KEY: key() },
+      { SESSION_KEY: randomBytes(31).toString("base64url"), TOTP_KEY: key(), PICKUP_KEY: key() },
+      { SESSION_KEY: sessionKey, TOTP_KEY: sessionKey, PICKUP_KEY: key() },
+      { SESSION_KEY: Buffer.alloc(32).toString("base64url"), TOTP_KEY: key(), PICKUP_KEY: key() },
+      { SESSION_KEY: key(), TOTP_KEY: Buffer.alloc(32, 7).toString("base64url"), PICKUP_KEY: key() },
+      // The pickup code's own key (slice 5): there, random, and neither of the other two.
+      { SESSION_KEY: sessionKey, TOTP_KEY: key() },
+      { SESSION_KEY: sessionKey, TOTP_KEY: key(), PICKUP_KEY: "short-secret-value" },
+      { SESSION_KEY: sessionKey, TOTP_KEY: key(), PICKUP_KEY: sessionKey },
+      { SESSION_KEY: key(), TOTP_KEY: sessionKey, PICKUP_KEY: sessionKey },
     ]) {
       let message = "";
       try {
@@ -40,9 +46,14 @@ describe("the sign-in's configuration", () => {
       ["+22600000002", "654321"],
     ]);
     expect(() =>
-      readAuthConfig("prod", { SESSION_KEY: key(), TOTP_KEY: key(), DEV_TEST_CODES: "+22600000001:123456" }),
+      readAuthConfig("prod", {
+        SESSION_KEY: key(),
+        TOTP_KEY: key(),
+        PICKUP_KEY: key(),
+        DEV_TEST_CODES: "+22600000001:123456",
+      }),
     ).toThrow(/prod refuses DEV_TEST_CODES/u);
-    expect(readAuthConfig("prod", { SESSION_KEY: key(), TOTP_KEY: key() }).testCodes.size).toBe(0);
+    expect(readAuthConfig("prod", { SESSION_KEY: key(), TOTP_KEY: key(), PICKUP_KEY: key() }).testCodes.size).toBe(0);
   });
 
   it("refuses a malformed or repeated pair, naming its place, never its number", () => {
@@ -65,7 +76,12 @@ describe("the sign-in's configuration", () => {
 
   it("gives a test number its fixed code on dev, and any other number a random one", () => {
     const sms = devTestNumbers(
-      readAuthConfig("dev", { SESSION_KEY: key(), TOTP_KEY: key(), DEV_TEST_CODES: "+22600000001:123456" }),
+      readAuthConfig("dev", {
+        SESSION_KEY: key(),
+        TOTP_KEY: key(),
+        PICKUP_KEY: key(),
+        DEV_TEST_CODES: "+22600000001:123456",
+      }),
     );
     expect(sms.codeFor("+22600000001")).toBe("123456");
     expect(sms.codeFor("+22600000009")).toMatch(/^[0-9]{6}$/u);

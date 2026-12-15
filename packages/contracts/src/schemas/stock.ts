@@ -79,7 +79,7 @@ export const StockShelfSale = named(
 
 export const StockCount = named(
   "StockCount",
-  "An inventory count: on hand becomes the number counted, and free moves by the difference, computed after the lock (T54). It always carries the version the count started from: if any movement landed since, it answers VERSION_CONFLICT and changes nothing (T22).",
+  "An inventory count: on hand becomes the number counted, and free moves by the difference, computed after the lock (T54). It always carries the version the count started from: if any movement of units on hand landed since, it answers VERSION_CONFLICT and changes nothing (T22). A reservation's reserve or release moves none, so it never stops a count.",
   input({
     reason: Type.Literal("count"),
     variant_id: variantId(),
@@ -112,8 +112,8 @@ export const StockMovementCreate = tagged(
 
 export const StockMovementReason = named(
   "StockMovementReason",
-  "Why stock moved. A branch records received, shelf_sale, count and discrepancy; a variant merge records merge_out on the duplicate's line and merge_in on the target's, one pair per branch (spec §19). Reservations, pools and handovers add their own reasons from Stage 2 on.",
-  Type.Enum(["received", "shelf_sale", "count", "discrepancy", "merge_out", "merge_in"]),
+  "Why stock moved. A branch records received, shelf_sale, count and discrepancy; a variant merge records merge_out on the duplicate's line and merge_in on the target's, one pair per branch (spec §19); a buyer's reservation records reserve, from free to reserved, and release, back to free when it's cancelled or lapses, once each (spec §9, §14; A05). Pools and handovers add their own reasons later.",
+  Type.Enum(["received", "shelf_sale", "count", "discrepancy", "merge_out", "merge_in", "reserve", "release"]),
 );
 
 export const StockMovement = named(
@@ -133,7 +133,10 @@ export const StockMovement = named(
     version_after: version("The line's version after it."),
     note: opt(Type.String()),
     recorded_by: Type.Object({
-      source: Type.Enum(["branch", "studio"], { description: "studio for a merge." }),
+      source: Type.Enum(["branch", "studio", "reservation"], {
+        description:
+          "studio for a merge; reservation for a reserve or a release, which names no one: never the buyer (FQ48).",
+      }),
       grant_id: opt(id("With branch: the staff grant it was recorded under.")),
       display_name: opt(Type.String({ description: "With branch, if the person has a name." })),
     }),

@@ -18,6 +18,7 @@ export function testAuth(testCodes: Readonly<Record<string, string>> = {}): Auth
   return {
     sessionKey: randomBytes(32),
     totpKey: randomBytes(32),
+    pickupKey: randomBytes(32),
     testCodes: new Map(Object.entries(testCodes)),
   };
 }

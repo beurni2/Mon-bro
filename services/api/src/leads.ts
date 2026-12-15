@@ -308,6 +308,7 @@ async function ownOffers(
     await offerRows(
       tx,
       tx`o.branch_id = ${branchId} AND (${only === undefined} OR o.intent_id = ANY (${[...(only ?? [])]}::text[]))`,
+      now,
     )
   ).sort(firstMade);
   const answering = await stillAnswering(
@@ -711,7 +712,7 @@ export async function dispatchNewlyAdmitted(
       SELECT i.id
       FROM app.intent i
       JOIN app.intent_revision r ON r.intent_id = i.id AND r.revision = i.revision
-      WHERE i.state = 'active' AND i.expires_at > ${at}
+      WHERE app.intent_state(i.state, i.expires_at, i.reserved_until, ${at}) = 'active'
         AND (r.entry_id IN (SELECT f.id FROM became_from f)
              OR r.entry_id IN (SELECT e.family_id FROM app.catalog_entry e
                                WHERE e.id IN (SELECT f.id FROM became_from f) AND e.family_id IS NOT NULL))

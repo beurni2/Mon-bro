@@ -20192,7 +20192,7 @@
       "post": {
         "operationId": "reissuePickupCode",
         "summary": "Issue a new pickup code",
-        "description": "For its buyer (B23): a new code, the old one void at once, the reissue audited and throttled (spec §14; T13): too many answer RATE_LIMITED. The answer carries no code; `getPickupCode` reads the new one. A redemption racing it decides with the code current when it takes the credential's lock. A reservation no longer reserved answers STATE_CONFLICT.",
+        "description": "For its buyer (B23): a new code, the old one void at once, the reissue audited and throttled (spec §14; T13): an account reissues 5 codes in an hour from the first, then RATE_LIMITED with `retry_after_seconds`, before anything is looked up (nothing kept, so the same key may be sent again); a retry under a key already answered is never limited. The answer carries no code; `getPickupCode` reads the new one. A redemption racing it decides with the code current when it takes the credential's lock. A reservation no longer reserved answers STATE_CONFLICT.",
         "parameters": [
           {
             "name": "reservation_id",
@@ -47892,7 +47892,7 @@
         ]
       },
       "StockCount": {
-        "description": "An inventory count: on hand becomes the number counted, and free moves by the difference, computed after the lock (T54). It always carries the version the count started from: if any movement landed since, it answers VERSION_CONFLICT and changes nothing (T22).",
+        "description": "An inventory count: on hand becomes the number counted, and free moves by the difference, computed after the lock (T54). It always carries the version the count started from: if any movement of units on hand landed since, it answers VERSION_CONFLICT and changes nothing (T22). A reservation's reserve or release moves none, so it never stops a count.",
         "type": "object",
         "required": [
           "reason",
@@ -48116,9 +48116,10 @@
                 "type": "string",
                 "enum": [
                   "branch",
-                  "studio"
+                  "studio",
+                  "reservation"
                 ],
-                "description": "studio for a merge."
+                "description": "studio for a merge; reservation for a reserve or a release, which names no one: never the buyer (FQ48)."
               },
               "grant_id": {
                 "type": "string",
@@ -48187,7 +48188,7 @@
         }
       },
       "StockMovementReason": {
-        "description": "Why stock moved. A branch records received, shelf_sale, count and discrepancy; a variant merge records merge_out on the duplicate's line and merge_in on the target's, one pair per branch (spec §19). Reservations, pools and handovers add their own reasons from Stage 2 on.",
+        "description": "Why stock moved. A branch records received, shelf_sale, count and discrepancy; a variant merge records merge_out on the duplicate's line and merge_in on the target's, one pair per branch (spec §19); a buyer's reservation records reserve, from free to reserved, and release, back to free when it's cancelled or lapses, once each (spec §9, §14; A05). Pools and handovers add their own reasons later.",
         "type": "string",
         "enum": [
           "received",
@@ -48195,7 +48196,9 @@
           "count",
           "discrepancy",
           "merge_out",
-          "merge_in"
+          "merge_in",
+          "reserve",
+          "release"
         ]
       },
       "StockPage": {

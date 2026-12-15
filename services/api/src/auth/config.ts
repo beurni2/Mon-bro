@@ -3,6 +3,8 @@
 // API never runs half-configured.
 // - SESSION_KEY: the key of every code's and token's keyed hash, 32 random bytes in base64url.
 // - TOTP_KEY: the key that seals Studio's TOTP secrets, 32 random bytes in base64url.
+// - PICKUP_KEY: the pickup codes' own key (slice 5; T13), 32 random bytes in base64url, apart from the
+//   other two so that a new sign-in key never voids a code: ../pickup-codes.ts derives its two subkeys.
 // - DEV_TEST_CODES (`dev` only): the founder's test numbers and their fixed codes, as
 //   `+226XXXXXXXX:NNNNNN` pairs separated by commas. `prod` refuses to start with it set.
 // Slice 8b sets them on `dev` as Fly secrets, generated inside an `ops` run, never printed (T57).
@@ -13,6 +15,7 @@ import type { Environment } from "../time/clock.ts";
 export interface AuthConfig {
   readonly sessionKey: Buffer;
   readonly totpKey: Buffer;
+  readonly pickupKey: Buffer;
   /** `dev`'s test numbers and their codes; empty everywhere else. */
   readonly testCodes: ReadonlyMap<string, string>;
 }
@@ -52,11 +55,16 @@ export function readAuthConfig(
 ): AuthConfig {
   const sessionKey = readKey("SESSION_KEY", env["SESSION_KEY"]);
   const totpKey = readKey("TOTP_KEY", env["TOTP_KEY"]);
+  const pickupKey = readKey("PICKUP_KEY", env["PICKUP_KEY"]);
   if (sessionKey.equals(totpKey)) throw new Error("auth: SESSION_KEY and TOTP_KEY must differ");
+  if (pickupKey.equals(sessionKey) || pickupKey.equals(totpKey)) {
+    throw new Error("auth: PICKUP_KEY must differ from SESSION_KEY and TOTP_KEY");
+  }
   const listed = env["DEV_TEST_CODES"];
   if (environment === "prod") {
     if (listed !== undefined) throw new Error("auth: prod refuses DEV_TEST_CODES: test numbers exist only on dev");
-    return { sessionKey, totpKey, testCodes: new Map() };
+    return { sessionKey, totpKey, pickupKey, testCodes: new Map() };
   }
-  return { sessionKey, totpKey, testCodes: listed === undefined || listed === "" ? new Map() : readTestCodes(listed) };
+  const testCodes = listed === undefined || listed === "" ? new Map<string, string>() : readTestCodes(listed);
+  return { sessionKey, totpKey, pickupKey, testCodes };
 }

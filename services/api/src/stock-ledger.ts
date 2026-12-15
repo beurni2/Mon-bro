@@ -128,12 +128,23 @@ export async function lockLine(tx: postgres.TransactionSql, key: LineKey): Promi
   };
 }
 
-/** Who recorded a movement: a branch's staff under a grant, or Studio's operator for a merge. */
+/**
+ * Who recorded a movement: a branch's staff under a grant, Studio's operator for a merge, or a buyer's
+ * reservation, whose reserve and release record its buyer, on whose hold they act (./reservation-holds.ts).
+ */
 export type Recorder =
   | { readonly source: "branch"; readonly personId: string; readonly grantId: string }
-  | { readonly source: "studio"; readonly operatorId: string; readonly mergeId: string };
+  | { readonly source: "studio"; readonly operatorId: string; readonly mergeId: string }
+  | { readonly source: "reservation"; readonly buyerId: string; readonly reservationId: string };
 
-export type Reason = "received" | "shelf_sale" | "count" | "discrepancy" | "merge_out" | "merge_in";
+export type Reason =
+  "received" | "shelf_sale" | "count" | "discrepancy" | "merge_out" | "merge_in" | "reserve" | "release";
+
+/** The person a movement records: the staff member, the operator, or the reservation's buyer. */
+function recorderId(recorder: Recorder): string {
+  if (recorder.source === "branch") return recorder.personId;
+  return recorder.source === "studio" ? recorder.operatorId : recorder.buyerId;
+}
 
 export interface Movement {
   readonly id: string;
@@ -157,8 +168,8 @@ export async function move(
     readonly delta: Counts;
     readonly note?: string | undefined;
     readonly recorder: Recorder;
-    /** The command's Idempotency-Key (T22). */
-    readonly key: string;
+    /** The command's Idempotency-Key (T22); none for a release at a reservation's deadline, made once by its state. */
+    readonly key: string | null;
     readonly requestId: string;
     readonly now: ServerNow;
   },
@@ -176,15 +187,16 @@ export async function move(
   await tx`
     INSERT INTO app.stock_move (id, branch_id, variant_id, condition, reason, on_hand_delta, free_delta,
                                 reserved_delta, pooled_delta, on_hand_after, free_after, reserved_after, pooled_after,
-                                version_after, note, source, recorder_id, grant_id, merge_id, idempotency_key,
-                                request_id, recorded_at)
+                                version_after, note, source, recorder_id, grant_id, merge_id, reservation_id,
+                                idempotency_key, request_id, recorded_at)
     VALUES (${id}, ${line.branchId}, ${line.variantId}, ${line.condition}, ${movement.reason}, ${delta.on_hand},
             ${delta.free},
             ${delta.reserved}, ${delta.pooled}, ${after.on_hand}, ${after.free}, ${after.reserved},
-            ${after.pooled}, ${versionAfter}, ${movement.note ?? null}, ${recorder.source},
-            ${recorder.source === "branch" ? recorder.personId : recorder.operatorId},
+            ${after.pooled}, ${versionAfter}, ${movement.note ?? null}, ${recorder.source}, ${recorderId(recorder)},
             ${recorder.source === "branch" ? recorder.grantId : null},
-            ${recorder.source === "studio" ? recorder.mergeId : null}, ${movement.key}, ${movement.requestId}, ${at})
+            ${recorder.source === "studio" ? recorder.mergeId : null},
+            ${recorder.source === "reservation" ? recorder.reservationId : null}, ${movement.key},
+            ${movement.requestId}, ${at})
   `;
   await tx`
     UPDATE app.branch_stock
@@ -203,6 +215,23 @@ export async function move(
     },
     line: { ...line, ...after, version: versionAfter },
   };
+}
+
+/**
+ * Whether a movement of the line's units on hand landed after `version`, or `version` is newer than the
+ * line's: a count started at `version` would overwrite it (T22). A reservation's reserve or release moves
+ * no unit on hand, so a count started before it still counts what's there.
+ */
+export async function movedOnHandSince(tx: postgres.TransactionSql, line: Line, version: number): Promise<boolean> {
+  if (version > line.version) return true;
+  const rows = await tx`
+    SELECT 1 FROM app.stock_move
+    WHERE branch_id = ${line.branchId} AND variant_id = ${line.variantId} AND condition = ${line.condition}
+      AND reason NOT IN ('reserve', 'release')
+      AND version_after > ${version}
+    LIMIT 1
+  `;
+  return rows.length > 0;
 }
 
 /** Whether a count was recorded on the line after `version` (a queued movement mustn't land behind one). */

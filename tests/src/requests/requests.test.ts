@@ -189,9 +189,16 @@ async function events(intentId: string): Promise<{ event_type: string; payload: 
     ORDER BY occurred_at, aggregate_version, event_type, payload->>'branch_id'`;
 }
 
-/** Moves a request's stored state as a later slice would (a reservation, a handover), one version up. */
+/**
+ * Moves a request's stored state as a reservation or a handover would, one version up: reserved with a hold
+ * that lasts past the test (db/migrations/0027's `reserved_until`).
+ */
 async function plantState(intentId: string, state: "reserved" | "fulfilled" | "active"): Promise<void> {
-  await kit.sql`UPDATE app.intent SET state = ${state}, version = version + 1 WHERE id = ${intentId}`;
+  await kit.sql`
+    UPDATE app.intent
+    SET state = ${state}, reserved_until = ${state === "reserved" ? "2099-01-01T00:00:00Z" : null},
+        version = version + 1
+    WHERE id = ${intentId}`;
 }
 
 const instant = () => new Date(Number(kit.clock.peek().epochMicroseconds / 1000n)).toISOString();

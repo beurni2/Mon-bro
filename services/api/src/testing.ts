@@ -30,6 +30,8 @@ export {
   UNATTACHED_KEEP_MS,
 } from "./upload-retention.ts";
 export { backoffMs, claimJob, finishJob, jobDue, LEASE_MS, MAX_ATTEMPTS, waitJob, type ClaimedJob } from "./jobs.ts";
+export { lapseReservation } from "./reservation-lapse.ts";
+export { pickupCodeMatches, pickupDigest, pickupKeys, sealPickupCode } from "./pickup-codes.ts";
 export { ARRIVAL_GRACE_MS, LIBRARY_MIN_SIDE, MAX_CRASHES, nextLookMs } from "./upload-check.ts";
 export { URL_LIFE_US } from "./uploads.ts";
 export { equivalenceKey, fold, searchText, variantLabel, type VariantFacts } from "./catalog-text.ts";

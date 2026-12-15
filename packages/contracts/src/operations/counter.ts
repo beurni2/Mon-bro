@@ -86,7 +86,7 @@ export const COUNTER_OPERATIONS: Operation[] = [
     path: "/v1/reservations/{reservation_id}/pickup-code-reissues",
     summary: "Issue a new pickup code",
     description:
-      "For its buyer (B23): a new code, the old one void at once, the reissue audited and throttled (spec §14; T13): too many answer RATE_LIMITED. The answer carries no code; `getPickupCode` reads the new one. A redemption racing it decides with the code current when it takes the credential's lock. A reservation no longer reserved answers STATE_CONFLICT.",
+      "For its buyer (B23): a new code, the old one void at once, the reissue audited and throttled (spec §14; T13): an account reissues 5 codes in an hour from the first, then RATE_LIMITED with `retry_after_seconds`, before anything is looked up (nothing kept, so the same key may be sent again); a retry under a key already answered is never limited. The answer carries no code; `getPickupCode` reads the new one. A redemption racing it decides with the code current when it takes the credential's lock. A reservation no longer reserved answers STATE_CONFLICT.",
     idempotent: true,
     ok: { status: 201, json: c.PickupCodeReissue },
     errors: ["STATE_CONFLICT"],

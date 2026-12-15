@@ -33,6 +33,7 @@ import {
   type PersonRole,
   type Proposals,
   type Requests,
+  type ReservationOf,
   type Sentinel,
   type Suggestions,
   type ThreadOf,
@@ -1779,6 +1780,121 @@ function threadReport(which: ThreadOf, as: ThreadSide, kind: "fresh" | "keyless"
     const note = nameSentinel(`what ${role} writes reporting a thread's message (${which}, as ${as}, ${kind})`, []);
     const body = { reason: "contact_details", note: note.name, ...sideBranch(w, which, as) };
     return Promise.resolve({ body, headers: keyed(kind === "keyless").headers, sentinels: [note] });
+  };
+}
+
+/** A reservation of the world's (`Requests["reservations"]`), for the path. */
+function reservationAt(which: ReservationOf) {
+  return (world: World) => ({ reservation_id: planted(world).requests.reservations[which] });
+}
+
+/** The offers a reservation's cells name: slice 4's (`Requests["offers"]`), or one a reservation holds. */
+type ReservableOf = OfferOf | `reserved:${ReservationOf}`;
+function reservableId(w: ReturnType<typeof planted>, which: ReservableOf): string {
+  return which.startsWith("reserved:")
+    ? w.requests.reservedOffers[which.slice("reserved:".length) as ReservationOf]
+    : w.requests.offers[which as OfferOf];
+}
+
+/**
+ * What reserving an offer of the world's sends (previewReservation, createReservation; B22): the offer at
+ * its current version, with its branch, variant, quantity and total as the buyer reviewed them, then
+ * `overrides`; with a key unless `keyless`. With `replay`, the owning buyer sends the same key and body just
+ * before (its first answer the step's, scanned as its own).
+ */
+function reserving(
+  which: ReservableOf | "unknown",
+  options: {
+    readonly overrides?: Readonly<Record<string, unknown>>;
+    readonly keyless?: boolean;
+    readonly replay?: boolean;
+  } = {},
+) {
+  return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const terms =
+      which === "unknown"
+        ? {
+            id: unknownId("off"),
+            version: 1,
+            branch: w.requests.branch,
+            variant: w.catalog.variant,
+            quantity: 1,
+            total: 1,
+          }
+        : { id: reservableId(w, which), ...(await w.offerTerms(reservableId(w, which))) };
+    const body = {
+      source: { type: "offer", offer_id: terms.id, offer_version: terms.version },
+      branch_id: terms.branch,
+      variant_id: terms.variant,
+      quantity: terms.quantity,
+      accepted_total_xof: terms.total,
+      ...options.overrides,
+    };
+    const { key, headers } = keyed(options.keyless === true);
+    if (options.replay === true && credentials && role === "buyer.owner") {
+      const first = await inject({
+        method: "POST",
+        url: "/v1/reservations",
+        payload: body,
+        headers: { authorization: `Bearer ${credentials.access}`, "idempotency-key": key },
+        as: { role, audience: "self" },
+      });
+      if (first.statusCode !== 201) throw new Error(`privacy: the buyer's first reservation answered ${first.body}`);
+    }
+    return { body, headers };
+  };
+}
+
+/**
+ * The cells of a branch's reservations (M12; spec §14; T7, T20): at the world's first branch, its owner and
+ * its cashier, who confirm pickups, `allowed`; its manager, finance and sales clerk FORBIDDEN, who don't
+ * (FQ35); anyone else NOT_FOUND, as for a missing branch.
+ */
+function pickupCells(allowed: Cell): Record<ActiveRole, Cell> {
+  return shopCells({
+    "staff.owner": allowed,
+    "cashier.branch": allowed,
+    "staff.manager": FORBIDDEN_PRO,
+    "staff.finance": FORBIDDEN_PRO,
+    "seller.eligible_branch": FORBIDDEN_PRO,
+  });
+}
+
+/**
+ * A reissue of the held reservation's pickup code (reissuePickupCode; B23; T13), each person's account set
+ * back to no reissues this hour (`pickup_reissues`, 5 an hour) so a cell's own and its guessed id's requests
+ * meet no limit; with a key unless `keyless`; with `replay`, the owning buyer's same key sent just before.
+ */
+function reissuing(kind: "fresh" | "replay" | "keyless") {
+  return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    if (isPerson(role)) await w.readLimit(role, 0, "pickup_reissues");
+    const { key, headers } = keyed(kind === "keyless");
+    if (kind === "replay" && credentials && role === "buyer.owner") {
+      const first = await inject({
+        method: "POST",
+        url: `/v1/reservations/${w.requests.reservations.held}/pickup-code-reissues`,
+        payload: {},
+        headers: { authorization: `Bearer ${credentials.access}`, "idempotency-key": key },
+        as: { role, audience: "self" },
+      });
+      if (first.statusCode !== 201) throw new Error(`privacy: the buyer's first reissue answered ${first.body}`);
+    }
+    return { body: {}, headers };
+  };
+}
+
+/**
+ * A cancellation of a reservation of the world's (cancelReservation; B22; spec §14; T54), as `kind` names
+ * it: at the version it has now; at one it hasn't reached; without `If-Match`; or without a key.
+ */
+function cancelling(which: ReservationOf, kind: "current" | "stale" | "unmatched" | "keyless") {
+  return async ({ world }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const version = await w.reservationVersion(w.requests.reservations[which]);
+    const ifMatch = kind === "unmatched" ? {} : { "if-match": kind === "stale" ? another(version) : current(version) };
+    return { body: {}, headers: { ...keyed(kind === "keyless").headers, ...ifMatch } };
   };
 }
 
@@ -7106,7 +7222,7 @@ export const MATRIX: readonly Row[] = [
         cells: offerCells(role, ofLead(200)),
       })),
       {
-        name: "the world's first branch, which offered nothing",
+        name: "the world's first branch, its offers the owning buyer reserved",
         database: "answers",
         params: leadAt("first"),
         cells: leadCells("first", ofLead(200)),
@@ -7898,6 +8014,277 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         params: () => ({ thread_id: unknownId("thr"), message_id: unknownId("msg") }),
         request: threadReport("place", "buyer"),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+    ],
+  },
+  {
+    // A reservation's review (B22; spec §14; FQ47; T7, T8, T27): the checks createReservation makes, its
+    // request's buyer alone, nothing held; one above the budget, and anyone else's, NOT_FOUND as a missing one.
+    operationId: "previewReservation",
+    states: [
+      {
+        name: "the place's offer within the budget",
+        database: "answers",
+        request: reserving("within"),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "a quantity the offer doesn't state",
+        database: "answers",
+        request: reserving("within", { overrides: { quantity: 2 } }),
+        cells: buyerCells(self(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "the rival's offer above the budget",
+        database: "answers",
+        request: reserving("above"),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+      {
+        name: "the offer a reservation holds",
+        database: "answers",
+        request: reserving("reserved:held"),
+        cells: buyerCells(self(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "an unknown offer",
+        database: "answers",
+        request: reserving("unknown"),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+    ],
+  },
+  {
+    // Reserving an offer (B22; spec §4, §14, §28; T7, T8, T13, T22, T27, T54): its request's buyer alone, with
+    // a key; one above the budget, and anyone else's, NOT_FOUND before any term is compared. The answer never
+    // carries the code. Last, the place's offer on `read` reserved, so no row before reads it reserved.
+    operationId: "createReservation",
+    states: [
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        request: reserving("within", { keyless: true }),
+        cells: buyerCells(self(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "a total other than the offer's",
+        database: "answers",
+        request: reserving("within", { overrides: { accepted_total_xof: 1 } }),
+        cells: buyerCells(self(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "the rival's offer above the budget",
+        database: "answers",
+        request: reserving("above"),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+      {
+        name: "the offer a reservation holds",
+        database: "answers",
+        request: reserving("reserved:held"),
+        cells: buyerCells(self(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "an unknown offer",
+        database: "answers",
+        request: reserving("unknown"),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+      {
+        name: "the place's offer within the budget, reserved, then the same key and body again",
+        database: "answers",
+        request: reserving("within", { replay: true }),
+        cells: buyerCells(self(201)),
+      },
+    ],
+  },
+  {
+    // A reservation (B22; spec §14; T1, T7, T13): its buyer alone, in its state now, never its code; anyone
+    // else NOT_FOUND, as for a missing one.
+    operationId: "getReservation",
+    states: [
+      {
+        name: "the held reservation, its branch suspended since (FQ46)",
+        database: "answers",
+        params: reservationAt("held"),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "a reservation past its deadline, read expired",
+        database: "answers",
+        params: reservationAt("lapsed"),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "an unknown reservation",
+        database: "answers",
+        params: () => ({ reservation_id: unknownId("rsv") }),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+    ],
+  },
+  {
+    // The buyer's reservations (B22; spec §14; T1, T13): each account's own, never another's, never a code.
+    operationId: "listMyReservations",
+    states: [
+      {
+        name: "the caller's own",
+        database: "answers",
+        cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
+      },
+      {
+        name: "a cursor that isn't one",
+        database: "answers",
+        request: queried({ cursor: "not an id" }),
+        cells: byKind(UNAUTHENTICATED, self(422, "INVALID_REQUEST"), UNAUTHENTICATED),
+      },
+    ],
+  },
+  {
+    // A branch's reservations (M12; spec §14; FQ45, FQ48; T7, T8, T13, T20): its staff who confirm pickups,
+    // each by its purchase's reference, never the code, the buyer, the request or its budget.
+    operationId: "listBranchReservations",
+    states: [
+      {
+        name: "the world's first branch, a reservation held and one past its deadline",
+        database: "answers",
+        params: leadAt("first"),
+        cells: pickupCells(ofBranch(200)),
+      },
+      {
+        name: "a cursor that isn't one",
+        database: "answers",
+        params: leadAt("first"),
+        request: queried({ cursor: "not an id" }),
+        cells: pickupCells(ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "the requests place's branch, where no role confirms pickups",
+        database: "answers",
+        params: leadAt("place"),
+        cells: shopCells({ "seller.eligible_branch": FORBIDDEN_PRO }),
+      },
+      {
+        name: "an unknown branch",
+        database: "answers",
+        params: () => ({ branch_id: unknownId("brn") }),
+        cells: shopCells({}),
+      },
+    ],
+  },
+  {
+    // The pickup code (B23; spec §14; T13): its reservation's buyer alone, while it reads reserved; anyone
+    // else NOT_FOUND, as for a missing reservation.
+    operationId: "getPickupCode",
+    states: [
+      {
+        name: "the held reservation",
+        database: "answers",
+        params: reservationAt("held"),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "a reservation past its deadline",
+        database: "answers",
+        params: reservationAt("lapsed"),
+        cells: buyerCells(self(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "an unknown reservation",
+        database: "answers",
+        params: () => ({ reservation_id: unknownId("rsv") }),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+    ],
+  },
+  {
+    // A new pickup code (B23; spec §14; T13, T54): its reservation's buyer alone, with a key, the answer
+    // never the code; anyone else NOT_FOUND, as for a missing reservation. The limit is the route tests'.
+    operationId: "reissuePickupCode",
+    states: [
+      {
+        name: "the held reservation",
+        database: "answers",
+        params: reservationAt("held"),
+        request: reissuing("fresh"),
+        cells: buyerCells(self(201)),
+      },
+      {
+        name: "the same key again",
+        database: "answers",
+        params: reservationAt("held"),
+        request: reissuing("replay"),
+        cells: buyerCells(self(201)),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: reservationAt("held"),
+        request: reissuing("keyless"),
+        cells: buyerCells(self(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "a reservation past its deadline",
+        database: "answers",
+        params: reservationAt("lapsed"),
+        request: reissuing("fresh"),
+        cells: buyerCells(self(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "an unknown reservation",
+        database: "answers",
+        params: () => ({ reservation_id: unknownId("rsv") }),
+        request: reissuing("fresh"),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+    ],
+  },
+  {
+    // Cancelling a reservation (B22; spec §4, §14; T54): its buyer alone, with a key and If-Match; anyone else
+    // NOT_FOUND before either is read (T7). Last of all: the held reservation cancelled.
+    operationId: "cancelReservation",
+    states: [
+      {
+        name: "no If-Match",
+        database: "answers",
+        params: reservationAt("held"),
+        request: cancelling("held", "unmatched"),
+        cells: buyerCells(self(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: reservationAt("held"),
+        request: cancelling("held", "keyless"),
+        cells: buyerCells(self(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "a version the reservation hasn't reached",
+        database: "answers",
+        params: reservationAt("held"),
+        request: cancelling("held", "stale"),
+        cells: buyerCells(self(409, "VERSION_CONFLICT")),
+      },
+      {
+        name: "a reservation past its deadline",
+        database: "answers",
+        params: reservationAt("lapsed"),
+        request: cancelling("lapsed", "current"),
+        cells: buyerCells(self(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "the held reservation",
+        database: "answers",
+        params: reservationAt("held"),
+        request: cancelling("held", "current"),
+        cells: buyerCells(self(201)),
+      },
+      {
+        name: "an unknown reservation",
+        database: "answers",
+        params: () => ({ reservation_id: unknownId("rsv") }),
+        request: cancelling("held", "current"),
         cells: buyerCells(NOT_FOUND_SELF),
       },
     ],
