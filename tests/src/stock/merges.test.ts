@@ -106,6 +106,19 @@ async function reserveOne(branchId: string, variantId: string): Promise<void> {
 }
 
 /**
+ * Leaves the line one reserved unit the branch doesn't have, by hand, as a discrepancy past free stock would
+ * (spec §9): on hand 0, reserved 1, uncovered 1, from a line holding 1 unit free.
+ */
+async function uncoverOne(branchId: string, variantId: string): Promise<void> {
+  await kit.sql.begin(async (tx) => {
+    await tx`ALTER TABLE app.branch_stock DISABLE TRIGGER branch_stock_moves`;
+    await tx`UPDATE app.branch_stock SET on_hand = 0, free = 0, reserved = 1, uncovered = 1
+             WHERE branch_id = ${branchId} AND variant_id = ${variantId}`;
+    await tx`ALTER TABLE app.branch_stock ENABLE TRIGGER branch_stock_moves`;
+  });
+}
+
+/**
  * Runs `request` while another transaction holds `lock`: once the request is seen waiting on it,
  * `during` writes in that transaction, which then commits. A request that never waits fails here.
  */
@@ -253,6 +266,23 @@ describe("merging (mergeVariants)", () => {
     // A movement on the duplicate is refused from now on.
     const late = await receive(boutique.branchId, duplicate.id, 1);
     expect([late.statusCode, codeOf(late)]).toEqual([409, "STATE_CONFLICT"]);
+  });
+
+  it("covers the target line's uncovered units first with the units it brings (spec §9)", async () => {
+    const [duplicate, target] = [await article(), await article()];
+    await receive(boutique.branchId, duplicate.id, 3);
+    await receive(boutique.branchId, target.id, 1);
+    await uncoverOne(boutique.branchId, target.id);
+    const answer = await merge(admin.access, await previewed(duplicate.id, target.id));
+    expect(answer.statusCode, answer.body).toBe(201);
+    const [line] = await kit.sql`
+      SELECT on_hand, free, reserved, uncovered FROM app.branch_stock
+      WHERE branch_id = ${boutique.branchId} AND variant_id = ${target.id}`;
+    expect(line).toEqual({ on_hand: 3, free: 2, reserved: 1, uncovered: 0 });
+    const [arrived] = await kit.sql`
+      SELECT on_hand_delta, free_delta, uncovered_delta FROM app.stock_move
+      WHERE branch_id = ${boutique.branchId} AND variant_id = ${target.id} AND reason = 'merge_in'`;
+    expect(arrived).toEqual({ on_hand_delta: 3, free_delta: 2, uncovered_delta: -1 });
   });
 
   it("archives the duplicate's entry, then discards its draft, after a save holding the entry (ADR-051)", async () => {

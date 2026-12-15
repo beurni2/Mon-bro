@@ -50,7 +50,7 @@ import {
   type VersionRow,
 } from "./offer-states.ts";
 import { photoList } from "./photos.ts";
-import { lapsedOn } from "./reservation-holds.ts";
+import { lapsedFreeOn } from "./reservation-holds.ts";
 import { stateAt } from "./request-state.ts";
 import { allowed, type Refused } from "./pro.ts";
 import { send } from "./respond.ts";
@@ -358,7 +358,10 @@ function termsRefused(body: Terms, row: IntentRow, now: ServerNow): Refused | un
 const totalOf = (body: Terms) =>
   body.unit_price_xof * body.quantity + body.fees.reduce((sum, fee) => sum + fee.amount_xof, 0);
 
-/** The line's free units at `now`: as locked, with those reservations past their deadline still hold. */
+/**
+ * The line's free units at `now`: as locked, with what reservations past their deadline will give back free,
+ * once they've covered the line's uncovered units (spec §9).
+ */
 async function freeAt(
   tx: postgres.TransactionSql,
   branchId: string,
@@ -366,7 +369,7 @@ async function freeAt(
   locked: number,
   now: ServerNow,
 ): Promise<number> {
-  return locked + (await lapsedOn(tx, { branchId, variantId: registration.variant_id, ...registration }, now));
+  return locked + (await lapsedFreeOn(tx, { branchId, variantId: registration.variant_id, ...registration }, now));
 }
 
 /**

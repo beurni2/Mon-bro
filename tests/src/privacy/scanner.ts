@@ -474,7 +474,7 @@ export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Recor
     // says `studio` alone.
     StockPage: ["items", "next_cursor"],
     StockLine: ["variant", "condition", "counts", "version", "updated_at"],
-    StockCounts: ["on_hand", "free", "reserved", "pooled"],
+    StockCounts: ["on_hand", "free", "reserved", "pooled", "uncovered"],
     StockMovementPage: ["items", "next_cursor"],
     StockMovement: [
       "id",
@@ -486,6 +486,7 @@ export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Recor
       "free_delta",
       "reserved_delta",
       "pooled_delta",
+      "uncovered_delta",
       "counts_after",
       "version_after",
       "note",

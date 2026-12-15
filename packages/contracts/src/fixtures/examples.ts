@@ -627,6 +627,20 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
         ],
       },
     },
+    uncovered: {
+      summary: "After sixteen televisions were found damaged: one reserved unit uncovered (spec §9)",
+      value: {
+        items: [
+          {
+            variant: variantRef(variants.tv),
+            condition: "new",
+            counts: { on_hand: 34, free: 0, reserved: 5, pooled: 30, uncovered: 1 },
+            version: 13,
+            updated_at: SERVER_TIME,
+          },
+        ],
+      },
+    },
     empty: { summary: "No stock recorded yet", value: { items: [] } },
   },
   recordStockMovement: {
@@ -644,6 +658,26 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
         pooled_delta: 0,
         counts_after: { on_hand: 60, free: 25, reserved: 5, pooled: 30 },
         version_after: 13,
+        recorded_by: { source: "branch", grant_id: "grt_wend_manager" },
+        recorded_at: SERVER_TIME,
+      },
+    },
+    discrepancy_past_free: {
+      summary: "Sixteen televisions found damaged, one more than free stock: one reserved unit uncovered (spec §9)",
+      value: {
+        id: "mov_wend_tv_3",
+        branch_id: branches.wendElectroniquePissy.id,
+        variant: variantRef(variants.tv),
+        condition: "new",
+        reason: "discrepancy",
+        on_hand_delta: -16,
+        free_delta: -15,
+        reserved_delta: 0,
+        pooled_delta: 0,
+        uncovered_delta: 1,
+        counts_after: { on_hand: 34, free: 0, reserved: 5, pooled: 30, uncovered: 1 },
+        version_after: 13,
+        note: "Lot abîmé par l’eau",
         recorded_by: { source: "branch", grant_id: "grt_wend_manager" },
         recorded_at: SERVER_TIME,
       },

@@ -1,7 +1,8 @@
 // A branch's stock: one physical ledger per branch, variant and condition (spec §9, §26; M11; T22, T23;
 // ADR-052: a used unit is never counted, offered or reserved as new).
 // Every unit is counted once: on hand is free stock, plus ordinary reservations drawn from it, plus
-// the units in Plan d’offre pools. Every movement is a reasoned, idempotent stock_move, and free
+// the units in Plan d’offre pools, less any promised units a count or a discrepancy didn't find (spec
+// §9, physical exceptions: `uncovered`). Every movement is a reasoned, idempotent stock_move, and free
 // stock never goes below zero. A Plan d’achat has no pool.
 import Type from "typebox";
 
@@ -11,13 +12,20 @@ import { ItemCondition } from "./catalog.ts";
 
 export const StockCounts = named(
   "StockCounts",
-  "A branch's counts for one variant (spec §9). `on_hand` is `free` + `reserved` + `pooled`.",
+  "A branch's counts for one variant (spec §9). `on_hand` + `uncovered` is `free` + `reserved` + `pooled`.",
   Type.Object({
     on_hand: count("Physical units in the branch."),
-    free: count("Units no one has: what a reservation or a new Plan d’offre can take."),
+    free: count(
+      "Units no one has: what a reservation or a new Plan d’offre can take. Zero while any unit is uncovered.",
+    ),
     reserved: count("Units held for ordinary reservations, until handover or release."),
     pooled: count(
       "Units in Plan d’offre pools, open or closed, until handover or release: paid, held and available places together (spec §9). Zero until Stage 4.",
+    ),
+    uncovered: opt(
+      count(
+        "Given only while above zero. Units reservations (or pools) hold that the branch doesn't have: a count or a discrepancy found fewer than were promised (spec §9, physical exceptions). The promises stand: each reservation can still be collected at its terms or cancelled, and reads `stock_exception` for its buyer while operations follow up. Free stock is zero meanwhile, so nothing new is reserved from the line. Units received, a merge's units arriving, and the release of the line's reservations cover them first, before free stock rises; a count sets both from what it finds.",
+      ),
     ),
   }),
 );
@@ -53,7 +61,7 @@ const QUEUED =
 
 export const StockReceipt = named(
   "StockReceipt",
-  "Units received: free and on hand rise together.",
+  "Units received: on hand rises; they cover the line's uncovered units first, then free stock rises.",
   input({
     reason: Type.Literal("received"),
     variant_id: variantId(),
@@ -66,7 +74,7 @@ export const StockReceipt = named(
 
 export const StockShelfSale = named(
   "StockShelfSale",
-  "Units sold over the counter outside Mon Bro: free and on hand fall together, from free stock only.",
+  "Units sold over the counter outside Mon Bro: free and on hand fall together, from free stock only (spec §9: only units no one was promised). Past free stock, STOCK_CONFLICT with the free stock, zero while any unit is uncovered.",
   input({
     reason: Type.Literal("shelf_sale"),
     variant_id: variantId(),
@@ -79,7 +87,7 @@ export const StockShelfSale = named(
 
 export const StockCount = named(
   "StockCount",
-  "An inventory count: on hand becomes the number counted, and free moves by the difference, computed after the lock (T54). It always carries the version the count started from: if any movement of units on hand landed since, it answers VERSION_CONFLICT and changes nothing (T22). A reservation's reserve or release moves none, so it never stops a count.",
+  "An inventory count: on hand becomes the number counted, computed after the lock (T54). What reservations and pools hold comes first: free stock is what's left beyond them, and any promised unit the count didn't find is `uncovered` (spec §9); a count that finds enough leaves none. It always carries the version the count started from: if any movement of units on hand landed since, it answers VERSION_CONFLICT and changes nothing (T22). A reservation's reserve or release moves none, so it never stops a count.",
   input({
     reason: Type.Literal("count"),
     variant_id: variantId(),
@@ -92,7 +100,7 @@ export const StockCount = named(
 
 export const StockDiscrepancy = named(
   "StockDiscrepancy",
-  "Units found broken or missing (spec §9, physical exceptions), with what happened.",
+  "Units found broken or missing (spec §9, physical exceptions), with what happened: on hand falls by them, from free stock first; past it, promised units, which stay promised and become `uncovered`, nothing cancelled. More than the units on hand answers STOCK_CONFLICT with the units on hand.",
   input({
     reason: Type.Literal("discrepancy"),
     variant_id: variantId(),
@@ -105,20 +113,20 @@ export const StockDiscrepancy = named(
 
 export const StockMovementCreate = tagged(
   "StockMovementCreate",
-  "A stock movement a branch records (M11), by its reason, on the line of its variant in its `condition`, new when left out (ADR-052). In Stage 1 nothing is reserved or pooled yet, so a movement that would take free stock below zero answers STOCK_CONFLICT and records nothing. How a discrepancy or a count against promised units is recorded (spec §9: record it, pause new allocations, involve operations, never cancel a promise silently) is settled with Stage 2's reservations, before any unit can be promised.",
+  "A stock movement a branch records (M11), by its reason, on the line of its variant in its `condition`, new when left out (ADR-052). Free stock never goes below zero. A count or a discrepancy that finds fewer units than the line promises records what it found and leaves the promises it didn't find `uncovered` (spec §9: record it, pause new allocations, involve operations, never cancel a promise silently): free stock stays zero, so nothing new is reserved from the line, until units received, a count, or the release of the line's reservations cover them.",
   "reason",
   [StockReceipt, StockShelfSale, StockCount, StockDiscrepancy],
 );
 
 export const StockMovementReason = named(
   "StockMovementReason",
-  "Why stock moved. A branch records received, shelf_sale, count and discrepancy; a variant merge records merge_out on the duplicate's line and merge_in on the target's, one pair per branch (spec §19); a buyer's reservation records reserve, from free to reserved, and release, back to free when it's cancelled or lapses, once each (spec §9, §14; A05). Pools and handovers add their own reasons later.",
+  "Why stock moved. A branch records received, shelf_sale, count and discrepancy; a variant merge records merge_out on the duplicate's line and merge_in on the target's, one pair per branch (spec §19); a buyer's reservation records reserve, from free to reserved, and release, when it's cancelled or lapses, once each, back to free, or, while units of the line are uncovered, covering them first: those units were never there to come back (spec §9, §14; A05). Pools and handovers add their own reasons later.",
   Type.Enum(["received", "shelf_sale", "count", "discrepancy", "merge_out", "merge_in", "reserve", "release"]),
 );
 
 export const StockMovement = named(
   "StockMovement",
-  "One movement of the ledger, never edited (T22). Its deltas add up: `on_hand_delta` is the sum of the other three.",
+  "One movement of the ledger, never edited (T22). Its deltas add up: `on_hand_delta` + `uncovered_delta` is `free_delta` + `reserved_delta` + `pooled_delta`.",
   Type.Object({
     id: id(),
     branch_id: id(),
@@ -129,6 +137,12 @@ export const StockMovement = named(
     free_delta: Type.Integer({ description: "The change to free stock." }),
     reserved_delta: Type.Integer({ description: "The change to reserved stock." }),
     pooled_delta: Type.Integer({ description: "The change to pooled stock." }),
+    uncovered_delta: opt(
+      Type.Integer({
+        description:
+          "Given only when not zero: the change to the line's uncovered units (spec §9). Positive when a count or a discrepancy found fewer units than were promised; negative when units received, a count, or a reservation's release covered them.",
+      }),
+    ),
     counts_after: StockCounts,
     version_after: version("The line's version after it."),
     note: opt(Type.String()),

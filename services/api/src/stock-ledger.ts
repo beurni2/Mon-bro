@@ -20,6 +20,14 @@
 // on one the merge has emptied. "Id order" is code-point order, as JavaScript compares strings and as
 // SQL's `COLLATE "C"` sorts, never the database's default collation. No external call happens while
 // these locks are held (T24).
+//
+// Spec §9's physical exceptions (docs/plans/stage-2-stock-exceptions.md): a line's `uncovered` units are
+// units its reservations (and from Stage 4, pools) hold that the branch doesn't have, after a count or a
+// discrepancy found fewer than were promised. On hand stays the physical count: on hand + uncovered =
+// free + reserved + pooled, and free stock is zero while any unit is uncovered, so nothing new is
+// allocated from the line. Units arriving and a reservation's release cover them first (`covering`). The
+// movement that uncovers a line's first units opens its exception, with the reservations then reserved;
+// the one that covers its last closes it (`move`; db/migrations/0028).
 
 import type postgres from "postgres";
 import { newId } from "./ids.ts";
@@ -33,10 +41,22 @@ import { pgInstant } from "./time/instants.ts";
 export const ON_HAND_MAX = 1_000_000_000;
 
 export interface Counts {
+  /** Physical units in the branch. */
   readonly on_hand: number;
   readonly free: number;
   readonly reserved: number;
   readonly pooled: number;
+  /** Units promised (reserved or pooled) that the branch doesn't have: on hand + uncovered = free + reserved + pooled. */
+  readonly uncovered: number;
+}
+
+/**
+ * How `units` given back to a line, arriving or released, split: the line's uncovered units covered first,
+ * then the rest as free stock (spec §9). Answers the free and uncovered deltas.
+ */
+export function covering(line: Counts, units: number): { readonly free: number; readonly uncovered: number } {
+  const covered = Math.min(units, line.uncovered);
+  return { free: units - covered, uncovered: -covered };
 }
 
 /** A unit's condition: a line, a movement and a registration name one (ADR-052). */
@@ -106,12 +126,12 @@ export async function lockLine(tx: postgres.TransactionSql, key: LineKey): Promi
   const { branchId, variantId, condition } = key;
   // The line's key (branch, variant, condition) is the only one: a conflict means the line is there.
   await tx`
-    INSERT INTO app.branch_stock (branch_id, variant_id, condition, on_hand, free, reserved, pooled, version)
-    VALUES (${branchId}, ${variantId}, ${condition}, 0, 0, 0, 0, 0)
+    INSERT INTO app.branch_stock (branch_id, variant_id, condition, on_hand, free, reserved, pooled, uncovered, version)
+    VALUES (${branchId}, ${variantId}, ${condition}, 0, 0, 0, 0, 0, 0)
     ON CONFLICT DO NOTHING
   `;
   const [row] = await tx<(Counts & { version: number })[]>`
-    SELECT on_hand, free, reserved, pooled, version FROM app.branch_stock
+    SELECT on_hand, free, reserved, pooled, uncovered, version FROM app.branch_stock
     WHERE branch_id = ${branchId} AND variant_id = ${variantId} AND condition = ${condition}
     FOR UPDATE
   `;
@@ -124,6 +144,7 @@ export async function lockLine(tx: postgres.TransactionSql, key: LineKey): Promi
     free: row.free,
     reserved: row.reserved,
     pooled: row.pooled,
+    uncovered: row.uncovered,
     version: row.version,
   };
 }
@@ -157,8 +178,11 @@ export interface Movement {
 
 /**
  * Records one movement of `line` by `delta` and applies it, at `now` (sampled after the locks): the
- * movement first, then the line to its next version, as the database requires. The caller has
- * checked that nothing goes below zero; the database refuses it anyway.
+ * movement first, then the line to its next version, as the database requires. A movement that uncovers
+ * the line's first units opens its exception, naming the reservations of the line then reserved (spec §9:
+ * "snapshot the affected customers"); one that covers its last closes it. The caller has checked that
+ * nothing goes below zero and that free stock is zero while units are uncovered; the database refuses
+ * either anyway.
  */
 export async function move(
   tx: postgres.TransactionSql,
@@ -180,19 +204,20 @@ export async function move(
     free: line.free + delta.free,
     reserved: line.reserved + delta.reserved,
     pooled: line.pooled + delta.pooled,
+    uncovered: line.uncovered + delta.uncovered,
   };
   const versionAfter = line.version + 1;
   const id = newId("smv");
   const at = pgInstant(movement.now.epochMicroseconds);
   await tx`
     INSERT INTO app.stock_move (id, branch_id, variant_id, condition, reason, on_hand_delta, free_delta,
-                                reserved_delta, pooled_delta, on_hand_after, free_after, reserved_after, pooled_after,
-                                version_after, note, source, recorder_id, grant_id, merge_id, reservation_id,
-                                idempotency_key, request_id, recorded_at)
+                                reserved_delta, pooled_delta, uncovered_delta, on_hand_after, free_after, reserved_after,
+                                pooled_after, uncovered_after, version_after, note, source, recorder_id, grant_id,
+                                merge_id, reservation_id, idempotency_key, request_id, recorded_at)
     VALUES (${id}, ${line.branchId}, ${line.variantId}, ${line.condition}, ${movement.reason}, ${delta.on_hand},
-            ${delta.free},
-            ${delta.reserved}, ${delta.pooled}, ${after.on_hand}, ${after.free}, ${after.reserved},
-            ${after.pooled}, ${versionAfter}, ${movement.note ?? null}, ${recorder.source}, ${recorderId(recorder)},
+            ${delta.free}, ${delta.reserved}, ${delta.pooled}, ${delta.uncovered}, ${after.on_hand}, ${after.free},
+            ${after.reserved}, ${after.pooled}, ${after.uncovered}, ${versionAfter}, ${movement.note ?? null},
+            ${recorder.source}, ${recorderId(recorder)},
             ${recorder.source === "branch" ? recorder.grantId : null},
             ${recorder.source === "studio" ? recorder.mergeId : null},
             ${recorder.source === "reservation" ? recorder.reservationId : null}, ${movement.key},
@@ -201,9 +226,29 @@ export async function move(
   await tx`
     UPDATE app.branch_stock
     SET on_hand = ${after.on_hand}, free = ${after.free}, reserved = ${after.reserved}, pooled = ${after.pooled},
-        version = ${versionAfter}, updated_at = ${at}
+        uncovered = ${after.uncovered}, version = ${versionAfter}, updated_at = ${at}
     WHERE branch_id = ${line.branchId} AND variant_id = ${line.variantId} AND condition = ${line.condition}
   `;
+  if (line.uncovered === 0 && after.uncovered > 0) {
+    // Under the line's lock, no reservation of the line changes its state (each release takes it first).
+    const exceptionId = newId("sxc");
+    await tx`
+      INSERT INTO app.stock_exception (id, branch_id, variant_id, condition, opened_by, opened_at)
+      VALUES (${exceptionId}, ${line.branchId}, ${line.variantId}, ${line.condition}, ${id}, ${at})
+    `;
+    await tx`
+      INSERT INTO app.stock_exception_reservation (exception_id, reservation_id)
+      SELECT ${exceptionId}, r.id FROM app.reservation r
+      WHERE r.branch_id = ${line.branchId} AND r.variant_id = ${line.variantId} AND r.condition = ${line.condition}
+        AND r.state = 'reserved'
+    `;
+  } else if (line.uncovered > 0 && after.uncovered === 0) {
+    await tx`
+      UPDATE app.stock_exception SET closed_by = ${id}, closed_at = ${at}
+      WHERE branch_id = ${line.branchId} AND variant_id = ${line.variantId} AND condition = ${line.condition}
+        AND closed_at IS NULL
+    `;
+  }
   return {
     movement: {
       id,

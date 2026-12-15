@@ -3,7 +3,10 @@
 // T23, T24, T26, T27, T46, T54, T72): previewReservation and createReservation through their checks in the
 // contract's order; the reservation, its request and its offer as each side reads them; the deadline; the
 // buyer's code, its reissue and its limit; the branch's list; a lapse read at every read and released once,
-// by the next command on its line or the worker; cancellation; and the races T24's locks settle.
+// by the next command on its line or the worker; cancellation; and the races T24's locks settle. Slice 5's
+// second part (docs/plans/stage-2-stock-exceptions.md; spec §9's physical exceptions): a discrepancy or a
+// count that leaves promised units uncovered keeps every reservation, flags it, and stops new ones from the
+// line until a receipt, a release or a count covers them.
 import { randomUUID } from "node:crypto";
 import { lapseReservation, pickupCodeMatches, pickupKeys, type ClaimedJob } from "@monbro/api/testing";
 import type { LightMyRequestResponse } from "fastify";
@@ -1111,5 +1114,208 @@ describe("the races T24's locks settle (ADR-042; A08)", () => {
     expect(await lapseNow(id)).toBe("released");
     expect((await cancel(await again(awa), id, 1)).json<Json>()).toMatchObject({ code: "STATE_CONFLICT" });
     expect(await reasons(at, hisense)).toEqual(["received", "reserve", "release"]);
+  });
+});
+
+// ---- Spec §9's physical exceptions (slice 5's second part, docs/plans/stage-2-stock-exceptions.md; M11, B22,
+// M12; A05; T1, T22, T23, T24).
+
+/** Records a movement of the shop's line of `hisense`, new, as its owner (M11). */
+const recorded = (at: Seller & { owner: Person }, body: Json) =>
+  call(kit, "POST", `/v1/branches/${at.branchId}/stock-movements`, at.owner.access, {
+    payload: { variant_id: idOf(hisense), condition: "new", ...body },
+    headers: keyed(randomUUID()),
+  });
+
+/** The line's version now, which a count starts from. */
+async function lineVersion(at: Shop & { owner: Person }): Promise<number> {
+  const answer = await call(kit, "GET", `/v1/branches/${at.branchId}/stock`, at.owner.access);
+  const line = items(answer).find((item) => (item["variant"] as Json)["id"] === idOf(hisense));
+  return line?.["version"] as number;
+}
+
+/** The line's newest movement, as the branch's history reads it. */
+async function lastMovement(at: Shop & { owner: Person }): Promise<Json | undefined> {
+  return items(await call(kit, "GET", `/v1/branches/${at.branchId}/stock-movements`, at.owner.access))[0];
+}
+
+/** The shop's exceptions, oldest first: open or closed, and the reservations each snapshot names. */
+async function exceptions(at: Shop): Promise<{ open: boolean; reservations: string[] }[]> {
+  return kit.sql<{ open: boolean; reservations: string[] }[]>`
+    SELECT e.closed_at IS NULL AS open,
+           ARRAY(SELECT x.reservation_id FROM app.stock_exception_reservation x
+                 WHERE x.exception_id = e.id ORDER BY x.reservation_id COLLATE "C") AS reservations
+    FROM app.stock_exception e WHERE e.branch_id = ${at.branchId} ORDER BY e.opened_at, e.id COLLATE "C"`;
+}
+
+const byId = (...ids: string[]) => [...ids].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+
+describe("spec §9's physical exceptions: promises kept, uncovered, and nothing new from the line", () => {
+  it("a discrepancy past free stock leaves the promised unit uncovered, the reservation kept and flagged, and nothing new reserved; units received cover it first", async () => {
+    const zone = await area();
+    const at = await seller(zone.id, [[hisense, "new"]], { stock: 2 });
+    const awa = await shopper([zone.id]);
+    const ali = await shopper([zone.id]);
+    const first = await offered(await published(awa), at);
+    const second = await offered(await published(ali), at);
+    const held = idOf(made(await reserve(awa, reservation(first))));
+    const broken = await recorded(at, { reason: "discrepancy", quantity: 2, note: "Deux écrans fissurés" });
+    expect(broken.statusCode, broken.body).toBe(201);
+    expect(broken.json<Json>()).toMatchObject({
+      reason: "discrepancy",
+      on_hand_delta: -2,
+      free_delta: -1,
+      reserved_delta: 0,
+      pooled_delta: 0,
+      uncovered_delta: 1,
+      counts_after: { on_hand: 0, free: 0, reserved: 1, pooled: 0, uncovered: 1 },
+    });
+    expect(await counts(at, hisense)).toEqual({ on_hand: 0, free: 0, reserved: 1, pooled: 0, uncovered: 1 });
+    // Kept, and flagged, for its buyer and at the counter (M12); its exception names it.
+    expect((await read(awa, held)).json<Json>()).toMatchObject({ state: "reserved", stock_exception: true });
+    expect(items(await mine(awa))).toMatchObject([{ id: held, stock_exception: true }]);
+    expect(items(await branchList(await cashier(at), at.branchId))).toMatchObject([
+      { id: held, stock_exception: true },
+    ]);
+    expect(await exceptions(at)).toEqual([{ open: true, reservations: [held] }]);
+    // Nothing new from the line: the other buyer's preview and reservation; a shelf sale; nor more broken
+    // than the branch has.
+    expect((await preview(ali, reservation(second))).json<Json>()).toMatchObject({
+      code: "STOCK_CONFLICT",
+      available: 0,
+    });
+    expect((await reserve(ali, reservation(second))).json<Json>()).toMatchObject({
+      code: "STOCK_CONFLICT",
+      available: 0,
+    });
+    const sold = await recorded(at, { reason: "shelf_sale", quantity: 1 });
+    expect(sold.json<Json>()).toMatchObject({ code: "STOCK_CONFLICT", available: 0 });
+    const more = await recorded(at, { reason: "discrepancy", quantity: 1, note: "Écran tombé" });
+    expect(more.json<Json>()).toMatchObject({ code: "STOCK_CONFLICT", available: 0 });
+    // Two received: the first covers the uncovered unit, the second is free; the exception closes, the flag
+    // goes, and the line takes reservations again.
+    const receipt = await recorded(at, { reason: "received", quantity: 2 });
+    expect(receipt.statusCode, receipt.body).toBe(201);
+    expect(receipt.json<Json>()).toMatchObject({
+      on_hand_delta: 2,
+      free_delta: 1,
+      uncovered_delta: -1,
+      counts_after: { on_hand: 2, free: 1, reserved: 1, pooled: 0 },
+    });
+    expect(receipt.json<Json>()["counts_after"]).not.toHaveProperty("uncovered");
+    expect((await read(awa, held)).json<Json>()).toMatchObject({ state: "reserved", stock_exception: false });
+    expect(await exceptions(at)).toEqual([{ open: false, reservations: [held] }]);
+    expect((await reserve(ali, reservation(second))).statusCode).toBe(201);
+    expect(await counts(at, hisense)).toEqual({ on_hand: 2, free: 0, reserved: 2, pooled: 0 });
+  });
+
+  it("a cancellation gives its units back to the uncovered ones first, closing the exception for every reservation of the line", async () => {
+    const zone = await area();
+    const at = await seller(zone.id, [[hisense, "new"]], { stock: 2 });
+    const awa = await shopper([zone.id]);
+    const ali = await shopper([zone.id]);
+    const mineHeld = made(await reserve(awa, reservation(await offered(await published(awa), at))));
+    const theirs = idOf(made(await reserve(ali, reservation(await offered(await published(ali), at)))));
+    expect((await recorded(at, { reason: "discrepancy", quantity: 1, note: "Écran fissuré" })).statusCode).toBe(201);
+    expect(await counts(at, hisense)).toEqual({ on_hand: 1, free: 0, reserved: 2, pooled: 0, uncovered: 1 });
+    expect(await exceptions(at)).toEqual([{ open: true, reservations: byId(idOf(mineHeld), theirs) }]);
+    expect((await read(ali, theirs)).json<Json>()["stock_exception"]).toBe(true);
+    // The buyer cancels: the unit that wasn't there covers the uncovered one; nothing comes back free.
+    expect((await cancel(awa, idOf(mineHeld), mineHeld["version"] as number)).statusCode).toBe(201);
+    expect(await lastMovement(at)).toMatchObject({
+      reason: "release",
+      on_hand_delta: 0,
+      free_delta: 0,
+      reserved_delta: -1,
+      uncovered_delta: -1,
+      counts_after: { on_hand: 1, free: 0, reserved: 1, pooled: 0 },
+      recorded_by: { source: "reservation" },
+    });
+    expect(await counts(at, hisense)).toEqual({ on_hand: 1, free: 0, reserved: 1, pooled: 0 });
+    expect((await read(ali, theirs)).json<Json>()).toMatchObject({ state: "reserved", stock_exception: false });
+    expect(await exceptions(at)).toEqual([{ open: false, reservations: byId(idOf(mineHeld), theirs) }]);
+  });
+
+  it("a lapse covers first: at every read with the worker stopped, then once by its release", async () => {
+    const { at, awa, offer } = await world({ stock: 1 });
+    const id = idOf(made(await reserve(awa, reservation(offer))));
+    expect((await recorded(at, { reason: "discrepancy", quantity: 1, note: "Écran fissuré" })).statusCode).toBe(201);
+    expect(await counts(at, hisense)).toEqual({ on_hand: 0, free: 0, reserved: 1, pooled: 0, uncovered: 1 });
+    kit.clock.advance(DAY_MS);
+    const buyerNow = await again(awa);
+    const shopNow = { ...at, owner: await again(at.owner) };
+    // Past its deadline: expired, unflagged; its unit covers the uncovered one at the read, none comes back free.
+    expect((await read(buyerNow, id)).json<Json>()).toMatchObject({ state: "expired", stock_exception: false });
+    expect(await counts(shopNow, hisense)).toEqual({ on_hand: 0, free: 0, reserved: 0, pooled: 0 });
+    expect(await exceptions(at)).toEqual([{ open: true, reservations: [id] }]);
+    // Released once, by the job: as read.
+    expect(await lapseNow(id)).toBe("released");
+    expect(await lastMovement(shopNow)).toMatchObject({
+      reason: "release",
+      free_delta: 0,
+      reserved_delta: -1,
+      uncovered_delta: -1,
+    });
+    expect(await counts(shopNow, hisense)).toEqual({ on_hand: 0, free: 0, reserved: 0, pooled: 0 });
+    expect(await exceptions(at)).toEqual([{ open: false, reservations: [id] }]);
+  });
+
+  it("a count that finds fewer units than the line promises uncovers the rest; one that finds enough settles it", async () => {
+    const { at, awa, offer } = await world({ stock: 2 });
+    const id = idOf(made(await reserve(awa, reservation(offer))));
+    const short = await recorded(at, {
+      reason: "count",
+      counted_on_hand: 0,
+      expected_version: await lineVersion(at),
+      note: "Inventaire du soir",
+    });
+    expect(short.statusCode, short.body).toBe(201);
+    expect(short.json<Json>()).toMatchObject({
+      on_hand_delta: -2,
+      free_delta: -1,
+      uncovered_delta: 1,
+      counts_after: { on_hand: 0, free: 0, reserved: 1, pooled: 0, uncovered: 1 },
+    });
+    expect((await read(awa, id)).json<Json>()["stock_exception"]).toBe(true);
+    const found = await recorded(at, { reason: "count", counted_on_hand: 3, expected_version: await lineVersion(at) });
+    expect(found.json<Json>()).toMatchObject({
+      on_hand_delta: 3,
+      free_delta: 2,
+      uncovered_delta: -1,
+      counts_after: { on_hand: 3, free: 2, reserved: 1, pooled: 0 },
+    });
+    expect((await read(awa, id)).json<Json>()["stock_exception"]).toBe(false);
+    expect(await exceptions(at)).toEqual([{ open: false, reservations: [id] }]);
+  });
+
+  it("a discrepancy and a reservation racing for the line's last free unit: either order keeps every promise counted (T24)", async () => {
+    const zone = await area();
+    const at = await seller(zone.id, [[hisense, "new"]], { stock: 2 });
+    const awa = await shopper([zone.id]);
+    const ali = await shopper([zone.id]);
+    const held = idOf(made(await reserve(awa, reservation(await offered(await published(awa), at)))));
+    const second = await offered(await published(ali), at);
+    const [taken, broken] = await whileHolding(
+      (tx) =>
+        tx`SELECT 1 FROM app.branch_stock WHERE branch_id = ${at.branchId} AND variant_id = ${idOf(hisense)} FOR UPDATE`,
+      () =>
+        Promise.all([
+          reserve(ali, reservation(second)),
+          recorded(at, { reason: "discrepancy", quantity: 2, note: "Deux écrans volés" }),
+        ]),
+      2,
+    );
+    expect(broken.statusCode, broken.body).toBe(201);
+    if (taken.statusCode === 201) {
+      // The reservation first: the discrepancy found free stock empty and uncovered both units.
+      const theirs = idOf(taken.json<Json>());
+      expect(await counts(at, hisense)).toEqual({ on_hand: 0, free: 0, reserved: 2, pooled: 0, uncovered: 2 });
+      expect(await exceptions(at)).toEqual([{ open: true, reservations: byId(held, theirs) }]);
+    } else {
+      // The discrepancy first: the unit it left free was gone, so nothing was there to reserve.
+      expect(taken.json<Json>()).toMatchObject({ code: "STOCK_CONFLICT", available: 0 });
+      expect(await counts(at, hisense)).toEqual({ on_hand: 0, free: 0, reserved: 1, pooled: 0, uncovered: 1 });
+      expect(await exceptions(at)).toEqual([{ open: true, reservations: [held] }]);
+    }
   });
 });
