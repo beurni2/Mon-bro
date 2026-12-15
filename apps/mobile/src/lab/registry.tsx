@@ -1490,7 +1490,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   ),
   "M06-redaction": () => offerCompose(labOffers.fields),
   "M06-redaction-bas": () => atEnd(offerCompose(labOffers.fields)),
-  "M06-redaction-erreurs": () => offerCompose(unfilled, unfilledErrors),
+  "M06-redaction-erreurs": () => atEnd(offerCompose(unfilled, unfilledErrors)),
   "M06-apercu-acheteur": () => offerPreview(),
   "M06-apercu-acheteur-bas": () => atEnd(offerPreview()),
   "M06-offre-envoyee": () =>

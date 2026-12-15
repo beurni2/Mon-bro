@@ -22,6 +22,7 @@ import { Button } from "../ui/Button.tsx";
 import { Badge, Card, Rows, StatusCard } from "../ui/Card.tsx";
 import { CheckRow, RadioRow } from "../ui/Choice.tsx";
 import { Icon, type IconName } from "../ui/Icon.tsx";
+import { Link } from "../ui/Link.tsx";
 import { Picker } from "../ui/Picker.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { TextField } from "../ui/TextField.tsx";
@@ -535,16 +536,10 @@ export function OfferPage(props: OfferPageProps) {
   const { view } = props;
   const held = props.offline || props.busy !== null;
   const reconfirm = view?.reconfirm ?? null;
-  const dock = view ? (
-    view.revise ? (
-      <Dock place={props.place}>
-        <Button label={tp("offers.page.revise")} onPress={props.onRevise} disabled={held} testID="offer-revise" />
-      </Dock>
-    ) : view.backToLeads ? (
-      <Dock place={props.place}>
-        <Button kind="secondary" label={tp("leads.back")} onPress={props.onLeads} testID="offer-leads" />
-      </Dock>
-    ) : undefined
+  const dock = view?.revise ? (
+    <Dock place={props.place}>
+      <Button label={tp("offers.page.revise")} onPress={props.onRevise} disabled={held} testID="offer-revise" />
+    </Dock>
   ) : undefined;
   return (
     <Screen testID={view ? "offer-page" : "offer-page-waiting"} tabbed header={props.header} dock={dock}>
@@ -629,6 +624,10 @@ export function OfferPage(props: OfferPageProps) {
         </StatusCard>
       ) : null}
       <Problems stopped={props.commandStopped} refusal={props.refusal} id="offer-command" />
+      {/* F25 draws the way back as a link under the offer, with no dock. */}
+      {view?.backToLeads && !view.revise ? (
+        <Link label={tp("leads.back")} onPress={props.onLeads} chevron testID="offer-leads" />
+      ) : null}
       <Offline offline={props.offline} />
     </Screen>
   );
