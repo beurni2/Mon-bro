@@ -309,7 +309,8 @@ const styles = StyleSheet.create({
     padding: 16,
     gap: 6,
   },
-  // F35 and F27 set the reader's own messages in from the left, with a darker edge.
-  mine: { marginLeft: 28, borderColor: color.control },
+  // F35 and F27 set the reader's own messages in from the left, on the screen's cream with a darker
+  // edge; the other side's on the card's surface.
+  mine: { marginLeft: 28, borderColor: color.control, backgroundColor: color.cream },
   theirs: { marginRight: 28, borderColor: hairline.card },
 });

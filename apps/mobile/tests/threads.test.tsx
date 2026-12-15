@@ -14,6 +14,7 @@
 import { formatAmount } from "@monbro/domain/format";
 import { onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
+import { StyleSheet } from "react-native";
 
 import { purgeLostAccess } from "../src/api/cache.ts";
 import { queryClient } from "../src/api/client.ts";
@@ -22,6 +23,7 @@ import { tb, tp } from "../src/copy/index.ts";
 import { THREAD_REFRESH_MS } from "../src/requests/ThreadFlow.tsx";
 import { tooManyTitle } from "../src/screens/failures.ts";
 import { shownReference } from "../src/ui/reference.ts";
+import { color } from "../src/ui/theme.ts";
 import {
   addLead,
   addMerchant,
@@ -160,6 +162,11 @@ test("the branch's reply shows by its name, never a person's (FQ48), and F36's w
     screen.getByText(tb("thread.branch", { branch: AWA_GOUNGHIN.name, zone: AWA_GOUNGHIN.zone.name })),
   ).toBeTruthy();
   expect(screen.queryByTestId("thread-waiting-reply")).toBeNull();
+  // F35: the buyer's own message on the screen's cream, the shop's on the card's surface.
+  const fills = screen
+    .getAllByTestId(/^thread-message-msg_\d+$/)
+    .map((one) => (StyleSheet.flatten(one.props.style) as { backgroundColor?: string }).backgroundColor);
+  expect(fills).toEqual([color.cream, color.surface]);
   expect(screen.getByText(tb("thread.private"))).toBeTruthy();
   expect(screen.getByTestId("thread-field").props.placeholder).toBe(
     tb("thread.placeholder", { branch: AWA_GOUNGHIN.name }),
