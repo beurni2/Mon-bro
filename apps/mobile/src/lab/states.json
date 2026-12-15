@@ -562,6 +562,9 @@
     "reference": "design/reference/screens/M03-garder-le-brouillon.png"
   },
   {
+    "id": "M03-garder-les-brouillons"
+  },
+  {
     "id": "M03-role-actif",
     "reference": "design/reference/screens/M03-role-actif.png"
   },
@@ -639,6 +642,49 @@
   {
     "id": "M06-aucune-offre",
     "reference": "design/reference/screens/M06-aucune-offre.png"
+  },
+  {
+    "id": "M06-redaction",
+    "reference": "design/reference/screens/M06-redaction.png"
+  },
+  {
+    "id": "M06-redaction-bas"
+  },
+  {
+    "id": "M06-redaction-erreurs"
+  },
+  {
+    "id": "M06-apercu-acheteur",
+    "reference": "design/reference/screens/M06-apercu-acheteur.png"
+  },
+  {
+    "id": "M06-apercu-acheteur-bas"
+  },
+  {
+    "id": "M06-offre-envoyee"
+  },
+  {
+    "id": "M06-a-reconfirmer",
+    "reference": "design/reference/screens/M06-a-reconfirmer.png"
+  },
+  {
+    "id": "M06-a-reconfirmer-bas"
+  },
+  {
+    "id": "M06-refusee",
+    "reference": "design/reference/screens/M06-refusee.png"
+  },
+  {
+    "id": "M06-retrait-a-confirmer"
+  },
+  {
+    "id": "M06-offre-retiree"
+  },
+  {
+    "id": "M06-offre-expiree"
+  },
+  {
+    "id": "M06-offres"
   },
   {
     "id": "M07-catalogue-partage"

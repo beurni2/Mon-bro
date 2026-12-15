@@ -134,6 +134,7 @@ import {
   labLeads,
   labMerchant,
   labMine,
+  labOffers,
   labProducts,
   labProposals,
   labPublish,
@@ -144,6 +145,15 @@ import { cardOf } from "../pro/ProductsFlow.tsx";
 import { leadCardOf, leadPageOf } from "../pro/leadWords.ts";
 import type { LeadDetail, OwnLead, OwnOffer } from "../api/leads.ts";
 import { Lead, Leads } from "../screens/Leads.tsx";
+import {
+  OfferCompose,
+  OfferPage,
+  OfferPreview,
+  OffersList,
+  type OfferErrors,
+  type OfferFields,
+} from "../screens/Offers.tsx";
+import { checkOffer, composeOf, newFields, offerListCardOf, offerPageOf, previewCardOf } from "../pro/offerWords.ts";
 import { availabilityWord, conditionWord, exactLine } from "../pro/productWords.ts";
 import { pagesOf } from "../api/products.ts";
 import { isLocal } from "../session/address.ts";
@@ -394,6 +404,89 @@ const leadPage = (lead: LeadDetail | null, offer: OwnOffer | null) =>
       place={awaPlace}
       view={leadPageOf(lead, offer, labLeads.registrations)}
       onList={noop}
+    />,
+  );
+/** M06 · Votre offre privée for Maison Awa · Gounghin (slice 6a), as handoff 3's part 2 F22, F23,
+ * F25 and F26 draw it, seen by a sales clerk; its other states built from components. */
+const offersTab = (children: ReactNode) => (
+  <WithTabs active="offres" pro>
+    {children}
+  </WithTabs>
+);
+const labNow = Date.parse(labLeads.open.serverTime);
+const offerCompose = (fields: OfferFields, errors: OfferErrors = {}) =>
+  requests(
+    <OfferCompose
+      header={awaHeader}
+      role={vente}
+      place={awaPlace}
+      view={composeOf(labLeads.open, labLeads.registrations, labOffers.stock, fields, [], labNow)}
+      fields={fields}
+      errors={errors}
+      attempt={0}
+      open={null}
+      onOpen={noop}
+      onChange={noop}
+      onGallery={noop}
+      onCamera={noop}
+      onRemovePhoto={noop}
+      onPreview={noop}
+      offline={false}
+    />,
+  );
+/** F22 sent as typed, its fields left empty: each says what it needs. */
+const unfilled = newFields(labLeads.open.matches);
+const unfilledErrors = checkOffer(unfilled, { lead: labLeads.open, photos: 0, now: labNow }).errors;
+function offerPreview() {
+  const { terms, match } = checkOffer(labOffers.fields, { lead: labLeads.open, photos: 0, now: labNow });
+  if (!terms || !match) throw new Error("The Lab's F22 form doesn't pass its checks.");
+  return requests(
+    <OfferPreview
+      header={awaHeader}
+      role={vente}
+      place={awaPlace}
+      card={previewCardOf(match, terms, awaPlace, labLeads.open.serverTime)}
+      photos={[]}
+      busy={false}
+      locked={false}
+      onSend={noop}
+      onEdit={noop}
+      offline={false}
+    />,
+  );
+}
+const offerPage = (
+  offer: OwnOffer,
+  lead: LeadDetail | null,
+  more: { done?: string; asking?: boolean; fromLead?: boolean } = {},
+) =>
+  (more.fromLead ? requests : offersTab)(
+    <OfferPage
+      header={awaHeader}
+      role={vente}
+      place={awaPlace}
+      view={offerPageOf(offer, lead, awaPlace)}
+      gone={false}
+      done={more.done ?? null}
+      asking={more.asking ?? false}
+      busy={null}
+      onRevise={noop}
+      onReconfirm={noop}
+      onAskWithdraw={noop}
+      onWithdraw={noop}
+      onKeep={noop}
+      onLeads={noop}
+      offline={false}
+    />,
+  );
+const offersList = () =>
+  offersTab(
+    <OffersList
+      header={awaHeader}
+      role={vente}
+      items={labOffers.list.map((one) => offerListCardOf(one, labLeads.serverTime))}
+      onOpen={noop}
+      offline={false}
     />,
   );
 /** F05 as the Lab shows it: no result (F11), or "Marque" open with its list, or with a list
@@ -1395,6 +1488,20 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       <ProEmpty tab="offers" scope={fixtures.pro} onBack={noop} onRequests={noop} onCatalog={noop} />
     </WithTabs>
   ),
+  "M06-redaction": () => offerCompose(labOffers.fields),
+  "M06-redaction-bas": () => atEnd(offerCompose(labOffers.fields)),
+  "M06-redaction-erreurs": () => offerCompose(unfilled, unfilledErrors),
+  "M06-apercu-acheteur": () => offerPreview(),
+  "M06-apercu-acheteur-bas": () => atEnd(offerPreview()),
+  "M06-offre-envoyee": () =>
+    offerPage(labLeads.offer, labLeads.answered, { done: tp("offers.page.sentNow"), fromLead: true }),
+  "M06-a-reconfirmer": () => offerPage(labLeads.offerToReconfirm, labLeads.reconfirm),
+  "M06-a-reconfirmer-bas": () => atEnd(offerPage(labLeads.offerToReconfirm, labLeads.reconfirm)),
+  "M06-refusee": () => offerPage(labOffers.declined, labLeads.answered),
+  "M06-retrait-a-confirmer": () => atEnd(offerPage(labLeads.offer, labLeads.answered, { asking: true })),
+  "M06-offre-retiree": () => offerPage(labOffers.withdrawn, labLeads.answered),
+  "M06-offre-expiree": () => offerPage(labOffers.expired, labLeads.answered),
+  "M06-offres": () => offersList(),
   // Stage 1's shared catalog stays for M11's stock count until slice 3b (search(true): Mes
   // propositions at its foot).
   "M07-catalogue-partage": () => atEnd(search(true)),
@@ -1722,6 +1829,16 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M03-garder-le-brouillon": () =>
     switchBranch({
       draft: "answer",
+      business: "Wend Électronique",
+      zone: "Pissy",
+      onKeep: noop,
+      onDrop: noop,
+      onStay: noop,
+    }),
+  "M03-garder-les-brouillons": () =>
+    switchBranch({
+      draft: "answer",
+      count: 2,
       business: "Wend Électronique",
       zone: "Pissy",
       onKeep: noop,

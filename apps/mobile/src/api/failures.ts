@@ -22,6 +22,8 @@ export const RULE_CODES = [
   "NO_ELIGIBLE_BRANCH",
   // Part 4e: adding zones to a request that expired meanwhile.
   "INTENT_EXPIRED",
+  // Slice 6a: an offer sent for a revision the request has moved past (T26).
+  "OFFER_STALE",
 ] as const satisfies readonly ErrorCodeName[];
 export type RuleCode = (typeof RULE_CODES)[number];
 

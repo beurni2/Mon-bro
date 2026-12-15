@@ -6,6 +6,7 @@ import openapi from "@monbro/contracts/openapi.json";
 import {
   isBranch,
   isBranchOffer,
+  isBranchOfferPage,
   isLead,
   isLeadPage,
   isBuyerUpload,
@@ -444,6 +445,24 @@ test("a branch's leads, one lead and its own offer are read as the contract give
   expect(isBranchOffer({ ...offer, state: "active" })).toBe(false);
   expect(isBranchOffer({ ...offer, product: { ...(offer?.product as object), condition: "either" } })).toBe(false);
   expect(isBranchOffer({ ...offer, fees: [{ label: "Installation", amount_xof: -1 }] })).toBe(false);
+  expect(isBranchOffer({ ...offer, photo_ids: undefined })).toBe(false);
+  expect(isBranchOffer({ ...offer, photo_ids: [7] })).toBe(false);
+});
+
+test("Offres's page of the branch's offers is read as the contract gives it (M06; app/st2-offers)", () => {
+  const pages = examples("listBranchOffers") as Record<string, unknown>[];
+  expect(pages.length).toBeGreaterThan(0);
+  for (const value of pages) expect(isBranchOfferPage(value)).toBe(true);
+  const page = pages[0] as { items: Record<string, unknown>[] };
+  const [summary] = page.items;
+  expect(summary).toBeDefined();
+  expect(isBranchOfferPage({ ...page, server_time: undefined })).toBe(false);
+  expect(isBranchOfferPage({ ...page, items: [{ ...summary, state: "active" }] })).toBe(false);
+  expect(isBranchOfferPage({ ...page, items: [{ ...summary, total_xof: 1.5 }] })).toBe(false);
+  expect(isBranchOfferPage({ ...page, items: [{ ...summary, branch: undefined }] })).toBe(false);
+  expect(isBranchOfferPage({ ...page, next_cursor: 3 })).toBe(false);
+  // A field the contract adds later is no reason to refuse the page.
+  expect(isBranchOfferPage({ ...page, items: [{ ...summary, something_new: 1 }] })).toBe(true);
 });
 
 test("a request's short reference is read on the buyer's request, its list and a branch's lead when it's as the contract draws it, and refused otherwise (FQ48)", () => {

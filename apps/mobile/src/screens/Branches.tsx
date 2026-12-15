@@ -31,6 +31,8 @@ export type BusinessBranches = { business: string; branches: readonly BranchChoi
 
 export type KeepQuestion = {
   draft: DraftKind;
+  /** How many drafts the active branch holds (one when left out): several are counted, not named. */
+  count?: number | undefined;
   /** The active branch's business and zone, where the draft belongs. */
   business: string;
   zone: string;
@@ -69,14 +71,22 @@ export function SwitchBranch({ header, businesses, picked, onPick, target, onOpe
             <View accessibilityViewIsModal style={styles.question}>
               <View style={styles.grip} />
               <Txt variant="section" accessibilityRole="header">
-                {tp("branches.keepTitle", { zone: question.zone })}
-              </Txt>
-              <Txt>
-                {tp("branches.keepBody", {
-                  draft: tp(`branches.drafts.${question.draft}`),
-                  business: question.business,
+                {tp((question.count ?? 1) > 1 ? "branches.keepTitleMany" : "branches.keepTitle", {
                   zone: question.zone,
                 })}
+              </Txt>
+              <Txt>
+                {(question.count ?? 1) > 1
+                  ? tp("branches.keepBodyMany", {
+                      count: question.count ?? 2,
+                      business: question.business,
+                      zone: question.zone,
+                    })
+                  : tp("branches.keepBody", {
+                      draft: tp(`branches.drafts.${question.draft}`),
+                      business: question.business,
+                      zone: question.zone,
+                    })}
               </Txt>
               <Button label={tp("branches.keep")} onPress={question.onKeep} testID="switch-keep-draft" />
               <Button

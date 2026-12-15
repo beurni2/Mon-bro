@@ -37,7 +37,7 @@ import { File, type FileRow } from "../screens/Register.tsx";
 import { Verification } from "../screens/Verification.tsx";
 import { openSite } from "../session/site.ts";
 import { useProContext, type BranchAccess, type ProContextState } from "./context.tsx";
-import { discardDraft, draftFor } from "./drafts.ts";
+import { discardDraft, draftFor, draftsFor } from "./drafts.ts";
 import { useProHeader } from "./header.tsx";
 import { Resend } from "./ResendFlow.tsx";
 import { documentsAsked } from "./sending.ts";
@@ -440,6 +440,7 @@ export function SwitchFlow() {
         asking && draft
           ? {
               draft: draft.kind,
+              count: draftsFor(active.branch.id),
               business: activeBusiness,
               zone: active.branch.zone.name,
               onKeep: open,

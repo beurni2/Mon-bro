@@ -26,7 +26,8 @@ import type { Send } from "./session.ts";
 import { isBuyerUpload, isTicket, isUpload } from "./shapes.ts";
 
 export type UploadType = "image/jpeg" | "image/png" | "application/pdf";
-export type UploadPurpose = "branch_photo" | "verification_document" | "catalog_photo";
+/** Slice 6a adds the shop's photos of the actual item an offer proposes (T71). */
+export type UploadPurpose = "branch_photo" | "verification_document" | "catalog_photo" | "offer_photo";
 export type Rejection = "type" | "size" | "unreadable";
 
 /** The contract's limit on a file (UploadCreate.byte_size). */

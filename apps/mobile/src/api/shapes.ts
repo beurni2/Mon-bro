@@ -6,6 +6,7 @@ import type { Static } from "typebox";
 import type {
   Branch,
   BranchOffer,
+  BranchOfferPage,
   BranchProduct,
   BranchProductBatch,
   BranchProductPage,
@@ -39,6 +40,8 @@ import type {
   LocalityList,
   Me,
   Merchant,
+  OfferCreate,
+  OfferRevise,
   ProContext,
   ShopTypeList,
   StaffGrant,
@@ -113,6 +116,12 @@ export type LeadPageBody = Static<typeof LeadPage>;
 export type LeadSummaryBody = LeadPageBody["items"][number];
 export type LeadBody = Static<typeof Lead>;
 export type BranchOfferBody = Static<typeof BranchOffer>;
+/** Slice 6a (M06): the branch's offers, and what its commands send (requests: checked at compile
+ * time, not by a guard). */
+export type BranchOfferPageBody = Static<typeof BranchOfferPage>;
+export type BranchOfferSummaryBody = BranchOfferPageBody["items"][number];
+export type OfferCreateBody = Static<typeof OfferCreate>;
+export type OfferReviseBody = Static<typeof OfferRevise>;
 /** An invitation waiting for the caller, with what it would give at its branch: the api lane adds
  * `capabilities` in its slice 7 (agreed 2026-12-10); until the contract has it, it may be absent. */
 export type InvitationBody = ProBody["invitations"][number];
@@ -312,7 +321,7 @@ export function isUpload(value: unknown): value is UploadBody {
   return (
     isObject(value) &&
     isText(value.id) &&
-    oneOf("verification_document", "branch_photo", "catalog_photo")(value.purpose) &&
+    oneOf("verification_document", "branch_photo", "catalog_photo", "offer_photo")(value.purpose) &&
     oneOf(...UPLOAD_TYPES)(value.content_type) &&
     oneOf("pending", "processing", "ready", "rejected")(value.status) &&
     isOptional(value.rejection, oneOf("type", "size", "unreadable")) &&
@@ -937,6 +946,31 @@ export const isBranchOffer = (value: unknown): value is BranchOfferBody =>
   isWhole(value.total_xof, 0) &&
   isInstant(value.valid_until) &&
   isWhole(value.warranty_months, 0) &&
+  isOptionalText(value.note) &&
+  isListOf(value.photo_ids, isText) &&
   oneOf(...BRANCH_OFFER_STATES)(value.state) &&
   isInstant(value.sent_at) &&
   isInstant(value.server_time);
+
+/** One of the branch's offers as Offres lists it (slice 6a): its product, total, validity and state,
+ * never whether the buyer sees it (T8). */
+const isBranchOfferSummary = (value: unknown) =>
+  isObject(value) &&
+  isText(value.id) &&
+  isWhole(value.version, 1) &&
+  isText(value.intent_id) &&
+  isWhole(value.intent_revision, 1) &&
+  isBranchRef(value.branch) &&
+  isObject(value.product) &&
+  isVariantSummary(value.product.variant) &&
+  isCondition(value.product.condition) &&
+  typeof value.product.alternative === "boolean" &&
+  isWhole(value.quantity, 1) &&
+  isWhole(value.total_xof, 0) &&
+  isInstant(value.valid_until) &&
+  oneOf(...BRANCH_OFFER_STATES)(value.state) &&
+  isInstant(value.sent_at);
+
+/** `GET /v1/branches/{id}/offers` (Offres): the branch's offers, newest sent first. */
+export const isBranchOfferPage = (value: unknown): value is BranchOfferPageBody =>
+  isPageOf(value, isBranchOfferSummary) && isInstant((value as Fields).server_time);

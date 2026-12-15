@@ -101,7 +101,7 @@ export const failureOf = (error: unknown): Failure =>
   error instanceof FailureError ? error.failure : { kind: "unavailable" };
 /** Too many tries, in Espace Pro's words: the server's wait as it gave it, or "plus tard"; the app
  * never invents one. */
-const tooManyPro = (wait: number | null) =>
+export const tooManyPro = (wait: number | null) =>
   wait === null ? tp("products.review.rateLimitedLater") : tp("products.review.rateLimited", { time: waitText(wait) });
 
 const stopKind = (error: unknown) => (failureOf(error).kind === "offline" ? "offline" : "unavailable");

@@ -1,0 +1,783 @@
+// M06 · the branch's private offer as a person uses it (docs/plans/stage-2-app-offers.md, part 6a),
+// over Expo Router's testing library and the fake API in tests/fake-api.ts, which plants in every
+// offer and lead what the server never sends a shop (a budget, a buyer's name and phone):
+// - an offer goes from the lead's matched registration, its stock confirmed, for the requested
+//   quantity, its validity from the server's time and never past the request's expiry; the preview
+//   shows what the buyer will see; every answer reads the same whatever the buyer's budget (T8);
+// - one key for every retry of one send, If-Match with the version read on a revision or a
+//   withdrawal (T54); the draft kept on the phone as it's typed, never the stock's confirmation,
+//   and deleted once sent (T52);
+// - a used item needs a photo of the actual item, sent to the signed URL as an `offer_photo` (T14,
+//   T71); a revision keeps the offer's photos by id;
+// - refusals said where they apply, the draft kept; the offer's states (F25, F26 and those built from
+//   components); Offres lists the branch's offers, in memory only.
+import { dehydrate } from "@tanstack/react-query";
+import { formatAmount, formatDateTime } from "@monbro/domain/format";
+import { router as navigation } from "expo-router";
+import { act, fireEvent, renderRouter, screen, within } from "expo-router/testing-library";
+
+import { asAnswered, persistOptions } from "../src/api/cache.ts";
+import { queryClient } from "../src/api/client.ts";
+import { tp } from "../src/copy/index.ts";
+import { draftFor, forgetDrafts } from "../src/pro/drafts.ts";
+import { keepOffer } from "../src/pro/offerDrafts.ts";
+import {
+  addLead,
+  addMerchant,
+  addOffer,
+  app,
+  ben,
+  gounghin,
+  held,
+  installFakeApi,
+  json,
+  LEAD_SENTINELS,
+  LEAD_TIME,
+  pissy,
+  refusal,
+  registered,
+  removeFakeApi,
+  reply,
+  sent,
+  session,
+  stockAt,
+  TCL,
+  world,
+  type Variant,
+} from "./fake-api.ts";
+import { filesLeft, nextPhoto } from "./files.ts";
+
+const SecureStore = jest.requireMock<{ __items: Map<string, string> }>("expo-secure-store");
+
+// Each new command its own key, as on a phone (tests/setup.ts gives every one the same).
+let mockKeys = 0;
+jest.mock("expo-crypto", () => ({
+  randomUUID: () => {
+    mockKeys += 1;
+    return `00000000-0000-4000-8000-${String(mockKeys).padStart(12, "0")}`;
+  },
+}));
+
+beforeEach(installFakeApi);
+afterEach(() => {
+  forgetDrafts();
+  removeFakeApi();
+});
+afterAll(() => {
+  queryClient.clear();
+});
+
+const BRANCH = "brn_mer_1_1";
+const DRAFTS = "mb.pro.offers.v1";
+
+function signIn() {
+  SecureStore.__items.set("mb.session", JSON.stringify({ ...session, cache_tag: "tag-ben" }));
+  world.profile = ben();
+}
+
+/** Ben owns Maison Awa, approved, in Gounghin, and has registered the TCL (new unless said). */
+function awa(condition: "new" | "used" = "new") {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  registered(BRANCH, TCL, { condition, availability: "available" });
+}
+
+async function open(url: string) {
+  signIn();
+  return renderRouter(app, { initialUrl: url });
+}
+
+const savedCache = () =>
+  JSON.stringify(
+    asAnswered({ timestamp: 0, buster: "", clientState: dehydrate(queryClient, persistOptions.dehydrateOptions) }),
+  );
+const shown = () => JSON.stringify(screen.toJSON());
+const planted = [String(LEAD_SENTINELS.budget), LEAD_SENTINELS.name, LEAD_SENTINELS.phone];
+const expectNonePlanted = (text: string) => {
+  for (const one of planted) expect(text).not.toContain(one);
+};
+
+/** The composer for a new lead, opened from its "Préparer une offre". */
+async function compose(lead: { id: string }) {
+  await open(`/pro/demandes/demande?id=${lead.id}`);
+  await fireEvent.press(await screen.findByTestId("lead-prepare"));
+  expect(await screen.findByTestId("offer-compose")).toBeTruthy();
+}
+
+/** Maison Awa in Gounghin and Pissy, the TCL registered in Gounghin. */
+function awaTwo() {
+  addMerchant("Maison Awa", [gounghin, pissy], "approved");
+  registered(BRANCH, TCL, { condition: "new", availability: "available" });
+}
+
+/** The phone's note of the offers' drafts, or null. */
+const draftsNote = () => {
+  const raw = SecureStore.__items.get(DRAFTS);
+  return raw === undefined
+    ? null
+    : (JSON.parse(raw) as { tag: string; drafts: Record<string, Record<string, unknown>> });
+};
+
+const rest = () =>
+  act(async () => {
+    await jest.advanceTimersByTimeAsync(1000);
+  });
+
+/** M03 opened from the header, Pissy picked and opened. */
+async function toPissy() {
+  await fireEvent.press(screen.getByTestId("pro-switch"));
+  await fireEvent.press(await screen.findByTestId("switch-branch-brn_mer_1_2"));
+  await fireEvent.press(screen.getByTestId("switch-open"));
+}
+
+/** The composer opened at its own address: after a first render, a push from it isn't followed. */
+async function composeAt(lead: { id: string }) {
+  await open(`/pro/demandes/offre?demande=${lead.id}`);
+  expect(await screen.findByTestId("offer-compose")).toBeTruthy();
+}
+
+/** The offer's page, apart from Offres's list it was opened over. */
+const onPage = () => within(screen.getByTestId("offer-page"));
+
+type Node = { props: Record<string, unknown>; children: (Node | string)[] };
+/** Every word, label and id on the offer's page, in order. */
+function pageShown(): string {
+  const said: string[] = [];
+  const walk = (node: Node | string) => {
+    if (typeof node === "string") {
+      said.push(node);
+      return;
+    }
+    for (const key of ["testID", "accessibilityLabel"]) {
+      const value = node.props[key];
+      if (typeof value === "string") said.push(value);
+    }
+    node.children.forEach(walk);
+  };
+  walk(screen.getByTestId("offer-page"));
+  return said.join("|");
+}
+
+const waitRetries = () =>
+  act(async () => {
+    await jest.advanceTimersByTimeAsync(5000);
+  });
+
+/** The form filled: the stock confirmed, 135 000 F CFA, 12 months. */
+async function fill(price = "135000") {
+  await fireEvent.press(screen.getByTestId("offer-confirm"));
+  await fireEvent.changeText(screen.getByTestId("offer-unit-price"), price);
+  await fireEvent.press(screen.getByTestId("offer-warranty"));
+  await fireEvent.press(screen.getByTestId("offer-warranty-12"));
+}
+
+/** 24 hours after the leads' server time, rounded up to the hour. */
+const DAY_AFTER = "2026-12-10T08:00:00.000Z";
+
+test("an offer goes from the lead's matched product, its stock confirmed, for the requested quantity; the preview shows what the buyer will see", async () => {
+  awa();
+  stockAt(BRANCH, { id: "var_tcl_43", label: "TCL 43″ Smart TV Wi-Fi" } as Variant, {
+    on_hand: 50,
+    reserved: 5,
+    pooled: 30,
+    free: 15,
+  });
+  const lead = addLead(BRANCH, { reference: "P3VN-8JRC" });
+  await compose(lead);
+  expect(screen.getByText(tp("offers.compose.title"))).toBeTruthy();
+  expect(screen.getByTestId("offer-quantity").props.accessibilityLabel).toBe("Quantité proposée, 1");
+  expect(screen.getByTestId("offer-condition").props.accessibilityLabel).toBe("État, Neuf");
+  expect((await screen.findByTestId("offer-stock-free")).props.accessibilityLabel).toBe("Stock libre, 15");
+  expect(screen.getByTestId("offer-stock-pooled").props.accessibilityLabel).toBe("Alloué au Plan d’offre, 30");
+
+  // Nothing is previewed before the stock is confirmed, a price typed and a warranty chosen.
+  await fireEvent.press(screen.getByTestId("offer-preview"));
+  expect(screen.getByTestId("offer-error-confirm")).toBeTruthy();
+  expect(screen.getByTestId("offer-error-warranty")).toBeTruthy();
+  expect(screen.queryByTestId("offer-preview-screen")).toBeNull();
+
+  await fill();
+  expect(screen.getByTestId("offer-total-amount").props.children).toBe(formatAmount(135_000));
+  await fireEvent.press(screen.getByTestId("offer-preview"));
+  expect(await screen.findByTestId("offer-preview-screen")).toBeTruthy();
+  expect(screen.getByText(tp("offers.preview.line"))).toBeTruthy();
+  expect(screen.getByTestId("offer-card-total").props.accessibilityLabel).toBe(
+    "Total pour 1 article, 135000 francs CFA",
+  );
+  expect(screen.getByTestId("offer-card-warranty").props.accessibilityLabel).toBe("Garantie, 12 mois");
+  expect(screen.getByTestId("offer-card-validity").props.accessibilityLabel).toBe(
+    `Validité, ${formatDateTime(DAY_AFTER, { now: LEAD_TIME })}`,
+  );
+  expect(screen.getByText(tp("offers.preview.apart"))).toBeTruthy();
+
+  await fireEvent.press(screen.getByTestId("offer-send"));
+  expect(await screen.findByTestId("offer-page")).toBeTruthy();
+  // The page takes the composer's place, inside Demandes.
+  expect(screen).toHavePathname("/pro/demandes/mon-offre");
+  expect(screen.queryByTestId("offer-compose")).toBeNull();
+  expect(onPage().getByText(tp("offers.page.sentNow"))).toBeTruthy();
+  expect(onPage().getByText(tp("offers.page.titles.sent"))).toBeTruthy();
+  const sends = sent("POST", `/v1/intents/${lead.id}/offers`);
+  expect(sends).toHaveLength(1);
+  expect(sends[0]?.key).toBeTruthy();
+  expect(sends[0]?.body).toEqual({
+    branch_id: BRANCH,
+    registration_id: lead.matches[0]?.registration_id,
+    intent_revision: 1,
+    quantity: 1,
+    unit_price_xof: 135_000,
+    fees: [],
+    valid_until: DAY_AFTER,
+    warranty_months: 12,
+  });
+  // The offer's price is the shop's private answer: in memory only, never on the phone.
+  expectNonePlanted(shown());
+  const saved = savedCache();
+  expect(saved).not.toContain("off_1");
+  expect(saved).not.toContain("135000");
+  expect(SecureStore.__items.get(DRAFTS)).toBeUndefined();
+});
+
+test("an offer above the buyer's budget reads exactly like one within it, sent and afterwards (T8)", async () => {
+  awa();
+  const inside = addLead(BRANCH, { id: "int_inside", reference: "P3VN-8JRC" });
+  const above = addLead(BRANCH, { id: "int_above", reference: "P3VN-8JRC" });
+  const pages: string[] = [];
+  for (const lead of [inside, above]) {
+    await composeAt(lead);
+    await fill(lead === above ? "999000" : "135000");
+    await fireEvent.press(screen.getByTestId("offer-preview"));
+    await fireEvent.press(await screen.findByTestId("offer-send"));
+    expect(await screen.findByTestId("offer-page")).toBeTruthy();
+    pages.push(
+      pageShown()
+        .replace(/999\s?000/gu, "PRICE")
+        .replace(/135\s?000/gu, "PRICE")
+        .replace(/int_(inside|above)/gu, "LEAD")
+        .replace(/off_\d+/gu, "OFFER"),
+    );
+    await screen.unmount();
+  }
+  expect(pages[0]).toBe(pages[1]);
+});
+
+test("a send whose answer was lost is sent again with its first key; the preview holds it until then", async () => {
+  awa();
+  const lead = addLead(BRANCH);
+  await compose(lead);
+  await fill();
+  await fireEvent.press(screen.getByTestId("offer-preview"));
+  reply(`POST /v1/intents/${lead.id}/offers`, new TypeError("Network request failed"));
+  await fireEvent.press(await screen.findByTestId("offer-send"));
+  expect(await screen.findByTestId("offer-send-stopped")).toBeTruthy();
+  expect(screen.getByTestId("offer-edit").props.accessibilityState).toMatchObject({ disabled: true });
+  await fireEvent.press(screen.getByTestId("offer-send-retry"));
+  expect(await screen.findByTestId("offer-page")).toBeTruthy();
+  const sends = sent("POST", `/v1/intents/${lead.id}/offers`);
+  expect(sends).toHaveLength(2);
+  expect(sends[1]?.key).toBe(sends[0]?.key);
+});
+
+test("the draft is kept on the phone as it's typed, without the stock's confirmation, and opens again", async () => {
+  awa();
+  const lead = addLead(BRANCH);
+  await compose(lead);
+  await fill("120000");
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(1000);
+  });
+  const note = SecureStore.__items.get(DRAFTS) ?? "";
+  expect(note).toContain("120000");
+  expect(note).not.toContain("confirmed");
+  expect(draftFor(BRANCH)?.kind).toBe("answer");
+  await screen.unmount();
+  await composeAt(lead);
+  expect(screen.getByTestId("offer-unit-price").props.value).toBe("120000");
+  expect(screen.getByTestId("offer-confirm").props.accessibilityState).toMatchObject({ checked: false });
+});
+
+test("a used item needs a photo of the actual item, sent to its signed URL as an offer_photo; its copy goes", async () => {
+  awa("used");
+  const lead = addLead(BRANCH, { condition: "used" });
+  await compose(lead);
+  await fill();
+  await fireEvent.press(screen.getByTestId("offer-preview"));
+  expect(screen.getByTestId("offer-error-photos")).toBeTruthy();
+  const uri = nextPhoto({ name: "tele.jpg" });
+  await fireEvent.press(screen.getByTestId("offer-add-photo"));
+  expect(await screen.findByText(tp("offers.compose.photoPicked", { n: 1 }))).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("offer-preview"));
+  await fireEvent.press(await screen.findByTestId("offer-send"));
+  expect(await screen.findByTestId("offer-page")).toBeTruthy();
+  const uploads = sent("POST", "/v1/uploads");
+  expect(uploads).toHaveLength(1);
+  expect(uploads[0]?.body).toMatchObject({ purpose: "offer_photo" });
+  const body = sent("POST", `/v1/intents/${lead.id}/offers`)[0]?.body as { photo_upload_ids?: string[] };
+  expect(body.photo_upload_ids).toEqual(["upl_1"]);
+  expect(filesLeft()).not.toContain(uri);
+});
+
+test("refusals are said where they apply and keep the draft: an older revision, the stock, the warranty", async () => {
+  awa();
+  const lead = addLead(BRANCH);
+  await compose(lead);
+  await fill();
+  await fireEvent.press(screen.getByTestId("offer-preview"));
+  reply(`POST /v1/intents/${lead.id}/offers`, refusal(409, "OFFER_STALE"));
+  await fireEvent.press(await screen.findByTestId("offer-send"));
+  expect(await screen.findByText(tp("offers.refusals.stale"))).toBeTruthy();
+  expect(screen.getByTestId("offer-unit-price").props.value).toBe("135000");
+
+  await fireEvent.press(screen.getByTestId("offer-preview"));
+  reply(`POST /v1/intents/${lead.id}/offers`, refusal(409, "STOCK_CONFLICT", { available: 0 }));
+  await fireEvent.press(await screen.findByTestId("offer-send"));
+  expect(await screen.findByText(tp("offers.refusals.stock", { available: 0 }))).toBeTruthy();
+
+  await fireEvent.press(screen.getByTestId("offer-preview"));
+  reply(`POST /v1/intents/${lead.id}/offers`, refusal(409, "STOCK_CONFLICT"));
+  await fireEvent.press(await screen.findByTestId("offer-send"));
+  expect(await screen.findByText(tp("offers.refusals.stockUnconfirmed"))).toBeTruthy();
+
+  await fireEvent.press(screen.getByTestId("offer-preview"));
+  reply(`POST /v1/intents/${lead.id}/offers`, refusal(422, "INVALID_REQUEST", { param: "warranty_months" }));
+  await fireEvent.press(await screen.findByTestId("offer-send"));
+  expect(await screen.findByTestId("offer-error-warranty")).toBeTruthy();
+  expect(world.offers.size).toBe(0);
+});
+
+test("a request requiring a warranty offers no 'Sans garantie'; the validities stop at its expiry", async () => {
+  awa();
+  // 30 hours left: 24 hours fits, 2 and 3 days don't; "fin de la demande" does.
+  const lead = addLead(BRANCH, { warranty: "required", expires_at: "2026-12-10T14:00:00.000Z" });
+  await compose(lead);
+  await fireEvent.press(screen.getByTestId("offer-warranty"));
+  expect(screen.queryByTestId("offer-warranty-0")).toBeNull();
+  expect(screen.getByTestId("offer-warranty-3")).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("offer-warranty-3"));
+  await fireEvent.press(screen.getByTestId("offer-validity"));
+  expect(screen.getByTestId("offer-validity-day")).toBeTruthy();
+  expect(screen.getByTestId("offer-validity-end")).toBeTruthy();
+  expect(screen.queryByTestId("offer-validity-twoDays")).toBeNull();
+  expect(screen.queryByTestId("offer-validity-threeDays")).toBeNull();
+});
+
+test("'Réviser mon offre' opens the composer with its terms; the revision sends If-Match and keeps its photos by id", async () => {
+  awa();
+  const lead = addLead(BRANCH);
+  const offer = addOffer(lead);
+  await open(`/pro/offres/offre?id=${offer.id}`);
+  expect(await screen.findByTestId("offer-page")).toBeTruthy();
+  expect(onPage().getByText(tp("offers.page.titles.sent"))).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("offer-revise"));
+  expect(await screen.findByTestId("offer-compose")).toBeTruthy();
+  expect(screen.getByTestId("offer-unit-price").props.value).toBe("135000");
+  expect(screen.getByText(tp("offers.compose.photoKept", { n: 1 }))).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("offer-confirm"));
+  await fireEvent.changeText(screen.getByTestId("offer-unit-price"), "130000");
+  await fireEvent.press(screen.getByTestId("offer-preview"));
+  await fireEvent.press(await screen.findByTestId("offer-send"));
+  expect(await screen.findByText(tp("offers.page.revisedNow"))).toBeTruthy();
+  const revisions = sent("POST", `/v1/branches/${BRANCH}/offers/${offer.id}/revisions`);
+  expect(revisions).toHaveLength(1);
+  expect(revisions[0]?.ifMatch).toBe('"1"');
+  expect(revisions[0]?.body).toMatchObject({
+    intent_revision: 1,
+    unit_price_xof: 130_000,
+    photo_upload_ids: ["upl_offer_photo"],
+  });
+});
+
+test("from a lead, its offer opens inside Demandes; each revision comes back to it and is said; Back returns to the lead", async () => {
+  awa();
+  const lead = addLead(BRANCH);
+  const offer = addOffer(lead);
+  await open(`/pro/demandes/demande?id=${lead.id}`);
+  await fireEvent.press(await screen.findByTestId("lead-offer-open"));
+  expect(await screen.findByTestId("offer-page")).toBeTruthy();
+  expect(screen).toHavePathname("/pro/demandes/mon-offre");
+  for (const price of ["130000", "128000"]) {
+    await fireEvent.press(screen.getByTestId("offer-revise"));
+    expect(await screen.findByTestId("offer-compose")).toBeTruthy();
+    expect(screen).toHavePathname("/pro/demandes/offre");
+    await fireEvent.press(screen.getByTestId("offer-confirm"));
+    await fireEvent.changeText(screen.getByTestId("offer-unit-price"), price);
+    await fireEvent.press(screen.getByTestId("offer-preview"));
+    await fireEvent.press(await screen.findByTestId("offer-send"));
+    expect(await screen.findByTestId("offer-done")).toBeTruthy();
+    expect(onPage().getByText(tp("offers.page.revisedNow"))).toBeTruthy();
+    expect(screen).toHavePathname("/pro/demandes/mon-offre");
+    // One page for the offer: the composer gave its place back.
+    expect(screen.getAllByTestId("offer-page")).toHaveLength(1);
+    expect(screen.queryByTestId("offer-compose")).toBeNull();
+  }
+  expect(sent("POST", `/v1/branches/${BRANCH}/offers/${offer.id}/revisions`).map((one) => one.ifMatch)).toEqual([
+    '"1"',
+    '"2"',
+  ]);
+  await act(() => {
+    navigation.back();
+  });
+  expect(await screen.findByTestId("lead-answered")).toBeTruthy();
+  expect(screen).toHavePathname("/pro/demandes/demande");
+});
+
+test("F26: an offer to reconfirm shows the current request and the draft kept; reconfirming sends the same terms on the new revision", async () => {
+  awa();
+  const lead = addLead(BRANCH, { revision: 2 });
+  const offer = addOffer(lead, { state: "to_reconfirm" });
+  await open(`/pro/offres/offre?id=${offer.id}`);
+  expect(await screen.findByTestId("offer-current")).toBeTruthy();
+  expect(onPage().getByText(tp("offers.page.titles.to_reconfirm"))).toBeTruthy();
+  expect(screen.getByText(tp("offers.page.kept", { revision: 1 }))).toBeTruthy();
+  await fireEvent.press(await screen.findByTestId("offer-reconfirm"));
+  expect(await screen.findByText(tp("offers.page.revisedNow"))).toBeTruthy();
+  const revisions = sent("POST", `/v1/branches/${BRANCH}/offers/${offer.id}/revisions`);
+  expect(revisions[0]?.body).toMatchObject({
+    intent_revision: 2,
+    quantity: 1,
+    unit_price_xof: 135_000,
+    valid_until: offer.valid_until,
+    warranty_months: 12,
+  });
+});
+
+test("an offer to reconfirm for another quantity can only be revised: 'Reconfirmer sans modification' is held", async () => {
+  awa();
+  const lead = addLead(BRANCH, { revision: 2, quantity: 2 });
+  const offer = addOffer(lead, { state: "to_reconfirm", quantity: 1, total_xof: 135_000 });
+  await open(`/pro/offres/offre?id=${offer.id}`);
+  expect(await screen.findByTestId("offer-current")).toBeTruthy();
+  expect(screen.getByText(tp("offers.page.reconfirmBody", { revision: 2, count: 2 }))).toBeTruthy();
+  expect(screen.getByTestId("offer-reconfirm").props.accessibilityState).toMatchObject({ disabled: true });
+  await fireEvent.press(screen.getByTestId("offer-reconfirm"));
+  expect(sent("POST", `/v1/branches/${BRANCH}/offers/${offer.id}/revisions`)).toHaveLength(0);
+  expect(screen.getByTestId("offer-revise")).toBeTruthy();
+});
+
+test("the withdrawal is asked first, then sent with the version read", async () => {
+  awa();
+  const lead = addLead(BRANCH);
+  const offer = addOffer(lead);
+  await open(`/pro/offres/offre?id=${offer.id}`);
+  await fireEvent.press(await screen.findByTestId("offer-withdraw"));
+  expect(screen.getByText(tp("offers.page.withdrawBody"))).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("offer-withdraw-cancel"));
+  expect(screen.queryByTestId("offer-withdraw-ask")).toBeNull();
+  expect(sent("POST", `/v1/branches/${BRANCH}/offers/${offer.id}/withdrawal`)).toHaveLength(0);
+  await fireEvent.press(screen.getByTestId("offer-withdraw"));
+  await fireEvent.press(screen.getByTestId("offer-withdraw-confirm"));
+  expect(await screen.findByText(tp("offers.page.withdrawnNow"))).toBeTruthy();
+  expect(onPage().getByText(tp("offers.page.titles.withdrawn"))).toBeTruthy();
+  const withdrawals = sent("POST", `/v1/branches/${BRANCH}/offers/${offer.id}/withdrawal`);
+  expect(withdrawals).toHaveLength(1);
+  expect(withdrawals[0]?.ifMatch).toBe('"1"');
+  expect(screen.queryByTestId("offer-revise")).toBeNull();
+});
+
+test("F25: a declined offer says so neutrally, with the way back to Demandes", async () => {
+  awa();
+  const lead = addLead(BRANCH);
+  const offer = addOffer(lead, { state: "declined" });
+  await open(`/pro/offres/offre?id=${offer.id}`);
+  expect(await screen.findByTestId("offer-page")).toBeTruthy();
+  expect(onPage().getByText(tp("offers.page.titles.declined"))).toBeTruthy();
+  expect(screen.getByText(tp("offers.page.declinedLine"))).toBeTruthy();
+  expect(screen.getByTestId("offer-leads")).toBeTruthy();
+  expect(screen.queryByTestId("offer-withdraw")).toBeNull();
+  expect(screen.queryByTestId("offer-revise")).toBeNull();
+});
+
+test("Offres lists the branch's offers, newest first, in memory only; none reads Aucune offre", async () => {
+  awa();
+  const first = addOffer(addLead(BRANCH, { id: "int_a" }), { sent_at: "2026-12-08T09:00:00.000Z" });
+  const second = addOffer(addLead(BRANCH, { id: "int_b" }), { sent_at: "2026-12-08T10:00:00.000Z" });
+  await open("/pro/offres");
+  expect(await screen.findByTestId(`offers-item-${second.id}`)).toBeTruthy();
+  expect(screen.getByTestId(`offers-item-${first.id}`)).toBeTruthy();
+  const order = screen.getAllByTestId(/^offers-item-/).map((one) => String(one.props.testID));
+  expect(order).toEqual([`offers-item-${second.id}`, `offers-item-${first.id}`]);
+  expectNonePlanted(shown());
+  expect(savedCache()).not.toContain(first.id);
+  await fireEvent.press(screen.getByTestId(`offers-open-${first.id}`));
+  expect(await screen.findByTestId("offer-page")).toBeTruthy();
+});
+
+test("Offres with no offer reads M06 / Aucune offre", async () => {
+  awa();
+  await open("/pro/offres");
+  expect(await screen.findByText(tp("empty.offersTitle"))).toBeTruthy();
+});
+
+test("an answer naming another branch's offer is no answer (T20)", async () => {
+  awa();
+  const offer = addOffer(addLead(BRANCH));
+  const elsewhere = () =>
+    Promise.resolve(
+      json(200, { items: [{ ...offer, branch: { ...offer.branch, id: "brn_other" } }], server_time: LEAD_TIME }),
+    );
+  // The read's own retries too.
+  reply(`GET /v1/branches/${BRANCH}/offers`, elsewhere, elsewhere, elsewhere);
+  await open("/pro/offres");
+  await waitRetries();
+  expect(await screen.findByTestId("offers-stopped")).toBeTruthy();
+  expect(screen.queryByTestId(`offers-item-${offer.id}`)).toBeNull();
+});
+
+test("nothing is kept before something is typed; the draft holds no photo; a photo sent once isn't sent again on a retry", async () => {
+  awa("used");
+  const lead = addLead(BRANCH, { condition: "used" });
+  await compose(lead);
+  await rest();
+  expect(draftsNote()).toBeNull();
+  expect(draftFor(BRANCH)).toBeNull();
+  await fill();
+  nextPhoto({ name: "tele.jpg" });
+  await fireEvent.press(screen.getByTestId("offer-add-photo"));
+  expect(await screen.findByText(tp("offers.compose.photoPicked", { n: 1 }))).toBeTruthy();
+  await rest();
+  const kept = draftsNote()?.drafts[`${BRANCH} ${lead.id}`] ?? {};
+  expect(Object.keys(kept).sort()).toEqual(["base", "fees", "registration", "unitPrice", "validity", "warranty"]);
+  expect(kept.base).toBeNull();
+  await fireEvent.press(screen.getByTestId("offer-preview"));
+  reply(`POST /v1/intents/${lead.id}/offers`, new TypeError("Network request failed"));
+  await fireEvent.press(await screen.findByTestId("offer-send"));
+  expect(await screen.findByTestId("offer-send-stopped")).toBeTruthy();
+  expect(screen.getByText(tp("offers.refusals.lost"))).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("offer-send-retry"));
+  expect(await screen.findByTestId("offer-page")).toBeTruthy();
+  expect(sent("POST", "/v1/uploads")).toHaveLength(1);
+  const sends = sent("POST", `/v1/intents/${lead.id}/offers`);
+  expect(sends.map((one) => (one.body as { photo_upload_ids?: string[] }).photo_upload_ids)).toEqual([
+    ["upl_1"],
+    ["upl_1"],
+  ]);
+  // Sent, the draft is deleted (it was there until then).
+  expect(draftsNote()).toBeNull();
+  expect(draftFor(BRANCH)).toBeNull();
+});
+
+test("a send refused before anything was done (too many tries) is sent again with its key; a changed term takes a new one", async () => {
+  awa();
+  const lead = addLead(BRANCH);
+  await compose(lead);
+  await fill();
+  await fireEvent.press(screen.getByTestId("offer-preview"));
+  reply(
+    `POST /v1/intents/${lead.id}/offers`,
+    json(429, { code: "RATE_LIMITED", message: "x", request_id: "r", retry_after_seconds: 42 }),
+  );
+  await fireEvent.press(await screen.findByTestId("offer-send"));
+  expect(await screen.findByTestId("offer-send-refusal")).toBeTruthy();
+  expect(screen.queryByTestId("offer-send-stopped")).toBeNull();
+  // Not held: the person may send again, or change a term.
+  expect(screen.getByTestId("offer-edit").props.accessibilityState).toMatchObject({ disabled: false });
+  reply(
+    `POST /v1/intents/${lead.id}/offers`,
+    json(429, { code: "RATE_LIMITED", message: "x", request_id: "r", retry_after_seconds: 42 }),
+  );
+  await fireEvent.press(screen.getByTestId("offer-send"));
+  await fireEvent.press(await screen.findByTestId("offer-edit"));
+  await fireEvent.changeText(await screen.findByTestId("offer-unit-price"), "134000");
+  await fireEvent.press(screen.getByTestId("offer-preview"));
+  await fireEvent.press(await screen.findByTestId("offer-send"));
+  expect(await screen.findByTestId("offer-page")).toBeTruthy();
+  const keys = sent("POST", `/v1/intents/${lead.id}/offers`).map((one) => one.key);
+  expect(keys).toHaveLength(3);
+  expect(keys[1]).toBe(keys[0]);
+  expect(keys[2]).not.toBe(keys[0]);
+});
+
+test("a new offer refused on its merits says why and keeps the form: closed, a photo still checked, a role that no longer answers", async () => {
+  awa();
+  const lead = addLead(BRANCH);
+  await compose(lead);
+  await fill();
+  const refusedWith = async (answer: Response, words: string) => {
+    await fireEvent.press(screen.getByTestId("offer-preview"));
+    reply(`POST /v1/intents/${lead.id}/offers`, answer);
+    await fireEvent.press(await screen.findByTestId("offer-send"));
+    expect(await screen.findByText(words)).toBeTruthy();
+    expect(screen.getByTestId("offer-unit-price").props.value).toBe("135000");
+  };
+  await refusedWith(refusal(404, "NOT_FOUND"), tp("offers.refusals.closed"));
+  await refusedWith(refusal(409, "MEDIA_NOT_READY", { param: "photo_upload_ids" }), tp("offers.refusals.photo"));
+  await refusedWith(refusal(403, "FORBIDDEN"), tp("offers.refusals.forbidden"));
+  expect(world.offers.size).toBe(0);
+});
+
+test("a lead a colleague answered meanwhile opens their offer: the composer gives its place to it", async () => {
+  awa();
+  const lead = addLead(BRANCH);
+  await compose(lead);
+  await fill();
+  await fireEvent.press(screen.getByTestId("offer-preview"));
+  const theirs = addOffer(lead);
+  reply(`POST /v1/intents/${lead.id}/offers`, refusal(409, "STATE_CONFLICT"));
+  await fireEvent.press(await screen.findByTestId("offer-send"));
+  expect(await screen.findByTestId("offer-page")).toBeTruthy();
+  expect(screen).toHavePathname("/pro/demandes/mon-offre");
+  expect(screen.queryByTestId("offer-compose")).toBeNull();
+  expect(sent("GET", `/v1/branches/${BRANCH}/offers/${theirs.id}`).length).toBeGreaterThan(0);
+});
+
+test("a lead already answered opens its offer, never a second composer", async () => {
+  awa();
+  const lead = addLead(BRANCH);
+  const offer = addOffer(lead);
+  await open(`/pro/demandes/offre?demande=${lead.id}`);
+  expect(await screen.findByTestId("offer-page")).toBeTruthy();
+  expect(screen).toHavePathname("/pro/demandes/mon-offre");
+  expect(onPage().getByText(tp("offers.page.titles.sent"))).toBeTruthy();
+  expect(sent("GET", `/v1/branches/${BRANCH}/offers/${offer.id}`).length).toBeGreaterThan(0);
+});
+
+test("a revision whose offer moved on meanwhile starts again from the new version and says so; its older draft goes", async () => {
+  awa();
+  const lead = addLead(BRANCH);
+  const offer = addOffer(lead);
+  await open(`/pro/offres/reviser?demande=${lead.id}&offre=${offer.id}`);
+  expect(await screen.findByTestId("offer-compose")).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("offer-confirm"));
+  await fireEvent.changeText(screen.getByTestId("offer-unit-price"), "130000");
+  await rest();
+  expect(draftsNote()?.drafts[`${BRANCH} ${lead.id}`]?.base).toEqual({ offer: offer.id, version: 1 });
+  // A colleague revises it first.
+  offer.version = 2;
+  offer.unit_price_xof = 128_000;
+  offer.total_xof = 128_000;
+  await fireEvent.press(screen.getByTestId("offer-preview"));
+  await fireEvent.press(await screen.findByTestId("offer-send"));
+  expect(await screen.findByText(tp("offers.compose.changed"))).toBeTruthy();
+  expect(screen.getByTestId("offer-unit-price").props.value).toBe("128000");
+  await rest();
+  expect(draftsNote()).toBeNull();
+  await fireEvent.press(screen.getByTestId("offer-confirm"));
+  await fireEvent.changeText(screen.getByTestId("offer-unit-price"), "127000");
+  await fireEvent.press(screen.getByTestId("offer-preview"));
+  await fireEvent.press(await screen.findByTestId("offer-send"));
+  expect(await screen.findByText(tp("offers.page.revisedNow"))).toBeTruthy();
+  expect(sent("POST", `/v1/branches/${BRANCH}/offers/${offer.id}/revisions`).map((one) => one.ifMatch)).toEqual([
+    '"1"',
+    '"2"',
+  ]);
+});
+
+test("a reconfirmation or a withdrawal whose answer was lost goes again with its first key; the draft goes once done", async () => {
+  awa();
+  const lead = addLead(BRANCH, { revision: 2 });
+  const offer = addOffer(lead, { state: "to_reconfirm" });
+  await open(`/pro/offres/offre?id=${offer.id}`);
+  reply(`POST /v1/branches/${BRANCH}/offers/${offer.id}/revisions`, new TypeError("Network request failed"));
+  await fireEvent.press(await screen.findByTestId("offer-reconfirm"));
+  expect(await screen.findByTestId("offer-command-stopped")).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("offer-command-retry"));
+  expect(await screen.findByText(tp("offers.page.revisedNow"))).toBeTruthy();
+  const revisions = sent("POST", `/v1/branches/${BRANCH}/offers/${offer.id}/revisions`);
+  expect(revisions).toHaveLength(2);
+  expect(revisions[1]?.key).toBe(revisions[0]?.key);
+
+  reply(`POST /v1/branches/${BRANCH}/offers/${offer.id}/withdrawal`, new TypeError("Network request failed"));
+  await fireEvent.press(await screen.findByTestId("offer-withdraw"));
+  await fireEvent.press(screen.getByTestId("offer-withdraw-confirm"));
+  expect(await screen.findByTestId("offer-command-stopped")).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("offer-command-retry"));
+  expect(await screen.findByText(tp("offers.page.withdrawnNow"))).toBeTruthy();
+  const withdrawals = sent("POST", `/v1/branches/${BRANCH}/offers/${offer.id}/withdrawal`);
+  expect(withdrawals).toHaveLength(2);
+  expect(withdrawals[1]?.key).toBe(withdrawals[0]?.key);
+  expect(withdrawals[0]?.ifMatch).toBe('"2"');
+});
+
+test("the page's refusals are its own: an offer that can't be withdrawn any more, a request that changed again", async () => {
+  awa();
+  const lead = addLead(BRANCH, { revision: 2 });
+  const offer = addOffer(lead, { state: "to_reconfirm" });
+  await open(`/pro/offres/offre?id=${offer.id}`);
+  reply(`POST /v1/branches/${BRANCH}/offers/${offer.id}/revisions`, refusal(409, "OFFER_STALE"));
+  await fireEvent.press(await screen.findByTestId("offer-reconfirm"));
+  expect(await screen.findByText(tp("offers.refusals.reconfirmStale"))).toBeTruthy();
+  reply(`POST /v1/branches/${BRANCH}/offers/${offer.id}/withdrawal`, refusal(409, "STATE_CONFLICT"));
+  await fireEvent.press(screen.getByTestId("offer-withdraw"));
+  await fireEvent.press(screen.getByTestId("offer-withdraw-confirm"));
+  expect(await screen.findByText(tp("offers.refusals.withdrawEnded"))).toBeTruthy();
+});
+
+test("another branch chosen closes the composer; its answer arriving afterwards opens nothing there (T20)", async () => {
+  awaTwo();
+  const lead = addLead(BRANCH);
+  await composeAt(lead);
+  await fill();
+  await rest();
+  await fireEvent.press(screen.getByTestId("offer-preview"));
+  const hold = held();
+  reply(`POST /v1/intents/${lead.id}/offers`, hold.reply);
+  await fireEvent.press(await screen.findByTestId("offer-send"));
+  await toPissy();
+  await fireEvent.press(await screen.findByTestId("switch-keep-draft"));
+  expect(await screen.findByTestId("role")).toBeTruthy();
+  await hold.release();
+  await rest();
+  expect(screen).toHavePathname("/pro/boutique/role");
+  expect(screen.queryByTestId("offer-page")).toBeNull();
+  expect(world.calls.filter((call) => call.path.startsWith("/v1/branches/brn_mer_1_2/offers"))).toEqual([]);
+});
+
+test("M03 counts the branch's offers' drafts and 'Supprimer et changer' deletes them; sign-out deletes them too", async () => {
+  awaTwo();
+  const one = addLead(BRANCH, { id: "int_one" });
+  const two = addLead(BRANCH, { id: "int_two" });
+  for (const lead of [one, two]) {
+    await composeAt(lead);
+    await fill();
+    await rest();
+    await screen.unmount();
+  }
+  expect(Object.keys(draftsNote()?.drafts ?? {}).sort()).toEqual([`${BRANCH} int_one`, `${BRANCH} int_two`]);
+  await composeAt(one);
+  await toPissy();
+  expect(await screen.findByText(tp("branches.keepTitleMany", { zone: "Gounghin" }))).toBeTruthy();
+  expect(
+    screen.getByText(tp("branches.keepBodyMany", { count: 2, business: "Maison Awa", zone: "Gounghin" })),
+  ).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("switch-drop-draft"));
+  expect(await screen.findByTestId("role")).toBeTruthy();
+  await rest();
+  expect(draftsNote()).toBeNull();
+  expect(draftFor(BRANCH)).toBeNull();
+  await screen.unmount();
+
+  // Kept again, then signed out: gone, and nothing typed before writes it back.
+  SecureStore.__items.delete("mb.pro.branch.v1");
+  await composeAt(two);
+  await fireEvent.press(screen.getByTestId("offer-confirm"));
+  await fireEvent.changeText(screen.getByTestId("offer-unit-price"), "131000");
+  await rest();
+  expect(draftsNote()).not.toBeNull();
+  await fireEvent.changeText(screen.getByTestId("offer-unit-price"), "132000");
+  reply("POST /v1/auth/sign-out", refusal(401, "UNAUTHENTICATED"));
+  await act(() => {
+    navigation.navigate("/moi");
+  });
+  await fireEvent.press(await screen.findByTestId("me-sign-out"));
+  expect(await screen.findByTestId("me-sign-in")).toBeTruthy();
+  await rest();
+  expect(draftsNote()).toBeNull();
+  // A keep still under way as the session ended writes nothing back.
+  const late = { registration: null, confirmed: false, unitPrice: "1", fees: "0", warranty: "", validity: "day" };
+  await act(() => keepOffer("tag-ben", BRANCH, two.id, late, null));
+  expect(draftsNote()).toBeNull();
+});
+
+test("a role without answer_requests reaches neither the composer nor an offer's page", async () => {
+  awa();
+  const lead = addLead(BRANCH);
+  const offer = addOffer(lead);
+  const access = world.pro.branches[0];
+  if (!access) throw new Error("no branch");
+  world.pro.branches[0] = { ...access, roles: ["cashier"], capabilities: ["confirm_pickups"] };
+  await open(`/pro/demandes/offre?demande=${lead.id}`);
+  expect(await screen.findByTestId("denied-requests")).toBeTruthy();
+  await screen.unmount();
+  await open(`/pro/offres/offre?id=${offer.id}`);
+  expect(await screen.findByText(tp("empty.offersTitle"))).toBeTruthy();
+  expect(world.calls.filter((call) => call.path.includes("/offers") || call.path.includes("/leads"))).toEqual([]);
+});

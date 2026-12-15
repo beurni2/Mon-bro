@@ -118,6 +118,7 @@ const NEEDS: ReadonlyMap<string, string> = new Map([
   ["leads", "answer_requests"],
   ["lead", "answer_requests"],
   ["offer", "answer_requests"],
+  ["offers", "answer_requests"],
 ]);
 
 /** Removes every query of a branch or merchant the caller no longer works at (a grant revoked, a

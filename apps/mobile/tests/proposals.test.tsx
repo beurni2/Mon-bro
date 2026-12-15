@@ -20,7 +20,7 @@ import { asAnswered, persistOptions } from "../src/api/cache.ts";
 import { queryClient } from "../src/api/client.ts";
 import { keys } from "../src/api/keys.ts";
 import { tp } from "../src/copy/index.ts";
-import { draftFor, forgetDrafts } from "../src/pro/drafts.ts";
+import { draftFor, forgetDrafts, registerDraft } from "../src/pro/drafts.ts";
 import { keepProposal, restoreProposals } from "../src/pro/proposalDrafts.ts";
 import {
   addMerchant,
@@ -419,10 +419,13 @@ test("Garder le brouillon keeps the form for its branch and sends nothing; it co
   expect(checked("propose-condition-used")).toBe(true);
   expect(checked("propose-consent")).toBe(true);
   expect(draftFor(BRANCH)?.kind).toBe("proposal");
-  // Sent, the draft is gone.
+  // Sent, the draft is gone; an offer's draft at the same branch stays.
+  const answer = jest.fn();
+  registerDraft(BRANCH, { kind: "answer", discard: answer });
   await fireEvent.press(screen.getByTestId("propose-send"));
   expect(await screen.findByTestId("proposal-sent")).toBeTruthy();
-  expect(draftFor(BRANCH)).toBeNull();
+  expect(answer).not.toHaveBeenCalled();
+  expect(draftFor(BRANCH)?.kind).toBe("answer");
 });
 
 test("a draft Stage 1's form kept is read into the new form, its variant text dropped (T52)", async () => {

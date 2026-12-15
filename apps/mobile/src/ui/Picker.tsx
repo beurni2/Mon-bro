@@ -23,6 +23,7 @@ export function Picker<T extends string>({
   busyLabel,
   disabled,
   spoken,
+  placeholder,
   foot,
   id,
 }: {
@@ -38,6 +39,8 @@ export function Picker<T extends string>({
   disabled?: boolean | undefined;
   /** What a screen reader hears for the field, when the label is shared ("Disponibilité de …"). */
   spoken?: string | undefined;
+  /** What the field shows before anything is chosen (M06's warranty: « À choisir »). */
+  placeholder?: string | undefined;
   /** Under the open choices, outside them: the list still being read, or not read, with its way
    * to read it again. */
   foot?: ReactNode;
@@ -45,7 +48,7 @@ export function Picker<T extends string>({
 }) {
   const field = useRef<ComponentRef<typeof Pressable>>(null);
   useFocusOnClose(open, field);
-  const shown = options.find((one) => one.value === value)?.label ?? "";
+  const shown = options.find((one) => one.value === value)?.label ?? placeholder ?? "";
   const held = Boolean(busy) || Boolean(disabled);
   return (
     <View style={styles.stack}>

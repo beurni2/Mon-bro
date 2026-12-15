@@ -703,6 +703,7 @@ const leadOffer = {
   id: "off_tv43",
   version: 1,
   state: "sent" as const,
+  intentId: "int_tv43",
   intentRevision: 1,
   variant: tcl,
   condition: "new" as const,
@@ -713,6 +714,10 @@ const leadOffer = {
   total: 135_000,
   validUntil: "2026-12-04T18:00:00.000Z",
   warrantyMonths: 12,
+  feeLines: [] as { label: string; amount: number }[],
+  note: null,
+  photoIds: [] as string[],
+  sentAt: "2026-12-02T09:20:00.000Z",
   serverTime: "2026-12-02T09:30:00.000Z",
 };
 export const labLeads = {
@@ -761,4 +766,61 @@ export const labLeads = {
   offer: leadOffer,
   offerToReconfirm: { ...leadOffer, state: "to_reconfirm" as const },
   offerEnded: { ...leadOffer, state: "ended" as const },
+};
+
+/** M06's data (slice 6a): F22's form as handoff 3's part 2 draws it (the stock confirmed,
+ * 135 000 F CFA, 12 months, 24 hours), F37's counts for the TCL, the offer in the states drawn from
+ * components, and Offres' list, newest sent first. */
+const offerCard = (id: string, state: OfferStateWord, sentAt: string, more: object = {}) => ({
+  id,
+  version: 1,
+  intentId: "int_tv43",
+  state,
+  variant: tcl,
+  condition: "new" as const,
+  alternative: false,
+  quantity: 1,
+  total: 135_000,
+  validUntil: "2026-12-04T18:00:00.000Z",
+  sentAt,
+  ...more,
+});
+type OfferStateWord = "sent" | "to_reconfirm" | "declined" | "withdrawn" | "expired" | "ended" | "reserved";
+export const labOffers = {
+  fields: {
+    registration: leadTcl.id,
+    confirmed: true,
+    unitPrice: "135000",
+    fees: "0",
+    warranty: "12",
+    validity: "day",
+  },
+  stock: {
+    variant: { id: tcl.id, label: tcl.title },
+    condition: "new" as const,
+    counts: { on_hand: 50, free: 15, reserved: 5, pooled: 30 },
+    version: 3,
+    updated_at: "2026-12-02T08:00:00.000Z",
+  },
+  declined: { ...leadOffer, state: "declined" as const },
+  withdrawn: { ...leadOffer, state: "withdrawn" as const },
+  expired: {
+    ...leadOffer,
+    state: "expired" as const,
+    validUntil: "2026-12-02T09:00:00.000Z",
+  },
+  list: [
+    offerCard("off_tv43", "sent", "2026-12-02T09:20:00.000Z"),
+    offerCard("off_tv32", "to_reconfirm", "2026-12-02T08:55:00.000Z", {
+      intentId: "int_tv32",
+      variant: hisense,
+      total: 249_000,
+    }),
+    offerCard("off_tv50", "declined", "2026-12-01T17:10:00.000Z", { intentId: "int_tv50" }),
+    offerCard("off_tv40", "withdrawn", "2026-12-01T11:00:00.000Z", { intentId: "int_tv40" }),
+    offerCard("off_tv55", "expired", "2026-11-30T15:30:00.000Z", {
+      intentId: "int_tv55",
+      validUntil: "2026-12-01T15:00:00.000Z",
+    }),
+  ],
 };

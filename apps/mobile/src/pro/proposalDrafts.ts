@@ -78,6 +78,8 @@ function fieldsOf(value: unknown): ProposalFields | null {
 }
 
 function register(branchId: string) {
+  // One registration per branch: the registry holds several drafts of a branch (an offer's too).
+  registered.get(branchId)?.();
   registered.set(
     branchId,
     registerDraft(branchId, {
@@ -128,6 +130,8 @@ async function write(): Promise<void> {
 /** Reads the session's drafts at Espace Pro's start, and registers each for its branch. */
 export async function restoreProposals(tag: string): Promise<void> {
   drafts.clear();
+  // Each earlier registration leaves M03's list too, so none outlives the draft it named.
+  for (const remove of registered.values()) remove();
   registered.clear();
   noteTag = tag;
   const raw = await SecureStore.getItemAsync(PRO_PROPOSALS);
