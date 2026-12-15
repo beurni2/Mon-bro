@@ -100,7 +100,7 @@ export type LeadPageView = {
 };
 
 /** The clock and a date: "Expire le 9 décembre à 10 h", "Valable jusqu’au 4 décembre à 18 h". */
-function TimeLine({ when, testID }: { when: When; testID?: string }) {
+export function TimeLine({ when, testID }: { when: When; testID?: string }) {
   return (
     <View style={styles.timeLine} accessible accessibilityLabel={when.spoken} testID={testID}>
       <Icon name="clock" color={color.ink} size={20} />
@@ -330,6 +330,10 @@ export type LeadProps = {
   offerStopped?: Stopped | null | undefined;
   /** Back to the list, read again (F19). */
   onList: () => void;
+  /** F17's "Préparer une offre": only for a lead the branch may answer now. */
+  onPrepare?: (() => void) | undefined;
+  /** F20's "Voir mon offre", F18's "Ouvrir mon offre": the branch's offer, once known. */
+  onOffer?: (() => void) | undefined;
 };
 
 /** F17 to F21, and "Demande en pause". */
@@ -339,6 +343,18 @@ export function Lead(props: LeadProps) {
     view?.kind === "expired" ? (
       <Dock place={props.place}>
         <Button label={tp("leads.back")} onPress={props.onList} testID="lead-back-list" />
+      </Dock>
+    ) : view?.kind === "open" && props.onPrepare ? (
+      <Dock place={props.place}>
+        <Button label={tp("leads.prepare")} onPress={props.onPrepare} testID="lead-prepare" />
+      </Dock>
+    ) : (view?.kind === "answered" || view?.kind === "reconfirm") && props.onOffer ? (
+      <Dock place={props.place}>
+        <Button
+          label={tp(view.kind === "reconfirm" ? "leads.openOffer" : "leads.seeOffer")}
+          onPress={props.onOffer}
+          testID="lead-offer-open"
+        />
       </Dock>
     ) : undefined;
   return (
@@ -413,6 +429,7 @@ function LeadBody({ view, offerStopped }: { view: LeadPageView; offerStopped?: S
               <Matches matches={view.matches} />
             </Card>
           ) : null}
+          {view.kind === "open" ? <Txt variant="sub">{tp("leads.prepareNote")}</Txt> : null}
         </>
       ) : null}
     </>

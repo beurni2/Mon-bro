@@ -244,6 +244,8 @@ export const world: {
    * never show: a budget, a buyer's name and phone), and the branches' offers by id. */
   leads: Map<string, FakeLead[]>;
   offers: Map<string, FakeOffer>;
+  /** Slice 6a (M06): the registration each offer came from (one offer per request and registration). */
+  offerRegistrations: Map<string, string>;
 } = {
   profile: newAccount(),
   open: {},
@@ -276,6 +278,7 @@ export const world: {
   suggestions: [],
   leads: new Map(),
   offers: new Map(),
+  offerRegistrations: new Map(),
 };
 
 const branchBody = (branch: Branch) => ({
@@ -444,10 +447,15 @@ function uploadAnswer(method: string, path: string, body: unknown): Response | n
     if (!ownsMerchant(sent.merchant_id)) return refusal(404, "NOT_FOUND", { param: "merchant_id" });
     // A photo from the owner or a role that manages branches; a document from the owner alone.
     const grants = world.pro.branches.filter((one) => one.branch.merchant_id === sent.merchant_id);
+    // Slice 6a: an offer's photo from staff answering requests too (the api lane's PR #156).
     const may =
       sent.purpose === "verification_document"
         ? grants.some((one) => one.roles.includes("owner"))
-        : grants.some((one) => one.capabilities.includes("manage_branches"));
+        : sent.purpose === "offer_photo"
+          ? grants.some(
+              (one) => one.capabilities.includes("manage_branches") || one.capabilities.includes("answer_requests"),
+            )
+          : grants.some((one) => one.capabilities.includes("manage_branches"));
     if (grants.length > 0 && !may) return refusal(403, "FORBIDDEN");
     if (sent.byte_size < 1 || sent.byte_size > 10_000_000)
       return refusal(422, "INVALID_REQUEST", { param: "byte_size" });
@@ -1790,6 +1798,150 @@ const nestedPlanted = (lead: FakeLead) => ({
   matches: lead.matches.map((one) => ({ ...one, ...planted, variant: { ...one.variant, ...planted } })),
 });
 
+/** What an offer's terms say, as `createOffer` and `reviseOffer` send them. */
+type SentTerms = {
+  intent_revision: number;
+  quantity: number;
+  unit_price_xof: number;
+  fees: { label: string; amount_xof: number }[];
+  valid_until: string;
+  warranty_months: number;
+  note?: string;
+  photo_upload_ids?: string[];
+};
+
+/** The lead a branch holds, by its id. */
+const leadAt = (branchId: string, intentId: string) => world.leads.get(branchId)?.find((one) => one.id === intentId);
+
+/** Whether a lead takes an offer now: open and not past its expiry by the server's time (T1). */
+const leadOpen = (lead: FakeLead) => lead.state === "open" && lead.expires_at > LEAD_TIME;
+
+/** The terms' own refusals, as the server checks them after the lead's state (the api lane's PR #156). */
+function termsRefused(lead: FakeLead, sent: SentTerms): Response | null {
+  if (sent.intent_revision < lead.revision) return refusal(409, "OFFER_STALE");
+  if (sent.quantity !== lead.quantity) return refusal(422, "INVALID_REQUEST", { param: "quantity" });
+  if (lead.warranty === "required" && sent.warranty_months === 0)
+    return refusal(422, "INVALID_REQUEST", { param: "warranty_months" });
+  if (sent.valid_until <= LEAD_TIME || sent.valid_until > lead.expires_at)
+    return refusal(422, "INVALID_REQUEST", { param: "valid_until" });
+  const fees = sent.fees.reduce((sum, fee) => sum + fee.amount_xof, 0);
+  if (sent.unit_price_xof * sent.quantity + fees > 1_000_000_000)
+    return refusal(422, "INVALID_REQUEST", { param: "unit_price_xof" });
+  return null;
+}
+
+/** An offer's terms written onto it, its total the server's. */
+function writeTerms(offer: FakeOffer, sent: SentTerms) {
+  const fees = sent.fees.reduce((sum, fee) => sum + fee.amount_xof, 0);
+  Object.assign(offer, {
+    intent_revision: sent.intent_revision,
+    quantity: sent.quantity,
+    unit_price_xof: sent.unit_price_xof,
+    fees: sent.fees,
+    total_xof: sent.unit_price_xof * sent.quantity + fees,
+    valid_until: sent.valid_until,
+    warranty_months: sent.warranty_months,
+    photo_ids: sent.photo_upload_ids ?? [],
+    server_time: LEAD_TIME,
+  });
+}
+
+/** Names the offer's version and state in its lead. */
+function tellLead(offer: FakeOffer) {
+  for (const leads of world.leads.values())
+    for (const lead of leads)
+      if (lead.id === offer.intent_id)
+        lead.offers = lead.offers.map((one) =>
+          one.id === offer.id ? { id: offer.id, version: offer.version, state: offer.state } : one,
+        );
+}
+
+/** Slice 6a (M06): `createOffer`, `reviseOffer` and `withdrawOffer`, answered alike whatever the
+ * buyer's budget (T8), each answer planted with what a shop must never be shown. */
+function offersAnswer(method: string, path: string, ifMatch: string | undefined, body: unknown): Response | null {
+  if (method !== "POST") return null;
+  const created = /^\/v1\/intents\/([^/]+)\/offers$/.exec(path);
+  if (created) {
+    const sent = body as SentTerms & { branch_id: string; registration_id: string };
+    const access = accessAt(sent.branch_id);
+    if (!access) return refusal(404, "NOT_FOUND", { param: "branch_id" });
+    if (!access.capabilities.includes("answer_requests")) return refusal(403, "FORBIDDEN");
+    const lead = leadAt(sent.branch_id, created[1] ?? "");
+    if (!lead) return refusal(404, "NOT_FOUND");
+    if (!leadOpen(lead)) return lead.offers.length > 0 ? refusal(409, "STATE_CONFLICT") : refusal(404, "NOT_FOUND");
+    const match = lead.matches.find((one) => one.registration_id === sent.registration_id);
+    if (!match) return refusal(422, "INVALID_REQUEST", { param: "registration_id" });
+    if (
+      [...world.offerRegistrations.entries()].some(
+        ([offerId, registration]) =>
+          registration === sent.registration_id && world.offers.get(offerId)?.intent_id === lead.id,
+      )
+    )
+      return refusal(409, "STATE_CONFLICT");
+    const refused =
+      termsRefused(lead, sent) ??
+      uploadRefused(sent.photo_upload_ids ?? [], access.branch.merchant_id, "offer_photo", "photo_upload_ids");
+    if (refused) return refused;
+    const offer: FakeOffer = {
+      id: `off_${String(world.offers.size + 1)}`,
+      version: 1,
+      intent_id: lead.id,
+      branch: lead.branch,
+      product: {
+        variant: match.variant,
+        catalog_version: 1,
+        condition: match.condition,
+        alternative: match.alternative,
+      },
+      state: "sent",
+      sent_at: LEAD_TIME,
+    };
+    writeTerms(offer, sent);
+    world.offers.set(offer.id, offer);
+    world.offerRegistrations.set(offer.id, sent.registration_id);
+    lead.offers = [...lead.offers, { id: offer.id, version: 1, state: "sent" }];
+    return json(201, { ...offer, ...planted });
+  }
+  const command = /^\/v1\/branches\/([^/]+)\/offers\/([^/]+)\/(revisions|withdrawal)$/.exec(path);
+  if (!command) return null;
+  const [, branchId = "", offerId = "", what] = command;
+  const access = accessAt(branchId);
+  if (!access) return refusal(404, "NOT_FOUND");
+  if (!access.capabilities.includes("answer_requests")) return refusal(403, "FORBIDDEN");
+  const offer = world.offers.get(offerId);
+  if (!offer || offer.branch.id !== branchId) return refusal(404, "NOT_FOUND");
+  if (ifMatch !== `"${String(offer.version)}"`)
+    return refusal(409, "VERSION_CONFLICT", { current_version: offer.version });
+  if (what === "withdrawal") {
+    if (
+      offer.state === "reserved" ||
+      offer.state === "withdrawn" ||
+      offer.state === "declined" ||
+      offer.state === "ended"
+    )
+      return refusal(409, "STATE_CONFLICT");
+    offer.version += 1;
+    offer.state = "withdrawn";
+    offer.server_time = LEAD_TIME;
+    tellLead(offer);
+    return json(201, { ...offer, ...planted });
+  }
+  const sent = body as SentTerms;
+  const lead = leadAt(branchId, String(offer.intent_id));
+  if (!lead || !leadOpen(lead) || ["withdrawn", "declined", "reserved", "ended"].includes(offer.state))
+    return refusal(409, "STATE_CONFLICT");
+  const kept = offer.photo_ids as string[];
+  const fresh = (sent.photo_upload_ids ?? []).filter((one) => !kept.includes(one));
+  const refused =
+    termsRefused(lead, sent) ?? uploadRefused(fresh, access.branch.merchant_id, "offer_photo", "photo_upload_ids");
+  if (refused) return refused;
+  writeTerms(offer, sent);
+  offer.version += 1;
+  offer.state = "sent";
+  tellLead(offer);
+  return json(201, { ...offer, ...planted });
+}
+
 function leadsAnswer(method: string, path: string, query: URLSearchParams): Response | null {
   const found = /^\/v1\/branches\/([^/]+)\/(leads|offers)(?:\/([^/]+))?$/.exec(path);
   if (!found || method !== "GET") return null;
@@ -1798,6 +1950,28 @@ function leadsAnswer(method: string, path: string, query: URLSearchParams): Resp
   if (!access) return refusal(404, "NOT_FOUND");
   if (!access.capabilities.includes("answer_requests")) return refusal(403, "FORBIDDEN");
   const leads = world.leads.get(branchId) ?? [];
+  if (kind === "offers" && id === undefined) {
+    // `listBranchOffers` (Offres): the branch's own offers, newest sent first, never whether the
+    // buyer sees one (T8).
+    const items = [...world.offers.values()]
+      .filter((offer) => offer.branch.id === branchId)
+      .sort((a, b) => String(b.sent_at).localeCompare(String(a.sent_at)) || a.id.localeCompare(b.id))
+      .map((offer) => ({
+        id: offer.id,
+        version: offer.version,
+        intent_id: offer.intent_id,
+        intent_revision: offer.intent_revision,
+        branch: offer.branch,
+        product: offer.product,
+        quantity: offer.quantity,
+        total_xof: offer.total_xof,
+        valid_until: offer.valid_until,
+        state: offer.state,
+        sent_at: offer.sent_at,
+        ...planted,
+      }));
+    return json(200, { ...paged(items, query), server_time: LEAD_TIME });
+  }
   if (kind === "offers") {
     const offer = id === undefined ? undefined : world.offers.get(id);
     return offer && offer.branch.id === branchId ? json(200, offer) : refusal(404, "NOT_FOUND");
@@ -2106,6 +2280,7 @@ export function answer(
     uploadAnswer(method, path, body) ??
     intentsAnswer(method, path, query, ifMatch, body) ??
     suggestionsAnswer(method, path, query, ifMatch, body) ??
+    offersAnswer(method, path, ifMatch, body) ??
     leadsAnswer(method, path, query) ??
     buyerAnswer(method, path, body);
   if (pro) return pro;
@@ -2199,6 +2374,7 @@ export async function installFakeApi(): Promise<void> {
   world.suggestions = [];
   world.leads = new Map();
   world.offers = new Map();
+  world.offerRegistrations = new Map();
   resetFiles();
   backs.length = 0;
   // Expo Router's testing library fakes the timers, and TanStack tells its observers through a

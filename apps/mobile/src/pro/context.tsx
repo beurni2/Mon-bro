@@ -22,6 +22,7 @@ import type { Fetched } from "../api/query.ts";
 import type { ProBody } from "../api/shapes.ts";
 import { GUEST_TAG, useSession } from "../session/SessionProvider.tsx";
 import { clearDraft, readActiveBranch, readDraft, saveActiveBranch, saveDraft, type Draft } from "./kept.ts";
+import { restoreOffers } from "./offerDrafts.ts";
 import { restoreProposals } from "./proposalDrafts.ts";
 import { forgetSelections, restoreSelections } from "./selection.ts";
 
@@ -69,6 +70,7 @@ export function ProProvider({ children, initial }: { children: ReactNode; initia
       readActiveBranch(tag).catch(() => null),
       readDraft(tag).catch(() => null),
       restoreProposals(tag).catch(() => undefined),
+      restoreOffers(tag).catch(() => undefined),
       restoreSelections(tag).catch(() => undefined),
     ]).then(
       ([branchId, draft]) => {

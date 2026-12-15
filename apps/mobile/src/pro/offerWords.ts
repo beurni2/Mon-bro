@@ -1,0 +1,444 @@
+// M06 in words (strings/pro.json "offers"; docs/plans/stage-2-app-offers.md, part 6a): the composer's
+// checks and the terms it sends, its validity and warranty choices, and what the preview, the offer's
+// page and Offres show. The flow (src/pro/OffersFlow.tsx) and the Lab use the same functions, so the
+// Lab's states are the app's. Nothing here takes a budget, and nothing says whether the buyer sees an
+// offer (T8): an offer above the buyer's budget reads exactly like any other.
+import { formatAmount, formatDateTime, formatFullDateTime, spokenAmount } from "@monbro/domain/format";
+
+import type { LeadDetail, OwnMatch, OwnOffer } from "../api/leads.ts";
+import type { OfferSummary, OfferTerms } from "../api/offers.ts";
+import type { OwnProduct } from "../api/products.ts";
+import type { OwnLine } from "../api/catalog.ts";
+import { tp } from "../copy/index.ts";
+import type { Row, Said, When } from "../screens/Leads.tsx";
+import type {
+  ComposeView,
+  OfferCardView,
+  OfferErrors,
+  OfferFields,
+  OfferListCard,
+  OfferPageView,
+  OfferPhotoItem,
+  OfferStatus,
+} from "../screens/Offers.tsx";
+import { shownReference, spokenReference } from "../ui/reference.ts";
+import { leadConditionWord, matchOf, requiredLine, whenOf } from "./leadWords.ts";
+import { cardOf } from "./ProductsFlow.tsx";
+import { conditionWord } from "./productWords.ts";
+
+/** The contract's most photos of the actual item on one offer. */
+export const MOST_PHOTOS = 6;
+/** The contract's largest total: the price times the quantity plus the fees. */
+export const MAX_TOTAL = 1_000_000_000;
+/** The warranties offered, in months (the contract takes 0 to 60). */
+export const WARRANTY_MONTHS = [0, 3, 6, 12, 24] as const;
+/** The validities offered, from the server's time (T1), never past the request's expiry. */
+export const VALIDITIES = ["day", "twoDays", "threeDays", "end"] as const;
+export type Validity = (typeof VALIDITIES)[number];
+
+const HOUR = 3_600_000;
+const HOURS: Record<Exclude<Validity, "end">, number> = { day: 24, twoDays: 48, threeDays: 72 };
+
+/** A fresh form for a lead: its one match chosen (several: none), the stock unconfirmed, no
+ * fees, 24 hours' validity, the warranty to choose. */
+export const newFields = (matches: readonly OwnMatch[]): OfferFields => ({
+  registration: matches.length === 1 ? (matches[0]?.registration ?? null) : null,
+  confirmed: false,
+  unitPrice: "",
+  fees: "0",
+  warranty: "",
+  validity: "day",
+});
+
+/** Whether a lead's match is the registration an offer comes from: a revision restates every term
+ * but its registration (OfferRevise), so it stays on that one. */
+export const isOffersMatch = (offer: Pick<OwnOffer, "variant" | "condition">, match: OwnMatch) =>
+  match.variant.id === offer.variant.id && match.condition === offer.condition;
+
+/** The form from an offer already sent, for its revision: its terms, the stock to confirm again. */
+export function fieldsFromOffer(offer: OwnOffer, matches: readonly OwnMatch[]): OfferFields {
+  const match = matches.find((one) => isOffersMatch(offer, one));
+  return {
+    registration: match?.registration ?? null,
+    confirmed: false,
+    unitPrice: String(offer.unitPrice),
+    fees: String(offer.fees),
+    warranty: (WARRANTY_MONTHS as readonly number[]).includes(offer.warrantyMonths) ? String(offer.warrantyMonths) : "",
+    validity: "day",
+  };
+}
+
+/** Whole F CFA as typed ("135000", "135 000"); null for anything else. */
+export function francsOf(text: string): number | null {
+  const clean = text.replace(/[\s\u00A0\u202F]/gu, "");
+  if (!/^\d{1,10}$/u.test(clean)) return null;
+  return Number(clean);
+}
+
+/** The server's time now: its answer's time, moved on by the phone's clock since it arrived (as
+ * src/signin/clock.ts reads a wait). The phone's wall clock alone decides nothing (T1). */
+export const serverNowOf = (serverTime: string, receivedAt: number, phoneNow: number) =>
+  Date.parse(serverTime) + (phoneNow - receivedAt);
+
+/** When a validity ends, from `now` (the server's time, in milliseconds): rounded up to the hour,
+ * strictly before the request's expiry, or the expiry itself for "end"; null when it can't be. */
+export function validityUntil(choice: string, now: number, expiresAt: string): string | null {
+  const end = Date.parse(expiresAt);
+  if (choice === "end") return end > now ? new Date(end).toISOString() : null;
+  if (choice !== "day" && choice !== "twoDays" && choice !== "threeDays") return null;
+  const until = Math.ceil((now + HOURS[choice] * HOUR) / HOUR) * HOUR;
+  return until < end ? new Date(until).toISOString() : null;
+}
+
+/** The validities a lead allows now, each with its date in branch time. */
+export function validityChoices(now: number, expiresAt: string, serverTime: string) {
+  return VALIDITIES.flatMap((value) => {
+    const until = validityUntil(value, now, expiresAt);
+    if (until === null) return [];
+    return [
+      { value, label: tp(`offers.compose.validities.${value}`, { date: formatDateTime(until, { now: serverTime }) }) },
+    ];
+  });
+}
+
+const monthsWord = (months: number) => (months > 0 ? tp("leads.months", { count: months }) : tp("leads.noWarranty"));
+
+/** The warranties a lead allows: "Sans garantie" only when the request doesn't require one. */
+export const warrantyChoices = (required: boolean) =>
+  WARRANTY_MONTHS.filter((months) => !required || months > 0).map((months) => ({
+    value: String(months),
+    label: months > 0 ? tp("leads.months", { count: months }) : tp("offers.compose.warrantyNone"),
+  }));
+
+/** The total for the requested quantity, or null while the price or the fees don't read. */
+export function totalOf(fields: Pick<OfferFields, "unitPrice" | "fees">, quantity: number): number | null {
+  const price = francsOf(fields.unitPrice);
+  const fees = fields.fees.trim() === "" ? 0 : francsOf(fields.fees);
+  if (price === null || price < 1 || fees === null) return null;
+  return price * quantity + fees;
+}
+
+/** What the composer checks against: the lead as read, and the server's time now. */
+export type OfferContext = {
+  lead: Pick<LeadDetail, "revision" | "quantity" | "expiresAt" | "warranty" | "matches">;
+  /** The photos of the actual item on the form (kept and picked). */
+  photos: number;
+  /** The server's time now, in milliseconds (`serverNowOf`). */
+  now: number;
+  /** The offer revised, whose fees and note a revision restates as read when they're unchanged. */
+  revised?: Pick<OwnOffer, "fees" | "feeLines" | "note"> | null;
+};
+
+/** An offer's fees as the server holds them, to restate: only lines the contract takes (from 1). */
+export const restatedFees = (offer: Pick<OwnOffer, "feeLines">) =>
+  offer.feeLines.filter((fee) => fee.amount >= 1).map((fee) => ({ label: fee.label, amount_xof: fee.amount }));
+
+/** F22's checks, on the phone, before the preview; and the terms sent. */
+export function checkOffer(
+  fields: OfferFields,
+  context: OfferContext,
+): { errors: OfferErrors; terms: OfferTerms | null; match: OwnMatch | null } {
+  const errors: OfferErrors = {};
+  const { lead } = context;
+  const match = lead.matches.find((one) => one.registration === fields.registration) ?? null;
+  if (!match) errors.registration = tp("offers.compose.errors.registration");
+  if (!fields.confirmed) errors.confirm = tp("offers.compose.errors.confirm");
+  const currency = formatAmount(0).replace(/^0\s/u, "");
+  const price = francsOf(fields.unitPrice);
+  if (price === null || price < 1) errors.unitPrice = tp("offers.compose.errors.unitPrice", { currency });
+  const fees = fields.fees.trim() === "" ? 0 : francsOf(fields.fees);
+  if (fees === null) errors.fees = tp("offers.compose.errors.fees", { currency });
+  const total = totalOf(fields, lead.quantity);
+  if (total !== null && total > MAX_TOTAL)
+    errors.total = tp("offers.compose.errors.total", { amount: formatAmount(MAX_TOTAL) });
+  const months = Number(fields.warranty);
+  const warrantyOk =
+    fields.warranty !== "" &&
+    (WARRANTY_MONTHS as readonly number[]).includes(months) &&
+    !(lead.warranty === "required" && months === 0);
+  if (!warrantyOk) errors.warranty = tp("offers.compose.errors.warranty");
+  const until = validityUntil(fields.validity, context.now, lead.expiresAt);
+  if (until === null) errors.validity = tp("offers.compose.errors.validity");
+  if (match?.condition === "used" && context.photos === 0) errors.photos = tp("offers.compose.errors.photo");
+  if (Object.keys(errors).length > 0 || price === null || fees === null || until === null || !match)
+    return { errors, terms: null, match };
+  const revised = context.revised ?? null;
+  // Fees left as they were keep their own lines; others are one line, "Frais obligatoires".
+  const kept = revised && fees === revised.fees ? restatedFees(revised) : null;
+  return {
+    errors,
+    match,
+    terms: {
+      intent_revision: lead.revision,
+      quantity: lead.quantity,
+      unit_price_xof: price,
+      fees: kept ?? (fees > 0 ? [{ label: tp("offers.compose.fees"), amount_xof: fees }] : []),
+      valid_until: until,
+      warranty_months: months,
+      ...(revised?.note ? { note: revised.note } : {}),
+    },
+  };
+}
+
+/** "Reconfirmer sans modification" (F26): the offer's terms as read, on the lead's current
+ * revision; the server checks the stock again. */
+export const reconfirmTermsOf = (offer: OwnOffer, lead: Pick<LeadDetail, "revision" | "quantity">): OfferTerms => ({
+  intent_revision: lead.revision,
+  quantity: lead.quantity,
+  unit_price_xof: offer.unitPrice,
+  fees: restatedFees(offer),
+  valid_until: offer.validUntil,
+  warranty_months: offer.warrantyMonths,
+  ...(offer.note ? { note: offer.note } : {}),
+  ...(offer.photoIds.length > 0 ? { photo_upload_ids: [...offer.photoIds] } : {}),
+});
+
+const countWord = (one: Parameters<typeof tp>[0], many: Parameters<typeof tp>[0], count: number) =>
+  tp(count <= 1 ? one : many, { count });
+
+/** « Recherche RCH7-K4TX · version 2 · quantité demandée 1 », letter by letter to a screen reader. */
+export function composeReference(lead: Pick<LeadDetail, "reference" | "revision" | "quantity">): Said {
+  const said = (reference: string) =>
+    tp("offers.compose.line", { reference, revision: lead.revision, count: lead.quantity });
+  return { text: said(shownReference(lead.reference)), spoken: said(spokenReference(lead.reference)) };
+}
+
+/** The branch's stock of the chosen registration's variant, in its condition, as F22's card lists it. */
+export const stockRows = (line: OwnLine): Row[] => [
+  { label: tp("stock.onHand"), value: String(line.counts.on_hand), testID: "offer-stock-on-hand" },
+  { label: tp("stock.reserved"), value: String(line.counts.reserved), testID: "offer-stock-reserved" },
+  { label: tp("stock.pooled"), value: String(line.counts.pooled), testID: "offer-stock-pooled" },
+  { label: tp("stock.free"), value: String(line.counts.free), testID: "offer-stock-free" },
+];
+
+/** F22's view: the lead's matches with Mes produits' words, the stock read for the chosen one, the
+ * choices from the server's time. */
+export function composeOf(
+  lead: LeadDetail,
+  registrations: readonly OwnProduct[] | null,
+  stock: OwnLine | null | "unread" | undefined,
+  fields: OfferFields,
+  photos: OfferPhotoItem[],
+  /** The server's time now, in milliseconds (`serverNowOf`), for the validities (T1). */
+  now: number,
+): ComposeView {
+  const match = lead.matches.find((one) => one.registration === fields.registration) ?? null;
+  const total = totalOf(fields, lead.quantity);
+  return {
+    reference: composeReference(lead),
+    matches: lead.matches.map((one) => matchOf(one, registrations, true)),
+    stock: !match || stock === undefined ? null : stock === "unread" ? "unread" : stock ? stockRows(stock) : "none",
+    quantity: String(lead.quantity),
+    condition: match ? conditionWord(match.condition) : "",
+    total: total === null ? null : formatAmount(total),
+    warranties: warrantyChoices(lead.warranty === "required"),
+    warrantyRequired: lead.warranty === "required",
+    validities: validityChoices(now, lead.expiresAt, lead.serverTime),
+    photos,
+    photosFull: photos.length >= MOST_PHOTOS,
+  };
+}
+
+/** A photo's line in the composer: kept from the offer, or picked to send. */
+export const photoItem = (key: string, index: number, kept: boolean): OfferPhotoItem => ({
+  key,
+  label: tp(kept ? "offers.compose.photoKept" : "offers.compose.photoPicked", { n: index + 1 }),
+  removeLabel: tp("offers.compose.photoRemoveOf", { n: index + 1 }),
+});
+
+/** What every offer card says, from its terms. */
+type CardTerms = {
+  match: Pick<OwnMatch, "variant" | "condition" | "alternative">;
+  quantity: number;
+  unitPrice: number;
+  fees: number;
+  total: number;
+  warrantyMonths: number;
+  validUntil: string;
+  /** The server's time: a date's year is written against it (FQ29). */
+  now: string;
+};
+
+function cardViewOf(terms: CardTerms, place: string): OfferCardView {
+  const totalLabel = countWord("leads.totalOne", "leads.total", terms.quantity);
+  return {
+    card: cardOf(terms.match.variant),
+    alternative: terms.match.alternative,
+    place,
+    rows: [
+      { label: tp("leads.offeredQuantity"), value: String(terms.quantity), testID: "offer-card-quantity" },
+      { label: tp("leads.condition"), value: conditionWord(terms.match.condition) },
+      { label: tp("leads.unitPrice"), value: formatAmount(terms.unitPrice), testID: "offer-card-unit-price" },
+      { label: tp("leads.fees"), value: formatAmount(terms.fees), testID: "offer-card-fees" },
+    ],
+    total: {
+      label: totalLabel,
+      value: formatAmount(terms.total),
+      spoken: `${totalLabel}, ${spokenAmount(terms.total)}`,
+      testID: "offer-card-total",
+    },
+    after: [
+      { label: tp("leads.offerWarranty"), value: monthsWord(terms.warrantyMonths), testID: "offer-card-warranty" },
+      {
+        label: tp("leads.validity"),
+        value: formatDateTime(terms.validUntil, { now: terms.now }),
+        testID: "offer-card-validity",
+      },
+    ],
+  };
+}
+
+/** F23's card, from the terms checked (`checkOffer`). */
+export function previewCardOf(match: OwnMatch, terms: OfferTerms, place: string, now: string): OfferCardView {
+  const fees = terms.fees.reduce((sum, fee) => sum + fee.amount_xof, 0);
+  return cardViewOf(
+    {
+      match,
+      quantity: terms.quantity,
+      unitPrice: terms.unit_price_xof,
+      fees,
+      total: terms.unit_price_xof * terms.quantity + fees,
+      warrantyMonths: terms.warranty_months,
+      validUntil: terms.valid_until,
+      now,
+    },
+    place,
+  );
+}
+
+/** The branch's offer as its page shows it. */
+export const offerCardOf = (offer: OwnOffer, place: string): OfferCardView =>
+  cardViewOf(
+    {
+      match: offer,
+      quantity: offer.quantity,
+      unitPrice: offer.unitPrice,
+      fees: offer.fees,
+      total: offer.total,
+      warrantyMonths: offer.warrantyMonths,
+      validUntil: offer.validUntil,
+      now: offer.serverTime,
+    },
+    place,
+  );
+
+/** The offer's state as its page says it: neutral words, no reason (FQ69), nothing about whether the
+ * buyer sees it (T8). */
+function statusOf(offer: OwnOffer, lead: LeadDetail | null): OfferStatus | null {
+  const now = offer.serverTime;
+  switch (offer.state) {
+    case "to_reconfirm":
+      return {
+        icon: "warning",
+        title: tp("offers.page.reconfirmTitle"),
+        // The request's new version and quantity only as read: never guessed.
+        body: lead
+          ? tp(lead.quantity <= 1 ? "offers.page.reconfirmBodyOne" : "offers.page.reconfirmBody", {
+              revision: lead.revision,
+              count: lead.quantity,
+            })
+          : tp("offers.page.reconfirmBodyUnread"),
+      };
+    case "declined":
+      return {
+        icon: "info",
+        title: tp("offers.page.declinedLine"),
+        body: tp("offers.page.declinedBody"),
+        ...(lead ? { when: referenceSaid(lead.reference) } : {}),
+      };
+    case "withdrawn":
+      return { icon: "info", title: tp("offers.page.withdrawnLine") };
+    case "expired":
+      return {
+        icon: "clock",
+        title: tp("offers.page.expiredLine", { date: formatDateTime(offer.validUntil, { now }) }),
+        body: lead?.state === "open" ? tp("offers.page.expiredBody") : undefined,
+      };
+    case "reserved":
+      return { icon: "check", title: tp("offers.page.reservedLine") };
+    case "ended":
+      return { icon: "info", title: tp("leads.closedBody") };
+    default:
+      return null;
+  }
+}
+
+function referenceSaid(reference: string): When {
+  return {
+    text: tp("leads.reference", { reference: shownReference(reference) }),
+    spoken: tp("leads.reference", { reference: spokenReference(reference) }),
+  };
+}
+
+/** Whether the lead takes a revision now: open, and not past its expiry by the server's time (T1). */
+const leadOpen = (lead: LeadDetail | null) =>
+  lead !== null && lead.state === "open" && Date.parse(lead.expiresAt) > Date.parse(lead.serverTime);
+
+/** M06's page for the branch's offer, by its state; the lead (read alongside, null when it can't
+ * be) gives its reference and current revision. */
+export function offerPageOf(offer: OwnOffer, lead: LeadDetail | null, place: string): OfferPageView {
+  const now = offer.serverTime;
+  const sent = formatDateTime(offer.sentAt, { now });
+  const line = tp("offers.page.version", { version: offer.version });
+  // A revision stays on the offer's own registration: none while the lead no longer matches it.
+  const open = leadOpen(lead) && (lead?.matches.some((one) => isOffersMatch(offer, one)) ?? false);
+  const reconfirm =
+    offer.state === "to_reconfirm" && lead
+      ? {
+          current: {
+            title: lead.product.title,
+            line: tp("offers.page.currentLine", {
+              title: lead.product.title,
+              condition: leadConditionWord(lead.condition),
+              count: lead.quantity,
+            }),
+            required: requiredLine(lead.requirements),
+          },
+          kept: {
+            title: tp("offers.page.kept", { revision: offer.intentRevision }),
+            card: cardOf(offer.variant),
+            rows: [
+              { label: tp("offers.page.keptQuantity"), value: String(offer.quantity), testID: "offer-kept-quantity" },
+              { label: tp("leads.unitPrice"), value: formatAmount(offer.unitPrice) },
+              {
+                label: countWord("leads.oldTotalOne", "leads.oldTotal", offer.quantity),
+                value: formatAmount(offer.total),
+                testID: "offer-kept-total",
+              },
+            ],
+          },
+          sameQuantity: lead.quantity === offer.quantity && open,
+        }
+      : null;
+  return {
+    title: tp(`offers.page.titles.${offer.state}`),
+    status: statusOf(offer, lead),
+    line: {
+      text: `${line} · ${tp("offers.page.sentAt", { date: sent })}`,
+      spoken: `${line} · ${tp("offers.page.sentAt", { date: formatFullDateTime(offer.sentAt) })}`,
+    },
+    card: offerCardOf(offer, place),
+    reconfirm,
+    revise: open && (offer.state === "sent" || offer.state === "to_reconfirm" || offer.state === "expired"),
+    withdraw: offer.state === "sent" || offer.state === "to_reconfirm" || offer.state === "expired",
+    backToLeads: offer.state === "declined" || offer.state === "ended" || offer.state === "withdrawn",
+  };
+}
+
+/** One of Offres' cards. */
+export function offerListCardOf(offer: OfferSummary, now: string): OfferListCard {
+  const card = cardOf(offer.variant);
+  return {
+    id: offer.id,
+    title: card.title,
+    card,
+    badge: tp(`leads.badges.${offer.state}`),
+    alternative: offer.alternative,
+    total: {
+      label: countWord("leads.yourTotalOne", "leads.yourTotal", offer.quantity),
+      value: formatAmount(offer.total),
+      testID: `offers-total-${offer.id}`,
+    },
+    validUntil: whenOf((date) => tp("leads.validUntil", { date }), offer.validUntil, now),
+  };
+}

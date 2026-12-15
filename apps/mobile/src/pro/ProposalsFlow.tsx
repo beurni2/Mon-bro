@@ -58,7 +58,6 @@ import { useSession } from "../session/SessionProvider.tsx";
 import { useAnnounce } from "../ui/a11y.ts";
 import { useAttachment, type Attachment } from "./attach.ts";
 import { useProContext } from "./context.tsx";
-import { discardDraft } from "./drafts.ts";
 import { useProHeader } from "./header.tsx";
 import { pickPhoto } from "./picked.ts";
 import {
@@ -74,7 +73,7 @@ import {
   useOpenedFor,
   useSettled,
 } from "./ProductsFlow.tsx";
-import { keepProposal, keptProposal } from "./proposalDrafts.ts";
+import { dropProposal, keepProposal, keptProposal } from "./proposalDrafts.ts";
 import {
   describedOf,
   exchangesOf,
@@ -421,7 +420,8 @@ function ProposeForm({
       const sent: ProposalCreate = uploadId ? { ...body, photo_upload_ids: [uploadId] } : body;
       const answer = await proposeProduct(send, command.key(JSON.stringify(sent)), sent);
       command.settle();
-      if (fromDraft) discardDraft(branchId);
+      // Only this proposal's draft: the branch's offers' drafts stay (src/pro/drafts.ts).
+      if (fromDraft) await dropProposal(branchId).catch(() => undefined);
       foldProposal(client, answer.data, answer.at);
       router.replace({ pathname: PROPOSAL, params: { id: answer.data.id, envoi: "1" } });
     } catch (error) {

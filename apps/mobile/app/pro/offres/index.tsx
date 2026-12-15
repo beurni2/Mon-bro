@@ -1,29 +1,6 @@
-// M06 · Offres (src/screens/Pro.tsx): Aucune offre until Stage 2's offers, with "Voir les demandes"
-// and "Catalogue partagé", which opens M07 (src/pro/CatalogFlow.tsx).
-import { useRouter } from "expo-router";
+// M06 · Offres (src/pro/OffersFlow.tsx): the branch's offers for a role holding `answer_requests`;
+// M06 / Aucune offre otherwise, or before any offer, with "Voir les demandes" and "Catalogue
+// partagé", which opens M07 (src/pro/CatalogFlow.tsx).
+import { OffersHome } from "../../../src/pro/OffersFlow.tsx";
 
-import { useProContext } from "../../../src/pro/context.tsx";
-import { scopeOf, useProHeader } from "../../../src/pro/header.tsx";
-import { ProEmpty } from "../../../src/screens/Pro.tsx";
-
-export default function Pro() {
-  const router = useRouter();
-  const context = useProContext();
-  const header = useProHeader(context);
-  return (
-    <ProEmpty
-      tab="offers"
-      header={header}
-      scope={scopeOf(context)}
-      onBack={() => {
-        router.dismissTo("/moi");
-      }}
-      onRequests={() => {
-        router.navigate("/pro/demandes");
-      }}
-      onCatalog={() => {
-        router.push("/pro/offres/catalogue");
-      }}
-    />
-  );
-}
+export default OffersHome;

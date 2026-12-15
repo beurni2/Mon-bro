@@ -217,29 +217,39 @@ export const leadQuery = (send: Send, branchId: string, intentId: string) => ():
     return { data: leadDetail(answer.data), at: answer.at };
   });
 
-/** The branch's own offer as M05 shows it: memory only. */
+/** The branch's own offer as M05 and M06 show it: memory only. */
 export type OwnOffer = {
   id: string;
   version: number;
   state: BranchOfferState;
+  intentId: string;
   intentRevision: number;
   variant: OwnCard;
   condition: "new" | "used";
   alternative: boolean;
   quantity: number;
   unitPrice: number;
+  /** The fees' sum, as the cards show it. */
   fees: number;
+  /** The fees as the server holds them, which a reconfirmation restates unchanged. */
+  feeLines: { label: string; amount: number }[];
   total: number;
   validUntil: string;
   warrantyMonths: number;
+  /** The shop's note, restated by a revision (the app writes none yet). */
+  note: string | null;
+  /** Its photos of the actual item, by id alone (T71): a revision keeps them by id. */
+  photoIds: string[];
+  sentAt: string;
   /** The server's time of the answer: a date's year is written against it (FQ29). */
   serverTime: string;
 };
 
-const ownOffer = (offer: BranchOfferBody): OwnOffer => ({
+export const ownOffer = (offer: BranchOfferBody): OwnOffer => ({
   id: offer.id,
   version: offer.version,
   state: offer.state,
+  intentId: offer.intent_id,
   intentRevision: offer.intent_revision,
   variant: ownCard(offer.product.variant),
   condition: offer.product.condition,
@@ -247,9 +257,13 @@ const ownOffer = (offer: BranchOfferBody): OwnOffer => ({
   quantity: offer.quantity,
   unitPrice: offer.unit_price_xof,
   fees: offer.fees.reduce((sum, fee) => sum + fee.amount_xof, 0),
+  feeLines: offer.fees.map((fee) => ({ label: fee.label, amount: fee.amount_xof })),
   total: offer.total_xof,
   validUntil: offer.valid_until,
   warrantyMonths: offer.warranty_months,
+  note: offer.note ?? null,
+  photoIds: [...offer.photo_ids],
+  sentAt: offer.sent_at,
   serverTime: offer.server_time,
 });
 

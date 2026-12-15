@@ -18,6 +18,7 @@ import { createContext, type ReactNode, useCallback, useContext, useEffect, useM
 import { emptyCache } from "../api/cache.ts";
 import { onSessionEnded, queryClient } from "../api/client.ts";
 import { forgetDrafts } from "../pro/drafts.ts";
+import { forgetOffers } from "../pro/offerDrafts.ts";
 import { purgePicked } from "../pro/picked.ts";
 import { API_URL, revoke } from "./api.ts";
 import {
@@ -95,6 +96,7 @@ export function SessionProvider({ children, initial }: { children: ReactNode; in
   useEffect(
     () =>
       onSessionEnded(async () => {
+        forgetOffers();
         forgetDrafts();
         purgePicked();
         await emptyCache(queryClient).catch(() => undefined);
@@ -112,6 +114,8 @@ export function SessionProvider({ children, initial }: { children: ReactNode; in
   }, []);
 
   const signOut = useCallback(async () => {
+    // The offers' drafts first, before anything waits: no keep in flight writes them again.
+    forgetOffers();
     const stored = await readSession().catch(() => null);
     if (stored) await saveRevocation(stored).catch(() => undefined);
     forgetDrafts();
