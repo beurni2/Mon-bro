@@ -481,9 +481,12 @@ test("F25: a declined offer says so neutrally, with the way back to Demandes", a
   expect(await screen.findByTestId("offer-page")).toBeTruthy();
   expect(onPage().getByText(tp("offers.page.titles.declined"))).toBeTruthy();
   expect(screen.getByText(tp("offers.page.declinedLine"))).toBeTruthy();
-  expect(screen.getByTestId("offer-leads")).toBeTruthy();
   expect(screen.queryByTestId("offer-withdraw")).toBeNull();
   expect(screen.queryByTestId("offer-revise")).toBeNull();
+  // F25's way back is a link under the offer, not a dock button.
+  expect(screen.getByTestId("offer-leads").props.accessibilityRole).toBe("link");
+  await fireEvent.press(screen.getByTestId("offer-leads"));
+  expect(screen).toHavePathname("/pro/demandes");
 });
 
 test("Offres lists the branch's offers, newest first, in memory only; none reads Aucune offre", async () => {
