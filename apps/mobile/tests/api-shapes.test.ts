@@ -229,6 +229,22 @@ test("a stock line whose counts don't add up, or a variant without its pack, is 
   expect(isStockMovement(held)).toBe(true);
   expect(isStockMovement({ ...held, reason: "release" })).toBe(true);
   expect(isStockMovement({ ...held, recorded_by: { source: "buyer" } })).toBe(false);
+  // A reservation handed over at the counter (the api lane's slice 6): the branch's own movement, by
+  // the person who confirmed it, its units off the shelf and out of the reserved ones.
+  const handedOver = {
+    ...movement,
+    reason: "handover",
+    on_hand_delta: -2,
+    free_delta: 0,
+    reserved_delta: -2,
+    recorded_by: { source: "branch", display_name: "Awa" },
+  };
+  expect(isStockMovement(handedOver)).toBe(true);
+  expect(ownMovement(handedOver as MovementBody)).toMatchObject({
+    reason: "handover",
+    recorded_by: { source: "branch", display_name: "Awa" },
+  });
+  expect(isStockMovement({ ...handedOver, reason: "handed_over" })).toBe(false);
 });
 
 test("slice 5 part 2: counts with reserved units missing pass while on hand + uncovered = free + reserved + pooled, kept only above zero", () => {

@@ -196,6 +196,18 @@ export const labCatalog = {
       recorded_by: { source: "branch" as const, display_name: "Awa" },
       recorded_at: "2026-12-01T17:30:00.000Z",
     },
+    // A reservation handed over at the counter (the api lane's slice 6): its two units left the shelf
+    // with their buyer, recorded by the person who confirmed it, the buyer named nowhere (FQ48).
+    {
+      id: "mvt_handover",
+      reason: "handover" as const,
+      on_hand_delta: -2,
+      reserved_delta: -2,
+      counts_after: { on_hand: 50, free: 15, reserved: 5, pooled: 30 },
+      version_after: 2,
+      recorded_by: { source: "branch" as const, display_name: "Awa" },
+      recorded_at: "2026-12-01T16:45:00.000Z",
+    },
   ],
   /** The branch's lines in the server's order (by label, then new before used, ADR-052): the fan held
    * new and used, each its own line. */
