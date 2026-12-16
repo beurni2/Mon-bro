@@ -1,7 +1,7 @@
 // A branch's public storefront and its reviews (slice 7's first part, docs/plans/stage-2-storefront.md
-// section 4; spec §18, §20, §21; W03, B31; FQ19, FQ42, FQ44; T1, T7, T9, T16): the same PublicStorefront
-// as the owner's preview, for anyone, signed in or not, once the merchant is published; missing until
-// then, the same as an id nobody holds; its standing and the merchant's other branches; the branch's
+// section 4; spec §18, §20, §21; W03, B31; FQ19, FQ42, FQ44, FQ88; T1, T7, T9, T16): the same
+// PublicStorefront as the owner's preview, for anyone, signed in or not, once the merchant is published
+// with the branch; missing until then, the same as an id nobody holds; its standing and the merchant's other branches; the branch's
 // visible reviews, the newest month first, with the branch's responses and their summary, never a review
 // Studio hid, never the buyer, the purchase, its price or a day.
 import { randomUUID } from "node:crypto";
@@ -55,6 +55,11 @@ async function publicIdOf(branchId: string): Promise<string> {
   const [row] = await kit.sql<{ public_id: string }[]>`SELECT public_id FROM app.branch WHERE id = ${branchId}`;
   if (row === undefined) throw new Error("storefront: no such branch");
   return row.public_id;
+}
+
+/** Studio's decision on the merchant's verification recorded now, as `decideVerification` records it. */
+async function decidedNow(merchantId: string): Promise<void> {
+  await kit.sql`UPDATE app.verification SET decided_at = ${nowIso()} WHERE merchant_id = ${merchantId}`;
 }
 
 /** Every feature switched off at the branch from Studio (S14): the branch suspended (db/migrations/0013). */
@@ -143,6 +148,22 @@ describe("a public storefront (W03, B31; spec §18; T7, T9, T16)", () => {
     expect((await preview(at.owner, at.branchId)).json<Json>()["published"]).toBe(false);
     await verify(kit, at.merchantId, "restricted", ["confirm_daily_prices"]);
     expect((await publicOf(undefined, publicId)).statusCode).toBe(200);
+
+    // A branch added once Studio has decided stays off the public page until Studio has seen it (FQ88's
+    // default): missing alike, left out of the other branches, its preview not published.
+    await decidedNow(at.merchantId);
+    kit.clock.advance(1000);
+    const added = await addBranch(kit, at, zone.id, "Annexe Awa");
+    const addedId = await publicIdOf(added);
+    for (const read of [publicOf, reviewsOf]) {
+      const missing = await read(undefined, nobodys);
+      for (const who of [undefined, at.owner]) {
+        const answer = await read(who, addedId);
+        expect([answer.statusCode, refusalOf(answer)]).toEqual([404, refusalOf(missing)]);
+      }
+    }
+    expect((await publicOf(undefined, publicId)).json<Json>()["other_branches"]).toEqual([]);
+    expect((await preview(at.owner, added)).json<Json>()["published"]).toBe(false);
   });
 
   it("reads its standing (FQ42) and the merchant's other branches, each by its public id, name, zone and standing alone; a suspended branch closed, still published", async () => {
@@ -150,6 +171,8 @@ describe("a public storefront (W03, B31; spec §18; T7, T9, T16)", () => {
     const other = await counter.area();
     const at = await counter.seller(zone.id, 0);
     const second = await addBranch(kit, at, other.id, "Maison Awa Pissy");
+    // Studio decided once both branches were there (FQ88).
+    await decidedNow(at.merchantId);
     const [firstId, secondId] = [await publicIdOf(at.branchId), await publicIdOf(second)];
     const first = (await publicOf(undefined, firstId)).json<Json>();
     expect((first["storefront"] as Json)["standing"]).toBe("verified");
@@ -175,7 +198,7 @@ describe("a public storefront (W03, B31; spec §18; T7, T9, T16)", () => {
 describe("a storefront's reviews (spec §20; FQ44; T9)", () => {
   it("lists the visible reviews, the newest month first, then by id, with the branch's response and their summary to one decimal; never a review Studio hid, the buyer, the purchase, its price or a day", async () => {
     const zone = await counter.area();
-    const at = await counter.seller(zone.id, 4);
+    const at = await counter.seller(zone.id, 5);
     const publicId = await publicIdOf(at.branchId);
     const empty = await reviewsOf(undefined, publicId);
     expect(empty.statusCode).toBe(200);
@@ -201,25 +224,29 @@ describe("a storefront's reviews (spec §20; FQ44; T9)", () => {
         headers: keyed(randomUUID()),
       }),
     );
-    // A month later, a third, read first.
+    // A month later, two more, read first.
     kit.clock.advance(32 * DAY_MS);
     const later = { ...at, owner: await counter.again(at.owner) };
     const three = await handed(later, zone.id);
+    const four = await handed(later, zone.id);
     const newest = made(await review(three.awa, three.purchaseId, ratings(4)));
-    const expected = [idOf(newest), ...[idOf(first), idOf(second)].sort().reverse()];
+    const fourth = made(await review(four.awa, four.purchaseId, ratings(4)));
+    const byId = (...reviews: Json[]) => reviews.map(idOf).sort().reverse();
+    const expected = [...byId(newest, fourth), ...byId(first, second)];
 
     const answer = await reviewsOf(undefined, publicId);
     expect(answer.statusCode).toBe(200);
     const page = answer.json<Json>();
     expect(Object.keys(page).sort()).toEqual(["items", "summary"]);
-    // (5 + 4 + 4) / 3 = 4.3; collection (5 + 2 + 4) / 3 = 3.7; the hidden review's 1s never counted.
+    // (5 + 4 + 4 + 4) / 4 = 4.25, rounded half away from zero to 4.3 (to even, it would read 4.2);
+    // collection (5 + 2 + 4 + 4) / 4 = 3.75, 3.8; the hidden review's 1s never counted.
     expect(page["summary"]).toEqual({
-      reviews: 3,
+      reviews: 4,
       price_compliance: 4.3,
       accuracy: 4.3,
       availability: 4.3,
       service: 4.3,
-      collection: 3.7,
+      collection: 3.8,
     });
     const listed = items(answer);
     expect(listed.map(idOf)).toEqual(expected);
@@ -230,7 +257,7 @@ describe("a storefront's reviews (spec §20; FQ44; T9)", () => {
     const answered = listed.find((shown) => idOf(shown) === idOf(first));
     expect(answered).toMatchObject({ text: "Écran conforme.", response: { text: "Merci, à bientôt." } });
     expect(answered?.["purchase_month"]).toMatch(/^\d{4}-\d{2}$/u);
-    for (const bought of [one, two, hiddenOne, three]) {
+    for (const bought of [one, two, hiddenOne, three, four]) {
       for (const secret of [bought.awa.id, bought.awa.phone, bought.purchaseId, idOf(bought.reservation)]) {
         expect(answer.body).not.toContain(secret);
       }
@@ -251,9 +278,12 @@ describe("a storefront's reviews (spec §20; FQ44; T9)", () => {
     expect(items(rest).map(idOf)).toEqual(expected.slice(2));
     expect(rest.json<Json>()).not.toHaveProperty("next_cursor");
     expect(rest.json<Json>()["summary"]).toEqual(page["summary"]);
+    // After the hidden review: the visible ones below it in the list's order, in its month by id (code
+    // points), never the hidden one itself.
     const afterHidden = await reviewsOf(undefined, publicId, `?cursor=${idOf(hidden)}`);
     expect(afterHidden.statusCode).toBe(200);
-    for (const cursor of ["rev_nothere", idOf(made(await review(...(await reviewElsewhere()))))]) {
+    expect(items(afterHidden).map(idOf)).toEqual(byId(first, second).filter((id) => id < idOf(hidden)));
+    for (const cursor of ["rev_nothere", "a.b", idOf(made(await review(...(await reviewElsewhere()))))]) {
       const refused = await reviewsOf(undefined, publicId, `?cursor=${cursor}`);
       expect([refused.statusCode, codeOf(refused), refused.json<Json>()["param"]]).toEqual([
         422,

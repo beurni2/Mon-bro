@@ -692,6 +692,8 @@ export interface Requests {
    */
   readonly storefront: {
     readonly publicId: string;
+    /** The same merchant's second branch, published with it and suspended: its storefront reads closed. */
+    readonly closedPublicId: string;
     readonly reviews: { readonly visible: string; readonly hidden: string };
   };
 }
@@ -1655,7 +1657,13 @@ export async function plantWorld(
      * and the grants for no role). The buyers its offers reach (`buyers`) read its merchant's id and its
      * branch's id and name, the offer's `branch` (spec §5: every priced item names its branch).
      */
-    const approved = (label: string, clerk: StaffWorldRole, registers = true, buyers: readonly Role[] = []) => {
+    const approved = (
+      label: string,
+      clerk: StaffWorldRole,
+      registers = true,
+      buyers: readonly Role[] = [],
+      storefront = false,
+    ) => {
       const shop = {
         clerk,
         merchant: random("mer"),
@@ -1664,16 +1672,17 @@ export async function plantWorld(
         verification: random("ver"),
         registration: random("bpr"),
         publicId: random("bq"),
-        // Its business and branch names are on its public storefront, which anyone reads once its merchant
-        // is published (W03; spec §18): there alone beyond these readers.
+        // The shop whose storefront the matrix reads (`storefront`): its business and branch names are on
+        // its public storefront, which anyone reads once its merchant is published (W03; spec §18), there
+        // alone beyond these readers. Every other shop's are found in no storefront's answer.
         merchantName: {
           ...nameSentinel(`${label}'s merchant's name`, [...DOSSIER_READERS, clerk]),
-          alsoTo: PUBLIC_STOREFRONT,
+          ...(storefront ? { alsoTo: PUBLIC_STOREFRONT } : {}),
         },
         merchantPhone: phoneSentinel(`${label}'s merchant's number`),
         branchName: {
           ...nameSentinel(`${label}'s branch's name`, [...DOSSIER_READERS, clerk, ...buyers]),
-          alsoTo: PUBLIC_STOREFRONT,
+          ...(storefront ? { alsoTo: PUBLIC_STOREFRONT } : {}),
         },
         ownerName: nameSentinel(`${label}'s owner's name`, []),
         ownerPhone: phoneSentinel(`${label}'s owner's number`),
@@ -1698,7 +1707,25 @@ export async function plantWorld(
     };
     // The buyers read the branch of each offer they see: the owning buyer the place's and the holder's, the
     // other buyer the rival's (`Requests["offers"]`; the rival's offer on `read` is above its budget).
-    const own = approved("the requests place", "seller.eligible_branch", true, ["buyer.owner"]);
+    const own = approved("the requests place", "seller.eligible_branch", true, ["buyer.owner"], true);
+    // The requests place's merchant's second branch, there when Studio approved the merchant, then suspended
+    // from S14 (every feature switched off at it): published, its storefront reads closed, and the place's
+    // lists it among its other branches (StorefrontLink). Its name is Studio's dossier readers' and, in a
+    // published storefront's answers alone, everyone's; its id the dossier readers' alone.
+    const ownClosed = {
+      branch: random("brn"),
+      publicId: random("bq"),
+      name: {
+        ...nameSentinel("the requests place's suspended branch's name", DOSSIER_READERS),
+        alsoTo: PUBLIC_STOREFRONT,
+      },
+      reason: nameSentinel("the requests place's suspended branch's switches' reason", ["studio.admin"]),
+    };
+    sentinels.push(
+      ownClosed.name,
+      ownClosed.reason,
+      shopSentinel("the requests place's suspended branch's id", [ownClosed.branch], DOSSIER_READERS),
+    );
     const rival = approved("the requests place's rival", "seller.competing_branch", true, ["buyer.other"]);
     // `seller.stock_unknown`'s branch: the owning buyer reads it in its thread on `read` (`Requests["threads"]`).
     const unknown = approved("seller.stock_unknown's shop", "seller.stock_unknown", true, ["buyer.owner"]);
@@ -1949,6 +1976,40 @@ export async function plantWorld(
             break;
           default:
             await registered(shop.registration, variants.fits, "new");
+        }
+      }
+      // The requests place's suspended branch (`ownClosed`), with its merchant's other planted rows: every
+      // feature switched off at it, each with its preview and history row, as the world's suspended branch.
+      {
+        await tx`
+          INSERT INTO app.branch (id, merchant_id, public_id, name, zone_id, locality_id, address, landmark, hours,
+                                  version, created_at, updated_at)
+          VALUES (${ownClosed.branch}, ${own.merchant}, ${ownClosed.publicId}, ${ownClosed.name.name}, ${place.zone},
+                  ${place.locality}, 'Rue 14', NULL, ${tx.json([{ day: "monday", opens: "08:00", closes: "19:00" }])},
+                  1, ${AT}, ${AT})`;
+        const [zoneRow] = await tx<{ name: string }[]>`SELECT name FROM app.zone WHERE id = ${place.zone}`;
+        const switcher = random("usr");
+        for (const key of ["requests", "daily_prices", "buying_plans", "offer_plans", "paid_joins"]) {
+          const switchId = random("fsw");
+          const previewId = random("fsp");
+          await tx`
+            INSERT INTO app.feature_switch_preview (id, operator_id, key, scope, scope_id, enabled, switch_version,
+                                                    impact_branches, impact_buyers, impact_open_requests, created_at,
+                                                    expires_at)
+            VALUES (${previewId}, ${switcher}, ${key}, 'branch', ${ownClosed.branch}, false, 0, 1, 0, 0, ${AT},
+                    ${AT}::timestamptz + interval '10 minutes')`;
+          await tx`
+            INSERT INTO app.feature_switch_change (id, preview_id, switch_id, key, scope, scope_id, scope_name,
+                                                   scope_zone_id, scope_zone_name, enabled, reason, operator_id,
+                                                   impact_branches, impact_buyers, impact_open_requests, version,
+                                                   effective_at)
+            VALUES (${random("fsc")}, ${previewId}, ${switchId}, ${key}, 'branch', ${ownClosed.branch},
+                    ${ownClosed.name.name}, ${place.zone}, ${zoneRow?.name ?? ""}, false, ${ownClosed.reason.name},
+                    ${switcher}, 1, 0, 0, 1, ${AT})`;
+          await tx`
+            INSERT INTO app.feature_switch (id, key, scope, scope_id, branch_id, enabled, version, created_at,
+                                            changed_at)
+            VALUES (${switchId}, ${key}, 'branch', ${ownClosed.branch}, ${ownClosed.branch}, false, 1, ${AT}, ${AT})`;
         }
       }
       // The archived variant, archived as archiveCatalogEntry does it, after the branch registered it.
@@ -2431,8 +2492,9 @@ export async function plantWorld(
 
         // The published storefront's reviews (slice 7; W03, B31; spec §20; FQ44): two purchases of the owning
         // buyer's at the requests place's branch, whose merchant is approved, each handed over by its owner and
-        // reviewed, as redeemPurchase and createReview write them; the first answered by the branch, the second
-        // hidden by Studio. Two units received first, so the line keeps its five free for the matrix's offers.
+        // reviewed, with the rows redeemPurchase and createReview write that the reads and the database's
+        // checks need (not the pickup attempt, the outbox events or the lapse job, which no read here shows;
+        // the request's version moved once); the first answered by the branch, the second hidden by Studio. Two units received first, so the line keeps its five free for the matrix's offers.
         // Their ids, references and prices are the buyer's (its purchases and requests) and, for the request
         // and its offer, the branch's clerk's (its ended lead and its offers, FQ69); the visible review's and
         // the response's texts the buyer's and, in a storefront's reviews alone, everyone's; the hidden
@@ -2470,6 +2532,11 @@ export async function plantWorld(
               price,
               purchase,
               text,
+              // Its id is its buyer's and, a visible one's, in a storefront's reviews alone everyone's.
+              {
+                ...shopSentinel(`${label}'s review's id`, [reviewId], ["buyer.owner"]),
+                ...(which === "visible" ? { alsoTo: REVIEWS_IN_PUBLIC } : {}),
+              },
             );
             // Each purchase on a day of its own, so the line's movements follow one another.
             const day = which === "visible" ? "2026-12-03" : "2026-12-04";
@@ -2486,7 +2553,9 @@ export async function plantWorld(
               VALUES (${intentId}, 1, ${catalog.variant}, ${version}, '[]'::jsonb, 'new', 1, 'preferred', false, ${AT})`;
             await tx`
               INSERT INTO app.intent_zone (intent_id, zone_id, source, added_at)
-              VALUES (${intentId}, ${place.zone}, 'mes_zones', ${AT})`;
+              VALUES (${intentId}, ${zone}, 'mes_zones', ${AT}),
+                     (${intentId}, ${ownZones.owner.open.id}, 'mes_zones', ${AT}),
+                     (${intentId}, ${place.zone}, 'added', ${AT})`;
             await tx`
               INSERT INTO app.intent_dispatch (intent_id, routing, branch_id, revision, dispatched_at)
               VALUES (${intentId}, 1, ${own.branch}, 1, ${AT})`;
@@ -2635,7 +2704,7 @@ export async function plantWorld(
       reservedOffers,
       purchases,
       pickupCodes,
-      storefront: { publicId: own.publicId, reviews: storefrontReviews },
+      storefront: { publicId: own.publicId, closedPublicId: ownClosed.publicId, reviews: storefrontReviews },
     };
   }
 

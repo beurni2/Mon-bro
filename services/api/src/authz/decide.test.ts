@@ -71,9 +71,24 @@ describe("the authorization module", () => {
     });
 
     it("lets anyone read a published storefront, the same with a session or without; an unpublished one is missing to all, its own staff included (T7, T16)", () => {
+      const facts = (verification: string, branchCreatedAt = 10n) => ({
+        verification,
+        verifiedAt: 20n,
+        branchCreatedAt,
+      });
       for (const actor of [GUEST, ben, owner, competitorStaff, studio(["admin"]), studio([], false)]) {
-        expect(decide(actor, { action: "storefront.public", published: true }, NOW), actor.kind).toEqual(ALLOW);
-        expect(decide(actor, { action: "storefront.public", published: false }, NOW), actor.kind).toEqual(NOT_FOUND);
+        const asked = (storefront: ReturnType<typeof facts> | null) =>
+          decide(actor, { action: "storefront.public", storefront }, NOW);
+        // Approved or restricted, with the branch there when Studio decided (spec §18, §32).
+        expect(asked(facts("approved")), actor.kind).toEqual(ALLOW);
+        expect(asked(facts("restricted")), actor.kind).toEqual(ALLOW);
+        expect(asked(facts("approved", 20n)), actor.kind).toEqual(ALLOW);
+        // Not yet, or not, published; a branch added since Studio decided (FQ88); an id nobody holds.
+        for (const status of ["draft", "submitted", "needs_information", "rejected"]) {
+          expect(asked(facts(status)), `${actor.kind} ${status}`).toEqual(NOT_FOUND);
+        }
+        expect(asked(facts("approved", 21n)), actor.kind).toEqual(NOT_FOUND);
+        expect(asked(null), actor.kind).toEqual(NOT_FOUND);
       }
     });
   });

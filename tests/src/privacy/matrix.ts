@@ -8913,7 +8913,13 @@ export const MATRIX: readonly Row[] = [
         cells: everyRole(everyone(404, "NOT_FOUND")),
       },
       {
-        name: "the suspended branch, of the same merchant",
+        name: "the requests place's merchant's suspended branch: published, closed (FQ42)",
+        database: "answers",
+        params: (world) => ({ public_id: planted(world).requests.storefront.closedPublicId }),
+        cells: everyRole(ofStorefront(200)),
+      },
+      {
+        name: "the first branch's merchant's suspended branch, its merchant asked for information",
         database: "answers",
         params: (world) => ({ public_id: planted(world).shops.publicIds.suspendedBranch }),
         cells: everyRole(everyone(404, "NOT_FOUND")),
