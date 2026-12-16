@@ -49,16 +49,18 @@ export type LineCondition = "new" | "used";
 export type OwnLine = {
   variant: { id: string; label: string };
   condition: LineCondition;
-  counts: { on_hand: number; free: number; reserved: number; pooled: number };
+  /** `uncovered`: the units reservations hold that the branch no longer has, kept only above zero. */
+  counts: { on_hand: number; free: number; reserved: number; pooled: number; uncovered?: number };
   version: number;
   updated_at: string;
 };
 
-const ownCounts = (counts: OwnLine["counts"]): OwnLine["counts"] => ({
+const ownCounts = (counts: StockLineBody["counts"]): OwnLine["counts"] => ({
   on_hand: counts.on_hand,
   free: counts.free,
   reserved: counts.reserved,
   pooled: counts.pooled,
+  ...(counts.uncovered ? { uncovered: counts.uncovered } : {}),
 });
 
 export const ownLine = (line: StockLineBody): OwnLine => ({

@@ -19,7 +19,8 @@
 //   its key, the same for every retry of the same move (T54); a retry sends what the screen shows.
 // - A discrepancy takes the units found missing: stock on hand less what's really there, which must
 //   be below stock on hand, with what happened (spec §9, physical exceptions). STOCK_CONFLICT says
-//   the free stock the answer gives; STATE_CONFLICT, that the reference is no longer active, or, when
+//   what the answer gives it can take (free stock, then stock on hand once the api lane's slice 5
+//   part 2 lets it leave reservations without their units); STATE_CONFLICT, that the reference is no longer active, or, when
 //   Studio merged it, the reference it became (`successorOf`, through `getVariant`'s `merged_into`),
 //   with a way to it: its stock moved there with the merge, so nothing is sent again for it.
 // Offline, the lines and their history read from the phone with the time of their last answer
@@ -90,6 +91,13 @@ const nowOf = (...times: (string | null | undefined)[]) =>
     .filter((one): one is string => typeof one === "string")
     .sort()
     .at(-1) ?? new Date().toISOString();
+
+/** A count typed below what reservations and Plans d'offre hold leaves promised units missing (the
+ * api lane's slice 5 part 2 records it so, spec §9's physical exceptions). */
+export function shortCount(counted: string, counts: OwnLine["counts"] | null): boolean {
+  const n = unitsOf(counted);
+  return counts !== null && n !== null && n < counts.reserved + counts.pooled;
+}
 
 /** Whole units as typed ("50", "1 000"), at most the contract's million; else null. */
 export function unitsOf(text: string): number | null {
@@ -201,6 +209,7 @@ export function StockListFlow() {
         conditionWord: conditionWord(line.condition),
         onHand: line.counts.on_hand,
         free: line.counts.free,
+        uncovered: line.counts.uncovered ?? 0,
       }))}
       stale={!online || stock.isError ? { refreshedAt: read.at, onRetry: () => void stock.refetch() } : null}
       onLine={(id, condition) => {
@@ -464,7 +473,11 @@ function useMove(
         case "stockConflict":
           setRefusal({
             title: tp("stock.errors.shortTitle"),
-            body: tp("stock.errors.shortBody", { units: unitsWord(failure.available ?? 0) }),
+            // A discrepancy takes what the answer says this one can take (free stock, then on hand
+            // once the api lane's slice 5 part 2 lets a discrepancy uncover reservations).
+            body: tp(body.reason === "discrepancy" ? "stock.errors.shortGapBody" : "stock.errors.shortBody", {
+              units: unitsWord(failure.available ?? 0),
+            }),
           });
           await reread();
           return;
@@ -761,6 +774,7 @@ function CountForm({
       counts={shown?.counts ?? null}
       reading={reading}
       counted={typed.counted}
+      short={shortCount(typed.counted, shown?.counts ?? null)}
       onCounted={(text) => {
         typed.setCounted(text);
         setCountedError(undefined);
