@@ -457,7 +457,7 @@ export function ThreadScreen(props: ThreadProps) {
             {props.card.reference.text}
           </Txt>
           <Txt variant="sub">{props.card.request}</Txt>
-          <Rows bare rows={props.card.rows} testID="thread-rows" />
+          {props.card.rows.length > 0 ? <Rows bare rows={props.card.rows} testID="thread-rows" /> : null}
           {props.card.link ? (
             <Link label={props.card.link.label} onPress={props.card.link.onPress} chevron testID="thread-offer" />
           ) : null}

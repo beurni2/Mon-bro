@@ -24,10 +24,10 @@ import type { IntentBody } from "../api/shapes.ts";
 import { tb } from "../copy/index.ts";
 import { countText } from "../requests/terms.ts";
 import { Button } from "../ui/Button.tsx";
-import { Badge, Card, FailurePanel, StatusCard } from "../ui/Card.tsx";
+import { ActionCard, Badge, Card, FailurePanel, StatusCard } from "../ui/Card.tsx";
 import { Link } from "../ui/Link.tsx";
 import { shownReference, spokenReference } from "../ui/reference.ts";
-import { Screen } from "../ui/Screen.tsx";
+import { Screen, useLabAnchor } from "../ui/Screen.tsx";
 import { Txt } from "../ui/Txt.tsx";
 import { ActiveCommands, ManageNoticePanel, Reopened, type OpenerRef, type RequestManage } from "./Manage.tsx";
 import { DateLine, PrivateBudget, ZonesLine } from "./Publish.tsx";
@@ -60,6 +60,41 @@ function Received({ count, onCompare }: { count: number; onCompare?: (() => void
         <Link label={tb("compare.openHistory")} chevron onPress={onCompare} testID="request-compare" />
       ) : null}
     </Card>
+  );
+}
+
+/** One of the request's conversations as B08 lists it (part 6d, part 2): the branch, and when its last
+ * message came or that it's closed; it opens B09 / Conversation by the thread. */
+export type ConversationRow = {
+  id: string;
+  title: string;
+  spoken: string;
+  line: { text: string; spoken: string };
+  onPress: () => void;
+};
+
+/** The request's conversations, one card each, once there is one: a conversation a branch opened from
+ * its lead, with no offer, is found here. */
+function Conversations({ rows }: { rows: readonly ConversationRow[] }) {
+  // The Lab's « Conversations » state opens at the list (src/ui/Screen.tsx `OpensAtAnchor`).
+  const anchor = useLabAnchor();
+  return (
+    <View ref={anchor} style={styles.stack} testID="request-conversations">
+      <Txt variant="section" accessibilityRole="header">
+        {tb("mine.conversationsTitle")}
+      </Txt>
+      {rows.map((row) => (
+        <ActionCard
+          key={row.id}
+          title={row.title}
+          spoken={row.spoken}
+          line={row.line.text}
+          lineSpoken={row.line.spoken}
+          onPress={row.onPress}
+          testID={`request-conversation-${row.id}`}
+        />
+      ))}
+    </View>
   );
 }
 
@@ -110,6 +145,7 @@ export function Request({
   manage,
   openerRef,
   onCompare,
+  conversations,
 }: {
   intent: IntentBody;
   onBack: () => void;
@@ -122,6 +158,8 @@ export function Request({
   openerRef?: OpenerRef | undefined;
   /** B09 (part 6b): the request's offers, once it has received some. */
   onCompare?: (() => void) | undefined;
+  /** Part 6d, part 2: the request's conversations, as last read (none while read, or unreadable). */
+  conversations?: readonly ConversationRow[] | undefined;
 }) {
   const now = intent.server_time;
   const state = stateNow({ state: intent.state, expiresAt: intent.expires_at }, now);
@@ -270,6 +308,7 @@ export function Request({
           ) : null}
         </StatusCard>
       ) : null}
+      {conversations && conversations.length > 0 ? <Conversations rows={conversations} /> : null}
       {state === "active" ? <DateLine {...dated("expires", intent.expires_at, now)} testID="request-expires" /> : null}
       {state === "reserved" ? (
         <DateLine {...dated("validUntil", intent.expires_at, now)} testID="request-valid-until" />

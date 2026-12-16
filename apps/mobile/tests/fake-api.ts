@@ -2046,6 +2046,19 @@ function threadsAnswer(method: string, path: string, query: URLSearchParams, bod
     return openThread(shown.intent.id, shown.offer.branch as Branch["ref"]);
   }
   const fromLead = /^\/v1\/intents\/([^/]+)\/threads$/.exec(path);
+  if (method === "GET" && fromLead) {
+    // Part 6d, part 2 (listIntentThreads): for the request's buyer alone (every request here is the
+    // signed-in buyer's; another's is NOT_FOUND, T7), the newest message first, a thread with none by
+    // when it opened, then its id.
+    const intent = world.intents.find((each) => each.id === fromLead[1]);
+    if (!intent) return refusal(404, "NOT_FOUND");
+    const latest = (one: FakeThread) => one.messages.at(-1)?.sent_at ?? one.created_at;
+    const items = world.threads
+      .filter((one) => one.intent_id === intent.id)
+      .sort((a, b) => latest(b).localeCompare(latest(a)) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+      .map(threadBody);
+    return json(200, { items });
+  }
   if (method === "POST" && fromLead) {
     const branchId = (body as { branch_id?: string } | undefined)?.branch_id ?? "";
     const access = accessAt(branchId);

@@ -142,11 +142,14 @@ export function ActionCard({
   line,
   onPress,
   spoken,
+  lineSpoken,
   testID,
 }: {
   title: string;
   line: string;
   onPress: () => void;
+  /** What a screen reader says for the line, when its date is shortened on the screen (T4). */
+  lineSpoken?: string | undefined;
   /** What a screen reader says for the title, when the title's characters don't read well (M21's
    * "+226 •• •• •• 27" is "Numéro finissant par 27"). */
   spoken?: string | undefined;
@@ -156,7 +159,7 @@ export function ActionCard({
     <Pressable
       onPress={onPress}
       accessibilityRole="link"
-      accessibilityLabel={`${spoken ?? title}. ${line}`}
+      accessibilityLabel={`${spoken ?? title}. ${lineSpoken ?? line}`}
       testID={testID}
       style={({ pressed }) => [styles.card, styles.action, pressed && styles.pressed]}
     >

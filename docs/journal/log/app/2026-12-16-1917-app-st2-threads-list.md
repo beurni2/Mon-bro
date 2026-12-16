@@ -1,0 +1,13 @@
+#### 2026-12-16 19:17 UTC · app · app/st2-threads-list · PR none
+
+**Did:** Part 6d, part 2: B08 lists the request's private conversations and each opens B09 / Conversation by its thread, with or without an offer, on the contract's `listIntentThreads` (`apps/mobile/src/api/threads.ts` `intentThreads`, `threadSummary`; `src/api/shapes.ts` `isThreadList`; `src/api/keys.ts` `intentThreads`; `src/requests/MineFlow.tsx`; `src/screens/Request.tsx` `Conversations`; `src/requests/threadWords.ts` `conversationRow`, `requestCard`; `src/requests/ThreadFlow.tsx` opened by `?fil=`), with `tests/fake-api.ts`'s list, `tests/thread-list.test.tsx` (18), four Lab states built from components and two inventory rows. Recorded PR #171's merge (`ce9d718`, 18:38 UTC on 2026-12-16, at the founder's approval of `45070be`) and its runs.
+
+**Why:** A branch's staff may open its thread from the lead before any offer (`openLeadThread`, spec §5), and the buyer had no way to it: B09's conversations opened only from an offer. B08 lists them, as F23's « Consulter les offres et conversations » asks (two links here: « Voir les offres reçues » and « Conversations »).
+
+**Verified:** In `apps/mobile`, `npx tsc --noEmit -p .`, `npx eslint .`, the copy lint and `CI=1 npx jest` pass (57 suites, 1 641 tests); undoing the list's request check, the list read after a send, the thread read's guard or the read after a change on B08 each fails a test. A fresh subagent's review (2 must-fix, 5 should-fix, 5 nits) fixed or answered (the plan's "6d, part 2: what the independent review changed"). `python3 tools/ci/inventory_counts.py`: 595 states (408 app), 209 built from components (131 the app's). PR #171's last run: `ci` 49731186792 and `app` 49731186756 (876 shots, the reasons shown at every display) passed on `45070be`; on `main` at `ce9d718` `ci` 49874255730 and `deploy-dev` 49874255956 passed, `app-preview` 49874268006 published it.
+
+**Not verified:** This commit's shots (its `app` run); `main`'s `app` run on `ce9d718` (49874255810, running); `listIntentThreads` on `dev` from the app; TalkBack and VoiceOver on a phone.
+
+**Decisions and questions:** F23's one link is two on B08 (« Voir les offres reçues » and « Conversations »), since a conversation can exist without an offer; noted on B08 / Fermée's row. The list's words («Conversations», « Dernier message le … », « Aucun message pour le moment », « Conversation fermée · … », « Revenir à ma recherche ») are FQ34's default for words no frame draws. No new FQ.
+
+**Next:** Push, `ci` and the shots of `B08-conversations` and `B09-conversation-sans-offre`; then the PR and the founder's card.

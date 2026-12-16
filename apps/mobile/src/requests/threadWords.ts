@@ -1,11 +1,12 @@
 // B09 / Conversation's words (F35, F36; docs/plans/stage-2-app-offers.md, part 6c): the branch and
 // the offer above the messages, each message by its side (« Toi », or the branch: never a person,
 // FQ48), its time in branch time (« 2 décembre à 12:40 », T4), and F36's wait for a reply. The Lab
-// uses them too.
+// uses them too. Part 6d, part 2: B08's list of the request's conversations, and a conversation
+// opened from it, by its thread, with no offer.
 import { formatAmount, formatDateTime, formatFullDateTime } from "@monbro/domain/format";
 
 import type { TheirOffer } from "../api/matches.ts";
-import type { ReportReason, ThreadLine } from "../api/threads.ts";
+import type { OwnThread, ReportReason, ThreadLine, ThreadSummary } from "../api/threads.ts";
 import { tb } from "../copy/index.ts";
 import type { MessageView, Said, ThreadCardView } from "../screens/Thread.tsx";
 import type { ReportWords } from "./reportFlow.ts";
@@ -24,6 +25,16 @@ const dated = (words: (date: string) => string, at: string, now: string): Said =
 export const buyerLine = (offer: Pick<TheirOffer, "branch" | "variant">) =>
   tb("thread.line", { zone: offer.branch.zone, product: offer.variant.title });
 
+/** The request alone above a conversation opened by its thread (part 6d, part 2): no offer's row. */
+export const requestCard = (request: ThreadRequest): ThreadCardView => ({
+  reference: {
+    text: tb("thread.reference", { reference: shownReference(request.reference) }),
+    spoken: tb("thread.reference", { reference: spokenReference(request.reference) }),
+  },
+  request: tb("thread.request", { title: request.title, count: countText(request.quantity) }),
+  rows: [],
+});
+
 /** F35's card: the request, the offer's total, the way back to the offer. */
 export function buyerCard(
   offer: Pick<TheirOffer, "variant" | "total">,
@@ -32,11 +43,7 @@ export function buyerCard(
 ): ThreadCardView {
   const brand = offer.variant.brand;
   return {
-    reference: {
-      text: tb("thread.reference", { reference: shownReference(request.reference) }),
-      spoken: tb("thread.reference", { reference: spokenReference(request.reference) }),
-    },
-    request: tb("thread.request", { title: request.title, count: countText(request.quantity) }),
+    ...requestCard(request),
     rows: [{ label: tb("thread.offer"), value: formatAmount(offer.total), testID: "thread-total" }],
     link: {
       label: brand ? tb("thread.seeOffer", { brand }) : tb("thread.seeOfferPlain"),
@@ -46,8 +53,8 @@ export function buyerCard(
 }
 
 /** Each message as the buyer reads it: theirs « Toi », the branch's by its name and zone. */
-export function buyerMessages(lines: readonly ThreadLine[], offer: Pick<TheirOffer, "branch">, now: string) {
-  const branch = tb("thread.branch", { branch: offer.branch.name, zone: offer.branch.zone });
+export function buyerMessages(lines: readonly ThreadLine[], between: Pick<OwnThread, "branch">, now: string) {
+  const branch = tb("thread.branch", { branch: between.branch.name, zone: between.branch.zone });
   return lines.map((line): MessageView => {
     const author = line.author === "buyer" ? tb("thread.you") : branch;
     const body = line.hidden ? tb("thread.hidden") : line.body;
@@ -95,3 +102,25 @@ export const buyerReportWords = (): ReportWords => ({
 /** F35's « Comparer les 2 offres », by the offers the buyer can see now (`offers_received`). */
 export const compareLabel = (count: number) =>
   count > 1 ? tb("thread.compareCount", { count: countText(count) }) : tb("thread.compare");
+
+/** Part 6d, part 2: one of the request's conversations as B08 lists it: « Maison Awa · Gounghin », then
+ * « Dernier message le 2 décembre à 12:45 » (none yet: « Aucun message pour le moment »), and
+ * « Conversation fermée · » before it once read-only. A screen reader hears whom it's with, and the
+ * date in full (T4). */
+export function conversationRow(summary: ThreadSummary, now: string) {
+  const { name, zone } = summary.branch;
+  const last = summary.lastMessageAt
+    ? dated((date) => tb("thread.lastMessage", { date }), summary.lastMessageAt, now)
+    : { text: tb("thread.noMessage"), spoken: tb("thread.noMessage") };
+  return {
+    title: tb("thread.branch", { branch: name, zone }),
+    spoken: tb("thread.rowSpoken", { branch: name, zone }),
+    line:
+      summary.state === "read_only"
+        ? {
+            text: tb("thread.closedRow", { last: last.text }),
+            spoken: tb("thread.closedRowSpoken", { last: last.spoken }),
+          }
+        : last,
+  };
+}

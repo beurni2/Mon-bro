@@ -55,6 +55,8 @@ import {
   buyerMessages,
   buyerReportWords,
   compareLabel,
+  conversationRow,
+  requestCard,
   waitingOf,
 } from "../requests/threadWords.ts";
 import { reportView, type ReportFlow, type ReportWords } from "../requests/reportFlow.ts";
@@ -1038,6 +1040,7 @@ const request = (
   change: Partial<IntentBody>,
   stopped?: ComponentProps<typeof Request>["stopped"],
   manage?: Partial<RequestManage>,
+  conversations?: ComponentProps<typeof Request>["conversations"],
 ) => {
   const intent = { ...labMine.intent, ...change };
   return (
@@ -1049,6 +1052,7 @@ const request = (
         onCompare={noop}
         stopped={stopped}
         manage={{ ...commandsFor(intent.state, intent.server_time, intent.expires_at), ...manage }}
+        conversations={conversations}
       />
     </WithTabs>
   );
@@ -1120,6 +1124,13 @@ const [hisenseOffer] = labCompare.offers;
 /** B09 · Conversation privée (slice 6c), as handoff 3's part 1 F35 and F36 draw it; its other states
  * built from components. */
 type ComposerKey = "thread.label" | "thread.send" | "thread.sending" | "thread.contactTitle" | "thread.contactBody";
+/** B08's conversations (part 6d, part 2), as the request's list gives them at 12:50. */
+const labConversations = () =>
+  labThread.conversations.map((summary) => ({
+    id: summary.id,
+    ...conversationRow(summary, labThread.now),
+    onPress: noop,
+  }));
 const threadComposer = (
   audience: "buyer" | "pro",
   placeholder: string,
@@ -1180,9 +1191,12 @@ const buyerThread = (
     composer?: Partial<ComposerView>;
     stopped?: ThreadProps["stopped"];
     report?: LabReport;
+    /** Part 6d, part 2: opened from B08 by its thread, with this branch and no offer. */
+    byThread?: typeof labThread.boutique;
   } = {},
 ) => {
   const offer = labThread.offer;
+  const who = more.byThread ? { branch: more.byThread } : offer;
   const ready = !more.stopped;
   return (
     <WithTabs active="recherches">
@@ -1190,10 +1204,12 @@ const buyerThread = (
         audience="buyer"
         title={tb("thread.title")}
         onBack={noop}
-        backLabel={tb("thread.back")}
-        heading={ready ? { name: offer.branch.name, line: buyerLine(offer) } : null}
-        card={ready ? buyerCard(offer, labThread.request, noop) : null}
-        messages={ready && lines ? buyerMessages(lines, offer, labThread.now) : null}
+        backLabel={more.byThread ? tb("thread.backRequest") : tb("thread.back")}
+        heading={ready ? { name: who.branch.name, line: more.byThread ? more.byThread.zone : buyerLine(offer) } : null}
+        card={
+          ready ? (more.byThread ? requestCard(labThread.request) : buyerCard(offer, labThread.request, noop)) : null
+        }
+        messages={ready && lines ? buyerMessages(lines, who, labThread.now) : null}
         waiting={ready && lines && !more.closed ? waitingOf(lines, labThread.now) : null}
         privateNote={tb("thread.private")}
         compare={ready ? { label: compareLabel(labThread.offersReceived), onPress: noop } : null}
@@ -1202,7 +1218,7 @@ const buyerThread = (
           ready && !more.closed
             ? threadComposer(
                 "buyer",
-                tb("thread.placeholder", { branch: offer.branch.name }),
+                tb("thread.placeholder", { branch: who.branch.name }),
                 more.typed ?? "",
                 more.composer ?? {},
               )
@@ -1525,6 +1541,10 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B08-detail-hors-connexion": () =>
     request({}, { kind: "offline", stale: { refreshedAt: labMine.intent.server_time, onRetry: noop } }),
   "B08-offres-recues": () => request({ offers_received: 2 }),
+  "B08-conversations": () =>
+    atAnchor(request({ offers_received: 2, server_time: labThread.now }, undefined, undefined, labConversations())),
+  "B08-conversations-bas": () =>
+    atEnd(request({ offers_received: 2, server_time: labThread.now }, undefined, undefined, labConversations())),
   "B08-en-pause-ou-reservee": () => request({ state: "reserved", offers_received: 2 }),
   "B08-fermee": () =>
     request({ state: "closed", offers_received: 2, updated_at: labMine.closedAt, server_time: labMine.closedAt }),
@@ -1643,6 +1663,8 @@ export const REGISTRY: Record<string, () => ReactNode> = {
         },
       }),
     ),
+  "B09-conversation-sans-offre": () => buyerThread(labThread.fromLead, { byThread: labThread.boutique }),
+  "B09-conversation-sans-offre-bas": () => atEnd(buyerThread(labThread.fromLead, { byThread: labThread.boutique })),
   "B09-conversation-introuvable": () =>
     buyerThread(null, { stopped: { kind: "gone", title: tb("thread.goneTitle"), body: tb("thread.goneBody") } }),
   "B09-conversation-signaler": () => atAnchor(buyerThread(labThread.answered, { report: labThread.reporting })),

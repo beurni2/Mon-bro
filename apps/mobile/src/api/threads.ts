@@ -7,7 +7,9 @@
 // - a message (`sendThreadMessage`) under its delivery id, the command's idempotency key: a retry
 //   after a lost answer returns the same message, once (T10, T54). Staff name the thread's branch;
 // - a message of the other side reported to Studio with a reason (`reportThreadMessage`, part 6d,
-//   spec §19) under its key, once; its author isn't told who reported it.
+//   spec §19) under its key, once; its author isn't told who reported it;
+// - a request's threads, for its buyer (`listIntentThreads`, part 6d, part 2): B08 lists them, so a
+//   conversation a branch opened from its lead, with no offer, reaches the buyer too.
 // A thread, its messages and its branch stay in memory, never on the phone (src/api/keys.ts; T14): a
 // message is the person's own words. Each is whitelisted to what the screens show (`ownThread`,
 // `threadLine`): a message names its side, never a person (FQ48); a hidden one shows no words.
@@ -18,10 +20,12 @@ import type { Send } from "./session.ts";
 import {
   isReportReceipt,
   isThread,
+  isThreadList,
   isThreadMessage,
   isThreadMessagePage,
   type ReportReceiptBody,
   type ThreadBody,
+  type ThreadListBody,
   type ThreadMessageBody,
   type ThreadMessagePageBody,
 } from "./shapes.ts";
@@ -54,6 +58,14 @@ export const ownThread = (thread: ThreadBody): OwnThread => ({
   intentId: thread.intent_id,
   branch: { id: thread.branch.id, name: thread.branch.name, zone: thread.branch.zone.name },
   state: thread.state,
+});
+
+/** A thread as B08 lists it: the thread, and when its last message came (none yet: null). */
+export type ThreadSummary = OwnThread & { lastMessageAt: string | null };
+
+export const threadSummary = (thread: ThreadBody): ThreadSummary => ({
+  ...ownThread(thread),
+  lastMessageAt: thread.last_message_at ?? null,
 });
 
 export const threadLine = (message: ThreadMessageBody): ThreadLine => ({
@@ -119,6 +131,20 @@ export function foldPages(pages: readonly ThreadPage[]): ThreadPage | null {
       items.push(line);
     }
   return { ...newest, items, nextCursor: pages[pages.length - 1]?.nextCursor ?? null };
+}
+
+/** `GET /v1/intents/{id}/threads`: the request's threads, for its buyer, the newest message first (a
+ * thread with none by when it opened). A thread of another request makes the whole answer no answer;
+ * NOT_FOUND (not the caller's request, T7) comes as `missing`. */
+export async function intentThreads(send: Send, intentId: string): Promise<Fetched<ThreadSummary[]>> {
+  const answer: Fetched<ThreadListBody> = await fetched(
+    send,
+    { method: "GET", path: "/v1/intents/{intent_id}/threads", params: { intent_id: intentId } },
+    isThreadList,
+  );
+  if (answer.data.items.some((thread) => thread.intent_id !== intentId))
+    throw new FailureError({ kind: "unavailable" });
+  return { data: answer.data.items.map(threadSummary), at: answer.at };
 }
 
 /** `POST /v1/offers/{id}/threads`: the buyer opens the request's thread with the offer's branch, or

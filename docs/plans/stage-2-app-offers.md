@@ -278,3 +278,39 @@ A fresh subagent reviewed part 1 before its first commit (`app/st2-threads-repor
 - **Nits:** fixed: a read that hides the open message closes its panel (`useReport` takes the messages that offer a report); the question shown above the radio group rather than inside it; the announce's count kept by a state update; `keys.reported` in `src/api/keys.ts`; the other buttons held while a report is sent; the buyer's « Réessaie plus tard » dropped under a wait the title gives. Answered: two messages sent in the same minute have the same spoken label, but each button follows its message in reading order, so a screen reader hears the message first; the whitelist of the receipt is proven by `isReportReceipt`'s test and by nothing planted being shown or saved.
 
 After the first shots (`app` run 49723075996 on `bedb0bd`, `evidence` `app/st2-threads-report/bedb0bd/app/`): all 24 shots of the eight states were taken, but the panel's reasons showed in none, and at 320 points and 200 % neither the panel nor the thanks showed (the Lab shot a body's top and its end, and the report lies between). The Lab now opens four of the states at the report (`OpensAtAnchor` above). A fresh subagent reviewed that change: nothing must change; fixed: a test of the measured scroll itself (`tests/routes.test.tsx` "a Lab body opened at its anchor scrolls to 12 points above the block …"), `ReportUnder`'s comment back in its place, `useStill`'s scroll named `toPlace`; answered: a missing anchor leaves the body at its top without a warning (the shots show it), and with several messages reported the last one takes the anchor (the fixtures have one).
+
+## 6d, part 2: where it lives
+
+Branch `app/st2-threads-list`, from `main` at `ce9d718` (16 December 2026, after part 1's PR #171), on the api lane's `listIntentThreads` (PR #158, on `dev` with migration 0026). Spec §5: "A conversation attaches to an offer or request with one responding merchant"; ux §04's B08: "Distinguish « 2 offres » from a new match or a message".
+
+What the contract says: `GET /v1/intents/{intent_id}/threads` answers the request's buyer alone (anyone else NOT_FOUND, T7) with every thread of the request, the newest message first (a thread with none by when it opened): its id, the request, the branch (its name and zone), open or read-only, when its last message came and when it opened. No person on either side (FQ48). A branch's staff may open their thread from the lead (`openLeadThread`) before any offer, so a conversation can have no offer for the buyer to open it from: B08 is where the buyer finds it.
+
+- `apps/mobile/src/api/threads.ts` `intentThreads` (`src/api/shapes.ts` `isThreadList`): every thread the request's, or no answer; each whitelisted (`threadSummary`: the thread as `ownThread` says it, when its last message came, when it opened). In memory only (`keys.intentThreads(id)`, `["intent", id, "threads"]`, no `PERSISTED` shape; T14), as a thread is.
+- `src/requests/MineFlow.tsx` reads it with the request; `src/screens/Request.tsx` shows « Conversations » once there is one: one card a thread (handoff 1's action card), « Maison Awa · Gounghin », and « Dernier message le 2 décembre à 12:45 » (or « Aucun message pour le moment »), « Conversation fermée · » before it once read-only; each opens B09 / Conversation by its thread (`/recherches/[id]/conversation?fil=…`). Nothing shows while it's read, or if it can't be read: the request's own page stands, and B09's offers still lead to theirs.
+- `src/requests/ThreadFlow.tsx` `BuyerThreadScreen`, opened by its thread: the branch from the request's list (the page must be between the request and that branch, or it's no answer); above the messages the branch's name and zone, and the request (« Recherche RCH7-K4TX », the product and quantity) without an offer row; « Comparer les N offres » stays when the request has offers; the field writes into the thread (nothing to open); read-only, closed; a thread not in the list, or NOT_FOUND, « Cette conversation n’est pas disponible » (« Cette conversation n’existe plus ou n’est pas pour ta recherche. »); back to the request. Reporting works as in part 1.
+- F23's one link, « Consulter les offres et conversations », is two here: « Voir les offres reçues » (B09's comparison, part 6b) and the conversations under it, since a conversation can exist without an offer. Noted on B08 / Fermée's row.
+
+Not in this part: M05's lead opening its conversation before an offer (the shop's side of the same thread; part 3), and a mark for a message not yet read (the contract has no read state).
+
+## 6d, part 2: tests first (`tests/thread-list.test.tsx`, `tests/thread-words.test.tsx`, `tests/api-shapes.test.ts`)
+
+- B08 lists the request's three conversations, newest first (the last message's time, none yet, closed), with their words, and nothing of them on the phone (T14); a list answering for another request shows none (no answer).
+- A conversation opened from the list reads its thread between the request and its branch, shows the branch and the request without an offer, sends a message into it under its key (no opening), and reports a message.
+- A read-only conversation shows « Conversation fermée » and no field; a thread no longer in the list, or NOT_FOUND, « Cette conversation n’est pas disponible »; offline from memory with its time.
+- No conversation, or the list unreadable: no card, the request as before.
+
+## 6d, part 2: the Lab's states
+
+Built from components (`apps/mobile/fixtures/lab.ts` `labThread.conversations`, `labThread.fromLead`):
+
+- `B08-conversations`, opened at the list (`OpensAtAnchor`), and `-bas`: Ben's request read at 12:50 on 2 December with its two offers and three conversations, the newest message first: Maison Awa · Gounghin on its offer (12:45), Boutique Awa · Pissy, which wrote from its lead before any offer (11:05), and Kiosque Ténin · Patte d’Oie, which opened its conversation from its lead, closed since the request ended for it, with no offer and no message.
+- `B09-conversation-sans-offre` and `-bas`: Boutique Awa's conversation opened from that list: « Boutique Awa », « Pissy », the request without an offer's row, its message, « Comparer les 2 offres », the field, « Revenir à ma recherche ».
+- Inventory: two new rows (B08 / Conversations, B09 / Conversation sans offre), and B08 / Fermée's note on F23's link.
+
+## 6d, part 2: what the independent review changed
+
+A fresh subagent reviewed part 2 before its first commit (`app/st2-threads-list`):
+
+- **Must fix, fixed:** the four Lab states added to `apps/mobile/src/lab/states.json` (296 states, under the cap of 300); « Réessayer » no longer reads the thread before the request's list names its branch (a refetch reads even a query that waits), with a test that fails without it.
+- **Should fix, fixed:** B08's conversations read again when the request changes on B08 itself (closed, reopened: the server reads a thread read-only once the request ended for its branch); the list has its own key kind (`["intent-threads", id]`), so cancelling a read of the request never cancels it; `createdAt` dropped from what the app keeps (no screen shows it, T9); the key added to `tests/api-cache.test.ts`; tests for a send answered STATE_CONFLICT or NOT_FOUND, « Comparer », and a request that isn't there. Answered: « Revenir à ma recherche » with no screen beneath can't happen, since Recherches' stack always keeps its list beneath (`initialRouteName`), so its `navigate` stays a guard.
+- **Nits, fixed:** the list read again as the conversation opens, and « not named » judged only on that read; the spoken closed line in the strings (`thread.closedRowSpoken`); the Lab's closed conversation is a branch with no offer (Kiosque Ténin · Patte d’Oie), since a branch whose offer is still compared can't have a closed thread; the plan's count of conversations; the journal.

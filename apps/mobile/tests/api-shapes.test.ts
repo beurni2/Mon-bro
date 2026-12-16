@@ -41,6 +41,7 @@ import {
   isStorefrontPreview,
   isReportReceipt,
   isThread,
+  isThreadList,
   isThreadMessage,
   isThreadMessagePage,
   isTicket,
@@ -660,6 +661,23 @@ test("a thread, its messages and a message sent are read as the contract gives t
   expect(isThreadMessagePage({ ...page, items: [{ ...page.items[0], hidden: "no" }] })).toBe(false);
   // A field the contract adds later is no reason to refuse the page.
   expect(isThreadMessagePage({ ...page, items: [{ ...page.items[0], something_new: 1 }] })).toBe(true);
+});
+
+test("a request's threads are read as the contract gives them; a list with a thread missing what B08 shows is refused (app/st2-threads-list)", () => {
+  const lists = examples("listIntentThreads") as { items: Record<string, unknown>[] }[];
+  expect(lists.length).toBeGreaterThan(0);
+  for (const value of lists) expect(isThreadList(value)).toBe(true);
+  const [list] = lists as [{ items: Record<string, unknown>[] }];
+  const [thread] = list.items as [Record<string, unknown>];
+  expect(isThreadList({ items: [] })).toBe(true);
+  expect(isThreadList({})).toBe(false);
+  expect(isThreadList({ items: thread })).toBe(false);
+  for (const field of ["id", "intent_id", "branch", "state", "created_at"])
+    expect([field, isThreadList({ items: [{ ...thread, [field]: undefined }] })]).toEqual([field, false]);
+  // A thread with no message yet has no last message's time; a field the contract adds later is no
+  // reason to refuse the list.
+  expect(isThreadList({ items: [{ ...thread, last_message_at: undefined }] })).toBe(true);
+  expect(isThreadList({ items: [{ ...thread, something_new: 1 }] })).toBe(true);
 });
 
 test("a report's receipt is read as the contract gives it: its id and when it was received, nothing else kept (app/st2-threads-report)", () => {

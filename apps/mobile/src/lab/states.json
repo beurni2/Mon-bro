@@ -300,6 +300,12 @@
     "id": "B08-offres-recues"
   },
   {
+    "id": "B08-conversations"
+  },
+  {
+    "id": "B08-conversations-bas"
+  },
+  {
     "id": "B08-en-pause-ou-reservee",
     "reference": "design/reference/screens/B08-en-pause-ou-reservee.png"
   },
@@ -541,6 +547,12 @@
   },
   {
     "id": "B09-conversation-signalement-non-confirme"
+  },
+  {
+    "id": "B09-conversation-sans-offre"
+  },
+  {
+    "id": "B09-conversation-sans-offre-bas"
   },
   {
     "id": "B15-aucun-plan-dans-tes-zones",

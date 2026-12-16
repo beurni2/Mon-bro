@@ -921,6 +921,8 @@ export const labOffers = {
  * item: the labelled missing-photo state (FQ19, FQ56). */
 const wendPissy = { id: "br_wend_pissy", name: "Wend Électronique", zone: "Pissy" };
 const awaBranch = { id: "br_maison_awa_gounghin", name: "Maison Awa", zone: "Gounghin" };
+/** Maison Awa's other branch (part 6d, part 2): it writes from its lead, before any offer. */
+const boutiquePissy = { id: "br_boutique_awa_pissy", name: "Boutique Awa", zone: "Pissy" };
 const theirTerms = (variant: typeof hisenseModel, total: number, warrantyMonths: number) => ({
   variant,
   condition: "new" as const,
@@ -1041,4 +1043,41 @@ export const labThread = {
     reason: "other" as const,
     note: "L’acheteur demande à payer en dehors de l’application.",
   },
+  /** Part 6d, part 2 (built from components): B08, read at 12:50, lists the request's three
+   * conversations, the newest message first: Maison Awa's on its offer (12:45); Boutique Awa · Pissy's,
+   * opened from its lead before any offer (11:05); Kiosque Ténin · Patte d’Oie's, opened from its lead,
+   * with no offer and no message, closed since the request ended for it. */
+  conversations: [
+    {
+      id: "thr_tv43_awa",
+      intentId: "int_tv43_a",
+      branch: awaBranch,
+      state: "open" as const,
+      lastMessageAt: threadAnswer.sentAt,
+    },
+    {
+      id: "thr_tv43_boutique",
+      intentId: "int_tv43_a",
+      branch: boutiquePissy,
+      state: "open" as const,
+      lastMessageAt: "2026-12-02T11:05:00.000Z",
+    },
+    {
+      id: "thr_tv43_tenin",
+      intentId: "int_tv43_a",
+      branch: { id: "br_kiosque_tenin_patte_doie", name: "Kiosque Ténin", zone: "Patte d’Oie" },
+      state: "read_only" as const,
+      lastMessageAt: null,
+    },
+  ],
+  /** Boutique Awa's message from its lead, with no offer (B09-conversation-sans-offre). */
+  boutique: boutiquePissy,
+  fromLead: [
+    threadLine(
+      "msg_tv43_3",
+      "branch",
+      "Bonjour, nous avons aussi ce téléviseur à Pissy. Souhaitez-vous une offre ?",
+      "2026-12-02T11:05:00.000Z",
+    ),
+  ],
 };
