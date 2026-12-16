@@ -66,6 +66,10 @@ export const keys = {
    * and the shop's own words, memory only (T10, T14). Espace Pro reads its side under its branch,
    * `branch(branchId, "thread", threadId)`, so it goes with the branch's access (`purgeLostAccess`). */
   thread: (threadId: string) => ["thread", threadId] as const,
+  /** Part 6d, part 2 (B08): a request's threads as its buyer reads them (which branches it talks with,
+   * and when): memory only, as a thread is (T14). Its own kind, so that cancelling a read of the
+   * request (`keys.intent`) never cancels the list's. */
+  intentThreads: (intentId: string) => ["intent-threads", intentId] as const,
   /** Part 6d: the messages of a thread this session reported, under the thread's own key (the
    * buyer's, or the branch's under its branch, so it goes with the access): ids only, memory only,
    * never a reason, a note or a receipt (T14). */

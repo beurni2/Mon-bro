@@ -5,7 +5,11 @@
 // (`openOfferThread`; the same thread on every retry, spec §5), then each message goes under its own
 // delivery id, the same for every retry of the same words (T10, T54). An offer above the budget, or
 // not the buyer's, reads as not there, like a thread no longer theirs (T7, T8). Part 6d: the buyer
-// reports one of the branch's messages (src/requests/reportFlow.ts), a closed thread's too.
+// reports one of the branch's messages (src/requests/reportFlow.ts), a closed thread's too. Part 6d,
+// part 2: opened from B08's conversations by the thread alone (`?fil=`), with or without an offer: its
+// branch is the one the request's list names (the thread must be between the two, T7), the request
+// above the messages without an offer's row, back to the request; nothing to open, the field writes
+// into it. A thread the list doesn't name reads as not there.
 import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData, type QueryKey } from "@tanstack/react-query";
 import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { useRef, useState } from "react";
@@ -19,6 +23,7 @@ import { useOnline } from "../api/online.ts";
 import type { Fetched } from "../api/query.ts";
 import {
   foldPages,
+  intentThreads,
   openOfferThread,
   reportThreadMessage,
   sendThreadMessage,
@@ -36,7 +41,15 @@ import { useAnnounce } from "../ui/a11y.ts";
 import { seemsToHoldContact } from "./contact.ts";
 import { isHistory, stateAt } from "./matchWords.ts";
 import { reportView, useReport } from "./reportFlow.ts";
-import { buyerCard, buyerLine, buyerMessages, buyerReportWords, compareLabel, waitingOf } from "./threadWords.ts";
+import {
+  buyerCard,
+  buyerLine,
+  buyerMessages,
+  buyerReportWords,
+  compareLabel,
+  requestCard,
+  waitingOf,
+} from "./threadWords.ts";
 
 /** How often an open conversation is read again while it shows, for the branch's reply. */
 export const THREAD_REFRESH_MS = 30_000;
@@ -119,9 +132,18 @@ export function BuyerThreadScreen() {
   const send = useApi();
   const client = useQueryClient();
   const online = useOnline();
-  const { id, offre } = useLocalSearchParams<{ id?: string; offre?: string }>();
+  const { id, offre, fil } = useLocalSearchParams<{ id?: string; offre?: string; fil?: string }>();
   const intentId = typeof id === "string" ? id : "";
   const offerId = typeof offre === "string" ? offre : "";
+  // Opened by its thread (part 6d, part 2): from B08's conversations, never with an offer.
+  const byThread = offerId === "" && typeof fil === "string" && fil !== "" ? fil : null;
+  // Read again as the screen opens: a copy read before may not name a thread opened since.
+  const list = useQuery({
+    queryKey: keys.intentThreads(intentId),
+    queryFn: () => intentThreads(send, intentId),
+    enabled: byThread !== null && intentId !== "",
+    refetchOnMount: "always",
+  });
   const intent = useQuery({
     queryKey: keys.intent(intentId),
     queryFn: intentQuery(send, intentId),
@@ -136,13 +158,17 @@ export function BuyerThreadScreen() {
   const one = offer.data?.data;
   // An offer answering for another request than the one it was opened from is not there (T7).
   const mine = one && one.offer.intentId === intentId ? one.offer : null;
+  // The thread as the request's list names it: its branch, its state when listed.
+  const listed = byThread !== null ? list.data?.data.find((each) => each.id === byThread) : undefined;
   const [openedId, setOpenedId] = useState<string | null>(null);
-  const threadId = mine?.threadId ?? openedId;
-  const thread = useThread(
-    keys.thread(threadId ?? ""),
-    threadId,
-    mine ? { intentId: mine.intentId, branchId: mine.branch.id } : null,
-  );
+  const threadId = byThread ?? mine?.threadId ?? openedId;
+  // The request and branch the thread must be between; until they're known, it isn't read.
+  const expected = mine
+    ? { intentId: mine.intentId, branchId: mine.branch.id }
+    : listed
+      ? { intentId, branchId: listed.branch.id }
+      : null;
+  const thread = useThread(keys.thread(threadId ?? ""), threadId, expected);
   const page = thread.data ? foldPages(thread.data.pages.map((each) => each.data)) : null;
   const sending = useCommand();
   const opening = useCommand();
@@ -165,34 +191,43 @@ export function BuyerThreadScreen() {
 
   const now = page?.serverTime ?? one?.serverTime ?? new Date(0).toISOString();
   const state = mine ? stateAt(mine, Date.parse(one?.serverTime ?? now)) : null;
-  // No thread yet, and an offer out of the comparison: nothing can open one.
+  // No thread yet, and an offer out of the comparison: nothing can open one. Opened by its thread,
+  // its state as last read, or as listed until then.
   const closed =
-    closedNow || page?.thread.state === "read_only" || (threadId === null && state !== null && isHistory(state));
+    closedNow ||
+    (page ? page.thread.state === "read_only" : listed?.state === "read_only") ||
+    (threadId === null && state !== null && isHistory(state));
   const gone =
     goneNow ||
     intentId === "" ||
-    offerId === "" ||
     found === null ||
-    one === null ||
-    (one !== undefined && !mine) ||
+    (byThread === null
+      ? offerId === "" || one === null || (one !== undefined && !mine)
+      : // Not named by the list as read now (a copy from before may miss a thread opened since).
+        (list.isFetchedAfterMount && list.isSuccess && !listed) || (isMissing(list.error) && !list.data)) ||
     (threadId !== null && isMissing(thread.error) && !page);
+  // Whom the conversation is with: the offer's branch, or the one the list names.
+  const who = mine ?? listed ?? null;
 
   const toOffer = () => {
     router.dismissTo({ pathname: "/recherches/[id]/offre", params: { id: intentId, offre: offerId } });
   };
   const back = () => {
     if (router.canGoBack()) router.back();
+    else if (byThread !== null) router.navigate({ pathname: "/recherches/[id]", params: { id: intentId } });
     else toOffer();
   };
   const retryReads = () => {
     void intent.refetch();
-    void offer.refetch();
-    if (threadId !== null) void thread.refetch();
+    if (offerId !== "") void offer.refetch();
+    if (byThread !== null) void list.refetch();
+    // A refetch reads even a query that waits: never before the thread's branch is known.
+    if (threadId !== null && expected !== null) void thread.refetch();
   };
 
   async function sendMessage() {
     const body = text.trim();
-    if (flying.current || !mine || !online || body === "") return;
+    if (flying.current || !who || !online || body === "") return;
     flying.current = true;
     setBusy(true);
     setNotice(null);
@@ -200,6 +235,8 @@ export function BuyerThreadScreen() {
     let into = threadId;
     try {
       if (into === null) {
+        // Only an offer opens a thread; one opened by its thread has it already.
+        if (!mine) return;
         const opened = await openOfferThread(send, opening.key(mine.id), mine.id, {
           intentId: mine.intentId,
           branchId: mine.branch.id,
@@ -221,6 +258,8 @@ export function BuyerThreadScreen() {
       setText("");
       client.setQueryData<Pages>(keys.thread(into), (pages) => withSent(pages, sent.data));
       void client.invalidateQueries({ queryKey: keys.thread(into) });
+      // B08's conversations: this one's last message, or this one new.
+      void client.invalidateQueries({ queryKey: keys.intentThreads(intentId), exact: true });
     } catch (error) {
       (step === "open" ? opening : sending).settle(error);
       const kind = failureOf(error).kind;
@@ -228,7 +267,8 @@ export function BuyerThreadScreen() {
         // The request ended for the branch meanwhile: the thread reads closed, still readable.
         setClosedNow(true);
         if (into !== null) void client.invalidateQueries({ queryKey: keys.thread(into) });
-        void offer.refetch();
+        void client.invalidateQueries({ queryKey: keys.intentThreads(intentId), exact: true });
+        if (offerId !== "") void offer.refetch();
         return;
       }
       if (kind === "missing") {
@@ -258,13 +298,17 @@ export function BuyerThreadScreen() {
   }
 
   const stopped: ThreadStopped | null = gone
-    ? { kind: "gone", title: tb("thread.goneTitle"), body: tb("thread.goneBody") }
-    : !mine || !found
-      ? readStopped(found ? offer : intent, retryReads)
+    ? {
+        kind: "gone",
+        title: tb("thread.goneTitle"),
+        body: byThread !== null ? tb("thread.goneThreadBody") : tb("thread.goneBody"),
+      }
+    : !who || !found
+      ? readStopped(found ? (byThread !== null ? list : offer) : intent, retryReads)
       : threadId !== null && !page
         ? readStopped(thread, retryReads)
         : null;
-  const ready = !gone && mine && found ? mine : null;
+  const ready = !gone && who && found ? who : null;
   const lines = ready ? (page?.items ?? []) : null;
   const messages = ready && lines && (threadId === null || page) ? buyerMessages(lines, ready, now) : null;
   const waiting = ready && lines && !closed ? waitingOf(lines, now) : null;
@@ -277,15 +321,17 @@ export function BuyerThreadScreen() {
       audience="buyer"
       title={tb("thread.title")}
       onBack={back}
-      backLabel={tb("thread.back")}
-      heading={ready ? { name: ready.branch.name, line: buyerLine(ready) } : null}
+      backLabel={byThread !== null ? tb("thread.backRequest") : tb("thread.back")}
+      heading={ready ? { name: ready.branch.name, line: mine ? buyerLine(mine) : ready.branch.zone } : null}
       card={
         ready && found
-          ? buyerCard(
-              ready,
-              { reference: found.reference, title: found.product.title, quantity: found.quantity },
-              toOffer,
-            )
+          ? mine
+            ? buyerCard(
+                mine,
+                { reference: found.reference, title: found.product.title, quantity: found.quantity },
+                toOffer,
+              )
+            : requestCard({ reference: found.reference, title: found.product.title, quantity: found.quantity })
           : null
       }
       messages={messages}
@@ -302,7 +348,8 @@ export function BuyerThreadScreen() {
       waiting={waiting}
       privateNote={tb("thread.private")}
       compare={
-        ready && found
+        // Opened by its thread, once the request has offers to compare.
+        ready && found && (mine || found.offers_received > 0)
           ? {
               label: compareLabel(found.offers_received),
               onPress: () => {

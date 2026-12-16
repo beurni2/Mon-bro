@@ -2,19 +2,33 @@
 // part 6c): what a thread and a message keep of an answer (T9; FQ48), a hidden message's words
 // dropped by the app itself (spec §19), the pages folded oldest first, each message once, a message
 // just sent shown once, the request's quantity on the shop's card (T26), the conversation
-// following its newest message (src/ui/Screen.tsx `endKey`), and part 6d's words for reporting a
-// message, in tu and in vous.
+// following its newest message (src/ui/Screen.tsx `endKey`), part 6d's words for reporting a
+// message, in tu and in vous, and part 2's: what a request's thread keeps for B08's list, and its row.
+import { formatDateTime, formatFullDateTime } from "@monbro/domain/format";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { ScrollView, Text } from "react-native";
 
-import { foldPages, ownThread, threadLine, type ThreadLine, type ThreadPage } from "../src/api/threads.ts";
+import {
+  foldPages,
+  ownThread,
+  threadLine,
+  threadSummary,
+  type ThreadLine,
+  type ThreadPage,
+} from "../src/api/threads.ts";
 import type { ThreadBody, ThreadMessageBody } from "../src/api/shapes.ts";
 import { tb, tp } from "../src/copy/index.ts";
 import { REPORT_REASONS } from "../src/api/threads.ts";
 import { proCard, proMessages, proReportWords } from "../src/pro/threadWords.ts";
 import { reportReady } from "../src/requests/reportFlow.ts";
 import { openedPages, withSent } from "../src/requests/ThreadFlow.tsx";
-import { buyerMessages, buyerReportWords, waitingOf } from "../src/requests/threadWords.ts";
+import {
+  buyerMessages,
+  buyerReportWords,
+  conversationRow,
+  requestCard,
+  waitingOf,
+} from "../src/requests/threadWords.ts";
 import { spokenReference } from "../src/ui/reference.ts";
 import { Screen } from "../src/ui/Screen.tsx";
 import { THREAD_SENTINELS } from "./fake-api.ts";
@@ -68,6 +82,42 @@ test("a message keeps its side, words and time, and nothing of a person; a hidde
   const hidden = threadLine(message("msg_2", { hidden: true, body: "Appelle-moi au 70 11 22 33" }));
   expect(hidden.body).toBe("");
   expect(JSON.stringify(hidden)).not.toContain("70 11 22 33");
+});
+
+test("B08's list keeps of a thread what ownThread keeps and when its last message came; nothing of a person (T9, FQ48)", () => {
+  const kept = threadSummary(threadBody);
+  expect(Object.keys(kept).sort()).toEqual(["branch", "id", "intentId", "lastMessageAt", "state"]);
+  expect(kept.lastMessageAt).toBe("2026-12-02T09:25:00Z");
+  for (const one of Object.values(THREAD_SENTINELS)) expect(JSON.stringify(kept)).not.toContain(one);
+  // None yet: null, never the opening's time.
+  const none = threadSummary({ ...threadBody, last_message_at: undefined } as unknown as ThreadBody);
+  expect(none.lastMessageAt).toBeNull();
+});
+
+test("B08's row: the branch and zone, the last message's time in branch time (in full when spoken, T4), « Conversation fermée » once read-only", () => {
+  const now = "2026-12-02T12:50:00Z";
+  const open = conversationRow(threadSummary(threadBody), now);
+  expect(open.title).toBe("Maison Awa · Gounghin");
+  expect(open.spoken).toBe("Conversation avec Maison Awa, Gounghin");
+  expect(open.line.text).toBe(`Dernier message le ${formatDateTime("2026-12-02T09:25:00Z", { now })}`);
+  expect(open.line.spoken).toBe(`Dernier message le ${formatFullDateTime("2026-12-02T09:25:00Z")}`);
+  const none = conversationRow(
+    threadSummary({ ...threadBody, last_message_at: undefined } as unknown as ThreadBody),
+    now,
+  );
+  expect(none.line).toEqual({ text: "Aucun message pour le moment", spoken: "Aucun message pour le moment" });
+  const closed = conversationRow(threadSummary({ ...threadBody, state: "read_only" }), now);
+  expect(closed.line.text).toBe(`Conversation fermée · ${open.line.text}`);
+  expect(closed.line.spoken).toBe(
+    `Conversation fermée. Dernier message le ${formatFullDateTime("2026-12-02T09:25:00Z")}`,
+  );
+});
+
+test("a conversation opened by its thread shows the request alone, no offer's row and no link", () => {
+  const card = requestCard({ reference: "RCH7-K4TX", title: "Téléviseur 43 pouces", quantity: 1 });
+  expect(card.rows).toEqual([]);
+  expect(card.link).toBeUndefined();
+  expect(card.request).toBe(tb("thread.request", { title: "Téléviseur 43 pouces", count: "1" }));
 });
 
 test("pages read further back fold the oldest first, each message once", () => {

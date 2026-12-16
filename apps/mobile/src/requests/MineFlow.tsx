@@ -10,7 +10,11 @@
 // fulfilled request, ask first, on the detail itself; Android's Back closes the question. Part 4d
 // adds the buyer's suggestions of missing products (`listMyCatalogSuggestions`), kept on the phone by
 // their cards' fields alone (src/api/suggestions.ts `ownSuggestion`) and read with the requests, and
-// the draft that waits on one: "Brouillons privés" (src/requests/SuggestFlow.tsx opens each).
+// the draft that waits on one: "Brouillons privés" (src/requests/SuggestFlow.tsx opens each). Part 6d,
+// part 2 lists the request's conversations under it (`listIntentThreads`), in memory only like the
+// threads themselves (T14): read with the request, again when it shows anew and after a message is
+// sent from one; each opens B09 / Conversation by its thread. Nothing of them shows while they're
+// read or if they can't be: the request stands on its own.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Stack, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { type ComponentRef, useEffect, useRef, useState } from "react";
@@ -19,12 +23,19 @@ import { BackHandler, type Pressable } from "react-native";
 import { useApi } from "../api/ApiContext.tsx";
 import { intentQuery, myIntentsQuery, stateNow } from "../api/intents.ts";
 import { mySuggestionsQuery } from "../api/suggestions.ts";
+import { intentThreads } from "../api/threads.ts";
 import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
 import { failureOf } from "../prefs/save.ts";
 import { useBuyerScope } from "../prefs/scope.ts";
 import { ManageAsk, type RequestManage } from "../screens/Manage.tsx";
-import { Request, RequestWaiting, type RequestStale, type RequestStopped } from "../screens/Request.tsx";
+import {
+  Request,
+  RequestWaiting,
+  type ConversationRow,
+  type RequestStale,
+  type RequestStopped,
+} from "../screens/Request.tsx";
 import { Searches, type SearchesProps, type SearchesTab } from "../screens/Searches.tsx";
 import { openSite } from "../session/site.ts";
 import { useFocusOnClose } from "../ui/a11y.ts";
@@ -32,6 +43,7 @@ import { useFindDraft, waitsOn } from "./draft.ts";
 import { useManage } from "./ManageFlow.tsx";
 import { useOpenFind } from "./open.ts";
 import { draftShown, suggestionCardOf } from "./SuggestFlow.tsx";
+import { conversationRow } from "./threadWords.ts";
 
 const LIST = "/recherches";
 
@@ -146,7 +158,33 @@ export function MineDetailScreen() {
     enabled: intentId !== "",
     refetchOnMount: "always",
   });
+  const threads = useQuery({
+    queryKey: keys.intentThreads(intentId),
+    queryFn: () => intentThreads(send, intentId),
+    enabled: intentId !== "",
+    refetchOnMount: "always",
+  });
+  // Shown again (back from a conversation): its list read again if the copy is old.
+  const focused = useIsFocused();
+  useEffect(() => {
+    if (!focused || intentId === "") return;
+    void client.refetchQueries(
+      { queryKey: keys.intentThreads(intentId), stale: true, type: "active" },
+      { cancelRefetch: false },
+    );
+  }, [focused, intentId, client]);
   const found = intent.data?.data;
+  // The request changed here (closed, reopened, edited): its threads' states may have too, read on
+  // the server (a thread is read-only once the request ended for its branch).
+  const changed = found ? `${String(found.version)}:${found.state}` : null;
+  const seen = useRef<string | null>(null);
+  useEffect(() => {
+    if (changed === null) return;
+    const before = seen.current;
+    seen.current = changed;
+    if (before !== null && before !== changed)
+      void client.invalidateQueries({ queryKey: keys.intentThreads(intentId), exact: true });
+  }, [changed, intentId, client]);
   const manage = useManage(found);
   const asking = manage.ask !== null;
   const { dismiss } = manage;
@@ -184,6 +222,7 @@ export function MineDetailScreen() {
         })
         .catch(() => undefined);
     })();
+    void threads.refetch();
   };
   if (intentId === "" || found === null || !found) {
     const stopped: RequestStopped =
@@ -224,6 +263,13 @@ export function MineDetailScreen() {
     );
   }
   const state = stateNow({ state: found.state, expiresAt: found.expires_at }, found.server_time);
+  const conversations = (threads.data?.data ?? []).map((thread): ConversationRow => ({
+    id: thread.id,
+    ...conversationRow(thread, found.server_time),
+    onPress: () => {
+      router.push({ pathname: "/recherches/[id]/conversation", params: { id: found.id, fil: thread.id } });
+    },
+  }));
   const commands: RequestManage = {
     busy: manage.busy,
     notice: manage.notice,
@@ -275,6 +321,7 @@ export function MineDetailScreen() {
         onCompare={() => {
           router.push({ pathname: "/recherches/[id]/offres", params: { id: found.id } });
         }}
+        conversations={conversations}
       />
     </>
   );

@@ -559,7 +559,8 @@
     "validUntil": "Recherche valable jusqu’au {date}",
     "goneTitle": "Cette recherche n’est pas disponible",
     "goneBody": "Elle n’existe plus ou n’est pas la tienne.",
-    "backList": "Revenir à Recherches"
+    "backList": "Revenir à Recherches",
+    "conversationsTitle": "Conversations"
   },
   "manage": {
     "edit": "Modifier ma recherche",
@@ -977,6 +978,13 @@
       "refusedTitle": "Signalement non envoyé",
       "refusedBody": "Ce signalement n’a pas pu être envoyé.",
       "rateLimitedBody": "Ton signalement n’a pas été envoyé."
-    }
+    },
+    "rowSpoken": "Conversation avec {branch}, {zone}",
+    "lastMessage": "Dernier message le {date}",
+    "noMessage": "Aucun message pour le moment",
+    "closedRow": "Conversation fermée · {last}",
+    "closedRowSpoken": "Conversation fermée. {last}",
+    "backRequest": "Revenir à ma recherche",
+    "goneThreadBody": "Cette conversation n’existe plus ou n’est pas pour ta recherche."
   }
 }

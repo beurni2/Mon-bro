@@ -56,6 +56,7 @@ import type {
   ReportReceipt,
   Thread,
   ThreadMessage,
+  ThreadList,
   ThreadMessagePage,
   Upload,
   UploadTicket,
@@ -144,6 +145,8 @@ export type IntentMatchPageBody = Static<typeof IntentMatchPage>;
 export type ThreadBody = Static<typeof Thread>;
 export type ThreadMessageBody = Static<typeof ThreadMessage>;
 export type ThreadMessagePageBody = Static<typeof ThreadMessagePage>;
+/** Part 6d, part 2 (B08): a request's threads, for its buyer. */
+export type ThreadListBody = Static<typeof ThreadList>;
 /** Slice 6d (B09, M06): a message reported to Studio, its receipt. */
 export type ReportReceiptBody = Static<typeof ReportReceipt>;
 /** An invitation waiting for the caller, with what it would give at its branch: the api lane adds
@@ -1095,6 +1098,10 @@ export const isThreadMessage = (value: unknown): value is ThreadMessageBody =>
 /** `GET /v1/threads/{id}/messages`: the thread as it is now, then a page of messages, newest first. */
 export const isThreadMessagePage = (value: unknown): value is ThreadMessagePageBody =>
   isPageOf(value, isThreadMessage) && isThread((value as Fields).thread) && isInstant((value as Fields).server_time);
+
+/** `GET /v1/intents/{id}/threads`: the request's threads, for its buyer, the newest message first. */
+export const isThreadList = (value: unknown): value is ThreadListBody =>
+  isObject(value) && Array.isArray(value.items) && value.items.every(isThread);
 
 // Stage 2, slice 6d: a message reported (spec §19).
 
