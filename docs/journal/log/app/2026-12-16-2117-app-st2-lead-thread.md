@@ -1,0 +1,13 @@
+#### 2026-12-16 21:17 UTC · app · app/st2-lead-thread · PR none
+
+**Did:** Part 6d, part 3: M05 / Détail offers « Conversation avec l’acheteur », so a shop writes to the buyer from its lead before any offer, on the contract's `openLeadThread` (`apps/mobile/src/pro/leadWords.ts` `conversable`; `src/screens/Leads.tsx` `Lead` `onThread`; `src/pro/LeadsFlow.tsx` `THREAD_FROM_LEAD`; `src/pro/ThreadFlow.tsx` `ProThreadFlow` by `?demande=`; `src/pro/threadWords.ts` `leadThreadCard`; `src/api/leads.ts` `LeadDetail.threadId`), with `tests/lead-thread.test.tsx` (19), `tests/fake-api.ts`'s opening answering as the server does, one Lab state built from components, the M05 states' dock in the Lab, and the inventory's rows. Recorded PR #173's merge (`f015c51`, 20:39 UTC on 2026-12-16, at the founder's approval of `91f2e4f`), its shots and `main`'s runs.
+
+**Why:** A branch's staff may open its thread from the lead before any offer (spec §5, `openLeadThread`), and the app offered a conversation only from the branch's offer; the buyer already finds such a conversation on B08 since part 2.
+
+**Verified:** In `apps/mobile`, `npx tsc --noEmit -p .`, `npx eslint .`, the copy lint and `CI=1 npx jest` pass (58 suites, 1 664 tests); undoing `settled`, the thread written into the kept lead, `readSubject`'s lead, the NOT_FOUND by the lead or « Réessayer »'s guard each fails a test. A fresh subagent's review (nothing must change, 4 should-fix, 5 nits) fixed or answered (the plan's "6d, part 3: what the independent review changed"). `python3 tools/ci/inventory_counts.py`: 596 states (409 app), 210 built from components (132 the app's). PR #173: `app` 49882975455 on `6322676` passed with all 888 shots; `ci` 49887180246 on `91f2e4f` passed.
+
+**Not verified:** This commit's shots (its `app` run); `openLeadThread` on `dev` from the app; `main`'s `ci` 49899450028 and `deploy-dev` 49899449727 on `f015c51`, which failed at 20:44 UTC on Docker Hub refusing GitHub's runners (`toomanyrequests`, then 401), not on code, and wait for a re-run; `main`'s `app` 49899449837 (running); TalkBack and VoiceOver on a phone.
+
+**Decisions and questions:** The link shows while the branch may write first or once the thread exists; an answered lead without one opens it from its offer's page, and one with it opens the offer's conversation (its rows above the messages). « Conversation avec l’acheteur » is the existing `thread.open`; the link under the lead is FQ34's default for a place no frame draws. No new FQ.
+
+**Next:** Push, `ci` and the shots of `M06-conversation-sans-offre` and the M05 states; then the PR and the founder's card. Re-run `main`'s failed `ci` and `deploy-dev` on `f015c51` once Docker Hub serves GitHub's runners.

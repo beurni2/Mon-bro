@@ -151,6 +151,11 @@ export function kindOf(lead: LeadDetail | null): LeadKind {
  * nothing to reconfirm, and not answered yet (T26, spec §4). */
 export const answerable = (lead: LeadDetail | null) => kindOf(lead) === "open";
 
+/** Whether M05 offers « Conversation avec l’acheteur » (part 6d, part 3): the branch may write first
+ * (open, nothing sent yet: `openLeadThread`), or the thread exists (read, and written while open). An
+ * answered lead without one opens it from its offer's page. */
+export const conversable = (lead: LeadDetail | null) => lead !== null && (lead.threadId !== null || answerable(lead));
+
 const countWord = (one: Parameters<typeof tp>[0], many: Parameters<typeof tp>[0], count: number) =>
   tp(count <= 1 ? one : many, { count });
 

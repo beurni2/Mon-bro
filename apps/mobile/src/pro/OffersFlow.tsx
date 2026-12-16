@@ -48,7 +48,7 @@ import { useSession } from "../session/SessionProvider.tsx";
 import { useProContext } from "./context.tsx";
 import { scopeOf, useProHeader } from "./header.tsx";
 import { currentOffer } from "./leadWords.ts";
-import { COMPOSE_FROM_LEAD, LEAD, LEADS, OFFER_FROM_LEAD } from "./LeadsFlow.tsx";
+import { COMPOSE_FROM_LEAD, LEAD, LEADS, OFFER_FROM_LEAD, THREAD_FROM_LEAD } from "./LeadsFlow.tsx";
 import { dropOffer, keepOffer, keptOffer, type DraftBase } from "./offerDrafts.ts";
 import {
   checkOffer,
@@ -73,7 +73,7 @@ export const OFFERS = "/pro/offres";
 /** Each tab keeps its own way through an offer: from Demandes, the lead it answers; from Offres,
  * the list. Back always returns where the person came from. */
 const ROUTES = {
-  demandes: { page: OFFER_FROM_LEAD, compose: COMPOSE_FROM_LEAD, thread: "/pro/demandes/conversation" },
+  demandes: { page: OFFER_FROM_LEAD, compose: COMPOSE_FROM_LEAD, thread: THREAD_FROM_LEAD },
   offres: { page: "/pro/offres/offre", compose: "/pro/offres/reviser", thread: "/pro/offres/conversation" },
 } as const;
 const OFFER = ROUTES.offres.page;
@@ -124,13 +124,15 @@ export function useAnswering() {
   return { context, active, branchId, allowed };
 }
 
-/** The lead, read for the branch (memory only, as M05 reads it). */
-export function useLead(branchId: string, intentId: string, enabled: boolean) {
+/** The lead, read for the branch (memory only, as M05 reads it); `fresh`, read again as the screen
+ * opens. */
+export function useLead(branchId: string, intentId: string, enabled: boolean, fresh = false) {
   const send = useApi();
   const lead = useQuery({
     queryKey: keys.branch(branchId, "lead", intentId),
     queryFn: leadQuery(send, branchId, intentId),
     enabled: enabled && intentId !== "",
+    refetchOnMount: fresh ? "always" : true,
   });
   useLost(lead.error);
   return lead;

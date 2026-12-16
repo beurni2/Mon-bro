@@ -12,6 +12,19 @@ import type { MessageView, ThreadCardView } from "../screens/Thread.tsx";
 import { countText } from "../requests/terms.ts";
 import { shownReference, spokenReference } from "../ui/reference.ts";
 
+/** Part 6d, part 3: the card of a conversation the branch opened from its lead before any offer:
+ * the request by its reference, its product and its quantity now, and no offer's rows. */
+export function leadThreadCard(lead: Pick<LeadDetail, "reference" | "product" | "quantity">): ThreadCardView {
+  return {
+    reference: {
+      text: tp("thread.reference", { reference: shownReference(lead.reference) }),
+      spoken: tp("thread.reference", { reference: spokenReference(lead.reference) }),
+    },
+    request: tp("thread.request", { title: lead.product.title, count: countText(lead.quantity) }),
+    rows: [],
+  };
+}
+
 /** F27's card: the request by its reference, its product and its quantity now (after a revision, the
  * request's, not the offer's, T26), the branch's offer and its warranty. */
 export function proCard(
@@ -19,11 +32,7 @@ export function proCard(
   lead: Pick<LeadDetail, "reference" | "product" | "quantity">,
 ): ThreadCardView {
   return {
-    reference: {
-      text: tp("thread.reference", { reference: shownReference(lead.reference) }),
-      spoken: tp("thread.reference", { reference: spokenReference(lead.reference) }),
-    },
-    request: tp("thread.request", { title: lead.product.title, count: countText(lead.quantity) }),
+    ...leadThreadCard(lead),
     rows: [
       {
         label: tp("thread.yourOffer", { product: offer.variant.title }),

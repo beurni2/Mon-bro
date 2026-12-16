@@ -2065,7 +2065,9 @@ function threadsAnswer(method: string, path: string, query: URLSearchParams, bod
     const lead = leadAt(branchId, fromLead[1] ?? "");
     if (!access || !lead) return refusal(404, "NOT_FOUND");
     if (!access.capabilities.includes("answer_requests")) return refusal(403, "FORBIDDEN");
-    if (!leadOpen(lead)) return refusal(409, "STATE_CONFLICT");
+    // As the api lane's `standing` says: a request no longer open to the branch is STATE_CONFLICT for
+    // one that offered on it, NOT_FOUND for any other (T7).
+    if (!leadOpen(lead)) return lead.offers.length > 0 ? refusal(409, "STATE_CONFLICT") : refusal(404, "NOT_FOUND");
     return openThread(lead.id, lead.branch);
   }
   const reports = /^\/v1\/threads\/([^/]+)\/messages\/([^/]+)\/reports$/.exec(path);

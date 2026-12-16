@@ -783,6 +783,7 @@ const leadDetail = {
   warranty: "not_needed" as const,
   photos: [{ id: "upl_tv43_reference", url: "" }],
   offers: [] as { id: string; version: number; state: "sent" | "to_reconfirm" | "ended" }[],
+  threadId: null as string | null,
   serverTime: "2026-12-02T09:30:00.000Z",
 };
 const leadOffer = {
@@ -1079,5 +1080,17 @@ export const labThread = {
       "Bonjour, nous avons aussi ce téléviseur à Pissy. Souhaitez-vous une offre ?",
       "2026-12-02T11:05:00.000Z",
     ),
+  ],
+  /** Part 6d, part 3 (built from components; M06-conversation-sans-offre): Maison Awa · Gounghin
+   * writes from its open lead before any offer (11:05), and Ben answers (11:20). */
+  leadOpened: { ...leadDetail, threadId: "thr_tv43_awa" },
+  proFromLead: [
+    threadLine(
+      "msg_tv43_4",
+      "branch",
+      "Bonjour, nous avons ce téléviseur en stock à Gounghin. Souhaitez-vous une offre ?",
+      "2026-12-02T11:05:00.000Z",
+    ),
+    threadLine("msg_tv43_5", "buyer", "Oui, avec une garantie si possible.", "2026-12-02T11:20:00.000Z"),
   ],
 };
