@@ -206,14 +206,23 @@ export const labCatalog = {
       label: "Riz parfumé · Marque du Marché · sac de 25 kg",
       onHand: 40,
       free: 40,
+      uncovered: 0,
     },
-    { id: "var_smart_tv_43", condition: "new" as const, label: "Smart TV 43 pouces", onHand: 50, free: 15 },
+    {
+      id: "var_smart_tv_43",
+      condition: "new" as const,
+      label: "Smart TV 43 pouces",
+      onHand: 50,
+      free: 15,
+      uncovered: 0,
+    },
     {
       id: "var_ventilateur_sur_pied",
       condition: "new" as const,
       label: "Ventilateur sur pied 16 pouces",
       onHand: 12,
       free: 12,
+      uncovered: 0,
     },
     {
       id: "var_ventilateur_sur_pied",
@@ -221,6 +230,7 @@ export const labCatalog = {
       label: "Ventilateur sur pied 16 pouces",
       onHand: 2,
       free: 2,
+      uncovered: 0,
     },
   ],
   /** M11-comptage-etat: an article held in neither condition, which the catalog allows new and used. */
@@ -243,6 +253,47 @@ export const labCatalog = {
     },
     { id: "prp_2", product: "Savon de Marseille · Le Chat · carton de 1\u00A0kg", status: "rejected" as const },
     { id: "prp_1", product: "Huile de palme · bidon de 5 l", status: "accepted" as const },
+  ],
+};
+
+/** M11 once a discrepancy found fewer units than reservations hold (the api lane's slice 5 part 2):
+ * the TV's line counted 7, five reserved by buyers, then 4 broken; 2 reserved units are missing, so
+ * free stock is 0 (on hand + uncovered = free + reserved + pooled). */
+export const labUncovered = {
+  counts: { on_hand: 3, free: 0, reserved: 5, pooled: 0, uncovered: 2 },
+  movements: [
+    {
+      id: "mvt_gap",
+      reason: "discrepancy" as const,
+      on_hand_delta: -4,
+      reserved_delta: 0,
+      counts_after: { on_hand: 3, free: 0, reserved: 5, pooled: 0, uncovered: 2 },
+      version_after: 3,
+      note: "Casse au déchargement",
+      recorded_by: { source: "branch" as const, display_name: "Awa" },
+      recorded_at: at,
+    },
+    {
+      id: "mvt_held",
+      reason: "reserve" as const,
+      on_hand_delta: 0,
+      reserved_delta: 5,
+      counts_after: { on_hand: 7, free: 2, reserved: 5, pooled: 0 },
+      version_after: 2,
+      recorded_by: { source: "reservation" as const },
+      recorded_at: "2026-12-01T18:20:00.000Z",
+    },
+    {
+      id: "mvt_first",
+      reason: "count" as const,
+      on_hand_delta: 7,
+      reserved_delta: 0,
+      counts_after: { on_hand: 7, free: 7, reserved: 0, pooled: 0 },
+      version_after: 1,
+      note: "Inventaire de départ",
+      recorded_by: { source: "branch" as const, display_name: "Awa" },
+      recorded_at: "2026-12-01T17:30:00.000Z",
+    },
   ],
 };
 

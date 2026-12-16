@@ -144,6 +144,7 @@ import {
   labPublish,
   labServerTime,
   labSuggest,
+  labUncovered,
 } from "../../fixtures/lab.ts";
 import { cardOf } from "../pro/ProductsFlow.tsx";
 import { leadCardOf, leadPageOf } from "../pro/leadWords.ts";
@@ -623,15 +624,22 @@ const proposalView = (proposal: OwnProposal, actions: Omit<ProposalActions, "onP
     />,
   );
 const registered = labProposals.registered;
-const movementItems = labCatalog.movements.map((movement) => ({
+const movementItem = (movement: (typeof labCatalog.movements)[number] | (typeof labUncovered.movements)[number]) => ({
   id: movement.id,
   reason: movementWord(movement),
   units: movementUnits(movement),
   by: recordedBy(movement),
   at: movement.recorded_at,
   ...(movement.note === undefined ? {} : { note: movement.note }),
-}));
+});
+const movementItems = labCatalog.movements.map(movementItem);
 const stockLines = labCatalog.lines.map((line) => ({ ...line, conditionWord: conditionWord(line.condition) }));
+/** The TV's line with reserved units missing (the api lane's slice 5 part 2). */
+const shortLines = stockLines.map((line) =>
+  line.id === labCatalog.tv.id && line.condition === "new"
+    ? { ...line, onHand: labUncovered.counts.on_hand, free: 0, uncovered: labUncovered.counts.uncovered }
+    : line,
+);
 /** The TV's new line: the catalog allows it used too, and the branch holds none used yet. */
 const history = (offline: boolean) =>
   shop(
@@ -1712,9 +1720,27 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     shop(<StockList header={awaHeader} place={awaPlace} lines={[]} onLine={noop} onCatalog={noop} />),
   "M11-stock": () =>
     shop(<StockList header={awaHeader} place={awaPlace} lines={stockLines} onLine={noop} onCatalog={noop} />),
+  "M11-stock-manquant": () =>
+    shop(<StockList header={awaHeader} place={awaPlace} lines={shortLines} onLine={noop} onCatalog={noop} />),
   "M11-historique": () => history(false),
   "M11-historique-bas": () => atEnd(history(false)),
   "M11-hors-connexion": () => history(true),
+  "M11-historique-manquant": () =>
+    shop(
+      <StockHistory
+        header={awaHeader}
+        label={labCatalog.tv.label}
+        condition={conditionWord("new")}
+        place={awaPlace}
+        counts={labUncovered.counts}
+        movements={labUncovered.movements.map(movementItem)}
+        now={labServerTime}
+        onCount={noop}
+        onGap={noop}
+        offline={false}
+        stale={null}
+      />,
+    ),
   "M11-comptage": () =>
     shop(
       <StockCount

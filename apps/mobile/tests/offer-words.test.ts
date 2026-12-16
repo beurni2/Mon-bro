@@ -15,6 +15,7 @@ import {
   reconfirmTermsOf,
   serverNowOf,
   totalOf,
+  stockRows,
   validityUntil,
   warrantyChoices,
 } from "../src/pro/offerWords.ts";
@@ -218,4 +219,24 @@ test("an offer to reconfirm whose lead can't be read says only that the request 
   expect(view.status?.body).toBe(tp("offers.page.reconfirmBodyUnread"));
   expect(view.reconfirm).toBeNull();
   expect(view.revise).toBe(false);
+});
+
+test("F22's stock rows say the reserved units missing, only while there are any (the api lane's slice 5 part 2)", () => {
+  const line = {
+    variant: { id: "var_tcl_43", label: "TCL 43″ Smart TV Wi-Fi" },
+    condition: "new" as const,
+    counts: { on_hand: 3, free: 0, reserved: 5, pooled: 0, uncovered: 2 },
+    version: 3,
+    updated_at: "2026-12-02T12:00:00.000Z",
+  };
+  expect(stockRows(line).map((row) => row.testID)).toEqual([
+    "offer-stock-on-hand",
+    "offer-stock-reserved",
+    "offer-stock-pooled",
+    "offer-stock-uncovered",
+    "offer-stock-free",
+  ]);
+  expect(stockRows(line)[3]).toMatchObject({ label: tp("stock.uncovered"), value: "2" });
+  const covered = { ...line, counts: { on_hand: 5, free: 0, reserved: 5, pooled: 0 } };
+  expect(stockRows(covered).map((row) => row.testID)).not.toContain("offer-stock-uncovered");
 });
