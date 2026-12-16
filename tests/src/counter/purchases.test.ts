@@ -385,6 +385,24 @@ describe("redeemPurchase (M17; spec §4, §9, §14, §28; T22, T25, T46, T54; A1
       code: "STATE_CONFLICT",
     });
     expect((await call(kit, "GET", `/v1/intents/${idOf(intent)}`, awa.access)).json<Json>()["state"]).toBe("fulfilled");
+    // The offer bought stays reserved, to the buyer and to the branch, and its shop can't withdraw it.
+    const offerId = reservation["offer_id"] as string;
+    expect((await call(kit, "GET", `/v1/offers/${offerId}`, awa.access)).json<Json>()["state"]).toBe("reserved");
+    const sold = await call(kit, "GET", `/v1/branches/${at.branchId}/offers/${offerId}`, at.owner.access);
+    expect(sold.json<Json>()["state"]).toBe("reserved");
+    const withdrawal = await call(
+      kit,
+      "POST",
+      `/v1/branches/${at.branchId}/offers/${offerId}/withdrawal`,
+      at.owner.access,
+      {
+        payload: {},
+        headers: { ...keyed(randomUUID()), "if-match": `"${String(sold.json<Json>()["version"])}"` },
+      },
+    );
+    expect(withdrawal.json<Json>()).toMatchObject({ code: "STATE_CONFLICT" });
+    // The receipt keeps the branch as it was named at the handover (T59): renamed since, the receipt isn't.
+    await kit.sql`UPDATE app.branch SET name = ${`Renommée ${word("r")}`}, version = version + 1 WHERE id = ${at.branchId}`;
     // Its event names ids alone (T46).
     const events = await kit.sql<{ event_type: string; payload: Json }[]>`
       SELECT event_type, payload FROM app.outbox_event WHERE aggregate_id = ${purchaseId}`;
@@ -488,8 +506,9 @@ describe("redeemPurchase (M17; spec §4, §9, §14, §28; T22, T25, T46, T54; A1
     expect(replaced.statusCode).toBe(422);
     expect(refusalOf(replaced)).toBe(refusalOf(wrong));
     expect(await untouched(at, idOf(reservation))).toEqual(before);
-    // Each attempt that reached the purchase was kept: four; a refusal for the missing key takes no turn.
-    expect(await attempts(purchaseId)).toHaveLength(4);
+    // Each attempt that reached the code was kept: two; the refusals before it (the key, the amount, the
+    // receipt number) count none, so a mistyped amount never uses up the buyer's attempts.
+    expect(await attempts(purchaseId)).toHaveLength(2);
     // The new code works.
     expect((await redeem(desk, purchaseId, redemption(at.branchId, await codeOf(awa, reservation)))).statusCode).toBe(
       201,
@@ -508,6 +527,11 @@ describe("redeemPurchase (M17; spec §4, §9, §14, §28; T22, T25, T46, T54; A1
     expect((await redeem(desk, purchaseId, redemption(at.branchId, code))).json<Json>()).toMatchObject({
       code: "STATE_CONFLICT",
     });
+    // In the contract's order: cancelled before another amount, and nothing counted.
+    expect(
+      (await redeem(desk, purchaseId, redemption(at.branchId, code, { expected_balance_xof: 1 }))).json<Json>(),
+    ).toMatchObject({ code: "STATE_CONFLICT" });
+    expect(await attempts(purchaseId)).toEqual([]);
     expect((await atCounter(desk, at.branchId, purchaseId)).json<Json>()).toMatchObject({
       state: "cancelled",
       amount_due_xof: 0,
@@ -531,6 +555,37 @@ describe("redeemPurchase (M17; spec §4, §9, §14, §28; T22, T25, T46, T54; A1
     });
   });
 
+  it("one a case holds: PURCHASE_ON_HOLD before another amount or a wrong code, ready past its deadline, on M16's on_hold view; nothing written or counted", async () => {
+    const { at, reservation, purchaseId, code } = await world();
+    // A case holds it, written as slice 8 will: the reservation held, its request reserved without end.
+    const now = new Date(Number(kit.clock.peek().epochMicroseconds / 1000n)).toISOString();
+    await kit.sql.begin(async (tx) => {
+      await tx`
+        UPDATE app.reservation SET on_hold = true, version = version + 1, updated_at = ${now}
+        WHERE id = ${idOf(reservation)}`;
+      await tx`
+        UPDATE app.intent SET reserved_until = 'infinity', version = version + 1, updated_at = ${now}
+        WHERE id = (SELECT intent_id FROM app.reservation WHERE id = ${idOf(reservation)})`;
+    });
+    kit.clock.set(new Date(Date.parse(reservation["deadline"] as string) + HOUR_MS).toISOString());
+    const desk = await cashier(at);
+    const before = await untouched(at, idOf(reservation));
+    for (const body of [
+      redemption(at.branchId, code),
+      redemption(at.branchId, code === "000000" ? "000001" : "000000", { expected_balance_xof: 1 }),
+    ]) {
+      expect((await redeem(desk, purchaseId, body)).json<Json>()).toMatchObject({ code: "PURCHASE_ON_HOLD" });
+    }
+    expect(await untouched(at, idOf(reservation))).toEqual(before);
+    expect(await attempts(purchaseId)).toEqual([]);
+    expect((await atCounter(desk, at.branchId, purchaseId)).json<Json>()).toMatchObject({
+      state: "ready",
+      on_hold: true,
+    });
+    expect(items(await board(desk, at.branchId, "?view=on_hold")).map((item) => item["id"])).toEqual([purchaseId]);
+    expect(items(await board(desk, at.branchId, "?view=ready"))).toEqual([]);
+  });
+
   it("releases the line's lapsed holds first, then hands over (A05)", async () => {
     const zone = await area();
     const at = await seller(zone.id, 2);
@@ -547,10 +602,19 @@ describe("redeemPurchase (M17; spec §4, §9, §14, §28; T22, T25, T46, T54; A1
   });
 });
 
-describe("the attempts at the handover: throttled and kept (spec §14; T13, T25)", () => {
-  it("takes 5 per purchase in 15 minutes, wrong codes counted, then RATE_LIMITED with the seconds left and nothing kept; the window passes; a replay is never limited", async () => {
+describe("the attempts at the handover: throttled and kept (spec §14; T7, T13, T25)", () => {
+  it("takes 5 per purchase in 15 minutes, each that reached the code counted, then RATE_LIMITED with the seconds left and nothing kept; the window passes; a mistyped amount counts none; a replay is never limited", async () => {
     const { at, purchaseId, code } = await world();
     const desk = await cashier(at);
+    // A mistyped amount, three times: refused before the code, nothing counted.
+    for (let i = 0; i < 3; i += 1) {
+      expect(
+        (
+          await redeem(desk, purchaseId, redemption(at.branchId, code, { expected_balance_xof: TOTAL + 1 }))
+        ).json<Json>(),
+      ).toMatchObject({ code: "BALANCE_CHANGED" });
+    }
+    expect(await attempts(purchaseId)).toEqual([]);
     const wrong = redemption(at.branchId, code === "000000" ? "000001" : "000000");
     for (let i = 0; i < 5; i += 1) {
       expect((await redeem(desk, purchaseId, wrong)).json<Json>()).toMatchObject({ code: "PICKUP_CODE_REFUSED" });
@@ -558,9 +622,12 @@ describe("the attempts at the handover: throttled and kept (spec §14; T13, T25)
     }
     const limited = await redeem(desk, purchaseId, redemption(at.branchId, code));
     expect(limited.statusCode).toBe(429);
-    const seconds = limited.json<Json>()["retry_after_seconds"] as number;
     // The first attempt was 5 minutes ago: 10 minutes left.
-    expect(seconds).toBe(10 * 60);
+    expect(limited.json<Json>()["retry_after_seconds"]).toBe(10 * 60);
+    // The limit guards the code alone: a mistyped amount still answers as it is.
+    expect(
+      (await redeem(desk, purchaseId, redemption(at.branchId, code, { expected_balance_xof: 1 }))).json<Json>(),
+    ).toMatchObject({ code: "BALANCE_CHANGED" });
     expect(await attempts(purchaseId)).toHaveLength(5);
     // Once the first attempt leaves the window, one more is taken.
     kit.clock.advance(10 * MINUTE_MS + 1);
@@ -568,39 +635,82 @@ describe("the attempts at the handover: throttled and kept (spec §14; T13, T25)
     const key = randomUUID();
     const answer = await redeem(desk2, purchaseId, redemption(at.branchId, code), key);
     expect(answer.statusCode, answer.body).toBe(201);
-    // The window fills again with a handed-over purchase's attempts, once the first four have left it...
-    kit.clock.advance(5 * MINUTE_MS);
-    for (let i = 0; i < 4; i += 1) {
-      expect((await redeem(desk2, purchaseId, redemption(at.branchId, code))).json<Json>()).toMatchObject({
-        code: "STATE_CONFLICT",
-      });
-    }
-    expect((await redeem(desk2, purchaseId, redemption(at.branchId, code))).statusCode).toBe(429);
-    // ...but the key already answered replays, never limited.
+    // Handed over, another key finds it so, before the code, counting nothing; the key answered replays.
+    expect((await redeem(desk2, purchaseId, redemption(at.branchId, code))).json<Json>()).toMatchObject({
+      code: "STATE_CONFLICT",
+    });
     const replay = await redeem(desk2, purchaseId, redemption(at.branchId, code), key);
     expect(replay.statusCode).toBe(201);
     expect(replay.body).toBe(answer.body);
     // Who tried, never the code.
     const kept = await attempts(purchaseId);
-    expect(kept).toHaveLength(10);
+    expect(kept).toHaveLength(6);
     expect(new Set(kept.map((row) => row["user_id"]))).toEqual(new Set([desk.id]));
     expect(JSON.stringify(kept)).not.toContain(code);
   });
 
-  it("takes 30 per staff account across its purchases: past them RATE_LIMITED before the purchase is looked up", async () => {
-    const { at, purchaseId, code } = await world();
+  it("a purchase at its limit answers another branch's staff, and another merchant's, as a missing one, counting nothing (T7)", async () => {
+    const { zone, at, purchaseId, code } = await world();
     const desk = await cashier(at);
-    const now = new Date(Number(kit.clock.peek().epochMicroseconds / 1000n)).toISOString();
-    await kit.sql`
-      INSERT INTO app.read_limit (user_id, scope, window_started_at, reads)
-      VALUES (${desk.id}, 'pickup_attempts', ${now}, 30)`;
-    const answer = await redeem(desk, purchaseId, redemption(at.branchId, code));
-    expect(answer.statusCode).toBe(429);
-    expect(answer.json<Json>()["retry_after_seconds"]).toBe(15 * 60);
-    expect((await redeem(desk, "pur_none", redemption(at.branchId, code))).statusCode).toBe(429);
-    expect(await attempts(purchaseId)).toEqual([]);
+    const wrong = redemption(at.branchId, code === "000000" ? "000001" : "000000");
+    for (let i = 0; i < 5; i += 1) await redeem(desk, purchaseId, wrong);
+    expect((await redeem(desk, purchaseId, wrong)).statusCode).toBe(429);
+    const other = await seller(zone.id, 1);
+    for (const who of [await cashier(other), other.owner]) {
+      const there = await redeem(who, purchaseId, redemption(other.branchId, code));
+      expect(there.json<Json>()).toMatchObject({ code: "NOT_FOUND" });
+      expect(refusalOf(there)).toBe(refusalOf(await redeem(who, "pur_none", redemption(other.branchId, code))));
+    }
+    expect(await attempts(purchaseId)).toHaveLength(5);
+  });
+
+  it("takes 30 failed ones per staff account across its purchases; its handovers don't count", async () => {
+    const zone = await area();
+    const at = await seller(zone.id, 3);
+    const spent = await bought(at, zone.id);
+    const first = await bought(at, zone.id);
+    const second = await bought(at, zone.id);
+    const desk = await cashier(at);
+    // A handover counts nothing against the account.
+    made(await redeem(desk, first.purchaseId, redemption(at.branchId, first.code)));
+    // 29 failed attempts in the window, on another purchase: one more is taken.
+    const plant = async (count: number) => {
+      const now = new Date(Number(kit.clock.peek().epochMicroseconds / 1000n)).toISOString();
+      for (let i = 0; i < count; i += 1) {
+        await kit.sql`
+          INSERT INTO app.pickup_attempt (id, purchase_id, branch_id, user_id, request_id, attempted_at)
+          VALUES (${`pat_${randomUUID()}`}, ${spent.purchaseId}, ${at.branchId}, ${desk.id},
+                  ${`req_${randomUUID().replace(/-/gu, "").slice(0, 22)}`}, ${now})`;
+      }
+    };
+    await plant(29);
+    const wrong = redemption(at.branchId, second.code === "000000" ? "000001" : "000000");
+    expect((await redeem(desk, second.purchaseId, wrong)).json<Json>()).toMatchObject({ code: "PICKUP_CODE_REFUSED" });
+    // Now 30: RATE_LIMITED for the whole window, though the purchase has had one.
+    const limited = await redeem(desk, second.purchaseId, redemption(at.branchId, second.code));
+    expect(limited.statusCode).toBe(429);
+    expect(limited.json<Json>()["retry_after_seconds"]).toBe(15 * 60);
+    // A purchase that isn't the branch's answers NOT_FOUND first, as a missing one (T7).
+    expect((await redeem(desk, "pur_none", redemption(at.branchId, second.code))).json<Json>()).toMatchObject({
+      code: "NOT_FOUND",
+    });
+    expect(await attempts(second.purchaseId)).toHaveLength(1);
     // Another cashier of the branch has turns of their own.
-    expect((await redeem(await cashier(at), purchaseId, redemption(at.branchId, code))).statusCode).toBe(201);
+    expect((await redeem(await cashier(at), second.purchaseId, redemption(at.branchId, second.code))).statusCode).toBe(
+      201,
+    );
+  });
+
+  it("counts concurrent attempts one at a time: of eight wrong codes at once, five are compared and three RATE_LIMITED", async () => {
+    const { at, purchaseId, code } = await world();
+    const desks = await Promise.all(Array.from({ length: 8 }, () => cashier(at)));
+    const wrong = redemption(at.branchId, code === "000000" ? "000001" : "000000");
+    const answers = await Promise.all(desks.map((desk) => redeem(desk, purchaseId, wrong)));
+    const codes = answers.map((answer) => answer.json<Json>()["code"]).sort();
+    expect(codes).toEqual(
+      [...Array<string>(5).fill("PICKUP_CODE_REFUSED"), ...Array<string>(3).fill("RATE_LIMITED")].sort(),
+    );
+    expect(await attempts(purchaseId)).toHaveLength(5);
   });
 });
 
@@ -830,6 +940,93 @@ describe("the purchases as the buyer and the counter read them (B23, B24, M16, M
   });
 });
 
+/** The instant the fake clock reads, as text. */
+const nowText = () => new Date(Number(kit.clock.peek().epochMicroseconds / 1000n)).toISOString();
+
+/** A staff member's grant at the shop: its id, holder and role. */
+async function grantOf(who: { id: string }): Promise<{ id: string; user: string; role: string }> {
+  const [row] = await kit.sql<{ id: string; user: string; role: string }[]>`
+    SELECT id, user_id AS user, role FROM app.staff_grant WHERE user_id = ${who.id}`;
+  if (row === undefined) throw new Error("purchases: no grant");
+  return row;
+}
+
+/**
+ * The handover's writes by hand, in one transaction, as redeemPurchase makes them (db/migrations/0029), with
+ * `change` applied: the movement and its line, the reservation collected, its code void, the redemption, the
+ * request fulfilled.
+ */
+async function handOverByHand(
+  purchaseId: string,
+  grant: { id: string; user: string; role: string },
+  change: {
+    readonly source?: string;
+    readonly role?: string;
+    readonly paidOnline?: number;
+    readonly at?: string;
+    readonly fulfil?: boolean;
+  } = {},
+): Promise<void> {
+  await kit.sql.begin(async (tx) => {
+    const [p] = await tx<
+      {
+        reservation_id: string;
+        intent_id: string;
+        branch_id: string;
+        variant_id: string;
+        condition: string;
+        quantity: number;
+        amount: number;
+      }[]
+    >`
+      SELECT p.reservation_id, r.intent_id, r.branch_id, r.variant_id, r.condition, r.quantity,
+             p.amount_due_xof::int4 AS amount
+      FROM app.purchase p JOIN app.reservation r ON r.id = p.reservation_id WHERE p.id = ${purchaseId}`;
+    if (p === undefined) throw new Error("purchases: no purchase");
+    const at = change.at ?? nowText();
+    const [line] = await tx<
+      { on_hand: number; free: number; reserved: number; pooled: number; uncovered: number; version: number }[]
+    >`
+      SELECT on_hand, free, reserved, pooled, uncovered, version FROM app.branch_stock
+      WHERE branch_id = ${p.branch_id} AND variant_id = ${p.variant_id} AND condition = ${p.condition}
+      FOR UPDATE`;
+    if (line === undefined) throw new Error("purchases: no line");
+    const q = p.quantity;
+    const requestId = `req_${randomUUID().replace(/-/gu, "").slice(0, 22)}`;
+    await tx`
+      INSERT INTO app.stock_move (id, branch_id, variant_id, condition, reason, on_hand_delta, free_delta,
+                                  reserved_delta, pooled_delta, uncovered_delta, on_hand_after, free_after,
+                                  reserved_after, pooled_after, uncovered_after, version_after, note, source,
+                                  recorder_id, grant_id, reservation_id, idempotency_key, request_id, recorded_at)
+      VALUES (${`smv_${randomUUID()}`}, ${p.branch_id}, ${p.variant_id}, ${p.condition}, 'handover', ${-q}, 0, ${-q},
+              0, 0, ${line.on_hand - q}, ${line.free}, ${line.reserved - q}, ${line.pooled}, ${line.uncovered},
+              ${line.version + 1}, NULL, ${change.source ?? "branch"}, ${grant.user}, ${grant.id}, ${p.reservation_id},
+              ${randomUUID()}, ${requestId}, ${at})`;
+    await tx`
+      UPDATE app.branch_stock
+      SET on_hand = ${line.on_hand - q}, reserved = ${line.reserved - q}, version = ${line.version + 1},
+          updated_at = ${at}
+      WHERE branch_id = ${p.branch_id} AND variant_id = ${p.variant_id} AND condition = ${p.condition}`;
+    await tx`
+      UPDATE app.reservation SET state = 'collected', version = version + 1, updated_at = ${at}, ended_at = ${at}
+      WHERE id = ${p.reservation_id}`;
+    await tx`UPDATE app.pickup_credential SET voided_at = ${at} WHERE reservation_id = ${p.reservation_id} AND voided_at IS NULL`;
+    const online = change.paidOnline ?? 0;
+    await tx`
+      INSERT INTO app.redemption (id, purchase_id, reservation_id, branch_id, branch_name, zone_id, zone_name, grant_id,
+                                  role, paid_at_counter_xof, paid_online_xof, outstanding_xof,
+                                  counter_receipt_reference, request_id, handed_over_at)
+      SELECT ${`rdm_${randomUUID()}`}, ${purchaseId}, ${p.reservation_id}, b.id, b.name, z.id, z.name, ${grant.id},
+             ${change.role ?? grant.role}, ${p.amount - online}, ${online}, 0, ${RECEIPT_NUMBER}, ${requestId}, ${at}
+      FROM app.branch b JOIN app.zone z ON z.id = b.zone_id WHERE b.id = ${p.branch_id}`;
+    if (change.fulfil !== false) {
+      await tx`
+        UPDATE app.intent SET state = 'fulfilled', reserved_until = NULL, version = version + 1, updated_at = ${at}
+        WHERE id = ${p.intent_id}`;
+    }
+  });
+}
+
 describe("the database keeps the handover (db/migrations/0029)", () => {
   it("a redemption and an attempt are never changed; a reservation is collected only with its handover and redemption", async () => {
     const { zone, at, purchaseId, code } = await world();
@@ -841,9 +1038,22 @@ describe("the database keeps the handover (db/migrations/0029)", () => {
     await expect(kit.sql`DELETE FROM app.redemption WHERE purchase_id = ${purchaseId}`).rejects.toThrow(
       /a redemption is kept as made/u,
     );
+    await expect(kit.sql`TRUNCATE app.redemption`).rejects.toThrow(/redemptions are kept/u);
     await expect(kit.sql`DELETE FROM app.pickup_attempt WHERE purchase_id = ${purchaseId}`).rejects.toThrow(
       /a pickup attempt is kept/u,
     );
+    await expect(
+      kit.sql`UPDATE app.pickup_attempt SET attempted_at = attempted_at WHERE purchase_id = ${purchaseId}`,
+    ).rejects.toThrow(/a pickup attempt is kept/u);
+    // An attempt kept at another branch than its purchase's: refused.
+    const other = await seller(zone.id, 1);
+    const desk = await cashier(at);
+    await expect(
+      kit.sql`
+        INSERT INTO app.pickup_attempt (id, purchase_id, branch_id, user_id, request_id, attempted_at)
+        VALUES (${`pat_${randomUUID()}`}, ${next.purchaseId}, ${other.branchId}, ${desk.id},
+                ${`req_${randomUUID().replace(/-/gu, "").slice(0, 22)}`}, ${nowText()})`,
+    ).rejects.toThrow(/an attempt is at its purchase's branch/u);
     // Another reservation collected by hand, without its movement or redemption: refused at commit.
     await expect(
       kit.sql.begin(async (tx) => {
@@ -853,5 +1063,49 @@ describe("the database keeps the handover (db/migrations/0029)", () => {
         expect(changed.count).toBe(1);
       }),
     ).rejects.toThrow(/a reservation moves with its units/u);
+  });
+
+  it("takes a handover only as redeemPurchase writes it: under a current grant that confirms pickups, the whole amount at the counter, before the deadline, the request fulfilled", async () => {
+    const zone = await area();
+    const at = await seller(zone.id, 2);
+    const { purchaseId, reservation } = await bought(at, zone.id);
+    const desk = await grantOf(await cashier(at));
+    const before = await untouched(at, idOf(reservation));
+    // A manager's grant, which doesn't confirm pickups (FQ35): its movement refused.
+    await expect(handOverByHand(purchaseId, await grantOf(await manager(at)))).rejects.toThrow(
+      /a reservation's movement moves its quantity on its own line/u,
+    );
+    // A revoked cashier's grant: refused too.
+    const gone = await grantOf(await cashier(at));
+    await kit.sql`UPDATE app.staff_grant SET revoked_at = ${nowText()}, updated_at = ${nowText()} WHERE id = ${gone.id}`;
+    kit.clock.advance(1_000);
+    await expect(handOverByHand(purchaseId, gone)).rejects.toThrow(
+      /a reservation's movement moves its quantity on its own line/u,
+    );
+    // Recorded as the buyer's (`source` reservation): refused.
+    await expect(handOverByHand(purchaseId, desk, { source: "reservation" })).rejects.toThrow(/stock_move/u);
+    // Money claimed online, with no partner's evidence (T34), or a role other than the grant's: refused at commit.
+    await expect(handOverByHand(purchaseId, desk, { paidOnline: 1 })).rejects.toThrow(
+      /a redemption is its purchase's handover/u,
+    );
+    await expect(handOverByHand(purchaseId, desk, { role: "owner" })).rejects.toThrow(
+      /a redemption is its purchase's handover/u,
+    );
+    // At the deadline, or with its request left reserved: refused at commit.
+    await expect(handOverByHand(purchaseId, desk, { at: reservation["deadline"] as string })).rejects.toThrow(
+      /a reservation moves with its units/u,
+    );
+    await expect(handOverByHand(purchaseId, desk, { fulfil: false })).rejects.toThrow(
+      /a reservation moves with its units/u,
+    );
+    expect(await untouched(at, idOf(reservation))).toEqual(before);
+    // As redeemPurchase writes it: taken.
+    await handOverByHand(purchaseId, desk);
+    expect((await untouched(at, idOf(reservation))).row).toMatchObject({
+      state: "collected",
+      intent_state: "fulfilled",
+      current_codes: 0,
+      redemptions: 1,
+    });
   });
 });

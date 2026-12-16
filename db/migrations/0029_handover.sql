@@ -32,7 +32,8 @@ ALTER TABLE app.stock_move
                AND uncovered_delta = 0));
 
 -- A reservation's movement is on its own line, by its quantity; a reserve and a release record its buyer, a
--- handover a staff member of the reservation's merchant under their grant there.
+-- handover a staff member of the reservation's merchant under their grant there that confirms pickups (the
+-- owner's or a cashier's at the branch, FQ35), current when it is recorded.
 CREATE OR REPLACE FUNCTION app.check_reservation_move() RETURNS trigger
   LANGUAGE plpgsql SET search_path = '' AS $$
 BEGIN
@@ -43,7 +44,10 @@ BEGIN
       AND CASE WHEN NEW.reason = 'handover'
                THEN EXISTS (SELECT 1 FROM app.staff_grant g JOIN app.branch b ON b.id = r.branch_id
                             WHERE g.id = NEW.grant_id AND g.user_id = NEW.recorder_id
-                              AND g.merchant_id = b.merchant_id AND (g.branch_id IS NULL OR g.branch_id = b.id))
+                              AND g.merchant_id = b.merchant_id AND (g.branch_id IS NULL OR g.branch_id = b.id)
+                              AND g.role IN ('owner', 'cashier') AND g.starts_at <= NEW.recorded_at
+                              AND (g.ends_at IS NULL OR g.ends_at > NEW.recorded_at)
+                              AND (g.revoked_at IS NULL OR g.revoked_at > NEW.recorded_at))
                ELSE r.user_id = NEW.recorder_id END
   ) THEN
     RAISE EXCEPTION 'app.stock_move: insert refused: a reservation''s movement moves its quantity on its own line'
@@ -68,19 +72,24 @@ CREATE OR REPLACE FUNCTION app.held_when(reservation app.id, opened app.id) RETU
 $$;
 
 -- ---- The redemption: the handover's record and its receipt (spec §14; ux B24, M17; T25), one per purchase
--- and reservation. What was collected at the counter, through the payment partner (0 in Stage 2: nothing is
--- paid upfront) and what remains (0 in Stage 2: the counter collects the whole balance), adding up to the
--- reservation's total; the shop's receipt number whenever money was collected; the staff grant that
+-- and reservation. What was collected at the counter, through the payment partner and what remains, adding
+-- up to the reservation's total: in Stage 2 the counter collects the purchase's whole amount, nothing is paid
+-- upfront and nothing is left owing (T34: money online only on a partner's evidence, which a later slice's
+-- migration brings with its link to that evidence); the shop's receipt number whenever money was collected;
+-- the branch's name and zone as they were then, so the receipt never changes (T59); the staff grant that
 -- confirmed it and its role then (the owner's or a cashier's: `confirm_pickups`, FQ35), kept for audit and
--- never on the buyer's receipt; the request that made it, and when. The product, quantity, branch and total
--- are the reservation's, which keeps its terms as reserved (T72). Never changed. Its grant is checked at
--- commit (`app.check_redemption`) rather than by a foreign key, as a movement's is (0011), so the grants'
--- table keeps its own refusal of a truncation.
+-- never on the buyer's receipt; the request that made it, and when. The product, quantity and total are the
+-- reservation's, which keeps its terms as reserved (T72). Never changed. Its grant is checked at commit
+-- (`app.check_redemption`) rather than by a foreign key, as a movement's is (0011), so the grants' table
+-- keeps its own refusal of a truncation.
 CREATE TABLE app.redemption (
   id app.id PRIMARY KEY,
   purchase_id app.id NOT NULL UNIQUE REFERENCES app.purchase (id),
   reservation_id app.id NOT NULL UNIQUE REFERENCES app.reservation (id),
   branch_id app.id NOT NULL REFERENCES app.branch (id),
+  branch_name text NOT NULL,
+  zone_id app.id NOT NULL REFERENCES app.zone (id),
+  zone_name text NOT NULL,
   grant_id app.id NOT NULL,
   role text NOT NULL CHECK (role IN ('owner', 'cashier')),
   paid_at_counter_xof bigint NOT NULL CHECK (paid_at_counter_xof BETWEEN 0 AND 1000000000),
@@ -97,10 +106,10 @@ CREATE TRIGGER redemption_kept BEFORE UPDATE OR DELETE ON app.redemption
 CREATE TRIGGER redemption_no_truncate BEFORE TRUNCATE ON app.redemption
   FOR EACH STATEMENT EXECUTE FUNCTION app.refuse_change('redemptions are kept');
 
--- A redemption is its purchase's: the purchase's own reservation, at the reservation's branch, under a grant
--- of that branch's merchant held by the person who recorded the handover movement, with that grant's role;
--- its amounts add up to the reservation's total; and at commit the reservation is collected at the
--- handover's time, with its handover movement recorded then under the same grant.
+-- A redemption is its purchase's: the purchase's own reservation, at the reservation's branch, under a grant of that branch's merchant held by the person who
+-- recorded the handover movement, with that grant's role; the purchase's whole amount collected at the
+-- counter, nothing online or owing, adding up to the reservation's total; and at commit the reservation is
+-- collected at the handover's time, with its handover movement recorded then under the same grant.
 CREATE FUNCTION app.check_redemption(subject app.id) RETURNS void
   LANGUAGE plpgsql SET search_path = '' AS $$
 DECLARE
@@ -115,6 +124,7 @@ BEGIN
        JOIN app.stock_move m ON m.reservation_id = r.id AND m.reason = 'handover'
        WHERE p.id = d.purchase_id AND r.id = d.reservation_id AND r.branch_id = d.branch_id
          AND r.state = 'collected' AND r.ended_at = d.handed_over_at
+         AND d.paid_at_counter_xof = p.amount_due_xof AND d.paid_online_xof = 0 AND d.outstanding_xof = 0
          AND d.paid_at_counter_xof + d.paid_online_xof + d.outstanding_xof = r.total_xof
          AND g.merchant_id = b.merchant_id AND (g.branch_id IS NULL OR g.branch_id = b.id) AND g.role = d.role
          AND m.grant_id = d.grant_id AND m.recorder_id = g.user_id AND m.recorded_at = d.handed_over_at) THEN
@@ -134,8 +144,9 @@ CREATE CONSTRAINT TRIGGER redemption_whole AFTER INSERT ON app.redemption
   DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION app.redemption_kept_whole();
 
 -- 0027's commit check on a reservation, with the handover: collected exactly when it has its handover
--- movement and its redemption, and then, as once cancelled or expired, no current code; released only once
--- cancelled or expired. Checked whenever the reservation, one of its movements or one of its credentials is
+-- movement and its redemption, before its deadline, no case holding it, its request fulfilled (spec §4,
+-- §14; T25), and then, as once cancelled or expired, no current code; released only once cancelled or
+-- expired. Checked whenever the reservation, one of its movements or one of its credentials is
 -- written (0027's triggers), and now its redemption.
 CREATE OR REPLACE FUNCTION app.check_reservation_whole(subject app.id) RETURNS void
   LANGUAGE plpgsql SET search_path = '' AS $$
@@ -146,6 +157,9 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM app.stock_move m WHERE m.reservation_id = r.id AND m.reason = 'reserve')
      OR NOT EXISTS (SELECT 1 FROM app.purchase p WHERE p.reservation_id = r.id AND p.amount_due_xof = r.total_xof)
      OR (r.state = 'expired' AND (r.on_hold OR r.ended_at < r.deadline))
+     OR (r.state = 'collected'
+         AND (r.on_hold OR r.ended_at >= r.deadline
+              OR NOT EXISTS (SELECT 1 FROM app.intent i WHERE i.id = r.intent_id AND i.state = 'fulfilled')))
      OR NOT EXISTS (SELECT 1 FROM app.pickup_credential c WHERE c.reservation_id = r.id)
      OR (r.state IN ('cancelled', 'expired'))
         <> EXISTS (SELECT 1 FROM app.stock_move m WHERE m.reservation_id = r.id AND m.reason = 'release')
@@ -166,10 +180,13 @@ $$;
 CREATE CONSTRAINT TRIGGER reservation_redemption_whole AFTER INSERT ON app.redemption
   DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION app.reservation_kept_whole();
 
--- ---- Attempts at the handover (spec §14: "Throttle attempts"; T13, T25): each one that reached a purchase
--- at the branch named, by whom, from which request and when, never the code. The purchase's recent attempts
--- throttle its next ones (services/api/src/purchases.ts), counted in a short transaction before the
--- handover's, so a wrong code's attempt stays counted though the handover records nothing. Never changed.
+-- ---- Attempts at the handover (spec §14: "Throttle attempts"; T13, T25): each one that reached the code's
+-- comparison for a purchase at the branch named (the contract's refusals before it count none), by whom,
+-- from which request and when, never the code. A purchase's recent attempts throttle its next ones, and a
+-- staff account's recent attempts that made no redemption (the same request's) throttle its own
+-- (services/api/src/purchases.ts `attemptTurn`), counted in a short transaction before the handover's, so a
+-- wrong code's attempt stays counted though the handover records nothing. At the purchase's own branch.
+-- Never changed.
 CREATE TABLE app.pickup_attempt (
   id app.id PRIMARY KEY,
   purchase_id app.id NOT NULL REFERENCES app.purchase (id),
@@ -180,16 +197,25 @@ CREATE TABLE app.pickup_attempt (
 );
 ALTER TABLE app.pickup_attempt ENABLE ROW LEVEL SECURITY;
 CREATE INDEX pickup_attempt_by_purchase ON app.pickup_attempt (purchase_id, attempted_at DESC);
+CREATE INDEX pickup_attempt_by_user ON app.pickup_attempt (user_id, attempted_at DESC);
+CREATE INDEX redemption_by_request ON app.redemption (request_id);
+CREATE FUNCTION app.check_pickup_attempt() RETURNS trigger
+  LANGUAGE plpgsql SET search_path = '' AS $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM app.purchase p JOIN app.reservation r ON r.id = p.reservation_id
+                 WHERE p.id = NEW.purchase_id AND r.branch_id = NEW.branch_id) THEN
+    RAISE EXCEPTION 'app.pickup_attempt: insert refused: an attempt is at its purchase''s branch'
+      USING ERRCODE = 'integrity_constraint_violation';
+  END IF;
+  RETURN NEW;
+END
+$$;
+CREATE TRIGGER pickup_attempt_at_branch BEFORE INSERT ON app.pickup_attempt
+  FOR EACH ROW EXECUTE FUNCTION app.check_pickup_attempt();
 CREATE TRIGGER pickup_attempt_kept BEFORE UPDATE OR DELETE ON app.pickup_attempt
   FOR EACH ROW EXECUTE FUNCTION app.refuse_change('a pickup attempt is kept');
 CREATE TRIGGER pickup_attempt_no_truncate BEFORE TRUNCATE ON app.pickup_attempt
   FOR EACH STATEMENT EXECUTE FUNCTION app.refuse_change('pickup attempts are kept');
-
--- A staff account's attempts across its sessions and purchases (./read-limits.ts `pickup_attempts`).
-ALTER TABLE app.read_limit
-  DROP CONSTRAINT read_limit_scope_check,
-  ADD CONSTRAINT read_limit_scope_check
-    CHECK (scope IN ('catalog_counts', 'intent_preview', 'thread_messages', 'pickup_reissues', 'pickup_attempts'));
 
 -- ---- The handover's event, ids only (T46): the purchase, its reservation, its branch and its request, for
 -- the push slice (Stage 5); nothing is sent in Stage 2. Never the code or the reference (T13).

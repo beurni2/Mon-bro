@@ -274,8 +274,13 @@ export interface PlantedWorld extends World {
   readLimit(
     role: PersonRole,
     reads: number,
-    scope?: "catalog_counts" | "intent_preview" | "pickup_reissues" | "pickup_attempts",
+    scope?: "catalog_counts" | "intent_preview" | "pickup_reissues",
   ): Promise<void>;
+  /**
+   * Keeps attempts at the handover of the purchase (slice 6), by the first branch's cashier, now, until it
+   * has `count` in the last 15 minutes: a purchase at its limit (./purchases.ts `PURCHASE_ATTEMPTS`).
+   */
+  pickupAttempts(purchaseId: string, count: number): Promise<void>;
   /** A new open zone no buyer chose, in a locality of its own, for a Studio change to act on. */
   freshZone(): Promise<string>;
   /** A live preview of a fresh zone's archive, made by an operator who isn't one of the world's. */
@@ -601,7 +606,8 @@ export interface Requests {
       | "revised"
       | "holding"
       | "lapsing"
-      | "collecting",
+      | "collecting"
+      | "handing",
       string
     >
   >;
@@ -654,11 +660,12 @@ export interface Requests {
    * Reservations (B22, B23, M12; slice 5; docs/plans/stage-2-reservations.md): the owning buyer's `held`, on
    * `holding`, reserved two days from the world's planting, its code planted; `lapsed`, on `lapsing`, its
    * deadline a day after AT, so it's stored reserved but reads expired, and its request reads active again
-   * (A05; T1); and `counter`, on `collecting`, as `held`, which the counter's rows hand over (slice 6;
-   * docs/plans/stage-2-handover.md), so `held`'s code reissue and cancellation leave it as planted. Each
-   * reserves one unit of the catalog's variant, new, at the world's first branch, through that branch's offer
+   * (A05; T1); and, for the counter's rows (slice 6; docs/plans/stage-2-handover.md), `counter` on
+   * `collecting` and `handed` on `handing`, as `held`: the rows hand `handed` over and find `counter` at its
+   * limit of attempts, so `held`'s code reissue and cancellation leave them as planted. Each reserves one unit
+   * of the catalog's variant, new, at the world's first branch, through that branch's offer
    * (`reservedOffers`): the branch whose merchant Studio asked for information since, so each reads its branch
-   * suspended (FQ46). The first branch's line holds their three units reserved. Each reservation's id,
+   * suspended (FQ46). The first branch's line holds their four units reserved. Each reservation's id,
    * reference, purchase's id, reference and amount are for its buyer and the branch's staff who confirm
    * pickups (staff.owner, cashier.branch); the code is its buyer's alone, in getPickupCode alone (T13), and
    * here (`pickupCodes`) for the counter's rows to type, as a cashier types what the buyer shows.
@@ -674,7 +681,7 @@ export interface Requests {
 }
 
 /** The reservations of `Requests["reservations"]`. */
-export type ReservationOf = "held" | "lapsed" | "counter";
+export type ReservationOf = "held" | "lapsed" | "counter" | "handed";
 
 /** The threads of `Requests["threads"]`. */
 export type ThreadOf = "place" | "unknown" | "rivals" | "held" | "closed";
@@ -1687,6 +1694,7 @@ export async function plantWorld(
       holding: random("int"),
       lapsing: random("int"),
       collecting: random("int"),
+      handing: random("int"),
     };
     const offers = {
       within: random("off"),
@@ -1699,8 +1707,13 @@ export async function plantWorld(
       ended: random("off"),
     };
     const offerPhoto = random("upl");
-    const reservations = { held: random("rsv"), lapsed: random("rsv"), counter: random("rsv") };
-    const reservedOffers = { held: random("off"), lapsed: random("off"), counter: random("off") };
+    const reservations = { held: random("rsv"), lapsed: random("rsv"), counter: random("rsv"), handed: random("rsv") };
+    const reservedOffers = {
+      held: random("off"),
+      lapsed: random("off"),
+      counter: random("off"),
+      handed: random("off"),
+    };
     const purchases = {} as Record<ReservationOf, { id: string; reference: string; amount: number }>;
     const pickupCodes = {} as Record<ReservationOf, string>;
     const threads = {
@@ -2252,6 +2265,7 @@ export async function plantWorld(
             created: "2026-12-03T11:00:00Z",
             deadline: later?.at ?? "",
           },
+          { which: "handed", intent: "handing", since: AT, created: "2026-12-03T12:00:00Z", deadline: later?.at ?? "" },
         ] as const;
         for (const r of plans) {
           const label = `the owning buyer's ${r.which} reservation`;
@@ -3158,6 +3172,18 @@ export async function plantWorld(
     async version(role) {
       const [row] = await sql<{ version: number }[]>`SELECT version FROM app.app_user WHERE id = ${personId(role)}`;
       return row?.version ?? 0;
+    },
+    async pickupAttempts(purchaseId, count) {
+      const [kept] = await sql<{ attempts: number }[]>`
+        SELECT pg_catalog.count(*)::int4 AS attempts FROM app.pickup_attempt
+        WHERE purchase_id = ${purchaseId} AND attempted_at > pg_catalog.clock_timestamp() - interval '15 minutes'`;
+      for (let at = kept?.attempts ?? 0; at < count; at += 1) {
+        await sql`
+          INSERT INTO app.pickup_attempt (id, purchase_id, branch_id, user_id, request_id, attempted_at)
+          SELECT ${random("pat")}, p.id, r.branch_id, ${personId("cashier.branch")}, ${`req_${letters(11)}`},
+                 pg_catalog.clock_timestamp()
+          FROM app.purchase p JOIN app.reservation r ON r.id = p.reservation_id WHERE p.id = ${purchaseId}`;
+      }
     },
     async readLimit(role, reads, scope = "catalog_counts") {
       await sql`

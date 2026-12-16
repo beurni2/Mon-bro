@@ -5,15 +5,19 @@
 //
 // A reservation makes a purchase (./reservations.ts), which the counter hands over once: staff holding
 // `confirm_pickups` at its branch (the owner or a cashier, FQ35) confirm it with the code the buyer presents,
-// as one command (T54). Before it, two turns in short transactions of their own (./read-limits.ts): the staff
-// account's attempts and the purchase's, each attempt kept (`app.pickup_attempt`), never the code, so a wrong
-// code's attempt stays counted though the handover records nothing. Then T24's locks (ADR-042): the request
-// `FOR NO KEY UPDATE`, the variant `FOR SHARE`, the line `FOR UPDATE`, the reservation `FOR NO KEY UPDATE`,
-// the purchase `FOR NO KEY UPDATE` and its current code `FOR UPDATE`; the policy again with the clock after
-// them (T1); the checks in the contract's order, nothing written on any; then, in the one transaction, the
-// line's lapsed holds released, the `handover` movement (the units leave the shelf), the reservation
-// collected and its code void, the redemption with the receipt, the request fulfilled (spec §4), and
-// `purchase.redeemed` with ids only (T46). A repeat with the key answers the receipt (T25).
+// as one command (T54). Before it, a turn in a short transaction of its own (./read-limits.ts's rule): the
+// purchase's attempts and the staff account's failed ones counted, then the contract's refusals before the
+// code, then the attempt kept (`app.pickup_attempt`), never the code, so a wrong code's attempt stays counted
+// though the handover records nothing. Then T24's locks (ADR-042): the request `FOR NO KEY UPDATE`, the
+// variant `FOR SHARE`, the line `FOR UPDATE`, the reservation `FOR NO KEY UPDATE`, the purchase `FOR NO KEY
+// UPDATE` and its current code `FOR UPDATE`; the policy again with the clock after them (T1); the checks in
+// the contract's order, nothing written on any; then, in the one transaction, the line's lapsed holds
+// released, the `handover` movement (the units leave the shelf), the reservation collected and its code
+// void, the redemption with the receipt, the request fulfilled (spec §4), and `purchase.redeemed` with ids
+// only (T46). A repeat with the key answers the receipt (T25). The lapsed holds are released after this
+// reservation's code is locked, so other reservations of the line are locked after it, as cancelReservation
+// does (./reservations.ts): every path that locks two reservations of a line holds the line first, and a
+// reissue locks one reservation and its code, so no two transactions wait on each other there.
 //
 // A purchase's state is read at each read (T1): collected once redeemed; cancelled once its reservation
 // ended otherwise or reads past its deadline with no case holding it, whatever has been released; ready
@@ -33,7 +37,7 @@ import { newId } from "./ids.ts";
 import { lockIntent } from "./intents.ts";
 import { pickupCodeMatches, redemptionDigest } from "./pickup-codes.ts";
 import { allowed, branchFacts, type Refused } from "./pro.ts";
-import { takeRead } from "./read-limits.ts";
+import { secondsLeft } from "./read-limits.ts";
 import { releaseLapsed } from "./reservation-holds.ts";
 import { branchOf, callerId, keysOf, mayConfirm, productOf, reservationAt, us } from "./reservations.ts";
 import { send } from "./respond.ts";
@@ -64,11 +68,18 @@ const ID = /^[A-Za-z0-9_-]{1,64}$/u;
 const MINUTE = 60_000;
 
 /**
- * The attempts one purchase takes at the handover in a sliding window (spec §14: "Throttle attempts"): a
- * guessed six-digit code has about 1 chance in 2 000 a day of a 24-hour hold. The staff account's own limit
- * is ./read-limits.ts `pickup_attempts`.
+ * The attempts one purchase takes at the handover in a sliding window, each that reached the code's
+ * comparison counted (spec §14: "Throttle attempts"): a guessed six-digit code has about 1 chance in 2 000 a
+ * day of a 24-hour hold.
  */
 export const PURCHASE_ATTEMPTS = { attempts: 5, window: 15 * MINUTE } as const;
+
+/**
+ * The attempts a staff account takes across its purchases and sessions in a sliding window, counting those
+ * that made no redemption (a wrong code, or a handover refused after the turn), so a busy counter's
+ * handovers never use them up.
+ */
+export const ACCOUNT_ATTEMPTS = { attempts: 30, window: 15 * MINUTE } as const;
 
 // ---- Reading a purchase.
 
@@ -98,6 +109,10 @@ interface PurchaseRow {
   readonly zone_name: string;
   readonly product: VersionJson;
   readonly handed_over_us: string | null;
+  /** The branch's name and zone kept with the redemption, as they were at the handover. */
+  readonly receipt_branch_name: string | null;
+  readonly receipt_zone_id: string | null;
+  readonly receipt_zone_name: string | null;
   readonly paid_at_counter_xof: number | null;
   readonly paid_online_xof: number | null;
   readonly outstanding_xof: number | null;
@@ -126,6 +141,7 @@ function purchaseRows(tx: postgres.TransactionSql, rest: postgres.PendingQuery<p
            ${readState(tx, at)} AS state, r.on_hold, b.merchant_id, b.name AS branch_name, z.id AS zone_id,
            z.name AS zone_name, snapshot.version AS product,
            CASE WHEN d.id IS NULL THEN NULL ELSE ${us(tx, tx`d.handed_over_at`)} END AS handed_over_us,
+           d.branch_name AS receipt_branch_name, d.zone_id AS receipt_zone_id, d.zone_name AS receipt_zone_name,
            d.paid_at_counter_xof::int4 AS paid_at_counter_xof, d.paid_online_xof::int4 AS paid_online_xof,
            d.outstanding_xof::int4 AS outstanding_xof, d.counter_receipt_reference, d.role AS handed_over_by
     FROM app.purchase p
@@ -138,13 +154,21 @@ function purchaseRows(tx: postgres.TransactionSql, rest: postgres.PendingQuery<p
   `;
 }
 
-/** The contract's Receipt, once handed over: the product as reserved, what was collected and when. */
+/**
+ * The contract's Receipt, once handed over: the product as reserved, the branch as it was then, what was
+ * collected and when; never changed after (T59).
+ */
 function receiptOf(row: PurchaseRow, deps: Pick<Deps, "storage">): Record<string, unknown> | undefined {
   if (row.handed_over_us === null) return undefined;
   return {
     product: productOf(row, deps),
     quantity: row.quantity,
-    branch: branchOf(row),
+    branch: branchOf({
+      ...row,
+      branch_name: row.receipt_branch_name ?? row.branch_name,
+      zone_id: row.receipt_zone_id ?? row.zone_id,
+      zone_name: row.receipt_zone_name ?? row.zone_name,
+    }),
     total_xof: row.total_xof,
     paid_at_counter_xof: row.paid_at_counter_xof ?? 0,
     paid_online_xof: row.paid_online_xof ?? 0,
@@ -254,10 +278,18 @@ async function atBranch(tx: postgres.TransactionSql, purchaseId: string, branchI
   return rows.length > 0;
 }
 
-/** The roles whose capabilities hold `confirm_pickups` (the owner and a cashier: FQ35's default). */
-const CONFIRMERS: readonly StaffRole[] = (Object.keys(CAPABILITIES_BY_ROLE) as StaffRole[]).filter((role) =>
+/**
+ * The roles whose capabilities hold `confirm_pickups` (the owner and a cashier: FQ35's default), as the
+ * authorization module gives them. The redemption keeps its role, which the database takes as the owner's or
+ * a cashier's: a change to FQ35's answer that gives another role the capability fails here, as the API
+ * starts, until 0029's check and this module follow it.
+ */
+const CONFIRMERS = (Object.keys(CAPABILITIES_BY_ROLE) as StaffRole[]).filter((role) =>
   CAPABILITIES_BY_ROLE[role].includes("confirm_pickups"),
 );
+if (CONFIRMERS.some((role) => role !== "owner" && role !== "cashier")) {
+  throw new Error("purchases: a role other than the owner's or a cashier's confirms pickups; see 0029's redemption");
+}
 
 /**
  * The caller's grant the handover is recorded under, and its role: the owner's first, else their grant at
@@ -490,48 +522,96 @@ async function mayRedeem(
   return "refusal" in who ? who : { ...who, branch: { id: branch.id, merchantId: branch.merchantId } };
 }
 
+/** What the contract's refusals before the code read: the reservation as stored, its hold and deadline, the amount. */
+interface BeforeCode {
+  readonly stored: string;
+  readonly on_hold: boolean;
+  readonly deadline_us: string;
+  readonly amount_due_xof: number;
+}
+
 /**
- * The turns before the handover, each in a short transaction of its own (./read-limits.ts's rule): the
- * policy first (FORBIDDEN before the purchase is looked up); a key already answered passes, never limited;
- * the staff account's turn (`pickup_attempts`); then the purchase's: one not at the branch NOT_FOUND (T7);
- * at it, the purchase locked alone, its attempts in the window counted, RATE_LIMITED with the seconds left
- * past them, else the attempt kept (`app.pickup_attempt`: who, which request, when; never the code).
+ * The contract's refusals before the code, in its order, at `now` (T1): handed over or cancelled,
+ * STATE_CONFLICT; held by a case, PURCHASE_ON_HOLD; past its deadline, STATE_CONFLICT; another expected
+ * amount, BALANCE_CHANGED; money due without the shop's receipt number, INVALID_REQUEST naming it.
  */
-async function attemptTurns(
+function beforeCode(facts: BeforeCode, body: RedeemBody, now: ServerNow): Refused | undefined {
+  if (facts.stored !== "reserved") return CONFLICT;
+  if (facts.on_hold) return { refusal: "PURCHASE_ON_HOLD" };
+  if (now.epochMicroseconds >= (fromMicros(facts.deadline_us) ?? 0n)) return CONFLICT;
+  if (body.expected_balance_xof !== facts.amount_due_xof) return { refusal: "BALANCE_CHANGED" };
+  if (facts.amount_due_xof > 0 && body.counter_receipt_reference === undefined) {
+    return invalid("counter_receipt_reference");
+  }
+  return undefined;
+}
+
+/** RATE_LIMITED past a window that started at the first counted attempt (`first_us`), with the seconds left. */
+function limitedAt(firstUs: string | null, window: number, now: ServerNow): Refused {
+  const until = later(fromMicros(firstUs) ?? now.epochMicroseconds, window);
+  return { refusal: "RATE_LIMITED", facts: { retry_after_seconds: secondsLeft(until, now.epochMicroseconds, window) } };
+}
+
+/**
+ * The turn before the handover, in a short transaction of its own (./read-limits.ts's rule): the policy
+ * first (FORBIDDEN before the purchase is looked up); a key already answered passes, never limited; a
+ * purchase not at the branch NOT_FOUND (T7), counting nothing. Then the staff account's row and the
+ * purchase's locked, in that order, and the clock after them: the contract's refusals before the code
+ * (`beforeCode`), which count nothing, so a mistyped amount or receipt number never uses up a buyer's
+ * attempts, and a purchase handed over answers so; then, past 5 attempts on the purchase in the last 15
+ * minutes, or 30 by the account that made no redemption, RATE_LIMITED with the seconds left; else the attempt
+ * kept (`app.pickup_attempt`: who, which request, when; never the code). The limits guard the code's
+ * comparison alone. The handover's command checks all of it again under its own locks.
+ */
+async function attemptTurn(
   deps: Deps,
   request: FastifyRequest,
   receipt: Receipt,
   purchaseId: string,
-  branchId: string,
+  body: RedeemBody,
 ): Promise<Refused | undefined> {
-  const account = await deps.sql.begin(async (tx) => {
-    const who = await mayRedeem(deps, tx, request, branchId, false);
-    if ("refusal" in who) return who;
-    if (await receiptKept(tx, receipt)) return { replay: true } as const;
-    const read = await takeRead(deps, tx, who.person.userId, "pickup_attempts");
-    return "refusal" in read ? read : { userId: who.person.userId };
-  });
-  if ("refusal" in account) return account;
-  if ("replay" in account) return undefined;
   return deps.sql.begin(async (tx): Promise<Refused | undefined> => {
-    if (!(await atBranch(tx, purchaseId, branchId))) return NOT_FOUND;
+    const who = await mayRedeem(deps, tx, request, body.branch_id, false);
+    if ("refusal" in who) return who;
+    if (await receiptKept(tx, receipt)) return undefined;
+    if (!(await atBranch(tx, purchaseId, body.branch_id))) return NOT_FOUND;
+    const userId = who.person.userId;
+    // The account's row serializes its turns across its purchases and sessions; the purchase's, its turns
+    // across staff. Every turn takes them in this order, and holds nothing else.
+    await tx`SELECT 1 FROM app.app_user WHERE id = ${userId} FOR NO KEY UPDATE`;
     await tx`SELECT 1 FROM app.purchase WHERE id = ${purchaseId} FOR NO KEY UPDATE`;
     const now = await deps.clock.sample(tx);
-    const since = pgInstant(now.epochMicroseconds - BigInt(PURCHASE_ATTEMPTS.window) * 1000n);
-    const [seen] = await tx<{ attempts: number; first_us: string | null }[]>`
-      SELECT pg_catalog.count(*)::int4 AS attempts,
-             (EXTRACT(EPOCH FROM pg_catalog.min(attempted_at)) * 1000000)::int8::text AS first_us
-      FROM app.pickup_attempt WHERE purchase_id = ${purchaseId} AND attempted_at > ${since}
+    const [facts] = await tx<BeforeCode[]>`
+      SELECT r.state AS stored, r.on_hold, ${us(tx, tx`r.deadline`)} AS deadline_us,
+             p.amount_due_xof::int4 AS amount_due_xof
+      FROM app.purchase p JOIN app.reservation r ON r.id = p.reservation_id
+      WHERE p.id = ${purchaseId}
     `;
-    if (seen !== undefined && seen.attempts >= PURCHASE_ATTEMPTS.attempts) {
-      const until = later(fromMicros(seen.first_us) ?? now.epochMicroseconds, PURCHASE_ATTEMPTS.window);
-      const most = Math.ceil(PURCHASE_ATTEMPTS.window / 1000);
-      const left = Number((until - now.epochMicroseconds + 999_999n) / 1_000_000n);
-      return { refusal: "RATE_LIMITED", facts: { retry_after_seconds: Math.min(most, Math.max(1, left)) } };
+    if (facts === undefined) throw new Error("purchases: a purchase went missing under its lock");
+    const refused = beforeCode(facts, body, now);
+    if (refused) return refused;
+    const [purchase] = await tx<{ attempts: number; first_us: string | null }[]>`
+      SELECT pg_catalog.count(*)::int4 AS attempts, ${us(tx, tx`pg_catalog.min(attempted_at)`)} AS first_us
+      FROM app.pickup_attempt
+      WHERE purchase_id = ${purchaseId}
+        AND attempted_at > ${pgInstant(now.epochMicroseconds - BigInt(PURCHASE_ATTEMPTS.window) * 1000n)}
+    `;
+    if (purchase !== undefined && purchase.attempts >= PURCHASE_ATTEMPTS.attempts) {
+      return limitedAt(purchase.first_us, PURCHASE_ATTEMPTS.window, now);
+    }
+    const [account] = await tx<{ attempts: number; first_us: string | null }[]>`
+      SELECT pg_catalog.count(*)::int4 AS attempts, ${us(tx, tx`pg_catalog.min(a.attempted_at)`)} AS first_us
+      FROM app.pickup_attempt a
+      WHERE a.user_id = ${userId}
+        AND a.attempted_at > ${pgInstant(now.epochMicroseconds - BigInt(ACCOUNT_ATTEMPTS.window) * 1000n)}
+        AND NOT EXISTS (SELECT 1 FROM app.redemption d WHERE d.request_id = a.request_id)
+    `;
+    if (account !== undefined && account.attempts >= ACCOUNT_ATTEMPTS.attempts) {
+      return limitedAt(account.first_us, ACCOUNT_ATTEMPTS.window, now);
     }
     await tx`
       INSERT INTO app.pickup_attempt (id, purchase_id, branch_id, user_id, request_id, attempted_at)
-      VALUES (${newId("pat")}, ${purchaseId}, ${branchId}, ${account.userId}, ${request.id},
+      VALUES (${newId("pat")}, ${purchaseId}, ${body.branch_id}, ${userId}, ${request.id},
               ${pgInstant(now.epochMicroseconds)})
     `;
     return undefined;
@@ -550,14 +630,13 @@ interface Found {
 
 /**
  * Confirms the handover (redeemPurchase, "Confirmer la remise"; M17; spec §14, §28; T25; A10), with a key:
- * the turns (`attemptTurns`); the policy and the purchase at the branch named; T24's locks (ADR-042); the
- * policy again, its grants held, and the clock after the locks (T1). Then, in the contract's order: handed
- * over or cancelled, STATE_CONFLICT; held by a case, PURCHASE_ON_HOLD; past its deadline, STATE_CONFLICT;
- * another expected amount, BALANCE_CHANGED; money due without the shop's receipt number, INVALID_REQUEST
- * naming it; a line with fewer units on hand than the reservation (a count or a discrepancy found them
- * gone: spec §9), STATE_CONFLICT; a code that isn't the current one, PICKUP_CODE_REFUSED, the same for a
- * wrong and a replaced one. Nothing is written on any. Then the handover in this one transaction. The
- * record for retries keeps the code's keyed digest, never the code (the contract's Redemption; T13).
+ * the turn (`attemptTurn`); the policy and the purchase at the branch named; T24's locks (ADR-042); the
+ * policy again, its grants held, and the clock after the locks (T1). Then, in the contract's order, the
+ * refusals before the code (`beforeCode`); a line with fewer units on hand than the reservation (a count or
+ * a discrepancy found them gone: spec §9), STATE_CONFLICT; a code that isn't the current one,
+ * PICKUP_CODE_REFUSED, the same for a wrong and a replaced one. Nothing is written on any, beyond the
+ * turn's attempt. Then the handover in this one transaction. The record for retries keeps the code's
+ * keyed digest, never the code (the contract's Redemption; T13).
  * FQ46: the branch's standing isn't asked; a reservation made before a suspension is handed over until its
  * deadline.
  */
@@ -586,7 +665,7 @@ export async function redeemPurchase(deps: Deps, request: FastifyRequest, reply:
       return (await atBranch(tx, purchaseId, body.branch_id)) ? undefined : NOT_FOUND;
     },
   };
-  const turn = await attemptTurns(deps, request, receipt, purchaseId, body.branch_id);
+  const turn = await attemptTurn(deps, request, receipt, purchaseId, body);
   if (turn) return problem(reply, turn.refusal, turn.facts);
   return runCommand(deps, reply, receipt, async (tx): Promise<Outcome> => {
     const first = await mayRedeem(deps, tx, request, body.branch_id, false);
@@ -618,12 +697,9 @@ export async function redeemPurchase(deps: Deps, request: FastifyRequest, reply:
     const who = await mayRedeem(deps, tx, request, body.branch_id, true);
     if ("refusal" in who) return who;
     const { now } = who;
-    if (held.stored !== "reserved") return CONFLICT;
-    if (held.on_hold) return { refusal: "PURCHASE_ON_HOLD" };
-    if (now.epochMicroseconds >= (fromMicros(held.deadline_us) ?? 0n)) return CONFLICT;
-    if (body.expected_balance_xof !== seen.amount_due_xof) return { refusal: "BALANCE_CHANGED" };
+    const refused = beforeCode({ ...held, amount_due_xof: seen.amount_due_xof }, body, now);
+    if (refused) return refused;
     const due = seen.amount_due_xof > 0;
-    if (due && body.counter_receipt_reference === undefined) return invalid("counter_receipt_reference");
     if (line.on_hand < held.quantity) return CONFLICT;
     if (credential === undefined || !pickupCodeMatches(keys, seen.reservation_id, credential.digest, body.code)) {
       return { refusal: "PICKUP_CODE_REFUSED" };
@@ -646,19 +722,23 @@ export async function redeemPurchase(deps: Deps, request: FastifyRequest, reply:
       WHERE id = ${held.id}
     `;
     await tx`UPDATE app.pickup_credential SET voided_at = ${at} WHERE reservation_id = ${held.id} AND voided_at IS NULL`;
+    // The receipt names the branch as it is now, kept with it, so it never changes (T59).
     await tx`
-      INSERT INTO app.redemption (id, purchase_id, reservation_id, branch_id, grant_id, role, paid_at_counter_xof,
-                                  paid_online_xof, outstanding_xof, counter_receipt_reference, request_id,
-                                  handed_over_at)
-      VALUES (${newId("rdm")}, ${purchaseId}, ${held.id}, ${seen.branch_id}, ${grant.id}, ${grant.role},
-              ${seen.amount_due_xof}, 0, 0, ${due ? (body.counter_receipt_reference ?? null) : null}, ${request.id},
-              ${at})
+      INSERT INTO app.redemption (id, purchase_id, reservation_id, branch_id, branch_name, zone_id, zone_name,
+                                  grant_id, role, paid_at_counter_xof, paid_online_xof, outstanding_xof,
+                                  counter_receipt_reference, request_id, handed_over_at)
+      SELECT ${newId("rdm")}, ${purchaseId}, ${held.id}, b.id, b.name, z.id, z.name, ${grant.id}, ${grant.role},
+             ${seen.amount_due_xof}, 0, 0, ${due ? (body.counter_receipt_reference ?? null) : null}, ${request.id},
+             ${at}
+      FROM app.branch b JOIN app.zone z ON z.id = b.zone_id
+      WHERE b.id = ${seen.branch_id}
     `;
     await tx`
       UPDATE app.intent
       SET state = 'fulfilled', reserved_until = NULL, version = ${intent.version + 1}, updated_at = ${at}
       WHERE id = ${seen.intent_id}
     `;
+    // A purchase is written once, at its handover: its first and only version.
     await outbox(tx, {
       type: "purchase.redeemed",
       aggregateType: "purchase",
