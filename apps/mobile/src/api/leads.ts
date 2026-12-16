@@ -241,6 +241,8 @@ export type OwnOffer = {
   /** Its photos of the actual item, by id alone (T71): a revision keeps them by id. */
   photoIds: string[];
   sentAt: string;
+  /** The branch's thread with the buyer on this request, once open (6c). */
+  threadId: string | null;
   /** The server's time of the answer: a date's year is written against it (FQ29). */
   serverTime: string;
 };
@@ -264,6 +266,7 @@ export const ownOffer = (offer: BranchOfferBody): OwnOffer => ({
   note: offer.note ?? null,
   photoIds: [...offer.photo_ids],
   sentAt: offer.sent_at,
+  threadId: offer.thread_id ?? null,
   serverTime: offer.server_time,
 });
 

@@ -52,6 +52,8 @@ export type TheirOffer = TheirTerms & {
    * for when the answer says it (null in an answer from before the api lane's PR #161). The server
    * leaves it out while its total is above the request's budget (T8). */
   previous: (TheirTerms & { version: number; quantity: number | null }) | null;
+  /** The request's thread with this branch, once open (6c): the same one for each of its offers. */
+  threadId: string | null;
 };
 
 /** A request's offers, or one offer, with the server's time of the answer. */
@@ -74,7 +76,7 @@ const termsOf = (body: Terms): TheirTerms => ({
   warrantyMonths: body.warranty_months,
 });
 
-/** The offer's fields B09 shows, and no other: no storefront, thread or note (6c and later). */
+/** The offer's fields B09 shows, and no other: no storefront or note (later slices). */
 export const theirOffer = (body: BuyerOfferBody): TheirOffer => ({
   ...termsOf(body),
   id: body.id,
@@ -90,6 +92,7 @@ export const theirOffer = (body: BuyerOfferBody): TheirOffer => ({
   previous: body.previous
     ? { ...termsOf(body.previous), version: body.previous.version, quantity: body.previous.quantity ?? null }
     : null,
+  threadId: body.thread_id ?? null,
 });
 
 /** The most pages read in one go: a request gets far fewer offers. */

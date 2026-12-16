@@ -1221,5 +1221,30 @@
       "reconfirmStale": "La demande a encore changé. Elle vient d’être relue : vérifiez-la avant de reconfirmer.",
       "failedCommand": "Cette action n’a pas pu aboutir. Votre offre vient d’être relue."
     }
+  },
+  "thread": {
+    "title": "Conversation privée",
+    "open": "Conversation avec l’acheteur",
+    "reference": "Recherche {reference}",
+    "request": "{title} · quantité {count}",
+    "yourOffer": "Votre offre {product}",
+    "warranty": "Garantie",
+    "buyer": "Acheteur · {reference}",
+    "you": "Votre boutique · {zone}",
+    "spoken": "{author}, {date}. {body}",
+    "label": "Votre réponse",
+    "placeholder": "Écrire au sujet de cette offre…",
+    "send": "Envoyer le message",
+    "sending": "Envoi en cours…",
+    "older": "Messages précédents",
+    "olderLoading": "Chargement des messages précédents…",
+    "hidden": "Ce message a été masqué par Mon Bro.",
+    "readOnlyTitle": "Conversation fermée",
+    "readOnlyBody": "Cette demande n’est plus ouverte à votre boutique. Vous pouvez encore relire la conversation.",
+    "contactTitle": "Des coordonnées semblent apparaître",
+    "contactBody": "L’acheteur pourra lire ce message. Vous pouvez retirer les coordonnées avant d’envoyer.",
+    "refused": "Ce message n’a pas pu être envoyé. Il reste dans le champ.",
+    "readOnlyRefused": "Cette demande n’est plus ouverte à votre boutique. Votre message n’a pas été envoyé.",
+    "gone": "Cette conversation n’est plus disponible pour votre boutique."
   }
 }

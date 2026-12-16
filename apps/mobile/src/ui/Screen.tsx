@@ -43,9 +43,13 @@ type Props = {
   tabbed?: boolean;
   /** The back chevron, for a screen that returns the reader's focus to it. */
   backRef?: RefObject<ComponentRef<typeof Pressable> | null> | undefined;
+  /** Each new value scrolls the body to its end once laid out: a conversation's newest message, so
+   * its latest words and its field are in view (ux §02's next action); content added above it, older
+   * messages, leaves the body where the reader is. */
+  endKey?: string | null | undefined;
 };
 
-export function Screen({ title, onBack, backLabel, header, dock, children, testID, tabbed, backRef }: Props) {
+export function Screen({ title, onBack, backLabel, header, dock, children, testID, tabbed, backRef, endKey }: Props) {
   const insets = useSafeAreaInsets();
   const atEnd = useContext(OpensAtEnd);
   const hold = useContext(InLab);
@@ -57,6 +61,14 @@ export function Screen({ title, onBack, backLabel, header, dock, children, testI
         still?.();
       }
     : undefined;
+  const followed = useRef<string | null>(null);
+  const follow = () => {
+    toEnd?.();
+    if (endKey && endKey !== followed.current) {
+      followed.current = endKey;
+      scroll.current?.scrollToEnd({ animated: false });
+    }
+  };
   return (
     <KeyboardAvoidingView testID={testID} style={[styles.root, { paddingTop: insets.top }]} behavior="padding">
       {header}
@@ -88,7 +100,7 @@ export function Screen({ title, onBack, backLabel, header, dock, children, testI
         contentContainerStyle={styles.body}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={hold === null}
-        onContentSizeChange={toEnd}
+        onContentSizeChange={follow}
         onLayout={toEnd}
       >
         {children}

@@ -39,6 +39,9 @@ import {
   isStockMovementPage,
   isStockPage,
   isStorefrontPreview,
+  isThread,
+  isThreadMessage,
+  isThreadMessagePage,
   isTicket,
   isUpload,
   isVariant,
@@ -622,4 +625,38 @@ test("the buyer's offers are read as the contract gives them, and one missing wh
   expect(isIntentMatchPage({ ...page, next_cursor: 3 })).toBe(false);
   // A field the contract adds later is no reason to refuse the page.
   expect(isIntentMatchPage({ ...page, items: [{ ...card, something_new: 1 }] })).toBe(true);
+});
+
+test("a thread, its messages and a message sent are read as the contract gives them; one missing what B09's and M06's conversations show is refused (app/st2-offers-threads)", () => {
+  const threads = [...examples("openLeadThread"), ...examples("openOfferThread")] as Record<string, unknown>[];
+  expect(threads.length).toBeGreaterThan(1);
+  for (const value of threads) expect(isThread(value)).toBe(true);
+  const pages = examples("listThreadMessages") as {
+    items: Record<string, unknown>[];
+    thread: Record<string, unknown>;
+  }[];
+  expect(pages.length).toBeGreaterThan(1);
+  for (const value of pages) expect(isThreadMessagePage(value)).toBe(true);
+  const sent = examples("sendThreadMessage") as Record<string, unknown>[];
+  expect(sent.length).toBeGreaterThan(0);
+  for (const value of sent) expect(isThreadMessage(value)).toBe(true);
+  // A hidden message comes with an empty body, never its words (spec §19).
+  const hidden = pages.flatMap((page) => page.items).find((one) => one.hidden === true);
+  expect(hidden?.body).toBe("");
+  const [thread] = threads as [Record<string, unknown>];
+  const [message] = sent as [Record<string, unknown>];
+  const page = pages.find((one) => one.items.length > 0) as (typeof pages)[number];
+  for (const field of ["id", "intent_id", "branch", "state", "created_at"])
+    expect([field, isThread({ ...thread, [field]: undefined })]).toEqual([field, false]);
+  for (const field of ["id", "author", "body", "hidden", "sent_at"])
+    expect([field, isThreadMessage({ ...message, [field]: undefined })]).toEqual([field, false]);
+  // A message names its side alone, never a person or a role (FQ48).
+  expect(isThreadMessage({ ...message, author: "staff" })).toBe(false);
+  expect(isThread({ ...thread, state: "closed" })).toBe(false);
+  expect(isThread({ ...thread, branch: { id: "br_1" } })).toBe(false);
+  expect(isThreadMessagePage({ ...page, thread: undefined })).toBe(false);
+  expect(isThreadMessagePage({ ...page, server_time: undefined })).toBe(false);
+  expect(isThreadMessagePage({ ...page, items: [{ ...page.items[0], hidden: "no" }] })).toBe(false);
+  // A field the contract adds later is no reason to refuse the page.
+  expect(isThreadMessagePage({ ...page, items: [{ ...page.items[0], something_new: 1 }] })).toBe(true);
 });

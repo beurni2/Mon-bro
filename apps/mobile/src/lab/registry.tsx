@@ -48,7 +48,12 @@ import { changeOf } from "../requests/edit.ts";
 import type { Terms } from "../requests/terms.ts";
 import { Request, RequestWaiting } from "../screens/Request.tsx";
 import { CompareOffers, TheirOfferPage, type CompareProps, type TheirOfferProps } from "../screens/Compare.tsx";
-import { compareOf, referenceOf, type RequestFacts } from "../requests/matchWords.ts";
+import { ThreadScreen, type ComposerView, type ThreadProps } from "../screens/Thread.tsx";
+import { buyerCard, buyerLine, buyerMessages, compareLabel, waitingOf } from "../requests/threadWords.ts";
+import { proCard, proMessages } from "../pro/threadWords.ts";
+import { seemsToHoldContact } from "../requests/contact.ts";
+import type { ThreadLine } from "../api/threads.ts";
+import { compareOf, isHistory, referenceOf, stateAt, type RequestFacts } from "../requests/matchWords.ts";
 import type { TheirOffer } from "../api/matches.ts";
 import type { IntentBody } from "../api/shapes.ts";
 import {
@@ -133,6 +138,7 @@ import {
   fixtures,
   labCatalog,
   labCompare,
+  labThread,
   labCompose,
   labFind,
   labLeads,
@@ -1091,12 +1097,92 @@ const theirOfferPage = (offer: TheirOffer | null, more: Partial<TheirOfferProps>
         onOthers={noop}
         onRequest={noop}
         offline={false}
+        // Slice 6c: « Poser une question privée » where the flow offers it, an offer still in the
+        // comparison (F29).
+        {...(offer && !isHistory(stateAt(offer, more.now ?? compareNow)) ? { onAsk: noop } : {})}
         {...more}
       />
     </WithTabs>
   );
 };
 const [hisenseOffer] = labCompare.offers;
+/** B09 · Conversation privée (slice 6c), as handoff 3's part 1 F35 and F36 draw it; its other states
+ * built from components. */
+type ComposerKey = "thread.label" | "thread.send" | "thread.sending" | "thread.contactTitle" | "thread.contactBody";
+const threadComposer = (
+  audience: "buyer" | "pro",
+  placeholder: string,
+  typed = "",
+  more: Partial<ComposerView> = {},
+): ComposerView => {
+  const words = (key: ComposerKey) => (audience === "buyer" ? tb(key) : tp(key));
+  return {
+    label: words("thread.label"),
+    placeholder,
+    value: typed,
+    onChange: noop,
+    sendLabel: words("thread.send"),
+    sendingLabel: words("thread.sending"),
+    onSend: noop,
+    busy: false,
+    held: typed.trim() === "",
+    contact: seemsToHoldContact(typed)
+      ? { title: words("thread.contactTitle"), body: words("thread.contactBody") }
+      : null,
+    ...more,
+  };
+};
+const buyerThread = (
+  lines: readonly ThreadLine[] | null,
+  more: { closed?: boolean; typed?: string; composer?: Partial<ComposerView>; stopped?: ThreadProps["stopped"] } = {},
+) => {
+  const offer = labThread.offer;
+  const ready = !more.stopped;
+  return (
+    <WithTabs active="recherches">
+      <ThreadScreen
+        audience="buyer"
+        title={tb("thread.title")}
+        onBack={noop}
+        backLabel={tb("thread.back")}
+        heading={ready ? { name: offer.branch.name, line: buyerLine(offer) } : null}
+        card={ready ? buyerCard(offer, labThread.request, noop) : null}
+        messages={ready && lines ? buyerMessages(lines, offer, labThread.now) : null}
+        waiting={ready && lines && !more.closed ? waitingOf(lines, labThread.now) : null}
+        privateNote={tb("thread.private")}
+        compare={ready ? { label: compareLabel(labThread.offersReceived), onPress: noop } : null}
+        closed={ready && more.closed ? { title: tb("thread.readOnlyTitle"), body: tb("thread.readOnlyBody") } : null}
+        composer={
+          ready && !more.closed
+            ? threadComposer(
+                "buyer",
+                tb("thread.placeholder", { branch: offer.branch.name }),
+                more.typed ?? "",
+                more.composer ?? {},
+              )
+            : null
+        }
+        stopped={more.stopped ?? null}
+      />
+    </WithTabs>
+  );
+};
+/** M06 · Conversation privée (slice 6c), as handoff 3's part 2 F27 draws it, seen by a sales clerk;
+ * the thread read only built from components. */
+const proThread = (lines: readonly ThreadLine[], closed = false) =>
+  offersTab(
+    <ThreadScreen
+      audience="pro"
+      title={tp("thread.title")}
+      header={awaHeader}
+      role={vente}
+      card={proCard(labThread.leadOffer, labThread.lead)}
+      messages={proMessages(lines, labThread.lead, fixtures.pro.branch, labThread.now)}
+      closed={closed ? { title: tp("thread.readOnlyTitle"), body: tp("thread.readOnlyBody") } : null}
+      composer={closed ? null : threadComposer("pro", tp("thread.placeholder"))}
+      dockPlace={awaPlace}
+    />,
+  );
 /** B08 · Ajouter des zones (built from components). */
 const addZones = (props: Partial<AddZonesProps>) => (
   <WithTabs active="recherches">
@@ -1490,6 +1576,27 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     ),
   "B09-offre-declinee": () => theirOfferPage(labCompare.declined),
   "B09-offre-introuvable": () => theirOfferPage(null, { request: null, reference: null, stopped: { kind: "gone" } }),
+  "B09-conversation": () => buyerThread(labThread.answered),
+  "B09-conversation-bas": () => atEnd(buyerThread(labThread.answered)),
+  "B09-conversation-sans-reponse": () => buyerThread(labThread.waiting),
+  "B09-conversation-fermee": () => atEnd(buyerThread(labThread.answered, { closed: true })),
+  "B09-conversation-message-masque": () => buyerThread(labThread.hidden),
+  "B09-conversation-coordonnees": () => atEnd(buyerThread(labThread.answered, { typed: labThread.contact })),
+  "B09-conversation-non-confirmee": () =>
+    atEnd(
+      buyerThread(labThread.waiting, {
+        typed: "Est-elle livrée avec son support mural ?",
+        composer: {
+          notice: {
+            title: tb("thread.lostTitle"),
+            body: tb("thread.lostBody"),
+            retry: { label: tb("thread.retry"), onPress: noop },
+          },
+        },
+      }),
+    ),
+  "B09-conversation-introuvable": () =>
+    buyerThread(null, { stopped: { kind: "gone", title: tb("thread.goneTitle"), body: tb("thread.goneBody") } }),
   "B15-aucun-plan-dans-tes-zones": () => (
     <WithTabs active="bons-plans">
       <Plans kind="offers" zones={fixtures.zones} onKind={noop} />
@@ -1581,6 +1688,9 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M06-offre-retiree": () => offerPage(labOffers.withdrawn, labLeads.answered),
   "M06-offre-expiree": () => offerPage(labOffers.expired, labLeads.answered),
   "M06-offres": () => offersList(),
+  "M06-conversation": () => proThread(labThread.answered),
+  "M06-conversation-bas": () => atEnd(proThread(labThread.answered)),
+  "M06-conversation-fermee": () => atEnd(proThread(labThread.answered, true)),
   // Stage 1's shared catalog stays for M11's stock count until slice 3b (search(true): Mes
   // propositions at its foot).
   "M07-catalogue-partage": () => atEnd(search(true)),

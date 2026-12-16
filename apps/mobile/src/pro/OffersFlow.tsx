@@ -73,14 +73,14 @@ export const OFFERS = "/pro/offres";
 /** Each tab keeps its own way through an offer: from Demandes, the lead it answers; from Offres,
  * the list. Back always returns where the person came from. */
 const ROUTES = {
-  demandes: { page: OFFER_FROM_LEAD, compose: COMPOSE_FROM_LEAD },
-  offres: { page: "/pro/offres/offre", compose: "/pro/offres/reviser" },
+  demandes: { page: OFFER_FROM_LEAD, compose: COMPOSE_FROM_LEAD, thread: "/pro/demandes/conversation" },
+  offres: { page: "/pro/offres/offre", compose: "/pro/offres/reviser", thread: "/pro/offres/conversation" },
 } as const;
 const OFFER = ROUTES.offres.page;
 
 /** The tab an offer's screen is open in, its routes, and its home (where a screen closed for another
  * branch goes, T20). */
-function useRoutes() {
+export function useRoutes() {
   const inOffers = usePathname().startsWith(OFFERS);
   return { ...(inOffers ? ROUTES.offres : ROUTES.demandes), home: inOffers ? OFFERS : LEADS };
 }
@@ -116,7 +116,7 @@ function foldOffer(client: QueryClient, branchId: string, offer: OwnOffer, at: s
 }
 
 /** Whether the person may answer requests at the active branch, and the branch's id. */
-function useAnswering() {
+export function useAnswering() {
   const context = useProContext();
   const active = context.active;
   const branchId = active?.branch.id ?? "";
@@ -125,7 +125,7 @@ function useAnswering() {
 }
 
 /** The lead, read for the branch (memory only, as M05 reads it). */
-function useLead(branchId: string, intentId: string, enabled: boolean) {
+export function useLead(branchId: string, intentId: string, enabled: boolean) {
   const send = useApi();
   const lead = useQuery({
     queryKey: keys.branch(branchId, "lead", intentId),
@@ -137,7 +137,7 @@ function useLead(branchId: string, intentId: string, enabled: boolean) {
 }
 
 /** The branch's offer, read afresh (memory only). */
-function useOffer(branchId: string, offerId: string, enabled: boolean) {
+export function useOffer(branchId: string, offerId: string, enabled: boolean) {
   const send = useApi();
   const offer = useQuery({
     queryKey: offerKey(branchId, offerId),
@@ -742,6 +742,13 @@ export function OfferPageFlow() {
       onLeads={() => {
         router.navigate(LEADS);
       }}
+      onConversation={
+        found && (found.threadId !== null || found.state !== "ended")
+          ? () => {
+              router.push({ pathname: routes.thread, params: { id: found.id } });
+            }
+          : undefined
+      }
       offline={!online}
     />
   );

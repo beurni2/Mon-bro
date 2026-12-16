@@ -10,8 +10,9 @@
 // - F29 · Offre, F30 · Alternative, F33 · Offre modifiée, F34 · Offre expirée, F32 · Offre retirée
 //   (`TheirOfferPage`), and, built from components, declined, reserved, suspended and the decline
 //   asked first.
-// "Réserver" (slice 7) and "Poser une question privée" (6c) aren't offered yet. Every word comes from
-// src/requests/matchWords.ts; these screens only draw it.
+// "Réserver" (slice 7) isn't offered yet; "Poser une question privée" (6c) opens B09 / Conversation
+// (src/screens/Thread.tsx), drawn without F29's speech-bubble icon, which the app's icons don't have
+// (T50). Every word comes from src/requests/matchWords.ts; these screens only draw it.
 import { formatAmount } from "@monbro/domain/format";
 import { Image } from "expo-image";
 import type { ComponentRef, ReactNode, Ref } from "react";
@@ -341,6 +342,8 @@ export type TheirOfferProps = {
   /** F34's "Revenir aux autres offres", F32's "Revenir à ma recherche". */
   onOthers: () => void;
   onRequest: () => void;
+  /** « Poser une question privée » (6c): while the offer takes a thread, or once one is open. */
+  onAsk?: (() => void) | undefined;
   offline: boolean;
 };
 
@@ -579,6 +582,9 @@ function OfferBody(
           </Txt>
         </View>
       </Card>
+      {props.onAsk ? (
+        <Button kind="secondary" label={tb("thread.ask")} onPress={props.onAsk} testID="offer-ask" />
+      ) : null}
       {mayDecline(state) && !declining.asking ? (
         <Button
           kind="text"
