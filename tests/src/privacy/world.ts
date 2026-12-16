@@ -787,12 +787,30 @@ export function nameSentinel(label: string, visibleTo: readonly Role[]): Sentine
 }
 
 /**
+ * Every budget's and price's digits drawn in this process. A matrix part draws over a thousand (part 3,
+ * 1 327), most of them prices of eight digits of 1 to 5 (390 625 values), so two could match by chance,
+ * or a price sit inside a nine-digit budget or price; a cell's refused price then read as leaking in the
+ * answer that rightly shows the other (`ci` run 49738218280). Each is drawn again until no other holds it
+ * or sits in it.
+ */
+const TAKEN_AMOUNTS: string[] = [];
+
+function untakenDigits(draw: () => string): string {
+  let digits: string;
+  do digits = draw();
+  while (TAKEN_AMOUNTS.some((taken) => taken.includes(digits) || digits.includes(taken)));
+  TAKEN_AMOUNTS.push(digits);
+  return digits;
+}
+
+/**
  * An amount in whole F CFA, a request's private budget (T8): nine digits, each 1 to 5, so it can never
  * hold a planted code (whose first digit is 6 to 9), a number's forms (each holds a 0 or a 6), nor fit
- * in an instant's digits (eight at most in a row), and nothing else in an answer holds it by chance.
+ * in an instant's digits (eight at most in a row), and nothing else in an answer holds it by chance:
+ * no other budget or price holds it or sits in it (`untakenDigits`).
  */
 export function amountSentinel(label: string, visibleTo: readonly Role[]): Sentinel & { amount: number } {
-  const digits = Array.from({ length: 9 }, () => String(randomInt(1, 6))).join("");
+  const digits = untakenDigits(() => Array.from({ length: 9 }, () => String(randomInt(1, 6))).join(""));
   return { label, amount: Number(digits), forms: [digits], visibleTo };
 }
 
@@ -800,11 +818,14 @@ export function amountSentinel(label: string, visibleTo: readonly Role[]): Senti
  * An offer's price in whole F CFA (spec §5; T8, T32), for its branch and its buyer: within any request's
  * budget, eight digits each 1 to 5 (a budget's nine digits make at least 111 111 111); above every budget,
  * nine digits, the first 6 to 9 and the others 1 to 5 (at least 611 111 111). Like a budget, neither holds
- * a planted code (two digits of 6 to 9 in a row) and nothing else in an answer holds it by chance.
+ * a planted code (two digits of 6 to 9 in a row) and nothing else in an answer holds it by chance: no
+ * other price or budget holds it or sits in it (`untakenDigits`).
  */
 export function priceSentinel(label: string, visibleTo: readonly Role[], above = false): Sentinel & { amount: number } {
-  const rest = Array.from({ length: 8 }, () => String(randomInt(1, 6))).join("");
-  const digits = above ? `${String(randomInt(6, 10))}${rest}` : rest;
+  const digits = untakenDigits(() => {
+    const rest = Array.from({ length: 8 }, () => String(randomInt(1, 6))).join("");
+    return above ? `${String(randomInt(6, 10))}${rest}` : rest;
+  });
   return { label, amount: Number(digits), forms: [digits], visibleTo };
 }
 
