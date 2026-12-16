@@ -39,6 +39,7 @@ import { pickupCodeMatches, redemptionDigest } from "./pickup-codes.ts";
 import { allowed, branchFacts, type Refused } from "./pro.ts";
 import { secondsLeft } from "./read-limits.ts";
 import { releaseLapsed } from "./reservation-holds.ts";
+import { myReviewOf, reviewsOfPurchases, type ReviewRow } from "./review-reads.ts";
 import { branchOf, callerId, keysOf, mayConfirm, productOf, reservationAt, us } from "./reservations.ts";
 import { send } from "./respond.ts";
 import { lockLine, lockVariants, move, type Condition } from "./stock-ledger.ts";
@@ -118,6 +119,10 @@ interface PurchaseRow {
   readonly outstanding_xof: number | null;
   readonly counter_receipt_reference: string | null;
   readonly handed_over_by: "owner" | "cashier" | null;
+  /** Its buyer reviewed it (spec §20: one review per purchase). */
+  readonly reviewed: boolean;
+  /** Handed over to someone who works at the shop, then or since (FQ87): never reviewable. */
+  readonly shop_staff: boolean;
 }
 
 /**
@@ -143,7 +148,9 @@ function purchaseRows(tx: postgres.TransactionSql, rest: postgres.PendingQuery<p
            CASE WHEN d.id IS NULL THEN NULL ELSE ${us(tx, tx`d.handed_over_at`)} END AS handed_over_us,
            d.branch_name AS receipt_branch_name, d.zone_id AS receipt_zone_id, d.zone_name AS receipt_zone_name,
            d.paid_at_counter_xof::int4 AS paid_at_counter_xof, d.paid_online_xof::int4 AS paid_online_xof,
-           d.outstanding_xof::int4 AS outstanding_xof, d.counter_receipt_reference, d.role AS handed_over_by
+           d.outstanding_xof::int4 AS outstanding_xof, d.counter_receipt_reference, d.role AS handed_over_by,
+           EXISTS (SELECT 1 FROM app.review v WHERE v.purchase_id = p.id) AS reviewed,
+           d.id IS NOT NULL AND app.works_at_merchant(r.user_id, b.merchant_id, d.handed_over_at, ${at}) AS shop_staff
     FROM app.purchase p
     JOIN app.reservation r ON r.id = p.reservation_id
     LEFT JOIN app.redemption d ON d.purchase_id = p.id
@@ -198,15 +205,18 @@ function fieldsOf(row: PurchaseRow, deps: Pick<Deps, "storage">, now: ServerNow)
 }
 
 /**
- * Handed over and not yet reviewed (spec §20): every handed-over purchase until part 2's reviews
- * (docs/plans/stage-2-handover.md section 1).
+ * Handed over and not yet reviewed (spec §20: one review per purchase, once handed over), to a buyer who
+ * doesn't work at the shop (FQ87). With the review read after the row, a review written between the two
+ * reads shows and the purchase reads reviewed.
  */
-const reviewable = (row: PurchaseRow) => row.state === "collected";
+const reviewable = (row: PurchaseRow, review?: ReviewRow) =>
+  row.state === "collected" && !row.reviewed && review === undefined && !row.shop_staff;
 
-/** The contract's Purchase, for its buyer: never who confirmed the handover. */
-const purchaseOf = (row: PurchaseRow, deps: Pick<Deps, "storage">, now: ServerNow) => ({
+/** The contract's Purchase, for its buyer: its review once written; never who confirmed the handover. */
+const purchaseOf = (row: PurchaseRow, review: ReviewRow | undefined, deps: Pick<Deps, "storage">, now: ServerNow) => ({
   ...fieldsOf(row, deps, now),
-  reviewable: reviewable(row),
+  ...(review === undefined ? {} : { review: myReviewOf(review) }),
+  reviewable: reviewable(row, review),
 });
 
 /** The contract's BranchPurchase, for the branch's counter: the role that confirmed it, kept for audit. */
@@ -253,7 +263,7 @@ async function readOne(tx: postgres.TransactionSql, purchaseId: string, now: Ser
  * The policy on a purchase for its buyer (`reservation.own`, its reservation's): anyone else NOT_FOUND, exactly
  * as a missing one (T7), a guest UNAUTHENTICATED either way.
  */
-async function mayOwn(
+export async function mayOwn(
   deps: Deps,
   tx: postgres.TransactionSql,
   request: FastifyRequest,
@@ -317,14 +327,18 @@ async function confirmingGrant(
 
 /**
  * A purchase for its buyer (getPurchase; B23, B24): its state as of this read (T1), the receipt once handed
- * over, never the staff member who confirmed it. Anyone else NOT_FOUND (T7).
+ * over, its review once written (./reviews.ts), never the staff member who confirmed it. Anyone else
+ * NOT_FOUND (T7).
  */
 export async function getPurchase(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   const { purchase_id: purchaseId } = request.params as { purchase_id: string };
   const answer = await deps.sql.begin(async (tx) => {
     const who = await mayOwn(deps, tx, request, purchaseId);
     if ("refusal" in who) return who;
-    return { value: purchaseOf(await readOne(tx, purchaseId, who.now), deps, who.now) };
+    const row = await readOne(tx, purchaseId, who.now);
+    // The review after the row: never a row that reads reviewed without its review (READ COMMITTED).
+    const review = row.state === "collected" ? (await reviewsOfPurchases(tx, [purchaseId])).get(purchaseId) : undefined;
+    return { value: purchaseOf(row, review, deps, who.now) };
   });
   if ("refusal" in answer) return problem(reply, answer.refusal, answer.facts);
   return send(reply, 200, "self", "Purchase", answer.value);
@@ -448,6 +462,28 @@ function viewFilter(tx: postgres.TransactionSql, view: BranchView | undefined, a
     case "cancelled":
       return tx`${readState(tx, at)} = ${view}`;
   }
+}
+
+/**
+ * How many of the branch's purchases M16's `ready` and `on_hold` views show at `now` (T1), in one statement
+ * so no purchase counts in both or neither: M04's counts (./dashboard.ts). Only a reservation still stored
+ * reserved and not handed over can read ready, which its index finds.
+ */
+export async function countBranchPickups(
+  tx: postgres.TransactionSql,
+  branchId: string,
+  now: ServerNow,
+): Promise<{ ready: number; onHold: number }> {
+  const at = pgInstant(now.epochMicroseconds);
+  const [row] = await tx<{ ready: number; on_hold: number }[]>`
+    SELECT (pg_catalog.count(*) FILTER (WHERE ${viewFilter(tx, "ready", at)}))::int4 AS ready,
+           (pg_catalog.count(*) FILTER (WHERE ${viewFilter(tx, "on_hold", at)}))::int4 AS on_hold
+    FROM app.purchase p
+    JOIN app.reservation r ON r.id = p.reservation_id
+    LEFT JOIN app.redemption d ON d.purchase_id = p.id
+    WHERE r.branch_id = ${branchId} AND r.state = 'reserved' AND d.id IS NULL
+  `;
+  return { ready: row?.ready ?? 0, onHold: row?.on_hold ?? 0 };
 }
 
 /**

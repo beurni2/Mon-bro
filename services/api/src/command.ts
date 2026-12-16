@@ -403,7 +403,10 @@ export interface OutboxEvent {
     | "reservation.created"
     | "reservation.cancelled"
     | "reservation.expired"
-    | "purchase.redeemed";
+    | "purchase.redeemed"
+    | "review.created"
+    | "review.responded"
+    | "review.reported";
   readonly aggregateType:
     | "locality"
     | "zone"
@@ -420,7 +423,8 @@ export interface OutboxEvent {
     | "offer"
     | "thread"
     | "reservation"
-    | "purchase";
+    | "purchase"
+    | "review";
   readonly aggregateId: string;
   readonly aggregateVersion: number;
   readonly requestId: string;

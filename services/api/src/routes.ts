@@ -143,6 +143,8 @@ import {
   reissuePickupCode,
 } from "./reservations.ts";
 import { getBranchPurchase, getPurchase, listBranchPurchases, listMyPurchases, redeemPurchase } from "./purchases.ts";
+import { createReview, listBranchReviews, reportReview, respondToReview } from "./reviews.ts";
+import { getBranchDashboard } from "./dashboard.ts";
 import { submitVerification } from "./verification.ts";
 
 export type Handler = (deps: Deps, request: FastifyRequest, reply: FastifyReply) => Promise<FastifyReply>;
@@ -288,10 +290,13 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   redeemPurchase,
   getPurchase,
   listMyPurchases,
+  createReview,
+  listBranchReviews,
+  respondToReview,
+  reportReview,
+  getBranchDashboard,
 };
 
-const SLICE_6 =
-  "Stage 2, slice 6's part 2 (api/st2-reviews): reviews and M04 (docs/plans/stage-2-handover.md section 8)";
 const SLICE_7 = "Stage 2, slice 7 (api/st2-storefront): the public storefront (docs/plans/stage-2-api.md section 10)";
 const SLICE_8 =
   "Stage 2, slice 8 (api/st2-support): support cases, Studio's S04 and S05 (docs/plans/stage-2-api.md section 11)";
@@ -302,11 +307,6 @@ const SLICE_8 =
  * doesn't serve.
  */
 export const PLANNED: Readonly<Record<string, string>> = {
-  getBranchDashboard: SLICE_6,
-  createReview: SLICE_6,
-  listBranchReviews: SLICE_6,
-  respondToReview: SLICE_6,
-  reportReview: SLICE_6,
   getPublicStorefront: SLICE_7,
   listStorefrontReviews: SLICE_7,
   createSupportCase: SLICE_8,

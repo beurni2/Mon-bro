@@ -202,6 +202,19 @@ export const branchOf = (
   zone: { id: row.zone_id, name: row.zone_name },
 });
 
+/** The contract's BranchRef for the branch as it is now (./reviews.ts, ./dashboard.ts). */
+export async function readBranchRef(tx: postgres.TransactionSql, branchId: string): Promise<Record<string, unknown>> {
+  const [row] = await tx<
+    { branch_id: string; merchant_id: string; branch_name: string; zone_id: string; zone_name: string }[]
+  >`
+    SELECT b.id AS branch_id, b.merchant_id, b.name AS branch_name, z.id AS zone_id, z.name AS zone_name
+    FROM app.branch b JOIN app.zone z ON z.id = b.zone_id
+    WHERE b.id = ${branchId}
+  `;
+  if (row === undefined) throw new Error("reservations: a branch went missing in its own transaction");
+  return branchOf(row);
+}
+
 /** The contract's OfferProduct: the variant at the catalog version reserved (T72), its condition and label. */
 export const productOf = (
   row: Pick<ReservationRow, "variant_id" | "catalog_version" | "condition" | "alternative" | "product">,
