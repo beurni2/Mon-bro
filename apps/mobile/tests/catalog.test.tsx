@@ -41,6 +41,7 @@ import {
   session,
   stockAt,
   TV,
+  type Movement,
   world,
 } from "./fake-api.ts";
 
@@ -410,6 +411,38 @@ test("a reservation's hold and release read in the history by their own words, n
   expect(screen.queryByText(new RegExp(tp("stock.byBranch")))).toBeNull();
   expect(screen.queryByText(/SENTINEL_BUYER_NAME/)).toBeNull();
   expect(savedCache()).not.toContain("SENTINEL_BUYER_NAME");
+});
+
+test("a reservation handed over at the counter reads in the history by its own words, its units off the shelf, by the person who confirmed it (the api lane's slice 6)", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  stockAt(BRANCH, TV, { on_hand: 8, free: 8 });
+  world.movements.unshift({
+    id: "mvt_handover",
+    branch_id: BRANCH,
+    variant: { id: TV.id, label: TV.label },
+    condition: "new",
+    reason: "handover",
+    on_hand_delta: -2,
+    free_delta: 0,
+    reserved_delta: -2,
+    pooled_delta: 0,
+    counts_after: { on_hand: 8, free: 8, reserved: 0, pooled: 0 },
+    version_after: 3,
+    recorded_by: { source: "branch", display_name: "Awa" },
+    recorded_at: "2026-12-09T07:10:00.000Z",
+    // Planted: a buyer and a pickup code the whitelist must drop, never shown or kept (T9, FQ48).
+    buyer: { display_name: "SENTINEL_BUYER_NAME" },
+    pickup_code: "SENTINEL_PICKUP_CODE",
+  } as Movement);
+  signIn();
+  await renderRouter(app, { initialUrl: `/pro/boutique/article?variant=${TV.id}` });
+  expect(await screen.findByText(tp("stock.reason.handover"))).toBeTruthy();
+  // The units left the shelf with their buyer: signed, as any other movement off the shelf.
+  expect(screen.getByText(tp("stock.removed", { units: `2${NBSP}unités` }))).toBeTruthy();
+  expect(screen.getByText(new RegExp("^Awa · "))).toBeTruthy();
+  expect(screen.queryByText(new RegExp(tp("stock.byReservation")))).toBeNull();
+  expect(screen.queryByText(/SENTINEL_/)).toBeNull();
+  expect(savedCache()).not.toContain("SENTINEL_");
 });
 
 test("reserved units a discrepancy didn't find: the line and its history say how many are missing, free stock 0 (the api lane's slice 5 part 2)", async () => {

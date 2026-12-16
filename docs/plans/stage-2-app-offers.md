@@ -1,6 +1,6 @@
 # Stage 2, app lane, slice 6: offers (M06, B09) and their threads
 
-Branch `app/st2-offers`, from `main` at `8fa768d` (14 December 2026), merged as PR #157 (`5413014`); part 6b on `app/st2-offers-compare`, from `main` at `5413014` (15 December 2026). This is the app lane's Stage 2 plan, row 6 (`docs/plans/stage-2-app.md`).
+Branch `app/st2-offers`, from `main` at `8fa768d` (14 December 2026), merged as PR #157 (`5413014`); part 6b on `app/st2-offers-compare`, from `main` at `5413014` (15 December 2026); part 6c on `app/st2-offers-threads`, from `main` at `79846d7` (15 December 2026). This is the app lane's Stage 2 plan, row 6 (`docs/plans/stage-2-app.md`).
 
 **Sources:**
 
@@ -20,7 +20,7 @@ Offers are live on `dev` since the api lane's PR #156 (migration 0025, probe 92/
 - An offer above the buyer's budget answers NOT_FOUND to the buyer everywhere, decline included, and reads like any other to the branch (T8).
 - A revision restates every term, photos included: each photo the offer already has (any version) or a new `offer_photo` upload of the caller's.
 
-Threads (`listIntentThreads`, `openLeadThread`, `openOfferThread`, `listThreadMessages`, `sendThreadMessage`) come with the api lane's slice 4 part 2 (migration 0026), not merged yet.
+Threads (`listIntentThreads`, `openLeadThread`, `openOfferThread`, `listThreadMessages`, `sendThreadMessage`) come with the api lane's slice 4 part 2 (migration 0026), not merged yet. Since merged: the api lane's PR #158 (`41d437b`), on `dev` since 02:09 UTC on 15 December; part 6c below.
 
 ## Three parts, three PRs
 
@@ -176,3 +176,56 @@ The api lane's PR #161 (`cd61817`, on `dev` since its `deploy-dev` 49462205601) 
 - **The earlier version's quantity** (`src/api/shapes.ts` `isBuyerOffer`: optional, a whole number of at least 1; `src/api/matches.ts` `theirOffer` keeps it, null when the answer has none; `src/requests/matchWords.ts` `changesOf` reads it first, `quantityOf` only for an answer without it). Tests: `tests/match-words.test.ts` "the earlier version's own quantity, when the answer says it, wins …", `tests/api-shapes.test.ts` (0 and 1.5 refused, none accepted). Undoing either fails its test.
 - **The app's own filter dropped** (`withinBudget`): the server's rule is the one; the fake API answers as the server does (`tests/fake-api.ts` `served`), and `tests/compare.test.tsx` "an earlier version the server leaves out above the budget: the offer opens as a first one (T8)" checks the screen.
 - **F33 only with `previous`**, as before; `revised_at` alone opens nothing.
+
+## 6c: where it lives
+
+Branch `app/st2-offers-threads`, from `main` at `79846d7`, on the api lane's PR #158 (`41d437b`, migration 0026, on `dev`) and its readings relayed at 02:14 UTC on 15 December (its plan, `docs/plans/stage-2-threads.md` §7): one thread per request and branch, opening it again answers the same thread; a message under its idempotency key, the delivery id (T10, T54); 60 messages per account in 10 minutes, the 61st answered 429 before any lookup and the same key sent again, a key already answered never limited; a thread the request no longer admits for the branch reads `read_only` and answers STATE_CONFLICT to a send, still read; a message Mon Bro hid comes `hidden` with an empty body on both sides; words that look like contact details are not refused (the other side may report them); a message names its side, `buyer` or `branch`, never a person (FQ48); an offer above the budget answers NOT_FOUND to the buyer (T8). Not in 6c: reporting a message (`reportThreadMessage`) and a request's threads listed (`listIntentThreads`), 6d's.
+
+- `apps/mobile/src/api/threads.ts`: `ownThread` and `threadLine`, the whitelists (a thread's id, request, branch and state; a message's side, words, hidden and time; a hidden message's words dropped by the app too); `threadPage` (30 messages a page, the newest first, from a cursor; an answer about another thread, request or branch is no answer); `foldPages` (the pages read, the oldest message first, each once); `openOfferThread` (the buyer, from an offer) and `openLeadThread` (the branch, naming itself, T20), each checked for its request and branch; `sendThreadMessage` (the branch named by staff, the answer's side checked).
+- `src/api/shapes.ts`: `isThread`, `isThreadMessage`, `isThreadMessagePage`; `thread_id` on a buyer's offer and a branch's offer (`src/api/matches.ts` `theirOffer`, `src/api/leads.ts` `ownOffer`).
+- `src/api/keys.ts` `thread` (the buyer's), Espace Pro's under its branch (`branch(branchId, "thread", id)`, needing `answer_requests`: `src/api/cache.ts` `NEEDS`); neither persisted (T14).
+- `src/screens/Thread.tsx` draws both sides; `src/requests/threadWords.ts` and `src/pro/threadWords.ts` say them; `src/requests/ThreadFlow.tsx` (`BuyerThreadScreen`, `useThread`, `withSent`, `openedPages`) and `src/pro/ThreadFlow.tsx` (`ProThreadFlow`) run them.
+- Routes: `app/(acheteur)/recherches/[id]/conversation.tsx` (`?offre=<id>`), `app/pro/offres/conversation.tsx` and `app/pro/demandes/conversation.tsx` (`?id=<offer>`).
+- `src/ui/Screen.tsx` `endKey`: a conversation scrolls to its newest message as it comes.
+
+## 6c: the screens
+
+**B09 / Conversation (F35) and Conversation sans réponse (F36).** « Conversation privée », the branch's name, « Gounghin · Offre TCL 43″ Smart TV Wi-Fi », the request's card (« Recherche RCH7-K4TX », « Téléviseur 43 pouces · quantité 1 », « Offre » and the total, « Voir l’offre TCL »), the messages: « Toi » set in on the right, « Maison Awa · Gounghin » on the left, each with its time in branch time; F36's « En attente de réponse », « Ta question a été envoyée. » and « Envoyée le … » after the buyer's last message while the branch hasn't answered; « Seule cette boutique peut lire cet échange. », « Comparer les 2 offres » (the offers the buyer sees now), « Ton message », « Écrire à Maison Awa… » and « Envoyer », held until there are words. Reached from B09 / Offre's « Poser une question privée » (F29, under the branch's card) while the offer is in the comparison, or once its thread exists.
+
+**M06 / Conversation (F27).** Espace Pro's header, « Rôle · Vente », « Conversation privée », the request's card (« Recherche … », its product and quantity now, « Votre offre … » and its total, « Garantie »), the buyer by « Acheteur · » and the request's reference alone, never a name or a phone (FQ48), the branch's own messages « Votre boutique · Gounghin » set in on the right, « Votre réponse », and « Maison Awa · Gounghin » above « Envoyer le message » (T20). Reached from M06's offer by « Conversation avec l’acheteur » (no frame draws the way in; FQ34's default).
+
+**Built from components:** a closed thread (« Conversation fermée », still read, no field), a message Mon Bro hid (« Ce message a été masqué par Mon Bro. »), words that look like contact details (said under the field, never refused), a send not confirmed (« Message non confirmé », « Réessayer » with the same delivery id), a thread not opened (« Message non envoyé », its retry opening it under the same key), too many messages (the server's wait), older messages (« Messages précédents »), being read, offline, failed, and gone (T7, the same words for an offer above the budget, another buyer's or none).
+
+**Reading.** The messages are read when the screen opens and every 30 s while it shows and the phone is online, page by page further back, kept in memory only (T14); a message just sent shows at once, once. The first message opens the thread, which shows at once, empty, with its field, while its first read runs.
+
+## 6c: tests first (`tests/threads.test.tsx`, `tests/thread-words.test.tsx`, `tests/api-shapes.test.ts`, `tests/api-cache.test.ts`, `tests/match-words.test.ts`, `tests/lab.test.ts`)
+
+- The first message opens the thread from the offer, then goes under its own key, the buyer naming no branch; the field stays while the first read runs.
+- A lost send is retried under the same key and lands once, also a first message's in the thread just opened (never a second opening); a lost opening is retried under its key; other words get a new key; too many says the wait and keeps the key.
+- The branch's reply by its name (FQ48); F36's wait; the reply read in every half minute, not offline; offline nothing is sent.
+- A closed thread is read, never written; STATE_CONFLICT closes it; a hidden message shows Mon Bro's note, its words neither shown nor kept, even from an answer that carried them; contact-like words said.
+- An offer above the budget reads as not there (T7, T8); a thread answered for another branch or request shows nothing; older pages the oldest first, each once.
+- M06: the branch opens its lead's thread naming itself and sends with its id (T20); the buyer by reference alone (FQ48); an ended lead read-only; a lost send and 429 under one key; STATE_CONFLICT; the branch's side kept under the branch and gone with its access; another branch chosen closes the conversation.
+- Nothing of a thread on the phone's storage (T14); the whitelists; the request's quantity on the shop's card (T26); the conversation follows its newest message.
+
+## 6c: the Lab's states
+
+From the frames: `B09-conversation` (with `-bas`), `B09-conversation-sans-reponse`, `M06-conversation` (with `-bas`). Built from components: `B09-conversation-fermee`, `B09-conversation-message-masque`, `B09-conversation-coordonnees`, `B09-conversation-non-confirmee`, `B09-conversation-introuvable`, `M06-conversation-fermee`. B09 / Offre's states now show « Poser une question privée » where the flow offers it.
+
+## 6c: what the independent review changed
+
+A fresh reviewer read the slice before its first commit (no must-fix, 10 should-fix, 8 nits). Fixed:
+
+- **The first message kept its field:** the thread just opened is put in memory, empty, before its first read, so the field, the keyboard and a lost send's « Réessayer » stay (`openedPages`); test "the first message keeps its field …".
+- **« Réessayer » runs the send as it is now:** the notice keeps only its words, its retry built at each render, so a first message's retry goes to the thread opened meanwhile, never opening another; test "a first message whose answer was lost, its thread opened, …".
+- **An answer about another request or branch is no answer:** `threadPage`, `openOfferThread` check the request and the branch, `sendThreadMessage` the side; test "a thread answered for another branch or request …".
+- **Espace Pro's side under its branch:** `branch(branchId, "thread", id)`, needing `answer_requests` (`NEEDS`), so it goes with the access; `useLost` on its read; test in "M06's conversation names the buyer …".
+- **The whitelists tested:** `tests/thread-words.test.tsx`; the hidden message's test now answers its words, and checks memory.
+- **Order, dedupe and more cases tested:** the older pages' order, `foldPages`, `withSent`, offline, the half-minute read, a lost opening, M06's lost send, 429, STATE_CONFLICT and T20.
+- **F35's and F27's author and time** semibold in the secondary colour, as drawn (`Txt` `fine`).
+- **Espace Pro's failed read** says « Réessayez plus tard. » when the service is unavailable, its offline words only offline (T48).
+- **A long conversation opens at its newest message** and follows each new one; older messages loaded above leave it where it is (`Screen` `endKey`; test "a conversation scrolls to its end …").
+- **The shop's card** says the request's quantity now, not the offer's (T26).
+- Nits: the flows' comments say when the messages are read; a thread not opened says nothing was sent (« Message non envoyé »); the offer names its thread at once in memory; the Lab's imports; Espace Pro's unused `thread.back`.
+
+Answered, not changed: every loaded page is read again each half minute (a conversation rarely passes a page; `maxPages` would drop the older ones the buyer asked for); a thread closed on this screen stays closed until it's opened again (the api lane's plan reopens one only with its lead); B09 / Offre's inventory row keeps its earlier « not built » note, the new « Since » note after it (the rows are append-only).

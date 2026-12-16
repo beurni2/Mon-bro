@@ -32,7 +32,7 @@ import {
 } from "../screens/Compare.tsx";
 import { tooManyTitle } from "../screens/failures.ts";
 import { useAnnounce, useFocusOnClose } from "../ui/a11y.ts";
-import { compareOf, mayDecline, referenceOf, stateAt, type RequestFacts } from "./matchWords.ts";
+import { compareOf, isHistory, mayDecline, referenceOf, stateAt, type RequestFacts } from "./matchWords.ts";
 
 /** How often, at the longest, the server's time is moved on by the phone's clock between reads. */
 const TICK_MS = 30_000;
@@ -380,6 +380,13 @@ export function TheirOfferScreen() {
         onRequest={() => {
           router.dismissTo({ pathname: "/recherches/[id]", params: { id: intentId } });
         }}
+        onAsk={
+          mine && (mine.threadId !== null || !isHistory(stateAt(mine, now)))
+            ? () => {
+                router.push({ pathname: "/recherches/[id]/conversation", params: { id: intentId, offre: offerId } });
+              }
+            : undefined
+        }
         openerRef={opener}
         offline={!online}
       />

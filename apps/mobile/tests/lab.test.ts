@@ -247,6 +247,27 @@ test("B09's states each sit beside their own frame (app/st2-offers-compare)", ()
     expect(STATES.find((s) => s.id === id)?.reference).toBeUndefined();
 });
 
+test("B09's and M06's conversations sit beside their frames; their other states are built from components (app/st2-offers-threads)", () => {
+  const framed: [string, string][] = [
+    ["B09-conversation", "B09-conversation"],
+    ["B09-conversation-bas", "B09-conversation"],
+    ["B09-conversation-sans-reponse", "B09-conversation-sans-reponse"],
+    ["M06-conversation", "M06-conversation"],
+    ["M06-conversation-bas", "M06-conversation"],
+  ];
+  for (const [id, frame] of framed)
+    expect(STATES.find((s) => s.id === id)?.reference).toBe(`design/reference/screens/${frame}.png`);
+  for (const id of [
+    "B09-conversation-fermee",
+    "B09-conversation-message-masque",
+    "B09-conversation-coordonnees",
+    "B09-conversation-non-confirmee",
+    "B09-conversation-introuvable",
+    "M06-conversation-fermee",
+  ])
+    expect(STATES.find((s) => s.id === id)?.reference).toBeUndefined();
+});
+
 test("lab:states prints the list", () => {
   const printed = execFileSync(process.execPath, [join(__dirname, "../scripts/lab-states.mts")], { encoding: "utf8" });
   expect(JSON.parse(printed)).toEqual(STATES);

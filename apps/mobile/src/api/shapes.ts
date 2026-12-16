@@ -53,6 +53,9 @@ import type {
   StockMovementPage,
   StockPage,
   StorefrontPreview,
+  Thread,
+  ThreadMessage,
+  ThreadMessagePage,
   Upload,
   UploadTicket,
   Variant,
@@ -90,8 +93,13 @@ export type ProposalWithdrawalBody = Static<typeof CatalogProposalWithdrawal>;
 type Uncovered = { uncovered?: number };
 export type StockLineBody = Static<typeof StockLine> & { counts: Uncovered };
 export type StockPageBody = Static<typeof StockPage>;
-/** `uncovered_delta`: the change in uncovered units, given only when not zero (slice 5 part 2). */
-export type MovementBody = Static<typeof StockMovement> & { counts_after: Uncovered; uncovered_delta?: number };
+/** `uncovered_delta`: the change in uncovered units, given only when not zero (slice 5 part 2); a
+ * reservation's handover at the counter (the api lane's slice 6 part 1), in the contract once it merges. */
+export type MovementBody = Omit<Static<typeof StockMovement>, "reason"> & {
+  reason: Static<typeof StockMovement>["reason"] | "handover";
+  counts_after: Uncovered;
+  uncovered_delta?: number;
+};
 export type MovementPageBody = Static<typeof StockMovementPage>;
 export type PreviewBody = Static<typeof StorefrontPreview>;
 export type StaffGrantBody = Static<typeof StaffGrant>;
@@ -131,6 +139,10 @@ export type OfferReviseBody = Static<typeof OfferRevise>;
 /** Slice 6b (B09): an offer as its request's buyer reads it, and the request's offers. */
 export type BuyerOfferBody = Static<typeof BuyerOffer>;
 export type IntentMatchPageBody = Static<typeof IntentMatchPage>;
+/** Slice 6c (B09, M06): a private thread between a request's buyer and one branch, and its messages. */
+export type ThreadBody = Static<typeof Thread>;
+export type ThreadMessageBody = Static<typeof ThreadMessage>;
+export type ThreadMessagePageBody = Static<typeof ThreadMessagePage>;
 /** An invitation waiting for the caller, with what it would give at its branch: the api lane adds
  * `capabilities` in its slice 7 (agreed 2026-12-10); until the contract has it, it may be absent. */
 export type InvitationBody = ProBody["invitations"][number];
@@ -508,7 +520,8 @@ export const isStockLine = (value: unknown): value is StockLineBody =>
 export const isStockPage = (value: unknown): value is StockPageBody => isPageOf(value, isStockLine);
 
 /** Stage 1's reasons, then a reservation's hold and its release (the api lane's slice 5: they move
- * units between free and reserved, none on hand). */
+ * units between free and reserved, none on hand), and its handover at the counter (its slice 6: the
+ * reserved units leave the shelf with their buyer, recorded by the branch's person who confirmed it). */
 const MOVEMENT_REASONS = [
   "received",
   "shelf_sale",
@@ -518,6 +531,7 @@ const MOVEMENT_REASONS = [
   "merge_in",
   "reserve",
   "release",
+  "handover",
 ];
 const MOVEMENT_SOURCES = ["branch", "studio", "reservation"];
 
@@ -979,6 +993,7 @@ export const isBranchOffer = (value: unknown): value is BranchOfferBody =>
   isListOf(value.photo_ids, isText) &&
   oneOf(...BRANCH_OFFER_STATES)(value.state) &&
   isInstant(value.sent_at) &&
+  isOptional(value.thread_id, isText) &&
   isInstant(value.server_time);
 
 /** One of the branch's offers as Offres lists it (slice 6a): its product, total, validity and state,
@@ -1045,8 +1060,35 @@ export const isBuyerOffer = (value: unknown): value is BuyerOfferBody =>
       isOptional(previous.quantity, (quantity) => isWhole(quantity, 1)) &&
       isOfferTerms(previous),
   ) &&
+  isOptional(value.thread_id, isText) &&
   isInstant(value.server_time);
 
 /** `GET /v1/intents/{id}/matches` (B09): the request's offers in the order asked. */
 export const isIntentMatchPage = (value: unknown): value is IntentMatchPageBody =>
   isPageOf(value, isBuyerOffer) && isInstant((value as Fields).server_time);
+
+// Stage 2, slice 6c: the private threads (B09, M06; spec §5; T10, FQ48).
+
+/** A thread between a request's buyer and one branch: open, or read-only once the request ended for
+ * the branch. */
+export const isThread = (value: unknown): value is ThreadBody =>
+  isObject(value) &&
+  isText(value.id) &&
+  isText(value.intent_id) &&
+  isBranchRef(value.branch) &&
+  oneOf("open", "read_only")(value.state) &&
+  isOptional(value.last_message_at, isInstant) &&
+  isInstant(value.created_at);
+
+/** One message, by its side alone, never a person (FQ48); a hidden one has an empty body. */
+export const isThreadMessage = (value: unknown): value is ThreadMessageBody =>
+  isObject(value) &&
+  isText(value.id) &&
+  oneOf("buyer", "branch")(value.author) &&
+  typeof value.body === "string" &&
+  typeof value.hidden === "boolean" &&
+  isInstant(value.sent_at);
+
+/** `GET /v1/threads/{id}/messages`: the thread as it is now, then a page of messages, newest first. */
+export const isThreadMessagePage = (value: unknown): value is ThreadMessagePageBody =>
+  isPageOf(value, isThreadMessage) && isThread((value as Fields).thread) && isInstant((value as Fields).server_time);
