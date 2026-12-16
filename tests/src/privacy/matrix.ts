@@ -8897,7 +8897,9 @@ export const MATRIX: readonly Row[] = [
   {
     // Public (W03, B31; spec §18; T16): the same PublicStorefront as the preview, for anyone alike, once its
     // merchant is published; missing to everyone until then, its own staff included, as an id nobody holds
-    // (T7). Its photos' public copies come with part 2 (docs/plans/stage-2-storefront.md).
+    // (T7). Its photos are their public copies (ADR-056): the world's planted copy of the place's photo
+    // reads here, everyone's; the copy of its photo taken off, and the unpublished first branch's photo's,
+    // nobody's (the sentinels' keys).
     operationId: "getPublicStorefront",
     states: [
       {

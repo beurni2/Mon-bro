@@ -24,9 +24,11 @@
 //   a document's read URL for Studio, of the document the path names, with its download name;
 //   createStudioCatalogUpload's `upload.upload_url` for the admin, of the pending object it names, and
 //   createCatalogImageReadUrl's `url`, a signed read URL of the image's own checked original (the
-//   matrix names its upload beside the path's image); and an approved library image's public squares (ADR-046), each `sizes[].url`
-//   on a public card or Studio's record, a square of the image its own object names, at its side. In
-//   no other field, header, answer or log line (T14, T57).
+//   matrix names its upload beside the path's image); an approved library image's public squares (ADR-046), each `sizes[].url`
+//   on a public card or Studio's record, a square of the image its own object names, at its side; and a
+//   published storefront's photos' public copies (ADR-056), each `storefront.photos[].url` on the public
+//   page, at a copy's versioned path (the storefront shows no id: the sentinels hold each copy's key to
+//   its storefront). In no other field, header, answer or log line (T14, T57).
 import { hostname } from "node:os";
 import { ApiError } from "@monbro/contracts";
 import { FAKE_STORAGE_BASE, PRIVATE_BUCKET, PUBLIC_BUCKET } from "@monbro/api/testing";
@@ -1118,6 +1120,11 @@ const SIGNED_FORMS = {
     `^${escaped(FAKE_STORAGE_BASE)}/object/public/${PUBLIC_BUCKET.id}/catalog/(img_[A-Za-z0-9_-]{1,64})/[1-9][0-9]{0,8}/(160|320|640|1200)\\.jpg$`,
     "u",
   ),
+  // A published storefront's photo's public copy (ADR-056): never signed, at its key's versioned path.
+  copy: new RegExp(
+    `^${escaped(FAKE_STORAGE_BASE)}/object/public/${PUBLIC_BUCKET.id}/branch/(bpc_[A-Za-z0-9_-]{1,64})/[1-9][0-9]{0,8}\\.jpg$`,
+    "u",
+  ),
 } as const;
 
 function escaped(text: string): string {
@@ -1187,6 +1194,9 @@ const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   updateBranch: [BRANCH_PHOTOS],
   getStorefrontPreview: [
     { audience: "storefront", path: ["storefront", "photos", "[]", "url"], kind: "read", object: null },
+  ],
+  getPublicStorefront: [
+    { audience: "storefront", path: ["storefront", "photos", "[]", "url"], kind: "copy", object: null },
   ],
   getStudioVerification: [DOSSIER_PHOTOS],
   decideVerification: [DOSSIER_PHOTOS],

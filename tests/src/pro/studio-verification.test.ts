@@ -434,6 +434,25 @@ describe("a decision (decideVerification; spec §19)", () => {
     expect(audit).toEqual({ reason: null });
   });
 
+  it("queues the public copy of each photo an approval or a restriction publishes, and none for any other decision (ADR-056)", async () => {
+    const derives = (photo: string) => kit.sql<{ state: string }[]>`
+      SELECT state FROM app.job WHERE kind = 'branch_photo.derive' AND subject_id = ${photo}`;
+    for (const [decision, published] of [
+      [{ decision: "approve", permitted_activities: ["answer_requests"] }, true],
+      [{ decision: "restrict", permitted_activities: ["answer_requests"], reason: "Pas encore de plans." }, true],
+      [{ decision: "request_information", requested_items: ["identity_document"], reason: "Illisible." }, false],
+      [{ decision: "reject", reason: "Adresse introuvable." }, false],
+    ] as const) {
+      const boutique = await submitted();
+      // The worker's look at the photo when it was attached, before Studio decided: nothing to copy yet.
+      await kit.sql`UPDATE app.job SET state = 'done' WHERE subject_id = ${boutique.photo}`;
+      expect((await decideAs(admin.access, boutique.verificationId, decision)).statusCode).toBe(201);
+      expect((await derives(boutique.photo)).map((job) => job.state).sort()).toEqual(
+        published ? ["done", "queued"] : ["done"],
+      );
+    }
+  });
+
   it("requests information with the items and the reason the shop reads", async () => {
     const boutique = await submitted();
     const answer = await decideAs(admin.access, boutique.verificationId, {

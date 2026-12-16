@@ -37,8 +37,8 @@ export async function removeMerchants(
   await tx`LOCK TABLE app.staff_grant IN ACCESS EXCLUSIVE MODE`;
   await tx`LOCK TABLE app.staff_invitation IN ACCESS EXCLUSIVE MODE`;
   await tx`
-    LOCK TABLE app.branch_photo, app.verification_document, app.verification_event, app.catalog_proposal_photo,
-               app.catalog_proposal_exchange, app.catalog_proposal IN ACCESS EXCLUSIVE MODE`;
+    LOCK TABLE app.branch_photo_copy, app.branch_photo, app.verification_document, app.verification_event,
+               app.catalog_proposal_photo, app.catalog_proposal_exchange, app.catalog_proposal IN ACCESS EXCLUSIVE MODE`;
   await tx`LOCK TABLE app.catalog_image, app.catalog_version IN ACCESS EXCLUSIVE MODE`;
   // What 0023 to 0026 keep: the requests these accounts made, those told to, reported, offered or written on
   // by the merchants' branches or these accounts, and those showing a photo of theirs.
@@ -74,6 +74,12 @@ export async function removeMerchants(
   // What 0008 keeps: the photos and documents of these merchants or made by these accounts, and the
   // merchants' verification history.
   const uploads = tx`SELECT id FROM app.upload WHERE merchant_id = ANY(${merchants}) OR uploader_id = ANY(${users})`;
+  // What 0031 keeps: those photos' public copies' records, and their jobs.
+  const photos = tx`SELECT upload_id FROM app.branch_photo WHERE merchant_id = ANY(${merchants}) OR upload_id IN (${uploads})`;
+  await tx`DELETE FROM app.job WHERE kind IN ('branch_photo.derive', 'branch_photo.withdraw') AND subject_id IN (${photos})`;
+  await tx`ALTER TABLE app.branch_photo_copy DISABLE TRIGGER branch_photo_copy_kept`;
+  await tx`DELETE FROM app.branch_photo_copy WHERE photo_id IN (${photos})`;
+  await tx`ALTER TABLE app.branch_photo_copy ENABLE TRIGGER branch_photo_copy_kept`;
   await tx`ALTER TABLE app.branch_photo DISABLE TRIGGER branch_photo_kept`;
   await tx`DELETE FROM app.branch_photo WHERE merchant_id = ANY(${merchants}) OR upload_id IN (${uploads})`;
   await tx`ALTER TABLE app.branch_photo ENABLE TRIGGER branch_photo_kept`;

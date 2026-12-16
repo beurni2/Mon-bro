@@ -9,7 +9,15 @@ export { newSecret, plantSession, recordingSms, seal, testAuth, totpAt, type Rec
 export type { AuthConfig } from "./auth/config.ts";
 export type { Client, IssuedSession } from "./auth/sessions.ts";
 export { FAKE_STORAGE_BASE, fakeStorage, type FakeStorage, type StoredObject } from "./storage/testing.ts";
-export { derivativePath, PRIVATE_BUCKET, PUBLIC_BUCKET, PUBLIC_CACHE_CONTROL } from "./storage/buckets.ts";
+export {
+  branchPhotoPath,
+  derivativePath,
+  PRIVATE_BUCKET,
+  PUBLIC_BUCKET,
+  PUBLIC_CACHE_CONTROL,
+} from "./storage/buckets.ts";
+export { ENSURE_BATCH, ensureBranchPhotoCopies } from "./branch-photo-jobs.ts";
+export { FITTED_SIDE } from "./media/fitted.ts";
 export {
   imageFacts,
   plainPng,
