@@ -1159,6 +1159,16 @@ describe("M07 and M11 (slice 6)", () => {
     );
   });
 
+  test("a reservation handed over at the counter reads its own words, its units off the shelf, by the person who confirmed it", async () => {
+    await show("M11-historique");
+    expect(screen.getByTestId("stock-movement-mvt_handover").props.accessibilityLabel).toBe(
+      [
+        `${tp("stock.reason.handover")}, −2${NBSP}unités`,
+        tp("stock.by", { who: "Awa", when: formatFullDateTime("2026-12-01T16:45:00.000Z") }),
+      ].join(". "),
+    );
+  });
+
   test("F38's Vérification nécessaire shows while units are reserved or in a Plan d'offre, and only then", async () => {
     const committed = await show("M11-ecart");
     expect(screen.getByTestId("stock-gap-check")).toBeTruthy();

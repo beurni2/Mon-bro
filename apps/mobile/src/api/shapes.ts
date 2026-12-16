@@ -93,8 +93,13 @@ export type ProposalWithdrawalBody = Static<typeof CatalogProposalWithdrawal>;
 type Uncovered = { uncovered?: number };
 export type StockLineBody = Static<typeof StockLine> & { counts: Uncovered };
 export type StockPageBody = Static<typeof StockPage>;
-/** `uncovered_delta`: the change in uncovered units, given only when not zero (slice 5 part 2). */
-export type MovementBody = Static<typeof StockMovement> & { counts_after: Uncovered; uncovered_delta?: number };
+/** `uncovered_delta`: the change in uncovered units, given only when not zero (slice 5 part 2); a
+ * reservation's handover at the counter (the api lane's slice 6 part 1), in the contract once it merges. */
+export type MovementBody = Omit<Static<typeof StockMovement>, "reason"> & {
+  reason: Static<typeof StockMovement>["reason"] | "handover";
+  counts_after: Uncovered;
+  uncovered_delta?: number;
+};
 export type MovementPageBody = Static<typeof StockMovementPage>;
 export type PreviewBody = Static<typeof StorefrontPreview>;
 export type StaffGrantBody = Static<typeof StaffGrant>;
@@ -515,7 +520,8 @@ export const isStockLine = (value: unknown): value is StockLineBody =>
 export const isStockPage = (value: unknown): value is StockPageBody => isPageOf(value, isStockLine);
 
 /** Stage 1's reasons, then a reservation's hold and its release (the api lane's slice 5: they move
- * units between free and reserved, none on hand). */
+ * units between free and reserved, none on hand), and its handover at the counter (its slice 6: the
+ * reserved units leave the shelf with their buyer, recorded by the branch's person who confirmed it). */
 const MOVEMENT_REASONS = [
   "received",
   "shelf_sale",
@@ -525,6 +531,7 @@ const MOVEMENT_REASONS = [
   "merge_in",
   "reserve",
   "release",
+  "handover",
 ];
 const MOVEMENT_SOURCES = ["branch", "studio", "reservation"];
 
