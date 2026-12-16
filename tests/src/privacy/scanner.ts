@@ -788,6 +788,24 @@ export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Recor
     ZoneRef: ["id", "name"],
     OpeningHours: ["day", "opens", "closes"],
     StorefrontPhoto: ["url", "width", "height"],
+    // The public page and its reviews (W03, B31; spec §20; FQ44): never the buyer, the purchase, its
+    // price, a day, or whether the branch reported a review.
+    PublicStorefrontView: ["storefront", "other_branches", "server_time"],
+    StorefrontLink: ["public_id", "name", "zone", "standing"],
+    PublicReviewPage: ["summary", "items", "next_cursor"],
+    RatingSummary: ["reviews", "price_compliance", "accuracy", "availability", "service", "collection"],
+    PublicReview: [
+      "id",
+      "price_compliance",
+      "accuracy",
+      "availability",
+      "service",
+      "collection",
+      "text",
+      "purchase_month",
+      "response",
+    ],
+    ReviewResponse: ["text", "responded_at"],
     Error: ERROR_FIELDS,
   },
   // Studio's staff, through a Studio session: counts, roles and the geography; no buyer, no number.

@@ -69,6 +69,13 @@ describe("the authorization module", () => {
       expect(decide(GUEST, { action: "studio.sign_in", roles: ["admin", "finance"] }, NOW)).toEqual(ALLOW);
       expect(decide(GUEST, { action: "studio.sign_in", roles: [] }, NOW)).toEqual(FORBIDDEN);
     });
+
+    it("lets anyone read a published storefront, the same with a session or without; an unpublished one is missing to all, its own staff included (T7, T16)", () => {
+      for (const actor of [GUEST, ben, owner, competitorStaff, studio(["admin"]), studio([], false)]) {
+        expect(decide(actor, { action: "storefront.public", published: true }, NOW), actor.kind).toEqual(ALLOW);
+        expect(decide(actor, { action: "storefront.public", published: false }, NOW), actor.kind).toEqual(NOT_FOUND);
+      }
+    });
   });
 
   describe("the session check, before a request's body is read (T7)", () => {

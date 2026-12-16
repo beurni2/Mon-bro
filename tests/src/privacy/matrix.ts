@@ -8894,4 +8894,86 @@ export const MATRIX: readonly Row[] = [
       },
     ],
   },
+  {
+    // Public (W03, B31; spec §18; T16): the same PublicStorefront as the preview, for anyone alike, once its
+    // merchant is published; missing to everyone until then, its own staff included, as an id nobody holds
+    // (T7). Its photos' public copies come with part 2 (docs/plans/stage-2-storefront.md).
+    operationId: "getPublicStorefront",
+    states: [
+      {
+        name: "the requests place's branch, its merchant approved",
+        database: "answers",
+        params: (world) => ({ public_id: planted(world).requests.storefront.publicId }),
+        cells: everyRole(ofStorefront(200)),
+      },
+      {
+        name: "the first branch, its merchant asked for information",
+        database: "answers",
+        params: (world) => ({ public_id: planted(world).shops.publicIds.branch }),
+        cells: everyRole(everyone(404, "NOT_FOUND")),
+      },
+      {
+        name: "the suspended branch, of the same merchant",
+        database: "answers",
+        params: (world) => ({ public_id: planted(world).shops.publicIds.suspendedBranch }),
+        cells: everyRole(everyone(404, "NOT_FOUND")),
+      },
+      {
+        name: "the competitor's branch, its dossier a draft",
+        database: "answers",
+        params: (world) => ({ public_id: planted(world).shops.publicIds.competitor }),
+        cells: everyRole(everyone(404, "NOT_FOUND")),
+      },
+      {
+        name: "an unknown storefront",
+        database: "answers",
+        params: () => ({ public_id: unknownId("bq") }),
+        cells: everyRole(everyone(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // Public (spec §20; FQ44): the branch's reviews Studio hasn't hidden, with its response, never the buyer,
+    // the purchase, its price or a day; the first branch's review, written by the rows above, stays missing
+    // with its unpublished storefront (T7).
+    operationId: "listStorefrontReviews",
+    states: [
+      {
+        name: "the requests place's branch: a review answered, another hidden by Studio",
+        database: "answers",
+        params: (world) => ({ public_id: planted(world).requests.storefront.publicId }),
+        cells: everyRole(ofStorefront(200)),
+      },
+      {
+        name: "the requests place's branch, after its hidden review",
+        database: "answers",
+        params: (world) => ({ public_id: planted(world).requests.storefront.publicId }),
+        request: ({ world }) =>
+          Promise.resolve({ query: { cursor: planted(world).requests.storefront.reviews.hidden } }),
+        cells: everyRole(ofStorefront(200)),
+      },
+      {
+        name: "the requests place's branch, after a review of another branch's",
+        database: "answers",
+        params: (world) => ({ public_id: planted(world).requests.storefront.publicId }),
+        request: () => {
+          if (MADE.review === undefined) throw new Error("privacy: createReview's row made no review before this row");
+          return Promise.resolve({ query: { cursor: MADE.review } });
+        },
+        cells: everyRole(everyone(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "the first branch, reviewed by the rows above, its merchant asked for information",
+        database: "answers",
+        params: (world) => ({ public_id: planted(world).shops.publicIds.branch }),
+        cells: everyRole(everyone(404, "NOT_FOUND")),
+      },
+      {
+        name: "an unknown storefront",
+        database: "answers",
+        params: () => ({ public_id: unknownId("bq") }),
+        cells: everyRole(everyone(404, "NOT_FOUND")),
+      },
+    ],
+  },
 ];

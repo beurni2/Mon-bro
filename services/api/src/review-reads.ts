@@ -1,8 +1,8 @@
 // Reviews as their readers read them (spec §20; FQ44; T8, T9, T13): the buyer's own (`MyReview`, B24, on
-// its purchase and as createReview's answer) and the branch's (`BranchReview`, listBranchReviews and
-// respondToReview's answer). Both carry the five ratings apart, the text, "Achat vérifié"'s month and the
+// its purchase and as createReview's answer), the branch's (`BranchReview`, listBranchReviews and
+// respondToReview's answer) and everyone's (`PublicReview`, listStorefrontReviews; W03, B31). Both carry the five ratings apart, the text, "Achat vérifié"'s month and the
 // branch's response; never the buyer, the purchase, the reservation, its price or a day (FQ44). Shared by
-// ./purchases.ts and ./reviews.ts. docs/plans/stage-2-reviews.md section 2.
+// ./purchases.ts, ./reviews.ts and ./storefront.ts. docs/plans/stage-2-reviews.md section 2.
 
 import type postgres from "postgres";
 import { us } from "./reservations.ts";
@@ -46,8 +46,11 @@ export function reviewRows(tx: postgres.TransactionSql, rest: postgres.PendingQu
 
 const instant = (micros: string) => contractInstant(fromMicros(micros) ?? 0n);
 
-/** What every reader of a review reads (the contract's reviewFields; FQ44). */
-function reviewFieldsOf(row: ReviewRow): Record<string, unknown> {
+/**
+ * What every reader of a review reads (the contract's reviewFields; FQ44), and all anyone reads of a
+ * visible one (PublicReview: W03, B31): ./storefront.ts lists only those Studio hasn't hidden.
+ */
+export function publicReviewOf(row: ReviewRow): Record<string, unknown> {
   return {
     id: row.id,
     price_compliance: row.price_compliance,
@@ -65,7 +68,7 @@ function reviewFieldsOf(row: ReviewRow): Record<string, unknown> {
 
 /** The contract's MyReview, for its author: when it was written and whether Studio hid it; never who reported it. */
 export const myReviewOf = (row: ReviewRow) => ({
-  ...reviewFieldsOf(row),
+  ...publicReviewOf(row),
   hidden: row.hidden,
   created_at: instant(row.created_us),
 });
@@ -75,7 +78,7 @@ export const myReviewOf = (row: ReviewRow) => ({
  * time but the month and its own response's (FQ44), so it can't be matched to a handover.
  */
 export const branchReviewOf = (row: ReviewRow, branch: Record<string, unknown>) => ({
-  ...reviewFieldsOf(row),
+  ...publicReviewOf(row),
   branch,
   hidden: row.hidden,
   reported: row.reported,

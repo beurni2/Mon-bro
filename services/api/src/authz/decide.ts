@@ -37,6 +37,14 @@ export type Request =
    */
   | { readonly action: "studio.sign_in"; readonly roles: readonly StudioRole[] }
   /**
+   * A branch's public storefront and its reviews (getPublicStorefront, listStorefrontReviews; W03, B31;
+   * spec §18, §20; T16), with whether its merchant is published as the database has it (its verification
+   * approved or restricted: spec §18, §32's public active storefronts): anyone, signed in or not, the
+   * same, when it is; to everyone, its own staff included, it's missing until then (T7, T16). Asked
+   * before a guest is refused: a public page takes no session, and a session changes nothing.
+   */
+  | { readonly action: "storefront.public"; readonly published: boolean }
+  /**
    * Ending one's own session (signOut): any signed-in actor, the app's or Studio's. Asked by the
    * session check before the request's body is read, like the two below.
    */
@@ -255,6 +263,7 @@ function mayUpload(
  */
 export function decide(actor: Actor, request: Request, now: ServerNow): Decision {
   if (request.action === "studio.sign_in") return request.roles.length > 0 ? ALLOW : refuse("FORBIDDEN");
+  if (request.action === "storefront.public") return request.published ? ALLOW : refuse("NOT_FOUND");
   if (actor.kind === "guest") return refuse("UNAUTHENTICATED");
   if (request.action === "session.own") return ALLOW;
 
