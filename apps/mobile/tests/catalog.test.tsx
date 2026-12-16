@@ -71,6 +71,9 @@ const NBSP = "\u00A0";
 // The testing library folds every white space, no-break ones included, into a space before it
 // matches: read a text as it is where its no-break spaces are what the test checks.
 const AS_IS = { normalizer: (text: string) => text };
+// M11's stock line, count by count: each count held whole (no-break spaces inside it), and the dot
+// after it kept at the end of a line (a no-break space before it), so a line breaks only after a dot.
+const stockLine = (...counts: string[]) => counts.map((count) => count.replace(/ /g, NBSP)).join(`${NBSP}· `);
 
 function signIn() {
   SecureStore.__items.set("mb.session", JSON.stringify({ ...session, cache_tag: "tag-ben" }));
@@ -432,10 +435,8 @@ test("reserved units a discrepancy didn't find: the line and its history say how
   });
   signIn();
   await renderRouter(app, { initialUrl: "/pro/boutique/stock" });
-  // Each count keeps its number on its own line's end, never a « Manquant · » above a lone 2.
-  expect(
-    await screen.findByText(new RegExp(` · Stock libre${NBSP}·${NBSP}0 · Manquant${NBSP}·${NBSP}2$`), AS_IS),
-  ).toBeTruthy();
+  // Each count whole, never a « Manquant · » above a lone 2.
+  expect(await screen.findByText(new RegExp(`${stockLine("Stock libre · 0", "Manquant · 2")}$`), AS_IS)).toBeTruthy();
   await fireEvent.press(screen.getByTestId(`stock-line-${TV.id}-new`));
   expect(await screen.findByTestId("stock-counts-uncovered")).toBeTruthy();
   expect(screen.getByLabelText(`${tp("stock.uncovered")}, 2${NBSP}unités`)).toBeTruthy();
@@ -508,14 +509,12 @@ test("a count below what's reserved warns that reservations would lack their uni
   expect(screen.queryByTestId("stock-count-check")).toBeNull();
 });
 
-test("the stock list keeps each count with its number: a no-break space either side of its dot, so a line breaks only between counts", async () => {
+test("the stock list keeps each count whole, its dot at the end of a line: a line breaks only between counts", async () => {
   addMerchant("Maison Awa", [gounghin], "approved");
   stockAt(BRANCH, TV, { on_hand: 10, free: 5, reserved: 5 });
   signIn();
   await renderRouter(app, { initialUrl: "/pro/boutique/stock" });
-  expect(
-    await screen.findByText(`Neuf · Stock physique${NBSP}·${NBSP}10 · Stock libre${NBSP}·${NBSP}5`, AS_IS),
-  ).toBeTruthy();
+  expect(await screen.findByText(stockLine("Neuf", "Stock physique · 10", "Stock libre · 5"), AS_IS)).toBeTruthy();
 });
 
 test("a line with no reserved unit missing says nothing of it", async () => {
