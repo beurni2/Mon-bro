@@ -14,7 +14,8 @@
 //
 // On a command (createIntent, and updateIntent when it asks the predicate again, take intent_preview's
 // turn: ./intents.ts, predicateTurn; sendThreadMessage takes thread_messages': ./threads.ts, messageTurn;
-// reissuePickupCode takes pickup_reissues': ./reservations.ts, reissueTurn):
+// reissuePickupCode takes pickup_reissues': ./reservations.ts, reissueTurn; redeemPurchase takes
+// pickup_attempts', then its purchase's own count: ./purchases.ts, attemptTurns):
 // a limit answers before the command's transaction, or as a refusal inside it, which `runCommand` rolls
 // back with its receipt (./command.ts), never after the command commits, and a committed key's replay is
 // never limited (`receiptKept`). Two consequences for whoever builds one. A count taken inside `runCommand` is rolled back by any refusal, so a limit on failed
@@ -44,6 +45,12 @@ export const READ_LIMITS = {
   thread_messages: { reads: 60, window: 10 * MINUTE },
   /** reissuePickupCode (B23): an account's new pickup codes (spec §14; T13: throttled); the contract says so. */
   pickup_reissues: { reads: 5, window: 60 * MINUTE },
+  /**
+   * redeemPurchase (M17): a staff account's attempts at the handover, across its sessions and purchases, wrong
+   * codes counted (spec §14: "Throttle attempts"); each purchase also takes at most 5 in 15 minutes
+   * (./purchases.ts `PURCHASE_ATTEMPTS`); the contract says so.
+   */
+  pickup_attempts: { reads: 30, window: 15 * MINUTE },
 } as const;
 
 export type ReadScope = keyof typeof READ_LIMITS;

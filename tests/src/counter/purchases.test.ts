@@ -1,0 +1,857 @@
+// The handover at the counter and the purchases it hands over (slice 6's first part,
+// docs/plans/stage-2-handover.md section 5; spec §4, §9, §14, §28; B23, B24, M16, M17; A10; FQ35, FQ46,
+// FQ48; ADR-042; T1, T7, T8, T13, T20, T22, T24, T25, T46, T54): redeemPurchase through its refusals in
+// the contract's order, nothing written on any; the handover's one transaction (the ledger, the
+// reservation, its code, the request, the receipt and its event); its replay; the attempts' throttle and
+// audit; the deadline by the server's clock; a line with an open stock exception; the races T24's locks
+// settle; and the purchase as its buyer and as the branch's counter read it.
+import { randomUUID } from "node:crypto";
+import type { LightMyRequestResponse } from "fastify";
+import type { TransactionSql } from "postgres";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { Catalog, size, word } from "../catalog/published.ts";
+import { buyer, call, label, operator, Places } from "../geography/places.ts";
+import { makeKit, type Json } from "../identity/kit.ts";
+import { shop, staff, verify, type Shop } from "../pro/shops.ts";
+
+const kit = makeKit();
+const places = new Places(kit);
+const ACTIVITIES = ["answer_requests", "confirm_daily_prices", "offer_plans"];
+const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
+const DAY_MS = 24 * HOUR_MS;
+/** A budget no other number in these tests holds, to find it wherever it leaks (T8). */
+const BUDGET = 271_846;
+const PRICE = 150_000;
+const FEE = { label: "Livraison", amount_xof: 2_500 };
+const TOTAL = PRICE + FEE.amount_xof;
+const RECEIPT_NUMBER = "Reçu 0042";
+let tag: string;
+let admin: { access: string; id: string };
+let catalog: Catalog;
+let city: { id: string; name: string };
+let screens: string;
+let family: Json;
+let hisense: Json;
+
+const idOf = (entry: Json) => entry["id"] as string;
+const wifi = (value: boolean) => ({ type: "boolean", key: "wifi", value });
+
+interface Person {
+  access: string;
+  id: string;
+  phone: string;
+}
+type Who = { access: string } | undefined;
+type Seller = Shop & { owner: Person; registration: Json };
+
+async function area(): Promise<{ id: string; name: string }> {
+  return places.zone(city.id, true, `Zone ${word("z")} ${tag}`);
+}
+
+async function shopper(zones: readonly string[]): Promise<Person> {
+  const made = await buyer(kit);
+  await places.choose(made.id, city.id, zones);
+  return made;
+}
+
+/** Signed in again, after the clock moved past a session (15 minutes). */
+async function again<T extends Person>(who: T): Promise<T> {
+  const { access } = await kit.signIn(who.phone, kit.installation());
+  return { ...who, access };
+}
+
+const keyed = (key: string | null): Record<string, string> => (key === null ? {} : { "idempotency-key": key });
+
+function made(answer: LightMyRequestResponse): Json {
+  if (answer.statusCode !== 201) throw new Error(`purchases: expected 201, answered ${answer.body}`);
+  return answer.json<Json>();
+}
+
+/** Records a movement of the shop's line of `hisense`, new, as its owner (M11). */
+const recorded = (at: Seller, body: Json) =>
+  call(kit, "POST", `/v1/branches/${at.branchId}/stock-movements`, at.owner.access, {
+    payload: { variant_id: idOf(hisense), condition: "new", ...body },
+    headers: keyed(randomUUID()),
+  });
+
+/** A verified shop in `zoneId` registering `hisense` new, its line holding `stock` units (none opening hours). */
+async function seller(zoneId: string, stock: number): Promise<Seller> {
+  const at = await shop(kit, zoneId, [screens], { business_name: `Boutique ${word("b")}` });
+  await verify(kit, at.merchantId, "approved", ACTIVITIES);
+  const registered = made(
+    await call(kit, "POST", `/v1/branches/${at.branchId}/products`, at.owner.access, {
+      payload: {
+        selections: [{ variant_id: idOf(hisense), condition: "new", availability: "available" }],
+        confirmed: true,
+      },
+      headers: keyed(randomUUID()),
+    }),
+  );
+  const registration = ((registered["results"] as Json[])[0] as Json)["registration"] as Json;
+  const seller = { ...at, owner: at.owner, registration };
+  // No opening hours, so a hold lasts exactly 24 hours (FQ47).
+  await kit.sql`UPDATE app.branch SET hours = ${kit.sql.json([])}, version = version + 1 WHERE id = ${at.branchId}`;
+  if (stock > 0) made(await recorded(seller, { reason: "received", quantity: stock }));
+  return seller;
+}
+
+const cashier = (at: Shop) => staff(kit, at.merchantId, at.branchId, "cashier");
+const manager = (at: Shop) => staff(kit, at.merchantId, at.branchId, "manager");
+const clerk = (at: Shop) => staff(kit, at.merchantId, at.branchId, "sales_clerk");
+
+/** Turns a feature switch, as a fresh Studio admin. */
+async function switched(key: string, scope: string, scopeId: string, enabled: boolean): Promise<void> {
+  const studio = await operator(kit, "admin");
+  const preview = await call(kit, "POST", "/v1/studio/feature-switch-previews", studio.access, {
+    payload: { key, scope, scope_id: scopeId, enabled },
+  });
+  if (preview.statusCode !== 200) throw new Error(`purchases: the switch's preview answered ${preview.body}`);
+  made(
+    await call(kit, "POST", "/v1/studio/feature-switch-changes", studio.access, {
+      payload: { preview_id: preview.json<Json>()["preview_id"], reason: "Pilote" },
+      headers: keyed(randomUUID()),
+    }),
+  );
+}
+
+/** A request for a 43-inch Hisense, new, by `who`, published. */
+async function published(who: Person): Promise<Json> {
+  return made(
+    await call(kit, "POST", "/v1/intents", who.access, {
+      payload: {
+        product: { entry_id: idOf(family), version: 1 },
+        requirements: [{ type: "number", key: "ecran_pouces", value: 43, importance: "required", source: "explicit" }],
+        condition: "new",
+        quantity: 1,
+        max_total_xof: BUDGET,
+        description: "Un écran pour le salon",
+        accepts_alternatives: false,
+        warranty: "preferred",
+      },
+      headers: keyed(randomUUID()),
+    }),
+  );
+}
+
+/** The shop's offer on `intent`, sent by a fresh clerk of its. */
+async function offered(intent: Json, at: Seller): Promise<Json> {
+  const who = await clerk(at);
+  return made(
+    await call(kit, "POST", `/v1/intents/${idOf(intent)}/offers`, who.access, {
+      payload: {
+        branch_id: at.branchId,
+        registration_id: idOf(at.registration),
+        intent_revision: intent["revision"],
+        quantity: intent["quantity"],
+        unit_price_xof: PRICE,
+        fees: [FEE],
+        valid_until: intent["expires_at"],
+        warranty_months: 12,
+      },
+      headers: keyed(randomUUID()),
+    }),
+  );
+}
+
+/** `who` reserves the offer as read (B22). */
+async function reserved(who: Person, offer: Json): Promise<Json> {
+  return made(
+    await call(kit, "POST", "/v1/reservations", who.access, {
+      payload: {
+        source: { type: "offer", offer_id: idOf(offer), offer_version: offer["version"] },
+        branch_id: (offer["branch"] as Json)["id"],
+        variant_id: ((offer["product"] as Json)["variant"] as Json)["id"],
+        quantity: offer["quantity"],
+        accepted_total_xof: offer["total_xof"],
+      },
+      headers: keyed(randomUUID()),
+    }),
+  );
+}
+
+/** A fresh buyer's reservation of a fresh offer at `at`: the buyer, the request, the reservation, its code. */
+async function bought(at: Seller, zoneId: string) {
+  const awa = await shopper([zoneId]);
+  const intent = await published(awa);
+  const reservation = await reserved(awa, await offered(intent, at));
+  return {
+    awa,
+    intent,
+    reservation,
+    purchaseId: reservation["purchase_id"] as string,
+    code: await codeOf(awa, reservation),
+  };
+}
+
+/** A fresh shop with `stock` units and one reservation of a fresh buyer's. */
+async function world(stock = 2) {
+  const zone = await area();
+  const at = await seller(zone.id, stock);
+  return { zone, at, ...(await bought(at, zone.id)) };
+}
+
+async function codeOf(who: Person, reservation: Json): Promise<string> {
+  const answer = await call(kit, "GET", `/v1/reservations/${idOf(reservation)}/pickup-code`, who.access);
+  if (answer.statusCode !== 200) throw new Error(`purchases: the code answered ${answer.body}`);
+  return answer.json<Json>()["code"] as string;
+}
+
+/** What "Confirmer la remise" sends (M17): the branch, the code, the amount confirmed, the shop's receipt number. */
+const redemption = (branchId: string, code: string, overrides: Json = {}): Json => ({
+  branch_id: branchId,
+  code,
+  expected_balance_xof: TOTAL,
+  counter_receipt_reference: RECEIPT_NUMBER,
+  ...overrides,
+});
+
+const redeem = (who: Who, purchaseId: string, body: Json, key: string | null = randomUUID()) =>
+  call(kit, "POST", `/v1/purchases/${purchaseId}/redeem`, who?.access, { payload: body, headers: keyed(key) });
+const purchase = (who: Who, purchaseId: string) => call(kit, "GET", `/v1/purchases/${purchaseId}`, who?.access);
+const myPurchases = (who: Who, query = "") => call(kit, "GET", `/v1/me/purchases${query}`, who?.access);
+const atCounter = (who: Who, branchId: string, purchaseId: string) =>
+  call(kit, "GET", `/v1/branches/${branchId}/purchases/${purchaseId}`, who?.access);
+const board = (who: Who, branchId: string, query = "") =>
+  call(kit, "GET", `/v1/branches/${branchId}/purchases${query}`, who?.access);
+const reservationOf = (who: Who, id: string) => call(kit, "GET", `/v1/reservations/${id}`, who?.access);
+const items = (answer: LightMyRequestResponse) => answer.json<Json>()["items"] as Json[];
+/** A refusal's body without its request's id, to compare two refusals. */
+const refusalOf = (answer: LightMyRequestResponse) => answer.body.replace(/"request_id":"[^"]*"/u, "");
+
+/** The shop's line of `hisense` (M11): its counts. */
+async function counts(at: Seller): Promise<Json> {
+  const answer = await call(kit, "GET", `/v1/branches/${at.branchId}/stock`, at.owner.access);
+  const line = items(answer).find((item) => (item["variant"] as Json)["id"] === idOf(hisense));
+  return (line?.["counts"] as Json | undefined) ?? {};
+}
+
+/** The line's movements' reasons, oldest first. */
+async function reasons(at: Shop): Promise<string[]> {
+  const rows = await kit.sql<{ reason: string }[]>`
+    SELECT reason FROM app.stock_move WHERE branch_id = ${at.branchId} AND variant_id = ${idOf(hisense)}
+    ORDER BY version_after`;
+  return rows.map((row) => row.reason);
+}
+
+/** What a refused handover must leave as it was: the line, the reservation, its code, its request, the receipts. */
+async function untouched(at: Shop, reservationId: string) {
+  const line = await kit.sql<Json[]>`
+    SELECT on_hand, free, reserved, pooled, uncovered, version FROM app.branch_stock
+    WHERE branch_id = ${at.branchId} AND variant_id = ${idOf(hisense)} AND condition = 'new'`;
+  const [row] = await kit.sql<Json[]>`
+    SELECT r.state, r.version, i.state AS intent_state,
+           (SELECT pg_catalog.count(*)::int4 FROM app.pickup_credential c
+            WHERE c.reservation_id = r.id AND c.voided_at IS NULL) AS current_codes,
+           (SELECT pg_catalog.count(*)::int4 FROM app.redemption d WHERE d.reservation_id = r.id) AS redemptions
+    FROM app.reservation r JOIN app.intent i ON i.id = r.intent_id WHERE r.id = ${reservationId}`;
+  return { line, reasons: await reasons(at), row };
+}
+
+/** The purchase's attempts at the handover, kept: who and when, never the code. */
+async function attempts(purchaseId: string): Promise<Json[]> {
+  return kit.sql<Json[]>`
+    SELECT purchase_id, branch_id, user_id FROM app.pickup_attempt WHERE purchase_id = ${purchaseId}
+    ORDER BY attempted_at, id COLLATE "C"`;
+}
+
+/** The backends waiting on `pid`'s locks. */
+async function waitingOn(pids: readonly number[], count: number): Promise<number[]> {
+  for (let look = 0; ; look += 1) {
+    const rows = await kit.sql<{ pid: number }[]>`
+      SELECT pid FROM pg_catalog.pg_stat_activity
+      WHERE pg_catalog.pg_blocking_pids(pid) && ${[...pids]}::int[]`;
+    if (rows.length >= count) return rows.map((row) => row.pid);
+    if (look === 250) throw new Error("purchases: fewer than expected waited on the locks");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}
+
+/**
+ * Runs `first` while another transaction holds `lock`, then `second` once `first` waits on it, and lets both
+ * go once `second` waits too: each waits in the order it came (T24's locks), so `first` takes the lock first.
+ */
+async function inTurn<A, B>(
+  lock: (tx: TransactionSql) => Promise<unknown>,
+  first: () => Promise<A>,
+  second: () => Promise<B>,
+): Promise<[A, B]> {
+  let firstDone: Promise<A> | undefined;
+  let secondDone: Promise<B> | undefined;
+  await kit.sql.begin(async (tx) => {
+    const [me] = await tx<{ pid: number }[]>`SELECT pg_catalog.pg_backend_pid() AS pid`;
+    await lock(tx);
+    firstDone = first();
+    const waiting = await waitingOn([me?.pid ?? 0], 1);
+    secondDone = second();
+    await waitingOn([me?.pid ?? 0, ...waiting], 2);
+  });
+  if (firstDone === undefined || secondDone === undefined) throw new Error("purchases: the requests didn't start");
+  return Promise.all([firstDone, secondDone]);
+}
+
+const BRANCH_PURCHASE_KEYS = [
+  "id",
+  "reference",
+  "state",
+  "branch",
+  "product",
+  "quantity",
+  "amount_due_xof",
+  "on_hold",
+  "reservation_id",
+  "deadline",
+  "receipt",
+  "server_time",
+  "handed_over_by",
+];
+
+beforeAll(async () => {
+  tag = label();
+  admin = await operator(kit, "admin");
+  catalog = new Catalog(kit, places, () => admin);
+  city = await places.locality(true);
+  screens = await catalog.category(`Écrans ${tag}`);
+  family = await catalog.family(screens, `Smart TV ${word("t")} ${tag}`, { attributes: [] });
+  hisense = await catalog.variant(idOf(family), `Hisense 43 ${word("v")} ${tag}`, {
+    attributes: [size(43), wifi(true)],
+    conditions: ["new"],
+  });
+  await switched("requests", "locality", city.id, true);
+});
+afterAll(async () => {
+  await places.remove();
+  await kit.close();
+});
+
+describe("redeemPurchase (M17; spec §4, §9, §14, §28; T22, T25, T46, T54; A10)", () => {
+  it("hands over once: the receipt, the units off the shelf, the reservation collected and its code void, the request fulfilled, ids only in its event; a repeat answers the receipt", async () => {
+    const { at, awa, intent, reservation, purchaseId, code } = await world();
+    const desk = await cashier(at);
+    const key = randomUUID();
+    const answer = await redeem(desk, purchaseId, redemption(at.branchId, code), key);
+    expect(answer.statusCode, answer.body).toBe(201);
+    const value = answer.json<Json>();
+    expect(Object.keys(value)).toEqual(BRANCH_PURCHASE_KEYS);
+    expect(value).toMatchObject({
+      id: purchaseId,
+      reference: reservation["reference"],
+      state: "collected",
+      branch: { id: at.branchId },
+      product: { variant: { id: idOf(hisense) }, condition: "new", alternative: false },
+      quantity: 1,
+      amount_due_xof: 0,
+      on_hold: false,
+      reservation_id: idOf(reservation),
+      deadline: reservation["deadline"],
+      receipt: {
+        product: { variant: { id: idOf(hisense) } },
+        quantity: 1,
+        branch: { id: at.branchId },
+        total_xof: TOTAL,
+        paid_at_counter_xof: TOTAL,
+        paid_online_xof: 0,
+        outstanding_xof: 0,
+        counter_receipt_reference: RECEIPT_NUMBER,
+        handed_over_at: value["server_time"],
+      },
+      handed_over_by: "cashier",
+    });
+    // Neither the code nor the budget in the answer, its receipt or the event (T8, T13).
+    expect(answer.body).not.toContain(code);
+    expect(answer.body).not.toContain(String(BUDGET));
+    // The units left the shelf through the ledger, once, recorded under the cashier's grant (T22).
+    expect(await counts(at)).toEqual({ on_hand: 1, free: 1, reserved: 0, pooled: 0 });
+    expect(await reasons(at)).toEqual(["received", "reserve", "handover"]);
+    const moves = items(await call(kit, "GET", `/v1/branches/${at.branchId}/stock-movements`, at.owner.access));
+    expect(moves[0]).toMatchObject({
+      reason: "handover",
+      on_hand_delta: -1,
+      free_delta: 0,
+      reserved_delta: -1,
+      pooled_delta: 0,
+      recorded_by: { source: "branch" },
+    });
+    const [grant] = await kit.sql<{ id: string }[]>`SELECT id FROM app.staff_grant WHERE user_id = ${desk.id}`;
+    expect((moves[0]?.["recorded_by"] as Json)["grant_id"]).toBe(grant?.id);
+    // The reservation collected, nothing more to collect, its code void; the request fulfilled (spec §4).
+    expect((await reservationOf(awa, idOf(reservation))).json<Json>()).toMatchObject({
+      state: "collected",
+      amount_due_xof: 0,
+    });
+    expect(
+      (await call(kit, "GET", `/v1/reservations/${idOf(reservation)}/pickup-code`, awa.access)).json<Json>(),
+    ).toMatchObject({
+      code: "STATE_CONFLICT",
+    });
+    expect((await call(kit, "GET", `/v1/intents/${idOf(intent)}`, awa.access)).json<Json>()["state"]).toBe("fulfilled");
+    // Its event names ids alone (T46).
+    const events = await kit.sql<{ event_type: string; payload: Json }[]>`
+      SELECT event_type, payload FROM app.outbox_event WHERE aggregate_id = ${purchaseId}`;
+    expect(events).toEqual([
+      {
+        event_type: "purchase.redeemed",
+        payload: {
+          purchase_id: purchaseId,
+          reservation_id: idOf(reservation),
+          branch_id: at.branchId,
+          intent_id: idOf(intent),
+        },
+      },
+    ]);
+    // The record for retries keeps the code's keyed digest, never the code (the contract's Redemption; T13).
+    const [kept] = await kit.sql<{ text: string }[]>`
+      SELECT row_to_json(x)::text AS text FROM app.idempotency_record x
+      WHERE operation_id = 'redeemPurchase' AND idempotency_key = ${key}`;
+    expect(kept?.text).toBeDefined();
+    expect(kept?.text).not.toContain(code);
+    // The same key answers the receipt again, a day later too (T25, T54).
+    kit.clock.advance(DAY_MS);
+    const later = await again(desk);
+    const replay = await redeem(later, purchaseId, redemption(at.branchId, code), key);
+    expect(replay.statusCode).toBe(201);
+    expect(replay.body).toBe(answer.body);
+    // Another key finds it handed over: STATE_CONFLICT, nothing more recorded.
+    expect((await redeem(later, purchaseId, redemption(at.branchId, code))).json<Json>()).toMatchObject({
+      code: "STATE_CONFLICT",
+    });
+    expect(await reasons(at)).toEqual(["received", "reserve", "handover"]);
+    // The buyer reads the receipt, never who confirmed it, and may review it (spec §20).
+    const mine = await purchase(await again(awa), purchaseId);
+    expect(mine.statusCode).toBe(200);
+    expect(mine.json<Json>()).toMatchObject({ state: "collected", receipt: value["receipt"], reviewable: true });
+    expect(mine.json<Json>()).not.toHaveProperty("handed_over_by");
+  });
+
+  it("is the owner's and a cashier's: a manager and a clerk FORBIDDEN before the purchase is looked up, another shop's staff and the buyer NOT_FOUND, a guest UNAUTHENTICATED; nothing written", async () => {
+    const { zone, at, awa, reservation, purchaseId, code } = await world();
+    const other = await seller(zone.id, 1);
+    const before = await untouched(at, idOf(reservation));
+    const body = redemption(at.branchId, code);
+    for (const who of [await manager(at), await clerk(at)]) {
+      expect((await redeem(who, purchaseId, body)).json<Json>()).toMatchObject({ code: "FORBIDDEN" });
+      // Before the purchase is looked up: one that isn't there answers the same.
+      expect((await redeem(who, "pur_none", body)).json<Json>()).toMatchObject({ code: "FORBIDDEN" });
+    }
+    for (const who of [other.owner, await cashier(other), awa]) {
+      expect((await redeem(who, purchaseId, body)).json<Json>()).toMatchObject({ code: "NOT_FOUND" });
+    }
+    expect((await redeem(undefined, purchaseId, body)).json<Json>()).toMatchObject({ code: "UNAUTHENTICATED" });
+    // A cashier of another branch naming their own branch: the purchase isn't there (T7).
+    const elsewhere = await cashier(other);
+    const there = await redeem(elsewhere, purchaseId, redemption(other.branchId, code));
+    expect(there.json<Json>()).toMatchObject({ code: "NOT_FOUND" });
+    expect(refusalOf(there)).toBe(refusalOf(await redeem(elsewhere, "pur_none", redemption(other.branchId, code))));
+    expect(await untouched(at, idOf(reservation))).toEqual(before);
+    expect(await attempts(purchaseId)).toEqual([]);
+    // The owner may.
+    expect((await redeem(at.owner, purchaseId, body)).statusCode).toBe(201);
+    expect((await atCounter(at.owner, at.branchId, purchaseId)).json<Json>()["handed_over_by"]).toBe("owner");
+  });
+
+  it("refuses in the contract's order, writing nothing: the key, the amount, the receipt number, the shelf, a wrong and a replaced code alike", async () => {
+    const { at, awa, reservation, purchaseId, code } = await world();
+    const desk = await cashier(at);
+    const before = await untouched(at, idOf(reservation));
+    // Without a key: the policy first, then the header named.
+    expect((await redeem(desk, purchaseId, redemption(at.branchId, code), null)).json<Json>()).toMatchObject({
+      code: "INVALID_REQUEST",
+      param: "Idempotency-Key",
+    });
+    expect((await redeem(desk, "pur_none", redemption(at.branchId, code), null)).json<Json>()).toMatchObject({
+      code: "NOT_FOUND",
+    });
+    // Another amount: BALANCE_CHANGED, before the code is compared (a wrong code too).
+    expect(
+      (
+        await redeem(desk, purchaseId, redemption(at.branchId, "000000", { expected_balance_xof: TOTAL - 1 }))
+      ).json<Json>(),
+    ).toMatchObject({ code: "BALANCE_CHANGED" });
+    // Money due without the shop's receipt number.
+    const bare: Record<string, unknown> = { ...redemption(at.branchId, code) };
+    delete bare.counter_receipt_reference;
+    expect((await redeem(desk, purchaseId, bare)).json<Json>()).toMatchObject({
+      code: "INVALID_REQUEST",
+      param: "counter_receipt_reference",
+    });
+    // A wrong code and a replaced one answer alike (T25).
+    const wrong = await redeem(desk, purchaseId, redemption(at.branchId, code === "000000" ? "000001" : "000000"));
+    expect(wrong.statusCode).toBe(422);
+    expect(wrong.json<Json>()).toMatchObject({ code: "PICKUP_CODE_REFUSED" });
+    made(
+      await call(kit, "POST", `/v1/reservations/${idOf(reservation)}/pickup-code-reissues`, awa.access, {
+        payload: {},
+        headers: keyed(randomUUID()),
+      }),
+    );
+    const replaced = await redeem(desk, purchaseId, redemption(at.branchId, code));
+    expect(replaced.statusCode).toBe(422);
+    expect(refusalOf(replaced)).toBe(refusalOf(wrong));
+    expect(await untouched(at, idOf(reservation))).toEqual(before);
+    // Each attempt that reached the purchase was kept: four; a refusal for the missing key takes no turn.
+    expect(await attempts(purchaseId)).toHaveLength(4);
+    // The new code works.
+    expect((await redeem(desk, purchaseId, redemption(at.branchId, await codeOf(awa, reservation)))).statusCode).toBe(
+      201,
+    );
+  });
+
+  it("a cancelled purchase STATE_CONFLICT; one past its deadline STATE_CONFLICT at it, whatever the release has done (T1)", async () => {
+    const { zone, at, awa, reservation, purchaseId, code } = await world();
+    made(
+      await call(kit, "POST", `/v1/reservations/${idOf(reservation)}/cancellation`, awa.access, {
+        payload: {},
+        headers: { ...keyed(randomUUID()), "if-match": '"1"' },
+      }),
+    );
+    const desk = await cashier(at);
+    expect((await redeem(desk, purchaseId, redemption(at.branchId, code))).json<Json>()).toMatchObject({
+      code: "STATE_CONFLICT",
+    });
+    expect((await atCounter(desk, at.branchId, purchaseId)).json<Json>()).toMatchObject({
+      state: "cancelled",
+      amount_due_xof: 0,
+    });
+    // A second purchase: ready a microsecond before its deadline, refused at it, nothing released yet.
+    const next = await bought(at, zone.id);
+    const deadline = Date.parse(next.reservation["deadline"] as string);
+    kit.clock.set(new Date(deadline - 1).toISOString());
+    const late = await cashier(at);
+    expect((await atCounter(late, at.branchId, next.purchaseId)).json<Json>()["state"]).toBe("ready");
+    kit.clock.set(new Date(deadline).toISOString());
+    const after = await cashier(at);
+    const before = await untouched(at, idOf(next.reservation));
+    expect((await redeem(after, next.purchaseId, redemption(at.branchId, next.code))).json<Json>()).toMatchObject({
+      code: "STATE_CONFLICT",
+    });
+    expect(await untouched(at, idOf(next.reservation))).toEqual(before);
+    expect((await atCounter(after, at.branchId, next.purchaseId)).json<Json>()).toMatchObject({
+      state: "cancelled",
+      amount_due_xof: 0,
+    });
+  });
+
+  it("releases the line's lapsed holds first, then hands over (A05)", async () => {
+    const zone = await area();
+    const at = await seller(zone.id, 2);
+    const first = await bought(at, zone.id);
+    kit.clock.advance(2 * HOUR_MS);
+    const second = await bought(at, zone.id);
+    kit.clock.set(new Date(Date.parse(first.reservation["deadline"] as string)).toISOString());
+    const desk = await cashier(at);
+    const answer = await redeem(desk, second.purchaseId, redemption(at.branchId, second.code));
+    expect(answer.statusCode, answer.body).toBe(201);
+    expect(await reasons(at)).toEqual(["received", "reserve", "reserve", "release", "handover"]);
+    const owner = { ...at, owner: await again(at.owner) };
+    expect(await counts(owner)).toEqual({ on_hand: 1, free: 1, reserved: 0, pooled: 0 });
+  });
+});
+
+describe("the attempts at the handover: throttled and kept (spec §14; T13, T25)", () => {
+  it("takes 5 per purchase in 15 minutes, wrong codes counted, then RATE_LIMITED with the seconds left and nothing kept; the window passes; a replay is never limited", async () => {
+    const { at, purchaseId, code } = await world();
+    const desk = await cashier(at);
+    const wrong = redemption(at.branchId, code === "000000" ? "000001" : "000000");
+    for (let i = 0; i < 5; i += 1) {
+      expect((await redeem(desk, purchaseId, wrong)).json<Json>()).toMatchObject({ code: "PICKUP_CODE_REFUSED" });
+      kit.clock.advance(MINUTE_MS);
+    }
+    const limited = await redeem(desk, purchaseId, redemption(at.branchId, code));
+    expect(limited.statusCode).toBe(429);
+    const seconds = limited.json<Json>()["retry_after_seconds"] as number;
+    // The first attempt was 5 minutes ago: 10 minutes left.
+    expect(seconds).toBe(10 * 60);
+    expect(await attempts(purchaseId)).toHaveLength(5);
+    // Once the first attempt leaves the window, one more is taken.
+    kit.clock.advance(10 * MINUTE_MS + 1);
+    const desk2 = await again(desk);
+    const key = randomUUID();
+    const answer = await redeem(desk2, purchaseId, redemption(at.branchId, code), key);
+    expect(answer.statusCode, answer.body).toBe(201);
+    // The window fills again with a handed-over purchase's attempts, once the first four have left it...
+    kit.clock.advance(5 * MINUTE_MS);
+    for (let i = 0; i < 4; i += 1) {
+      expect((await redeem(desk2, purchaseId, redemption(at.branchId, code))).json<Json>()).toMatchObject({
+        code: "STATE_CONFLICT",
+      });
+    }
+    expect((await redeem(desk2, purchaseId, redemption(at.branchId, code))).statusCode).toBe(429);
+    // ...but the key already answered replays, never limited.
+    const replay = await redeem(desk2, purchaseId, redemption(at.branchId, code), key);
+    expect(replay.statusCode).toBe(201);
+    expect(replay.body).toBe(answer.body);
+    // Who tried, never the code.
+    const kept = await attempts(purchaseId);
+    expect(kept).toHaveLength(10);
+    expect(new Set(kept.map((row) => row["user_id"]))).toEqual(new Set([desk.id]));
+    expect(JSON.stringify(kept)).not.toContain(code);
+  });
+
+  it("takes 30 per staff account across its purchases: past them RATE_LIMITED before the purchase is looked up", async () => {
+    const { at, purchaseId, code } = await world();
+    const desk = await cashier(at);
+    const now = new Date(Number(kit.clock.peek().epochMicroseconds / 1000n)).toISOString();
+    await kit.sql`
+      INSERT INTO app.read_limit (user_id, scope, window_started_at, reads)
+      VALUES (${desk.id}, 'pickup_attempts', ${now}, 30)`;
+    const answer = await redeem(desk, purchaseId, redemption(at.branchId, code));
+    expect(answer.statusCode).toBe(429);
+    expect(answer.json<Json>()["retry_after_seconds"]).toBe(15 * 60);
+    expect((await redeem(desk, "pur_none", redemption(at.branchId, code))).statusCode).toBe(429);
+    expect(await attempts(purchaseId)).toEqual([]);
+    // Another cashier of the branch has turns of their own.
+    expect((await redeem(await cashier(at), purchaseId, redemption(at.branchId, code))).statusCode).toBe(201);
+  });
+});
+
+describe("a line with an open stock exception (spec §9; slice 5's second part)", () => {
+  it("hands over what the shelf holds, leaving the uncovered unit uncovered; refuses what it doesn't until units arrive; an exception opened after a handover doesn't name it", async () => {
+    const zone = await area();
+    const at = await seller(zone.id, 2);
+    const first = await bought(at, zone.id);
+    const second = await bought(at, zone.id);
+    // One unit broken: free stock is zero, so the promise is uncovered (on hand 1, reserved 2, uncovered 1).
+    made(await recorded(at, { reason: "discrepancy", quantity: 1, note: "Écran fissuré" }));
+    expect(await counts(at)).toEqual({ on_hand: 1, free: 0, reserved: 2, pooled: 0, uncovered: 1 });
+    const desk = await cashier(at);
+    expect((await redeem(desk, first.purchaseId, redemption(at.branchId, first.code))).statusCode).toBe(201);
+    expect(await counts(at)).toEqual({ on_hand: 0, free: 0, reserved: 1, pooled: 0, uncovered: 1 });
+    // The second can't leave a shelf that holds nothing: refused, nothing written.
+    const before = await untouched(at, idOf(second.reservation));
+    expect((await redeem(desk, second.purchaseId, redemption(at.branchId, second.code))).json<Json>()).toMatchObject({
+      code: "STATE_CONFLICT",
+    });
+    expect(await untouched(at, idOf(second.reservation))).toEqual(before);
+    // A unit received covers it; the exception closes; the handover goes ahead.
+    made(await recorded(at, { reason: "received", quantity: 1 }));
+    expect(await counts(at)).toEqual({ on_hand: 1, free: 0, reserved: 1, pooled: 0 });
+    expect((await redeem(desk, second.purchaseId, redemption(at.branchId, second.code))).statusCode).toBe(201);
+    // A third reservation, then a discrepancy uncovers it: the exception names it alone, not the handed over.
+    made(await recorded(at, { reason: "received", quantity: 1 }));
+    const third = await bought(at, zone.id);
+    made(await recorded(at, { reason: "discrepancy", quantity: 1, note: "Écran tombé" }));
+    const opened = await kit.sql<{ reservations: string[] }[]>`
+      SELECT ARRAY(SELECT x.reservation_id FROM app.stock_exception_reservation x WHERE x.exception_id = e.id) AS reservations
+      FROM app.stock_exception e WHERE e.branch_id = ${at.branchId} AND e.closed_at IS NULL`;
+    expect(opened).toEqual([{ reservations: [idOf(third.reservation)] }]);
+  });
+});
+
+describe("the races the handover's locks settle (T24; ADR-042)", () => {
+  it("two handovers of one purchase with two keys: one receipt, one STATE_CONFLICT", async () => {
+    const { at, reservation, purchaseId, code } = await world();
+    const one = await cashier(at);
+    const two = await cashier(at);
+    const [a, b] = await inTurn(
+      (tx) => tx`SELECT 1 FROM app.reservation WHERE id = ${idOf(reservation)} FOR NO KEY UPDATE`,
+      () => redeem(one, purchaseId, redemption(at.branchId, code)),
+      () => redeem(two, purchaseId, redemption(at.branchId, code)),
+    );
+    expect(a.statusCode, a.body).toBe(201);
+    expect(b.json<Json>()).toMatchObject({ code: "STATE_CONFLICT" });
+    expect(await reasons(at)).toEqual(["received", "reserve", "handover"]);
+  });
+
+  it("a reissue and a handover: whichever holds the reservation first decides, the handover with the code current then", async () => {
+    // The reissue first: the code the cashier was shown is replaced, so the handover is refused.
+    const one = await world();
+    const desk = await cashier(one.at);
+    const [reissued, refused] = await inTurn(
+      (tx) => tx`SELECT 1 FROM app.reservation WHERE id = ${idOf(one.reservation)} FOR NO KEY UPDATE`,
+      () =>
+        call(kit, "POST", `/v1/reservations/${idOf(one.reservation)}/pickup-code-reissues`, one.awa.access, {
+          payload: {},
+          headers: keyed(randomUUID()),
+        }),
+      () => redeem(desk, one.purchaseId, redemption(one.at.branchId, one.code)),
+    );
+    expect(reissued.statusCode, reissued.body).toBe(201);
+    expect(refused.json<Json>()).toMatchObject({ code: "PICKUP_CODE_REFUSED" });
+    // The handover first: it decides with the code it was shown, and the reissue finds it collected.
+    const two = await world();
+    const other = await cashier(two.at);
+    const [handed, late] = await inTurn(
+      (tx) => tx`SELECT 1 FROM app.reservation WHERE id = ${idOf(two.reservation)} FOR NO KEY UPDATE`,
+      () => redeem(other, two.purchaseId, redemption(two.at.branchId, two.code)),
+      () =>
+        call(kit, "POST", `/v1/reservations/${idOf(two.reservation)}/pickup-code-reissues`, two.awa.access, {
+          payload: {},
+          headers: keyed(randomUUID()),
+        }),
+    );
+    expect(handed.statusCode, handed.body).toBe(201);
+    expect(late.json<Json>()).toMatchObject({ code: "STATE_CONFLICT" });
+  });
+
+  it("a cancellation and a handover: one wins, the other STATE_CONFLICT, the units moved once", async () => {
+    const { at, awa, reservation, purchaseId, code } = await world();
+    const desk = await cashier(at);
+    const [cancelled, refused] = await inTurn(
+      (tx) => tx`SELECT 1 FROM app.reservation WHERE id = ${idOf(reservation)} FOR NO KEY UPDATE`,
+      () =>
+        call(kit, "POST", `/v1/reservations/${idOf(reservation)}/cancellation`, awa.access, {
+          payload: {},
+          headers: { ...keyed(randomUUID()), "if-match": '"1"' },
+        }),
+      () => redeem(desk, purchaseId, redemption(at.branchId, code)),
+    );
+    expect(cancelled.statusCode, cancelled.body).toBe(201);
+    expect(refused.json<Json>()).toMatchObject({ code: "STATE_CONFLICT" });
+    expect(await reasons(at)).toEqual(["received", "reserve", "release"]);
+  });
+});
+
+describe("the purchases as the buyer and the counter read them (B23, B24, M16, M17; T7, T8, T13; FQ48)", () => {
+  it("the buyer alone reads theirs, newest first, by state; never who handed it over", async () => {
+    const zone = await area();
+    const at = await seller(zone.id, 3);
+    const awa = await shopper([zone.id]);
+    const first = await reserved(awa, await offered(await published(awa), at));
+    kit.clock.advance(MINUTE_MS);
+    const second = await reserved(awa, await offered(await published(awa), at));
+    const desk = await cashier(at);
+    made(await redeem(desk, first["purchase_id"] as string, redemption(at.branchId, await codeOf(awa, first))));
+    const all = await myPurchases(awa);
+    expect(all.statusCode).toBe(200);
+    expect(items(all).map((item) => item["id"])).toEqual([second["purchase_id"], first["purchase_id"]]);
+    expect(items(all)[1]).toMatchObject({
+      state: "collected",
+      branch: { id: at.branchId },
+      total_xof: TOTAL,
+      on_hold: false,
+      reviewable: true,
+    });
+    expect(items(all)[1]).toHaveProperty("handed_over_at");
+    expect(items(all)[0]).toMatchObject({ state: "ready", reviewable: false });
+    expect(items(await myPurchases(awa, "?state=collected")).map((item) => item["id"])).toEqual([first["purchase_id"]]);
+    const paged = await myPurchases(awa, "?limit=1");
+    expect(items(paged)).toHaveLength(1);
+    const rest = await myPurchases(awa, `?limit=1&cursor=${String(paged.json<Json>()["next_cursor"])}`);
+    expect(items(rest).map((item) => item["id"])).toEqual([first["purchase_id"]]);
+    expect((await myPurchases(awa, "?cursor=pur_none")).json<Json>()).toMatchObject({
+      code: "INVALID_REQUEST",
+      param: "cursor",
+    });
+    // Anyone else: NOT_FOUND, as a missing one (T7).
+    const ali = await shopper([zone.id]);
+    const theirs = await purchase(ali, second["purchase_id"] as string);
+    expect(theirs.json<Json>()).toMatchObject({ code: "NOT_FOUND" });
+    expect(refusalOf(theirs)).toBe(refusalOf(await purchase(ali, "pur_none")));
+    expect(items(await myPurchases(ali))).toEqual([]);
+    expect((await purchase(undefined, second["purchase_id"] as string)).json<Json>()).toMatchObject({
+      code: "UNAUTHENTICATED",
+    });
+    const ready = (await purchase(awa, second["purchase_id"] as string)).json<Json>();
+    expect(ready).toMatchObject({ state: "ready", amount_due_xof: TOTAL, reviewable: false });
+    expect(ready).not.toHaveProperty("receipt");
+    expect(JSON.stringify(ready)).not.toContain(String(BUDGET));
+  });
+
+  it("the counter reads the branch's by M16's views and order, or by the reference the buyer shows; never a code or the buyer", async () => {
+    const zone = await area();
+    const at = await seller(zone.id, 4);
+    const early = await bought(at, zone.id);
+    kit.clock.advance(MINUTE_MS);
+    const collected = await bought(at, zone.id);
+    kit.clock.advance(MINUTE_MS);
+    const cancelled = await bought(at, zone.id);
+    kit.clock.advance(MINUTE_MS);
+    const late = await bought(at, zone.id);
+    const desk = await cashier(at);
+    made(await redeem(desk, collected.purchaseId, redemption(at.branchId, collected.code)));
+    made(
+      await call(kit, "POST", `/v1/reservations/${idOf(cancelled.reservation)}/cancellation`, cancelled.awa.access, {
+        payload: {},
+        headers: { ...keyed(randomUUID()), "if-match": '"1"' },
+      }),
+    );
+    const all = await board(desk, at.branchId);
+    expect(all.statusCode).toBe(200);
+    // Ready first, the nearest deadline first; then the others, the newest first.
+    expect(items(all).map((item) => item["id"])).toEqual([
+      early.purchaseId,
+      late.purchaseId,
+      cancelled.purchaseId,
+      collected.purchaseId,
+    ]);
+    expect(Object.keys(items(all)[3] ?? {})).toEqual([
+      "id",
+      "reference",
+      "state",
+      "title",
+      "quantity",
+      "amount_due_xof",
+      "on_hold",
+      "deadline",
+      "handed_over_at",
+    ]);
+    expect(items(await board(desk, at.branchId, "?view=ready")).map((item) => item["id"])).toEqual([
+      early.purchaseId,
+      late.purchaseId,
+    ]);
+    expect(items(await board(desk, at.branchId, "?view=on_hold"))).toEqual([]);
+    expect(items(await board(desk, at.branchId, "?view=collected")).map((item) => item["id"])).toEqual([
+      collected.purchaseId,
+    ]);
+    expect(items(await board(desk, at.branchId, "?view=cancelled")).map((item) => item["id"])).toEqual([
+      cancelled.purchaseId,
+    ]);
+    const reference = late.reservation["reference"] as string;
+    expect(items(await board(desk, at.branchId, `?reference=${reference}`)).map((item) => item["id"])).toEqual([
+      late.purchaseId,
+    ]);
+    const paged = await board(desk, at.branchId, "?limit=2");
+    expect(
+      items(await board(desk, at.branchId, `?limit=2&cursor=${String(paged.json<Json>()["next_cursor"])}`)).map(
+        (item) => item["id"],
+      ),
+    ).toEqual([cancelled.purchaseId, collected.purchaseId]);
+    // Another branch's reference lists nothing there; its purchase reads NOT_FOUND there (T7).
+    const other = await seller(zone.id, 1);
+    const there = await cashier(other);
+    expect(items(await board(there, other.branchId, `?reference=${reference}`))).toEqual([]);
+    expect((await atCounter(there, other.branchId, late.purchaseId)).json<Json>()).toMatchObject({ code: "NOT_FOUND" });
+    // The branch's other staff FORBIDDEN; anyone else NOT_FOUND.
+    expect((await board(await clerk(at), at.branchId)).json<Json>()).toMatchObject({ code: "FORBIDDEN" });
+    expect((await atCounter(await manager(at), at.branchId, late.purchaseId)).json<Json>()).toMatchObject({
+      code: "FORBIDDEN",
+    });
+    expect((await board(late.awa, at.branchId)).json<Json>()).toMatchObject({ code: "NOT_FOUND" });
+    // What the counter reads: no code, no buyer, no budget, no request (T8, T13; FQ48).
+    const one = await atCounter(desk, at.branchId, late.purchaseId);
+    expect(one.json<Json>()).toMatchObject({ state: "ready", amount_due_xof: TOTAL, on_hold: false });
+    for (const text of [all.body, one.body]) {
+      expect(text).not.toContain(late.code);
+      expect(text).not.toContain(late.awa.phone);
+      expect(text).not.toContain(late.awa.id);
+      expect(text).not.toContain(idOf(late.intent));
+      expect(text).not.toContain(String(BUDGET));
+    }
+  });
+});
+
+describe("the database keeps the handover (db/migrations/0029)", () => {
+  it("a redemption and an attempt are never changed; a reservation is collected only with its handover and redemption", async () => {
+    const { zone, at, purchaseId, code } = await world();
+    const next = await bought(at, zone.id);
+    made(await redeem(await cashier(at), purchaseId, redemption(at.branchId, code)));
+    await expect(
+      kit.sql`UPDATE app.redemption SET outstanding_xof = 1 WHERE purchase_id = ${purchaseId}`,
+    ).rejects.toThrow(/a redemption is kept as made/u);
+    await expect(kit.sql`DELETE FROM app.redemption WHERE purchase_id = ${purchaseId}`).rejects.toThrow(
+      /a redemption is kept as made/u,
+    );
+    await expect(kit.sql`DELETE FROM app.pickup_attempt WHERE purchase_id = ${purchaseId}`).rejects.toThrow(
+      /a pickup attempt is kept/u,
+    );
+    // Another reservation collected by hand, without its movement or redemption: refused at commit.
+    await expect(
+      kit.sql.begin(async (tx) => {
+        const changed = await tx`
+          UPDATE app.reservation SET state = 'collected', version = version + 1, ended_at = updated_at
+          WHERE id = ${idOf(next.reservation)} AND state = 'reserved'`;
+        expect(changed.count).toBe(1);
+      }),
+    ).rejects.toThrow(/a reservation moves with its units/u);
+  });
+});

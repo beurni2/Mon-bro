@@ -76,14 +76,14 @@ const invalid = (param: string): Refused => ({ refusal: "INVALID_REQUEST", facts
 const instant = (us: string) => contractInstant(fromMicros(us) ?? 0n);
 const ID = /^[A-Za-z0-9_-]{1,64}$/u;
 
-function callerId(request: FastifyRequest): string {
+export function callerId(request: FastifyRequest): string {
   const actor = request.authenticated?.actor;
   return actor?.kind === "person" ? actor.userId : "";
 }
 
 /** PICKUP_KEY's two subkeys, derived once per configuration (./pickup-codes.ts). */
 const KEYS = new WeakMap<Buffer, PickupKeys>();
-function keysOf(deps: Pick<Deps, "auth">): PickupKeys {
+export function keysOf(deps: Pick<Deps, "auth">): PickupKeys {
   const found = KEYS.get(deps.auth.pickupKey);
   if (found !== undefined) return found;
   const keys = pickupKeys(deps.auth.pickupKey);
@@ -94,7 +94,7 @@ function keysOf(deps: Pick<Deps, "auth">): PickupKeys {
 // ---- Reading a reservation.
 
 /** One opening period, as the branch kept it and the reservation snapshotted it. */
-interface Period {
+export interface Period {
   readonly day: "monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday" | "sunday";
   readonly opens: string;
   readonly closes: string;
@@ -150,7 +150,7 @@ interface ReservationRow {
 const readState = (tx: postgres.TransactionSql, at: string) => tx`
   (CASE WHEN r.state = 'reserved' AND NOT r.on_hold AND r.deadline <= ${at} THEN 'expired' ELSE r.state END)`;
 
-const us = (tx: postgres.TransactionSql, column: postgres.PendingQuery<postgres.Row[]>) =>
+export const us = (tx: postgres.TransactionSql, column: postgres.PendingQuery<postgres.Row[]>) =>
   tx`(EXTRACT(EPOCH FROM ${column}) * 1000000)::int8::text`;
 
 /**
@@ -173,7 +173,7 @@ function reservationRows(tx: postgres.TransactionSql, rest: postgres.PendingQuer
            (${readState(tx, at)} = 'reserved' AND sl.uncovered - LEAST(lu.units, sl.uncovered) > 0) AS stock_exception,
            r.version,
            ${us(tx, tx`r.created_at`)} AS created_us, pc.id AS purchase_id, pc.reference,
-           pc.amount_due_xof::int4 AS amount_due_xof, b.merchant_id, b.name AS branch_name, z.id AS zone_id,
+           (CASE WHEN r.state = 'collected' THEN 0 ELSE pc.amount_due_xof END)::int4 AS amount_due_xof, b.merchant_id, b.name AS branch_name, z.id AS zone_id,
            z.name AS zone_name,
            (app.branch_suspended(b.id) OR NOT z.active OR NOT l.active
             OR m.status NOT IN ('approved', 'restricted')) AS branch_suspended,
@@ -193,7 +193,7 @@ function reservationRows(tx: postgres.TransactionSql, rest: postgres.PendingQuer
 }
 
 /** The contract's BranchRef. */
-const branchOf = (
+export const branchOf = (
   row: Pick<ReservationRow, "branch_id" | "merchant_id" | "branch_name" | "zone_id" | "zone_name">,
 ) => ({
   id: row.branch_id,
@@ -203,7 +203,7 @@ const branchOf = (
 });
 
 /** The contract's OfferProduct: the variant at the catalog version reserved (T72), its condition and label. */
-const productOf = (
+export const productOf = (
   row: Pick<ReservationRow, "variant_id" | "catalog_version" | "condition" | "alternative" | "product">,
   deps: Pick<Deps, "storage">,
 ) => ({
@@ -339,7 +339,7 @@ async function mayReserve(
  * The policy on a branch's reservations (`confirm_pickups`; M12; T20): the branch's other staff FORBIDDEN;
  * anyone else, and anyone at a branch that isn't there, NOT_FOUND (T7), a guest UNAUTHENTICATED either way.
  */
-async function mayConfirm(
+export async function mayConfirm(
   deps: Deps,
   tx: postgres.TransactionSql,
   request: FastifyRequest,
@@ -850,7 +850,7 @@ async function missingKey(
 }
 
 /** A reservation as a command on it reads it under its lock. */
-interface LockedReservation extends Held {
+export interface LockedReservation extends Held {
   readonly variant_id: string;
   readonly condition: Condition;
   readonly stored: ReservationState;
@@ -863,7 +863,7 @@ const readsReserved = (row: Pick<LockedReservation, "stored" | "on_hold" | "dead
   row.stored === "reserved" && (row.on_hold || now.epochMicroseconds < (fromMicros(row.deadline_us) ?? 0n));
 
 /** The reservation, read without a lock (`lock` false) or `FOR NO KEY UPDATE`. */
-async function reservationAt(
+export async function reservationAt(
   tx: postgres.TransactionSql,
   reservationId: string,
   lock: boolean,
