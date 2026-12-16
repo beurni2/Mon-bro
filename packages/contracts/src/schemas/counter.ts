@@ -53,7 +53,7 @@ export const OfferReservationSource = named(
 
 export const ReservationCreate = named(
   "ReservationCreate",
-  "Reserve (spec §14, §28): the source at the version reviewed, then the branch, the variant, the quantity and the total the buyer saw, each as that version states it, else INVALID_REQUEST naming the field. The server checks the offer's version, price, branch, zone rules, expiry, registration and free stock again, then reserves, in one transaction (T23, T28). Nothing is paid upfront.",
+  "Reserve (spec §14, §28): the source at the version reviewed, then the branch, the variant, the quantity and the total the buyer saw. At the offer's current version, each as that version states it, else INVALID_REQUEST naming the field; an older version answers OFFER_STALE whatever it names. The server checks the offer's version, price, branch, zone rules, expiry, registration and free stock again, then reserves, in one transaction (T23, T28). Nothing is paid upfront.",
   input({
     source: OfferReservationSource,
     branch_id: id("The offer's branch, as reviewed."),

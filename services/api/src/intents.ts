@@ -66,6 +66,7 @@ import { send } from "./respond.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, fromMicros, pgInstant } from "./time/instants.ts";
 import { buyerOffersOn, leftBehind, offersReceived } from "./offer-states.ts";
+import { reservedUntilUs, stateAt, type IntentState, type StateFacts } from "./request-state.ts";
 import { lockMyUploads } from "./uploads.ts";
 
 /** A request's life from its publication or renewal (FQ25: seven days). */
@@ -78,7 +79,7 @@ export const ADDED_ZONES_MAX = 50;
 /** A reference's letters and digits: none a person could misread (no 0, O, 1 or I). */
 const REFERENCE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 /** Draws before giving up on a free reference: 32^8 of them, so a second draw is already rare. */
-const REFERENCE_DRAWS = 8;
+export const REFERENCE_DRAWS = 8;
 
 /** A fresh short reference, `RCH7-K4TX` (FQ48): a label only, unique among requests. */
 export function drawReference(): string {
@@ -87,16 +88,9 @@ export function drawReference(): string {
   return `${half()}-${half()}`;
 }
 
-type Stored = "active" | "reserved" | "closed" | "fulfilled" | "removed";
-type IntentState = Stored | "expired";
 type Condition = "new" | "used" | "either";
 type Warranty = "required" | "preferred" | "not_needed";
 type Source = "explicit" | "confirmed" | "default";
-
-/** A request's state at `now` (T1): an active one at or past its expiry reads expired. */
-export function stateAt(state: Stored, expiresUs: bigint, now: ServerNow): IntentState {
-  return state === "active" && now.epochMicroseconds >= expiresUs ? "expired" : state;
-}
 
 /** A requirement as the contract's RequirementInput sends it. */
 type RequirementInput = ValueInput & { readonly importance: "required" | "preferred"; readonly source: Source };
@@ -386,17 +380,15 @@ export async function dispatch(
 
 // ---- Reading.
 
-export interface IntentRow {
+export interface IntentRow extends StateFacts {
   readonly id: string;
   readonly user_id: string;
   readonly reference: string;
-  readonly state: Stored;
   readonly revision: number;
   readonly routing: number;
   readonly max_total_xof: number;
   readonly description: string;
   readonly version: number;
-  readonly expires_us: string;
   readonly created_us: string;
   readonly updated_us: string;
   readonly entry_id: string;
@@ -421,6 +413,7 @@ export function intentRows(tx: postgres.TransactionSql, rest: postgres.PendingQu
     SELECT i.id, i.user_id, i.reference, i.state, i.revision, i.routing, i.max_total_xof::int4 AS max_total_xof,
            i.description, i.version,
            (EXTRACT(EPOCH FROM i.expires_at) * 1000000)::int8::text AS expires_us,
+           ${reservedUntilUs(tx)} AS reserved_until_us,
            (EXTRACT(EPOCH FROM i.created_at) * 1000000)::int8::text AS created_us,
            (EXTRACT(EPOCH FROM i.updated_at) * 1000000)::int8::text AS updated_us,
            r.entry_id, r.entry_version, e.kind, e.archived_at IS NOT NULL AS archived, v.version AS product,
@@ -497,7 +490,7 @@ async function intentOf(
   const zones = await zonesOf(tx, intentId);
   const photos = await currentPhotos(tx, intentId);
   const expires = fromMicros(row.expires_us) ?? 0n;
-  const state = stateAt(row.state, expires, now);
+  const state = stateAt(row, now);
   const eligible = await eligibleBranches(tx, {
     entryId: row.entry_id,
     requirements: row.requirements,
@@ -583,20 +576,19 @@ async function mayAtIntent(
 }
 
 /** A request locked (T24's request place, ADR-042), as a command reads it. */
-interface Locked {
+export interface Locked extends StateFacts {
   readonly user_id: string;
-  readonly state: Stored;
   readonly version: number;
   readonly revision: number;
   readonly routing: number;
-  readonly expires_us: string;
 }
 
-async function lockIntent(tx: postgres.TransactionSql, intentId: string): Promise<Locked | undefined> {
+export async function lockIntent(tx: postgres.TransactionSql, intentId: string): Promise<Locked | undefined> {
   const [row] = await tx<Locked[]>`
-    SELECT user_id, state, version, revision, routing,
-           (EXTRACT(EPOCH FROM expires_at) * 1000000)::int8::text AS expires_us
-    FROM app.intent WHERE id = ${intentId} FOR NO KEY UPDATE
+    SELECT i.user_id, i.state, i.version, i.revision, i.routing,
+           (EXTRACT(EPOCH FROM i.expires_at) * 1000000)::int8::text AS expires_us,
+           ${reservedUntilUs(tx)} AS reserved_until_us
+    FROM app.intent i WHERE i.id = ${intentId} FOR NO KEY UPDATE
   `;
   return row;
 }
@@ -816,16 +808,10 @@ export async function listMyIntents(deps: Deps, request: FastifyRequest, reply: 
     const userId = who.person.userId;
     const at = pgInstant(who.now.epochMicroseconds);
     // Whether a request is among the first: active (unexpired) or reserved.
-    const first = tx`(i.state = 'reserved' OR (i.state = 'active' AND i.expires_at > ${at}))`;
+    const now = tx`app.intent_state(i.state, i.expires_at, i.reserved_until, ${at})`;
+    const first = tx`(${now} IN ('reserved', 'active'))`;
     const state = query.state ?? null;
-    const filter =
-      state === null
-        ? tx`true`
-        : state === "expired"
-          ? tx`i.state = 'active' AND i.expires_at <= ${at}`
-          : state === "active"
-            ? tx`i.state = 'active' AND i.expires_at > ${at}`
-            : tx`i.state = ${state}`;
+    const filter = state === null ? tx`true` : tx`${now} = ${state}`;
     let after: { first: boolean; updatedUs: string; id: string } | null = null;
     if (query.cursor !== undefined) {
       if (!ID.test(query.cursor)) return { invalid: "cursor" };
@@ -856,7 +842,7 @@ export async function listMyIntents(deps: Deps, request: FastifyRequest, reply: 
         items: shown.map((row) => ({
           id: row.id,
           reference: row.reference,
-          state: stateAt(row.state, fromMicros(row.expires_us) ?? 0n, who.now),
+          state: stateAt(row, who.now),
           title: contentOf(row.product).title,
           ...(row.product.shown_image === null ? {} : { image: catalogImageOf(deps.storage, row.product.shown_image) }),
           quantity: row.quantity,
@@ -930,7 +916,7 @@ export async function updateIntent(deps: Deps, request: FastifyRequest, reply: F
       if (locked.version !== expected)
         return { refusal: "VERSION_CONFLICT", facts: { current_version: locked.version } };
       const now = who.now;
-      const stateRefused = editRefused(stateAt(locked.state, fromMicros(locked.expires_us) ?? 0n, now));
+      const stateRefused = editRefused(stateAt(locked, now));
       if (stateRefused) return stateRefused;
       const [row] = await intentRows(tx, tx`i.id = ${intentId}`);
       if (row === undefined) return { refusal: "NOT_FOUND" };
@@ -1121,7 +1107,8 @@ async function versionedCommand(
 
 /**
  * Extends a request (renewIntent; B08 / Prolonger; spec §4; T1, T26, T46), with a key and `If-Match`:
- * seven days from the server's clock after the locks. Reserved, closed or removed: STATE_CONFLICT. The
+ * seven days from the server's clock after the locks. Reserved (while its hold lasts), closed or removed:
+ * STATE_CONFLICT; one whose hold has passed reads as unreserved, and is stored active again. The
  * predicate again for the current terms: none admitted, NO_ELIGIBLE_BRANCH and nothing changed. An
  * active or expired request keeps its routing, and only a branch it hasn't told is told (the contract's
  * "newly eligible"), so renewing again tells no shop twice; a fulfilled one opens again, explicitly, as a
@@ -1131,7 +1118,7 @@ async function versionedCommand(
 export async function renewIntent(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   const { intent_id: intentId } = request.params as { intent_id: string };
   return versionedCommand(deps, request, reply, "renewIntent", async (tx, locked, now) => {
-    if (locked.state !== "active" && locked.state !== "fulfilled") return { refusal: "STATE_CONFLICT" };
+    if (!["active", "expired", "fulfilled"].includes(stateAt(locked, now))) return { refusal: "STATE_CONFLICT" };
     const [row] = await intentRows(tx, tx`i.id = ${intentId}`);
     if (row === undefined) return { refusal: "NOT_FOUND" };
     const zones = await zonesOf(tx, intentId);
@@ -1150,7 +1137,7 @@ export async function renewIntent(deps: Deps, request: FastifyRequest, reply: Fa
     const revision = reopened ? locked.revision + 1 : locked.revision;
     await tx`
       UPDATE app.intent
-      SET state = 'active', version = ${version}, revision = ${revision}, routing = ${routing},
+      SET state = 'active', reserved_until = NULL, version = ${version}, revision = ${revision}, routing = ${routing},
           expires_at = ${pgInstant(now.epochMicroseconds + INTENT_LIFE_US)}, updated_at = ${at}
       WHERE id = ${intentId}
     `;
@@ -1182,15 +1169,17 @@ export async function renewIntent(deps: Deps, request: FastifyRequest, reply: Fa
  * Closes a request (closeIntent; B08 / Clôturer; spec §4), with a key and `If-Match`: closed for good, no
  * new lead or offer; its leads end for their branches, who aren't told why (part 2 reads it), and
  * `intent.closed`. An active (expired or not) or fulfilled request closes; a reserved one answers
- * STATE_CONFLICT until its reservation ends (slice 5), and a closed or removed one always (FQ74).
+ * STATE_CONFLICT while its hold lasts (./reservations.ts), and a closed or removed one always (FQ74).
  */
 export async function closeIntent(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   const { intent_id: intentId } = request.params as { intent_id: string };
   return versionedCommand(deps, request, reply, "closeIntent", async (tx, locked, now) => {
-    if (locked.state !== "active" && locked.state !== "fulfilled") return { refusal: "STATE_CONFLICT" };
+    if (!["active", "expired", "fulfilled"].includes(stateAt(locked, now))) return { refusal: "STATE_CONFLICT" };
     const version = locked.version + 1;
     await tx`
-      UPDATE app.intent SET state = 'closed', version = ${version}, updated_at = ${pgInstant(now.epochMicroseconds)}
+      UPDATE app.intent
+      SET state = 'closed', reserved_until = NULL, version = ${version},
+          updated_at = ${pgInstant(now.epochMicroseconds)}
       WHERE id = ${intentId}
     `;
     await outbox(tx, {

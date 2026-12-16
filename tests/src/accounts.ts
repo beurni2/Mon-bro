@@ -278,19 +278,35 @@ async function removeSuggestions(tx: TransactionSql, which: PendingQuery<Row[]>)
 /**
  * Removes the requests `which` names (a query of their ids) with their revisions, zones, photos and
  * dispatches, which db/migrations/0023 keeps, their reports, which 0024 keeps, their offers with their
- * versions and photos, which 0025 keeps, and their threads with their messages and reports, which 0026
- * keeps: their tables locked whole, after the library and the
- * catalog's versions and before any stock table (`removeMerchants`, `removeCatalog`), so two files
- * cleaning up at once queue rather than deadlock; their triggers set aside in this transaction alone.
+ * versions and photos, which 0025 keeps, their threads with their messages and reports, which 0026
+ * keeps, and their reservations with their purchases, pickup codes, ledger movements and lapse jobs,
+ * which 0027 keeps: their tables locked whole, after the library and the catalog's versions and before
+ * any other stock table (`removeMerchants`, `removeCatalog`), so two files cleaning up at once queue
+ * rather than deadlock; their triggers set aside in this transaction alone.
  */
 export async function removeIntents(tx: TransactionSql, which: PendingQuery<Row[]>): Promise<void> {
   await tx`
-    LOCK TABLE app.thread_message_report, app.thread_message, app.thread, app.offer_photo, app.offer_version,
-               app.offer, app.intent_report, app.intent_dispatch, app.intent_photo, app.intent_zone,
-               app.intent_revision, app.intent
+    LOCK TABLE app.pickup_credential, app.purchase, app.reservation, app.thread_message_report,
+               app.thread_message, app.thread, app.offer_photo, app.offer_version, app.offer, app.intent_report,
+               app.intent_dispatch, app.intent_photo, app.intent_zone, app.intent_revision, app.intent
     IN ACCESS EXCLUSIVE MODE`;
   const ids = (await tx<{ id: string }[]>`${which}`).map((row) => row.id);
   if (ids.length === 0) return;
+  const reservations = tx`SELECT id FROM app.reservation WHERE intent_id = ANY(${ids})`;
+  await tx`DELETE FROM app.job WHERE kind = 'reservation.lapse' AND subject_id IN (${reservations})`;
+  await tx`ALTER TABLE app.pickup_credential DISABLE TRIGGER pickup_credential_kept`;
+  await tx`DELETE FROM app.pickup_credential WHERE reservation_id IN (${reservations})`;
+  await tx`ALTER TABLE app.pickup_credential ENABLE TRIGGER pickup_credential_kept`;
+  await tx`ALTER TABLE app.purchase DISABLE TRIGGER purchase_kept`;
+  await tx`DELETE FROM app.purchase WHERE reservation_id IN (${reservations})`;
+  await tx`ALTER TABLE app.purchase ENABLE TRIGGER purchase_kept`;
+  await tx`LOCK TABLE app.stock_move IN ACCESS EXCLUSIVE MODE`;
+  await tx`ALTER TABLE app.stock_move DISABLE TRIGGER stock_move_kept`;
+  await tx`DELETE FROM app.stock_move WHERE reservation_id IN (${reservations})`;
+  await tx`ALTER TABLE app.stock_move ENABLE TRIGGER stock_move_kept`;
+  await tx`ALTER TABLE app.reservation DISABLE TRIGGER reservation_kept`;
+  await tx`DELETE FROM app.reservation WHERE intent_id = ANY(${ids})`;
+  await tx`ALTER TABLE app.reservation ENABLE TRIGGER reservation_kept`;
   const threads = tx`SELECT id FROM app.thread WHERE intent_id = ANY(${ids})`;
   await tx`ALTER TABLE app.thread_message_report DISABLE TRIGGER thread_message_report_kept`;
   await tx`DELETE FROM app.thread_message_report WHERE thread_id IN (${threads})`;

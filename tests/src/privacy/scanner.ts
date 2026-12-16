@@ -333,6 +333,61 @@ export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Recor
     ],
     CatalogSuggestionDescription: ["category_id", "product_name", "brand", "details", "attributes"],
     CatalogSuggestionExchange: ["kind", "message", "corrected", "at"],
+    // The buyer's own reservations (B22, B23; spec §14; T13, T72): the offer's terms as reserved, the branch,
+    // where and when to collect, the deadline, what the counter collects and the purchase's reference; the
+    // code in PickupCode alone, which getPickupCode alone answers; never in a command's answer.
+    ReservationPreview: [
+      "branch",
+      "product",
+      "quantity",
+      "total_xof",
+      "amount_due_xof",
+      "deadline",
+      "pickup",
+      "server_time",
+    ],
+    Reservation: [
+      "id",
+      "reference",
+      "state",
+      "branch",
+      "product",
+      "quantity",
+      "total_xof",
+      "amount_due_xof",
+      "deadline",
+      "on_hold",
+      "stock_exception",
+      "purchase_id",
+      "created_at",
+      "version",
+      "intent_id",
+      "offer_id",
+      "offer_version",
+      "unit_price_xof",
+      "fees",
+      "pickup",
+      "branch_standing",
+      "thread_id",
+      "server_time",
+    ],
+    PickupPlace: ["address", "landmark", "hours"],
+    OpeningHours: ["day", "opens", "closes"],
+    ReservationPage: ["items", "next_cursor", "server_time"],
+    ReservationSummary: [
+      "id",
+      "reference",
+      "state",
+      "branch",
+      "title",
+      "quantity",
+      "amount_due_xof",
+      "deadline",
+      "on_hold",
+      "stock_exception",
+    ],
+    PickupCode: ["reservation_id", "code", "expires_at", "server_time"],
+    PickupCodeReissue: ["reservation_id", "reissued_at", "server_time"],
     ...SCANNED_CARD,
     ...SCANNED_VALUES,
     Pack: ["count", "container", "size"],
@@ -460,6 +515,26 @@ export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Recor
     BranchProductChanged: ["outcome", "registration_id", "registration"],
     BranchProductUnchanged: ["outcome", "variant_id", "condition", "registration_id", "registration"],
     BranchProductRejected: ["outcome", "variant_id", "condition", "registration_id", "reason"],
+    // The branch's reservations (M12; spec §14; FQ45, FQ48; T8, T13): each by its purchase's reference, the
+    // product as reserved, the quantity, what the counter collects, the deadline and its state now; never a
+    // code, the buyer, the request or its budget.
+    BranchReservationPage: ["items", "next_cursor", "server_time"],
+    BranchReservation: [
+      "id",
+      "reference",
+      "state",
+      "branch",
+      "product",
+      "quantity",
+      "total_xof",
+      "amount_due_xof",
+      "deadline",
+      "on_hold",
+      "stock_exception",
+      "purchase_id",
+      "created_at",
+    ],
+    OfferProduct: ["variant", "catalog_version", "condition", "alternative"],
     ...SCANNED_VARIANT_CARD,
     ...SCANNED_STATED,
     Error: ERROR_FIELDS,
@@ -1292,6 +1367,8 @@ export function scanAnswer(
   if (inBody.size > 0 || inHeaders.some(([, hits]) => hits.size > 0)) {
     for (const sentinel of sentinels) {
       if (sentinel.visibleTo.includes(answer.role) && (sentinel.onlyIn?.includes(op.id) ?? true)) continue;
+      const also = sentinel.alsoTo;
+      if (also !== undefined && also.roles.includes(answer.role) && also.onlyIn.includes(op.id)) continue;
       if (inBody.has(sentinel)) add("sentinel", `${sentinel.label} is in the body`);
       for (const [header, hits] of inHeaders) {
         if (hits.has(sentinel)) add("sentinel", `${sentinel.label} is in the ${header} header`);

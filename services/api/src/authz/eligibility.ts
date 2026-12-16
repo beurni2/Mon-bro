@@ -145,7 +145,7 @@ export async function admittedIntents(
     JOIN app.intent_revision r ON r.intent_id = i.id AND r.revision = i.revision
     WHERE b.id = ${branchId}
       AND (${only === undefined} OR i.id = ANY (${[...(only ?? [])]}::text[]))
-      AND i.state = 'active' AND i.expires_at > ${at}
+      AND app.intent_state(i.state, i.expires_at, i.reserved_until, ${at}) = 'active'
       AND app.eligible(b.id, r.entry_id, r.requirements, r.condition,
                        ARRAY(SELECT z.zone_id::text FROM app.intent_zone z WHERE z.intent_id = i.id), true) IS TRUE
     ORDER BY i.id COLLATE "C"`;

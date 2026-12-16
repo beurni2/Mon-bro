@@ -17,7 +17,10 @@
 //   components, as Mes produits' F06 asks it).
 // - F38 · Écart: "Stock réellement présent", the required "Motif", the difference to be recorded,
 //   "Enregistrer l'écart". F38's "Vérification nécessaire" shows only while units are reserved or in a
-//   Plan d'offre, since only then is it true.
+//   Plan d'offre, and, once a number is typed, only if the écart takes more than free stock: only then
+//   does it leave promised units missing, which pauses the line's new reservations (the api lane's
+//   slice 5 part 2, spec §9). A count below what's reserved or pooled says the same; so does the
+//   history while units are missing (built from components).
 // - F39 · Allocation impossible: a Lab state until Plans d'offre allocate stock (Stage 6).
 // The free stock is the emphasised row, as the frames draw it; every count is a whole number of units.
 import { formatDateTime, formatFullDateTime } from "@monbro/domain/format";
@@ -39,14 +42,17 @@ import { Txt } from "../ui/Txt.tsx";
 import { ProStalePanel, type ProStale } from "./Pro.tsx";
 import { Offline, Problems, type Stopped } from "./Register.tsx";
 
-export type StockCounts = { on_hand: number; free: number; reserved: number; pooled: number };
+export type StockCounts = { on_hand: number; free: number; reserved: number; pooled: number; uncovered?: number };
 
-/** The four counts, free stock last and emphasised (F36 to F39), each row read as one. */
+/** The four counts, free stock last and emphasised (F36 to F39), each row read as one; while
+ * reservations hold units the branch no longer has, those too, before free stock (built from
+ * components, FQ34's default words). */
 export function CountsCard({ title, counts, testID }: { title?: string; counts: StockCounts; testID?: string }) {
   const rows = [
     { label: tp("stock.onHand"), value: counts.on_hand, id: "on-hand" },
     { label: tp("stock.reserved"), value: counts.reserved, id: "reserved" },
     { label: tp("stock.pooled"), value: counts.pooled, id: "pooled" },
+    ...(counts.uncovered ? [{ label: tp("stock.uncovered"), value: counts.uncovered, id: "uncovered" }] : []),
   ];
   return (
     <Card testID={testID}>
@@ -59,10 +65,12 @@ export function CountsCard({ title, counts, testID }: { title?: string; counts: 
           testID={testID ? `${testID}-${row.id}` : undefined}
           style={[styles.row, index > 0 && styles.rule]}
         >
-          <Txt variant="sub" style={styles.grow}>
+          <Txt variant="sub" style={styles.grow} {...(row.id === "uncovered" ? { tone: "critical" as const } : {})}>
             {row.label}
           </Txt>
-          <Txt variant="strong">{grouped(row.value)}</Txt>
+          <Txt variant="strong" {...(row.id === "uncovered" ? { tone: "critical" as const } : {})}>
+            {grouped(row.value)}
+          </Txt>
         </View>
       ))}
       <View
@@ -79,6 +87,16 @@ export function CountsCard({ title, counts, testID }: { title?: string; counts: 
         </Txt>
       </View>
     </Card>
+  );
+}
+
+/** F38's "Vérification nécessaire": promised units are missing, so the line's new reservations pause
+ * until a count settles it, and the Mon Bro team handles the orders already made (spec §9). */
+function CheckPanel({ id }: { id: string }) {
+  return (
+    <FailurePanel tone="stopped" icon="warning" title={tp("stock.checkTitle")} testID={`${id}-check`}>
+      {tp("stock.checkBody")}
+    </FailurePanel>
   );
 }
 
@@ -106,6 +124,8 @@ export type StockLineItem = {
   conditionWord: string;
   onHand: number;
   free: number;
+  /** Units reservations hold that the branch no longer has; 0 when none. */
+  uncovered: number;
 };
 
 export type StockListProps = {
@@ -141,10 +161,11 @@ export function StockList({ header, place, lines, stale, onLine, onCatalog }: St
             <ActionCard
               key={`${line.id}-${line.condition}`}
               title={line.label}
-              line={tp("stock.line", {
+              line={tp(line.uncovered > 0 ? "stock.lineUncovered" : "stock.line", {
                 condition: line.conditionWord,
                 onHand: grouped(line.onHand),
                 free: grouped(line.free),
+                uncovered: grouped(line.uncovered),
               })}
               onPress={() => {
                 onLine(line.id, line.condition);
@@ -192,6 +213,7 @@ export function StockHistory(props: StockHistoryProps) {
       {props.stale ? <ProStalePanel stale={props.stale} id="stock-history" /> : null}
       <Article label={props.label} condition={props.condition} place={props.place} />
       <CountsCard counts={props.counts} testID="stock-counts" />
+      {props.counts.uncovered ? <CheckPanel id="stock-history" /> : null}
       {props.onCount ? (
         <Button
           label={tp("stock.count")}
@@ -315,6 +337,9 @@ export type StockCountProps = MoveForm & {
   countedError?: string | undefined;
   note: string;
   onNote: (text: string) => void;
+  /** The number typed is below what reservations and Plans d'offre hold: promised units would be
+   * missing (F38's "Vérification nécessaire"). */
+  short?: boolean | undefined;
 };
 
 /** F36 · Comptage. */
@@ -397,6 +422,7 @@ export function StockCount(props: StockCountProps) {
         focusOnError={!props.countedError}
         testID="stock-count-note"
       />
+      {props.short ? <CheckPanel id="stock-count" /> : null}
       <Txt variant="sub">{tp("stock.countNote")}</Txt>
       <Txt variant="sub">{props.place}</Txt>
       <Refusal refusal={props.refusal} id="stock-count" />
@@ -468,10 +494,8 @@ export function StockGap(props: StockGapProps) {
         editable={!props.busy}
         testID="stock-motive"
       />
-      {committed ? (
-        <FailurePanel tone="stopped" icon="warning" title={tp("stock.checkTitle")} testID="stock-gap-check">
-          {tp("stock.checkBody")}
-        </FailurePanel>
+      {committed && (props.missing === null || props.missing > props.counts.free) ? (
+        <CheckPanel id="stock-gap" />
       ) : null}
       <Txt variant="sub">{props.place}</Txt>
       <Refusal refusal={props.refusal} id="stock-gap" />

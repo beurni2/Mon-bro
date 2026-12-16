@@ -518,7 +518,7 @@ const offerFields = {
 
 export const BuyerOfferState = named(
   "BuyerOfferState",
-  "active: comparable and reservable; to_reconfirm: waiting for the shop after the buyer's revision (T26); withdrawn by its shop, for a revision that no longer takes it from its registration (FQ69, FQ83), or while its registration is paused, removed, not available or short of the quantity's free stock (cat §5.3; spec §5); expired; declined by the buyer; reserved; suspended with its request's removal by Mon Bro (spec §19; FQ74). Only active is reservable; the others stay readable with their action disabled (T27).",
+  "active: comparable, and reservable unless another offer on its request is reserved (STATE_CONFLICT until that reservation is cancelled or lapses; spec §4); to_reconfirm: waiting for the shop after the buyer's revision (T26); withdrawn by its shop, for a revision that no longer takes it from its registration (FQ69, FQ83), or while its registration is paused, removed, not available or short of the quantity's free stock (cat §5.3; spec §5); expired; declined by the buyer; reserved; suspended with its request's removal by Mon Bro (spec §19; FQ74). Only active may be reservable; the others stay readable with their action disabled (T27).",
   Type.Enum(["active", "to_reconfirm", "withdrawn", "expired", "declined", "reserved", "suspended"]),
 );
 

@@ -419,8 +419,9 @@ describe("listLeads and getLead (M05, M06; ai §7.2; T8, T10, T65)", () => {
       headers: { "if-match": '"1"', "idempotency-key": randomUUID() },
     });
     expect(closed.statusCode).toBe(201);
-    // Reserved (slice 5) and removed by Studio (slice 8, FQ74) as those slices will write them.
-    await kit.sql`UPDATE app.intent SET state = 'reserved', version = version + 1 WHERE id = ${reserving["id"] as string}`;
+    // Reserved (slice 5, a hold past the test) and removed by Studio (slice 8, FQ74) as those slices write them.
+    await kit.sql`UPDATE app.intent SET state = 'reserved', reserved_until = '2099-01-01T00:00:00Z', version = version + 1
+                  WHERE id = ${reserving["id"] as string}`;
     await kit.sql`UPDATE app.intent SET state = 'removed', version = version + 1 WHERE id = ${removing["id"] as string}`;
     await missingTo(who, at.branchId, closing["id"] as string);
     await missingTo(who, at.branchId, reserving["id"] as string);
@@ -456,7 +457,8 @@ describe("listLeads and getLead (M05, M06; ai §7.2; T8, T10, T65)", () => {
       held(reserving),
       () => lead(who, at.branchId, reserving),
       async (tx) => {
-        await tx`UPDATE app.intent SET state = 'reserved', version = version + 1 WHERE id = ${reserving}`;
+        await tx`UPDATE app.intent SET state = 'reserved', reserved_until = '2099-01-01T00:00:00Z', version = version + 1
+                 WHERE id = ${reserving}`;
       },
     );
     expect(comparable(reserved)).toBe(comparable(await lead(who, at.branchId, nowhere)));
@@ -488,7 +490,8 @@ describe("listLeads and getLead (M05, M06; ai §7.2; T8, T10, T65)", () => {
       (tx) => tx`LOCK TABLE app.category IN ACCESS EXCLUSIVE MODE`,
       () => leads(who, at.branchId),
       async () => {
-        await kit.sql`UPDATE app.intent SET state = 'reserved', version = version + 1 WHERE id = ${reserving}`;
+        await kit.sql`UPDATE app.intent SET state = 'reserved', reserved_until = '2099-01-01T00:00:00Z',
+                             version = version + 1 WHERE id = ${reserving}`;
       },
     );
     expect(page.statusCode).toBe(200);

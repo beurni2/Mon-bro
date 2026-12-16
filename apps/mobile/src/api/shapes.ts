@@ -88,9 +88,13 @@ export type ProposalPageBody = Static<typeof CatalogProposalPage>;
 export type ProposalCreateBody = Static<typeof CatalogProposalCreate>;
 export type ProposalAnswerBody = Static<typeof CatalogProposalAnswer>;
 export type ProposalWithdrawalBody = Static<typeof CatalogProposalWithdrawal>;
-export type StockLineBody = Static<typeof StockLine>;
+/** Units reservations hold that the branch no longer has (the api lane's slice 5 part 2, given only
+ * while above zero, free stock zero meanwhile); in the contract once that part merges. */
+type Uncovered = { uncovered?: number };
+export type StockLineBody = Static<typeof StockLine> & { counts: Uncovered };
 export type StockPageBody = Static<typeof StockPage>;
-export type MovementBody = Static<typeof StockMovement>;
+/** `uncovered_delta`: the change in uncovered units, given only when not zero (slice 5 part 2). */
+export type MovementBody = Static<typeof StockMovement> & { counts_after: Uncovered; uncovered_delta?: number };
 export type MovementPageBody = Static<typeof StockMovementPage>;
 export type PreviewBody = Static<typeof StorefrontPreview>;
 export type StaffGrantBody = Static<typeof StaffGrant>;
@@ -483,14 +487,20 @@ export function isCatalogSuggestion(value: unknown): value is SuggestionBody {
 export const isCatalogSuggestionPage = (value: unknown): value is SuggestionPageBody =>
   isPageOf(value, isCatalogSuggestion);
 
-/** A branch's counts for one variant: on hand is free, reserved and pooled together (spec §9). */
+/** A branch's counts for one variant: on hand is free, reserved and pooled together (spec §9), less the
+ * units reservations hold that a count or a discrepancy didn't find (`uncovered`, the api lane's slice
+ * 5 part 2: on hand + uncovered = free + reserved + pooled, free stock zero while any is uncovered). */
 const isCounts = (value: unknown) =>
   isObject(value) &&
   isWhole(value.on_hand, 0) &&
   isWhole(value.free, 0) &&
   isWhole(value.reserved, 0) &&
   isWhole(value.pooled, 0) &&
-  value.on_hand === (value.free as number) + (value.reserved as number) + (value.pooled as number);
+  isOptional(value.uncovered, (uncovered) => isWhole(uncovered, 0)) &&
+  (value.on_hand as number) + ((value.uncovered as number | undefined) ?? 0) ===
+    (value.free as number) + (value.reserved as number) + (value.pooled as number) &&
+  // No free stock while any reserved unit is missing: M11 never shows both at once.
+  (((value.uncovered as number | undefined) ?? 0) === 0 || value.free === 0);
 
 /** One variant's stock at a branch (M11), in one condition (ADR-052). */
 export const isStockLine = (value: unknown): value is StockLineBody =>
@@ -532,6 +542,7 @@ export function isStockMovement(value: unknown): value is MovementBody {
     Number.isInteger(value.free_delta) &&
     Number.isInteger(value.reserved_delta) &&
     Number.isInteger(value.pooled_delta) &&
+    isOptional(value.uncovered_delta, (delta) => Number.isInteger(delta)) &&
     isCounts(value.counts_after) &&
     isWhole(value.version_after, 1) &&
     isOptional(value.note, (note) => typeof note === "string") &&

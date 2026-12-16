@@ -30,6 +30,7 @@ import {
   held,
   HISENSE,
   installFakeApi,
+  json,
   pissy,
   refusal,
   removeFakeApi,
@@ -67,6 +68,12 @@ const BRANCH = "brn_mer_1_1";
 const MOVES = `/v1/branches/${BRANCH}/stock-movements`;
 const NNBSP = "\u202F";
 const NBSP = "\u00A0";
+// The testing library folds every white space, no-break ones included, into a space before it
+// matches: read a text as it is where its no-break spaces are what the test checks.
+const AS_IS = { normalizer: (text: string) => text };
+// M11's stock line, count by count: each count held whole (no-break spaces inside it), and the dot
+// after it kept at the end of a line (a no-break space before it), so a line breaks only after a dot.
+const stockLine = (...counts: string[]) => counts.map((count) => count.replace(/ /g, NBSP)).join(`${NBSP}· `);
 
 function signIn() {
   SecureStore.__items.set("mb.session", JSON.stringify({ ...session, cache_tag: "tag-ben" }));
@@ -405,7 +412,123 @@ test("a reservation's hold and release read in the history by their own words, n
   expect(savedCache()).not.toContain("SENTINEL_BUYER_NAME");
 });
 
-test("the server's refusals are said: not enough free stock, with what's free, and a reference no longer active", async () => {
+test("reserved units a discrepancy didn't find: the line and its history say how many are missing, free stock 0 (the api lane's slice 5 part 2)", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  const short = { on_hand: 3, free: 0, reserved: 5, pooled: 0, uncovered: 2 };
+  stockAt(BRANCH, TV, short);
+  world.movements.unshift({
+    id: "mvt_gap",
+    branch_id: BRANCH,
+    variant: { id: TV.id, label: TV.label },
+    condition: "new",
+    reason: "discrepancy",
+    on_hand_delta: -4,
+    free_delta: -2,
+    reserved_delta: 0,
+    pooled_delta: 0,
+    uncovered_delta: 2,
+    counts_after: short,
+    version_after: 1,
+    note: "Casse",
+    recorded_by: { source: "branch", display_name: "Awa" },
+    recorded_at: "2026-12-09T07:10:00.000Z",
+  });
+  signIn();
+  await renderRouter(app, { initialUrl: "/pro/boutique/stock" });
+  // Each count whole, never a « Manquant · » above a lone 2.
+  expect(await screen.findByText(new RegExp(`${stockLine("Stock libre · 0", "Manquant · 2")}$`), AS_IS)).toBeTruthy();
+  await fireEvent.press(screen.getByTestId(`stock-line-${TV.id}-new`));
+  expect(await screen.findByTestId("stock-counts-uncovered")).toBeTruthy();
+  expect(screen.getByLabelText(`${tp("stock.uncovered")}, 2${NBSP}unités`)).toBeTruthy();
+  expect(screen.getByLabelText(`${tp("stock.reserved")}, 5${NBSP}unités`)).toBeTruthy();
+  expect(screen.getByText(tp("stock.removed", { units: `4${NBSP}unités` }))).toBeTruthy();
+  // New reservations of the line pause until a count settles it (spec §9): F38's words, here too.
+  expect(screen.getByTestId("stock-history-check")).toBeTruthy();
+});
+
+test("a discrepancy past free stock, recorded with reserved units missing (the api lane's slice 5 part 2): the answer's counts in the history and the list, its uncovered_delta never kept", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  const line = stockAt(BRANCH, TV, { on_hand: 7, free: 2, reserved: 5 });
+  signIn();
+  await renderRouter(app, { initialUrl: `/pro/boutique/ecart?variant=${TV.id}` });
+  // Units are reserved and nothing is typed yet: F38's warning, as the frame draws it.
+  expect(await screen.findByTestId("stock-gap-check")).toBeTruthy();
+  // Within free stock the écart leaves every reservation its units: no warning.
+  await fireEvent.changeText(screen.getByTestId("stock-present"), "6");
+  expect(screen.queryByTestId("stock-gap-check")).toBeNull();
+  // Past free stock it leaves 2 reserved units missing: the warning.
+  await fireEvent.changeText(screen.getByTestId("stock-present"), "3");
+  expect(screen.getByTestId("stock-gap-check")).toBeTruthy();
+  await fireEvent.changeText(screen.getByTestId("stock-motive"), "Casse");
+  const short = { on_hand: 3, free: 0, reserved: 5, pooled: 0, uncovered: 2 };
+  // The server as the api lane's slice 5 part 2 answers: the line recorded, then its movement.
+  const recorded = () => {
+    line.counts = short;
+    line.version = 2;
+    return Promise.resolve(
+      json(201, {
+        id: "mvt_gap",
+        branch_id: BRANCH,
+        variant: { id: TV.id, label: TV.label },
+        condition: "new",
+        reason: "discrepancy",
+        on_hand_delta: -4,
+        free_delta: -2,
+        reserved_delta: 0,
+        pooled_delta: 0,
+        uncovered_delta: 2,
+        counts_after: short,
+        version_after: 2,
+        note: "Casse",
+        recorded_by: { source: "branch", display_name: "Awa" },
+        recorded_at: "2026-12-09T07:10:00.000Z",
+      }),
+    );
+  };
+  reply(`POST ${MOVES}`, recorded);
+  await fireEvent.press(screen.getByTestId("stock-gap-save"));
+  expect(await screen.findByTestId("stock-history")).toBeTruthy();
+  expect(sent("POST", MOVES)[0]?.body).toMatchObject({ reason: "discrepancy", quantity: 4 });
+  expect(screen.getByLabelText(`${tp("stock.uncovered")}, 2${NBSP}unités`)).toBeTruthy();
+  expect(screen.getByLabelText(`${tp("stock.free")}, 0${NBSP}unité`)).toBeTruthy();
+  expect(screen.getByTestId("stock-history-check")).toBeTruthy();
+  expect(savedCache()).toContain('"uncovered":2');
+  expect(savedCache()).not.toContain("uncovered_delta");
+});
+
+test("a count below what's reserved warns that reservations would lack their units; at or above it, nothing", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  stockAt(BRANCH, TV, { on_hand: 7, free: 2, reserved: 5 });
+  signIn();
+  await renderRouter(app, { initialUrl: `/pro/boutique/comptage?variant=${TV.id}` });
+  await fireEvent.changeText(await screen.findByTestId("stock-counted"), "5");
+  expect(screen.queryByTestId("stock-count-check")).toBeNull();
+  await fireEvent.changeText(screen.getByTestId("stock-counted"), "4");
+  expect(screen.getByTestId("stock-count-check")).toBeTruthy();
+  await fireEvent.changeText(screen.getByTestId("stock-counted"), "");
+  expect(screen.queryByTestId("stock-count-check")).toBeNull();
+});
+
+test("the stock list keeps each count whole, its dot at the end of a line: a line breaks only between counts", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  stockAt(BRANCH, TV, { on_hand: 10, free: 5, reserved: 5 });
+  signIn();
+  await renderRouter(app, { initialUrl: "/pro/boutique/stock" });
+  expect(await screen.findByText(stockLine("Neuf", "Stock physique · 10", "Stock libre · 5"), AS_IS)).toBeTruthy();
+});
+
+test("a line with no reserved unit missing says nothing of it", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  stockAt(BRANCH, TV, { on_hand: 10, free: 5, reserved: 5 });
+  signIn();
+  await renderRouter(app, { initialUrl: `/pro/boutique/article?variant=${TV.id}` });
+  expect(await screen.findByTestId("stock-counts-reserved")).toBeTruthy();
+  expect(screen.queryByTestId("stock-counts-uncovered")).toBeNull();
+  expect(screen.queryByText(new RegExp(tp("stock.uncovered")))).toBeNull();
+  expect(screen.queryByTestId("stock-history-check")).toBeNull();
+});
+
+test("the server's refusals are said: not enough stock for the discrepancy, with what it can take, and a reference no longer active", async () => {
   addMerchant("Maison Awa", [gounghin], "approved");
   stockAt(BRANCH, TV, { on_hand: 10 });
   signIn();
@@ -415,7 +538,10 @@ test("the server's refusals are said: not enough free stock, with what's free, a
   reply(`POST ${MOVES}`, refusal(409, "STOCK_CONFLICT", { available: 4 }));
   await fireEvent.press(screen.getByTestId("stock-gap-save"));
   expect(await screen.findByText(tp("stock.errors.shortTitle"))).toBeTruthy();
-  expect(screen.getByText(tp("stock.errors.shortBody", { units: `4${NBSP}unités` }))).toBeTruthy();
+  // What the answer says this discrepancy can take: free stock, then, once the api lane's slice 5 part
+  // 2 lets a discrepancy uncover reservations, stock on hand; never called free stock.
+  expect(screen.getByText(tp("stock.errors.shortGapBody", { units: `4${NBSP}unités` }))).toBeTruthy();
+  expect(screen.queryByText(tp("stock.errors.shortBody", { units: `4${NBSP}unités` }))).toBeNull();
 
   reply(`POST ${MOVES}`, refusal(409, "STATE_CONFLICT"));
   await fireEvent.press(screen.getByTestId("stock-gap-save"));

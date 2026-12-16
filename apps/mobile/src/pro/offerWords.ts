@@ -208,6 +208,9 @@ export const stockRows = (line: OwnLine): Row[] => [
   { label: tp("stock.onHand"), value: String(line.counts.on_hand), testID: "offer-stock-on-hand" },
   { label: tp("stock.reserved"), value: String(line.counts.reserved), testID: "offer-stock-reserved" },
   { label: tp("stock.pooled"), value: String(line.counts.pooled), testID: "offer-stock-pooled" },
+  ...(line.counts.uncovered
+    ? [{ label: tp("stock.uncovered"), value: String(line.counts.uncovered), testID: "offer-stock-uncovered" }]
+    : []),
   { label: tp("stock.free"), value: String(line.counts.free), testID: "offer-stock-free" },
 ];
 

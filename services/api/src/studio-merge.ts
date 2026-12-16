@@ -6,7 +6,9 @@
 // it, for PREVIEW_MINUTES. The merge is a command (./command.ts): its receipt; both variants locked,
 // then the duplicate's registrations and the target's at those branches (ADR-053), then the
 // duplicate's lines and the target's at those branches, in the ledger's order (./stock-ledger.ts);
-// the clock; the policy; the preview checked again; then, at each branch and in each condition
+// the clock; the policy; the preview checked again, the duplicate's lines' reservations past their
+// deadline released (./reservation-holds.ts: free units, as the preview read them); then, at each branch
+// and in each condition
 // (ADR-052), a `merge_out` emptying the duplicate's line and a `merge_in` adding its units to the
 // target's; each registration of the duplicate moved to the target, or removed where the branch has
 // the target registered in that condition already or the target's catalog entry doesn't take it (not
@@ -40,8 +42,10 @@ import {
   type LineKey,
   type VariantLock,
 } from "./stock-ledger.ts";
+import { lapsedUnits, releaseLapsed } from "./reservation-holds.ts";
 import { PREVIEW_MINUTES } from "./studio-geography.ts";
 import { studioActor } from "./studio-verification.ts";
+import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, fromMicros, later, pgInstant } from "./time/instants.ts";
 
 interface SourceLine {
@@ -53,12 +57,22 @@ interface SourceLine {
   pooled: number;
 }
 
-/** The duplicate's lines (those a movement made), by branch in code-point order, then condition (./stock-ledger.ts). */
-async function sourceLines(tx: postgres.TransactionSql, variantId: string): Promise<SourceLine[]> {
+/**
+ * The duplicate's lines (those a movement made), by branch in code-point order, then condition
+ * (./stock-ledger.ts), their reserved units without those of reservations past their deadline at `now`
+ * (T1: free, as their release will make them).
+ */
+async function sourceLines(tx: postgres.TransactionSql, variantId: string, now: ServerNow): Promise<SourceLine[]> {
+  const lapsed = lapsedUnits(
+    tx,
+    { branch: tx`s.branch_id`, variant: tx`s.variant_id`, condition: tx`s.condition` },
+    pgInstant(now.epochMicroseconds),
+  );
   return tx<SourceLine[]>`
-    SELECT branch_id, condition, version, on_hand, reserved, pooled FROM app.branch_stock
-    WHERE variant_id = ${variantId} AND version >= 1
-    ORDER BY branch_id COLLATE "C", condition COLLATE "C"
+    SELECT s.branch_id, s.condition, s.version, s.on_hand, s.reserved - ${lapsed} AS reserved, s.pooled
+    FROM app.branch_stock s
+    WHERE s.variant_id = ${variantId} AND s.version >= 1
+    ORDER BY s.branch_id COLLATE "C", s.condition COLLATE "C"
   `;
 }
 
@@ -152,7 +166,7 @@ export async function previewVariantMerge(
     if (source?.status !== "active") return { refusal: "NOT_FOUND", facts: { param: "source_variant_id" } };
     const target = variants.get(body.target_variant_id);
     if (target?.status !== "active") return { refusal: "NOT_FOUND", facts: { param: "target_variant_id" } };
-    const lines = await sourceLines(tx, source.id);
+    const lines = await sourceLines(tx, source.id, now);
     if (lines.some((line) => line.reserved + line.pooled > 0)) return { refusal: "UNITS_COMMITTED" };
     // A target's line in the same condition must take the duplicate's units within the ledger's cap, in
     // a condition the target's catalog allows, read under the target's shared lock (a publication takes
@@ -250,8 +264,10 @@ export async function mergeVariants(deps: Deps, request: FastifyRequest, reply: 
     const target = preview === undefined ? undefined : variants.get(preview.target_variant_id);
     const usable = source?.status === "active" && target?.status === "active";
     const registrations = usable ? await lockRegistrations(tx, source.id, target.id) : [];
-    const found = usable ? await sourceLines(tx, source.id) : [];
-    const pairs: { out: Line; into: Line; units: number }[] = [];
+    // Which lines to lock, by branch and condition alone: their counts are read again under the locks, at
+    // the clock read after them (T1), so the clock sampled here decides nothing.
+    const found = usable ? await sourceLines(tx, source.id, await deps.clock.sample(tx)) : [];
+    const locks: { out: Line; into: Line }[] = [];
     if (usable) {
       const keys: LineKey[] = found.flatMap((line) => [
         { branchId: line.branch_id, variantId: source.id, condition: line.condition },
@@ -265,14 +281,19 @@ export async function mergeVariants(deps: Deps, request: FastifyRequest, reply: 
         const out = locked.get(`${line.branch_id} ${source.id} ${line.condition}`);
         const into = locked.get(`${line.branch_id} ${target.id} ${line.condition}`);
         if (out === undefined || into === undefined) throw new Error("studio-merge: a line went unlocked");
-        pairs.push({ out, into, units: out.on_hand });
+        locks.push({ out, into });
       }
       // Then the duplicate's catalog entry, which the merge archives, with its family `FOR SHARE`
       // (ADR-051: entries after branch stock), so a family's archive counts its variants while none merges.
       const [entry] = await tx<{ family_id: string | null }[]>`
         SELECT family_id FROM app.catalog_entry WHERE id = ${source.id}
       `;
-      if (entry !== undefined) await lockEntryAndFamily(tx, source.id, entry.family_id);
+      if (entry !== undefined) {
+        await lockEntryAndFamily(tx, source.id, entry.family_id);
+        // Its draft, which the merge discards, after the entry as Studio's save takes them, and before any
+        // reservation a release below locks (ADR-051: catalog versions before reservations).
+        await tx`SELECT 1 FROM app.catalog_version WHERE entry_id = ${source.id} AND state = 'draft' FOR UPDATE`;
+      }
     }
     const now = await deps.clock.sample(tx);
     const operator = studioActor(request, "mergeVariants", now);
@@ -284,9 +305,16 @@ export async function mergeVariants(deps: Deps, request: FastifyRequest, reply: 
     if (expired || !usable || source.version !== preview.source_version || target.version !== preview.target_version) {
       return { refusal: "PREVIEW_STALE" };
     }
+    // The duplicate's lines as locked, each after releasing what reservations past their deadline hold
+    // (A05): the preview counted those units free, and a release moves none on hand.
+    const pairs: { out: Line; into: Line; units: number; locked: number }[] = [];
+    for (const { out, into } of locks) {
+      const released = await releaseLapsed(tx, out, now);
+      pairs.push({ out: released, into, units: released.on_hand, locked: out.version });
+    }
     if (pairs.some(({ out }) => out.reserved + out.pooled > 0)) return { refusal: "UNITS_COMMITTED" };
     // A preview from before ADR-052 kept [branch, version] pairs: it reads as stale.
-    const seen = pairs.map(({ out }): [string, Condition, number] => [out.branchId, out.condition, out.version]);
+    const seen = pairs.map(({ out, locked }): [string, Condition, number] => [out.branchId, out.condition, locked]);
     if (JSON.stringify(seen) !== JSON.stringify(preview.lines)) return { refusal: "PREVIEW_STALE" };
     // The preview found the target's lines within the cap with the duplicate's units; past it now, a
     // target's line has moved since.

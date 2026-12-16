@@ -3,6 +3,8 @@
 // missing what the screens rely on is refused, never trusted.
 import openapi from "@monbro/contracts/openapi.json";
 
+import { ownLine, ownMovement } from "../src/api/catalog.ts";
+
 import {
   isBranch,
   isBranchOffer,
@@ -46,6 +48,8 @@ import {
   isVariantPage,
   isVerification,
   isZoneList,
+  type MovementBody,
+  type StockLineBody,
 } from "../src/api/shapes.ts";
 
 type Content = { examples?: Record<string, { value: unknown }> };
@@ -228,6 +232,43 @@ test("a stock line whose counts don't add up, or a variant without its pack, is 
   expect(isStockMovement(held)).toBe(true);
   expect(isStockMovement({ ...held, reason: "release" })).toBe(true);
   expect(isStockMovement({ ...held, recorded_by: { source: "buyer" } })).toBe(false);
+});
+
+test("slice 5 part 2: counts with reserved units missing pass while on hand + uncovered = free + reserved + pooled, kept only above zero", () => {
+  const [page] = examples("listBranchStock") as { items: Record<string, unknown>[] }[];
+  const line = page?.items[0];
+  if (!line) throw new Error("no example");
+  const short = { on_hand: 3, free: 0, reserved: 5, pooled: 0, uncovered: 2 };
+  const withCounts = (counts: Record<string, unknown>) => ({ items: [{ ...line, counts }] });
+  expect(isStockPage(withCounts(short))).toBe(true);
+  expect(isStockPage(withCounts({ ...short, uncovered: 1 }))).toBe(false);
+  expect(isStockPage(withCounts({ ...short, on_hand: 7, uncovered: -2 }))).toBe(false);
+  // The sum holds (4 + true is 5): only the type refuses it.
+  expect(isStockPage(withCounts({ ...short, on_hand: 4, uncovered: true }))).toBe(false);
+  // Free stock while reserved units are missing contradicts itself.
+  expect(isStockPage(withCounts({ on_hand: 5, free: 2, reserved: 5, pooled: 0, uncovered: 2 }))).toBe(false);
+  const [movement] = examples("recordStockMovement") as Record<string, unknown>[];
+  const uncovering = {
+    ...movement,
+    reason: "discrepancy",
+    on_hand_delta: -4,
+    free_delta: -2,
+    reserved_delta: 0,
+    pooled_delta: 0,
+    uncovered_delta: 2,
+    counts_after: short,
+  };
+  expect(isStockMovement(uncovering)).toBe(true);
+  expect(isStockMovement({ ...uncovering, uncovered_delta: 0.5 })).toBe(false);
+  expect(isStockMovement({ ...uncovering, uncovered_delta: "2" })).toBe(false);
+  expect(isStockMovement({ ...uncovering, counts_after: { ...short, uncovered: 3 } })).toBe(false);
+  // The whitelist keeps uncovered units only above zero, and never a movement's uncovered_delta.
+  expect(ownLine({ ...line, counts: short } as StockLineBody).counts).toEqual(short);
+  const covered = ownLine({ ...line, counts: { ...short, on_hand: 5, uncovered: 0 } } as StockLineBody);
+  expect(covered.counts).not.toHaveProperty("uncovered");
+  const kept = ownMovement(uncovering as MovementBody);
+  expect(kept).not.toHaveProperty("uncovered_delta");
+  expect(kept.counts_after).toEqual(short);
 });
 
 test("slice 7a: the storefront preview's examples pass its guard, and one missing what F42 shows is refused", () => {

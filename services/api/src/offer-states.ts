@@ -3,28 +3,36 @@
 // (./offers.ts), a branch's leads (./leads.ts) and the buyer's requests (./intents.ts).
 //
 // Only what a person did is stored (db/migrations/0025_offers.sql): sent, withdrawn by its branch, declined
-// by its buyer. Everything else is read at each read, by the server's clock (T1): whether its validity
+// by its buyer. Everything else is read at each read, by the server's clock (T1): whether it's reserved (a
+// reservation of it held now: reserved, and before its deadline or held by a case; ./reservations.ts),
+// whether its validity
 // has passed, its request is still open, its registration still behind it as at a send (active, available,
 // its line holding the quantity free: spec §5's "withdraw a match when stock... expires"), the request
 // revised since (to reconfirm, T26), and whether the request's current terms still take the offer from
 // its registration: the eligibility predicate's own matches for its branch, or its alternatives (FQ69,
 // FQ82, FQ83; `stillAnswering`). The buyer never lists, and can't read, an offer whose total is above the
 // request's budget now (T8), and only the buyer's reads select the budget; the branch's states never
-// depend on it, so its own offer reads the same whether the buyer sees it or not.
+// depend on it, so its own offer reads the same whether the buyer sees it or not. A request reserved now
+// pauses new solicitation (spec §4): its other offers read to their branches as on a request no longer
+// open, and to the buyer as they are, though none can be reserved until the hold ends (STATE_CONFLICT).
+// A line's units that a reservation past its deadline still holds count free, as its release will make
+// them (./reservation-holds.ts).
 
 import type postgres from "postgres";
 import { currentMatches, pairKey } from "./authz/eligibility.ts";
 import { versionNumbered, type VersionJson } from "./catalog-entries.ts";
+import { reservedUntilUs, stateAt } from "./request-state.ts";
+import { lapsedUnits } from "./reservation-holds.ts";
 import type { ServerNow } from "./time/clock.ts";
-import { fromMicros } from "./time/instants.ts";
+import { fromMicros, pgInstant } from "./time/instants.ts";
 
 /** What a person did with an offer: the only state stored. */
 export type Stored = "sent" | "withdrawn" | "declined";
 
-/** The contract's BuyerOfferState (reserved comes with slice 5). */
+/** The contract's BuyerOfferState. */
 export type BuyerState = "active" | "to_reconfirm" | "withdrawn" | "expired" | "declined" | "reserved" | "suspended";
 
-/** The contract's BranchOfferState (reserved comes with slice 5). */
+/** The contract's BranchOfferState. */
 export type BranchState = "sent" | "to_reconfirm" | "withdrawn" | "expired" | "declined" | "ended" | "reserved";
 
 /** A request's stored state (./intents.ts). */
@@ -68,6 +76,10 @@ export interface OfferRow {
   readonly request_state: RequestState;
   readonly request_revision: number;
   readonly request_expires_us: string;
+  /** The request's hold while stored reserved (./request-state.ts `reservedUntilUs`), else null. */
+  readonly request_reserved_until_us: string | null;
+  /** A reservation of this offer is held now: reserved, before its deadline or held by a case. */
+  readonly reserved: boolean;
   /** The request's budget now, for the buyer's reads alone (`offerRows`' `budget`); null on a branch's (T8). */
   readonly budget_xof: number | null;
   /** The request's current terms an alternative is read against (FQ82). */
@@ -77,7 +89,10 @@ export interface OfferRow {
   /** The registration now. */
   readonly registration_state: "active" | "paused" | "removed";
   readonly availability: "unknown" | "available" | "unavailable";
-  /** The free units of the registration's line now (its branch, variant and condition): 0 for none. */
+  /**
+   * The free units of the registration's line now (its branch, variant and condition), with those a
+   * reservation past its deadline still holds: 0 for none.
+   */
   readonly free: number;
   /** The branch, as the contract's BranchRef names it. */
   readonly merchant_id: string;
@@ -93,13 +108,21 @@ const us = (column: postgres.PendingQuery<postgres.Row[]>, tx: postgres.Transact
 
 /**
  * The offers `rest` selects (a fragment after `WHERE`, on the offer `o`), each at its current version, in
- * no order. `budget` selects the request's budget, for its buyer's reads alone (T8).
+ * no order, as they stand at `now` (T1). `budget` selects the request's budget, for its buyer's reads
+ * alone (T8).
  */
 export function offerRows(
   tx: postgres.TransactionSql,
   rest: postgres.PendingQuery<postgres.Row[]>,
+  now: ServerNow,
   options: { readonly budget?: boolean } = {},
 ) {
+  const at = pgInstant(now.epochMicroseconds);
+  const lapsed = lapsedUnits(
+    tx,
+    { branch: tx`p.branch_id`, variant: tx`p.variant_id`, condition: tx`p.condition` },
+    at,
+  );
   return tx<OfferRow[]>`
     SELECT o.id, o.intent_id, o.branch_id, o.registration_id, ov.alternative, o.version, o.state AS stored,
            ${us(tx`o.created_at`, tx)} AS created_us,
@@ -108,11 +131,13 @@ export function offerRows(
            ov.total_xof::int4 AS total_xof, ${us(tx`ov.valid_until`, tx)} AS valid_until_us, ov.warranty_months,
            ov.note, ov.sent_by, ${us(tx`ov.sent_at`, tx)} AS sent_us, snapshot.version AS product,
            i.user_id AS buyer_id, i.state AS request_state, i.revision AS request_revision,
-           ${us(tx`i.expires_at`, tx)} AS request_expires_us,
+           ${us(tx`i.expires_at`, tx)} AS request_expires_us, ${reservedUntilUs(tx)} AS request_reserved_until_us,
+           EXISTS (SELECT 1 FROM app.reservation r
+                   WHERE r.offer_id = o.id AND r.state = 'reserved' AND (r.on_hold OR r.deadline > ${at})) AS reserved,
            ${options.budget === true ? tx`i.max_total_xof::int4` : tx`NULL::int4`} AS budget_xof,
            rc.entry_id AS request_entry_id, rc.condition AS request_condition,
            rc.accepts_alternatives AS request_accepts_alternatives,
-           p.state AS registration_state, p.availability, COALESCE(s.free, 0)::int4 AS free,
+           p.state AS registration_state, p.availability, (COALESCE(s.free, 0) + ${lapsed})::int4 AS free,
            b.merchant_id, b.name AS branch_name, z.id AS zone_id, z.name AS zone_name, t.id AS thread_id
     FROM app.offer o
     JOIN app.offer_version ov ON ov.offer_id = o.id AND ov.version = o.version
@@ -186,9 +211,28 @@ export async function photosOf(
   return photos;
 }
 
-/** Whether the request is open to offers at `now` (T1): active and unexpired. */
-export function requestOpen(row: Pick<OfferRow, "request_state" | "request_expires_us">, now: ServerNow): boolean {
-  return row.request_state === "active" && now.epochMicroseconds < (fromMicros(row.request_expires_us) ?? 0n);
+type RequestFacts = Pick<OfferRow, "request_state" | "request_expires_us" | "request_reserved_until_us">;
+
+/** The request's state at `now` (T1; ./request-state.ts `stateAt`): reserved only while its hold lasts. */
+export function requestStateAt(row: RequestFacts, now: ServerNow) {
+  return stateAt(
+    { state: row.request_state, expires_us: row.request_expires_us, reserved_until_us: row.request_reserved_until_us },
+    now,
+  );
+}
+
+/** Whether the request is open to offers at `now` (T1): it reads active (unexpired, and not reserved now). */
+export function requestOpen(row: RequestFacts, now: ServerNow): boolean {
+  return requestStateAt(row, now) === "active";
+}
+
+/**
+ * Whether the buyer's offers on the request are read as on an open one at `now`: it reads active, or reserved
+ * now, which pauses new solicitation but leaves the offers the buyer has as they are (spec §4).
+ */
+export function buyerAsks(row: RequestFacts, now: ServerNow): boolean {
+  const state = requestStateAt(row, now);
+  return state === "active" || state === "reserved";
 }
 
 /**
@@ -265,17 +309,19 @@ export async function stillAnswering(tx: postgres.TransactionSql, rows: readonly
 /**
  * The offer's state for its buyer at `now` (the contract's BuyerOfferState), `answering` saying whether the
  * request's current terms still take it (`stillAnswering`). In this order: declined by the buyer;
- * suspended with its request's removal (FQ74); withdrawn by its shop, with its registration no longer
- * behind it (paused, removed, not marked available, or its line short of the quantity: cat §5.3, spec §5),
- * or, while the request is open, no longer taken by its terms (FQ69, FQ83);
- * expired once its validity passed or its request is no longer open; to reconfirm when it answers an
- * older revision (T26); else active, the only reservable one (T27).
+ * suspended with its request's removal (FQ74); reserved while a reservation of it is held; withdrawn by its
+ * shop, with its registration no longer behind it (paused, removed, not marked available, or its line
+ * short of the quantity: cat §5.3, spec §5), or, while the request is open or reserved, no longer taken by
+ * its terms (FQ69, FQ83); expired once its validity passed or its request is no longer open or reserved; to
+ * reconfirm when it answers an older revision (T26); else active, the only reservable one (T27), while its
+ * request isn't reserved.
  */
 export function buyerState(row: OfferRow, now: ServerNow, answering: boolean): BuyerState {
   if (row.stored === "declined") return "declined";
   if (row.request_state === "removed") return "suspended";
+  if (row.reserved) return "reserved";
   if (row.stored === "withdrawn" || !registrationStands(row)) return "withdrawn";
-  const open = requestOpen(row, now);
+  const open = buyerAsks(row, now);
   if (open && !answering) return "withdrawn";
   if (!open || lapsed(row, now)) return "expired";
   return row.intent_revision < row.request_revision ? "to_reconfirm" : "active";
@@ -284,14 +330,15 @@ export function buyerState(row: OfferRow, now: ServerNow, answering: boolean): B
 /**
  * The offer's state for its branch at `now` (the contract's BranchOfferState), `answering` saying whether
  * the request's current terms still take it (`stillAnswering`). In this order: declined by the buyer, as
- * the buyer reads it; withdrawn, by the branch or with its registration no longer behind it; ended once
- * the request is no longer open or its terms no longer take the offer, whatever ended it (a close, an
- * expiry, a removal or a revision the registration doesn't meet read alike, FQ69, FQ83); expired at its
- * validity; to reconfirm when it answers an older revision (T26); else sent. Never whether the buyer sees
- * it (T8).
+ * the buyer reads it; reserved while a reservation of it is held; withdrawn, by the branch or with its
+ * registration no longer behind it; ended once the request is no longer open or its terms no longer take
+ * the offer, whatever ended it (a close, an expiry, a removal, another offer's reservation or a revision
+ * the registration doesn't meet read alike, FQ69, FQ83); expired at its validity; to reconfirm when it
+ * answers an older revision (T26); else sent. Never whether the buyer sees it (T8).
  */
 export function branchState(row: OfferRow, now: ServerNow, answering: boolean): BranchState {
   if (row.stored === "declined") return "declined";
+  if (row.reserved) return "reserved";
   if (row.stored === "withdrawn" || !registrationStands(row)) return "withdrawn";
   if (!requestOpen(row, now) || !answering) return "ended";
   if (lapsed(row, now)) return "expired";
@@ -311,10 +358,10 @@ export interface Listed {
  * is open (FQ69).
  */
 export async function buyerOffersOn(tx: postgres.TransactionSql, intentId: string, now: ServerNow): Promise<Listed[]> {
-  const listed = (await offerRows(tx, tx`o.intent_id = ${intentId}`, { budget: true })).filter(withinBudget);
+  const listed = (await offerRows(tx, tx`o.intent_id = ${intentId}`, now, { budget: true })).filter(withinBudget);
   const first = listed[0];
   if (first === undefined) return [];
-  const answering = requestOpen(first, now) ? await stillAnswering(tx, listed) : new Set<string>();
+  const answering = buyerAsks(first, now) ? await stillAnswering(tx, listed) : new Set<string>();
   return listed.map((row) => ({ row, state: buyerState(row, now, answering.has(row.id)) }));
 }
 

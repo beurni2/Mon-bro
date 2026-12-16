@@ -13,7 +13,8 @@ import type { Deps } from "./deps.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { pgInstant } from "./time/instants.ts";
 
-export type JobKind = "upload.check" | "upload.retention" | "catalog_image.derive" | "catalog_image.withdraw";
+export type JobKind =
+  "upload.check" | "upload.retention" | "catalog_image.derive" | "catalog_image.withdraw" | "reservation.lapse";
 
 /** What the worker's handlers use: the database, the clock and Storage. */
 export type WorkerDeps = Pick<Deps, "sql" | "clock" | "storage">;

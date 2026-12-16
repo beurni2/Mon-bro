@@ -15,7 +15,7 @@ import * as c from "../schemas/counter.ts";
 import { ReportCreate, ReportReceipt } from "../schemas/intents.ts";
 
 const RESERVE_CHECKS =
-  "In this order: an offer the caller can't see (another buyer's, or one above the budget) answers NOT_FOUND before any term is compared (T7, T8); a branch, variant, quantity or total other than the version's, INVALID_REQUEST naming it; a newer version, a revision of the request since or a lapsed validity, OFFER_STALE (T26, T27); an offer withdrawn, declined, suspended or reserved, a request reserved, closed, fulfilled or removed (FQ74), or a branch suspended or its zone closed since (A14; FQ46), STATE_CONFLICT; an expired request, INTENT_EXPIRED; too little free stock, STOCK_CONFLICT with what is available.";
+  "In this order: an offer the caller can't see (another buyer's, one above the budget, or one that isn't there) answers NOT_FOUND before any term is compared (T7, T8); a version the offer hasn't reached, INVALID_REQUEST naming `source.offer_version`; at the offer's current version, a branch, variant, quantity or total other than its own, INVALID_REQUEST naming it; an older version, whatever terms it names (so no answer tells apart a version the buyer can't read: T8), a revision of the request since or a lapsed validity, OFFER_STALE (T26, T27); an offer withdrawn, declined, suspended or reserved, a request reserved (another of its offers is held), closed, fulfilled or removed (FQ74), a registration paused, unavailable or merged into another variant, a variant no longer active, or a branch suspended, its zone closed or its merchant no longer approved since (A14; FQ46), STATE_CONFLICT; an expired request, INTENT_EXPIRED; too little free stock, STOCK_CONFLICT with what is available.";
 
 export const COUNTER_OPERATIONS: Operation[] = [
   {
@@ -86,7 +86,7 @@ export const COUNTER_OPERATIONS: Operation[] = [
     path: "/v1/reservations/{reservation_id}/pickup-code-reissues",
     summary: "Issue a new pickup code",
     description:
-      "For its buyer (B23): a new code, the old one void at once, the reissue audited and throttled (spec §14; T13): too many answer RATE_LIMITED. The answer carries no code; `getPickupCode` reads the new one. A redemption racing it decides with the code current when it takes the credential's lock. A reservation no longer reserved answers STATE_CONFLICT.",
+      "For its buyer (B23): a new code, the old one void at once, the reissue audited and throttled (spec §14; T13): an account asks for 5 reissues in an hour from the first, each try counted whether or not it reissues, then RATE_LIMITED with `retry_after_seconds`, before anything is looked up (nothing kept, so the same key may be sent again); a retry under a key already answered is never limited. The answer carries no code; `getPickupCode` reads the new one. A redemption racing it decides with the code current when it takes the credential's lock. A reservation no longer reserved answers STATE_CONFLICT.",
     idempotent: true,
     ok: { status: 201, json: c.PickupCodeReissue },
     errors: ["STATE_CONFLICT"],

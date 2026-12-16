@@ -53,6 +53,7 @@ describe("the authorization module", () => {
         { action: "account.own", ownerId: "usr_ben" },
         { action: "suggestion.own", buyerId: "usr_ben" },
         { action: "intent.own", buyerId: "usr_ben" },
+        { action: "reservation.own", buyerId: "usr_ben" },
         { action: "upload.own", uploaderId: "usr_ben", purpose: "request_photo" },
         { action: "merchant.read", merchantId: BOUTIQUE },
         { action: "branch.read", branch: { id: GOUNGHIN, merchantId: BOUTIQUE } },
@@ -119,6 +120,13 @@ describe("the authorization module", () => {
       }
     });
 
+    it("shows a reservation and its code to its buyer alone: to another buyer, the branch's owner or its cashier it's missing (T13)", () => {
+      expect(decide(ben, { action: "reservation.own", buyerId: "usr_ben" }, NOW)).toEqual(ALLOW);
+      for (const actor of [owner, at("cashier"), at("sales_clerk"), competitor, competitorStaff, person("usr_debby")]) {
+        expect(decide(actor, { action: "reservation.own", buyerId: "usr_ben" }, NOW), actor.userId).toEqual(NOT_FOUND);
+      }
+    });
+
     it("shows a buyer's upload to its uploader alone, and only for a buyer's purpose", () => {
       for (const purpose of ["request_photo", "case_evidence"]) {
         expect(decide(ben, { action: "upload.own", uploaderId: "usr_ben", purpose }, NOW), purpose).toEqual(ALLOW);
@@ -139,6 +147,7 @@ describe("the authorization module", () => {
     it("isn't reached from a Studio session, which reads requests through Studio's own operations", () => {
       for (const request of [
         { action: "intent.own", buyerId: "usr_staff" },
+        { action: "reservation.own", buyerId: "usr_staff" },
         { action: "upload.own", uploaderId: "usr_staff", purpose: "request_photo" },
       ] satisfies Request[]) {
         expect(decide(studio(["admin"]), request, NOW), request.action).toEqual(UNAUTHENTICATED);
