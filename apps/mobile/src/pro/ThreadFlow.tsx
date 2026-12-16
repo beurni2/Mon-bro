@@ -253,7 +253,7 @@ export function ProThreadFlow() {
         ready && !closed && messages
           ? {
               label: tp("thread.label"),
-              placeholder: tp("thread.placeholder"),
+              placeholder: tp(ready.offer ? "thread.placeholder" : "thread.placeholderLead"),
               value: text,
               onChange: (typed) => {
                 setText(typed);

@@ -119,8 +119,9 @@ test("an open lead offers the conversation; the first message opens its thread n
   // The lead is read again as the conversation opens (a colleague may have opened its thread).
   expect(leadReads(lead.id)).toBe(before + 1);
   expect(screen.getByText(tp("thread.reference", { reference: shownReference(lead.reference) }))).toBeTruthy();
-  // No offer yet: the request alone above the messages.
+  // No offer yet: the request alone above the messages, and the field asks about the request.
   expect(screen.queryByTestId("thread-rows")).toBeNull();
+  expect(screen.getByTestId("thread-field").props.placeholder).toBe(tp("thread.placeholderLead"));
   expect(screen.getByText("Maison Awa · Gounghin")).toBeTruthy();
   expect(screen.queryByTestId("thread-closed")).toBeNull();
   await write(FIRST);
@@ -219,6 +220,7 @@ test("an answered lead with its thread opens the offer's conversation, the offer
   expect(screen.getByTestId("thread-rows")).toBeTruthy();
   expect(screen.getByText(tp("thread.yourOffer", { product: TCL.title }))).toBeTruthy();
   expect(screen.getByText(FIRST)).toBeTruthy();
+  expect(screen.getByTestId("thread-field").props.placeholder).toBe(tp("thread.placeholder"));
   expect(sent("GET", `/v1/branches/${BRANCH}/offers/${offer.id}`).length).toBeGreaterThan(0);
 });
 

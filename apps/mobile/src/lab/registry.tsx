@@ -1246,7 +1246,7 @@ const proThread = (lines: readonly ThreadLine[], closed = false, report?: LabRep
       card={byLead ? leadThreadCard(labThread.leadOpened) : proCard(labThread.leadOffer, labThread.lead)}
       messages={proMessages(lines, labThread.lead, fixtures.pro.branch, labThread.now)}
       closed={closed ? { title: tp("thread.readOnlyTitle"), body: tp("thread.readOnlyBody") } : null}
-      composer={closed ? null : threadComposer("pro", tp("thread.placeholder"))}
+      composer={closed ? null : threadComposer("pro", tp(byLead ? "thread.placeholderLead" : "thread.placeholder"))}
       dockPlace={awaPlace}
       report={labReport(proReportWords(labThread.lead), report)}
     />,
