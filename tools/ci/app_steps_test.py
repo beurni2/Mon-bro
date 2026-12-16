@@ -449,13 +449,17 @@ class FakeDevice:
     output folder's takeScreenshot/, or in its working folder."""
 
     def __init__(self, states, fail_at=None, in_cwd=False, skip=None, hang_at=None, demo_fails=None, drop_at=None,
-                 drop_index=-1, exit_fails_at=None):
+                 drop_index=-1, exit_fails_at=None, hang_after=0):
         """`fail_at`: every flow at that display stops at its last state. `drop_at`: only the
         display's first flow stops, at its state `drop_index`, in its "Take screenshot" step, as when
-        the emulator drops out for an instant: Maestro leaves that state's file cut short.
-        `exit_fails_at`: the display's flow shoots every state, then exits with a failure."""
+        the emulator drops out for an instant: Maestro leaves that state's file cut short; or, given
+        a tuple of flows ("320", "320-again", "320-again2", ...), each of those stops so.
+        `exit_fails_at`: the display's flow shoots every state, then exits with a failure. `hang_at`:
+        that flow runs out of time, having shot its first `hang_after` states."""
         self.states, self.fail_at, self.in_cwd, self.skip, self.hang_at = states, fail_at, in_cwd, skip, hang_at
-        self.demo_fails, self.drop_at, self.drop_index, self.exit_fails_at = demo_fails, drop_at, drop_index, exit_fails_at
+        self.demo_fails, self.drop_index, self.exit_fails_at = demo_fails, drop_index, exit_fails_at
+        self.drops = drop_at if isinstance(drop_at, tuple) else (drop_at,)
+        self.hang_after = hang_after
         self.commands = []
 
     def __call__(self, args, **kwargs):
@@ -480,18 +484,20 @@ class FakeDevice:
             output, flow_file = args[3], args[4]
             variant = re.search(r"lab-(.+)\.yaml$", flow_file).group(1)
             self.timeouts = getattr(self, "timeouts", []) + [kwargs.get("timeout")]
-            if variant == self.hang_at:
-                raise subprocess.TimeoutExpired(args, kwargs["timeout"])
             with open(flow_file, encoding="utf-8") as f:
                 text = f.read()
-            self.flows = getattr(self, "flows", []) + [text]
             names = re.findall(r'takeScreenshot: "([^"]+)"', text)
             place = kwargs["cwd"] if self.in_cwd else os.path.join(output, "takeScreenshot")
+            if variant == self.hang_at:
+                for name in names[:self.hang_after]:
+                    write(os.path.join(place, name + ".png"), PNG)
+                raise subprocess.TimeoutExpired(args, kwargs["timeout"])
+            self.flows = getattr(self, "flows", []) + [text]
             for name in names:
-                if variant.removesuffix("-again") == self.fail_at and name == names[-1]:
+                if re.sub(r"-again\d*$", "", variant) == self.fail_at and name == names[-1]:
                     write(os.path.join(output, "logs", "maestro.log"), "failed")
                     return done(1)
-                if variant == self.drop_at and name == names[self.drop_index]:
+                if variant in self.drops and name == names[self.drop_index]:
                     write(os.path.join(place, name + ".png"), PNG[:20])
                     return done(1)
                 if name != self.skip:
@@ -662,6 +668,112 @@ class Shoot(Scratch):
                       said)
         self.assertIn("390-200: a second flow shot the 1 Maestro lost", said)
         self.assertFalse(os.path.exists(os.path.join(out, "maestro")))
+
+    MORE = [{"id": f"B01-state{i}"} for i in range(6)]
+
+    def test_states_lost_again_and_again_are_shot_by_further_flows(self):
+        # The driver drops out in the first flow and in the next two, each after one more state:
+        # a fourth flow shoots the last one, and the display passes.
+        out = os.path.join(self.root, "out")
+        device = FakeDevice(self.MORE[:4], drop_at=("320", "320-again", "320-again2"), drop_index=1)
+        with contextlib.redirect_stdout(io.StringIO()) as printed:
+            app_steps.shoot("/tmp/app.apk", out, run=device)
+        self.assertEqual(sorted(os.listdir(os.path.join(out, "shots"))),
+                         sorted(f"{s['id']}-{v}.png" for s in self.MORE[:4] for v in app_steps.VARIANTS))
+        shot = [re.findall(r'takeScreenshot: "([^"]+)"', text) for text in device.flows]
+        # The flows: 390, 320 and its three more, 390-200; each more of what is still unshot.
+        self.assertEqual(len(shot), 6)
+        self.assertEqual(shot[2:5], [["B01-state1-320", "B01-state2-320", "B01-state3-320"],
+                                     ["B01-state2-320", "B01-state3-320"], ["B01-state3-320"]])
+        self.assertEqual(device.timeouts[2:5], [app_steps.display_timeout(n) for n in (3, 2, 1)])
+        said = printed.getvalue()
+        self.assertIn("::warning::Maestro stopped at 320 with 3 of 4 unshot (B01-state1, B01-state2, B01-state3): one "
+                      "more flow of those alone", said)
+        self.assertIn("app-steps: Maestro stopped again at 320 with 2 unshot: a third flow of those alone", said)
+        self.assertIn("app-steps: Maestro stopped again at 320 with 1 unshot: a fourth flow of those alone", said)
+        self.assertIn("320: a fourth flow shot the 1 Maestro lost", said)
+        self.assertEqual(said.count("::warning::"), 1)
+        # Each flow that stopped was diagnosed (what the emulator showed), and none failed the run.
+        self.assertEqual(device.commands.count(["adb", "shell", "uiautomator", "dump", "/sdcard/window.xml"]), 3)
+        self.assertFalse(os.path.exists(os.path.join(out, "maestro")))
+
+    def test_a_flow_that_shoots_nothing_ends_the_flows(self):
+        # The first flow drops out at its first state; the second shoots up to a state that never
+        # gets ready; the third, of that state alone, shoots nothing, and no fourth runs.
+        out = os.path.join(self.root, "out")
+        device = FakeDevice(self.MORE[:4], fail_at="320", drop_at="320", drop_index=0)
+        with contextlib.redirect_stdout(io.StringIO()):
+            with self.assertRaisesRegex(app_steps.StepError, r"^Maestro failed at 320 \(and its 2 more flows\); "
+                                                              r"screenshots missing \(1\): B01-state3-320\.png$"):
+                app_steps.shoot("/tmp/app.apk", out, run=device)
+        self.assertEqual(len([c for c in device.commands if c[0] == "maestro"]), 5)
+        self.assertEqual(re.findall(r'takeScreenshot: "([^"]+)"', device.flows[3]), ["B01-state3-320"])
+        for tag in ("320", "320-again", "320-again2"):
+            self.assertTrue(os.path.isfile(os.path.join(out, "maestro", f"diagnosis-{tag}.txt")), tag)
+
+    def test_further_flows_stop_at_their_limit(self):
+        # Every flow drops out after one state: four flows after the first, then the display fails
+        # with the last state unshot.
+        out = os.path.join(self.root, "out")
+        tags = ("390-200", *(f"390-200-again{n}" if n > 1 else "390-200-again" for n in range(1, 5)))
+        device = FakeDevice(self.MORE, drop_at=tags, drop_index=1)
+        with contextlib.redirect_stdout(io.StringIO()):
+            with self.assertRaisesRegex(app_steps.StepError, r"^Maestro failed at 390-200 \(and its 4 more flows\); "
+                                                              r"screenshots missing \(1\): B01-state5-390-200\.png$"):
+                app_steps.shoot("/tmp/app.apk", out, run=device)
+        self.assertEqual(app_steps.MORE_FLOWS, 4)
+        self.assertEqual(len([c for c in device.commands if c[0] == "maestro"]), 3 + 4)
+
+    def test_a_later_flow_that_hangs_ends_the_flows(self):
+        # The third flow shoots a state, then runs out of time: that isn't a dropout, so no fourth.
+        out = os.path.join(self.root, "out")
+        device = FakeDevice(self.MORE[:4], drop_at=("320", "320-again"), drop_index=1, hang_at="320-again2",
+                            hang_after=1)
+        with contextlib.redirect_stdout(io.StringIO()) as printed:
+            with self.assertRaisesRegex(app_steps.StepError, r"^Maestro failed at 320 \(and its 2 more flows\); "
+                                                              r"screenshots missing \(1\): B01-state3-320\.png$"):
+                app_steps.shoot("/tmp/app.apk", out, run=device)
+        self.assertEqual(len([c for c in device.commands if c[0] == "maestro"]), 5)
+        self.assertIn("still running at 320-again2 after", printed.getvalue())
+
+    def test_a_later_flow_cut_short_at_its_first_state_gets_another(self):
+        # The second flow drops out in its first "Take screenshot" step, shooting nothing but leaving
+        # that picture cut: a dropout, not a state that never gets ready, so a third flow follows.
+        out = os.path.join(self.root, "out")
+        device = FakeDevice(self.MORE[:4], drop_at=("320", "320-again"), drop_index=0)
+        with contextlib.redirect_stdout(io.StringIO()) as printed:
+            app_steps.shoot("/tmp/app.apk", out, run=device)
+        self.assertEqual(len(os.listdir(os.path.join(out, "shots"))), 12)
+        self.assertEqual(len([c for c in device.commands if c[0] == "maestro"]), 5)
+        said = printed.getvalue()
+        self.assertIn("Maestro stopped again at 320 with 4 unshot: a third flow of those alone", said)
+        self.assertIn("320: a third flow shot the 4 Maestro lost", said)
+        # One warning on the run's summary for the display, not one a flow.
+        self.assertEqual(said.count("::warning::"), 1)
+
+    def test_a_later_flow_only_in_the_time_left(self):
+        # The second flow fits; the third must fit in what is left after it, read again then.
+        worst = app_steps.display_worst("390", 4)
+        third = app_steps.AGAIN_EXTRA + app_steps.display_timeout(2)
+        for elapsed, runs in ((worst - third, True), (worst - third + 1, False)):
+            clock = iter([0.0, 0.0, elapsed])
+            device = FakeDevice(self.MORE[:4], drop_at=("390", "390-again"), drop_index=1)
+            out = os.path.join(self.root, f"out-{elapsed}")
+            with contextlib.redirect_stdout(io.StringIO()) as printed:
+                if runs:
+                    app_steps.shoot("/tmp/app.apk", out, run=device, now=lambda: next(clock))
+                else:
+                    with self.assertRaisesRegex(app_steps.StepError,
+                                                r"^Maestro failed at 390 \(and its second flow\); screenshots missing "
+                                                r"\(2\): B01-state2-390\.png, B01-state3-390\.png$"):
+                        app_steps.shoot("/tmp/app.apk", out, run=device, now=lambda: next(clock))
+            self.assertEqual(len([c for c in device.commands if c[0] == "maestro"]), 3 + (2 if runs else 1))
+            if not runs:
+                self.assertIn("Maestro stopped at 390; no time left for a third flow of its 2 unshot",
+                              printed.getvalue())
+
+    def test_a_word_for_each_further_flow(self):
+        self.assertEqual(len(app_steps.ORDINALS), app_steps.MORE_FLOWS)
 
     def test_a_stop_before_the_last_state_shoots_the_rest_again(self):
         out = os.path.join(self.root, "out")
