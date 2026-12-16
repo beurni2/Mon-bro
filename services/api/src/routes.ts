@@ -52,16 +52,8 @@ import { listCatalogBrands, listShopTypes, searchCatalog } from "./catalog-searc
 import { listCategories, listLocalities, listZones } from "./geography.ts";
 import { health } from "./health.ts";
 import { getMe, replaceMyZones, updateMe } from "./me.ts";
-import {
-  createBranch,
-  createMerchant,
-  getBranch,
-  getMerchant,
-  getMyPro,
-  getStorefrontPreview,
-  updateBranch,
-  updateMerchant,
-} from "./pro.ts";
+import { createBranch, createMerchant, getBranch, getMerchant, getMyPro, updateBranch, updateMerchant } from "./pro.ts";
+import { getPublicStorefront, getStorefrontPreview, listStorefrontReviews } from "./storefront.ts";
 import {
   applyGeographyChange,
   listGeographyChanges,
@@ -295,9 +287,10 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   respondToReview,
   reportReview,
   getBranchDashboard,
+  getPublicStorefront,
+  listStorefrontReviews,
 };
 
-const SLICE_7 = "Stage 2, slice 7 (api/st2-storefront): the public storefront (docs/plans/stage-2-api.md section 10)";
 const SLICE_8 =
   "Stage 2, slice 8 (api/st2-support): support cases, Studio's S04 and S05 (docs/plans/stage-2-api.md section 11)";
 
@@ -307,8 +300,6 @@ const SLICE_8 =
  * doesn't serve.
  */
 export const PLANNED: Readonly<Record<string, string>> = {
-  getPublicStorefront: SLICE_7,
-  listStorefrontReviews: SLICE_7,
   createSupportCase: SLICE_8,
   listMySupportCases: SLICE_8,
   getSupportCase: SLICE_8,

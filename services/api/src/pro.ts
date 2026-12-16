@@ -1,6 +1,7 @@
 // Espace Pro's merchants and branches (the contract's getMyPro, createMerchant, getMerchant,
-// updateMerchant, createBranch, getBranch, updateBranch and getStorefrontPreview; spec §2, §18, §26,
-// §32; M01 to M03, M20; T6, T7, T13, T17, T20, T54; docs/plans/stage-1-merchants.md). A branch's
+// updateMerchant, createBranch, getBranch and updateBranch; spec §2, §18, §26,
+// §32; M01 to M03, M20; T6, T7, T13, T17, T20, T54; docs/plans/stage-1-merchants.md); the storefront's
+// preview is ./storefront.ts's. A branch's
 // photos are ./photos.ts's: attached by `photo_upload_ids`, their read URLs signed after the commit
 // (docs/plans/stage-1-verification.md).
 //
@@ -651,59 +652,4 @@ export async function updateBranch(deps: Deps, request: FastifyRequest, reply: F
     },
     finishBranch(deps),
   );
-}
-
-/**
- * What guests will see of a branch (getStorefrontPreview; M20, Aperçu public; W03): the contract's
- * PublicStorefront and nothing else (T9, T16), for the owner or a manager there. It's published
- * once the merchant's verification is approved, restricted included (spec §18, §32). Its standing:
- * closed when its zone or locality is closed (spec §21), or when the branch is suspended (every
- * feature switched off at it or its merchant from S14, db/migrations/0013 `app.branch_suspended`;
- * still published, so an existing link explains it), restricted when the verification is, otherwise
- * verified, as it will read once approved.
- */
-export async function getStorefrontPreview(
-  deps: Deps,
-  request: FastifyRequest,
-  reply: FastifyReply,
-): Promise<FastifyReply> {
-  const { branch_id: branchId } = request.params as { branch_id: string };
-  const answer = await deps.sql.begin(async (tx) => {
-    const facts = await branchFacts(tx, branchId);
-    if (facts === null) return MISSING;
-    const who = await allowed(deps, tx, request, { action: "branch.manage", branch: facts });
-    if ("refusal" in who) return who;
-    const row = await branchRow(tx, branchId);
-    const [merchant] = await tx<{ business_name: string; status: string; suspended: boolean }[]>`
-      SELECT m.business_name, v.status, app.branch_suspended(${branchId}) AS suspended
-      FROM app.merchant m JOIN app.verification v ON v.merchant_id = m.id
-      WHERE m.id = ${facts.merchantId}
-    `;
-    if (row === null || !merchant) return MISSING;
-    const open = row.zone_active && row.locality_active && !merchant.suspended;
-    return {
-      preview: {
-        storefront: {
-          public_id: row.public_id,
-          business_name: merchant.business_name,
-          name: row.name,
-          locality: { id: row.locality_id, name: row.locality_name },
-          zone: { id: row.zone_id, name: row.zone_name },
-          address: row.address,
-          ...(row.landmark === null ? {} : { landmark: row.landmark }),
-          hours: row.hours,
-          photos: (await photosOf(tx, [branchId])).get(branchId) ?? [],
-          category_ids: await categoriesOf(tx, facts.merchantId),
-          standing: !open ? "closed" : merchant.status === "restricted" ? "restricted" : "verified",
-        },
-        published: merchant.status === "approved" || merchant.status === "restricted",
-        server_time: contractInstant(who.now.epochMicroseconds),
-      },
-    };
-  });
-  if ("refusal" in answer) return problem(reply, answer.refusal, answer.facts);
-  // After the transaction (T24): each photo's read URL; the storefront's projection then drops the
-  // photo's id, which the shop's own forms use (StorefrontPhoto).
-  await signPhotos(deps, answer.preview.storefront.photos as unknown as Record<string, unknown>[]);
-  return send(reply, 200, "storefront", "StorefrontPreview", answer.preview);
 }

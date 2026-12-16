@@ -69,6 +69,28 @@ describe("the authorization module", () => {
       expect(decide(GUEST, { action: "studio.sign_in", roles: ["admin", "finance"] }, NOW)).toEqual(ALLOW);
       expect(decide(GUEST, { action: "studio.sign_in", roles: [] }, NOW)).toEqual(FORBIDDEN);
     });
+
+    it("lets anyone read a published storefront, the same with a session or without; an unpublished one is missing to all, its own staff included (T7, T16)", () => {
+      const facts = (verification: string, branchCreatedAt = 10n) => ({
+        verification,
+        verifiedAt: 20n,
+        branchCreatedAt,
+      });
+      for (const actor of [GUEST, ben, owner, competitorStaff, studio(["admin"]), studio([], false)]) {
+        const asked = (storefront: ReturnType<typeof facts> | null) =>
+          decide(actor, { action: "storefront.public", storefront }, NOW);
+        // Approved or restricted, with the branch there when Studio decided (spec §18, §32).
+        expect(asked(facts("approved")), actor.kind).toEqual(ALLOW);
+        expect(asked(facts("restricted")), actor.kind).toEqual(ALLOW);
+        expect(asked(facts("approved", 20n)), actor.kind).toEqual(ALLOW);
+        // Not yet, or not, published; a branch added since Studio decided (FQ88); an id nobody holds.
+        for (const status of ["draft", "submitted", "needs_information", "rejected"]) {
+          expect(asked(facts(status)), `${actor.kind} ${status}`).toEqual(NOT_FOUND);
+        }
+        expect(asked(facts("approved", 21n)), actor.kind).toEqual(NOT_FOUND);
+        expect(asked(null), actor.kind).toEqual(NOT_FOUND);
+      }
+    });
   });
 
   describe("the session check, before a request's body is read (T7)", () => {

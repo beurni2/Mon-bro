@@ -897,6 +897,26 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     ZoneRef: ["id", "name"],
     OpeningHours: ["day", "opens", "closes"],
     StorefrontPhoto: ["url", "width", "height"],
+    // The public page (getPublicStorefront; W03, B31): the storefront above, and the merchant's other
+    // branches by their public id, name, zone and standing alone (T16).
+    PublicStorefrontView: ["storefront:PublicStorefront", "other_branches:StorefrontLink[]", "server_time"],
+    StorefrontLink: ["public_id", "name", "zone:ZoneRef", "standing"],
+    // Its reviews (listStorefrontReviews; spec §20; FQ44): the ratings, the text, the purchase's month and
+    // the branch's response; never the buyer, the purchase, its price, a day, or whether it was reported.
+    PublicReviewPage: ["summary:RatingSummary", "items:PublicReview[]", "next_cursor"],
+    RatingSummary: ["reviews", "price_compliance", "accuracy", "availability", "service", "collection"],
+    PublicReview: [
+      "id",
+      "price_compliance",
+      "accuracy",
+      "availability",
+      "service",
+      "collection",
+      "text",
+      "purchase_month",
+      "response:ReviewResponse",
+    ],
+    ReviewResponse: ["text", "responded_at"],
   },
   studio: {
     StudioOverview: [

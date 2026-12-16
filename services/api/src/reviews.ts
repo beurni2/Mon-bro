@@ -277,7 +277,8 @@ export async function listBranchReviews(
   const answer = await deps.sql.begin(async (tx) => {
     const who = await mayManage(deps, tx, request, branchId, false);
     if ("refusal" in who) return who;
-    // The newest month first, then the id, both descending, in code-point order (0030's `review_by_branch`).
+    // The newest month first, then the id in code-point order, both descending, in 0030's `review_by_branch`
+    // order, so the index serves it (a month is `YYYY-MM`: every collation orders it alike).
     let after: { month: string; id: string } | null = null;
     if (query.cursor !== undefined) {
       if (!ID.test(query.cursor)) return { invalid: "cursor" };
@@ -291,9 +292,8 @@ export async function listBranchReviews(
       tx,
       tx`v.branch_id = ${branchId}
          AND (${after === null}
-              OR (v.purchase_month COLLATE "C", v.id COLLATE "C")
-                 < (${after?.month ?? ""}::text COLLATE "C", ${after?.id ?? ""}::text COLLATE "C"))
-         ORDER BY v.purchase_month COLLATE "C" DESC, v.id COLLATE "C" DESC
+              OR (v.purchase_month, v.id COLLATE "C") < (${after?.month ?? ""}::text, ${after?.id ?? ""}::text COLLATE "C"))
+         ORDER BY v.purchase_month DESC, v.id COLLATE "C" DESC
          LIMIT ${limit + 1}`,
     );
     const branch = await readBranchRef(tx, branchId);
