@@ -1,17 +1,21 @@
 // The conversations' reading and words, apart from the screens (docs/plans/stage-2-app-offers.md,
 // part 6c): what a thread and a message keep of an answer (T9; FQ48), a hidden message's words
 // dropped by the app itself (spec §19), the pages folded oldest first, each message once, a message
-// just sent shown once, the request's quantity on the shop's card (T26), and the conversation
-// following its newest message (src/ui/Screen.tsx `endKey`).
+// just sent shown once, the request's quantity on the shop's card (T26), the conversation
+// following its newest message (src/ui/Screen.tsx `endKey`), and part 6d's words for reporting a
+// message, in tu and in vous.
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { ScrollView, Text } from "react-native";
 
 import { foldPages, ownThread, threadLine, type ThreadLine, type ThreadPage } from "../src/api/threads.ts";
 import type { ThreadBody, ThreadMessageBody } from "../src/api/shapes.ts";
 import { tb, tp } from "../src/copy/index.ts";
-import { proCard } from "../src/pro/threadWords.ts";
+import { REPORT_REASONS } from "../src/api/threads.ts";
+import { proCard, proMessages, proReportWords } from "../src/pro/threadWords.ts";
+import { reportReady } from "../src/requests/reportFlow.ts";
 import { openedPages, withSent } from "../src/requests/ThreadFlow.tsx";
-import { waitingOf } from "../src/requests/threadWords.ts";
+import { buyerMessages, buyerReportWords, waitingOf } from "../src/requests/threadWords.ts";
+import { spokenReference } from "../src/ui/reference.ts";
 import { Screen } from "../src/ui/Screen.tsx";
 import { THREAD_SENTINELS } from "./fake-api.ts";
 
@@ -88,6 +92,45 @@ test("F36's wait follows only the buyer's own last message", () => {
   expect(waitingOf([line("m1")], now)).not.toBeNull();
   expect(waitingOf([line("m1"), threadLine(message("m2", { author: "branch" }))], now)).toBeNull();
   expect(waitingOf([], now)).toBeNull();
+});
+
+test("reporting a message: the buyer's words in tu, the shop's in vous, the five reasons in Studio's words (FQ34)", () => {
+  const buyer = buyerReportWords();
+  const pro = proReportWords({ reference: "RCH7-K4TX" });
+  expect(buyer.question).toBe(tb("thread.report.question"));
+  expect(buyer.question).toContain("signales-tu");
+  expect(buyer.privacy).toContain("La boutique ne saura pas");
+  expect(pro.question).toContain("signalez-vous");
+  expect(pro.privacy).toContain("L’acheteur ne saura pas");
+  const studio = ["Contenu interdit", "Coordonnées personnelles", "Propos abusifs", "Publicité ou spam", "Autre motif"];
+  expect(REPORT_REASONS.map(buyer.reason)).toEqual(studio);
+  expect(REPORT_REASONS.map(pro.reason)).toEqual(studio);
+  // Each button says whose message, and when, in full (T4); the shop hears the reference spelled
+  // out, as the message itself says it.
+  const [branchSaid] = buyerMessages(
+    [threadLine(message("m1", { author: "branch" }))],
+    { branch: { id: "brn_1", name: "Maison Awa", zone: "Gounghin" } },
+    "2026-12-02T09:30:00Z",
+  );
+  if (!branchSaid) throw new Error("one message");
+  expect(buyer.spoken(branchSaid)).toBe(
+    tb("thread.report.actionSpoken", { author: "Maison Awa · Gounghin", date: branchSaid.when.spoken }),
+  );
+  const [buyerSaid] = proMessages([line("m2")], { reference: "RCH7-K4TX" }, "Gounghin", "2026-12-02T09:30:00Z");
+  if (!buyerSaid) throw new Error("one message");
+  expect(pro.spoken(buyerSaid)).toBe(
+    tp("thread.report.actionSpoken", {
+      author: tp("thread.buyer", { reference: spokenReference("RCH7-K4TX") }),
+      date: buyerSaid.when.spoken,
+    }),
+  );
+});
+
+test("a report goes with a reason, and a note too for « Autre motif »", () => {
+  expect(reportReady(null, "")).toBe(false);
+  expect(reportReady("spam", "")).toBe(true);
+  expect(reportReady("other", "  ")).toBe(false);
+  expect(reportReady("other", "Il insiste pour être payé ailleurs.")).toBe(true);
 });
 
 test("the shop's card says the request's quantity now, not the offer's (T26)", () => {

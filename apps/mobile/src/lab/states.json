@@ -528,6 +528,21 @@
     "id": "B09-conversation-introuvable"
   },
   {
+    "id": "B09-conversation-signaler"
+  },
+  {
+    "id": "B09-conversation-signaler-bas"
+  },
+  {
+    "id": "B09-conversation-signale"
+  },
+  {
+    "id": "B09-conversation-signale-retour"
+  },
+  {
+    "id": "B09-conversation-signalement-non-confirme"
+  },
+  {
     "id": "B15-aucun-plan-dans-tes-zones",
     "reference": "design/reference/screens/B15-aucun-plan-dans-tes-zones.png"
   },
@@ -774,6 +789,15 @@
   },
   {
     "id": "M06-conversation-fermee"
+  },
+  {
+    "id": "M06-conversation-signaler"
+  },
+  {
+    "id": "M06-conversation-signaler-bas"
+  },
+  {
+    "id": "M06-conversation-signalement-non-confirme"
   },
   {
     "id": "M07-catalogue-partage"

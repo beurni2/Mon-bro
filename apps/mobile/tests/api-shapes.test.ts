@@ -39,6 +39,7 @@ import {
   isStockMovementPage,
   isStockPage,
   isStorefrontPreview,
+  isReportReceipt,
   isThread,
   isThreadMessage,
   isThreadMessagePage,
@@ -659,4 +660,16 @@ test("a thread, its messages and a message sent are read as the contract gives t
   expect(isThreadMessagePage({ ...page, items: [{ ...page.items[0], hidden: "no" }] })).toBe(false);
   // A field the contract adds later is no reason to refuse the page.
   expect(isThreadMessagePage({ ...page, items: [{ ...page.items[0], something_new: 1 }] })).toBe(true);
+});
+
+test("a report's receipt is read as the contract gives it: its id and when it was received, nothing else kept (app/st2-threads-report)", () => {
+  const receipts = examples("reportThreadMessage") as Record<string, unknown>[];
+  expect(receipts.length).toBeGreaterThan(0);
+  for (const value of receipts) expect(isReportReceipt(value)).toBe(true);
+  const [receipt] = receipts as [Record<string, unknown>];
+  for (const field of ["id", "received_at"])
+    expect([field, isReportReceipt({ ...receipt, [field]: undefined })]).toEqual([field, false]);
+  expect(isReportReceipt({ ...receipt, received_at: "hier" })).toBe(false);
+  // A field the contract adds later is no reason to refuse the receipt.
+  expect(isReportReceipt({ ...receipt, something_new: 1 })).toBe(true);
 });

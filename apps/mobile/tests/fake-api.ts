@@ -251,6 +251,8 @@ export const world: {
   theirOffers: FakeTheirOffer[];
   /** Slice 6c (B09, M06): the private threads, one per request and branch, with their messages. */
   threads: FakeThread[];
+  /** Part 6d: the reports of a thread's messages, as Studio would receive them. */
+  reports: FakeReport[];
 } = {
   profile: newAccount(),
   open: {},
@@ -286,6 +288,7 @@ export const world: {
   offerRegistrations: new Map(),
   theirOffers: [],
   threads: [],
+  reports: [],
 };
 
 const branchBody = (branch: Branch) => ({
@@ -1940,6 +1943,18 @@ export type FakeThread = {
   messages: FakeMessage[];
 };
 
+/** A report as the server keeps it: the side that reported, never told to the author (spec §19). */
+export type FakeReport = {
+  id: string;
+  thread_id: string;
+  message_id: string;
+  side: "buyer" | "branch";
+  reason: string;
+  note?: string;
+};
+
+const REPORT_REASONS = ["prohibited", "contact_details", "abusive", "spam", "other"];
+
 /** The request's thread with a branch, if one is open. */
 export const threadOf = (intentId: string, branchId: string) =>
   world.threads.find((one) => one.intent_id === intentId && one.branch.id === branchId);
@@ -2040,6 +2055,8 @@ function threadsAnswer(method: string, path: string, query: URLSearchParams, bod
     if (!leadOpen(lead)) return refusal(409, "STATE_CONFLICT");
     return openThread(lead.id, lead.branch);
   }
+  const reports = /^\/v1\/threads\/([^/]+)\/messages\/([^/]+)\/reports$/.exec(path);
+  if (method === "POST" && reports) return reportAnswer(reports[1] ?? "", reports[2] ?? "", body);
   const messages = /^\/v1\/threads\/([^/]+)\/messages$/.exec(path);
   if (!messages) return null;
   const one = world.threads.find((each) => each.id === messages[1]);
@@ -2056,6 +2073,39 @@ function threadsAnswer(method: string, path: string, query: URLSearchParams, bod
   const text = sent?.body ?? "";
   if (text.trim() === "" || text.length > 1000) return refusal(422, "INVALID_REQUEST", { param: "body" });
   return json(201, messageBody(addMessage(one, author, text)));
+}
+
+/** Part 6d: reportThreadMessage, for the thread's other side (the api lane's services/api/src/threads.ts):
+ * staff name the branch and need `answer_requests`; a message of one's own side is FORBIDDEN; a
+ * read-only thread may be reported. Its receipt carries, planted, what the app must never keep. */
+function reportAnswer(threadId: string, messageId: string, body: unknown): Response {
+  const one = world.threads.find((each) => each.id === threadId);
+  if (!one) return refusal(404, "NOT_FOUND");
+  const asked = body as { reason?: string; note?: string; branch_id?: string } | undefined;
+  const side = threadAuthor(one, asked?.branch_id);
+  if (side instanceof Response) return side;
+  const message = one.messages.find((each) => each.id === messageId);
+  if (!message) return refusal(404, "NOT_FOUND");
+  if (message.author === side) return refusal(403, "FORBIDDEN");
+  const reason = asked?.reason ?? "";
+  if (!REPORT_REASONS.includes(reason)) return refusal(422, "INVALID_REQUEST", { param: "reason" });
+  if (asked?.note !== undefined && (asked.note.length > 500 || asked.note.trim() === ""))
+    return refusal(422, "INVALID_REQUEST", { param: "note" });
+  const report: FakeReport = {
+    id: `rpt_${String(world.reports.length + 1)}`,
+    thread_id: one.id,
+    message_id: message.id,
+    side,
+    reason,
+    ...(asked?.note === undefined ? {} : { note: asked.note }),
+  };
+  world.reports.push(report);
+  return json(201, {
+    id: report.id,
+    received_at: world.intentTime,
+    reported_by: { display_name: THREAD_SENTINELS.name, phone: THREAD_SENTINELS.phone },
+    note: THREAD_SENTINELS.staff,
+  });
 }
 
 /** What the server would never send a shop, planted in every lead the fake answers (T8). */
@@ -2660,6 +2710,7 @@ export async function installFakeApi(): Promise<void> {
   world.offerRegistrations = new Map();
   world.theirOffers = [];
   world.threads = [];
+  world.reports = [];
   sentCount = 0;
   resetFiles();
   backs.length = 0;

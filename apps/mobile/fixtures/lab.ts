@@ -1031,4 +1031,14 @@ export const labThread = {
   /** M06's side: Maison Awa's own offer on the lead, as F27 draws it. */
   lead: leadDetail,
   leadOffer: { ...leadOffer, threadId: "thr_tv43_awa" },
+  /** Part 6d (built from components): Ben reports Maison Awa's answer, « Coordonnées personnelles »
+   * chosen; then reported and thanked. Maison Awa reports Ben's question, « Autre motif » with its
+   * note. */
+  reporting: { open: threadAnswer.id, reason: "contact_details" as const },
+  reported: { reported: [threadAnswer.id], thanked: threadAnswer.id },
+  proReporting: {
+    open: threadQuestion.id,
+    reason: "other" as const,
+    note: "L’acheteur demande à payer en dehors de l’application.",
+  },
 };

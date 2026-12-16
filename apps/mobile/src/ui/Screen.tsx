@@ -4,7 +4,16 @@
 // keyboard and large text (ux §02, "Sticky actions respect safe areas, keyboard and large text").
 // Expo's Android apps are edge-to-edge, so the window doesn't resize for the keyboard: the padding
 // behaviour lifts the dock on both platforms (Expo's keyboard-handling guide).
-import { createContext, useContext, useEffect, useRef, type ComponentRef, type ReactNode, type RefObject } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  type ComponentRef,
+  type ReactNode,
+  type RefCallback,
+  type RefObject,
+} from "react";
 import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -15,6 +24,24 @@ import { Txt } from "./Txt.tsx";
 /** Set by the Lab for its "-bas" states: the body opens scrolled to its end, so the `app`
  * workflow's viewport shots show the foot of a long screen too. Nothing else sets it. */
 export const OpensAtEnd = createContext(false);
+
+/** Set by the Lab for a state whose subject sits in the middle of a long body (a report's panel
+ * under one message of a conversation): the body opens scrolled so that the block given
+ * `useLabAnchor`'s ref sits at its top, held like a "-bas" body until still, so the `app`
+ * workflow's shots show that block at every display. Nothing else sets it. */
+export const OpensAtAnchor = createContext(false);
+
+/** A laid-out view, as a ref holds it. */
+type Host = ComponentRef<typeof View>;
+
+/** Where a body opened at its anchor keeps the anchored block. */
+const AnchorSink = createContext<RefCallback<Host> | null>(null);
+
+/** In a Lab state opened at its anchor (`OpensAtAnchor`), the ref that marks the block the body
+ * opens at; anywhere else, undefined, so the app itself never measures or scrolls for it. */
+export function useLabAnchor(): RefCallback<Host> | undefined {
+  return useContext(AnchorSink) ?? undefined;
+}
 
 /** Set by the Lab around each state (app/lab/[state].tsx): it holds the state's ready mark until
  * every hold is let go. Android shows a scrollable body's bar for a moment as it appears and after
@@ -51,19 +78,23 @@ type Props = {
 
 export function Screen({ title, onBack, backLabel, header, dock, children, testID, tabbed, backRef, endKey }: Props) {
   const insets = useSafeAreaInsets();
-  const atEnd = useContext(OpensAtEnd);
+  const anchored = useContext(OpensAtAnchor);
+  const atEnd = useContext(OpensAtEnd) && !anchored;
   const hold = useContext(InLab);
   const scroll = useRef<ScrollViewInstance>(null);
-  const still = useStill(atEnd ? hold : null, scroll);
-  const toEnd = atEnd
+  const inner = useRef<Host>(null);
+  const anchor = useRef<Host | null>(null);
+  const placed = atEnd || anchored;
+  const still = useStill(placed ? hold : null, scroll, anchored ? inner : null, anchor);
+  const toPlace = placed
     ? () => {
-        scroll.current?.scrollToEnd({ animated: false });
+        place(scroll, anchored ? { inner, anchor } : null);
         still?.();
       }
     : undefined;
   const followed = useRef<string | null>(null);
   const follow = () => {
-    toEnd?.();
+    toPlace?.();
     if (endKey && endKey !== followed.current) {
       followed.current = endKey;
       scroll.current?.scrollToEnd({ animated: false });
@@ -96,14 +127,25 @@ export function Screen({ title, onBack, backLabel, header, dock, children, testI
       ) : null}
       <ScrollView
         ref={scroll}
+        innerViewRef={inner}
         style={styles.scroll}
         contentContainerStyle={styles.body}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={hold === null}
         onContentSizeChange={follow}
-        onLayout={toEnd}
+        onLayout={toPlace}
       >
-        {children}
+        {anchored && hold !== null ? (
+          <AnchorSink.Provider
+            value={(node) => {
+              anchor.current = node;
+            }}
+          >
+            {children}
+          </AnchorSink.Provider>
+        ) : (
+          children
+        )}
       </ScrollView>
       {dock ? (
         <View style={[styles.dock, { paddingBottom: 12 + (tabbed ? 0 : insets.bottom) }]}>{dock}</View>
@@ -114,14 +156,43 @@ export function Screen({ title, onBack, backLabel, header, dock, children, testI
   );
 }
 
-/** For a "-bas" body in the Lab: a hold on the ready mark from the body's first effect. Once
- * `STILL_MS` have passed since the last scroll to the end, one more scroll to the end, and the
- * hold let go `SETTLED_MS` later: a scroll asked from a layout event can run on the native view
+export type Anchor = { inner: RefObject<Host | null>; anchor: RefObject<Host | null> };
+
+/** A Lab body's scroll to where its shots look: its end, or the anchored block's top (12 points
+ * above it, the body's gap), measured in the body's content each time since what lies above it
+ * may still be laying out. A block not yet laid out leaves the body where it is. */
+export function place(scroll: RefObject<ScrollViewInstance | null>, at: Anchor | null) {
+  const body = scroll.current;
+  if (!body) return;
+  if (at === null) {
+    body.scrollToEnd({ animated: false });
+    return;
+  }
+  const block = at.anchor.current;
+  const content = at.inner.current;
+  if (!block || !content) return;
+  block.measureLayout(
+    content,
+    (_x, y) => {
+      body.scrollTo({ y: Math.max(0, y - 12), animated: false });
+    },
+    () => undefined,
+  );
+}
+
+/** For a "-bas" body in the Lab, or one opened at its anchor: a hold on the ready mark from the
+ * body's first effect. Once `STILL_MS` have passed since the last scroll to its place, one more
+ * scroll there, and the hold let go `SETTLED_MS` later: a scroll asked from a layout event can run on the native view
  * before it takes its new height (on `app/st2-lab-scroll`'s first run, two "-bas" states at 200 %
  * stopped short of their end), and only the last one counts. `MOST_HELD_MS` after the first hold,
  * a last scroll and the hold let go whatever happens. The returned function restarts the wait,
  * holding the mark again if it was let go. Outside the Lab, nothing. */
-function useStill(hold: LabHold | null, scroll: RefObject<ScrollViewInstance | null>): (() => void) | null {
+function useStill(
+  hold: LabHold | null,
+  scroll: RefObject<ScrollViewInstance | null>,
+  inner: RefObject<Host | null> | null,
+  anchor: RefObject<Host | null>,
+): (() => void) | null {
   const restart = useRef<(() => void) | null>(null);
   useEffect(() => {
     if (hold === null) return;
@@ -132,22 +203,23 @@ function useStill(hold: LabHold | null, scroll: RefObject<ScrollViewInstance | n
       release?.();
       release = null;
     };
-    const toEnd = () => {
-      scroll.current?.scrollToEnd({ animated: false });
+    const at = inner === null ? null : { inner, anchor };
+    const toPlace = () => {
+      place(scroll, at);
     };
     const wait = () => {
       if (over) return;
       release ??= hold();
       clearTimeout(timer);
       timer = setTimeout(() => {
-        toEnd();
+        toPlace();
         timer = setTimeout(letGo, SETTLED_MS);
       }, STILL_MS);
     };
     const most = setTimeout(() => {
       over = true;
       clearTimeout(timer);
-      toEnd();
+      toPlace();
       letGo();
     }, MOST_HELD_MS);
     restart.current = wait;
@@ -158,7 +230,7 @@ function useStill(hold: LabHold | null, scroll: RefObject<ScrollViewInstance | n
       restart.current = null;
       letGo();
     };
-  }, [hold, scroll]);
+  }, [hold, scroll, inner, anchor]);
   return hold === null ? null : () => restart.current?.();
 }
 

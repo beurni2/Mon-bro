@@ -229,3 +229,52 @@ A fresh reviewer read the slice before its first commit (no must-fix, 10 should-
 - Nits: the flows' comments say when the messages are read; a thread not opened says nothing was sent (« Message non envoyé »); the offer names its thread at once in memory; the Lab's imports; Espace Pro's unused `thread.back`.
 
 Answered, not changed: every loaded page is read again each half minute (a conversation rarely passes a page; `maxPages` would drop the older ones the buyer asked for); a thread closed on this screen stays closed until it's opened again (the api lane's plan reopens one only with its lead); B09 / Offre's inventory row keeps its earlier « not built » note, the new « Since » note after it (the rows are append-only).
+
+## 6d: where it lives
+
+Branch `app/st2-threads-report`, from `main` at `1f044f0` (16 December 2026), on the api lane's `reportThreadMessage` (PR #158, on `dev` with migration 0026; its PR #158 stores a snapshot of the message for Studio's S04 / Messages signalés, which the web lane builds in its slice 8). Part 6d is split in two: this first part reports a message, from either side; the second lists a request's threads on B08 (`listIntentThreads`, « Consulter les offres et conversations ») and opens a thread that has no offer for the buyer.
+
+What the contract says: the thread's other party reports one message to Studio with a reason (`prohibited`, `contact_details`, `abusive`, `spam`, `other`) and an optional note of at most 500 characters, the thread open or read-only; staff name the branch (T20); its author isn't told who reported it; a message of the caller's own side, and staff without `answer_requests`, answer FORBIDDEN; a thread the caller may not read answers NOT_FOUND (T7). It is a command under its idempotency key (T54): a retry after a lost answer reports once. The answer is a receipt (`ReportReceipt`: its id and when it was received), the same whatever Studio decides.
+
+- `apps/mobile/src/api/threads.ts` `reportThreadMessage` (the branch named by staff); `src/api/shapes.ts` `isReportReceipt`.
+- `src/screens/Thread.tsx`: under each message of the other side that isn't hidden, « Signaler ce message »; once reported in this session, « Message signalé » in its place; the report's panel right under the message it reports.
+- `src/requests/ThreadFlow.tsx` and `src/pro/ThreadFlow.tsx` run it with `useReport` (`src/requests/reportFlow.ts`, shared): one command a message, the reason and the note held until sent or cancelled, the ids reported kept in memory for the session (`keys.thread(id)` + `"reported"`, or the branch's side under its branch, so it goes with the access; never on the phone, T14).
+- Words in `strings/buyer.json` (`thread.report.*`, tu) and `strings/pro.json` (`thread.report.*`, vous); the five reasons in Studio's own words (`apps/studio/strings/studio.json` `reasons`: « Contenu interdit », « Coordonnées personnelles », « Propos abusifs », « Publicité ou spam », « Autre motif »), FQ34's default extended.
+
+## 6d: the screens
+
+No frame draws reporting a message: built from components (sheet 08's radio rows, the text field, the status cards), marked so in `design/reference/INVENTORY.md`, for the next handoff.
+
+**B09 / Signaler un message.** Under the branch's message, « Signaler ce message » (a text button, its own 48-point target, T51). It opens, under that message, a card: « Signaler ce message », « Pourquoi signales-tu ce message ? », the five reasons as one choice of a list, « Ton commentaire » (« Facultatif, sauf pour « Autre motif ». »), « La boutique ne saura pas que tu as signalé ce message. », « Envoyer le signalement » (held until a reason is chosen, and a note for « Autre motif ») and « Annuler ». Sent: the card gives way to « Message signalé » and « Merci. Mon Bro va examiner ce message. », and the message keeps « Message signalé » in place of the button for the session. An answer lost: « Signalement non confirmé », « Ton signalement a peut-être été envoyé. Réessaie : il ne sera pas envoyé deux fois. », « Réessayer » under the same key (T54). Refused: « Ce signalement n’a pas pu être envoyé. » Offline: the send held (T52).
+
+**M06 / Signaler un message.** The same, in vous, under the buyer's message: « Pourquoi signalez-vous ce message ? », « Votre commentaire », « L’acheteur ne saura pas que vous avez signalé ce message. », the lost answer in Espace Pro's own panel (« Réessayer », the same key), and a refusal for the access (FORBIDDEN) read again as a lost access (`useLost`).
+
+Neither side's own messages, nor a hidden one, offer the button. A read-only thread still offers it (the contract allows it).
+
+## 6d: tests first (`tests/thread-report.test.tsx`, `tests/thread-words.test.tsx`, `tests/api-shapes.test.ts`, `tests/lab.test.ts`)
+
+- The buyer reports the branch's message with a reason and a note: one `POST /v1/threads/{id}/messages/{message}/reports`, its key, no `branch_id`; the receipt shows « Message signalé », the button gone for the session, back on the screen after leaving it.
+- The branch reports the buyer's message naming itself (T20); a cashier never sees the screen.
+- Neither side's own messages, nor a hidden message, offer the button; a read-only thread does.
+- The send held until a reason, and a note for « Autre motif »; « Annuler » clears it; offline held.
+- A lost answer keeps the key for « Réessayer » and reports once; another message reported gets another key; FORBIDDEN and NOT_FOUND say it in words and read the thread again.
+- Nothing of a report on the phone's storage (T14); the receipt whitelisted (`isReportReceipt`).
+
+## 6d: the Lab's states
+
+Built from components: `B09-conversation-signaler` (the panel open, a reason chosen) and `-signaler-bas`, `B09-conversation-signale` (the receipt), `B09-conversation-signale-retour` (« Message signalé » in place of the button), `B09-conversation-signalement-non-confirme`, `M06-conversation-signaler` and `-signaler-bas`, `M06-conversation-signalement-non-confirme`. The report sits under a message in the middle of a long body, which the Lab's top and end shots both miss at 320 points and 200 %; so `-signaler`, `-signale` and `-signale-retour` open at it (`src/ui/Screen.tsx` `OpensAtAnchor`, `useLabAnchor`: the body scrolled to the panel's top, or the reported message's, held until still like a « -bas » body; outside the Lab nothing measures or scrolls).
+
+## 6d: what the independent review changed
+
+A fresh subagent reviewed part 1 before its first commit (`app/st2-threads-report`). No privacy leak: the two `reported` keys match no `PERSISTED` shape, Espace Pro's goes with `answer_requests`, the receipt keeps `received_at` alone, and only staff name a branch.
+
+- **Must-fix, fixed:** the screen reader lost its place when the panel opened or closed (T51). The panel now takes the focus as it opens (its reasons' radio group), gives it back to « Signaler ce message » when it closes, and the thanks takes it once the report is received (`src/screens/Thread.tsx` `ReportUnder`, `ReportPanel`, as B09's decline question does).
+- **Should-fix, fixed:**
+    - « Réessayer » sent offline: both `sendReport` return at once offline (T52), tested.
+    - A lost answer followed by another reason or note would have made a second report, since the server makes one for each key: a report in doubt now holds its panel, its reasons, its note and « Annuler », and every other message's button, until « Réessayer » settles it (`useReport` `locked`); tested.
+    - Android's back left the screen with the panel open: it closes the panel now, as it closes B09's decline question.
+    - The Lab: `B09-conversation-signale-retour` (« Message signalé » in place of the button), `B09-conversation-signalement-non-confirme` and `M06-conversation-signalement-non-confirme` added; F35's and F27's inventory rows name the button they don't draw.
+    - Tests: a report under way sent once (`held()`), and a cashier never reaching the screen.
+- **Nits:** fixed: a read that hides the open message closes its panel (`useReport` takes the messages that offer a report); the question shown above the radio group rather than inside it; the announce's count kept by a state update; `keys.reported` in `src/api/keys.ts`; the other buttons held while a report is sent; the buyer's « Réessaie plus tard » dropped under a wait the title gives. Answered: two messages sent in the same minute have the same spoken label, but each button follows its message in reading order, so a screen reader hears the message first; the whitelist of the receipt is proven by `isReportReceipt`'s test and by nothing planted being shown or saved.
+
+After the first shots (`app` run 49723075996 on `bedb0bd`, `evidence` `app/st2-threads-report/bedb0bd/app/`): all 24 shots of the eight states were taken, but the panel's reasons showed in none, and at 320 points and 200 % neither the panel nor the thanks showed (the Lab shot a body's top and its end, and the report lies between). The Lab now opens four of the states at the report (`OpensAtAnchor` above). A fresh subagent reviewed that change: nothing must change; fixed: a test of the measured scroll itself (`tests/routes.test.tsx` "a Lab body opened at its anchor scrolls to 12 points above the block …"), `ReportUnder`'s comment back in its place, `useStill`'s scroll named `toPlace`; answered: a missing anchor leaves the body at its top without a warning (the shots show it), and with several messages reported the last one takes the anchor (the fixtures have one).

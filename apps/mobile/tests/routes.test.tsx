@@ -8,7 +8,7 @@ import { router as navigation } from "expo-router";
 import { BackHandler, Linking, ScrollView } from "react-native";
 
 import { tb } from "../src/copy/index.ts";
-import { MOST_HELD_MS, SETTLED_MS, STILL_MS } from "../src/ui/Screen.tsx";
+import { MOST_HELD_MS, place, SETTLED_MS, STILL_MS } from "../src/ui/Screen.tsx";
 import { expectNothingSaid, watchConsole } from "./console.ts";
 
 const SecureStore = jest.requireMock<{ __items: Map<string, string> }>("expo-secure-store");
@@ -371,6 +371,57 @@ test('a "-bas" body that never stops changing lets the mark go after MOST_HELD_M
     (bodyOf("signin-number").props.onContentSizeChange as Grown)(390, 9000);
   });
   expect(mark()).toBeTruthy();
+});
+
+test('a Lab state opened at its anchor waits like a "-bas" one, and never scrolls to its end', async () => {
+  // B09 / Signaler un message: the report's panel sits under the shop's message, between the
+  // body's top and its foot. On the device the body scrolls to the panel's top; the scroll view's
+  // mock lays nothing out, so here only the wait and the absent scroll to the end show.
+  const toEnd = (ScrollView.prototype as unknown as { scrollToEnd: jest.Mock }).scrollToEnd;
+  toEnd.mockClear();
+  await renderRouter(app, { initialUrl: "/lab/B09-conversation-signaler" });
+  const mark = () => screen.queryByTestId("lab-ready-B09-conversation-signaler");
+  expect(screen.getByTestId("thread-report-panel")).toBeTruthy();
+  expect(mark()).toBeNull();
+  await act(() => {
+    (bodyOf("thread").props.onContentSizeChange as Grown)(390, 2400);
+    jest.advanceTimersByTime(STILL_MS - 1);
+  });
+  expect(mark()).toBeNull();
+  await act(() => {
+    jest.advanceTimersByTime(1 + SETTLED_MS);
+  });
+  expect(mark()).toBeTruthy();
+  expect(toEnd).not.toHaveBeenCalled();
+});
+
+test("a Lab body opened at its anchor scrolls to 12 points above the block, as measured in its content", () => {
+  // The device's part the mock can't lay out: the block measured against the body's inner view.
+  type Scroll = Parameters<typeof place>[0];
+  type At = NonNullable<Parameters<typeof place>[1]>;
+  const scrollTo = jest.fn();
+  const scrollToEnd = jest.fn();
+  const body = { current: { scrollTo, scrollToEnd } } as unknown as Scroll;
+  const content = { current: { content: true } } as unknown as At["inner"];
+  let y = 500;
+  const measureLayout = jest.fn((_to: unknown, done: (x: number, y: number, w: number, h: number) => void) => {
+    done(0, y, 358, 620);
+  });
+  const block = { current: { measureLayout } } as unknown as At["anchor"];
+  place(body, { inner: content, anchor: block });
+  expect(measureLayout).toHaveBeenCalledWith(content.current, expect.any(Function), expect.any(Function));
+  expect(scrollTo).toHaveBeenLastCalledWith({ y: 488, animated: false });
+  // A block at the body's top doesn't scroll above the content.
+  y = 4;
+  place(body, { inner: content, anchor: block });
+  expect(scrollTo).toHaveBeenLastCalledWith({ y: 0, animated: false });
+  // A block not laid out yet leaves the body where it is; never its end.
+  place(body, { inner: content, anchor: { current: null } as unknown as At["anchor"] });
+  expect(scrollTo).toHaveBeenCalledTimes(2);
+  expect(scrollToEnd).not.toHaveBeenCalled();
+  // A "-bas" body: its end.
+  place(body, null);
+  expect(scrollToEnd).toHaveBeenCalledWith({ animated: false });
 });
 
 test('each Lab id renders afresh, even on the same screen: a "-bas" state reached from its twin waits too', async () => {

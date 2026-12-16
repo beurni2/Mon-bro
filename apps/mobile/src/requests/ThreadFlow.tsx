@@ -4,7 +4,8 @@
 // while it shows and the phone is online, kept in memory only (T14). The first message opens the thread
 // (`openOfferThread`; the same thread on every retry, spec §5), then each message goes under its own
 // delivery id, the same for every retry of the same words (T10, T54). An offer above the budget, or
-// not the buyer's, reads as not there, like a thread no longer theirs (T7, T8).
+// not the buyer's, reads as not there, like a thread no longer theirs (T7, T8). Part 6d: the buyer
+// reports one of the branch's messages (src/requests/reportFlow.ts), a closed thread's too.
 import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData, type QueryKey } from "@tanstack/react-query";
 import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { useRef, useState } from "react";
@@ -19,6 +20,7 @@ import type { Fetched } from "../api/query.ts";
 import {
   foldPages,
   openOfferThread,
+  reportThreadMessage,
   sendThreadMessage,
   threadPage,
   type OwnThread,
@@ -33,7 +35,8 @@ import { ThreadScreen, type ThreadStopped } from "../screens/Thread.tsx";
 import { useAnnounce } from "../ui/a11y.ts";
 import { seemsToHoldContact } from "./contact.ts";
 import { isHistory, stateAt } from "./matchWords.ts";
-import { buyerCard, buyerLine, buyerMessages, compareLabel, waitingOf } from "./threadWords.ts";
+import { reportView, useReport } from "./reportFlow.ts";
+import { buyerCard, buyerLine, buyerMessages, buyerReportWords, compareLabel, waitingOf } from "./threadWords.ts";
 
 /** How often an open conversation is read again while it shows, for the branch's reply. */
 export const THREAD_REFRESH_MS = 30_000;
@@ -91,6 +94,21 @@ function sendNotice(error: unknown, step: "open" | "send"): Omit<Notice, "turn">
   }
 }
 
+/** What a report's failure says: a report nobody knows the end of may have arrived, and « Réessayer »
+ * sends it again under the same key (T54); any other failure says it wasn't sent. */
+function reportNotice(error: unknown): Omit<Notice, "turn"> {
+  const failure = failureOf(error);
+  switch (failure.kind) {
+    case "offline":
+    case "unavailable":
+      return { title: tb("thread.report.lostTitle"), body: tb("thread.report.lostBody"), retry: true };
+    case "rateLimited":
+      return { title: tooManyTitle(failure.waitSeconds), body: tb("thread.report.rateLimitedBody"), retry: false };
+    default:
+      return { title: tb("thread.report.refusedTitle"), body: tb("thread.report.refusedBody"), retry: false };
+  }
+}
+
 const isMissing = (error: unknown) => error !== null && failureOf(error).kind === "missing";
 const isOffline = (query: { error: unknown; fetchStatus: string }) =>
   query.fetchStatus === "paused" || (query.error !== null && failureOf(query.error).kind === "offline");
@@ -136,6 +154,14 @@ export function BuyerThreadScreen() {
   const [goneNow, setGoneNow] = useState(false);
   const turns = useRef(0);
   useAnnounce(notice ? `notice:${String(notice.turn)}` : null, notice ? `${notice.title}. ${notice.body}` : "");
+  // The branch's messages that aren't hidden offer a report (the buyer's own never do).
+  const reportable = (page?.items ?? []).filter((one) => one.author === "branch" && !one.hidden).map((one) => one.id);
+  const report = useReport(keys.thread(threadId ?? ""), threadId !== null, reportable, (messageId, words, key) =>
+    reportThreadMessage(send, key, threadId ?? "", messageId, words),
+  );
+  const [reported, setReported] = useState<Omit<Notice, "turn"> | null>(null);
+  const [reportTurns, setReportTurns] = useState(0);
+  useAnnounce(reported ? `report:${String(reportTurns)}` : null, reported ? `${reported.title}. ${reported.body}` : "");
 
   const now = page?.serverTime ?? one?.serverTime ?? new Date(0).toISOString();
   const state = mine ? stateAt(mine, Date.parse(one?.serverTime ?? now)) : null;
@@ -215,6 +241,20 @@ export function BuyerThreadScreen() {
       flying.current = false;
       setBusy(false);
     }
+  }
+
+  async function sendReport() {
+    // Never queued offline (T52): « Réessayer » waits for the connection as the send does.
+    if (!online) return;
+    setReported(null);
+    const error = await report.submit();
+    if (error === null) return;
+    setReportTurns((turns) => turns + 1);
+    setReported(reportNotice(error));
+    const kind = failureOf(error).kind;
+    // Refused on its merits: the message, or the thread, may have changed (hidden, gone): read again.
+    if (kind !== "offline" && kind !== "unavailable" && kind !== "rateLimited" && threadId !== null)
+      void client.invalidateQueries({ queryKey: keys.thread(threadId), exact: true });
   }
 
   const stopped: ThreadStopped | null = gone
@@ -302,6 +342,26 @@ export function BuyerThreadScreen() {
       followEnd={page?.items.at(-1)?.id ?? null}
       stopped={stopped}
       stale={stale}
+      report={
+        messages && threadId !== null
+          ? reportView(
+              report,
+              buyerReportWords(),
+              online,
+              {
+                notice: reported && {
+                  title: reported.title,
+                  body: reported.body,
+                  retry: reported.retry ? { label: tb("thread.retry"), onPress: () => void sendReport() } : undefined,
+                },
+              },
+              () => void sendReport(),
+              () => {
+                setReported(null);
+              },
+            )
+          : null
+      }
     />
   );
 }

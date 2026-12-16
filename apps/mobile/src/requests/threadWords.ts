@@ -5,9 +5,10 @@
 import { formatAmount, formatDateTime, formatFullDateTime } from "@monbro/domain/format";
 
 import type { TheirOffer } from "../api/matches.ts";
-import type { ThreadLine } from "../api/threads.ts";
+import type { ReportReason, ThreadLine } from "../api/threads.ts";
 import { tb } from "../copy/index.ts";
 import type { MessageView, Said, ThreadCardView } from "../screens/Thread.tsx";
+import type { ReportWords } from "./reportFlow.ts";
 import { shownReference, spokenReference } from "../ui/reference.ts";
 import { countText } from "./terms.ts";
 
@@ -73,6 +74,23 @@ export function waitingOf(lines: readonly ThreadLine[], now: string) {
     when: dated((date) => tb("thread.sentOn", { date }), last.sentAt, now),
   };
 }
+
+/** Part 6d: reporting the branch's message, in tu; the reasons in Studio's own words (FQ34). */
+export const buyerReportWords = (): ReportWords => ({
+  label: tb("thread.report.action"),
+  spoken: (view) => tb("thread.report.actionSpoken", { author: view.author, date: view.when.spoken }),
+  done: tb("thread.report.done"),
+  thanks: { title: tb("thread.report.done"), body: tb("thread.report.thanks") },
+  title: tb("thread.report.title"),
+  question: tb("thread.report.question"),
+  reason: (reason: ReportReason) => tb(`thread.report.reasons.${reason}`),
+  noteLabel: tb("thread.report.note"),
+  noteHint: tb("thread.report.noteHint"),
+  privacy: tb("thread.report.private"),
+  send: tb("thread.report.send"),
+  sending: tb("thread.report.sending"),
+  cancel: tb("thread.report.cancel"),
+});
 
 /** F35's « Comparer les 2 offres », by the offers the buyer can see now (`offers_received`). */
 export const compareLabel = (count: number) =>

@@ -53,6 +53,7 @@ import type {
   StockMovementPage,
   StockPage,
   StorefrontPreview,
+  ReportReceipt,
   Thread,
   ThreadMessage,
   ThreadMessagePage,
@@ -143,6 +144,8 @@ export type IntentMatchPageBody = Static<typeof IntentMatchPage>;
 export type ThreadBody = Static<typeof Thread>;
 export type ThreadMessageBody = Static<typeof ThreadMessage>;
 export type ThreadMessagePageBody = Static<typeof ThreadMessagePage>;
+/** Slice 6d (B09, M06): a message reported to Studio, its receipt. */
+export type ReportReceiptBody = Static<typeof ReportReceipt>;
 /** An invitation waiting for the caller, with what it would give at its branch: the api lane adds
  * `capabilities` in its slice 7 (agreed 2026-12-10); until the contract has it, it may be absent. */
 export type InvitationBody = ProBody["invitations"][number];
@@ -1092,3 +1095,10 @@ export const isThreadMessage = (value: unknown): value is ThreadMessageBody =>
 /** `GET /v1/threads/{id}/messages`: the thread as it is now, then a page of messages, newest first. */
 export const isThreadMessagePage = (value: unknown): value is ThreadMessagePageBody =>
   isPageOf(value, isThreadMessage) && isThread((value as Fields).thread) && isInstant((value as Fields).server_time);
+
+// Stage 2, slice 6d: a message reported (spec §19).
+
+/** `POST /v1/threads/{id}/messages/{message_id}/reports`: the report received, whatever Studio
+ * decides later. */
+export const isReportReceipt = (value: unknown): value is ReportReceiptBody =>
+  isObject(value) && isText(value.id) && isInstant(value.received_at);
