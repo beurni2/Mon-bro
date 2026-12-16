@@ -567,7 +567,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     // stock.ts `movementOf`).
     StockPage: ["items:StockLine[]", "next_cursor"],
     StockLine: ["variant:VariantRef", "condition", "counts:StockCounts", "version", "updated_at"],
-    StockCounts: ["on_hand", "free", "reserved", "pooled"],
+    StockCounts: ["on_hand", "free", "reserved", "pooled", "uncovered"],
     StockMovementPage: ["items:StockMovement[]", "next_cursor"],
     StockMovement: [
       "id",
@@ -579,6 +579,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "free_delta",
       "reserved_delta",
       "pooled_delta",
+      "uncovered_delta",
       "counts_after:StockCounts",
       "version_after",
       "note",

@@ -1933,7 +1933,8 @@ const STOCK_AT_COMPETITOR: StockAt = {
  * receipt without a key. Each with a note, for the branch's staff (the history shows it).
  */
 function movementRequest(
-  kind: "receipt" | "replay" | "mismatch" | "count" | "ahead" | "oversold" | "discrepancy" | "merged" | "keyless",
+  kind:
+    "receipt" | "replay" | "mismatch" | "count" | "ahead" | "short" | "oversold" | "discrepancy" | "merged" | "keyless",
   at: StockAt = STOCK_AT_FIRST,
 ) {
   return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
@@ -1943,12 +1944,12 @@ function movementRequest(
     const variant = kind === "merged" ? w.catalog.merged : w.catalog.variant;
     const version = await w.lineVersion(branchId, variant);
     const body =
-      kind === "count" || kind === "ahead"
+      kind === "count" || kind === "ahead" || kind === "short"
         ? {
             reason: "count",
             variant_id: variant,
-            counted_on_hand: 30,
-            expected_version: kind === "count" ? version : version + 1,
+            counted_on_hand: kind === "short" ? 0 : 30,
+            expected_version: kind === "ahead" ? version + 1 : version,
             note: note.name,
           }
         : kind === "oversold"
@@ -5092,6 +5093,24 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         params: (world) => ({ branch_id: planted(world).shops.branch }),
         request: movementRequest("discrepancy"),
+        cells: managerCells(ofBranch(201)),
+      },
+      {
+        // Spec §9's physical exceptions: the line promises the owning buyer's held unit (the lapsed one
+        // released by the first movement here), so a count of none leaves it uncovered, and the answer carries
+        // `uncovered_delta` and `counts_after.uncovered`; units received then cover it first, the line as
+        // before for the rows after.
+        name: "a count finding fewer units than the line promises",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch }),
+        request: movementRequest("short"),
+        cells: managerCells(ofBranch(201)),
+      },
+      {
+        name: "units received, covering the uncovered unit first",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch }),
+        request: movementRequest("receipt"),
         cells: managerCells(ofBranch(201)),
       },
       {

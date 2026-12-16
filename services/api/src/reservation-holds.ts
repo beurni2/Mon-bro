@@ -9,6 +9,9 @@
 // Each locks the line first and the reservation after it, in T24's order (./stock-ledger.ts), and finds it
 // still reserved or leaves it: a release is never made twice (the database keeps one per reservation).
 //
+// A release gives its units back to the line's uncovered units first, then to free stock (spec §9;
+// ./stock-ledger.ts `covering`): units a count didn't find were never there to come back.
+//
 // A release at the deadline never touches the request: its lock comes before the line's (ADR-042), so a
 // command holding a line can't take it. A request whose hold has passed reads as it would unreserved
 // (`app.intent_state`; ./request-state.ts `stateAt`), whatever its stored state says.
@@ -16,7 +19,7 @@
 import type postgres from "postgres";
 import { outbox } from "./command.ts";
 import { newId } from "./ids.ts";
-import { move, type Line, type LineKey } from "./stock-ledger.ts";
+import { covering, move, type Line, type LineKey } from "./stock-ledger.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { pgInstant } from "./time/instants.ts";
 
@@ -32,8 +35,8 @@ export interface Held {
 }
 
 /**
- * Ends `held` at `now`, after its line's lock (`line`, the line it holds) and its own: its units back to
- * free stock, its code void (T13), the reservation ended one version up, and its event with ids only
+ * Ends `held` at `now`, after its line's lock (`line`, the line it holds) and its own: its units back,
+ * covering the line's uncovered units first, then as free stock (spec §9), its code void (T13), the reservation ended one version up, and its event with ids only
  * (T46). Cancelled by its buyer, the release carries the command's key and request (T22, T54); expired at
  * its deadline, it has no key of its own (the reservation makes it once) and a request of its own, never
  * the command that happened to lock the line. Answers the line after the release. The caller checked it's
@@ -53,7 +56,7 @@ export async function endHold(
   const at = pgInstant(now.epochMicroseconds);
   const released = await move(tx, line, {
     reason: "release",
-    delta: { on_hand: 0, free: held.quantity, reserved: -held.quantity, pooled: 0 },
+    delta: { on_hand: 0, ...covering(line, held.quantity), reserved: -held.quantity, pooled: 0 },
     recorder: { source: "reservation", buyerId: held.user_id, reservationId: held.id },
     key,
     requestId,
@@ -104,8 +107,8 @@ export async function releaseLapsed(tx: postgres.TransactionSql, line: Line, now
 
 /**
  * The units of a line (its branch, variant and condition, as SQL on the caller's rows) that reservations
- * past their deadline at `at` still hold until a release: free at a read (T1), as the release will make
- * them. 0 for none.
+ * past their deadline at `at` still hold until a release: given back at a read (T1), as the release will
+ * give them, covering the line's uncovered units first (`covering`), then free. 0 for none.
  */
 export function lapsedUnits(
   tx: postgres.TransactionSql,
@@ -123,14 +126,35 @@ export function lapsedUnits(
   `;
 }
 
-/** The units of `line` that reservations past their deadline at `now` still hold (`lapsedUnits`, for one line). */
-export async function lapsedOn(tx: postgres.TransactionSql, line: LineKey, now: ServerNow): Promise<number> {
+/**
+ * `line`'s free units at `now`, with or without what it stores as free: what its reservations past their
+ * deadline will give back (`lapsedUnits`, for one line), less the line's uncovered units they cover first,
+ * read in the same statement as the line. 0 for a line no movement has made. A caller that holds the line
+ * locked may add the rest to the free units it read under the lock; one that doesn't reads them together.
+ */
+async function freeAtRead(
+  tx: postgres.TransactionSql,
+  line: LineKey,
+  now: ServerNow,
+  stored: boolean,
+): Promise<number> {
   const [row] = await tx<{ units: number }[]>`
-    SELECT ${lapsedUnits(
+    SELECT (${stored ? tx`s.free` : tx`0`} + l.units - LEAST(l.units, s.uncovered))::int4 AS units
+    FROM app.branch_stock s
+    CROSS JOIN LATERAL (SELECT ${lapsedUnits(
       tx,
-      { branch: tx`${line.branchId}`, variant: tx`${line.variantId}`, condition: tx`${line.condition}` },
+      { branch: tx`s.branch_id`, variant: tx`s.variant_id`, condition: tx`s.condition` },
       pgInstant(now.epochMicroseconds),
-    )} AS units
+    )} AS units) AS l
+    WHERE s.branch_id = ${line.branchId} AND s.variant_id = ${line.variantId} AND s.condition = ${line.condition}
   `;
   return row?.units ?? 0;
 }
+
+/** The free units `line`'s lapsed reservations will give back, for a caller holding the line locked. */
+export const lapsedFreeOn = (tx: postgres.TransactionSql, line: LineKey, now: ServerNow): Promise<number> =>
+  freeAtRead(tx, line, now, false);
+
+/** `line`'s free units at `now`, read whole in one statement, for a caller that doesn't lock the line. */
+export const freeOn = (tx: postgres.TransactionSql, line: LineKey, now: ServerNow): Promise<number> =>
+  freeAtRead(tx, line, now, true);

@@ -50,7 +50,7 @@ import {
 } from "./pickup-codes.ts";
 import { allowed, branchFacts, type Refused } from "./pro.ts";
 import { takeRead } from "./read-limits.ts";
-import { endHold, lapsedOn, releaseLapsed, type Held } from "./reservation-holds.ts";
+import { endHold, freeOn, lapsedUnits, releaseLapsed, type Held } from "./reservation-holds.ts";
 import { send } from "./respond.ts";
 import { lineOrder, lockLine, lockVariants, move, type Condition, type Line, type LineKey } from "./stock-ledger.ts";
 import type { ServerNow } from "./time/clock.ts";
@@ -123,6 +123,11 @@ interface ReservationRow {
   /** Its state as of the read (`readState`). */
   readonly state: ReservationState;
   readonly on_hold: boolean;
+  /**
+   * It reads reserved and its line has units uncovered at the read (spec §9; ./stock-ledger.ts): every
+   * reservation of such a line is in its open exception's snapshot (db/migrations/0028).
+   */
+  readonly stock_exception: boolean;
   readonly version: number;
   readonly created_us: string;
   readonly purchase_id: string;
@@ -150,15 +155,23 @@ const us = (tx: postgres.TransactionSql, column: postgres.PendingQuery<postgres.
 
 /**
  * The reservations `rest` selects (a fragment after `WHERE`, on the reservation `r`, with its order and
- * limit), each as it stands at `now`.
+ * limit), each as it stands at `now`. Its line's uncovered units at the read are those the line stores,
+ * less what its lapsed reservations' releases will cover (./reservation-holds.ts `lapsedUnits`).
  */
 function reservationRows(tx: postgres.TransactionSql, rest: postgres.PendingQuery<postgres.Row[]>, now: ServerNow) {
   const at = pgInstant(now.epochMicroseconds);
+  const lapsed = lapsedUnits(
+    tx,
+    { branch: tx`sl.branch_id`, variant: tx`sl.variant_id`, condition: tx`sl.condition` },
+    at,
+  );
   return tx<ReservationRow[]>`
     SELECT r.id, r.user_id, r.intent_id, r.offer_id, r.offer_version, r.branch_id, r.variant_id, r.catalog_version,
            r.condition, r.alternative, r.quantity, r.unit_price_xof::int4 AS unit_price_xof, r.fees,
            r.total_xof::int4 AS total_xof, ${us(tx, tx`r.deadline`)} AS deadline_us, r.pickup_address,
-           r.pickup_landmark, r.pickup_hours, ${readState(tx, at)} AS state, r.on_hold, r.version,
+           r.pickup_landmark, r.pickup_hours, ${readState(tx, at)} AS state, r.on_hold,
+           (${readState(tx, at)} = 'reserved' AND sl.uncovered - LEAST(lu.units, sl.uncovered) > 0) AS stock_exception,
+           r.version,
            ${us(tx, tx`r.created_at`)} AS created_us, pc.id AS purchase_id, pc.reference,
            pc.amount_due_xof::int4 AS amount_due_xof, b.merchant_id, b.name AS branch_name, z.id AS zone_id,
            z.name AS zone_name,
@@ -167,6 +180,8 @@ function reservationRows(tx: postgres.TransactionSql, rest: postgres.PendingQuer
            th.id AS thread_id, snapshot.version AS product
     FROM app.reservation r
     JOIN app.purchase pc ON pc.reservation_id = r.id
+    JOIN app.branch_stock sl ON sl.branch_id = r.branch_id AND sl.variant_id = r.variant_id AND sl.condition = r.condition
+    CROSS JOIN LATERAL (SELECT ${lapsed} AS units) AS lu
     JOIN app.branch b ON b.id = r.branch_id
     JOIN app.zone z ON z.id = b.zone_id
     JOIN app.locality l ON l.id = b.locality_id
@@ -218,8 +233,7 @@ function termsOf(row: ReservationRow, deps: Pick<Deps, "storage">): Record<strin
     amount_due_xof: row.amount_due_xof,
     deadline: instant(row.deadline_us),
     on_hold: row.on_hold,
-    // Spec §9's physical exceptions come with slice 5's second part (api/st2-stock-exceptions).
-    stock_exception: false,
+    stock_exception: row.stock_exception,
     purchase_id: row.purchase_id,
     created_at: instant(row.created_us),
   };
@@ -255,7 +269,7 @@ function summaryOf(row: ReservationRow): Record<string, unknown> {
     amount_due_xof: row.amount_due_xof,
     deadline: instant(row.deadline_us),
     on_hold: row.on_hold,
-    stock_exception: false,
+    stock_exception: row.stock_exception,
   };
 }
 
@@ -453,12 +467,8 @@ export async function previewReservation(
       SELECT variant_id, condition, state, availability FROM app.branch_product WHERE id = ${offer.registration_id}
     `;
     const [variant] = await tx<{ status: string }[]>`SELECT status FROM app.variant WHERE id = ${offer.variant_id}`;
-    const line = lineOf(offer);
-    const [stock] = await tx<{ free: number }[]>`
-      SELECT free FROM app.branch_stock
-      WHERE branch_id = ${line.branchId} AND variant_id = ${line.variantId} AND condition = ${line.condition}
-    `;
-    const free = (stock?.free ?? 0) + (await lapsedOn(tx, line, now));
+    // Unlocked, so the line and its lapsed units are read in one statement (one snapshot).
+    const free = await freeOn(tx, lineOf(offer), now);
     const refused = await reserveRefused(
       tx,
       body,
@@ -638,7 +648,7 @@ export async function createReservation(
     `;
     await move(tx, line, {
       reason: "reserve",
-      delta: { on_hand: 0, free: -offer.quantity, reserved: offer.quantity, pooled: 0 },
+      delta: { on_hand: 0, free: -offer.quantity, reserved: offer.quantity, pooled: 0, uncovered: 0 },
       recorder: { source: "reservation", buyerId, reservationId },
       key,
       requestId: request.id,

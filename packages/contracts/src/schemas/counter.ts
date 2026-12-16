@@ -115,7 +115,7 @@ const reservedTerms = {
   }),
   stock_exception: Type.Boolean({
     description:
-      "The branch's count found fewer units of this line than it holds (spec §9): the reservation stays counted and can still be collected at its accepted terms or cancelled, while operations follow up. It holds nothing by itself.",
+      "While it reads reserved: its branch's line has fewer units than it promised (spec §9), a count or a discrepancy having found fewer than its reservations hold, until units received, a release or a count cover them. Every reservation of the line reads it while that lasts. The reservation stays counted and can still be collected at its accepted terms or cancelled, while operations follow up. It holds nothing by itself.",
   }),
   purchase_id: id("The purchase it makes, which the handover completes."),
   created_at: instant("When it was reserved."),
@@ -435,7 +435,9 @@ export const BranchDashboard = named(
     branch: BranchRef,
     pickups_due: opt(count("With `confirm_pickups`: reservations to hand over before their deadline.")),
     on_hold: opt(count("With `confirm_pickups`: purchases a case holds.")),
-    stock_exceptions: opt(count("With `adjust_stock`: lines whose count found fewer units than they hold (spec §9).")),
+    stock_exceptions: opt(
+      count("With `adjust_stock`: lines with fewer units than they promised, until covered (spec §9)."),
+    ),
     unanswered_leads: opt(
       count(
         "With `answer_requests`: open leads without the branch's offer, as the eligibility predicate admits them now (T65; FQ69).",

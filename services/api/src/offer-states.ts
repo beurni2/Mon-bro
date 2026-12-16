@@ -15,8 +15,9 @@
 // depend on it, so its own offer reads the same whether the buyer sees it or not. A request reserved now
 // pauses new solicitation (spec §4): its other offers read to their branches as on a request no longer
 // open, and to the buyer as they are, though none can be reserved until the hold ends (STATE_CONFLICT).
-// A line's units that a reservation past its deadline still holds count free, as its release will make
-// them (./reservation-holds.ts).
+// A line's units that a reservation past its deadline still holds count as its release will give them
+// back (./reservation-holds.ts): covering the line's uncovered units first (spec §9), then free. While
+// units are uncovered, free stock is zero, so no offer of the line stands for reserving.
 
 import type postgres from "postgres";
 import { currentMatches, pairKey } from "./authz/eligibility.ts";
@@ -91,7 +92,7 @@ export interface OfferRow {
   readonly availability: "unknown" | "available" | "unavailable";
   /**
    * The free units of the registration's line now (its branch, variant and condition), with those a
-   * reservation past its deadline still holds: 0 for none.
+   * reservation past its deadline still holds, once they've covered the line's uncovered units: 0 for none.
    */
   readonly free: number;
   /** The branch, as the contract's BranchRef names it. */
@@ -137,7 +138,8 @@ export function offerRows(
            ${options.budget === true ? tx`i.max_total_xof::int4` : tx`NULL::int4`} AS budget_xof,
            rc.entry_id AS request_entry_id, rc.condition AS request_condition,
            rc.accepts_alternatives AS request_accepts_alternatives,
-           p.state AS registration_state, p.availability, (COALESCE(s.free, 0) + ${lapsed})::int4 AS free,
+           p.state AS registration_state, p.availability,
+           (COALESCE(s.free, 0) + l.units - LEAST(l.units, COALESCE(s.uncovered, 0)))::int4 AS free,
            b.merchant_id, b.name AS branch_name, z.id AS zone_id, z.name AS zone_name, t.id AS thread_id
     FROM app.offer o
     JOIN app.offer_version ov ON ov.offer_id = o.id AND ov.version = o.version
@@ -146,6 +148,7 @@ export function offerRows(
     JOIN app.branch_product p ON p.id = o.registration_id
     LEFT JOIN app.branch_stock s
       ON s.branch_id = p.branch_id AND s.variant_id = p.variant_id AND s.condition = p.condition
+    CROSS JOIN LATERAL (SELECT ${lapsed} AS units) AS l
     JOIN app.branch b ON b.id = o.branch_id
     JOIN app.zone z ON z.id = b.zone_id
     LEFT JOIN app.thread t ON t.intent_id = o.intent_id AND t.branch_id = o.branch_id

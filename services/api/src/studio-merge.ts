@@ -32,6 +32,7 @@ import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
 import { dispatchNewlyAdmitted } from "./leads.ts";
 import {
+  covering,
   lineOrder,
   lockLine,
   lockVariants,
@@ -342,7 +343,7 @@ export async function mergeVariants(deps: Deps, request: FastifyRequest, reply: 
     for (const { out, into, units } of pairs) {
       await move(tx, out, {
         reason: "merge_out",
-        delta: { on_hand: -units, free: -units, reserved: 0, pooled: 0 },
+        delta: { on_hand: -units, free: -units, reserved: 0, pooled: 0, uncovered: 0 },
         recorder,
         key,
         requestId: request.id,
@@ -350,7 +351,8 @@ export async function mergeVariants(deps: Deps, request: FastifyRequest, reply: 
       });
       await move(tx, into, {
         reason: "merge_in",
-        delta: { on_hand: units, free: units, reserved: 0, pooled: 0 },
+        // The units arriving cover the target line's uncovered units first (spec §9).
+        delta: { on_hand: units, ...covering(into, units), reserved: 0, pooled: 0 },
         recorder,
         key,
         requestId: request.id,

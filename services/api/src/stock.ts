@@ -6,7 +6,12 @@
 // records a movement, through the ledger (./stock-ledger.ts), as one command (T54): the receipt; the
 // branch; the variant shared, then the line locked; the clock; the policy; the line's reservations past
 // their deadline released (./reservation-holds.ts); then the movement. A line reads the units such a
-// reservation still holds as free, as its release will make them (T1).
+// reservation still holds as its release will give them back (T1): covering the line's uncovered units
+// first, then free.
+//
+// Spec §9's physical exceptions (docs/plans/stage-2-stock-exceptions.md): a count or a discrepancy that
+// finds fewer units than the line promises takes free stock to zero and leaves the rest of the promises
+// uncovered, every reservation kept; receipts cover them first; a shelf sale takes free stock only.
 
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
@@ -21,6 +26,7 @@ import { lapsedUnits, releaseLapsed } from "./reservation-holds.ts";
 import { send } from "./respond.ts";
 import {
   countedSince,
+  covering,
   lockLine,
   lockVariants,
   move,
@@ -37,11 +43,13 @@ import { contractInstant, fromMicros, pgInstant } from "./time/instants.ts";
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/u;
 
-const counts = (row: Counts): Counts => ({
+/** A line's counts as the contract's StockCounts: `uncovered` only while units are (spec §9). */
+const counts = (row: Counts): Record<string, number> => ({
   on_hand: row.on_hand,
   free: row.free,
   reserved: row.reserved,
   pooled: row.pooled,
+  ...(row.uncovered > 0 ? { uncovered: row.uncovered } : {}),
 });
 
 // ---- Reading.
@@ -90,7 +98,9 @@ function cursorLine(cursor: string): { variantId: string; condition: Condition }
 /**
  * A branch's lines (listBranchStock; M11), by variant label in French order, then by variant id, then
  * by condition, new first (ADR-052). A line shows while its variant is active, or while it holds
- * units: a merged duplicate's emptied line goes, its history stays. The cursor names the last line.
+ * units or promises them (on hand or uncovered, spec §9): a merged duplicate's emptied line goes, its
+ * history stays, and an archived variant's line stays while a reservation it can't cover holds. The
+ * cursor names the last line.
  */
 export async function listBranchStock(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   const { branch_id: branchId } = request.params as { branch_id: string };
@@ -99,7 +109,7 @@ export async function listBranchStock(deps: Deps, request: FastifyRequest, reply
   const answer = await deps.sql.begin(async (tx) => {
     const who = await mayRead(deps, tx, request, branchId);
     if ("refusal" in who) return who;
-    const shown = tx`s.branch_id = ${branchId} AND s.version >= 1 AND (v.status = 'active' OR s.on_hand > 0)`;
+    const shown = tx`s.branch_id = ${branchId} AND s.version >= 1 AND (v.status = 'active' OR s.on_hand + s.uncovered > 0)`;
     let after: { label: string; id: string; condition: Condition } | null = null;
     if (query.cursor !== undefined) {
       const line = cursorLine(query.cursor);
@@ -116,11 +126,13 @@ export async function listBranchStock(deps: Deps, request: FastifyRequest, reply
       { branch: tx`s.branch_id`, variant: tx`s.variant_id`, condition: tx`s.condition` },
       pgInstant(who.now.epochMicroseconds),
     );
+    // What lapsed reservations hold comes back as their release will give it: covering first, then free.
     const rows = await tx<LineRow[]>`
-      SELECT s.variant_id, v.label, s.condition, s.on_hand, s.free + ${lapsed} AS free,
-             s.reserved - ${lapsed} AS reserved, s.pooled, s.version,
-             (EXTRACT(EPOCH FROM s.updated_at) * 1000000)::int8::text AS updated_us
+      SELECT s.variant_id, v.label, s.condition, s.on_hand, s.free + l.units - LEAST(l.units, s.uncovered) AS free,
+             s.reserved - l.units AS reserved, s.pooled, s.uncovered - LEAST(l.units, s.uncovered) AS uncovered,
+             s.version, (EXTRACT(EPOCH FROM s.updated_at) * 1000000)::int8::text AS updated_us
       FROM app.branch_stock s JOIN app.variant v ON v.id = s.variant_id
+      CROSS JOIN LATERAL (SELECT ${lapsed} AS units) AS l
       WHERE ${shown}
         AND (${query.variant_id === undefined} OR s.variant_id = ${query.variant_id ?? ""})
         AND (${query.condition === undefined} OR s.condition = ${query.condition ?? "new"})
@@ -168,6 +180,7 @@ function movementOf(row: MovementRow): Record<string, unknown> {
     free_delta: row.delta.free,
     reserved_delta: row.delta.reserved,
     pooled_delta: row.delta.pooled,
+    ...(row.delta.uncovered === 0 ? {} : { uncovered_delta: row.delta.uncovered }),
     counts_after: counts(row.after),
     version_after: row.versionAfter,
     ...(row.note === null ? {} : { note: row.note }),
@@ -195,10 +208,12 @@ interface MovementDbRow {
   free_delta: number;
   reserved_delta: number;
   pooled_delta: number;
+  uncovered_delta: number;
   on_hand_after: number;
   free_after: number;
   reserved_after: number;
   pooled_after: number;
+  uncovered_after: number;
   version_after: number;
   note: string | null;
   source: "branch" | "studio" | "reservation";
@@ -214,8 +229,8 @@ async function movementRows(
 ): Promise<(MovementRow & { seq: string })[]> {
   const rows = await tx<MovementDbRow[]>`
     SELECT m.id, m.seq::text AS seq, m.branch_id, m.variant_id, m.condition, v.label, m.reason, m.on_hand_delta, m.free_delta,
-           m.reserved_delta, m.pooled_delta, m.on_hand_after, m.free_after, m.reserved_after, m.pooled_after,
-           m.version_after, m.note, m.source, m.grant_id,
+           m.reserved_delta, m.pooled_delta, m.uncovered_delta, m.on_hand_after, m.free_after, m.reserved_after,
+           m.pooled_after, m.uncovered_after, m.version_after, m.note, m.source, m.grant_id,
            CASE WHEN m.source = 'branch' THEN u.display_name END AS display_name,
            (EXTRACT(EPOCH FROM m.recorded_at) * 1000000)::int8::text AS recorded_us
     FROM app.stock_move m
@@ -231,8 +246,20 @@ async function movementRows(
     condition: row.condition,
     label: row.label,
     reason: row.reason,
-    delta: { on_hand: row.on_hand_delta, free: row.free_delta, reserved: row.reserved_delta, pooled: row.pooled_delta },
-    after: { on_hand: row.on_hand_after, free: row.free_after, reserved: row.reserved_after, pooled: row.pooled_after },
+    delta: {
+      on_hand: row.on_hand_delta,
+      free: row.free_delta,
+      reserved: row.reserved_delta,
+      pooled: row.pooled_delta,
+      uncovered: row.uncovered_delta,
+    },
+    after: {
+      on_hand: row.on_hand_after,
+      free: row.free_after,
+      reserved: row.reserved_after,
+      pooled: row.pooled_after,
+      uncovered: row.uncovered_after,
+    },
     versionAfter: row.version_after,
     note: row.note,
     source: row.source,
@@ -350,33 +377,49 @@ async function mayAdjust(
  * others). `versionMoved`: for a count, a movement of units on hand landed since the version it started
  * from (./stock-ledger.ts `movedOnHandSince`: a reservation's reserve or release moves none); for another,
  * a count landed since the version it was queued against, or that version is newer than the line's.
+ *
+ * Spec §9's physical exceptions: what reservations and pools hold comes first. A count makes on hand the
+ * number counted, free stock what's left beyond the promises, and any promised unit it didn't find
+ * uncovered. A discrepancy takes free stock first, then promised units, which stay promised, uncovered;
+ * never more than the branch has (STOCK_CONFLICT with the units on hand). A receipt covers uncovered units
+ * first. A shelf sale takes free stock only (STOCK_CONFLICT with the free stock, zero while units are
+ * uncovered): spec §9's "release only unpromised pool stock before posting an external sale".
  */
 function deltaOf(body: MovementBody, line: Line, versionMoved: boolean): Counts | Refused {
   const none = { reserved: 0, pooled: 0 };
-  if (body.reason === "count") {
-    if (versionMoved) {
-      return { refusal: "VERSION_CONFLICT", facts: line.version >= 1 ? { current_version: line.version } : {} };
-    }
-    const change = body.counted_on_hand - line.on_hand;
-    if (line.free + change < 0) return { refusal: "STOCK_CONFLICT", facts: { available: line.free } };
-    return { on_hand: change, free: change, ...none };
-  }
   if (versionMoved) {
     return { refusal: "VERSION_CONFLICT", facts: line.version >= 1 ? { current_version: line.version } : {} };
   }
+  if (body.reason === "count") {
+    const promised = line.reserved + line.pooled;
+    const free = Math.max(body.counted_on_hand - promised, 0);
+    const uncovered = Math.max(promised - body.counted_on_hand, 0);
+    return {
+      on_hand: body.counted_on_hand - line.on_hand,
+      free: free - line.free,
+      uncovered: uncovered - line.uncovered,
+      ...none,
+    };
+  }
   if (body.reason === "received") {
     if (line.on_hand + body.quantity > ON_HAND_MAX) return { refusal: "INVALID_REQUEST", facts: { param: "quantity" } };
-    return { on_hand: body.quantity, free: body.quantity, ...none };
+    return { on_hand: body.quantity, ...covering(line, body.quantity), ...none };
   }
-  if (body.quantity > line.free) return { refusal: "STOCK_CONFLICT", facts: { available: line.free } };
-  return { on_hand: -body.quantity, free: -body.quantity, ...none };
+  if (body.reason === "shelf_sale") {
+    if (body.quantity > line.free) return { refusal: "STOCK_CONFLICT", facts: { available: line.free } };
+    return { on_hand: -body.quantity, free: -body.quantity, uncovered: 0, ...none };
+  }
+  if (body.quantity > line.on_hand) return { refusal: "STOCK_CONFLICT", facts: { available: line.on_hand } };
+  const fromFree = Math.min(body.quantity, line.free);
+  return { on_hand: -body.quantity, free: -fromFree, uncovered: body.quantity - fromFree, ...none };
 }
 
 /**
  * Records a movement of a branch's stock (recordStockMovement; M11), as one command (T54). A count
  * must start from the line's version now; a receipt, a shelf sale or a discrepancy queued against an
  * older version applies unless a count landed since (the contract's rule), or the version is newer
- * than the line's. Free stock never goes below zero (T22, T23).
+ * than the line's. Free stock never goes below zero (T22, T23): a count or a discrepancy past it leaves
+ * promised units uncovered, and the line's exception opens (./stock-ledger.ts `move`; spec §9).
  */
 export async function recordStockMovement(
   deps: Deps,

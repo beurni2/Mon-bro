@@ -233,9 +233,17 @@ describe("a movement", () => {
       expect(await sqlState(tx, (sp) => sp`UPDATE app.stock_move SET note = 'x' WHERE id = ${smv}`)).toBe(REFUSED);
       expect(await sqlState(tx, (sp) => sp`DELETE FROM app.stock_move WHERE id = ${smv}`)).toBe(REFUSED);
     });
-    // Truncating, in a transaction of its own (one with movements waiting for the commit's checks can't).
+    // Truncating, in a transaction of its own (one with movements waiting for the commit's checks can't);
+    // with CASCADE, since 0028's exceptions name movements, as movements name their lines. The ledger's own
+    // trigger refuses first, before those of the tables the cascade reaches.
     await rolledBack(sql, async (tx) => {
-      expect(await sqlState(tx, (sp) => sp`TRUNCATE app.stock_move`)).toBe(REFUSED);
+      const truncated = await tx
+        .savepoint((sp) => sp`TRUNCATE app.stock_move CASCADE`)
+        .then(
+          () => "none",
+          (error: unknown) => `${String((error as { code?: unknown }).code)} ${(error as Error).message}`,
+        );
+      expect(truncated).toBe(`${REFUSED} app.stock_move: truncate refused: the stock ledger is append-only`);
       expect(await sqlState(tx, (sp) => sp`TRUNCATE app.branch_stock CASCADE`)).toBe(REFUSED);
       expect(await sqlState(tx, (sp) => sp`TRUNCATE app.variant_merge CASCADE`)).toBe(REFUSED);
     });

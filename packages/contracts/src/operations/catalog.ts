@@ -108,7 +108,7 @@ export const CATALOG_OPERATIONS: Operation[] = [
     path: "/v1/branches/{branch_id}/stock",
     summary: "Read a branch's stock",
     description:
-      "For the branch's staff (M11; spec §9): on hand, free, reserved and pooled for each variant, in each condition it holds (ADR-052).",
+      "For the branch's staff (M11; spec §9): on hand, free, reserved and pooled for each variant, in each condition it holds (ADR-052), and the units promised but not found (`uncovered`), while any are.",
     query: Type.Object({ variant_id: opt(id("Only this variant.")), condition: opt(ItemCondition), ...pageQuery }),
     ok: { status: 200, json: StockPage },
   },
@@ -118,7 +118,7 @@ export const CATALOG_OPERATIONS: Operation[] = [
     path: "/v1/branches/{branch_id}/stock-movements",
     summary: "Record a stock movement",
     description:
-      "For the owner or a manager there (spec §18: managers adjust inventory). One idempotent movement of the branch's ledger, under its lock (T22, T24, T54). A count, and a movement queued offline, carry the line's version: one that would overwrite or repeat a movement it didn't see answers VERSION_CONFLICT. A movement that would take free stock below zero answers STOCK_CONFLICT with the free stock now, and moves nothing (T23). A merged or archived variant answers STATE_CONFLICT. A `condition` its latest published catalog version doesn't allow (new alone for a variant never published), or none for a variant that doesn't allow new, answers INVALID_REQUEST naming `condition`. A branch may hold a variant new and used, each its own line (ADR-052).",
+      "For the owner or a manager there (spec §18: managers adjust inventory). One idempotent movement of the branch's ledger, under its lock (T22, T24, T54). A count, and a movement queued offline, carry the line's version: one that would overwrite or repeat a movement it didn't see answers VERSION_CONFLICT. Free stock never goes below zero (T23): a shelf sale past it answers STOCK_CONFLICT with the free stock now, and a discrepancy past the units on hand STOCK_CONFLICT with the units on hand, each moving nothing; a count or a discrepancy that finds fewer units than reservations hold records what it found and leaves the rest of the promises `uncovered` (spec §9: nothing cancelled, nothing new reserved from the line until they're covered). A merged or archived variant answers STATE_CONFLICT. A `condition` its latest published catalog version doesn't allow (new alone for a variant never published), or none for a variant that doesn't allow new, answers INVALID_REQUEST naming `condition`. A branch may hold a variant new and used, each its own line (ADR-052).",
     idempotent: true,
     body: StockMovementCreate,
     ok: { status: 201, json: StockMovement },

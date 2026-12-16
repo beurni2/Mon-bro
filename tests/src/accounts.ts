@@ -106,9 +106,11 @@ export async function removeMerchants(
   await tx`DELETE FROM app.upload WHERE merchant_id = ANY(${merchants}) OR uploader_id = ANY(${users})`;
   await tx`DELETE FROM app.verification WHERE merchant_id = ANY(${merchants})`;
   await tx`DELETE FROM app.merchant_category WHERE merchant_id = ANY(${merchants})`;
-  // What 0018 and 0011 keep: the merchants' registrations, their stock lines and their ledger.
-  await tx`LOCK TABLE app.branch_product, app.stock_move, app.branch_stock IN ACCESS EXCLUSIVE MODE`;
+  // What 0018, 0011 and 0028 keep: the merchants' registrations, their stock lines, their ledger and their
+  // lines' exceptions.
   const branches = tx`SELECT id FROM app.branch WHERE merchant_id = ANY(${merchants})`;
+  await removeStockExceptions(tx, tx`SELECT id FROM app.stock_exception WHERE branch_id IN (${branches})`);
+  await tx`LOCK TABLE app.branch_product, app.stock_move, app.branch_stock IN ACCESS EXCLUSIVE MODE`;
   await tx`ALTER TABLE app.branch_product DISABLE TRIGGER branch_product_not_deleted`;
   await tx`DELETE FROM app.branch_product WHERE branch_id IN (${branches})`;
   await tx`ALTER TABLE app.branch_product ENABLE TRIGGER branch_product_not_deleted`;
@@ -203,6 +205,7 @@ export async function removeCatalog(tx: TransactionSql, categoryIds: readonly st
     IN ACCESS EXCLUSIVE MODE`;
   const variants = tx`
     SELECT v.id FROM app.variant v JOIN app.product p ON p.id = v.product_id WHERE p.category_id = ANY(${categories})`;
+  await removeStockExceptions(tx, tx`SELECT id FROM app.stock_exception WHERE variant_id IN (${variants})`);
   await tx`ALTER TABLE app.branch_product DISABLE TRIGGER branch_product_not_deleted`;
   await tx`DELETE FROM app.branch_product WHERE variant_id IN (${variants})`;
   await tx`ALTER TABLE app.branch_product ENABLE TRIGGER branch_product_not_deleted`;
@@ -276,6 +279,24 @@ async function removeSuggestions(tx: TransactionSql, which: PendingQuery<Row[]>)
 }
 
 /**
+ * Removes the stock lines' exceptions `which` names (a query of their ids) with their snapshots, which
+ * db/migrations/0028 keeps: their tables locked whole (by `removeIntents` and `removeMerchants` before the
+ * ledger's, by `removeCatalog` after it, each cleanup already serialized by the request tables'
+ * locks `removeIntents` takes first), their delete triggers set aside in this transaction alone.
+ */
+async function removeStockExceptions(tx: TransactionSql, which: PendingQuery<Row[]>): Promise<void> {
+  await tx`LOCK TABLE app.stock_exception_reservation, app.stock_exception IN ACCESS EXCLUSIVE MODE`;
+  const ids = (await tx<{ id: string }[]>`${which}`).map((row) => row.id);
+  if (ids.length === 0) return;
+  await tx`ALTER TABLE app.stock_exception_reservation DISABLE TRIGGER stock_exception_reservation_kept`;
+  await tx`DELETE FROM app.stock_exception_reservation WHERE exception_id = ANY(${ids})`;
+  await tx`ALTER TABLE app.stock_exception_reservation ENABLE TRIGGER stock_exception_reservation_kept`;
+  await tx`ALTER TABLE app.stock_exception DISABLE TRIGGER stock_exception_kept`;
+  await tx`DELETE FROM app.stock_exception WHERE id = ANY(${ids})`;
+  await tx`ALTER TABLE app.stock_exception ENABLE TRIGGER stock_exception_kept`;
+}
+
+/**
  * Removes the requests `which` names (a query of their ids) with their revisions, zones, photos and
  * dispatches, which db/migrations/0023 keeps, their reports, which 0024 keeps, their offers with their
  * versions and photos, which 0025 keeps, their threads with their messages and reports, which 0026
@@ -300,6 +321,14 @@ export async function removeIntents(tx: TransactionSql, which: PendingQuery<Row[
   await tx`ALTER TABLE app.purchase DISABLE TRIGGER purchase_kept`;
   await tx`DELETE FROM app.purchase WHERE reservation_id IN (${reservations})`;
   await tx`ALTER TABLE app.purchase ENABLE TRIGGER purchase_kept`;
+  const moves = tx`SELECT id FROM app.stock_move WHERE reservation_id IN (${reservations})`;
+  await removeStockExceptions(
+    tx,
+    tx`SELECT e.id FROM app.stock_exception e
+       WHERE e.opened_by IN (${moves}) OR e.closed_by IN (${moves})
+          OR EXISTS (SELECT 1 FROM app.stock_exception_reservation x
+                     WHERE x.exception_id = e.id AND x.reservation_id IN (${reservations}))`,
+  );
   await tx`LOCK TABLE app.stock_move IN ACCESS EXCLUSIVE MODE`;
   await tx`ALTER TABLE app.stock_move DISABLE TRIGGER stock_move_kept`;
   await tx`DELETE FROM app.stock_move WHERE reservation_id IN (${reservations})`;

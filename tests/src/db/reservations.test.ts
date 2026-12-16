@@ -7,8 +7,12 @@
 // released, once, and no code is current. A request's state reads reserved only while its hold lasts
 // (`app.intent_state`). The purchase's reference is a label a person reads out, and the purchase is kept;
 // a credential is a 32-byte digest and a sealed copy, one current, voided once. Row-level security is on,
-// as on every `app` table (closed.test.ts). Each test writes its own rows, with random ids, in a
-// transaction that is rolled back.
+// as on every `app` table (closed.test.ts). From db/migrations/0028_stock_exceptions.sql (spec §9's physical
+// exceptions, docs/plans/stage-2-stock-exceptions.md section 2): a line's uncovered units keep
+// on_hand + uncovered = free + reserved + pooled, with free stock zero while any is uncovered, and a
+// receipt, a merge in or a release covers them first; a line holds an open exception exactly while it has
+// uncovered units, naming every reservation then reserved on it, closed once and kept. Each test writes its
+// own rows, with random ids, in a transaction that is rolled back.
 import type { TransactionSql } from "postgres";
 import { afterAll, describe, expect, it } from "vitest";
 import { appSql, rolledBack, sqlState } from "../database.ts";
@@ -603,6 +607,388 @@ describe("app.job", () => {
                      VALUES (${id("job")}, 'reservation.lapse', ${id("rsv")}, 'queued', 0, 0, 0, ${DEADLINE}, ${AT}, ${AT})`,
         ),
       ).toBe("none");
+    });
+  });
+});
+
+// ---- A line's physical exceptions (db/migrations/0028; docs/plans/stage-2-stock-exceptions.md section 2;
+// spec §9; T22, T23): uncovered units, each reason's shape with them, and the line's exception.
+
+type Counted = readonly [number, number, number, number, number];
+
+/**
+ * A movement of `w.brn`'s line with its uncovered units ([on hand, free, reserved, pooled, uncovered]): a
+ * branch's under a grant, or `reservation`'s, recorded as its buyer's.
+ */
+const countedMove =
+  (
+    w: World,
+    m: {
+      reason: string;
+      delta: Counted;
+      after: Counted;
+      version: number;
+      id?: string;
+      reservation?: string;
+      note?: string | null;
+      at?: string;
+    },
+  ) =>
+  (sp: TransactionSql) => {
+    const [dh, df, dr, dp, du] = m.delta;
+    const [ah, af, ar, ap, au] = m.after;
+    const ours = m.reservation !== undefined;
+    return sp`
+      INSERT INTO app.stock_move (id, branch_id, variant_id, condition, reason, on_hand_delta, free_delta,
+                                  reserved_delta, pooled_delta, uncovered_delta, on_hand_after, free_after,
+                                  reserved_after, pooled_after, uncovered_after, version_after, note, source,
+                                  recorder_id, grant_id, idempotency_key, request_id, recorded_at, reservation_id)
+      VALUES (${m.id ?? id("smv")}, ${w.brn}, ${w.vrt}, 'new', ${m.reason}, ${dh}, ${df}, ${dr}, ${dp}, ${du}, ${ah},
+              ${af}, ${ar}, ${ap}, ${au}, ${m.version},
+              ${m.note === undefined ? (m.reason === "discrepancy" ? "Écrans fissurés" : null) : m.note},
+              ${ours ? "reservation" : "branch"}, ${ours ? w.usr : "usr_x"}, ${ours ? null : "grt_x"},
+              ${m.reason === "release" ? null : KEY}, ${REQUEST}, ${m.at ?? AT}, ${m.reservation ?? null})`;
+  };
+
+/**
+ * A merge of a duplicate of `w.vrt` into it, previewed and made (no movement yet; its balance is the
+ * commit's), so a test can write the merge's movements on `w.brn`'s line. Answers the merge's id.
+ */
+async function merged(tx: TransactionSql, w: World): Promise<string> {
+  const [dup, pvw, mrg] = [id("var"), id("vmp"), id("vmg")];
+  await tx`
+    INSERT INTO app.variant (id, product_id, label, pack_count, specs, equivalence_key, search_text, status, version,
+                             created_at, updated_at)
+    SELECT ${dup}, product_id, ${`Doublon · ${dup}`}, 1, '[]'::jsonb, ${id("key")}, 'smart tv', 'active', 1, ${AT}, ${AT}
+    FROM app.variant WHERE id = ${w.vrt}`;
+  await tx`
+    INSERT INTO app.variant_merge_preview (id, operator_id, source_variant_id, target_variant_id, source_version,
+                                           target_version, branches, stock_lines, units, lines, created_at, expires_at)
+    VALUES (${pvw}, 'usr_admin', ${dup}, ${w.vrt}, 1, 1, 0, 0, 0, '[]'::jsonb, ${AT}, ${LATER})`;
+  await tx`
+    INSERT INTO app.variant_merge (id, preview_id, source_variant_id, target_variant_id, reason, operator_id,
+                                   movements, merged_at)
+    VALUES (${mrg}, ${pvw}, ${dup}, ${w.vrt}, 'Doublon du même téléviseur', 'usr_admin', 2, ${AT})`;
+  return mrg;
+}
+
+/** A merge's movement of `w.brn`'s line, as Studio's: no grant, the merge named. */
+const mergeMove = (w: World, merge: string, reason: string, delta: Counted, after: Counted) => (sp: TransactionSql) => {
+  const [dh, df, dr, dp, du] = delta;
+  const [ah, af, ar, ap, au] = after;
+  return sp`
+    INSERT INTO app.stock_move (id, branch_id, variant_id, condition, reason, on_hand_delta, free_delta,
+                                reserved_delta, pooled_delta, uncovered_delta, on_hand_after, free_after,
+                                reserved_after, pooled_after, uncovered_after, version_after, source, recorder_id,
+                                merge_id, idempotency_key, request_id, recorded_at)
+    VALUES (${id("smv")}, ${w.brn}, ${w.vrt}, 'new', ${reason}, ${dh}, ${df}, ${dr}, ${dp}, ${du}, ${ah}, ${af},
+            ${ar}, ${ap}, ${au}, 3, 'studio', 'usr_admin', ${merge}, ${KEY}, ${REQUEST}, ${AT})`;
+};
+
+/** Applies a movement's change to `w.brn`'s line, uncovered units included. */
+const appliedCounts = (w: World, counts: Counted, version: number, at = AT) => {
+  const [h, f, r, p, u] = counts;
+  return (sp: TransactionSql) =>
+    sp`UPDATE app.branch_stock SET on_hand = ${h}, free = ${f}, reserved = ${r}, pooled = ${p}, uncovered = ${u},
+                                   version = ${version}, updated_at = ${at}
+       WHERE branch_id = ${w.brn} AND variant_id = ${w.vrt} AND condition = 'new'`;
+};
+
+/** Opens `w.brn`'s line's exception on movement `smv`, at `at`. */
+const openedOn =
+  (w: World, exc: string, smv: string, at = AT) =>
+  (sp: TransactionSql) =>
+    sp`INSERT INTO app.stock_exception (id, branch_id, variant_id, condition, opened_by, opened_at)
+       VALUES (${exc}, ${w.brn}, ${w.vrt}, 'new', ${smv}, ${at})`;
+
+const snapshotOf = (exc: string, rsv: string) => (sp: TransactionSql) =>
+  sp`INSERT INTO app.stock_exception_reservation (exception_id, reservation_id) VALUES (${exc}, ${rsv})`;
+
+/** A line's exception rules, checked at commit. */
+const EXCEPTIONS = "app.stock_move_exception_kept, app.stock_exception_kept_whole, app.stock_exception_snapshot_kept";
+const exceptionsNow = (sp: TransactionSql) => sp.unsafe(`SET CONSTRAINTS ${EXCEPTIONS} IMMEDIATE`);
+/** Leaves them to the commit again. */
+const exceptionsLater = (sp: TransactionSql) => sp.unsafe(`SET CONSTRAINTS ${EXCEPTIONS} DEFERRED`);
+
+/** Four units found broken on a line holding 5, 2 of them reserved: free stock to zero, 1 reserved unit uncovered. */
+const DISCREPANCY = { reason: "discrepancy", delta: [-4, -3, 0, 0, 1], after: [1, 0, 2, 0, 1], version: 3 } as const;
+
+describe("a line's uncovered units (0028)", () => {
+  it("add up with on hand to free, reserved and pooled, with free stock zero while any is uncovered", async () => {
+    await rolledBack(sql, async (tx) => {
+      const w = await world(tx);
+      await reserved(tx, w);
+      const move = (delta: Counted, after: Counted) => sqlState(tx, countedMove(w, { ...DISCREPANCY, delta, after }));
+      // The deltas, then the counts after, not adding up with the uncovered units.
+      expect(await move([-4, -3, 0, 0, 0], [1, 0, 2, 0, 1])).toBe(CHECK);
+      expect(await move([-4, -3, 0, 0, 1], [1, 0, 2, 0, 0])).toBe(CHECK);
+      // Free stock beside an uncovered unit.
+      expect(await move([-4, -3, 0, 0, 1], [2, 1, 2, 0, 1])).toBe(CHECK);
+      // Never negative.
+      expect(await move([-4, -3, 0, 0, 1], [1, 0, 2, 0, -1])).toBe(CHECK);
+      // As found: the line after it, by exactly its deltas.
+      const smv = id("smv");
+      expect(await sqlState(tx, countedMove(w, { ...DISCREPANCY, id: smv }))).toBe("none");
+      expect(await sqlState(tx, appliedCounts(w, [1, 0, 2, 0, 0], 3))).toBe(REFUSED);
+      expect(await sqlState(tx, appliedCounts(w, [1, 0, 2, 0, 1], 3))).toBe("none");
+    });
+  });
+
+  it("give each reason its shape: arriving units and releases cover first, a discrepancy uncovers, a shelf sale takes free stock", async () => {
+    await rolledBack(sql, async (tx) => {
+      const w = await world(tx);
+      const rsv = await reserved(tx, w);
+      const move = (reason: string, delta: Counted, after: Counted) =>
+        sqlState(
+          tx,
+          countedMove(w, { reason, delta, after, version: 3, ...(reason === "release" ? { reservation: rsv } : {}) }),
+        );
+      // A receipt uncovering, or taking free stock down.
+      expect(await move("received", [1, 2, 0, 0, 1], [6, 5, 2, 0, 1])).toBe(CHECK);
+      expect(await move("received", [1, -1, 0, 0, -2], [6, 2, 2, 0, 0])).toBe(CHECK);
+      // A shelf sale moving uncovered units.
+      expect(await move("shelf_sale", [-1, 0, 0, 0, 1], [4, 3, 2, 0, 1])).toBe(CHECK);
+      // A discrepancy covering units, or giving free stock.
+      expect(await move("discrepancy", [-1, -2, 0, 0, -1], [4, 1, 2, 0, 0])).toBe(CHECK);
+      expect(await move("discrepancy", [-1, 1, 0, 0, 2], [4, 4, 2, 0, 2])).toBe(CHECK);
+      // A release moving units on hand, or uncovering units.
+      expect(await move("release", [-1, 0, -2, 0, -1], [4, 3, 0, 0, 0])).toBe(CHECK);
+      expect(await move("release", [0, 3, -2, 0, 1], [5, 6, 0, 0, 1])).toBe(CHECK);
+      // A merge's: units brought in uncovering; units taken out with uncovered units, or leaving some.
+      const merge = await merged(tx, w);
+      const merging = (reason: string, delta: Counted, after: Counted) =>
+        sqlState(tx, mergeMove(w, merge, reason, delta, after));
+      expect(await merging("merge_in", [1, 2, 0, 0, 1], [6, 5, 2, 0, 1])).toBe(CHECK);
+      expect(await merging("merge_out", [-1, 0, 0, 0, 1], [0, 0, 2, 0, 2])).toBe(CHECK);
+      expect(await merging("merge_out", [-1, -1, 0, 0, 0], [0, 0, 2, 0, 2])).toBe(CHECK);
+      // Each as it may be: a receipt covering first (here, nothing to cover), and units merged in covering
+      // the line's uncovered one first, past the checks, then undone.
+      expect(
+        await sqlState(tx, async (sp) => {
+          await countedMove(w, { reason: "received", delta: [1, 1, 0, 0, 0], after: [6, 4, 2, 0, 0], version: 3 })(sp);
+          await sp`SELECT 1 / 0`;
+        }),
+      ).toBe(DIVIDED);
+      expect(
+        await sqlState(tx, async (sp) => {
+          await mergeMove(w, merge, "merge_in", [3, 2, 0, 0, -1], [4, 2, 2, 0, 0])(sp);
+          await sp`SELECT 1 / 0`;
+        }),
+      ).toBe(DIVIDED);
+    });
+  });
+});
+
+describe("a line's exception (0028)", () => {
+  it("opens on the movement that uncovers its first units, naming the reservations then reserved", async () => {
+    await rolledBack(sql, async (tx) => {
+      const w = await world(tx);
+      const rsv = await reserved(tx, w);
+      await whole(tx);
+      await deferred(tx);
+      const uncovered = async (sp: TransactionSql, smv: string) => {
+        await countedMove(w, { ...DISCREPANCY, id: smv })(sp);
+        await appliedCounts(w, [1, 0, 2, 0, 1], 3)(sp);
+      };
+      // Units uncovered with no exception.
+      expect(
+        await sqlState(tx, async (sp) => {
+          await uncovered(sp, id("smv"));
+          await exceptionsNow(sp);
+        }),
+      ).toBe(REFUSED);
+      // An exception that doesn't name the line's reservation still reserved.
+      expect(
+        await sqlState(tx, async (sp) => {
+          const smv = id("smv");
+          await uncovered(sp, smv);
+          await openedOn(w, id("sxc"), smv)(sp);
+          await exceptionsNow(sp);
+        }),
+      ).toBe(REFUSED);
+      // One that names a reservation of another line (the request's first one ended, so the rival's can be
+      // reserved; the reservations' own rules are left to the commit).
+      expect(
+        await sqlState(tx, async (sp) => {
+          const [smv, exc, rival] = [id("smv"), id("sxc"), id("rsv")];
+          await uncovered(sp, smv);
+          await openedOn(w, exc, smv)(sp);
+          await snapshotOf(exc, rsv)(sp);
+          await sp`UPDATE app.reservation SET state = 'cancelled', version = 2, updated_at = ${LATER},
+                                              ended_at = ${LATER}
+                   WHERE id = ${rsv}`;
+          await reservationRow(w, { id: rival, offer: w.rivalOff, branch: w.rivalBrn, registration: w.rivalBpr })(sp);
+          await snapshotOf(exc, rival)(sp);
+          await exceptionsNow(sp);
+        }),
+      ).toBe(REFUSED);
+      // A snapshot names the reservations the line held when the exception opened, by the line's versions:
+      // here an exception opened and closed by two movements (the line's own rules left to the commit), its
+      // snapshot naming the reservation it held, whole, and leaving it out, refused; then, with the reservation
+      // released before it opened, leaving it out, whole, and naming it, refused.
+      const openedAndClosed = async (sp: TransactionSql, version: number, naming: boolean) => {
+        const [opener, closer, exc] = [id("smv"), id("smv"), id("sxc")];
+        await countedMove(w, { ...DISCREPANCY, id: opener, version })(sp);
+        await countedMove(w, {
+          reason: "received",
+          id: closer,
+          delta: [1, 0, 0, 0, -1],
+          after: [2, 0, 2, 0, 0],
+          version: version + 1,
+        })(sp);
+        await openedOn(w, exc, opener)(sp);
+        if (naming) await snapshotOf(exc, rsv)(sp);
+        await sp`UPDATE app.stock_exception SET closed_by = ${closer}, closed_at = ${AT} WHERE id = ${exc}`;
+        await exceptionsNow(sp);
+      };
+      const releasedFirst = countedMove(w, {
+        reason: "release",
+        reservation: rsv,
+        delta: [0, 2, -2, 0, 0],
+        after: [5, 5, 0, 0, 0],
+        version: 3,
+      });
+      for (const [released, naming, state] of [
+        [false, true, DIVIDED],
+        [false, false, REFUSED],
+        [true, false, DIVIDED],
+        [true, true, REFUSED],
+      ] as const) {
+        expect(
+          await sqlState(tx, async (sp) => {
+            if (released) await releasedFirst(sp);
+            await openedAndClosed(sp, released ? 4 : 3, naming);
+            await sp`SELECT 1 / 0`;
+          }),
+        ).toBe(state);
+      }
+      // Opened at another time than its movement's, or on a movement that uncovered nothing.
+      expect(
+        await sqlState(tx, async (sp) => {
+          const [smv, exc] = [id("smv"), id("sxc")];
+          await uncovered(sp, smv);
+          await openedOn(w, exc, smv, LATER)(sp);
+          await snapshotOf(exc, rsv)(sp);
+          await exceptionsNow(sp);
+        }),
+      ).toBe(REFUSED);
+      const [reserveMove] = await tx<{ id: string }[]>`
+        SELECT id FROM app.stock_move WHERE reservation_id = ${rsv} AND reason = 'reserve'`;
+      expect(
+        await sqlState(tx, async (sp) => {
+          const exc = id("sxc");
+          await uncovered(sp, id("smv"));
+          await openedOn(w, exc, reserveMove?.id ?? "")(sp);
+          await snapshotOf(exc, rsv)(sp);
+          await exceptionsNow(sp);
+        }),
+      ).toBe(REFUSED);
+      // An exception on a line with nothing uncovered.
+      expect(
+        await sqlState(tx, async (sp) => {
+          const exc = id("sxc");
+          await openedOn(w, exc, reserveMove?.id ?? "")(sp);
+          await snapshotOf(exc, rsv)(sp);
+          await exceptionsNow(sp);
+        }),
+      ).toBe(REFUSED);
+      // Whole: the movement, the line, the exception and its snapshot.
+      const [smv, exc] = [id("smv"), id("sxc")];
+      await uncovered(tx, smv);
+      await openedOn(w, exc, smv)(tx);
+      await snapshotOf(exc, rsv)(tx);
+      expect(await sqlState(tx, exceptionsNow)).toBe("none");
+      // A second open exception on the line.
+      expect(await sqlState(tx, openedOn(w, id("sxc"), smv))).toBe(UNIQUE);
+    });
+  });
+
+  it("closes once, on the movement that covers its last unit, and is kept with its snapshot", async () => {
+    await rolledBack(sql, async (tx) => {
+      const w = await world(tx);
+      const rsv = await reserved(tx, w);
+      const [smv, exc] = [id("smv"), id("sxc")];
+      await countedMove(w, { ...DISCREPANCY, id: smv })(tx);
+      await appliedCounts(w, [1, 0, 2, 0, 1], 3)(tx);
+      await openedOn(w, exc, smv)(tx);
+      await snapshotOf(exc, rsv)(tx);
+      await whole(tx);
+      await exceptionsNow(tx);
+      await deferred(tx);
+      await exceptionsLater(tx);
+      // The buyer cancels: the release covers the uncovered unit first, then gives one unit back free.
+      const release = id("smv");
+      const cancelled = async (sp: TransactionSql) => {
+        await sp`UPDATE app.reservation SET state = 'cancelled', version = 2, updated_at = ${LATER}, ended_at = ${LATER}
+                 WHERE id = ${rsv}`;
+        await sp`UPDATE app.pickup_credential SET voided_at = ${LATER} WHERE reservation_id = ${rsv}`;
+        await countedMove(w, {
+          reason: "release",
+          id: release,
+          reservation: rsv,
+          delta: [0, 1, -2, 0, -1],
+          after: [1, 1, 0, 0, 0],
+          version: 4,
+          at: LATER,
+        })(sp);
+        await appliedCounts(w, [1, 1, 0, 0, 0], 4, LATER)(sp);
+      };
+      const closed =
+        (by: string, at = LATER) =>
+        (sp: TransactionSql) =>
+          sp`UPDATE app.stock_exception SET closed_by = ${by}, closed_at = ${at} WHERE id = ${exc}`;
+      // Covered, but left open; closed on the movement that opened it; closed at another time.
+      expect(
+        await sqlState(tx, async (sp) => {
+          await cancelled(sp);
+          await exceptionsNow(sp);
+        }),
+      ).toBe(REFUSED);
+      expect(
+        await sqlState(tx, async (sp) => {
+          await cancelled(sp);
+          await closed(smv, AT)(sp);
+          await exceptionsNow(sp);
+        }),
+      ).toBe(REFUSED);
+      expect(
+        await sqlState(tx, async (sp) => {
+          await cancelled(sp);
+          await closed(release, DEADLINE)(sp);
+          await exceptionsNow(sp);
+        }),
+      ).toBe(REFUSED);
+      // Whole: covered and closed by the release, as the buyer's cancellation leaves it.
+      await cancelled(tx);
+      await closed(release)(tx);
+      expect(await sqlState(tx, whole)).toBe("none");
+      expect(await sqlState(tx, exceptionsNow)).toBe("none");
+      // Closed once; kept, with its snapshot.
+      expect(await sqlState(tx, closed(release, DEADLINE))).toBe(REFUSED);
+      expect(
+        await sqlState(
+          tx,
+          (sp) => sp`UPDATE app.stock_exception SET closed_by = NULL, closed_at = NULL WHERE id = ${exc}`,
+        ),
+      ).toBe(REFUSED);
+      expect(await sqlState(tx, (sp) => sp`DELETE FROM app.stock_exception WHERE id = ${exc}`)).toBe(REFUSED);
+      expect(
+        await sqlState(tx, (sp) => sp`DELETE FROM app.stock_exception_reservation WHERE exception_id = ${exc}`),
+      ).toBe(REFUSED);
+      expect(
+        await sqlState(
+          tx,
+          (sp) =>
+            sp`UPDATE app.stock_exception_reservation SET reservation_id = ${id("rsv")} WHERE exception_id = ${exc}`,
+        ),
+      ).toBe(REFUSED);
+      // Nothing joins it once closed.
+      expect(await sqlState(tx, snapshotOf(exc, id("rsv")))).toBe(REFUSED);
+    });
+    // Truncating, in a transaction of its own (one with rows waiting for the commit's checks can't).
+    await rolledBack(sql, async (tx) => {
+      expect(await sqlState(tx, (sp) => sp`TRUNCATE app.stock_exception_reservation`)).toBe(REFUSED);
+      expect(await sqlState(tx, (sp) => sp`TRUNCATE app.stock_exception CASCADE`)).toBe(REFUSED);
     });
   });
 });
