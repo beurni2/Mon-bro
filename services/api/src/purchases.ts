@@ -39,6 +39,7 @@ import { pickupCodeMatches, redemptionDigest } from "./pickup-codes.ts";
 import { allowed, branchFacts, type Refused } from "./pro.ts";
 import { secondsLeft } from "./read-limits.ts";
 import { releaseLapsed } from "./reservation-holds.ts";
+import { myReviewOf, reviewsOfPurchases, type ReviewRow } from "./review-reads.ts";
 import { branchOf, callerId, keysOf, mayConfirm, productOf, reservationAt, us } from "./reservations.ts";
 import { send } from "./respond.ts";
 import { lockLine, lockVariants, move, type Condition } from "./stock-ledger.ts";
@@ -118,6 +119,8 @@ interface PurchaseRow {
   readonly outstanding_xof: number | null;
   readonly counter_receipt_reference: string | null;
   readonly handed_over_by: "owner" | "cashier" | null;
+  /** Its buyer reviewed it (spec §20: one review per purchase). */
+  readonly reviewed: boolean;
 }
 
 /**
@@ -143,7 +146,8 @@ function purchaseRows(tx: postgres.TransactionSql, rest: postgres.PendingQuery<p
            CASE WHEN d.id IS NULL THEN NULL ELSE ${us(tx, tx`d.handed_over_at`)} END AS handed_over_us,
            d.branch_name AS receipt_branch_name, d.zone_id AS receipt_zone_id, d.zone_name AS receipt_zone_name,
            d.paid_at_counter_xof::int4 AS paid_at_counter_xof, d.paid_online_xof::int4 AS paid_online_xof,
-           d.outstanding_xof::int4 AS outstanding_xof, d.counter_receipt_reference, d.role AS handed_over_by
+           d.outstanding_xof::int4 AS outstanding_xof, d.counter_receipt_reference, d.role AS handed_over_by,
+           EXISTS (SELECT 1 FROM app.review v WHERE v.purchase_id = p.id) AS reviewed
     FROM app.purchase p
     JOIN app.reservation r ON r.id = p.reservation_id
     LEFT JOIN app.redemption d ON d.purchase_id = p.id
@@ -197,15 +201,13 @@ function fieldsOf(row: PurchaseRow, deps: Pick<Deps, "storage">, now: ServerNow)
   };
 }
 
-/**
- * Handed over and not yet reviewed (spec §20): every handed-over purchase until part 2's reviews
- * (docs/plans/stage-2-handover.md section 1).
- */
-const reviewable = (row: PurchaseRow) => row.state === "collected";
+/** Handed over and not yet reviewed (spec §20: one review per purchase, once handed over). */
+const reviewable = (row: PurchaseRow) => row.state === "collected" && !row.reviewed;
 
-/** The contract's Purchase, for its buyer: never who confirmed the handover. */
-const purchaseOf = (row: PurchaseRow, deps: Pick<Deps, "storage">, now: ServerNow) => ({
+/** The contract's Purchase, for its buyer: its review once written; never who confirmed the handover. */
+const purchaseOf = (row: PurchaseRow, review: ReviewRow | undefined, deps: Pick<Deps, "storage">, now: ServerNow) => ({
   ...fieldsOf(row, deps, now),
+  ...(review === undefined ? {} : { review: myReviewOf(review) }),
   reviewable: reviewable(row),
 });
 
@@ -253,7 +255,7 @@ async function readOne(tx: postgres.TransactionSql, purchaseId: string, now: Ser
  * The policy on a purchase for its buyer (`reservation.own`, its reservation's): anyone else NOT_FOUND, exactly
  * as a missing one (T7), a guest UNAUTHENTICATED either way.
  */
-async function mayOwn(
+export async function mayOwn(
   deps: Deps,
   tx: postgres.TransactionSql,
   request: FastifyRequest,
@@ -317,14 +319,16 @@ async function confirmingGrant(
 
 /**
  * A purchase for its buyer (getPurchase; B23, B24): its state as of this read (T1), the receipt once handed
- * over, never the staff member who confirmed it. Anyone else NOT_FOUND (T7).
+ * over, its review once written (./reviews.ts), never the staff member who confirmed it. Anyone else
+ * NOT_FOUND (T7).
  */
 export async function getPurchase(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   const { purchase_id: purchaseId } = request.params as { purchase_id: string };
   const answer = await deps.sql.begin(async (tx) => {
     const who = await mayOwn(deps, tx, request, purchaseId);
     if ("refusal" in who) return who;
-    return { value: purchaseOf(await readOne(tx, purchaseId, who.now), deps, who.now) };
+    const review = (await reviewsOfPurchases(tx, [purchaseId])).get(purchaseId);
+    return { value: purchaseOf(await readOne(tx, purchaseId, who.now), review, deps, who.now) };
   });
   if ("refusal" in answer) return problem(reply, answer.refusal, answer.facts);
   return send(reply, 200, "self", "Purchase", answer.value);
@@ -448,6 +452,24 @@ function viewFilter(tx: postgres.TransactionSql, view: BranchView | undefined, a
     case "cancelled":
       return tx`${readState(tx, at)} = ${view}`;
   }
+}
+
+/** How many of the branch's purchases M16's `view` shows at `now` (T1): M04's counts (./dashboard.ts). */
+export async function countBranchPurchases(
+  tx: postgres.TransactionSql,
+  branchId: string,
+  view: BranchView,
+  now: ServerNow,
+): Promise<number> {
+  const at = pgInstant(now.epochMicroseconds);
+  const [row] = await tx<{ n: number }[]>`
+    SELECT pg_catalog.count(*)::int4 AS n
+    FROM app.purchase p
+    JOIN app.reservation r ON r.id = p.reservation_id
+    LEFT JOIN app.redemption d ON d.purchase_id = p.id
+    WHERE r.branch_id = ${branchId} AND ${viewFilter(tx, view, at)}
+  `;
+  return row?.n ?? 0;
 }
 
 /**
