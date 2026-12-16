@@ -5,7 +5,9 @@
 //   thread, so a retry never makes a second one (spec §5);
 // - its messages (`listThreadMessages`), the newest first, page by page further back;
 // - a message (`sendThreadMessage`) under its delivery id, the command's idempotency key: a retry
-//   after a lost answer returns the same message, once (T10, T54). Staff name the thread's branch.
+//   after a lost answer returns the same message, once (T10, T54). Staff name the thread's branch;
+// - a message of the other side reported to Studio with a reason (`reportThreadMessage`, part 6d,
+//   spec §19) under its key, once; its author isn't told who reported it.
 // A thread, its messages and its branch stay in memory, never on the phone (src/api/keys.ts; T14): a
 // message is the person's own words. Each is whitelisted to what the screens show (`ownThread`,
 // `threadLine`): a message names its side, never a person (FQ48); a hidden one shows no words.
@@ -14,9 +16,11 @@ import { commandHeaders } from "./commands.ts";
 import { FailureError, fetched, type Fetched } from "./query.ts";
 import type { Send } from "./session.ts";
 import {
+  isReportReceipt,
   isThread,
   isThreadMessage,
   isThreadMessagePage,
+  type ReportReceiptBody,
   type ThreadBody,
   type ThreadMessageBody,
   type ThreadMessagePageBody,
@@ -171,4 +175,37 @@ export async function sendThreadMessage(send: Send, key: string, threadId: strin
   // the buyer.
   if (answer.data.author !== (branchId ? "branch" : "buyer")) throw new FailureError({ kind: "unavailable" });
   return { data: threadLine(answer.data), at: answer.at };
+}
+
+/** Why a message is reported (spec §19), the contract's `ReportReason`. */
+export const REPORT_REASONS = ["prohibited", "contact_details", "abusive", "spam", "other"] as const;
+export type ReportReason = (typeof REPORT_REASONS)[number];
+
+/** A report as the app sends it: a reason, and the reporter's words if any. */
+export type Report = { reason: ReportReason; note: string };
+
+/** `POST /v1/threads/{id}/messages/{message_id}/reports`: a message of the other side reported to
+ * Studio under `key` (T54: a retry after a lost answer reports once); staff name the thread's branch
+ * (T20), the buyer doesn't. Answers when it was received, nothing else kept. */
+export async function reportThreadMessage(
+  send: Send,
+  key: string,
+  threadId: string,
+  messageId: string,
+  report: Report,
+  branchId?: string,
+) {
+  const note = report.note.trim();
+  const answer: Fetched<ReportReceiptBody> = await fetched(
+    send,
+    {
+      method: "POST",
+      path: "/v1/threads/{thread_id}/messages/{message_id}/reports",
+      params: { thread_id: threadId, message_id: messageId },
+      headers: commandHeaders(key),
+      body: { reason: report.reason, ...(note ? { note } : {}), ...(branchId ? { branch_id: branchId } : {}) },
+    },
+    isReportReceipt,
+  );
+  return { data: { receivedAt: answer.data.received_at }, at: answer.at };
 }

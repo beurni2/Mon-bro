@@ -1245,6 +1245,28 @@
     "contactBody": "L’acheteur pourra lire ce message. Vous pouvez retirer les coordonnées avant d’envoyer.",
     "refused": "Ce message n’a pas pu être envoyé. Il reste dans le champ.",
     "readOnlyRefused": "Cette demande n’est plus ouverte à votre boutique. Votre message n’a pas été envoyé.",
-    "gone": "Cette conversation n’est plus disponible pour votre boutique."
+    "gone": "Cette conversation n’est plus disponible pour votre boutique.",
+    "report": {
+      "action": "Signaler ce message",
+      "actionSpoken": "Signaler le message de {author}, {date}",
+      "title": "Signaler ce message",
+      "question": "Pourquoi signalez-vous ce message ?",
+      "reasons": {
+        "prohibited": "Contenu interdit",
+        "contact_details": "Coordonnées personnelles",
+        "abusive": "Propos abusifs",
+        "spam": "Publicité ou spam",
+        "other": "Autre motif"
+      },
+      "note": "Votre commentaire",
+      "noteHint": "Facultatif, sauf pour « Autre motif ».",
+      "private": "L’acheteur ne saura pas que vous avez signalé ce message.",
+      "send": "Envoyer le signalement",
+      "sending": "Envoi du signalement…",
+      "cancel": "Annuler",
+      "done": "Message signalé",
+      "thanks": "Merci. Mon Bro va examiner ce message.",
+      "refused": "Ce signalement n’a pas pu être envoyé."
+    }
   }
 }

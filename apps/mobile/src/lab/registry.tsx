@@ -49,10 +49,18 @@ import type { Terms } from "../requests/terms.ts";
 import { Request, RequestWaiting } from "../screens/Request.tsx";
 import { CompareOffers, TheirOfferPage, type CompareProps, type TheirOfferProps } from "../screens/Compare.tsx";
 import { ThreadScreen, type ComposerView, type ThreadProps } from "../screens/Thread.tsx";
-import { buyerCard, buyerLine, buyerMessages, compareLabel, waitingOf } from "../requests/threadWords.ts";
-import { proCard, proMessages } from "../pro/threadWords.ts";
+import {
+  buyerCard,
+  buyerLine,
+  buyerMessages,
+  buyerReportWords,
+  compareLabel,
+  waitingOf,
+} from "../requests/threadWords.ts";
+import { reportView, type ReportFlow, type ReportWords } from "../requests/reportFlow.ts";
+import { proCard, proMessages, proReportWords } from "../pro/threadWords.ts";
 import { seemsToHoldContact } from "../requests/contact.ts";
-import type { ThreadLine } from "../api/threads.ts";
+import type { ReportReason, ThreadLine } from "../api/threads.ts";
 import { compareOf, isHistory, referenceOf, stateAt, type RequestFacts } from "../requests/matchWords.ts";
 import type { TheirOffer } from "../api/matches.ts";
 import type { IntentBody } from "../api/shapes.ts";
@@ -1132,9 +1140,44 @@ const threadComposer = (
     ...more,
   };
 };
+/** Part 6d's report, as a screen holds it: the panel open under one message with a reason chosen, or
+ * the messages reported, the one just reported thanked (built from components). */
+type LabReport = {
+  open?: string;
+  reason?: ReportReason;
+  note?: string;
+  reported?: readonly string[];
+  thanked?: string;
+  /** Sent with no answer: the panel held as it was, « Réessayer » in its failure. */
+  doubt?: boolean;
+  failures?: Parameters<typeof reportView>[3];
+};
+const labReport = (words: ReportWords, state: LabReport = {}) => {
+  const flow: ReportFlow = {
+    reported: state.reported ?? [],
+    thanked: state.thanked ?? null,
+    open: state.open ?? null,
+    reason: state.reason ?? null,
+    note: state.note ?? "",
+    busy: false,
+    locked: state.doubt === true,
+    openFor: noop,
+    choose: noop,
+    write: noop,
+    cancel: noop,
+    submit: () => Promise.resolve(null),
+  };
+  return reportView(flow, words, true, state.failures ?? {}, noop, noop);
+};
 const buyerThread = (
   lines: readonly ThreadLine[] | null,
-  more: { closed?: boolean; typed?: string; composer?: Partial<ComposerView>; stopped?: ThreadProps["stopped"] } = {},
+  more: {
+    closed?: boolean;
+    typed?: string;
+    composer?: Partial<ComposerView>;
+    stopped?: ThreadProps["stopped"];
+    report?: LabReport;
+  } = {},
 ) => {
   const offer = labThread.offer;
   const ready = !more.stopped;
@@ -1163,13 +1206,14 @@ const buyerThread = (
             : null
         }
         stopped={more.stopped ?? null}
+        report={ready && lines ? labReport(buyerReportWords(), more.report) : null}
       />
     </WithTabs>
   );
 };
 /** M06 · Conversation privée (slice 6c), as handoff 3's part 2 F27 draws it, seen by a sales clerk;
  * the thread read only built from components. */
-const proThread = (lines: readonly ThreadLine[], closed = false) =>
+const proThread = (lines: readonly ThreadLine[], closed = false, report?: LabReport) =>
   offersTab(
     <ThreadScreen
       audience="pro"
@@ -1181,6 +1225,7 @@ const proThread = (lines: readonly ThreadLine[], closed = false) =>
       closed={closed ? { title: tp("thread.readOnlyTitle"), body: tp("thread.readOnlyBody") } : null}
       composer={closed ? null : threadComposer("pro", tp("thread.placeholder"))}
       dockPlace={awaPlace}
+      report={labReport(proReportWords(labThread.lead), report)}
     />,
   );
 /** B08 · Ajouter des zones (built from components). */
@@ -1597,6 +1642,27 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     ),
   "B09-conversation-introuvable": () =>
     buyerThread(null, { stopped: { kind: "gone", title: tb("thread.goneTitle"), body: tb("thread.goneBody") } }),
+  "B09-conversation-signaler": () => buyerThread(labThread.answered, { report: labThread.reporting }),
+  "B09-conversation-signaler-bas": () => atEnd(buyerThread(labThread.answered, { report: labThread.reporting })),
+  "B09-conversation-signale": () => buyerThread(labThread.answered, { report: labThread.reported }),
+  "B09-conversation-signale-retour": () =>
+    buyerThread(labThread.answered, { report: { reported: labThread.reported.reported } }),
+  "B09-conversation-signalement-non-confirme": () =>
+    atEnd(
+      buyerThread(labThread.answered, {
+        report: {
+          ...labThread.reporting,
+          doubt: true,
+          failures: {
+            notice: {
+              title: tb("thread.report.lostTitle"),
+              body: tb("thread.report.lostBody"),
+              retry: { label: tb("thread.retry"), onPress: noop },
+            },
+          },
+        },
+      }),
+    ),
   "B15-aucun-plan-dans-tes-zones": () => (
     <WithTabs active="bons-plans">
       <Plans kind="offers" zones={fixtures.zones} onKind={noop} />
@@ -1691,6 +1757,16 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M06-conversation": () => proThread(labThread.answered),
   "M06-conversation-bas": () => atEnd(proThread(labThread.answered)),
   "M06-conversation-fermee": () => atEnd(proThread(labThread.answered, true)),
+  "M06-conversation-signaler": () => proThread(labThread.answered, false, labThread.proReporting),
+  "M06-conversation-signaler-bas": () => atEnd(proThread(labThread.answered, false, labThread.proReporting)),
+  "M06-conversation-signalement-non-confirme": () =>
+    atEnd(
+      proThread(labThread.answered, false, {
+        ...labThread.proReporting,
+        doubt: true,
+        failures: { proStopped: { kind: "unavailable", retry: noop } },
+      }),
+    ),
   // Stage 1's shared catalog stays for M11's stock count until slice 3b (search(true): Mes
   // propositions at its foot).
   "M07-catalogue-partage": () => atEnd(search(true)),

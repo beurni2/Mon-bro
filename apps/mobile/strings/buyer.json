@@ -951,6 +951,32 @@
     "goneTitle": "Cette conversation n’est pas disponible",
     "goneBody": "L’offre n’existe plus ou n’est pas pour ta recherche.",
     "retry": "Réessayer",
-    "back": "Revenir à l’offre"
+    "back": "Revenir à l’offre",
+    "report": {
+      "action": "Signaler ce message",
+      "actionSpoken": "Signaler le message de {author}, {date}",
+      "title": "Signaler ce message",
+      "question": "Pourquoi signales-tu ce message ?",
+      "reasons": {
+        "prohibited": "Contenu interdit",
+        "contact_details": "Coordonnées personnelles",
+        "abusive": "Propos abusifs",
+        "spam": "Publicité ou spam",
+        "other": "Autre motif"
+      },
+      "note": "Ton commentaire",
+      "noteHint": "Facultatif, sauf pour « Autre motif ».",
+      "private": "La boutique ne saura pas que tu as signalé ce message.",
+      "send": "Envoyer le signalement",
+      "sending": "Envoi du signalement…",
+      "cancel": "Annuler",
+      "done": "Message signalé",
+      "thanks": "Merci. Mon Bro va examiner ce message.",
+      "lostTitle": "Signalement non confirmé",
+      "lostBody": "Ton signalement a peut-être été envoyé. Réessaie : il ne sera pas envoyé deux fois.",
+      "refusedTitle": "Signalement non envoyé",
+      "refusedBody": "Ce signalement n’a pas pu être envoyé.",
+      "rateLimitedBody": "Ton signalement n’a pas été envoyé."
+    }
   }
 }

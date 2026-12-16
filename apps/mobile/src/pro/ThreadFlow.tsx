@@ -4,7 +4,8 @@
 // minute while it shows (memory only, T14). The branch's first message opens the thread
 // (`openLeadThread`, naming the branch, T20; the same thread on every retry, spec §5), then each
 // message goes under its own delivery id, the same for every retry of the same words (T10, T54), with
-// the branch named. Another branch chosen meanwhile closes the screen (T20).
+// the branch named. Another branch chosen meanwhile closes the screen (T20). Part 6d: the branch
+// reports one of the buyer's messages, naming itself (src/requests/reportFlow.ts).
 import { useQueryClient } from "@tanstack/react-query";
 import { Redirect, useLocalSearchParams } from "expo-router";
 import { useRef, useState } from "react";
@@ -13,16 +14,17 @@ import { useApi } from "../api/ApiContext.tsx";
 import { useCommand } from "../api/commands.ts";
 import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
-import { foldPages, openLeadThread, sendThreadMessage } from "../api/threads.ts";
+import { foldPages, openLeadThread, reportThreadMessage, sendThreadMessage } from "../api/threads.ts";
 import { tp } from "../copy/index.ts";
 import { seemsToHoldContact } from "../requests/contact.ts";
+import { reportView, useReport } from "../requests/reportFlow.ts";
 import { openedPages, useThread, withSent, type Pages } from "../requests/ThreadFlow.tsx";
 import type { Stopped } from "../screens/Register.tsx";
 import { ThreadScreen, type ThreadStopped } from "../screens/Thread.tsx";
 import { useProHeader } from "./header.tsx";
 import { useAnswering, useLead, useOffer, useRoutes } from "./OffersFlow.tsx";
 import { failureOf, placeOf, stopOf, tooManyPro, useGate, useLost, useOpenedFor } from "./ProductsFlow.tsx";
-import { proCard, proMessages } from "./threadWords.ts";
+import { proCard, proMessages, proReportWords } from "./threadWords.ts";
 import { rolesLine } from "./words.ts";
 
 /** M06 / Conversation (F27). */
@@ -60,6 +62,13 @@ export function ProThreadFlow() {
   const [stopped, setStopped] = useState<Stopped["kind"] | null>(null);
   const [refusal, setRefusal] = useState<string | undefined>(undefined);
   const [closedNow, setClosedNow] = useState(false);
+  // The buyer's messages that aren't hidden offer a report (the branch's own never do).
+  const reportable = (page?.items ?? []).filter((one) => one.author === "buyer" && !one.hidden).map((one) => one.id);
+  const report = useReport(threadKey(threadId ?? ""), here && threadId !== null, reportable, (messageId, words, key) =>
+    reportThreadMessage(send, key, threadId ?? "", messageId, words, branchId),
+  );
+  const [reportStopped, setReportStopped] = useState<Stopped["kind"] | null>(null);
+  const [reportRefusal, setReportRefusal] = useState<string | undefined>(undefined);
   const gate = useGate(context, "thread-waiting");
   if (gate || !active) return gate;
   if (!here) return <Redirect href={routes.home} />;
@@ -123,6 +132,36 @@ export function ProThreadFlow() {
       setBusy(false);
     }
   }
+
+  async function sendReport() {
+    // Never queued offline (T52): « Réessayer » waits for the connection as the send does.
+    if (!online) return;
+    setReportStopped(null);
+    setReportRefusal(undefined);
+    const error = await report.submit();
+    if (error === null) return;
+    const failure = failureOf(error);
+    if (failure.kind === "offline" || failure.kind === "unavailable") {
+      // Nobody knows whether it arrived: « Réessayer » sends the same key (T54).
+      setReportStopped(failure.kind);
+      return;
+    }
+    if (failure.kind === "rateLimited") {
+      setReportRefusal(tooManyPro(failure.waitSeconds));
+      return;
+    }
+    if (failure.kind === "forbidden" || failure.kind === "missing") {
+      // The access, or the thread, changed: read again, and the screen follows (useLost).
+      void client.invalidateQueries({ queryKey: keys.pro(), exact: true });
+      void offer.refetch();
+    }
+    setReportRefusal(tp("thread.report.refused"));
+    if (threadId !== null) void client.invalidateQueries({ queryKey: threadKey(threadId), exact: true });
+  }
+  const clearReport = () => {
+    setReportStopped(null);
+    setReportRefusal(undefined);
+  };
 
   const retryReads = () => {
     void offer.refetch();
@@ -202,6 +241,21 @@ export function ProThreadFlow() {
       proStopped={stopped ? { kind: stopped, retry: () => void sendMessage() } : null}
       refusal={refusal}
       offline={!online ? tp("stopped.offlineReason") : null}
+      report={
+        ready && messages && threadId !== null
+          ? reportView(
+              report,
+              proReportWords(ready.lead),
+              online,
+              {
+                proStopped: reportStopped ? { kind: reportStopped, retry: () => void sendReport() } : null,
+                refusal: reportRefusal,
+              },
+              () => void sendReport(),
+              clearReport,
+            )
+          : null
+      }
     />
   );
 }

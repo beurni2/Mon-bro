@@ -66,6 +66,10 @@ export const keys = {
    * and the shop's own words, memory only (T10, T14). Espace Pro reads its side under its branch,
    * `branch(branchId, "thread", threadId)`, so it goes with the branch's access (`purgeLostAccess`). */
   thread: (threadId: string) => ["thread", threadId] as const,
+  /** Part 6d: the messages of a thread this session reported, under the thread's own key (the
+   * buyer's, or the branch's under its branch, so it goes with the access): ids only, memory only,
+   * never a reason, a note or a receipt (T14). */
+  reported: (thread: readonly unknown[]) => [...thread, "reported"] as const,
   /** An upload's ticket holds its signed URL: never persisted (T14). */
   upload: (uploadId: string) => ["upload", uploadId] as const,
 };

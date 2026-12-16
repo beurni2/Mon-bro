@@ -5,8 +5,9 @@
 import { formatAmount, formatDateTime, formatFullDateTime } from "@monbro/domain/format";
 
 import type { LeadDetail, OwnOffer } from "../api/leads.ts";
-import type { ThreadLine } from "../api/threads.ts";
+import type { ReportReason, ThreadLine } from "../api/threads.ts";
 import { tp } from "../copy/index.ts";
+import type { ReportWords } from "../requests/reportFlow.ts";
 import type { MessageView, ThreadCardView } from "../screens/Thread.tsx";
 import { countText } from "../requests/terms.ts";
 import { shownReference, spokenReference } from "../ui/reference.ts";
@@ -64,3 +65,25 @@ export function proMessages(
     };
   });
 }
+
+/** Part 6d: reporting the buyer's message, in vous; a screen reader hears the request's reference
+ * letter by letter, as the message itself says it. */
+export const proReportWords = (lead: Pick<LeadDetail, "reference">): ReportWords => ({
+  label: tp("thread.report.action"),
+  spoken: (view) =>
+    tp("thread.report.actionSpoken", {
+      author: tp("thread.buyer", { reference: spokenReference(lead.reference) }),
+      date: view.when.spoken,
+    }),
+  done: tp("thread.report.done"),
+  thanks: { title: tp("thread.report.done"), body: tp("thread.report.thanks") },
+  title: tp("thread.report.title"),
+  question: tp("thread.report.question"),
+  reason: (reason: ReportReason) => tp(`thread.report.reasons.${reason}`),
+  noteLabel: tp("thread.report.note"),
+  noteHint: tp("thread.report.noteHint"),
+  privacy: tp("thread.report.private"),
+  send: tp("thread.report.send"),
+  sending: tp("thread.report.sending"),
+  cancel: tp("thread.report.cancel"),
+});
