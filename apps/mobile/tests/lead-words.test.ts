@@ -2,7 +2,7 @@
 // answered (slice 6's "Préparer une offre"), which offer shows, and the requirements' line.
 import type { LeadDetail, OwnRequirement } from "../src/api/leads.ts";
 import { tp } from "../src/copy/index.ts";
-import { answerable, badgeOf, currentOffer, kindOf, requiredLine } from "../src/pro/leadWords.ts";
+import { answerable, badgeOf, conversable, currentOffer, kindOf, requiredLine } from "../src/pro/leadWords.ts";
 
 const lead = (more: Partial<LeadDetail> = {}): LeadDetail => ({
   id: "int_1",
@@ -22,6 +22,7 @@ const lead = (more: Partial<LeadDetail> = {}): LeadDetail => ({
   warranty: "not_needed",
   photos: [],
   offers: [],
+  threadId: null,
   serverTime: "2026-12-09T09:59:59.000Z",
   ...more,
 });
@@ -45,6 +46,22 @@ test("a lead reads as F17 to F21 by its state, the server's time and its offer; 
     ["an offer withdrawn", lead({ offers: [{ id: "o", version: 2, state: "withdrawn" }] }), "answered", false],
   ];
   for (const [name, one, kind, may] of cases) expect([name, kindOf(one), answerable(one)]).toEqual([name, kind, may]);
+});
+
+test("M05 offers the conversation when the branch may write first or the thread exists (part 6d, part 3)", () => {
+  const sent = [{ id: "o", version: 1, state: "sent" as const }];
+  const cases: [string, LeadDetail | null, boolean][] = [
+    ["open, nothing sent", lead(), true],
+    ["gone (NOT_FOUND)", null, false],
+    // An answered lead opens it from its offer's page until the thread exists.
+    ["answered, no thread", lead({ offers: sent }), false],
+    ["answered, its thread", lead({ offers: sent, threadId: "thr_1" }), true],
+    ["expired, no thread", lead({ serverTime: "2026-12-09T10:00:00.000Z" }), false],
+    ["expired, its thread (read)", lead({ serverTime: "2026-12-09T10:00:00.000Z", threadId: "thr_1" }), true],
+    ["paused, no thread", lead({ state: "paused" }), false],
+    ["ended with its offer and thread", lead({ state: "ended", offers: sent, threadId: "thr_1" }), true],
+  ];
+  for (const [name, one, shown] of cases) expect([name, conversable(one)]).toEqual([name, shown]);
 });
 
 test("the offer shown: one to reconfirm, then one sent or reserved, else the last", () => {

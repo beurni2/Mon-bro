@@ -24,7 +24,7 @@ import { Lead, Leads } from "../screens/Leads.tsx";
 import { ProEmpty } from "../screens/Pro.tsx";
 import { useProContext } from "./context.tsx";
 import { scopeOf, useProHeader } from "./header.tsx";
-import { answerable, currentOffer, leadCardOf, leadPageOf } from "./leadWords.ts";
+import { answerable, conversable, currentOffer, leadCardOf, leadPageOf } from "./leadWords.ts";
 import { HOME as PRODUCTS, mayRegister, placeOf, stopOf, useGate, useLost, useOpenedFor } from "./ProductsFlow.tsx";
 import { hasCapability, rolesLine } from "./words.ts";
 
@@ -33,6 +33,9 @@ export const LEAD = "/pro/demandes/demande";
 /** M06 inside Demandes: the composer for a lead, and the branch's offer on it (src/pro/OffersFlow.tsx). */
 export const COMPOSE_FROM_LEAD = "/pro/demandes/offre";
 export const OFFER_FROM_LEAD = "/pro/demandes/mon-offre";
+/** M06 / Conversation inside Demandes: by the branch's offer (`?id=`), or by the lead before any
+ * offer (`?demande=`; part 6d, part 3). */
+export const THREAD_FROM_LEAD = "/pro/demandes/conversation";
 
 /** The branch's registrations, for what a match says of its own (kept for offline by Mes produits). */
 function useRegistrations(branchId: string) {
@@ -189,6 +192,14 @@ export function LeadPage() {
         shown
           ? () => {
               router.push({ pathname: OFFER_FROM_LEAD, params: { id: shown.id } });
+            }
+          : undefined
+      }
+      onThread={
+        conversable(found)
+          ? () => {
+              // By the offer when the lead shows one (its rows above the messages), else by the lead.
+              router.push({ pathname: THREAD_FROM_LEAD, params: shown ? { id: shown.id } : { demande: id } });
             }
           : undefined
       }

@@ -60,7 +60,7 @@ import {
   waitingOf,
 } from "../requests/threadWords.ts";
 import { reportView, type ReportFlow, type ReportWords } from "../requests/reportFlow.ts";
-import { proCard, proMessages, proReportWords } from "../pro/threadWords.ts";
+import { leadThreadCard, proCard, proMessages, proReportWords } from "../pro/threadWords.ts";
 import { seemsToHoldContact } from "../requests/contact.ts";
 import type { ReportReason, ThreadLine } from "../api/threads.ts";
 import { compareOf, isHistory, referenceOf, stateAt, type RequestFacts } from "../requests/matchWords.ts";
@@ -163,7 +163,7 @@ import {
   labUncovered,
 } from "../../fixtures/lab.ts";
 import { cardOf } from "../pro/ProductsFlow.tsx";
-import { leadCardOf, leadPageOf } from "../pro/leadWords.ts";
+import { answerable, conversable, leadCardOf, leadPageOf } from "../pro/leadWords.ts";
 import type { LeadDetail, OwnLead, OwnOffer } from "../api/leads.ts";
 import { Lead, Leads } from "../screens/Leads.tsx";
 import {
@@ -428,6 +428,10 @@ const leadPage = (lead: LeadDetail | null, offer: OwnOffer | null) =>
       place={awaPlace}
       view={leadPageOf(lead, offer, labLeads.registrations)}
       onList={noop}
+      // The dock and the link as LeadPage gives them (src/pro/LeadsFlow.tsx).
+      onPrepare={answerable(lead) ? noop : undefined}
+      onOffer={offer ? noop : undefined}
+      onThread={conversable(lead) ? noop : undefined}
     />,
   );
 /** M06 · Votre offre privée for Maison Awa · Gounghin (slice 6a), as handoff 3's part 2 F22, F23,
@@ -1232,17 +1236,17 @@ const buyerThread = (
 };
 /** M06 · Conversation privée (slice 6c), as handoff 3's part 2 F27 draws it, seen by a sales clerk;
  * the thread read only built from components. */
-const proThread = (lines: readonly ThreadLine[], closed = false, report?: LabReport) =>
-  offersTab(
+const proThread = (lines: readonly ThreadLine[], closed = false, report?: LabReport, byLead = false) =>
+  (byLead ? requests : offersTab)(
     <ThreadScreen
       audience="pro"
       title={tp("thread.title")}
       header={awaHeader}
       role={vente}
-      card={proCard(labThread.leadOffer, labThread.lead)}
+      card={byLead ? leadThreadCard(labThread.leadOpened) : proCard(labThread.leadOffer, labThread.lead)}
       messages={proMessages(lines, labThread.lead, fixtures.pro.branch, labThread.now)}
       closed={closed ? { title: tp("thread.readOnlyTitle"), body: tp("thread.readOnlyBody") } : null}
-      composer={closed ? null : threadComposer("pro", tp("thread.placeholder"))}
+      composer={closed ? null : threadComposer("pro", tp(byLead ? "thread.placeholderLead" : "thread.placeholder"))}
       dockPlace={awaPlace}
       report={labReport(proReportWords(labThread.lead), report)}
     />,
@@ -1782,6 +1786,8 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M06-conversation": () => proThread(labThread.answered),
   "M06-conversation-bas": () => atEnd(proThread(labThread.answered)),
   "M06-conversation-fermee": () => atEnd(proThread(labThread.answered, true)),
+  // Part 6d, part 3 (built from components): opened from M05 / Détail before any offer.
+  "M06-conversation-sans-offre": () => atEnd(proThread(labThread.proFromLead, false, undefined, true)),
   "M06-conversation-signaler": () => atAnchor(proThread(labThread.answered, false, labThread.proReporting)),
   "M06-conversation-signaler-bas": () => atEnd(proThread(labThread.answered, false, labThread.proReporting)),
   "M06-conversation-signalement-non-confirme": () =>

@@ -161,6 +161,8 @@ export type LeadDetail = Omit<OwnLead, "title" | "image" | "offerState"> & {
   warranty: LeadBody["warranty"];
   photos: LeadPhoto[];
   offers: { id: string; version: number; state: BranchOfferState }[];
+  /** The branch's thread with the buyer on this request, once open (part 6d, part 3). */
+  threadId: string | null;
   serverTime: string;
 };
 
@@ -187,6 +189,7 @@ const leadDetail = (lead: LeadBody): LeadDetail => ({
   warranty: lead.warranty,
   photos: lead.photos.map((photo) => ({ id: photo.id, url: photo.url })),
   offers: lead.offers.map((offer) => ({ id: offer.id, version: offer.version, state: offer.state })),
+  threadId: lead.thread_id ?? null,
   serverTime: lead.server_time,
 });
 

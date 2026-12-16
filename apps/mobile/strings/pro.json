@@ -1234,6 +1234,7 @@
     "spoken": "{author}, {date}. {body}",
     "label": "Votre réponse",
     "placeholder": "Écrire au sujet de cette offre…",
+    "placeholderLead": "Écrire au sujet de cette demande…",
     "send": "Envoyer le message",
     "sending": "Envoi en cours…",
     "older": "Messages précédents",

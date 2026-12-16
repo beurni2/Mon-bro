@@ -19,6 +19,7 @@ import { tp } from "../copy/index.ts";
 import { Button } from "../ui/Button.tsx";
 import { Badge, Card, FailurePanel, Rows, StatusCard } from "../ui/Card.tsx";
 import { Icon } from "../ui/Icon.tsx";
+import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { color, hairline, radius } from "../ui/theme.ts";
 import { HANG, Txt } from "../ui/Txt.tsx";
@@ -334,6 +335,9 @@ export type LeadProps = {
   onPrepare?: (() => void) | undefined;
   /** F20's "Voir mon offre", F18's "Ouvrir mon offre": the branch's offer, once known. */
   onOffer?: (() => void) | undefined;
+  /** Part 6d, part 3: « Conversation avec l’acheteur », when the branch may write first or the thread
+   * exists (built from components, as M06's offer page draws it). */
+  onThread?: (() => void) | undefined;
 };
 
 /** F17 to F21, and "Demande en pause". */
@@ -369,6 +373,9 @@ export function Lead(props: LeadProps) {
       {props.stopped ? <Problems stopped={props.stopped} id="lead" /> : null}
       {!view && !props.stopped ? <Txt variant="sub">{tp("loading")}</Txt> : null}
       {view ? <LeadBody view={view} offerStopped={props.offerStopped} /> : null}
+      {view && props.onThread ? (
+        <Link label={tp("thread.open")} onPress={props.onThread} chevron testID="lead-thread" />
+      ) : null}
     </Screen>
   );
 }

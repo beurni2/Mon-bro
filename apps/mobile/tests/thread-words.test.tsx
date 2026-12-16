@@ -19,7 +19,7 @@ import {
 import type { ThreadBody, ThreadMessageBody } from "../src/api/shapes.ts";
 import { tb, tp } from "../src/copy/index.ts";
 import { REPORT_REASONS } from "../src/api/threads.ts";
-import { proCard, proMessages, proReportWords } from "../src/pro/threadWords.ts";
+import { leadThreadCard, proCard, proMessages, proReportWords } from "../src/pro/threadWords.ts";
 import { reportReady } from "../src/requests/reportFlow.ts";
 import { openedPages, withSent } from "../src/requests/ThreadFlow.tsx";
 import {
@@ -189,6 +189,19 @@ test("the shop's card says the request's quantity now, not the offer's (T26)", (
     { reference: "RCH7-K4TX", product: { kind: "family", title: "Téléviseur 43 pouces" } as never, quantity: 2 },
   );
   expect(card.request).toBe(tp("thread.request", { title: "Téléviseur 43 pouces", count: "2" }));
+});
+
+test("part 6d, part 3: a conversation by the lead shows the request as the offer's card does, without its rows", () => {
+  const lead = {
+    reference: "RCH7-K4TX",
+    product: { kind: "family", title: "Téléviseur 43 pouces" } as never,
+    quantity: 2,
+  };
+  const card = leadThreadCard(lead);
+  const withOffer = proCard({ variant: { title: "TCL 43″" } as never, total: 135_000, warrantyMonths: 12 }, lead);
+  expect(card).toEqual({ reference: withOffer.reference, request: withOffer.request, rows: [] });
+  expect(card.reference.spoken).toBe(tp("thread.reference", { reference: spokenReference("RCH7-K4TX") }));
+  expect(withOffer.rows).toHaveLength(2);
 });
 
 test("a conversation scrolls to its end for each newest message, and stays where it is otherwise", async () => {
