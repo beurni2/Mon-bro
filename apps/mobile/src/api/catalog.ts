@@ -72,14 +72,15 @@ export const ownLine = (line: StockLineBody): OwnLine => ({
 });
 
 /** A movement, field by field as the app reads it: who recorded it by name alone, never the grant. A
- * reservation's hold and release (the api lane's slice 5) name no one: never the buyer (FQ48). */
+ * reservation's hold and release (the api lane's slice 5) name no one: never the buyer (FQ48). Its
+ * handover (the api lane's slice 6) is the branch's own, by the person who confirmed it. */
 export type OwnMovement = {
   id: string;
   variant: { id: string; label: string };
   condition: LineCondition;
-  reason: MovementBody["reason"] | "reserve" | "release";
+  reason: MovementBody["reason"];
   on_hand_delta: number;
-  /** What a reservation holds (+) or releases (−); 0 for a branch's own movements. */
+  /** What a reservation holds (+), releases or hands over (−); 0 for the branch's other movements. */
   reserved_delta: number;
   counts_after: OwnLine["counts"];
   version_after: number;

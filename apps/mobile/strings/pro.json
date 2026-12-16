@@ -469,7 +469,8 @@
       "merge_in": "Fusion de références",
       "merge_out": "Fusion de références",
       "reserve": "Réservation d’un acheteur",
-      "release": "Réservation libérée"
+      "release": "Réservation libérée",
+      "handover": "Retrait d’un acheteur"
     },
     "units": "{n} unités",
     "unit": "{n} unité",

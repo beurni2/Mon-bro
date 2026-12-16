@@ -61,7 +61,8 @@ export function movementWord(movement: Pick<OwnMovement, "reason" | "version_aft
 }
 
 /** A movement's units: what a count found ("50 unités", F37); what a reservation held or released,
- * none of them leaving the shelf ("2 unités", its reason saying which); else what moved, signed. */
+ * none of them leaving the shelf ("2 unités", its reason saying which); else what moved, signed (a
+ * handover's units leave the shelf: "−2 unités"). */
 export function movementUnits(
   movement: Pick<OwnMovement, "reason" | "on_hand_delta" | "reserved_delta" | "counts_after">,
 ): string {
