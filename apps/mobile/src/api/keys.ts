@@ -62,6 +62,10 @@ export const keys = {
   /** Every order of one request's offers, to read them all again after a decline. */
   matchesOf: (intentId: string) => ["matches", intentId] as const,
   theirOffer: (offerId: string) => ["their-offer", offerId] as const,
+  /** Slice 6c (B09): a private thread's messages as the buyer reads them, page by page: the buyer's
+   * and the shop's own words, memory only (T10, T14). Espace Pro reads its side under its branch,
+   * `branch(branchId, "thread", threadId)`, so it goes with the branch's access (`purgeLostAccess`). */
+  thread: (threadId: string) => ["thread", threadId] as const,
   /** An upload's ticket holds its signed URL: never persisted (T14). */
   upload: (uploadId: string) => ["upload", uploadId] as const,
 };

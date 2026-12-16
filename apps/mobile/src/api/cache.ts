@@ -110,15 +110,18 @@ type Access = {
   branches: readonly { branch: { id: string }; capabilities?: readonly string[] }[];
 };
 
-/** A branch's data that also needs a capability there, not just working there: its leads, a lead and
- * its offer are read only with `answer_requests` (M05; the contract's listLeads, getLead,
- * getBranchOffer; T20), so they go once the caller no longer holds it, even while still at the
+/** A branch's data that also needs a capability there, not just working there: its leads, a lead, its
+ * offer and its thread with the buyer are read only with `answer_requests` (M05, M06; the contract's
+ * listLeads, getLead, getBranchOffer, listThreadMessages; T20), so they go once the caller no longer holds it, even while still at the
  * branch (a clerk made cashier). */
 const NEEDS: ReadonlyMap<string, string> = new Map([
   ["leads", "answer_requests"],
   ["lead", "answer_requests"],
   ["offer", "answer_requests"],
   ["offers", "answer_requests"],
+  // Slice 6c: the branch's side of a thread with a buyer (M06 / Conversation; the contract's
+  // listThreadMessages for staff).
+  ["thread", "answer_requests"],
 ]);
 
 /** Removes every query of a branch or merchant the caller no longer works at (a grant revoked, a

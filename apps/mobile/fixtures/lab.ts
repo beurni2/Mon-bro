@@ -792,6 +792,7 @@ const leadOffer = {
   note: null,
   photoIds: [] as string[],
   sentAt: "2026-12-02T09:20:00.000Z",
+  threadId: null as string | null,
   serverTime: "2026-12-02T09:30:00.000Z",
 };
 export const labLeads = {
@@ -937,6 +938,7 @@ const theirOffer = (
   receivedAt,
   revisedAt: null as string | null,
   previous: null as (ReturnType<typeof theirTerms> & { version: number; quantity: number | null }) | null,
+  threadId: null as string | null,
 });
 const hisenseOffer = theirOffer(
   "off_tv43_wend",
@@ -978,4 +980,43 @@ export const labCompare = {
   revisedNow: "2026-12-02T13:45:00.000Z",
   /** F34: read on 4 December at 18:05, five minutes after its validity. */
   expiredNow: "2026-12-04T18:05:00.000Z",
+};
+
+/** B09 / Conversation and M06 / Conversation (slice 6c), as handoff 3's part 1 F35 and F36 and part 2
+ * F27 draw them: Ben asks Maison Awa · Gounghin about its TCL at 12:40 on 2 December, the branch
+ * answers at 12:45, read at 12:50; F36 the question alone. Built from components: the thread read
+ * only, a message Mon Bro hid, words that look like contact details, a send not confirmed. */
+const threadLine = (id: string, author: "buyer" | "branch", body: string, sentAt: string, hidden = false) => ({
+  id,
+  author,
+  // A hidden message comes without its words, on both sides (spec §19).
+  body: hidden ? "" : body,
+  hidden,
+  sentAt,
+});
+const threadQuestion = threadLine(
+  "msg_tv43_1",
+  "buyer",
+  "La garantie de 12 mois figure-t-elle sur le reçu ?",
+  "2026-12-02T12:40:00.000Z",
+);
+const threadAnswer = threadLine(
+  "msg_tv43_2",
+  "branch",
+  "Oui, la garantie de 12 mois sera indiquée sur votre reçu.",
+  "2026-12-02T12:45:00.000Z",
+);
+export const labThread = {
+  now: "2026-12-02T12:50:00.000Z",
+  offer: { ...tclOffer, threadId: "thr_tv43_awa" },
+  request: compareRequest,
+  offersReceived: 2,
+  answered: [threadQuestion, threadAnswer],
+  waiting: [threadQuestion],
+  hidden: [threadQuestion, threadLine("msg_tv43_2", "branch", "", "2026-12-02T12:45:00.000Z", true)],
+  /** A number written out: said, never refused (the api lane's rule). */
+  contact: "Vous pouvez m’appeler au 70 00 00 00 ?",
+  /** M06's side: Maison Awa's own offer on the lead, as F27 draws it. */
+  lead: leadDetail,
+  leadOffer: { ...leadOffer, threadId: "thr_tv43_awa" },
 };

@@ -1,0 +1,174 @@
+// The private threads (B09 / Conversation, M06 / Conversation; spec §5; T10, T14, T54, FQ48, FQ84;
+// docs/plans/stage-2-app-offers.md, part 6c), on the api lane's threads (PR #158):
+// - one thread per request and branch, opened by the buyer from an offer (`openOfferThread`) or by the
+//   branch from its lead (`openLeadThread`, the branch named, T20); opening it again answers the same
+//   thread, so a retry never makes a second one (spec §5);
+// - its messages (`listThreadMessages`), the newest first, page by page further back;
+// - a message (`sendThreadMessage`) under its delivery id, the command's idempotency key: a retry
+//   after a lost answer returns the same message, once (T10, T54). Staff name the thread's branch.
+// A thread, its messages and its branch stay in memory, never on the phone (src/api/keys.ts; T14): a
+// message is the person's own words. Each is whitelisted to what the screens show (`ownThread`,
+// `threadLine`): a message names its side, never a person (FQ48); a hidden one shows no words.
+// An answer about another thread, request or branch is no answer.
+import { commandHeaders } from "./commands.ts";
+import { FailureError, fetched, type Fetched } from "./query.ts";
+import type { Send } from "./session.ts";
+import {
+  isThread,
+  isThreadMessage,
+  isThreadMessagePage,
+  type ThreadBody,
+  type ThreadMessageBody,
+  type ThreadMessagePageBody,
+} from "./shapes.ts";
+
+/** A thread as the screens show it. */
+export type OwnThread = {
+  id: string;
+  intentId: string;
+  branch: { id: string; name: string; zone: string };
+  /** open; read_only once the request ended for the branch: still read, no longer written. */
+  state: "open" | "read_only";
+};
+
+/** One message as the screens show it: its side, its words, when the server received it. */
+export type ThreadLine = {
+  id: string;
+  author: "buyer" | "branch";
+  /** Empty once Studio hid it (spec §19): its words are never shown, nor kept. */
+  body: string;
+  hidden: boolean;
+  sentAt: string;
+};
+
+/** The thread now, its messages read so far (the oldest first), and the server's time of the newest
+ * read. */
+export type ThreadPage = { thread: OwnThread; items: ThreadLine[]; nextCursor: string | null; serverTime: string };
+
+export const ownThread = (thread: ThreadBody): OwnThread => ({
+  id: thread.id,
+  intentId: thread.intent_id,
+  branch: { id: thread.branch.id, name: thread.branch.name, zone: thread.branch.zone.name },
+  state: thread.state,
+});
+
+export const threadLine = (message: ThreadMessageBody): ThreadLine => ({
+  id: message.id,
+  author: message.author,
+  body: message.hidden ? "" : message.body,
+  hidden: message.hidden,
+  sentAt: message.sent_at,
+});
+
+/** How many messages a page reads. */
+export const THREAD_PAGE = 30;
+
+/** The request and the branch a thread must be between, or its answer is no answer. */
+export type ThreadBetween = { intentId: string; branchId: string };
+
+const between = (thread: ThreadBody, expected: ThreadBetween) =>
+  thread.intent_id === expected.intentId && thread.branch.id === expected.branchId;
+
+/** `GET /v1/threads/{id}/messages`: one page, the newest first from `cursor`; an answer about another
+ * thread, request or branch is no answer. NOT_FOUND (a thread this person may no longer read, T7)
+ * comes as `missing`. */
+export async function threadPage(
+  send: Send,
+  threadId: string,
+  expected: ThreadBetween,
+  cursor?: string,
+): Promise<Fetched<ThreadPage>> {
+  const answer: Fetched<ThreadMessagePageBody> = await fetched(
+    send,
+    {
+      method: "GET",
+      path: "/v1/threads/{thread_id}/messages",
+      params: { thread_id: threadId },
+      query: { limit: THREAD_PAGE, ...(cursor ? { cursor } : {}) },
+    },
+    isThreadMessagePage,
+  );
+  if (answer.data.thread.id !== threadId || !between(answer.data.thread, expected))
+    throw new FailureError({ kind: "unavailable" });
+  return {
+    data: {
+      thread: ownThread(answer.data.thread),
+      items: answer.data.items.map(threadLine).reverse(),
+      nextCursor: answer.data.next_cursor ?? null,
+      serverTime: answer.data.server_time,
+    },
+    at: answer.at,
+  };
+}
+
+/** Pages read so far, the newest page first, folded into one page: the oldest message first, each
+ * once (a message sent between two reads can come twice), the thread as the newest page says it. */
+export function foldPages(pages: readonly ThreadPage[]): ThreadPage | null {
+  const newest = pages[0];
+  if (!newest) return null;
+  const seen = new Set<string>();
+  const items: ThreadLine[] = [];
+  for (const page of [...pages].reverse())
+    for (const line of page.items) {
+      if (seen.has(line.id)) continue;
+      seen.add(line.id);
+      items.push(line);
+    }
+  return { ...newest, items, nextCursor: pages[pages.length - 1]?.nextCursor ?? null };
+}
+
+/** `POST /v1/offers/{id}/threads`: the buyer opens the request's thread with the offer's branch, or
+ * gets the one there is. An offer above the budget, or not theirs, answers NOT_FOUND (T7, T8). */
+export async function openOfferThread(send: Send, key: string, offerId: string, expected: ThreadBetween) {
+  const answer: Fetched<ThreadBody> = await fetched(
+    send,
+    {
+      method: "POST",
+      path: "/v1/offers/{offer_id}/threads",
+      params: { offer_id: offerId },
+      headers: commandHeaders(key),
+    },
+    isThread,
+  );
+  // A thread for another request, or with another branch than the offer's, is no answer.
+  if (!between(answer.data, expected)) throw new FailureError({ kind: "unavailable" });
+  return { data: ownThread(answer.data), at: answer.at };
+}
+
+/** `POST /v1/intents/{id}/threads`: the branch opens its thread with the lead's buyer, naming itself
+ * (T20), or gets the one there is. */
+export async function openLeadThread(send: Send, key: string, intentId: string, branchId: string) {
+  const answer: Fetched<ThreadBody> = await fetched(
+    send,
+    {
+      method: "POST",
+      path: "/v1/intents/{intent_id}/threads",
+      params: { intent_id: intentId },
+      headers: commandHeaders(key),
+      body: { branch_id: branchId },
+    },
+    isThread,
+  );
+  if (!between(answer.data, { intentId, branchId })) throw new FailureError({ kind: "unavailable" });
+  return { data: ownThread(answer.data), at: answer.at };
+}
+
+/** `POST /v1/threads/{id}/messages`: one message under its delivery id (`key`, T10, T54); staff name
+ * the thread's branch (T20), the buyer doesn't. */
+export async function sendThreadMessage(send: Send, key: string, threadId: string, body: string, branchId?: string) {
+  const answer: Fetched<ThreadMessageBody> = await fetched(
+    send,
+    {
+      method: "POST",
+      path: "/v1/threads/{thread_id}/messages",
+      params: { thread_id: threadId },
+      headers: commandHeaders(key),
+      body: { body, ...(branchId ? { branch_id: branchId } : {}) },
+    },
+    isThreadMessage,
+  );
+  // A message answered as the other side's is no answer: staff write as the branch, the buyer as
+  // the buyer.
+  if (answer.data.author !== (branchId ? "branch" : "buyer")) throw new FailureError({ kind: "unavailable" });
+  return { data: threadLine(answer.data), at: answer.at };
+}
