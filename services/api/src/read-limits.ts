@@ -14,7 +14,8 @@
 //
 // On a command (createIntent, and updateIntent when it asks the predicate again, take intent_preview's
 // turn: ./intents.ts, predicateTurn; sendThreadMessage takes thread_messages': ./threads.ts, messageTurn;
-// reissuePickupCode takes pickup_reissues': ./reservations.ts, reissueTurn):
+// reissuePickupCode takes pickup_reissues': ./reservations.ts, reissueTurn; redeemPurchase counts its own
+// attempts, the staff account's and the purchase's, from the attempts it keeps: ./purchases.ts, attemptTurn):
 // a limit answers before the command's transaction, or as a refusal inside it, which `runCommand` rolls
 // back with its receipt (./command.ts), never after the command commits, and a committed key's replay is
 // never limited (`receiptKept`). Two consequences for whoever builds one. A count taken inside `runCommand` is rolled back by any refusal, so a limit on failed
@@ -56,7 +57,7 @@ export type ReadTurn =
  * Whole seconds from `now` until `until`, at least 1 and at most the window's length (the contract's
  * retry_after_seconds), whatever a row written by hand or a clock set back says.
  */
-function secondsLeft(until: bigint, now: bigint, window: number): number {
+export function secondsLeft(until: bigint, now: bigint, window: number): number {
   const most = Math.ceil(window / 1000);
   return Math.min(most, Math.max(1, Number((until - now + 999_999n) / 1_000_000n)));
 }

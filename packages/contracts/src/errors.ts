@@ -75,7 +75,7 @@ export const ERRORS = {
   ],
   PICKUP_CODE_REFUSED: [
     422,
-    "The pickup code isn't accepted: wrong, or replaced by a reissue (T25). The same answer for each, saying nothing about any buyer or purchase; nothing was recorded. Attempts are throttled (RATE_LIMITED).",
+    "The pickup code isn't accepted: wrong, or replaced by a reissue (T25). The same answer for each, saying nothing about any buyer or purchase; nothing was handed over, and only the attempt was kept, for the limits (RATE_LIMITED).",
   ],
   BALANCE_CHANGED: [
     409,

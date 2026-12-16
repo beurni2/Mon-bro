@@ -1898,6 +1898,77 @@ function cancelling(which: ReservationOf, kind: "current" | "stale" | "unmatched
   };
 }
 
+/** A purchase of the world's (`Requests["purchases"]`), for the path. */
+function purchaseAt(which: ReservationOf) {
+  return (world: World) => ({ purchase_id: planted(world).requests.purchases[which].id });
+}
+
+/** A purchase of the world's at a branch's counter (M17): `at`'s branch, the world's first unless said. */
+function counterAt(which: ReservationOf, at: "first" | "second" | "place" = "first") {
+  return (world: World) => {
+    const w = planted(world);
+    const branch = at === "first" ? w.shops.branch : at === "second" ? w.shops.otherBranch : w.requests.branch;
+    return { branch_id: branch, purchase_id: w.requests.purchases[which].id };
+  };
+}
+
+/**
+ * The cells of a handover (redeemPurchase; M17; T7, T20): the world's first branch's owner and cashier, who
+ * confirm pickups, `allowed`; its manager, finance and sales clerk FORBIDDEN by the policy on the branch the
+ * body names, before the purchase is looked up; anyone else NOT_FOUND, as for a missing purchase.
+ */
+const PICKUP_CONFIRMERS: readonly Role[] = ["staff.owner", "cashier.branch"];
+
+function handoverCells(allowed: Cell): Record<ActiveRole, Cell> {
+  return shopCells({
+    "staff.owner": allowed,
+    "cashier.branch": allowed,
+    "staff.manager": FORBIDDEN_FIRST,
+    "staff.finance": FORBIDDEN_FIRST,
+    "seller.eligible_branch": FORBIDDEN_FIRST,
+  });
+}
+
+/**
+ * A handover of a purchase of the world's (redeemPurchase; M17; spec §14; T25), naming `at`'s branch, the
+ * world's first unless said, as `kind` names it: the code its buyer reads; another six digits; without a key;
+ * the code, the purchase at its limit of attempts (5 kept in the last 15 minutes); or, for the first branch's
+ * cashier, the code sent just before with the same key and body, so the cell's is a replay of the handover:
+ * `cashier.branch` plays before `staff.owner` (`ROLES`), else the step finds it handed over and throws. The
+ * amount the cashier confirms is the purchase's, with the shop's receipt number, planted for whoever reads
+ * the receipt. The rows' attempts stay under every limit but the one they plant: two wrong codes and the
+ * cashier's handover on the handed purchase, and no account near its 30.
+ */
+function redeeming(which: ReservationOf, kind: "code" | "wrong" | "keyless" | "replay" | "limited", at?: "second") {
+  return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const purchase = w.requests.purchases[which];
+    if (kind === "limited") await w.pickupAttempts(purchase.id, 5);
+    const receipt = nameSentinel(`the receipt number ${role} types handing over the ${which} purchase (${kind})`, [
+      "buyer.owner",
+      ...PICKUP_CONFIRMERS,
+    ]);
+    const body = {
+      branch_id: at === "second" ? w.shops.otherBranch : w.shops.branch,
+      code: kind === "wrong" ? "000000" : w.requests.pickupCodes[which],
+      expected_balance_xof: purchase.amount,
+      counter_receipt_reference: receipt.name,
+    };
+    const { key, headers } = keyed(kind === "keyless");
+    if (kind === "replay" && credentials && role === "cashier.branch") {
+      const first = await inject({
+        method: "POST",
+        url: `/v1/purchases/${purchase.id}/redeem`,
+        payload: body,
+        headers: { authorization: `Bearer ${credentials.access}`, "idempotency-key": key },
+        as: { role, audience: "branch" },
+      });
+      if (first.statusCode !== 201) throw new Error(`privacy: the cashier's first handover answered ${first.body}`);
+    }
+    return { body, headers, sentinels: [receipt] };
+  };
+}
+
 /** Where a stock movement is recorded, who reads its note, and who may record one there (FQ35). */
 interface StockAt {
   readonly branch: (w: ReturnType<typeof planted>) => string;
@@ -8305,6 +8376,231 @@ export const MATRIX: readonly Row[] = [
         params: () => ({ reservation_id: unknownId("rsv") }),
         request: cancelling("held", "current"),
         cells: buyerCells(NOT_FOUND_SELF),
+      },
+    ],
+  },
+  {
+    // Confirming the handover (M17; spec §14, §28; T7, T13, T20, T25, T54; A10): its branch's staff who confirm
+    // pickups, the branch named in the body, its policy asked first (FORBIDDEN before the purchase is looked
+    // up); a purchase not at that branch NOT_FOUND, at the same merchant too, a purchase at its limit of
+    // attempts too (RATE_LIMITED to its branch's alone). Last: the handed purchase handed over by the first
+    // branch's cashier, its replay answered as recorded, then the owner's attempt refused, as it's collected;
+    // the purchases' reads after it read its receipt, with the shop's number, never the code (T13).
+    operationId: "redeemPurchase",
+    states: [
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: purchaseAt("handed"),
+        request: redeeming("handed", "keyless"),
+        cells: handoverCells(ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "a code that isn't the buyer's",
+        database: "answers",
+        params: purchaseAt("handed"),
+        request: redeeming("handed", "wrong"),
+        cells: handoverCells(ofBranch(422, "PICKUP_CODE_REFUSED")),
+      },
+      {
+        name: "a purchase past its deadline",
+        database: "answers",
+        params: purchaseAt("lapsed"),
+        request: redeeming("lapsed", "code"),
+        cells: handoverCells(ofBranch(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "the merchant's second branch named, where the purchase isn't",
+        database: "answers",
+        params: purchaseAt("handed"),
+        request: redeeming("handed", "code", "second"),
+        cells: shopCells({}),
+      },
+      {
+        name: "a purchase at its limit of attempts",
+        database: "answers",
+        params: purchaseAt("counter"),
+        request: redeeming("counter", "limited"),
+        cells: handoverCells(ofBranch(429, "RATE_LIMITED")),
+      },
+      {
+        name: "a purchase at its limit of attempts, the merchant's second branch named",
+        database: "answers",
+        params: purchaseAt("counter"),
+        request: redeeming("counter", "limited", "second"),
+        cells: shopCells({}),
+      },
+      {
+        name: "an unknown purchase",
+        database: "answers",
+        params: () => ({ purchase_id: unknownId("pur") }),
+        request: redeeming("handed", "code"),
+        cells: handoverCells(NOT_FOUND_PRO),
+      },
+      {
+        name: "the buyer's code: the cashier's handover sent again with its key and body, then the owner's",
+        database: "answers",
+        params: purchaseAt("handed"),
+        request: redeeming("handed", "replay"),
+        cells: { ...handoverCells(ofBranch(201)), "staff.owner": ofBranch(409, "STATE_CONFLICT") },
+      },
+    ],
+  },
+  {
+    // A purchase (B23, B24; spec §14; T1, T7, T13): its buyer alone, in its state now, never who handed it
+    // over nor its code; anyone else NOT_FOUND, as for a missing one.
+    operationId: "getPurchase",
+    states: [
+      {
+        name: "the counter purchase, ready, its branch suspended since (FQ46)",
+        database: "answers",
+        params: purchaseAt("counter"),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "the handed purchase, collected, with its receipt",
+        database: "answers",
+        params: purchaseAt("handed"),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "the purchase of a reservation its buyer cancelled",
+        database: "answers",
+        params: purchaseAt("held"),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "a purchase past its deadline, read cancelled",
+        database: "answers",
+        params: purchaseAt("lapsed"),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "an unknown purchase",
+        database: "answers",
+        params: () => ({ purchase_id: unknownId("pur") }),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+    ],
+  },
+  {
+    // The buyer's purchases (B24, Mes achats; spec §14; T1, T13): each account's own, never another's.
+    operationId: "listMyPurchases",
+    states: [
+      {
+        name: "the caller's own",
+        database: "answers",
+        cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
+      },
+      {
+        name: "the ready ones",
+        database: "answers",
+        request: queried({ state: "ready" }),
+        cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
+      },
+      {
+        name: "a cursor that isn't one",
+        database: "answers",
+        request: queried({ cursor: "not an id" }),
+        cells: byKind(UNAUTHENTICATED, self(422, "INVALID_REQUEST"), UNAUTHENTICATED),
+      },
+    ],
+  },
+  {
+    // A purchase at the counter (M17; spec §14; FQ48; T7, T8, T13, T20): its branch's staff who confirm
+    // pickups, by its reference, never the code, the buyer, the request or its budget; another branch's
+    // NOT_FOUND, at the same merchant too.
+    operationId: "getBranchPurchase",
+    states: [
+      {
+        name: "the counter purchase at the world's first branch",
+        database: "answers",
+        params: counterAt("counter"),
+        cells: pickupCells(ofBranch(200)),
+      },
+      {
+        name: "the handed purchase, collected, with its receipt and who confirmed it",
+        database: "answers",
+        params: counterAt("handed"),
+        cells: pickupCells(ofBranch(200)),
+      },
+      {
+        name: "the purchase of a reservation its buyer cancelled",
+        database: "answers",
+        params: counterAt("held"),
+        cells: pickupCells(ofBranch(200)),
+      },
+      {
+        name: "the counter purchase at the merchant's second branch, where it isn't",
+        database: "answers",
+        params: counterAt("counter", "second"),
+        cells: shopCells({}),
+      },
+      {
+        name: "the counter purchase at the requests place's branch, where no role confirms pickups",
+        database: "answers",
+        params: counterAt("counter", "place"),
+        cells: shopCells({ "seller.eligible_branch": FORBIDDEN_PRO }),
+      },
+      {
+        name: "an unknown purchase at the world's first branch",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch, purchase_id: unknownId("pur") }),
+        cells: pickupCells(NOT_FOUND_PRO),
+      },
+    ],
+  },
+  {
+    // A branch's purchases (M16; spec §14; FQ48; T1, T7, T8, T13, T20): its staff who confirm pickups, by
+    // M16's filters or the reference a buyer shows, never the code, the buyer, the request or its budget.
+    operationId: "listBranchPurchases",
+    states: [
+      {
+        name: "the world's first branch: one ready, one collected, one cancelled by its buyer, one past its deadline",
+        database: "answers",
+        params: leadAt("first"),
+        cells: pickupCells(ofBranch(200)),
+      },
+      {
+        name: "the ready ones",
+        database: "answers",
+        params: leadAt("first"),
+        request: queried({ view: "ready" }),
+        cells: pickupCells(ofBranch(200)),
+      },
+      {
+        name: "the collected ones",
+        database: "answers",
+        params: leadAt("first"),
+        request: queried({ view: "collected" }),
+        cells: pickupCells(ofBranch(200)),
+      },
+      {
+        name: "the counter purchase's reference",
+        database: "answers",
+        params: leadAt("first"),
+        request: ({ world }) =>
+          Promise.resolve({ query: { reference: planted(world).requests.purchases.counter.reference } }),
+        cells: pickupCells(ofBranch(200)),
+      },
+      {
+        name: "a cursor that isn't one",
+        database: "answers",
+        params: leadAt("first"),
+        request: queried({ cursor: "not an id" }),
+        cells: pickupCells(ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "the requests place's branch, where no role confirms pickups",
+        database: "answers",
+        params: leadAt("place"),
+        cells: shopCells({ "seller.eligible_branch": FORBIDDEN_PRO }),
+      },
+      {
+        name: "an unknown branch",
+        database: "answers",
+        params: () => ({ branch_id: unknownId("brn") }),
+        cells: shopCells({}),
       },
     ],
   },

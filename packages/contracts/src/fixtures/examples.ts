@@ -707,6 +707,28 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
         ],
       },
     },
+    handover: {
+      summary: "A reserved television handed over at the counter (spec §14; T25)",
+      value: {
+        items: [
+          {
+            id: "mov_wend_tv_4",
+            branch_id: branches.wendElectroniquePissy.id,
+            variant: variantRef(variants.tv),
+            condition: "new",
+            reason: "handover",
+            on_hand_delta: -1,
+            free_delta: 0,
+            reserved_delta: -1,
+            pooled_delta: 0,
+            counts_after: { on_hand: 49, free: 15, reserved: 4, pooled: 30 },
+            version_after: 13,
+            recorded_by: { source: "branch", grant_id: "grt_wend_cashier" },
+            recorded_at: SERVER_TIME,
+          },
+        ],
+      },
+    },
   },
   getStudioOverview: {
     empty: {

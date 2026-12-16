@@ -326,7 +326,7 @@ export const LeadMatch = named(
 
 export const BranchOfferState = named(
   "BranchOfferState",
-  "What the branch knows of its offer: sent; to_reconfirm after the request's revision (T26); withdrawn by the branch, or while its registration is paused, removed, not available or short of the quantity's free stock (it stands again once the registration does); expired at its validity; declined by the buyer (T27); ended with the lead, or once the request's current revision no longer takes it from its registration (the branch answers again from another registration that matches), for a reason it isn't told (FQ69, FQ83); reserved by the buyer. Whether the buyer sees it is never said: an offer above the budget reads exactly like any other, and is never declined (T8).",
+  "What the branch knows of its offer: sent; to_reconfirm after the request's revision (T26); withdrawn by the branch, or while its registration is paused, removed, not available or short of the quantity's free stock (it stands again once the registration does); expired at its validity; declined by the buyer (T27); ended with the lead, or once the request's current revision no longer takes it from its registration (the branch answers again from another registration that matches), for a reason it isn't told (FQ69, FQ83); reserved by the buyer, and still so once handed over at the counter. Whether the buyer sees it is never said: an offer above the budget reads exactly like any other, and is never declined (T8).",
   Type.Enum(["sent", "to_reconfirm", "withdrawn", "expired", "declined", "ended", "reserved"]),
 );
 
@@ -518,7 +518,7 @@ const offerFields = {
 
 export const BuyerOfferState = named(
   "BuyerOfferState",
-  "active: comparable, and reservable unless another offer on its request is reserved (STATE_CONFLICT until that reservation is cancelled or lapses; spec §4); to_reconfirm: waiting for the shop after the buyer's revision (T26); withdrawn by its shop, for a revision that no longer takes it from its registration (FQ69, FQ83), or while its registration is paused, removed, not available or short of the quantity's free stock (cat §5.3; spec §5); expired; declined by the buyer; reserved; suspended with its request's removal by Mon Bro (spec §19; FQ74). Only active may be reservable; the others stay readable with their action disabled (T27).",
+  "active: comparable, and reservable unless another offer on its request is reserved (STATE_CONFLICT until that reservation is cancelled or lapses; spec §4); to_reconfirm: waiting for the shop after the buyer's revision (T26); withdrawn by its shop, for a revision that no longer takes it from its registration (FQ69, FQ83), or while its registration is paused, removed, not available or short of the quantity's free stock (cat §5.3; spec §5); expired; declined by the buyer; reserved, and still so once handed over at the counter; suspended with its request's removal by Mon Bro (spec §19; FQ74). Only active may be reservable; the others stay readable with their action disabled (T27).",
   Type.Enum(["active", "to_reconfirm", "withdrawn", "expired", "declined", "reserved", "suspended"]),
 );
 

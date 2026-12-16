@@ -120,8 +120,18 @@ export const StockMovementCreate = tagged(
 
 export const StockMovementReason = named(
   "StockMovementReason",
-  "Why stock moved. A branch records received, shelf_sale, count and discrepancy; a variant merge records merge_out on the duplicate's line and merge_in on the target's, one pair per branch (spec §19); a buyer's reservation records reserve, from free to reserved, and release, when it's cancelled or lapses, once each, back to free, or, while units of the line are uncovered, covering them first: those units were never there to come back (spec §9, §14; A05). Pools and handovers add their own reasons later.",
-  Type.Enum(["received", "shelf_sale", "count", "discrepancy", "merge_out", "merge_in", "reserve", "release"]),
+  "Why stock moved. A branch records received, shelf_sale, count and discrepancy; a variant merge records merge_out on the duplicate's line and merge_in on the target's, one pair per branch (spec §19); a buyer's reservation records reserve, from free to reserved, and release, when it's cancelled or lapses, once each, back to free, or, while units of the line are uncovered, covering them first: those units were never there to come back (spec §9, §14; A05); handover, when the counter hands a reservation's units to its buyer, once, from on hand and reserved together (spec §14; T25). Pools add their own reasons later.",
+  Type.Enum([
+    "received",
+    "shelf_sale",
+    "count",
+    "discrepancy",
+    "merge_out",
+    "merge_in",
+    "reserve",
+    "release",
+    "handover",
+  ]),
 );
 
 export const StockMovement = named(
@@ -149,7 +159,7 @@ export const StockMovement = named(
     recorded_by: Type.Object({
       source: Type.Enum(["branch", "studio", "reservation"], {
         description:
-          "studio for a merge; reservation for a reserve or a release, which names no one: never the buyer (FQ48).",
+          "studio for a merge; reservation for a reserve or a release, which names no one: never the buyer (FQ48); branch for a handover, under the grant of the staff member who confirmed it at the counter.",
       }),
       grant_id: opt(id("With branch: the staff grant it was recorded under.")),
       display_name: opt(Type.String({ description: "With branch, if the person has a name." })),

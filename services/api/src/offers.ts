@@ -757,8 +757,8 @@ export async function reviseOffer(deps: Deps, request: FastifyRequest, reply: Fa
 /**
  * Withdraws the branch's offer (withdrawOffer; M06), with a key and `If-Match` (T54): the offer locked
  * `FOR NO KEY UPDATE`, the policy again with the clock after it (T1), `If-Match`; one withdrawn or
- * declined already answers STATE_CONFLICT, and a reserved one too, while its reservation holds: the
- * reservation decides (FQ45). Withdrawn for good, its buyer reads it so (spec §5), and `offer.withdrawn`,
+ * declined already answers STATE_CONFLICT, and a reserved one too, while its reservation holds or once it
+ * was handed over: the reservation decides (FQ45). Withdrawn for good, its buyer reads it so (spec §5), and `offer.withdrawn`,
  * ids only (T46).
  */
 export async function withdrawOffer(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
@@ -775,11 +775,13 @@ export async function withdrawOffer(deps: Deps, request: FastifyRequest, reply: 
     if (versionRefusal) return versionRefusal;
     if (locked.state !== "sent") return CONFLICT;
     const at = pgInstant(now.epochMicroseconds);
-    // A reservation of it held now decides (FQ45: a shop never ends a buyer's reservation); a reservation
-    // is made under this offer's lock, so one committed before this lock is seen here.
+    // A reservation of it held now decides (FQ45: a shop never ends a buyer's reservation), and one handed
+    // over keeps it (the sale stands); a reservation is made under this offer's lock, so one committed
+    // before this lock is seen here.
     const [held] = await tx`
       SELECT 1 FROM app.reservation
-      WHERE offer_id = ${offerId} AND state = 'reserved' AND (on_hold OR deadline > ${at})
+      WHERE offer_id = ${offerId}
+        AND (state = 'collected' OR (state = 'reserved' AND (on_hold OR deadline > ${at})))
     `;
     if (held !== undefined) return CONFLICT;
     await tx`

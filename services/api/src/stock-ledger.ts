@@ -150,16 +150,22 @@ export async function lockLine(tx: postgres.TransactionSql, key: LineKey): Promi
 }
 
 /**
- * Who recorded a movement: a branch's staff under a grant, Studio's operator for a merge, or a buyer's
- * reservation, whose reserve and release record its buyer, on whose hold they act (./reservation-holds.ts).
+ * Who recorded a movement: a branch's staff under a grant (for a handover, naming the reservation it hands
+ * over: ./purchases.ts), Studio's operator for a merge, or a buyer's reservation, whose reserve and release
+ * record its buyer, on whose hold they act (./reservation-holds.ts).
  */
 export type Recorder =
-  | { readonly source: "branch"; readonly personId: string; readonly grantId: string }
+  | {
+      readonly source: "branch";
+      readonly personId: string;
+      readonly grantId: string;
+      readonly reservationId?: string;
+    }
   | { readonly source: "studio"; readonly operatorId: string; readonly mergeId: string }
   | { readonly source: "reservation"; readonly buyerId: string; readonly reservationId: string };
 
 export type Reason =
-  "received" | "shelf_sale" | "count" | "discrepancy" | "merge_out" | "merge_in" | "reserve" | "release";
+  "received" | "shelf_sale" | "count" | "discrepancy" | "merge_out" | "merge_in" | "reserve" | "release" | "handover";
 
 /** The person a movement records: the staff member, the operator, or the reservation's buyer. */
 function recorderId(recorder: Recorder): string {
@@ -220,7 +226,7 @@ export async function move(
             ${recorder.source}, ${recorderId(recorder)},
             ${recorder.source === "branch" ? recorder.grantId : null},
             ${recorder.source === "studio" ? recorder.mergeId : null},
-            ${recorder.source === "reservation" ? recorder.reservationId : null}, ${movement.key},
+            ${recorder.source === "studio" ? null : (recorder.reservationId ?? null)}, ${movement.key},
             ${movement.requestId}, ${at})
   `;
   await tx`

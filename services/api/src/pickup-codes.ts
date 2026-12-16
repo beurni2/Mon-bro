@@ -43,6 +43,16 @@ export function pickupCodeMatches(keys: PickupKeys, reservationId: string, diges
   return CODE.test(code) && sameHash(pickupDigest(keys, reservationId, code), digest);
 }
 
+/**
+ * A code as a handover's record for retries keeps it (redeemPurchase; the contract's Redemption): its keyed
+ * digest under the digest subkey, bound to the purchase and labelled apart from a credential's, as hex, so
+ * the record's hash never holds an unkeyed hash of six digits (T13). Any text is digested as sent: the
+ * contract's pattern has refused anything but six digits before the handler runs.
+ */
+export function redemptionDigest(keys: PickupKeys, purchaseId: string, code: string): string {
+  return keyedHash(keys.digest, "pickup_redemption", purchaseId, code).toString("hex");
+}
+
 /** The code's encrypted copy for its reservation, as `app.pickup_credential.sealed` keeps it. */
 export function sealPickupCode(keys: PickupKeys, reservationId: string, code: string): Buffer {
   return sealFor(keys.seal, `pickup_code:${reservationId}`, Buffer.from(code, "utf8"));
