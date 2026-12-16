@@ -68,6 +68,9 @@ const BRANCH = "brn_mer_1_1";
 const MOVES = `/v1/branches/${BRANCH}/stock-movements`;
 const NNBSP = "\u202F";
 const NBSP = "\u00A0";
+// The testing library folds every white space, no-break ones included, into a space before it
+// matches: read a text as it is where its no-break spaces are what the test checks.
+const AS_IS = { normalizer: (text: string) => text };
 
 function signIn() {
   SecureStore.__items.set("mb.session", JSON.stringify({ ...session, cache_tag: "tag-ben" }));
@@ -429,7 +432,10 @@ test("reserved units a discrepancy didn't find: the line and its history say how
   });
   signIn();
   await renderRouter(app, { initialUrl: "/pro/boutique/stock" });
-  expect(await screen.findByText(new RegExp(` · Stock libre · 0 · Manquant · 2$`))).toBeTruthy();
+  // Each count keeps its number on its own line's end, never a « Manquant · » above a lone 2.
+  expect(
+    await screen.findByText(new RegExp(` · Stock libre${NBSP}·${NBSP}0 · Manquant${NBSP}·${NBSP}2$`), AS_IS),
+  ).toBeTruthy();
   await fireEvent.press(screen.getByTestId(`stock-line-${TV.id}-new`));
   expect(await screen.findByTestId("stock-counts-uncovered")).toBeTruthy();
   expect(screen.getByLabelText(`${tp("stock.uncovered")}, 2${NBSP}unités`)).toBeTruthy();
@@ -500,6 +506,16 @@ test("a count below what's reserved warns that reservations would lack their uni
   expect(screen.getByTestId("stock-count-check")).toBeTruthy();
   await fireEvent.changeText(screen.getByTestId("stock-counted"), "");
   expect(screen.queryByTestId("stock-count-check")).toBeNull();
+});
+
+test("the stock list keeps each count with its number: a no-break space either side of its dot, so a line breaks only between counts", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  stockAt(BRANCH, TV, { on_hand: 10, free: 5, reserved: 5 });
+  signIn();
+  await renderRouter(app, { initialUrl: "/pro/boutique/stock" });
+  expect(
+    await screen.findByText(`Neuf · Stock physique${NBSP}·${NBSP}10 · Stock libre${NBSP}·${NBSP}5`, AS_IS),
+  ).toBeTruthy();
 });
 
 test("a line with no reserved unit missing says nothing of it", async () => {
