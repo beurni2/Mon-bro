@@ -6,7 +6,7 @@ import type { LightMyRequestResponse } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { call, Places } from "../geography/places.ts";
 import { makeKit, type Json } from "../identity/kit.ts";
-import { BUDGET, Counter, idOf, made, refusalOf, type Who } from "./counter.ts";
+import { BUDGET, Counter, idOf, items, made, refusalOf, type Who } from "./counter.ts";
 
 const kit = makeKit();
 const places = new Places(kit);
@@ -92,14 +92,31 @@ describe("getBranchDashboard (M04; spec §18; FQ35; T7, T20)", () => {
     expect((await counts(manager, at.branchId))["stock_exceptions"]).toBe(0);
   });
 
+  it("past the reservation's deadline, whatever the release has done, its lapsed unit covers the uncovered one at the read, as M11 shows it (spec §9; T1)", async () => {
+    const { at } = await counter.world(1);
+    made(await counter.recorded(at, { reason: "discrepancy", quantity: 1, note: "Écran fissuré" }));
+    expect((await counts(await counter.manager(at), at.branchId))["stock_exceptions"]).toBe(1);
+    kit.clock.advance(25 * HOUR_MS);
+    const owner = await counter.again(at.owner);
+    expect((await counts(owner, at.branchId))["stock_exceptions"]).toBe(0);
+    const stock = await call(kit, "GET", `/v1/branches/${at.branchId}/stock`, owner.access);
+    expect(items(stock)).toHaveLength(1);
+    expect(items(stock)[0]?.["counts"]).not.toHaveProperty("uncovered");
+  });
+
   it("counts the requests the branch is admitted to without its offer, and its offers to reconfirm after a material edit (T26, T65)", async () => {
     const zone = await counter.area();
     const at = await counter.seller(zone.id, 2);
+    // Another branch in the zone, its registration paused: never admitted, so never counted (T65).
+    const paused = await counter.seller(zone.id, 2);
+    await counter.paused(paused);
     const clerk = await counter.clerk(at);
+    const pausedClerk = await counter.clerk(paused);
     expect(await counts(clerk, at.branchId)).toEqual({ unanswered_leads: 0, offers_to_reconfirm: 0 });
     const awa = await counter.shopper([zone.id]);
     const intent = await counter.published(awa);
     expect(await counts(clerk, at.branchId)).toEqual({ unanswered_leads: 1, offers_to_reconfirm: 0 });
+    expect(await counts(pausedClerk, paused.branchId)).toEqual({ unanswered_leads: 0, offers_to_reconfirm: 0 });
     await counter.offered(intent, at);
     expect(await counts(clerk, at.branchId)).toEqual({ unanswered_leads: 0, offers_to_reconfirm: 0 });
     // A request from a zone the branch isn't in is never counted (T65).
@@ -117,5 +134,6 @@ describe("getBranchDashboard (M04; spec §18; FQ35; T7, T20)", () => {
     // A new request in its zone: one more to answer.
     await counter.published(await counter.shopper([zone.id]));
     expect(await counts(clerk, at.branchId)).toEqual({ unanswered_leads: 1, offers_to_reconfirm: 1 });
+    expect(await counts(pausedClerk, paused.branchId)).toEqual({ unanswered_leads: 0, offers_to_reconfirm: 0 });
   });
 });

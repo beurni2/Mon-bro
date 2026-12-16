@@ -3,7 +3,9 @@
 -- buyer reviews it once, after the handover, with five ratings kept apart and an optional text; it is
 -- public at once, never with the buyer's name, its date only "Achat vérifié" with the handover's month
 -- (FQ44). The branch's owner or a manager there responds once and may report it to Studio, which alone
--- keeps or hides it (slice 8); a shop never edits or removes a review. Expansion only (T59).
+-- keeps or hides it (slice 8); a shop never edits or removes a review, and its own staff never review it
+-- (FQ87). Every write on a review locks its purchase first (ADR-042's purchase, so T24's order gains no
+-- object), then reads or locks the review. Expansion only (T59).
 
 -- ---- The review: one per purchase (spec §20), by the purchase's buyer, at its branch, after its handover.
 -- `purchase_month` is the handover's month in its locality's time (FQ44: never a day), written once.
@@ -28,10 +30,26 @@ CREATE TABLE app.review (
   CHECK (hidden_at IS NULL OR hidden_at >= created_at)
 );
 ALTER TABLE app.review ENABLE ROW LEVEL SECURITY;
-CREATE INDEX review_by_branch ON app.review (branch_id, created_at DESC, id);
+-- The branch's list: the newest month first, then the id, never the instant (a shop could match an
+-- instant to its handovers, FQ44).
+CREATE INDEX review_by_branch ON app.review (branch_id, purchase_month DESC, id COLLATE "C" DESC);
+
+-- FQ87's default: whether the person works at the merchant at the handover or since (a grant there started
+-- by `the_time`, not ended or revoked before `the_since`), so their purchase there isn't reviewable.
+CREATE FUNCTION app.works_at_merchant(the_person app.id, the_merchant app.id, the_since timestamptz,
+                                      the_time timestamptz)
+  RETURNS boolean
+  LANGUAGE sql STABLE SET search_path = '' AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM app.staff_grant g
+    WHERE g.user_id = the_person AND g.merchant_id = the_merchant AND g.starts_at <= the_time
+      AND (g.ends_at IS NULL OR g.ends_at > the_since)
+      AND (g.revoked_at IS NULL OR g.revoked_at > the_since))
+$$;
 
 -- A review is its purchase's, written by the reservation's buyer, at the reservation's branch, once the
--- purchase was handed over, with the handover's month in the locality's time zone.
+-- purchase was handed over, with the handover's month in the locality's time zone; never by someone who
+-- works at the merchant (FQ87).
 CREATE FUNCTION app.check_review() RETURNS trigger
   LANGUAGE plpgsql SET search_path = '' AS $$
 BEGIN
@@ -41,10 +59,12 @@ BEGIN
        JOIN app.redemption d ON d.purchase_id = p.id
        JOIN app.zone z ON z.id = d.zone_id
        JOIN app.locality l ON l.id = z.locality_id
+       JOIN app.branch b ON b.id = r.branch_id
        WHERE p.id = NEW.purchase_id AND r.user_id = NEW.user_id AND r.branch_id = NEW.branch_id
          AND NEW.created_at >= d.handed_over_at AND NEW.hidden_at IS NULL
-         AND NEW.purchase_month = pg_catalog.to_char(pg_catalog.timezone(l.time_zone, d.handed_over_at), 'YYYY-MM')) THEN
-    RAISE EXCEPTION 'app.review: insert refused: a review is its buyer''s, of a purchase handed over, with the handover''s month'
+         AND NEW.purchase_month = pg_catalog.to_char(pg_catalog.timezone(l.time_zone, d.handed_over_at), 'YYYY-MM')
+         AND NOT app.works_at_merchant(NEW.user_id, b.merchant_id, d.handed_over_at, NEW.created_at)) THEN
+    RAISE EXCEPTION 'app.review: insert refused: a review is its buyer''s, of a purchase handed over, with the handover''s month, never by the shop''s staff'
       USING ERRCODE = 'integrity_constraint_violation';
   END IF;
   RETURN NEW;
@@ -92,7 +112,9 @@ CREATE FUNCTION app.manages_reviews(the_grant app.id, the_person app.id, the_bra
 $$;
 
 -- ---- The branch's one public response (spec §20), under its review; never changed or removed. Only to a
--- review of that branch Studio hasn't hidden, by its owner or a manager there.
+-- review of that branch Studio hasn't hidden, by its owner or a manager there. The check takes the review
+-- `FOR SHARE`, so a hiding under way (an update of the review) and a response wait on each other, whoever
+-- writes them.
 CREATE TABLE app.review_response (
   id app.id PRIMARY KEY,
   review_id app.id NOT NULL UNIQUE REFERENCES app.review (id),
@@ -106,11 +128,11 @@ ALTER TABLE app.review_response ENABLE ROW LEVEL SECURITY;
 CREATE FUNCTION app.check_review_response() RETURNS trigger
   LANGUAGE plpgsql SET search_path = '' AS $$
 BEGIN
-  IF NOT EXISTS (
-       SELECT 1 FROM app.review v
-       WHERE v.id = NEW.review_id AND v.branch_id = NEW.branch_id AND v.hidden_at IS NULL
-         AND v.created_at <= NEW.created_at)
-     OR NOT app.manages_reviews(NEW.grant_id, NEW.user_id, NEW.branch_id, NEW.created_at) THEN
+  PERFORM 1 FROM app.review v
+  WHERE v.id = NEW.review_id AND v.branch_id = NEW.branch_id AND v.hidden_at IS NULL
+    AND v.created_at <= NEW.created_at
+  FOR SHARE;
+  IF NOT FOUND OR NOT app.manages_reviews(NEW.grant_id, NEW.user_id, NEW.branch_id, NEW.created_at) THEN
     RAISE EXCEPTION 'app.review_response: insert refused: a response is to a shown review of its branch, by its owner or a manager there'
       USING ERRCODE = 'integrity_constraint_violation';
   END IF;
@@ -144,10 +166,10 @@ CREATE UNIQUE INDEX review_report_open ON app.review_report (review_id, branch_i
 CREATE FUNCTION app.check_review_report() RETURNS trigger
   LANGUAGE plpgsql SET search_path = '' AS $$
 BEGIN
-  IF NOT EXISTS (
-       SELECT 1 FROM app.review v
-       WHERE v.id = NEW.review_id AND v.branch_id = NEW.branch_id AND v.created_at <= NEW.created_at)
-     OR NOT app.manages_reviews(NEW.grant_id, NEW.user_id, NEW.branch_id, NEW.created_at)
+  PERFORM 1 FROM app.review v
+  WHERE v.id = NEW.review_id AND v.branch_id = NEW.branch_id AND v.created_at <= NEW.created_at
+  FOR SHARE;
+  IF NOT FOUND OR NOT app.manages_reviews(NEW.grant_id, NEW.user_id, NEW.branch_id, NEW.created_at)
      OR NEW.decided_at IS NOT NULL THEN
     RAISE EXCEPTION 'app.review_report: insert refused: a report is of a review of its branch, by its owner or a manager there, undecided'
       USING ERRCODE = 'integrity_constraint_violation';
@@ -177,7 +199,7 @@ CREATE TRIGGER review_report_kept BEFORE UPDATE OR DELETE ON app.review_report
 CREATE TRIGGER review_report_no_truncate BEFORE TRUNCATE ON app.review_report
   FOR EACH STATEMENT EXECUTE FUNCTION app.refuse_change('reports are kept');
 
--- ---- The reviews' events, ids only (T46): `review.created` (the review, its purchase, its branch),
+-- ---- The reviews' events, ids only (T46): `review.created` (the review and its branch, never its purchase),
 -- `review.responded` and `review.reported` (the review, its branch, the response's or the report's id), for
 -- the push slice (Stage 5) and Studio's queue (slice 8). Never the text, the buyer or a rating.
 ALTER TABLE app.outbox_event DROP CONSTRAINT outbox_event_event_type_check;

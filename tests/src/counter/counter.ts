@@ -6,6 +6,7 @@
 // tests/src/counter/dashboard.test.ts.
 import { randomUUID } from "node:crypto";
 import type { LightMyRequestResponse } from "fastify";
+import type { TransactionSql } from "postgres";
 import { Catalog, size, word } from "../catalog/published.ts";
 import { buyer, call, label, operator, type Places } from "../geography/places.ts";
 import type { Json, Kit } from "../identity/kit.ts";
@@ -99,9 +100,64 @@ export class Counter {
   }
 
   async shopper(zones: readonly string[]): Promise<Person> {
-    const made = await buyer(this.kit);
-    await this.places.choose(made.id, this.cityId(), zones);
-    return made;
+    return this.choosing(await buyer(this.kit), zones);
+  }
+
+  /** `who` chooses `zones` in the city (Mes zones), as a buyer does before a request. */
+  async choosing<T extends Person>(who: T, zones: readonly string[]): Promise<T> {
+    await this.places.choose(who.id, this.cityId(), zones);
+    return who;
+  }
+
+  /** The shop's registration paused by its owner (Mes produits): the branch no longer admitted to requests (T65). */
+  async paused(at: Seller): Promise<void> {
+    const answer = await call(this.kit, "POST", `/v1/branches/${at.branchId}/product-changes`, at.owner.access, {
+      payload: {
+        changes: [
+          { action: "pause", registration_id: idOf(at.registration), expected_version: at.registration["version"] },
+        ],
+        confirmed: true,
+      },
+      headers: keyed(randomUUID()),
+    });
+    if (answer.statusCode !== 200 && answer.statusCode !== 201)
+      throw new Error(`counter: the pause answered ${answer.body}`);
+  }
+
+  /** The backends waiting on a lock any of `pids` holds, once `count` of them wait. */
+  private async waitingOn(pids: readonly number[], count: number): Promise<number[]> {
+    for (let look = 0; ; look += 1) {
+      const rows = await this.kit.sql<{ pid: number }[]>`
+        SELECT pid FROM pg_catalog.pg_stat_activity
+        WHERE pg_catalog.pg_blocking_pids(pid) && ${[...pids]}::int[]`;
+      if (rows.length >= count) return rows.map((row) => row.pid);
+      if (look === 250) throw new Error("counter: fewer than expected waited on the locks");
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+  }
+
+  /**
+   * Runs `first` while another transaction holds `lock`, then `second` once `first` waits on it, and lets both
+   * go once `second` waits too, so the two overlap for certain and `first` takes the lock first (as
+   * ./purchases.test.ts's `inTurn`).
+   */
+  async inTurn<A, B>(
+    lock: (tx: TransactionSql) => Promise<unknown>,
+    first: () => Promise<A>,
+    second: () => Promise<B>,
+  ): Promise<[A, B]> {
+    let firstDone: Promise<A> | undefined;
+    let secondDone: Promise<B> | undefined;
+    await this.kit.sql.begin(async (tx) => {
+      const [me] = await tx<{ pid: number }[]>`SELECT pg_catalog.pg_backend_pid() AS pid`;
+      await lock(tx);
+      firstDone = first();
+      const waiting = await this.waitingOn([me?.pid ?? 0], 1);
+      secondDone = second();
+      await this.waitingOn([me?.pid ?? 0, ...waiting], 2);
+    });
+    if (firstDone === undefined || secondDone === undefined) throw new Error("counter: the requests didn't start");
+    return Promise.all([firstDone, secondDone]);
   }
 
   /** Records a movement of the shop's line of the variant, new, as its owner (M11). */

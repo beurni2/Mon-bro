@@ -15,6 +15,7 @@ const kit = makeKit();
 const places = new Places(kit);
 const counter = new Counter(kit, places);
 const MINUTE_MS = 60_000;
+const DAY_MS = 86_400_000;
 const REFUSED = "23000";
 
 const RATINGS = { price_compliance: 5, accuracy: 4, availability: 3, service: 2, collection: 1 };
@@ -62,10 +63,12 @@ async function reviewCount(purchaseId: string): Promise<number> {
   return row?.n ?? 0;
 }
 
+/** The server's time now, as the API's fake clock gives it (the tests move it; the database's own clock doesn't). */
+const nowIso = () => new Date(Number(kit.clock.peek().epochMicroseconds / 1000n)).toISOString();
+
 /** Studio hides the review with a reason (slice 8's decision; here by hand). */
 async function hide(reviewId: string): Promise<void> {
-  const now = new Date(Number(kit.clock.peek().epochMicroseconds / 1000n)).toISOString();
-  await kit.sql`UPDATE app.review SET hidden_at = ${now}, hidden_reason = 'Propos injurieux' WHERE id = ${reviewId}`;
+  await kit.sql`UPDATE app.review SET hidden_at = ${nowIso()}, hidden_reason = 'Propos injurieux' WHERE id = ${reviewId}`;
 }
 
 /** Runs `write` in a savepoint and answers its SQLSTATE, or "ok", undoing it either way. */
@@ -113,17 +116,17 @@ describe("createReview (B24; spec §14, §20; FQ44; T7, T13, T46, T54)", () => {
     const again = await review(awa, purchaseId, { ...RATINGS, text: REVIEW_TEXT }, key);
     expect([again.statusCode, again.json<Json>()]).toEqual([201, mine]);
     expect(codeOf(await review(awa, purchaseId, { ...RATINGS, service: 5 }))).toBe("STATE_CONFLICT");
+    // The same key with another body: IDEMPOTENCY_MISMATCH, nothing written.
+    expect(codeOf(await review(awa, purchaseId, { ...RATINGS, service: 5 }, key))).toBe("IDEMPOTENCY_MISMATCH");
     expect(await reviewCount(purchaseId)).toBe(1);
     const read = (await purchase(awa, purchaseId)).json<Json>();
     expect(read).toMatchObject({ review: mine, reviewable: false });
     const summary = items(await myPurchases(awa)).find((one) => one["id"] === purchaseId);
     expect(summary).toMatchObject({ reviewable: false });
-    // Its event names ids only (T46).
+    // Its event names the review and its branch alone, never the purchase it would tie them to (T46).
     const events = await kit.sql<{ payload: Json }[]>`
       SELECT payload FROM app.outbox_event WHERE event_type = 'review.created' AND aggregate_id = ${idOf(mine)}`;
-    expect(events.map((event) => event.payload)).toEqual([
-      { review_id: idOf(mine), purchase_id: purchaseId, branch_id: at.branchId },
-    ]);
+    expect(events.map((event) => event.payload)).toEqual([{ review_id: idOf(mine), branch_id: at.branchId }]);
   });
 
   it("is the buyer's alone: anyone else NOT_FOUND as a missing purchase, a guest UNAUTHENTICATED; the key after the policy; a phone number refused; a cancelled purchase STATE_CONFLICT", async () => {
@@ -158,48 +161,87 @@ describe("createReview (B24; spec §14, §20; FQ44; T7, T13, T46, T54)", () => {
     expect(codeOf(await review(cancelled.awa, cancelled.purchaseId))).toBe("STATE_CONFLICT");
   });
 
-  it("two reviews of one purchase at once, with two keys: one review, one STATE_CONFLICT", async () => {
+  it("two reviews of one purchase at once, with two keys, both waiting on its lock: one review, one STATE_CONFLICT", async () => {
     const { awa, purchaseId } = await handed();
-    const answers = await Promise.all([review(awa, purchaseId), review(awa, purchaseId)]);
-    expect(answers.map((answer) => answer.statusCode).sort()).toEqual([201, 409]);
+    const answers = await counter.inTurn(
+      (tx) => tx`SELECT 1 FROM app.purchase WHERE id = ${purchaseId} FOR UPDATE`,
+      () => review(awa, purchaseId),
+      () => review(awa, purchaseId),
+    );
+    expect(answers.map((answer) => [answer.statusCode, codeOf(answer)])).toEqual([
+      [201, undefined],
+      [409, "STATE_CONFLICT"],
+    ]);
     expect(await reviewCount(purchaseId)).toBe(1);
+  });
+
+  it("never by someone who works at the shop, at the handover or since (FQ87): not reviewable, STATE_CONFLICT, refused by the database", async () => {
+    const { zone, at } = await counter.world();
+    const cashier = await counter.choosing(await counter.cashier(at), [zone.id]);
+    const reservation = await counter.reserved(cashier, await counter.offered(await counter.published(cashier), at));
+    const purchaseId = reservation["purchase_id"] as string;
+    const handedOverAt = (
+      (await counter.handedOver(at, purchaseId, await counter.codeOf(cashier, reservation)))["receipt"] as Json
+    )["handed_over_at"] as string;
+    expect((await purchase(cashier, purchaseId)).json<Json>()).toMatchObject({ state: "collected", reviewable: false });
+    expect(items(await myPurchases(cashier)).find((one) => one["id"] === purchaseId)).toMatchObject({
+      reviewable: false,
+    });
+    expect(codeOf(await review(cashier, purchaseId))).toBe("STATE_CONFLICT");
+    await kit.sql.begin(async (tx) => {
+      expect(
+        await sqlState(
+          tx,
+          (sp) =>
+            sp`INSERT INTO app.review (id, purchase_id, branch_id, user_id, price_compliance, accuracy, availability,
+                                       service, collection, purchase_month, created_at)
+               VALUES (${`rev_${randomUUID().replaceAll("-", "")}`}, ${purchaseId}, ${at.branchId}, ${cashier.id},
+                       5, 5, 5, 5, 5, ${handedOverAt.slice(0, 7)}, ${nowIso()}::timestamptz)`,
+        ),
+      ).toBe(REFUSED);
+    });
+    expect(await reviewCount(purchaseId)).toBe(0);
   });
 });
 
 describe("the branch's reviews (spec §20; FQ44, FQ70; T7, T8, T13, T20)", () => {
-  it("lists every review of the branch for its owner and a manager, the newest first, paged; other staff FORBIDDEN; anyone else NOT_FOUND; never the buyer, the purchase or a day", async () => {
+  it("lists every review of the branch for its owner and a manager, the newest month first, then by id, never by the instant (FQ44), paged; other staff FORBIDDEN; anyone else NOT_FOUND; never the buyer, the purchase or a day", async () => {
     const first = await handed();
     const second = await handed(first.at, first.zone.id);
-    made(await review(first.awa, first.purchaseId));
-    kit.clock.advance(MINUTE_MS);
-    const newest = made(await review(second.awa, second.purchaseId, { ...RATINGS, text: "Très bien" }));
-    const at = first.at;
+    const earlier = [
+      made(await review(first.awa, first.purchaseId)),
+      made(await review(second.awa, second.purchaseId, { ...RATINGS, text: "Très bien" })),
+    ];
+    // A month later, a third purchase at the branch, handed over and reviewed: first, its month the newest.
+    kit.clock.advance(32 * DAY_MS);
+    const at = { ...first.at, owner: await counter.again(first.at.owner) };
+    made(await counter.recorded(at, { reason: "received", quantity: 1 }));
+    const third = await handed(at, first.zone.id);
+    const newest = made(await review(third.awa, third.purchaseId));
+    expect(newest["purchase_month"]).not.toBe(earlier[0]?.["purchase_month"]);
+    // Within a month, by id, descending (ids are random), whichever was written first.
+    const expected = [idOf(newest), ...earlier.map(idOf).sort().reverse()];
     const manager = await counter.manager(at);
     for (const who of [at.owner, manager]) {
       const answer = await branchReviews(who, at.branchId);
       expect(answer.statusCode).toBe(200);
       const listed = items(answer);
-      expect(listed.map(idOf)[0]).toBe(idOf(newest));
-      expect(listed).toHaveLength(2);
+      expect(listed.map(idOf)).toEqual(expected);
       for (const one of listed) expect(Object.keys(one).sort()).toEqual([...BRANCH_REVIEW_KEYS].sort());
       expect(listed[0]).toMatchObject({ branch: { id: at.branchId }, hidden: false, reported: false });
       // Never the buyer, the purchase, the reservation or the handover's day (FQ44).
-      for (const hidden of [
-        first.awa.id,
-        second.awa.id,
-        first.purchaseId,
-        second.purchaseId,
-        idOf(first.reservation),
-      ]) {
-        expect(answer.body).not.toContain(hidden);
+      for (const one of [first, second, third]) {
+        for (const hidden of [one.awa.id, one.purchaseId, idOf(one.reservation)]) {
+          expect(answer.body).not.toContain(hidden);
+        }
+        expect(JSON.stringify(listed)).not.toContain(one.handedOverAt.slice(0, 10));
       }
-      expect(JSON.stringify(listed)).not.toContain(first.handedOverAt.slice(0, 10));
     }
-    const page = await branchReviews(at.owner, at.branchId, "?limit=1");
+    const page = await branchReviews(at.owner, at.branchId, "?limit=2");
     const next = page.json<Json>()["next_cursor"] as string;
-    expect(items(page).map(idOf)).toEqual([idOf(newest)]);
-    const rest = await branchReviews(at.owner, at.branchId, `?limit=1&cursor=${next}`);
-    expect(items(rest)).toHaveLength(1);
+    expect(items(page).map(idOf)).toEqual(expected.slice(0, 2));
+    const rest = await branchReviews(at.owner, at.branchId, `?limit=2&cursor=${next}`);
+    expect(items(rest).map(idOf)).toEqual(expected.slice(2));
     expect(rest.json<Json>()).not.toHaveProperty("next_cursor");
     expect((await branchReviews(at.owner, at.branchId, "?cursor=rev_nothere")).json<Json>()["param"]).toBe("cursor");
     for (const who of [await counter.cashier(at), await counter.clerk(at), await counter.finance(at)]) {
@@ -207,7 +249,7 @@ describe("the branch's reviews (spec §20; FQ44, FQ70; T7, T8, T13, T20)", () =>
     }
     const elsewhere = await counter.seller((await counter.area()).id, 0);
     const missing = await branchReviews(elsewhere.owner, `bra_${randomUUID().replaceAll("-", "")}`);
-    for (const who of [elsewhere.owner, first.awa]) {
+    for (const who of [elsewhere.owner, third.awa]) {
       const answer = await branchReviews(who, at.branchId);
       expect([answer.statusCode, refusalOf(answer)]).toEqual([404, refusalOf(missing)]);
     }
@@ -280,6 +322,32 @@ describe("the branch's reviews (spec §20; FQ44, FQ70; T7, T8, T13, T20)", () =>
     const elsewhere = await counter.seller((await counter.area()).id, 0);
     expect((await report(elsewhere.owner, at.branchId, idOf(reviewed))).statusCode).toBe(404);
   });
+  it("two responses at once, both waiting on the review's purchase: one response, one STATE_CONFLICT; two reports at once: one report, both answered with it", async () => {
+    const { at, awa, purchaseId } = await handed();
+    const reviewed = made(await review(awa, purchaseId));
+    const manager = await counter.manager(at);
+    const lock = (tx: TransactionSql) => tx`SELECT 1 FROM app.purchase WHERE id = ${purchaseId} FOR UPDATE`;
+    const responses = await counter.inTurn(
+      lock,
+      () => respond(manager, at.branchId, idOf(reviewed), "Merci pour votre visite"),
+      () => respond(at.owner, at.branchId, idOf(reviewed), "Merci beaucoup"),
+    );
+    expect(responses.map((answer) => [answer.statusCode, codeOf(answer)])).toEqual([
+      [201, undefined],
+      [409, "STATE_CONFLICT"],
+    ]);
+    const reports = await counter.inTurn(
+      lock,
+      () => report(manager, at.branchId, idOf(reviewed)),
+      () => report(at.owner, at.branchId, idOf(reviewed)),
+    );
+    expect(reports.map((answer) => answer.statusCode)).toEqual([201, 201]);
+    expect(reports[1].json<Json>()).toEqual(reports[0].json<Json>());
+    const [kept] = await kit.sql<{ responses: number; reports: number }[]>`
+      SELECT (SELECT pg_catalog.count(*) FROM app.review_response WHERE review_id = ${idOf(reviewed)})::int4 AS responses,
+             (SELECT pg_catalog.count(*) FROM app.review_report WHERE review_id = ${idOf(reviewed)})::int4 AS reports`;
+    expect(kept).toEqual({ responses: 1, reports: 1 });
+  });
 });
 
 describe("the database keeps the reviews (db/migrations/0030)", () => {
@@ -289,28 +357,34 @@ describe("the database keeps the reviews (db/migrations/0030)", () => {
     const { at: shop, ...ready } = await counter.world();
     const reviewed = made(await review(awa, purchaseId));
     const cashier = await counter.cashier(at);
+    const manager = await counter.manager(at);
     const grantOf = async (userId: string) =>
       (await kit.sql<{ id: string }[]>`SELECT id FROM app.staff_grant WHERE user_id = ${userId}`)[0]?.id ?? "";
     const month = handedOverAt.slice(0, 7);
     await kit.sql.begin(async (tx) => {
       const insert = (
         sp: TransactionSql,
-        over: { purchase?: string; user?: string; month?: string; branch?: string },
+        over: { purchase?: string; user?: string; month?: string; branch?: string; created?: string },
       ) =>
         sp`INSERT INTO app.review (id, purchase_id, branch_id, user_id, price_compliance, accuracy, availability,
                                    service, collection, purchase_month, created_at)
            VALUES (${`rev_${randomUUID().replaceAll("-", "")}`}, ${over.purchase ?? purchaseId}, ${over.branch ?? at.branchId},
-                   ${over.user ?? awa.id}, 5, 5, 5, 5, 5, ${over.month ?? month}, pg_catalog.clock_timestamp())`;
-      // One per purchase; a purchase not handed over; another buyer; another branch; another month.
+                   ${over.user ?? awa.id}, 5, 5, 5, 5, 5, ${over.month ?? month},
+                   ${over.created ?? nowIso()}::timestamptz)`;
+      // One per purchase; a purchase not handed over; and, on the purchase handed over, each check alone, the
+      // trigger answering before the unique index: another buyer, another branch, another month, a time
+      // before the handover.
       expect(await sqlState(tx, (sp) => insert(sp, {}))).toBe("23505");
       expect(
         await sqlState(tx, (sp) =>
           insert(sp, { purchase: ready.purchaseId, user: ready.awa.id, branch: shop.branchId }),
         ),
       ).toBe(REFUSED);
-      expect(await sqlState(tx, (sp) => insert(sp, { purchase: ready.purchaseId, user: awa.id }))).toBe(REFUSED);
+      expect(await sqlState(tx, (sp) => insert(sp, { user: ready.awa.id }))).toBe(REFUSED);
       expect(await sqlState(tx, (sp) => insert(sp, { branch: shop.branchId }))).toBe(REFUSED);
       expect(await sqlState(tx, (sp) => insert(sp, { month: "2001-01" }))).toBe(REFUSED);
+      const before = new Date(Date.parse(handedOverAt) - MINUTE_MS).toISOString();
+      expect(await sqlState(tx, (sp) => insert(sp, { created: before }))).toBe(REFUSED);
       // Kept as written: no change, no removal, no truncation; Studio hides it once, never shows it again.
       expect(await sqlState(tx, (sp) => sp`UPDATE app.review SET service = 1 WHERE id = ${idOf(reviewed)}`)).toBe(
         REFUSED,
@@ -319,7 +393,7 @@ describe("the database keeps the reviews (db/migrations/0030)", () => {
       expect(await sqlState(tx, (sp) => sp`TRUNCATE app.review CASCADE`)).toBe(REFUSED);
       expect(
         await sqlState(tx, async (sp) => {
-          await sp`UPDATE app.review SET hidden_at = pg_catalog.clock_timestamp(), hidden_reason = 'Injurieux' WHERE id = ${idOf(reviewed)}`;
+          await sp`UPDATE app.review SET hidden_at = ${nowIso()}::timestamptz, hidden_reason = 'Injurieux' WHERE id = ${idOf(reviewed)}`;
           await sp`UPDATE app.review SET hidden_at = NULL, hidden_reason = NULL WHERE id = ${idOf(reviewed)}`;
         }),
       ).toBe(REFUSED);
@@ -327,28 +401,40 @@ describe("the database keeps the reviews (db/migrations/0030)", () => {
         await sqlState(
           tx,
           (sp) =>
-            sp`UPDATE app.review SET hidden_at = pg_catalog.clock_timestamp(), hidden_reason = 'Injurieux' WHERE id = ${idOf(reviewed)}`,
+            sp`UPDATE app.review SET hidden_at = ${nowIso()}::timestamptz, hidden_reason = 'Injurieux' WHERE id = ${idOf(reviewed)}`,
         ),
       ).toBe("ok");
       // A response or a report by a cashier's grant, or at another branch: refused.
       const respondAs = (sp: TransactionSql, userId: string, grantId: string, branchId = at.branchId) =>
         sp`INSERT INTO app.review_response (id, review_id, branch_id, user_id, grant_id, text, created_at)
            VALUES (${`rsp_${randomUUID().replaceAll("-", "")}`}, ${idOf(reviewed)}, ${branchId}, ${userId}, ${grantId},
-                   'Merci', pg_catalog.clock_timestamp())`;
+                   'Merci', ${nowIso()}::timestamptz)`;
       const reportAs = (sp: TransactionSql, userId: string, grantId: string) =>
         sp`INSERT INTO app.review_report (id, review_id, branch_id, user_id, grant_id, reason, created_at)
            VALUES (${`rrp_${randomUUID().replaceAll("-", "")}`}, ${idOf(reviewed)}, ${at.branchId}, ${userId}, ${grantId},
-                   'spam', pg_catalog.clock_timestamp())`;
+                   'spam', ${nowIso()}::timestamptz)`;
       const ownerGrant = await grantOf(at.owner.id);
       expect(await sqlState(tx, (sp) => respondAs(sp, cashier.id, "x"))).toBe(REFUSED);
       expect(await sqlState(tx, async (sp) => respondAs(sp, cashier.id, await grantOf(cashier.id)))).toBe(REFUSED);
       expect(await sqlState(tx, (sp) => reportAs(sp, at.owner.id, ownerGrant))).toBe("ok");
       expect(await sqlState(tx, async (sp) => reportAs(sp, cashier.id, await grantOf(cashier.id)))).toBe(REFUSED);
       expect(await sqlState(tx, (sp) => respondAs(sp, at.owner.id, ownerGrant, shop.branchId))).toBe(REFUSED);
+      // A manager's grant while current; once revoked, refused, the revocation alone taken.
+      const managerGrant = await grantOf(manager.id);
+      const revoke = (sp: TransactionSql) =>
+        sp`UPDATE app.staff_grant SET revoked_at = ${nowIso()}::timestamptz WHERE id = ${managerGrant}`;
+      expect(await sqlState(tx, (sp) => respondAs(sp, manager.id, managerGrant))).toBe("ok");
+      expect(await sqlState(tx, revoke)).toBe("ok");
+      expect(
+        await sqlState(tx, async (sp) => {
+          await revoke(sp);
+          await respondAs(sp, manager.id, managerGrant);
+        }),
+      ).toBe(REFUSED);
       // A hidden review takes no response, even its owner's.
       expect(
         await sqlState(tx, async (sp) => {
-          await sp`UPDATE app.review SET hidden_at = pg_catalog.clock_timestamp(), hidden_reason = 'Injurieux' WHERE id = ${idOf(reviewed)}`;
+          await sp`UPDATE app.review SET hidden_at = ${nowIso()}::timestamptz, hidden_reason = 'Injurieux' WHERE id = ${idOf(reviewed)}`;
           await respondAs(sp, at.owner.id, ownerGrant);
         }),
       ).toBe(REFUSED);
@@ -379,7 +465,7 @@ describe("the database keeps the reviews (db/migrations/0030)", () => {
       expect(await sqlState(tx, (sp) => sp`TRUNCATE app.review_report`)).toBe(REFUSED);
       expect(
         await sqlState(tx, async (sp) => {
-          await sp`UPDATE app.review_report SET decided_at = pg_catalog.clock_timestamp() WHERE review_id = ${idOf(reviewed)}`;
+          await sp`UPDATE app.review_report SET decided_at = ${nowIso()}::timestamptz WHERE review_id = ${idOf(reviewed)}`;
           await sp`UPDATE app.review_report SET decided_at = NULL WHERE review_id = ${idOf(reviewed)}`;
         }),
       ).toBe(REFUSED);

@@ -1997,13 +1997,15 @@ const REVIEW_READERS: readonly Role[] = ["buyer.owner", "staff.owner", "staff.ma
 function reviewing(which: ReservationOf, kind: "fresh" | "keyless" | "phone" | "replay") {
   return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
     const text = nameSentinel(`the review ${role} writes of the ${which} purchase (${kind})`, REVIEW_READERS);
+    // A phone number the text names is refused, and no answer or log line may carry it (T13).
+    const phone = phoneSentinel(`the phone number in the review ${role} writes (${kind})`);
     const body = {
       price_compliance: 5,
       accuracy: 4,
       availability: 3,
       service: 2,
       collection: 1,
-      text: kind === "phone" ? `${text.name}, appelez le 70 12 34 56` : text.name,
+      text: kind === "phone" ? `${text.name}, appelez le ${phone.e164}` : text.name,
     };
     const { key, headers } = keyed(kind === "keyless");
     if (kind === "replay" && credentials && role === "buyer.owner") {
@@ -2016,7 +2018,7 @@ function reviewing(which: ReservationOf, kind: "fresh" | "keyless" | "phone" | "
       if (first.statusCode !== 201) throw new Error(`privacy: the buyer's first review answered ${first.body}`);
       MADE.review = first.json<{ id: string }>().id;
     }
-    return { body, headers, sentinels: [text] };
+    return { body, headers, sentinels: kind === "phone" ? [text, phone] : [text] };
   };
 }
 
@@ -2028,11 +2030,12 @@ function reviewing(which: ReservationOf, kind: "fresh" | "keyless" | "phone" | "
 function responding(kind: "fresh" | "keyless" | "phone") {
   return ({ role }: CellContext): Promise<Prepared> => {
     const text = nameSentinel(`the response ${role} writes (${kind})`, REVIEW_READERS);
+    const phone = phoneSentinel(`the phone number in the response ${role} writes (${kind})`);
     const { headers } = keyed(kind === "keyless");
     return Promise.resolve({
-      body: { text: kind === "phone" ? `${text.name}, appelez le 70 12 34 56` : text.name },
+      body: { text: kind === "phone" ? `${text.name}, appelez le ${phone.e164}` : text.name },
       headers,
-      sentinels: [text],
+      sentinels: kind === "phone" ? [text, phone] : [text],
     });
   };
 }
@@ -8585,6 +8588,86 @@ export const MATRIX: readonly Row[] = [
     ],
   },
   {
+    // The branch's response to a review (spec §20; FQ70; T7, T13, T20, T54): its owner or a manager there; its
+    // other staff FORBIDDEN, by the policy on the branch before the review is looked up; another branch's
+    // review NOT_FOUND, at the same merchant too. Last: the handed purchase's review, answered once by the
+    // manager, whose cell plays first (`ROLES`), the owner's then STATE_CONFLICT.
+    operationId: "respondToReview",
+    states: [
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: reviewAt(),
+        request: responding("keyless"),
+        cells: managerCells(ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "a phone number in the text",
+        database: "answers",
+        params: reviewAt(),
+        request: responding("phone"),
+        cells: managerCells(ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "an unknown review at the world's first branch",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch, review_id: unknownId("rev") }),
+        request: responding("fresh"),
+        cells: managerCells(NOT_FOUND_PRO),
+      },
+      {
+        name: "the review at the merchant's second branch, where it isn't",
+        database: "answers",
+        params: reviewAt("second"),
+        request: responding("fresh"),
+        cells: shopCells({ "cashier.other_branch": FORBIDDEN_PRO }),
+      },
+      {
+        name: "the handed purchase's review: the manager's response, then the owner's",
+        database: "answers",
+        params: reviewAt(),
+        request: responding("fresh"),
+        cells: { ...managerCells(ofBranch(201)), "staff.owner": ofBranch(409, "STATE_CONFLICT") },
+      },
+    ],
+  },
+  {
+    // A branch's report of a review to Studio (spec §20; FQ70; T7, T20, T54): its owner or a manager there, as
+    // its response; reporting again answers the branch's report Studio hasn't decided, so the owner's cell, after
+    // the manager's, answers the manager's report.
+    operationId: "reportReview",
+    states: [
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: reviewAt(),
+        request: reporting("keyless"),
+        cells: managerCells(ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "an unknown review at the world's first branch",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch, review_id: unknownId("rev") }),
+        request: reporting("fresh"),
+        cells: managerCells(NOT_FOUND_PRO),
+      },
+      {
+        name: "the review at the merchant's second branch, where it isn't",
+        database: "answers",
+        params: reviewAt("second"),
+        request: reporting("fresh"),
+        cells: shopCells({ "cashier.other_branch": FORBIDDEN_PRO }),
+      },
+      {
+        name: "the handed purchase's review: the manager's report, then the owner's",
+        database: "answers",
+        params: reviewAt(),
+        request: reporting("fresh"),
+        cells: managerCells(ofBranch(201)),
+      },
+    ],
+  },
+  {
     // A purchase (B23, B24; spec §14; T1, T7, T13): its buyer alone, in its state now, never who handed it
     // over nor its code; anyone else NOT_FOUND, as for a missing one.
     operationId: "getPurchase",
@@ -8596,7 +8679,7 @@ export const MATRIX: readonly Row[] = [
         cells: buyerCells(self(200)),
       },
       {
-        name: "the handed purchase, collected, with its receipt",
+        name: "the handed purchase, collected, with its receipt, its review and the branch's response",
         database: "answers",
         params: purchaseAt("handed"),
         cells: buyerCells(self(200)),
@@ -8739,86 +8822,6 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         params: () => ({ branch_id: unknownId("brn") }),
         cells: shopCells({}),
-      },
-    ],
-  },
-  {
-    // The branch's response to a review (spec §20; FQ70; T7, T13, T20, T54): its owner or a manager there; its
-    // other staff FORBIDDEN, by the policy on the branch before the review is looked up; another branch's
-    // review NOT_FOUND, at the same merchant too. Last: the handed purchase's review, answered once by the
-    // manager, whose cell plays first (`ROLES`), the owner's then STATE_CONFLICT.
-    operationId: "respondToReview",
-    states: [
-      {
-        name: "no Idempotency-Key",
-        database: "answers",
-        params: reviewAt(),
-        request: responding("keyless"),
-        cells: managerCells(ofBranch(422, "INVALID_REQUEST")),
-      },
-      {
-        name: "a phone number in the text",
-        database: "answers",
-        params: reviewAt(),
-        request: responding("phone"),
-        cells: managerCells(ofBranch(422, "INVALID_REQUEST")),
-      },
-      {
-        name: "an unknown review at the world's first branch",
-        database: "answers",
-        params: (world) => ({ branch_id: planted(world).shops.branch, review_id: unknownId("rev") }),
-        request: responding("fresh"),
-        cells: managerCells(NOT_FOUND_PRO),
-      },
-      {
-        name: "the review at the merchant's second branch, where it isn't",
-        database: "answers",
-        params: reviewAt("second"),
-        request: responding("fresh"),
-        cells: shopCells({ "cashier.other_branch": FORBIDDEN_PRO }),
-      },
-      {
-        name: "the handed purchase's review: the manager's response, then the owner's",
-        database: "answers",
-        params: reviewAt(),
-        request: responding("fresh"),
-        cells: { ...managerCells(ofBranch(201)), "staff.owner": ofBranch(409, "STATE_CONFLICT") },
-      },
-    ],
-  },
-  {
-    // A branch's report of a review to Studio (spec §20; FQ70; T7, T20, T54): its owner or a manager there, as
-    // its response; reporting again answers the branch's report Studio hasn't decided, so the owner's cell, after
-    // the manager's, answers the manager's report.
-    operationId: "reportReview",
-    states: [
-      {
-        name: "no Idempotency-Key",
-        database: "answers",
-        params: reviewAt(),
-        request: reporting("keyless"),
-        cells: managerCells(ofBranch(422, "INVALID_REQUEST")),
-      },
-      {
-        name: "an unknown review at the world's first branch",
-        database: "answers",
-        params: (world) => ({ branch_id: planted(world).shops.branch, review_id: unknownId("rev") }),
-        request: reporting("fresh"),
-        cells: managerCells(NOT_FOUND_PRO),
-      },
-      {
-        name: "the review at the merchant's second branch, where it isn't",
-        database: "answers",
-        params: reviewAt("second"),
-        request: reporting("fresh"),
-        cells: shopCells({ "cashier.other_branch": FORBIDDEN_PRO }),
-      },
-      {
-        name: "the handed purchase's review: the manager's report, then the owner's",
-        database: "answers",
-        params: reviewAt(),
-        request: reporting("fresh"),
-        cells: managerCells(ofBranch(201)),
       },
     ],
   },

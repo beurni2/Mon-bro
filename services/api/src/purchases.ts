@@ -121,6 +121,8 @@ interface PurchaseRow {
   readonly handed_over_by: "owner" | "cashier" | null;
   /** Its buyer reviewed it (spec §20: one review per purchase). */
   readonly reviewed: boolean;
+  /** Handed over to someone who works at the shop, then or since (FQ87): never reviewable. */
+  readonly shop_staff: boolean;
 }
 
 /**
@@ -147,7 +149,8 @@ function purchaseRows(tx: postgres.TransactionSql, rest: postgres.PendingQuery<p
            d.branch_name AS receipt_branch_name, d.zone_id AS receipt_zone_id, d.zone_name AS receipt_zone_name,
            d.paid_at_counter_xof::int4 AS paid_at_counter_xof, d.paid_online_xof::int4 AS paid_online_xof,
            d.outstanding_xof::int4 AS outstanding_xof, d.counter_receipt_reference, d.role AS handed_over_by,
-           EXISTS (SELECT 1 FROM app.review v WHERE v.purchase_id = p.id) AS reviewed
+           EXISTS (SELECT 1 FROM app.review v WHERE v.purchase_id = p.id) AS reviewed,
+           d.id IS NOT NULL AND app.works_at_merchant(r.user_id, b.merchant_id, d.handed_over_at, ${at}) AS shop_staff
     FROM app.purchase p
     JOIN app.reservation r ON r.id = p.reservation_id
     LEFT JOIN app.redemption d ON d.purchase_id = p.id
@@ -201,14 +204,19 @@ function fieldsOf(row: PurchaseRow, deps: Pick<Deps, "storage">, now: ServerNow)
   };
 }
 
-/** Handed over and not yet reviewed (spec §20: one review per purchase, once handed over). */
-const reviewable = (row: PurchaseRow) => row.state === "collected" && !row.reviewed;
+/**
+ * Handed over and not yet reviewed (spec §20: one review per purchase, once handed over), to a buyer who
+ * doesn't work at the shop (FQ87). With the review read after the row, a review written between the two
+ * reads shows and the purchase reads reviewed.
+ */
+const reviewable = (row: PurchaseRow, review?: ReviewRow) =>
+  row.state === "collected" && !row.reviewed && review === undefined && !row.shop_staff;
 
 /** The contract's Purchase, for its buyer: its review once written; never who confirmed the handover. */
 const purchaseOf = (row: PurchaseRow, review: ReviewRow | undefined, deps: Pick<Deps, "storage">, now: ServerNow) => ({
   ...fieldsOf(row, deps, now),
   ...(review === undefined ? {} : { review: myReviewOf(review) }),
-  reviewable: reviewable(row),
+  reviewable: reviewable(row, review),
 });
 
 /** The contract's BranchPurchase, for the branch's counter: the role that confirmed it, kept for audit. */
@@ -327,8 +335,10 @@ export async function getPurchase(deps: Deps, request: FastifyRequest, reply: Fa
   const answer = await deps.sql.begin(async (tx) => {
     const who = await mayOwn(deps, tx, request, purchaseId);
     if ("refusal" in who) return who;
-    const review = (await reviewsOfPurchases(tx, [purchaseId])).get(purchaseId);
-    return { value: purchaseOf(await readOne(tx, purchaseId, who.now), review, deps, who.now) };
+    const row = await readOne(tx, purchaseId, who.now);
+    // The review after the row: never a row that reads reviewed without its review (READ COMMITTED).
+    const review = row.state === "collected" ? (await reviewsOfPurchases(tx, [purchaseId])).get(purchaseId) : undefined;
+    return { value: purchaseOf(row, review, deps, who.now) };
   });
   if ("refusal" in answer) return problem(reply, answer.refusal, answer.facts);
   return send(reply, 200, "self", "Purchase", answer.value);
@@ -454,22 +464,26 @@ function viewFilter(tx: postgres.TransactionSql, view: BranchView | undefined, a
   }
 }
 
-/** How many of the branch's purchases M16's `view` shows at `now` (T1): M04's counts (./dashboard.ts). */
-export async function countBranchPurchases(
+/**
+ * How many of the branch's purchases M16's `ready` and `on_hold` views show at `now` (T1), in one statement
+ * so no purchase counts in both or neither: M04's counts (./dashboard.ts). Only a reservation still stored
+ * reserved and not handed over can read ready, which its index finds.
+ */
+export async function countBranchPickups(
   tx: postgres.TransactionSql,
   branchId: string,
-  view: BranchView,
   now: ServerNow,
-): Promise<number> {
+): Promise<{ ready: number; onHold: number }> {
   const at = pgInstant(now.epochMicroseconds);
-  const [row] = await tx<{ n: number }[]>`
-    SELECT pg_catalog.count(*)::int4 AS n
+  const [row] = await tx<{ ready: number; on_hold: number }[]>`
+    SELECT (pg_catalog.count(*) FILTER (WHERE ${viewFilter(tx, "ready", at)}))::int4 AS ready,
+           (pg_catalog.count(*) FILTER (WHERE ${viewFilter(tx, "on_hold", at)}))::int4 AS on_hold
     FROM app.purchase p
     JOIN app.reservation r ON r.id = p.reservation_id
     LEFT JOIN app.redemption d ON d.purchase_id = p.id
-    WHERE r.branch_id = ${branchId} AND ${viewFilter(tx, view, at)}
+    WHERE r.branch_id = ${branchId} AND r.state = 'reserved' AND d.id IS NULL
   `;
-  return row?.n ?? 0;
+  return { ready: row?.ready ?? 0, onHold: row?.on_hold ?? 0 };
 }
 
 /**

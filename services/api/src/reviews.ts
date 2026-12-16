@@ -7,8 +7,10 @@
 // once as FQ44 says, never with the buyer's name, dated only by the handover's month. The branch's owner or
 // a manager there (`manage_branches`, FQ70) reads every review of the branch, responds once, publicly, and
 // may report one to Studio, which alone keeps or hides it (slice 8); a shop never edits or removes a review.
-// Each write is one command (T54): the policy, the key, the row it acts on locked, the policy again with the
-// clock after it, the checks, the write with its event (ids only, T46), the receipt.
+// Each write is one command (T54): the policy, the key, the review's purchase locked (ADR-042's purchase:
+// every write on a review takes it, so T24's order gains no object, docs/plans/stage-2-reviews.md section 2),
+// the policy again with the clock after it, the checks, the write with its event (ids only, T46), the
+// receipt. A buyer who works at the shop never reviews it (FQ87).
 
 import { holdsPhoneNumber } from "@monbro/domain/text";
 import type { FastifyReply, FastifyRequest } from "fastify";
@@ -21,7 +23,7 @@ import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
 import { allowed, branchFacts, type Refused } from "./pro.ts";
 import { mayOwn } from "./purchases.ts";
-import { branchOf, callerId } from "./reservations.ts";
+import { callerId, readBranchRef } from "./reservations.ts";
 import { send } from "./respond.ts";
 import { branchReviewOf, myReviewOf, reviewRows, type ReviewRow } from "./review-reads.ts";
 import type { ServerNow } from "./time/clock.ts";
@@ -93,12 +95,17 @@ async function mayManage(
   return "refusal" in who ? who : { ...who, branch };
 }
 
-/** Whether the review is the branch's, locked when `lock`: another branch's reads as a missing one (T7). */
+/**
+ * Whether the review is the branch's (another branch's reads as a missing one, T7); with `lock`, its purchase
+ * locked `FOR NO KEY UPDATE`, as every write on the review locks it (the review's purchase and branch never
+ * change, so nothing is read again after the lock).
+ */
 async function reviewAt(tx: postgres.TransactionSql, reviewId: string, branchId: string, lock: boolean) {
-  const rows = lock
-    ? await tx`SELECT 1 FROM app.review WHERE id = ${reviewId} AND branch_id = ${branchId} FOR NO KEY UPDATE`
-    : await tx`SELECT 1 FROM app.review WHERE id = ${reviewId} AND branch_id = ${branchId}`;
-  return rows.length > 0;
+  const [row] = await tx<{ purchase_id: string }[]>`
+    SELECT purchase_id FROM app.review WHERE id = ${reviewId} AND branch_id = ${branchId}`;
+  if (row === undefined) return false;
+  if (lock) await tx`SELECT 1 FROM app.purchase WHERE id = ${row.purchase_id} FOR NO KEY UPDATE`;
+  return true;
 }
 
 /**
@@ -116,19 +123,6 @@ async function managingGrant(tx: postgres.TransactionSql, who: Managing): Promis
     LIMIT 1
   `;
   return row?.id;
-}
-
-/** The contract's BranchRef for the branch as it is now (./dashboard.ts reads it too). */
-export async function branchRefOf(tx: postgres.TransactionSql, branchId: string): Promise<Record<string, unknown>> {
-  const [row] = await tx<
-    { branch_id: string; merchant_id: string; branch_name: string; zone_id: string; zone_name: string }[]
-  >`
-    SELECT b.id AS branch_id, b.merchant_id, b.name AS branch_name, z.id AS zone_id, z.name AS zone_name
-    FROM app.branch b JOIN app.zone z ON z.id = b.zone_id
-    WHERE b.id = ${branchId}
-  `;
-  if (row === undefined) throw new Error("reviews: a branch went missing in its own transaction");
-  return branchOf(row);
 }
 
 async function readReview(tx: postgres.TransactionSql, reviewId: string): Promise<ReviewRow> {
@@ -181,9 +175,10 @@ async function keyless(
 /**
  * Reviews a purchase (createReview; B24; spec §20), for its buyer alone (`reservation.own`; anyone else
  * NOT_FOUND, T7): with a key; the purchase locked, the policy again and the clock after it; not handed over,
- * or already reviewed, STATE_CONFLICT; a phone number in the text, INVALID_REQUEST naming `text` (T13); else
- * the review, dated by the handover's month in its locality's time (FQ44), with `review.created` (ids only),
- * and `MyReview` as the receipt. A retry with the key answers it.
+ * already reviewed, or bought by someone who works at the shop (at the handover or since, FQ87),
+ * STATE_CONFLICT; a phone number in the text, INVALID_REQUEST naming `text` (T13); else the review, dated by
+ * the handover's month in its locality's time (FQ44), with `review.created` (ids only), and `MyReview` as the
+ * receipt. A retry with the key answers it.
  */
 export async function createReview(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   const { purchase_id: purchaseId } = request.params as { purchase_id: string };
@@ -211,15 +206,20 @@ export async function createReview(deps: Deps, request: FastifyRequest, reply: F
     // The policy again after the lock, at the clock read after it (T1, T54).
     const who = await mayOwn(deps, tx, request, purchaseId);
     if ("refusal" in who) return who;
-    const [state] = await tx<{ handed_over: boolean; reviewed: boolean }[]>`
-      SELECT EXISTS (SELECT 1 FROM app.redemption d WHERE d.purchase_id = p.id) AS handed_over,
-             EXISTS (SELECT 1 FROM app.review v WHERE v.purchase_id = p.id) AS reviewed
-      FROM app.purchase p WHERE p.id = ${purchaseId}
+    const at = pgInstant(who.now.epochMicroseconds);
+    const [state] = await tx<{ handed_over: boolean; reviewed: boolean; shop_staff: boolean }[]>`
+      SELECT d.id IS NOT NULL AS handed_over,
+             EXISTS (SELECT 1 FROM app.review v WHERE v.purchase_id = p.id) AS reviewed,
+             d.id IS NOT NULL AND app.works_at_merchant(r.user_id, b.merchant_id, d.handed_over_at, ${at}) AS shop_staff
+      FROM app.purchase p
+      JOIN app.reservation r ON r.id = p.reservation_id
+      JOIN app.branch b ON b.id = r.branch_id
+      LEFT JOIN app.redemption d ON d.purchase_id = p.id
+      WHERE p.id = ${purchaseId}
     `;
-    if (state === undefined || !state.handed_over || state.reviewed) return CONFLICT;
+    if (state === undefined || !state.handed_over || state.reviewed || state.shop_staff) return CONFLICT;
     if (body.text !== undefined && holdsPhoneNumber(body.text)) return invalid("text");
     const id = newId("rev");
-    const at = pgInstant(who.now.epochMicroseconds);
     const [made] = await tx<{ branch_id: string }[]>`
       INSERT INTO app.review (id, purchase_id, branch_id, user_id, price_compliance, accuracy, availability,
                               service, collection, text, purchase_month, created_at)
@@ -243,7 +243,7 @@ export async function createReview(deps: Deps, request: FastifyRequest, reply: F
       aggregateVersion: 1,
       requestId: request.id,
       now: who.now,
-      payload: { review_id: id, purchase_id: purchaseId, branch_id: made.branch_id },
+      payload: { review_id: id, branch_id: made.branch_id },
     });
     return {
       ok: {
@@ -262,8 +262,9 @@ export async function createReview(deps: Deps, request: FastifyRequest, reply: F
 /**
  * The branch's reviews (listBranchReviews), for its owner or a manager there (FQ70): every one, those Studio
  * hid included, with its response, whether Studio hid it and whether the branch's report waits; the newest
- * first, then id. The cursor names the last review shown, of this branch; one naming none answers
- * INVALID_REQUEST naming `cursor`, whatever it names (T7). Never the buyer, the purchase or a day (FQ44).
+ * month first, then by id, never by the instant it was written, which a shop could match to its handovers
+ * (FQ44: the month alone; ids are random). The cursor names the last review shown, of this branch; one naming
+ * none answers INVALID_REQUEST naming `cursor`, whatever it names (T7). Never the buyer, the purchase or a day.
  */
 export async function listBranchReviews(
   deps: Deps,
@@ -276,26 +277,26 @@ export async function listBranchReviews(
   const answer = await deps.sql.begin(async (tx) => {
     const who = await mayManage(deps, tx, request, branchId, false);
     if ("refusal" in who) return who;
-    // The newest first: the negated instant, in microseconds, as the first key; then the id.
-    const first = tx`-(EXTRACT(EPOCH FROM v.created_at) * 1000000)::int8`;
-    let after: { k: string; id: string } | null = null;
+    // The newest month first, then the id, both descending, in code-point order (0030's `review_by_branch`).
+    let after: { month: string; id: string } | null = null;
     if (query.cursor !== undefined) {
       if (!ID.test(query.cursor)) return { invalid: "cursor" };
-      const [from] = await tx<{ k: string }[]>`
-        SELECT (${first})::text AS k FROM app.review v WHERE v.id = ${query.cursor} AND v.branch_id = ${branchId}
+      const [from] = await tx<{ purchase_month: string }[]>`
+        SELECT v.purchase_month FROM app.review v WHERE v.id = ${query.cursor} AND v.branch_id = ${branchId}
       `;
       if (from === undefined) return { invalid: "cursor" };
-      after = { k: from.k, id: query.cursor };
+      after = { month: from.purchase_month, id: query.cursor };
     }
     const rows = await reviewRows(
       tx,
       tx`v.branch_id = ${branchId}
          AND (${after === null}
-              OR (${first}, v.id COLLATE "C") > (${after?.k ?? "0"}::int8, ${after?.id ?? ""}::text COLLATE "C"))
-         ORDER BY ${first}, v.id COLLATE "C"
+              OR (v.purchase_month COLLATE "C", v.id COLLATE "C")
+                 < (${after?.month ?? ""}::text COLLATE "C", ${after?.id ?? ""}::text COLLATE "C"))
+         ORDER BY v.purchase_month COLLATE "C" DESC, v.id COLLATE "C" DESC
          LIMIT ${limit + 1}`,
     );
-    const branch = await branchRefOf(tx, branchId);
+    const branch = await readBranchRef(tx, branchId);
     const shown = rows.slice(0, limit);
     const last = rows.length > limit ? shown.at(-1) : undefined;
     return {
@@ -313,7 +314,7 @@ export async function listBranchReviews(
 
 /**
  * The branch's one public response to a review (respondToReview; spec §20), by its owner or a manager there
- * (FQ70): another branch's review NOT_FOUND (T7); with a key; the review locked, the policy again with the
+ * (FQ70): another branch's review NOT_FOUND (T7); with a key; its purchase locked, the policy again with the
  * grants held and the clock after it; a review answered already, or hidden by Studio, STATE_CONFLICT; a phone
  * number in the text, INVALID_REQUEST naming `text` (T13); else the response, under the caller's grant (kept,
  * never shown), with `review.responded`, and the review as the branch reads it as the receipt.
@@ -355,7 +356,7 @@ export async function respondToReview(deps: Deps, request: FastifyRequest, reply
         status: 201,
         audience: "branch",
         schema: "BranchReview",
-        value: branchReviewOf(await readReview(tx, reviewId), await branchRefOf(tx, branchId)),
+        value: branchReviewOf(await readReview(tx, reviewId), await readBranchRef(tx, branchId)),
         now: who.now,
       },
     };
@@ -364,7 +365,7 @@ export async function respondToReview(deps: Deps, request: FastifyRequest, reply
 
 /**
  * A branch's report of one of its reviews to Studio (reportReview; spec §20), by its owner or a manager there
- * (FQ70): another branch's review NOT_FOUND (T7); with a key; the review locked, the policy again with the
+ * (FQ70): another branch's review NOT_FOUND (T7); with a key; its purchase locked, the policy again with the
  * grants held and the clock after it; the branch's report Studio hasn't decided yet, if there is one, answers
  * (reporting again changes nothing), else a new one, with `review.reported`. The review stays public until
  * Studio decides (slice 8); its author isn't told who reported it.

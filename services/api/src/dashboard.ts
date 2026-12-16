@@ -11,10 +11,10 @@ import { admittedIntents } from "./authz/eligibility.ts";
 import type { Deps } from "./deps.ts";
 import { branchState, offerRows, requestOpen, stillAnswering } from "./offer-states.ts";
 import { allowed, branchFacts, type Refused } from "./pro.ts";
-import { countBranchPurchases } from "./purchases.ts";
+import { countBranchPickups } from "./purchases.ts";
 import { lapsedUnits } from "./reservation-holds.ts";
+import { readBranchRef } from "./reservations.ts";
 import { send } from "./respond.ts";
-import { branchRefOf } from "./reviews.ts";
 import { contractInstant, pgInstant } from "./time/instants.ts";
 
 const NOT_FOUND: Refused = { refusal: "NOT_FOUND" };
@@ -48,8 +48,9 @@ export async function getBranchDashboard(
     const at = pgInstant(who.now.epochMicroseconds);
     const counts: Record<string, number> = {};
     if (holds("confirm_pickups")) {
-      counts["pickups_due"] = await countBranchPurchases(tx, branchId, "ready", who.now);
-      counts["on_hold"] = await countBranchPurchases(tx, branchId, "on_hold", who.now);
+      const pickups = await countBranchPickups(tx, branchId, who.now);
+      counts["pickups_due"] = pickups.ready;
+      counts["on_hold"] = pickups.onHold;
     }
     if (holds("adjust_stock")) {
       const lapsed = lapsedUnits(
@@ -73,7 +74,12 @@ export async function getBranchDashboard(
               WHERE branch_id = ${branchId} AND intent_id = ANY (${admitted}::text[])
             `;
       counts["unanswered_leads"] = admitted.length - offered.length;
-      const offers = await offerRows(tx, tx`o.branch_id = ${branchId}`, who.now);
+      // Only an offer stored sent, on terms older than the request's, can read `to_reconfirm`.
+      const offers = await offerRows(
+        tx,
+        tx`o.branch_id = ${branchId} AND o.state = 'sent' AND ov.intent_revision < i.revision`,
+        who.now,
+      );
       const answering = await stillAnswering(
         tx,
         offers.filter((row) => requestOpen(row, who.now)),
@@ -84,7 +90,7 @@ export async function getBranchDashboard(
     }
     return {
       value: {
-        branch: await branchRefOf(tx, branchId),
+        branch: await readBranchRef(tx, branchId),
         ...counts,
         server_time: contractInstant(who.now.epochMicroseconds),
       },
