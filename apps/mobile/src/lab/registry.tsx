@@ -139,7 +139,7 @@ import {
 import { SignInCode, type SignInCodeProps } from "../screens/SignInCode.tsx";
 import { SignInNumber, type SignInNumberProps } from "../screens/SignInNumber.tsx";
 import { Welcome } from "../screens/Welcome.tsx";
-import { OpensAtEnd } from "../ui/Screen.tsx";
+import { OpensAtAnchor, OpensAtEnd } from "../ui/Screen.tsx";
 import { TabBarView } from "../ui/TabBar.tsx";
 import { ComponentsSheet } from "./ComponentsSheet.tsx";
 import {
@@ -245,6 +245,9 @@ const welcome = (variant: "new" | "returning" | "link") => (
 );
 
 const atEnd = (state: ReactNode) => <OpensAtEnd.Provider value>{state}</OpensAtEnd.Provider>;
+
+/** A state whose subject sits in the middle of a long body, opened at it (`OpensAtAnchor`). */
+const atAnchor = (state: ReactNode) => <OpensAtAnchor.Provider value>{state}</OpensAtAnchor.Provider>;
 
 /** B03 for Ben in Ouagadougou, as handoff 1's F10 to F15 draw it: Gounghin, Pissy and Patte d'Oie
  * ticked (F11), Électronique among the interests (F12). */
@@ -1642,11 +1645,11 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     ),
   "B09-conversation-introuvable": () =>
     buyerThread(null, { stopped: { kind: "gone", title: tb("thread.goneTitle"), body: tb("thread.goneBody") } }),
-  "B09-conversation-signaler": () => buyerThread(labThread.answered, { report: labThread.reporting }),
+  "B09-conversation-signaler": () => atAnchor(buyerThread(labThread.answered, { report: labThread.reporting })),
   "B09-conversation-signaler-bas": () => atEnd(buyerThread(labThread.answered, { report: labThread.reporting })),
-  "B09-conversation-signale": () => buyerThread(labThread.answered, { report: labThread.reported }),
+  "B09-conversation-signale": () => atAnchor(buyerThread(labThread.answered, { report: labThread.reported })),
   "B09-conversation-signale-retour": () =>
-    buyerThread(labThread.answered, { report: { reported: labThread.reported.reported } }),
+    atAnchor(buyerThread(labThread.answered, { report: { reported: labThread.reported.reported } })),
   "B09-conversation-signalement-non-confirme": () =>
     atEnd(
       buyerThread(labThread.answered, {
@@ -1757,7 +1760,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M06-conversation": () => proThread(labThread.answered),
   "M06-conversation-bas": () => atEnd(proThread(labThread.answered)),
   "M06-conversation-fermee": () => atEnd(proThread(labThread.answered, true)),
-  "M06-conversation-signaler": () => proThread(labThread.answered, false, labThread.proReporting),
+  "M06-conversation-signaler": () => atAnchor(proThread(labThread.answered, false, labThread.proReporting)),
   "M06-conversation-signaler-bas": () => atEnd(proThread(labThread.answered, false, labThread.proReporting)),
   "M06-conversation-signalement-non-confirme": () =>
     atEnd(

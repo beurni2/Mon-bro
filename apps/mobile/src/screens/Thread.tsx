@@ -21,7 +21,7 @@ import { Button } from "../ui/Button.tsx";
 import { Card, FailurePanel, Rows, StatusCard } from "../ui/Card.tsx";
 import { RadioRow } from "../ui/Choice.tsx";
 import { Link } from "../ui/Link.tsx";
-import { Screen } from "../ui/Screen.tsx";
+import { Screen, useLabAnchor } from "../ui/Screen.tsx";
 import { TextField } from "../ui/TextField.tsx";
 import { color, hairline } from "../ui/theme.ts";
 import { useFocusOnClose } from "../ui/a11y.ts";
@@ -184,6 +184,19 @@ function Message({ view }: { view: MessageView }) {
   );
 }
 
+/** One message and, under the other side's, its report: the button, the panel or what came of it.
+ * A message reported is the block the Lab's « Message signalé » states open at. */
+function Entry({ view, report, pro }: { view: MessageView; report: ReportView | null | undefined; pro: boolean }) {
+  const anchor = useLabAnchor();
+  const reported = report?.reported.includes(view.id) ?? false;
+  return (
+    <View ref={reported ? anchor : undefined} style={styles.entry}>
+      <Message view={view} />
+      {report && !view.mine && !view.hidden ? <ReportUnder view={view} report={report} pro={pro} /> : null}
+    </View>
+  );
+}
+
 /** Under one of the other side's messages: its button, its open panel, or what its report became.
  * For a screen reader (T51, ux §03): the panel takes the focus as it opens, gives it back to the button
  * when it closes, and the thanks takes it once the report is received. */
@@ -232,7 +245,17 @@ function ReportUnder({ view, report, pro }: { view: MessageView; report: ReportV
         />
       </View>
     );
-  return <ReportPanel panel={panel} pro={pro} />;
+  return <OpenPanel panel={panel} pro={pro} />;
+}
+
+/** The panel, the block the Lab's « Signaler un message » states open at, so its reasons show. */
+function OpenPanel({ panel, pro }: { panel: ReportPanelView; pro: boolean }) {
+  const anchor = useLabAnchor();
+  return (
+    <View ref={anchor}>
+      <ReportPanel panel={panel} pro={pro} />
+    </View>
+  );
 }
 
 function ReportPanel({ panel, pro }: { panel: ReportPanelView; pro: boolean }) {
@@ -451,12 +474,7 @@ export function ThreadScreen(props: ThreadProps) {
         />
       ) : null}
       {props.messages?.map((view) => (
-        <View key={view.id} style={styles.entry}>
-          <Message view={view} />
-          {props.report && !view.mine && !view.hidden ? (
-            <ReportUnder view={view} report={props.report} pro={pro} />
-          ) : null}
-        </View>
+        <Entry key={view.id} view={view} report={props.report} pro={pro} />
       ))}
       {props.waiting ? (
         <StatusCard icon="clock" title={props.waiting.title} edge="confirmed" testID="thread-waiting-reply">
