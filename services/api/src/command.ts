@@ -402,7 +402,8 @@ export interface OutboxEvent {
     | "thread.message_reported"
     | "reservation.created"
     | "reservation.cancelled"
-    | "reservation.expired";
+    | "reservation.expired"
+    | "purchase.redeemed";
   readonly aggregateType:
     | "locality"
     | "zone"
@@ -418,7 +419,8 @@ export interface OutboxEvent {
     | "intent"
     | "offer"
     | "thread"
-    | "reservation";
+    | "reservation"
+    | "purchase";
   readonly aggregateId: string;
   readonly aggregateVersion: number;
   readonly requestId: string;

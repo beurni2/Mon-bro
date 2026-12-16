@@ -301,13 +301,14 @@ async function removeStockExceptions(tx: TransactionSql, which: PendingQuery<Row
  * dispatches, which db/migrations/0023 keeps, their reports, which 0024 keeps, their offers with their
  * versions and photos, which 0025 keeps, their threads with their messages and reports, which 0026
  * keeps, and their reservations with their purchases, pickup codes, ledger movements and lapse jobs,
- * which 0027 keeps: their tables locked whole, after the library and the catalog's versions and before
+ * which 0027 keeps, with their redemptions and handover attempts, which 0029 keeps: their tables locked whole, after the library and the catalog's versions and before
  * any other stock table (`removeMerchants`, `removeCatalog`), so two files cleaning up at once queue
  * rather than deadlock; their triggers set aside in this transaction alone.
  */
 export async function removeIntents(tx: TransactionSql, which: PendingQuery<Row[]>): Promise<void> {
   await tx`
-    LOCK TABLE app.pickup_credential, app.purchase, app.reservation, app.thread_message_report,
+    LOCK TABLE app.pickup_attempt, app.redemption, app.pickup_credential, app.purchase, app.reservation,
+               app.thread_message_report,
                app.thread_message, app.thread, app.offer_photo, app.offer_version, app.offer, app.intent_report,
                app.intent_dispatch, app.intent_photo, app.intent_zone, app.intent_revision, app.intent
     IN ACCESS EXCLUSIVE MODE`;
@@ -318,6 +319,13 @@ export async function removeIntents(tx: TransactionSql, which: PendingQuery<Row[
   await tx`ALTER TABLE app.pickup_credential DISABLE TRIGGER pickup_credential_kept`;
   await tx`DELETE FROM app.pickup_credential WHERE reservation_id IN (${reservations})`;
   await tx`ALTER TABLE app.pickup_credential ENABLE TRIGGER pickup_credential_kept`;
+  const purchases = tx`SELECT id FROM app.purchase WHERE reservation_id IN (${reservations})`;
+  await tx`ALTER TABLE app.pickup_attempt DISABLE TRIGGER pickup_attempt_kept`;
+  await tx`DELETE FROM app.pickup_attempt WHERE purchase_id IN (${purchases})`;
+  await tx`ALTER TABLE app.pickup_attempt ENABLE TRIGGER pickup_attempt_kept`;
+  await tx`ALTER TABLE app.redemption DISABLE TRIGGER redemption_kept`;
+  await tx`DELETE FROM app.redemption WHERE reservation_id IN (${reservations})`;
+  await tx`ALTER TABLE app.redemption ENABLE TRIGGER redemption_kept`;
   await tx`ALTER TABLE app.purchase DISABLE TRIGGER purchase_kept`;
   await tx`DELETE FROM app.purchase WHERE reservation_id IN (${reservations})`;
   await tx`ALTER TABLE app.purchase ENABLE TRIGGER purchase_kept`;

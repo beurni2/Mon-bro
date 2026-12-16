@@ -276,6 +276,11 @@ export interface PlantedWorld extends World {
     reads: number,
     scope?: "catalog_counts" | "intent_preview" | "pickup_reissues",
   ): Promise<void>;
+  /**
+   * Keeps attempts at the handover of the purchase (slice 6), by the first branch's cashier, now, until it
+   * has `count` in the last 15 minutes: a purchase at its limit (./purchases.ts `PURCHASE_ATTEMPTS`).
+   */
+  pickupAttempts(purchaseId: string, count: number): Promise<void>;
   /** A new open zone no buyer chose, in a locality of its own, for a Studio change to act on. */
   freshZone(): Promise<string>;
   /** A live preview of a fresh zone's archive, made by an operator who isn't one of the world's. */
@@ -600,7 +605,9 @@ export interface Requests {
       | "declined"
       | "revised"
       | "holding"
-      | "lapsing",
+      | "lapsing"
+      | "collecting"
+      | "handing",
       string
     >
   >;
@@ -651,20 +658,30 @@ export interface Requests {
   readonly messages: Readonly<Record<MessageOf, string>>;
   /**
    * Reservations (B22, B23, M12; slice 5; docs/plans/stage-2-reservations.md): the owning buyer's `held`, on
-   * `holding`, reserved two days from the world's planting, its code planted; and `lapsed`, on `lapsing`, its
+   * `holding`, reserved two days from the world's planting, its code planted; `lapsed`, on `lapsing`, its
    * deadline a day after AT, so it's stored reserved but reads expired, and its request reads active again
-   * (A05; T1). Each reserves one unit of the catalog's variant, new, at the world's first branch, through
-   * that branch's offer (`reservedOffers`): the branch whose merchant Studio asked for information since, so
-   * each reads its branch suspended (FQ46). The first branch's line holds their two units reserved. Each
-   * reservation's id, reference, purchase's id and amount are for its buyer and the branch's staff who
-   * confirm pickups (staff.owner, cashier.branch); the code is its buyer's alone, in getPickupCode alone (T13).
+   * (A05; T1); and, for the counter's rows (slice 6; docs/plans/stage-2-handover.md), `counter` on
+   * `collecting` and `handed` on `handing`, as `held`: the rows hand `handed` over and find `counter` at its
+   * limit of attempts, so `held`'s code reissue and cancellation leave them as planted. Each reserves one unit
+   * of the catalog's variant, new, at the world's first branch, through that branch's offer
+   * (`reservedOffers`): the branch whose merchant Studio asked for information since, so each reads its branch
+   * suspended (FQ46). The first branch's line holds their four units reserved. Each reservation's id,
+   * reference, purchase's id, reference and amount are for its buyer and the branch's staff who confirm
+   * pickups (staff.owner, cashier.branch); the code is its buyer's alone, in getPickupCode alone (T13), and
+   * here (`pickupCodes`) for the counter's rows to type, as a cashier types what the buyer shows.
    */
   readonly reservations: Readonly<Record<ReservationOf, string>>;
   readonly reservedOffers: Readonly<Record<ReservationOf, string>>;
+  /** Each reservation's purchase (`Requests["reservations"]`): its id, its reference and its amount to collect. */
+  readonly purchases: Readonly<
+    Record<ReservationOf, { readonly id: string; readonly reference: string; readonly amount: number }>
+  >;
+  /** Each reservation's planted pickup code, as its buyer reads it. */
+  readonly pickupCodes: Readonly<Record<ReservationOf, string>>;
 }
 
 /** The reservations of `Requests["reservations"]`. */
-export type ReservationOf = "held" | "lapsed";
+export type ReservationOf = "held" | "lapsed" | "counter" | "handed";
 
 /** The threads of `Requests["threads"]`. */
 export type ThreadOf = "place" | "unknown" | "rivals" | "held" | "closed";
@@ -802,7 +819,8 @@ export function referenceSentinel(label: string, visibleTo: readonly Role[]): Se
 
 /**
  * The operations whose answers show the owning buyer the first branch, where its reservations are: a
- * reservation's branch and pickup place, and its reserved offers' branch (B22).
+ * reservation's branch and pickup place, its reserved offers' branch (B22), and its purchases' branch (B23,
+ * B24; slice 6).
  */
 export const OWNER_RESERVATION_READS: readonly string[] = [
   "previewReservation",
@@ -813,6 +831,8 @@ export const OWNER_RESERVATION_READS: readonly string[] = [
   "getOffer",
   "listIntentMatches",
   "declineOffer",
+  "getPurchase",
+  "listMyPurchases",
 ];
 
 /**
@@ -1041,8 +1061,8 @@ export async function plantWorld(
   const businessPhone = phoneSentinel("the merchant's business number");
   const competitorPhone = phoneSentinel("the competitor's business number");
   // The owning buyer holds reservations at the first branch (`Requests["reservations"]`), so reads its name,
-  // id, merchant's id and landmark there, in a reservation's branch and pickup place and its reserved offers'
-  // branch (B22), and nowhere else: the branch is suspended for every other buyer's read.
+  // id, merchant's id and landmark there, in a reservation's branch and pickup place, its reserved offers'
+  // branch (B22) and its purchases' (B23, B24), and nowhere else: the branch is suspended for every other buyer's read.
   const ownerReads = { roles: ["buyer.owner"] as const, onlyIn: OWNER_RESERVATION_READS };
   const branchName = { ...nameSentinel("the first branch's name", refs(FIRST_BRANCH_STAFF)), alsoTo: ownerReads };
   const landmark = { ...nameSentinel("the first branch's landmark", FIRST_BRANCH_STAFF), alsoTo: ownerReads };
@@ -1673,6 +1693,8 @@ export async function plantWorld(
       revised: random("int"),
       holding: random("int"),
       lapsing: random("int"),
+      collecting: random("int"),
+      handing: random("int"),
     };
     const offers = {
       within: random("off"),
@@ -1685,8 +1707,15 @@ export async function plantWorld(
       ended: random("off"),
     };
     const offerPhoto = random("upl");
-    const reservations = { held: random("rsv"), lapsed: random("rsv") };
-    const reservedOffers = { held: random("off"), lapsed: random("off") };
+    const reservations = { held: random("rsv"), lapsed: random("rsv"), counter: random("rsv"), handed: random("rsv") };
+    const reservedOffers = {
+      held: random("off"),
+      lapsed: random("off"),
+      counter: random("off"),
+      handed: random("off"),
+    };
+    const purchases = {} as Record<ReservationOf, { id: string; reference: string; amount: number }>;
+    const pickupCodes = {} as Record<ReservationOf, string>;
     const threads = {
       place: random("thr"),
       unknown: random("thr"),
@@ -2229,6 +2258,14 @@ export async function plantWorld(
             deadline: "2026-12-04T09:00:00Z",
           },
           { which: "held", intent: "holding", since: AT, created: "2026-12-03T10:00:00Z", deadline: later?.at ?? "" },
+          {
+            which: "counter",
+            intent: "collecting",
+            since: AT,
+            created: "2026-12-03T11:00:00Z",
+            deadline: later?.at ?? "",
+          },
+          { which: "handed", intent: "handing", since: AT, created: "2026-12-03T12:00:00Z", deadline: later?.at ?? "" },
         ] as const;
         for (const r of plans) {
           const label = `the owning buyer's ${r.which} reservation`;
@@ -2244,6 +2281,8 @@ export async function plantWorld(
           const note = nameSentinel(`${label}'s offer's note`, ["buyer.owner", ...answering]);
           const purchase = referenceSentinel(`${label}'s purchase's reference`, ["buyer.owner", ...confirming]);
           const code = plantedCode();
+          purchases[r.which] = { id: purchaseId, reference: purchase.reference, amount: price.amount };
+          pickupCodes[r.which] = code;
           sentinels.push(
             shopSentinel(`${label}'s request's id`, [intentId], ["buyer.owner", ...answering]),
             reference,
@@ -2259,7 +2298,7 @@ export async function plantWorld(
             {
               label: `${label}'s pickup code`,
               forms: [code],
-              visibleTo: r.which === "held" ? ["buyer.owner"] : [],
+              visibleTo: r.which === "lapsed" ? [] : ["buyer.owner"],
               onlyIn: ["getPickupCode"],
             },
           );
@@ -2363,6 +2402,8 @@ export async function plantWorld(
       messages,
       reservations,
       reservedOffers,
+      purchases,
+      pickupCodes,
     };
   }
 
@@ -3131,6 +3172,18 @@ export async function plantWorld(
     async version(role) {
       const [row] = await sql<{ version: number }[]>`SELECT version FROM app.app_user WHERE id = ${personId(role)}`;
       return row?.version ?? 0;
+    },
+    async pickupAttempts(purchaseId, count) {
+      const [kept] = await sql<{ attempts: number }[]>`
+        SELECT pg_catalog.count(*)::int4 AS attempts FROM app.pickup_attempt
+        WHERE purchase_id = ${purchaseId} AND attempted_at > pg_catalog.clock_timestamp() - interval '15 minutes'`;
+      for (let at = kept?.attempts ?? 0; at < count; at += 1) {
+        await sql`
+          INSERT INTO app.pickup_attempt (id, purchase_id, branch_id, user_id, request_id, attempted_at)
+          SELECT ${random("pat")}, p.id, r.branch_id, ${personId("cashier.branch")}, ${`req_${letters(11)}`},
+                 pg_catalog.clock_timestamp()
+          FROM app.purchase p JOIN app.reservation r ON r.id = p.reservation_id WHERE p.id = ${purchaseId}`;
+      }
     },
     async readLimit(role, reads, scope = "catalog_counts") {
       await sql`

@@ -542,8 +542,8 @@ describe("an offer's events", () => {
         expect(await sqlState(tx, event(type)), type).toBe("none");
       }
       expect(await sqlState(tx, event("offer.reserved"))).toBe(CHECK);
-      // An aggregate the outbox doesn't know (0027 added `reservation`, slice 5's).
-      expect(await sqlState(tx, event("offer.sent", "purchase"))).toBe(CHECK);
+      // An aggregate the outbox doesn't know (0027 added `reservation`, slice 5's; 0029 `purchase`, slice 6's).
+      expect(await sqlState(tx, event("offer.sent", "elsewhere"))).toBe(CHECK);
     });
   });
 });

@@ -79,7 +79,10 @@ export interface OfferRow {
   readonly request_expires_us: string;
   /** The request's hold while stored reserved (./request-state.ts `reservedUntilUs`), else null. */
   readonly request_reserved_until_us: string | null;
-  /** A reservation of this offer is held now: reserved, before its deadline or held by a case. */
+  /**
+   * A reservation of this offer is held now (reserved, before its deadline or held by a case), or was handed
+   * over (collected: the offer stays reserved, never withdrawn or ended after the sale).
+   */
   readonly reserved: boolean;
   /** The request's budget now, for the buyer's reads alone (`offerRows`' `budget`); null on a branch's (T8). */
   readonly budget_xof: number | null;
@@ -134,7 +137,9 @@ export function offerRows(
            i.user_id AS buyer_id, i.state AS request_state, i.revision AS request_revision,
            ${us(tx`i.expires_at`, tx)} AS request_expires_us, ${reservedUntilUs(tx)} AS request_reserved_until_us,
            EXISTS (SELECT 1 FROM app.reservation r
-                   WHERE r.offer_id = o.id AND r.state = 'reserved' AND (r.on_hold OR r.deadline > ${at})) AS reserved,
+                   WHERE r.offer_id = o.id
+                     AND (r.state = 'collected'
+                          OR (r.state = 'reserved' AND (r.on_hold OR r.deadline > ${at})))) AS reserved,
            ${options.budget === true ? tx`i.max_total_xof::int4` : tx`NULL::int4`} AS budget_xof,
            rc.entry_id AS request_entry_id, rc.condition AS request_condition,
            rc.accepts_alternatives AS request_accepts_alternatives,
