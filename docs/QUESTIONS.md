@@ -430,6 +430,7 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - **Default:** four to eight digits, or a reference (the account's, or one of its cases', reservations' or purchases'), sent in a POST body never logged, at most 20 accounts answered with `more` when there are others; each match shows only its reference and the number's last two digits.
     - The other readings: two digits, as the frame shows; six or more.
     - Needed by: the api lane's Stage 2 slice 8 (`api/st2-support`) and the web lane's S04.
+    - Decided by the founder on 17 December 2026, in the api thread, by choosing "Merge at 1d25234" on PR #183's decision card, which named FQ75's default, with its limit of 20 searches per operator in ten minutes, as standing (06:42 UTC): the default.
 - **FQ76. What a new category does before it has entries, and what a published attribute keeps.**
     - Cat §3.1 asks Studio to create the hierarchy and "version schema changes"; the contract's `StudioCategory` has no state and no operation closes a category, and its `saveCategorySchemaDraft` says "a different meaning is a new key" without listing what a meaning is. Raised by the api lane's Stage 2 slice 2b, part 1 (`api/st2-catalog`), at its fresh review; reserved through the coordinator, 2026-12-11.
     - **Default:** a category Studio creates is offered at once, to buyers' interests and shops' declared categories, as Stage 1's are, before it has a published schema or entries. A key any published version of the category holds keeps its type, a number's unit and every value its choices ever had; its label, `required`, `on_card`, its comparison and new choices may change, and a key left out comes back only with its first meaning.
@@ -507,3 +508,8 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - The other readings: one case per subject whatever its kind (the contract's text alone); Studio turns an `other` case into a pickup problem; a reservation names no `other` case while it reads reserved.
     - Needed by: the api lane's slice 8 (`api/st2-support`) and the app lane's B30.
     - Decided by the founder on 17 December 2026, in the api thread, by choosing "Merge at 2c370d7" on PR #180's decision card, which named FQ90's default as standing (03:34 UTC): the default.
+- **FQ91. What a branch reads of a review Studio hid.**
+    - Spec §20 lets a shop report a review and never remove it, and has Studio keep or hide it with a reason; FQ44 takes a hidden review out of every public read, and the contract's BranchReview reads "as public, with … whether Studio hid it". Nothing says whether the branch still reads the text Studio hid, which may be abuse or the buyer's own contact details (T13). Raised by the api lane's slice 8, part 3 (`api/st2-moderation`); reserved through the coordinator, 2026-12-17.
+    - **Default:** the branch reads a hidden review marked hidden, with its ratings, its month and the branch's own response, without the review's text; its author still reads their own text, marked hidden (B24); Studio reads it all (S04).
+    - The other readings: the branch keeps reading the text; the author loses it too.
+    - Needed by: the api lane's slice 8, part 3 (`api/st2-moderation`), and the app lane's Espace Pro reviews.
