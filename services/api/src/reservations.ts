@@ -270,14 +270,15 @@ function reservationOf(row: ReservationRow, deps: Pick<Deps, "storage">, now: Se
   };
 }
 
-/** The contract's ReservationSummary. */
-function summaryOf(row: ReservationRow): Record<string, unknown> {
+/** The contract's ReservationSummary: its product built as the Reservation's (`productOf`). */
+function summaryOf(row: ReservationRow, deps: Pick<Deps, "storage">): Record<string, unknown> {
   return {
     id: row.id,
     reference: row.reference,
     state: row.state,
     branch: branchOf(row),
     title: row.product.title,
+    product: productOf(row, deps),
     quantity: row.quantity,
     amount_due_xof: row.amount_due_xof,
     deadline: instant(row.deadline_us),
@@ -781,7 +782,7 @@ export async function listMyReservations(
     const last = page.more ? page.rows.at(-1) : undefined;
     return {
       page: {
-        items: page.rows.map(summaryOf),
+        items: page.rows.map((row) => summaryOf(row, deps)),
         ...(last === undefined ? {} : { next_cursor: last.id }),
         server_time: contractInstant(who.now.epochMicroseconds),
       },

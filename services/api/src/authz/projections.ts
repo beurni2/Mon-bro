@@ -446,6 +446,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "state",
       "branch:BranchRef",
       "title",
+      "product:OfferProduct",
       "quantity",
       "amount_due_xof",
       "deadline",
