@@ -4,10 +4,10 @@
 // - Each reservation is one card (`ReservationCard`): its state's badge, the product's title, « Wend
 //   Électronique · Pissy », « Quantité 1 »; to collect, « À payer au retrait » with the amount and
 //   « Avant le 3 décembre à 14 h »; then « Réservation R-3218 » (« · terminée le … » once it lapsed),
-//   and « Voir ma réservation », which opens B22 / Ma réservation. F38 and F01 draw the catalog photo
+//   and « Voir mon retrait », which opens B23 / Mon retrait (slice 8a), or, once it ended, « Voir ma
+//   réservation », which opens B22 / Ma réservation. F38 and F01 draw the catalog photo
 //   and « Neuf · quantité 1 »: the list's answer carries neither the photo nor the condition, so the
-//   card shows the quantity alone (the inventory's difference). Their « Voir mon retrait » opens
-//   B23's pickup code, which is slice 8's (FQ50): until then the card opens the reservation.
+//   card shows the quantity alone (the inventory's difference).
 // - « À retirer », then « Historique »; each part's empty state in the frame's words (« Aucune
 //   ancienne réservation », « Tes réservations terminées apparaîtront ici. »), À retirer's built from
 //   components.
@@ -43,9 +43,15 @@ function PayRow({ amount, testID }: { amount: string; testID: string }) {
   );
 }
 
-/** One reservation (F38's card, F01's on Accueil). The card's words are read as one; « Voir ma
- * réservation » names the product it opens. */
-export function ReservationCard({ card, onOpen }: { card: ReservationCardView; onOpen: (id: string) => void }) {
+/** One reservation (F38's card, F01's on Accueil). The card's words are read as one; « Voir mon
+ * retrait » (to collect: B23) or « Voir ma réservation » (ended: B22) names the product it opens. */
+export function ReservationCard({
+  card,
+  onOpen,
+}: {
+  card: ReservationCardView;
+  onOpen: (id: string, pickup: boolean) => void;
+}) {
   return (
     <Card testID={`reservation-card-${card.id}`}>
       <View
@@ -76,11 +82,13 @@ export function ReservationCard({ card, onOpen }: { card: ReservationCardView; o
         </View>
       </View>
       <Link
-        label={tb("reserve.open")}
-        accessibilityLabel={tb("reserve.openLabel", { title: card.title })}
+        label={card.pickup ? tb("pickup.open") : tb("reserve.open")}
+        accessibilityLabel={
+          card.pickup ? tb("pickup.openLabel", { title: card.title }) : tb("reserve.openLabel", { title: card.title })
+        }
         chevron
         onPress={() => {
-          onOpen(card.id);
+          onOpen(card.id, card.pickup);
         }}
         testID={`reservation-card-${card.id}-open`}
       />
@@ -96,7 +104,8 @@ export type MyReservationsProps = {
   /** The list couldn't be read: offline with a copy kept (the copy is shown under the panel), or
    * nothing to show, offline or failed. */
   stopped: { kind: "offline"; stale: Stale } | { kind: "failed"; offline: boolean; onRetry: () => void } | null;
-  onOpen: (reservationId: string) => void;
+  /** `pickup`: to collect, B23 opens; otherwise B22. */
+  onOpen: (reservationId: string, pickup: boolean) => void;
 };
 
 /** B22 / Mes réservations (F38). */

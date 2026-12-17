@@ -51,6 +51,8 @@ import type { Terms } from "../requests/terms.ts";
 import { Request, RequestWaiting } from "../screens/Request.tsx";
 import { CompareOffers, TheirOfferPage, type CompareProps, type TheirOfferProps } from "../screens/Compare.tsx";
 import { ReservationPage, ReservationReview } from "../screens/Reservation.tsx";
+import { PickupPage, type CodeProps } from "../screens/Pickup.tsx";
+import { codeSpoken, pickupViewOf, refreshedOf, validOf } from "../requests/pickupWords.ts";
 import { changedOf, productOf, reviewOf, stockOf, viewOf } from "../requests/ReserveFlow.tsx";
 import { dueToday, reservationCardOf, splitReservations } from "../requests/reservationWords.ts";
 import { releasedOf, shopListOf } from "../pro/reservationWords.ts";
@@ -155,6 +157,7 @@ import {
   labCatalog,
   labCompare,
   labReserve,
+  labPickup,
   labMyReservations,
   labShopReservations,
   labThread,
@@ -1255,6 +1258,51 @@ const reservationPage = (
     {...more}
   />
 );
+/** B23 · Mon retrait (slice 8a), as handoff 3's part 1 F44 to F48 draw it: the code shown after the
+ * check (F44's PNG) or before it (F44's HTML, D5). */
+const pickupCode = (at: string, shown: boolean, reissue: Partial<CodeProps["reissue"]> = {}): CodeProps => ({
+  checked: shown,
+  onCheck: noop,
+  onShow: noop,
+  shown: shown
+    ? {
+        digits: labPickup.code,
+        spoken: codeSpoken(labPickup.code),
+        valid: validOf(labPickup.reservation.deadline, Date.parse(at)),
+      }
+    : null,
+  loading: false,
+  failed: null,
+  offline: false,
+  reissue: { asking: false, busy: false, notice: null, onAsk: noop, onConfirm: noop, onKeep: noop, ...reissue },
+});
+const pickupPage = (
+  reservation: Reserved | null,
+  at: string,
+  options: {
+    shown?: boolean;
+    offline?: boolean;
+    handedOverAt?: string;
+    reissue?: Partial<CodeProps["reissue"]>;
+  } = {},
+) => (
+  <PickupPage
+    onBack={noop}
+    view={
+      reservation
+        ? pickupViewOf(reservation, Date.parse(at), {
+            offline: options.offline ?? false,
+            handedOverAt: options.handedOverAt ?? null,
+          })
+        : null
+    }
+    stopped={reservation ? null : { kind: "gone" }}
+    stale={options.offline ? { reason: "offline", refreshedAt: refreshedOf(labPickup.refreshedAt) } : null}
+    code={pickupCode(at, options.shown ?? false, options.reissue)}
+    onReservation={noop}
+    onRetry={noop}
+  />
+);
 /** B09 · Conversation privée (slice 6c), as handoff 3's part 1 F35 and F36 draw it; its other states
  * built from components. */
 type ComposerKey = "thread.label" | "thread.send" | "thread.sending" | "thread.contactTitle" | "thread.contactBody";
@@ -1814,6 +1862,25 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B22-boutique-suspendue": () => reservationPage(labReserve.suspended, "reserved", labReserve.readAt),
   "B22-boutique-suspendue-bas": () => atEnd(reservationPage(labReserve.suspended, "reserved", labReserve.readAt)),
   "B22-introuvable": () => reservationPage(null, "reserved", labReserve.readAt, { stopped: { kind: "gone" } }),
+  "B23-pret-a-retirer": () => pickupPage(labPickup.reservation, labPickup.readyAt, { shown: true }),
+  "B23-pret-a-retirer-bas": () => atEnd(pickupPage(labPickup.reservation, labPickup.readyAt, { shown: true })),
+  "B23-avant-verification": () => atEnd(pickupPage(labPickup.reservation, labPickup.readyAt)),
+  "B23-expire": () => pickupPage(labPickup.reservation, labPickup.expiredAt),
+  "B23-deja-remis": () =>
+    pickupPage(labPickup.collected, labPickup.collectedAt, { handedOverAt: labPickup.handedOverAt }),
+  "B23-conteste": () => pickupPage(labPickup.held, labPickup.heldAt),
+  "B23-hors-connexion": () => pickupPage(labPickup.reservation, labPickup.offlineAt, { offline: true }),
+  "B23-nouveau-code": () =>
+    atEnd(pickupPage(labPickup.reservation, labPickup.readyAt, { shown: true, reissue: { asking: true } })),
+  "B23-nouveau-code-non-confirme": () =>
+    atEnd(
+      pickupPage(labPickup.reservation, labPickup.readyAt, {
+        shown: true,
+        reissue: { asking: true, notice: tb("pickup.reissueUnconfirmed") },
+      }),
+    ),
+  "B23-annulee": () => pickupPage(labPickup.cancelled, labPickup.readyAt),
+  "B23-introuvable": () => pickupPage(null, labPickup.readyAt),
   "B22-mes-reservations": () => myReservations(labMyReservations.due, labMyReservations.now),
   "B22-mes-reservations-historique": () => myReservations(labMyReservations.history, labMyReservations.historyNow),
   "B22-mes-reservations-hors-ligne": () =>

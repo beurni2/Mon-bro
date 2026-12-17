@@ -1045,6 +1045,7 @@ const benReservation = {
   pickup: wendPickup,
   standing: "active" as "active" | "suspended",
   threadId: "thr_tv43_wend" as string | null,
+  purchaseId: "pur_tv43_wend",
   serverTime: "2026-12-02T14:05:00.000Z",
 };
 export const labReserve = {
@@ -1071,6 +1072,26 @@ export const labReserve = {
   /** F43: Wend Électronique suspended since; still to collect until its deadline (FQ46). */
   suspended: { ...benReservation, standing: "suspended" as const },
   request: { state: "active" as const, expiresAt: "2026-12-09T10:00:00.000Z", title: "Téléviseur 43 pouces" },
+};
+
+/** B23 / Mon retrait (slice 8a), as handoff 3's part 1 F44 to F48 draw it: Ben's Hisense at Wend
+ * Électronique · Pissy, to collect before 3 December at 14 h. Read at 11 h (F44, the code shown after
+ * the check, and before it: D5), a minute after its deadline (F45), handed over at 12 h (F46), held
+ * by a case (F47), and opened offline at 11 h after a refresh at 10:55 (F48). The code is visibly
+ * fictional, as handoff 3 drew it (T13). */
+export const labPickup = {
+  reservation: benReservation,
+  readyAt: "2026-12-03T11:00:00.000Z",
+  code: "000027",
+  expiredAt: "2026-12-03T14:01:00.000Z",
+  collected: { ...benReservation, state: "collected" as const, version: 2, serverTime: "2026-12-03T12:05:00.000Z" },
+  handedOverAt: "2026-12-03T12:00:00.000Z",
+  collectedAt: "2026-12-03T12:05:00.000Z",
+  held: { ...benReservation, onHold: true, version: 2, serverTime: "2026-12-03T11:15:00.000Z" },
+  cancelled: { ...benReservation, state: "cancelled" as const, version: 2 },
+  heldAt: "2026-12-03T11:15:00.000Z",
+  refreshedAt: "2026-12-03T10:55:00.000Z",
+  offlineAt: "2026-12-03T11:00:00.000Z",
 };
 
 /** B22 / Mes réservations and B04 / Retrait du jour (slice 7b), as handoff 3's part 1 F38 and F01 draw

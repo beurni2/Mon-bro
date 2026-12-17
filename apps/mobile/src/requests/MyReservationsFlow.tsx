@@ -97,8 +97,9 @@ export function MyReservationsScreen() {
           : null
       }
       stopped={stopped}
-      onOpen={(reservationId) => {
-        router.push({ pathname: "/reservations/[id]", params: { id: reservationId } });
+      onOpen={(reservationId, pickup) => {
+        if (pickup) router.push({ pathname: "/retrait/[id]", params: { id: reservationId } });
+        else router.push({ pathname: "/reservations/[id]", params: { id: reservationId } });
       }}
     />
   );
@@ -113,8 +114,9 @@ export function useHomePickups() {
   if (cards.length === 0) return null;
   return {
     cards,
+    // Each one is to collect today: « Voir mon retrait » opens B23 (slice 8a).
     onOpen: (reservationId: string) => {
-      router.push({ pathname: "/reservations/[id]", params: { id: reservationId } });
+      router.push({ pathname: "/retrait/[id]", params: { id: reservationId } });
     },
   };
 }

@@ -258,6 +258,11 @@ export const world: {
   reservations: FakeReservation[];
   units: Record<string, number>;
   holdUntil: string | null;
+  /** Slice 8a (B23): each reservation's current pickup code (PICKUP_CODE when left out), the reissues
+   * asked for, and when each purchase was handed over (the server's time when left out). */
+  pickupCodes: Record<string, string>;
+  reissues: string[];
+  handedOver: Record<string, string>;
 } = {
   profile: newAccount(),
   open: {},
@@ -297,6 +302,9 @@ export const world: {
   reservations: [],
   units: {},
   holdUntil: null,
+  pickupCodes: {},
+  reissues: [],
+  handedOver: {},
 };
 
 const branchBody = (branch: Branch) => ({
@@ -2161,6 +2169,78 @@ function reservationsAnswer(
     if (intent?.state === "reserved") intent.state = "active";
     return json(201, servedReservation(found));
   }
+  return pickupAnswer(method, path);
+}
+
+// Slice 8a (B23): the buyer's pickup code, a new one, and the purchase (the api lane's PRs #164, #170).
+
+/** The code every reservation starts with, unless a test plants another: six digits that appear
+ * nowhere else in the fake, so a test can look for them in the phone's storage and the screen. */
+export const PICKUP_CODE = "583104";
+
+/** A new code for a reissue: each one different from the last. */
+const nextCode = (code: string) => String((Number(code) + 111_111) % 1_000_000).padStart(6, "0");
+
+/** The code a first reissue makes of PICKUP_CODE. */
+export const REISSUED_CODE = nextCode(PICKUP_CODE);
+
+function pickupAnswer(method: string, path: string): Response | null {
+  const code = /^\/v1\/reservations\/([^/]+)\/pickup-code$/.exec(path);
+  const reissue = /^\/v1\/reservations\/([^/]+)\/pickup-code-reissues$/.exec(path);
+  const forCode = (method === "GET" && code?.[1]) || (method === "POST" && reissue?.[1]) || null;
+  if (forCode) {
+    // The buyer's own alone (the fake's world is the buyer's): an unknown id is NOT_FOUND (T7); one no
+    // longer reserved at this read, STATE_CONFLICT. A case's hold shows the code (the contract).
+    const found = world.reservations.find((it) => it.id === forCode);
+    if (!found) return refusal(404, "NOT_FOUND");
+    if (servedReservation(found).state !== "reserved") return refusal(409, "STATE_CONFLICT");
+    if (method === "POST") {
+      world.pickupCodes[found.id] = nextCode(world.pickupCodes[found.id] ?? PICKUP_CODE);
+      world.reissues.push(found.id);
+      return json(201, { reservation_id: found.id, reissued_at: world.intentTime, server_time: world.intentTime });
+    }
+    return json(200, {
+      reservation_id: found.id,
+      code: world.pickupCodes[found.id] ?? PICKUP_CODE,
+      expires_at: found.deadline,
+      server_time: world.intentTime,
+    });
+  }
+  const purchase = /^\/v1\/purchases\/([^/]+)$/.exec(path);
+  if (method === "GET" && purchase) {
+    const found = world.reservations.find((it) => it.purchase_id === purchase[1]);
+    if (!found) return refusal(404, "NOT_FOUND");
+    const state = servedReservation(found).state;
+    const collected = state === "collected";
+    return json(200, {
+      id: found.purchase_id,
+      reference: found.reference,
+      state: state === "reserved" ? "ready" : collected ? "collected" : "cancelled",
+      branch: found.branch,
+      product: found.product,
+      quantity: found.quantity,
+      amount_due_xof: collected ? 0 : found.amount_due_xof,
+      on_hold: found.on_hold,
+      reservation_id: found.id,
+      deadline: found.deadline,
+      ...(collected
+        ? {
+            receipt: {
+              product: found.product,
+              quantity: found.quantity,
+              branch: found.branch,
+              total_xof: found.total_xof,
+              paid_at_counter_xof: found.total_xof,
+              paid_online_xof: 0,
+              outstanding_xof: 0,
+              handed_over_at: world.handedOver[found.purchase_id as string] ?? world.intentTime,
+            },
+          }
+        : {}),
+      reviewable: collected,
+      server_time: world.intentTime,
+    });
+  }
   return null;
 }
 
@@ -2973,6 +3053,9 @@ export async function installFakeApi(): Promise<void> {
   world.reservations = [];
   world.units = {};
   world.holdUntil = null;
+  world.pickupCodes = {};
+  world.reissues = [];
+  world.handedOver = {};
   sentCount = 0;
   resetFiles();
   backs.length = 0;
@@ -3039,7 +3122,16 @@ export function removeFakeApi(): void {
   // The cache's timers too: told at once, a query a screen left can set a real one as it unmounts.
   queryClient.clear();
   onlineManager.setOnline(true);
-  expectNothingSaid(["00000027", "482916", session.access_token, session.refresh_token, "ticket-sentinel"]);
+  // Nor the pickup code (T13): no log, warning or error ever says it.
+  expectNothingSaid([
+    "00000027",
+    "482916",
+    session.access_token,
+    session.refresh_token,
+    "ticket-sentinel",
+    PICKUP_CODE,
+    REISSUED_CODE,
+  ]);
   jest.restoreAllMocks();
 }
 
