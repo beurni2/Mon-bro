@@ -268,6 +268,13 @@ test("B09's and M06's conversations sit beside their frames; their other states 
     expect(STATES.find((s) => s.id === id)?.reference).toBeUndefined();
 });
 
+test("Accueil's pickup due today and Mes réservations sit beside their frames; the history and the list kept offline are built from components (app/st2-my-reservations)", () => {
+  for (const id of ["B04-retrait-du-jour", "B22-mes-reservations"])
+    expect(STATES.find((s) => s.id === id)?.reference).toBe(`design/reference/screens/${id}.png`);
+  for (const id of ["B22-mes-reservations-historique", "B22-mes-reservations-hors-ligne"])
+    expect(STATES.find((s) => s.id === id)?.reference).toBeUndefined();
+});
+
 test("lab:states prints the list", () => {
   const printed = execFileSync(process.execPath, [join(__dirname, "../scripts/lab-states.mts")], { encoding: "utf8" });
   expect(JSON.parse(printed)).toEqual(STATES);

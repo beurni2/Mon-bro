@@ -343,7 +343,13 @@ export type ReservationView = {
   badge: string;
   product: ProductView;
   /** The reservation to collect: what the counter collects, the branch, the deadline. */
-  live: { pay: Said; pickup: PickupView; deadline: Said; created: Said } | null;
+  live: {
+    pay: Said;
+    pickup: PickupView;
+    /** None while a case holds it: the deadline waits for the case's decision (spec §14, §17). */
+    deadline: Said | null;
+    created: Said;
+  } | null;
   /** F43: the branch was suspended since (FQ46). */
   suspended: boolean;
   status: ReservationStatus | null;
@@ -443,7 +449,9 @@ export function ReservationPage(props: PageProps) {
             <>
               <PayCard pay={view.live.pay} />
               <PickupCard pickup={view.live.pickup} />
-              <Deadline deadline={view.live.deadline} lines={[tb("reserve.deadlineEnds")]} />
+              {view.live.deadline ? (
+                <Deadline deadline={view.live.deadline} lines={[tb("reserve.deadlineEnds")]} />
+              ) : null}
               <Txt variant="sub" accessibilityLabel={view.live.created.spoken} testID="reservation-created">
                 {view.live.created.text}
               </Txt>

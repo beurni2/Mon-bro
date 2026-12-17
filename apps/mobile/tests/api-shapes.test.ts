@@ -53,6 +53,7 @@ import {
   type MovementBody,
   type StockLineBody,
   isReservation,
+  isReservationPage,
   isReservationPreview,
 } from "../src/api/shapes.ts";
 
@@ -758,4 +759,34 @@ test("a reservation's preview and the reservation are read as the contract gives
   );
   // A field the contract adds later is no reason to refuse it.
   expect(isReservation({ ...reservation, something_new: 1 })).toBe(true);
+});
+
+test("the buyer's reservations are read as the contract gives them; one missing what a card shows is refused (app/st2-my-reservations)", () => {
+  const pages = examples("listMyReservations") as { items: Record<string, unknown>[] }[];
+  expect(pages.length).toBeGreaterThan(1);
+  for (const value of pages) expect(isReservationPage(value)).toBe(true);
+  const page = pages.find((one) => one.items.length > 0) as { items: Record<string, unknown>[] };
+  const [summary] = page.items as [Record<string, unknown>];
+  const one = (fields: Record<string, unknown>) => isReservationPage({ ...page, items: [{ ...summary, ...fields }] });
+  // What Mes réservations' and Accueil's cards show, each one required.
+  for (const field of [
+    "id",
+    "reference",
+    "state",
+    "branch",
+    "title",
+    "quantity",
+    "amount_due_xof",
+    "deadline",
+    "on_hold",
+  ])
+    expect([field, one({ [field]: undefined })]).toEqual([field, false]);
+  expect(isReservationPage({ ...page, server_time: undefined })).toBe(false);
+  expect(one({ state: "held" })).toBe(false);
+  expect(one({ quantity: 0 })).toBe(false);
+  expect(one({ amount_due_xof: 1.5 })).toBe(false);
+  expect(one({ reference: "k7qm-4txd" })).toBe(false);
+  expect(isReservationPage({ ...page, next_cursor: 3 })).toBe(false);
+  // A field the contract adds later (the reserved product, say) is no reason to refuse it.
+  expect(one({ something_new: 1 })).toBe(true);
 });

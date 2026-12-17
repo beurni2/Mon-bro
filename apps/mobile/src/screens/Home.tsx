@@ -15,6 +15,14 @@
 // cherches ?") and the hero's "Trouve-moi ça" both start Trouve-moi ça (T66, FQ52): B05, or B06's
 // kept draft (src/requests/open.ts). The field is a way in, not a search of its own: Home's
 // search starts Trouve-moi ça only, never Le Prix du Jour or Les bons plans.
+//
+// Slice 7b (B04 / Retrait du jour, handoff 3's part 1 F01): a pickup due today moves ahead of
+// discovery (ux §05, "Behavior under change"): « Ton retrait du jour » (« Tes retraits du jour » for
+// several, built from components) and each reservation's card (src/screens/MyReservations.tsx
+// `ReservationCard`), under the greeting and before the search. F01's read-time line (« Jeudi 3
+// décembre · 9 h ») is left out, as B22's review leaves F37's: the card's deadline names the time
+// that matters. Offline, the panel above gives the profile's last refresh, not the list's; the
+// list's own refresh time shows on Mes réservations.
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { tb } from "../copy/index.ts";
@@ -26,6 +34,8 @@ import { Screen } from "../ui/Screen.tsx";
 import { color, radius, touch } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 import { BrandMark } from "../ui/Wordmark.tsx";
+import type { ReservationCardView } from "../requests/reservationWords.ts";
+import { ReservationCard } from "./MyReservations.tsx";
 import type { PlanKind } from "./Plans.tsx";
 import { StalePanel, type Stale } from "./Stale.tsx";
 
@@ -36,9 +46,11 @@ export type HomeProps = {
   onPlans: (kind: PlanKind) => void;
   /** The search field and "Trouve-moi ça": Trouve-moi ça (B05), or the draft kept (B06). */
   onFind?: (() => void) | undefined;
+  /** Slice 7b: the buyer's pickups due today, each opening its reservation (B22). */
+  pickups?: { cards: readonly ReservationCardView[]; onOpen: (reservationId: string) => void } | null | undefined;
 };
 
-export function Home({ name, zones, stale, onPlans, onFind }: HomeProps) {
+export function Home({ name, zones, stale, onPlans, onFind, pickups }: HomeProps) {
   return (
     <Screen testID="home" tabbed>
       <View style={styles.spread}>
@@ -58,6 +70,16 @@ export function Home({ name, zones, stale, onPlans, onFind }: HomeProps) {
         ) : null}
       </View>
       {stale ? <StalePanel stale={stale} id="home" /> : null}
+      {pickups && pickups.cards.length > 0 ? (
+        <View style={styles.pickups} testID="home-pickups">
+          <Txt variant="section" accessibilityRole="header">
+            {pickups.cards.length === 1 ? tb("home.pickupTitle") : tb("home.pickupsTitle")}
+          </Txt>
+          {pickups.cards.map((card) => (
+            <ReservationCard key={card.id} card={card} onOpen={pickups.onOpen} />
+          ))}
+        </View>
+      ) : null}
       {onFind ? (
         <Pressable
           onPress={onFind}
@@ -172,4 +194,5 @@ const styles = StyleSheet.create({
   sectionTitle: { flex: 2 },
   seeAll: { flex: 1 },
   pressed: { opacity: 0.7 },
+  pickups: { gap: 12 },
 });

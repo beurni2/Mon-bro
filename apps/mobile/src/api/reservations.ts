@@ -7,6 +7,11 @@
 // whitelisted to what B22 shows (`theirReservation`): never a pickup code (T13: B23 reads it, slice
 // 8), never the purchase's or the storefront's ids. Nothing here reaches the phone's storage
 // (src/api/keys.ts `reservation`: memory only, T14).
+// Slice 7b (B22 / Mes réservations, B04 / Retrait du jour): the buyer's reservations
+// (`listMyReservations`), each kept by its card's own fields (`ownReservation`) so Mes réservations
+// and Accueil's pickup due today read offline with the time of their last refresh (T52): the
+// reference, the state, the branch, the product's title, the quantity, the amount the counter
+// collects and the deadline. Never a code (T13): the list carries none, and nothing else is kept.
 import type { Period } from "./pro.ts";
 import { commandHeaders } from "./commands.ts";
 import { FailureError, fetched, type Fetched } from "./query.ts";
@@ -14,9 +19,11 @@ import { buyerVariant, type BuyerEntry } from "./requests.ts";
 import type { Send } from "./session.ts";
 import {
   isReservation,
+  isReservationPage,
   isReservationPreview,
   type ReservationBody,
   type ReservationCreateBody,
+  type ReservationPageBody,
   type ReservationPreviewBody,
 } from "./shapes.ts";
 
@@ -222,3 +229,59 @@ export async function cancelReservation(send: Send, key: string, reservationId: 
   );
   return ownAnswer(answer, reservationId);
 }
+
+/** A reservation in the buyer's list as the phone keeps it (slice 7b): its card's fields, nothing
+ * else. */
+export type OwnReservation = {
+  id: string;
+  /** Its purchase's reference, shown at the counter beside the code; never a secret (FQ48). */
+  reference: string;
+  state: ReservationState;
+  branch: { id: string; name: string; zone: string };
+  /** The product's title, as reserved. */
+  title: string;
+  quantity: number;
+  /** « À payer au retrait »: what the counter collects. */
+  amountDue: number;
+  deadline: string;
+  /** A support case holds it (spec §14, §17): not handed over, and not lapsing, until it resolves. */
+  onHold: boolean;
+};
+
+/** The buyer's reservations, with the server's time of the answer (T1: a deadline is read against
+ * it). */
+export type MyReservations = { items: OwnReservation[]; serverTime: string };
+
+type SummaryBody = ReservationPageBody["items"][number];
+
+/** The fields kept, by name: an answer's other fields, today's or a later contract's, never reach
+ * the phone's storage (T9's whitelist, on this side). */
+export const ownReservation = (summary: SummaryBody): OwnReservation => ({
+  id: summary.id,
+  reference: summary.reference,
+  state: summary.state,
+  branch: branchOf(summary),
+  title: summary.title,
+  quantity: summary.quantity,
+  amountDue: summary.amount_due_xof,
+  deadline: summary.deadline,
+  onHold: summary.on_hold,
+});
+
+/** The most reservations the list reads at once: the contract's largest page. À retirer comes first
+ * in the server's order, so a long history never hides one to collect. */
+export const MY_RESERVATIONS_AT_MOST = 100;
+
+/** `GET /v1/me/reservations`: the buyer's reservations, À retirer first (the nearest deadline
+ * first), then the history, the newest first. */
+export const myReservationsQuery = (send: Send) => async (): Promise<Fetched<MyReservations>> => {
+  const answer = await fetched(
+    send,
+    { method: "GET", path: "/v1/me/reservations", query: { limit: MY_RESERVATIONS_AT_MOST } },
+    isReservationPage,
+  );
+  return {
+    data: { items: answer.data.items.map(ownReservation), serverTime: answer.data.server_time },
+    at: answer.at,
+  };
+};
