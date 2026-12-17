@@ -578,12 +578,12 @@ function OpenProblemPanel({
     case "notThisAccount":
       return panel(t("support.reason.failedTitle"), t("support.reason.notThisAccount"));
     case "ownAccount":
-      // A rule, not a failure: no access opened, and nothing more to send here (the form goes); a
-      // case opened here, or one in doubt, stays said.
+      // A rule, not a failure: nothing opens on the operator's own account, neither a case nor an
+      // access, so no earlier send is left in doubt (steps.ts), and nothing more to send here (the
+      // form goes).
       return (
         <StatusPanel tone="neutral" title={t("support.reason.failedTitle")} role="alert" titleId="problem-title">
-          <p>{t("support.reason.ownAccount")}</p>
-          {doubt ? <p>{t("support.reason.maybeOpened")}</p> : null}
+          <p>{t(problem.at === "case" ? "support.reason.ownAccountCase" : "support.reason.ownAccount")}</p>
           <p className="secondary">{t("common.reference", { reference: problem.reference })}</p>
           {back}
         </StatusPanel>
