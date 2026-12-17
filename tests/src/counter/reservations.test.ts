@@ -706,20 +706,31 @@ describe("reading a reservation (getReservation, listMyReservations, listBranchR
     }
   });
 
-  it("lists the buyer's reservations: reserved first by deadline, then the others newest first; by state now; in pages", async () => {
+  it("lists the buyer's reservations: reserved first by deadline, then the others newest first; by state now; in pages; each with its product as the reservation reads it", async () => {
     const zone = await area();
     const at = await seller(zone.id, [[hisense, "new"]]);
     const awa = await shopper([zone.id]);
+    // c is another variant, at another shop: each summary must carry its own reservation's product.
+    admin = await operator(kit, "admin"); // Studio's session lasts 15 minutes of the clock earlier tests moved.
+    const title = `Lumo 55 ${word("v")} ${tag}`;
+    const lumo = await catalog.variant(idOf(family), title, {
+      attributes: [size(55), wifi(true)],
+      conditions: ["new"],
+    });
+    const elsewhere = await seller(zone.id, [[lumo, "new"]]);
+    const fifty = { type: "number", key: "ecran_pouces", value: 55, importance: "required", source: "explicit" };
     const first = await published(awa);
     const second = await published(awa);
-    const third = await published(awa);
+    const third = await published(awa, publication({ requirements: [fifty] }));
     const a = made(await reserve(awa, reservation(await offered(first, at))));
     kit.clock.advance(1_000);
     const b = made(await reserve(awa, reservation(await offered(second, at))));
     kit.clock.advance(1_000);
-    const c = made(await reserve(awa, reservation(await offered(third, at))));
+    const c = made(await reserve(awa, reservation(await offered(third, elsewhere))));
     // b cancelled: it goes to the history.
     made(await cancel(awa, idOf(b), 1));
+    // Lumo's next version, published after the reservation: the list keeps the version reserved (T72).
+    await catalog.publish(await catalog.save(lumo, { title: `${title} bis` }));
     const all = await mine(awa);
     expect(all.statusCode).toBe(200);
     expect(items(all).map(idOf)).toEqual([idOf(a), idOf(c), idOf(b)]);
@@ -729,17 +740,31 @@ describe("reading a reservation (getReservation, listMyReservations, listBranchR
       "state",
       "branch",
       "title",
+      "product",
       "quantity",
       "amount_due_xof",
       "deadline",
       "on_hold",
       "stock_exception",
     ]);
+    // Each summary's product is its reservation's own, cancelled ones too: the variant at the version reserved.
+    for (const summary of items(all)) {
+      const whole = (await read(awa, idOf(summary))).json<Json>();
+      expect(summary["product"]).toEqual(whole["product"]);
+      expect(summary["title"]).toBe((whole["product"] as { variant: { title: string } }).variant.title);
+    }
+    expect(items(all).map((summary) => summary["product"])).toMatchObject([
+      { variant: { id: idOf(hisense) }, condition: "new", alternative: false },
+      { variant: { id: idOf(lumo), title }, catalog_version: 1, condition: "new", alternative: false },
+      { variant: { id: idOf(hisense) }, condition: "new", alternative: false },
+    ]);
     expect(items(await mine(awa, "?state=cancelled")).map(idOf)).toEqual([idOf(b)]);
     const page = await mine(awa, "?limit=1");
     expect(items(page).map(idOf)).toEqual([idOf(a)]);
     const next = page.json<Json>()["next_cursor"] as string;
-    expect(items(await mine(awa, `?limit=1&cursor=${next}`)).map(idOf)).toEqual([idOf(c)]);
+    const later = items(await mine(awa, `?limit=1&cursor=${next}`));
+    expect(later.map(idOf)).toEqual([idOf(c)]);
+    expect(later[0]?.["product"]).toEqual(items(all)[1]?.["product"]);
     expect((await mine(awa, `?cursor=${idOf(a).replace("rsv_", "off_")}`)).json<Json>()).toMatchObject({
       code: "INVALID_REQUEST",
       param: "cursor",

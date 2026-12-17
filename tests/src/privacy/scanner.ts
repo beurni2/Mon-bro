@@ -382,6 +382,7 @@ export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Recor
       "state",
       "branch",
       "title",
+      "product",
       "quantity",
       "amount_due_xof",
       "deadline",
@@ -1327,6 +1328,9 @@ const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   closeIntent: intentUrls(),
   updateIntent: intentUrls("intent"),
   listMyIntents: [squares("self", "items", "[]", "image")],
+  // A reservation's product, at the version reserved, to its buyer (T72): its variant's squares.
+  getReservation: [squares("self", "product", "variant", "image")],
+  listMyReservations: [squares("self", "items", "[]", "product", "variant", "image")],
   // Slice 3's second part: a lead's photos (each its own checked copy), its product's image and the
   // branch's matched variants' squares, to the branch's staff the predicate admits (T14, T65).
   listLeads: [

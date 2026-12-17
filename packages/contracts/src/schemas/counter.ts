@@ -145,13 +145,14 @@ export const Reservation = named(
 
 export const ReservationSummary = named(
   "ReservationSummary",
-  "A reservation in the buyer's list (B22 / Mes réservations; B04's pickup due).",
+  "A reservation in the buyer's list (B22 / Mes réservations; B04's pickup due), with its product as the reservation carries it (the variant at the catalog version reserved, its approved image if any, its condition and whether it's an alternative).",
   Type.Object({
     id: id(),
     reference: reference("Its purchase's reference."),
     state: ReservationState,
     branch: BranchRef,
     title: Type.String({ description: "The product's title, as reserved." }),
+    product: OfferProduct,
     quantity: quantity(),
     amount_due_xof: amountXof("What the counter collects."),
     deadline: instant("When the hold ends."),
