@@ -15,10 +15,10 @@
 //   the reason was edited never says nothing changed while the account may be open.
 // - A resolved case (STATE_CONFLICT) leaves the account's list, a case not of this account
 //   (INVALID_REQUEST naming case_id) asks for another, an account gone (NOT_FOUND) asks for a new
-//   search; FORBIDDEN shows the refused state without signing out, but for an operator whose roles
-//   may open accounts, where it means the account is the operator's own (the contract's
-//   openStudioAccount): the form says so and stays; 401 ends the session. The reason and the words
-//   typed stay in the page on every failure.
+//   search; FORBIDDEN shows the refused state without signing out, but where it names `account_id`,
+//   at the case's opening or the account's: the account is the operator's own (ADR-058), which the
+//   page says, with no form to send again; 401 ends the session. The reason and the words typed stay
+//   in the page on every failure.
 // - Past its limit (20 searches in 10 minutes per operator, T13), the search answers RATE_LIMITED
 //   with the seconds to wait, which the page says.
 // - The same key sent again, once the access it opened has ended, answers STATE_CONFLICT too: after
@@ -42,7 +42,7 @@ import {
   type CommandKey,
 } from "../../../src/command.ts";
 import { duration } from "../../../src/format.ts";
-import { allows, type StudioRole } from "../../../src/roles.ts";
+import type { StudioRole } from "../../../src/roles.ts";
 import {
   casesOf,
   matchOf,
@@ -85,8 +85,9 @@ export type OpenProblem =
   | { readonly kind: "notThisAccount" }
   /** The account is gone (NOT_FOUND). */
   | { readonly kind: "gone" }
-  /** The operator's own account (FORBIDDEN to roles that may open accounts): nothing more to send. */
-  | { readonly kind: "ownAccount"; readonly reference: string }
+  /** The operator's own account (FORBIDDEN naming `account_id`), refused at the case's opening (no
+   * case opened) or the account's: nothing more to send. */
+  | { readonly kind: "ownAccount"; readonly at: "case" | "access"; readonly reference: string }
   /** STATE_CONFLICT to a key whose access was in doubt: the case resolved, or that access ended. */
   | { readonly kind: "resolvedOrEnded" }
   /** A new case is in doubt and its words changed since: nothing sent. */
@@ -365,7 +366,17 @@ async function openCase(
     case "UNAUTHENTICATED":
       return { outcome: { ended: true } };
     case "FORBIDDEN":
-      return { outcome: await refused("createStudioSupportCase", result.error.request_id) };
+      // Naming the account: the operator's own, on which no case opens and no access either (ADR-058),
+      // so nothing was written, by this send or by one still in doubt. A role's refusal names nothing.
+      return result.error.param === "account_id"
+        ? {
+            outcome: stay({
+              ...base(from, false, undefined),
+              caseCommand,
+              problem: { kind: "ownAccount", at: "case", reference: result.error.request_id },
+            }),
+          }
+        : { outcome: await refused("createStudioSupportCase", result.error.request_id) };
     case "NOT_FOUND":
       return after({ kind: "gone" });
     case "IDEMPOTENCY_MISMATCH":
@@ -406,14 +417,16 @@ async function openAccount(
   switch (result.error.code) {
     case "UNAUTHENTICATED":
       return { ended: true };
-    case "FORBIDDEN": {
-      // The contract refuses an operator their own account. To roles that may open accounts, that's
-      // the refusal; to others, or roles unread, it's the roles'.
-      const roles = await viewerRoles();
-      return allows(roles, "openStudioAccount")
-        ? after({ kind: "ownAccount", reference: result.error.request_id })
-        : stay({ view: "refused", operation: "openStudioAccount", roles, reference: result.error.request_id });
-    }
+    case "FORBIDDEN":
+      // Naming the account: the operator's own (ADR-058), on which no access opens and no case either,
+      // so no send still in doubt opened one. A role's refusal names nothing.
+      return result.error.param === "account_id"
+        ? stay({
+            ...base(from, false, undefined),
+            openCommand,
+            problem: { kind: "ownAccount", at: "access", reference: result.error.request_id },
+          })
+        : refused("openStudioAccount", result.error.request_id);
     case "STATE_CONFLICT": {
       // The key sent was one in doubt: its access may have opened and ended since. The case stays,
       // and the next send takes a new key, whose answer says which.

@@ -217,6 +217,7 @@ const reportedIntentId = "int_tv43_r";
 const offerAwa = { id: "off_tv43_r_awa", branch: branches.maisonAwaGounghin, state: "sent", total_xof: 135_000 };
 const intentReport = {
   id: "rpt_int_tv43_r",
+  state: "open",
   branch: branches.wendElectroniquePissy,
   reason: "other",
   note: "La description promet un modèle qui n’existe pas au catalogue.",
@@ -523,6 +524,7 @@ export const SUPPORT_EXAMPLES: Record<string, Examples> = {
       value: {
         ...reportedIntent(DECIDED),
         state: "removed",
+        reports: [{ ...intentReport, state: "decided" }],
         offers: [{ ...offerAwa, state: "ended" }],
         decisions: [removal],
       },
@@ -537,7 +539,7 @@ export const SUPPORT_EXAMPLES: Record<string, Examples> = {
         buyer: debbyAccount.reference,
         offers: [offerAwa],
         effect,
-        expires_at: "2026-12-02T10:40:00Z",
+        expires_at: "2026-12-02T10:20:00Z",
         server_time: "2026-12-02T10:10:00Z",
       },
     },
@@ -579,6 +581,10 @@ export const SUPPORT_EXAMPLES: Record<string, Examples> = {
       value: { items: [messageReport], server_time: "2026-12-02T10:00:00Z" },
     },
     empty: { summary: "No reported message", value: emptyPage("2026-12-02T10:00:00Z") },
+  },
+  getStudioMessageReport: {
+    open: { summary: "The message as reported, and the report", value: messageReport },
+    hidden: { summary: "Hidden, with the reason", value: hiddenMessage },
   },
   decideStudioMessageReport: {
     hidden: { summary: "Hidden: it reads hidden in its thread, and stays recorded", value: hiddenMessage },

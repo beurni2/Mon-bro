@@ -347,6 +347,7 @@ export interface AuditEvent {
     | "account"
     | "review_report"
     | "thread_message_report"
+    | "intent"
     /** None only for a search of accounts, which records who and when, never what (0033; T13). */
     | null;
   readonly targetId: string | null;
@@ -422,7 +423,8 @@ export interface OutboxEvent {
     | "support_case.resolved"
     | "support_case.appealed"
     | "review.hidden"
-    | "thread.message_hidden";
+    | "thread.message_hidden"
+    | "intent.removed";
   readonly aggregateType:
     | "locality"
     | "zone"

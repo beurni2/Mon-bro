@@ -79,7 +79,9 @@ export function unansweredAfter(
  *   of the first attempt. The API throttles no Studio command yet; this assumes any future limit is
  *   checked there, the safe reading.
  * The refusals the API gives before the key without saying anything of it (UNAUTHENTICATED,
- * FORBIDDEN) end the step: the session, or the refused view.
+ * FORBIDDEN) end the step: the session, or the refused view. One FORBIDDEN doesn't: S04's naming the
+ * operator's own account, which keeps the page and settles every send on that account, since nothing
+ * opens there (ADR-058; app/(studio)/litiges/steps.ts).
  */
 export function settlesDoubt(code: string): boolean {
   return code !== "RATE_LIMITED" && code !== "IDEMPOTENCY_MISMATCH";

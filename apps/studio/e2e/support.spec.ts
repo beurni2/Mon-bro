@@ -195,8 +195,8 @@ test("S04 / Motif d'accès: the operator's own account is refused, with the way 
   );
   await expect(refusedHere).toContainText("Référence req_web_open_own");
   await expect(page.locator("#problem-title")).toBeFocused();
-  // Not the roles' refusal: the account stays shown, masked; the form goes, since another send would
-  // only open another case on this account, and the way back leads to the search.
+  // Not the roles' refusal: the account stays shown, masked; the form goes, since nothing opens on
+  // this account, and the way back leads to the search.
   await expect(title(page)).toHaveText("Justifier l’accès au compte");
   await expect(reasonField(page)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Ouvrir le compte pour ce dossier" })).toHaveCount(0);
@@ -207,6 +207,50 @@ test("S04 / Motif d'accès: the operator's own account is refused, with the way 
   await refusedHere.getByRole("button", { name: "Revenir à la recherche" }).click();
   await expect(title(page)).toHaveText("Assistance acheteurs");
   expect(await sent("/v1/studio/account-accesses")).toHaveLength(1);
+});
+
+test("S04 / Motif d'accès: no case opens on the operator's own account, not even one in doubt, and the way back keeps the results", async ({
+  page,
+  context,
+}) => {
+  await signedIn(context, { searchStudioAccounts: "example=web-accounts-two", createStudioSupportCase: "code=502" });
+  await page.goto("/litiges");
+  await searchFor(page, "0001");
+  await page.getByRole("button", { name: "Indiquer le motif d’accès au compte K7MW-3QAD", exact: true }).click();
+  await page.getByRole("combobox", { name: "Objet du nouveau dossier" }).selectOption("account_recovery");
+  await page.getByRole("textbox", { name: "Ce que la personne a demandé" }).fill("Numéro déclaré perdu par téléphone.");
+  await reasonField(page).fill("Examiner la déclaration de numéro perdu.");
+  // No answer: the case may have opened.
+  await page.getByRole("button", { name: "Ouvrir le compte pour ce dossier" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Dossier peut-être ouvert" })).toBeVisible();
+  // The same send again, under the same key: the API refuses it as the operator's own account, so
+  // neither it nor the send in doubt opened a case (ADR-058).
+  await mock(context, {
+    searchStudioAccounts: "example=web-accounts-two",
+    createStudioSupportCase: "example=web-case-own-account",
+  });
+  await page.getByRole("button", { name: "Ouvrir le compte pour ce dossier" }).click();
+  const refusedHere = page.getByRole("alert").filter({ hasText: "Compte non ouvert" });
+  await expect(refusedHere).toContainText(
+    "Vous ne pouvez pas ouvrir de dossier sur votre propre compte. Un autre membre de l’équipe peut s’en charger.",
+  );
+  await expect(refusedHere).toContainText("Référence req_web_case_own");
+  await expect(page.locator("#problem-title")).toBeFocused();
+  await expect(page.getByText("a peut-être déjà ouvert un dossier")).toHaveCount(0);
+  await expect(reasonField(page)).toHaveCount(0);
+  const cases = await sent("/v1/studio/support-cases");
+  expect(cases).toHaveLength(2);
+  expect(cases[1]?.idempotencyKey).toBe(cases[0]?.idempotencyKey);
+  expect(await sent("/v1/studio/account-accesses")).toEqual([]);
+  await noWholeNumber(page);
+  await accessible(page);
+  await shoot(page, "S04-motif-propre-compte-dossier", ["1280", "390"]);
+  // Nothing opened, so the way back leads to the results the account was chosen from.
+  await refusedHere.getByRole("button", { name: "Revenir à la recherche" }).click();
+  await expect(title(page)).toHaveText("Assistance acheteurs");
+  await expect(
+    page.getByRole("button", { name: "Indiquer le motif d’accès au compte K7MW-3QAD", exact: true }),
+  ).toBeVisible();
 });
 
 test("S04 / Motif d'accès: a new case opened once, then the account opened for it under one key", async ({

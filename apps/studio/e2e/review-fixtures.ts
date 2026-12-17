@@ -152,6 +152,15 @@ export const REVIEW_FIXTURES: Readonly<Record<string, WebFixture>> = {
     ...list,
     body: { items: [awaEarlierHidden, awaKept], server_time: READ },
   },
+  // A cursor the API no longer takes.
+  "web-reviews-bad-cursor": {
+    ...list,
+    status: 422,
+    body: {
+      ...error("INVALID_REQUEST", "La demande est incomplète ou mal formée.", "req_web_reviews_cursor"),
+      param: "cursor",
+    },
+  },
   // One branch's reports, any state.
   "web-reviews-branch": {
     ...list,

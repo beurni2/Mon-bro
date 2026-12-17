@@ -196,7 +196,7 @@ export class Counter {
   finance = (at: Shop) => staff(this.kit, at.merchantId, at.branchId, "finance");
 
   /** A request for a 43-inch screen, new, by `who`, published. */
-  async published(who: Person): Promise<Json> {
+  async published(who: Person, overrides: Json = {}): Promise<Json> {
     return made(
       await call(this.kit, "POST", "/v1/intents", who.access, {
         payload: {
@@ -210,6 +210,7 @@ export class Counter {
           description: "Un écran pour le salon",
           accepts_alternatives: false,
           warranty: "preferred",
+          ...overrides,
         },
         headers: keyed(randomUUID()),
       }),

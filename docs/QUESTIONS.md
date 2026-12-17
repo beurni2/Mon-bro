@@ -513,3 +513,4 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - **Default:** the branch reads a hidden review marked hidden, with its ratings, its month and the branch's own response, without the review's text; its author still reads their own text, marked hidden (B24); Studio reads it all (S04).
     - The other readings: the branch keeps reading the text; the author loses it too.
     - Needed by: the api lane's slice 8, part 3 (`api/st2-moderation`), and the app lane's Espace Pro reviews.
+    - Decided by the founder on 17 December 2026, in the api thread, by choosing "Merge at c9b41ed" on PR #187's decision card, which named FQ91's default as standing (18:29 UTC): the default.

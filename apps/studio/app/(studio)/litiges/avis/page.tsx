@@ -7,7 +7,8 @@
 // decision once made, and "Examiner" (its link carries the filters, which "Revenir à la file" keeps,
 // ux §19). "Dernière actualisation" from the answer's `server_time` (T52); the two empty states ux §19
 // tells apart, one at a time (F07 draws both side by side, handoff 3's check D1). Pages follow the
-// API's cursor (`?curseur=`), opaque to Studio. F07's "Rechercher une référence" isn't built: the
+// API's cursor (`?curseur=`), opaque to Studio; one the API refuses (INVALID_REQUEST naming `cursor`,
+// an old link) reads the first page. F07's "Rechercher une référence" isn't built: the
 // contract lists reports by state and branch only. Only the fields shown reach the page
 // (src/review-reports.ts pickReportPage).
 // A session the API no longer takes (401) is signed out at /deconnexion; a role the page lacks (403)
@@ -93,6 +94,10 @@ export default async function ReviewReportQueuePage({
 
   if (!result.ok && result.kind === "error" && result.error.code === "UNAUTHENTICATED") {
     redirect("/deconnexion?motif=session");
+  }
+  if (cursor !== null && !result.ok && result.kind === "error") {
+    const { code, param } = result.error;
+    if (code === "INVALID_REQUEST" && param === "cursor") redirect(queueHref(filter));
   }
   if (!result.ok && result.kind === "error" && result.error.code === "FORBIDDEN") {
     return (
