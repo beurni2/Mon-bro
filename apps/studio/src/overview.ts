@@ -1,10 +1,10 @@
 // S01 / Bureau's tiles (F47; ux §19): one per queue the overview counts, in F47's order, each with its
 // words and, while cases wait and the viewer's roles may read its queue, the link to it. Slice 8's
-// contract adds four queues (support cases not resolved; reported requests, reviews and messages not
-// decided). Their words are here before it lands, so the overview names every queue the API may
-// count. A queue Studio has no words for is left out rather than shown under a key, and a queue whose
-// page Studio hasn't built yet (reported requests and messages) has no link. The cases' link opens
-// S04 / Dossiers on every state: the contract filters by one state, and "not resolved" is three.
+// contract (api PR #180) added four queues: support cases not resolved; reported requests, reviews
+// and messages not decided. A queue Studio has no words for is left out rather than shown under a
+// key, and a queue whose page Studio hasn't built yet (reported requests and messages) has no link.
+// The cases' link opens S04 / Dossiers on every state: the contract filters by one state, and "not
+// resolved" is three.
 import type { OverviewBody } from "./api.ts";
 import { allows, type StudioOperation, type StudioRole } from "./roles.ts";
 import type { StringKey } from "./strings.ts";

@@ -9,7 +9,10 @@
 // Each form posts to the server action before the page's scripts run too (T13), carrying the case's
 // version and the API's time of the page's read; what was typed is the page's own state, kept on
 // every failure (`sendWith`) and cleared once its step is done. How the last step ended shows above
-// the forms, and focus moves there.
+// the forms, and focus moves there. A refusal of the operator's roles, or a case gone, ends every step:
+// the page's read no longer says what this operator may do, so no form is offered again until the
+// page is read again, as S04 / Avis signalé does. That answer settles its own step's key; another
+// step still in doubt is said in its panel, since reading the page again starts every step afresh.
 import Link from "next/link";
 import { useActionState, useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
 
@@ -38,9 +41,12 @@ function ResultPanel({
   action,
   result,
   doubt,
+  back,
 }: {
   readonly action: CaseAction;
   readonly result: Result;
+  /** The queue as the page was opened from, its filters kept. */
+  readonly back: string;
   /** An earlier send of the page still in doubt: a refusal then says it may have been made, never that
    * nothing changed. */
   readonly doubt: boolean;
@@ -69,7 +75,8 @@ function ResultPanel({
         t("cases.actions.goneTitle"),
         <>
           <p>{t("cases.actions.gone")}</p>
-          <Link className="link-button" href="/litiges/dossiers" prefetch={false}>
+          {doubt ? <p className="strong">{t("common.earlier")}</p> : null}
+          <Link className="link-button" href={back} prefetch={false}>
             {t("cases.case.back")}
           </Link>
         </>,
@@ -98,7 +105,8 @@ function ResultPanel({
           reference={result.reference}
           titleId="result-title"
         >
-          <Link className="secondary-button" href="/litiges/dossiers" prefetch={false}>
+          {doubt ? <p className="strong">{t("common.earlier")}</p> : null}
+          <Link className="secondary-button" href={back} prefetch={false}>
             {t("cases.case.back")}
           </Link>
         </Refused>
@@ -159,6 +167,7 @@ export function CaseActions({
   readAt,
   allowed,
   studioCase,
+  back,
   initial,
 }: {
   readonly caseId: string;
@@ -168,6 +177,8 @@ export function CaseActions({
   readonly allowed: Allowed;
   /** Whether Studio opened the case: its buyer never reads it. */
   readonly studioCase: boolean;
+  /** The queue as the page was opened from, its filters kept. */
+  readonly back: string;
   readonly initial: CaseActionState;
 }) {
   const [state, act, pending] = useActionState(caseStep, initial);
@@ -237,8 +248,15 @@ export function CaseActions({
       : tooLong(value, TEXT_MAX)
         ? t("cases.actions.tooLong", { max: TEXT_MAX })
         : t("cases.actions.missingText");
-  const decision: CaseAction | null =
-    allowed.resolve.length > 0 ? "resolve" : allowed.answerAppeal ? "answer_appeal" : null;
+  // A refusal of the role, or a case gone, ends the steps (the header says why).
+  const ended = state.last?.result.kind === "forbidden" || state.last?.result.kind === "gone";
+  const decision: CaseAction | null = ended
+    ? null
+    : allowed.resolve.length > 0
+      ? "resolve"
+      : allowed.answerAppeal
+        ? "answer_appeal"
+        : null;
   const hidden = (action: CaseAction) => (
     <>
       <input type="hidden" name="action" value={action} />
@@ -255,9 +273,10 @@ export function CaseActions({
           action={state.last.action}
           result={state.last.result}
           doubt={Object.keys(state.unanswered).length > 0}
+          back={back}
         />
       )}
-      {!allowed.take && !allowed.decisionForAdmin ? null : (
+      {ended || (!allowed.take && !allowed.decisionForAdmin) ? null : (
         <section className="card stack" aria-labelledby="actions-title">
           <h2 id="actions-title" className="card-lead">
             {t("cases.actions.title")}
@@ -357,7 +376,7 @@ export function CaseActions({
           </form>
         </section>
       )}
-      {allowed.message ? (
+      {!ended && allowed.message ? (
         <section className="card stack" aria-labelledby="message-title">
           <h2 id="message-title" className="card-lead">
             {t("cases.actions.messageTitle")}
@@ -379,26 +398,28 @@ export function CaseActions({
           </form>
         </section>
       ) : null}
-      <section className="card stack" aria-labelledby="note-title">
-        <h2 id="note-title" className="card-lead">
-          {t("cases.actions.noteTitle")}
-        </h2>
-        <form action={act} onSubmit={submitFor("note")} className="stack" noValidate>
-          {hidden("note")}
-          <TextField
-            id="field-note"
-            name="text"
-            label={t("cases.actions.noteLabel")}
-            help={t("cases.actions.noteHelp")}
-            missing={textMissing("note", note)}
-            value={note}
-            onChange={setNote}
-          />
-          <button type="submit" className="secondary-button wide-button" disabled={pending}>
-            {sending("note") ? t("cases.actions.sending") : t("cases.actions.noteSubmit")}
-          </button>
-        </form>
-      </section>
+      {ended ? null : (
+        <section className="card stack" aria-labelledby="note-title">
+          <h2 id="note-title" className="card-lead">
+            {t("cases.actions.noteTitle")}
+          </h2>
+          <form action={act} onSubmit={submitFor("note")} className="stack" noValidate>
+            {hidden("note")}
+            <TextField
+              id="field-note"
+              name="text"
+              label={t("cases.actions.noteLabel")}
+              help={t("cases.actions.noteHelp")}
+              missing={textMissing("note", note)}
+              value={note}
+              onChange={setNote}
+            />
+            <button type="submit" className="secondary-button wide-button" disabled={pending}>
+              {sending("note") ? t("cases.actions.sending") : t("cases.actions.noteSubmit")}
+            </button>
+          </form>
+        </section>
+      )}
     </div>
   );
 }

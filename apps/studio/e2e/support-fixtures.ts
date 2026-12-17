@@ -5,7 +5,6 @@
 // opened at 09:05 for an hour and its two sessions revoked at 09:10. A second account found by the
 // same digits, K7MW-3QAD, has no case yet: Studio opens N4TG-8BZE for it. A third, with a deletion
 // request D9PL-2KXM. Accounts read by a random reference and the number's last two digits (T13).
-import { caseOpenedBy } from "./case-fixtures.ts";
 import type { WebFixture } from "./fixtures.ts";
 
 const ben = { user_id: "usr_founder", display_name: "Ben" };
@@ -136,7 +135,7 @@ export const SUPPORT_FIXTURES: Readonly<Record<string, WebFixture>> = {
       statement: "Numéro déclaré perdu par téléphone.",
       evidence: [],
       on_hold: false,
-      ...caseOpenedBy("studio"),
+      opened_by: "studio",
       history: [{ kind: "opened", at: "2026-12-04T09:02:00Z", text: "Numéro déclaré perdu par téléphone.", by: ben }],
       version: 1,
       opened_at: "2026-12-04T09:02:00Z",

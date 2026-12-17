@@ -61,6 +61,51 @@ test("the pilot's overview counts branches and open cases", async ({ page, conte
   await shoot(page, "S01-bureau");
 });
 
+test("the six queues come in F47's order, and each built queue with cases waiting links to its page", async ({
+  page,
+  context,
+}) => {
+  await plant(context, "__Host-mb_session", studioSession());
+  await mock(context, { getStudioOverview: "example=web-overview-queues" });
+  await page.goto("/");
+  await expect(page.getByText("Vos rôles : Administration")).toBeVisible();
+  const tiles = page.getByRole("list").filter({ has: page.getByRole("heading", { name: "Boutiques à examiner" }) });
+  // The API's order isn't F47's: the tiles follow F47 (src/overview.ts QUEUES).
+  await expect(tiles.getByRole("listitem")).toHaveText([
+    /^Boutiques à examiner\s*1\s*Examiner les dossiers$/u,
+    /^Catalogue à compléter\s*2\s*Examiner les propositions$/u,
+    /^Dossiers à résoudre\s*3\s*Traiter les dossiers d’assistance$/u,
+    /^Demandes signalées\s*0\s*Aucun dossier à traiter$/u,
+    /^Avis signalés\s*1\s*Examiner les avis$/u,
+    // S04 / Messages signalés isn't built yet: the count, and no link (T49).
+    /^Messages signalés\s*2$/u,
+  ]);
+  await expect(tiles.getByRole("link")).toHaveCount(4);
+  await expect(tiles.getByRole("link", { name: "Traiter les dossiers d’assistance" })).toHaveAttribute(
+    "href",
+    "/litiges/dossiers",
+  );
+  await expect(tiles.getByRole("link", { name: "Examiner les avis" })).toHaveAttribute("href", "/litiges/avis");
+  await accessible(page);
+  await shoot(page, "S01-bureau-files-litiges");
+});
+
+test("support's overview links only the queues support may list, never the catalogue's", async ({ page, context }) => {
+  await plant(context, "__Host-mb_session", studioSession());
+  await mock(context, { getStudioOverview: "example=web-overview-queues-support" });
+  await page.goto("/");
+  await expect(page.getByText("Vos rôles : Support")).toBeVisible();
+  const tiles = page.getByRole("list").filter({ has: page.getByRole("heading", { name: "Boutiques à examiner" }) });
+  await expect(tiles.getByRole("listitem")).toHaveCount(6);
+  // Proposals wait, but listing them is an admin's (src/roles.ts): the count, and no link.
+  await expect(tiles.getByRole("listitem").nth(1)).toHaveText(/^Catalogue à compléter\s*2$/u);
+  await expect(tiles.getByRole("link")).toHaveText([
+    "Examiner les dossiers",
+    "Traiter les dossiers d’assistance",
+    "Examiner les avis",
+  ]);
+});
+
 test("production's overview carries no environment badge (D2)", async ({ page, context }) => {
   await plant(context, "__Host-mb_session", studioSession());
   await mock(context, { getStudioOverview: "example=web-prod" });

@@ -79,17 +79,32 @@ const openOuagadougou = {
   effective_at: "2026-12-02T09:05:00Z",
 };
 
-const overviewBody = (roles: readonly string[], environment: "dev" | "prod" = "dev") => ({
-  viewer_roles: roles,
-  localities: { active: 1, inactive: 1 },
-  active_branches: 7,
-  queues: [
+const overviewBody = (
+  roles: readonly string[],
+  environment: "dev" | "prod" = "dev",
+  queues: readonly { readonly queue: string; readonly open: number }[] = [
     { queue: "catalog_proposals", open: 0 },
     { queue: "verifications", open: 0 },
   ],
+) => ({
+  viewer_roles: roles,
+  localities: { active: 1, inactive: 1 },
+  active_branches: 7,
+  queues,
   environment,
   server_time: SERVER_TIME,
 });
+
+// The six queues slice 8's contract counts (api PR #180), given out of F47's order: no reported
+// request waits, and the others have cases.
+const sixQueues = [
+  { queue: "message_reports", open: 2 },
+  { queue: "support_cases", open: 3 },
+  { queue: "verifications", open: 1 },
+  { queue: "review_reports", open: 1 },
+  { queue: "intent_reports", open: 0 },
+  { queue: "catalog_proposals", open: 2 },
+];
 
 // S03's verification (handoff 2's F38 to F44; handoff 1's F52 to F54): Maison Awa's dossier, sent
 // again after a request for information, with two branches, two documents and a category the
@@ -1041,6 +1056,9 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   // Studio's other roles (spec §32): support reads the geography; finance doesn't.
   "web-support": { ...overview, body: overviewBody(["support"]) },
   "web-finance": { ...overview, body: overviewBody(["finance"]) },
+  // S01 / Bureau with the six queues, read by an admin, then by support.
+  "web-overview-queues": { ...overview, body: overviewBody(["admin"], "dev", sixQueues) },
+  "web-overview-queues-support": { ...overview, body: overviewBody(["support"], "dev", sixQueues) },
   // D2: on `prod`, the head shows no environment's badge.
   "web-prod": { ...overview, body: overviewBody(["admin"], "prod") },
   // F33: the television, with its note and two photos.

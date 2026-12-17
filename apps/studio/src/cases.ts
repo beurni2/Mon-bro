@@ -125,12 +125,18 @@ function pickAccount(value: unknown): CaseAccount | null {
   return typeof suffix === "string" && SUFFIX.test(suffix) ? { reference: value["reference"], suffix } : null;
 }
 
+export const OPENERS = ["buyer", "studio"] as const;
+export type OpenedBy = (typeof OPENERS)[number];
+
 /** A case in the queue (StudioSupportCaseSummary). */
 export interface CaseSummary {
   readonly id: string;
   readonly reference: string;
   readonly kind: CaseKind;
   readonly state: CaseState;
+  /** Who opened it: its buyer, or Studio for the account, which its buyer never lists or reads
+   * (StudioSupportCaseSummary.opened_by). */
+  readonly openedBy: OpenedBy;
   readonly account: CaseAccount;
   /** What it's about: the product's title; null for a case about the account. */
   readonly subjectTitle: string | null;
@@ -146,6 +152,7 @@ export function pickSummary(value: unknown): CaseSummary | null {
   if (!isRecord(value) || !isId(value["id"]) || !isReference(value["reference"])) return null;
   const kind = oneOf(CASE_KINDS, value["kind"]);
   const state = oneOf(CASE_STATES, value["state"]);
+  const openedBy = oneOf(OPENERS, value["opened_by"]);
   const account = pickAccount(value["account"]);
   const title = optional(value["subject_title"], (v) => (isText(v, 500) ? shortened(v.trim()) : null));
   const assignee = optional(value["assignee"], pickOperator);
@@ -153,6 +160,7 @@ export function pickSummary(value: unknown): CaseSummary | null {
   if (
     kind === null ||
     state === null ||
+    openedBy === null ||
     account === null ||
     title === undefined ||
     assignee === undefined ||
@@ -167,6 +175,7 @@ export function pickSummary(value: unknown): CaseSummary | null {
     reference: value["reference"],
     kind,
     state,
+    openedBy,
     account,
     subjectTitle: title,
     onHold,
@@ -397,6 +406,7 @@ export function pickCase(value: unknown): SupportCase | null {
     reference: summary.reference,
     kind: summary.kind,
     state: summary.state,
+    openedBy: summary.openedBy,
     account: summary.account,
     onHold: summary.onHold,
     assignee: summary.assignee,
@@ -413,16 +423,10 @@ export function pickCase(value: unknown): SupportCase | null {
   };
 }
 
-/**
- * Whether Studio opened the case for the account (createStudioSupportCase): its buyer never lists or
- * reads it (the contract's StudioSupportCaseCreate), so nothing is written to them. A recovery is
- * only ever Studio's; another kind is Studio's when its `opened` step names the operator who acted,
- * since a buyer's own steps name none (StudioSupportEvent).
- */
-export function openedByStudio(c: Pick<SupportCase, "kind" | "history">): boolean {
-  if (c.kind === "account_recovery") return true;
-  const opened = c.history.find((event) => event.kind === "opened");
-  return opened !== undefined && opened.by !== null;
+/** Whether Studio opened the case for the account (createStudioSupportCase), as the API says
+ * (`opened_by`): its buyer never lists or reads it, so nothing is written to them (STATE_CONFLICT). */
+export function openedByStudio(c: Pick<SupportCase, "openedBy">): boolean {
+  return c.openedBy === "studio";
 }
 
 /** The outcomes a case may resolve with (StudioCaseResolve): with hold_lifted or
@@ -446,7 +450,7 @@ export interface Allowed {
 }
 
 export function allowedFor(
-  c: Pick<SupportCase, "state" | "onHold" | "kind" | "history">,
+  c: Pick<SupportCase, "state" | "onHold" | "openedBy">,
   roles: readonly StudioRole[] | null,
 ): Allowed {
   const admin = roles?.includes("admin") === true;
