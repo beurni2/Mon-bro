@@ -5,7 +5,7 @@ The api lane's slice 7 (`docs/plans/stage-2-api.md` section 10). Sources: spec �
 ## 1. Two PRs
 
 - **Part 1, this PR (`api/st2-storefront`):** the two public reads, the authorization module's decision for them, and the privacy matrix's rows. No migration and no contract change. A public storefront's `photos` is empty, FQ19's labelled missing-photo state, until part 2.
-- **Part 2 (`api/st2-storefront-photos`):** the branch photos' public derivatives (section 5). It needs a migration (0031), two worker jobs and an ADR, because it removes stored objects automatically (a photo taken off, a merchant no longer published), which `CLAUDE.md` puts on the ask-first list and ADR-046 approved for the catalog's images alone.
+- **Part 2 (`api/st2-storefront-photos`):** the branch photos' public copies (section 5). It needs a migration (0031), two worker jobs and ADR-056 (the coordinator's number), because it removes stored objects automatically (a photo taken off, a merchant no longer published), which `CLAUDE.md` puts on the ask-first list and ADR-046 approved for the catalog's images alone.
 
 The split keeps part 1 small and lets the web lane read W03 on `dev` now; part 2's photos then appear on W03 and B31 without a contract change.
 
@@ -37,14 +37,57 @@ The split keeps part 1 small and lets the web lane read W03 on `dev` now; part 2
 - **Authorization** (`services/api/src/authz/decide.test.ts`): `storefront.public` allows anyone for an approved or restricted merchant's branch there when Studio decided; refuses anyone for each other status, a branch added since, and no branch.
 - **Privacy matrix** (`tests/src/privacy/matrix.ts`, world in `world.ts`): the requests place's approved shop is published, with two planted purchases handed over and reviewed, one answered and one hidden, written as the commands write them; every role reads its storefront and reviews (200); the same merchant's second branch, suspended from S14, reads 200 (closed) for every role, and each storefront lists the other; the world's unpublished merchant's branch, its suspended branch, a competitor's and an unknown id answer 404 alike; the hidden review as a cursor 200, another branch's review as a cursor 422. Its sentinels: the published merchant's and its two branches' names visible to everyone in `getPublicStorefront` alone (`PUBLIC_STOREFRONT`), every other shop's never there; the visible review's id, text and response visible to everyone in `listStorefrontReviews` alone (`REVIEWS_IN_PUBLIC`) and to the buyer elsewhere; the hidden review's id and text to its buyer alone, and Studio's reason to no one; the purchases' ids, references, prices and the requests' budgets as before. Each planted purchase is on a day of its own, so its line's movements follow one another (`app.keep_branch_stock`, migration 0028).
 
-## 5. Part 2: the branch photos' public derivatives (`api/st2-storefront-photos`)
+## 5. Part 2: the branch photos' public copies (`api/st2-storefront-photos`)
 
-- **Migration 0031:** each attached branch photo's public derivatives (sizes and paths, versioned per photo), made only while its merchant is published; `app.job.kind` gains `branch_photo.derive` and `branch_photo.withdraw`.
-- **The worker,** as ADR-046's catalog pipeline does: derive from the checked copy's recorded bytes, put with an hour's `Cache-Control`, record while the claim holds; withdraw (never dead) when the photo is taken off or the merchant leaves publication (restricted stays published).
-- **The reads:** `getPublicStorefront`'s `photos` become the derivatives' public URLs on the storage host slice 2p named, the one the site's `img-src` gains (the web plan's slice 5); a photo without derivatives yet is left out.
-- **An ADR first** (its number from the coordinator), answered by the founder before it's built: the automated removal of a branch photo's public copies, the same kind of removal ADR-046 approved for catalog images.
+ADR-056 approves the worker's removal of a branch photo's public copy: asked of the founder by decision card in the api thread on 16 December, approved on 17 December (00:20 UTC), so section 5.6 doesn't apply. FQ89 (reserved 16 December; its default in `docs/QUESTIONS.md`) is how Studio takes a shop's photos off the public page: a suspension from S14.
 
-## 6. Reviews
+### 5.1 Migration 0031 (`db/migrations/0031_branch_photo_copies.sql`)
+
+- **`app.branch_photo_copy`,** the worker's record of a photo's public copy, one row per photo, made when its first derive takes a number: `photo_id` (the photo, `app.branch_photo`), `key` (drawn for its copies, `bpc_…`, so a public address never names the photo's own id, which the shop's forms use and the storefront never shows: T9), `made` (how many numbers were taken, at least 1, never lowered; a removal takes one too, which no copy is put at), `live` (the number whose copy is in the public bucket whole and may be named, or null), its `width` and `height` (both set with `live`, both null without), `taken_at` (when a derive last took a number), `removed_at` (when the last removal's list of numbers was made, recorded once Storage removed them all), `updated_at`. A number is taken before its copy is put, so a removal knows every number a copy may sit at, and a URL never serves two pictures (ADR-046's versioned paths). Never deleted; `live` only at most `made`; the photo and the key never change.
+- **`app.job.kind`** gains `branch_photo.derive` and `branch_photo.withdraw`. Expansion only (T59).
+
+### 5.2 Shown
+
+A photo is **shown** while it's attached (`detached_at` null) and its branch shows its photos: its storefront published (`storefrontPublished`: section 2) and neither the branch nor its merchant suspended from S14 (FQ89's default), as the authorization module's `storefrontPhotosShown` decides from the branch's facts (`services/api/src/storefront-facts.ts` `photosShownOn`). The reads ask it at read time, so a photo taken off or suspended leaves the page in the transaction that does it, whatever the worker has done; the worker asks it to decide what to make or remove. A copy **may still be public** while it's live, or while a number was taken after the last removal's list was made (or none was made).
+
+### 5.3 The worker (`services/api/src/branch-photo-jobs.ts`)
+
+- **`branch_photo.derive`:**
+    1. a short transaction: the copy's row locked `FOR UPDATE`, the clock; a photo not shown is done (`not_shown`), its withdrawal queued if a copy may still be public (`withdrawn`); one with a live copy is done (`current`);
+    2. no transaction open (T24): the checked copy read from the private bucket, its checksum compared with the one the check recorded (only the bytes checked go public; a photo checked before 0017 has none), one JPEG made (`services/api/src/media/fitted.ts`: upright and stripped already by the check, flattened on white, its longer side at most 1 200 pixels, never enlarged, quality 85, no metadata); a fault here takes no number;
+    3. a short transaction: step 1's look again, then the next number taken (`made + 1`, `taken_at`; the row made with its key and number 1 on the first, and if another claim made it meanwhile, the look again under its lock);
+    4. no transaction open: put at `branch/<key>/<n>.jpg` with `PUBLIC_CACHE_CONTROL` (an hour);
+    5. a short transaction under the row's lock: not shown any more: the withdrawal queued, whichever claim holds the job, since a claim whose lease ran out has still put its copy (`withdrawn`, or `superseded`); otherwise, for the claim that holds the job, its number still the last taken with no live copy: `live`, `width`, `height` recorded (`made`); a later number taken meanwhile (another claim's, or a removal's): another derive queued (`again`), so a copy a removal may take away is never recorded.
+- **`branch_photo.withdraw`:**
+    1. a short transaction under the row's lock: no row (nothing made: `none`), or shown again (`kept`); otherwise `live` cleared and one more number taken, and the list of numbers made;
+    2. no transaction open: Storage removes `branch/<key>/<1..made>.jpg`, in batches of 1 000 (Storage's cap on one call); then done (`withdrawn`), with `removed_at` the list's time. The checked copy and the photo's record stay (F25; spec §19).
+- **Queued** (`jobDue`, which makes a running one run again, so a change during a run is never lost):
+    - by `updateBranch`'s photos (`services/api/src/photos.ts` `attachPhotos`): a derive for each photo attached, shown or not (the job asks); a withdrawal for each photo taken off, always (a copy may be in flight; a withdrawal with no copy is done at once);
+    - by `decideVerification`'s approval or restriction (`services/api/src/studio-verification.ts`) and by `applyFeatureSwitch` at a merchant or a branch (`services/api/src/studio-switches.ts`, FQ89), through `photosMoved`: for each photo attached there, a derive if it's shown with no live copy, a withdrawal if it isn't and a copy may still be public;
+    - by the worker's hourly look (`ensureBranchPhotoCopies`, beside `ensureRetention`, each with its own retry): a derive for each shown photo with no live copy and no derive open or dead; a withdrawal for each photo not shown of which a copy may still be public, or whose last removal's list was made less than an hour after its last number was taken, once that hour has passed (a put still on its way then, from a claim that stalled past its lease and then crashed, is removed too; the list made after the hour ends it). It makes the copies of photos attached before this part (dev), and catches a branch that stops showing its photos by any path within the hour.
+- **Locks:** each job locks the copy's row, then job rows (its own, and any it queues), always after the copy's; no command locks a copy, so T24's order gains nothing.
+- **Failures:** a derive whose checked copy is missing, changed or unreadable fails as its own (`BranchPhotoFault`), with no number taken, and is dead after `MAX_ATTEMPTS`; the hourly look doesn't requeue a dead derive. Storage out of reach is never the job's own (./worker-loop.ts); the withdrawal never dies (`NEVER_DEAD`).
+
+### 5.4 The reads
+
+- **`getPublicStorefront`:** `photos` are the storefront's attached photos with a live copy, in their order, while the branch shows its photos, each the contract's StorefrontPhoto `{ url, width, height }` with the copy's URL on the public bucket (`storage.publicUrl`) and the copy's size; nothing on the public path carries the photo's own id (`photos.ts` `publicCopiesOf`, `publicPhotos`). A photo with no copy yet is left out, so an empty list still shows FQ19's labelled state. Nothing is signed, and nothing outside the database is asked in the transaction.
+- **`getStorefrontPreview`** (M20) is unchanged: the shop reads every attached photo through a signed URL of its checked copy, published or not.
+- **The projection and the scanner:** the public bucket's URL of a shown photo is whitelisted in `PublicStorefront.photos` for everyone; the privacy matrix plants a published branch's photo with a live copy, a photo taken off with a copy still live (a withdrawal not yet run), an attached photo with a number taken and no live copy, and an unpublished shop's photo with a live copy, and the scanner fails on any of the last three's keys anywhere, and on a photo's id outside its branch's readers.
+
+### 5.5 Tests
+
+- **The jobs** (`tests/src/counter/storefront-photos.test.ts`, the fake Storage): a published branch's photo made once, at `branch/<key>/1.jpg`, stripped of the camera, place and XMP its checked copy carried, its longer side 1 200 pixels, `Cache-Control` an hour; again: nothing read or put; an unpublished branch's or a branch added after Studio decided: nothing put; taken off, withdrawn: every number removed, the checked copy kept, in batches of 1 000; taken off while the derive is putting: by a direct write (the derive's own check catches it), and through `updateBranch` with the withdrawal run to the end before the put lands, by the claim that holds the job and by one whose lease ran out: the copy removed each time; published, unpublished and published again around a put, with the removal held until after the derive's record: the copy never recorded, and made afresh at number 3; a withdrawal while shown: kept; a changed checked copy: the job's own failure, no number taken, nothing put, nothing named in the logs; the hourly look queues what's missing, skips a dead derive, and removes once more an hour on.
+- **FQ89** (same file): five switches off at the branch: no photo on the page at once, standing closed, the copy removed; one back on: copied again; the merchant suspended: the same.
+- **The commands:** `updateBranch` queues a derive for each new photo and a withdrawal for one taken off; `decideVerification`'s approval and restriction queue each published branch's photos, its other decisions none; a photo attached before Studio decided is copied once it approves and shows on the public page (`tests/src/pro/studio-verification.test.ts`).
+- **The rules:** `storefrontPhotosShown` (`services/api/src/authz/decide.test.ts`); `fitted` alone, with no metadata from a photo that has some (`services/api/src/media/fitted.test.ts`).
+- **Privacy matrix:** as section 5.4.
+
+### 5.6 If the founder answers otherwise
+
+- **Ask before each removal:** the withdrawal is never queued by a command; a photo taken off leaves the page at once, and its copy stays public until the founder says yes in the api thread, when an `ops` script removes it.
+- **No public copies:** this part is dropped; the public page signs its photos' checked copies for an hour each read, as the preview does, and the site's pages are rendered with them.
+
+## 6. Part 1's reviews
 
 Three fresh reviews of part 1's first commit (`1327b65`): general; privacy and security (the published rule, T7's identical 404, the whitelist, no buyer or day in a public review, the cursor); concurrency and consistency (the summary and the page at one read, the cursor across a hiding). No blocker; fixed in the second commit (section 4 of `docs/journal/api.md` lists each finding and its answer):
 
@@ -55,3 +98,15 @@ Three fresh reviews of part 1's first commit (`1327b65`): general; privacy and s
 - the tests: the hidden cursor's page, a malformed cursor, a rounding tie, FQ88's branch; the matrix's published suspended branch for every role, a non-empty `other_branches`, the name sentinels narrowed to the shop it reads, the reviews' ids as sentinels, the planted request's zones as `createIntent` writes them. Two leaks planted for a moment in `storefront.ts` (the other branches by zone instead of merchant; the hidden reviews listed) were each caught by the matrix's scanner, then removed.
 
 Answered, not changed: the response's time stays public (the contract's; section 3); a per-caller limit stays a follow-up (section 2); the planted purchases leave out the pickup attempt, the outbox events and the lapse job, which no read in the matrix shows.
+
+## 7. Part 2's reviews
+
+Three fresh reviews of part 2's first commit (`15ceac5`): general; privacy and security; concurrency and consistency. No blocker; fixed in the second commit (section 4 of `docs/journal/api.md` lists each finding and its answer):
+
+- a copy put after its removal ran stayed public (a claim stalled past its lease returned before asking whether the photo was shown, and the hourly look looked only at live copies): the derive's last step queues the withdrawal whatever its claim, `taken_at` and `removed_at` let the hourly look remove once more an hour on;
+- a derive in flight could record a copy a removal took away (latent: nothing unpublishes yet): a removal takes a number, and a derive whose number isn't the last queues another;
+- the first derive's insert race left the job running till its lease ran out: the look taken again under the other claim's record's lock; a derive finishing "current" with no live copy now queues another ("again");
+- the photo's own id on the public path: gone, the StorefrontPhoto type alone;
+- nothing could take an unfit photo off the public page: FQ89, a suspension does;
+- a fault took a number: the bytes read and fitted before one is taken; removals in batches of 1 000; the hourly looks each with their own retry;
+- tests: the stale claim, the race with `updateBranch`, the republish interleaving, Studio's approval end to end, the second removal, the batches, `fitted` alone, every metadata block, and a planted copy with no live number in the privacy matrix.

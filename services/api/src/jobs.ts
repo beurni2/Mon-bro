@@ -14,7 +14,13 @@ import type { ServerNow } from "./time/clock.ts";
 import { pgInstant } from "./time/instants.ts";
 
 export type JobKind =
-  "upload.check" | "upload.retention" | "catalog_image.derive" | "catalog_image.withdraw" | "reservation.lapse";
+  | "upload.check"
+  | "upload.retention"
+  | "catalog_image.derive"
+  | "catalog_image.withdraw"
+  | "reservation.lapse"
+  | "branch_photo.derive"
+  | "branch_photo.withdraw";
 
 /** What the worker's handlers use: the database, the clock and Storage. */
 export type WorkerDeps = Pick<Deps, "sql" | "clock" | "storage">;

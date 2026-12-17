@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { GUEST, STAFF_ROLES, type Person, type StaffGrant, type StaffRole, type StudioStaff } from "./actor.ts";
 import { serverNow } from "../time/clock.ts";
 import { CAPABILITIES, capabilitiesOf, type Capability } from "./capabilities.ts";
-import { decide, isActive, rolesAt, type Decision, type Request } from "./decide.ts";
+import { decide, isActive, rolesAt, storefrontPhotosShown, type Decision, type Request } from "./decide.ts";
 
 const NOW_US = 1_796_200_800_000_000n; // 2026-12-02T08:40:00Z, the fixtures' Wednesday, in microseconds
 const NOW = serverNow(NOW_US);
@@ -90,6 +90,25 @@ describe("the authorization module", () => {
         expect(asked(facts("approved", 21n)), actor.kind).toEqual(NOT_FOUND);
         expect(asked(null), actor.kind).toEqual(NOT_FOUND);
       }
+    });
+
+    it("shows a branch's photos while its storefront is published and neither it nor its merchant is suspended (ADR-056, FQ89)", () => {
+      const facts = (verification: string, suspended: boolean, branchCreatedAt = 10n) => ({
+        verification,
+        verifiedAt: 20n,
+        branchCreatedAt,
+        suspended,
+      });
+      expect(storefrontPhotosShown(facts("approved", false))).toBe(true);
+      expect(storefrontPhotosShown(facts("restricted", false))).toBe(true);
+      // Suspended from S14: the storefront stays published, closed, with no photo.
+      expect(storefrontPhotosShown(facts("approved", true))).toBe(false);
+      expect(storefrontPhotosShown(facts("restricted", true))).toBe(false);
+      // Not published: never, suspended or not.
+      for (const status of ["draft", "submitted", "needs_information", "rejected"]) {
+        expect(storefrontPhotosShown(facts(status, false)), status).toBe(false);
+      }
+      expect(storefrontPhotosShown(facts("approved", false, 21n))).toBe(false);
     });
   });
 

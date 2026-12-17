@@ -14,8 +14,8 @@ export interface BucketSpec {
 }
 
 /**
- * Pending uploads, the worker's checked copies, verification documents, photos until their
- * merchant is approved, and the catalog's original photographs (ADR-046): read only through the
+ * Pending uploads, the worker's checked copies, verification documents, branch photos (a published
+ * storefront's have a public copy too: ADR-056), and the catalog's original photographs (ADR-046): read only through the
  * short-lived URLs the API signs after its check (T14). Its size and types are the contract's
  * `UploadCreate` and `CatalogImageUploadRequest` together (buckets.test.ts holds them so), so Storage
  * refuses at the door what the API would refuse.
@@ -28,8 +28,9 @@ export const PRIVATE_BUCKET: BucketSpec = {
 };
 
 /**
- * The worker's derivatives of approved photographs, and nothing else (ADR-010, ADR-046): the catalog's
- * squares at `catalog/<image id>/<n>/<side>.jpg` (../catalog-image-jobs.ts). `ops storage` puts these
+ * The worker's derivatives of approved photographs, and nothing else (ADR-010, ADR-046, ADR-056): the
+ * catalog's squares at `catalog/<image id>/<n>/<side>.jpg` (../catalog-image-jobs.ts) and a published
+ * storefront's photos at `branch/<key>/<n>.jpg` (../branch-photo-jobs.ts). `ops storage` puts these
  * settings in place.
  */
 export const PUBLIC_BUCKET: BucketSpec = {
@@ -47,6 +48,17 @@ export const PUBLIC_BUCKET: BucketSpec = {
  */
 export function derivativePath(imageId: string, number: number, side: number): string {
   return `catalog/${imageId}/${String(number)}/${String(side)}.jpg`;
+}
+
+/**
+ * A storefront photo's public copy's path in the public bucket: the key drawn for its copies (never the
+ * photo's own id, which the storefront doesn't show: T9), then the copy's number (taken before the copy is
+ * put, never reused, so a URL never serves two pictures: ADR-046, ADR-056). The worker puts it and
+ * removes it (../branch-photo-jobs.ts); the API names it, through `publicUrl`, only for a live copy of a
+ * photo shown on a published storefront (../photos.ts `publicPhotos`).
+ */
+export function branchPhotoPath(key: string, number: number): string {
+  return `branch/${key}/${String(number)}.jpg`;
 }
 
 export const BUCKETS: readonly BucketSpec[] = [PRIVATE_BUCKET, PUBLIC_BUCKET];

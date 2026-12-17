@@ -3,17 +3,22 @@
 // the branch's merchant, attached in its place on the list; its id is the upload's. One taken off is
 // kept, detached, and never attached again (the history, F25; Studio's evidence, spec §19).
 //
-// No public copy exists before Stage 2's public pages: everyone who sees a photo now (the branch's
-// staff, its owner's storefront preview, Studio) gets a signed read URL of the worker's checked copy,
-// an hour long, signed after the answer's transaction in one call, so nothing outside the database is
-// asked while a lock is held (T24), and never stored (a receipt keeps the answer without it).
+// The branch's staff, its owner's storefront preview and Studio get a signed read URL of the worker's
+// checked copy, an hour long, signed after the answer's transaction in one call, so nothing outside the
+// database is asked while a lock is held (T24), and never stored (a receipt keeps the answer without it).
+// A published storefront's public page names each photo's public copy instead (ADR-056), which the
+// worker makes while the photo is shown and removes once it isn't (./branch-photo-jobs.ts; FQ89):
+// attaching a photo queues its copy, taking one off queues its removal.
 
 import type postgres from "postgres";
 import type { Refused } from "./pro.ts";
 import { decide } from "./authz/decide.ts";
 import type { Person } from "./authz/actor.ts";
 import type { Deps } from "./deps.ts";
-import { PRIVATE_BUCKET } from "./storage/buckets.ts";
+import { newId } from "./ids.ts";
+import { jobDue } from "./jobs.ts";
+import { branchPhotoPath, PRIVATE_BUCKET, PUBLIC_BUCKET } from "./storage/buckets.ts";
+import type { StorageAdapter } from "./storage/supabase.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { pgInstant } from "./time/instants.ts";
 import { checkedPath } from "./uploads.ts";
@@ -43,6 +48,49 @@ export async function photosOf(
   `;
   for (const row of rows) photos.get(row.branch_id)?.push({ id: row.id, width: row.width, height: row.height });
   return photos;
+}
+
+/**
+ * A photo's live public copy (db/migrations/0031): its key, its number and its size. Not the photo's own
+ * id, which the shop's forms use and a public answer never carries (T9): nothing on the public path has it.
+ */
+export interface CopyFacts {
+  readonly key: string;
+  readonly copy: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** The contract's StorefrontPhoto: a public copy's address and size, and nothing else. */
+export interface StorefrontPhoto {
+  readonly url: string;
+  readonly width: number;
+  readonly height: number;
+}
+
+/**
+ * The branch's attached photos with a live public copy, in their order: the public page's. Whether the
+ * branch shows its photos is the caller's to have asked; a photo taken off is left out whatever its copy.
+ */
+export async function publicCopiesOf(tx: postgres.TransactionSql, branchId: string): Promise<CopyFacts[]> {
+  return tx<CopyFacts[]>`
+    SELECT c.key, c.live AS copy, c.width, c.height
+    FROM app.branch_photo p JOIN app.branch_photo_copy c ON c.photo_id = p.upload_id
+    WHERE p.branch_id = ${branchId} AND p.detached_at IS NULL AND c.live IS NOT NULL
+    ORDER BY p.position, p.upload_id
+  `;
+}
+
+/** Each copy's StorefrontPhoto, at its address on the public bucket (no call to Storage). */
+export function publicPhotos(
+  storage: Pick<StorageAdapter, "publicUrl">,
+  copies: readonly CopyFacts[],
+): StorefrontPhoto[] {
+  return copies.map((copy) => ({
+    url: storage.publicUrl(PUBLIC_BUCKET.id, branchPhotoPath(copy.key, copy.copy)),
+    width: copy.width,
+    height: copy.height,
+  }));
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -90,6 +138,11 @@ const NOT_READY: Refused = { refusal: "MEDIA_NOT_READY", facts: { param: "photo_
  * attached anywhere and not discarded (./upload-retention.ts), which `decide`'s `upload.create` still
  * lets the caller make: anything else is NOT_FOUND (T7), and one not ready MEDIA_NOT_READY. Answers
  * "unchanged" when `ids` are already the photos in that order, and writes nothing then.
+ *
+ * Each photo attached queues its public copy and each one taken off its copy's removal (ADR-056), in
+ * code-point order: the worker asks whether the photo is shown (attached, and its branch's photos shown:
+ * published, and not suspended, FQ89), so a photo of a branch not published yet is copied only once
+ * Studio publishes it (./studio-verification.ts), and a removal with no copy is done at once.
  */
 export async function attachPhotos(
   tx: postgres.TransactionSql,
@@ -160,5 +213,7 @@ export async function attachPhotos(
       `;
     }
   }
+  for (const id of [...gone].sort()) await jobDue(tx, "branch_photo.withdraw", id, newId("job"), attach.now);
+  for (const id of added) await jobDue(tx, "branch_photo.derive", id, newId("job"), attach.now);
   return "changed";
 }
