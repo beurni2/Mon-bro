@@ -14,6 +14,7 @@ import type postgres from "postgres";
 import { problem } from "./answers.ts";
 import { GUEST } from "./authz/actor.ts";
 import { decide, type Refusal } from "./authz/decide.ts";
+import { photosMoved } from "./branch-photo-jobs.ts";
 import {
   audit,
   idempotencyKey,
@@ -26,14 +27,12 @@ import {
 } from "./command.ts";
 import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
-import { jobDue } from "./jobs.ts";
 import { dispatchNewlyAdmitted } from "./leads.ts";
 import { photoList, photosOf, signPhotos } from "./photos.ts";
 import { branchOf, branchRow, categoriesOf, NOT_STARTED } from "./pro.ts";
 import { send } from "./respond.ts";
 import { PRIVATE_BUCKET } from "./storage/buckets.ts";
 import { asAttachment } from "./storage/supabase.ts";
-import { publishedOf } from "./storefront-facts.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, fromMicros, pgInstant } from "./time/instants.ts";
 import { checkedPath } from "./uploads.ts";
@@ -517,16 +516,9 @@ export async function decideVerification(
         await dispatchNewlyAdmitted(tx, { branchIds: branches.map((one) => one.id), requestId: request.id, now });
       }
       if (status === "approved" || status === "restricted") {
-        // Its storefronts published now (FQ88: the branches there at this decision): each attached
-        // photo's public copy queued for the worker (ADR-056; ./branch-photo-jobs.ts), in code-point order.
-        const photos = await tx<{ id: string; branch_id: string }[]>`
-          SELECT upload_id AS id, branch_id FROM app.branch_photo
-          WHERE merchant_id = ${locked.merchant_id} AND detached_at IS NULL ORDER BY upload_id COLLATE "C"
-        `;
-        const published = await publishedOf(tx, [...new Set(photos.map((photo) => photo.branch_id))]);
-        for (const photo of photos) {
-          if (published.has(photo.branch_id)) await jobDue(tx, "branch_photo.derive", photo.id, newId("job"), now);
-        }
+        // Its storefronts published now (FQ88: the branches there at this decision): each photo they
+        // show gets its public copy queued for the worker (ADR-056; ./branch-photo-jobs.ts).
+        await photosMoved(tx, { merchantId: locked.merchant_id }, now);
       }
       const dossier = await dossierOf(tx, verificationId);
       if (dossier === null) throw new Error("studio-verification: the verification went missing under its lock");

@@ -1,14 +1,17 @@
-// A published storefront's photos, public (slice 7's second part, docs/plans/stage-2-storefront.md
-// section 5; ADR-010, ADR-056; spec §18; W03, B31; FQ19, FQ88; T1, T9, T14, T24), against Postgres as
+// A storefront's photos, public (slice 7's second part, docs/plans/stage-2-storefront.md section 5;
+// ADR-010, ADR-056; spec §18, §21; W03, B31; FQ19, FQ88, FQ89; T1, T9, T14, T24), against Postgres as
 // `monbro_app`, with the fake clock and the fake Storage: a photo attached to a published branch is
-// copied once by the worker, upright, stripped and at most 1 200 pixels a side, at its key's versioned
-// public path, and the public page names it, the same for anyone, with no id; a photo taken off leaves
-// the page at once, and its withdrawal removes every copy it had, keeping its checked copy; an
-// unpublished merchant's photo, or a branch's added after Studio decided, is never copied; a photo taken
-// off while its copy is put has that copy removed too; a checked copy that changed fails the derive as its
-// own; the worker's hourly look queues what's missing and what's no longer shown; no log line names a
-// photo, a key, a path or a URL.
-import { createHash } from "node:crypto";
+// copied once by the worker, stripped and at most 1 200 pixels a side, at its key's versioned public
+// path, and the public page names it, the same for anyone, with no id; a photo taken off leaves the page
+// at once, and its withdrawal removes every copy it had, in Storage's batches, keeping its checked copy;
+// an unpublished merchant's photo, or a branch's added after Studio decided, is never copied; a copy put
+// after its photo was taken off, by the claim that holds the job or by one whose lease ran out, is removed
+// too, and a copy a removal running meanwhile takes away is never recorded; a suspension from S14 takes a
+// branch's photos off the page at once and has their copies removed, and lifting it shows them again; a
+// checked copy that changed fails the derive as its own; the worker's hourly look queues what's missing,
+// what's no longer shown and, an hour on, a second removal; no log line names a photo, a key, a path or a
+// URL.
+import { createHash, randomUUID } from "node:crypto";
 import {
   branchPhotoPath,
   ensureBranchPhotoCopies,
@@ -18,11 +21,12 @@ import {
   MAX_ATTEMPTS,
   plantedPhoto,
   PUBLIC_CACHE_CONTROL,
+  REMOVE_BATCH,
   workOnce,
   type WorkerDeps,
 } from "@monbro/api/testing";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { call, Places } from "../geography/places.ts";
+import { call, operator, Places } from "../geography/places.ts";
 import { makeKit, type Json } from "../identity/kit.ts";
 import { addBranch, patchBranch, verify } from "../pro/shops.ts";
 import { randomId } from "../random.ts";
@@ -58,6 +62,46 @@ async function drain(): Promise<void> {
     if ((await workOnce(deps, { log, random: () => 0 })) === "idle") return;
   }
   throw new Error("drain: still working after 20 jobs");
+}
+
+/** Every open job but `photo`'s set aside: the hourly look queues for every photo in the database. */
+async function onlyFor(photo: string): Promise<void> {
+  await kit.sql`UPDATE app.job SET state = 'done', lease_until = NULL
+                WHERE state IN ('queued', 'running') AND subject_id <> ${photo}`;
+}
+
+/** Queues the photo's derive, or makes the open one due now (a running one's claim moved on). */
+async function deriveDue(photo: string): Promise<void> {
+  await kit.sql.begin(async (tx) =>
+    jobDue(tx, "branch_photo.derive", photo, randomId("job"), await kit.clock.sample(tx)),
+  );
+}
+
+/** A promise with its resolver, to hold a job at a call to Storage until the test lets it go. */
+function gate(): { readonly promise: Promise<void>; readonly open: () => void } {
+  let open: () => void = () => undefined;
+  const promise = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  return { promise, open };
+}
+
+const puts = () => kit.storage.calls.filter((made) => made.operation === "put" && made.bucket === PUBLIC).length;
+
+type Key = "requests" | "daily_prices" | "buying_plans" | "offer_plans" | "paid_joins";
+const KEYS: readonly Key[] = ["requests", "daily_prices", "buying_plans", "offer_plans", "paid_joins"];
+
+/** A feature switch previewed and applied from S14 (previewFeatureSwitch, applyFeatureSwitch). */
+async function switched(token: string, key: Key, scope: "merchant" | "branch", scopeId: string, enabled: boolean) {
+  const preview = await call(kit, "POST", "/v1/studio/feature-switch-previews", token, {
+    payload: { key, scope, scope_id: scopeId, enabled },
+  });
+  if (preview.statusCode !== 200) throw new Error(`switches: the preview answered ${preview.body}`);
+  const applied = await call(kit, "POST", "/v1/studio/feature-switch-changes", token, {
+    payload: { preview_id: preview.json<Json>()["preview_id"], reason: "Photo signalée" },
+    headers: { "idempotency-key": randomUUID() },
+  });
+  if (applied.statusCode !== 201) throw new Error(`switches: the change answered ${applied.body}`);
 }
 
 /**
@@ -114,7 +158,7 @@ async function shownTo(who: Who, branchId: string): Promise<Json[]> {
 }
 
 describe("the branch_photo.derive job (ADR-056)", () => {
-  it("copies a published storefront's photo once, upright, stripped and at most 1 200 pixels a side, and the public page names it with no id, the same for anyone", async () => {
+  it("copies a published storefront's photo once, stripped of its metadata and at most 1 200 pixels a side, and the public page names it with no id, the same for anyone", async () => {
     const zone = await counter.area();
     const at = await counter.seller(zone.id, 0);
     const photo = await photoOf(at);
@@ -137,7 +181,12 @@ describe("the branch_photo.derive job (ADR-056)", () => {
       format: "jpeg",
       width: FITTED_SIDE,
       height: 800,
+      // The checked copy here carries a camera, a place and XMP: the public copy carries none of it.
       exif: false,
+      xmp: false,
+      icc: false,
+      iptc: false,
+      orientation: undefined,
     });
     // The checked copy stays private, as it was.
     expect(kit.storage.objects.get(`${PRIVATE}/checked/${photo}`)?.cacheControl).toBe("no-store");
@@ -151,13 +200,11 @@ describe("the branch_photo.derive job (ADR-056)", () => {
       expect(await shownTo(who, at.branchId)).toEqual([{ url, width: FITTED_SIDE, height: 800 }]);
     }
 
-    // Asked again, it has its copy: nothing is put.
-    const puts = kit.storage.calls.filter((made) => made.operation === "put").length;
-    await kit.sql.begin(async (tx) =>
-      jobDue(tx, "branch_photo.derive", photo, randomId("job"), await kit.clock.sample(tx)),
-    );
+    // Asked again, it has its copy: nothing is read or put.
+    const calls = kit.storage.calls.length;
+    await deriveDue(photo);
     await drain();
-    expect(kit.storage.calls.filter((made) => made.operation === "put")).toHaveLength(puts);
+    expect(kit.storage.calls).toHaveLength(calls);
     expect(await copyOf(photo)).toMatchObject({ made: 1, live: 1 });
   });
 
@@ -191,19 +238,16 @@ describe("the branch_photo.derive job (ADR-056)", () => {
     const added = await addBranch(kit, at, zone.id, "Annexe");
     const later = await photoOf(at);
     await photos(at, added, [later]);
+    const before = puts();
     await drain();
     for (const photo of [waiting, later]) {
       expect(await copyOf(photo)).toBeUndefined();
       expect(await jobsOf(photo)).toEqual([{ kind: "branch_photo.derive", state: "done", last_error: null }]);
     }
-    expect(
-      kit.storage.calls.some(
-        (made) => made.operation === "put" && made.bucket === PUBLIC && made.paths[0]?.includes(waiting),
-      ),
-    ).toBe(false);
+    expect(puts()).toBe(before);
   });
 
-  it("has the copy it put removed when the photo is taken off while it's put", async () => {
+  it("has the copy it put removed when the photo is taken off while it's put, with no withdrawal queued", async () => {
     const zone = await counter.area();
     const at = await counter.seller(zone.id, 0);
     const photo = await photoOf(at);
@@ -222,7 +266,8 @@ describe("the branch_photo.derive job (ADR-056)", () => {
     kit.storage.beforeCall = undefined;
     expect(detached).toBe(true);
     const copy = await copyOf(photo);
-    expect(copy).toMatchObject({ made: 1, live: null });
+    // Number 1 the derive's, number 2 the withdrawal's own, which no copy is put at.
+    expect(copy).toMatchObject({ made: 2, live: null });
     expect(publicNames(copy?.key ?? "none")).toEqual([]);
     expect((await jobsOf(photo)).map((job) => `${job.kind} ${job.state}`)).toEqual([
       "branch_photo.derive done",
@@ -230,7 +275,92 @@ describe("the branch_photo.derive job (ADR-056)", () => {
     ]);
   });
 
-  it("fails as its own, putting nothing, when the checked copy isn't the bytes the check recorded, naming no photo, key or path", async () => {
+  it.each([
+    ["the claim that holds the job", false],
+    ["a claim whose lease ran out", true],
+  ])(
+    "has its copy removed when the shop takes the photo off and its removal runs before the put lands, put by %s",
+    async (_, stale) => {
+      const zone = await counter.area();
+      const at = await counter.seller(zone.id, 0);
+      const photo = await photoOf(at);
+      await photos(at, at.branchId, [photo]);
+      let fired = false;
+      // As the copy is put: the shop takes the photo off in M20 (updateBranch queues its withdrawal), and
+      // the withdrawal runs to the end before the put reaches Storage. For a stale claim, the job is first
+      // taken from it, as when its lease runs out and another claim takes the job.
+      kit.storage.beforeCall = async () => {
+        if (fired || kit.storage.calls.at(-1)?.operation !== "read") return;
+        fired = true;
+        await photos(at, at.branchId, []);
+        if (stale) await deriveDue(photo);
+        await drain();
+      };
+      await drain();
+      kit.storage.beforeCall = undefined;
+      expect(fired).toBe(true);
+      const copy = await copyOf(photo);
+      expect(copy?.live).toBeNull();
+      // The copy that landed after the first removal is gone too: the claim that put it queued another.
+      expect(publicNames(copy?.key ?? "none")).toEqual([]);
+      expect((await jobsOf(photo)).filter((job) => job.state !== "done")).toEqual([]);
+    },
+  );
+
+  it("never records a copy that a removal running meanwhile takes away, and makes the photo's copy afresh", async () => {
+    const zone = await counter.area();
+    const at = await counter.seller(zone.id, 0);
+    const photo = await photoOf(at);
+    await photos(at, at.branchId, [photo]);
+    const atPut = gate();
+    const putGoes = gate();
+    const atRemove = gate();
+    const removeGoes = gate();
+    let held: "put" | "remove" | "none" = "put";
+    kit.storage.beforeCall = async () => {
+      if (held === "put" && kit.storage.calls.at(-1)?.operation === "read") {
+        held = "remove";
+        atPut.open();
+        await putGoes.promise;
+      } else if (held === "remove") {
+        held = "none";
+        atRemove.open();
+        await removeGoes.promise;
+      }
+    };
+    // The derive takes number 1 and stops at its put.
+    const deriving = workOnce(deps, { log, random: () => 0 });
+    await atPut.promise;
+    // The merchant leaves publication, and the withdrawal lists numbers 1 and 2, then stops at its removal.
+    await verify(kit, at.merchantId, "rejected");
+    await kit.sql.begin(async (tx) =>
+      jobDue(tx, "branch_photo.withdraw", photo, randomId("job"), await kit.clock.sample(tx)),
+    );
+    const withdrawing = workOnce(deps, { log, random: () => 0 });
+    await atRemove.promise;
+    // Published again; the put lands, and the derive finds its number isn't the last taken.
+    await verify(kit, at.merchantId, "approved");
+    putGoes.open();
+    expect(await deriving).toBe("worked");
+    expect(await copyOf(photo)).toMatchObject({ made: 2, live: null });
+    // The removal takes number 1 away: it was never recorded, so no page names it.
+    removeGoes.open();
+    expect(await withdrawing).toBe("worked");
+    kit.storage.beforeCall = undefined;
+    const copy = await copyOf(photo);
+    const key = copy?.key ?? "none";
+    expect(publicNames(key)).toEqual([]);
+    expect(await shownTo(undefined, at.branchId)).toEqual([]);
+    // The derive it queued makes the copy afresh, at number 3.
+    await drain();
+    expect(await copyOf(photo)).toMatchObject({ made: 3, live: 3 });
+    expect(publicNames(key)).toEqual([`${PUBLIC}/${branchPhotoPath(key, 3)}`]);
+    expect(await shownTo(undefined, at.branchId)).toEqual([
+      { url: kit.storage.publicUrl(PUBLIC, branchPhotoPath(key, 3)), width: FITTED_SIDE, height: 800 },
+    ]);
+  });
+
+  it("fails as its own, taking no number and putting nothing, when the checked copy isn't the bytes the check recorded, naming no photo, path or URL", async () => {
     const zone = await counter.area();
     const at = await counter.seller(zone.id, 0);
     const photo = await photoOf(at);
@@ -240,6 +370,7 @@ describe("the branch_photo.derive job (ADR-056)", () => {
       cacheControl: "no-store",
     });
     logs.length = 0;
+    const before = puts();
     await photos(at, at.branchId, [photo]);
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
       await drain();
@@ -249,11 +380,11 @@ describe("the branch_photo.derive job (ADR-056)", () => {
     expect(await jobsOf(photo)).toEqual([
       { kind: "branch_photo.derive", state: "dead", last_error: "checked_changed" },
     ]);
-    const copy = await copyOf(photo);
-    expect(copy).toMatchObject({ live: null });
-    expect(publicNames(copy?.key ?? "none")).toEqual([]);
+    // The bytes are checked before a number is taken: no record, no number, nothing put.
+    expect(await copyOf(photo)).toBeUndefined();
+    expect(puts()).toBe(before);
     for (const line of logs) {
-      for (const hidden of [photo, copy?.key ?? "none", "branch/", "checked/", "storage.invalid"]) {
+      for (const hidden of [photo, "branch/", "checked/", "storage.invalid"]) {
         expect(line).not.toContain(hidden);
       }
     }
@@ -281,7 +412,7 @@ describe("the branch_photo.withdraw job (ADR-056)", () => {
       { kind: "branch_photo.withdraw", state: "queued", last_error: null },
     ]);
     await drain();
-    expect(await copyOf(photo)).toMatchObject({ made: 1, live: null, width: null, height: null });
+    expect(await copyOf(photo)).toMatchObject({ made: 2, live: null, width: null, height: null });
     expect(publicNames(key)).toEqual([]);
     expect(kit.storage.objects.has(`${PRIVATE}/checked/${photo}`)).toBe(true);
     // The other photo's copy is untouched.
@@ -327,6 +458,28 @@ describe("the branch_photo.withdraw job (ADR-056)", () => {
     expect((await jobsOf(photo)).at(-1)).toEqual({ kind: "branch_photo.withdraw", state: "done", last_error: null });
     expect(publicNames(key)).toEqual([]);
   });
+
+  it("removes a photo's copies in Storage's batches of 1 000 paths", async () => {
+    const zone = await counter.area();
+    const at = await counter.seller(zone.id, 0);
+    const photo = await photoOf(at);
+    await photos(at, at.branchId, [photo]);
+    await drain();
+    const key = (await copyOf(photo))?.key ?? "none";
+    // As if the derive had tried 1 500 times (each Storage outage on a put takes a number).
+    await kit.sql`UPDATE app.branch_photo_copy SET made = 1500 WHERE photo_id = ${photo}`;
+    const before = kit.storage.calls.length;
+    await photos(at, at.branchId, []);
+    await drain();
+    const removals = kit.storage.calls.slice(before).filter((made) => made.operation === "remove");
+    expect(REMOVE_BATCH).toBe(1000);
+    expect(removals.map((made) => made.paths.length)).toEqual([1000, 501]);
+    expect(removals.map((made) => [made.paths[0], made.paths.at(-1)])).toEqual([
+      [branchPhotoPath(key, 1), branchPhotoPath(key, 1000)],
+      [branchPhotoPath(key, 1001), branchPhotoPath(key, 1501)],
+    ]);
+    expect(publicNames(key)).toEqual([]);
+  });
 });
 
 describe("the worker's hourly look (ensureBranchPhotoCopies)", () => {
@@ -364,6 +517,72 @@ describe("the worker's hourly look (ensureBranchPhotoCopies)", () => {
     expect((await jobsOf(shown)).map((job) => job.state)).toEqual(["done"]);
     expect((await jobsOf(unpublished)).at(-1)?.state).toBe("done");
   });
+
+  it("removes once more, an hour after its last copy was taken, a photo whose removal ran sooner", async () => {
+    const zone = await counter.area();
+    const at = await counter.seller(zone.id, 0);
+    const photo = await photoOf(at);
+    await photos(at, at.branchId, [photo]);
+    await drain();
+    const key = (await copyOf(photo))?.key ?? "none";
+    await photos(at, at.branchId, []);
+    await drain();
+    expect(publicNames(key)).toEqual([]);
+    // A put still on its way when the removal made its list, landing after it, with no claim left to see it.
+    const late = `${PUBLIC}/${branchPhotoPath(key, 1)}`;
+    kit.storage.objects.set(late, { bytes: new Uint8Array([1]), contentType: "image/jpeg", cacheControl: "x" });
+    const withdrawals = async () =>
+      (await jobsOf(photo)).filter((job) => job.kind === "branch_photo.withdraw").map((job) => job.state);
+    // Within the hour, nothing yet.
+    await ensureBranchPhotoCopies(deps);
+    expect(await withdrawals()).toEqual(["done"]);
+    kit.clock.advance(3_600_000);
+    await ensureBranchPhotoCopies(deps);
+    await onlyFor(photo);
+    expect(await withdrawals()).toEqual(["done", "queued"]);
+    await drain();
+    expect(kit.storage.objects.has(late)).toBe(false);
+    // Its list made an hour on: that ends it.
+    await ensureBranchPhotoCopies(deps);
+    expect(await withdrawals()).toEqual(["done", "done"]);
+  });
+});
+
+describe("a suspension from S14 (FQ89's default)", () => {
+  it("takes a branch's photos off its public page at once and has their copies removed; lifting it copies them again", async () => {
+    const admin = await operator(kit, "admin");
+    const zone = await counter.area();
+    const at = await counter.seller(zone.id, 0);
+    const photo = await photoOf(at);
+    await photos(at, at.branchId, [photo]);
+    await drain();
+    const key = (await copyOf(photo))?.key ?? "none";
+    const queued = async () => (await jobsOf(photo)).filter((job) => job.state === "queued").map((job) => job.kind);
+    // Every feature off at the branch: suspended, still published, closed (spec §21), with no photo.
+    for (const feature of KEYS) await switched(admin.access, feature, "branch", at.branchId, false);
+    const page = await publicOf(undefined, await publicIdOf(at.branchId));
+    expect(page.statusCode).toBe(200);
+    expect(page.json<Json>()["storefront"]).toMatchObject({ photos: [], standing: "closed" });
+    expect(page.body).not.toContain(key);
+    expect(await queued()).toEqual(["branch_photo.withdraw"]);
+    await drain();
+    expect(publicNames(key)).toEqual([]);
+    expect(await copyOf(photo)).toMatchObject({ live: null });
+    // One feature back on: no longer suspended, and the photo copied again.
+    await switched(admin.access, "requests", "branch", at.branchId, true);
+    expect(await queued()).toEqual(["branch_photo.derive"]);
+    await drain();
+    expect(await copyOf(photo)).toMatchObject({ made: 3, live: 3 });
+    expect(await shownTo(undefined, at.branchId)).toEqual([
+      { url: kit.storage.publicUrl(PUBLIC, branchPhotoPath(key, 3)), width: FITTED_SIDE, height: 800 },
+    ]);
+    // Its merchant suspended: the same, for every branch of it.
+    for (const feature of KEYS) await switched(admin.access, feature, "merchant", at.merchantId, false);
+    expect(await shownTo(undefined, at.branchId)).toEqual([]);
+    expect(await queued()).toEqual(["branch_photo.withdraw"]);
+    await drain();
+    expect(publicNames(key)).toEqual([]);
+  });
 });
 
 describe("the copy's record (db/migrations/0031)", () => {
@@ -392,7 +611,8 @@ describe("the copy's record (db/migrations/0031)", () => {
     );
     await refused(kit.sql`DELETE FROM app.branch_photo_copy WHERE photo_id = ${photo}`, /kept on record/u);
     await refused(
-      kit.sql`INSERT INTO app.branch_photo_copy (photo_id, key, made, updated_at) VALUES (${randomId("upl")}, ${randomId("bpc")}, 0, now())`,
+      kit.sql`INSERT INTO app.branch_photo_copy (photo_id, key, made, taken_at, updated_at)
+              VALUES (${randomId("upl")}, ${randomId("bpc")}, 1, now(), now())`,
       /foreign key/u,
     );
     expect(await copyOf(photo)).toMatchObject({ made: 1, live: 1 });

@@ -12,13 +12,16 @@
 // checked again: another operator's, or none, NOT_FOUND; paid joins turned on outside `dev`,
 // PAID_JOINS_LOCKED (T44); expired, the switch's version moved, or its branches or buyers counted
 // differently now (open requests are shown, not compared), PREVIEW_STALE. The change makes or flips
-// the switch and writes its history row, the audit event and an outbox event together. Nothing is
+// the switch and writes its history row, the audit event and an outbox event together; at a merchant
+// or a branch, it also queues the worker's jobs for the photos there, which a suspension takes off the
+// public page and its lifting shows again (FQ89; ./branch-photo-jobs.ts `photosMoved`). Nothing is
 // deleted: a switch is undone by another change.
 
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
 import { problem } from "./answers.ts";
 import { fold } from "./catalog-text.ts";
+import { photosMoved } from "./branch-photo-jobs.ts";
 import { audit, idempotencyKey, lockSwitches, outbox, requestHash, runCommand, type Outcome } from "./command.ts";
 import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
@@ -409,6 +412,11 @@ export async function applyFeatureSwitch(
         version,
       },
     });
+    // A switch at a merchant or a branch may suspend it or lift its suspension (every feature off there),
+    // which hides or shows its photos on the public page (FQ89): each photo there gets its public copy
+    // queued, or its removal, the job rows locked last.
+    if (preview.scope === "merchant") await photosMoved(tx, { merchantId: preview.scope_id }, now);
+    if (preview.scope === "branch") await photosMoved(tx, { branchId: preview.scope_id }, now);
     const [name] = await tx<{ display_name: string | null }[]>`
       SELECT display_name FROM app.app_user WHERE id = ${operator.userId}
     `;

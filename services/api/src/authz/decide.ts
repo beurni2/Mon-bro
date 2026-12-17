@@ -51,6 +51,27 @@ export function storefrontPublished(facts: StorefrontFacts): boolean {
   );
 }
 
+/**
+ * What decides whether a branch's photos are public: its storefront's facts, and whether the branch or
+ * its merchant is suspended from S14 (every feature switched off at either: db/migrations/0013
+ * `app.branch_suspended`).
+ */
+export interface StorefrontPhotoFacts extends StorefrontFacts {
+  readonly suspended: boolean;
+}
+
+/**
+ * Whether a branch's attached photos are public (ADR-056; FQ89's default): while its storefront is
+ * published (`storefrontPublished`) and neither it nor its merchant is suspended. A suspension is how
+ * Studio takes a shop's photos off the public page at once, for one it judges unfit, until the founder
+ * answers FQ89; the storefront itself stays published, closed (spec §21), and lifting the suspension
+ * shows the photos again. A photo taken off is never public, whatever its branch. Decided here alone:
+ * the public page, the worker's jobs and its hourly look ask it (../storefront-facts.ts `photosShownOn`).
+ */
+export function storefrontPhotosShown(facts: StorefrontPhotoFacts): boolean {
+  return storefrontPublished(facts) && !facts.suspended;
+}
+
 /** What the actor asks to do, with the object's facts as the database has them. */
 export type Request =
   /**

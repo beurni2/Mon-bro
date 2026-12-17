@@ -20,8 +20,9 @@ export function installationId(): string {
  * Removes the merchants `merchantIds` with their branches, categories, verification and staff
  * grants, and every other grant the accounts `userIds` hold. Grants, branch photos, submitted
  * documents, the verification's history, catalog proposals with their photos and exchanges, staff
- * invitations, the switches at them, the photo library's images and the branches' registrations are
- * kept for audit (db/migrations/0006, 0008, 0010, 0012, 0013, 0017, 0018, 0020), so their
+ * invitations, the switches at them, the photo library's images, the branches' registrations and the
+ * photos' public copies' records are kept for audit (db/migrations/0006, 0008, 0010, 0012, 0013, 0017,
+ * 0018, 0020, 0031), so their
  * delete triggers are set aside for this, in this transaction alone: on again before it commits,
  * and a failure rolls them back with the rest. Their tables are locked first, whole, the grants'
  * then the others', so two files cleaning up at once queue rather than deadlock: the API reads a
@@ -76,7 +77,10 @@ export async function removeMerchants(
   const uploads = tx`SELECT id FROM app.upload WHERE merchant_id = ANY(${merchants}) OR uploader_id = ANY(${users})`;
   // What 0031 keeps: those photos' public copies' records, and their jobs.
   const photos = tx`SELECT upload_id FROM app.branch_photo WHERE merchant_id = ANY(${merchants}) OR upload_id IN (${uploads})`;
-  await tx`DELETE FROM app.job WHERE kind IN ('branch_photo.derive', 'branch_photo.withdraw') AND subject_id IN (${photos})`;
+  // A photo's jobs, and any queued for one of these uploads never attached (a test's own).
+  await tx`
+    DELETE FROM app.job WHERE kind IN ('branch_photo.derive', 'branch_photo.withdraw')
+      AND (subject_id IN (${photos}) OR subject_id IN (${uploads}))`;
   await tx`ALTER TABLE app.branch_photo_copy DISABLE TRIGGER branch_photo_copy_kept`;
   await tx`DELETE FROM app.branch_photo_copy WHERE photo_id IN (${photos})`;
   await tx`ALTER TABLE app.branch_photo_copy ENABLE TRIGGER branch_photo_copy_kept`;

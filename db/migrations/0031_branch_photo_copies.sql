@@ -4,21 +4,25 @@
 -- checked copy stay private and kept, as 0008 keeps them. Expansion only (T59). The API's time module gives
 -- every instant, after the locks (T1); no column has a time default.
 
--- ---- The worker's record of a photo's public copy, one row per photo, made by its first derive
--- (services/api/src/branch-photo-jobs.ts). Its copies sit at `branch/<key>/<n>.jpg`: `key` is drawn for
--- the copy and never changes, so a public address never names the photo's own id, which the shop's forms
--- use and the storefront never shows (T9). `made` counts the numbers taken, each taken before its copy is
--- put, so a removal knows every number a copy may sit at and a URL never serves two pictures (ADR-046's
--- versioned paths); it never goes down. `live` is the number whose copy is in the public bucket whole,
--- with its size, or null: the reads name a URL only for a live copy of a photo shown at read time. Never
--- deleted.
+-- ---- The worker's record of a photo's public copy, one row per photo, made when its first derive takes a
+-- number (services/api/src/branch-photo-jobs.ts). Its copies sit at `branch/<key>/<n>.jpg`: `key` is drawn
+-- for the copy and never changes, so a public address never names the photo's own id, which the shop's
+-- forms use and the storefront never shows (T9). `made` counts the numbers taken, each taken before its
+-- copy is put, so a removal knows every number a copy may sit at and a URL never serves two pictures
+-- (ADR-046's versioned paths); it never goes down, and a removal takes one too, which no copy is put at.
+-- `live` is the number whose copy is in the public bucket whole, with its size, or null: the reads name a
+-- URL only for a live copy of a photo shown at read time. `taken_at` is when a derive last took a number;
+-- `removed_at` when the last removal's list of numbers was made, recorded once Storage removed them all,
+-- so the hourly look can remove once more a copy whose put was still on its way then. Never deleted.
 CREATE TABLE app.branch_photo_copy (
   photo_id app.id PRIMARY KEY REFERENCES app.branch_photo (upload_id),
   key app.id NOT NULL UNIQUE,
-  made integer NOT NULL CHECK (made >= 0),
+  made integer NOT NULL CHECK (made >= 1),
   live integer CHECK (live >= 1),
   width integer CHECK (width >= 1),
   height integer CHECK (height >= 1),
+  taken_at timestamptz NOT NULL,
+  removed_at timestamptz,
   updated_at timestamptz NOT NULL,
   CHECK (live IS NULL OR live <= made),
   CHECK ((live IS NULL) = (width IS NULL)),

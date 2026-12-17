@@ -16,7 +16,7 @@ export {
   PUBLIC_BUCKET,
   PUBLIC_CACHE_CONTROL,
 } from "./storage/buckets.ts";
-export { ENSURE_BATCH, ensureBranchPhotoCopies } from "./branch-photo-jobs.ts";
+export { ensureBranchPhotoCopies, REMOVE_BATCH } from "./branch-photo-jobs.ts";
 export { FITTED_SIDE } from "./media/fitted.ts";
 export {
   imageFacts,

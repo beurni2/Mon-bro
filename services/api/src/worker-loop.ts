@@ -195,17 +195,21 @@ export async function runWorker(
 ): Promise<void> {
   const sink = options.log ?? process.stdout;
   logLine(sink, "info", "started", {});
-  // The process's own time decides only when to look again, never anything about a job (T1).
-  let ensureAt = performance.now();
+  // The process's own time decides only when to look again, never anything about a job (T1). Each look
+  // has its own time, so one that fails is tried again soon without the other, which still runs hourly.
+  const looks = [
+    { name: "retention", run: ensureRetention, at: performance.now() },
+    { name: "branch_photos", run: ensureBranchPhotoCopies, at: performance.now() },
+  ];
   while (!signal.aborted) {
-    if (performance.now() >= ensureAt) {
+    for (const look of looks) {
+      if (performance.now() < look.at) continue;
       try {
-        await ensureRetention(deps);
-        await ensureBranchPhotoCopies(deps);
-        ensureAt = performance.now() + (options.ensureEveryMs ?? ENSURE_EVERY_MS);
+        await look.run(deps);
+        look.at = performance.now() + (options.ensureEveryMs ?? ENSURE_EVERY_MS);
       } catch (error) {
-        logLine(sink, "error", "ensure_failed", { error: errorKind(error) });
-        ensureAt = performance.now() + (options.claimRetryMs ?? CLAIM_RETRY_MS);
+        logLine(sink, "error", "ensure_failed", { look: look.name, error: errorKind(error) });
+        look.at = performance.now() + (options.claimRetryMs ?? CLAIM_RETRY_MS);
       }
     }
     let worked: "idle" | "worked";

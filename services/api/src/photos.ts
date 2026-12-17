@@ -7,8 +7,8 @@
 // checked copy, an hour long, signed after the answer's transaction in one call, so nothing outside the
 // database is asked while a lock is held (T24), and never stored (a receipt keeps the answer without it).
 // A published storefront's public page names each photo's public copy instead (ADR-056), which the
-// worker makes while the photo is shown and removes once it isn't (./branch-photo-jobs.ts): attaching a
-// photo queues its copy, taking one off queues its removal.
+// worker makes while the photo is shown and removes once it isn't (./branch-photo-jobs.ts; FQ89):
+// attaching a photo queues its copy, taking one off queues its removal.
 
 import type postgres from "postgres";
 import type { Refused } from "./pro.ts";
@@ -50,18 +50,19 @@ export async function photosOf(
   return photos;
 }
 
-/** A photo's live public copy (db/migrations/0031): its key, its number and its size. */
+/**
+ * A photo's live public copy (db/migrations/0031): its key, its number and its size. Not the photo's own
+ * id, which the shop's forms use and a public answer never carries (T9): nothing on the public path has it.
+ */
 export interface CopyFacts {
-  readonly id: string;
   readonly key: string;
   readonly copy: number;
   readonly width: number;
   readonly height: number;
 }
 
-/** The contract's PublicPhoto: a public copy's address and size. */
-export interface PublicPhoto {
-  readonly id: string;
+/** The contract's StorefrontPhoto: a public copy's address and size, and nothing else. */
+export interface StorefrontPhoto {
   readonly url: string;
   readonly width: number;
   readonly height: number;
@@ -69,21 +70,23 @@ export interface PublicPhoto {
 
 /**
  * The branch's attached photos with a live public copy, in their order: the public page's. Whether the
- * branch is published is the caller's to have asked; a photo taken off is left out whatever its copy.
+ * branch shows its photos is the caller's to have asked; a photo taken off is left out whatever its copy.
  */
 export async function publicCopiesOf(tx: postgres.TransactionSql, branchId: string): Promise<CopyFacts[]> {
   return tx<CopyFacts[]>`
-    SELECT p.upload_id AS id, c.key, c.live AS copy, c.width, c.height
+    SELECT c.key, c.live AS copy, c.width, c.height
     FROM app.branch_photo p JOIN app.branch_photo_copy c ON c.photo_id = p.upload_id
     WHERE p.branch_id = ${branchId} AND p.detached_at IS NULL AND c.live IS NOT NULL
     ORDER BY p.position, p.upload_id
   `;
 }
 
-/** Each copy's PublicPhoto, at its address on the public bucket (no call to Storage). */
-export function publicPhotos(storage: Pick<StorageAdapter, "publicUrl">, copies: readonly CopyFacts[]): PublicPhoto[] {
+/** Each copy's StorefrontPhoto, at its address on the public bucket (no call to Storage). */
+export function publicPhotos(
+  storage: Pick<StorageAdapter, "publicUrl">,
+  copies: readonly CopyFacts[],
+): StorefrontPhoto[] {
   return copies.map((copy) => ({
-    id: copy.id,
     url: storage.publicUrl(PUBLIC_BUCKET.id, branchPhotoPath(copy.key, copy.copy)),
     width: copy.width,
     height: copy.height,
@@ -137,9 +140,9 @@ const NOT_READY: Refused = { refusal: "MEDIA_NOT_READY", facts: { param: "photo_
  * "unchanged" when `ids` are already the photos in that order, and writes nothing then.
  *
  * Each photo attached queues its public copy and each one taken off its copy's removal (ADR-056), in
- * code-point order: the worker asks whether the photo is shown (attached, its branch published), so a
- * photo of a branch not published yet is copied only once Studio publishes it (./studio-verification.ts),
- * and a removal with no copy is done at once.
+ * code-point order: the worker asks whether the photo is shown (attached, and its branch's photos shown:
+ * published, and not suspended, FQ89), so a photo of a branch not published yet is copied only once
+ * Studio publishes it (./studio-verification.ts), and a removal with no copy is done at once.
  */
 export async function attachPhotos(
   tx: postgres.TransactionSql,
