@@ -10,7 +10,9 @@
 // - F29 · Offre, F30 · Alternative, F33 · Offre modifiée, F34 · Offre expirée, F32 · Offre retirée
 //   (`TheirOfferPage`), and, built from components, declined, reserved, suspended and the decline
 //   asked first.
-// "Réserver" (slice 7) isn't offered yet; "Poser une question privée" (6c) opens B09 / Conversation
+// "Réserver" (slice 7a) is the dock of an active offer once its newer version was checked, while its
+// request is open; while another offer of the request is reserved it gives way to a note, built from
+// components (the server refuses it then). "Poser une question privée" (6c) opens B09 / Conversation
 // (src/screens/Thread.tsx), drawn without F29's speech-bubble icon, which the app's icons don't have
 // (T50). Every word comes from src/requests/matchWords.ts; these screens only draw it.
 import { formatAmount } from "@monbro/domain/format";
@@ -344,6 +346,10 @@ export type TheirOfferProps = {
   onRequest: () => void;
   /** « Poser une question privée » (6c): while the offer takes a thread, or once one is open. */
   onAsk?: (() => void) | undefined;
+  /** « Réserver » (7a): while the offer is active, checked if revised, and its request open. */
+  onReserve?: (() => void) | undefined;
+  /** Another offer of this request is reserved: this one, active, can't be reserved meanwhile. */
+  reservedElsewhere?: boolean | undefined;
   offline: boolean;
 };
 
@@ -406,6 +412,8 @@ export function TheirOfferPage(props: TheirOfferProps) {
     <Button label={tb("compare.backOthers")} onPress={props.onOthers} testID="offer-others" />
   ) : history ? (
     <Button label={tb("compare.back")} onPress={props.onRequest} testID="offer-request" />
+  ) : props.onReserve && state === "active" && !props.decline.asking ? (
+    <Button label={tb("reserve.action")} onPress={props.onReserve} disabled={props.offline} testID="offer-reserve" />
   ) : undefined;
   const title = revised ? tb("compare.offerTitle") : history ? tb("compare.historyTitle") : tb("compare.offerTitle");
   return (
@@ -571,6 +579,9 @@ function OfferBody(
       {history ? <DateLine {...validityOf(offer, now, true)} testID="offer-validity" /> : null}
       {!history && state !== "expired" ? <DateLine {...validityOf(offer, now, false)} testID="offer-validity" /> : null}
       {!history ? statusCard : null}
+      {props.reservedElsewhere && state === "active" ? (
+        <StatusCard icon="info" title={tb("reserve.reservedNote")} testID="offer-reserved-elsewhere" />
+      ) : null}
       <Card testID="offer-branch">
         <Txt variant="section" accessibilityRole="header">
           {place(offer)}

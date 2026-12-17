@@ -143,6 +143,11 @@ test("PERSISTED lists whole key shapes: the account's own lists and the market's
     // Slice 6c: a conversation's messages, either side's, memory only (T14).
     keys.thread("thr-1"),
     keys.intentThreads("int-1"),
+    // Slice 7a (B22): a reservation and a review's preview, memory only (T14); never a code (T13).
+    keys.reservation("res-1"),
+    keys.reservationPreview('{"offerId":"off-1"}'),
+    ["reservation"],
+    ["reserve-unanswered"],
     ["thread"],
     ["my-intents", "int-1"],
     keys.branch("b-1", "products", "active"),

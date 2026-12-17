@@ -45,7 +45,7 @@ const offline = (query: { error: unknown; fetchStatus: string }) =>
  * came (T1; `serverNowOf` in src/pro/offerWords.ts). The phone's clock is read when the screen opens,
  * so an answer kept in memory and shown again is as old as it is, and again at the next validity's end
  * among `ends` (at the latest every half minute), so an offer reads expired at that instant. */
-function useServerNow(serverTime: string | undefined, receivedAt: number, ends: readonly string[]): number {
+export function useServerNow(serverTime: string | undefined, receivedAt: number, ends: readonly string[]): number {
   const [phoneAt, setPhoneAt] = useState(() => Date.now());
   // An answer that came after the last reading of the phone's clock came just now.
   const now = serverTime ? Date.parse(serverTime) + (Math.max(phoneAt, receivedAt) - receivedAt) : 0;
@@ -340,6 +340,13 @@ export function TheirOfferScreen() {
 
   const checked = mine ? checkedVersions.data[mine.id] === mine.version : false;
   const ready = mine && found ? { offer: mine, request: factsOf(found) } : null;
+  // Réserver (7a): an active offer, its newer version checked (T27), of a request open now (T1).
+  const offerNow = mine ? stateAt(mine, now) : null;
+  const requestNow = found
+    ? stateNow({ state: found.state, expiresAt: found.expires_at }, new Date(now).toISOString())
+    : null;
+  const reservable =
+    mine && offerNow === "active" && (!mine.previous || checked) && requestNow === "active" ? mine : null;
   return (
     <>
       <Stack.Screen options={{ gestureEnabled: !asking }} />
@@ -387,6 +394,24 @@ export function TheirOfferScreen() {
               }
             : undefined
         }
+        onReserve={
+          reservable
+            ? () => {
+                // Held while offline (the button waits for the connection).
+                if (!online) return;
+                router.push({
+                  pathname: "/reserver",
+                  params: {
+                    demande: intentId,
+                    offre: offerId,
+                    version: String(reservable.version),
+                    total: String(reservable.total),
+                  },
+                });
+              }
+            : undefined
+        }
+        reservedElsewhere={offerNow === "active" && requestNow === "reserved"}
         openerRef={opener}
         offline={!online}
       />
