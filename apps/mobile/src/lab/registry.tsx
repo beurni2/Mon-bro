@@ -1254,6 +1254,8 @@ const reservationPage = (
       onKeep: noop,
     }}
     onConversation={noop}
+    // As ReserveFlow gives it: « Voir mon retrait » (B23) while the reservation is to collect (F43).
+    onPickup={state === "reserved" ? noop : undefined}
     offline={false}
     {...more}
   />

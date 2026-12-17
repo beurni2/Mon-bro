@@ -1309,4 +1309,17 @@ describe("B22's status cards (F39, F41, F43)", () => {
     await show(id);
     expect(edgeOf(screen.getByTestId(testID))).toBe(color.control);
   });
+
+  // F43 docks « Voir mon retrait » while the reservation is to collect, as the app does (slice 8a);
+  // the Lab of `4344d76` left it out, so the shots never showed it.
+  test.each([
+    ["B22-ma-reservation", true],
+    ["B22-boutique-suspendue", true],
+    ["B22-annuler", false],
+    ["B22-reservation-expiree", false],
+    ["B22-annulee", false],
+  ])("%s: « Voir mon retrait » docked: %s", async (id, docked) => {
+    await show(id);
+    expect(screen.queryByTestId("reservation-pickup") !== null).toBe(docked);
+  });
 });
