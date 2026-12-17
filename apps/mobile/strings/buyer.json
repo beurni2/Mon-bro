@@ -169,7 +169,9 @@
     "retry": "Réessayer",
     "search": "Qu’est-ce que tu cherches ?",
     "searchSpoken": "Qu’est-ce que tu cherches ? Ouvre Trouve-moi ça",
-    "find": "Trouve-moi ça"
+    "find": "Trouve-moi ça",
+    "pickupTitle": "Ton retrait du jour",
+    "pickupsTitle": "Tes retraits du jour"
   },
   "searches": {
     "title": "Recherches",
@@ -209,7 +211,9 @@
     "proTitle": "Espace Pro",
     "proBody": "Crée ou gère ton activité.",
     "proOpen": "Accéder à Espace Pro",
-    "signOut": "Me déconnecter"
+    "signOut": "Me déconnecter",
+    "reservationsTitle": "Mes réservations",
+    "reservationsLine": "À retirer · historique"
   },
   "settings": {
     "header": "Mes préférences",
@@ -1070,6 +1074,22 @@
     "stockOne": "Il n’en reste qu’un.",
     "stockFew": "Il n’en reste que {count}.",
     "tickTerms": "J’ai vérifié la nouvelle offre de {amount}.",
-    "cancelChanged": "Ta réservation a changé. Vérifie-la, puis réessaie."
+    "cancelChanged": "Ta réservation a changé. Vérifie-la, puis réessaie.",
+    "listTitle": "Mes réservations",
+    "toCollect": "À retirer",
+    "history": "Historique",
+    "noneToCollect": "Aucune réservation à retirer",
+    "noneToCollectBody": "Tes réservations à retirer apparaîtront ici.",
+    "noHistory": "Aucune ancienne réservation",
+    "noHistoryBody": "Tes réservations terminées apparaîtront ici.",
+    "before": "Avant le {date}",
+    "dueSpoken": "À payer au retrait : {amount}",
+    "open": "Voir ma réservation",
+    "openLabel": "Voir ma réservation, {title}",
+    "cardSpoken": "{title}, {state}",
+    "listLoading": "Chargement de tes réservations…",
+    "listFailed": "Tes réservations n’ont pas pu être chargées",
+    "listFailedBody": "Tu peux réessayer.",
+    "backMe": "Revenir à Moi"
   }
 }

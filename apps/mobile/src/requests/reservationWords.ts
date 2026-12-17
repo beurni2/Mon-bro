@@ -3,14 +3,16 @@
 // reservation by its state (F39, F41, F43). Times are the branch's, from the server's clock (T1,
 // T4): a reservation still reserved past its deadline reads expired at once, unless a case holds it.
 // The screens only draw what these give.
+// Slice 7b: the buyer's list (B22 / Mes réservations, F38: À retirer apart from the history) and
+// Accueil's pickup due today (B04 / Retrait du jour, F01), each reservation one card.
 import { formatAmount, formatDateTime, formatFullDateTime, spokenAmount } from "@monbro/domain/format";
 
-import type { PickupPlace, ReservationState, TheirReservation } from "../api/reservations.ts";
+import type { OwnReservation, PickupPlace, ReservationState, TheirReservation } from "../api/reservations.ts";
 import { tb } from "../copy/index.ts";
 import { hoursLines } from "../pro/hours.ts";
 import { failureOf } from "../prefs/save.ts";
 import { shownReference, spokenReference } from "../ui/reference.ts";
-import type { Said } from "./matchWords.ts";
+import { place, type Said } from "./matchWords.ts";
 import { countText } from "./terms.ts";
 
 /** A hold's ordinary length (spec §14; FQ47): a deadline later than this moved to the end of the
@@ -135,3 +137,92 @@ export const refusalBody = (kind: "gone" | "conflict" | "reserved" | "stale" | "
     expired: tb("reserve.expiredBody"),
     failed: tb("reserve.conflictBody"),
   })[kind];
+
+// Slice 7b: the buyer's reservations, as Mes réservations and Accueil list them.
+
+/** The branch's day of an instant (« mercredi 2 décembre 2026 »), from the domain's own branch time
+ * (T4), so two instants on the same day in Ouagadougou compare equal. */
+const branchDay = (iso: string) => formatFullDateTime(iso).split(" à ")[0] ?? iso;
+
+/** À retirer as of now by the server's clock (T1): reserved, its deadline not yet passed, or held by
+ * a case. */
+export const toCollect = (reservation: OwnReservation, now: number) => stateAt(reservation, now) === "reserved";
+
+/** Accueil's « Ton retrait du jour » (ux §05, "Behavior under change": a pickup due today moves
+ * ahead of discovery): to collect, its deadline today in branch time by the server's clock, and one
+ * the counter can hand over now, so not held by a case (spec §14, §17). */
+export const dueToday = (reservation: OwnReservation, now: number) =>
+  toCollect(reservation, now) &&
+  !reservation.onHold &&
+  branchDay(reservation.deadline) === branchDay(new Date(now).toISOString());
+
+/** Mes réservations' two parts: À retirer in the server's order (the nearest deadline first), then
+ * the history, the newest first; one that lapsed since the read ended last, so it heads the history. */
+export function splitReservations(items: readonly OwnReservation[], now: number) {
+  const due = items.filter((one) => toCollect(one, now));
+  const lapsed = items.filter((one) => one.state === "reserved" && !toCollect(one, now));
+  const past = items.filter((one) => one.state !== "reserved");
+  return { due, history: [...lapsed, ...past] };
+}
+
+/** One reservation's card (F38, F01): its state, the product, the branch, the quantity; to collect,
+ * « À payer au retrait » with the amount and « Avant le … »; then its reference, or when it ended. */
+export type ReservationCardView = {
+  id: string;
+  badge: string;
+  title: string;
+  place: string;
+  quantity: string;
+  pay: Said | null;
+  deadline: Said | null;
+  /** A case holds it: the counter can't hand it over until the case is decided. */
+  held: string | null;
+  reference: Said;
+  /** What a screen reader hears for the whole card, which opens the reservation. */
+  spoken: string;
+};
+
+export function reservationCardOf(reservation: OwnReservation, now: number): ReservationCardView {
+  const state = stateAt(reservation, now);
+  const live = state === "reserved";
+  const quantity = tb("mine.quantity", { count: countText(reservation.quantity) });
+  const pay = live
+    ? {
+        text: formatAmount(reservation.amountDue),
+        spoken: tb("reserve.dueSpoken", { amount: spokenAmount(reservation.amountDue) }),
+      }
+    : null;
+  // Held by a case, the deadline waits for the case's decision (spec §14, §17): none is said.
+  const deadline =
+    live && !reservation.onHold
+      ? {
+          text: tb("reserve.before", { date: at(reservation.deadline, now) }),
+          spoken: tb("reserve.before", { date: formatFullDateTime(reservation.deadline) }),
+        }
+      : null;
+  const held = live && reservation.onHold ? tb("reserve.onHoldBody") : null;
+  const reference = state === "expired" ? endedOf(reservation, now) : referenceLine(reservation.reference);
+  const shownPlace = place(reservation);
+  return {
+    id: reservation.id,
+    badge: badgeOf(state),
+    title: reservation.title,
+    place: shownPlace,
+    quantity,
+    pay,
+    deadline,
+    held,
+    reference,
+    spoken: [
+      tb("reserve.cardSpoken", { title: reservation.title, state: badgeOf(state) }),
+      shownPlace,
+      quantity,
+      pay?.spoken,
+      deadline?.spoken,
+      held,
+      reference.spoken,
+    ]
+      .filter((part): part is string => typeof part === "string")
+      .join(". "),
+  };
+}

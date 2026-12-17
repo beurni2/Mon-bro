@@ -1073,6 +1073,57 @@ export const labReserve = {
   request: { state: "active" as const, expiresAt: "2026-12-09T10:00:00.000Z", title: "Téléviseur 43 pouces" },
 };
 
+/** B22 / Mes réservations and B04 / Retrait du jour (slice 7b), as handoff 3's part 1 F38 and F01 draw
+ * them: Ben's Hisense at Wend Électronique · Pissy, to collect before 3 December at 14 h, read that
+ * morning at 9 h. Built from components: the history (a reservation that lapsed, one cancelled, one
+ * collected) with nothing to collect, and the list kept offline. */
+const ownOf = (one: typeof benReservation) => ({
+  id: one.id,
+  reference: one.reference,
+  state: one.state,
+  branch: one.branch,
+  title: one.product.variant.title,
+  quantity: one.quantity,
+  amountDue: one.amountDue,
+  deadline: one.deadline,
+  onHold: one.onHold,
+});
+const benDue = ownOf(benReservation);
+export const labMyReservations = {
+  /** F01 and F38: the morning of the pickup. */
+  now: "2026-12-03T09:00:00.000Z",
+  due: [benDue],
+  /** The history, newest first: the Hisense that lapsed on 3 December at 14 h, read at 15 h; a TCL at
+   * Maison Awa cancelled on 1 December; a rice sack collected at Boutique Awa · Pissy on 28 November. */
+  historyNow: "2026-12-03T15:00:00.000Z",
+  history: [
+    benDue,
+    {
+      ...benDue,
+      id: "res_tv43_awa",
+      reference: "M4PX-7KQD",
+      state: "cancelled" as const,
+      branch: awaBranch,
+      title: tclModel.title,
+      amountDue: 119_000,
+      deadline: "2026-12-02T10:00:00.000Z",
+    },
+    {
+      ...benDue,
+      id: "res_riz_awa_pissy",
+      reference: "T2NV-9HRC",
+      state: "collected" as const,
+      branch: boutiquePissy,
+      title: "Riz parfumé · sac de 25 kg",
+      quantity: 2,
+      amountDue: 0,
+      deadline: "2026-11-29T18:00:00.000Z",
+    },
+  ],
+  /** Kept offline: the list read on 3 December at 8 h, shown at 9 h with no connection. */
+  keptAt: "2026-12-03T08:00:00.000Z",
+};
+
 /** B09 / Conversation and M06 / Conversation (slice 6c), as handoff 3's part 1 F35 and F36 and part 2
  * F27 draw them: Ben asks Maison Awa · Gounghin about its TCL at 12:40 on 2 December, the branch
  * answers at 12:45, read at 12:50; F36 the question alone. Built from components: the thread read

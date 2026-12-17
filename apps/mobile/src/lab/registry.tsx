@@ -10,6 +10,7 @@ import { buyerTabs, proTabs } from "../nav/tabs.ts";
 import { Home } from "../screens/Home.tsx";
 import { LostNumber } from "../screens/LostNumber.tsx";
 import { Me } from "../screens/Me.tsx";
+import { MyReservations } from "../screens/MyReservations.tsx";
 import {
   GuestZones,
   LeaveQuestion,
@@ -50,6 +51,7 @@ import { Request, RequestWaiting } from "../screens/Request.tsx";
 import { CompareOffers, TheirOfferPage, type CompareProps, type TheirOfferProps } from "../screens/Compare.tsx";
 import { ReservationPage, ReservationReview } from "../screens/Reservation.tsx";
 import { changedOf, productOf, reviewOf, stockOf, viewOf } from "../requests/ReserveFlow.tsx";
+import { dueToday, reservationCardOf, splitReservations } from "../requests/reservationWords.ts";
 import { ThreadScreen, type ComposerView, type ThreadProps } from "../screens/Thread.tsx";
 import {
   buyerCard,
@@ -151,6 +153,7 @@ import {
   labCatalog,
   labCompare,
   labReserve,
+  labMyReservations,
   labThread,
   labCompose,
   labFind,
@@ -233,7 +236,7 @@ const number = (props: Partial<SignInNumberProps>) => (
   />
 );
 
-const home = (stale?: boolean) => (
+const home = (stale?: boolean, pickups: ComponentProps<typeof Home>["pickups"] = null) => (
   <WithTabs active="accueil">
     <Home
       name={fixtures.name}
@@ -241,6 +244,7 @@ const home = (stale?: boolean) => (
       stale={stale ? { refreshedAt: labServerTime, onRetry: noop } : null}
       onPlans={noop}
       onFind={noop}
+      pickups={pickups}
     />
   </WithTabs>
 );
@@ -1161,6 +1165,31 @@ const priceChanged = () =>
 /** B22 / Ma réservation (slice 7a), as F39, F41 and F43 draw it; to collect, the cancellation asked
  * and a reservation not there built from components. */
 type Reserved = typeof labReserve.reservation;
+/** B22 / Mes réservations (slice 7b), as handoff 3's part 1 F38 draws it; the history and the list
+ * kept offline built from components. Inside Moi's tab, as F38 draws it. */
+type OwnLab = (typeof labMyReservations.history)[number];
+const myReservations = (
+  items: readonly OwnLab[],
+  at: string,
+  more: Partial<ComponentProps<typeof MyReservations>> = {},
+) => {
+  const now = Date.parse(at);
+  const split = splitReservations(items, now);
+  return (
+    <WithTabs active="moi">
+      <MyReservations
+        onBack={noop}
+        list={{
+          due: split.due.map((one) => reservationCardOf(one, now)),
+          history: split.history.map((one) => reservationCardOf(one, now)),
+        }}
+        stopped={null}
+        onOpen={noop}
+        {...more}
+      />
+    </WithTabs>
+  );
+};
 const reservationPage = (
   reservation: Reserved | null,
   state: Reserved["state"],
@@ -1455,6 +1484,13 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B04-peu-d-offres": () => home(),
   "B04-peu-d-offres-bas": () => atEnd(home()),
   "B04-donnees-anciennes": () => home(true),
+  "B04-retrait-du-jour": () => {
+    const now = Date.parse(labMyReservations.now);
+    return home(false, {
+      cards: labMyReservations.due.filter((one) => dueToday(one, now)).map((one) => reservationCardOf(one, now)),
+      onOpen: noop,
+    });
+  },
   "B05-resultats": () => findResults({}),
   "B05-resultats-bas": () => atEnd(findResults({})),
   "B05-modele-a-preciser": () => findFamily(),
@@ -1739,6 +1775,12 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B22-boutique-suspendue": () => reservationPage(labReserve.suspended, "reserved", labReserve.readAt),
   "B22-boutique-suspendue-bas": () => atEnd(reservationPage(labReserve.suspended, "reserved", labReserve.readAt)),
   "B22-introuvable": () => reservationPage(null, "reserved", labReserve.readAt, { stopped: { kind: "gone" } }),
+  "B22-mes-reservations": () => myReservations(labMyReservations.due, labMyReservations.now),
+  "B22-mes-reservations-historique": () => myReservations(labMyReservations.history, labMyReservations.historyNow),
+  "B22-mes-reservations-hors-ligne": () =>
+    myReservations(labMyReservations.due, labMyReservations.now, {
+      stopped: { kind: "offline", stale: { refreshedAt: labMyReservations.keptAt, onRetry: noop } },
+    }),
   "B09-conversation": () => buyerThread(labThread.answered),
   "B09-conversation-bas": () => atEnd(buyerThread(labThread.answered)),
   "B09-conversation-sans-reponse": () => buyerThread(labThread.waiting),
@@ -1800,6 +1842,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
         name={fixtures.name}
         phoneSuffix={fixtures.phoneSuffix}
         onPreferences={noop}
+        onReservations={noop}
         onPro={noop}
         onSignOut={noop}
       />

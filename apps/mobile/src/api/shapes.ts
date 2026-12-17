@@ -56,6 +56,7 @@ import type {
   ReportReceipt,
   Reservation,
   ReservationCreate,
+  ReservationPage,
   ReservationPreview,
   Thread,
   ThreadMessage,
@@ -157,6 +158,8 @@ export type ReportReceiptBody = Static<typeof ReportReceipt>;
 export type ReservationPreviewBody = Static<typeof ReservationPreview>;
 export type ReservationBody = Static<typeof Reservation>;
 export type ReservationCreateBody = Static<typeof ReservationCreate>;
+/** Slice 7b (B22 / Mes réservations, B04 / Retrait du jour): the buyer's reservations. */
+export type ReservationPageBody = Static<typeof ReservationPage>;
 /** An invitation waiting for the caller, with what it would give at its branch: the api lane adds
  * `capabilities` in its slice 7 (agreed 2026-12-10); until the contract has it, it may be absent. */
 export type InvitationBody = ProBody["invitations"][number];
@@ -1177,3 +1180,22 @@ export const isReservation = (value: unknown): value is ReservationBody =>
   isOptional(value.storefront_id, isText) &&
   isOptional(value.thread_id, isText) &&
   isInstant(value.server_time);
+
+/** One of the buyer's reservations in their list (slice 7b): what its card shows, never a code. */
+const isReservationSummary = (value: unknown) =>
+  isObject(value) &&
+  isText(value.id) &&
+  typeof value.reference === "string" &&
+  RESERVATION_REFERENCE.test(value.reference) &&
+  oneOf(...RESERVATION_STATES)(value.state) &&
+  isBranchRef(value.branch) &&
+  isText(value.title) &&
+  isWhole(value.quantity, 1) &&
+  isWhole(value.amount_due_xof, 0) &&
+  isInstant(value.deadline) &&
+  typeof value.on_hold === "boolean";
+
+/** `GET /v1/me/reservations` (B22 / Mes réservations; B04 / Retrait du jour): the buyer's
+ * reservations, each state as of the read, with the server's time of the read (T1). */
+export const isReservationPage = (value: unknown): value is ReservationPageBody =>
+  isPageOf(value, isReservationSummary) && isInstant((value as Fields).server_time);

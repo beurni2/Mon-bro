@@ -9,7 +9,8 @@
 // available (F42; T24). The answer opens the reservation in place of the review.
 // The reservation: read by its id (`getReservation`) when it opens, in memory only (T14), never its
 // code (T13); its deadline from the server's time, moved on by the phone's clock between reads (T1);
-// "Annuler ma réservation" asked first, then sent under one key with the version read.
+// "Annuler ma réservation" asked first, then sent under one key with the version read. Slice 7b: a
+// reservation made or cancelled reads the buyer's list again (src/requests/MyReservationsFlow.tsx).
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState, type ComponentRef } from "react";
@@ -29,6 +30,7 @@ import {
   createReservation,
   previewReservation,
   reservationQuery,
+  type MyReservations,
   type ReservationPreviewed,
   type ReserveTerms,
   type TheirReservation,
@@ -302,6 +304,7 @@ export function ReserveScreen() {
       client.setQueryData<Fetched<TheirReservation | null>>(keys.reservation(made.data.id), made);
       readAgain();
       void client.invalidateQueries({ queryKey: keys.myIntents() });
+      void client.invalidateQueries({ queryKey: keys.myReservations() });
       router.replace({ pathname: "/reservations/[id]", params: { id: made.data.id } });
     } catch (error) {
       const refused = refusalOf(error);
@@ -384,6 +387,16 @@ export function ReservationScreen() {
   const now = useServerNow(mine?.serverTime, reservation.dataUpdatedAt, mine ? [mine.deadline] : []);
   const state = mine ? stateAt(mine, now) : null;
   const ended = state === "expired" || state === "cancelled";
+  // Slice 7b: a reservation read here otherwise than the buyer's list kept it (handed over, cancelled
+  // on another phone, held by a case) has the list read again, so Accueil and Mes réservations never
+  // keep it to collect. The query shares an answer read again unchanged, so this runs once per change.
+  useEffect(() => {
+    if (!mine) return;
+    const kept = client.getQueryData<Fetched<MyReservations>>(keys.myReservations());
+    const listed = kept?.data.items.find((one) => one.id === mine.id);
+    if (listed && (listed.state !== mine.state || listed.onHold !== mine.onHold || listed.deadline !== mine.deadline))
+      void client.invalidateQueries({ queryKey: keys.myReservations() });
+  }, [mine, client]);
   // The request, read for « Ta recherche peut reprendre » once the reservation released it.
   const intent = useQuery({
     queryKey: keys.intent(mine?.intentId ?? ""),
@@ -456,8 +469,12 @@ export function ReservationScreen() {
       void client.invalidateQueries({ queryKey: keys.intent(mine.intentId), exact: true });
       void client.invalidateQueries({ queryKey: keys.theirOffer(mine.offerId) });
       void client.invalidateQueries({ queryKey: keys.myIntents() });
+      void client.invalidateQueries({ queryKey: keys.myReservations() });
     } catch (error) {
       command.settle(error);
+      // Whatever became of it (cancelled with its answer lost, changed, or ended since), the buyer's
+      // list reads it again (slice 7b).
+      void client.invalidateQueries({ queryKey: keys.myReservations() });
       const failure = failureOf(error);
       if (failure.kind === "offline" || failure.kind === "unavailable")
         setNotice(tb("reserve.cancelUnconfirmed"), mine.version);
@@ -556,7 +573,8 @@ export function viewOf(
       ? {
           pay: payOf(reservation.amountDue),
           pickup: { title: place(reservation), ...pickup },
-          deadline: deadlineOf(reservation.deadline, now),
+          // Held by a case, the deadline waits for the case's decision (spec §14, §17).
+          deadline: reservation.onHold ? null : deadlineOf(reservation.deadline, now),
           created: createdOf(reservation, now),
         }
       : null;

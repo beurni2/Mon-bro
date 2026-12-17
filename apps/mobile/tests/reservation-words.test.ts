@@ -1,12 +1,14 @@
 // B22's words (src/requests/reservationWords.ts; docs/plans/stage-2-app-reservations.md, part 7a): the
 // hold's length by FQ47's rule, the state by the server's time (T1), the refusals in the contract's
-// order, and every amount whole, in F CFA, as said aloud (T47, T48).
+// order, and every amount whole, in F CFA, as said aloud (T47, T48). Slice 7b: the list's two parts,
+// Accueil's pickup due today in branch time, and each card's words by state.
 import { formatAmount, spokenAmount } from "@monbro/domain/format";
 
 import { FailureError } from "../src/api/query.ts";
 import { tb } from "../src/copy/index.ts";
 import {
   badgeOf,
+  dueToday,
   holdLine,
   newTotalLabel,
   payOf,
@@ -14,9 +16,12 @@ import {
   referenceLine,
   refusalBody,
   refusalOf,
+  reservationCardOf,
+  splitReservations,
   stateAt,
   tickLabel,
 } from "../src/requests/reservationWords.ts";
+import type { OwnReservation } from "../src/api/reservations.ts";
 import { shownReference } from "../src/ui/reference.ts";
 
 const SERVER = "2026-12-09T08:00:00.000Z";
@@ -101,4 +106,85 @@ test("every refusal that ends the review has its own words, and none names a rea
   expect(new Set(words).size).toBe(4);
   for (const one of words) expect(one).not.toMatch(/budget|concurren|autre acheteur/i);
   expect(refusalBody("failed")).toBe(refusalBody("conflict"));
+});
+
+// Slice 7b: the buyer's reservations, as Mes réservations and Accueil list them.
+
+const own = (more: Partial<OwnReservation> = {}): OwnReservation => ({
+  id: "res_1",
+  reference: "K7QM-4TXD",
+  state: "reserved",
+  branch: { id: "bra_wend", name: "Wend Électronique", zone: "Pissy" },
+  title: "Hisense 43″ Smart TV Wi-Fi",
+  quantity: 1,
+  amountDue: 125_000,
+  deadline: "2026-12-09T14:00:00.000Z",
+  onHold: false,
+  ...more,
+});
+
+test("a pickup is due today when it is to collect, not held by a case, and its deadline falls today in branch time (ux §05)", () => {
+  const now = at(SERVER);
+  expect(dueToday(own(), now)).toBe(true);
+  // The last minute of the day, and the first of the next (Ouagadougou is UTC+0).
+  expect(dueToday(own({ deadline: "2026-12-09T23:59:00.000Z" }), now)).toBe(true);
+  expect(dueToday(own({ deadline: "2026-12-10T00:00:00.000Z" }), now)).toBe(false);
+  // Past its deadline by the server's time: expired, not due (T1).
+  expect(dueToday(own({ deadline: "2026-12-09T08:00:00.000Z" }), now)).toBe(false);
+  expect(dueToday(own({ onHold: true }), now)).toBe(false);
+  for (const state of ["cancelled", "collected", "resolved", "expired"] as const)
+    expect(dueToday(own({ state }), now)).toBe(false);
+  // Read just after midnight, a deadline that morning is today's; the day before's is not.
+  expect(dueToday(own({ deadline: "2026-12-10T09:00:00.000Z" }), at("2026-12-10T00:00:00.000Z"))).toBe(true);
+});
+
+test("À retirer keeps the server's order; one that lapsed since the read heads the history; a held one stays to collect", () => {
+  const due = own({ id: "res_due" });
+  const held = own({ id: "res_held", deadline: "2026-12-09T07:00:00.000Z", onHold: true });
+  const lapsing = own({ id: "res_lapsing", deadline: "2026-12-09T09:00:00.000Z" });
+  const cancelled = own({ id: "res_cancelled", state: "cancelled" });
+  const before = splitReservations([lapsing, due, held, cancelled], at(SERVER));
+  expect(before.due.map((one) => one.id)).toEqual(["res_lapsing", "res_due", "res_held"]);
+  expect(before.history.map((one) => one.id)).toEqual(["res_cancelled"]);
+  const after = splitReservations([lapsing, due, held, cancelled], at("2026-12-09T09:00:00.000Z"));
+  expect(after.due.map((one) => one.id)).toEqual(["res_due", "res_held"]);
+  expect(after.history.map((one) => one.id)).toEqual(["res_lapsing", "res_cancelled"]);
+});
+
+test("a card to collect says what the counter collects and until when; an ended one only its reference or when it ended", () => {
+  const now = at(SERVER);
+  const live = reservationCardOf(own(), now);
+  expect(live.badge).toBe(tb("reserve.badges.reserved"));
+  expect(live.place).toBe("Wend Électronique · Pissy");
+  expect(live.quantity).toBe(tb("mine.quantity", { count: "1" }));
+  expect(live.pay).toEqual({
+    text: formatAmount(125_000),
+    spoken: tb("reserve.dueSpoken", { amount: spokenAmount(125_000) }),
+  });
+  expect(live.deadline?.text).toBe(tb("reserve.before", { date: "9\u00A0décembre à 14\u00A0h" }));
+  expect(live.deadline?.spoken).toBe(tb("reserve.before", { date: "mercredi 9\u00A0décembre\u00A02026 à 14\u00A0h" }));
+  expect(live.held).toBeNull();
+  expect(live.reference).toEqual(referenceLine("K7QM-4TXD"));
+  expect(live.spoken).toContain(live.pay?.spoken);
+  expect(live.spoken).toContain(live.reference.spoken);
+
+  const held = reservationCardOf(own({ onHold: true }), now);
+  expect(held.held).toBe(tb("reserve.onHoldBody"));
+  expect(held.pay).not.toBeNull();
+
+  const lapsed = reservationCardOf(own({ deadline: "2026-12-09T07:00:00.000Z" }), now);
+  expect(lapsed.badge).toBe(tb("reserve.badges.expired"));
+  expect(lapsed.pay).toBeNull();
+  expect(lapsed.deadline).toBeNull();
+  expect(lapsed.reference.text).toBe(
+    tb("reserve.ended", { reference: shownReference("K7QM-4TXD"), date: "9\u00A0décembre à 7\u00A0h" }),
+  );
+  for (const state of ["cancelled", "collected", "resolved"] as const) {
+    const card = reservationCardOf(own({ state, amountDue: 0 }), now);
+    expect(card.badge).toBe(badgeOf(state));
+    expect(card.pay).toBeNull();
+    expect(card.deadline).toBeNull();
+    expect(card.reference).toEqual(referenceLine("K7QM-4TXD"));
+    expect(card.spoken).not.toContain("0 franc");
+  }
 });
