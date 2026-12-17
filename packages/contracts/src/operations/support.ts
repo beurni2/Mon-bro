@@ -76,7 +76,7 @@ export const SUPPORT_OPERATIONS: Operation[] = [
     path: "/v1/studio/account-searches",
     summary: "Find a buyer's account",
     description:
-      "S04 / Recherche masquée (T13): by the number's last digits or a reference, in this body, never in a path or a query string. The digits are never logged, kept or cached (`Cache-Control: no-store`), and the audit records who searched and when, never what. Answers masked accounts only. Changes nothing.",
+      "S04 / Recherche masquée (T13): by the number's last digits or a reference, in this body, never in a path or a query string. The digits are never logged, kept or cached (`Cache-Control: no-store`), and the audit records who searched and when, never what. Answers masked accounts only. Changes nothing. An operator may search 20 times in 10 minutes, the window starting at the first search, so the digits can't be walked to a whole number; past that it answers RATE_LIMITED with `retry_after_seconds`, before anything is looked up.",
     studioRoles: ["support", "admin"],
     body: s.StudioAccountSearch,
     ok: { status: 200, json: s.StudioAccountSearchResult },
@@ -99,7 +99,7 @@ export const SUPPORT_OPERATIONS: Operation[] = [
     path: "/v1/studio/account-accesses",
     summary: "Open an account for a case",
     description:
-      "S04 / Motif d'accès (spec §19, §32; T13): opens an account for one of its cases, with the reason, audited with the operator and the time before anything is shown; the access lasts an hour, or until its case is resolved, and is the operator's own (ADR-058). A case not of that account answers INVALID_REQUEST naming `case_id`; a resolved case, STATE_CONFLICT. Answers the account, still masked. A retry with the same key answers the access it opened.",
+      "S04 / Motif d'accès (spec §19, §32; T13): opens an account for one of its cases, with the reason, audited with the operator and the time before anything is shown; the access lasts an hour, or until its case is resolved (an appeal reopens the case, never the access), and is the operator's own (ADR-058). Never the operator's own account: FORBIDDEN. A case not of that account answers INVALID_REQUEST naming `case_id`; a resolved case, STATE_CONFLICT. Answers the account, still masked. A retry with the same key answers the access it opened while that access lasts; once it ended, STATE_CONFLICT.",
     studioRoles: ["support", "admin"],
     idempotent: true,
     body: s.StudioAccountAccessCreate,
@@ -112,7 +112,7 @@ export const SUPPORT_OPERATIONS: Operation[] = [
     path: "/v1/studio/account-accesses/{access_id}",
     summary: "Read an opened account",
     description:
-      "S04 / Compte: the account through the operator's own access. Another operator's access answers NOT_FOUND; an access that ended (its hour past, or its case resolved), STATE_CONFLICT: open it again, with a reason.",
+      "S04 / Compte: the account through the operator's own access. Another operator's access answers NOT_FOUND; an access that ended (its hour past, or its case resolved since it opened, even if appealed after), STATE_CONFLICT: open it again, with a reason.",
     studioRoles: ["support", "admin"],
     ok: { status: 200, json: s.StudioAccountView },
     errors: ["STATE_CONFLICT"],
@@ -123,7 +123,7 @@ export const SUPPORT_OPERATIONS: Operation[] = [
     path: "/v1/studio/account-accesses/{access_id}/session-revocations",
     summary: "Revoke an account's sessions",
     description:
-      "S04 (spec §32: old sessions revoked on recovery): ends every app session of the account opened, with the reason, recorded in its case; answers how many it ended. A Studio session of a staff member's account stays `ops`'s (ADR-058). Moving the account to a new number comes with Stage 8, so whoever holds a recycled number can still sign in until then (a known limit). An access that ended answers STATE_CONFLICT. A retry with the same key answers the revocation it made.",
+      "S04 (spec §32: old sessions revoked on recovery): ends every app session of the account opened, with the reason, recorded in its case; answers how many of those could still be used (a refresh token neither spent nor expired). A session a sign-in opens while it runs may stay, counted in `active_sessions_after`. A Studio session of a staff member's account stays `ops`'s (ADR-058). Moving the account to a new number comes with Stage 8, so whoever holds a recycled number can still sign in until then (a known limit). An access that ended answers STATE_CONFLICT. A retry with the same key answers the revocation it made while the access lasts; once it ended, STATE_CONFLICT.",
     studioRoles: ["support", "admin"],
     idempotent: true,
     body: s.StudioSessionRevocation,
@@ -136,7 +136,7 @@ export const SUPPORT_OPERATIONS: Operation[] = [
     path: "/v1/studio/account-accesses/{access_id}/account-requests",
     summary: "Record a recovery or deletion request",
     description:
-      "S04 / Récupération ou suppression: records a recovery (a lost or recycled number, more proof needed before the payment history) or a deletion request on the account opened, with the reason, in its case. Stage 2 records both; spec §32's recovery and deletion come with Stage 8. An access that ended, or a request the account already has recorded, answers STATE_CONFLICT. A retry with the same key answers what it recorded.",
+      "S04 / Récupération ou suppression: records a recovery (a lost or recycled number, more proof needed before the payment history) or a deletion request on the account opened, with the reason, in its case. Stage 2 records both; spec §32's recovery and deletion come with Stage 8. An access that ended, or a request the account already has recorded, answers STATE_CONFLICT. A retry with the same key answers what it recorded while the access lasts; once it ended, STATE_CONFLICT.",
     studioRoles: ["support", "admin"],
     idempotent: true,
     body: s.StudioAccountRequestCreate,

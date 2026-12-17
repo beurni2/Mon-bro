@@ -16,7 +16,9 @@ CREATE TABLE app.account_access (
   reason text NOT NULL CHECK (app.is_reason(reason)),
   opened_at timestamptz NOT NULL,
   expires_at timestamptz NOT NULL,
-  CHECK (expires_at = opened_at + interval '1 hour')
+  CHECK (expires_at = opened_at + interval '1 hour'),
+  -- Never the operator's own account (ADR-058; `decide`'s `account.open`).
+  CHECK (operator_id <> user_id)
 );
 ALTER TABLE app.account_access ENABLE ROW LEVEL SECURITY;
 CREATE INDEX account_access_by_case ON app.account_access (case_id);
@@ -81,8 +83,9 @@ CREATE FUNCTION app.account_state(account app.id) RETURNS text
 $$;
 
 -- An action follows the account's last one (its position and its state before), through an access that is
--- its operator's own, of that account, and live at that instant: within its hour, its case not resolved
--- (ADR-058). The command checks each first, under the case's and the account's locks.
+-- its operator's own, of that account, and live at that instant: within its hour, its case not resolved since
+-- it opened, an appeal reopening the case but never the access (ADR-058; `decide.ts` `accessLive`). The
+-- command checks each first, under the case's and the account's locks.
 CREATE FUNCTION app.check_account_action() RETURNS trigger
   LANGUAGE plpgsql SET search_path = '' AS $$
 BEGIN
@@ -90,7 +93,8 @@ BEGIN
      OR NEW.state_before <> app.account_state(NEW.user_id)
      OR NOT EXISTS (SELECT 1 FROM app.account_access x JOIN app.support_case c ON c.id = x.case_id
                     WHERE x.id = NEW.access_id AND x.user_id = NEW.user_id AND x.operator_id = NEW.operator_id
-                      AND x.opened_at <= NEW.at AND NEW.at < x.expires_at AND c.state <> 'resolved') THEN
+                      AND x.opened_at <= NEW.at AND NEW.at < x.expires_at AND c.state <> 'resolved'
+                      AND (c.resolved_at IS NULL OR c.resolved_at < x.opened_at)) THEN
     RAISE EXCEPTION 'app.account_action: insert refused: an action follows the account''s last, through its operator''s own live access'
       USING ERRCODE = 'integrity_constraint_violation';
   END IF;
@@ -99,6 +103,13 @@ END
 $$;
 CREATE TRIGGER account_action_follows BEFORE INSERT ON app.account_action
   FOR EACH ROW EXECUTE FUNCTION app.check_account_action();
+
+-- ---- An operator's searches are limited (./read-limits.ts `account_searches`; T13): the window's start and
+-- count, never what was searched.
+ALTER TABLE app.read_limit
+  DROP CONSTRAINT read_limit_scope_check,
+  ADD CONSTRAINT read_limit_scope_check
+    CHECK (scope IN ('catalog_counts', 'intent_preview', 'thread_messages', 'pickup_reissues', 'account_searches'));
 
 -- ---- A session Studio's support revoked through an access (spec §32: old sessions revoked on recovery).
 ALTER TABLE app.session DROP CONSTRAINT session_revoked_because_check;

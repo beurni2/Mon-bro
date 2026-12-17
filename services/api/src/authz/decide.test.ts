@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { GUEST, STAFF_ROLES, type Person, type StaffGrant, type StaffRole, type StudioStaff } from "./actor.ts";
 import { serverNow } from "../time/clock.ts";
 import { CAPABILITIES, capabilitiesOf, type Capability } from "./capabilities.ts";
-import { decide, isActive, rolesAt, storefrontPhotosShown, type Decision, type Request } from "./decide.ts";
+import { accessLive, decide, isActive, rolesAt, storefrontPhotosShown, type Decision, type Request } from "./decide.ts";
 
 const NOW_US = 1_796_200_800_000_000n; // 2026-12-02T08:40:00Z, the fixtures' Wednesday, in microseconds
 const NOW = serverNow(NOW_US);
@@ -534,6 +534,34 @@ describe("the authorization module", () => {
         FORBIDDEN,
       );
       expect(decide(owner, { action: "studio.call", roles: ["admin"] }, NOW)).toEqual(FORBIDDEN);
+    });
+
+    it("opens any account but the operator's own (ADR-058); an access is its operator's alone, missing to another (T7)", () => {
+      expect(decide(studio(["support"]), { action: "account.open", accountId: "usr_ben" }, NOW)).toEqual(ALLOW);
+      expect(decide(studio(["admin"]), { action: "account.open", accountId: "usr_staff" }, NOW)).toEqual(FORBIDDEN);
+      expect(decide(ben, { action: "account.open", accountId: "usr_ben" }, NOW)).toEqual(FORBIDDEN);
+      expect(decide(GUEST, { action: "account.open", accountId: "usr_ben" }, NOW)).toEqual(UNAUTHENTICATED);
+      expect(decide(studio(["support"]), { action: "account.access", operatorId: "usr_staff" }, NOW)).toEqual(ALLOW);
+      expect(decide(studio(["support"]), { action: "account.access", operatorId: "usr_other" }, NOW)).toEqual(
+        NOT_FOUND,
+      );
+      expect(decide(ben, { action: "account.access", operatorId: "usr_ben" }, NOW)).toEqual(FORBIDDEN);
+    });
+
+    it("keeps an access live from its opening to its hour, while its case hasn't been resolved since (ADR-058; T1)", () => {
+      const facts = { openedAt: NOW_US, expiresAt: NOW_US + HOUR, caseState: "open", caseResolvedAt: null };
+      expect(accessLive(facts, NOW)).toBe(true);
+      expect(accessLive(facts, nowAt(NOW_US + HOUR - 1n))).toBe(true);
+      expect(accessLive(facts, nowAt(NOW_US + HOUR))).toBe(false);
+      expect(accessLive(facts, nowAt(NOW_US - 1n))).toBe(false);
+      expect(accessLive({ ...facts, caseState: "resolved", caseResolvedAt: NOW_US + 1n }, NOW)).toBe(false);
+      // Resolved after it opened, then appealed: the case waits again, the access stays ended.
+      expect(accessLive({ ...facts, caseState: "appealed", caseResolvedAt: NOW_US }, NOW)).toBe(false);
+      expect(accessLive({ ...facts, caseState: "appealed", caseResolvedAt: NOW_US + 5n }, nowAt(NOW_US + 9n))).toBe(
+        false,
+      );
+      // Opened through a case already resolved and appealed: live until the appeal's answer resolves it.
+      expect(accessLive({ ...facts, caseState: "appealed", caseResolvedAt: NOW_US - 1n }, NOW)).toBe(true);
     });
 
     it("gives a Studio session nothing in Espace Pro", () => {

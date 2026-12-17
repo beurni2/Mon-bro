@@ -2995,7 +2995,7 @@ function accessCells(own: "support" | "admin", cell: Cell): Record<ActiveRole, C
 }
 
 /** An access to the owning buyer's account (`Accounts`), or one that was never opened. */
-function accessAt(which: "support" | "admin" | "ended" | "unknown") {
+function accessAt(which: "support" | "admin" | "ended" | "closed" | "unknown") {
   return (world: World) => ({
     access_id: which === "unknown" ? unknownId("acs") : planted(world).accounts.accesses[which],
   });
@@ -9896,6 +9896,12 @@ export const MATRIX: readonly Row[] = [
         cells: accessCells("support", studio(409, "STATE_CONFLICT")),
       },
       {
+        name: "support's access, its case resolved since",
+        database: "answers",
+        params: accessAt("closed"),
+        cells: accessCells("support", studio(409, "STATE_CONFLICT")),
+      },
+      {
         name: "an access never opened",
         database: "answers",
         params: accessAt("unknown"),
@@ -9926,6 +9932,13 @@ export const MATRIX: readonly Row[] = [
         name: "support's access, past its hour",
         database: "answers",
         params: accessAt("ended"),
+        request: accountAction("revoke"),
+        cells: accessCells("support", studio(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "support's access, its case resolved since",
+        database: "answers",
+        params: accessAt("closed"),
         request: accountAction("revoke"),
         cells: accessCells("support", studio(409, "STATE_CONFLICT")),
       },
@@ -9969,6 +9982,13 @@ export const MATRIX: readonly Row[] = [
         name: "support's access, past its hour",
         database: "answers",
         params: accessAt("ended"),
+        request: accountAction("recovery"),
+        cells: accessCells("support", studio(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "support's access, its case resolved since",
+        database: "answers",
+        params: accessAt("closed"),
         request: accountAction("recovery"),
         cells: accessCells("support", studio(409, "STATE_CONFLICT")),
       },

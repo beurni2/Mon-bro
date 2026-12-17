@@ -744,13 +744,20 @@ export type Cases = Readonly<Record<CaseOf, string>> & {
  * accesses through the
  * `access` case, as openStudioAccount writes them (db/migrations/0033), on the database's clock: `support`'s
  * and `admin`'s, each opened just before the matrix and its operator's own, and `ended`, support's, opened two
- * hours before, its hour past. Each access's reason is its operator's alone.
+ * hours before, its hour past; and `closed`, support's, through the `studio` case, which
+ * resolveStudioSupportCase's row resolves before the account rows. Each access's reason is its operator's to
+ * read through it while it lasts, and support's and admin's in its case's history (an `account_action` step).
  */
 export interface Accounts {
   readonly digits: string;
   readonly reference: string;
   readonly caseReference: string;
-  readonly accesses: { readonly support: string; readonly admin: string; readonly ended: string };
+  readonly accesses: {
+    readonly support: string;
+    readonly admin: string;
+    readonly ended: string;
+    readonly closed: string;
+  };
 }
 
 /**
@@ -1068,10 +1075,11 @@ export async function plantWorld(
   const other = random("usr");
   const ownerName = nameSentinel("the owning buyer's name", ["buyer.owner"]);
   const otherName = nameSentinel("the other buyer's name", ["buyer.other"]);
-  // Each buyer's own id, which only that buyer's answers carry (Me.id): planted so that no answer
-  // to anyone else, Studio's included, names the buyer beside the zones they chose.
+  // Each buyer's own id, which only that buyer's answers carry (Me.id), and Studio's S04 reads: planted so
+  // that no answer to anyone else, a shop's or another buyer's, names the buyer beside the zones they chose.
   // Studio's support and admin read it as a case's account's id (StudioCaseAccount.account_id; slice 8), and
-  // as the account's own in a search and through an access (StudioAccountMatch, StudioAccount; part 2).
+  // as the account's own in a search and through an access, beside Mes zones (StudioAccountMatch,
+  // StudioAccount; part 2), as the contract says; the other buyer's, no row opens.
   const ownerId: Sentinel = {
     label: "the owning buyer's id",
     forms: [owner],
@@ -3736,20 +3744,30 @@ export async function plantWorld(
 
   /** The owning buyer's account's accesses (`Accounts`; db/migrations/0033), through the `access` case. */
   async function plantAccesses(): Promise<Accounts> {
-    const accesses = { support: random("acs"), admin: random("acs"), ended: random("acs") };
+    const accesses = { support: random("acs"), admin: random("acs"), ended: random("acs"), closed: random("acs") };
     const caseReference = await sql.begin(async (tx) => {
-      for (const [which, role, ago] of [
-        ["support", "studio.support", "0 seconds"],
-        ["admin", "studio.admin", "0 seconds"],
-        ["ended", "studio.support", "2 hours"],
+      for (const [which, role, ago, caseId] of [
+        ["ended", "studio.support", "2 hours", cases.access],
+        ["support", "studio.support", "0 seconds", cases.access],
+        ["admin", "studio.admin", "0 seconds", cases.access],
+        ["closed", "studio.support", "0 seconds", cases.studio],
       ] as const) {
-        const reason = nameSentinel(`the reason ${role} gave opening the account (${which})`, [role]);
-        sentinels.push({ ...reason, onlyIn: STUDIO_ACCOUNT_READS });
+        // Read through the access while it lasts by its operator alone; in its case's history by both.
+        const live = which === "support" || which === "admin";
+        const reason = nameSentinel(`the reason ${role} gave opening the account (${which})`, live ? [role] : []);
+        sentinels.push({ ...reason, ...(live ? { onlyIn: STUDIO_ACCOUNT_READS } : {}), alsoTo: STUDIO_CASES });
+        const [opened] = await tx<{ t: string }[]>`
+          SELECT (pg_catalog.clock_timestamp() - ${ago}::interval)::text AS t`;
+        if (opened === undefined) throw new Error("privacy: no clock");
         await tx`
           INSERT INTO app.account_access (id, user_id, case_id, operator_id, reason, opened_at, expires_at)
-          SELECT ${accesses[which]}, ${owner}, ${cases.access}, ${studioUsers[role]}, ${reason.name}, x.t,
-                 x.t + interval '1 hour'
-          FROM (SELECT pg_catalog.clock_timestamp() - ${ago}::interval AS t) x`;
+          VALUES (${accesses[which]}, ${owner}, ${caseId}, ${studioUsers[role]}, ${reason.name}, ${opened.t},
+                  ${opened.t}::timestamptz + interval '1 hour')`;
+        await tx`
+          INSERT INTO app.support_case_event (case_id, position, kind, at, text, photos, operator_id)
+          SELECT ${caseId}, MAX(position) + 1, 'account_action', ${opened.t}, ${reason.name}, 0, ${studioUsers[role]}
+          FROM app.support_case_event WHERE case_id = ${caseId}`;
+        await tx`UPDATE app.support_case SET version = version + 1 WHERE id = ${caseId}`;
       }
       const [row] = await tx<{ reference: string }[]>`
         SELECT reference FROM app.support_case WHERE id = ${cases.access}`;

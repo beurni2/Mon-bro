@@ -221,6 +221,23 @@ describe("searchStudioAccounts (S04 / Recherche masquée; FQ75; T13)", () => {
     expect((await search(undefined, body)).statusCode).toBe(401);
     expect(await kit.sql`SELECT 1 FROM app.audit_event WHERE actor_id = ${finance.id}`).toHaveLength(0);
   });
+
+  it("lets an operator search 20 times in 10 minutes, then RATE_LIMITED with the seconds left, before anything is looked up or audited; another operator searches on (T13)", async () => {
+    const support = await operator(kit, "support");
+    const admin = await operator(kit, "admin");
+    const body = { by: "reference", reference: "ZZZZ-ZZZ9" };
+    for (let at = 0; at < 20; at += 1) expect((await search(support, body)).statusCode).toBe(200);
+    kit.clock.advance(60_000);
+    const limited = await search(support, body);
+    expect([limited.statusCode, codeOf(limited)]).toEqual([429, "RATE_LIMITED"]);
+    expect(limited.json<Json>()["retry_after_seconds"]).toBe(9 * 60);
+    const audited =
+      await kit.sql`SELECT 1 FROM app.audit_event WHERE actor_id = ${support.id} AND action = 'account.search'`;
+    expect(audited).toHaveLength(20);
+    expect((await search(admin, body)).statusCode).toBe(200);
+    kit.clock.advance(9 * 60_000);
+    expect((await search(await fresh(support), body)).statusCode).toBe(200);
+  });
 });
 
 describe("createStudioSupportCase (S04; spec §32; T7, T54)", () => {
@@ -391,6 +408,82 @@ describe("openStudioAccount and getStudioAccount (S04 / Motif d'accès, Compte; 
     const settled = await account(later, accessAgain);
     expect([settled.statusCode, codeOf(settled)]).toEqual([409, "STATE_CONFLICT"]);
   });
+
+  it("never opens the operator's own account: FORBIDDEN, nothing written; a colleague may (ADR-058)", async () => {
+    const support = await operator(kit, "support");
+    const admin = await operator(kit, "admin");
+    const own = await caseFor(admin, support.id);
+    const answer = await openAccount(support, { account_id: support.id, case_id: idOf(own), reason: REASON });
+    expect([answer.statusCode, codeOf(answer)]).toEqual([403, "FORBIDDEN"]);
+    expect(await kit.sql`SELECT 1 FROM app.account_access WHERE user_id = ${support.id}`).toHaveLength(0);
+    const colleague = await openAccount(admin, { account_id: support.id, case_id: idOf(own), reason: REASON });
+    expect(colleague.statusCode, colleague.body).toBe(201);
+  });
+
+  it("answers a retry with the access it opened while it lasts, another body under its key IDEMPOTENCY_MISMATCH; once it ended, at its hour or its case's resolution, STATE_CONFLICT, as an action's retry (T54; ADR-058)", async () => {
+    const support = await operator(kit, "support");
+    const admin = await operator(kit, "admin");
+    const awa = await shopper();
+    const first = await caseFor(support, awa.id);
+    const second = await caseFor(support, awa.id, "other");
+    const key = randomUUID();
+    const body = { account_id: awa.id, case_id: idOf(first), reason: REASON };
+    const answer = await openAccount(support, body, key);
+    expect(answer.statusCode, answer.body).toBe(201);
+    const again = await openAccount(support, body, key);
+    expect([again.statusCode, again.body]).toEqual([201, answer.body]);
+    const changed = await openAccount(support, { ...body, reason: "Un autre motif." }, key);
+    expect([changed.statusCode, codeOf(changed)]).toEqual([409, "IDEMPOTENCY_MISMATCH"]);
+    expect(await kit.sql`SELECT 1 FROM app.account_access WHERE user_id = ${awa.id}`).toHaveLength(1);
+    kit.clock.advance(HOUR_MS);
+    const late = await openAccount(await fresh(support), body, key);
+    expect([late.statusCode, codeOf(late)]).toEqual([409, "STATE_CONFLICT"]);
+
+    const later = await fresh(support);
+    const laterKey = randomUUID();
+    const laterBody = { account_id: awa.id, case_id: idOf(second), reason: REASON };
+    const view = made(await openAccount(later, laterBody, laterKey));
+    const accessId = (view["access"] as Json)["id"] as string;
+    const recordKey = randomUUID();
+    made(await record(later, accessId, "recovery", recordKey));
+    await resolveClosed(await fresh(admin), idOf(second));
+    for (const retry of [
+      await openAccount(later, laterBody, laterKey),
+      await record(later, accessId, "recovery", recordKey),
+    ]) {
+      expect([retry.statusCode, codeOf(retry)]).toEqual([409, "STATE_CONFLICT"]);
+    }
+  });
+
+  it("stays ended once its case is resolved, even when the buyer appeals and the case waits again; a new access through the appealed case opens (ADR-058)", async () => {
+    const support = await operator(kit, "support");
+    const admin = await operator(kit, "admin");
+    const awa = await shopper();
+    const mine = made(
+      await call(kit, "POST", "/v1/support-cases", awa.access, {
+        payload: { kind: "deletion_request", statement: "Je veux supprimer mon compte." },
+        headers: keyed(randomUUID()),
+      }),
+    );
+    const view = made(await openAccount(support, { account_id: awa.id, case_id: idOf(mine), reason: REASON }));
+    const accessId = (view["access"] as Json)["id"] as string;
+    kit.clock.advance(60_000);
+    await resolveClosed(admin, idOf(mine));
+    kit.clock.advance(60_000);
+    const appealed = await call(kit, "POST", `/v1/support-cases/${idOf(mine)}/appeal`, awa.access, {
+      payload: { statement: "Je n'ai pas eu de réponse claire." },
+      headers: keyed(randomUUID()),
+    });
+    expect(appealed.statusCode, appealed.body).toBe(201);
+    expect(read(await seen(admin, idOf(mine)))["state"]).toBe("appealed");
+    const reread = await account(support, accessId);
+    expect([reread.statusCode, codeOf(reread)]).toEqual([409, "STATE_CONFLICT"]);
+    const acted = await revoke(support, accessId);
+    expect([acted.statusCode, codeOf(acted)]).toEqual([409, "STATE_CONFLICT"]);
+    expect(await actions(awa.id)).toEqual([]);
+    const reopened = made(await openAccount(support, { account_id: awa.id, case_id: idOf(mine), reason: REASON }));
+    expect((await account(support, (reopened["access"] as Json)["id"] as string)).statusCode).toBe(200);
+  });
 });
 
 describe("revokeStudioAccountSessions (S04; spec §32; ADR-058)", () => {
@@ -487,6 +580,31 @@ describe("revokeStudioAccountSessions (S04; spec §32; ADR-058)", () => {
     expect(await sessionsOf(awa.id)).toEqual([{ client: "app", revoked_because: null }]);
     expect(await actions(awa.id)).toEqual([]);
   });
+
+  it("counts only the sessions that could still be used, and ends every one opened by its clock; a session opened at a later instant stays, counted after it (ADR-058)", async () => {
+    const support = await operator(kit, "support");
+    const awa = await shopper();
+    const stale = await signedIn(awa);
+    const now = new Date(Number(kit.clock.peek().epochMicroseconds / 1000n)).toISOString();
+    await kit.sql`
+      UPDATE app.session_token SET issued_at = issued_at - interval '1 day', expires_at = ${now}
+      WHERE kind = 'refresh'
+        AND session_id = (SELECT id FROM app.session WHERE installation_id = ${stale.installation})`;
+    const { accessId } = await opened(support, awa.id);
+    // A sign-in whose clock read a later instant than the revocation's, committed before it acts.
+    const late = await signedIn(awa);
+    await kit.sql`UPDATE app.session SET created_at = created_at + interval '1 second'
+                  WHERE installation_id = ${late.installation}`;
+    const answer = await revoke(support, accessId);
+    expect(answer.statusCode, answer.body).toBe(201);
+    expect(answer.json<Json>()).toMatchObject({ sessions_ended: 1, active_sessions_after: 1 });
+    expect(await sessionsOf(awa.id)).toEqual([
+      { client: "app", revoked_because: null },
+      { client: "app", revoked_because: "support_revocation" },
+      { client: "app", revoked_because: "support_revocation" },
+    ]);
+    expect((await call(kit, "GET", "/v1/me", late.access)).statusCode).toBe(200);
+  });
 });
 
 describe("recordStudioAccountRequest (S04 / Récupération ou suppression; spec §32)", () => {
@@ -529,33 +647,70 @@ describe("recordStudioAccountRequest (S04 / Récupération ou suppression; spec 
 });
 
 describe("races (T24; ADR-057, ADR-058)", () => {
-  it("a revocation waits for a session's lock, as a refresh holds it, then ends it; a refresh racing it leaves no usable token", async () => {
+  it("a refresh that takes a session's lock first leaves a pair the revocation then ends and counts; a revocation first leaves the refresh refused", async () => {
     const support = await operator(kit, "support");
     const awa = await shopper();
-    const phone = await signedIn(awa);
-    const { accessId } = await opened(support, awa.id);
-    let revoked: Promise<LightMyRequestResponse> | undefined;
-    await kit.sql.begin(async (tx) => {
-      const [me] = await tx<{ pid: number }[]>`SELECT pg_catalog.pg_backend_pid() AS pid`;
-      await tx`SELECT 1 FROM app.session WHERE user_id = ${awa.id} FOR UPDATE`;
-      revoked = revoke(support, accessId);
-      await counter.waitingOn([me?.pid ?? 0], 1);
-    });
-    if (revoked === undefined) throw new Error("accounts: the revocation didn't start");
-    expect(made(await revoked)).toMatchObject({ sessions_ended: 2, active_sessions_after: 0 });
+    const sessionOf = async (installation: string) => {
+      const [row] = await kit.sql<{ id: string }[]>`SELECT id FROM app.session WHERE installation_id = ${installation}`;
+      if (row === undefined) throw new Error("accounts: no session");
+      return row.id;
+    };
+    const refresh = (phone: { refresh: string; installation: string }) =>
+      kit.post("/v1/auth/refresh", { refresh_token: phone.refresh, installation_id: phone.installation });
 
-    const later = await signedIn(awa);
+    const phone = await signedIn(awa);
+    const held = await sessionOf(phone.installation);
+    const { accessId } = await opened(support, awa.id);
+    const [refreshed, revoked] = await counter.inTurn(
+      (tx) => tx`SELECT 1 FROM app.session WHERE id = ${held} FOR UPDATE`,
+      () => refresh(phone),
+      () => revoke(support, accessId),
+    );
+    expect(refreshed.statusCode, refreshed.body).toBe(200);
+    expect(made(revoked)).toMatchObject({ sessions_ended: 2, active_sessions_after: 0 });
+    const pair = refreshed.json<Json>();
+    expect((await call(kit, "GET", "/v1/me", pair["access_token"] as string)).statusCode).toBe(401);
+    const next = await refresh({ refresh: pair["refresh_token"] as string, installation: phone.installation });
+    expect(next.statusCode).toBe(401);
+
+    const other = await signedIn(awa);
+    const otherHeld = await sessionOf(other.installation);
     const { accessId: again } = await opened(support, awa.id);
-    const [refreshed, ended] = await Promise.all([
-      kit.post("/v1/auth/refresh", { refresh_token: later.refresh, installation_id: later.installation }),
-      revoke(support, again),
+    const [ended, refused] = await counter.inTurn(
+      (tx) => tx`SELECT 1 FROM app.session WHERE id = ${otherHeld} FOR UPDATE`,
+      () => revoke(support, again),
+      () => refresh(other),
+    );
+    expect(made(ended)).toMatchObject({ sessions_ended: 1, active_sessions_after: 0 });
+    expect(refused.statusCode).toBe(401);
+  });
+
+  it("a revocation and a record through two cases wait on the account's lock: both made, numbered in turn, the second's state before the first's after", async () => {
+    const support = await operator(kit, "support");
+    const admin = await operator(kit, "admin");
+    const awa = await shopper();
+    const first = await opened(support, awa.id);
+    const second = await opened(admin, awa.id);
+    const [a, b] = await counter.inTurn(
+      (tx) => tx`SELECT 1 FROM app.app_user WHERE id = ${awa.id} FOR NO KEY UPDATE`,
+      () => record(support, first.accessId, "deletion"),
+      () => revoke(admin, second.accessId),
+    );
+    expect(made(a)).toMatchObject({
+      kind: "record_deletion",
+      state_before: "active",
+      state_after: "deletion_requested",
+    });
+    expect(made(b)).toMatchObject({
+      kind: "revoke_sessions",
+      state_before: "deletion_requested",
+      state_after: "deletion_requested",
+      sessions_ended: 1,
+    });
+    expect((await actions(awa.id)).map((row) => [row["position"], row["kind"]])).toEqual([
+      [1, "record_deletion"],
+      [2, "revoke_sessions"],
     ]);
-    expect(ended.statusCode, ended.body).toBe(201);
-    if (refreshed.statusCode === 200) {
-      const access = refreshed.json<Json>()["access_token"] as string;
-      expect((await call(kit, "GET", "/v1/me", access)).statusCode).toBe(401);
-    }
-    expect((await call(kit, "GET", "/v1/me", phone.access)).statusCode).toBe(401);
   });
 
   it("two records through two cases wait on the account's lock: one records, the other finds the state taken", async () => {
