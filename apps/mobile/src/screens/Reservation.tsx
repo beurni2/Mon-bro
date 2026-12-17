@@ -16,7 +16,7 @@
 //   (B23) is slice 8's; F43's "Ouvrir un dossier d’assistance" is B30's (slice 10).
 // Every word comes from src/requests/reservationWords.ts or matchWords.ts; these screens only draw it.
 import type { ComponentRef, ReactNode, Ref } from "react";
-import { StyleSheet, View, type Pressable } from "react-native";
+import { StyleSheet, useWindowDimensions, View, type Pressable } from "react-native";
 
 import type { BuyerEntry } from "../api/requests.ts";
 import { tb } from "../copy/index.ts";
@@ -162,14 +162,24 @@ function Deadline({ deadline, lines }: { deadline: Said; lines: readonly string[
 }
 
 /** F40's card: the old total struck through, the new one, the fees. */
+/** F40 draws the old total beside the new one; the new one, in the amount's size, leaves the old too
+ * little room on a narrower screen or with larger text (at 320 points « 125 000 F CFA » broke before
+ * « CFA »), so below 360 points at the user's text size the two stack, each amount whole. */
+const TOTALS_SIDE_BY_SIDE = 360;
+
+function useTotalsStacked(): boolean {
+  const { width, fontScale } = useWindowDimensions();
+  return width / fontScale < TOTALS_SIDE_BY_SIDE;
+}
+
 function Changed({ changed }: { changed: ChangedView }) {
-  const stacked = useStacked();
+  const stacked = useTotalsStacked();
   return (
     <Card testID="reserve-changed">
       <Txt variant="section" accessibilityRole="header">
         {tb("reserve.checkTotal")}
       </Txt>
-      <View style={stacked ? styles.stack : styles.beforeAfter}>
+      <View style={stacked ? styles.stack : styles.beforeAfter} testID="reserve-totals">
         <View style={[styles.stack, !stacked && styles.grow]} accessible accessibilityLabel={changed.oldTotal.spoken}>
           <Txt variant="sub" style={styles.semibold}>
             {tb("reserve.oldTotal")}
@@ -409,7 +419,7 @@ export function ReservationPage(props: PageProps) {
             <Badge label={view.badge} testID="reservation-state" />
           </View>
           {view.suspended ? (
-            <StatusCard icon="info" title={tb("reserve.suspendedTitle")} edge="warn" testID="reservation-suspended">
+            <StatusCard icon="info" title={tb("reserve.suspendedTitle")} testID="reservation-suspended">
               <Txt>{tb("reserve.suspendedBody")}</Txt>
             </StatusCard>
           ) : null}
@@ -418,7 +428,7 @@ export function ReservationPage(props: PageProps) {
             <StatusCard
               icon={view.status.icon}
               title={view.status.title}
-              edge={view.status.icon === "warning" ? "warn" : "confirmed"}
+              edge={view.status.icon === "warning" ? "warn" : undefined}
               testID="reservation-status"
             >
               {view.status.body ? <Txt>{view.status.body}</Txt> : null}
