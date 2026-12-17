@@ -67,7 +67,7 @@ export interface ReportBranch {
   readonly name: string;
 }
 
-function pickBranch(value: unknown): ReportBranch | null {
+export function pickBranch(value: unknown): ReportBranch | null {
   // Names of any length the contract allows, shortened for the page (`shortened`).
   if (!isRecord(value) || !isId(value["id"]) || !isText(value["name"]) || !isRecord(value["zone"])) return null;
   const zone = value["zone"];
@@ -83,7 +83,7 @@ export interface ReportDecision {
   readonly decidedAt: string;
 }
 
-function pickDecision(value: unknown): ReportDecision | null {
+export function pickDecision(value: unknown): ReportDecision | null {
   if (!isRecord(value) || !isText(value["reason"]) || !isInstant(value["decided_at"])) return null;
   const outcome = oneOf(OUTCOMES, value["outcome"]);
   const by = value["by"];

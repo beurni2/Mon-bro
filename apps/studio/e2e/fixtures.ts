@@ -14,6 +14,7 @@ import { messageOf } from "@monbro/contracts";
 
 import { CASE_FIXTURES } from "./case-fixtures.ts";
 import { PHOTO_FIXTURES } from "./photo-fixtures.ts";
+import { MESSAGE_FIXTURES } from "./message-fixtures.ts";
 import { REVIEW_FIXTURES } from "./review-fixtures.ts";
 import { SHOP_TYPE_FIXTURES } from "./shop-type-fixtures.ts";
 import { SUBMISSION_FIXTURES } from "./submission-fixtures.ts";
@@ -1683,6 +1684,7 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   // S04's cases (e2e/case-fixtures.ts).
   ...CASE_FIXTURES,
   ...REVIEW_FIXTURES,
+  ...MESSAGE_FIXTURES,
   // S02's photo library (e2e/photo-fixtures.ts).
   ...PHOTO_FIXTURES,
   // S02's submissions v2 (e2e/submission-fixtures.ts).

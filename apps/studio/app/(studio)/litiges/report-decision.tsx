@@ -1,8 +1,10 @@
 "use client";
-// S04 / Avis signalé's decision (F08; spec §20; ux §19: the narrower actions panel beside the
-// record; T6, T13, T54), on the page's own step (./steps.ts, through ./actions.ts): for an admin, an
-// open report's "Décision de modération", "Conserver l’avis" or "Masquer l’avis", each with what it
-// does, the reason and "Enregistrer la décision"; for support, why the decision isn't theirs
+// S04's decision on a reported review (Avis signalé, F08; spec §20) or message (Message signalé,
+// built from F08's components; spec §19) (ux §19: the narrower actions panel beside the record; T6,
+// T13, T54), on the page's own step (./report-steps.ts, through the page's server action): for an
+// admin, an open report's "Décision de modération", keep or hide ("Conserver l’avis", "Masquer le
+// message"…), each with what it does, the reason and "Enregistrer la décision"; for a message, that it
+// decides the message's other open reports too; for support, why the decision isn't theirs
 // (ux §01: hide what the role can't do; the API decides anyway, T6). How the last send ended shows
 // above, and focus moves there, or to the field a send lacked. The form posts to the server action
 // before the page's scripts run too (T13); what was chosen and typed is the page's own state, kept on
@@ -10,24 +12,62 @@
 import Link from "next/link";
 import { useActionState, useEffect, useRef, useState, type ReactNode } from "react";
 
-import { OUTCOMES, type Missing, type Outcome } from "../../../../../src/review-reports.ts";
-import { t } from "../../../../../src/strings.ts";
-import { Icon } from "../../../../icons.tsx";
-import { sendWith } from "../../../catalogue/produits/[id]/flow.tsx";
-import { ReasonField } from "../../../reason-field.tsx";
-import { Refused } from "../../../refused.tsx";
-import { StatusPanel } from "../../../status.tsx";
-import { decisionStep } from "./actions.ts";
-import type { DecisionState, Result } from "./steps.ts";
+import { OUTCOMES, type Missing, type Outcome } from "../../../src/review-reports.ts";
+import { t, type StringKey } from "../../../src/strings.ts";
+import type { StudioOperation } from "../../../src/roles.ts";
+import { Icon } from "../../icons.tsx";
+import { sendWith } from "../catalogue/produits/[id]/flow.tsx";
+import { ReasonField } from "../reason-field.tsx";
+import { Refused } from "../refused.tsx";
+import { StatusPanel } from "../status.tsx";
+import type { DecisionState, ReportKind, Result } from "./report-steps.ts";
+
+/** Each kind's own words, and the operation a refusal names. */
+const WORDS = {
+  review: {
+    kept: "reviews.decision.kept",
+    keptHelp: "reviews.decision.keptHelp",
+    hidden: "reviews.decision.hidden",
+    hiddenHelp: "reviews.decision.hiddenHelp",
+    missingOutcome: "reviews.decision.missingOutcome",
+    decisionTitle: "reviews.report.decisionTitle",
+    back: "reviews.report.back",
+    note: null,
+    operation: "decideStudioReviewReport",
+  },
+  message: {
+    kept: "messages.decision.kept",
+    keptHelp: "messages.decision.keptHelp",
+    hidden: "messages.decision.hidden",
+    hiddenHelp: "messages.decision.hiddenHelp",
+    missingOutcome: "messages.decision.missingOutcome",
+    decisionTitle: "messages.report.decisionTitle",
+    back: "messages.report.back",
+    note: "messages.decision.everyReport",
+    operation: "decideStudioMessageReport",
+  },
+} as const satisfies Readonly<
+  Record<
+    ReportKind,
+    Readonly<
+      Record<"kept" | "keptHelp" | "hidden" | "hiddenHelp" | "missingOutcome" | "decisionTitle" | "back", StringKey>
+    > & {
+      readonly note: StringKey | null;
+      readonly operation: StudioOperation;
+    }
+  >
+>;
 
 /** The panel saying how the last send ended; none for a send refused for a missing field (said
  * beside the field) or before any send. */
 function ResultPanel({
+  kind,
   result,
   reason,
   back,
   doubt,
 }: {
+  readonly kind: ReportKind;
   readonly result: Result;
   readonly reason: string;
   readonly back: string;
@@ -69,7 +109,7 @@ function ResultPanel({
         <>
           <p>{t("reviews.decision.gone")}</p>
           <Link className="link-button" href={back} prefetch={false}>
-            {t("reviews.report.back")}
+            {t(WORDS[kind].back)}
           </Link>
         </>,
         "alert",
@@ -89,27 +129,32 @@ function ResultPanel({
     case "forbidden":
       return (
         <Refused
-          operation="decideStudioReviewReport"
+          operation={WORDS[kind].operation}
           scope="action"
           roles={result.roles}
           reference={result.reference}
           titleId="result-title"
         >
           <Link className="secondary-button" href={back} prefetch={false}>
-            {t("reviews.report.back")}
+            {t(WORDS[kind].back)}
           </Link>
         </Refused>
       );
   }
 }
 
-export function ReviewDecision({
+export function ReportDecision({
+  kind,
+  action,
   report,
   open,
   admin,
   back,
   initial,
 }: {
+  readonly kind: ReportKind;
+  /** The page's server action, which runs ./report-steps.ts decide for its kind. */
+  readonly action: (previous: unknown, form: FormData) => Promise<DecisionState>;
   readonly report: string;
   /** The report waits for a decision. */
   readonly open: boolean;
@@ -119,7 +164,7 @@ export function ReviewDecision({
   readonly back: string;
   readonly initial: DecisionState;
 }) {
-  const [state, act, pending] = useActionState(decisionStep, initial);
+  const [state, act, pending] = useActionState(action, initial);
   // What was chosen and typed, kept when the send didn't go through; a decision recorded starts the
   // form empty, also when the page was answered before its scripts ran.
   const typed = state.last !== undefined && state.last.result.kind !== "done" ? state.last.typed : null;
@@ -160,6 +205,7 @@ export function ReviewDecision({
     <>
       {state.last === undefined ? null : (
         <ResultPanel
+          kind={kind}
           result={state.last.result}
           reason={state.last.typed.reason}
           back={back}
@@ -169,7 +215,7 @@ export function ReviewDecision({
       {!open || ended ? null : admin ? (
         <section className="card stack" aria-labelledby="decision-title">
           <h2 id="decision-title" className="card-lead">
-            {t("reviews.report.decisionTitle")}
+            {t(WORDS[kind].decisionTitle)}
           </h2>
           <form action={act} onSubmit={sendWith(act)} className="stack" noValidate>
             <input type="hidden" name="report" value={report} />
@@ -188,13 +234,13 @@ export function ReviewDecision({
                     }}
                   />
                   <span>
-                    <span className="strong block">{t(`reviews.decision.${choice}`)}</span>
-                    <span className="secondary block">{t(`reviews.decision.${choice}Help`)}</span>
+                    <span className="strong block">{t(WORDS[kind][choice])}</span>
+                    <span className="secondary block">{t(WORDS[kind][`${choice}Help`])}</span>
                   </span>
                 </label>
               ))}
               <p className="field-error" role="alert">
-                {missing("outcome") ? t("reviews.decision.missingOutcome") : null}
+                {missing("outcome") ? t(WORDS[kind].missingOutcome) : null}
               </p>
             </fieldset>
             <ReasonField
@@ -208,8 +254,14 @@ export function ReviewDecision({
               onChange={setReason}
               onBlur={() => undefined}
             />
+            {WORDS[kind].note === null ? null : <p id="decision-note">{t(WORDS[kind].note)}</p>}
             <p className="secondary">{t("reviews.decision.footer")}</p>
-            <button type="submit" className="primary wide-button" disabled={pending}>
+            <button
+              type="submit"
+              className="primary wide-button"
+              disabled={pending}
+              aria-describedby={WORDS[kind].note === null ? undefined : "decision-note"}
+            >
               {pending ? t("reviews.decision.sending") : t("reviews.decision.submit")}
             </button>
           </form>

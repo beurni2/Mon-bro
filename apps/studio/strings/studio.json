@@ -145,7 +145,8 @@
       "devBody": "Partenaire simulé · transactions de test uniquement.",
       "where": "Contrôles · Paramètres",
       "link": "Voir les interrupteurs"
-    }
+    },
+    "reviewMessages": "Examiner les messages"
   },
   "notFound": {
     "title": "Page introuvable",
@@ -2393,7 +2394,8 @@
       "note": "Note interne",
       "account_action": "Action sur le compte"
     },
-    "reviews": "Avis signalés"
+    "reviews": "Avis signalés",
+    "messages": "Messages signalés"
   },
   "reviews": {
     "queue": {
@@ -2749,6 +2751,71 @@
     },
     "choice": {
       "line": "{kind} · {entry}"
+    }
+  },
+  "messages": {
+    "queue": {
+      "title": "Messages signalés",
+      "byState": "Filtrer par état",
+      "open": "À examiner",
+      "decided": "Décidés",
+      "all": "Tous",
+      "caption": "Messages signalés",
+      "captionFiltered": "Messages signalés filtrés",
+      "colMessage": "Message et boutique",
+      "colReport": "Signalement",
+      "colSince": "Depuis",
+      "line": "Message {message} · {branch}",
+      "reasonLine": "{reason} · {note}",
+      "examine": "Examiner",
+      "view": "Voir la décision",
+      "ofMessage": "le message {message} signalé le {when}",
+      "onMessage": "sur le message {message} signalé le {when}",
+      "emptyTitle": "Aucun dossier à traiter",
+      "empty": "Les nouveaux dossiers apparaîtront ici.",
+      "filteredTitle": "Aucun résultat pour ces filtres",
+      "filtered": "Modifiez ou effacez les filtres.",
+      "clear": "Effacer les filtres",
+      "unavailableTitle": "Messages signalés indisponibles",
+      "pages": "Pages de la file",
+      "next": "Page suivante",
+      "first": "Première page"
+    },
+    "author": {
+      "buyer": "Écrit par l’acheteur",
+      "branch": "Écrit par la boutique"
+    },
+    "reporter": {
+      "buyer": "Signalé par l’acheteur",
+      "branch": "Signalé par la boutique"
+    },
+    "outcomes": {
+      "kept": "Message conservé",
+      "hidden": "Message masqué"
+    },
+    "report": {
+      "pageTitle": "Message signalé",
+      "title": "Examiner un message signalé",
+      "messageTitle": "Le message",
+      "byLine": "{author} · Envoyé le {when}",
+      "snapshotOnly": "Le message tel qu’il était au moment du signalement. Le reste de la conversation n’est pas visible dans Studio.",
+      "reportTitle": "Signalement",
+      "reportLine": "{reporter} · Reçu le {when}",
+      "decisionTitle": "Décision de modération",
+      "decidedBy": "{who} · {when}",
+      "team": "Un membre de l’équipe",
+      "back": "Revenir à la file",
+      "notFoundTitle": "Message signalé introuvable",
+      "notFound": "Ce signalement n’existe pas ou n’est plus accessible.",
+      "unavailableTitle": "Message signalé indisponible"
+    },
+    "decision": {
+      "kept": "Conserver le message",
+      "keptHelp": "Le message reste visible dans la conversation, pour l’acheteur et pour la boutique.",
+      "hidden": "Masquer le message",
+      "hiddenHelp": "Le message apparaît masqué, sans son texte, pour l’acheteur et pour la boutique ; il reste enregistré et ne peut plus être signalé.",
+      "missingOutcome": "Choisissez de conserver ou de masquer le message.",
+      "everyReport": "Cette décision vaut pour tous les signalements encore ouverts de ce message."
     }
   }
 }
