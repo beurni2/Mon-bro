@@ -15,8 +15,15 @@
 //   the reason was edited never says nothing changed while the account may be open.
 // - A resolved case (STATE_CONFLICT) leaves the account's list, a case not of this account
 //   (INVALID_REQUEST naming case_id) asks for another, an account gone (NOT_FOUND) asks for a new
-//   search; FORBIDDEN shows the refused state without signing out; 401 ends the session. The reason
-//   and the words typed stay in the page on every failure.
+//   search; FORBIDDEN shows the refused state without signing out, but for an operator whose roles
+//   may open accounts, where it means the account is the operator's own (the contract's
+//   openStudioAccount): the form says so and stays; 401 ends the session. The reason and the words
+//   typed stay in the page on every failure.
+// - Past its limit (20 searches in 10 minutes per operator, T13), the search answers RATE_LIMITED
+//   with the seconds to wait, which the page says.
+// - The same key sent again, once the access it opened has ended, answers STATE_CONFLICT too: after
+//   an access in doubt, that answer may be its end, not the case's resolution, so the case stays and
+//   the next send goes under a new key, whose answer tells the two apart.
 import { randomUUID } from "node:crypto";
 
 import { formatDateTime } from "@monbro/domain/format";
@@ -34,7 +41,8 @@ import {
   unansweredOf,
   type CommandKey,
 } from "../../../src/command.ts";
-import type { StudioRole } from "../../../src/roles.ts";
+import { duration } from "../../../src/format.ts";
+import { allows, type StudioRole } from "../../../src/roles.ts";
 import {
   casesOf,
   matchOf,
@@ -59,7 +67,11 @@ export interface Found {
   readonly at: string;
 }
 
-export type SearchProblem = { readonly kind: "unreachable" } | { readonly kind: "refused"; readonly reference: string };
+export type SearchProblem =
+  | { readonly kind: "unreachable" }
+  | { readonly kind: "refused"; readonly reference: string }
+  /** Past the search's limit (RATE_LIMITED): the wait, in words ("2 min 05 s"). */
+  | { readonly kind: "throttled"; readonly wait: string };
 
 export type OpenProblem =
   /** The access got no answer: it may have opened. */
@@ -73,6 +85,10 @@ export type OpenProblem =
   | { readonly kind: "notThisAccount" }
   /** The account is gone (NOT_FOUND). */
   | { readonly kind: "gone" }
+  /** The operator's own account (FORBIDDEN to roles that may open accounts): nothing more to send. */
+  | { readonly kind: "ownAccount"; readonly reference: string }
+  /** STATE_CONFLICT to a key whose access was in doubt: the case resolved, or that access ended. */
+  | { readonly kind: "resolvedOrEnded" }
   /** A new case is in doubt and its words changed since: nothing sent. */
   | { readonly kind: "doubtChanged" };
 
@@ -237,6 +253,12 @@ export async function search(typed: string, token: string, mock: string | undefi
       return refused("searchStudioAccounts", result.error.request_id);
     case "INVALID_REQUEST":
       return stay({ view: "search", invalid: "format" });
+    case "RATE_LIMITED": {
+      // The window is 10 minutes: an answer without a wait Studio can read says that much at most.
+      const wait = result.error.retry_after_seconds;
+      const seconds = typeof wait === "number" && Number.isInteger(wait) && wait >= 1 && wait <= 600 ? wait : 600;
+      return stay({ view: "search", problem: { kind: "throttled", wait: duration(seconds) } });
+    }
     default:
       return stay({ view: "search", problem: { kind: "refused", reference: result.error.request_id } });
   }
@@ -384,9 +406,20 @@ async function openAccount(
   switch (result.error.code) {
     case "UNAUTHENTICATED":
       return { ended: true };
-    case "FORBIDDEN":
-      return refused("openStudioAccount", result.error.request_id);
+    case "FORBIDDEN": {
+      // The contract refuses an operator their own account. To roles that may open accounts, that's
+      // the refusal; to others, or roles unread, it's the roles'.
+      const roles = await viewerRoles();
+      return allows(roles, "openStudioAccount")
+        ? after({ kind: "ownAccount", reference: result.error.request_id })
+        : stay({ view: "refused", operation: "openStudioAccount", roles, reference: result.error.request_id });
+    }
     case "STATE_CONFLICT": {
+      // The key sent was one in doubt: its access may have opened and ended since. The case stays,
+      // and the next send takes a new key, whose answer says which.
+      if (from.openUnanswered === "*" || from.openUnanswered === openCommand.key) {
+        return after({ kind: "resolvedOrEnded" }, from, { key: randomUUID(), sentFor: null });
+      }
       // Resolved meanwhile: it leaves the list, and the form asks for another case. The case opened
       // here, resolved, takes its key with it, so a new case with the same words is a new one.
       const { created, ...rest } = from;

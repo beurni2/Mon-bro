@@ -21,6 +21,7 @@ import {
 import { call, type ApiResult } from "./api.ts";
 import { casesOf } from "./support.ts";
 import { contractExample } from "./contract-examples.ts";
+import { viewerRoles } from "./viewer.ts";
 
 vi.mock("./api.ts", () => ({ call: vi.fn() }));
 vi.mock("./viewer.ts", () => ({ viewerRoles: vi.fn(() => Promise.resolve(["support"])) }));
@@ -157,6 +158,37 @@ describe("the search", () => {
     });
   });
 
+  it("says the wait past the search's limit, from the API's seconds, and at most its 10 minutes without them", async () => {
+    called.mockResolvedValueOnce({
+      ok: false,
+      kind: "error",
+      status: 429,
+      error: { code: "RATE_LIMITED", message: "refused", request_id: "req_rate_limited", retry_after_seconds: 125 },
+    } as never);
+    expect(stateIn(await search("4527", "tok", undefined))).toEqual({
+      view: "search",
+      problem: { kind: "throttled", wait: "2\u00a0min 05\u00a0s" },
+    });
+    called.mockResolvedValueOnce(refusal(429, "RATE_LIMITED"));
+    expect(stateIn(await search("4527", "tok", undefined))).toEqual({
+      view: "search",
+      problem: { kind: "throttled", wait: "10\u00a0min" },
+    });
+    // A wait Studio can't read, or past the window, says the window.
+    for (const wait of [0, 1.5, 5_000, "60"]) {
+      called.mockResolvedValueOnce({
+        ok: false,
+        kind: "error",
+        status: 429,
+        error: { code: "RATE_LIMITED", message: "refused", request_id: "req_rate_limited", retry_after_seconds: wait },
+      } as never);
+      expect(stateIn(await search("4527", "tok", undefined))).toEqual({
+        view: "search",
+        problem: { kind: "throttled", wait: "10\u00a0min" },
+      });
+    }
+  });
+
   it("ends the session on 401, shows the refused state on 403, and the field's word on 422", async () => {
     called.mockResolvedValueOnce(refusal(401, "UNAUTHENTICATED"));
     expect(await search("4527", "tok", undefined)).toEqual({ ended: true });
@@ -169,11 +201,6 @@ describe("the search", () => {
     });
     called.mockResolvedValueOnce(refusal(422, "INVALID_REQUEST", "digits"));
     expect(stateIn(await search("4527", "tok", undefined))).toEqual({ view: "search", invalid: "format" });
-    called.mockResolvedValueOnce(refusal(429, "RATE_LIMITED"));
-    expect(stateIn(await search("4527", "tok", undefined))).toEqual({
-      view: "search",
-      problem: { kind: "refused", reference: "req_rate_limited" },
-    });
   });
 });
 
@@ -375,17 +402,51 @@ describe("opening the account", () => {
     });
     called.mockResolvedValueOnce(refusal(404, "NOT_FOUND"));
     expect(reasonIn(await open(reasonState(), sent(), "tok", undefined)).problem).toEqual({ kind: "gone" });
-    called.mockResolvedValueOnce(refusal(403, "FORBIDDEN"));
-    expect(stateIn(await open(reasonState(), sent(), "tok", undefined))).toEqual({
-      view: "refused",
-      operation: "openStudioAccount",
-      roles: ["support"],
-      reference: "req_forbidden",
-    });
     called.mockResolvedValueOnce(refusal(401, "UNAUTHENTICATED"));
     expect(await open(reasonState(), sent(), "tok", undefined)).toEqual({ ended: true });
     called.mockResolvedValueOnce(refusal(409, "IDEMPOTENCY_MISMATCH"));
     expect(reasonIn(await open(reasonState(), sent(), "tok", undefined)).openCommand.key).not.toBe(KEY);
+  });
+
+  it("reads FORBIDDEN as the operator's own account where their roles may open accounts, the account and its key kept", async () => {
+    called.mockResolvedValueOnce(refusal(403, "FORBIDDEN"));
+    const own = reasonIn(await open(reasonState(), sent(), "tok", undefined));
+    expect(own.problem).toEqual({ kind: "ownAccount", reference: "req_forbidden" });
+    expect(own.match).toEqual(reasonState().match);
+    expect(own.openCommand.key).toBe(KEY);
+    // Roles that may not open accounts, or roles unread: the roles' refusal.
+    for (const roles of [["finance"], null] as const) {
+      vi.mocked(viewerRoles).mockResolvedValueOnce(roles);
+      called.mockResolvedValueOnce(refusal(403, "FORBIDDEN"));
+      expect(stateIn(await open(reasonState(), sent(), "tok", undefined))).toEqual({
+        view: "refused",
+        operation: "openStudioAccount",
+        roles,
+        reference: "req_forbidden",
+      });
+    }
+  });
+
+  it("keeps the case it opened here when its own account is refused, with the case's key", async () => {
+    const newCase = sent({ case: "new", statement: "Numéro déclaré perdu." });
+    called.mockResolvedValueOnce(ok(created, 201)).mockResolvedValueOnce(refusal(403, "FORBIDDEN"));
+    const own = reasonIn(await open(reasonState(), newCase, "tok", undefined));
+    expect(own.problem).toEqual({ kind: "ownAccount", reference: "req_forbidden" });
+    expect(own.created?.id).toBe("cas_ben_recovery");
+    expect(own.caseCommand.key).toBe(CASE_KEY);
+  });
+
+  it("reads a conflict to a key whose access was in doubt as the case resolved or that access ended", async () => {
+    // The same key again, its access opened and ended since, or the case resolved: the case stays,
+    // and the next send takes a new key.
+    for (const unanswered of [KEY, "*"]) {
+      called.mockResolvedValueOnce(refusal(409, "STATE_CONFLICT"));
+      const state = reasonIn(await open(reasonState({ openUnanswered: unanswered }), sent(), "tok", undefined));
+      expect(state.problem).toEqual({ kind: "resolvedOrEnded" });
+      expect(state.match.cases).toEqual([debbyCase]);
+      expect(state.openCommand.key).not.toBe(KEY);
+      expect(state.openCommand.key).toMatch(UUID);
+    }
   });
 
   it("reads an access it can't read as one that may have opened", async () => {
