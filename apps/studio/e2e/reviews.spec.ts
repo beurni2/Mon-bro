@@ -156,6 +156,18 @@ test("S04 / Avis signalés / vide and aucun résultat: nothing to examine, apart
   await accessible(page);
   await shoot(page, "S04-avis-signales-aucun-resultat", ["390", "1280"]);
 
+  // A page's cursor the API no longer takes: the first page asked, with the same filter, and only once
+  // (this fixture refuses that too, so the page then says the queue is unavailable; no loop).
+  await mock(context, { listStudioReviewReports: "example=web-reviews-bad-cursor" });
+  await resetSeen();
+  await page.goto("/litiges/avis?etat=decided&curseur=old-page");
+  await expect(page).toHaveURL(`${BASE}/litiges/avis?etat=decided`);
+  await expect(page.getByRole("heading", { name: "Avis signalés indisponibles" })).toBeVisible();
+  expect((await sent(REPORTS)).map((r) => queryOf(r.path))).toEqual([
+    { state: "decided", cursor: "old-page" },
+    { state: "decided" },
+  ]);
+
   // The API not answering: said, with a retry that keeps the filter.
   await mock(context, { listStudioReviewReports: "code=502" });
   await page.reload();

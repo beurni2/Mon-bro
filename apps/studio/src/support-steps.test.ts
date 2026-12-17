@@ -345,6 +345,13 @@ describe("opening the account", () => {
       view: "refused",
       operation: "createStudioSupportCase",
     });
+    // Naming the account: the operator's own, on which no case opens; the account isn't asked.
+    called.mockClear();
+    called.mockResolvedValueOnce(refusal(403, "FORBIDDEN", "account_id"));
+    const own = reasonIn(await open(reasonState(), newCase, "tok", undefined));
+    expect(own.problem).toEqual({ kind: "ownAccount", at: "case", reference: "req_forbidden" });
+    expect(own.created).toBeUndefined();
+    expect(called).toHaveBeenCalledTimes(1);
     called.mockResolvedValueOnce(refusal(401, "UNAUTHENTICATED"));
     expect(await open(reasonState(), newCase, "tok", undefined)).toEqual({ ended: true });
     called.mockResolvedValueOnce(refusal(409, "IDEMPOTENCY_MISMATCH"));
@@ -408,14 +415,14 @@ describe("opening the account", () => {
     expect(reasonIn(await open(reasonState(), sent(), "tok", undefined)).openCommand.key).not.toBe(KEY);
   });
 
-  it("reads FORBIDDEN as the operator's own account where their roles may open accounts, the account and its key kept", async () => {
-    called.mockResolvedValueOnce(refusal(403, "FORBIDDEN"));
+  it("reads FORBIDDEN naming account_id as the operator's own account, the account and its key kept", async () => {
+    called.mockResolvedValueOnce(refusal(403, "FORBIDDEN", "account_id"));
     const own = reasonIn(await open(reasonState(), sent(), "tok", undefined));
-    expect(own.problem).toEqual({ kind: "ownAccount", reference: "req_forbidden" });
+    expect(own.problem).toEqual({ kind: "ownAccount", at: "access", reference: "req_forbidden" });
     expect(own.match).toEqual(reasonState().match);
     expect(own.openCommand.key).toBe(KEY);
-    // Roles that may not open accounts, or roles unread: the roles' refusal.
-    for (const roles of [["finance"], null] as const) {
+    // Naming nothing, the roles' refusal, whatever the roles: the API's word, never Studio's guess.
+    for (const roles of [["support"], ["finance"], null] as const) {
       vi.mocked(viewerRoles).mockResolvedValueOnce(roles);
       called.mockResolvedValueOnce(refusal(403, "FORBIDDEN"));
       expect(stateIn(await open(reasonState(), sent(), "tok", undefined))).toEqual({
@@ -427,13 +434,37 @@ describe("opening the account", () => {
     }
   });
 
-  it("keeps the case it opened here when its own account is refused, with the case's key", async () => {
+  it("keeps a case opened here, though none opens on one's own account, when the access is refused so", async () => {
     const newCase = sent({ case: "new", statement: "Numéro déclaré perdu." });
-    called.mockResolvedValueOnce(ok(created, 201)).mockResolvedValueOnce(refusal(403, "FORBIDDEN"));
+    called.mockResolvedValueOnce(ok(created, 201)).mockResolvedValueOnce(refusal(403, "FORBIDDEN", "account_id"));
     const own = reasonIn(await open(reasonState(), newCase, "tok", undefined));
-    expect(own.problem).toEqual({ kind: "ownAccount", reference: "req_forbidden" });
+    expect(own.problem).toEqual({ kind: "ownAccount", at: "access", reference: "req_forbidden" });
     expect(own.created?.id).toBe("cas_ben_recovery");
     expect(own.caseCommand.key).toBe(CASE_KEY);
+  });
+
+  it("settles every send in doubt on the operator's own account, where nothing opens, and keeps the results", async () => {
+    // The case's opening refused so: an earlier new case in doubt, or after a key conflict, opened none.
+    const newCase = sent({ case: "new", statement: "Numéro déclaré perdu." });
+    for (const unanswered of [CASE_KEY, "*"]) {
+      called.mockResolvedValueOnce(refusal(403, "FORBIDDEN", "account_id"));
+      const own = reasonIn(
+        await open(reasonState({ caseUnanswered: unanswered, openUnanswered: KEY }), newCase, "tok", undefined),
+      );
+      expect(own.problem).toEqual({ kind: "ownAccount", at: "case", reference: "req_forbidden" });
+      expect(own.caseUnanswered).toBeUndefined();
+      expect(own.openUnanswered).toBeUndefined();
+      expect(back(own)).toEqual({ view: "search", found: reasonState().found });
+    }
+    // The access refused so: neither its own send in doubt nor a case's opened anything.
+    called.mockResolvedValueOnce(refusal(403, "FORBIDDEN", "account_id"));
+    const own = reasonIn(
+      await open(reasonState({ caseUnanswered: CASE_KEY, openUnanswered: KEY }), sent(), "tok", undefined),
+    );
+    expect(own.problem).toEqual({ kind: "ownAccount", at: "access", reference: "req_forbidden" });
+    expect(own.caseUnanswered).toBeUndefined();
+    expect(own.openUnanswered).toBeUndefined();
+    expect(back(own)).toEqual({ view: "search", found: reasonState().found });
   });
 
   it("reads a conflict to a key whose access was in doubt as the case resolved or that access ended", async () => {
