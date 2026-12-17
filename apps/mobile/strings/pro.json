@@ -277,7 +277,9 @@
       "storefrontTitle": "Accès à la fiche refusé",
       "storefrontBody": "La fiche de la boutique est gérée par le propriétaire ou un responsable disposant du droit de gérer les boutiques.",
       "staffTitle": "Accès à l’équipe refusé",
-      "staffBody": "L’équipe de la boutique est gérée par le propriétaire de l’entreprise."
+      "staffBody": "L’équipe de la boutique est gérée par le propriétaire de l’entreprise.",
+      "salesTitle": "Accès aux ventes refusé",
+      "salesBody": "Les ventes sont traitées par les rôles qui peuvent confirmer les retraits."
     }
   },
   "roles": {
@@ -1268,6 +1270,65 @@
       "done": "Message signalé",
       "thanks": "Merci. Mon Bro va examiner ce message.",
       "refused": "Ce signalement n’a pas pu être envoyé."
+    }
+  },
+  "reservations": {
+    "title": "Réservations de la boutique",
+    "filtersLabel": "Filtrer les réservations",
+    "filters": {
+      "all": "Toutes",
+      "reserved": "Réservées",
+      "expired": "Expirées",
+      "counted": "{label} · {count}",
+      "countedSpoken": "{label}, {count}"
+    },
+    "sections": {
+      "reserved": "Réservées",
+      "expired": "Expirées",
+      "cancelled": "Annulées",
+      "collected": "Retirées",
+      "resolved": "Clôturées"
+    },
+    "badges": {
+      "reserved": "Réservée",
+      "expired": "Expirée",
+      "cancelled": "Annulée",
+      "collected": "Retirée",
+      "resolved": "Clôturée"
+    },
+    "details": "{attributes} · {condition}",
+    "line": "{details} · quantité {count}",
+    "reference": "Réservation {reference}",
+    "due": "À encaisser au comptoir",
+    "planned": "Montant prévu",
+    "amountSpoken": "{label} : {amount}",
+    "deadline": "Échéance · {date}",
+    "deadlineSpoken": "Échéance le {date}",
+    "passed": "Échéance passée · {date}",
+    "passedSpoken": "Échéance passée le {date}",
+    "held": "Un dossier d’assistance est ouvert : cette réservation ne peut pas être remise tant qu’il n’est pas décidé.",
+    "stockException": "Écart de stock : le stock compté ne couvre pas cette réservation.",
+    "cardSpoken": "{title}, {state}",
+    "open": "Ouvrir cette réservation",
+    "openLabel": "Ouvrir la réservation {reference}",
+    "none": "Aucune réservation pour cette boutique.",
+    "noneFiltered": "Aucune réservation pour ce filtre.",
+    "failedTitle": "Impossible de charger les réservations",
+    "failedBody": "Vous pouvez réessayer.",
+    "released": {
+      "title": "Réservation libérée",
+      "badge": "Libérée",
+      "line": "{title} · {details} · quantité {count}",
+      "cancelled": "L’acheteur a annulé cette réservation.",
+      "panelTitle": "L’article est de nouveau disponible",
+      "unitsOne": "Une unité a été rendue au stock libre.",
+      "unitsMany": "{count} unités ont été rendues au stock libre.",
+      "recordedAt": "Libération enregistrée le {date}",
+      "once": "La libération est déjà enregistrée. Elle ne sera pas répétée.",
+      "movement": "Consulter le mouvement de stock",
+      "back": "Revenir aux réservations",
+      "goneTitle": "Réservation introuvable",
+      "goneBody": "Cette réservation n’est plus dans la liste de la boutique."
     }
   }
 }

@@ -409,13 +409,21 @@ describe("openStudioAccount and getStudioAccount (S04 / Motif d'accès, Compte; 
     expect([settled.statusCode, codeOf(settled)]).toEqual([409, "STATE_CONFLICT"]);
   });
 
-  it("never opens the operator's own account: FORBIDDEN, nothing written; a colleague may (ADR-058)", async () => {
+  it("never opens the operator's own account, nor a case on it: FORBIDDEN naming account_id, nothing written; a colleague may (ADR-058)", async () => {
     const support = await operator(kit, "support");
     const admin = await operator(kit, "admin");
+    // A case of one's own account would be left behind, never opened (web lane's review of PR #183).
+    const ownCase = await openCase(support, { account_id: support.id, kind: "account_recovery", statement: STATEMENT });
+    expect([ownCase.statusCode, codeOf(ownCase), paramOf(ownCase)]).toEqual([403, "FORBIDDEN", "account_id"]);
+    expect(await kit.sql`SELECT 1 FROM app.support_case WHERE user_id = ${support.id}`).toHaveLength(0);
     const own = await caseFor(admin, support.id);
     const answer = await openAccount(support, { account_id: support.id, case_id: idOf(own), reason: REASON });
-    expect([answer.statusCode, codeOf(answer)]).toEqual([403, "FORBIDDEN"]);
+    expect([answer.statusCode, codeOf(answer), paramOf(answer)]).toEqual([403, "FORBIDDEN", "account_id"]);
     expect(await kit.sql`SELECT 1 FROM app.account_access WHERE user_id = ${support.id}`).toHaveLength(0);
+    // A role that may not open accounts is refused naming nothing.
+    const finance = await operator(kit, "finance");
+    const refused = await openAccount(finance, { account_id: support.id, case_id: idOf(own), reason: REASON });
+    expect([refused.statusCode, codeOf(refused), paramOf(refused)]).toEqual([403, "FORBIDDEN", undefined]);
     const colleague = await openAccount(admin, { account_id: support.id, case_id: idOf(own), reason: REASON });
     expect(colleague.statusCode, colleague.body).toBe(201);
   });

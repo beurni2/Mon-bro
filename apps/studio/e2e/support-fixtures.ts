@@ -143,6 +143,27 @@ export const SUPPORT_FIXTURES: Readonly<Record<string, WebFixture>> = {
       server_time: "2026-12-04T09:02:00Z",
     },
   },
+  // Past the search's limit (20 in 10 minutes per operator): 2 min 05 s to wait.
+  "web-accounts-throttled": {
+    ...search,
+    status: 429,
+    body: {
+      code: "RATE_LIMITED",
+      message: "Trop de tentatives. Réessayer un peu plus tard.",
+      request_id: "req_web_search_throttled",
+      retry_after_seconds: 125,
+    },
+  },
+  // The operator's own account, which no operator may open.
+  "web-open-own-account": {
+    ...access,
+    status: 403,
+    body: {
+      code: "FORBIDDEN",
+      message: "Ce compte n’a pas le droit de faire cette action.",
+      request_id: "req_web_open_own",
+    },
+  },
   // The case was resolved meanwhile.
   "web-open-resolved": { ...access, status: 409, body: conflict("req_web_open_resolved") },
   // F04: Ben's account opened by Ben, then, once its sessions are revoked, with none left.

@@ -324,6 +324,12 @@ Rules that apply: UI/UX spec §19 (the record and its actions panel), S04; build
   - **A step that ends the others:** FORBIDDEN or NOT_FOUND on any case step hides every form until the page is read again (`dossiers/[id]/case-actions.tsx` `ended`, as `avis/[id]/decision.tsx` does); the panel says another step still in doubt (`common.earlier`), since reading the page again forgets it, and leads back to the queue as filtered.
   - **Tests first:** `src/cases.test.ts` (the API's word, with its converse cases); `e2e/overview.spec.ts` (six tiles, admin and support); `e2e/cases.spec.ts` (the forms gone after a refusal and after a case gone, another step's doubt said).
   - **Snapshots:** `S01-bureau-files-litiges` (1280, 390, 320, 200 %), `S04-dossier-action-refusee` and `S04-dossier-introuvable-action` (1280, 390), each with its inventory row, built from components, for the next handoff.
+- **With part 2 on `main`, `web/st2-studio-accounts-dev`: S04's accounts against `dev`** (spec §19; T6, T13, T54; ADR-058). Planned on 17 December 2026, once the api lane's PR #183 merged (`122bb8b`, on `dev` at 07:18 UTC), from its word on what `dev` answers (no shape changed):
+  - **The search's limit:** RATE_LIMITED (20 searches in 10 minutes) is no refusal of the roles: a neutral panel with the wait from `retry_after_seconds` (whole seconds up to 600, else 10 minutes), nothing found shown, no reference (`litiges/steps.ts` `search`).
+  - **The operator's own account:** FORBIDDEN on `openStudioAccount`, for roles that may open accounts, is their own account (ADR-058): said with the way back to the search, the reason form gone so no further case is opened; the roles' refusal for other roles (`steps.ts` `openAccount`).
+  - **A key in doubt answered STATE_CONFLICT:** the same key after its access ended answers so too, so a retry of a send in doubt is the case resolved or that access ended, the case kept and a new key, never "Dossier résolu" (`steps.ts` `openAccount`). An access that ended and another operator's access (STATE_CONFLICT, NOT_FOUND) the account's page already reads.
+  - **Tests first:** `src/support-steps.test.ts` (the wait and its bounds, FORBIDDEN by role, a case opened here kept, the conflict to a key in doubt); `e2e/support.spec.ts` with the fixtures `web-accounts-throttled` and `web-open-own-account`.
+  - **Snapshots:** `S04-recherche-limitee` and `S04-motif-propre-compte` (1280, 390), each with its inventory row, built from components, for the next handoff.
 
 ### What every slice shares
 

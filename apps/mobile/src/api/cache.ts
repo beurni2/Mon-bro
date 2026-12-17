@@ -122,6 +122,9 @@ const NEEDS: ReadonlyMap<string, string> = new Map([
   // Slice 6c: the branch's side of a thread with a buyer (M06 / Conversation; the contract's
   // listThreadMessages for staff).
   ["thread", "answer_requests"],
+  // Slice 7c: the branch's reservations (M12; the contract's listBranchReservations), read only with
+  // `confirm_pickups`.
+  ["reservations", "confirm_pickups"],
 ]);
 
 /** Removes every query of a branch or merchant the caller no longer works at (a grant revoked, a

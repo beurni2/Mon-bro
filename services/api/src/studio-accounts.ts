@@ -354,10 +354,18 @@ const roleRefusal =
   };
 
 /**
+ * The operator's own account, refused (ADR-058): FORBIDDEN naming `account_id`. The roles' check comes first
+ * (`studioActor`), so a role that may not act on accounts is refused naming nothing.
+ */
+const OWN_ACCOUNT = { refusal: "FORBIDDEN", facts: { param: "account_id" } } as const;
+
+/**
  * A case for an account (createStudioSupportCase; S04; spec §32), for support and admin, as one command
- * (T54): the receipt; the clock and the policy (T1); an account that isn't there NOT_FOUND naming
- * `account_id`. The case opens `open`, Studio's alone (`opened_by` studio, the operator its opener and the
- * `opened` step's): no event for its buyer, who never lists or reads it (./support-cases.ts). Audited.
+ * (T54): the receipt; the clock and the policy (T1); the operator's own account FORBIDDEN naming `account_id`,
+ * as openStudioAccount refuses it (ADR-058), so no case is left that its opener could never open; an account
+ * that isn't there NOT_FOUND naming `account_id`. The case opens `open`, Studio's alone (`opened_by` studio,
+ * the operator its opener and the `opened` step's): no event for its buyer, who never lists or reads it
+ * (./support-cases.ts). Audited.
  */
 export async function createStudioSupportCase(
   deps: Deps,
@@ -376,6 +384,7 @@ export async function createStudioSupportCase(
     const now = await deps.clock.sample(tx);
     const operator = studioActor(request, operationId, now);
     if ("refusal" in operator) return operator;
+    if (!allowed(request, { action: "account.open", accountId: body.account_id }, now)) return OWN_ACCOUNT;
     const [account] = await tx`
       SELECT 1 FROM app.app_user u JOIN app.user_phone p ON p.user_id = u.id WHERE u.id = ${body.account_id}
     `;
@@ -429,7 +438,8 @@ const openedRefusal =
 
 /**
  * Opens an account for one of its cases (openStudioAccount; S04 / Motif d'accès; spec §19, §32; T13), for
- * support and admin, as one command (T54): the receipt; the operator's own account FORBIDDEN (ADR-058); an
+ * support and admin, as one command (T54): the receipt; the operator's own account FORBIDDEN naming
+ * `account_id` (ADR-058), so Studio tells it from a role's refusal, which names nothing; an
  * account that isn't there NOT_FOUND naming `account_id`; the case `FOR UPDATE` (ADR-057); the clock and the
  * policy after it (T1); a case that isn't
  * there or isn't that account's INVALID_REQUEST naming `case_id`; a resolved one STATE_CONFLICT. The access
@@ -450,7 +460,7 @@ export async function openStudioAccount(
     const at = await deps.clock.sample(tx);
     const first = studioActor(request, operationId, at);
     if ("refusal" in first) return first;
-    if (!allowed(request, { action: "account.open", accountId: body.account_id }, at)) return { refusal: "FORBIDDEN" };
+    if (!allowed(request, { action: "account.open", accountId: body.account_id }, at)) return OWN_ACCOUNT;
     const [account] = await tx`
       SELECT 1 FROM app.app_user u JOIN app.user_phone p ON p.user_id = u.id WHERE u.id = ${body.account_id}
     `;

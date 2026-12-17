@@ -5555,7 +5555,7 @@
       "post": {
         "operationId": "reportReview",
         "summary": "Report a review",
-        "description": "For the branch's owner or a manager there, holding `manage_branches` (FQ70): to Studio, which keeps or hides it with a reason (spec §20; FQ44); it stays public until then, and its author isn't told who reported it. Other staff there get FORBIDDEN. A retry with the same key answers the report it made; reporting again changes nothing.",
+        "description": "For the branch's owner or a manager there, holding `manage_branches` (FQ70): to Studio, which keeps or hides it with a reason (spec §20; FQ44); it stays public until then, and its author isn't told who reported it. Other staff there get FORBIDDEN. A retry with the same key answers the report it made; reporting again while Studio hasn't decided changes nothing; a review Studio kept may be reported again, and one it hid answers STATE_CONFLICT.",
         "parameters": [
           {
             "name": "branch_id",
@@ -5675,7 +5675,7 @@
             }
           },
           "409": {
-            "description": "IDEMPOTENCY_MISMATCH",
+            "description": "IDEMPOTENCY_MISMATCH, STATE_CONFLICT",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControl"
@@ -5689,6 +5689,9 @@
                 "examples": {
                   "IDEMPOTENCY_MISMATCH": {
                     "$ref": "#/components/examples/IDEMPOTENCY_MISMATCH"
+                  },
+                  "STATE_CONFLICT": {
+                    "$ref": "#/components/examples/STATE_CONFLICT"
                   }
                 }
               }
@@ -21369,7 +21372,7 @@
       "post": {
         "operationId": "openStudioAccount",
         "summary": "Open an account for a case",
-        "description": "S04 / Motif d'accès (spec §19, §32; T13): opens an account for one of its cases, with the reason, audited with the operator and the time before anything is shown; the access lasts an hour, or until its case is resolved (an appeal reopens the case, never the access), and is the operator's own (ADR-058). Never the operator's own account: FORBIDDEN. A case not of that account answers INVALID_REQUEST naming `case_id`; a resolved case, STATE_CONFLICT. Answers the account, still masked. A retry with the same key answers the access it opened while that access lasts; once it ended, STATE_CONFLICT. Studio roles: support, admin.",
+        "description": "S04 / Motif d'accès (spec §19, §32; T13): opens an account for one of its cases, with the reason, audited with the operator and the time before anything is shown; the access lasts an hour, or until its case is resolved (an appeal reopens the case, never the access), and is the operator's own (ADR-058). Never the operator's own account: FORBIDDEN naming `account_id`, where a role's refusal names nothing. A case not of that account answers INVALID_REQUEST naming `case_id`; a resolved case, STATE_CONFLICT. Answers the account, still masked. A retry with the same key answers the access it opened while that access lasts; once it ended, STATE_CONFLICT. Studio roles: support, admin.",
         "x-studio-roles": [
           "support",
           "admin"
@@ -32506,7 +32509,7 @@
       "post": {
         "operationId": "decideStudioMessageReport",
         "summary": "Keep or hide a reported message",
-        "description": "Keep the message or hide it, with the reason (spec §19). A hidden message reads hidden, with no body, in its thread for both sides, and stays recorded. A report already decided answers STATE_CONFLICT. A retry with the same key answers the decision it made. Studio roles: admin.",
+        "description": "Keep the message or hide it, with the reason (spec §19). Studio decides the message: every report of it not decided yet is decided with this one, the same way. A hidden message reads hidden, with no body, in its thread for both sides, a retry of its send included, and stays recorded for Studio; it takes no new report. A report already decided answers STATE_CONFLICT. A retry with the same key answers the decision it made. Studio roles: admin.",
         "x-studio-roles": [
           "admin"
         ],
@@ -33291,7 +33294,7 @@
       "post": {
         "operationId": "decideStudioReviewReport",
         "summary": "Keep or hide a reported review",
-        "description": "S04 (spec §20): keep the review or hide it, with the reason. A hidden review leaves W03, B31 and the ratings' averages and stays recorded; the shop can't remove it itself. Appeals of the decision come with Stage 8. A report already decided answers STATE_CONFLICT. A retry with the same key answers the decision it made. Studio roles: admin.",
+        "description": "S04 (spec §20): keep the review or hide it, with the reason. A hidden review leaves W03, B31 and the ratings' averages and stays recorded; its author still reads it, marked hidden; its branch reads it marked hidden without its text (FQ91), and can't report it again; the shop can't remove it itself. Appeals of the decision come with Stage 8. A report already decided answers STATE_CONFLICT. A retry with the same key answers the decision it made. Studio roles: admin.",
         "x-studio-roles": [
           "admin"
         ],
@@ -34344,7 +34347,7 @@
       "post": {
         "operationId": "createStudioSupportCase",
         "summary": "Open a case for an account",
-        "description": "S04: a case for an account found, when the person asked another way: a lost or recycled number (spec §32), a deletion, another account matter. The case is what an access to the account is for, and Studio's alone: the account's buyer never lists or reads it. A retry with the same key answers the case it opened. Studio roles: support, admin.",
+        "description": "S04: a case for an account found, when the person asked another way: a lost or recycled number (spec §32), a deletion, another account matter. The case is what an access to the account is for, and Studio's alone: the account's buyer never lists or reads it. Never on the operator's own account, which they may never open (ADR-058): FORBIDDEN naming `account_id`, nothing written; a role's refusal names nothing. A retry with the same key answers the case it opened. Studio roles: support, admin.",
         "x-studio-roles": [
           "support",
           "admin"
@@ -37987,7 +37990,7 @@
       "post": {
         "operationId": "reportThreadMessage",
         "summary": "Report a message",
-        "description": "For the thread's other party, staff naming the branch (T20): reports a message to Studio with a reason (spec §19), the thread open or read-only. Its author isn't told who reported it. Staff of the branch without `answer_requests` get FORBIDDEN, and so does a message of the caller's own side.",
+        "description": "For the thread's other party, staff naming the branch (T20): reports a message to Studio with a reason (spec §19), the thread open or read-only. Its author isn't told who reported it. Staff of the branch without `answer_requests` get FORBIDDEN, and so does a message of the caller's own side; a message Studio hid, STATE_CONFLICT. Counted: an account makes 20 reports in ten minutes from the first, across its threads, then RATE_LIMITED with `retry_after_seconds`, before anything is looked up (nothing kept, so the same key may be sent again); a retry under a key already answered is never limited, and answers the report it made.",
         "parameters": [
           {
             "name": "thread_id",
@@ -38107,7 +38110,7 @@
             }
           },
           "409": {
-            "description": "IDEMPOTENCY_MISMATCH",
+            "description": "IDEMPOTENCY_MISMATCH, STATE_CONFLICT",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControl"
@@ -38121,6 +38124,9 @@
                 "examples": {
                   "IDEMPOTENCY_MISMATCH": {
                     "$ref": "#/components/examples/IDEMPOTENCY_MISMATCH"
+                  },
+                  "STATE_CONFLICT": {
+                    "$ref": "#/components/examples/STATE_CONFLICT"
                   }
                 }
               }
@@ -40223,7 +40229,7 @@
         }
       },
       "BranchReview": {
-        "description": "A review, for the branch reviewed: as public, with whether it reported it and whether Studio hid it (spec §20: a shop can report a review, never edit or remove it). No time beyond the purchase's month, so a shop can't match it to a handover (FQ44).",
+        "description": "A review, for the branch reviewed: as public, with whether it reported it and whether Studio hid it (spec §20: a shop can report a review, never edit or remove it); once hidden, without its text (FQ91). No time beyond the purchase's month, so a shop can't match it to a handover (FQ44).",
         "type": "object",
         "required": [
           "id",

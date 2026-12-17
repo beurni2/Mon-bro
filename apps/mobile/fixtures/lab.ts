@@ -1124,6 +1124,89 @@ export const labMyReservations = {
   keptAt: "2026-12-03T08:00:00.000Z",
 };
 
+/** M12 · Réservations (slice 7c), as handoff 3's part 2 F28 and F29 draw them at Maison Awa ·
+ * Gounghin, read on 2 December at 11 h: a cotton polo in size M reserved until 3 December at 14 h, and
+ * another whose hold passed on 2 December at 10 h, its unit back in free stock. Built from components:
+ * a reservation a support case holds, one whose line's stock falls short (spec §9), one the buyer
+ * cancelled, one handed over, one a case closed; the list kept offline, or not read with nothing
+ * kept; a link to a reservation the list doesn't hold. In the shape src/api/reservations.ts keeps. */
+const shopPolo = {
+  id: "res_polo_m_1",
+  reference: "R3K8-4TXD",
+  state: "reserved" as const,
+  variantId: poloM.id,
+  title: poloM.title,
+  attributes: poloM.attributes,
+  condition: "new" as const,
+  quantity: 1,
+  amountDue: 2_500,
+  deadline: "2026-12-03T14:00:00.000Z",
+  onHold: false,
+  stockException: false,
+};
+const shopPoloExpired = {
+  ...shopPolo,
+  id: "res_polo_m_2",
+  reference: "R3K7-9MWA",
+  state: "expired" as const,
+  deadline: "2026-12-02T10:00:00.000Z",
+};
+const shopHeld = {
+  ...shopPolo,
+  id: "res_polo_s_1",
+  reference: "H6PD-2QNC",
+  attributes: poloS.attributes,
+  onHold: true,
+  deadline: "2026-12-02T09:00:00.000Z",
+};
+const shopShort = {
+  ...shopPolo,
+  id: "res_tcl_1",
+  reference: "T9WX-3LBM",
+  variantId: tcl.id,
+  title: tcl.title,
+  attributes: tcl.attributes,
+  amountDue: 119_000,
+  deadline: "2026-12-03T18:00:00.000Z",
+  stockException: true,
+};
+export const labShopReservations = {
+  now: "2026-12-02T11:00:00.000Z",
+  /** F28: one to collect, one expired. */
+  list: [shopPolo, shopPoloExpired],
+  /** F29: the expired one. */
+  released: shopPoloExpired,
+  /** Alone, each at its foot: the one a case holds, the TCL whose line's count fell short. */
+  held: shopHeld,
+  short: shopShort,
+  /** Held by a case past its deadline (the case decides it), a TCL whose line's count fell short, one
+   * cancelled by its buyer, two polos handed over, one a case closed. */
+  exceptions: [
+    shopHeld,
+    shopShort,
+    { ...shopPoloExpired, id: "res_polo_m_3", reference: "C4ZN-8RTK", state: "cancelled" as const },
+    {
+      ...shopPolo,
+      id: "res_polo_m_4",
+      reference: "P2LQ-6VHD",
+      state: "collected" as const,
+      quantity: 2,
+      amountDue: 0,
+      deadline: "2026-12-01T18:00:00.000Z",
+    },
+    {
+      ...shopPolo,
+      id: "res_polo_s_2",
+      reference: "K5RD-7WTB",
+      attributes: poloS.attributes,
+      state: "resolved" as const,
+      deadline: "2026-11-30T18:00:00.000Z",
+    },
+  ],
+  /** Kept offline: the list read at 10 h 30, shown at 11 h with no connection. */
+  keptAt: "2026-12-02T10:30:00.000Z",
+};
+
 /** B09 / Conversation and M06 / Conversation (slice 6c), as handoff 3's part 1 F35 and F36 and part 2
  * F27 draw them: Ben asks Maison Awa · Gounghin about its TCL at 12:40 on 2 December, the branch
  * answers at 12:45, read at 12:50; F36 the question alone. Built from components: the thread read

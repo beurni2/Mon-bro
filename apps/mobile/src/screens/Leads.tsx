@@ -101,9 +101,15 @@ export type LeadPageView = {
 };
 
 /** The clock and a date: "Expire le 9 décembre à 10 h", "Valable jusqu’au 4 décembre à 18 h". */
-export function TimeLine({ when, testID }: { when: When; testID?: string }) {
+/** A clock and its time. `bare` inside a card heard as one: no node of its own for a screen reader
+ * (Android focuses an `accessible` view apart), the card's own words saying the time. */
+export function TimeLine({ when, testID, bare = false }: { when: When; testID?: string; bare?: boolean }) {
   return (
-    <View style={styles.timeLine} accessible accessibilityLabel={when.spoken} testID={testID}>
+    <View
+      style={styles.timeLine}
+      {...(bare ? {} : { accessible: true, accessibilityLabel: when.spoken })}
+      testID={testID}
+    >
       <Icon name="clock" color={color.ink} size={20} />
       <Txt variant="sub" style={styles.grow}>
         {when.text}

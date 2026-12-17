@@ -302,6 +302,14 @@ function Results({
 }
 
 function SearchProblemPanel({ problem }: { readonly problem: SearchProblem }) {
+  // A limit reached is no failure of the service: the wait, and nothing to report.
+  if (problem.kind === "throttled") {
+    return (
+      <StatusPanel tone="neutral" title={t("support.search.failedTitle")} role="alert" titleId="problem-title">
+        <p>{t("support.search.throttled", { time: problem.wait })}</p>
+      </StatusPanel>
+    );
+  }
   return (
     <StatusPanel tone="critical" title={t("support.search.failedTitle")} role="alert" titleId="problem-title">
       {problem.kind === "refused" ? (
@@ -358,6 +366,8 @@ function ReasonView({
   const statementInvalid = fresh && missing.includes("statement") && statementOf(fields.statement) === null;
   const caseInvalid = missing.includes("case") && !known(fields.caseChoice);
   const created = state.created !== undefined && state.created.id === choice ? state.created : null;
+  // The operator's own account: no form to send again, only the way back (OpenProblemPanel).
+  const own = state.problem?.kind === "ownAccount";
   return (
     <>
       <PageHead section={t("support.section")} badge={badge} title={t("support.reason.title")} titleRef={titleRef}>
@@ -395,119 +405,124 @@ function ReasonView({
               </div>
             </dl>
           </section>
-          <CircleCard id="locked-title" icon="lock" tone="neutral" title={t("support.reason.lockedTitle")}>
-            <p>{t("support.reason.locked")}</p>
-          </CircleCard>
+          {/* Its line asks for a case and a reason, which the operator's own account never takes. */}
+          {own ? null : (
+            <CircleCard id="locked-title" icon="lock" tone="neutral" title={t("support.reason.lockedTitle")}>
+              <p>{t("support.reason.locked")}</p>
+            </CircleCard>
+          )}
         </div>
-        <form action={act} onSubmit={sendWith(act)} className="card stack" noValidate aria-labelledby="form-title">
-          <h2 id="form-title" className="visually-hidden">
-            {t("support.reason.formTitle")}
-          </h2>
-          <div className="fieldbox">
-            <label htmlFor="field-case" className="card-lead">
-              {t("support.reason.case")}
-            </label>
-            <select
-              id="field-case"
-              name="case"
-              className={caseInvalid ? "select-input invalid" : "select-input"}
-              value={choice}
-              aria-invalid={caseInvalid}
-              aria-describedby="case-help case-error"
-              onChange={(event) => {
-                set.setCaseChoice(event.target.value);
-              }}
-            >
-              {cases.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {caseLine(c)}
-                </option>
-              ))}
-              <option value="new">{t("support.reason.caseNew")}</option>
-            </select>
-            <p id="case-help" className="secondary">
-              {t("support.reason.caseHelp")}
-            </p>
-            <p id="case-error" className="field-error" role="alert">
-              {caseInvalid ? t("support.reason.caseMissing") : null}
-            </p>
-            {created === null ? null : (
-              <p role="status" className="strong">
-                {t("support.reason.created", { reference: created.reference })}
+        {own ? null : (
+          <form action={act} onSubmit={sendWith(act)} className="card stack" noValidate aria-labelledby="form-title">
+            <h2 id="form-title" className="visually-hidden">
+              {t("support.reason.formTitle")}
+            </h2>
+            <div className="fieldbox">
+              <label htmlFor="field-case" className="card-lead">
+                {t("support.reason.case")}
+              </label>
+              <select
+                id="field-case"
+                name="case"
+                className={caseInvalid ? "select-input invalid" : "select-input"}
+                value={choice}
+                aria-invalid={caseInvalid}
+                aria-describedby="case-help case-error"
+                onChange={(event) => {
+                  set.setCaseChoice(event.target.value);
+                }}
+              >
+                {cases.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {caseLine(c)}
+                  </option>
+                ))}
+                <option value="new">{t("support.reason.caseNew")}</option>
+              </select>
+              <p id="case-help" className="secondary">
+                {t("support.reason.caseHelp")}
               </p>
-            )}
-          </div>
-          {fresh ? (
-            <>
-              <div className="fieldbox">
-                <label htmlFor="field-kind" className="card-lead">
-                  {t("support.reason.kind")}
-                </label>
-                <select
-                  id="field-kind"
-                  name="kind"
-                  className="select-input"
-                  value={fields.kind}
-                  onChange={(event) => {
-                    const picked = NEW_CASE_KINDS.find((k) => k === event.target.value);
-                    if (picked !== undefined) set.setKind(picked);
-                  }}
-                >
-                  {NEW_CASE_KINDS.map((k) => (
-                    <option key={k} value={k}>
-                      {t(`support.caseKind.${k}`)}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="fieldbox">
-                <label htmlFor="field-statement" className="card-lead">
-                  {t("support.reason.statement")}
-                </label>
-                <textarea
-                  id="field-statement"
-                  name="statement"
-                  rows={3}
-                  maxLength={1000}
-                  className={statementInvalid ? "reason-field invalid" : "reason-field"}
-                  value={fields.statement}
-                  aria-invalid={statementInvalid}
-                  aria-describedby="statement-help statement-error"
-                  onChange={(event) => {
-                    set.setStatement(event.target.value);
-                  }}
-                />
-                <p id="statement-help" className="secondary">
-                  {t("support.reason.statementHelp")}
+              <p id="case-error" className="field-error" role="alert">
+                {caseInvalid ? t("support.reason.caseMissing") : null}
+              </p>
+              {created === null ? null : (
+                <p role="status" className="strong">
+                  {t("support.reason.created", { reference: created.reference })}
                 </p>
-                <p id="statement-error" className="field-error" role="alert">
-                  {statementInvalid ? t("support.reason.statementMissing") : null}
-                </p>
-              </div>
-            </>
-          ) : null}
-          <div className="fieldbox">
-            <ReasonField
-              label={t("support.reason.label")}
-              help={t("support.reason.help")}
-              missing={t("support.reason.missing")}
-              placeholder={t("support.reason.placeholder")}
-              value={fields.reason}
-              required
-              invalid={reasonInvalid}
-              onChange={set.setReason}
-              onBlur={() => undefined}
-            />
-          </div>
-          <div className="actions-row">
-            <button type="submit" name="intent" value="open" className="primary" disabled={pending}>
-              {pending ? t("support.reason.opening") : t("support.reason.submit")}
-            </button>
-            <button type="submit" name="intent" value="back" className="link-button" disabled={pending}>
-              {t("support.reason.cancel")}
-            </button>
-          </div>
-        </form>
+              )}
+            </div>
+            {fresh ? (
+              <>
+                <div className="fieldbox">
+                  <label htmlFor="field-kind" className="card-lead">
+                    {t("support.reason.kind")}
+                  </label>
+                  <select
+                    id="field-kind"
+                    name="kind"
+                    className="select-input"
+                    value={fields.kind}
+                    onChange={(event) => {
+                      const picked = NEW_CASE_KINDS.find((k) => k === event.target.value);
+                      if (picked !== undefined) set.setKind(picked);
+                    }}
+                  >
+                    {NEW_CASE_KINDS.map((k) => (
+                      <option key={k} value={k}>
+                        {t(`support.caseKind.${k}`)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="fieldbox">
+                  <label htmlFor="field-statement" className="card-lead">
+                    {t("support.reason.statement")}
+                  </label>
+                  <textarea
+                    id="field-statement"
+                    name="statement"
+                    rows={3}
+                    maxLength={1000}
+                    className={statementInvalid ? "reason-field invalid" : "reason-field"}
+                    value={fields.statement}
+                    aria-invalid={statementInvalid}
+                    aria-describedby="statement-help statement-error"
+                    onChange={(event) => {
+                      set.setStatement(event.target.value);
+                    }}
+                  />
+                  <p id="statement-help" className="secondary">
+                    {t("support.reason.statementHelp")}
+                  </p>
+                  <p id="statement-error" className="field-error" role="alert">
+                    {statementInvalid ? t("support.reason.statementMissing") : null}
+                  </p>
+                </div>
+              </>
+            ) : null}
+            <div className="fieldbox">
+              <ReasonField
+                label={t("support.reason.label")}
+                help={t("support.reason.help")}
+                missing={t("support.reason.missing")}
+                placeholder={t("support.reason.placeholder")}
+                value={fields.reason}
+                required
+                invalid={reasonInvalid}
+                onChange={set.setReason}
+                onBlur={() => undefined}
+              />
+            </div>
+            <div className="actions-row">
+              <button type="submit" name="intent" value="open" className="primary" disabled={pending}>
+                {pending ? t("support.reason.opening") : t("support.reason.submit")}
+              </button>
+              <button type="submit" name="intent" value="back" className="link-button" disabled={pending}>
+                {t("support.reason.cancel")}
+              </button>
+            </div>
+          </form>
+        )}
       </div>
     </>
   );
@@ -562,6 +577,19 @@ function OpenProblemPanel({
       return panel(t("support.reason.resolvedTitle"), t("support.reason.resolved"));
     case "notThisAccount":
       return panel(t("support.reason.failedTitle"), t("support.reason.notThisAccount"));
+    case "ownAccount":
+      // A rule, not a failure: no access opened, and nothing more to send here (the form goes); a
+      // case opened here, or one in doubt, stays said.
+      return (
+        <StatusPanel tone="neutral" title={t("support.reason.failedTitle")} role="alert" titleId="problem-title">
+          <p>{t("support.reason.ownAccount")}</p>
+          {doubt ? <p>{t("support.reason.maybeOpened")}</p> : null}
+          <p className="secondary">{t("common.reference", { reference: problem.reference })}</p>
+          {back}
+        </StatusPanel>
+      );
+    case "resolvedOrEnded":
+      return panel(t("support.reason.failedTitle"), t("support.reason.resolvedOrEnded"));
     case "gone":
       return (
         <StatusPanel tone="critical" title={t("support.reason.goneTitle")} role="alert" titleId="problem-title">

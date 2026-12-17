@@ -50,7 +50,7 @@ export async function getStudioOverview(
              (SELECT count(*)::int FROM app.support_case WHERE state <> 'resolved') AS cases,
              (SELECT count(DISTINCT intent_id)::int FROM app.intent_report) AS intent_reports,
              (SELECT count(*)::int FROM app.review_report WHERE decided_at IS NULL) AS review_reports,
-             (SELECT count(*)::int FROM app.thread_message_report) AS message_reports
+             (SELECT count(*)::int FROM app.thread_message_report WHERE decided_at IS NULL) AS message_reports
       FROM app.locality
     `;
     return {

@@ -1,7 +1,8 @@
 // B22's words (src/requests/reservationWords.ts; docs/plans/stage-2-app-reservations.md, part 7a): the
 // hold's length by FQ47's rule, the state by the server's time (T1), the refusals in the contract's
 // order, and every amount whole, in F CFA, as said aloud (T47, T48). Slice 7b: the list's two parts,
-// Accueil's pickup due today in branch time, and each card's words by state.
+// Accueil's pickup due today in branch time, and each card's words by state. Slice 7c: M12's counts,
+// sections, cards and M12 / Libérée for the branch's staff.
 import { formatAmount, spokenAmount } from "@monbro/domain/format";
 
 import { FailureError } from "../src/api/query.ts";
@@ -21,7 +22,15 @@ import {
   stateAt,
   tickLabel,
 } from "../src/requests/reservationWords.ts";
-import type { OwnReservation } from "../src/api/reservations.ts";
+import type { OwnReservation, ShopReservation } from "../src/api/reservations.ts";
+import {
+  filterLabel,
+  releasedOf,
+  shopCardOf,
+  shopCounts,
+  shopSections,
+  type ShopFilter,
+} from "../src/pro/reservationWords.ts";
 import { shownReference } from "../src/ui/reference.ts";
 
 const SERVER = "2026-12-09T08:00:00.000Z";
@@ -187,4 +196,101 @@ test("a card to collect says what the counter collects and until when; an ended 
     expect(card.reference).toEqual(referenceLine("K7QM-4TXD"));
     expect(card.spoken).not.toContain("0 franc");
   }
+});
+
+// Slice 7c: M12's words for the branch's staff (src/pro/reservationWords.ts).
+/** A time's words with its no-break spaces as plain ones (« 14 h » keeps its number to its unit). */
+const plain = (text: string | undefined) => text?.replace(/\s/gu, " ");
+const shop = (more: Partial<ShopReservation> = {}): ShopReservation => ({
+  id: "res_1",
+  reference: "R3K8-4TXD",
+  state: "reserved",
+  variantId: "var_polo_m",
+  title: "Polo en coton",
+  attributes: [
+    { type: "choice", label: "Taille", display: "Taille M", on_card: true },
+    { type: "choice", label: "Matière", display: "coton", on_card: true },
+    { type: "choice", label: "Coupe", display: "droite", on_card: false },
+  ],
+  condition: "new",
+  quantity: 1,
+  amountDue: 7_500,
+  deadline: "2026-12-09T14:00:00.000Z",
+  onHold: false,
+  stockException: false,
+  ...more,
+});
+
+test("M12's counts and sections go by the state as of now, in F28's order, each in the server's order", () => {
+  const items = [
+    shop({ id: "res_1", deadline: "2026-12-09T09:00:00.000Z" }),
+    shop({ id: "res_2" }),
+    shop({ id: "res_3", state: "collected", amountDue: 0 }),
+    shop({ id: "res_4", state: "cancelled" }),
+    shop({ id: "res_5", state: "expired", deadline: "2026-12-08T09:00:00.000Z" }),
+  ];
+  const sections = (now: string, filter: ShopFilter = "all") =>
+    shopSections(items, at(now), filter).map((section) => [section.state, section.items.map((one) => one.id)]);
+  expect(shopCounts(items, at(SERVER))).toEqual({ reserved: 2, expired: 1 });
+  expect(sections(SERVER)).toEqual([
+    ["reserved", ["res_1", "res_2"]],
+    ["expired", ["res_5"]],
+    ["cancelled", ["res_4"]],
+    ["collected", ["res_3"]],
+  ]);
+  // At 09:00 the first lapses: it heads Expirées.
+  expect(shopCounts(items, at("2026-12-09T09:00:00.000Z"))).toEqual({ reserved: 1, expired: 2 });
+  expect(sections("2026-12-09T09:00:00.000Z", "expired")).toEqual([["expired", ["res_1", "res_5"]]]);
+  expect(sections(SERVER, "reserved")).toEqual([["reserved", ["res_1", "res_2"]]]);
+  expect(filterLabel("all", { reserved: 2, expired: 1 })).toBe("Toutes");
+  expect(filterLabel("reserved", { reserved: 2, expired: 1 })).toBe("Réservées · 2");
+  expect(filterLabel("expired", { reserved: 0, expired: 0 })).toBe("Expirées · 0");
+});
+
+test("M12's card says what the counter collects while reserved, what was planned once released, and nothing to collect once handed over", () => {
+  const now = at(SERVER);
+  const due = shopCardOf(shop(), now);
+  expect(due.amount?.label).toBe("À encaisser au comptoir");
+  expect(due.amount?.text).toBe(formatAmount(7_500));
+  expect(plain(due.time?.text)).toBe("Échéance · 9 décembre à 14 h");
+  expect(due.reference.text).toBe(`Réservation ${shownReference("R3K8-4TXD")}`);
+  expect(due.openLabel).toBe("Ouvrir la réservation R 3 K 8, 4 T X D");
+  // F28's line: what the variant's card names, the condition, the quantity.
+  expect(due.line).toBe("Taille M · coton · Neuf · quantité 1");
+  expect(shopCardOf(shop({ attributes: [], condition: "used", quantity: 2 }), now).line).toBe(
+    "D’occasion · quantité 2",
+  );
+  expect(due.opens).toBe(false);
+  const held = shopCardOf(shop({ onHold: true, deadline: "2026-12-09T07:00:00.000Z" }), now);
+  expect([held.badge, held.time, held.held !== null]).toEqual(["Réservée", null, true]);
+  const lapsed = shopCardOf(shop({ deadline: "2026-12-09T07:00:00.000Z", stockException: true }), now);
+  expect([lapsed.badge, lapsed.amount?.label, plain(lapsed.time?.text), lapsed.opens]).toEqual([
+    "Expirée",
+    "Montant prévu",
+    "Échéance passée · 9 décembre à 7 h",
+    true,
+  ]);
+  // A stock exception only matters while it can still be collected.
+  expect(lapsed.stockException).toBeNull();
+  const cancelled = shopCardOf(shop({ state: "cancelled" }), now);
+  expect([cancelled.amount?.label, cancelled.time, cancelled.opens]).toEqual(["Montant prévu", null, true]);
+  const collected = shopCardOf(shop({ state: "collected", amountDue: 0 }), now);
+  expect([collected.badge, collected.amount, collected.time, collected.opens]).toEqual(["Retirée", null, null, false]);
+  expect(due.amount?.spoken).toBe(`À encaisser au comptoir\u00a0: ${spokenAmount(7_500)}`);
+});
+
+test("M12 / Libérée is only for one released: its units back once, and when, for one that expired", () => {
+  const now = at(SERVER);
+  expect(releasedOf(shop(), now)).toBeNull();
+  expect(releasedOf(shop({ state: "collected" }), now)).toBeNull();
+  const expired = releasedOf(shop({ deadline: "2026-12-09T07:00:00.000Z", quantity: 3 }), now);
+  expect(expired?.line).toBe("Polo en coton · Taille M · coton · Neuf · quantité 3");
+  expect(expired?.units).toBe("3 unités ont été rendues au stock libre.");
+  expect(plain(expired?.recordedAt?.text)).toBe("Libération enregistrée le 9 décembre à 7 h");
+  expect(expired?.cancelled).toBeNull();
+  const cancelled = releasedOf(shop({ state: "cancelled", condition: "used" }), now);
+  expect(cancelled?.line).toBe("Polo en coton · Taille M · coton · D’occasion · quantité 1");
+  expect(cancelled?.units).toBe("Une unité a été rendue au stock libre.");
+  expect([cancelled?.passed, cancelled?.recordedAt]).toEqual([null, null]);
+  expect(cancelled?.cancelled).toBe("L’acheteur a annulé cette réservation.");
 });
