@@ -54,6 +54,7 @@ describe("the authorization module", () => {
         { action: "suggestion.own", buyerId: "usr_ben" },
         { action: "intent.own", buyerId: "usr_ben" },
         { action: "reservation.own", buyerId: "usr_ben" },
+        { action: "case.own", buyerId: "usr_ben", openedBy: "buyer" },
         { action: "upload.own", uploaderId: "usr_ben", purpose: "request_photo" },
         { action: "merchant.read", merchantId: BOUTIQUE },
         { action: "branch.read", branch: { id: GOUNGHIN, merchantId: BOUTIQUE } },
@@ -135,6 +136,27 @@ describe("the authorization module", () => {
 
     it("isn't reached from a Studio session, which isn't the app's", () => {
       expect(decide(studio(["admin"]), { action: "account.own", ownerId: "usr_staff" }, NOW)).toEqual(UNAUTHENTICATED);
+    });
+  });
+
+  describe("a buyer's support case (spec §17, §32; B30)", () => {
+    it("is its buyer's alone: to another buyer, a shop's owner or its staff it's missing (T7)", () => {
+      expect(decide(ben, { action: "case.own", buyerId: "usr_ben", openedBy: "buyer" }, NOW)).toEqual(ALLOW);
+      for (const actor of [owner, at("manager"), competitor, person("usr_debby")]) {
+        expect(decide(actor, { action: "case.own", buyerId: "usr_ben", openedBy: "buyer" }, NOW), actor.userId).toEqual(
+          NOT_FOUND,
+        );
+      }
+    });
+
+    it("is missing to its own account's buyer once Studio opened it, a number perhaps in other hands", () => {
+      expect(decide(ben, { action: "case.own", buyerId: "usr_ben", openedBy: "studio" }, NOW)).toEqual(NOT_FOUND);
+    });
+
+    it("isn't reached from a Studio session, which reads cases through Studio's own operations", () => {
+      expect(decide(studio(["support"]), { action: "case.own", buyerId: "usr_staff", openedBy: "buyer" }, NOW)).toEqual(
+        UNAUTHENTICATED,
+      );
     });
   });
 

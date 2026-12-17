@@ -141,17 +141,34 @@ export async function jobDue(
   newJobId: string,
   now: ServerNow,
 ): Promise<void> {
+  await jobAt(tx, kind, subjectId, newJobId, now.epochMicroseconds, now);
+}
+
+/**
+ * Makes the open job of `kind` for `subjectId` due at `runAt` (epoch microseconds), or adds one, as
+ * `jobDue` does at `now`: a held reservation's lapse, due again at the deadline its hold's lift gives it
+ * (./studio-support.ts).
+ */
+export async function jobAt(
+  tx: postgres.TransactionSql,
+  kind: JobKind,
+  subjectId: string,
+  newJobId: string,
+  runAt: bigint,
+  now: ServerNow,
+): Promise<void> {
+  const due = pgInstant(runAt);
   const moved = await tx`
     UPDATE app.job
     SET claims = claims + CASE WHEN state = 'running' THEN 1 ELSE 0 END,
-        state = 'queued', attempts = 0, crashes = 0, lease_until = NULL, run_at = ${at(now)}, updated_at = ${at(now)}
+        state = 'queued', attempts = 0, crashes = 0, lease_until = NULL, run_at = ${due}, updated_at = ${at(now)}
     WHERE kind = ${kind} AND subject_id = ${subjectId} AND state IN ('queued', 'running')
     RETURNING 1
   `;
   if (moved.length > 0) return;
   await tx`
     INSERT INTO app.job (id, kind, subject_id, state, claims, attempts, crashes, run_at, created_at, updated_at)
-    VALUES (${newJobId}, ${kind}, ${subjectId}, 'queued', 0, 0, 0, ${at(now)}, ${at(now)}, ${at(now)})
+    VALUES (${newJobId}, ${kind}, ${subjectId}, 'queued', 0, 0, 0, ${due}, ${at(now)}, ${at(now)})
   `;
 }
 

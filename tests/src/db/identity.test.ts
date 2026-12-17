@@ -206,6 +206,7 @@ describe("an account (spec §26; T13)", () => {
   });
 
   it("has no column that holds the number, so a read of the profile can't carry it", async () => {
+    // `reference` (db/migrations/0032) is a random label Studio's lists show for an account, never the number.
     const columns = await sql<{ name: string }[]>`
       SELECT a.attname AS name FROM pg_catalog.pg_attribute a
        WHERE a.attrelid = 'app.app_user'::pg_catalog.regclass AND a.attnum > 0 AND NOT a.attisdropped
@@ -217,6 +218,7 @@ describe("an account (spec §26; T13)", () => {
       "version",
       "created_at",
       "updated_at",
+      "reference",
     ]);
   });
 });

@@ -34321,6 +34321,7 @@
                       "reference": "R5JB-7TQS",
                       "kind": "account_recovery",
                       "state": "open",
+                      "opened_by": "studio",
                       "account": {
                         "account_id": "acc_ben",
                         "reference": "B3KD-5RWU",
@@ -34546,6 +34547,7 @@
                           "reference": "C2XL-9PDF",
                           "kind": "pickup_problem",
                           "state": "in_review",
+                          "opened_by": "buyer",
                           "account": {
                             "account_id": "acc_debby",
                             "reference": "A8HV-2NZE",
@@ -34701,6 +34703,7 @@
                       "reference": "C2XL-9PDF",
                       "kind": "pickup_problem",
                       "state": "in_review",
+                      "opened_by": "buyer",
                       "account": {
                         "account_id": "acc_debby",
                         "reference": "A8HV-2NZE",
@@ -34946,6 +34949,7 @@
                       "reference": "C2XL-9PDF",
                       "kind": "pickup_problem",
                       "state": "in_review",
+                      "opened_by": "buyer",
                       "account": {
                         "account_id": "acc_debby",
                         "reference": "A8HV-2NZE",
@@ -35216,6 +35220,7 @@
                       "reference": "C2XL-9PDF",
                       "kind": "pickup_problem",
                       "state": "resolved",
+                      "opened_by": "buyer",
                       "account": {
                         "account_id": "acc_debby",
                         "reference": "A8HV-2NZE",
@@ -50602,9 +50607,13 @@
             "type": "string",
             "enum": [
               "catalog_proposals",
-              "verifications"
+              "verifications",
+              "support_cases",
+              "intent_reports",
+              "review_reports",
+              "message_reports"
             ],
-            "description": "The queues that exist so far; later stages add theirs. `catalog_proposals` counts the missing products waiting for Studio, shops' proposals and, from slice 2d, buyers' suggestions."
+            "description": "The queues that exist so far; later stages add theirs. `catalog_proposals` counts the missing products waiting for Studio, shops' proposals and, from slice 2d, buyers' suggestions; `support_cases`, the cases not resolved (S04); `intent_reports`, `review_reports` and `message_reports`, the reported requests (S05), reviews and thread messages not yet decided."
           },
           "open": {
             "type": "integer",
@@ -51077,6 +51086,7 @@
           "reference",
           "kind",
           "state",
+          "opened_by",
           "account",
           "statement",
           "evidence",
@@ -51103,6 +51113,14 @@
           },
           "state": {
             "$ref": "#/components/schemas/SupportCaseState"
+          },
+          "opened_by": {
+            "type": "string",
+            "enum": [
+              "buyer",
+              "studio"
+            ],
+            "description": "Who opened it: its buyer (`createSupportCase`), or Studio for the account (`createStudioSupportCase`), which its buyer never lists or reads, so nothing is written to them."
           },
           "account": {
             "$ref": "#/components/schemas/StudioCaseAccount"
@@ -51282,6 +51300,7 @@
           "reference",
           "kind",
           "state",
+          "opened_by",
           "account",
           "on_hold",
           "opened_at",
@@ -51303,6 +51322,14 @@
           },
           "state": {
             "$ref": "#/components/schemas/SupportCaseState"
+          },
+          "opened_by": {
+            "type": "string",
+            "enum": [
+              "buyer",
+              "studio"
+            ],
+            "description": "Who opened it: its buyer, or Studio for the account."
           },
           "account": {
             "$ref": "#/components/schemas/StudioCaseAccount"
@@ -51444,7 +51471,7 @@
           "reference": {
             "type": "string",
             "pattern": "^[A-Z0-9]{4}-[A-Z0-9]{4}$",
-            "description": "The reservation's or purchase's reference. Random: it names nothing else and is never a secret (T13)."
+            "description": "The reservation's or purchase's reference; a request's, its reference (FQ48). Random: it names nothing else and is never a secret (T13)."
           },
           "title": {
             "type": "string",
@@ -52125,7 +52152,7 @@
           "reference": {
             "type": "string",
             "pattern": "^[A-Z0-9]{4}-[A-Z0-9]{4}$",
-            "description": "The reservation's or purchase's reference, as the buyer shows it at the counter. Random: it names nothing else and is never a secret (T13)."
+            "description": "The reservation's or purchase's reference, as the buyer shows it at the counter; a request's, its reference (FQ48). Random: it names nothing else and is never a secret (T13)."
           },
           "title": {
             "type": "string",

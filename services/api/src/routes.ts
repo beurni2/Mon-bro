@@ -138,6 +138,19 @@ import { getBranchPurchase, getPurchase, listBranchPurchases, listMyPurchases, r
 import { createReview, listBranchReviews, reportReview, respondToReview } from "./reviews.ts";
 import { getBranchDashboard } from "./dashboard.ts";
 import { submitVerification } from "./verification.ts";
+import {
+  addSupportCaseMessage,
+  appealSupportCase,
+  createSupportCase,
+  getSupportCase,
+  listMySupportCases,
+} from "./support-cases.ts";
+import {
+  getStudioSupportCase,
+  listStudioSupportCases,
+  resolveStudioSupportCase,
+  updateStudioSupportCase,
+} from "./studio-support.ts";
 
 export type Handler = (deps: Deps, request: FastifyRequest, reply: FastifyReply) => Promise<FastifyReply>;
 
@@ -289,6 +302,15 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   getBranchDashboard,
   getPublicStorefront,
   listStorefrontReviews,
+  createSupportCase,
+  listMySupportCases,
+  getSupportCase,
+  addSupportCaseMessage,
+  appealSupportCase,
+  listStudioSupportCases,
+  getStudioSupportCase,
+  updateStudioSupportCase,
+  resolveStudioSupportCase,
 };
 
 const SLICE_8 =
@@ -300,21 +322,12 @@ const SLICE_8 =
  * doesn't serve.
  */
 export const PLANNED: Readonly<Record<string, string>> = {
-  createSupportCase: SLICE_8,
-  listMySupportCases: SLICE_8,
-  getSupportCase: SLICE_8,
-  addSupportCaseMessage: SLICE_8,
-  appealSupportCase: SLICE_8,
   searchStudioAccounts: SLICE_8,
   createStudioSupportCase: SLICE_8,
   openStudioAccount: SLICE_8,
   getStudioAccount: SLICE_8,
   revokeStudioAccountSessions: SLICE_8,
   recordStudioAccountRequest: SLICE_8,
-  listStudioSupportCases: SLICE_8,
-  getStudioSupportCase: SLICE_8,
-  updateStudioSupportCase: SLICE_8,
-  resolveStudioSupportCase: SLICE_8,
   listStudioIntentReports: SLICE_8,
   getStudioIntent: SLICE_8,
   previewStudioIntentRemoval: SLICE_8,

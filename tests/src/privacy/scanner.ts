@@ -447,6 +447,31 @@ export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Recor
       "on_hold",
       "reviewable",
     ],
+    // The buyer's own cases (B30; slice 8): never an internal note or reason, an operator, a case Studio
+    // opened, nor the subject's code or budget.
+    SupportCase: [
+      "id",
+      "reference",
+      "kind",
+      "state",
+      "subject",
+      "statement",
+      "evidence",
+      "on_hold",
+      "history",
+      "resolution",
+      "appeal",
+      "opened_at",
+      "updated_at",
+      "server_time",
+    ],
+    SupportSubject: ["type", "id", "reference", "title", "branch"],
+    SupportEvent: ["kind", "at", "text", "photos"],
+    SupportResolution: ["outcome", "message", "decided_at", "new_deadline", "money"],
+    SupportMoney: ["paid_online_xof", "paid_at_counter_xof", "refund_due_xof"],
+    SupportAppeal: ["statement", "sent_at", "answer", "answered_at"],
+    SupportCasePage: ["items", "next_cursor", "server_time"],
+    SupportCaseSummary: ["id", "reference", "kind", "state", "subject", "on_hold", "opened_at", "updated_at"],
     ...SCANNED_CARD,
     ...SCANNED_VALUES,
     Pack: ["count", "container", "size"],
@@ -1076,6 +1101,60 @@ export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Recor
     StudioShopType: ["id", "name", "category_ids", "families", "version", "updated_at"],
     ShopTypePreview: ["shop_type", "categories", "families", "variants", "server_time"],
     Category: ["id", "name", "parent_id"],
+    // S04's cases (slice 8): the account masked, the subject's states and amounts (never its code or a
+    // budget), evidence signed for this operator, every step with its operator, the internal reason.
+    StudioSupportCasePage: ["items", "next_cursor", "server_time"],
+    StudioSupportCaseSummary: [
+      "id",
+      "reference",
+      "kind",
+      "state",
+      "opened_by",
+      "account",
+      "subject_title",
+      "on_hold",
+      "assignee",
+      "opened_at",
+      "updated_at",
+    ],
+    StudioCaseAccount: ["account_id", "reference", "phone_suffix"],
+    StudioSupportCase: [
+      "id",
+      "reference",
+      "kind",
+      "state",
+      "opened_by",
+      "account",
+      "subject",
+      "statement",
+      "evidence",
+      "on_hold",
+      "assignee",
+      "history",
+      "resolution",
+      "appeal",
+      "version",
+      "opened_at",
+      "updated_at",
+      "server_time",
+    ],
+    StudioSupportSubject: [
+      "type",
+      "id",
+      "reference",
+      "title",
+      "branch",
+      "reservation_state",
+      "purchase_state",
+      "total_xof",
+      "amount_due_xof",
+      "deadline",
+    ],
+    StudioSupportEvent: ["kind", "at", "text", "photos", "by"],
+    StudioSupportResolution: ["outcome", "message", "reason", "by", "decided_at", "new_deadline", "money"],
+    SupportMoney: ["paid_online_xof", "paid_at_counter_xof", "refund_due_xof"],
+    SupportAppeal: ["statement", "sent_at", "answer", "answered_at"],
+    PrivatePhoto: ["id", "url", "url_expires_at"],
   },
 };
 
@@ -1182,6 +1261,13 @@ const intentUrls = (...at: string[]): SignedPlace[] => [
   { audience: "self", path: [...at, "photos", "[]", "url"], kind: "read", object: { sibling: "id" } },
   squares("self", ...at, "product", "image"),
 ];
+/** A case's evidence (B30, S04): each photo its own checked copy. */
+const caseEvidence = (audience: ScannerAudience): SignedPlace => ({
+  audience,
+  path: ["evidence", "[]", "url"],
+  kind: "read",
+  object: { sibling: "id" },
+});
 const offerUrls = (...at: string[]): SignedPlace[] => [
   { audience: "self", path: [...at, "photos", "[]", "url"], kind: "read", object: { sibling: "id" } },
   squares("self", ...at, "product", "variant", "image"),
@@ -1262,6 +1348,15 @@ const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   getOffer: offerUrls(),
   declineOffer: offerUrls(),
   listIntentMatches: offerUrls("items", "[]"),
+  // Slice 8: a case's evidence (each the buyer's own checked copy), to its buyer, and to Studio's support
+  // and admin signed for the operator after the check (T14; spec §32).
+  createSupportCase: [caseEvidence("self")],
+  getSupportCase: [caseEvidence("self")],
+  addSupportCaseMessage: [caseEvidence("self")],
+  appealSupportCase: [caseEvidence("self")],
+  getStudioSupportCase: [caseEvidence("studio")],
+  updateStudioSupportCase: [caseEvidence("studio")],
+  resolveStudioSupportCase: [caseEvidence("studio")],
 };
 
 /**
@@ -1523,8 +1618,9 @@ export function scanAnswer(
   if (inBody.size > 0 || inHeaders.some(([, hits]) => hits.size > 0)) {
     for (const sentinel of sentinels) {
       if (sentinel.visibleTo.includes(answer.role) && (sentinel.onlyIn?.includes(op.id) ?? true)) continue;
-      const also = sentinel.alsoTo;
-      if (also !== undefined && also.roles.includes(answer.role) && also.onlyIn.includes(op.id)) continue;
+      const also =
+        sentinel.alsoTo === undefined ? [] : "roles" in sentinel.alsoTo ? [sentinel.alsoTo] : sentinel.alsoTo;
+      if (also.some((reading) => reading.roles.includes(answer.role) && reading.onlyIn.includes(op.id))) continue;
       if (inBody.has(sentinel)) add("sentinel", `${sentinel.label} is in the body`);
       for (const [header, hits] of inHeaders) {
         if (hits.has(sentinel)) add("sentinel", `${sentinel.label} is in the ${header} header`);

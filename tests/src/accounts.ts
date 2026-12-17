@@ -65,6 +65,9 @@ export async function removeMerchants(
        UNION SELECT t.intent_id FROM app.thread_message_report r JOIN app.thread t ON t.id = r.thread_id
              WHERE r.user_id = ANY(${users})`,
   );
+  // What 0032 keeps: these accounts' other cases, about the account alone, before their evidence uploads go
+  // (removeIntents locked the cases' tables).
+  await removeCases(tx, tx`SELECT id FROM app.support_case WHERE user_id = ANY(${users})`);
   await tx`ALTER TABLE app.staff_grant DISABLE TRIGGER staff_grant_kept`;
   await tx`DELETE FROM app.staff_grant WHERE merchant_id = ANY(${merchants}) OR user_id = ANY(${users})`;
   await tx`ALTER TABLE app.staff_grant ENABLE TRIGGER staff_grant_kept`;
@@ -312,13 +315,15 @@ async function removeStockExceptions(tx: TransactionSql, which: PendingQuery<Row
  * versions and photos, which 0025 keeps, their threads with their messages and reports, which 0026
  * keeps, and their reservations with their purchases, pickup codes, ledger movements and lapse jobs,
  * which 0027 keeps, with their redemptions and handover attempts, which 0029 keeps, and their reviews with
- * their responses and reports, which 0030 keeps: their tables locked whole, after the library and the catalog's versions and before
+ * their responses and reports, which 0030 keeps, and the support cases about any of them with their steps and
+ * photos, which 0032 keeps: their tables locked whole (the cases' first, ADR-057), after the library and the catalog's versions and before
  * any other stock table (`removeMerchants`, `removeCatalog`), so two files cleaning up at once queue
  * rather than deadlock; their triggers set aside in this transaction alone.
  */
 export async function removeIntents(tx: TransactionSql, which: PendingQuery<Row[]>): Promise<void> {
   await tx`
-    LOCK TABLE app.review_report, app.review_response, app.review, app.pickup_attempt, app.redemption,
+    LOCK TABLE app.support_case_photo, app.support_case_event, app.support_case,
+               app.review_report, app.review_response, app.review, app.pickup_attempt, app.redemption,
                app.pickup_credential, app.purchase, app.reservation,
                app.thread_message_report,
                app.thread_message, app.thread, app.offer_photo, app.offer_version, app.offer, app.intent_report,
@@ -327,6 +332,12 @@ export async function removeIntents(tx: TransactionSql, which: PendingQuery<Row[
   const ids = (await tx<{ id: string }[]>`${which}`).map((row) => row.id);
   if (ids.length === 0) return;
   const reservations = tx`SELECT id FROM app.reservation WHERE intent_id = ANY(${ids})`;
+  await removeCases(
+    tx,
+    tx`SELECT c.id FROM app.support_case c
+       WHERE c.intent_id = ANY(${ids}) OR c.reservation_id IN (${reservations})
+          OR c.purchase_id IN (SELECT p.id FROM app.purchase p WHERE p.reservation_id IN (${reservations}))`,
+  );
   await tx`DELETE FROM app.job WHERE kind = 'reservation.lapse' AND subject_id IN (${reservations})`;
   await tx`ALTER TABLE app.pickup_credential DISABLE TRIGGER pickup_credential_kept`;
   await tx`DELETE FROM app.pickup_credential WHERE reservation_id IN (${reservations})`;
@@ -415,6 +426,25 @@ export async function removeIntents(tx: TransactionSql, which: PendingQuery<Row[
   await tx`SET CONSTRAINTS app.intent_current_revision DEFERRED`;
   await tx`ALTER TABLE app.intent_revision ENABLE TRIGGER intent_revision_kept`;
   await tx`ALTER TABLE app.intent ENABLE TRIGGER intent_kept`;
+}
+
+/**
+ * Removes the support cases `which` names (a query of their ids) with their steps and photos, which
+ * db/migrations/0032 keeps: their triggers set aside in this transaction alone. The caller has locked
+ * their tables (`removeIntents`, which `removeMerchants` calls first).
+ */
+async function removeCases(tx: TransactionSql, which: PendingQuery<Row[]>): Promise<void> {
+  const ids = (await tx<{ id: string }[]>`${which}`).map((row) => row.id);
+  if (ids.length === 0) return;
+  await tx`ALTER TABLE app.support_case_photo DISABLE TRIGGER support_case_photo_kept`;
+  await tx`DELETE FROM app.support_case_photo WHERE case_id = ANY(${ids})`;
+  await tx`ALTER TABLE app.support_case_photo ENABLE TRIGGER support_case_photo_kept`;
+  await tx`ALTER TABLE app.support_case_event DISABLE TRIGGER support_case_event_kept`;
+  await tx`DELETE FROM app.support_case_event WHERE case_id = ANY(${ids})`;
+  await tx`ALTER TABLE app.support_case_event ENABLE TRIGGER support_case_event_kept`;
+  await tx`ALTER TABLE app.support_case DISABLE TRIGGER support_case_kept`;
+  await tx`DELETE FROM app.support_case WHERE id = ANY(${ids})`;
+  await tx`ALTER TABLE app.support_case ENABLE TRIGGER support_case_kept`;
 }
 
 /** The categories `roots` and every category under them, the deepest first. */

@@ -342,7 +342,8 @@ export interface AuditEvent {
     | "catalog_entry"
     | "shop_type"
     | "catalog_image"
-    | "branch_product";
+    | "branch_product"
+    | "support_case";
   readonly targetId: string;
   /**
    * Always given, except with an approval, an accept or a match, whose reasons the contract makes
@@ -351,7 +352,7 @@ export interface AuditEvent {
    * with a shop type's creation and changes (0016), with a library image's creation and approval
    * (0017), with a branch's registrations and their changes (0018), and with an approval of a shop's
    * proposal and the shop's answer and withdrawal (0020), and with Studio's resolution of a buyer's
-   * suggestion (0021).
+   * suggestion (0021), and with Studio's take, note, message and evidence read on a support case (0032).
    */
   readonly reason: string | null;
   readonly requestId: string;
@@ -403,10 +404,17 @@ export interface OutboxEvent {
     | "reservation.created"
     | "reservation.cancelled"
     | "reservation.expired"
+    | "reservation.held"
+    | "reservation.hold_lifted"
+    | "reservation.resolved"
     | "purchase.redeemed"
     | "review.created"
     | "review.responded"
-    | "review.reported";
+    | "review.reported"
+    | "support_case.opened"
+    | "support_case.updated"
+    | "support_case.resolved"
+    | "support_case.appealed";
   readonly aggregateType:
     | "locality"
     | "zone"
@@ -424,7 +432,8 @@ export interface OutboxEvent {
     | "thread"
     | "reservation"
     | "purchase"
-    | "review";
+    | "review"
+    | "support_case";
   readonly aggregateId: string;
   readonly aggregateVersion: number;
   readonly requestId: string;

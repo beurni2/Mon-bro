@@ -36,23 +36,26 @@ export interface Held {
 
 /**
  * Ends `held` at `now`, after its line's lock (`line`, the line it holds) and its own: its units back,
- * covering the line's uncovered units first, then as free stock (spec §9), its code void (T13), the reservation ended one version up, and its event with ids only
- * (T46). Cancelled by its buyer, the release carries the command's key and request (T22, T54); expired at
- * its deadline, it has no key of its own (the reservation makes it once) and a request of its own, never
- * the command that happened to lock the line. Answers the line after the release. The caller checked it's
- * still reserved under its lock.
+ * covering the line's uncovered units first, then as free stock (spec §9), its code void (T13), the
+ * reservation ended one version up and no longer held by a case (a case's hold ends with it, spec §17),
+ * and its event with ids only (T46). Cancelled by its buyer, or resolved by its case's
+ * `reservation_cancelled` (slice 8), the release carries the command's key and request (T22, T54);
+ * expired at its deadline, it has no key of its own (the reservation makes it once) and a request of its
+ * own, never the command that happened to lock the line. Answers the line after the release. The caller
+ * checked it's still reserved under its lock.
  */
 export async function endHold(
   tx: postgres.TransactionSql,
   line: Line,
   held: Held,
   end:
-    { readonly state: "cancelled"; readonly key: string; readonly requestId: string } | { readonly state: "expired" },
+    | { readonly state: "cancelled" | "resolved"; readonly key: string; readonly requestId: string }
+    | { readonly state: "expired" },
   now: ServerNow,
 ): Promise<Line> {
   const { state } = end;
-  const key = end.state === "cancelled" ? end.key : null;
-  const requestId = end.state === "cancelled" ? end.requestId : newId("req");
+  const key = end.state === "expired" ? null : end.key;
+  const requestId = end.state === "expired" ? newId("req") : end.requestId;
   const at = pgInstant(now.epochMicroseconds);
   const released = await move(tx, line, {
     reason: "release",
@@ -64,12 +67,13 @@ export async function endHold(
   });
   const version = held.version + 1;
   await tx`
-    UPDATE app.reservation SET state = ${state}, version = ${version}, updated_at = ${at}, ended_at = ${at}
+    UPDATE app.reservation
+    SET state = ${state}, on_hold = false, version = ${version}, updated_at = ${at}, ended_at = ${at}
     WHERE id = ${held.id}
   `;
   await tx`UPDATE app.pickup_credential SET voided_at = ${at} WHERE reservation_id = ${held.id} AND voided_at IS NULL`;
   await outbox(tx, {
-    type: state === "cancelled" ? "reservation.cancelled" : "reservation.expired",
+    type: `reservation.${state}`,
     aggregateType: "reservation",
     aggregateId: held.id,
     aggregateVersion: version,

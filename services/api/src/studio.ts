@@ -3,7 +3,9 @@
 // simulated on `dev`, T44), for a Studio session holding a role the operation names. The branches
 // count those in an open zone (slice 4); the verifications queue counts those waiting for Studio's
 // decision (slice 5v); the catalog proposals queue counts the missing products waiting for S02's decision,
-// shops' proposals (slice 6) and buyers' suggestions (slice 2d).
+// shops' proposals (slice 6) and buyers' suggestions (slice 2d); the support cases queue counts the cases
+// not resolved (S04, slice 8); the reported requests (S05, one per request), reviews and thread messages
+// count those Studio hasn't decided (none is decided before slice 8's part 3).
 
 import { OPERATIONS } from "@monbro/contracts";
 import type { FastifyReply, FastifyRequest } from "fastify";
@@ -27,14 +29,28 @@ export async function getStudioOverview(
     const decision = decide(actor, { action: "studio.call", roles: ROLES }, now);
     if (!decision.allowed) return { refusal: decision.refusal };
     const [counts] = await tx<
-      { active: number; inactive: number; branches: number; verifications: number; proposals: number }[]
+      {
+        active: number;
+        inactive: number;
+        branches: number;
+        verifications: number;
+        proposals: number;
+        cases: number;
+        intent_reports: number;
+        review_reports: number;
+        message_reports: number;
+      }[]
     >`
       SELECT count(*) FILTER (WHERE active)::int AS active, count(*) FILTER (WHERE NOT active)::int AS inactive,
              (SELECT count(*)::int FROM app.branch b JOIN app.zone z ON z.id = b.zone_id
               JOIN app.locality l ON l.id = z.locality_id WHERE z.active AND l.active) AS branches,
              (SELECT count(*)::int FROM app.verification WHERE status = 'submitted') AS verifications,
              (SELECT count(*)::int FROM app.catalog_proposal WHERE status = 'submitted')
-               + (SELECT count(*)::int FROM app.catalog_suggestion WHERE status = 'submitted') AS proposals
+               + (SELECT count(*)::int FROM app.catalog_suggestion WHERE status = 'submitted') AS proposals,
+             (SELECT count(*)::int FROM app.support_case WHERE resolved_at IS NULL) AS cases,
+             (SELECT count(DISTINCT intent_id)::int FROM app.intent_report) AS intent_reports,
+             (SELECT count(*)::int FROM app.review_report WHERE decided_at IS NULL) AS review_reports,
+             (SELECT count(*)::int FROM app.thread_message_report) AS message_reports
       FROM app.locality
     `;
     return {
@@ -42,6 +58,10 @@ export async function getStudioOverview(
       branches: counts?.branches ?? 0,
       verifications: counts?.verifications ?? 0,
       proposals: counts?.proposals ?? 0,
+      cases: counts?.cases ?? 0,
+      intentReports: counts?.intent_reports ?? 0,
+      reviewReports: counts?.review_reports ?? 0,
+      messageReports: counts?.message_reports ?? 0,
       now,
     };
   });
@@ -53,6 +73,10 @@ export async function getStudioOverview(
     queues: [
       { queue: "catalog_proposals", open: answer.proposals },
       { queue: "verifications", open: answer.verifications },
+      { queue: "support_cases", open: answer.cases },
+      { queue: "intent_reports", open: answer.intentReports },
+      { queue: "review_reports", open: answer.reviewReports },
+      { queue: "message_reports", open: answer.messageReports },
     ],
     environment: deps.environment,
     server_time: contractInstant(answer.now.epochMicroseconds),

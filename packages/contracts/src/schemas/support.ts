@@ -105,7 +105,11 @@ export const SupportSubject = named(
   Type.Object({
     type: Type.Enum(["reservation", "purchase", "intent"]),
     id: id(),
-    reference: opt(reference("The reservation's or purchase's reference, as the buyer shows it at the counter.")),
+    reference: opt(
+      reference(
+        "The reservation's or purchase's reference, as the buyer shows it at the counter; a request's, its reference (FQ48).",
+      ),
+    ),
     title: Type.String({ description: "The product's title." }),
     branch: opt(BranchRef),
   }),
@@ -405,7 +409,7 @@ export const StudioSupportSubject = named(
   Type.Object({
     type: Type.Enum(["reservation", "purchase", "intent"]),
     id: id(),
-    reference: opt(reference("The reservation's or purchase's reference.")),
+    reference: opt(reference("The reservation's or purchase's reference; a request's, its reference (FQ48).")),
     title: Type.String({ description: "The product's title." }),
     branch: opt(BranchRef),
     reservation_state: opt(ReservationState),
@@ -450,6 +454,10 @@ export const StudioSupportCase = named(
     reference: reference("The case's reference."),
     kind: StudioSupportCaseKind,
     state: SupportCaseState,
+    opened_by: Type.Enum(["buyer", "studio"], {
+      description:
+        "Who opened it: its buyer (`createSupportCase`), or Studio for the account (`createStudioSupportCase`), which its buyer never lists or reads, so nothing is written to them.",
+    }),
     account: StudioCaseAccount,
     subject: opt(StudioSupportSubject),
     statement: Type.String(),
@@ -474,6 +482,7 @@ export const StudioSupportCaseSummary = named(
     reference: reference("The case's reference."),
     kind: StudioSupportCaseKind,
     state: SupportCaseState,
+    opened_by: Type.Enum(["buyer", "studio"], { description: "Who opened it: its buyer, or Studio for the account." }),
     account: StudioCaseAccount,
     subject_title: opt(Type.String({ description: "What it's about: the product's title." })),
     on_hold: Type.Boolean(),

@@ -294,16 +294,17 @@ export class Counter {
     );
   }
 
-  /** A case holds the reservation (slice 8 sets it; here by hand, as the handover's tests do). */
-  async held(reservationId: string): Promise<void> {
-    const now = new Date(Number(this.kit.clock.peek().epochMicroseconds / 1000n)).toISOString();
-    await this.kit.sql.begin(async (tx) => {
-      await tx`
-        UPDATE app.reservation SET on_hold = true, version = version + 1, updated_at = ${now}
-        WHERE id = ${reservationId}`;
-      await tx`
-        UPDATE app.intent SET reserved_until = 'infinity', version = version + 1, updated_at = ${now}
-        WHERE id = (SELECT intent_id FROM app.reservation WHERE id = ${reservationId})`;
-    });
+  /** `who` opens a pickup problem on their reservation (B30; slice 8), which holds it until the case resolves. */
+  async held(who: Person, reservationId: string): Promise<Json> {
+    return made(
+      await call(this.kit, "POST", "/v1/support-cases", who.access, {
+        payload: {
+          kind: "pickup_problem",
+          subject: { type: "reservation", id: reservationId },
+          statement: "Le vendeur ne retrouve pas l'écran réservé.",
+        },
+        headers: keyed(randomUUID()),
+      }),
+    );
   }
 }

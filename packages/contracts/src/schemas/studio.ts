@@ -49,10 +49,13 @@ export const StudioQueue = named(
   "StudioQueue",
   "One queue's open cases.",
   Type.Object({
-    queue: Type.Enum(["catalog_proposals", "verifications"], {
-      description:
-        "The queues that exist so far; later stages add theirs. `catalog_proposals` counts the missing products waiting for Studio, shops' proposals and, from slice 2d, buyers' suggestions.",
-    }),
+    queue: Type.Enum(
+      ["catalog_proposals", "verifications", "support_cases", "intent_reports", "review_reports", "message_reports"],
+      {
+        description:
+          "The queues that exist so far; later stages add theirs. `catalog_proposals` counts the missing products waiting for Studio, shops' proposals and, from slice 2d, buyers' suggestions; `support_cases`, the cases not resolved (S04); `intent_reports`, `review_reports` and `message_reports`, the reported requests (S05), reviews and thread messages not yet decided.",
+      },
+    ),
     open: count("Cases waiting."),
   }),
 );
