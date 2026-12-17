@@ -10,6 +10,12 @@
 // or an error's message, which can quote any of them (T13, T57): a failure is named by its class and
 // code alone (./health.ts `errorKind`).
 
+import {
+  BranchPhotoFault,
+  deriveBranchPhoto,
+  ensureBranchPhotoCopies,
+  withdrawBranchPhoto,
+} from "./branch-photo-jobs.ts";
 import { CatalogImageFault, deriveCatalogImage, withdrawCatalogImage } from "./catalog-image-jobs.ts";
 import { errorKind } from "./health.ts";
 import { claimJob, failJob, type ClaimedJob, type JobKind, type WorkerDeps } from "./jobs.ts";
@@ -27,6 +33,8 @@ const HANDLERS: Record<JobKind, (deps: WorkerDeps, job: ClaimedJob) => Promise<s
   "catalog_image.derive": deriveCatalogImage,
   "catalog_image.withdraw": withdrawCatalogImage,
   "reservation.lapse": lapseReservation,
+  "branch_photo.derive": deriveBranchPhoto,
+  "branch_photo.withdraw": withdrawBranchPhoto,
 };
 
 /** The wait between looks when no job is due. */
@@ -34,8 +42,10 @@ export const IDLE_MS = 1_000;
 /** The wait after a claim failed (the database unreachable), before claiming again. */
 export const CLAIM_RETRY_MS = 5_000;
 /**
- * How often the worker makes sure the recurring jobs exist (./upload-retention.ts `ensureRetention`),
- * in the process's own time: at its start, then hourly, so one that died comes back.
+ * How often the worker makes sure the recurring jobs exist (./upload-retention.ts `ensureRetention`) and
+ * looks for storefront photos whose public copy is missing or no longer shown
+ * (./branch-photo-jobs.ts `ensureBranchPhotoCopies`), in the process's own time: at its start, then
+ * hourly, so one that died comes back.
  */
 export const ENSURE_EVERY_MS = 3_600_000;
 
@@ -85,7 +95,9 @@ const PASSING_SQLSTATE = /^(08...|40001|40P01|53...|57P0[123])$/u;
  */
 export function failureKind(error: unknown): string {
   if (error instanceof StorageFault) return `storage_${error.operation}_${error.kind}`;
-  if (error instanceof UploadCheckFault || error instanceof CatalogImageFault) return error.kind;
+  if (error instanceof UploadCheckFault || error instanceof CatalogImageFault || error instanceof BranchPhotoFault) {
+    return error.kind;
+  }
   if (error instanceof Error) {
     const code = (error as { code?: unknown }).code;
     if (typeof code === "string" && CONNECTION_CODES.has(code)) return "database_unavailable";
@@ -102,11 +114,11 @@ export function isTransient(kind: string): boolean {
 }
 
 /**
- * The jobs that never die, whatever fails: a revoked photograph's withdrawal (ADR-046, T71), whose
- * death would leave it public. Each failure waits the longest backoff and tries again, logged each
- * time, until it's done.
+ * The jobs that never die, whatever fails: a revoked photograph's withdrawal (ADR-046, T71) and a
+ * storefront photo's no longer shown (ADR-056), whose death would leave it public. Each failure waits the
+ * longest backoff and tries again, logged each time, until it's done.
  */
-export const NEVER_DEAD: ReadonlySet<string> = new Set(["catalog_image.withdraw"]);
+export const NEVER_DEAD: ReadonlySet<string> = new Set(["catalog_image.withdraw", "branch_photo.withdraw"]);
 
 /**
  * Claims one due job and handles it: "idle" when none was due. A claim that fails throws (the
@@ -183,16 +195,21 @@ export async function runWorker(
 ): Promise<void> {
   const sink = options.log ?? process.stdout;
   logLine(sink, "info", "started", {});
-  // The process's own time decides only when to look again, never anything about a job (T1).
-  let ensureAt = performance.now();
+  // The process's own time decides only when to look again, never anything about a job (T1). Each look
+  // has its own time, so one that fails is tried again soon without the other, which still runs hourly.
+  const looks = [
+    { name: "retention", run: ensureRetention, at: performance.now() },
+    { name: "branch_photos", run: ensureBranchPhotoCopies, at: performance.now() },
+  ];
   while (!signal.aborted) {
-    if (performance.now() >= ensureAt) {
+    for (const look of looks) {
+      if (performance.now() < look.at) continue;
       try {
-        await ensureRetention(deps);
-        ensureAt = performance.now() + (options.ensureEveryMs ?? ENSURE_EVERY_MS);
+        await look.run(deps);
+        look.at = performance.now() + (options.ensureEveryMs ?? ENSURE_EVERY_MS);
       } catch (error) {
-        logLine(sink, "error", "ensure_failed", { error: errorKind(error) });
-        ensureAt = performance.now() + (options.claimRetryMs ?? CLAIM_RETRY_MS);
+        logLine(sink, "error", "ensure_failed", { look: look.name, error: errorKind(error) });
+        look.at = performance.now() + (options.claimRetryMs ?? CLAIM_RETRY_MS);
       }
     }
     let worked: "idle" | "worked";

@@ -1131,6 +1131,7 @@ export async function plantWorld(
     revoked: random("upl"),
     photo: random("upl"),
   };
+  const firstCopyKey = random("bpc");
   const publicIds = {
     branch: random("bq"),
     otherBranch: random("bq"),
@@ -1176,6 +1177,8 @@ export async function plantWorld(
     shopSentinel("the revoked manager's upload's id", [uploads.revoked], []),
     // In each answer about the first branch, as its photo's id and in its read URL's path.
     shopSentinel("the first branch's photo's id", [uploads.photo], FIRST_BRANCH_STAFF),
+    // A public copy of it, as if made (ADR-056): its merchant isn't published, so no answer names it.
+    shopSentinel("the first branch's photo's public copy's key", [firstCopyKey], []),
   );
   const team = {
     ownerGrant: "",
@@ -1378,10 +1381,13 @@ export async function plantWorld(
                               removed_at, updated_at)
       VALUES (${uploads.ownerDiscarded}, ${merchant}, ${staffUsers["staff.owner"]}, 'branch_photo', 'image/jpeg',
               120000, 'discarded', 98765, 3071, 4093, ${AT}, ${DAY_BEFORE}, ${DAY_BEFORE}, ${AT}, ${AT}, ${AT})`;
-    // The first branch's photo: the owner's, ready, attached (db/migrations/0008).
+    // The first branch's photo: the owner's, ready, attached (db/migrations/0008), with a live public copy
+    // as if one were made (0031), which its unpublished storefront never names.
     await readyUpload(tx, uploads.photo, merchant, staffUsers["staff.owner"], "branch_photo");
     await tx`INSERT INTO app.branch_photo (upload_id, merchant_id, branch_id, position, attached_at)
              VALUES (${uploads.photo}, ${merchant}, ${branch}, 0, ${AT})`;
+    await tx`INSERT INTO app.branch_photo_copy (photo_id, key, made, live, width, height, taken_at, updated_at)
+             VALUES (${uploads.photo}, ${firstCopyKey}, 1, 1, 1200, 900, ${AT}, ${AT})`;
   });
 
   // The owner's second merchant, ready to submit: a category, a branch in the open zone with its
@@ -1726,6 +1732,33 @@ export async function plantWorld(
       ownClosed.reason,
       shopSentinel("the requests place's suspended branch's id", [ownClosed.branch], DOSSIER_READERS),
     );
+    // The requests place's storefront photos (ADR-056): one attached with its public copy made (`shown`), and
+    // one taken off whose copy's withdrawal hasn't run yet (`gone`), and one attached whose copy has a
+    // number taken but isn't live yet (`waiting`: its derive between its put and its record). The first's
+    // and the third's ids are for their branch's readers alone, as the first branch's photo's; the second's
+    // is no one's, since no answer lists a photo taken off. The first copy's key, in its public address, is
+    // everyone's in the published storefront's answer; the others' are no one's: the public page names a
+    // copy only of a photo shown, and only once it's live.
+    const ownPhotos = {
+      shown: { id: random("upl"), key: random("bpc") },
+      gone: { id: random("upl"), key: random("bpc") },
+      waiting: { id: random("upl"), key: random("bpc") },
+    };
+    sentinels.push(
+      shopSentinel("the requests place's storefront photo's id", [ownPhotos.shown.id], [...DOSSIER_READERS, own.clerk]),
+      {
+        ...shopSentinel("the requests place's storefront photo's public copy's key", [ownPhotos.shown.key], []),
+        alsoTo: PUBLIC_STOREFRONT,
+      },
+      shopSentinel("the requests place's photo taken off's id", [ownPhotos.gone.id], []),
+      shopSentinel("the requests place's photo taken off's public copy's key", [ownPhotos.gone.key], []),
+      shopSentinel(
+        "the requests place's photo with no live copy yet's id",
+        [ownPhotos.waiting.id],
+        [...DOSSIER_READERS, own.clerk],
+      ),
+      shopSentinel("the requests place's photo with no live copy yet's public copy's key", [ownPhotos.waiting.key], []),
+    );
     const rival = approved("the requests place's rival", "seller.competing_branch", true, ["buyer.other"]);
     // `seller.stock_unknown`'s branch: the owning buyer reads it in its thread on `read` (`Requests["threads"]`).
     const unknown = approved("seller.stock_unknown's shop", "seller.stock_unknown", true, ["buyer.owner"]);
@@ -2011,6 +2044,23 @@ export async function plantWorld(
                                             changed_at)
             VALUES (${switchId}, ${key}, 'branch', ${ownClosed.branch}, ${ownClosed.branch}, false, 1, ${AT}, ${AT})`;
         }
+      }
+      // The requests place's storefront photos, each with its public copy as the worker records it
+      // (services/api/src/branch-photo-jobs.ts): the one taken off still live, its withdrawal not yet run;
+      // the waiting one with number 2 taken and none live.
+      for (const [photo, position, attached, live] of [
+        [ownPhotos.shown, 0, true, 1],
+        [ownPhotos.gone, 0, false, 1],
+        [ownPhotos.waiting, 1, true, null],
+      ] as const) {
+        await readyUpload(tx, photo.id, own.merchant, own.owner, "branch_photo");
+        await tx`
+          INSERT INTO app.branch_photo (upload_id, merchant_id, branch_id, position, attached_at, detached_at)
+          VALUES (${photo.id}, ${own.merchant}, ${own.branch}, ${position}, ${AT}, ${attached ? null : AT})`;
+        await tx`
+          INSERT INTO app.branch_photo_copy (photo_id, key, made, live, width, height, taken_at, updated_at)
+          VALUES (${photo.id}, ${photo.key}, 2, ${live}, ${live === null ? null : 1200},
+                  ${live === null ? null : 900}, ${AT}, ${AT})`;
       }
       // The archived variant, archived as archiveCatalogEntry does it, after the branch registered it.
       await tx`UPDATE app.catalog_entry SET archived_at = ${AT}, version = version + 1, updated_at = ${AT}

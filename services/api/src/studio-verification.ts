@@ -14,6 +14,7 @@ import type postgres from "postgres";
 import { problem } from "./answers.ts";
 import { GUEST } from "./authz/actor.ts";
 import { decide, type Refusal } from "./authz/decide.ts";
+import { photosMoved } from "./branch-photo-jobs.ts";
 import {
   audit,
   idempotencyKey,
@@ -406,7 +407,8 @@ const STATUS_AFTER = {
  * Decides a submitted verification (decideVerification; S03; spec §19), for admin, under `If-Match`:
  * the verification locked, the clock, the policy, the version, the state. Approve names at least one
  * activity (the contract); restrict names those still permitted, never all three, since a
- * restriction restricts something; request information names the items; reject says why.
+ * restriction restricts something; request information names the items; reject says why. An approval
+ * or a restriction publishes the merchant's storefronts, so it queues their photos' public copies (ADR-056).
  */
 export async function decideVerification(
   deps: Deps,
@@ -512,6 +514,11 @@ export async function decideVerification(
           SELECT id FROM app.branch WHERE merchant_id = ${locked.merchant_id} ORDER BY id COLLATE "C"
         `;
         await dispatchNewlyAdmitted(tx, { branchIds: branches.map((one) => one.id), requestId: request.id, now });
+      }
+      if (status === "approved" || status === "restricted") {
+        // Its storefronts published now (FQ88: the branches there at this decision): each photo they
+        // show gets its public copy queued for the worker (ADR-056; ./branch-photo-jobs.ts).
+        await photosMoved(tx, { merchantId: locked.merchant_id }, now);
       }
       const dossier = await dossierOf(tx, verificationId);
       if (dossier === null) throw new Error("studio-verification: the verification went missing under its lock");

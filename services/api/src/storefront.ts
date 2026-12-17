@@ -14,9 +14,12 @@
 // still explains it.
 //
 // A public storefront lists no registered product, stock or price (ai §1.2) and names no member of
-// staff, phone number, document or private id (T9, T16). Its photos are public derivatives, which part
-// 2 makes (`docs/plans/stage-2-storefront.md` section 5); until then it shows none, the labelled
-// missing-photo state (FQ19), where the preview signs its owner a read URL of each checked copy.
+// staff, phone number, document or private id (T9, T16). Its photos are their public copies, which the
+// worker makes while they're shown and removes once they aren't (ADR-056; ./branch-photo-jobs.ts): shown
+// while the storefront is published and neither the branch nor its merchant is suspended (FQ89's
+// default, `storefrontPhotosShown`), asked again here on every read, so a suspension takes them off the
+// page at once. One not made yet is left out, and none shows the labelled missing-photo state (FQ19). The
+// preview signs its owner a read URL of each attached photo's checked copy, published or not.
 //
 // Its reviews are the branch's visible ones (FQ44: public at once; never one Studio hid), as
 // ./review-reads.ts projects them for everyone: the ratings, the text, the purchase's month and the
@@ -27,71 +30,26 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
 import { problem } from "./answers.ts";
 import { GUEST } from "./authz/actor.ts";
-import { decide, storefrontPublished, type StorefrontFacts } from "./authz/decide.ts";
+import { decide, storefrontPhotosShown, storefrontPublished } from "./authz/decide.ts";
 import type { Deps } from "./deps.ts";
-import { photosOf, signPhotos, type PhotoFacts } from "./photos.ts";
+import { photosOf, publicCopiesOf, publicPhotos, signPhotos, type PhotoFacts, type StorefrontPhoto } from "./photos.ts";
 import { allowed, branchFacts, branchRow, categoriesOf } from "./pro.ts";
-import { us } from "./reservations.ts";
 import { send } from "./respond.ts";
 import { publicColumns, publicReviewOf, type PublicReviewRow } from "./review-reads.ts";
+import type { StorageAdapter } from "./storage/supabase.ts";
+import { branchLines, factsOf, photoFactsOf, standingOf } from "./storefront-facts.ts";
 import type { ServerNow } from "./time/clock.ts";
-import { contractInstant, fromMicros } from "./time/instants.ts";
+import { contractInstant } from "./time/instants.ts";
 
 /** The contract's ids (a cursor that isn't one is refused, as the path's parameters are). */
 const ID = new RegExp(ID_PATTERN, "u");
 
-/** What guests read of a branch, in a merchant's light: its standing (the contract's `standing`). */
-type Standing = "verified" | "restricted" | "closed";
-
 /**
- * A branch's standing: closed when it takes no buyers (`OPEN`); restricted when its merchant's
- * verification is; otherwise verified, as it reads once approved.
+ * A branch's storefront as guests read it, and whether it's published: its photos' facts before their
+ * signed URLs (the preview), or their public copies (the public page).
  */
-const standingOf = (open: boolean, status: string): Standing =>
-  !open ? "closed" : status === "restricted" ? "restricted" : "verified";
-
-/**
- * A merchant's branches with what decides their standing and publication, one statement for the
- * storefront and the links it lists, so the two can't disagree: whether each takes buyers (its zone and
- * locality active, and neither it nor its merchant suspended: every feature switched off at either from
- * S14, db/migrations/0013 `app.branch_suspended`), its merchant's verification and when Studio decided it
- * (for one approved with no decision recorded, dev's seed, when it was made), and when it was added.
- */
-interface BranchLine {
-  readonly id: string;
-  readonly public_id: string;
-  readonly name: string;
-  readonly zone_id: string;
-  readonly zone_name: string;
-  readonly open: boolean;
-  readonly status: string;
-  readonly verified_us: string;
-  readonly created_us: string;
-}
-
-function branchLines(tx: postgres.TransactionSql, where: postgres.PendingQuery<postgres.Row[]>) {
-  return tx<BranchLine[]>`
-    SELECT b.id, b.public_id, b.name, z.id AS zone_id, z.name AS zone_name,
-           (z.active AND l.active AND NOT app.branch_suspended(b.id)) AS open, v.status,
-           ${us(tx, tx`COALESCE(v.decided_at, v.created_at)`)} AS verified_us,
-           ${us(tx, tx`b.created_at`)} AS created_us
-    FROM app.branch b
-    JOIN app.zone z ON z.id = b.zone_id JOIN app.locality l ON l.id = b.locality_id
-    JOIN app.verification v ON v.merchant_id = b.merchant_id
-    WHERE ${where}
-  `;
-}
-
-/** The facts the authorization module decides a branch's publication from (`storefrontPublished`). */
-const factsOf = (line: BranchLine): StorefrontFacts => ({
-  verification: line.status,
-  verifiedAt: fromMicros(line.verified_us) ?? 0n,
-  branchCreatedAt: fromMicros(line.created_us) ?? 0n,
-});
-
-/** A branch's storefront as guests read it, with its photos' facts before their URLs, and whether it's published. */
 interface Storefront {
-  readonly storefront: Record<string, unknown> & { photos: PhotoFacts[] };
+  readonly storefront: Record<string, unknown> & { photos: (PhotoFacts | StorefrontPhoto)[] };
   readonly published: boolean;
   readonly merchantId: string;
   readonly status: string;
@@ -99,13 +57,16 @@ interface Storefront {
 
 /**
  * The contract's PublicStorefront for the branch, and nothing else (T9, T16), or null when there's no
- * such branch: its photos as the database holds them, for the preview to give URLs, or none (`photos`
- * false: the public page, until part 2 makes their public copies).
+ * such branch. Its photos: for the preview (`photos` "checked"), every attached photo as the database
+ * holds it, for the caller to sign a URL of its checked copy after the transaction; for the public page
+ * (a public bucket's address maker), each attached photo's live public copy (ADR-056), a photo whose copy
+ * the worker hasn't made yet left out, and none while the branch's photos aren't shown (FQ89). Whether the
+ * branch is published is the caller's to ask.
  */
 async function storefrontOf(
   tx: postgres.TransactionSql,
   branchId: string,
-  photos: boolean,
+  photos: "checked" | Pick<StorageAdapter, "publicUrl">,
 ): Promise<Storefront | null> {
   const row = await branchRow(tx, branchId);
   const [line] = await branchLines(tx, tx`b.id = ${branchId}`);
@@ -123,7 +84,12 @@ async function storefrontOf(
       address: row.address,
       ...(row.landmark === null ? {} : { landmark: row.landmark }),
       hours: row.hours,
-      photos: photos ? ((await photosOf(tx, [branchId])).get(branchId) ?? []) : [],
+      photos:
+        photos === "checked"
+          ? ((await photosOf(tx, [branchId])).get(branchId) ?? [])
+          : storefrontPhotosShown(photoFactsOf(line))
+            ? publicPhotos(photos, await publicCopiesOf(tx, branchId))
+            : [],
       category_ids: await categoriesOf(tx, row.merchant_id),
       standing: standingOf(line.open, line.status),
     },
@@ -150,7 +116,7 @@ export async function getStorefrontPreview(
     if (facts === null) return { refusal: "NOT_FOUND" as const };
     const who = await allowed(deps, tx, request, { action: "branch.manage", branch: facts }, false);
     if ("refusal" in who) return who;
-    const shown = await storefrontOf(tx, branchId, true);
+    const shown = await storefrontOf(tx, branchId, "checked");
     if (shown === null) return { refusal: "NOT_FOUND" as const };
     return {
       preview: {
@@ -187,8 +153,8 @@ async function publicBranch(
 
 /**
  * A branch's storefront as anyone reads it (getPublicStorefront; W03, B31; spec §18): the same
- * PublicStorefront as the preview (T9), its photos left out until part 2 makes their public
- * derivatives (FQ19's labelled state), the merchant's other published branches (the authorization
+ * PublicStorefront as the preview (T9), with its attached photos' live public copies while they're shown
+ * (ADR-056, FQ89: no URL signed, nothing outside the database asked), the merchant's other published branches (the authorization
  * module's `storefrontPublished` again: FQ88), each with its public id, name, zone and standing, and the
  * server's time (T1). Anyone, signed in or not, the same; an unknown or unpublished `public_id` NOT_FOUND
  * alike (T7, T16).
@@ -202,7 +168,7 @@ export async function getPublicStorefront(
   const answer = await deps.sql.begin(async (tx) => {
     const found = await publicBranch(deps, tx, request, publicId);
     if ("refusal" in found) return found;
-    const shown = await storefrontOf(tx, found.branchId, false);
+    const shown = await storefrontOf(tx, found.branchId, deps.storage);
     if (shown?.published !== true) return { refusal: "NOT_FOUND" as const };
     const others = await branchLines(
       tx,

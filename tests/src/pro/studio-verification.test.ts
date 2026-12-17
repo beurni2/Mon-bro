@@ -4,6 +4,7 @@
 // masked, a document read only through an audited short-lived attachment URL, and each decision
 // with its history, audit and outbox events.
 import { randomUUID } from "node:crypto";
+import { branchPhotoPath, plantedPhoto, workOnce, type WorkerDeps } from "@monbro/api/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { makeKit, type Json } from "../identity/kit.ts";
 import { call, label, operator, Places, uid } from "../geography/places.ts";
@@ -432,6 +433,73 @@ describe("a decision (decideVerification; spec §19)", () => {
     const [audit] = await kit.sql<{ reason: string | null }[]>`
       SELECT reason FROM app.audit_event WHERE target_id = ${boutique.verificationId}`;
     expect(audit).toEqual({ reason: null });
+  });
+
+  it("queues the public copy of each photo an approval or a restriction publishes, and none for any other decision (ADR-056)", async () => {
+    const derives = (photo: string) => kit.sql<{ state: string }[]>`
+      SELECT state FROM app.job WHERE kind = 'branch_photo.derive' AND subject_id = ${photo}`;
+    for (const [decision, published] of [
+      [{ decision: "approve", permitted_activities: ["answer_requests"] }, true],
+      [{ decision: "restrict", permitted_activities: ["answer_requests"], reason: "Pas encore de plans." }, true],
+      [{ decision: "request_information", requested_items: ["identity_document"], reason: "Illisible." }, false],
+      [{ decision: "reject", reason: "Adresse introuvable." }, false],
+    ] as const) {
+      const boutique = await submitted();
+      // The worker's look at the photo when it was attached, before Studio decided: nothing to copy yet.
+      await kit.sql`UPDATE app.job SET state = 'done' WHERE subject_id = ${boutique.photo}`;
+      expect((await decideAs(admin.access, boutique.verificationId, decision)).statusCode).toBe(201);
+      expect((await derives(boutique.photo)).map((job) => job.state).sort()).toEqual(
+        published ? ["done", "queued"] : ["done"],
+      );
+    }
+  });
+
+  it("has the worker copy a photo attached before Studio decided once it approves, for the public page (ADR-056)", async () => {
+    const boutique = await submitted();
+    const bytes = await plantedPhoto(1600, 1200, "jpeg");
+    kit.storage.objects.set(`monbro-private/checked/${boutique.photo}`, {
+      bytes,
+      contentType: "image/jpeg",
+      cacheControl: "no-store",
+    });
+    const deps: WorkerDeps = { sql: kit.sql, clock: kit.clock, storage: kit.storage };
+    const work = async () => {
+      // Other files' jobs share the database: the worker here meets only this photo's.
+      await kit.sql`UPDATE app.job SET state = 'done', lease_until = NULL
+                    WHERE state IN ('queued', 'running') AND subject_id <> ${boutique.photo}`;
+      for (let index = 0; index < 10; index += 1) {
+        if ((await workOnce(deps, { log: { write: () => undefined }, random: () => 0 })) === "idle") return;
+      }
+      throw new Error("work: still working after 10 jobs");
+    };
+    const copies = () => kit.sql<{ key: string; live: number | null }[]>`
+      SELECT key, live FROM app.branch_photo_copy WHERE photo_id = ${boutique.photo}`;
+    // The derive queued when it was attached finds it not shown: its merchant isn't published yet.
+    await work();
+    expect(await copies()).toEqual([]);
+    expect(
+      (
+        await decideAs(admin.access, boutique.verificationId, {
+          decision: "approve",
+          permitted_activities: ["answer_requests"],
+        })
+      ).statusCode,
+    ).toBe(201);
+    await work();
+    const [copy] = await copies();
+    expect(copy?.live).toBe(1);
+    const [branch] = await kit.sql<
+      { public_id: string }[]
+    >`SELECT public_id FROM app.branch WHERE id = ${boutique.branchId}`;
+    const page = await kit.get(`/v1/storefronts/${branch?.public_id ?? "none"}`);
+    expect(page.statusCode).toBe(200);
+    expect((page.json<Json>()["storefront"] as Json)["photos"]).toEqual([
+      {
+        url: kit.storage.publicUrl("monbro-public", branchPhotoPath(copy?.key ?? "none", 1)),
+        width: 1200,
+        height: 900,
+      },
+    ]);
   });
 
   it("requests information with the items and the reason the shop reads", async () => {
