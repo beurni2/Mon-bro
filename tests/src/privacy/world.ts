@@ -194,8 +194,14 @@ export interface Sentinel {
   readonly visibleTo: readonly Role[];
   /** If given, the only operations whose answers those roles may read it in; elsewhere no one may. */
   readonly onlyIn?: readonly string[];
-  /** Further roles that may read it, each only in these operations' answers (a narrower audience). */
-  readonly alsoTo?: { readonly roles: readonly Role[]; readonly onlyIn: readonly string[] };
+  /** Further roles that may read it, each only in these operations' answers (a narrower audience), or several such. */
+  readonly alsoTo?: Reading | readonly Reading[];
+}
+
+/** Roles that may read a planted value in these operations' answers alone (`Sentinel["alsoTo"]`). */
+export interface Reading {
+  readonly roles: readonly Role[];
+  readonly onlyIn: readonly string[];
 }
 
 /** A signed-in role's credentials for one request. */
@@ -354,6 +360,10 @@ export interface PlantedWorld extends World {
   readonly suggestions: Suggestions;
   /** The buyers' requests and the place they reach (`Requests`). */
   readonly requests: Requests;
+  /** The owning buyer's support cases (`Cases`; slice 8). */
+  readonly cases: Cases;
+  /** A support case's version now (slice 8). */
+  caseVersion(caseId: string): Promise<number>;
   /**
    * A request's stored state and version now (slice 3), its current revision with that revision's
    * quantity, and its expiry (an instant of the contract's), which an offer's validity may reach (slice 4).
@@ -701,6 +711,67 @@ export interface Requests {
 /** The reservations of `Requests["reservations"]`. */
 export type ReservationOf = "held" | "lapsed" | "counter" | "handed";
 
+/** The cases of `Cases`. */
+export type CaseOf = "open" | "reviewed" | "resolved" | "appealed" | "answered" | "requested" | "studio";
+
+/**
+ * The owning buyer's support cases (slice 8; B30, S04; docs/plans/stage-2-support.md), as the case commands
+ * write them, none holding a reservation: `open`, a deletion request with one photo of evidence; `reviewed`,
+ * in review, taken by the world's admin, with an internal note (Studio's alone, T9) and a message to the
+ * buyer; `resolved`, closed, with the words to the buyer and the internal reason (Studio's alone), which
+ * appealSupportCase's row appeals; `appealed`, closed and appealed, waiting for an admin's answer;
+ * `answered`, resolved, appealed and answered, its appeal's reason Studio's alone; `requested`, about the
+ * owning buyer's request for the roles' family (`Requests["catalog"]`), whose id and reference Studio reads
+ * as its subject, never its budget (T8); and `studio`, Studio's own account_recovery for the account, which
+ * its buyer never reads (T7). Each case's id, reference, statement and words to the buyer
+ * are for its buyer and Studio's support and admin; `studio`'s for those two alone. Beside them, the owning
+ * buyer's evidence uploads: `attached`, `open`'s photo; and two attached nowhere, `spare`, ready, and
+ * `pending`, not yet checked.
+ */
+export type Cases = Readonly<Record<CaseOf, string>> & {
+  readonly attached: string;
+  readonly spare: string;
+  readonly pending: string;
+};
+
+/**
+ * Where the owning buyer reads a case of theirs (B30; slice 8): its subject's branch, the world's first, as
+ * in its reservations' reads (`OWNER_RESERVATION_READS`).
+ */
+export const OWNER_CASE_READS: readonly string[] = [
+  "createSupportCase",
+  "getSupportCase",
+  "listMySupportCases",
+  "addSupportCaseMessage",
+  "appealSupportCase",
+];
+
+/**
+ * Where Studio's support and admin read a case (S04; spec §17, §32; slice 8): its account by its id (masked:
+ * the number's last two digits, T13), its subject's reference, branch and amounts, and the operators who acted.
+ */
+export const STUDIO_CASE_READS: readonly string[] = [
+  "listStudioSupportCases",
+  "getStudioSupportCase",
+  "updateStudioSupportCase",
+  "resolveStudioSupportCase",
+];
+const STUDIO_CASES: Reading = { roles: ["studio.support", "studio.admin"], onlyIn: STUDIO_CASE_READS };
+
+/**
+ * Where Studio's support and admin read a case's subject (S04): its reference, branch and amounts, in a case's
+ * own answers; never in the queue, which names the subject by its title alone.
+ */
+export const STUDIO_CASE_SUBJECT_READS: readonly string[] = [
+  "getStudioSupportCase",
+  "updateStudioSupportCase",
+  "resolveStudioSupportCase",
+];
+const STUDIO_CASE_SUBJECTS: Reading = { roles: ["studio.support", "studio.admin"], onlyIn: STUDIO_CASE_SUBJECT_READS };
+
+/** The owning buyer reading the branch of a case's subject, in their case's answers (B30). */
+const OWNER_CASES: Reading = { roles: ["buyer.owner"], onlyIn: OWNER_CASE_READS };
+
 /** The threads of `Requests["threads"]`. */
 export type ThreadOf = "place" | "unknown" | "rivals" | "held" | "closed";
 /** The messages of `Requests["messages"]`. */
@@ -964,7 +1035,13 @@ export async function plantWorld(
   const otherName = nameSentinel("the other buyer's name", ["buyer.other"]);
   // Each buyer's own id, which only that buyer's answers carry (Me.id): planted so that no answer
   // to anyone else, Studio's included, names the buyer beside the zones they chose.
-  const ownerId: Sentinel = { label: "the owning buyer's id", forms: [owner], visibleTo: ["buyer.owner"] };
+  // Studio's support and admin read it as a case's account's id (StudioCaseAccount.account_id; slice 8).
+  const ownerId: Sentinel = {
+    label: "the owning buyer's id",
+    forms: [owner],
+    visibleTo: ["buyer.owner"],
+    alsoTo: STUDIO_CASES,
+  };
   const otherId: Sentinel = { label: "the other buyer's id", forms: [other], visibleTo: ["buyer.other"] };
   const ownerPhone = phoneSentinel("the owning buyer's number");
   const otherPhone = phoneSentinel("the other buyer's number");
@@ -1115,7 +1192,12 @@ export async function plantWorld(
   // id, merchant's id and landmark there, in a reservation's branch and pickup place, its reserved offers'
   // branch (B22) and its purchases' (B23, B24), and nowhere else: the branch is suspended for every other buyer's read.
   const ownerReads = { roles: ["buyer.owner"] as const, onlyIn: OWNER_RESERVATION_READS };
-  const branchName = { ...nameSentinel("the first branch's name", refs(FIRST_BRANCH_STAFF)), alsoTo: ownerReads };
+  // The owning buyer and Studio's support and admin read the first branch's name and ids as the branch of a
+  // case's subject too (slice 8), never its landmark.
+  const branchName = {
+    ...nameSentinel("the first branch's name", refs(FIRST_BRANCH_STAFF)),
+    alsoTo: [ownerReads, OWNER_CASES, STUDIO_CASE_SUBJECTS],
+  };
   const landmark = { ...nameSentinel("the first branch's landmark", FIRST_BRANCH_STAFF), alsoTo: ownerReads };
   const otherBranchName = nameSentinel("the second branch's name", refs(SECOND_BRANCH_STAFF));
   const archivedBranchName = nameSentinel("the branch in the archived zone's name", refs(["staff.owner"]));
@@ -1153,9 +1235,12 @@ export async function plantWorld(
     reason,
     {
       ...shopSentinel("the merchant's id", [merchant], [...refs(MERCHANT_STAFF), ...DOSSIER_READERS]),
-      alsoTo: ownerReads,
+      alsoTo: [ownerReads, OWNER_CASES, STUDIO_CASE_SUBJECTS],
     },
-    { ...shopSentinel("the first branch's id", [branch], refs(FIRST_BRANCH_STAFF)), alsoTo: ownerReads },
+    {
+      ...shopSentinel("the first branch's id", [branch], refs(FIRST_BRANCH_STAFF)),
+      alsoTo: [ownerReads, OWNER_CASES, STUDIO_CASE_SUBJECTS],
+    },
     shopSentinel("the second branch's id", [otherBranch], refs(SECOND_BRANCH_STAFF)),
     shopSentinel("the branch in the archived zone's id", [archivedBranch], refs(["staff.owner"])),
     shopSentinel("the suspended branch's id", [suspendedBranch], refs(SUSPENDED_BRANCH_STAFF)),
@@ -1571,10 +1656,14 @@ export async function plantWorld(
         role,
         // The admin applies the matrix's changes, so its name is on them, which the history's
         // readers see (GeographyChange.by; S01), in any of their answers; Studio's admin reads every
-        // operator's name in S14's list (listStudioStaff), and no other answer names support or
-        // finance (the default).
-        role === "studio.admin" ? ["studio.admin", "studio.support"] : ["studio.admin"],
-        role === "studio.admin" ? null : ["listStudioStaff"],
+        // operator's name in S14's list (listStudioStaff), and no other answer names finance (the
+        // default). Support's name is on the case steps it takes (slice 8), which support and admin read.
+        role === "studio.finance" ? ["studio.admin"] : ["studio.admin", "studio.support"],
+        role === "studio.admin"
+          ? null
+          : role === "studio.support"
+            ? ["listStudioStaff", ...STUDIO_CASE_READS]
+            : ["listStudioStaff"],
       )
     ).userId;
   }
@@ -1594,6 +1683,7 @@ export async function plantWorld(
   const registrations = await plantRegistrations();
   const suggestions = await plantSuggestions();
   const requests = await plantRequests();
+  const cases = await plantCases();
 
   /**
    * A buyer's upload (no merchant; db/migrations/0023), ready with its checked copy in the fake Storage
@@ -2378,10 +2468,17 @@ export async function plantWorld(
       {
         const label = "the owning buyer's request for the roles' family";
         const readers: Role[] = ["buyer.owner", own.clerk];
-        const reference = referenceSentinel(`${label}'s reference`, readers);
+        // The `requested` case is about it (`Cases`): Studio's support and admin read its id and reference as
+        // the case's subject, never its budget (T8) or its description.
+        const reference = { ...referenceSentinel(`${label}'s reference`, readers), alsoTo: STUDIO_CASE_SUBJECTS };
         const budget = amountSentinel(`${label}'s budget`, ["buyer.owner"]);
         const note = nameSentinel(`${label}'s description`, readers);
-        sentinels.push(shopSentinel(`${label}'s id`, [catalogRequest], readers), reference, budget, note);
+        sentinels.push(
+          { ...shopSentinel(`${label}'s id`, [catalogRequest], readers), alsoTo: STUDIO_CASE_SUBJECTS },
+          reference,
+          budget,
+          note,
+        );
         const requirements = [{ ...SCREEN_43, comparison: "at_least", importance: "required", source: "explicit" }];
         await tx`
           INSERT INTO app.intent (id, user_id, reference, state, revision, routing, max_total_xof, description,
@@ -2447,9 +2544,18 @@ export async function plantWorld(
           const reference = referenceSentinel(`${label}'s request's reference`, ["buyer.owner", ...answering]);
           const budget = amountSentinel(`${label}'s request's budget`, ["buyer.owner"]);
           const description = nameSentinel(`${label}'s request's description`, ["buyer.owner"]);
-          const price = priceSentinel(`${label}'s price`, ["buyer.owner", ...answering, ...confirming]);
+          // createSupportCase's row opens a case about the counter reservation (slice 8), whose reference,
+          // id and amounts Studio's support and admin then read as its subject, in the case's own answers.
+          const cased = r.which === "counter" ? { alsoTo: STUDIO_CASE_SUBJECTS } : {};
+          const price = {
+            ...priceSentinel(`${label}'s price`, ["buyer.owner", ...answering, ...confirming]),
+            ...cased,
+          };
           const note = nameSentinel(`${label}'s offer's note`, ["buyer.owner", ...answering]);
-          const purchase = referenceSentinel(`${label}'s purchase's reference`, ["buyer.owner", ...confirming]);
+          const purchase = {
+            ...referenceSentinel(`${label}'s purchase's reference`, ["buyer.owner", ...confirming]),
+            ...cased,
+          };
           const code = plantedCode();
           purchases[r.which] = { id: purchaseId, reference: purchase.reference, amount: price.amount };
           pickupCodes[r.which] = code;
@@ -2462,7 +2568,7 @@ export async function plantWorld(
             note,
             purchase,
             shopSentinel(`${label}'s offer's id`, [offerId], ["buyer.owner", ...answering]),
-            shopSentinel(`${label}'s id`, [reservationId], ["buyer.owner", ...confirming]),
+            { ...shopSentinel(`${label}'s id`, [reservationId], ["buyer.owner", ...confirming]), ...cased },
             shopSentinel(`${label}'s purchase's id`, [purchaseId], ["buyer.owner", ...confirming]),
             // The code: its buyer's, in getPickupCode's answer alone, while it reads reserved (T13).
             {
@@ -3460,6 +3566,122 @@ export async function plantWorld(
     return id;
   }
 
+  /**
+   * The owning buyer's support cases (`Cases`; slice 8), as createSupportCase and Studio's steps write them
+   * (db/migrations/0032), each step by the world's admin, and the buyer's evidence uploads beside them.
+   */
+  async function plantCases(): Promise<Cases> {
+    const admin = studioUsers["studio.admin"];
+    const buyers: Role[] = ["buyer.owner", "studio.support", "studio.admin"];
+    const operators: Role[] = ["studio.support", "studio.admin"];
+    const ids = {
+      open: random("cas"),
+      reviewed: random("cas"),
+      resolved: random("cas"),
+      appealed: random("cas"),
+      answered: random("cas"),
+      requested: random("cas"),
+      studio: random("cas"),
+    };
+    const uploads = { evidence: random("upl"), spare: random("upl"), pending: random("upl") };
+    const words = (label: string, readers: readonly Role[]) => {
+      const sentinel = nameSentinel(label, readers);
+      sentinels.push(sentinel);
+      return sentinel.name;
+    };
+    await sql.begin(async (tx) => {
+      for (const [id, status] of [
+        [uploads.evidence, "ready"],
+        [uploads.spare, "ready"],
+        [uploads.pending, "pending"],
+      ] as const) {
+        const ready = status === "ready";
+        await tx`
+          INSERT INTO app.upload (id, merchant_id, uploader_id, purpose, content_type, byte_size, status,
+                                  ready_byte_size, width, height, url_expires_at, created_at, ready_at, updated_at)
+          VALUES (${id}, NULL, ${owner}, 'case_evidence', 'image/jpeg', 120000, ${status}, ${ready ? 54321 : null},
+                  ${ready ? 1200 : null}, ${ready ? 900 : null}, ${AT}, ${DAY_BEFORE}, ${ready ? AT : null}, ${AT})`;
+        if (ready) {
+          storage.objects.set(`monbro-private/checked/${id}`, {
+            bytes: new Uint8Array([1, 2, 3]),
+            contentType: "image/jpeg",
+            cacheControl: "no-store",
+          });
+        }
+      }
+      const open = async (which: CaseOf, kind: string, studio: boolean, photos = 0, intent: string | null = null) => {
+        const id = ids[which];
+        const readers = studio ? operators : buyers;
+        const reference = referenceSentinel(`the owning buyer's ${which} case's reference`, readers);
+        sentinels.push(reference, shopSentinel(`the owning buyer's ${which} case's id`, [id], readers));
+        const statement = words(`the owning buyer's ${which} case's statement`, readers);
+        await tx`
+          INSERT INTO app.support_case (id, reference, user_id, opened_by, opener_id, kind, intent_id, statement, state,
+                                        version, opened_at, updated_at)
+          VALUES (${id}, ${reference.reference}, ${owner}, ${studio ? "studio" : "buyer"}, ${studio ? admin : null},
+                  ${kind}, ${intent}, ${statement}, 'open', 1, ${AT}, ${AT})`;
+        await tx`
+          INSERT INTO app.support_case_event (case_id, position, kind, at, text, photos, operator_id)
+          VALUES (${id}, 1, 'opened', ${AT}, ${statement}, ${photos}, ${studio ? admin : null})`;
+        return id;
+      };
+      const step = (id: string, position: number, kind: string, text: string | null) =>
+        tx`INSERT INTO app.support_case_event (case_id, position, kind, at, text, photos, operator_id)
+           VALUES (${id}, ${position}, ${kind}, ${AT}, ${text}, 0, ${kind === "appealed" ? null : admin})`;
+      const resolved = async (id: string, which: CaseOf) => {
+        const message = words(`the words to the buyer resolving the ${which} case`, buyers);
+        const reason = words(`the internal reason resolving the ${which} case`, operators);
+        await step(id, 2, "resolved", message);
+        await tx`
+          UPDATE app.support_case
+          SET state = 'resolved', outcome = 'closed', resolution_message = ${message}, resolution_reason = ${reason},
+              resolved_by = ${admin}, resolved_at = ${AT}, version = 2
+          WHERE id = ${id}`;
+      };
+
+      const evidence = await open("open", "deletion_request", false, 1);
+      await tx`
+        INSERT INTO app.support_case_photo (case_id, upload_id, position, event_position, attached_at)
+        VALUES (${evidence}, ${uploads.evidence}, 1, 1, ${AT})`;
+
+      const reviewed = await open("reviewed", "other", false);
+      await step(reviewed, 2, "taken", null);
+      await tx`UPDATE app.support_case SET state = 'in_review', assignee_id = ${admin}, version = 2 WHERE id = ${reviewed}`;
+      await step(reviewed, 3, "note", words("Studio's internal note on the reviewed case", operators));
+      await step(reviewed, 4, "support_message", words("Studio's words to the buyer on the reviewed case", buyers));
+      await tx`UPDATE app.support_case SET version = 3 WHERE id = ${reviewed}`;
+
+      await resolved(await open("resolved", "other", false), "resolved");
+
+      const appealed = await open("appealed", "other", false);
+      await resolved(appealed, "appealed");
+      const contest = words("the owning buyer's appeal of the appealed case", buyers);
+      await step(appealed, 3, "appealed", contest);
+      await tx`UPDATE app.support_case SET state = 'appealed', appeal_statement = ${contest}, appealed_at = ${AT}, version = 3
+               WHERE id = ${appealed}`;
+
+      const answered = await open("answered", "other", false);
+      await resolved(answered, "answered");
+      const appeal = words("the owning buyer's appeal of the answered case", buyers);
+      await step(answered, 3, "appealed", appeal);
+      await tx`UPDATE app.support_case SET state = 'appealed', appeal_statement = ${appeal}, appealed_at = ${AT}, version = 3
+               WHERE id = ${answered}`;
+      const answer = words("Studio's answer to the answered case's appeal", buyers);
+      await step(answered, 4, "appeal_answered", answer);
+      await tx`
+        UPDATE app.support_case
+        SET state = 'resolved', appeal_answer = ${answer},
+            appeal_reason = ${words("the internal reason answering the answered case's appeal", operators)},
+            answered_by = ${admin}, answered_at = ${AT}, version = 4
+        WHERE id = ${answered}`;
+
+      await open("requested", "other", false, 0, requests.catalog);
+
+      await open("studio", "account_recovery", true);
+    });
+    return { ...ids, attached: uploads.evidence, spare: uploads.spare, pending: uploads.pending };
+  }
+
   /** A person role's account. */
   function personId(role: PersonRole): string {
     if (role === "buyer.owner") return owner;
@@ -3633,6 +3855,11 @@ export async function plantWorld(
     },
     suggestions,
     requests,
+    cases,
+    async caseVersion(caseId) {
+      const [row] = await sql<{ version: number }[]>`SELECT version FROM app.support_case WHERE id = ${caseId}`;
+      return row?.version ?? 0;
+    },
     async intentState(intentId) {
       const [row] = await sql<
         { state: string; version: number; revision: number; quantity: number; expires_at: Date }[]

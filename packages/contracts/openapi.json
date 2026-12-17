@@ -34321,6 +34321,7 @@
                       "reference": "R5JB-7TQS",
                       "kind": "account_recovery",
                       "state": "open",
+                      "opened_by": "studio",
                       "account": {
                         "account_id": "acc_ben",
                         "reference": "B3KD-5RWU",
@@ -34546,6 +34547,7 @@
                           "reference": "C2XL-9PDF",
                           "kind": "pickup_problem",
                           "state": "in_review",
+                          "opened_by": "buyer",
                           "account": {
                             "account_id": "acc_debby",
                             "reference": "A8HV-2NZE",
@@ -34701,6 +34703,7 @@
                       "reference": "C2XL-9PDF",
                       "kind": "pickup_problem",
                       "state": "in_review",
+                      "opened_by": "buyer",
                       "account": {
                         "account_id": "acc_debby",
                         "reference": "A8HV-2NZE",
@@ -34893,7 +34896,7 @@
       "post": {
         "operationId": "updateStudioSupportCase",
         "summary": "Act on a support case",
-        "description": "S04 (spec §17, §19): take a case (open, or appealed), add an internal note (any state) or write to the buyer (not resolved), with `If-Match`. A step the case's state doesn't allow answers STATE_CONFLICT. Deciding it is `resolveStudioSupportCase`'s, an admin's. A retry with the same key answers the case as that step left it. Studio roles: support, admin.",
+        "description": "S04 (spec §17, §19): take a case (open, or appealed), add an internal note (any state) or write to the buyer (not resolved, on a case the buyer opened), with `If-Match`. A step the case's state doesn't allow answers STATE_CONFLICT. Deciding it is `resolveStudioSupportCase`'s, an admin's. A retry with the same key answers the case as that step left it. Studio roles: support, admin.",
         "x-studio-roles": [
           "support",
           "admin"
@@ -34946,6 +34949,7 @@
                       "reference": "C2XL-9PDF",
                       "kind": "pickup_problem",
                       "state": "in_review",
+                      "opened_by": "buyer",
                       "account": {
                         "account_id": "acc_debby",
                         "reference": "A8HV-2NZE",
@@ -35216,6 +35220,7 @@
                       "reference": "C2XL-9PDF",
                       "kind": "pickup_problem",
                       "state": "resolved",
+                      "opened_by": "buyer",
                       "account": {
                         "account_id": "acc_debby",
                         "reference": "A8HV-2NZE",
@@ -36547,7 +36552,7 @@
       "post": {
         "operationId": "createSupportCase",
         "summary": "Open a support case",
-        "description": "For a signed-in buyer (B30; spec §17): a case about a reservation, a purchase or a request of their own, or their account, with the statement and evidence. In this order: a subject or an upload not the buyer's answers NOT_FOUND naming it (T7); a kind and a subject that don't go together (a pickup_problem without a reservation, a purchase_problem without a purchase, a deletion_request naming anything), INVALID_REQUEST naming `subject`; a photo not ready, MEDIA_NOT_READY; a reservation no longer reserved, a purchase not handed over, or a subject that already has a case not resolved, STATE_CONFLICT: add to that case instead. A pickup_problem holds the purchase from that instant: no handover (PURCHASE_ON_HOLD) and the deadline waits until the case resolves (spec §14). If the buyer cancels the reservation meanwhile, the hold ends with it and the case goes on, to resolve as closed. A retry with the same key answers the case it opened.",
+        "description": "For a signed-in buyer (B30; spec §17): a case about a reservation, a purchase or a request of their own, or their account, with the statement and evidence. In this order: a subject or an upload not the buyer's answers NOT_FOUND naming it (T7); a kind and a subject that don't go together (a pickup_problem without a reservation, a purchase_problem without a purchase, a deletion_request naming anything), INVALID_REQUEST naming `subject`; a photo not ready, MEDIA_NOT_READY; a reservation no longer reserved, a purchase not handed over, or a subject that already has a case not resolved (open, in review or appealed), STATE_CONFLICT: add to that case instead; but a pickup_problem opens while no case holds the reservation, beside a case of another kind or a pickup problem under appeal (FQ90). A pickup_problem holds the purchase from that instant: no handover (PURCHASE_ON_HOLD) and the deadline waits until the case resolves (spec §14). If the buyer cancels the reservation meanwhile, the hold ends with it and the case goes on, to resolve as closed. A retry with the same key answers the case it opened.",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -48971,7 +48976,7 @@
         "additionalProperties": false
       },
       "StudioCaseMessage": {
-        "description": "Write to the buyer, on a case not resolved: it shows in their case's history.",
+        "description": "Write to the buyer, on a case they opened and not resolved: it shows in their case's history. A case Studio opened for an account has no buyer to write to: STATE_CONFLICT.",
         "type": "object",
         "required": [
           "action",
@@ -50602,9 +50607,13 @@
             "type": "string",
             "enum": [
               "catalog_proposals",
-              "verifications"
+              "verifications",
+              "support_cases",
+              "intent_reports",
+              "review_reports",
+              "message_reports"
             ],
-            "description": "The queues that exist so far; later stages add theirs. `catalog_proposals` counts the missing products waiting for Studio, shops' proposals and, from slice 2d, buyers' suggestions."
+            "description": "The queues that exist so far; later stages add theirs. `catalog_proposals` counts the missing products waiting for Studio, shops' proposals and, from slice 2d, buyers' suggestions; `support_cases`, the cases not resolved (S04); `intent_reports`, `review_reports` and `message_reports`, the reported requests (S05), reviews and thread messages not yet decided."
           },
           "open": {
             "type": "integer",
@@ -51077,6 +51086,7 @@
           "reference",
           "kind",
           "state",
+          "opened_by",
           "account",
           "statement",
           "evidence",
@@ -51103,6 +51113,14 @@
           },
           "state": {
             "$ref": "#/components/schemas/SupportCaseState"
+          },
+          "opened_by": {
+            "type": "string",
+            "enum": [
+              "buyer",
+              "studio"
+            ],
+            "description": "Who opened it: its buyer (`createSupportCase`), or Studio for the account (`createStudioSupportCase`), which its buyer never lists or reads, so nothing is written to them."
           },
           "account": {
             "$ref": "#/components/schemas/StudioCaseAccount"
@@ -51164,7 +51182,7 @@
         }
       },
       "StudioSupportCaseAction": {
-        "description": "One step on a case (S04), with `If-Match`: take it (open or appealed); add an internal note (any state); write to the buyer (not resolved). A step the case's state doesn't allow answers STATE_CONFLICT. Support's and admin's.",
+        "description": "One step on a case (S04), with `If-Match`: take it (open or appealed); add an internal note (any state); write to the buyer (not resolved, on a case the buyer opened). A step the case's state doesn't allow answers STATE_CONFLICT. Support's and admin's.",
         "oneOf": [
           {
             "$ref": "#/components/schemas/StudioCaseTake"
@@ -51282,6 +51300,7 @@
           "reference",
           "kind",
           "state",
+          "opened_by",
           "account",
           "on_hold",
           "opened_at",
@@ -51303,6 +51322,14 @@
           },
           "state": {
             "$ref": "#/components/schemas/SupportCaseState"
+          },
+          "opened_by": {
+            "type": "string",
+            "enum": [
+              "buyer",
+              "studio"
+            ],
+            "description": "Who opened it: its buyer, or Studio for the account."
           },
           "account": {
             "$ref": "#/components/schemas/StudioCaseAccount"
@@ -51444,7 +51471,7 @@
           "reference": {
             "type": "string",
             "pattern": "^[A-Z0-9]{4}-[A-Z0-9]{4}$",
-            "description": "The reservation's or purchase's reference. Random: it names nothing else and is never a secret (T13)."
+            "description": "The reservation's or purchase's reference; a request's, its reference (FQ48). Random: it names nothing else and is never a secret (T13)."
           },
           "title": {
             "type": "string",
@@ -52125,7 +52152,7 @@
           "reference": {
             "type": "string",
             "pattern": "^[A-Z0-9]{4}-[A-Z0-9]{4}$",
-            "description": "The reservation's or purchase's reference, as the buyer shows it at the counter. Random: it names nothing else and is never a secret (T13)."
+            "description": "The reservation's or purchase's reference, as the buyer shows it at the counter; a request's, its reference (FQ48). Random: it names nothing else and is never a secret (T13)."
           },
           "title": {
             "type": "string",

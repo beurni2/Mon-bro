@@ -122,6 +122,14 @@ export type Request =
    */
   | { readonly action: "reservation.own"; readonly buyerId: string }
   /**
+   * A buyer's support case (getSupportCase, addSupportCaseMessage, appealSupportCase; B30; spec §17), with
+   * its account and who opened it as the database has them: its buyer alone, and only a case the buyer
+   * opened. A case Studio opened for the account (account recovery, spec §32) is Studio's alone, since a
+   * lost or recycled number may be in someone else's hands: to its account's buyer, as to anyone else,
+   * the branch's staff included, it's missing (T7). Studio reads cases through its own operations.
+   */
+  | { readonly action: "case.own"; readonly buyerId: string; readonly openedBy: "buyer" | "studio" }
+  /**
    * A buyer's own upload (getMyUpload; a replay of createMyUpload), with its uploader and purpose as the
    * database has them: its uploader alone, and only a buyer's purpose (a request's photo, a case's
    * evidence). A shop's upload read through it, or anyone else's, is missing (T7).
@@ -334,6 +342,8 @@ export function decide(actor: Actor, request: Request, now: ServerNow): Decision
     case "intent.own":
     case "reservation.own":
       return actor.userId === request.buyerId ? ALLOW : refuse("NOT_FOUND");
+    case "case.own":
+      return actor.userId === request.buyerId && request.openedBy === "buyer" ? ALLOW : refuse("NOT_FOUND");
     case "upload.own":
       return actor.userId === request.uploaderId && BUYER_UPLOADS.includes(request.purpose)
         ? ALLOW

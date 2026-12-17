@@ -72,7 +72,7 @@ describe("getBranchDashboard (M04; spec §18; FQ35; T7, T20)", () => {
     await counter.bought(at, zone.id);
     const cashier = await counter.cashier(at);
     expect(await counts(cashier, at.branchId)).toEqual({ pickups_due: 3, on_hold: 0 });
-    await counter.held(idOf(second.reservation));
+    await counter.held(second.awa, idOf(second.reservation));
     expect(await counts(cashier, at.branchId)).toEqual({ pickups_due: 2, on_hold: 1 });
     await counter.handedOver(at, purchaseId, code);
     expect(await counts(cashier, at.branchId)).toEqual({ pickups_due: 1, on_hold: 1 });

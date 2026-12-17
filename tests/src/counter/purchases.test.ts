@@ -556,17 +556,18 @@ describe("redeemPurchase (M17; spec §4, §9, §14, §28; T22, T25, T46, T54; A1
   });
 
   it("one a case holds: PURCHASE_ON_HOLD before another amount or a wrong code, ready past its deadline, on M16's on_hold view; nothing written or counted", async () => {
-    const { at, reservation, purchaseId, code } = await world();
-    // A case holds it, written as slice 8 will: the reservation held, its request reserved without end.
-    const now = new Date(Number(kit.clock.peek().epochMicroseconds / 1000n)).toISOString();
-    await kit.sql.begin(async (tx) => {
-      await tx`
-        UPDATE app.reservation SET on_hold = true, version = version + 1, updated_at = ${now}
-        WHERE id = ${idOf(reservation)}`;
-      await tx`
-        UPDATE app.intent SET reserved_until = 'infinity', version = version + 1, updated_at = ${now}
-        WHERE id = (SELECT intent_id FROM app.reservation WHERE id = ${idOf(reservation)})`;
-    });
+    const { awa, at, reservation, purchaseId, code } = await world();
+    // Its buyer's pickup problem holds it (slice 8): the reservation held, its request reserved without end.
+    made(
+      await call(kit, "POST", "/v1/support-cases", awa.access, {
+        payload: {
+          kind: "pickup_problem",
+          subject: { type: "reservation", id: idOf(reservation) },
+          statement: "Le vendeur ne retrouve pas l'écran réservé.",
+        },
+        headers: keyed(randomUUID()),
+      }),
+    );
     kit.clock.set(new Date(Date.parse(reservation["deadline"] as string) + HOUR_MS).toISOString());
     const desk = await cashier(at);
     const before = await untouched(at, idOf(reservation));

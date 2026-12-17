@@ -51,6 +51,12 @@ export async function lapseReservation(deps: WorkerDeps, job: ClaimedJob): Promi
       return (await waitJob(tx, job, now, wait)) ? "early" : "superseded";
     }
     await releaseLapsed(tx, line, now);
-    return (await finishJob(tx, job, now)) ? "released" : "superseded";
+    // A pickup problem's hold committed while this waited on the reservation's lock leaves it held: the
+    // release re-reads the row once it has the lock, and only the hold takes the reservation without the line.
+    const [after] = await tx<{ on_hold: boolean }[]>`
+      SELECT on_hold FROM app.reservation WHERE id = ${job.subjectId}
+    `;
+    const outcome = after?.on_hold === true ? "held" : "released";
+    return (await finishJob(tx, job, now)) ? outcome : "superseded";
   });
 }
