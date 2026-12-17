@@ -156,6 +156,59 @@ test("S04 / Aucun compte trouvé: a reference in any case, apart from a refusal 
   await expect(title(page)).toHaveText("Accès refusé");
 });
 
+test("S04 / Recherche masquée: past its limit, the search says when to try again, and shows nothing", async ({
+  page,
+  context,
+}) => {
+  await signedIn(context, { searchStudioAccounts: "example=web-accounts-throttled" });
+  await page.goto("/litiges");
+  await searchFor(page, "0001");
+  const limited = page.getByRole("alert").filter({ hasText: "Recherche non aboutie" });
+  await expect(limited).toHaveText(/Trop de recherches en peu de temps\. Réessayez dans 2\smin 05\ss\./u);
+  await expect(page.locator("#problem-title")).toBeFocused();
+  // A limit, not a failure: nothing to report, no reference, and no results.
+  await expect(limited).not.toContainText("Si le problème continue");
+  await expect(limited).not.toContainText("Référence");
+  await expect(page.getByRole("table", { name: "Comptes trouvés, masqués" })).toHaveCount(0);
+  await expect(field(page)).toHaveValue("0001");
+  await accessible(page);
+  await shoot(page, "S04-recherche-limitee", ["1280", "390"]);
+});
+
+test("S04 / Motif d'accès: the operator's own account is refused, with the way back and nothing more to send", async ({
+  page,
+  context,
+}) => {
+  await signedIn(context, {
+    searchStudioAccounts: "example=web-accounts-two",
+    openStudioAccount: "example=web-open-own-account",
+  });
+  await page.goto("/litiges");
+  await searchFor(page, "0001");
+  await page.getByRole("button", { name: "Indiquer le motif d’accès au compte B3KD-5RWU", exact: true }).click();
+  await expect(page.getByRole("combobox", { name: "Dossier associé" })).toHaveValue("cas_ben_recovery");
+  await reasonField(page).fill("Examiner la déclaration de numéro perdu.");
+  await page.getByRole("button", { name: "Ouvrir le compte pour ce dossier" }).click();
+  const refusedHere = page.getByRole("alert").filter({ hasText: "Compte non ouvert" });
+  await expect(refusedHere).toContainText(
+    "Vous ne pouvez pas ouvrir votre propre compte. Un autre membre de l’équipe peut l’ouvrir pour ce dossier.",
+  );
+  await expect(refusedHere).toContainText("Référence req_web_open_own");
+  await expect(page.locator("#problem-title")).toBeFocused();
+  // Not the roles' refusal: the account stays shown, masked; the form goes, since another send would
+  // only open another case on this account, and the way back leads to the search.
+  await expect(title(page)).toHaveText("Justifier l’accès au compte");
+  await expect(reasonField(page)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Ouvrir le compte pour ce dossier" })).toHaveCount(0);
+  await expect(page.getByText("Choisissez le dossier et indiquez le besoin de consultation")).toHaveCount(0);
+  await noWholeNumber(page);
+  await accessible(page);
+  await shoot(page, "S04-motif-propre-compte", ["1280", "390"]);
+  await refusedHere.getByRole("button", { name: "Revenir à la recherche" }).click();
+  await expect(title(page)).toHaveText("Assistance acheteurs");
+  expect(await sent("/v1/studio/account-accesses")).toHaveLength(1);
+});
+
 test("S04 / Motif d'accès: a new case opened once, then the account opened for it under one key", async ({
   page,
   context,
