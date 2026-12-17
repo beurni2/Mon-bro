@@ -754,6 +754,10 @@
     "reference": "design/reference/screens/M03-acces-refuse.png"
   },
   {
+    "id": "M03-acces-refuse-ventes",
+    "reference": "design/reference/screens/M03-acces-refuse.png"
+  },
+  {
     "id": "M04-rien-a-traiter",
     "reference": "design/reference/screens/M04-rien-a-traiter.png"
   },
@@ -1025,6 +1029,43 @@
   },
   {
     "id": "M11-reference-fusionnee"
+  },
+  {
+    "id": "M12-liste",
+    "reference": "design/reference/screens/M12-liste.png"
+  },
+  {
+    "id": "M12-liste-bas",
+    "reference": "design/reference/screens/M12-liste.png"
+  },
+  {
+    "id": "M12-liberee",
+    "reference": "design/reference/screens/M12-liberee.png"
+  },
+  {
+    "id": "M12-liberee-bas",
+    "reference": "design/reference/screens/M12-liberee.png"
+  },
+  {
+    "id": "M12-dossier-et-ecart"
+  },
+  {
+    "id": "M12-dossier-et-ecart-bas"
+  },
+  {
+    "id": "M12-dossier-ouvert-bas"
+  },
+  {
+    "id": "M12-ecart-de-stock-bas"
+  },
+  {
+    "id": "M12-hors-ligne"
+  },
+  {
+    "id": "M12-echec"
+  },
+  {
+    "id": "M12-introuvable"
   },
   {
     "id": "M16-aucune-vente",

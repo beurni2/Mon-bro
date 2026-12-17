@@ -54,6 +54,7 @@ import {
   type StockLineBody,
   isReservation,
   isReservationPage,
+  isBranchReservationPage,
   isReservationPreview,
 } from "../src/api/shapes.ts";
 
@@ -788,5 +789,41 @@ test("the buyer's reservations are read as the contract gives them; one missing 
   expect(one({ reference: "k7qm-4txd" })).toBe(false);
   expect(isReservationPage({ ...page, next_cursor: 3 })).toBe(false);
   // A field the contract adds later (the reserved product, say) is no reason to refuse it.
+  expect(one({ something_new: 1 })).toBe(true);
+});
+
+test("the branch's reservations are read as the contract gives them; one missing what M12's card shows is refused (app/st2-branch-reservations)", () => {
+  const pages = examples("listBranchReservations") as { items: Record<string, unknown>[] }[];
+  expect(pages.length).toBeGreaterThan(0);
+  for (const value of pages) expect(isBranchReservationPage(value)).toBe(true);
+  const page = pages.find((one) => one.items.length > 0) as { items: Record<string, unknown>[] };
+  const [reservation] = page.items as [Record<string, unknown>];
+  const one = (fields: Record<string, unknown>) =>
+    isBranchReservationPage({ ...page, items: [{ ...reservation, ...fields }] });
+  // What M12's card and M12 / Libérée show, each one required.
+  for (const field of [
+    "id",
+    "reference",
+    "state",
+    "branch",
+    "product",
+    "quantity",
+    "amount_due_xof",
+    "deadline",
+    "on_hold",
+    "stock_exception",
+  ])
+    expect([field, one({ [field]: undefined })]).toEqual([field, false]);
+  // Neither the total nor the purchase is shown: neither is required.
+  expect(one({ total_xof: undefined, purchase_id: undefined })).toBe(true);
+  expect(isBranchReservationPage({ ...page, server_time: undefined })).toBe(false);
+  expect(one({ state: "held" })).toBe(false);
+  expect(one({ quantity: 0 })).toBe(false);
+  expect(one({ amount_due_xof: -1 })).toBe(false);
+  expect(one({ reference: "k7qm-4txd" })).toBe(false);
+  const product = reservation.product as Record<string, unknown>;
+  expect(one({ product: { ...product, condition: "refurbished" } })).toBe(false);
+  expect(one({ product: { ...product, variant: undefined } })).toBe(false);
+  expect(isBranchReservationPage({ ...page, next_cursor: 3 })).toBe(false);
   expect(one({ something_new: 1 })).toBe(true);
 });

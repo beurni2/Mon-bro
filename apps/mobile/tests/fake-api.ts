@@ -2057,6 +2057,40 @@ const summaryOfReservation = (one: FakeReservation) => ({
   purchase_id: RESERVATION_SENTINELS.purchase,
 });
 
+/** A reservation at its branch, for its staff (slice 7c, M12): the contract's BranchReservation, its
+ * state as of this read, with the purchase's id planted, which the phone never keeps (T9). */
+const branchReservationOf = (one: FakeReservation) => ({
+  id: one.id,
+  reference: one.reference,
+  state: servedReservation(one).state,
+  branch: one.branch,
+  product: one.product,
+  quantity: one.quantity,
+  total_xof: one.total_xof,
+  amount_due_xof: one.amount_due_xof,
+  deadline: one.deadline,
+  on_hold: one.on_hold,
+  stock_exception: one.stock_exception,
+  purchase_id: RESERVATION_SENTINELS.purchase,
+  created_at: one.created_at,
+});
+
+/** Reserved as of this read first, the nearest deadline first; then the rest, the newest first; then
+ * id (the api lane's order, for the buyer's list and the branch's). */
+function inServerOrder<T extends { id: string; state: string; deadline: string }>(items: readonly T[]): T[] {
+  const due = items
+    .filter((one) => one.state === "reserved")
+    .sort((a, b) => a.deadline.localeCompare(b.deadline) || a.id.localeCompare(b.id));
+  const createdOf = (id: string) => {
+    const created = world.reservations.find((one) => one.id === id)?.created_at;
+    return typeof created === "string" ? created : "";
+  };
+  const rest = items
+    .filter((one) => one.state !== "reserved")
+    .sort((a, b) => createdOf(b.id).localeCompare(createdOf(a.id)) || a.id.localeCompare(b.id));
+  return [...due, ...rest];
+}
+
 function reservationsAnswer(
   method: string,
   path: string,
@@ -2064,21 +2098,24 @@ function reservationsAnswer(
   ifMatch: string | undefined,
   body: unknown,
 ): Response | null {
-  if (method === "GET" && path === "/v1/me/reservations") {
-    // À retirer as of this read first, the nearest deadline first; then the rest, the newest first;
-    // then id (the api lane's order).
-    const items = world.reservations.map(summaryOfReservation);
-    const due = items
-      .filter((one) => one.state === "reserved")
-      .sort((a, b) => a.deadline.localeCompare(b.deadline) || a.id.localeCompare(b.id));
-    const createdOf = (id: string) => {
-      const created = world.reservations.find((one) => one.id === id)?.created_at;
-      return typeof created === "string" ? created : "";
-    };
-    const rest = items
-      .filter((one) => one.state !== "reserved")
-      .sort((a, b) => createdOf(b.id).localeCompare(createdOf(a.id)) || a.id.localeCompare(b.id));
-    return json(200, { ...paged([...due, ...rest], query), server_time: world.intentTime });
+  if (method === "GET" && path === "/v1/me/reservations")
+    return json(200, {
+      ...paged(inServerOrder(world.reservations.map(summaryOfReservation)), query),
+      server_time: world.intentTime,
+    });
+  // `listBranchReservations` (M12): staff of the branch holding `confirm_pickups`; anyone else there
+  // FORBIDDEN, and a branch the caller doesn't work at reads as missing (T7, T20).
+  const atBranch = /^\/v1\/branches\/([^/]+)\/reservations$/.exec(path);
+  if (method === "GET" && atBranch) {
+    const access = accessAt(atBranch[1] ?? "");
+    if (!access) return refusal(404, "NOT_FOUND");
+    if (!access.capabilities.includes("confirm_pickups")) return refusal(403, "FORBIDDEN");
+    const state = query.get("state");
+    const items = world.reservations
+      .filter((one) => (one.branch as { id: string }).id === access.branch.id)
+      .map(branchReservationOf)
+      .filter((one) => state === null || one.state === state);
+    return json(200, { ...paged(inServerOrder(items), query), server_time: world.intentTime });
   }
   if (method === "POST" && (path === "/v1/reservation-previews" || path === "/v1/reservations")) {
     const checked = reserveRefusal((body ?? {}) as Record<string, unknown>);

@@ -11,6 +11,7 @@ import type {
   BranchProductBatch,
   BranchProductPage,
   BranchProductRegistration,
+  BranchReservationPage,
   BuyerOffer,
   BuyerUpload,
   CatalogBrandPage,
@@ -160,6 +161,8 @@ export type ReservationBody = Static<typeof Reservation>;
 export type ReservationCreateBody = Static<typeof ReservationCreate>;
 /** Slice 7b (B22 / Mes réservations, B04 / Retrait du jour): the buyer's reservations. */
 export type ReservationPageBody = Static<typeof ReservationPage>;
+/** Slice 7c (M12): the branch's reservations, for its staff holding `confirm_pickups`. */
+export type BranchReservationPageBody = Static<typeof BranchReservationPage>;
 /** An invitation waiting for the caller, with what it would give at its branch: the api lane adds
  * `capabilities` in its slice 7 (agreed 2026-12-10); until the contract has it, it may be absent. */
 export type InvitationBody = ProBody["invitations"][number];
@@ -1199,3 +1202,24 @@ const isReservationSummary = (value: unknown) =>
  * reservations, each state as of the read, with the server's time of the read (T1). */
 export const isReservationPage = (value: unknown): value is ReservationPageBody =>
   isPageOf(value, isReservationSummary) && isInstant((value as Fields).server_time);
+
+/** One of the branch's reservations (slice 7c, M12): what its card and M12 / Libérée show, never a
+ * code, a buyer's name or phone (T13; FQ48). */
+const isBranchReservation = (value: unknown) =>
+  isObject(value) &&
+  isText(value.id) &&
+  typeof value.reference === "string" &&
+  RESERVATION_REFERENCE.test(value.reference) &&
+  oneOf(...RESERVATION_STATES)(value.state) &&
+  isBranchRef(value.branch) &&
+  isReservedProduct(value.product) &&
+  isWhole(value.quantity, 1) &&
+  isWhole(value.amount_due_xof, 0) &&
+  isInstant(value.deadline) &&
+  typeof value.on_hold === "boolean" &&
+  typeof value.stock_exception === "boolean";
+
+/** `GET /v1/branches/{branch_id}/reservations` (M12): the branch's reservations, each state as of this
+ * read (T1). */
+export const isBranchReservationPage = (value: unknown): value is BranchReservationPageBody =>
+  isPageOf(value, isBranchReservation) && isInstant((value as Fields).server_time);

@@ -11,6 +11,7 @@ import { Home } from "../screens/Home.tsx";
 import { LostNumber } from "../screens/LostNumber.tsx";
 import { Me } from "../screens/Me.tsx";
 import { MyReservations } from "../screens/MyReservations.tsx";
+import { ReleasedReservation, ShopReservations } from "../screens/ShopReservations.tsx";
 import {
   GuestZones,
   LeaveQuestion,
@@ -52,6 +53,7 @@ import { CompareOffers, TheirOfferPage, type CompareProps, type TheirOfferProps 
 import { ReservationPage, ReservationReview } from "../screens/Reservation.tsx";
 import { changedOf, productOf, reviewOf, stockOf, viewOf } from "../requests/ReserveFlow.tsx";
 import { dueToday, reservationCardOf, splitReservations } from "../requests/reservationWords.ts";
+import { releasedOf, shopListOf } from "../pro/reservationWords.ts";
 import { ThreadScreen, type ComposerView, type ThreadProps } from "../screens/Thread.tsx";
 import {
   buyerCard,
@@ -154,6 +156,7 @@ import {
   labCompare,
   labReserve,
   labMyReservations,
+  labShopReservations,
   labThread,
   labCompose,
   labFind,
@@ -171,6 +174,7 @@ import {
 import { cardOf } from "../pro/ProductsFlow.tsx";
 import { answerable, conversable, leadCardOf, leadPageOf } from "../pro/leadWords.ts";
 import type { LeadDetail, OwnLead, OwnOffer } from "../api/leads.ts";
+import type { ShopReservation } from "../api/reservations.ts";
 import { Lead, Leads } from "../screens/Leads.tsx";
 import {
   OfferCompose,
@@ -1190,6 +1194,41 @@ const myReservations = (
     </WithTabs>
   );
 };
+/** M12 · Réservations (slice 7c) for Maison Awa · Gounghin, as handoff 3's part 2 F28 and F29 draw
+ * them: the list seen by a cashier (« Rôle · Caisse »), the release by a manager, inside Ventes. */
+const sales = (children: ReactNode) => (
+  <WithTabs active="ventes" pro>
+    {children}
+  </WithTabs>
+);
+const shopNow = Date.parse(labShopReservations.now);
+const shopList = (items: readonly ShopReservation[], offline = false) => {
+  const shown = shopListOf(items, shopNow, "all");
+  return sales(
+    <ShopReservations
+      header={awaHeader}
+      role={rolesLine(["cashier"])}
+      filters={shown.filters}
+      filter="all"
+      onFilter={noop}
+      sections={shown.sections}
+      none={shown.none}
+      stale={offline ? { refreshedAt: labShopReservations.keptAt, onRetry: noop } : null}
+      onOpen={noop}
+    />,
+  );
+};
+const shopReleased = () =>
+  sales(
+    <ReleasedReservation
+      header={awaHeader}
+      role={rolesLine(["manager"])}
+      released={releasedOf(labShopReservations.released, shopNow)}
+      place={awaPlace}
+      onMovement={noop}
+      onBack={noop}
+    />,
+  );
 const reservationPage = (
   reservation: Reserved | null,
   state: Reserved["state"],
@@ -2185,6 +2224,42 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       />,
     ),
   "M16-aucune-vente": () => pro("sales", "ventes"),
+  "M12-liste": () => shopList(labShopReservations.list),
+  "M12-liste-bas": () => atEnd(shopList(labShopReservations.list)),
+  "M12-liberee": () => shopReleased(),
+  "M12-liberee-bas": () => atEnd(shopReleased()),
+  "M12-dossier-et-ecart": () => shopList(labShopReservations.exceptions),
+  "M12-dossier-et-ecart-bas": () => atEnd(shopList(labShopReservations.exceptions)),
+  // Each alone, at its foot, so the shots at 320 points and at 200 % show its words too.
+  "M12-dossier-ouvert-bas": () => atEnd(shopList([labShopReservations.held])),
+  "M12-ecart-de-stock-bas": () => atEnd(shopList([labShopReservations.short])),
+  "M12-hors-ligne": () => shopList(labShopReservations.list, true),
+  "M12-echec": () =>
+    sales(
+      <ShopReservations
+        header={awaHeader}
+        role={rolesLine(["cashier"])}
+        filters={[]}
+        filter="all"
+        onFilter={noop}
+        sections={null}
+        none=""
+        failed={{ offline: false, onRetry: noop }}
+        onOpen={noop}
+      />,
+    ),
+  "M12-introuvable": () =>
+    sales(
+      <ReleasedReservation
+        header={awaHeader}
+        role={rolesLine(["cashier"])}
+        released={null}
+        place={awaPlace}
+        onBack={noop}
+      />,
+    ),
+  "M03-acces-refuse-ventes": () =>
+    sales(<AccessDenied header={awaHeader} what="sales" role={rolesLine(["sales_clerk"])} onBack={noop} />),
   "M01-entreprise": () => (
     <BusinessStep
       header={<ProHeader business={fixtures.pro.business} branch={tp("header.firstBranch")} />}

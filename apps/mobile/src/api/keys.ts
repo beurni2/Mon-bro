@@ -138,6 +138,11 @@ export const PERSISTED: readonly (readonly string[])[] = [
   // title, quantity, amount due and deadline, never a code (T13). One reservation read alone
   // (`["reservation", id]`) stays in memory.
   ["my-reservations"],
+  // Slice 7c (M12): the branch's reservations, so the counter reads them offline with the time of
+  // their last refresh; their fields whitelisted (src/api/reservations.ts `shopReservation`): the
+  // reference, state, variant, condition, quantity, amount and deadline, never a code, a buyer's
+  // name or phone (T13), the purchase's id or a photo. Under the branch, they go with its access.
+  ["branch", "*", "reservations"],
 ];
 
 /** Whether a query's key is one of PERSISTED's shapes, segment for segment. */

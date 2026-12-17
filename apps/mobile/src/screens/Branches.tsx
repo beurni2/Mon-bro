@@ -229,8 +229,9 @@ export function ActiveRole({
 
 export type DeniedProps = {
   header: ReactNode;
-  /** What's refused: the stock (F11), the requests, the branch's fiche (M20) or its team (M21). */
-  what: "stock" | "requests" | "storefront" | "staff";
+  /** What's refused: the stock (F11), the requests, the branch's fiche (M20), its team (M21) or its
+   * sales (M12, M16). */
+  what: "stock" | "requests" | "storefront" | "staff" | "sales";
   role: string;
   onBack: () => void;
 };
