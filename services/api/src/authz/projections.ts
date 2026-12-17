@@ -1372,6 +1372,37 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     SupportMoney: ["paid_online_xof", "paid_at_counter_xof", "refund_due_xof"],
     SupportAppeal: ["statement", "sent_at", "answer", "answered_at"],
     PrivatePhoto: ["id", "url", "url_expires_at"],
+    // S04's accounts (spec §19, §32; slice 8's part 2; T13): masked (the reference and the number's last two
+    // digits) when found; opened only through a case with a reason, then still masked: its state, Mes zones,
+    // its active app sessions and its cases, never its name, its whole number, a budget or a code (T8).
+    StudioAccountSearchResult: ["items:StudioAccountMatch[]", "more", "server_time"],
+    StudioAccountMatch: ["account_id", "reference", "phone_suffix", "cases:StudioCaseRef[]"],
+    StudioCaseRef: ["id", "reference", "kind", "state"],
+    StudioAccountView: ["access:StudioAccountAccess", "account:StudioAccount", "allowed_actions[]", "server_time"],
+    StudioAccountAccess: ["id", "case:StudioCaseRef", "reason", "opened_by:Operator", "opened_at", "expires_at"],
+    StudioAccount: [
+      "id",
+      "reference",
+      "phone_suffix",
+      "state",
+      "zones:ZoneRef[]",
+      "active_sessions",
+      "created_at",
+      "cases:StudioCaseRef[]",
+    ],
+    StudioAccountAction: [
+      "id",
+      "kind",
+      "case:StudioCaseRef",
+      "reason",
+      "by:Operator",
+      "at",
+      "sessions_ended",
+      "state_before",
+      "state_after",
+      "active_sessions_after",
+      "server_time",
+    ],
   },
 };
 

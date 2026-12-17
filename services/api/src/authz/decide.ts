@@ -102,6 +102,19 @@ export type Request =
   /** The caller's own account: getMe, updateMe, replaceMyZones. */
   | { readonly action: "account.own"; readonly ownerId: string }
   /**
+   * S04: opening an account through one of its cases (openStudioAccount; spec §19, §32; ADR-058), after
+   * `studio.call`: any account but the operator's own, whose data and sessions aren't theirs to act on as
+   * support (FORBIDDEN).
+   */
+  | { readonly action: "account.open"; readonly accountId: string }
+  /**
+   * S04: an access to an account (getStudioAccount, revokeStudioAccountSessions, recordStudioAccountRequest,
+   * and a replay of openStudioAccount), after `studio.call`, with its operator as the database has it: its
+   * operator alone. Another operator's is missing, exactly as one that isn't there (T7). Whether it is still
+   * live is `accessLive`'s.
+   */
+  | { readonly action: "account.access"; readonly operatorId: string }
+  /**
    * A buyer's suggestion of a missing product, with its buyer as the database has it
    * (getMyCatalogSuggestion, answerCatalogSuggestion; B06, B08; cat §6.3; FQ55): its buyer alone. To
    * anyone else, a shop's staff and its owner included, it's missing (T7); Studio reads it through its
@@ -315,6 +328,27 @@ function mayUpload(
  * The decision for `actor` on `request` at the server's time `now`, which only the time module's
  * clocks make (T1). Pure: the caller gives the facts and acts on the answer.
  */
+/** An access to an account as the database has it (`account.access`; ADR-058), its instants in microseconds. */
+export interface AccessFacts {
+  readonly openedAt: bigint;
+  readonly expiresAt: bigint;
+  readonly caseState: string;
+  /** When its case was first resolved, if it was: an appeal leaves the case not resolved, never the access live. */
+  readonly caseResolvedAt: bigint | null;
+}
+
+/**
+ * Whether an access still opens its account at `now` (ADR-058; T1, T13): from its opening to its hour, and
+ * only while its case hasn't been resolved since it opened. An appeal reopens the case, never the access;
+ * a clock before its opening (a clock set back) reads it as ended rather than as live.
+ */
+export function accessLive(facts: AccessFacts, now: ServerNow): boolean {
+  const at = now.epochMicroseconds;
+  if (at < facts.openedAt || at >= facts.expiresAt) return false;
+  if (facts.caseState === "resolved") return false;
+  return facts.caseResolvedAt === null || facts.caseResolvedAt < facts.openedAt;
+}
+
 export function decide(actor: Actor, request: Request, now: ServerNow): Decision {
   if (request.action === "studio.sign_in") return request.roles.length > 0 ? ALLOW : refuse("FORBIDDEN");
   if (request.action === "storefront.public") {
@@ -328,6 +362,14 @@ export function decide(actor: Actor, request: Request, now: ServerNow): Decision
     // session whose second factor is verified and who holds one of the roles the operation names.
     if (actor.kind !== "studio" || !actor.secondFactorVerified) return refuse("FORBIDDEN");
     return actor.roles.some((role) => request.roles.includes(role)) ? ALLOW : refuse("FORBIDDEN");
+  }
+  if (request.action === "account.open") {
+    if (actor.kind !== "studio") return refuse("FORBIDDEN");
+    return actor.userId === request.accountId ? refuse("FORBIDDEN") : ALLOW;
+  }
+  if (request.action === "account.access") {
+    if (actor.kind !== "studio") return refuse("FORBIDDEN");
+    return actor.userId === request.operatorId ? ALLOW : refuse("NOT_FOUND");
   }
   // Everything else is the app's, for an account signed in to it: a Studio session isn't one.
   if (actor.kind !== "person") return refuse("UNAUTHENTICATED");

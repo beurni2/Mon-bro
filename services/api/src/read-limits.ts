@@ -1,6 +1,7 @@
 // The per-account limit on the counted reads (docs/plans/stage-2-read-limits.md; slice 2c's part 2
 // privacy review, finding 1; spec §32; T1, T73). countCatalogRegistrations counts a zone's
-// registrations; an account may read them only so often, so it can't poll a zone's counts. Each scope
+// registrations; an account may read them only so often, so it can't poll a zone's counts. Studio's
+// searchStudioAccounts takes account_searches' for the operator, the same way (./studio-accounts.ts). Each scope
 // keeps its own window per account in `app.read_limit` (db/migrations/0022), which holds the window's
 // start and its count, never what was asked.
 //
@@ -45,6 +46,11 @@ export const READ_LIMITS = {
   thread_messages: { reads: 60, window: 10 * MINUTE },
   /** reissuePickupCode (B23): an account's new pickup codes (spec §14; T13: throttled); the contract says so. */
   pickup_reissues: { reads: 5, window: 60 * MINUTE },
+  /**
+   * searchStudioAccounts (S04): an operator's searches, so the end of a number can't be walked digit by digit
+   * to a whole number without a case or a reason (T13; FQ75); the contract says so.
+   */
+  account_searches: { reads: 20, window: 10 * MINUTE },
 } as const;
 
 export type ReadScope = keyof typeof READ_LIMITS;

@@ -1155,6 +1155,28 @@ export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Recor
     SupportMoney: ["paid_online_xof", "paid_at_counter_xof", "refund_due_xof"],
     SupportAppeal: ["statement", "sent_at", "answer", "answered_at"],
     PrivatePhoto: ["id", "url", "url_expires_at"],
+    // S04's accounts (slice 8's part 2; T13): masked when found, the reference and the number's last two
+    // digits; opened through a case with a reason, still masked: its state, its zones, its app sessions
+    // still usable, its cases; what was done through the access. Never a name, a whole number or a code.
+    StudioAccountSearchResult: ["items", "more", "server_time"],
+    StudioAccountMatch: ["account_id", "reference", "phone_suffix", "cases"],
+    StudioCaseRef: ["id", "reference", "kind", "state"],
+    StudioAccountView: ["access", "account", "allowed_actions", "server_time"],
+    StudioAccountAccess: ["id", "case", "reason", "opened_by", "opened_at", "expires_at"],
+    StudioAccount: ["id", "reference", "phone_suffix", "state", "zones", "active_sessions", "created_at", "cases"],
+    StudioAccountAction: [
+      "id",
+      "kind",
+      "case",
+      "reason",
+      "by",
+      "at",
+      "sessions_ended",
+      "state_before",
+      "state_after",
+      "active_sessions_after",
+      "server_time",
+    ],
   },
 };
 

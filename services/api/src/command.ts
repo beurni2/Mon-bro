@@ -343,8 +343,11 @@ export interface AuditEvent {
     | "shop_type"
     | "catalog_image"
     | "branch_product"
-    | "support_case";
-  readonly targetId: string;
+    | "support_case"
+    | "account"
+    /** None only for a search of accounts, which records who and when, never what (0033; T13). */
+    | null;
+  readonly targetId: string | null;
   /**
    * Always given, except with an approval, an accept or a match, whose reasons the contract makes
    * optional (db/migrations/0008, 0010), with a category's creation and its schema's saves and
@@ -352,7 +355,8 @@ export interface AuditEvent {
    * with a shop type's creation and changes (0016), with a library image's creation and approval
    * (0017), with a branch's registrations and their changes (0018), and with an approval of a shop's
    * proposal and the shop's answer and withdrawal (0020), and with Studio's resolution of a buyer's
-   * suggestion (0021), and with Studio's take, note, message and evidence read on a support case (0032).
+   * suggestion (0021), and with Studio's take, note, message and evidence read on a support case (0032), and with a case Studio
+   * opens for an account and a search of accounts (0033).
    */
   readonly reason: string | null;
   readonly requestId: string;

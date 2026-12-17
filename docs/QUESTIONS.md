@@ -506,3 +506,4 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - **Default:** a pickup problem opens on a reservation while no case holds it: beside a case of another kind, or beside a pickup problem resolved and under appeal (whose hold ended with its resolution). Every other case keeps one case not resolved (open, in review or appealed) per subject, a pickup problem not resolved included, so an `other` case about a held reservation is refused: add to the pickup problem.
     - The other readings: one case per subject whatever its kind (the contract's text alone); Studio turns an `other` case into a pickup problem; a reservation names no `other` case while it reads reserved.
     - Needed by: the api lane's slice 8 (`api/st2-support`) and the app lane's B30.
+    - Decided by the founder on 17 December 2026, in the api thread, by choosing "Merge at 2c370d7" on PR #180's decision card, which named FQ90's default as standing (03:34 UTC): the default.
