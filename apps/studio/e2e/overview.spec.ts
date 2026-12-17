@@ -77,15 +77,15 @@ test("the six queues come in F47's order, and each built queue with cases waitin
     /^Dossiers à résoudre\s*3\s*Traiter les dossiers d’assistance$/u,
     /^Demandes signalées\s*0\s*Aucun dossier à traiter$/u,
     /^Avis signalés\s*1\s*Examiner les avis$/u,
-    // S04 / Messages signalés isn't built yet: the count, and no link (T49).
-    /^Messages signalés\s*2$/u,
+    /^Messages signalés\s*2\s*Examiner les messages$/u,
   ]);
-  await expect(tiles.getByRole("link")).toHaveCount(4);
+  await expect(tiles.getByRole("link")).toHaveCount(5);
   await expect(tiles.getByRole("link", { name: "Traiter les dossiers d’assistance" })).toHaveAttribute(
     "href",
     "/litiges/dossiers",
   );
   await expect(tiles.getByRole("link", { name: "Examiner les avis" })).toHaveAttribute("href", "/litiges/avis");
+  await expect(tiles.getByRole("link", { name: "Examiner les messages" })).toHaveAttribute("href", "/litiges/messages");
   await accessible(page);
   await shoot(page, "S01-bureau-files-litiges");
 });
@@ -103,6 +103,7 @@ test("support's overview links only the queues support may list, never the catal
     "Examiner les dossiers",
     "Traiter les dossiers d’assistance",
     "Examiner les avis",
+    "Examiner les messages",
   ]);
 });
 

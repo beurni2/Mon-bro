@@ -41,6 +41,8 @@ import type {
   StudioStaffList,
   StudioSupportCase,
   StudioSupportCasePage,
+  StudioMessageReport,
+  StudioMessageReportPage,
   StudioReviewReport,
   StudioReviewReportPage,
   StudioCatalogImage,
@@ -105,6 +107,8 @@ export type SupportCaseBody = Answer<typeof StudioSupportCase>;
 export type SupportCasePageBody = Answer<typeof StudioSupportCasePage>;
 export type ReviewReportBody = Answer<typeof StudioReviewReport>;
 export type ReviewReportPageBody = Answer<typeof StudioReviewReportPage>;
+export type MessageReportBody = Answer<typeof StudioMessageReport>;
+export type MessageReportPageBody = Answer<typeof StudioMessageReportPage>;
 export type CatalogImageBody = Answer<typeof StudioCatalogImage>;
 export type CatalogImagePageBody = Answer<typeof StudioCatalogImagePage>;
 export type CatalogImageUploadBody = Answer<typeof CatalogImageUpload>;
@@ -178,6 +182,9 @@ export type OperationId =
   | "listStudioReviewReports"
   | "getStudioReviewReport"
   | "decideStudioReviewReport"
+  | "listStudioMessageReports"
+  | "getStudioMessageReport"
+  | "decideStudioMessageReport"
   | "createStudioCatalogUpload"
   | "listStudioCatalogImages"
   | "getStudioCatalogImage"

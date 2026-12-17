@@ -45,6 +45,11 @@ const LINKS: Readonly<Partial<Record<QueueName, QueueLink>>> = {
   },
   support_cases: { href: "/litiges/dossiers", label: "overview.reviewCases", operation: "listStudioSupportCases" },
   review_reports: { href: "/litiges/avis", label: "overview.reviewReviews", operation: "listStudioReviewReports" },
+  message_reports: {
+    href: "/litiges/messages",
+    label: "overview.reviewMessages",
+    operation: "listStudioMessageReports",
+  },
 };
 
 export interface QueueTile {

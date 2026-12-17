@@ -1,10 +1,12 @@
-// S04 / Avis signalé's decision on Studio's server (spec §19, §20; ux §19; T6, T54): keep the
-// reported review or hide it, with the reason. The server action (./actions.ts) runs it for the
-// report's form (./decision.tsx).
-// - One command, `decideStudioReviewReport`, with an Idempotency-Key kept while the report and the
-//   body are the same (src/command.ts keyFor): a double press or a retry after a lost answer gets the
-//   first receipt, never a second decision. The contract doesn't version a report, so there's no
-//   If-Match; a report already decided answers STATE_CONFLICT.
+// S04's decisions on a reported review (Avis signalé) or message (Message signalé) on Studio's server
+// (spec §19, §20; ux §19; T6, T54): keep what was reported or hide it, with the reason. Each page's
+// server action (avis/[id]/actions.ts, messages/[id]/actions.ts) runs it for the report's form
+// (./report-decision.tsx).
+// - One command, `decideStudioReviewReport` or `decideStudioMessageReport`, with an Idempotency-Key
+//   kept while the report and the body are the same (src/command.ts keyFor): a double press or a
+//   retry after a lost answer gets the first receipt, never a second decision. The contract doesn't
+//   version a report, so there's no If-Match; a report already decided answers STATE_CONFLICT. A
+//   message's decision decides its other open reports with it (the contract's decideStudioMessageReport).
 // - An attempt that got no answer may have been recorded: the page says so, and a retry with nothing
 //   changed sends the same key, whose answer settles it. Until then it stays in doubt (`unanswered`,
 //   src/command.ts unansweredAfter). If the operator then edits the choice or the reason, the new key
@@ -16,7 +18,7 @@
 //   session, which only the caller can act on.
 import { randomUUID } from "node:crypto";
 
-import { call, type ReviewReportBody } from "../../../../../src/api.ts";
+import { call } from "../../../src/api.ts";
 import {
   answerOf,
   clip,
@@ -27,10 +29,24 @@ import {
   unansweredAfter,
   unansweredOf,
   type CommandKey,
-} from "../../../../../src/command.ts";
-import { decisionBody, outcomeOf, reportIdOf, type Missing, type Typed } from "../../../../../src/review-reports.ts";
-import type { StudioRole } from "../../../../../src/roles.ts";
-import { viewerRoles } from "../../../../../src/viewer.ts";
+} from "../../../src/command.ts";
+import { decisionBody, outcomeOf, reportIdOf, type Missing, type Typed } from "../../../src/review-reports.ts";
+import type { StudioRole } from "../../../src/roles.ts";
+import { viewerRoles } from "../../../src/viewer.ts";
+
+/** What was reported: a review (S04 / Avis signalé) or a thread's message (S04 / Message signalé). */
+export type ReportKind = "review" | "message";
+
+/** Each kind's decision: its operation and its path. */
+const DECISIONS = {
+  review: { operation: "decideStudioReviewReport", path: "/v1/studio/review-reports" },
+  message: { operation: "decideStudioMessageReport", path: "/v1/studio/message-reports" },
+} as const satisfies Readonly<
+  Record<
+    ReportKind,
+    { readonly operation: "decideStudioReviewReport" | "decideStudioMessageReport"; readonly path: string }
+  >
+>;
 
 /** How the last send ended, as the page says it. */
 export type Result =
@@ -46,7 +62,9 @@ export type Result =
   | { readonly kind: "forbidden"; readonly roles: readonly StudioRole[] | null; readonly reference: string };
 
 export interface DecisionState {
-  /** The report the key is for: a state from another report's page sends nothing under its key. */
+  /** What was reported, and the report the key is for: a state from another report's page sends
+   * nothing under its key. */
+  readonly kind?: ReportKind;
   readonly report?: string;
   /** The key and the body it was last sent with (T54); none before the first send. */
   readonly command?: CommandKey;
@@ -87,25 +105,28 @@ export function typedOf(fields: { readonly outcome: unknown; readonly reason: un
  */
 export function stateOf(value: unknown): DecisionState {
   if (!isRecord(value)) return UNSENT;
+  const kind = value["kind"] === "review" || value["kind"] === "message" ? value["kind"] : null;
   const report = reportIdOf(value["report"]);
   const command = commandOf(value["command"]);
-  if (report === null || command === null) return UNSENT;
-  return { report, command, ...unansweredOf(value["unanswered"]) };
+  if (kind === null || report === null || command === null) return UNSENT;
+  return { kind, report, command, ...unansweredOf(value["unanswered"]) };
 }
 
 const next = (state: DecisionState, reread = false): DecisionOutcome => ({ ended: false, state, reread });
 
-/** Sends the decision on `report` from what the form held. */
+/** Sends the decision on the `kind`'s `report` from what the form held. */
 export async function decide(
   previous: DecisionState,
+  kind: ReportKind,
   report: string,
   typed: Typed,
   token: string,
   mock: string | undefined,
 ): Promise<DecisionOutcome> {
   // A state from another report's page keeps nothing: its key is that report's.
-  const from = previous.report === report ? previous : UNSENT;
+  const from = previous.kind === kind && previous.report === report ? previous : UNSENT;
   const kept = {
+    kind,
     report,
     ...(from.command === undefined ? {} : { command: from.command }),
     ...(from.unanswered === undefined ? {} : { unanswered: from.unanswered }),
@@ -115,17 +136,19 @@ export async function decide(
     return next({ ...kept, last: { typed, result: { kind: "missing", fields: checked.missing } } });
   const { body } = checked;
   const current = from.command ?? { key: randomUUID(), sentFor: null };
-  const command = keyFor(current, await digestOf({ report, body }), randomUUID);
-  const result = await call<ReviewReportBody>("decideStudioReviewReport", {
+  const command = keyFor(current, await digestOf({ kind, report, body }), randomUUID);
+  const { operation, path } = DECISIONS[kind];
+  // The answer isn't read: the page reads the report again (`reread`).
+  const result = await call<unknown>(operation, {
     method: "post",
-    path: `/v1/studio/review-reports/${encodeURIComponent(report)}/decision`,
+    path: `${path}/${encodeURIComponent(report)}/decision`,
     body,
     token,
     idempotencyKey: command.key,
     mock,
   });
   const unanswered = unansweredAfter(from.unanswered, command.key, answerOf(result));
-  const base = { report, command, ...(unanswered === undefined ? {} : { unanswered }) };
+  const base = { kind, report, command, ...(unanswered === undefined ? {} : { unanswered }) };
   const ending = (outcome: Result, reread = false, state: DecisionState = base) =>
     next({ ...state, last: { typed, result: outcome } }, reread);
   if (result.ok) return ending({ kind: "done" }, true);
