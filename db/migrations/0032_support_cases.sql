@@ -101,17 +101,19 @@ CREATE TABLE app.support_case (
   CHECK (updated_at >= opened_at)
 );
 ALTER TABLE app.support_case ENABLE ROW LEVEL SECURITY;
--- One case not resolved per subject: the command decides it under the subject's lock first.
+-- One case not resolved (open, in review or appealed) per subject: the command decides it under the
+-- subject's lock first. A reservation's pickup problem apart (FQ90): one holds it at a time, beside a case of
+-- another kind or a pickup problem under appeal.
+CREATE UNIQUE INDEX support_case_one_hold_per_reservation ON app.support_case (reservation_id)
+  WHERE reservation_id IS NOT NULL AND kind = 'pickup_problem' AND resolved_at IS NULL;
 CREATE UNIQUE INDEX support_case_one_open_per_reservation ON app.support_case (reservation_id)
-  WHERE reservation_id IS NOT NULL AND resolved_at IS NULL;
+  WHERE reservation_id IS NOT NULL AND kind <> 'pickup_problem' AND state <> 'resolved';
 CREATE UNIQUE INDEX support_case_one_open_per_purchase ON app.support_case (purchase_id)
-  WHERE purchase_id IS NOT NULL AND resolved_at IS NULL;
+  WHERE purchase_id IS NOT NULL AND state <> 'resolved';
 CREATE UNIQUE INDEX support_case_one_open_per_intent ON app.support_case (intent_id)
-  WHERE intent_id IS NOT NULL AND resolved_at IS NULL;
--- The buyer's list (listMySupportCases): their own, by last change.
-CREATE INDEX support_case_by_user ON app.support_case (user_id, updated_at DESC, id COLLATE "C");
--- Studio's queue (listStudioSupportCases): holds first, then the oldest open.
-CREATE INDEX support_case_queue ON app.support_case (opened_at, id COLLATE "C") WHERE resolved_at IS NULL;
+  WHERE intent_id IS NOT NULL AND state <> 'resolved';
+-- The buyer's list (listMySupportCases): their own.
+CREATE INDEX support_case_by_user ON app.support_case (user_id);
 CREATE TRIGGER support_case_kept BEFORE DELETE ON app.support_case
   FOR EACH ROW EXECUTE FUNCTION app.refuse_change('a support case is kept');
 CREATE TRIGGER support_case_no_truncate BEFORE TRUNCATE ON app.support_case
@@ -189,6 +191,21 @@ CREATE TABLE app.support_case_event (
   CHECK (photos = 0 OR kind IN ('opened', 'evidence_added', 'buyer_message'))
 );
 ALTER TABLE app.support_case_event ENABLE ROW LEVEL SECURITY;
+-- A case Studio opened for an account has no buyer in it (StudioSupportCase.opened_by): nothing is written
+-- to its buyer, and nothing comes from them.
+CREATE FUNCTION app.check_support_case_event() RETURNS trigger
+  LANGUAGE plpgsql SET search_path = '' AS $$
+BEGIN
+  IF NEW.kind IN ('evidence_added', 'buyer_message', 'appealed', 'support_message')
+     AND NOT EXISTS (SELECT 1 FROM app.support_case c WHERE c.id = NEW.case_id AND c.opened_by = 'buyer') THEN
+    RAISE EXCEPTION 'app.support_case_event: insert refused: a case Studio opened has no buyer to write to'
+      USING ERRCODE = 'integrity_constraint_violation';
+  END IF;
+  RETURN NEW;
+END
+$$;
+CREATE TRIGGER support_case_event_buyer BEFORE INSERT ON app.support_case_event
+  FOR EACH ROW EXECUTE FUNCTION app.check_support_case_event();
 CREATE TRIGGER support_case_event_kept BEFORE UPDATE OR DELETE ON app.support_case_event
   FOR EACH ROW EXECUTE FUNCTION app.refuse_change('a case''s history is append-only');
 CREATE TRIGGER support_case_event_no_truncate BEFORE TRUNCATE ON app.support_case_event
@@ -283,18 +300,39 @@ BEGIN
 END
 $$;
 
--- A case's write checks its reservation too, so a resolution can't leave a hold, nor a hold its case.
+-- A pickup problem's opening and its resolution check its reservation's hold too, so a resolution can't
+-- leave a hold, nor a hold its case. Only the hold's clauses: the request's state may move on after the
+-- reservation ends (Clôturer, Renouveler, 0027), which the reservation's own writes check. Each of these
+-- writes holds the reservation's lock (ADR-057); a case's other writes check nothing here.
 CREATE FUNCTION app.support_case_kept_whole() RETURNS trigger
   LANGUAGE plpgsql SET search_path = '' AS $$
+DECLARE
+  r app.reservation;
 BEGIN
-  IF NEW.reservation_id IS NOT NULL THEN
-    PERFORM app.check_reservation_whole(NEW.reservation_id);
+  SELECT * INTO r FROM app.reservation x WHERE x.id = NEW.reservation_id;
+  IF (r.on_hold AND r.state <> 'reserved')
+     OR (r.state = 'reserved'
+         AND r.on_hold <> EXISTS (SELECT 1 FROM app.support_case c
+                                  WHERE c.reservation_id = r.id AND c.kind = 'pickup_problem'
+                                    AND c.resolved_at IS NULL))
+     OR (r.state = 'resolved')
+        <> EXISTS (SELECT 1 FROM app.support_case c
+                   WHERE c.reservation_id = r.id AND c.outcome = 'reservation_cancelled') THEN
+    RAISE EXCEPTION 'app.support_case: commit refused: a reservation is held exactly while a pickup problem not resolved names it'
+      USING ERRCODE = 'integrity_constraint_violation';
   END IF;
   RETURN NULL;
 END
 $$;
-CREATE CONSTRAINT TRIGGER support_case_whole AFTER INSERT OR UPDATE ON app.support_case
-  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION app.support_case_kept_whole();
+CREATE CONSTRAINT TRIGGER support_case_whole AFTER INSERT ON app.support_case
+  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
+  WHEN (NEW.kind = 'pickup_problem' AND NEW.reservation_id IS NOT NULL)
+  EXECUTE FUNCTION app.support_case_kept_whole();
+CREATE CONSTRAINT TRIGGER support_case_resolution_whole AFTER UPDATE ON app.support_case
+  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
+  WHEN (NEW.kind = 'pickup_problem' AND NEW.reservation_id IS NOT NULL
+        AND (OLD.resolved_at IS DISTINCT FROM NEW.resolved_at OR OLD.outcome IS DISTINCT FROM NEW.outcome))
+  EXECUTE FUNCTION app.support_case_kept_whole();
 
 -- ---- Studio's steps on a case, in the audit trail (spec §19, §32): who took, noted, wrote, resolved or
 -- answered it, and each read of its evidence, with the request; the reason of a resolution and an appeal's

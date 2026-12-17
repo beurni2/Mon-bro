@@ -56,6 +56,17 @@ const decide = (who: Who, caseId: string, body: Json, version: number | null, ke
   });
 const resolve = (outcome: string): Json => ({ action: "resolve", outcome, message: MESSAGE, reason: REASON });
 const reservationOf = (who: Who, id: string) => call(kit, "GET", `/v1/reservations/${id}`, who?.access);
+/** The overview's count of cases not resolved (S04's tile). */
+const waiting = async (who: Who) =>
+  ((await call(kit, "GET", "/v1/studio/overview", who?.access)).json<Json>()["queues"] as Json[]).find(
+    (one) => one["queue"] === "support_cases",
+  )?.["open"];
+/** An answer without its `server_time`, which every read moves. */
+const timeless = (answer: LightMyRequestResponse): Json => {
+  const { server_time: time, ...rest } = answer.json<Json>();
+  expect(time).toEqual(expect.any(String));
+  return rest;
+};
 const codeOf = (answer: LightMyRequestResponse) => answer.json<Json>()["code"];
 const micros = (instant: string): bigint => BigInt(Date.parse(instant)) * 1000n;
 
@@ -303,6 +314,40 @@ describe("createSupportCase (B30; spec §14, §17; T1, T7, T46, T54)", () => {
     ).toBe("STATE_CONFLICT");
   });
 
+  it("keeps one case not resolved per subject, an appealed one among them, as the overview counts them; a pickup problem opens beside a case of another kind, or one under appeal (FQ90)", async () => {
+    const admin = await operator(kit, "admin");
+    const { awa, reservation } = await counter.world();
+    const other = (statement: string): Json => ({
+      kind: "other",
+      subject: { type: "reservation", id: idOf(reservation) },
+      statement,
+    });
+    const before = (await waiting(admin)) as number;
+    const asked = made(await open(awa, other("Une question sur le retrait.")));
+    // FQ90: the pickup problem holds the reservation beside the other case; nothing else opens beside them.
+    const held = made(await open(awa, pickup(idOf(reservation))));
+    expect(held).toMatchObject({ on_hold: true });
+    expect(codeOf(await open(awa, other("Encore une question.")))).toBe("STATE_CONFLICT");
+    expect(codeOf(await open(awa, pickup(idOf(reservation))))).toBe("STATE_CONFLICT");
+    expect(await waiting(admin)).toBe(before + 2);
+    // Resolved, then appealed: an appealed case is waiting again, on the overview and for its subject.
+    const closed = made(await decide(admin, idOf(asked), resolve("closed"), 1));
+    made(await decide(admin, idOf(held), resolve("hold_lifted"), 1));
+    expect(await waiting(admin)).toBe(before);
+    made(await appeal(awa, idOf(asked)));
+    made(await appeal(awa, idOf(held)));
+    expect(await waiting(admin)).toBe(before + 2);
+    expect(codeOf(await open(awa, other("Encore une question.")))).toBe("STATE_CONFLICT");
+    // A pickup problem under appeal holds nothing: a new one holds the reservation again (FQ90).
+    const again = made(await open(awa, pickup(idOf(reservation), { statement: "Toujours rien au comptoir." })));
+    expect(again).toMatchObject({ on_hold: true });
+    expect(await waiting(admin)).toBe(before + 3);
+    // The appeal answered, the case is resolved again.
+    const answer = { action: "answer_appeal", message: "Décision maintenue.", reason: "Rien de neuf." };
+    made(await decide(admin, idOf(asked), answer, (closed["version"] as number) + 1));
+    expect(await waiting(admin)).toBe(before + 2);
+  });
+
   it("opens a case about the account or a request, holding nothing: the request by its reference and title, never its budget (T8)", async () => {
     const zone = await counter.area();
     await counter.seller(zone.id, 1);
@@ -443,6 +488,19 @@ describe("the buyer's reads (getSupportCase, listMySupportCases; T7, T9)", () =>
     });
     expect(at.branchId).toEqual(expect.any(String));
   });
+  it("shows the buyer nothing of a note (T46): their case as it was but the server's time, in the same place in their list", async () => {
+    const { awa, caseId } = await heldWorld();
+    kit.clock.advance(1_000);
+    made(await open(awa, { kind: "deletion_request", statement: "Supprimez mon compte." }));
+    kit.clock.advance(1_000);
+    const before = timeless(await mine(awa, caseId));
+    const listed = timeless(await myCases(awa, "?limit=100"));
+    const support = await operator(kit, "support");
+    made(await step(support, caseId, { action: "note", text: NOTE }, 1));
+    kit.clock.advance(1_000);
+    expect(timeless(await mine(awa, caseId))).toEqual(before);
+    expect(timeless(await myCases(awa, "?limit=100"))).toEqual(listed);
+  });
 });
 
 describe("addSupportCaseMessage and appealSupportCase (B30; FQ72)", () => {
@@ -495,6 +553,41 @@ describe("addSupportCaseMessage and appealSupportCase (B30; FQ72)", () => {
     const read = (await mine(awa, caseId)).json<Json>();
     expect(read).toMatchObject({ state: "resolved", appeal: { answer: "Décision maintenue." } });
     expect(JSON.stringify(read)).not.toContain("Preuves insuffisantes.");
+  });
+  it("goes on once the purchase is handed over and its request closed or opened again: an appeal, a note, an answer, a new case about it (the hold's rules alone checked)", async () => {
+    const admin = await operator(kit, "admin");
+    const support = await operator(kit, "support");
+    for (const then of ["closure", "renewal"]) {
+      const { awa, at, intent, reservation, purchaseId, code, caseId } = await heldWorld();
+      const lifted = made(await decide(admin, caseId, resolve("hold_lifted"), 1));
+      await counter.handedOver(at, purchaseId, code);
+      const [row] = await kit.sql<{ version: number }[]>`SELECT version FROM app.intent WHERE id = ${idOf(intent)}`;
+      const moved = await call(kit, "POST", `/v1/intents/${idOf(intent)}/${then}`, awa.access, {
+        payload: {},
+        headers: { ...keyed(randomUUID()), ...versioned(row?.version ?? 0) },
+      });
+      expect(moved.statusCode, moved.body).toBe(201);
+      const version = lifted["version"] as number;
+      expect(made(await appeal(awa, caseId))).toMatchObject({ state: "appealed" });
+      made(await step(support, caseId, { action: "note", text: NOTE }, version + 1));
+      const answer = { action: "answer_appeal", message: "Décision maintenue.", reason: "Retrait fait." };
+      expect(made(await decide(admin, caseId, answer, version + 2))).toMatchObject({ state: "resolved" });
+      const about = made(
+        await open(awa, {
+          kind: "other",
+          subject: { type: "reservation", id: idOf(reservation) },
+          statement: "Le reçu est faux.",
+        }),
+      );
+      expect(about).toMatchObject({ on_hold: false, subject: { type: "reservation", id: idOf(reservation) } });
+      made(
+        await open(awa, {
+          kind: "purchase_problem",
+          subject: { type: "purchase", id: purchaseId },
+          statement: "L'écran a un défaut.",
+        }),
+      );
+    }
   });
 });
 
@@ -634,6 +727,62 @@ describe("Studio's queue and steps (S04; spec §19, §32; FQ71; T13, T54)", () =
       { target_id: idOf(opened), actor_id: support.id },
     ]);
   });
+  it("keeps a case Studio opened (part 2) from its account's buyer: words to them STATE_CONFLICT, their steps as on a missing case, no event at a take, a note or a resolution", async () => {
+    const awa = await counter.shopper([]);
+    const support = await operator(kit, "support");
+    const admin = await operator(kit, "admin");
+    const caseId = await studioOpened(awa.id, admin.id);
+    const words = { action: "message", text: MESSAGE };
+    expect(codeOf(await step(support, caseId, words, 1))).toBe("STATE_CONFLICT");
+    expect((await add(awa, caseId, { text: "Bonjour." })).statusCode).toBe(404);
+    const taken = made(await step(support, caseId, { action: "take" }, 1));
+    const noted = made(await step(support, caseId, { action: "note", text: NOTE }, taken["version"] as number));
+    expect(codeOf(await step(support, caseId, words, noted["version"] as number))).toBe("STATE_CONFLICT");
+    const closed = made(await decide(admin, caseId, resolve("closed"), noted["version"] as number));
+    expect(closed).toMatchObject({ state: "resolved", opened_by: "studio", resolution: { outcome: "closed" } });
+    expect((await appeal(awa, caseId)).statusCode).toBe(404);
+    expect(await events(caseId)).toEqual([]);
+  });
+
+  it("pages the queue by its cursor: every case once, in the queue's order; the resolved after those waiting, the oldest first", async () => {
+    const awa = await counter.shopper([]);
+    const admin = await operator(kit, "admin");
+    const first = made(await open(awa, { kind: "deletion_request", statement: "Supprimez mon compte." }));
+    kit.clock.advance(1_000);
+    const second = made(await open(awa, { kind: "other", statement: "Une question." }));
+    kit.clock.advance(1_000);
+    const third = made(await open(awa, { kind: "other", statement: "Une autre question." }));
+    made(await decide(admin, idOf(first), resolve("closed"), 1));
+    const walk = async (limit: number): Promise<Json[]> => {
+      const seen: Json[] = [];
+      let cursor: string | undefined;
+      do {
+        const page = (
+          await queue(admin, `?limit=${String(limit)}${cursor === undefined ? "" : `&cursor=${cursor}`}`)
+        ).json<Json>();
+        seen.push(...(page["items"] as Json[]));
+        cursor = page["next_cursor"] as string | undefined;
+      } while (cursor !== undefined);
+      return seen;
+    };
+    const paged = await walk(2);
+    expect(paged.map(idOf)).toEqual((await walk(100)).map(idOf));
+    expect(new Set(paged.map(idOf)).size).toBe(paged.length);
+    const rank = (item: Json) => [
+      item["on_hold"] === true ? 0 : 1,
+      item["state"] === "resolved" ? 1 : 0,
+      Date.parse(item["opened_at"] as string),
+    ];
+    const inOrder = (a: Json, b: Json) => {
+      const [x, y] = [rank(a), rank(b)];
+      const at = x.findIndex((value, i) => value !== y[i]);
+      return at < 0 || (x[at] ?? 0) < (y[at] ?? 0);
+    };
+    expect(paged.every((item, i) => i === 0 || inOrder(paged[i - 1] as Json, item))).toBe(true);
+    const position = (one: Json) => paged.findIndex((item) => idOf(item) === idOf(one));
+    expect(position(second)).toBeLessThan(position(third));
+    expect(position(third)).toBeLessThan(position(first));
+  });
 });
 
 describe("resolving a held case (resolveStudioSupportCase; spec §14, §17; FQ71, FQ73; T22, T23)", () => {
@@ -742,6 +891,29 @@ describe("resolving a held case (resolveStudioSupportCase; spec §14, §17; FQ71
       resolution: { outcome: "closed" },
     });
   });
+  it("lifts the hold to the end of the branch's next opening period when the time left ends while it's closed (FQ73, FQ47), the time left winning", async () => {
+    // Wednesday 6 January 2027 at 08:40, in branch time (UTC+0): 24 hours fall on Thursday, closed, so the
+    // deadline is Saturday at 13:00, 76 hours 20 minutes away. (The clock only moves forward here.)
+    kit.clock.set("2027-01-06T08:40:00Z");
+    const hours = [
+      { day: "saturday", opens: "09:00", closes: "13:00" },
+      { day: "monday", opens: "08:00", closes: "19:00" },
+    ];
+    const zone = await counter.area();
+    const at = await counter.seller(zone.id, 2);
+    await kit.sql`UPDATE app.branch SET hours = ${kit.sql.json(hours)}, version = version + 1 WHERE id = ${at.branchId}`;
+    const { awa, reservation } = await counter.bought(at, zone.id);
+    expect(reservation["deadline"]).toBe("2027-01-09T13:00:00.000Z");
+    const opened = made(await open(awa, pickup(idOf(reservation))));
+    // Thursday at 10:00: the time left ends on Sunday at 14:20, closed, so Monday at 19:00; FQ47's 24 hours
+    // alone would give Saturday at 13:00.
+    kit.clock.set("2027-01-07T10:00:00Z");
+    const admin = await operator(kit, "admin");
+    const lifted = made(await decide(admin, idOf(opened), resolve("hold_lifted"), 1));
+    expect((lifted["resolution"] as Json)["new_deadline"]).toBe("2027-01-11T19:00:00.000Z");
+    const read = (await reservationOf(await counter.again(awa), idOf(reservation))).json<Json>();
+    expect(read).toMatchObject({ state: "reserved", on_hold: false, deadline: "2027-01-11T19:00:00.000Z" });
+  });
 });
 
 describe("races T24's locks settle, the case's first (ADR-057)", () => {
@@ -831,27 +1003,64 @@ describe("races T24's locks settle, the case's first (ADR-057)", () => {
     expect(decided.json<Json>()).toMatchObject({ code: "VERSION_CONFLICT", current_version: 2 });
   });
 
-  it("a hold at the deadline, racing the lapse: the case refused whichever runs first, the units released once (T1)", async () => {
-    for (const lapseFirst of [true, false]) {
-      const { awa, at, reservation } = await counter.world();
-      kit.clock.set(new Date(Date.parse(reservation["deadline"] as string)).toISOString());
-      const late = await counter.again(awa);
-      const lapse = () => lapseNow(idOf(reservation));
-      const hold = () => open(late, pickup(idOf(reservation)));
-      // Both take the reservation (the lapse after the line, the case after the request).
-      const lockReservation = async (tx: TransactionSql) => {
+  it("a hold at the deadline after the lapse took the reservation: released once, the case refused (T1)", async () => {
+    const { awa, at, reservation } = await counter.world();
+    kit.clock.set(new Date(Date.parse(reservation["deadline"] as string)).toISOString());
+    const late = await counter.again(awa);
+    // Both take the reservation (the lapse after the line, the case after the request).
+    const [lapsed, held] = await counter.inTurn(
+      async (tx) => {
         await tx`SELECT 1 FROM app.reservation WHERE id = ${idOf(reservation)} FOR UPDATE`;
-      };
-      if (lapseFirst) {
-        const [lapsed, held] = await counter.inTurn(lockReservation, lapse, hold);
-        expect(lapsed).toBe("released");
-        expect(codeOf(held)).toBe("STATE_CONFLICT");
+      },
+      () => lapseNow(idOf(reservation)),
+      () => open(late, pickup(idOf(reservation))),
+    );
+    expect(lapsed).toBe("released");
+    expect(codeOf(held)).toBe("STATE_CONFLICT");
+    expect(await reasons(at)).toEqual(["received", "reserve", "release"]);
+  });
+
+  it("a hold waiting on its photo across the deadline while the lapse waits on it: the clock read after the locks decides (T1); held, or released once", async () => {
+    for (const holdWins of [true, false]) {
+      const { awa, at, reservation } = await counter.world();
+      const deadline = Date.parse(reservation["deadline"] as string);
+      const photo = await evidence(awa.id);
+      kit.clock.set(new Date(deadline - 1).toISOString());
+      const buyer = await counter.again(awa);
+      let hold: Promise<LightMyRequestResponse> | undefined;
+      let lapse: Promise<string> | undefined;
+      await kit.sql.begin(async (tx) => {
+        const [me] = await tx<{ pid: number }[]>`SELECT pg_catalog.pg_backend_pid() AS pid`;
+        await tx`SELECT 1 FROM app.upload WHERE id = ${photo} FOR UPDATE`;
+        // The case takes the request and the reservation, then waits on its photo, the clock not read yet.
+        hold = open(buyer, pickup(idOf(reservation), { photo_upload_ids: [photo] }));
+        const held = await counter.waitingOn([me?.pid ?? 0], 1);
+        // The lapse, due, reads the reservation not held and waits on its lock to release it.
+        kit.clock.set(new Date(deadline).toISOString());
+        lapse = lapseNow(idOf(reservation));
+        await counter.waitingOn([me?.pid ?? 0, ...held], 2);
+        // The case reads the clock once its photo is let go: just before the deadline (as if it had read it
+        // before the lapse did, then committed while the lapse waited), or at it.
+        kit.clock.set(new Date(holdWins ? deadline - 1 : deadline).toISOString());
+      });
+      if (hold === undefined || lapse === undefined) throw new Error("cases: the race didn't start");
+      const [opened, lapsed] = await Promise.all([hold, lapse]);
+      const jobs = await kit.sql<{ state: string }[]>`
+        SELECT state FROM app.job WHERE kind = 'reservation.lapse' AND subject_id = ${idOf(reservation)}`;
+      expect(jobs.map((job) => job.state)).toEqual(["done"]);
+      if (holdWins) {
+        expect(opened.statusCode, opened.body).toBe(201);
+        expect(lapsed).toBe("held");
+        expect(await reasons(at)).toEqual(["received", "reserve"]);
+        expect((await reservationOf(buyer, idOf(reservation))).json<Json>()).toMatchObject({
+          state: "reserved",
+          on_hold: true,
+        });
       } else {
-        const held = await hold();
-        expect(codeOf(held)).toBe("STATE_CONFLICT");
-        expect(await lapse()).toBe("released");
+        expect(codeOf(opened)).toBe("STATE_CONFLICT");
+        expect(lapsed).toBe("released");
+        expect(await reasons(at)).toEqual(["received", "reserve", "release"]);
       }
-      expect(await reasons(at)).toEqual(["received", "reserve", "release"]);
     }
   });
 });

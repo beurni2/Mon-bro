@@ -22,7 +22,7 @@ const REFUSED = "23000";
 const CHECK = "23514";
 const UNIQUE = "23505";
 const AT = "2026-12-02T08:40:00Z";
-const WHOLE = "app.reservation_whole, app.support_case_whole";
+const WHOLE = "app.reservation_whole, app.support_case_whole, app.support_case_resolution_whole";
 /** Checks the reservation's and the case's commit-time rules at once, as at commit. */
 const whole = (sp: TransactionSql) => sp.unsafe(`SET CONSTRAINTS ${WHOLE} IMMEDIATE`);
 
@@ -97,6 +97,7 @@ describe("app.support_case", () => {
   it("is opened open at version 1 about a subject of its account's own; keeps what it's about; never deleted", async () => {
     const { awa, reservation } = await counter.world();
     const other = await counter.shopper([]);
+    const admin = await operator(kit, "admin");
     await rolledBack(sql, async (tx) => {
       const subject = { user: awa.id, reservation: idOf(reservation) };
       expect(await sqlState(tx, caseRow({ ...subject, state: "in_review" }))).toBe(REFUSED);
@@ -125,8 +126,27 @@ describe("app.support_case", () => {
         ),
       ).toBe(CHECK);
       expect(await sqlState(tx, (sp) => sp`DELETE FROM app.support_case WHERE id = ${cas}`)).toBe(REFUSED);
-      // One case not resolved per subject.
+      // One case not resolved per subject; a pickup problem beside a case of another kind, never two (FQ90).
       expect(await sqlState(tx, caseRow(subject))).toBe(UNIQUE);
+      const hold = { ...subject, kind: "pickup_problem", holdLeft: "04:00:00" };
+      expect(await sqlState(tx, caseRow(hold))).toBe("none");
+      expect(await sqlState(tx, caseRow(hold))).toBe(UNIQUE);
+      // Resolved, a case leaves its subject to another; appealed, it waits again, so it can't beside one.
+      await tx`
+        UPDATE app.support_case
+        SET state = 'resolved', outcome = 'closed', resolution_message = 'Clos.', resolution_reason = 'Motif.',
+            resolved_by = ${admin.id}, resolved_at = ${AT}, version = version + 1
+        WHERE id = ${cas}`;
+      expect(await sqlState(tx, caseRow(subject))).toBe("none");
+      expect(
+        await sqlState(
+          tx,
+          (sp) => sp`UPDATE app.support_case
+                     SET state = 'appealed', appeal_statement = 'Je conteste.', appealed_at = ${AT},
+                         version = version + 1
+                     WHERE id = ${cas}`,
+        ),
+      ).toBe(UNIQUE);
     });
   });
 
@@ -212,6 +232,27 @@ describe("app.support_case_event and app.support_case_photo", () => {
         await sqlState(tx, (sp) => sp`UPDATE app.support_case_event SET text = 'Autre.' WHERE case_id = ${cas}`),
       ).toBe(REFUSED);
       expect(await sqlState(tx, (sp) => sp`DELETE FROM app.support_case_event WHERE case_id = ${cas}`)).toBe(REFUSED);
+    });
+  });
+
+  it("takes no words to or from the buyer on a case Studio opened (part 2): Studio's notes and steps only", async () => {
+    const awa = await counter.shopper([]);
+    const admin = await operator(kit, "admin");
+    await rolledBack(sql, async (tx) => {
+      const cas = `cas_${randomUUID().replaceAll("-", "")}`;
+      await caseRow({ id: cas, user: awa.id, kind: "account_recovery", openedBy: "studio", opener: admin.id })(tx);
+      await tx`INSERT INTO app.support_case_event (case_id, position, kind, at, text, photos, operator_id)
+               VALUES (${cas}, 1, 'opened', ${AT}, 'Un problème.', 0, ${admin.id})`;
+      const event =
+        (kind: string, text: string | null, by: string | null, photos = 0) =>
+        (sp: TransactionSql) =>
+          sp`INSERT INTO app.support_case_event (case_id, position, kind, at, text, photos, operator_id)
+             VALUES (${cas}, 2, ${kind}, ${AT}, ${text}, ${photos}, ${by})`;
+      expect(await sqlState(tx, event("buyer_message", "Bonjour.", null))).toBe(REFUSED);
+      expect(await sqlState(tx, event("evidence_added", null, null, 1))).toBe(REFUSED);
+      expect(await sqlState(tx, event("appealed", "Je conteste.", null))).toBe(REFUSED);
+      expect(await sqlState(tx, event("support_message", "Bonjour.", admin.id))).toBe(REFUSED);
+      expect(await sqlState(tx, event("note", "Note.", admin.id))).toBe("none");
     });
   });
 

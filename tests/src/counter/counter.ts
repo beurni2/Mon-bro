@@ -125,7 +125,7 @@ export class Counter {
   }
 
   /** The backends waiting on a lock any of `pids` holds, once `count` of them wait. */
-  private async waitingOn(pids: readonly number[], count: number): Promise<number[]> {
+  async waitingOn(pids: readonly number[], count: number): Promise<number[]> {
     for (let look = 0; ; look += 1) {
       const rows = await this.kit.sql<{ pid: number }[]>`
         SELECT pid FROM pg_catalog.pg_stat_activity

@@ -76,6 +76,8 @@ export interface CaseRow {
   readonly version: number;
   readonly opened_us: string;
   readonly updated_us: string;
+  /** When the buyer's history last changed (`seenAt`): what the buyer reads as the case's last change. */
+  readonly seen_us: string;
   readonly account_reference: string;
   readonly phone_suffix: string;
   /** A pickup problem not resolved whose reservation is still held (`app.check_reservation_whole`). */
@@ -84,6 +86,14 @@ export interface CaseRow {
 
 const us = (tx: postgres.TransactionSql, column: postgres.PendingQuery<postgres.Row[]>) =>
   tx`(EXTRACT(EPOCH FROM ${column}) * 1000000)::int8::text`;
+
+/**
+ * The time of the case `c`'s last step its buyer reads (`BUYER_EVENTS`): the buyer's last change, so a note
+ * or another internal step moves nothing they see (T9), as `updated_at` would.
+ */
+const seenAt = (tx: postgres.TransactionSql) =>
+  tx`(SELECT max(e.at) FROM app.support_case_event e
+      WHERE e.case_id = c.id AND e.kind = ANY(${[...BUYER_EVENTS]}))`;
 
 /** The cases `rest` selects (a fragment after `WHERE`, on the case `c`, with its order and limit). */
 export function caseRows(tx: postgres.TransactionSql, rest: postgres.PendingQuery<postgres.Row[]>) {
@@ -94,6 +104,7 @@ export function caseRows(tx: postgres.TransactionSql, rest: postgres.PendingQuer
            ${us(tx, tx`c.new_deadline`)} AS new_deadline_us, c.appeal_statement,
            ${us(tx, tx`c.appealed_at`)} AS appealed_us, c.appeal_answer, ${us(tx, tx`c.answered_at`)} AS answered_us,
            c.version, ${us(tx, tx`c.opened_at`)} AS opened_us, ${us(tx, tx`c.updated_at`)} AS updated_us,
+           ${us(tx, seenAt(tx))} AS seen_us,
            u.reference AS account_reference, pg_catalog.right(p.phone_e164, 2) AS phone_suffix,
            (c.kind = 'pickup_problem' AND c.resolved_at IS NULL AND COALESCE(r.on_hold, false)) AS on_hold
     FROM app.support_case c
@@ -351,7 +362,7 @@ export async function buyerCase(
         }),
     ...appealOf(row),
     opened_at: instantOf(row.opened_us),
-    updated_at: instantOf(row.updated_us),
+    updated_at: instantOf(row.seen_us),
     server_time: contractInstant(now.epochMicroseconds),
   };
 }
@@ -592,12 +603,15 @@ export async function createSupportCase(
       const caseId = newId("cas");
       const at = pgInstant(now.epochMicroseconds);
       const held = body.kind === "pickup_problem" && found?.reservationId != null ? found : undefined;
+      // The time left on the reservation, in whole microseconds from the clock read after its lock (FQ73).
       let holdLeft: string | null = null;
       if (held !== undefined) {
-        const [left] = await tx<{ left: string }[]>`
-          SELECT (deadline - ${at}::timestamptz)::text AS left FROM app.reservation WHERE id = ${held.reservationId}
+        const [left] = await tx<{ deadline_us: string }[]>`
+          SELECT ${us(tx, tx`deadline`)} AS deadline_us FROM app.reservation WHERE id = ${held.reservationId}
         `;
-        holdLeft = left?.left ?? null;
+        const deadline = fromMicros(left?.deadline_us ?? null);
+        if (deadline === null) throw new Error("support-cases: a held reservation went missing");
+        holdLeft = String(deadline - now.epochMicroseconds);
       }
       await insertCase(tx, {
         id: caseId,
@@ -666,8 +680,13 @@ async function subjectState(
       : body.subject.type === "reservation"
         ? tx`reservation_id = ${found.reservationId}`
         : tx`purchase_id = ${found.purchaseId}`;
+  // One case not resolved per subject (open, in review or appealed): add to it instead. A reservation's
+  // pickup problem apart (FQ90's default): it opens while no case holds the reservation, beside a case of
+  // another kind or a pickup problem under appeal, since only it can stop the handover and the deadline.
+  const waiting =
+    body.kind === "pickup_problem" ? tx`kind = 'pickup_problem' AND resolved_at IS NULL` : tx`state <> 'resolved'`;
   const [open] = await tx<{ open: boolean }[]>`
-    SELECT EXISTS (SELECT 1 FROM app.support_case WHERE ${column} AND resolved_at IS NULL) AS open
+    SELECT EXISTS (SELECT 1 FROM app.support_case WHERE ${column} AND ${waiting}) AS open
   `;
   return open?.open === true ? conflict : undefined;
 }
@@ -683,6 +702,7 @@ export async function insertCase(
     readonly purchaseId: string | null;
     readonly intentId: string | null;
     readonly statement: string;
+    /** The time left on a held reservation, in whole microseconds. */
     readonly holdLeft: string | null;
     readonly at: string;
     readonly openerId?: string;
@@ -699,7 +719,8 @@ export async function insertCase(
                                     intent_id, statement, state, hold_left, version, opened_at, updated_at)
       VALUES (${facts.id}, ${reference}, ${facts.userId}, ${facts.openerId === undefined ? "buyer" : "studio"},
               ${facts.openerId ?? null}, ${facts.kind}, ${facts.reservationId}, ${facts.purchaseId}, ${facts.intentId},
-              ${facts.statement}, 'open', ${facts.holdLeft}::interval, 1, ${facts.at}, ${facts.at})
+              ${facts.statement}, 'open',
+              ${facts.holdLeft}::int8 * interval '1 microsecond', 1, ${facts.at}, ${facts.at})
     `;
     return;
   }
@@ -763,7 +784,7 @@ export async function getSupportCase(deps: Deps, request: FastifyRequest, reply:
 
 /**
  * The cases the buyer opened (listMySupportCases; B30, Moi): open, in review and appealed first, then by
- * last change, then id; one state's when asked; never a case Studio opened. The cursor is a case of theirs.
+ * the last step they read, the newest first (`seenAt`), then id; one state's when asked; never a case Studio opened. The cursor is a case of theirs.
  */
 export async function listMySupportCases(
   deps: Deps,
@@ -778,7 +799,7 @@ export async function listMySupportCases(
     if ("refusal" in who) return who;
     const mine = tx`c.user_id = ${who.person.userId} AND c.opened_by = 'buyer'`;
     const sortKey = tx`(CASE WHEN c.state = 'resolved' THEN 1 ELSE 0 END),
-                      -(EXTRACT(EPOCH FROM c.updated_at) * 1000000)::int8, c.id COLLATE "C"`;
+                      -(EXTRACT(EPOCH FROM ${seenAt(tx)}) * 1000000)::int8, c.id COLLATE "C"`;
     let after: postgres.PendingQuery<postgres.Row[]> = tx`true`;
     if (query.cursor !== undefined) {
       if (!ID.test(query.cursor)) return { invalid: "cursor" };
@@ -806,7 +827,7 @@ export async function listMySupportCases(
         ...(subject === null ? {} : { subject }),
         on_hold: row.on_hold,
         opened_at: instantOf(row.opened_us),
-        updated_at: instantOf(row.updated_us),
+        updated_at: instantOf(row.seen_us),
       });
     }
     return {
@@ -833,9 +854,17 @@ interface Addition {
 export async function lockCase(
   tx: postgres.TransactionSql,
   caseId: string,
-): Promise<{ readonly state: CaseState; readonly version: number; readonly user_id: string } | undefined> {
-  const [row] = await tx<{ state: CaseState; version: number; user_id: string }[]>`
-    SELECT state, version, user_id FROM app.support_case WHERE id = ${caseId} FOR UPDATE
+): Promise<
+  | {
+      readonly state: CaseState;
+      readonly version: number;
+      readonly user_id: string;
+      readonly opened_by: "buyer" | "studio";
+    }
+  | undefined
+> {
+  const [row] = await tx<{ state: CaseState; version: number; user_id: string; opened_by: "buyer" | "studio" }[]>`
+    SELECT state, version, user_id, opened_by FROM app.support_case WHERE id = ${caseId} FOR UPDATE
   `;
   return row;
 }

@@ -2853,12 +2853,15 @@ function caseAt(which: CaseOf | "held") {
  * and Studio's support and admin, as `kind` names it: without a key; a deletion request naming the owning
  * buyer's `counter` reservation (a kind and a subject that don't go together); a pickup problem there with the
  * owning buyer's photo not yet checked; an account case with `open`'s photo, attached there; a pickup problem
- * at the `handed` reservation, collected by redeemPurchase's rows; at an unknown reservation; or a pickup
+ * at the `handed` reservation, collected by redeemPurchase's rows; at an unknown reservation; an account case
+ * with an upload nobody has; or a pickup
  * problem at `counter`, for the owning buyer opened just before with the same key and body (its photo
  * `spare`), so the cell's is its replay, the case kept for the rows after (`MADE`), or the same again with
  * another key.
  */
-function caseRequest(kind: "keyless" | "misfit" | "pending" | "attached" | "handed" | "unknown" | "replay" | "again") {
+function caseRequest(
+  kind: "keyless" | "misfit" | "pending" | "attached" | "handed" | "unknown" | "nowhere" | "replay" | "again",
+) {
   return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
     const w = planted(world);
     const statement = nameSentinel(`the statement ${role} writes opening a case (${kind})`, [role, ...CASE_OPERATORS]);
@@ -2871,6 +2874,7 @@ function caseRequest(kind: "keyless" | "misfit" | "pending" | "attached" | "hand
       attached: { kind: "other", photo_upload_ids: [w.cases.attached] },
       handed: { kind: "pickup_problem", subject: reservation(w.requests.reservations.handed) },
       unknown: { kind: "pickup_problem", subject: reservation(unknownId("rsv")) },
+      nowhere: { kind: "other", photo_upload_ids: [unknownId("upl")] },
       replay: { kind: "pickup_problem", subject: counter, photo_upload_ids: [w.cases.spare] },
       again: { kind: "pickup_problem", subject: counter },
     };
@@ -2916,9 +2920,9 @@ function caseAppeal(kind: "fresh" | "keyless") {
 
 /**
  * A step on a case by the cell's Studio caller (updateStudioSupportCase; S04; spec §17, §19), as `action`
- * names it: take it; an internal note, Studio's alone (T9); or words to its buyer, the case's readers' (a
- * case Studio opened has no reader but Studio); at the case's version now, read for each cell, unless `kind`
- * says: one it hasn't reached, no If-Match, or no key.
+ * names it: take it; an internal note, Studio's alone (T9); or words to its buyer, the case's readers' (on a
+ * case Studio opened, which has no buyer to tell, refused, so Studio's alone too); at the case's version now,
+ * read for each cell, unless `kind` says: one it hasn't reached, no If-Match, or no key.
  */
 function caseStep(
   which: CaseOf | "held",
@@ -2941,7 +2945,8 @@ function caseStep(
 
 /**
  * A decision on a case by the cell's caller (resolveStudioSupportCase; S04; FQ71 to FQ73), its words to the
- * buyer planted for the case's readers and its reason for Studio's alone, as `decision` names it: resolve it
+ * buyer planted for the case's readers (Studio's alone on a case Studio opened, whose buyer never reads it)
+ * and its reason for Studio's alone, as `decision` names it: resolve it
  * closed, or with the hold lifted; or answer its appeal; at the case's version now, read for each cell, unless
  * `kind` says: one it hasn't reached, or no key.
  */
@@ -2953,7 +2958,10 @@ function caseDecision(
   return async ({ world, role }: CellContext): Promise<Prepared> => {
     const version = await planted(world).caseVersion(caseAt(which)(world).case_id);
     const label = `${role} deciding the ${which} case (${decision}, ${kind})`;
-    const message = nameSentinel(`the words to the buyer by ${label}`, CASE_READERS);
+    const message = nameSentinel(
+      `the words to the buyer by ${label}`,
+      which === "studio" ? CASE_OPERATORS : CASE_READERS,
+    );
     const reason = nameSentinel(`the reason given by ${label}`, CASE_OPERATORS);
     const words = { message: message.name, reason: reason.name };
     const body =
@@ -9170,6 +9178,12 @@ export const MATRIX: readonly Row[] = [
         cells: byKind(UNAUTHENTICATED, NOT_FOUND_SELF, UNAUTHENTICATED),
       },
       {
+        name: "an account case with an upload nobody has",
+        database: "answers",
+        request: caseRequest("nowhere"),
+        cells: byKind(UNAUTHENTICATED, NOT_FOUND_SELF, UNAUTHENTICATED),
+      },
+      {
         name: "a pickup problem at the counter reservation, opened, then the same key and body again",
         database: "answers",
         request: caseRequest("replay"),
@@ -9180,87 +9194,6 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         request: caseRequest("again"),
         cells: buyerCells(self(409, "STATE_CONFLICT")),
-      },
-    ],
-  },
-  {
-    // The buyer's cases (B30, Moi; spec §17; T7): each account's own, never one Studio opened for it, never a
-    // note or who acted; a cursor not one of the caller's cases INVALID_REQUEST, as an id nobody holds.
-    operationId: "listMySupportCases",
-    states: [
-      {
-        name: "the caller's own",
-        database: "answers",
-        cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
-      },
-      {
-        name: "the caller's own resolved",
-        database: "answers",
-        request: queried({ state: "resolved" }),
-        cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
-      },
-      {
-        name: "after the owning buyer's open case",
-        database: "answers",
-        request: ({ world }) => Promise.resolve({ query: { cursor: planted(world).cases.open } }),
-        cells: { ...byKind(UNAUTHENTICATED, self(422, "INVALID_REQUEST"), UNAUTHENTICATED), "buyer.owner": self(200) },
-      },
-      {
-        name: "after the case Studio opened for the owning buyer's account",
-        database: "answers",
-        request: ({ world }) => Promise.resolve({ query: { cursor: planted(world).cases.studio } }),
-        cells: byKind(UNAUTHENTICATED, self(422, "INVALID_REQUEST"), UNAUTHENTICATED),
-      },
-      {
-        name: "a cursor that isn't one",
-        database: "answers",
-        request: queried({ cursor: "not an id" }),
-        cells: byKind(UNAUTHENTICATED, self(422, "INVALID_REQUEST"), UNAUTHENTICATED),
-      },
-    ],
-  },
-  {
-    // A case (B30; spec §17; T7, T9, T14): its buyer's alone, its evidence signed for them, its history without
-    // Studio's notes or who acted; anyone else's, and one Studio opened for the account, NOT_FOUND, as for a
-    // missing one.
-    operationId: "getSupportCase",
-    states: [
-      {
-        name: "the open case, with a photo",
-        database: "answers",
-        params: caseAt("open"),
-        cells: buyerCells(self(200)),
-      },
-      {
-        name: "the case in review, with Studio's note and words",
-        database: "answers",
-        params: caseAt("reviewed"),
-        cells: buyerCells(self(200)),
-      },
-      { name: "the resolved case", database: "answers", params: caseAt("resolved"), cells: buyerCells(self(200)) },
-      {
-        name: "the case resolved, appealed and answered",
-        database: "answers",
-        params: caseAt("answered"),
-        cells: buyerCells(self(200)),
-      },
-      {
-        name: "the pickup problem holding the counter reservation",
-        database: "answers",
-        params: caseAt("held"),
-        cells: buyerCells(self(200)),
-      },
-      {
-        name: "the case Studio opened for the owning buyer's account",
-        database: "answers",
-        params: caseAt("studio"),
-        cells: byKind(UNAUTHENTICATED, NOT_FOUND_SELF, UNAUTHENTICATED),
-      },
-      {
-        name: "an unknown case",
-        database: "answers",
-        params: () => ({ case_id: unknownId("cas") }),
-        cells: byKind(UNAUTHENTICATED, NOT_FOUND_SELF, UNAUTHENTICATED),
       },
     ],
   },
@@ -9421,6 +9354,12 @@ export const MATRIX: readonly Row[] = [
         cells: DOSSIER_CELLS(studio(200)),
       },
       {
+        name: "the case appealed, waiting for an answer",
+        database: "answers",
+        params: caseAt("appealed"),
+        cells: DOSSIER_CELLS(studio(200)),
+      },
+      {
         name: "the case resolved, appealed and answered",
         database: "answers",
         params: caseAt("answered"),
@@ -9430,6 +9369,12 @@ export const MATRIX: readonly Row[] = [
         name: "the pickup problem holding the counter reservation",
         database: "answers",
         params: caseAt("held"),
+        cells: DOSSIER_CELLS(studio(200)),
+      },
+      {
+        name: "the case about the owning buyer's request",
+        database: "answers",
+        params: caseAt("requested"),
         cells: DOSSIER_CELLS(studio(200)),
       },
       {
@@ -9448,8 +9393,9 @@ export const MATRIX: readonly Row[] = [
   },
   {
     // A step on a case (S04; spec §17, §19; FQ71; T9, T54): support's and admin's, each at the case's version
-    // now; a note in any state, Studio's alone; words to the buyer while it isn't resolved; taking an open or
-    // appealed case. The appealed case taken by both, the pickup problem's buyer written to.
+    // now; a note in any state, Studio's alone; words to the buyer while it isn't resolved, on a case the buyer
+    // opened; taking an open or appealed case. The appealed case taken by both, the pickup problem's buyer
+    // written to.
     operationId: "updateStudioSupportCase",
     states: [
       {
@@ -9509,11 +9455,25 @@ export const MATRIX: readonly Row[] = [
         cells: DOSSIER_CELLS(studio(201)),
       },
       {
+        name: "a note on the case about the owning buyer's request",
+        database: "answers",
+        params: caseAt("requested"),
+        request: caseStep("requested", "note"),
+        cells: DOSSIER_CELLS(studio(201)),
+      },
+      {
         name: "a note on the case Studio opened for an account",
         database: "answers",
         params: caseAt("studio"),
         request: caseStep("studio", "note"),
         cells: DOSSIER_CELLS(studio(201)),
+      },
+      {
+        name: "words to the buyer on the case Studio opened for an account",
+        database: "answers",
+        params: caseAt("studio"),
+        request: caseStep("studio", "message"),
+        cells: DOSSIER_CELLS(studio(409, "STATE_CONFLICT")),
       },
       {
         name: "an unknown case",
@@ -9528,7 +9488,8 @@ export const MATRIX: readonly Row[] = [
     // Deciding a case (S04; spec §14, §17, §19; FQ71 to FQ73; T9, T54): an admin's alone, at the case's version
     // now; support and finance FORBIDDEN before anything is looked up. The pickup problem holding the counter
     // reservation: closed refused while it holds it, then resolved with the hold lifted, then refused as
-    // resolved; the appealed case's appeal answered; the open case closed.
+    // resolved; the appealed case's appeal answered; the open case, the case about a request and the case
+    // Studio opened closed. The buyer's reads of their cases come after (getSupportCase, listMySupportCases).
     operationId: "resolveStudioSupportCase",
     states: [
       {
@@ -9581,11 +9542,124 @@ export const MATRIX: readonly Row[] = [
         cells: ADMIN_ONLY(studio(201)),
       },
       {
+        name: "the case about the owning buyer's request closed",
+        database: "answers",
+        params: caseAt("requested"),
+        request: caseDecision("requested", "closed"),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+      {
+        name: "the case Studio opened for an account closed",
+        database: "answers",
+        params: caseAt("studio"),
+        request: caseDecision("studio", "closed"),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+      {
         name: "an unknown case",
         database: "answers",
         params: () => ({ case_id: unknownId("cas") }),
         request: caseDecision("open", "closed"),
         cells: ADMIN_ONLY(studio(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // The buyer's cases (B30, Moi; spec §17; T7): each account's own, never one Studio opened for it, never a
+    // note or who acted; a cursor not one of the caller's cases INVALID_REQUEST, as an id nobody holds. After
+    // Studio's rows, so the cases hold their notes, reasons and decisions.
+    operationId: "listMySupportCases",
+    states: [
+      {
+        name: "the caller's own",
+        database: "answers",
+        cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
+      },
+      {
+        name: "the caller's own resolved",
+        database: "answers",
+        request: queried({ state: "resolved" }),
+        cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
+      },
+      {
+        name: "after the owning buyer's open case",
+        database: "answers",
+        request: ({ world }) => Promise.resolve({ query: { cursor: planted(world).cases.open } }),
+        cells: { ...byKind(UNAUTHENTICATED, self(422, "INVALID_REQUEST"), UNAUTHENTICATED), "buyer.owner": self(200) },
+      },
+      {
+        name: "after the case Studio opened for the owning buyer's account",
+        database: "answers",
+        request: ({ world }) => Promise.resolve({ query: { cursor: planted(world).cases.studio } }),
+        cells: byKind(UNAUTHENTICATED, self(422, "INVALID_REQUEST"), UNAUTHENTICATED),
+      },
+      {
+        name: "a cursor that isn't one",
+        database: "answers",
+        request: queried({ cursor: "not an id" }),
+        cells: byKind(UNAUTHENTICATED, self(422, "INVALID_REQUEST"), UNAUTHENTICATED),
+      },
+    ],
+  },
+  {
+    // A case (B30; spec §17; T7, T9, T14): its buyer's alone, its evidence signed for them, its history without
+    // Studio's notes or who acted, its resolution without its reason; anyone else's, and one Studio opened for
+    // the account, NOT_FOUND, as for a missing one. After Studio's rows, so each case holds what they wrote.
+    operationId: "getSupportCase",
+    states: [
+      {
+        name: "the case with a photo, closed by Studio",
+        database: "answers",
+        params: caseAt("open"),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "the case in review, with Studio's notes and words",
+        database: "answers",
+        params: caseAt("reviewed"),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "the case appealed, taken and answered by Studio's rows",
+        database: "answers",
+        params: caseAt("resolved"),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "the case appealed, waiting for an answer",
+        database: "answers",
+        params: caseAt("appealed"),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "the case resolved, appealed and answered",
+        database: "answers",
+        params: caseAt("answered"),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "the pickup problem, its hold lifted",
+        database: "answers",
+        params: caseAt("held"),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "the case about the owning buyer's request, closed",
+        database: "answers",
+        params: caseAt("requested"),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "the case Studio opened for the owning buyer's account",
+        database: "answers",
+        params: caseAt("studio"),
+        cells: byKind(UNAUTHENTICATED, NOT_FOUND_SELF, UNAUTHENTICATED),
+      },
+      {
+        name: "an unknown case",
+        database: "answers",
+        params: () => ({ case_id: unknownId("cas") }),
+        cells: byKind(UNAUTHENTICATED, NOT_FOUND_SELF, UNAUTHENTICATED),
       },
     ],
   },

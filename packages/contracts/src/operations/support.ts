@@ -22,7 +22,7 @@ export const SUPPORT_OPERATIONS: Operation[] = [
     path: "/v1/support-cases",
     summary: "Open a support case",
     description:
-      "For a signed-in buyer (B30; spec §17): a case about a reservation, a purchase or a request of their own, or their account, with the statement and evidence. In this order: a subject or an upload not the buyer's answers NOT_FOUND naming it (T7); a kind and a subject that don't go together (a pickup_problem without a reservation, a purchase_problem without a purchase, a deletion_request naming anything), INVALID_REQUEST naming `subject`; a photo not ready, MEDIA_NOT_READY; a reservation no longer reserved, a purchase not handed over, or a subject that already has a case not resolved, STATE_CONFLICT: add to that case instead. A pickup_problem holds the purchase from that instant: no handover (PURCHASE_ON_HOLD) and the deadline waits until the case resolves (spec §14). If the buyer cancels the reservation meanwhile, the hold ends with it and the case goes on, to resolve as closed. A retry with the same key answers the case it opened.",
+      "For a signed-in buyer (B30; spec §17): a case about a reservation, a purchase or a request of their own, or their account, with the statement and evidence. In this order: a subject or an upload not the buyer's answers NOT_FOUND naming it (T7); a kind and a subject that don't go together (a pickup_problem without a reservation, a purchase_problem without a purchase, a deletion_request naming anything), INVALID_REQUEST naming `subject`; a photo not ready, MEDIA_NOT_READY; a reservation no longer reserved, a purchase not handed over, or a subject that already has a case not resolved (open, in review or appealed), STATE_CONFLICT: add to that case instead; but a pickup_problem opens while no case holds the reservation, beside a case of another kind or a pickup problem under appeal (FQ90). A pickup_problem holds the purchase from that instant: no handover (PURCHASE_ON_HOLD) and the deadline waits until the case resolves (spec §14). If the buyer cancels the reservation meanwhile, the hold ends with it and the case goes on, to resolve as closed. A retry with the same key answers the case it opened.",
     idempotent: true,
     body: s.SupportCaseCreate,
     ok: { status: 201, json: s.SupportCase },
@@ -169,7 +169,7 @@ export const SUPPORT_OPERATIONS: Operation[] = [
     path: "/v1/studio/support-cases/{case_id}/actions",
     summary: "Act on a support case",
     description:
-      "S04 (spec §17, §19): take a case (open, or appealed), add an internal note (any state) or write to the buyer (not resolved), with `If-Match`. A step the case's state doesn't allow answers STATE_CONFLICT. Deciding it is `resolveStudioSupportCase`'s, an admin's. A retry with the same key answers the case as that step left it.",
+      "S04 (spec §17, §19): take a case (open, or appealed), add an internal note (any state) or write to the buyer (not resolved, on a case the buyer opened), with `If-Match`. A step the case's state doesn't allow answers STATE_CONFLICT. Deciding it is `resolveStudioSupportCase`'s, an admin's. A retry with the same key answers the case as that step left it.",
     studioRoles: ["support", "admin"],
     idempotent: true,
     versioned: true,

@@ -15,7 +15,7 @@
 // `FOR NO KEY UPDATE`, the variant `FOR SHARE`, the line `FOR UPDATE` and the reservation `FOR NO KEY
 // UPDATE` (ADR-042, as a cancellation takes them); the clock after them (T1).
 
-import { holdDeadline, type OpeningPeriod } from "@monbro/domain/time";
+import { HOLD_LIFETIME, holdDeadline, type OpeningPeriod } from "@monbro/domain/time";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
 import { problem } from "./answers.ts";
@@ -283,9 +283,10 @@ async function studioReceipt(
  * (T54): the receipt; the case `FOR UPDATE` (NOT_FOUND if there's none); the clock and the policy after it
  * (T1); `If-Match` (missing INVALID_REQUEST, stale VERSION_CONFLICT). Take: an open case reads in_review,
  * assigned to the operator; an appealed one stays appealed, assigned to them; any other STATE_CONFLICT. A
- * note, internal, in any state: never the buyer's. A message to the buyer while not resolved, else
- * STATE_CONFLICT. Each one version up, in the history with the operator and in the audit trail (never
- * the words, which the history keeps); a step the buyer reads has its event with ids only (T46).
+ * note, internal, in any state: never the buyer's. A message to the buyer while not resolved, on a case its
+ * buyer opened, else STATE_CONFLICT. Each one version up, in the history with the operator and in the audit
+ * trail (never the words, which the history keeps); a step the buyer reads has its event with ids only (T46),
+ * a case Studio opened none.
  */
 export async function updateStudioSupportCase(
   deps: Deps,
@@ -327,7 +328,8 @@ export async function updateStudioSupportCase(
         await addEvent(tx, caseId, { kind: "note", text: body.text, photos: 0, operatorId: operator.userId }, now);
         version = await bumpCase(tx, caseId, now);
       } else {
-        if (locked.state === "resolved") return { refusal: "STATE_CONFLICT" };
+        // Words to the buyer while the case isn't resolved; a case Studio opened has no buyer to write to.
+        if (locked.state === "resolved" || locked.opened_by === "studio") return { refusal: "STATE_CONFLICT" };
         await addEvent(
           tx,
           caseId,
@@ -345,7 +347,8 @@ export async function updateStudioSupportCase(
         requestId: request.id,
         now,
       });
-      if (body.action !== "note") {
+      // A step the buyer reads tells them (ids only); a note, or any step on a case Studio opened, nobody.
+      if (body.action !== "note" && locked.opened_by === "buyer") {
         await outbox(tx, {
           type: "support_case.updated",
           aggregateType: "support_case",
@@ -377,16 +380,19 @@ interface HeldFacts {
 /**
  * Decides a case (resolveStudioSupportCase; S04; spec §14, §17, §19; FQ71 to FQ73), for admin, as one
  * command (T54): the receipt; the case `FOR UPDATE` (NOT_FOUND if there's none); for a pickup problem not
- * resolved, its request, variant, line and reservation in ADR-042's order (ADR-057); the clock and the
+ * resolved, its request and reservation in ADR-042's order (ADR-057), with the variant and the line between
+ * them for reservation_cancelled, which releases the units; the clock and the
  * policy after them (T1); `If-Match` (missing INVALID_REQUEST, stale VERSION_CONFLICT). Resolve: an open or
  * in-review case, else STATE_CONFLICT; a case holding its reservation now with hold_lifted or
  * reservation_cancelled, one holding nothing with closed, else INVALID_REQUEST naming `outcome`.
  * hold_lifted: the reservation's deadline becomes the time left when the hold began, counted from now, and
- * never less than FQ47's window from now (FQ73), the lapse due then; reservation_cancelled: the
+ * never less than FQ47's window from now (FQ73), moved to the end of the branch's next opening period if
+ * it would fall while the branch is closed (FQ47), the lapse due then; reservation_cancelled: the
  * reservation released once (`endHold`, reading `resolved`, its code void, its purchase cancelled) and its
  * request active again, as a cancellation leaves it. Answer an appeal: an appealed case, else
  * STATE_CONFLICT; it reads resolved again with the answer, the resolution as it was (FQ72). Each in the
- * history and the audit trail with the internal reason, and its events with ids only (T46).
+ * history and the audit trail with the internal reason, and its events with ids only (T46), a case Studio
+ * opened none.
  */
 export async function resolveStudioSupportCase(
   deps: Deps,
@@ -409,7 +415,9 @@ export async function resolveStudioSupportCase(
       if ("refusal" in first) return first;
       const locked = await lockCase(tx, caseId);
       if (locked === undefined) return { refusal: "NOT_FOUND" };
-      // A pickup problem not resolved may still hold its reservation: its locks, in ADR-042's order.
+      // A pickup problem not resolved may still hold its reservation: its locks, in ADR-042's order; the
+      // variant and the line only for a cancellation, which releases the units.
+      const cancelling = body.action === "resolve" && body.outcome === "reservation_cancelled";
       const [facts] = await tx<HeldFacts[]>`
         SELECT r.id AS reservation_id, r.intent_id, r.variant_id, r.branch_id, r.condition, r.pickup_hours,
                (EXTRACT(EPOCH FROM c.hold_left) * 1000000)::int8::text AS hold_left_us
@@ -420,10 +428,10 @@ export async function resolveStudioSupportCase(
         if ((await lockIntent(tx, facts.intent_id)) === undefined) {
           throw new Error("studio-support: a held reservation's request went missing");
         }
-        await lockVariants(tx, [facts.variant_id], "share");
+        if (cancelling) await lockVariants(tx, [facts.variant_id], "share");
       }
       const line =
-        facts === undefined
+        facts === undefined || !cancelling
           ? undefined
           : await lockLine(tx, { branchId: facts.branch_id, variantId: facts.variant_id, condition: facts.condition });
       const held = facts === undefined ? undefined : await reservationAt(tx, facts.reservation_id, true);
@@ -450,7 +458,17 @@ export async function resolveStudioSupportCase(
           tx`state = 'resolved', appeal_answer = ${body.message}, appeal_reason = ${body.reason},
              answered_by = ${operator.userId}, answered_at = ${at}`,
         );
-        await decided(tx, request, operator.userId, caseId, "support_case.answer_appeal", body.reason, version, now);
+        await decided(
+          tx,
+          request,
+          operator.userId,
+          locked,
+          caseId,
+          "support_case.answer_appeal",
+          body.reason,
+          version,
+          now,
+        );
         const value = await studioCase(tx, caseId, now);
         return { ok: { status: 201, audience: "studio", schema: "StudioSupportCase", value, now } };
       }
@@ -460,15 +478,18 @@ export async function resolveStudioSupportCase(
       const fits = holding ? body.outcome !== "closed" : body.outcome === "closed";
       if (!fits) return { refusal: "INVALID_REQUEST", facts: { param: "outcome" } };
       let newDeadline: bigint | null = null;
-      if (holding && facts !== undefined && line !== undefined) {
+      if (holding && facts !== undefined) {
         if (body.outcome === "hold_lifted") {
           // FQ73's default: the time that was left when the hold began, counted again from now, and never
-          // less than FQ47's window from now.
-          const left = now.epochMicroseconds + (fromMicros(facts.hold_left_us) ?? 0n);
-          const window = holdDeadline(now.epochMicroseconds, facts.pickup_hours);
-          newDeadline = left > window ? left : window;
+          // less than FQ47's window from now; as FQ47 has it, never an instant the branch is closed by its
+          // hours, but the end of its next opening period then (`holdDeadline` from `now + beyond`, so from
+          // now plus the greater of the time left and the 24 hours).
+          const left = fromMicros(facts.hold_left_us) ?? 0n;
+          const beyond = left > HOLD_LIFETIME ? left - HOLD_LIFETIME : 0n;
+          newDeadline = holdDeadline(now.epochMicroseconds + beyond, facts.pickup_hours);
           await liftHold(tx, held, facts.intent_id, newDeadline, request.id, now);
         } else {
+          if (line === undefined) throw new Error("studio-support: a cancellation's line wasn't locked");
           const released = await releaseLapsed(tx, line, now);
           await endHold(tx, released, held, { state: "resolved", key: receipt.key, requestId: request.id }, now);
           await tx`
@@ -487,7 +508,7 @@ export async function resolveStudioSupportCase(
            resolution_reason = ${body.reason}, resolved_by = ${operator.userId}, resolved_at = ${at},
            new_deadline = ${newDeadline === null ? null : pgInstant(newDeadline)}`,
       );
-      await decided(tx, request, operator.userId, caseId, "support_case.resolve", body.reason, version, now);
+      await decided(tx, request, operator.userId, locked, caseId, "support_case.resolve", body.reason, version, now);
       const value = await studioCase(tx, caseId, now);
       return { ok: { status: 201, audience: "studio", schema: "StudioSupportCase", value, now } };
     },
@@ -495,11 +516,15 @@ export async function resolveStudioSupportCase(
   );
 }
 
-/** A decision's audit row, with its internal reason, and its event with ids only (T46, T55). */
+/**
+ * A decision's audit row, with its internal reason, and its event with ids only (T46, T55); none for a case
+ * Studio opened, which has no buyer to tell (StudioSupportCase.opened_by).
+ */
 async function decided(
   tx: postgres.TransactionSql,
   request: FastifyRequest,
   operatorId: string,
+  locked: { readonly opened_by: "buyer" | "studio" },
   caseId: string,
   action: "support_case.resolve" | "support_case.answer_appeal",
   reason: string,
@@ -515,6 +540,7 @@ async function decided(
     requestId: request.id,
     now,
   });
+  if (locked.opened_by === "studio") return;
   await outbox(tx, {
     type: action === "support_case.resolve" ? "support_case.resolved" : "support_case.updated",
     aggregateType: "support_case",

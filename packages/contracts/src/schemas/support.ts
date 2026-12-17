@@ -510,7 +510,7 @@ export const StudioCaseNote = named(
 );
 export const StudioCaseMessage = named(
   "StudioCaseMessage",
-  "Write to the buyer, on a case not resolved: it shows in their case's history.",
+  "Write to the buyer, on a case they opened and not resolved: it shows in their case's history. A case Studio opened for an account has no buyer to write to: STATE_CONFLICT.",
   input({ action: Type.Literal("message"), text: noteText(1000, "What the buyer reads.") }),
 );
 export const StudioCaseResolve = named(
@@ -531,7 +531,7 @@ export const StudioCaseAnswerAppeal = named(
 
 export const StudioSupportCaseAction = tagged(
   "StudioSupportCaseAction",
-  "One step on a case (S04), with `If-Match`: take it (open or appealed); add an internal note (any state); write to the buyer (not resolved). A step the case's state doesn't allow answers STATE_CONFLICT. Support's and admin's.",
+  "One step on a case (S04), with `If-Match`: take it (open or appealed); add an internal note (any state); write to the buyer (not resolved, on a case the buyer opened). A step the case's state doesn't allow answers STATE_CONFLICT. Support's and admin's.",
   "action",
   [StudioCaseTake, StudioCaseNote, StudioCaseMessage],
 );
