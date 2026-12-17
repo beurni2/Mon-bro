@@ -1151,34 +1151,39 @@ const shopPoloExpired = {
   state: "expired" as const,
   deadline: "2026-12-02T10:00:00.000Z",
 };
+const shopHeld = {
+  ...shopPolo,
+  id: "res_polo_s_1",
+  reference: "H6PD-2QNC",
+  attributes: poloS.attributes,
+  onHold: true,
+  deadline: "2026-12-02T09:00:00.000Z",
+};
+const shopShort = {
+  ...shopPolo,
+  id: "res_tcl_1",
+  reference: "T9WX-3LBM",
+  variantId: tcl.id,
+  title: tcl.title,
+  attributes: tcl.attributes,
+  amountDue: 119_000,
+  deadline: "2026-12-03T18:00:00.000Z",
+  stockException: true,
+};
 export const labShopReservations = {
   now: "2026-12-02T11:00:00.000Z",
   /** F28: one to collect, one expired. */
   list: [shopPolo, shopPoloExpired],
   /** F29: the expired one. */
   released: shopPoloExpired,
+  /** Alone, each at its foot: the one a case holds, the TCL whose line's count fell short. */
+  held: shopHeld,
+  short: shopShort,
   /** Held by a case past its deadline (the case decides it), a TCL whose line's count fell short, one
    * cancelled by its buyer, two polos handed over, one a case closed. */
   exceptions: [
-    {
-      ...shopPolo,
-      id: "res_polo_s_1",
-      reference: "H6PD-2QNC",
-      attributes: poloS.attributes,
-      onHold: true,
-      deadline: "2026-12-02T09:00:00.000Z",
-    },
-    {
-      ...shopPolo,
-      id: "res_tcl_1",
-      reference: "T9WX-3LBM",
-      variantId: tcl.id,
-      title: tcl.title,
-      attributes: tcl.attributes,
-      amountDue: 119_000,
-      deadline: "2026-12-03T18:00:00.000Z",
-      stockException: true,
-    },
+    shopHeld,
+    shopShort,
     { ...shopPoloExpired, id: "res_polo_m_3", reference: "C4ZN-8RTK", state: "cancelled" as const },
     {
       ...shopPolo,

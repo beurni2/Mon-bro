@@ -276,8 +276,10 @@ test("Accueil's pickup due today and Mes réservations sit beside their frames; 
 });
 
 test("M12's list and release sit beside their frames; a case, a stock exception, the list kept offline and Ventes refused are built from components (app/st2-branch-reservations)", () => {
-  for (const id of ["M12-liste", "M12-liberee"])
+  for (const id of ["M12-liste", "M12-liberee"]) {
     expect(STATES.find((s) => s.id === id)?.reference).toBe(`design/reference/screens/${id}.png`);
+    expect(STATES.find((s) => s.id === `${id}-bas`)?.reference).toBe(`design/reference/screens/${id}.png`);
+  }
   // F11 of handoff 2, as the other refusals.
   expect(STATES.find((s) => s.id === "M03-acces-refuse-ventes")?.reference).toBe(
     "design/reference/screens/M03-acces-refuse.png",
@@ -285,6 +287,8 @@ test("M12's list and release sit beside their frames; a case, a stock exception,
   for (const id of [
     "M12-dossier-et-ecart",
     "M12-dossier-et-ecart-bas",
+    "M12-dossier-ouvert-bas",
+    "M12-ecart-de-stock-bas",
     "M12-hors-ligne",
     "M12-echec",
     "M12-introuvable",

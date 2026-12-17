@@ -149,7 +149,9 @@ F28 also draws « En attente · 0 » and « Aucune confirmation de réservation 
 
 ## 7c: the Lab's states
 
-From the frames: `M12-liste` (F28), `M12-liberee` (F29). Built from components: `M12-dossier-et-ecart` (a reservation held by a case, one with a stock exception, one cancelled, one handed over), `M12-dossier-et-ecart-bas` (its end), `M12-hors-ligne`, `M12-echec` (nothing kept, the read failed), `M12-introuvable`, `M03-acces-refuse-ventes`. The Lab holds 324 states (the cap is 360).
+From the frames: `M12-liste` (F28) and `M12-liste-bas` (its end), `M12-liberee` (F29) and `M12-liberee-bas` (its end, with « Consulter le mouvement de stock »). Built from components: `M12-dossier-et-ecart` (a reservation held by a case, one with a stock exception, one cancelled, one handed over), `M12-dossier-et-ecart-bas` (its end), `M12-dossier-ouvert-bas` and `M12-ecart-de-stock-bas` (the held one and the short one each alone, at its foot, so the shots at 320 points and at 200 % show their words), `M12-hors-ligne`, `M12-echec` (nothing kept, the read failed), `M12-introuvable`, `M03-acces-refuse-ventes`. The Lab holds 328 states (the cap is 360).
+
+The first `app` run (50006440507, on `f108544`) passed with all 972 shots of 324 states; it showed the list's expired card, the release's « Consulter le mouvement de stock » and, at 320 points and 200 %, the held and short cards' words cut at the screen's foot, so the four states ending in `-bas` above were added after it.
 
 ## 7c: the review
 

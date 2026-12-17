@@ -1218,6 +1218,17 @@ const shopList = (items: readonly ShopReservation[], offline = false) => {
     />,
   );
 };
+const shopReleased = () =>
+  sales(
+    <ReleasedReservation
+      header={awaHeader}
+      role={rolesLine(["manager"])}
+      released={releasedOf(labShopReservations.released, shopNow)}
+      place={awaPlace}
+      onMovement={noop}
+      onBack={noop}
+    />,
+  );
 const reservationPage = (
   reservation: Reserved | null,
   state: Reserved["state"],
@@ -2214,19 +2225,14 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     ),
   "M16-aucune-vente": () => pro("sales", "ventes"),
   "M12-liste": () => shopList(labShopReservations.list),
-  "M12-liberee": () =>
-    sales(
-      <ReleasedReservation
-        header={awaHeader}
-        role={rolesLine(["manager"])}
-        released={releasedOf(labShopReservations.released, shopNow)}
-        place={awaPlace}
-        onMovement={noop}
-        onBack={noop}
-      />,
-    ),
+  "M12-liste-bas": () => atEnd(shopList(labShopReservations.list)),
+  "M12-liberee": () => shopReleased(),
+  "M12-liberee-bas": () => atEnd(shopReleased()),
   "M12-dossier-et-ecart": () => shopList(labShopReservations.exceptions),
   "M12-dossier-et-ecart-bas": () => atEnd(shopList(labShopReservations.exceptions)),
+  // Each alone, at its foot, so the shots at 320 points and at 200 % show its words too.
+  "M12-dossier-ouvert-bas": () => atEnd(shopList([labShopReservations.held])),
+  "M12-ecart-de-stock-bas": () => atEnd(shopList([labShopReservations.short])),
   "M12-hors-ligne": () => shopList(labShopReservations.list, true),
   "M12-echec": () =>
     sales(
