@@ -231,6 +231,8 @@ export interface World {
     readonly closed: string;
     /** An open category. */
     readonly category: string;
+    /** Studio's operators' own accounts, for a cell that names its caller's (ADR-058). */
+    readonly studio: Readonly<Record<"studio.support" | "studio.finance" | "studio.admin", string>>;
   };
   /** A fresh session for a signed-in role; none for the guest. */
   session(role: ActiveRole): Promise<Credentials | undefined>;
@@ -708,6 +710,15 @@ export interface Requests {
     readonly closedPublicId: string;
     readonly reviews: { readonly visible: string; readonly hidden: string };
   };
+  /**
+   * S04's reports (slice 8's part 3): the branch owner's of the storefront's reviews, the `visible` one's
+   * `open`, the `hidden` one's `decided` by Studio's hiding; and of the place's thread's messages, the
+   * clerk's of `asked` `open`, the buyer's of `hidden` `decided` by Studio's hiding.
+   */
+  readonly reports: {
+    readonly reviews: { readonly open: string; readonly decided: string };
+    readonly messages: { readonly open: string; readonly decided: string };
+  };
 }
 
 /** The reservations of `Requests["reservations"]`. */
@@ -810,6 +821,23 @@ export const STUDIO_CASE_SUBJECT_READS: readonly string[] = [
   "resolveStudioSupportCase",
 ];
 const STUDIO_CASE_SUBJECTS: Reading = { roles: ["studio.support", "studio.admin"], onlyIn: STUDIO_CASE_SUBJECT_READS };
+
+/**
+ * Where Studio's support and admin read a reported review or thread message (S04; spec §19, §20; slice 8's
+ * part 3): the report with its note, the review or the message as it was reported, the branch's response,
+ * and the decision with its reason. Never the buyer's account, the purchase or the reporter's.
+ */
+export const STUDIO_MODERATION_READS: readonly string[] = [
+  "listStudioReviewReports",
+  "getStudioReviewReport",
+  "decideStudioReviewReport",
+  "listStudioMessageReports",
+  "decideStudioMessageReport",
+];
+export const STUDIO_MODERATION: Reading = {
+  roles: ["studio.support", "studio.admin"],
+  onlyIn: STUDIO_MODERATION_READS,
+};
 
 /** The owning buyer reading the branch of a case's subject, in their case's answers (B30). */
 const OWNER_CASES: Reading = { roles: ["buyer.owner"], onlyIn: OWNER_CASE_READS };
@@ -1249,10 +1277,10 @@ export async function plantWorld(
   // branch (B22) and its purchases' (B23, B24), and nowhere else: the branch is suspended for every other buyer's read.
   const ownerReads = { roles: ["buyer.owner"] as const, onlyIn: OWNER_RESERVATION_READS };
   // The owning buyer and Studio's support and admin read the first branch's name and ids as the branch of a
-  // case's subject too (slice 8), never its landmark.
+  // case's subject too (slice 8), and Studio's as the branch of a reported review (part 3), never its landmark.
   const branchName = {
     ...nameSentinel("the first branch's name", refs(FIRST_BRANCH_STAFF)),
-    alsoTo: [ownerReads, OWNER_CASES, STUDIO_CASE_SUBJECTS],
+    alsoTo: [ownerReads, OWNER_CASES, STUDIO_CASE_SUBJECTS, STUDIO_MODERATION],
   };
   const landmark = { ...nameSentinel("the first branch's landmark", FIRST_BRANCH_STAFF), alsoTo: ownerReads };
   const otherBranchName = nameSentinel("the second branch's name", refs(SECOND_BRANCH_STAFF));
@@ -1295,7 +1323,7 @@ export async function plantWorld(
     },
     {
       ...shopSentinel("the first branch's id", [branch], refs(FIRST_BRANCH_STAFF)),
-      alsoTo: [ownerReads, OWNER_CASES, STUDIO_CASE_SUBJECTS],
+      alsoTo: [ownerReads, OWNER_CASES, STUDIO_CASE_SUBJECTS, STUDIO_MODERATION],
     },
     shopSentinel("the second branch's id", [otherBranch], refs(SECOND_BRANCH_STAFF)),
     shopSentinel("the branch in the archived zone's id", [archivedBranch], refs(["staff.owner"])),
@@ -1974,6 +2002,10 @@ export async function plantWorld(
     const offerPhoto = random("upl");
     const reservations = { held: random("rsv"), lapsed: random("rsv"), counter: random("rsv"), handed: random("rsv") };
     const storefrontReviews = { visible: random("rev"), hidden: random("rev") };
+    const reports = {
+      reviews: { open: random("rrp"), decided: random("rrp") },
+      messages: { open: random("rpt"), decided: random("rpt") },
+    };
     const reservedOffers = {
       held: random("off"),
       lapsed: random("off"),
@@ -2417,7 +2449,10 @@ export async function plantWorld(
       // sendThreadMessage write them (db/migrations/0026): each thread's id and its messages' ids and bodies
       // for its buyer and its branch's sales clerk alone (T10), a message naming its side, never its sender
       // (FQ48); each message's delivery id no one's; `hidden`'s body no one's once Studio hid it (spec §19).
+      // A message reported here or by the matrix's rows, and its thread's id, Studio's support and admin's
+      // too, in S04's reported messages alone (slice 8's part 3): the report keeps the body as it was sent.
       const bodies = new Map<string, string>();
+      const reported = (seen: boolean) => (seen ? { alsoTo: STUDIO_MODERATION } : {});
       const conversation = async (t: {
         readonly id: string;
         readonly label: string;
@@ -2426,18 +2461,29 @@ export async function plantWorld(
         readonly buyer: string;
         readonly readers: readonly Role[];
         readonly opener: "buyer" | "branch";
-        readonly messages: readonly { readonly id: string; readonly author: "buyer" | "branch"; hidden?: true }[];
+        readonly messages: readonly {
+          readonly id: string;
+          readonly author: "buyer" | "branch";
+          readonly hidden?: true;
+          readonly reported?: true;
+        }[];
       }) => {
-        sentinels.push(shopSentinel(`${t.label}'s id`, [t.id], t.readers));
+        sentinels.push({
+          ...shopSentinel(`${t.label}'s id`, [t.id], t.readers),
+          ...reported(t.messages.some((m) => m.reported)),
+        });
         await tx`INSERT INTO app.thread (id, intent_id, branch_id, opened_by, created_at)
                  VALUES (${t.id}, ${ids[t.intent]}, ${t.shop.branch}, ${t.opener}, ${AT})`;
         for (const [position, m] of t.messages.entries()) {
           const what = `${t.label}'s message ${String(position + 1)}`;
-          const body = nameSentinel(`${what}'s body`, m.hidden ? [] : t.readers);
+          const body = {
+            ...nameSentinel(`${what}'s body`, m.hidden ? [] : t.readers),
+            ...reported(m.reported === true),
+          };
           const delivery = randomUUID();
           bodies.set(m.id, body.name);
           sentinels.push(
-            shopSentinel(`${what}'s id`, [m.id], t.readers),
+            { ...shopSentinel(`${what}'s id`, [m.id], t.readers), ...reported(m.reported === true) },
             body,
             shopSentinel(`${what}'s delivery id`, [delivery], []),
           );
@@ -2445,7 +2491,30 @@ export async function plantWorld(
           await tx`
             INSERT INTO app.thread_message (id, thread_id, author, sent_by, delivery_id, body, sent_at)
             VALUES (${m.id}, ${t.id}, ${m.author}, ${by}, ${delivery}, ${body.name}, ${AT})`;
-          if (m.hidden) await tx`UPDATE app.thread_message SET hidden_at = ${AT} WHERE id = ${m.id}`;
+          if (m.hidden) {
+            // Studio hid it on the other side's report (decideStudioMessageReport; db/migrations/0034): the
+            // report while it was shown, then the hiding and the decision at one instant, by the world's admin.
+            // The report's id and note and Studio's reason are Studio's support and admin's alone.
+            const side = m.author === "buyer" ? "branch" : "buyer";
+            const note = { ...nameSentinel(`what the ${side} wrote reporting ${what}`, []), alsoTo: STUDIO_MODERATION };
+            const reason = { ...nameSentinel(`Studio's reason for hiding ${what}`, []), alsoTo: STUDIO_MODERATION };
+            sentinels.push(note, reason, {
+              ...shopSentinel(`the ${side}'s report of ${what}'s id`, [reports.messages.decided], []),
+              alsoTo: STUDIO_MODERATION,
+            });
+            await tx`
+              INSERT INTO app.thread_message_report (id, message_id, thread_id, reported_by, user_id, reason, note,
+                                                     body, created_at)
+              VALUES (${reports.messages.decided}, ${m.id}, ${t.id}, ${side},
+                      ${side === "buyer" ? t.buyer : staffUsers[t.shop.clerk]}, 'contact_details', ${note.name},
+                      ${body.name}, ${AT})`;
+            await tx`UPDATE app.thread_message SET hidden_at = ${AT} WHERE id = ${m.id}`;
+            await tx`
+              UPDATE app.thread_message_report
+              SET decided_at = ${AT}, outcome = 'hidden', decision_reason = ${reason.name},
+                  decided_by = ${studioUsers["studio.admin"]}
+              WHERE id = ${reports.messages.decided}`;
+          }
         }
       };
       await conversation({
@@ -2456,10 +2525,11 @@ export async function plantWorld(
         buyer: owner,
         readers: ["buyer.owner", own.clerk],
         opener: "branch",
+        // The place's clerk reports `asked` below; the matrix's rows report `asked` and `answered` again.
         messages: [
-          { id: messages.asked, author: "buyer" },
-          { id: messages.answered, author: "branch" },
-          { id: messages.hidden, author: "branch", hidden: true },
+          { id: messages.asked, author: "buyer", reported: true },
+          { id: messages.answered, author: "branch", reported: true },
+          { id: messages.hidden, author: "branch", hidden: true, reported: true },
         ],
       });
       await conversation({
@@ -2490,7 +2560,8 @@ export async function plantWorld(
         buyer: owner,
         readers: ["buyer.owner", holder.clerk],
         opener: "branch",
-        messages: [{ id: messages.holds, author: "branch" }],
+        // The matrix's rows report it, the thread read-only (FQ69).
+        messages: [{ id: messages.holds, author: "branch", reported: true }],
       });
       await conversation({
         id: threads.closed,
@@ -2504,12 +2575,18 @@ export async function plantWorld(
         opener: "branch",
         messages: [{ id: messages.closes, author: "buyer" }],
       });
-      // The place's clerk reported the buyer's question (reportThreadMessage): its id and note no one's
-      // until Studio's queue (slice 8, T13).
+      // The place's clerk reported the buyer's question (reportThreadMessage): its id and note Studio's
+      // support and admin's alone, in S04's reported messages (slice 8's part 3; T13). Undecided.
       {
-        const report = random("rpt");
-        const note = nameSentinel("what the place's clerk wrote reporting a thread's message", []);
-        sentinels.push(note, shopSentinel("the place's clerk's report of a thread's message's id", [report], []));
+        const report = reports.messages.open;
+        const note = {
+          ...nameSentinel("what the place's clerk wrote reporting a thread's message", []),
+          alsoTo: STUDIO_MODERATION,
+        };
+        sentinels.push(note, {
+          ...shopSentinel("the place's clerk's report of a thread's message's id", [report], []),
+          alsoTo: STUDIO_MODERATION,
+        });
         await tx`
           INSERT INTO app.thread_message_report (id, message_id, thread_id, reported_by, user_id, reason, note, body,
                                                  created_at)
@@ -2711,7 +2788,10 @@ export async function plantWorld(
         // Their ids, references and prices are the buyer's (its purchases and requests) and, for the request
         // and its offer, the branch's clerk's (its ended lead and its offers, FQ69); the visible review's and
         // the response's texts the buyer's and, in a storefront's reviews alone, everyone's; the hidden
-        // review's text its buyer's alone, and Studio's reason no one's yet (slice 8).
+        // review's text its buyer's alone. The branch's owner reported each (reportReview): the visible one's
+        // report open, the hidden one's decided by Studio's hiding (slice 8's part 3; db/migrations/0034); each
+        // review's id and text, the response, the reports' ids and notes and Studio's reason Studio's support
+        // and admin's too, in S04's reported reviews alone.
         {
           const keeper = { user: staffUsers[own.clerk], grant: own.grants.clerk, branch: own.branch };
           await record(tx, keeper, catalog.variant, "received", 2, null, AT);
@@ -2732,7 +2812,12 @@ export async function plantWorld(
             const purchase = referenceSentinel(`${label}'s purchase's reference`, ["buyer.owner"]);
             const text = {
               ...nameSentinel(`${label}'s review's text`, ["buyer.owner"]),
-              ...(which === "visible" ? { alsoTo: REVIEWS_IN_PUBLIC } : {}),
+              alsoTo: which === "visible" ? [REVIEWS_IN_PUBLIC, STUDIO_MODERATION] : STUDIO_MODERATION,
+            };
+            const report = { id: reports.reviews[which === "visible" ? "open" : "decided"] };
+            const reportNote = {
+              ...nameSentinel(`what the branch's owner wrote reporting ${label}'s review`, []),
+              alsoTo: STUDIO_MODERATION,
             };
             sentinels.push(
               shopSentinel(`${label}'s request's id`, [intentId], ["buyer.owner", ...ownAnswering]),
@@ -2748,8 +2833,10 @@ export async function plantWorld(
               // Its id is its buyer's and, a visible one's, in a storefront's reviews alone everyone's.
               {
                 ...shopSentinel(`${label}'s review's id`, [reviewId], ["buyer.owner"]),
-                ...(which === "visible" ? { alsoTo: REVIEWS_IN_PUBLIC } : {}),
+                alsoTo: which === "visible" ? [REVIEWS_IN_PUBLIC, STUDIO_MODERATION] : STUDIO_MODERATION,
               },
+              reportNote,
+              { ...shopSentinel(`the report of ${label}'s review's id`, [report.id], []), alsoTo: STUDIO_MODERATION },
             );
             // Each purchase on a day of its own, so the line's movements follow one another.
             const day = which === "visible" ? "2026-12-03" : "2026-12-04";
@@ -2866,19 +2953,34 @@ export async function plantWorld(
             if (which === "visible") {
               const response = {
                 ...nameSentinel(`${label}'s review's response`, ["buyer.owner"]),
-                alsoTo: REVIEWS_IN_PUBLIC,
+                alsoTo: [REVIEWS_IN_PUBLIC, STUDIO_MODERATION],
               };
               sentinels.push(response);
               await tx`
                 INSERT INTO app.review_response (id, review_id, branch_id, user_id, grant_id, text, created_at)
                 VALUES (${random("rsp")}, ${reviewId}, ${own.branch}, ${own.owner}, ${own.grants.owner},
                         ${response.name}, ${`${day}T16:00:00Z`})`;
-            } else {
-              const reason = nameSentinel(`${label}'s review's reason for hiding`, []);
+            }
+            await tx`
+              INSERT INTO app.review_report (id, review_id, branch_id, user_id, grant_id, reason, note, created_at)
+              VALUES (${report.id}, ${reviewId}, ${own.branch}, ${own.owner}, ${own.grants.owner}, 'abusive',
+                      ${reportNote.name}, ${`${day}T16:30:00Z`})`;
+            if (which === "hidden") {
+              // Studio's admin hid it on that report (decideStudioReviewReport): the review hidden and the report
+              // decided at one instant, with one reason.
+              const reason = {
+                ...nameSentinel(`${label}'s review's reason for hiding`, []),
+                alsoTo: STUDIO_MODERATION,
+              };
               sentinels.push(reason);
               await tx`
                 UPDATE app.review SET hidden_at = ${`${day}T17:00:00Z`}, hidden_reason = ${reason.name}
                 WHERE id = ${reviewId}`;
+              await tx`
+                UPDATE app.review_report
+                SET decided_at = ${`${day}T17:00:00Z`}, outcome = 'hidden', decision_reason = ${reason.name},
+                    decided_by = ${studioUsers["studio.admin"]}
+                WHERE id = ${report.id}`;
             }
           }
         }
@@ -2918,6 +3020,7 @@ export async function plantWorld(
       purchases,
       pickupCodes,
       storefront: { publicId: own.publicId, closedPublicId: ownClosed.publicId, reviews: storefrontReviews },
+      reports,
     };
   }
 
@@ -3797,6 +3900,7 @@ export async function plantWorld(
       listed,
       closed,
       category,
+      studio: { ...studioUsers },
     },
     sentinels,
     async session(role) {

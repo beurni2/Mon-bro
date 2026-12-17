@@ -254,7 +254,7 @@ export const MyReview = named(
 
 export const BranchReview = named(
   "BranchReview",
-  "A review, for the branch reviewed: as public, with whether it reported it and whether Studio hid it (spec §20: a shop can report a review, never edit or remove it). No time beyond the purchase's month, so a shop can't match it to a handover (FQ44).",
+  "A review, for the branch reviewed: as public, with whether it reported it and whether Studio hid it (spec §20: a shop can report a review, never edit or remove it); once hidden, without its text (FQ91). No time beyond the purchase's month, so a shop can't match it to a handover (FQ44).",
   Type.Object({
     ...reviewFields,
     branch: BranchRef,

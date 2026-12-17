@@ -14,7 +14,8 @@
 // it in that order first (ADR-042).
 //
 // On a command (createIntent, and updateIntent when it asks the predicate again, take intent_preview's
-// turn: ./intents.ts, predicateTurn; sendThreadMessage takes thread_messages': ./threads.ts, messageTurn;
+// turn: ./intents.ts, predicateTurn; sendThreadMessage takes thread_messages' and reportThreadMessage
+// thread_reports': ./threads.ts, accountTurn;
 // reissuePickupCode takes pickup_reissues': ./reservations.ts, reissueTurn; redeemPurchase counts its own
 // attempts, the staff account's and the purchase's, from the attempts it keeps: ./purchases.ts, attemptTurn):
 // a limit answers before the command's transaction, or as a refusal inside it, which `runCommand` rolls
@@ -44,6 +45,11 @@ export const READ_LIMITS = {
    * rate limits on thread messages); the contract says so.
    */
   thread_messages: { reads: 60, window: 10 * MINUTE },
+  /**
+   * reportThreadMessage (B09, M06): an account's reports of messages, across its threads, so one account
+   * can't flood Studio's queue (slice 8's part 3); the contract says so.
+   */
+  thread_reports: { reads: 20, window: 10 * MINUTE },
   /** reissuePickupCode (B23): an account's new pickup codes (spec §14; T13: throttled); the contract says so. */
   pickup_reissues: { reads: 5, window: 60 * MINUTE },
   /**

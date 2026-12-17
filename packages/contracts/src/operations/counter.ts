@@ -213,11 +213,11 @@ export const COUNTER_OPERATIONS: Operation[] = [
     path: "/v1/branches/{branch_id}/reviews/{review_id}/reports",
     summary: "Report a review",
     description:
-      "For the branch's owner or a manager there, holding `manage_branches` (FQ70): to Studio, which keeps or hides it with a reason (spec §20; FQ44); it stays public until then, and its author isn't told who reported it. Other staff there get FORBIDDEN. A retry with the same key answers the report it made; reporting again changes nothing.",
+      "For the branch's owner or a manager there, holding `manage_branches` (FQ70): to Studio, which keeps or hides it with a reason (spec §20; FQ44); it stays public until then, and its author isn't told who reported it. Other staff there get FORBIDDEN. A retry with the same key answers the report it made; reporting again while Studio hasn't decided changes nothing; a review Studio kept may be reported again, and one it hid answers STATE_CONFLICT.",
     idempotent: true,
     body: ReportCreate,
     ok: { status: 201, json: ReportReceipt },
-    errors: ["FORBIDDEN"],
+    errors: ["FORBIDDEN", "STATE_CONFLICT"],
   },
   {
     id: "getPublicStorefront",

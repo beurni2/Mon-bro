@@ -366,9 +366,11 @@ export async function respondToReview(deps: Deps, request: FastifyRequest, reply
 /**
  * A branch's report of one of its reviews to Studio (reportReview; spec §20), by its owner or a manager there
  * (FQ70): another branch's review NOT_FOUND (T7); with a key; its purchase locked, the policy again with the
- * grants held and the clock after it; the branch's report Studio hasn't decided yet, if there is one, answers
- * (reporting again changes nothing), else a new one, with `review.reported`. The review stays public until
- * Studio decides (slice 8); its author isn't told who reported it.
+ * grants held and the clock after it; a review Studio hid STATE_CONFLICT (nothing left to hide; the purchase's
+ * lock orders it with Studio's decision, ./studio-moderation.ts); the branch's report Studio hasn't decided
+ * yet, if there is one, answers (reporting again changes nothing), else a new one, with `review.reported`, so
+ * a review Studio kept may be reported again. The review stays public until Studio decides; its author isn't
+ * told who reported it.
  */
 export async function reportReview(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   const { branch_id: branchId, review_id: reviewId } = request.params as { branch_id: string; review_id: string };
@@ -382,6 +384,8 @@ export async function reportReview(deps: Deps, request: FastifyRequest, reply: F
     if (!(await reviewAt(tx, reviewId, branchId, true))) return NOT_FOUND;
     const who = await mayManage(deps, tx, request, branchId, true);
     if ("refusal" in who) return who;
+    const [shown] = await tx`SELECT 1 FROM app.review WHERE id = ${reviewId} AND hidden_at IS NULL`;
+    if (shown === undefined) return CONFLICT;
     const [open] = await tx<{ id: string; received_us: string }[]>`
       SELECT id, (EXTRACT(EPOCH FROM created_at) * 1000000)::int8::text AS received_us
       FROM app.review_report

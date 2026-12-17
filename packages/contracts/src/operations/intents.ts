@@ -283,11 +283,11 @@ export const INTENT_OPERATIONS: Operation[] = [
     path: "/v1/threads/{thread_id}/messages/{message_id}/reports",
     summary: "Report a message",
     description:
-      "For the thread's other party, staff naming the branch (T20): reports a message to Studio with a reason (spec §19), the thread open or read-only. Its author isn't told who reported it. Staff of the branch without `answer_requests` get FORBIDDEN, and so does a message of the caller's own side.",
+      "For the thread's other party, staff naming the branch (T20): reports a message to Studio with a reason (spec §19), the thread open or read-only. Its author isn't told who reported it. Staff of the branch without `answer_requests` get FORBIDDEN, and so does a message of the caller's own side; a message Studio hid, STATE_CONFLICT. Counted: an account makes 20 reports in ten minutes from the first, across its threads, then RATE_LIMITED with `retry_after_seconds`, before anything is looked up (nothing kept, so the same key may be sent again); a retry under a key already answered is never limited, and answers the report it made.",
     idempotent: true,
     body: i.ThreadReportCreate,
     ok: { status: 201, json: i.ReportReceipt },
-    errors: ["FORBIDDEN"],
+    errors: ["FORBIDDEN", "STATE_CONFLICT"],
   },
   {
     id: "createMyUpload",

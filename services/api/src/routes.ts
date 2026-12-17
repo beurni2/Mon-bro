@@ -152,6 +152,13 @@ import {
   updateStudioSupportCase,
 } from "./studio-support.ts";
 import {
+  decideStudioMessageReport,
+  decideStudioReviewReport,
+  getStudioReviewReport,
+  listStudioMessageReports,
+  listStudioReviewReports,
+} from "./studio-moderation.ts";
+import {
   createStudioSupportCase,
   getStudioAccount,
   openStudioAccount,
@@ -325,6 +332,11 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   getStudioAccount,
   revokeStudioAccountSessions,
   recordStudioAccountRequest,
+  listStudioReviewReports,
+  getStudioReviewReport,
+  decideStudioReviewReport,
+  listStudioMessageReports,
+  decideStudioMessageReport,
 };
 
 const SLICE_8 =
@@ -341,11 +353,6 @@ export const PLANNED: Readonly<Record<string, string>> = {
   previewStudioIntentRemoval: SLICE_8,
   dismissStudioIntentReports: SLICE_8,
   removeStudioIntent: SLICE_8,
-  listStudioReviewReports: SLICE_8,
-  getStudioReviewReport: SLICE_8,
-  decideStudioReviewReport: SLICE_8,
-  listStudioMessageReports: SLICE_8,
-  decideStudioMessageReport: SLICE_8,
 };
 
 /** Fastify's form of a contract path: `{name}` becomes `:name`. */

@@ -81,6 +81,7 @@ export function fakeWorld(): World & { ownerName: string; ownerPhone: string; ow
       listed: "loc_listed",
       closed: "loc_closed",
       category: "cat_fake",
+      studio: { "studio.support": "usr_support", "studio.finance": "usr_finance", "studio.admin": "usr_admin" },
     },
     session(role) {
       const access = tokens[role];
