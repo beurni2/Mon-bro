@@ -672,8 +672,8 @@ export interface Requests {
   readonly threads: Readonly<Record<ThreadOf, string>>;
   /**
    * Their messages: on `place`, the buyer's question `asked` (which the place's clerk reported, its note
-   * Studio's alone, T13), the branch's answer `answered` and `hidden`, a branch's message Studio hid, its
-   * body no one's (spec §19); `unknowns` on `unknown` and `holds` on `held`, the branch's; `others` on
+   * Studio's alone, T13), the branch's answer `answered`, `hidden`, a branch's message Studio hid on the
+   * buyer's report, its body no one's but Studio's (spec §19), and the buyer's `quiet`, never reported; `unknowns` on `unknown` and `holds` on `held`, the branch's; `others` on
    * `rivals` and `closes` on `closed`, the buyer's.
    */
   readonly messages: Readonly<Record<MessageOf, string>>;
@@ -845,7 +845,7 @@ const OWNER_CASES: Reading = { roles: ["buyer.owner"], onlyIn: OWNER_CASE_READS 
 /** The threads of `Requests["threads"]`. */
 export type ThreadOf = "place" | "unknown" | "rivals" | "held" | "closed";
 /** The messages of `Requests["messages"]`. */
-export type MessageOf = "asked" | "answered" | "hidden" | "unknowns" | "others" | "holds" | "closes";
+export type MessageOf = "asked" | "answered" | "hidden" | "quiet" | "unknowns" | "others" | "holds" | "closes";
 
 /** The shops of `Requests["offerShops"]`. */
 export type OfferShop = "place" | "rival" | OfferSeller;
@@ -2025,6 +2025,7 @@ export async function plantWorld(
       asked: random("msg"),
       answered: random("msg"),
       hidden: random("msg"),
+      quiet: random("msg"),
       unknowns: random("msg"),
       others: random("msg"),
       holds: random("msg"),
@@ -2526,10 +2527,12 @@ export async function plantWorld(
         readers: ["buyer.owner", own.clerk],
         opener: "branch",
         // The place's clerk reports `asked` below; the matrix's rows report `asked` and `answered` again.
+        // `quiet`, never reported, is its two sides' alone: Studio reads a report's snapshot, never the thread.
         messages: [
           { id: messages.asked, author: "buyer", reported: true },
           { id: messages.answered, author: "branch", reported: true },
           { id: messages.hidden, author: "branch", hidden: true, reported: true },
+          { id: messages.quiet, author: "buyer" },
         ],
       });
       await conversation({

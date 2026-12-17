@@ -11,10 +11,10 @@
 // for both sides (./threads.ts `messageOf`), and its send's receipt keeps it no more. Finance has nothing here
 // (spec §32's least privilege): `decide`'s `studio.call` refuses it before anything is looked up.
 //
-// Locks (T24; no new object in its order): a review's decision takes the review's purchase first, as every
-// write on a review does (ADR-042's purchase; ./reviews.ts), then the report; a message's decision takes the
-// message, which a report takes `FOR SHARE` (./threads.ts `reportThreadMessage`), then rewrites a committed
-// receipt's answer, a row nothing locks after a message. The clock after them (T1).
+// Locks (T24, ADR-059): a review's decision takes the review's purchase first, as every write on a review does
+// (ADR-042's purchase; ./reviews.ts), then the report; a message's decision takes the message (new in T24's
+// order, after the offer), which a report takes `FOR SHARE` (./threads.ts `reportThreadMessage`), then its
+// reports. A hiding then rewrites another caller's committed receipt, last of all. The clock after them (T1).
 
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
@@ -77,6 +77,38 @@ function decisionOf(row: Decided): { state: "open" | "decided"; decision?: Recor
 const QUEUE_ORDER = (tx: postgres.TransactionSql) => tx`
   (CASE WHEN x.decided_at IS NULL THEN 0 ELSE 1 END), (EXTRACT(EPOCH FROM x.created_at) * 1000000)::int8,
   x.id COLLATE "C"`;
+
+/**
+ * A queue's cursor: the last report served and whether it was open then (`o.` or `d.` before its id), so a
+ * decision between two pages, of that report or of another of its message's, never moves the page's place and
+ * skips the open ones after it. The contract's cursor is opaque.
+ */
+const cursorOf = (row: { readonly id: string; readonly decided_us: string | null }) =>
+  `${row.decided_us === null ? "o" : "d"}.${row.id}`;
+
+/**
+ * The reports after `cursor` in `table`'s queue (QUEUE_ORDER, on the report `x`), as a fragment in an object
+ * (a fragment is a query, which an async function's return would run), or `invalid` for a cursor that isn't
+ * one of `cursorOf`'s naming a report there.
+ */
+async function afterCursor(
+  tx: postgres.TransactionSql,
+  table: "review_report" | "thread_message_report",
+  cursor: string | undefined,
+): Promise<{ readonly after: postgres.PendingQuery<postgres.Row[]> } | { readonly invalid: "cursor" }> {
+  if (cursor === undefined) return { after: tx`true` };
+  const parsed = /^([od])\.(.+)$/u.exec(cursor);
+  const id = parsed?.[2];
+  if (parsed === null || id === undefined || !ID.test(id)) return { invalid: "cursor" };
+  const reports = table === "review_report" ? tx`app.review_report` : tx`app.thread_message_report`;
+  const [from] = await tx<{ received_us: string }[]>`
+    SELECT ${us(tx, tx`created_at`)} AS received_us FROM ${reports} WHERE id = ${id}
+  `;
+  if (from === undefined) return { invalid: "cursor" };
+  return {
+    after: tx`(${QUEUE_ORDER(tx)}) > (${parsed[1] === "o" ? 0 : 1}::int4, ${from.received_us}::int8, ${id}::text COLLATE "C")`,
+  };
+}
 
 const stateIs = (tx: postgres.TransactionSql, state: string | undefined) =>
   state === undefined ? tx`true` : state === "open" ? tx`x.decided_at IS NULL` : tx`x.decided_at IS NOT NULL`;
@@ -166,13 +198,9 @@ export async function listStudioReviewReports(
     const operator = studioActor(request, "listStudioReviewReports", now);
     if ("refusal" in operator) return operator;
     const order = QUEUE_ORDER(tx);
-    let after: postgres.PendingQuery<postgres.Row[]> = tx`true`;
-    if (query.cursor !== undefined) {
-      if (!ID.test(query.cursor)) return { invalid: "cursor" };
-      const [from] = await tx`SELECT 1 FROM app.review_report WHERE id = ${query.cursor}`;
-      if (from === undefined) return { invalid: "cursor" };
-      after = tx`(${order}) > (SELECT ${order} FROM app.review_report x WHERE x.id = ${query.cursor})`;
-    }
+    const cursor = await afterCursor(tx, "review_report", query.cursor);
+    if ("invalid" in cursor) return cursor;
+    const { after } = cursor;
     const rows = await reviewReportRows(
       tx,
       tx`${stateIs(tx, query.state)}
@@ -184,7 +212,7 @@ export async function listStudioReviewReports(
     return {
       page: {
         items: shown.map(reviewReportOf),
-        ...(last === undefined ? {} : { next_cursor: last.id }),
+        ...(last === undefined ? {} : { next_cursor: cursorOf(last) }),
         server_time: contractInstant(now.epochMicroseconds),
       },
     };
@@ -265,8 +293,9 @@ async function decisionReceipt(
  * Keeps or hides a reported review (decideStudioReviewReport; spec §20), an admin's, as one command (T54): the
  * receipt; the policy before anything is looked up; the review's purchase `FOR NO KEY UPDATE`, then the report
  * `FOR UPDATE` (NOT_FOUND if there's none); the clock and the policy after them (T1); a report already decided
- * STATE_CONFLICT. Hidden: the review hidden with the reason, so it leaves W03, B31 and the averages, and
- * `review.hidden` with the review and its branch (T46). Kept: nothing else changes. Either way the report
+ * STATE_CONFLICT. Hidden: the review hidden with the reason, so it leaves W03, B31 and the averages; the
+ * branch's response receipt loses the review's text (FQ91; `rewriteAnswers`); `review.hidden` with the review
+ * and its branch (T46). Kept: nothing else changes. Either way the report
  * decided whole and the audit row with the reason. A retry with the key answers the decision it made, to an
  * admin.
  */
@@ -306,6 +335,18 @@ export async function decideStudioReviewReport(
         WHERE id = ${named.review_id} AND hidden_at IS NULL
       `;
       if (hidden.count !== 1) throw new Error("studio-moderation: a reported review was hidden already");
+      // The branch's response kept its receipt, the review as the branch read it then: without its text now
+      // (FQ91), as respondToReview's retry answers it (./reviews.ts `hiddenSince`).
+      await rewriteAnswers(
+        tx,
+        "respondToReview",
+        tx`r.caller_id IN (SELECT p.user_id FROM app.review_response p WHERE p.review_id = ${named.review_id})
+           AND (r.answer::jsonb ->> 'id') = ${named.review_id}`,
+        (answer) => ({
+          ...Object.fromEntries(Object.entries(answer).filter(([name]) => name !== "text")),
+          hidden: true,
+        }),
+      );
       await outbox(tx, {
         type: "review.hidden",
         aggregateType: "review",
@@ -404,13 +445,9 @@ export async function listStudioMessageReports(
     const operator = studioActor(request, "listStudioMessageReports", now);
     if ("refusal" in operator) return operator;
     const order = QUEUE_ORDER(tx);
-    let after: postgres.PendingQuery<postgres.Row[]> = tx`true`;
-    if (query.cursor !== undefined) {
-      if (!ID.test(query.cursor)) return { invalid: "cursor" };
-      const [from] = await tx`SELECT 1 FROM app.thread_message_report WHERE id = ${query.cursor}`;
-      if (from === undefined) return { invalid: "cursor" };
-      after = tx`(${order}) > (SELECT ${order} FROM app.thread_message_report x WHERE x.id = ${query.cursor})`;
-    }
+    const cursor = await afterCursor(tx, "thread_message_report", query.cursor);
+    if ("invalid" in cursor) return cursor;
+    const { after } = cursor;
     const rows = await messageReportRows(
       tx,
       tx`${stateIs(tx, query.state)} AND ${after} ORDER BY ${order} LIMIT ${limit + 1}`,
@@ -420,7 +457,7 @@ export async function listStudioMessageReports(
     return {
       page: {
         items: shown.map(messageReportOf),
-        ...(last === undefined ? {} : { next_cursor: last.id }),
+        ...(last === undefined ? {} : { next_cursor: cursorOf(last) }),
         server_time: contractInstant(now.epochMicroseconds),
       },
     };
@@ -431,10 +468,38 @@ export async function listStudioMessageReports(
 }
 
 /**
+ * Rewrites the stored answers (./command.ts) of `operation` that `where` names, each under its row's lock, as
+ * `change` returns it: parsed and written back by `JSON.stringify`, its fields in their order, so the receipt
+ * stays the answer `finish` reads on a retry (T54). The request's hash stays: only a retry under that key
+ * compares it. After the hidden row's lock, in ADR-059's order.
+ */
+async function rewriteAnswers(
+  tx: postgres.TransactionSql,
+  operation: "sendThreadMessage" | "respondToReview",
+  where: postgres.PendingQuery<postgres.Row[]>,
+  change: (answer: Readonly<Record<string, unknown>>) => Record<string, unknown>,
+): Promise<void> {
+  const stored = await tx<{ caller_id: string; idempotency_key: string; answer: string }[]>`
+    SELECT r.caller_id, r.idempotency_key::text AS idempotency_key, r.answer FROM app.idempotency_record r
+    WHERE r.operation_id = ${operation} AND r.answer IS NOT NULL AND ${where}
+    ORDER BY r.caller_id COLLATE "C", r.idempotency_key
+    FOR UPDATE OF r
+  `;
+  for (const row of stored) {
+    const answer = JSON.parse(row.answer) as Readonly<Record<string, unknown>>;
+    await tx`
+      UPDATE app.idempotency_record SET answer = ${JSON.stringify(change(answer))}
+      WHERE caller_id = ${row.caller_id} AND operation_id = ${operation}
+        AND idempotency_key = ${row.idempotency_key}::uuid
+    `;
+  }
+}
+
+/**
  * Hides a message for both sides: `hidden_at`, once (0026), and its send's receipt (the author's
  * sendThreadMessage under the message's delivery id, ./command.ts) keeps its answer with the body emptied, so
  * a retry, which `hiddenSince` already answers empty, finds no copy of the text either (the journal's follow-up
- * from PR #158). The request's hash stays: only a retry under that key compares it (T54).
+ * from PR #158).
  */
 async function hideMessage(
   tx: postgres.TransactionSql,
@@ -445,12 +510,12 @@ async function hideMessage(
     UPDATE app.thread_message SET hidden_at = ${at} WHERE id = ${message.id} AND hidden_at IS NULL
   `;
   if (hidden.count !== 1) throw new Error("studio-moderation: a reported message was hidden already");
-  await tx`
-    UPDATE app.idempotency_record
-    SET answer = (answer::jsonb || jsonb_build_object('body', '', 'hidden', true))::text
-    WHERE caller_id = ${message.sent_by} AND operation_id = 'sendThreadMessage'
-      AND idempotency_key = ${message.delivery_id}::uuid AND answer IS NOT NULL
-  `;
+  await rewriteAnswers(
+    tx,
+    "sendThreadMessage",
+    tx`r.caller_id = ${message.sent_by} AND r.idempotency_key::text = ${message.delivery_id}`,
+    (answer) => ({ ...answer, body: "", hidden: true }),
+  );
 }
 
 /**
@@ -458,8 +523,8 @@ async function hideMessage(
  * the receipt; the policy before anything is looked up; the message `FOR NO KEY UPDATE` (NOT_FOUND if the
  * report is none); the clock and the policy after it (T1); the named report already decided STATE_CONFLICT.
  * Studio decides the message: every report of it not decided is decided with this one, the same way. Hidden:
- * `hideMessage`, then `thread.message_hidden` with the thread and the message (T46). Either way the audit row
- * with the reason, on the report named. A retry with the key answers the decision it made, to an admin.
+ * `hideMessage`, then `thread.message_hidden` with the thread and the message (T46). Either way an audit row
+ * with the reason for each report decided. A retry with the key answers the decision it made, to an admin.
  */
 export async function decideStudioMessageReport(
   deps: Deps,
@@ -504,21 +569,24 @@ export async function decideStudioMessageReport(
         payload: { thread_id: message.thread_id, message_id: message.id },
       });
     }
-    await tx`
+    const decided = await tx<{ id: string }[]>`
       UPDATE app.thread_message_report
       SET decided_at = ${at}, outcome = ${body.outcome}, decision_reason = ${body.reason},
           decided_by = ${operator.userId}
       WHERE message_id = ${message.id} AND decided_at IS NULL
+      RETURNING id
     `;
-    await audit(tx, {
-      actorId: operator.userId,
-      action: body.outcome === "hidden" ? "message_report.hide" : "message_report.keep",
-      targetType: "thread_message_report",
-      targetId: reportId,
-      reason: body.reason,
-      requestId: request.id,
-      now,
-    });
+    for (const { id } of [...decided].sort((a, b) => (a.id < b.id ? -1 : 1))) {
+      await audit(tx, {
+        actorId: operator.userId,
+        action: body.outcome === "hidden" ? "message_report.hide" : "message_report.keep",
+        targetType: "thread_message_report",
+        targetId: id,
+        reason: body.reason,
+        requestId: request.id,
+        now,
+      });
+    }
     const [row] = await messageReportRows(tx, tx`x.id = ${reportId}`);
     if (row === undefined) throw new Error("studio-moderation: a report went missing in its own transaction");
     return {

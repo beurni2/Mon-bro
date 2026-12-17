@@ -13,8 +13,6 @@ ALTER TABLE app.review_report
   ADD COLUMN decided_by app.id REFERENCES app.app_user (id),
   ADD CONSTRAINT review_report_decided_whole
     CHECK (pg_catalog.num_nonnulls(decided_at, outcome, decision_reason, decided_by) IN (0, 4));
--- Studio's queue (listStudioReviewReports): the oldest first, then id.
-CREATE INDEX review_report_by_time ON app.review_report (created_at, id COLLATE "C");
 
 -- A report is kept as made, and decided once, whole; its outcome agrees with its review at that instant:
 -- hidden by this decision (its time and reason), or still shown. The command hides the review first.
@@ -30,11 +28,14 @@ BEGIN
       pg_catalog.lower(TG_OP)
       USING ERRCODE = 'integrity_constraint_violation';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM app.review v
-                 WHERE v.id = NEW.review_id
-                   AND CASE WHEN NEW.outcome = 'hidden'
-                            THEN v.hidden_at = NEW.decided_at AND v.hidden_reason = NEW.decision_reason
-                            ELSE v.hidden_at IS NULL END) THEN
+  -- The review held `FOR SHARE`, so no hiding commits beside a decision that it's shown.
+  PERFORM 1 FROM app.review v
+  WHERE v.id = NEW.review_id
+    AND CASE WHEN NEW.outcome = 'hidden'
+             THEN v.hidden_at = NEW.decided_at AND v.hidden_reason = NEW.decision_reason
+             ELSE v.hidden_at IS NULL END
+  FOR SHARE;
+  IF NOT FOUND THEN
     RAISE EXCEPTION 'app.review_report: update refused: a decision agrees with its review, hidden by it or shown'
       USING ERRCODE = 'integrity_constraint_violation';
   END IF;
@@ -89,10 +90,11 @@ BEGIN
       pg_catalog.lower(TG_OP)
       USING ERRCODE = 'integrity_constraint_violation';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM app.thread_message m
-                 WHERE m.id = NEW.message_id
-                   AND CASE WHEN NEW.outcome = 'hidden' THEN m.hidden_at = NEW.decided_at
-                            ELSE m.hidden_at IS NULL END) THEN
+  PERFORM 1 FROM app.thread_message m
+  WHERE m.id = NEW.message_id
+    AND CASE WHEN NEW.outcome = 'hidden' THEN m.hidden_at = NEW.decided_at ELSE m.hidden_at IS NULL END
+  FOR SHARE;
+  IF NOT FOUND THEN
     RAISE EXCEPTION 'app.thread_message_report: update refused: a decision agrees with its message, hidden by it or shown'
       USING ERRCODE = 'integrity_constraint_violation';
   END IF;

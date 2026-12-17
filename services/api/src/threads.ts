@@ -601,9 +601,10 @@ const hiddenSince =
  * branch's message, staff naming the branch (`answer_requests`) a buyer's; a message of one's own side
  * FORBIDDEN (it can be seen, not reported); a read-only thread may be reported. The account's turn at the
  * `thread_reports` limit first (`accountTurn`). Then one command (T54): the policy with the grants held, the
- * message `FOR SHARE` (so Studio's hiding waits for the report, or the report sees it hidden: STATE_CONFLICT);
- * a snapshot row with the message as it was, the reporting account (never told to the author), the reason
- * and the note (Studio's alone, T13), and `thread.message_reported` with ids only (T46). A retry with the key
+ * message `FOR SHARE` (ADR-059: so Studio's hiding waits for the report, or the report sees it hidden:
+ * STATE_CONFLICT); the policy and the clock again after that lock (T1), since it may wait for a whole
+ * decision; a snapshot row with the message as it was, the reporting account (never told to the author), the
+ * reason and the note (Studio's alone, T13), and `thread.message_reported` with ids only (T46). A retry with the key
  * answers its receipt, asking the policy again first, whatever Studio did since; each new key is a new report.
  */
 export async function reportThreadMessage(
@@ -645,7 +646,9 @@ export async function reportThreadMessage(
   const turn = await accountTurn(deps, request, receipt, "thread_reports");
   if (turn) return problem(reply, turn.refusal, turn.facts);
   return runCommand(deps, reply, receipt, async (tx): Promise<Outcome> => {
-    const found = await may(tx, true);
+    const held = await may(tx, true);
+    if ("refusal" in held) return held;
+    const found = await may(tx, false);
     if ("refusal" in found) return found;
     const { who, message } = found;
     if (message.hidden) return CONFLICT;
