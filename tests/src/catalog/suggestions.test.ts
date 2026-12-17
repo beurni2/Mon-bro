@@ -308,7 +308,8 @@ describe("Studio's requests and the buyer's answers (decideCatalogSuggestion, an
     expect(JSON.stringify(studio)).not.toContain(awa.id);
     expect(JSON.stringify(studio)).not.toContain(awa.phone.slice(-8));
     const events = await kit.sql<{ event_type: string; payload: Json }[]>`
-      SELECT event_type, payload FROM app.outbox_event WHERE aggregate_id = ${idOf(suggestion)} ORDER BY occurred_at`;
+      SELECT event_type, payload FROM app.outbox_event WHERE aggregate_id = ${idOf(suggestion)}
+      ORDER BY occurred_at, aggregate_version`;
     expect(events.map((event) => event.event_type)).toEqual([
       "catalog_suggestion.information_requested",
       "catalog_suggestion.answered",

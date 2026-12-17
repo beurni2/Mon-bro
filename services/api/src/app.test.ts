@@ -116,7 +116,8 @@ describe("GET /v1/health", () => {
     const log = lines.join("");
     expect(log).toMatch(/health_database_unavailable/u);
     expect(log).toMatch(/Error:ECONNREFUSED/u);
-    expect(log).not.toMatch(/monbro_app|127\.0\.0\.1|5432/u);
+    // The planted message's parts, never a bare 5432: pino's own time and pid can hold those digits.
+    expect(log).not.toMatch(/connect ECONNREFUSED|monbro_app|127\.0\.0\.1|:5432/u);
   });
 });
 

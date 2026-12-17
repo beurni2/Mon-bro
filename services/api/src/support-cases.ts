@@ -729,7 +729,8 @@ export async function insertCase(
 
 /**
  * Holds the reservation for its pickup problem (spec §14, §17): `on_hold`, one version up; its request
- * reserved with no end (`app.check_reservation_whole`), one version up; `reservation.held` with ids only
+ * reserved with no end (`app.check_reservation_whole`), one version up, or still removed with none if Studio
+ * removed it since (db/migrations/0035; FQ74); `reservation.held` with ids only
  * (T46). The lapse job stays queued: due at the old deadline, it finds the hold and ends
  * (./reservation-lapse.ts), and a lift queues it again.
  */
@@ -747,7 +748,9 @@ async function startHold(
   `;
   if (moved === undefined) throw new Error("support-cases: a held reservation went missing");
   await tx`
-    UPDATE app.intent SET reserved_until = 'infinity', version = version + 1, updated_at = ${at}
+    UPDATE app.intent
+    SET reserved_until = CASE WHEN state = 'removed' THEN NULL ELSE 'infinity'::timestamptz END,
+        version = version + 1, updated_at = ${at}
     WHERE id = ${intentId}
   `;
   await outbox(tx, {

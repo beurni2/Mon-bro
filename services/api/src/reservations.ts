@@ -934,10 +934,11 @@ export async function cancelReservation(
     if (expected !== held.version) return { refusal: "VERSION_CONFLICT", facts: { current_version: held.version } };
     const released = await releaseLapsed(tx, line, now);
     await endHold(tx, released, held, { state: "cancelled", key: receipt.key, requestId: request.id }, now);
+    // Open again, unless Studio removed the request since the reservation, which it kept (spec §19; FQ74).
     await tx`
       UPDATE app.intent
-      SET state = 'active', reserved_until = NULL, version = ${intent.version + 1},
-          updated_at = ${pgInstant(now.epochMicroseconds)}
+      SET state = CASE WHEN state = 'removed' THEN state ELSE 'active' END, reserved_until = NULL,
+          version = ${intent.version + 1}, updated_at = ${pgInstant(now.epochMicroseconds)}
       WHERE id = ${held.intent_id}
     `;
     const value = await readOne(tx, deps, reservationId, now);

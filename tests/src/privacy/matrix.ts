@@ -27,6 +27,7 @@ import {
   referenceSentinel,
   SECOND_BRANCH_STAFF,
   STUDIO_MODERATION,
+  inS05,
   SUSPENDED_BRANCH_STAFF,
   type CaseOf,
   type CatalogSeller,
@@ -99,9 +100,10 @@ export interface Cell {
   readonly code?: ErrorCodeName;
   readonly audience: ScannerAudience;
   /**
-   * On a FORBIDDEN cell: the answer comes before the path's object is looked up, so a guessed id must answer
-   * exactly as the cell does (T7), where it must otherwise answer NOT_FOUND: a branch's staff without the
-   * capability, the body naming the branch, whose policy is asked first (T20). Nothing else honours it.
+   * On a FORBIDDEN or RATE_LIMITED cell: the answer comes before the path's object is looked up, so a guessed
+   * id must answer exactly as the cell does (T7), where it must otherwise answer NOT_FOUND: a branch's staff
+   * without the capability, the body naming the branch, whose policy is asked first (T20); an account past a
+   * limit taken before anything is looked up (reportIntent's). Nothing else honours it.
    */
   readonly beforeLookup?: true;
 }
@@ -1315,15 +1317,19 @@ function roleRequestAt(role: CatalogSeller | "place") {
  * A report of a request of the world's from `at`'s branch (reportIntent; spec §19), as `kind` names it:
  * a fresh one; the same key and body sent just before by the branch's sales clerk (a replay); the same
  * key with another note; or without a key. Its note is for Studio's moderation alone (slice 8): no
- * answer of the run and no log line carries it (T13).
+ * answer of the run and no log line carries it (T13). Each person's account first set to `taken` of its 20
+ * reports in ten minutes (`intent_reports`, slice 8's part 4): none, so the row's states, each sent twice
+ * with the T7 check's guessed id, meet the limit only in the last state, which plants it at 20.
  */
 function leadReport(
   kind: "fresh" | "replay" | "mismatch" | "keyless",
   at: LeadBranch,
   which: keyof Requests["intents"],
+  taken = 0,
 ) {
   return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
     const w = planted(world);
+    if (isPerson(role)) await w.readLimit(role, taken, "intent_reports");
     const note = nameSentinel(`what ${role} writes in a report (${kind})`, []);
     const sentinels: Sentinel[] = [note];
     const body = (text: string) => ({ reason: "contact_details", note: text });
@@ -1494,6 +1500,8 @@ const OFFER_OF: Readonly<Record<OfferOf, { readonly shop: OfferShop; readonly in
   withdrawn: { shop: "place", intent: "withdrawn" },
   declined: { shop: "place", intent: "declined" },
   ended: { shop: "seller.offer_holder_lost_eligibility", intent: "revised" },
+  flagged: { shop: "place", intent: "flagged" },
+  removed: { shop: "place", intent: "removed" },
 };
 
 /** The sales clerk, a role, who answers requests at each shop of `Requests["offerShops"]`. */
@@ -3123,6 +3131,67 @@ function moderating(outcome: "kept" | "hidden", keyless = false) {
       headers: keyed(keyless).headers,
       sentinels: [reason],
     });
+  };
+}
+
+/** A report of a reported request of S05's (`Requests["flagged"]`), and its request, for the path. */
+const flaggedAt = (which: "flagged" | "dismissed" | "removed" | "editing") => intentAt(which);
+
+/** A body naming a request of the world's (previewStudioIntentRemoval), or an unknown one. */
+function previewOf(which: keyof Requests["intents"] | "unknown") {
+  return ({ world }: CellContext): Promise<Prepared> =>
+    Promise.resolve({
+      body: { intent_id: which === "unknown" ? unknownId("int") : planted(world).requests.intents[which] },
+    });
+}
+
+/** A reason an admin gives deciding a reported request: Studio's support and admin's, in the decision alone (T13). */
+function s05Reason(label: string): Sentinel & { name: string } {
+  return { ...nameSentinel(label, []), alsoTo: inS05("dismissStudioIntentReports", "removeStudioIntent") };
+}
+
+/**
+ * A dismissal of a reported request's open reports (dismissStudioIntentReports; S05) by the cell's caller,
+ * naming `report`'s report of `Requests["flagged"]`, with a reason, under a key unless `keyless`.
+ */
+function dismissing(report: "flagged" | "dismissed" | "removed", keyless = false) {
+  return ({ world, role }: CellContext): Promise<Prepared> => {
+    const reason = s05Reason(`the reason ${role} gives dismissing ${report}'s reports${keyless ? " (keyless)" : ""}`);
+    return Promise.resolve({
+      body: { report_ids: [planted(world).requests.flagged.reports[report]], reason: reason.name },
+      headers: keyed(keyless).headers,
+      sentinels: [reason],
+    });
+  };
+}
+
+/**
+ * A removal (removeStudioIntent; S05) by the cell's caller, with a reason, under a key unless `keyless`: of the
+ * caller's own fresh preview of `flagged` (made first, by a support or admin caller; anyone else sends an
+ * unknown one), of an unknown preview, or of one the world planted (`Requests["flagged"]["previews"]`).
+ */
+function removing(preview: "own" | "unknown" | "other" | "stale" | "expired", keyless = false) {
+  return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const w = planted(world).requests;
+    const reason = s05Reason(`the reason ${role} gives removing a request (${preview}${keyless ? ", keyless" : ""})`);
+    let previewId = unknownId("prv");
+    if (preview === "other" || preview === "stale" || preview === "expired") previewId = w.flagged.previews[preview];
+    if (preview === "own" && credentials && (role === "studio.admin" || role === "studio.support")) {
+      const answer = await inject({
+        method: "POST",
+        url: "/v1/studio/intent-removal-previews",
+        headers: { authorization: `Bearer ${credentials.access}` },
+        payload: { intent_id: w.intents.flagged },
+        as: { role, audience: "studio" },
+      });
+      if (answer.statusCode !== 200) throw new Error(`privacy: ${role}'s removal preview answered ${answer.body}`);
+      previewId = answer.json<Record<string, unknown>>()["preview_id"] as string;
+    }
+    return {
+      body: { preview_id: previewId, reason: reason.name },
+      headers: keyed(keyless).headers,
+      sentinels: [reason],
+    };
   };
 }
 
@@ -7047,6 +7116,13 @@ export const MATRIX: readonly Row[] = [
         cells: buyerCells(self(200)),
       },
       {
+        // A request Studio removed (S05; FQ74): its buyer reads it removed, never why or who reported it.
+        name: "the owning buyer's request Studio removed",
+        database: "answers",
+        params: intentAt("removed"),
+        cells: buyerCells(self(200)),
+      },
+      {
         name: "the owning buyer's request past its expiry",
         database: "answers",
         params: intentAt("expired"),
@@ -7432,6 +7508,14 @@ export const MATRIX: readonly Row[] = [
         cells: leadCells("place", ofLead(200)),
       },
       {
+        // A request Studio removed (S05; FQ69): the branch that offered reads its lead ended, never who
+        // reported it or why; a branch that never offered, none.
+        name: "a request Studio removed, at the requests place's branch, which offered",
+        database: "answers",
+        params: leadAt("place", "removed"),
+        cells: leadCells("place", ofLead(200)),
+      },
+      {
         name: "the other buyer's request, at the rival's branch",
         database: "answers",
         params: leadAt("rival", "other"),
@@ -7597,6 +7681,23 @@ export const MATRIX: readonly Row[] = [
         request: leadReport("fresh", "place", "read"),
         cells: shopCells({}),
       },
+      {
+        // S05's request Studio removed (slice 8's part 4): no lead any branch reads, as a missing one.
+        name: "a request Studio removed, at the requests place's branch",
+        database: "answers",
+        params: leadAt("place", "removed"),
+        request: leadReport("fresh", "place", "removed"),
+        cells: shopCells({}),
+      },
+      {
+        // Last: each person's account at its 20 reports in ten minutes, refused before anything is looked
+        // up, so as every person alike, and a guessed id exactly as the request (T7).
+        name: "past the account's limit of reports",
+        database: "answers",
+        params: leadAt("place", "read"),
+        request: leadReport("fresh", "place", "read", 20),
+        cells: byKind(UNAUTHENTICATED, { ...self(429, "RATE_LIMITED"), beforeLookup: true }, UNAUTHENTICATED),
+      },
     ],
   },
   {
@@ -7608,6 +7709,13 @@ export const MATRIX: readonly Row[] = [
         name: "the place's offer, with its photo",
         database: "answers",
         params: branchOfferAt("within"),
+        cells: offerCells("place", ofLead(200)),
+      },
+      {
+        // The place's offer on a request Studio removed: ended for its branch (FQ69).
+        name: "the place's offer on a request Studio removed",
+        database: "answers",
+        params: branchOfferAt("removed"),
         cells: offerCells("place", ofLead(200)),
       },
       {
@@ -7720,6 +7828,13 @@ export const MATRIX: readonly Row[] = [
         name: "the place's offer, with its photo",
         database: "answers",
         params: offerAt("within"),
+        cells: buyerCells(self(200)),
+      },
+      {
+        // The place's offer on a request Studio removed: suspended for its buyer (FQ69, FQ74).
+        name: "the place's offer on a request Studio removed",
+        database: "answers",
+        params: offerAt("removed"),
         cells: buyerCells(self(200)),
       },
       {
@@ -10171,6 +10286,32 @@ export const MATRIX: readonly Row[] = [
     ],
   },
   {
+    // A reported message in S04 by its id (spec §19; T7, T13; part 4, for the web lane's page of its own):
+    // support's and admin's, as the queue lists it; finance FORBIDDEN before anything is looked up; a guessed
+    // one NOT_FOUND.
+    operationId: "getStudioMessageReport",
+    states: [
+      {
+        name: "the place's clerk's open report of the buyer's question",
+        database: "answers",
+        params: reportAt("messages", "open"),
+        cells: DOSSIER_CELLS(studio(200)),
+      },
+      {
+        name: "the report Studio decided by hiding the message",
+        database: "answers",
+        params: reportAt("messages", "decided"),
+        cells: DOSSIER_CELLS(studio(200)),
+      },
+      {
+        name: "an unknown report",
+        database: "answers",
+        params: () => ({ report_id: unknownId("rpt") }),
+        cells: DOSSIER_CELLS(studio(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
     // Deciding a reported message (S04; spec §19; T13, T54): the admin's, once, with every open report of the
     // message; support and finance FORBIDDEN before anything is looked up; a decided one STATE_CONFLICT. Last:
     // the place's clerk's report of the buyer's question, hidden, so both sides read it empty.
@@ -10202,6 +10343,188 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         params: reportAt("messages", "open"),
         request: moderating("hidden"),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+    ],
+  },
+  {
+    // S05 / Demandes (spec §19; ux §19; FQ71; T8, T9, T13; slice 8's part 4): support's and admin's, one row per
+    // reported request, open first, its product and its buyer's account reference, never its budget; finance
+    // FORBIDDEN. The world's three, `read` and the roles' family's request the rows before reported, and the other
+    // parts' worlds'.
+    operationId: "listStudioIntentReports",
+    states: [
+      { name: "the queue", database: "answers", cells: DOSSIER_CELLS(studio(200)) },
+      {
+        name: "the decided ones",
+        database: "answers",
+        request: queried({ state: "decided" }),
+        cells: DOSSIER_CELLS(studio(200)),
+      },
+      {
+        name: "the requests' zone's",
+        database: "answers",
+        request: ({ world }: CellContext): Promise<Prepared> =>
+          Promise.resolve({ query: { zone_id: planted(world).requests.zone } }),
+        cells: DOSSIER_CELLS(studio(200)),
+      },
+      {
+        name: "a cursor that isn't one",
+        database: "answers",
+        request: queried({ cursor: "not an id" }),
+        cells: DOSSIER_CELLS(studio(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    // A reported request in S05 (spec §19; T7, T8, T9, T13, T14): support's and admin's: its terms, its buyer by
+    // reference, its reports with their notes, its offers by branch with their totals, its decisions; never its
+    // budget. One no one reported answers as an unknown one; finance FORBIDDEN before anything is looked up.
+    operationId: "getStudioIntent",
+    states: [
+      {
+        name: "the open reported request",
+        database: "answers",
+        params: flaggedAt("flagged"),
+        cells: DOSSIER_CELLS(studio(200)),
+      },
+      {
+        name: "the dismissed one",
+        database: "answers",
+        params: flaggedAt("dismissed"),
+        cells: DOSSIER_CELLS(studio(200)),
+      },
+      { name: "the removed one", database: "answers", params: flaggedAt("removed"), cells: DOSSIER_CELLS(studio(200)) },
+      {
+        name: "a request no one reported",
+        database: "answers",
+        params: flaggedAt("editing"),
+        cells: DOSSIER_CELLS(studio(404, "NOT_FOUND")),
+      },
+      {
+        name: "an unknown request",
+        database: "answers",
+        params: () => ({ intent_id: unknownId("int") }),
+        cells: DOSSIER_CELLS(studio(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // What removing a reported request would do (S05; ux §19; T8): support's and admin's, each their own preview,
+    // its open offers by branch and the counts, never the budget; removed STATE_CONFLICT; one no one reported
+    // NOT_FOUND, as an unknown one.
+    operationId: "previewStudioIntentRemoval",
+    states: [
+      {
+        name: "the open reported request",
+        database: "answers",
+        request: previewOf("flagged"),
+        cells: DOSSIER_CELLS(studio(200)),
+      },
+      {
+        name: "the removed one",
+        database: "answers",
+        request: previewOf("removed"),
+        cells: DOSSIER_CELLS(studio(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "a request no one reported",
+        database: "answers",
+        request: previewOf("editing"),
+        cells: DOSSIER_CELLS(studio(404, "NOT_FOUND")),
+      },
+      {
+        name: "an unknown request",
+        database: "answers",
+        request: previewOf("unknown"),
+        cells: DOSSIER_CELLS(studio(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // Dismissing a request's open reports (S05; spec §19; FQ71; T54): the admin's, naming every open one, with a
+    // reason; support and finance FORBIDDEN before anything is looked up; nothing open, or removed,
+    // STATE_CONFLICT. Last: `flagged`'s report dismissed, the request left open for the removal's rows.
+    operationId: "dismissStudioIntentReports",
+    states: [
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: flaggedAt("flagged"),
+        request: dismissing("flagged", true),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "a request no one reported",
+        database: "answers",
+        params: flaggedAt("editing"),
+        request: dismissing("flagged"),
+        cells: ADMIN_ONLY(studio(404, "NOT_FOUND")),
+      },
+      {
+        name: "the dismissed request, nothing open",
+        database: "answers",
+        params: flaggedAt("dismissed"),
+        request: dismissing("dismissed"),
+        cells: ADMIN_ONLY(studio(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "the removed request",
+        database: "answers",
+        params: flaggedAt("removed"),
+        request: dismissing("removed"),
+        cells: ADMIN_ONLY(studio(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "the open reported request's report, dismissed",
+        database: "answers",
+        params: flaggedAt("flagged"),
+        request: dismissing("flagged"),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+    ],
+  },
+  {
+    // Removing a reported request (S05; spec §19; FQ69, FQ71, FQ74; T54): the admin's, as the admin's own
+    // preview counted it, with a reason; support and finance FORBIDDEN before anything is looked up; another
+    // operator's preview NOT_FOUND, as an unknown one; one whose counts moved or past its ten minutes
+    // PREVIEW_STALE. Last: `flagged` removed, its offer suspended.
+    operationId: "removeStudioIntent",
+    states: [
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        request: removing("own", true),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "an unknown preview",
+        database: "answers",
+        request: removing("unknown"),
+        cells: ADMIN_ONLY(studio(404, "NOT_FOUND")),
+      },
+      {
+        name: "the world's support's preview",
+        database: "answers",
+        request: removing("other"),
+        cells: ADMIN_ONLY(studio(404, "NOT_FOUND")),
+      },
+      {
+        name: "a preview whose counts moved",
+        database: "answers",
+        request: removing("stale"),
+        cells: ADMIN_ONLY(studio(409, "PREVIEW_STALE")),
+      },
+      {
+        name: "a preview past its ten minutes",
+        database: "answers",
+        request: removing("expired"),
+        cells: ADMIN_ONLY(studio(409, "PREVIEW_STALE")),
+      },
+      {
+        name: "the open reported request, as previewed",
+        database: "answers",
+        request: removing("own"),
         cells: ADMIN_ONLY(studio(201)),
       },
     ],

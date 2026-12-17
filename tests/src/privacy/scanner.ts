@@ -1216,6 +1216,64 @@ export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Recor
       "received_at",
       "decision",
     ],
+    // S05's reported requests (slice 8's part 4; FQ69, FQ74): never the budget, a name or a number; the
+    // buyer by their account reference alone.
+    StudioIntentReportPage: ["items", "next_cursor", "server_time"],
+    StudioIntentReportSummary: [
+      "intent_id",
+      "title",
+      "condition",
+      "quantity",
+      "buyer",
+      "reasons",
+      "reports",
+      "state",
+      "outcome",
+      "first_reported_at",
+    ],
+    StudioIntent: [
+      "id",
+      "state",
+      "buyer",
+      "product",
+      "requirements",
+      "condition",
+      "quantity",
+      "zones",
+      "description",
+      "accepts_alternatives",
+      "warranty",
+      "photos",
+      "reports",
+      "offers",
+      "threads",
+      "reservations",
+      "decisions",
+      "expires_at",
+      "created_at",
+      "server_time",
+    ],
+    IntentProduct: ["kind", "entry_id", "version", "title", "brand", "model", "grade", "pack", "image", "archived"],
+    CatalogImage: ["id", "kind", "alt_text", "sizes"],
+    CatalogImageSize: ["width", "url"],
+    ChoiceRequirement: ["type", "key", "label", "display", "importance", "source", "value"],
+    NumberRequirement: ["type", "key", "label", "display", "importance", "source", "value", "comparison"],
+    BooleanRequirement: ["type", "key", "label", "display", "importance", "source", "value"],
+    StudioIntentReport: ["id", "state", "branch", "reason", "note", "received_at"],
+    StudioIntentOffer: ["id", "branch", "state", "total_xof"],
+    StudioIntentEffect: ["offers_suspended", "threads_read_only", "reservations_kept"],
+    StudioIntentDecision: [
+      "id",
+      "intent_id",
+      "outcome",
+      "reason",
+      "by",
+      "decided_at",
+      "reports_decided",
+      "applied",
+      "suspended_offers",
+    ],
+    StudioIntentRemovalPreview: ["preview_id", "intent_id", "buyer", "offers", "effect", "expires_at", "server_time"],
   },
 };
 
@@ -1418,6 +1476,12 @@ const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   getStudioSupportCase: [caseEvidence("studio")],
   updateStudioSupportCase: [caseEvidence("studio")],
   resolveStudioSupportCase: [caseEvidence("studio")],
+  // Slice 8's part 4: a reported request's photos (each its own checked copy) and its product's squares, to
+  // Studio's support and admin (T14).
+  getStudioIntent: [
+    { audience: "studio", path: ["photos", "[]", "url"], kind: "read", object: { sibling: "id" } },
+    squares("studio", "product", "image"),
+  ],
 };
 
 /**

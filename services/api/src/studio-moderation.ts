@@ -1,6 +1,7 @@
 // Studio's reported reviews and messages, slice 8's part 3 (the contract's listStudioReviewReports,
 // getStudioReviewReport, decideStudioReviewReport, listStudioMessageReports and decideStudioMessageReport;
-// S04; spec §19, §20; FQ44, FQ71, FQ91; T7, T9, T13, T46, T54; docs/plans/stage-2-support.md section 4).
+// S04; spec §19, §20; FQ44, FQ71, FQ91; T7, T9, T13, T46, T54; docs/plans/stage-2-support.md section 4), and
+// part 4's getStudioMessageReport, which the web lane asked for so a reported message has a page of its own.
 //
 // Support and admin read what a branch reported of a review (its ratings, text, month and response, never its
 // buyer, its purchase or its instant: FQ44) and what a thread's side reported of the other's message (the
@@ -465,6 +466,28 @@ export async function listStudioMessageReports(
   if ("refusal" in answer) return problem(reply, answer.refusal);
   if ("invalid" in answer) return problem(reply, "INVALID_REQUEST", { param: answer.invalid });
   return send(reply, 200, "studio", "StudioMessageReportPage", answer.page);
+}
+
+/**
+ * S04 / Message signalé (getStudioMessageReport), for support and admin: the report as the queue lists it
+ * (`messageReportOf`); a guessed report NOT_FOUND (T7). Finance is refused by the policy before anything is
+ * looked up.
+ */
+export async function getStudioMessageReport(
+  deps: Deps,
+  request: FastifyRequest,
+  reply: FastifyReply,
+): Promise<FastifyReply> {
+  const { report_id: reportId } = request.params as { report_id: string };
+  const answer = await deps.sql.begin(async (tx) => {
+    const now = await deps.clock.sample(tx);
+    const operator = studioActor(request, "getStudioMessageReport", now);
+    if ("refusal" in operator) return operator;
+    const [row] = await messageReportRows(tx, tx`x.id = ${reportId}`);
+    return row === undefined ? { refusal: "NOT_FOUND" as const } : { value: messageReportOf(row) };
+  });
+  if ("refusal" in answer) return problem(reply, answer.refusal);
+  return send(reply, 200, "studio", "StudioMessageReport", answer.value);
 }
 
 /**
