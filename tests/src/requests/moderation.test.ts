@@ -11,6 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { call, operator, Places } from "../geography/places.ts";
 import { makeKit, type Json } from "../identity/kit.ts";
 import { BUDGET, Counter, idOf, items, keyed, made, TOTAL, type Seller, type Who } from "../counter/counter.ts";
+import { staff } from "../pro/shops.ts";
 
 const kit = makeKit();
 const places = new Places(kit);
@@ -140,6 +141,66 @@ async function reported(reports = 1, zone?: { id: string }, at?: Seller) {
   return { zone: where, at: shop, awa, intent, offer, clerk, reportIds };
 }
 
+/** A request with no offer, thread or reservation, reported once: a removal's preview counts nothing. */
+async function bare() {
+  const where = await counter.area();
+  const shop = await counter.seller(where.id, 2);
+  const awa = await counter.shopper([where.id]);
+  const intent = await counter.published(awa);
+  const clerk = await counter.clerk(shop);
+  const reportIds = [idOf(made(await reportLead(clerk, shop.branchId, idOf(intent))))];
+  return { at: shop, awa, intent, clerk, reportIds };
+}
+
+/** A buyer's ready request photo, its checked copy stored (as ./leads.test.ts's). */
+async function photo(ownerId: string): Promise<string> {
+  const id = `upl_${randomUUID().replaceAll("-", "").slice(0, 22)}`;
+  await kit.sql`
+    INSERT INTO app.upload (id, merchant_id, uploader_id, purpose, content_type, byte_size, status, ready_byte_size,
+                            width, height, url_expires_at, created_at, ready_at, updated_at)
+    VALUES (${id}, NULL, ${ownerId}, 'request_photo', 'image/jpeg', 120000, 'ready', 98000, 1200, 900,
+            ${inMinutes(120)}, ${nowIso()}, ${nowIso()}, ${nowIso()})`;
+  kit.storage.objects.set(`monbro-private/checked/${id}`, {
+    bytes: new Uint8Array([1, 2, 3]),
+    contentType: "image/jpeg",
+    cacheControl: "no-store",
+  });
+  return id;
+}
+
+/**
+ * Runs `request` while another transaction holds `lock`: once it waits on it, `during` runs in that transaction
+ * and it commits. A request that never waits fails here.
+ */
+async function whileHolding(
+  lock: (tx: TransactionSql) => Promise<unknown>,
+  request: () => Promise<LightMyRequestResponse>,
+  during: () => void,
+): Promise<LightMyRequestResponse> {
+  let started: Promise<LightMyRequestResponse> | undefined;
+  await kit.sql.begin(async (tx) => {
+    const [me] = await tx<{ pid: number }[]>`SELECT pg_catalog.pg_backend_pid() AS pid`;
+    await lock(tx);
+    started = request();
+    await counter.waitingOn([me?.pid ?? 0], 1);
+    during();
+  });
+  if (started === undefined) throw new Error("moderation: the request didn't start");
+  return started;
+}
+
+/** Studio's admin resolves the pickup problem `held`, new at version 1 (resolveStudioSupportCase), with `outcome`. */
+const resolveCase = (admin: Who, held: Json, outcome: "hold_lifted" | "reservation_cancelled") =>
+  call(kit, "POST", `/v1/studio/support-cases/${idOf(held)}/resolution`, admin?.access, {
+    payload: {
+      action: "resolve",
+      outcome,
+      message: "Nous avons contacté la boutique.",
+      reason: "Raison interne : vérifié au comptoir.",
+    },
+    headers: { ...keyed(randomUUID()), "if-match": '"1"' },
+  });
+
 /** Runs `write` in a savepoint and answers its SQLSTATE, or "ok", undoing it either way. */
 async function sqlState(tx: TransactionSql, write: (sp: TransactionSql) => Promise<unknown>): Promise<string> {
   try {
@@ -164,10 +225,14 @@ afterAll(async () => {
 
 describe("S05's queue and a reported request (spec §19; ux §19; T7, T8, T13)", () => {
   it("lists the reported requests for support and admin, open first, each by its first report: the product, the buyer's account reference, the reasons; never the budget; finance and an app account FORBIDDEN", async () => {
+    // `first`'s second report comes after `second`'s only one: each request goes by its first report.
     const zone = await counter.area();
-    const first = await reported(2, zone);
+    const first = await reported(1, zone);
     kit.clock.advance(MINUTE_MS);
     const second = await reported(1, zone, first.at);
+    kit.clock.advance(MINUTE_MS);
+    const late = await reportLead(first.clerk, first.at.branchId, idOf(first.intent), { reason: "spam", note: NOTE });
+    first.reportIds.push(idOf(made(late)));
     const [admin, support, finance] = [
       await operator(kit, "admin"),
       await operator(kit, "support"),
@@ -296,6 +361,31 @@ describe("S05's queue and a reported request (spec §19; ux §19; T7, T8, T13)",
       ]);
     }
   });
+
+  it("signs a reported request's current photos for Studio after its read, for an hour less a margin (T14), and lists its zones by name alone (T13)", async () => {
+    const zone = await counter.area();
+    const at = await counter.seller(zone.id, 2);
+    const extra = await counter.area();
+    const awa = await counter.shopper([zone.id]);
+    const upload = await photo(awa.id);
+    const intent = await counter.published(awa, { photo_upload_ids: [upload], extra_zone_ids: [extra.id] });
+    made(await reportLead(await counter.clerk(at), at.branchId, idOf(intent)));
+    const admin = await operator(kit, "admin");
+    const from = kit.storage.calls.length;
+    const read = (await studioIntent(admin, idOf(intent))).json<Json>();
+    const [shown] = read["photos"] as Json[];
+    expect(shown?.["id"]).toBe(upload);
+    expect(shown?.["url"]).toContain(`checked/${upload}`);
+    const now = BigInt(Date.parse(read["server_time"] as string));
+    expect(BigInt(Date.parse(shown?.["url_expires_at"] as string)) - now).toBe(3_570_000n);
+    expect(kit.storage.calls.slice(from).filter((one) => one.paths.some((path) => path.includes(upload)))).toHaveLength(
+      1,
+    );
+    // Its zones by name, whichever were its buyer's Mes zones.
+    const names = (read["zones"] as Json[]).map((one) => one["name"] as string);
+    expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b, "fr")));
+    expect(names).toHaveLength(2);
+  });
 });
 
 describe("previewStudioIntentRemoval (ux §19's review before deciding; T1, T7)", () => {
@@ -330,7 +420,7 @@ describe("previewStudioIntentRemoval (ux §19's review before deciding; T1, T7)"
     expect(await versionOf(idOf(intent))).toBe(before);
   });
 
-  it("answers NOT_FOUND naming intent_id for a request no one reported; STATE_CONFLICT for one removed or closed by its buyer; FORBIDDEN for finance", async () => {
+  it("answers NOT_FOUND naming intent_id for a request no one reported; STATE_CONFLICT for one removed, closed by its buyer or fulfilled at the counter; FORBIDDEN for finance", async () => {
     const { awa, intent } = await reported(1);
     const [admin, finance] = [await operator(kit, "admin"), await operator(kit, "finance")];
     for (const id of [idOf(await counter.published(awa)), nowhere("int")]) {
@@ -342,6 +432,18 @@ describe("previewStudioIntentRemoval (ux §19's review before deciding; T1, T7)"
     const next = await reported(1);
     made(await remove(admin, idOf(made200(await preview(admin, idOf(next.intent))))));
     expect(codeOf(await preview(admin, idOf(next.intent)))).toBe("STATE_CONFLICT");
+    // Fulfilled: its goods handed over at the counter, its history kept as it is (spec §19).
+    const done = await reported(1);
+    const reservation = await counter.reserved(done.awa, done.offer);
+    await counter.handedOver(
+      done.at,
+      reservation["purchase_id"] as string,
+      await counter.codeOf(done.awa, reservation),
+    );
+    expect(await kit.sql`SELECT state FROM app.intent WHERE id = ${idOf(done.intent)}`).toEqual([
+      { state: "fulfilled" },
+    ]);
+    expect(codeOf(await preview(admin, idOf(done.intent)))).toBe("STATE_CONFLICT");
   });
 });
 
@@ -466,6 +568,24 @@ describe("removeStudioIntent (spec §19; FQ69, FQ71, FQ74; T46, T54)", () => {
     expect(await kit.sql`SELECT 1 FROM app.intent_decision WHERE intent_id = ${idOf(intent)}`).toHaveLength(0);
   });
 
+  it("goes stale with its counts unchanged: a request closed by its buyer since, or removed by the operator's other preview, PREVIEW_STALE", async () => {
+    const admin = await operator(kit, "admin");
+    // Nothing to count: no offer, thread or reservation, so only the request's state tells.
+    const closed = await bare();
+    const before = made200(await preview(admin, idOf(closed.intent)));
+    expect(before["effect"]).toEqual({ offers_suspended: 0, threads_read_only: 0, reservations_kept: 0 });
+    expect((await close(closed.awa, idOf(closed.intent), await versionOf(idOf(closed.intent)))).statusCode).toBe(201);
+    expect(codeOf(await remove(admin, idOf(before)))).toBe("PREVIEW_STALE");
+    const twice = await bare();
+    const [one, two] = [
+      made200(await preview(admin, idOf(twice.intent))),
+      made200(await preview(admin, idOf(twice.intent))),
+    ];
+    expect(made(await remove(admin, idOf(one)))["applied"]).toEqual(two["effect"]);
+    expect(codeOf(await remove(admin, idOf(two)))).toBe("PREVIEW_STALE");
+    expect(await kit.sql`SELECT 1 FROM app.intent_decision WHERE intent_id = ${idOf(twice.intent)}`).toHaveLength(1);
+  });
+
   it("keeps a removed request's reservations: counted in the preview; the code reissued and the goods handed over at the counter, or the reservation cancelled by its buyer, the request staying removed; a pickup problem holds it", async () => {
     const admin = await operator(kit, "admin");
     const reportedBy = async (intent: Json, at: Seller) => {
@@ -514,6 +634,49 @@ describe("removeStudioIntent (spec §19; FQ69, FQ71, FQ74; T46, T54)", () => {
     expect(await kit.sql`SELECT state, reserved_until FROM app.intent WHERE id = ${idOf(third)}`).toEqual([
       { state: "removed", reserved_until: null },
     ]);
+  });
+
+  it("keeps a removed request's reservation through its pickup problem: the hold lifted, then handed over; or the reservation cancelled by the case, released once; the request removed, keeping no end, throughout", async () => {
+    const admin = await operator(kit, "admin");
+    const zone = await counter.area();
+    const at = await counter.seller(zone.id, 3);
+    const keptOn = async () => {
+      const awa = await counter.shopper([zone.id]);
+      const intent = await counter.published(awa);
+      made(await reportLead(await counter.clerk(at), at.branchId, idOf(intent)));
+      const reservation = await counter.reserved(awa, await counter.offered(intent, at));
+      made(await remove(admin, idOf(made200(await preview(admin, idOf(intent))))));
+      const held = await counter.held(awa, idOf(reservation));
+      return { awa, intent, reservation, held };
+    };
+    const removedThroughout = async (intentId: string) => {
+      expect(await kit.sql`SELECT state, reserved_until FROM app.intent WHERE id = ${intentId}`).toEqual([
+        { state: "removed", reserved_until: null },
+      ]);
+    };
+    // The hold lifted: the reservation held again to a new deadline, then handed over.
+    const lifted = await keptOn();
+    const resolved = await resolveCase(admin, lifted.held, "hold_lifted");
+    expect(resolved.statusCode, resolved.body).toBe(201);
+    expect(await kit.sql`SELECT on_hold, state FROM app.reservation WHERE id = ${idOf(lifted.reservation)}`).toEqual([
+      { on_hold: false, state: "reserved" },
+    ]);
+    await removedThroughout(idOf(lifted.intent));
+    const code = await counter.codeOf(lifted.awa, lifted.reservation);
+    await counter.handedOver(at, lifted.reservation["purchase_id"] as string, code);
+    await removedThroughout(idOf(lifted.intent));
+    // The reservation cancelled by the case: resolved, its unit released once.
+    const cancelledBy = await keptOn();
+    const ended = await resolveCase(admin, cancelledBy.held, "reservation_cancelled");
+    expect(ended.statusCode, ended.body).toBe(201);
+    expect(await kit.sql`SELECT state FROM app.reservation WHERE id = ${idOf(cancelledBy.reservation)}`).toEqual([
+      { state: "resolved" },
+    ]);
+    expect(
+      await kit.sql`SELECT count(*)::int AS n FROM app.stock_move
+                    WHERE reservation_id = ${idOf(cancelledBy.reservation)} AND reason = 'release'`,
+    ).toEqual([{ n: 1 }]);
+    await removedThroughout(idOf(cancelledBy.intent));
   });
 });
 
@@ -566,14 +729,18 @@ describe("dismissStudioIntentReports (spec §19; FQ71; T54)", () => {
     expect(
       await kit.sql`SELECT actor_id, action, target_type, reason FROM app.audit_event WHERE target_id = ${idOf(intent)}`,
     ).toEqual([{ actor_id: admin.id, action: "intent_reports.dismiss", target_type: "intent", reason: DISMISSING }]);
-    // A report since: open again, first among the open by its first report; dismissed in turn.
+    // A report since: open again, placed among the open by its first report, before a request first reported
+    // after that, though its newest report came later; dismissed in turn.
+    kit.clock.advance(MINUTE_MS);
+    const between = await reported(1);
     kit.clock.advance(MINUTE_MS);
     const third = idOf(made(await reportLead(clerk, at.branchId, idOf(intent))));
-    expect((await allQueued(admin, "&state=open")).find((item) => item["intent_id"] === idOf(intent))).toMatchObject({
-      state: "open",
-      reports: 3,
-    });
-    expect(await overview()).toBe(counted);
+    const open = await allQueued(admin, "&state=open");
+    expect(open.find((item) => item["intent_id"] === idOf(intent))).toMatchObject({ state: "open", reports: 3 });
+    const placeOf = (id: string) => open.findIndex((item) => item["intent_id"] === id);
+    expect(placeOf(idOf(intent))).toBeGreaterThanOrEqual(0);
+    expect(placeOf(idOf(intent))).toBeLessThan(placeOf(idOf(between.intent)));
+    expect(await overview()).toBe(counted + 1);
     // Each report says whether a decision decided it: the dismissal names the open ones.
     expect(
       ((await studioIntent(admin, idOf(intent))).json<Json>()["reports"] as Json[]).map((one) => [
@@ -591,6 +758,31 @@ describe("dismissStudioIntentReports (spec §19; FQ71; T54)", () => {
     const next = await reported(1);
     made(await remove(admin, idOf(made200(await preview(admin, idOf(next.intent))))));
     expect(codeOf(await dismiss(admin, idOf(next.intent), next.reportIds))).toBe("STATE_CONFLICT");
+  });
+
+  it("past 50 open reports, dismisses exactly the 50 oldest by when they came, then the rest in turn: no number of reports keeps a request open for good", async () => {
+    const { intent, reportIds } = await reported(1);
+    const admin = await operator(kit, "admin");
+    // 50 older reports of the request, a second apart before the one the clerk sent.
+    const newest = reportIds[0] ?? "";
+    const older = Array.from({ length: 50 }, () => nowhere("rpt"));
+    for (const [n, id] of older.entries()) {
+      await kit.sql`
+        INSERT INTO app.intent_report (id, intent_id, branch_id, user_id, revision, reason, created_at)
+        SELECT ${id}, intent_id, branch_id, user_id, revision, 'spam', created_at - ${50 - n} * interval '1 second'
+        FROM app.intent_report WHERE id = ${newest}`;
+    }
+    expect((await dismiss(admin, idOf(intent), [...older, newest])).statusCode).toBe(422);
+    expect(codeOf(await dismiss(admin, idOf(intent), [...older.slice(1), newest]))).toBe("STATE_CONFLICT");
+    const first = made(await dismiss(admin, idOf(intent), [...older].reverse()));
+    expect(first["reports_decided"]).toBe(50);
+    expect(
+      await kit.sql`SELECT id FROM app.intent_report WHERE intent_id = ${idOf(intent)} AND decision_id IS NULL`,
+    ).toEqual([{ id: newest }]);
+    expect(made(await dismiss(admin, idOf(intent), [newest]))["reports_decided"]).toBe(1);
+    expect((await allQueued(admin, "&state=decided")).find((item) => item["intent_id"] === idOf(intent))).toMatchObject(
+      { state: "decided", outcome: "dismissed", reports: 51 },
+    );
   });
 });
 
@@ -623,6 +815,39 @@ describe("reportIntent's limit (spec §19; the app lane's rule of 14 December)",
 describe("the request's lock settles a decision and a report (T24; ADR-042's request)", () => {
   const lockOf = (intentId: string) => (tx: TransactionSql) =>
     tx`SELECT 1 FROM app.intent WHERE id = ${intentId} FOR UPDATE`;
+
+  it("reads the clock and asks the policy after the request's lock (T1): a report that waited is received at the server's time after it, and refused once its clerk's grant ended meanwhile; a dismissal and a removal that waited decide then", async () => {
+    const { at, intent, clerk } = await reported(0);
+    const advance = () => {
+      kit.clock.advance(MINUTE_MS);
+    };
+    const waited = await whileHolding(
+      lockOf(idOf(intent)),
+      () => reportLead(clerk, at.branchId, idOf(intent)),
+      advance,
+    );
+    expect(waited.statusCode, waited.body).toBe(201);
+    expect(waited.json<Json>()["received_at"]).toBe(nowIso());
+    // A clerk whose grant ends in half a minute, while the report waits a minute.
+    const ending = await staff(kit, at.merchantId, at.branchId, "sales_clerk", { endsAt: inMinutes(0.5) });
+    expect((await lead(ending, at.branchId, idOf(intent))).statusCode).toBe(200);
+    const late = await whileHolding(lockOf(idOf(intent)), () => reportLead(ending, at.branchId, idOf(intent)), advance);
+    expect([late.statusCode, codeOf(late)]).toEqual([404, "NOT_FOUND"]);
+    expect(await kit.sql`SELECT 1 FROM app.intent_report WHERE user_id = ${ending.id}`).toHaveLength(0);
+    // Studio's decisions, at the clock after the request's lock.
+    const admin = await operator(kit, "admin");
+    const open = (
+      await kit.sql<{ id: string }[]>`SELECT id FROM app.intent_report WHERE intent_id = ${idOf(intent)}`
+    ).map((row) => row.id);
+    const dismissal = await whileHolding(lockOf(idOf(intent)), () => dismiss(admin, idOf(intent), open), advance);
+    expect(dismissal.statusCode, dismissal.body).toBe(201);
+    expect(dismissal.json<Json>()["decided_at"]).toBe(nowIso());
+    const other = await reported(1);
+    const previewed = made200(await preview(admin, idOf(other.intent)));
+    const removal = await whileHolding(lockOf(idOf(other.intent)), () => remove(admin, idOf(previewed)), advance);
+    expect(removal.statusCode, removal.body).toBe(201);
+    expect(removal.json<Json>()["decided_at"]).toBe(nowIso());
+  });
 
   it("a removal and a branch's report: the removal first, the report NOT_FOUND; the report first, the removal decides it too", async () => {
     const admin = await operator(kit, "admin");
@@ -746,6 +971,14 @@ describe("the database keeps the decisions (db/migrations/0035)", () => {
         await tx`
         INSERT INTO app.intent_decision (id, intent_id, outcome, reason, decided_by, decided_at, reports_decided)
         VALUES (${own}, ${idOf(one.intent)}, 'dismissed', ${DISMISSING}, ${admin.id}, ${at}, 1)`;
+        // A decision on this request made before the report came: it can't decide it.
+        const early = `dec_${randomUUID().replaceAll("-", "").slice(0, 22)}`;
+        await tx`
+        INSERT INTO app.intent_decision (id, intent_id, outcome, reason, decided_by, decided_at, reports_decided)
+        VALUES (${early}, ${idOf(one.intent)}, 'dismissed', ${DISMISSING}, ${admin.id}, ${inMinutes(-1)}, 1)`;
+        expect(
+          await sqlState(tx, (sp) => sp`UPDATE app.intent_report SET decision_id = ${early} WHERE id = ${reportId}`),
+        ).toBe(REFUSED);
         // Another request's decision, a report's other fields, a deletion: refused.
         expect(
           await sqlState(
@@ -852,6 +1085,59 @@ describe("the database keeps the decisions (db/migrations/0035)", () => {
         if (!(error instanceof Error) || error.message !== "rollback") throw error;
       });
     // Rolled back: the request as it was.
+    expect(await kit.sql`SELECT state FROM app.intent WHERE id = ${idOf(one.intent)}`).toEqual([{ state: "active" }]);
+  });
+
+  it("keeps a decision whole at commit: it decided exactly the reports it counts; a removal applied its preview's counts and offers and left no report of its request open", async () => {
+    const admin = await operator(kit, "admin");
+    const one = await reported(2);
+    const previewed = made200(await preview(admin, idOf(one.intent)));
+    expect(previewed["effect"]).toEqual({ offers_suspended: 1, threads_read_only: 0, reservations_kept: 0 });
+    const [first, second] = one.reportIds as [string, string];
+    await kit.sql
+      .begin(async (tx) => {
+        const at = nowIso();
+        const id = () => `dec_${randomUUID().replaceAll("-", "").slice(0, 22)}`;
+        // Each write as a command makes it, then the check that runs at commit, run at once.
+        const deciding =
+          (insert: (sp: TransactionSql, decision: string) => Promise<unknown>, reports: readonly string[]) =>
+          async (sp: TransactionSql) => {
+            const decision = id();
+            await insert(sp, decision);
+            if (reports.length > 0)
+              await sp`UPDATE app.intent_report SET decision_id = ${decision} WHERE id = ANY(${[...reports]}::app.id[])`;
+            await sp`SET CONSTRAINTS app.intent_decision_whole IMMEDIATE`;
+          };
+        const dismissal = (counted: number, reports: readonly string[]) =>
+          deciding(
+            (sp, decision) =>
+              sp`INSERT INTO app.intent_decision (id, intent_id, outcome, reason, decided_by, decided_at, reports_decided)
+                 VALUES (${decision}, ${idOf(one.intent)}, 'dismissed', ${DISMISSING}, ${admin.id}, ${at}, ${counted})`,
+            reports,
+          );
+        expect(await sqlState(tx, dismissal(1, []))).toBe(REFUSED);
+        expect(await sqlState(tx, dismissal(1, [first, second]))).toBe(REFUSED);
+        expect(await sqlState(tx, dismissal(2, [first, second]))).toBe("ok");
+        await tx`UPDATE app.intent SET state = 'removed', version = version + 1, updated_at = ${at} WHERE id = ${idOf(one.intent)}`;
+        const removal = (applied: readonly [number, readonly string[]], reports: readonly string[]) =>
+          deciding(
+            (sp, decision) =>
+              sp`INSERT INTO app.intent_decision (id, intent_id, outcome, reason, decided_by, decided_at, reports_decided,
+                                                  preview_id, offers_suspended, threads_read_only, reservations_kept,
+                                                  offer_ids)
+                 VALUES (${decision}, ${idOf(one.intent)}, 'removed', ${REMOVING.reason}, ${admin.id}, ${at},
+                         ${reports.length}, ${idOf(previewed)}, ${applied[0]}, 0, 0, ${[...applied[1]]}::app.id[])`,
+            reports,
+          );
+        expect(await sqlState(tx, removal([0, []], [first, second]))).toBe(REFUSED);
+        expect(await sqlState(tx, removal([1, [nowhere("off")]], [first, second]))).toBe(REFUSED);
+        expect(await sqlState(tx, removal([1, [idOf(one.offer)]], [first]))).toBe(REFUSED);
+        expect(await sqlState(tx, removal([1, [idOf(one.offer)]], [first, second]))).toBe("ok");
+        throw new Error("rollback");
+      })
+      .catch((error: unknown) => {
+        if (!(error instanceof Error) || error.message !== "rollback") throw error;
+      });
     expect(await kit.sql`SELECT state FROM app.intent WHERE id = ${idOf(one.intent)}`).toEqual([{ state: "active" }]);
   });
 });

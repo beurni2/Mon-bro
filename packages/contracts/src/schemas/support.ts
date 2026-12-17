@@ -685,13 +685,13 @@ export const StudioIntentRemovalPreview = named(
 
 export const StudioIntentDismissal = named(
   "StudioIntentDismissal",
-  "Dismiss a request's open reports (S05), naming the ones the operator read, with the reason: the request stays as it is. A report that came since, or one named that's no longer open, answers STATE_CONFLICT: read the request again.",
+  "Dismiss a request's open reports (S05), naming the ones the operator read, with the reason: the request stays as it is. A report that came since, or one named that's no longer open, answers STATE_CONFLICT: read the request again. Past 50 open reports, name the 50 oldest (by received_at, then id); the rest are dismissed in turn.",
   input({
     report_ids: Type.Array(id(), {
       minItems: 1,
       maxItems: 50,
       uniqueItems: true,
-      description: "Every open report on the request, as the operator read them.",
+      description: "Every open report on the request, as the operator read them; past 50, the 50 oldest.",
     }),
     reason: reason(),
   }),

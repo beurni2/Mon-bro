@@ -24,7 +24,7 @@ import { problem } from "./answers.ts";
 import { audit, idempotencyKey, outbox, requestHash, runCommand, type Outcome, type Refusing } from "./command.ts";
 import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
-import { currentPhotos, intentRows, productOf, requirementsOf, withPhotoUrls, zonesOf } from "./intents.ts";
+import { currentPhotos, intentRows, productOf, requirementsOf, withPhotoUrls } from "./intents.ts";
 import { branchState, offerRows, stillAnswering, type BranchState, type OfferRow } from "./offer-states.ts";
 import { standing } from "./offers.ts";
 import { stateAt } from "./request-state.ts";
@@ -88,6 +88,13 @@ const OPEN: ReadonlySet<BranchState> = new Set(["sent", "to_reconfirm"]);
 
 /** An offer Studio lists: any not withdrawn, expired or declined (the contract's StudioIntent.offers). */
 const LISTED: ReadonlySet<BranchState> = new Set(["sent", "to_reconfirm", "reserved", "ended"]);
+
+/**
+ * A request no removal can touch, as stored: removed already; closed by its buyer or fulfilled at the counter,
+ * each out of every queue and kept as it ended (0023's `keep_intent`), its history kept as it is (spec §19). An
+ * expired request stays removable: its buyer can renew it.
+ */
+const ENDED: ReadonlySet<string> = new Set(["removed", "closed", "fulfilled"]);
 
 /** What removing the request would do at `now` (the contract's StudioIntentEffect), with the offers it suspends. */
 interface Effect {
@@ -379,6 +386,12 @@ async function studioIntentOf(
     tx,
     tx`d.intent_id = ${intentId} ORDER BY d.decided_at DESC, d.id COLLATE "C" DESC`,
   );
+  // The zones it reaches by name alone, so Studio can't tell which were its buyer's Mes zones (T13).
+  const zones = await tx<{ id: string; name: string }[]>`
+    SELECT z.id, z.name FROM app.intent_zone iz JOIN app.zone z ON z.id = iz.zone_id
+    WHERE iz.intent_id = ${intentId}
+    ORDER BY z.name COLLATE app.fr, z.id COLLATE "C"
+  `;
   const expires = fromMicros(row.expires_us) ?? 0n;
   return {
     id: row.id,
@@ -388,7 +401,7 @@ async function studioIntentOf(
     requirements: requirementsOf(row),
     condition: row.condition,
     quantity: row.quantity,
-    zones: (await zonesOf(tx, intentId)).map((zone) => ({ id: zone.id, name: zone.name })),
+    zones: zones.map((zone) => ({ id: zone.id, name: zone.name })),
     description: row.description,
     accepts_alternatives: row.accepts_alternatives,
     warranty: row.warranty,
@@ -436,8 +449,8 @@ export async function getStudioIntent(deps: Deps, request: FastifyRequest, reply
 
 /**
  * Previews removing a reported request (previewStudioIntentRemoval; ux §19), for support and admin: the policy
- * before anything is looked up; a request no one reported NOT_FOUND naming `intent_id`; one removed, or closed
- * by its buyer (already out of every queue, and kept closed: 0023), STATE_CONFLICT; otherwise what removing it
+ * before anything is looked up; a request no one reported NOT_FOUND naming `intent_id`; one removed, closed by
+ * its buyer or fulfilled at the counter (`ENDED`), STATE_CONFLICT; otherwise what removing it
  * does at the server's clock (`effectOf`), kept as the operator's own preview for PREVIEW_MINUTES. Takes no
  * lock: the removal checks it all again under the request's.
  */
@@ -457,7 +470,7 @@ export async function previewStudioIntentRemoval(
       WHERE i.id = ${body.intent_id}
     `;
     if (intent === undefined) throw new Error("studio-requests: a reported request went missing");
-    if (intent.state === "removed" || intent.state === "closed") return { refusal: "STATE_CONFLICT" as const };
+    if (ENDED.has(intent.state)) return { refusal: "STATE_CONFLICT" as const };
     const effect = await effectOf(tx, body.intent_id, now);
     const id = newId("prv");
     const expires = later(now, PREVIEW_MINUTES * 60_000);
@@ -520,14 +533,17 @@ async function lockRequest(tx: postgres.TransactionSql, intentId: string): Promi
   return row;
 }
 
-/** The request's reports not decided, under its lock, each `FOR UPDATE`, in code-point order. */
+/** The request's reports not decided, under its lock, each `FOR UPDATE`, the oldest first (then id). */
 async function openReports(tx: postgres.TransactionSql, intentId: string): Promise<string[]> {
   const rows = await tx<{ id: string }[]>`
     SELECT id FROM app.intent_report WHERE intent_id = ${intentId} AND decision_id IS NULL
-    ORDER BY id COLLATE "C" FOR UPDATE
+    ORDER BY created_at, id COLLATE "C" FOR UPDATE
   `;
   return rows.map((row) => row.id);
 }
+
+/** The most reports one dismissal names (the contract's StudioIntentDismissal.report_ids). */
+const DISMISSED_AT_ONCE = 50;
 
 // ---- Dismissing.
 
@@ -535,7 +551,9 @@ async function openReports(tx: postgres.TransactionSql, intentId: string): Promi
  * Dismisses a request's open reports (dismissStudioIntentReports; spec §19), an admin's, as one command (T54):
  * the receipt; the policy, then the request reported (NOT_FOUND if not) before anything else; the request `FOR
  * NO KEY UPDATE`, then its open reports; the clock and the policy after them (T1). Removed, or open reports not
- * exactly those named (none open, one came since, one named decided), STATE_CONFLICT. Then the decision, the
+ * exactly those named (none open, one came since, one named decided), STATE_CONFLICT; past DISMISSED_AT_ONCE
+ * open reports, exactly the oldest DISMISSED_AT_ONCE of them, so no number of reports keeps a request in the
+ * queue for good (the rest dismissed in turn, or decided by a removal). Then the decision, the
  * reports decided by it, and the audit row with the reason; the request stays as it is, and no one is told.
  * A retry with the key answers the decision it made, to an admin.
  */
@@ -564,16 +582,17 @@ export async function dismissStudioIntentReports(
     const operator = studioActor(request, operationId, now);
     if ("refusal" in operator) return operator;
     const named = [...body.report_ids].sort(byCodePoint);
-    if (intent.state === "removed" || open.length === 0 || named.join(" ") !== open.join(" ")) {
+    const deciding = open.slice(0, DISMISSED_AT_ONCE).sort(byCodePoint);
+    if (intent.state === "removed" || deciding.length === 0 || named.join(" ") !== deciding.join(" ")) {
       return { refusal: "STATE_CONFLICT" };
     }
     const id = newId("dec");
     const at = pgInstant(now.epochMicroseconds);
     await tx`
       INSERT INTO app.intent_decision (id, intent_id, outcome, reason, decided_by, decided_at, reports_decided)
-      VALUES (${id}, ${intentId}, 'dismissed', ${body.reason}, ${operator.userId}, ${at}, ${open.length})
+      VALUES (${id}, ${intentId}, 'dismissed', ${body.reason}, ${operator.userId}, ${at}, ${deciding.length})
     `;
-    await tx`UPDATE app.intent_report SET decision_id = ${id} WHERE id = ANY(${open}::app.id[])`;
+    await tx`UPDATE app.intent_report SET decision_id = ${id} WHERE id = ANY(${deciding}::app.id[])`;
     await audit(tx, {
       actorId: operator.userId,
       action: "intent_reports.dismiss",
@@ -618,7 +637,7 @@ async function previewOf(
  * Removes a reported request as previewed (removeStudioIntent; spec §19; FQ69, FQ74), an admin's, as one
  * command (T54): the receipt; the policy, then the operator's own preview (another's, or none, NOT_FOUND naming
  * `preview_id`) before anything else; the request `FOR NO KEY UPDATE`, then its open reports; the clock and the
- * policy after them (T1). PREVIEW_STALE once the preview expired, the request was removed or closed since, or
+ * policy after them (T1). PREVIEW_STALE once the preview expired, the request ended since (`ENDED`), or
  * what it would do moved (`effectOf`: the counts or the offers). Then the request `removed`, one version up:
  * every branch's lead, offer and thread read it so (FQ69), its buyer reads it removed (FQ74), its reservations
  * stay; the decision with what it applied, every open report decided by it, the audit row with the reason, and
@@ -660,7 +679,7 @@ export async function removeStudioIntent(
     const made = fromMicros(preview.created_us) ?? 0n;
     const expires = fromMicros(preview.expires_us) ?? 0n;
     if (now.epochMicroseconds < made || now.epochMicroseconds >= expires) return { refusal: "PREVIEW_STALE" };
-    if (intent.state === "removed" || intent.state === "closed") return { refusal: "PREVIEW_STALE" };
+    if (ENDED.has(intent.state)) return { refusal: "PREVIEW_STALE" };
     const effect = await effectOf(tx, intentId, now);
     const offerIds = effect.offers.map((each) => each.row.id).sort(byCodePoint);
     const previewed = [...preview.offer_ids].sort(byCodePoint);

@@ -27,7 +27,7 @@ import {
   referenceSentinel,
   SECOND_BRANCH_STAFF,
   STUDIO_MODERATION,
-  STUDIO_REQUESTS,
+  inS05,
   SUSPENDED_BRANCH_STAFF,
   type CaseOf,
   type CatalogSeller,
@@ -1501,6 +1501,7 @@ const OFFER_OF: Readonly<Record<OfferOf, { readonly shop: OfferShop; readonly in
   declined: { shop: "place", intent: "declined" },
   ended: { shop: "seller.offer_holder_lost_eligibility", intent: "revised" },
   flagged: { shop: "place", intent: "flagged" },
+  removed: { shop: "place", intent: "removed" },
 };
 
 /** The sales clerk, a role, who answers requests at each shop of `Requests["offerShops"]`. */
@@ -3144,9 +3145,9 @@ function previewOf(which: keyof Requests["intents"] | "unknown") {
     });
 }
 
-/** A reason an admin gives deciding a reported request: Studio's support and admin's, in S05 alone (T13). */
+/** A reason an admin gives deciding a reported request: Studio's support and admin's, in the decision alone (T13). */
 function s05Reason(label: string): Sentinel & { name: string } {
-  return { ...nameSentinel(label, []), alsoTo: STUDIO_REQUESTS };
+  return { ...nameSentinel(label, []), alsoTo: inS05("dismissStudioIntentReports", "removeStudioIntent") };
 }
 
 /**
@@ -7115,6 +7116,13 @@ export const MATRIX: readonly Row[] = [
         cells: buyerCells(self(200)),
       },
       {
+        // A request Studio removed (S05; FQ74): its buyer reads it removed, never why or who reported it.
+        name: "the owning buyer's request Studio removed",
+        database: "answers",
+        params: intentAt("removed"),
+        cells: buyerCells(self(200)),
+      },
+      {
         name: "the owning buyer's request past its expiry",
         database: "answers",
         params: intentAt("expired"),
@@ -7500,6 +7508,14 @@ export const MATRIX: readonly Row[] = [
         cells: leadCells("place", ofLead(200)),
       },
       {
+        // A request Studio removed (S05; FQ69): the branch that offered reads its lead ended, never who
+        // reported it or why; a branch that never offered, none.
+        name: "a request Studio removed, at the requests place's branch, which offered",
+        database: "answers",
+        params: leadAt("place", "removed"),
+        cells: leadCells("place", ofLead(200)),
+      },
+      {
         name: "the other buyer's request, at the rival's branch",
         database: "answers",
         params: leadAt("rival", "other"),
@@ -7696,6 +7712,13 @@ export const MATRIX: readonly Row[] = [
         cells: offerCells("place", ofLead(200)),
       },
       {
+        // The place's offer on a request Studio removed: ended for its branch (FQ69).
+        name: "the place's offer on a request Studio removed",
+        database: "answers",
+        params: branchOfferAt("removed"),
+        cells: offerCells("place", ofLead(200)),
+      },
+      {
         name: "the rival's offer above its request's budget",
         database: "answers",
         params: branchOfferAt("above"),
@@ -7805,6 +7828,13 @@ export const MATRIX: readonly Row[] = [
         name: "the place's offer, with its photo",
         database: "answers",
         params: offerAt("within"),
+        cells: buyerCells(self(200)),
+      },
+      {
+        // The place's offer on a request Studio removed: suspended for its buyer (FQ69, FQ74).
+        name: "the place's offer on a request Studio removed",
+        database: "answers",
+        params: offerAt("removed"),
         cells: buyerCells(self(200)),
       },
       {

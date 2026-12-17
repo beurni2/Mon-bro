@@ -10,7 +10,7 @@
 -- counted against the request then, and applies exactly that or answers PREVIEW_STALE.
 CREATE TABLE app.intent_removal_preview (
   id app.id PRIMARY KEY,
-  operator_id app.id NOT NULL,
+  operator_id app.id NOT NULL REFERENCES app.app_user (id),
   intent_id app.id NOT NULL REFERENCES app.intent (id),
   offers_suspended integer NOT NULL CHECK (offers_suspended >= 0),
   threads_read_only integer NOT NULL CHECK (threads_read_only >= 0),
@@ -81,6 +81,29 @@ $$;
 CREATE TRIGGER intent_decision_checked BEFORE INSERT ON app.intent_decision
   FOR EACH ROW EXECUTE FUNCTION app.check_intent_decision();
 
+-- A decision is whole at commit: it decided exactly the reports it counts, at least one for a dismissal; a
+-- removal applied exactly its preview's counts and offers and left no report of its request open.
+CREATE FUNCTION app.check_intent_decision_whole() RETURNS trigger
+  LANGUAGE plpgsql SET search_path = '' AS $$
+BEGIN
+  IF NEW.reports_decided <> (SELECT count(*) FROM app.intent_report x WHERE x.decision_id = NEW.id)
+     OR (NEW.outcome = 'removed'
+         AND (NOT EXISTS (SELECT 1 FROM app.intent_removal_preview p
+                          WHERE p.id = NEW.preview_id
+                            AND (p.offers_suspended, p.threads_read_only, p.reservations_kept)
+                                = (NEW.offers_suspended, NEW.threads_read_only, NEW.reservations_kept)
+                            AND p.offer_ids = NEW.offer_ids)
+              OR EXISTS (SELECT 1 FROM app.intent_report x
+                         WHERE x.intent_id = NEW.intent_id AND x.decision_id IS NULL))) THEN
+    RAISE EXCEPTION 'app.intent_decision: commit refused: a decision decides the reports it counts; a removal applies its preview and decides every open report'
+      USING ERRCODE = 'integrity_constraint_violation';
+  END IF;
+  RETURN NULL;
+END
+$$;
+CREATE CONSTRAINT TRIGGER intent_decision_whole AFTER INSERT ON app.intent_decision
+  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION app.check_intent_decision_whole();
+
 -- ---- A report decided (0024's `app.intent_report`): the decision that decided it, set once, of the same
 -- request, made after the report came; nothing else of the report ever changes.
 ALTER TABLE app.intent_report ADD COLUMN decision_id app.id REFERENCES app.intent_decision (id);
@@ -131,20 +154,25 @@ CREATE TRIGGER intent_report_checked BEFORE INSERT ON app.intent_report
 -- ---- A reservation of a request Studio removed (spec §19: its reservations stay as they are; FQ74): 0032's
 -- check, widened on the request's side alone. A reservation held reads its request reserved with the hold's
 -- end, or removed (a removed request keeps no end: 0027's `intent_reserved_until`); one collected, its request
--- fulfilled, or removed. Everything else as 0032 checks it.
+-- fulfilled, or removed. Removed only by a removal made at or after the reservation (`kept`), so none is made
+-- on a removed request. Everything else as 0032 checks it.
 CREATE OR REPLACE FUNCTION app.check_reservation_whole(subject app.id) RETURNS void
   LANGUAGE plpgsql SET search_path = '' AS $$
 DECLARE
   r app.reservation;
+  kept boolean;
 BEGIN
   SELECT * INTO r FROM app.reservation x WHERE x.id = subject;
+  kept := EXISTS (SELECT 1 FROM app.intent i JOIN app.intent_decision d ON d.intent_id = i.id
+                  WHERE i.id = r.intent_id AND i.state = 'removed' AND d.outcome = 'removed'
+                    AND d.decided_at >= r.created_at);
   IF NOT EXISTS (SELECT 1 FROM app.stock_move m WHERE m.reservation_id = r.id AND m.reason = 'reserve')
      OR NOT EXISTS (SELECT 1 FROM app.purchase p WHERE p.reservation_id = r.id AND p.amount_due_xof = r.total_xof)
      OR (r.state = 'expired' AND (r.on_hold OR r.ended_at < r.deadline))
      OR (r.state = 'collected'
          AND (r.on_hold OR r.ended_at >= r.deadline
-              OR NOT EXISTS (SELECT 1 FROM app.intent i
-                             WHERE i.id = r.intent_id AND i.state IN ('fulfilled', 'removed'))))
+              OR NOT (kept OR EXISTS (SELECT 1 FROM app.intent i
+                                      WHERE i.id = r.intent_id AND i.state = 'fulfilled'))))
      OR (r.on_hold AND r.state <> 'reserved')
      OR (r.state = 'reserved'
          AND r.on_hold <> EXISTS (SELECT 1 FROM app.support_case c
@@ -161,12 +189,10 @@ BEGIN
      OR (r.state = 'collected') <> EXISTS (SELECT 1 FROM app.redemption d WHERE d.reservation_id = r.id)
      OR (r.state = 'reserved')
         <> EXISTS (SELECT 1 FROM app.pickup_credential c WHERE c.reservation_id = r.id AND c.voided_at IS NULL)
-     OR (r.state = 'reserved' AND NOT EXISTS (
+     OR (r.state = 'reserved' AND NOT kept AND NOT EXISTS (
           SELECT 1 FROM app.intent i
-          WHERE i.id = r.intent_id
-            AND (i.state = 'removed'
-                 OR (i.state = 'reserved'
-                     AND i.reserved_until = CASE WHEN r.on_hold THEN 'infinity'::timestamptz ELSE r.deadline END)))) THEN
+          WHERE i.id = r.intent_id AND i.state = 'reserved'
+            AND i.reserved_until = CASE WHEN r.on_hold THEN 'infinity'::timestamptz ELSE r.deadline END)) THEN
     RAISE EXCEPTION 'app.reservation: commit refused: a reservation moves with its units, its purchase, its code, its request and its case'
       USING ERRCODE = 'integrity_constraint_violation';
   END IF;

@@ -427,7 +427,7 @@ export function intentRows(tx: postgres.TransactionSql, rest: postgres.PendingQu
 }
 
 /** The zones a request reaches, Mes zones first, then those added, each by name. */
-export async function zonesOf(
+async function zonesOf(
   tx: postgres.TransactionSql,
   intentId: string,
 ): Promise<{ id: string; name: string; source: "mes_zones" | "added" }[]> {

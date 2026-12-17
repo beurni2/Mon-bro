@@ -659,11 +659,22 @@ export interface Requests {
    * its total above that request's budget, so its buyer never reads it; the rival's `rivals` on `other`;
    * the place's `reconfirm` on `reconfirm`, which its buyer revised since (revision 2, either condition);
    * `expired` on `outdated`, past its validity; `withdrawn` and `declined`, so stored; and `ended`,
-   * `seller.offer_holder_lost_eligibility`'s on `revised`, which its buyer revised to a used one.
+   * `seller.offer_holder_lost_eligibility`'s on `revised`, which its buyer revised to a used one. And S05's
+   * (slice 8's part 4): the place's `flagged` on `flagged`, and its `removed` on `removed`, which Studio
+   * removed, so it reads ended to the place and suspended to its buyer (FQ69, FQ74).
    */
   readonly offers: Readonly<
     Record<
-      "within" | "above" | "rivals" | "reconfirm" | "expired" | "withdrawn" | "declined" | "ended" | "flagged",
+      | "within"
+      | "above"
+      | "rivals"
+      | "reconfirm"
+      | "expired"
+      | "withdrawn"
+      | "declined"
+      | "ended"
+      | "flagged"
+      | "removed",
       string
     >
   >;
@@ -733,7 +744,7 @@ export interface Requests {
    * no removal can apply (`previews`): `other`, the world's support's, which an admin can't use (NOT_FOUND);
    * `stale`, the admin's, counting nothing; `expired`, the admin's, past its ten minutes. Each request's id and
    * description, each report's id and note, and each decision's id and reason, Studio's support and admin's
-   * in S05 (`STUDIO_REQUESTS`); never the budget (T8).
+   * in S05 (`inS05`); never the budget (T8).
    */
   readonly flagged: {
     readonly reports: { readonly flagged: string; readonly dismissed: string; readonly removed: string };
@@ -861,10 +872,11 @@ export const STUDIO_MODERATION: Reading = {
 };
 
 /**
- * Where Studio's support and admin read a reported request (S05; spec §19; slice 8's part 4): in the queue its id,
- * its product and its buyer's account reference; in its own read, its preview and its decisions, its terms, its
- * reports with their notes, its offers by branch with their totals and the decisions with their reasons. Never
- * its budget (T8).
+ * Where Studio's support and admin read a reported request (S05; spec §19; slice 8's part 4), each value in the
+ * answers that carry it alone (`inS05`): its id in all five; its buyer's account reference in the queue, its read
+ * and a removal's preview; its description, photos, reports (their ids and notes) and decisions (their ids and
+ * reasons) in its read alone; its offers by branch with their totals in its read, a preview and a removal; a
+ * decision's own reason in the answer that made it. Never its budget (T8).
  */
 export const STUDIO_REQUEST_READS: readonly string[] = [
   "listStudioIntentReports",
@@ -873,7 +885,16 @@ export const STUDIO_REQUEST_READS: readonly string[] = [
   "dismissStudioIntentReports",
   "removeStudioIntent",
 ];
-export const STUDIO_REQUESTS: Reading = { roles: ["studio.support", "studio.admin"], onlyIn: STUDIO_REQUEST_READS };
+export const inS05 = (...operations: readonly string[]): Reading => ({
+  roles: ["studio.support", "studio.admin"],
+  onlyIn: operations,
+});
+/** A reported request's id: in every S05 answer. */
+export const STUDIO_REQUESTS: Reading = inS05(...STUDIO_REQUEST_READS);
+/** The queue alone (listStudioIntentReports). */
+const S05_QUEUE = inS05("listStudioIntentReports");
+/** A reported request's own read alone (getStudioIntent). */
+const S05_READ = inS05("getStudioIntent");
 
 /** The owning buyer reading the branch of a case's subject, in their case's answers (B30). */
 const OWNER_CASES: Reading = { roles: ["buyer.owner"], onlyIn: OWNER_CASE_READS };
@@ -1162,7 +1183,11 @@ export async function plantWorld(
   // chance; tests/src/support/accounts.test.ts proves the search's log lines and answer never carry them.)
   const ownerReference = {
     ...referenceSentinel("the owning buyer's account reference", []),
-    alsoTo: [STUDIO_CASES, STUDIO_ACCOUNTS, STUDIO_REQUESTS],
+    alsoTo: [
+      STUDIO_CASES,
+      STUDIO_ACCOUNTS,
+      inS05("listStudioIntentReports", "getStudioIntent", "previewStudioIntentRemoval"),
+    ],
   };
   const otherReference = referenceSentinel("the other buyer's account reference", []);
   // Each buyer's own zone choices, beside the zone they share: one open, one archived (spec §2, A14).
@@ -2040,6 +2065,7 @@ export async function plantWorld(
       declined: random("off"),
       ended: random("off"),
       flagged: random("off"),
+      removed: random("off"),
     };
     const offerPhoto = random("upl");
     const flagged = {
@@ -2083,7 +2109,17 @@ export async function plantWorld(
     const rejectedPhoto = random("upl");
     // `revised`'s photo: its buyer's alone, never in the ended lead its offer's holder reads (FQ69).
     const revisedPhoto = random("upl");
+    // `flagged`'s photo (S05): its buyer's, its branches', and Studio's support and admin's in its read (T14).
+    const flaggedPhoto = random("upl");
     sentinels.push(
+      {
+        ...shopSentinel(
+          "the photo of the owning buyer's reported request",
+          [flaggedPhoto],
+          ["buyer.owner", ...LEAD_READERS],
+        ),
+        alsoTo: S05_READ,
+      },
       shopSentinel("the photo of the owning buyer's revised request", [revisedPhoto], ["buyer.owner"]),
       shopSentinel("the owning buyer's request photo's id", [photo], ["buyer.owner", ...LEAD_READERS]),
       shopSentinel(
@@ -2327,17 +2363,20 @@ export async function plantWorld(
         // Open when the leads' rows run: its branches' sales clerks read it, never its budget (T8, T65).
         // `revised` admits no branch at its revision 2: the branch whose offer answered revision 1 reads its
         // id and reference in that ended lead, never its description, which the buyer may change (FQ69).
+        // `removed`, which the place offered on, its clerk reads in that ended lead likewise (FQ69).
         const readers: Role[] = OPEN_FOR_LEADS.includes(which)
           ? [role, ...LEAD_READERS]
           : which === "revised"
             ? [role, "seller.offer_holder_lost_eligibility"]
-            : [role];
+            : which === "removed"
+              ? [role, own.clerk]
+              : [role];
         const reference = referenceSentinel(`${label}'s reference`, readers);
         const budget = amountSentinel(`${label}'s budget`, [role]);
-        const listed = isS05(which) || which === "read" ? { alsoTo: STUDIO_REQUESTS } : {};
+        const listed = isS05(which) ? { alsoTo: STUDIO_REQUESTS } : which === "read" ? { alsoTo: S05_QUEUE } : {};
         const note = {
-          ...nameSentinel(`${label}'s description`, which === "revised" ? [role] : readers),
-          ...(isS05(which) ? { alsoTo: STUDIO_REQUESTS } : {}),
+          ...nameSentinel(`${label}'s description`, which === "revised" || which === "removed" ? [role] : readers),
+          ...(isS05(which) ? { alsoTo: S05_READ } : {}),
         };
         sentinels.push({ ...shopSentinel(`${label}'s id`, [id], readers), ...listed }, reference, budget, note);
         const created = lapsed ? DAY_BEFORE : AT;
@@ -2405,7 +2444,9 @@ export async function plantWorld(
         readonly reported?: true;
       }) => {
         const readers: Role[] = o.above ? [o.shop.clerk] : [o.shop.clerk, o.buyer];
-        const studio = o.reported ? { alsoTo: STUDIO_REQUESTS } : {};
+        const studio = o.reported
+          ? { alsoTo: inS05("getStudioIntent", "previewStudioIntentRemoval", "removeStudioIntent") }
+          : {};
         const price = { ...priceSentinel(`${o.label}'s price`, readers, o.above), ...studio };
         const note = nameSentinel(`${o.label}'s note`, readers);
         sentinels.push({ ...shopSentinel(`${o.label}'s id`, [o.id], readers), ...studio }, price, note);
@@ -2508,13 +2549,17 @@ export async function plantWorld(
       // dismissStudioIntentReports and removeStudioIntent write them (db/migrations/0024, 0035): each the
       // owning buyer's, planted as `read` is, reported by the place's clerk from the place's branch at AT;
       // `dismissed`'s report dismissed by the world's admin a minute later; `removed` removed by the world's
-      // admin a minute later from the admin's preview, which decided its report. `flagged` keeps the place's
-      // offer, which a removal suspends. Each report's id and note, each decision's id and reason, Studio's
-      // support and admin's in S05 alone (T13); a buyer never reads who reported their request, or why.
+      // admin a minute later from the admin's preview, which decided its report and suspended the place's
+      // offer on it. `flagged` keeps the place's offer, which a removal suspends, and a photo of its buyer's,
+      // which Studio's read signs (T14). Each report's id and note, each decision's id and reason, Studio's
+      // support and admin's in its read alone (T13); a buyer never reads who reported their request, or why.
       {
         const DECIDED_AT = "2026-12-02T08:41:00Z";
         const admin = studioUsers["studio.admin"];
         for (const which of S05) await plant(which, owner, "active", false);
+        await buyerUpload(tx, flaggedPhoto, owner);
+        await tx`INSERT INTO app.intent_photo (intent_id, upload_id, position, attached_at)
+                 VALUES (${ids.flagged}, ${flaggedPhoto}, 0, ${AT})`;
         await offer({
           ...placed,
           id: offers.flagged,
@@ -2522,14 +2567,21 @@ export async function plantWorld(
           intent: "flagged",
           reported: true,
         });
+        await offer({
+          ...placed,
+          id: offers.removed,
+          label: "the place's offer on the request Studio removed",
+          intent: "removed",
+          reported: true,
+        });
         const s05 = (label: string, forms: readonly string[]) => ({
           ...shopSentinel(label, [...forms], []),
-          alsoTo: STUDIO_REQUESTS,
+          alsoTo: S05_READ,
         });
         for (const which of S05) {
           const note = {
             ...nameSentinel(`what the place's clerk wrote reporting ${which}`, []),
-            alsoTo: STUDIO_REQUESTS,
+            alsoTo: S05_READ,
           };
           sentinels.push(note, s05(`the place's clerk's report of ${which}'s id`, [flagged.reports[which]]));
           await tx`
@@ -2539,25 +2591,34 @@ export async function plantWorld(
         }
         const decide = async (which: "dismissed" | "removed", previewId: string | null) => {
           const id = random("dec");
-          const reason = { ...nameSentinel(`Studio's reason deciding ${which}`, []), alsoTo: STUDIO_REQUESTS };
+          const reason = { ...nameSentinel(`Studio's reason deciding ${which}`, []), alsoTo: S05_READ };
           sentinels.push(reason, s05(`Studio's decision on ${which}'s id`, [id]));
+          // A removal applies its preview: the place's offer on `removed` suspended.
+          const suspended = previewId === null ? null : [offers.removed];
           await tx`
             INSERT INTO app.intent_decision (id, intent_id, outcome, reason, decided_by, decided_at, reports_decided,
                                              preview_id, offers_suspended, threads_read_only, reservations_kept,
                                              offer_ids)
             VALUES (${id}, ${ids[which]}, ${which}, ${reason.name}, ${admin}, ${DECIDED_AT}, 1, ${previewId},
-                    ${previewId === null ? null : 0}, ${previewId === null ? null : 0}, ${previewId === null ? null : 0},
-                    ${previewId === null ? null : tx`'{}'::app.id[]`})`;
+                    ${suspended === null ? null : suspended.length}, ${previewId === null ? null : 0},
+                    ${previewId === null ? null : 0}, ${suspended}::app.id[])`;
           await tx`UPDATE app.intent_report SET decision_id = ${id} WHERE id = ${flagged.reports[which]}`;
         };
         await decide("dismissed", null);
         const removal = random("prv");
-        const preview = (id: string, operator: string, intentId: string, expires: PendingQuery<Row[]> | string) =>
+        const preview = (
+          id: string,
+          operator: string,
+          intentId: string,
+          expires: PendingQuery<Row[]> | string,
+          offerIds: readonly string[] = [],
+        ) =>
           tx`
             INSERT INTO app.intent_removal_preview (id, operator_id, intent_id, offers_suspended, threads_read_only,
                                                     reservations_kept, offer_ids, created_at, expires_at)
-            VALUES (${id}, ${operator}, ${intentId}, 0, 0, 0, '{}'::app.id[], ${AT}, ${expires})`;
-        await preview(removal, admin, ids.removed, "2026-12-02T08:50:00Z");
+            VALUES (${id}, ${operator}, ${intentId}, ${offerIds.length}, 0, 0, ${[...offerIds]}::app.id[], ${AT},
+                    ${expires})`;
+        await preview(removal, admin, ids.removed, "2026-12-02T08:50:00Z", [offers.removed]);
         await tx`UPDATE app.intent SET state = 'removed', version = 2, updated_at = ${DECIDED_AT}
                  WHERE id = ${ids.removed}`;
         await decide("removed", removal);
@@ -2734,7 +2795,7 @@ export async function plantWorld(
         sentinels.push(
           {
             ...shopSentinel(`${label}'s id`, [catalogRequest], readers),
-            alsoTo: [STUDIO_CASE_SUBJECTS, STUDIO_REQUESTS],
+            alsoTo: [STUDIO_CASE_SUBJECTS, S05_QUEUE],
           },
           reference,
           budget,

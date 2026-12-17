@@ -623,7 +623,8 @@ function reportTurn(
 /**
  * Reports a request to Studio's moderation (reportIntent; S05 in slice 8; spec §19): the account's turn at the
  * limit first (`reportTurn`); then one command (T54): the policy with the grants held and the predicate, the
- * request held `FOR SHARE` once admitted, with the clock and the predicate again (`pinAdmitted`, T1), so a
+ * request held `FOR SHARE` once admitted, with the clock, the policy and the predicate again after it
+ * (`pinAdmitted`, then `mayRead`; T1), so a
  * Studio decision on the request waits for the report or the report waits for it, and a request Studio
  * removed is no lead the branch can read (NOT_FOUND, as any other); then a row with the branch, the reporting
  * account, the revision it read, the reason and the note (Studio's alone, T13), and an `intent.reported`
@@ -657,7 +658,12 @@ export async function reportIntent(deps: Deps, request: FastifyRequest, reply: F
     if ("refusal" in first) return first;
     const pinned = await pinAdmitted(deps, tx, first, branchId, intentId);
     if (pinned === undefined) return { refusal: "NOT_FOUND" };
-    const who = { person: first.person, now: pinned.now, admitted: pinned };
+    // The policy and the predicate again at a clock read after the request's lock (T1, T54), as
+    // reportThreadMessage asks them after the message's: a grant that ended while the report waited on a
+    // Studio decision or an edit refuses it, as any branch without the request.
+    const again = await mayRead(deps, tx, request, branchId, intentId, false);
+    if ("refusal" in again) return again;
+    const who = { person: again.person, now: again.now, admitted: again.admitted };
     const id = newId("rpt");
     await tx`
       INSERT INTO app.intent_report (id, intent_id, branch_id, user_id, revision, reason, note, created_at)
