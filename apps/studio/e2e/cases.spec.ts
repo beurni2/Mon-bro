@@ -421,6 +421,94 @@ test("S04 / Dossier: an outcome the case no longer allows, and a decision the AP
   await expect(result(page)).toHaveText("Le service a refusé cette action.");
   await expect(result(page)).toBeFocused();
   await expect(page.getByText("Référence req_web_case_forbidden")).toBeVisible();
+  // The refusal ends the steps: the page's read no longer says what this operator may do, so no form
+  // is offered again until the case is read again.
+  await expect(page.getByRole("button", { name: "Résoudre le dossier" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Envoyer le message" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Ajouter la note" })).toHaveCount(0);
+  await expect(page.getByRole("textbox")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Revenir à la file" }).first()).toHaveAttribute(
+    "href",
+    "/litiges/dossiers",
+  );
+  await accessible(page);
+  await shoot(page, "S04-dossier-action-refusee", ["390", "1280"]);
+  // Read again, the forms come back.
+  await page.goto("/litiges/dossiers/cas_debby_a");
+  await expect(page.getByRole("button", { name: "Ajouter la note" })).toBeVisible();
+});
+
+test("S04 / Dossier: a case gone between the read and the press ends the steps, and leads back to the queue", async ({
+  page,
+  context,
+}) => {
+  await signedIn(context, {
+    getStudioSupportCase: "example=web-case-held",
+    updateStudioSupportCase: "example=web-case-update-gone",
+  });
+  await page.goto("/litiges/dossiers/cas_debby_a?etat=in_review");
+  await expect(title(page)).toHaveText("Dossier C2XL-9PDF");
+  await page.getByRole("textbox", { name: "Note", exact: true }).fill(ADDED_NOTE);
+  await page.getByRole("button", { name: "Ajouter la note" }).click();
+  await expect(result(page)).toHaveText("Dossier introuvable");
+  await expect(result(page)).toBeFocused();
+  const panel = page.getByRole("alert").filter({ has: result(page) });
+  await expect(panel.getByText("Ce dossier est introuvable. Revenez à la file des dossiers.")).toBeVisible();
+  // Back to the queue as it was opened from, its filter kept.
+  await expect(panel.getByRole("link", { name: "Revenir à la file" })).toHaveAttribute(
+    "href",
+    "/litiges/dossiers?etat=in_review",
+  );
+  // No earlier step is in doubt, so none is said.
+  await expect(page.getByText("Un envoi précédent est resté sans réponse", { exact: false })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Ajouter la note" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Envoyer le message" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Résoudre le dossier" })).toHaveCount(0);
+  await expect(page.getByRole("textbox")).toHaveCount(0);
+  expect(await sent(`${DEBBY}/actions`, "POST")).toHaveLength(1);
+  await accessible(page);
+  await shoot(page, "S04-dossier-introuvable-action", ["390", "1280"]);
+});
+
+test("S04 / Dossier: a step that ends the others says another step may have been made", async ({ page, context }) => {
+  await signedIn(context, { getStudioSupportCase: "example=web-case-held", updateStudioSupportCase: "code=502" });
+  await page.goto("/litiges/dossiers/cas_debby_a");
+  await expect(title(page)).toHaveText("Dossier C2XL-9PDF");
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill(MESSAGE);
+  await pressAndWait(page, "Envoyer le message");
+  await expect(result(page)).toHaveText("Action peut-être faite");
+  // The message got no answer; the decision is then refused for the operator's roles: the forms go,
+  // and the panel says the message may have been sent, since reading the page again forgets it.
+  await mock(context, {
+    getStudioSupportCase: "example=web-case-held",
+    resolveStudioSupportCase: "example=web-case-decision-forbidden",
+  });
+  await page.getByRole("radio", { name: /^Annuler la réservation/u }).check();
+  await page.getByRole("textbox", { name: "Ce que lira l’acheteur" }).fill(DECIDED);
+  await page.getByRole("textbox", { name: "Motif interne" }).fill(DECISION_REASON);
+  await page.getByRole("button", { name: "Résoudre le dossier" }).click();
+  await expect(result(page)).toHaveText("Le service a refusé cette action.");
+  await expect(
+    page.getByText("Un envoi précédent est resté sans réponse\u00a0: il a peut-être été enregistré."),
+  ).toBeVisible();
+  await expect(page.getByRole("textbox")).toHaveCount(0);
+
+  // The same with a case gone.
+  await mock(context, { getStudioSupportCase: "example=web-case-held", updateStudioSupportCase: "code=502" });
+  await page.goto("/litiges/dossiers/cas_debby_a");
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill(MESSAGE);
+  await pressAndWait(page, "Envoyer le message");
+  await expect(result(page)).toHaveText("Action peut-être faite");
+  await mock(context, {
+    getStudioSupportCase: "example=web-case-held",
+    updateStudioSupportCase: "example=web-case-update-gone",
+  });
+  await page.getByRole("textbox", { name: "Note", exact: true }).fill(ADDED_NOTE);
+  await page.getByRole("button", { name: "Ajouter la note" }).click();
+  await expect(result(page)).toHaveText("Dossier introuvable");
+  await expect(
+    page.getByText("Un envoi précédent est resté sans réponse\u00a0: il a peut-être été enregistré."),
+  ).toBeVisible();
   await accessible(page);
 });
 

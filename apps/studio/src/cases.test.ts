@@ -46,6 +46,7 @@ describe("the queue", () => {
           reference: "C2XL-9PDF",
           kind: "pickup_problem",
           state: "in_review",
+          openedBy: "buyer",
           account: { reference: "A8HV-2NZE", suffix: "02" },
           subjectTitle: "Écranor 43EX1 · 43 pouces",
           onHold: true,
@@ -98,6 +99,8 @@ describe("the queue", () => {
       { ...item, state: "closed" },
       { ...item, account: { ...(item["account"] as object), phone_suffix: "4527" } },
       { ...item, on_hold: "yes" },
+      { ...item, opened_by: undefined },
+      { ...item, opened_by: "shop" },
       { ...item, assignee: { display_name: 5 } },
       { ...item, opened_at: "hier" },
       { ...item, reference: "c2xl-9pdf" },
@@ -193,12 +196,22 @@ describe("one case", () => {
     }
   });
 
-  it("tells a case Studio opened from one the buyer opened", () => {
+  it("tells a case Studio opened from one the buyer opened, as the API says", () => {
     const c = picked(inReview());
+    expect(c.openedBy).toBe("buyer");
     expect(openedByStudio(c)).toBe(false);
-    expect(openedByStudio({ ...c, kind: "account_recovery" })).toBe(true);
-    const byStudio = c.history.map((event) => (event.kind === "opened" ? { ...event, by: { name: "Ben" } } : event));
-    expect(openedByStudio({ ...c, kind: "other", history: byStudio })).toBe(true);
+    const recovery = picked({ ...inReview(), kind: "account_recovery", opened_by: "studio" });
+    expect(openedByStudio(recovery)).toBe(true);
+    // The API's word, never a guess from the kind or the steps.
+    expect(openedByStudio(picked({ ...inReview(), opened_by: "studio" }))).toBe(true);
+    expect(openedByStudio(picked({ ...inReview(), kind: "account_recovery", opened_by: "buyer" }))).toBe(false);
+    const history = (inReview() as { history: Record<string, unknown>[] }).history;
+    const operatorOpened = history.map((event) =>
+      event["kind"] === "opened" ? { ...event, by: { user_id: "usr_founder", display_name: "Ben" } } : event,
+    );
+    expect(history.some((event) => event["kind"] === "opened")).toBe(true);
+    expect(openedByStudio(picked({ ...inReview(), history: operatorOpened, opened_by: "buyer" }))).toBe(false);
+    expect(pickCase({ ...inReview(), opened_by: undefined })).toBeNull();
   });
 });
 
@@ -250,7 +263,8 @@ describe("what a case and a role allow", () => {
 
   it("never writes to the buyer of a case Studio opened: they never read it", () => {
     const c = picked(inReview());
-    expect(allowedFor({ ...c, kind: "account_recovery", state: "open" }, ["admin"]).message).toBe(false);
+    expect(allowedFor({ ...c, openedBy: "studio", state: "open" }, ["admin"]).message).toBe(false);
+    expect(allowedFor({ ...c, openedBy: "buyer", state: "open" }, ["admin"]).message).toBe(true);
   });
 });
 

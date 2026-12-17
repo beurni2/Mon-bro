@@ -165,6 +165,7 @@ export default async function CasePage({
             readAt={c.serverTime}
             allowed={allowedFor(c, roles)}
             studioCase={studioCase}
+            back={back}
             initial={UNSENT}
           />
           {backLink}
@@ -306,16 +307,17 @@ function EvidenceCard({ c, when }: { readonly c: SupportCase; readonly when: (at
   );
 }
 
-/** The steps a buyer takes: with no operator named, they're the buyer's. */
+/** The steps a buyer takes on a case they opened: with no operator named, they're the buyer's. */
 const BUYER_STEPS: ReadonlySet<EventKind> = new Set(["opened", "evidence_added", "buyer_message", "appealed"]);
 
-/** Who took a step: the operator the API names; with none, the buyer for the buyer's own steps, and
- * someone at Mon Bro for every other, never the buyer for a step only Studio takes. */
-function eventWho(event: CaseEvent): string {
+/** Who took a step: the operator the API names; with none, the buyer for the buyer's own steps on a
+ * case the buyer opened (`opened_by`), and someone at Mon Bro for every other, never the buyer for a
+ * step only Studio takes or on a case Studio opened, which its buyer never reads. */
+function eventWho(event: CaseEvent, c: Pick<SupportCase, "openedBy">): string {
   if (event.by !== null) {
     return event.by.name === null ? t("cases.case.byTeam") : t("cases.case.by", { name: event.by.name });
   }
-  return BUYER_STEPS.has(event.kind) ? t("cases.case.byBuyer") : t("cases.case.byTeam");
+  return !openedByStudio(c) && BUYER_STEPS.has(event.kind) ? t("cases.case.byBuyer") : t("cases.case.byTeam");
 }
 
 function HistoryCard({ c, when }: { readonly c: SupportCase; readonly when: (at: string) => string }) {
@@ -330,7 +332,7 @@ function HistoryCard({ c, when }: { readonly c: SupportCase; readonly when: (at:
           <li key={index} className={event.kind === "note" ? "internal" : undefined}>
             <p className="event-head">
               <span className="strong">{eventWords(event.kind)}</span>
-              <span className="who">{eventWho(event)}</span>
+              <span className="who">{eventWho(event, c)}</span>
               <span className="secondary">{when(event.at)}</span>
             </p>
             {event.kind === "note" ? (
