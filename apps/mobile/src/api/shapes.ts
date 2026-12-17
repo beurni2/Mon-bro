@@ -1193,6 +1193,7 @@ const isReservationSummary = (value: unknown) =>
   oneOf(...RESERVATION_STATES)(value.state) &&
   isBranchRef(value.branch) &&
   isText(value.title) &&
+  isReservedProduct(value.product) &&
   isWhole(value.quantity, 1) &&
   isWhole(value.amount_due_xof, 0) &&
   isInstant(value.deadline) &&

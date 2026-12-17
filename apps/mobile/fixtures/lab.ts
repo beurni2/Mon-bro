@@ -1073,6 +1073,15 @@ export const labReserve = {
   request: { state: "active" as const, expiresAt: "2026-12-09T10:00:00.000Z", title: "Téléviseur 43 pouces" },
 };
 
+/** A variant as the list keeps its photo (src/api/reservations.ts `ownReservation`): the fixtures'
+ * have none, so the card shows the labelled placeholder (FQ19, FQ56). */
+const listPhoto = (variant: { id: string; title: string }) => ({
+  kind: "variant" as const,
+  id: variant.id,
+  title: variant.title,
+  attributes: [],
+  required: [],
+});
 /** B22 / Mes réservations and B04 / Retrait du jour (slice 7b), as handoff 3's part 1 F38 and F01 draw
  * them: Ben's Hisense at Wend Électronique · Pissy, to collect before 3 December at 14 h, read that
  * morning at 9 h. Built from components: the history (a reservation that lapsed, one cancelled, one
@@ -1083,6 +1092,8 @@ const ownOf = (one: typeof benReservation) => ({
   state: one.state,
   branch: one.branch,
   title: one.product.variant.title,
+  photo: listPhoto(one.product.variant),
+  condition: one.product.condition as "new" | "used",
   quantity: one.quantity,
   amountDue: one.amountDue,
   deadline: one.deadline,
@@ -1105,6 +1116,7 @@ export const labMyReservations = {
       state: "cancelled" as const,
       branch: awaBranch,
       title: tclModel.title,
+      photo: listPhoto(tclModel),
       amountDue: 119_000,
       deadline: "2026-12-02T10:00:00.000Z",
     },
@@ -1115,6 +1127,7 @@ export const labMyReservations = {
       state: "collected" as const,
       branch: boutiquePissy,
       title: "Riz parfumé · sac de 25 kg",
+      photo: listPhoto({ id: "var_riz_25", title: "Riz parfumé · sac de 25 kg" }),
       quantity: 2,
       amountDue: 0,
       deadline: "2026-11-29T18:00:00.000Z",

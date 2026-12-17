@@ -2,12 +2,12 @@
 // §14; docs/plans/stage-2-app-reservations.md, part 7b), as handoff 3's part 1 F38 draws it, and the
 // card Accueil puts first for a pickup due today (B04 / Retrait du jour, F01).
 // - Each reservation is one card (`ReservationCard`): its state's badge, the product's title, « Wend
-//   Électronique · Pissy », « Quantité 1 »; to collect, « À payer au retrait » with the amount and
-//   « Avant le 3 décembre à 14 h »; then « Réservation R-3218 » (« · terminée le … » once it lapsed),
-//   and « Voir ma réservation », which opens B22 / Ma réservation. F38 and F01 draw the catalog photo
-//   and « Neuf · quantité 1 »: the list's answer carries neither the photo nor the condition, so the
-//   card shows the quantity alone (the inventory's difference). Their « Voir mon retrait » opens
-//   B23's pickup code, which is slice 8's (FQ50): until then the card opens the reservation.
+//   Électronique · Pissy », « Neuf · quantité 1 » beside the catalog photo, labelled, or its labelled
+//   placeholder (FQ56), as F38 and F01 draw them (the list carries the product since the api lane's PR
+//   #184); to collect, « À payer au retrait » with the amount and « Avant le 3 décembre à 14 h »; then
+//   « Réservation R-3218 » (« · terminée le … » once it lapsed), and « Voir ma réservation », which
+//   opens B22 / Ma réservation. Their « Voir mon retrait » opens B23's pickup code, which is slice
+//   8's (FQ50): until then the card opens the reservation.
 // - « À retirer », then « Historique »; each part's empty state in the frame's words (« Aucune
 //   ancienne réservation », « Tes réservations terminées apparaîtront ici. »), À retirer's built from
 //   components.
@@ -24,6 +24,7 @@ import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { hairline } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
+import { EntryPhoto } from "./Find.tsx";
 import { StalePanel, type Stale } from "./Stale.tsx";
 
 /** « À payer au retrait » and the amount at the row's end, as F38 draws them; the amount under its label
@@ -43,9 +44,10 @@ function PayRow({ amount, testID }: { amount: string; testID: string }) {
   );
 }
 
-/** One reservation (F38's card, F01's on Accueil). The card's words are read as one; « Voir ma
- * réservation » names the product it opens. */
+/** One reservation (F38's card, F01's on Accueil). The card's words are read as one, its photo
+ * silent, since the title names the product; « Voir ma réservation » names the product it opens. */
 export function ReservationCard({ card, onOpen }: { card: ReservationCardView; onOpen: (id: string) => void }) {
+  const stacked = useStacked();
   return (
     <Card testID={`reservation-card-${card.id}`}>
       <View
@@ -57,11 +59,20 @@ export function ReservationCard({ card, onOpen }: { card: ReservationCardView; o
         <View style={styles.badges}>
           <Badge label={card.badge} testID={`reservation-card-${card.id}-state`} />
         </View>
-        <Txt variant="section">{card.title}</Txt>
-        <Txt variant="sub">{card.place}</Txt>
-        <Txt variant="sub" style={styles.semibold}>
-          {card.quantity}
-        </Txt>
+        {/* The photo beside the title, the branch and the line, as F38 and F01 draw it; under them when
+            the text is large for the screen, as B22's head. */}
+        <View style={stacked ? styles.stack : styles.headRow}>
+          <View style={[styles.stack, !stacked && styles.grow]}>
+            <Txt variant="section">{card.title}</Txt>
+            <Txt variant="sub">{card.place}</Txt>
+            <Txt variant="sub" style={styles.semibold} testID={`reservation-card-${card.id}-line`}>
+              {card.line}
+            </Txt>
+          </View>
+          <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+            <EntryPhoto entry={card.photo} size={stacked ? "wide" : "small"} />
+          </View>
+        </View>
         {card.pay ? <PayRow amount={card.pay.text} testID={`reservation-card-${card.id}-pay`} /> : null}
         <View style={card.pay ? styles.ruled : undefined}>
           {card.deadline ? (
@@ -159,6 +170,7 @@ export function MyReservations({ onBack, list, stopped, onOpen }: MyReservations
 
 const styles = StyleSheet.create({
   stack: { gap: 4 },
+  headRow: { flexDirection: "row", gap: 12, alignItems: "flex-start" },
   badges: { flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "flex-start", marginBottom: 4 },
   semibold: { fontFamily: "SourceSans3_600SemiBold" },
   ruled: { borderTopWidth: 1, borderTopColor: hairline.row, paddingTop: 12, gap: 4 },
