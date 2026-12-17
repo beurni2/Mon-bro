@@ -26,6 +26,7 @@ import {
   random,
   referenceSentinel,
   SECOND_BRANCH_STAFF,
+  STUDIO_MODERATION,
   SUSPENDED_BRANCH_STAFF,
   type CaseOf,
   type CatalogSeller,
@@ -1773,13 +1774,16 @@ function messageRequest(
 
 /**
  * A report of a thread's message to Studio (reportThreadMessage; spec §19), written as `as` says, with a key
- * unless `keyless`. Its note is for Studio's moderation alone (slice 8): no answer of the run and no log line
- * carries it (T13).
+ * unless `keyless`. Its note is for Studio's moderation alone: S04's reported messages (slice 8's part 3), and
+ * no other answer of the run and no log line carries it (T13).
  */
 function threadReport(which: ThreadOf, as: ThreadSide, kind: "fresh" | "keyless" = "fresh") {
   return ({ world, role }: CellContext): Promise<Prepared> => {
     const w = planted(world);
-    const note = nameSentinel(`what ${role} writes reporting a thread's message (${which}, as ${as}, ${kind})`, []);
+    const note = {
+      ...nameSentinel(`what ${role} writes reporting a thread's message (${which}, as ${as}, ${kind})`, []),
+      alsoTo: STUDIO_MODERATION,
+    };
     const body = { reason: "contact_details", note: note.name, ...sideBranch(w, which, as) };
     return Promise.resolve({ body, headers: keyed(kind === "keyless").headers, sentinels: [note] });
   };
@@ -2000,7 +2004,11 @@ const REVIEW_READERS: readonly Role[] = ["buyer.owner", "staff.owner", "staff.ma
  */
 function reviewing(which: ReservationOf, kind: "fresh" | "keyless" | "phone" | "replay") {
   return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
-    const text = nameSentinel(`the review ${role} writes of the ${which} purchase (${kind})`, REVIEW_READERS);
+    // Studio's support and admin read it in S04's reported reviews once the rows after report it.
+    const text = {
+      ...nameSentinel(`the review ${role} writes of the ${which} purchase (${kind})`, REVIEW_READERS),
+      alsoTo: STUDIO_MODERATION,
+    };
     // A phone number the text names is refused, and no answer or log line may carry it (T13).
     const phone = phoneSentinel(`the phone number in the review ${role} writes (${kind})`);
     const body = {
@@ -2028,12 +2036,15 @@ function reviewing(which: ReservationOf, kind: "fresh" | "keyless" | "phone" | "
 
 /**
  * A response to the handed purchase's review by the cell's caller (respondToReview; spec §20), its text
- * planted for those who read the review, as `kind` names it: without a key, with a phone number (T13), or
- * with a fresh key.
+ * planted for those who read the review and, with the review's report, Studio's support and admin in S04, as
+ * `kind` names it: without a key, with a phone number (T13), or with a fresh key.
  */
 function responding(kind: "fresh" | "keyless" | "phone") {
   return ({ role }: CellContext): Promise<Prepared> => {
-    const text = nameSentinel(`the response ${role} writes (${kind})`, REVIEW_READERS);
+    const text = {
+      ...nameSentinel(`the response ${role} writes (${kind})`, REVIEW_READERS),
+      alsoTo: STUDIO_MODERATION,
+    };
     const phone = phoneSentinel(`the phone number in the response ${role} writes (${kind})`);
     const { headers } = keyed(kind === "keyless");
     return Promise.resolve({
@@ -2046,11 +2057,15 @@ function responding(kind: "fresh" | "keyless" | "phone") {
 
 /**
  * A report of the handed purchase's review to Studio by the cell's caller (reportReview; spec §20), its note
- * planted for no one: Studio's queue reads it from slice 8; the branch's answer is the report's receipt alone.
+ * Studio's support and admin's alone, in S04's reported reviews (slice 8's part 3); the branch's answer is the
+ * report's receipt alone.
  */
 function reporting(kind: "fresh" | "keyless") {
   return ({ role }: CellContext): Promise<Prepared> => {
-    const note = nameSentinel(`the note ${role} writes reporting the review (${kind})`, []);
+    const note = {
+      ...nameSentinel(`the note ${role} writes reporting the review (${kind})`, []),
+      alsoTo: STUDIO_MODERATION,
+    };
     const { headers } = keyed(kind === "keyless");
     return Promise.resolve({ body: { reason: "abusive", note: note.name }, headers, sentinels: [note] });
   };
@@ -3026,14 +3041,20 @@ function accountSearch(by: "digits" | "account" | "case" | "purchase" | "unknown
 /**
  * A case the cell's Studio caller opens for an account (createStudioSupportCase; S04), its statement for
  * Studio's support and admin alone, as `kind` names it: for the owning buyer's account; for one that isn't
- * there; or without a key.
+ * there; for the caller's own, a Studio caller's (ADR-058); or without a key.
  */
-function studioCaseRequest(kind: "fresh" | "unknown" | "keyless") {
+function studioCaseRequest(kind: "fresh" | "unknown" | "own" | "keyless") {
   return ({ world, role }: CellContext): Promise<Prepared> => {
     const statement = nameSentinel(`the statement ${role} records opening a case for an account (${kind})`, [
       ...CASE_OPERATORS,
     ]);
-    const account = kind === "unknown" ? unknownId("usr") : planted(world).ids.owner;
+    const { ids } = planted(world);
+    const account =
+      kind === "unknown"
+        ? unknownId("usr")
+        : kind === "own" && role.startsWith("studio.")
+          ? ids.studio[role as keyof typeof ids.studio]
+          : ids.owner;
     return Promise.resolve({
       body: { account_id: account, kind: "account_recovery", statement: statement.name },
       headers: keyed(kind === "keyless").headers,
@@ -3075,6 +3096,30 @@ function accountAction(act: "revoke" | "recovery" | "deletion", keyless = false)
     const reason = nameSentinel(`the reason ${role} gives (${act}${keyless ? ", keyless" : ""})`, [...CASE_OPERATORS]);
     return Promise.resolve({
       body: act === "revoke" ? { reason: reason.name } : { kind: act, reason: reason.name },
+      headers: keyed(keyless).headers,
+      sentinels: [reason],
+    });
+  };
+}
+
+/** A report of the world's in S04 (`Requests["reports"]`): a review's or a thread message's, for the path. */
+function reportAt(of: "reviews" | "messages", which: "open" | "decided") {
+  return (world: World) => ({ report_id: planted(world).requests.reports[of][which] });
+}
+
+/**
+ * Studio's decision on a report by the cell's caller (decideStudioReviewReport, decideStudioMessageReport; S04;
+ * spec §19, §20): `outcome`, with a reason Studio's support and admin read in S04's reports alone (T13), with a
+ * key unless `keyless`.
+ */
+function moderating(outcome: "kept" | "hidden", keyless = false) {
+  return ({ role }: CellContext): Promise<Prepared> => {
+    const reason = {
+      ...nameSentinel(`the reason ${role} gives deciding a report (${outcome}${keyless ? ", keyless" : ""})`, []),
+      alsoTo: STUDIO_MODERATION,
+    };
+    return Promise.resolve({
+      body: { outcome, reason: reason.name },
       headers: keyed(keyless).headers,
       sentinels: [reason],
     });
@@ -8413,6 +8458,13 @@ export const MATRIX: readonly Row[] = [
         cells: buyerCells(self(201)),
       },
       {
+        name: "the branch's message Studio hid on the place's thread, by the buyer (slice 8's part 3)",
+        database: "answers",
+        params: messageAt("place", "hidden"),
+        request: threadReport("place", "buyer"),
+        cells: buyerCells(self(409, "STATE_CONFLICT")),
+      },
+      {
         name: "a message of another thread",
         database: "answers",
         params: messageAt("place", "unknowns"),
@@ -9811,7 +9863,7 @@ export const MATRIX: readonly Row[] = [
   },
   {
     // S04: a case Studio opens for an account (spec §32), support's and admin's, Studio's alone (its buyer
-    // never reads it, T7); finance FORBIDDEN before anything is looked up.
+    // never reads it, T7), never on the caller's own; finance FORBIDDEN before anything is looked up.
     operationId: "createStudioSupportCase",
     states: [
       {
@@ -9825,6 +9877,12 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         request: studioCaseRequest("unknown"),
         cells: DOSSIER_CELLS(studio(404, "NOT_FOUND")),
+      },
+      {
+        name: "for the caller's own account (ADR-058; slice 8's part 3)",
+        database: "answers",
+        request: studioCaseRequest("own"),
+        cells: DOSSIER_CELLS(FORBIDDEN_STUDIO),
       },
       {
         name: "no Idempotency-Key",
@@ -9998,6 +10056,153 @@ export const MATRIX: readonly Row[] = [
         params: accessAt("support"),
         request: accountAction("deletion", true),
         cells: accessCells("support", studio(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    // S04 / Avis signalés (spec §19, §20; FQ44, FQ71, FQ91; T9, T13; slice 8's part 3): support's and admin's,
+    // open first, each report with the review as written, its response and the report's note, never the buyer,
+    // the purchase or who reported it; finance FORBIDDEN. The world's two, the open one and the one decided by
+    // Studio's hiding, and the handed purchase's review the rows before reported.
+    operationId: "listStudioReviewReports",
+    states: [
+      { name: "the queue", database: "answers", cells: DOSSIER_CELLS(studio(200)) },
+      {
+        name: "the decided ones",
+        database: "answers",
+        request: queried({ state: "decided" }),
+        cells: DOSSIER_CELLS(studio(200)),
+      },
+      {
+        name: "the world's first branch's",
+        database: "answers",
+        request: ({ world }: CellContext): Promise<Prepared> =>
+          Promise.resolve({ query: { branch_id: planted(world).shops.branch } }),
+        cells: DOSSIER_CELLS(studio(200)),
+      },
+      {
+        name: "a cursor that isn't one",
+        database: "answers",
+        request: queried({ cursor: "not an id" }),
+        cells: DOSSIER_CELLS(studio(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    // A reported review in S04 (spec §19, §20; FQ91; T7, T9, T13): support's and admin's; finance FORBIDDEN
+    // before anything is looked up; a guessed one NOT_FOUND.
+    operationId: "getStudioReviewReport",
+    states: [
+      {
+        name: "the open report of the storefront's visible review",
+        database: "answers",
+        params: reportAt("reviews", "open"),
+        cells: DOSSIER_CELLS(studio(200)),
+      },
+      {
+        name: "the report Studio decided by hiding the review",
+        database: "answers",
+        params: reportAt("reviews", "decided"),
+        cells: DOSSIER_CELLS(studio(200)),
+      },
+      {
+        name: "an unknown report",
+        database: "answers",
+        params: () => ({ report_id: unknownId("rrp") }),
+        cells: DOSSIER_CELLS(studio(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // Deciding a reported review (S04; spec §19, §20; FQ91; T54): the admin's, once, kept or hidden with a
+    // reason; support and finance FORBIDDEN before anything is looked up; a decided one STATE_CONFLICT. Last:
+    // the visible review's open report, kept, so the storefront stays as planted.
+    operationId: "decideStudioReviewReport",
+    states: [
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: reportAt("reviews", "open"),
+        request: moderating("kept", true),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "an unknown report",
+        database: "answers",
+        params: () => ({ report_id: unknownId("rrp") }),
+        request: moderating("hidden"),
+        cells: ADMIN_ONLY(studio(404, "NOT_FOUND")),
+      },
+      {
+        name: "the report Studio decided already",
+        database: "answers",
+        params: reportAt("reviews", "decided"),
+        request: moderating("kept"),
+        cells: ADMIN_ONLY(studio(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "the visible review's open report, kept",
+        database: "answers",
+        params: reportAt("reviews", "open"),
+        request: moderating("kept"),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+    ],
+  },
+  {
+    // S04 / Messages signalés (spec §19; FQ71; T9, T10, T13; slice 8's part 3): support's and admin's, open
+    // first, each report with the message as it was sent and the thread's two sides by their side alone, never
+    // an account; finance FORBIDDEN. The world's two, and the reports the rows before made.
+    operationId: "listStudioMessageReports",
+    states: [
+      { name: "the queue", database: "answers", cells: DOSSIER_CELLS(studio(200)) },
+      {
+        name: "the decided ones",
+        database: "answers",
+        request: queried({ state: "decided" }),
+        cells: DOSSIER_CELLS(studio(200)),
+      },
+      {
+        name: "a cursor that isn't one",
+        database: "answers",
+        request: queried({ cursor: "not an id" }),
+        cells: DOSSIER_CELLS(studio(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    // Deciding a reported message (S04; spec §19; T13, T54): the admin's, once, with every open report of the
+    // message; support and finance FORBIDDEN before anything is looked up; a decided one STATE_CONFLICT. Last:
+    // the place's clerk's report of the buyer's question, hidden, so both sides read it empty.
+    operationId: "decideStudioMessageReport",
+    states: [
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: reportAt("messages", "open"),
+        request: moderating("hidden", true),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "an unknown report",
+        database: "answers",
+        params: () => ({ report_id: unknownId("rpt") }),
+        request: moderating("hidden"),
+        cells: ADMIN_ONLY(studio(404, "NOT_FOUND")),
+      },
+      {
+        name: "the report Studio decided already",
+        database: "answers",
+        params: reportAt("messages", "decided"),
+        request: moderating("kept"),
+        cells: ADMIN_ONLY(studio(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "the place's clerk's open report of the buyer's question, hidden",
+        database: "answers",
+        params: reportAt("messages", "open"),
+        request: moderating("hidden"),
+        cells: ADMIN_ONLY(studio(201)),
       },
     ],
   },

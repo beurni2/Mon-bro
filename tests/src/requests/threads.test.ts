@@ -203,6 +203,7 @@ const items = (answer: LightMyRequestResponse) => read(answer)["items"] as Json[
 const stateOf = async (who: Who, threadId: string) => (read(await messages(who, threadId))["thread"] as Json)["state"];
 const nowhere = (prefix: string) => `${prefix}_${word("n")}${randomUUID().slice(0, 8)}`;
 const instant = () => new Date(Number(kit.clock.peek().epochMicroseconds / 1000n)).toISOString();
+const codeOf = (answer: LightMyRequestResponse) => answer.json<Json>()["code"];
 
 /** A shop, its clerk, a buyer and the buyer's request the shop's lead, in a fresh zone. */
 async function scene(): Promise<{ at: Seller; seller: Person; awa: Person; intent: Json; zone: string }> {
@@ -229,6 +230,31 @@ async function untilWaitingOn(pids: readonly number[], count = 1): Promise<void>
     if (look === 250) throw new Error("threads: fewer than expected waited on the locks");
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
+}
+
+/**
+ * Runs `first` while another transaction holds `lock`, then `second` once `first` waits, and lets both go once
+ * `second` waits too: `first` takes the lock first (as ../counter/counter.ts `inTurn`).
+ */
+async function inTurn(
+  lock: (tx: TransactionSql) => Promise<unknown>,
+  first: () => Promise<LightMyRequestResponse>,
+  second: () => Promise<LightMyRequestResponse>,
+): Promise<[LightMyRequestResponse, LightMyRequestResponse]> {
+  const started: Promise<LightMyRequestResponse>[] = [];
+  await kit.sql.begin(async (tx) => {
+    const [me] = await tx<{ pid: number }[]>`SELECT pg_catalog.pg_backend_pid() AS pid`;
+    await lock(tx);
+    started.push(first());
+    await untilWaitingOn([me?.pid ?? 0]);
+    const waiting = await kit.sql<{ pid: number }[]>`
+      SELECT pid FROM pg_catalog.pg_stat_activity WHERE pg_catalog.pg_blocking_pids(pid) && ${[me?.pid ?? 0]}::int[]`;
+    started.push(second());
+    await untilWaitingOn([me?.pid ?? 0, ...waiting.map((row) => row.pid)], 2);
+  });
+  const [one, two] = await Promise.all(started);
+  if (one === undefined || two === undefined) throw new Error("threads: the requests didn't start");
+  return [one, two];
 }
 
 /**
@@ -795,6 +821,318 @@ describe("reportThreadMessage (spec §19; T7, T13, T46, T54)", () => {
     const page = await messages(sam, threadId);
     expect(items(page)).toEqual([reply, question]);
     expect(page.body).not.toContain(awa.id);
+  });
+
+  it("counts 20 reports in ten minutes per account across its threads, before anything is looked up; an answered key passes", async () => {
+    const { at, seller: sam, awa, intent } = await scene();
+    const threadId = idOf(made(await openLead(sam, idOf(intent), at.branchId)));
+    const reply = made(await say(sam, threadId, ANSWER, at.branchId));
+    await kit.sql`
+      INSERT INTO app.read_limit (user_id, scope, window_started_at, reads)
+      VALUES (${awa.id}, 'thread_reports', ${instant()}, 19)`;
+    const key = randomUUID();
+    const first = made(await report(awa, threadId, idOf(reply), { reason: "spam" }, key));
+    const refusedKey = randomUUID();
+    for (const answer of [
+      await report(awa, threadId, idOf(reply), { reason: "spam" }, refusedKey),
+      await report(awa, nowhere("thr"), idOf(reply), { reason: "spam" }),
+    ]) {
+      expect(answer.statusCode).toBe(429);
+      expect(answer.json<Json>()).toMatchObject({ code: "RATE_LIMITED", retry_after_seconds: 600 });
+    }
+    // Nothing kept: the answered key replays; the refused one reports once the window passes.
+    expect(made(await report(awa, threadId, idOf(reply), { reason: "spam" }, key))).toEqual(first);
+    expect(await kit.sql`SELECT count(*)::int AS n FROM app.thread_message_report WHERE user_id = ${awa.id}`).toEqual([
+      { n: 1 },
+    ]);
+    // Sending isn't reporting: the account still sends.
+    expect((await say(awa, threadId, ASK)).statusCode).toBe(201);
+    kit.clock.advance(10 * MINUTE_MS);
+    made(await report(await again(awa), threadId, idOf(reply), { reason: "spam" }, refusedKey));
+  });
+});
+
+/** Every reported message Studio's `who` lists with `query`, page after page. */
+async function allMessageReports(who: Who, query = ""): Promise<Json[]> {
+  const all: Json[] = [];
+  let cursor: string | undefined;
+  for (;;) {
+    const page = read(
+      await call(
+        kit,
+        "GET",
+        `/v1/studio/message-reports?limit=100${query}${cursor === undefined ? "" : `&cursor=${cursor}`}`,
+        who?.access,
+      ),
+    );
+    all.push(...(page["items"] as Json[]));
+    cursor = page["next_cursor"] as string | undefined;
+    if (cursor === undefined) return all;
+  }
+}
+
+const decideMessage = (who: Who, reportId: string, payload: Json, key: string | null = randomUUID()) =>
+  call(kit, "POST", `/v1/studio/message-reports/${reportId}/decision`, who?.access, {
+    payload,
+    headers: keyed(key),
+  });
+
+const PHONE_TEXT = "Appelez-moi au 70 12 34 56, message-sentinelle-W4Q";
+
+describe("Studio's reported messages (S04; spec §19; FQ71; slice 8's part 3)", () => {
+  it("lists them for support and admin, open first, then decided, each the oldest first: the snapshot and the sides, never an account; finance and an app account FORBIDDEN", async () => {
+    const { at, seller: sam, awa, intent } = await scene();
+    const [boss, support, finance] = [
+      await operator(kit, "admin"),
+      await operator(kit, "support"),
+      await operator(kit, "finance"),
+    ];
+    const threadId = idOf(made(await openLead(sam, idOf(intent), at.branchId)));
+    const question = made(await say(awa, threadId, ASK));
+    kit.clock.advance(1_000);
+    const reply = made(await say(sam, threadId, PHONE_TEXT, at.branchId));
+    const byBuyer = made(
+      await report(awa, threadId, idOf(reply), { reason: "contact_details", note: "Son numéro, note-sentinelle-N3D" }),
+    );
+    kit.clock.advance(1_000);
+    const byBranch = made(await report(sam, threadId, idOf(question), { reason: "abusive", branch_id: at.branchId }));
+    for (const who of [boss, support]) {
+      const listed = (await allMessageReports(who)).filter((item) => item["thread_id"] === threadId);
+      expect(listed.map(idOf)).toEqual([idOf(byBuyer), idOf(byBranch)]);
+      expect(listed[0]).toEqual({
+        id: idOf(byBuyer),
+        state: "open",
+        message_id: idOf(reply),
+        thread_id: threadId,
+        branch: {
+          id: at.branchId,
+          merchant_id: at.merchantId,
+          name: expect.any(String) as unknown,
+          zone: expect.any(Object) as unknown,
+        },
+        author: "branch",
+        body: PHONE_TEXT,
+        sent_at: reply["sent_at"],
+        reported_by: "buyer",
+        reason: "contact_details",
+        note: "Son numéro, note-sentinelle-N3D",
+        received_at: byBuyer["received_at"],
+      });
+      expect(listed[1]).toMatchObject({ author: "buyer", body: ASK, reported_by: "branch", reason: "abusive" });
+      expect(listed[1]).not.toHaveProperty("note");
+      expect(JSON.stringify(listed)).not.toMatch(new RegExp(`${awa.id}|${sam.id}|${awa.phone.slice(-8)}`, "u"));
+    }
+    expect((await allMessageReports(boss, "&state=open")).some((item) => idOf(item) === idOf(byBuyer))).toBe(true);
+    expect((await allMessageReports(boss, "&state=decided")).some((item) => idOf(item) === idOf(byBuyer))).toBe(false);
+    const page = read(await call(kit, "GET", "/v1/studio/message-reports?limit=1", boss.access));
+    expect(page["items"]).toHaveLength(1);
+    expect(typeof page["next_cursor"]).toBe("string");
+    const badCursor = await call(kit, "GET", `/v1/studio/message-reports?cursor=${nowhere("rpt")}`, boss.access);
+    expect([badCursor.statusCode, badCursor.json<Json>()]).toMatchObject([422, { param: "cursor" }]);
+    for (const who of [finance, awa]) {
+      const refused = await call(kit, "GET", "/v1/studio/message-reports", who.access);
+      expect([refused.statusCode, refused.json<Json>()["code"]]).toEqual([403, "FORBIDDEN"]);
+    }
+    expect((await call(kit, "GET", "/v1/studio/message-reports", undefined)).statusCode).toBe(401);
+  });
+
+  it("hides a message for an admin: every open report of it decided with it, empty for both sides and its send's retry, its receipt's text gone; reported again STATE_CONFLICT", async () => {
+    const { at, seller: sam, awa, intent } = await scene();
+    const [boss, support] = [await operator(kit, "admin"), await operator(kit, "support")];
+    const threadId = idOf(made(await openLead(sam, idOf(intent), at.branchId)));
+    const question = made(await say(awa, threadId, ASK));
+    const sendKey = randomUUID();
+    kit.clock.advance(1_000);
+    const reply = made(await say(sam, threadId, PHONE_TEXT, at.branchId, sendKey));
+    const first = made(await report(awa, threadId, idOf(reply), { reason: "contact_details" }));
+    kit.clock.advance(1_000);
+    const second = made(await report(awa, threadId, idOf(reply), { reason: "spam" }));
+    const other = made(await report(sam, threadId, idOf(question), { reason: "spam", branch_id: at.branchId }));
+    const overview = async () =>
+      ((read(await call(kit, "GET", "/v1/studio/overview", boss.access))["queues"] as Json[]).find(
+        (queue) => queue["queue"] === "message_reports",
+      ) ?? {})["open"];
+    const before = await overview();
+    const decision = { outcome: "hidden", reason: "Coordonnées dans un message" };
+    // Support reads, never decides; a key is needed; a guessed report as missing, first.
+    expect((await decideMessage(support, idOf(first), decision)).json<Json>()).toMatchObject({ code: "FORBIDDEN" });
+    expect((await decideMessage(boss, idOf(first), decision, null)).json<Json>()).toMatchObject({
+      code: "INVALID_REQUEST",
+      param: "Idempotency-Key",
+    });
+    expect((await decideMessage(boss, nowhere("rpt"), decision, null)).statusCode).toBe(404);
+    expect((await decideMessage(boss, nowhere("rpt"), decision)).statusCode).toBe(404);
+    const key = randomUUID();
+    const decided = await decideMessage(boss, idOf(first), decision, key);
+    const value = made(decided);
+    expect(decided.headers["cache-control"]).toContain("no-store");
+    expect(value).toMatchObject({
+      id: idOf(first),
+      state: "decided",
+      body: PHONE_TEXT,
+      decision: { outcome: "hidden", reason: decision.reason, by: { user_id: boss.id } },
+    });
+    expect((value["decision"] as Json)["decided_at"]).toBe(instant());
+    // The same key answers the decision; another body under it IDEMPOTENCY_MISMATCH; the other report of the
+    // message was decided with it; the question's stays open.
+    expect(made(await decideMessage(boss, idOf(first), decision, key))).toEqual(value);
+    expect((await decideMessage(boss, idOf(first), { ...decision, outcome: "kept" }, key)).json<Json>()).toMatchObject({
+      code: "IDEMPOTENCY_MISMATCH",
+    });
+    expect((await decideMessage(boss, idOf(second), decision)).json<Json>()).toMatchObject({ code: "STATE_CONFLICT" });
+    const listed = (await allMessageReports(boss)).filter((item) => item["thread_id"] === threadId);
+    expect(listed.map((item) => [idOf(item), item["state"]])).toEqual([
+      [idOf(other), "open"],
+      [idOf(first), "decided"],
+      [idOf(second), "decided"],
+    ]);
+    expect(listed[2]?.["decision"]).toEqual(value["decision"]);
+    expect(await overview()).toBe((before as number) - 2);
+    // Both sides read it hidden, empty; the send's retry too; the receipt keeps no text; the row keeps it.
+    for (const who of [awa, sam]) {
+      const page = await messages(who, threadId);
+      expect(items(page)).toEqual([{ ...reply, body: "", hidden: true }, question]);
+      expect(page.body).not.toContain("70 12 34 56");
+    }
+    expect(made(await say(sam, threadId, PHONE_TEXT, at.branchId, sendKey))).toEqual({
+      ...reply,
+      body: "",
+      hidden: true,
+    });
+    const [receipt] = await kit.sql<{ answer: string }[]>`
+      SELECT answer FROM app.idempotency_record
+      WHERE caller_id = ${sam.id} AND operation_id = 'sendThreadMessage' AND idempotency_key = ${sendKey}::uuid`;
+    expect(receipt?.answer).not.toContain("70 12 34 56");
+    expect(JSON.parse(receipt?.answer ?? "{}")).toMatchObject({ id: idOf(reply), body: "", hidden: true });
+    const [row] = await kit.sql<{ body: string }[]>`SELECT body FROM app.thread_message WHERE id = ${idOf(reply)}`;
+    expect(row?.body).toBe(PHONE_TEXT);
+    // Nothing left to report.
+    expect((await report(awa, threadId, idOf(reply), { reason: "spam" })).json<Json>()).toMatchObject({
+      code: "STATE_CONFLICT",
+    });
+    // Its event, ids only; the audit row on the report named, with the reason.
+    expect((await eventsOf(threadId)).filter((event) => event.event_type === "thread.message_hidden")).toEqual([
+      { event_type: "thread.message_hidden", payload: { thread_id: threadId, message_id: idOf(reply) } },
+    ]);
+    expect(
+      await kit.sql`
+        SELECT actor_id, action, target_type, target_id, reason FROM app.audit_event
+        WHERE target_id IN (${idOf(first)}, ${idOf(second)}) ORDER BY target_id COLLATE "C"`,
+    ).toEqual(
+      [idOf(first), idOf(second)].sort().map((target) => ({
+        actor_id: boss.id,
+        action: "message_report.hide",
+        target_type: "thread_message_report",
+        target_id: target,
+        reason: decision.reason,
+      })),
+    );
+  });
+
+  it("keeps a message for an admin: its reports decided kept, the message shown; a later report opens again", async () => {
+    const { at, seller: sam, awa, intent } = await scene();
+    const boss = await operator(kit, "admin");
+    const threadId = idOf(made(await openLead(sam, idOf(intent), at.branchId)));
+    const reply = made(await say(sam, threadId, ANSWER, at.branchId));
+    const first = made(await report(awa, threadId, idOf(reply), { reason: "abusive" }));
+    const kept = made(await decideMessage(boss, idOf(first), { outcome: "kept", reason: "Rien d'injurieux" }));
+    expect(kept).toMatchObject({ state: "decided", decision: { outcome: "kept" } });
+    expect(items(await messages(awa, threadId))).toEqual([reply]);
+    expect((await eventsOf(threadId)).some((event) => event.event_type === "thread.message_hidden")).toBe(false);
+    kit.clock.advance(MINUTE_MS);
+    const reported = made(await report(awa, threadId, idOf(reply), { reason: "abusive" }));
+    const listed = (await allMessageReports(boss)).filter((item) => item["thread_id"] === threadId);
+    expect(listed.map((item) => [idOf(item), item["state"]])).toEqual([
+      [idOf(reported), "open"],
+      [idOf(first), "decided"],
+    ]);
+  });
+
+  it("a report waiting on the message's hiding answers STATE_CONFLICT; a hiding waiting on a report decides it too (T24)", async () => {
+    const { at, seller: sam, awa, intent } = await scene();
+    const boss = await operator(kit, "admin");
+    const threadId = idOf(made(await openLead(sam, idOf(intent), at.branchId)));
+    const one = made(await say(sam, threadId, ANSWER, at.branchId));
+    const two = made(await say(sam, threadId, PHONE_TEXT, at.branchId));
+    // A report waits on a hiding that holds the message, then finds it hidden.
+    const [late] = await whileHolding(
+      (tx) => tx`SELECT 1 FROM app.thread_message WHERE id = ${idOf(one)} FOR NO KEY UPDATE`,
+      () => [report(awa, threadId, idOf(one), { reason: "spam" })],
+      async (tx) => {
+        await tx`UPDATE app.thread_message SET hidden_at = ${instant()}::timestamptz WHERE id = ${idOf(one)}`;
+      },
+    );
+    expect(late?.json<Json>()).toMatchObject({ code: "STATE_CONFLICT" });
+    // A decision waits on a report that holds the message, then decides it with the one named.
+    const named = made(await report(awa, threadId, idOf(two), { reason: "contact_details" }));
+    const waiting = randomUUID().replaceAll("-", "");
+    const [decided] = await whileHolding(
+      (tx) => tx`SELECT 1 FROM app.thread_message WHERE id = ${idOf(two)} FOR SHARE`,
+      () => [decideMessage(boss, idOf(named), { outcome: "hidden", reason: "Coordonnées" })],
+      async (tx) => {
+        await tx`
+          INSERT INTO app.thread_message_report (id, message_id, thread_id, reported_by, user_id, reason, body, created_at)
+          VALUES (${`rpt_${waiting}`}, ${idOf(two)}, ${threadId}, 'buyer', ${awa.id}, 'spam', ${PHONE_TEXT},
+                  ${instant()}::timestamptz)`;
+      },
+    );
+    expect(decided?.statusCode).toBe(201);
+    expect(
+      await kit.sql`SELECT outcome FROM app.thread_message_report WHERE message_id = ${idOf(two)} ORDER BY id`,
+    ).toEqual([{ outcome: "hidden" }, { outcome: "hidden" }]);
+  });
+
+  it("a hiding, then a report, in turn on one message: the report waits, then STATE_CONFLICT; two decisions on its two reports: the second waits, then STATE_CONFLICT, both reports the first's (T24)", async () => {
+    const { at, seller: sam, awa, intent } = await scene();
+    const boss = await operator(kit, "admin");
+    const threadId = idOf(made(await openLead(sam, idOf(intent), at.branchId)));
+    const one = made(await say(sam, threadId, ANSWER, at.branchId));
+    const two = made(await say(sam, threadId, PHONE_TEXT, at.branchId));
+    const named = made(await report(awa, threadId, idOf(one), { reason: "spam" }));
+    const holding = (messageId: string) => (tx: TransactionSql) =>
+      tx`SELECT 1 FROM app.thread_message WHERE id = ${messageId} FOR NO KEY UPDATE`;
+    const [hiding, late] = await inTurn(
+      holding(idOf(one)),
+      () => decideMessage(boss, idOf(named), { outcome: "hidden", reason: "Hors sujet" }),
+      () => report(awa, threadId, idOf(one), { reason: "abusive" }),
+    );
+    expect([hiding.statusCode, late.statusCode, codeOf(late)]).toEqual([201, 409, "STATE_CONFLICT"]);
+    expect(await kit.sql`SELECT 1 FROM app.thread_message_report WHERE message_id = ${idOf(one)}`).toHaveLength(1);
+    // Two reports of one message, decided at once, each its own way: the first decides both.
+    const byBuyer = made(await report(awa, threadId, idOf(two), { reason: "contact_details" }));
+    const again = made(await report(awa, threadId, idOf(two), { reason: "spam" }));
+    const [kept, refused] = await inTurn(
+      holding(idOf(two)),
+      () => decideMessage(boss, idOf(byBuyer), { outcome: "kept", reason: "Numéro de la boutique" }),
+      () => decideMessage(boss, idOf(again), { outcome: "hidden", reason: "Coordonnées" }),
+    );
+    expect([kept.statusCode, refused.statusCode, codeOf(refused)]).toEqual([201, 409, "STATE_CONFLICT"]);
+    expect(
+      await kit.sql`
+        SELECT outcome, decision_reason FROM app.thread_message_report WHERE message_id = ${idOf(two)} ORDER BY id`,
+    ).toEqual([
+      { outcome: "kept", decision_reason: "Numéro de la boutique" },
+      { outcome: "kept", decision_reason: "Numéro de la boutique" },
+    ]);
+    expect(await kit.sql`SELECT hidden_at FROM app.thread_message WHERE id = ${idOf(two)}`).toEqual([
+      { hidden_at: null },
+    ]);
+  });
+
+  it("receives a report that waited on the message's lock at the server's time after it (T1)", async () => {
+    const { at, seller: sam, awa, intent } = await scene();
+    const threadId = idOf(made(await openLead(sam, idOf(intent), at.branchId)));
+    const reply = made(await say(sam, threadId, ANSWER, at.branchId));
+    const [waited] = await whileHolding(
+      (tx) => tx`SELECT 1 FROM app.thread_message WHERE id = ${idOf(reply)} FOR NO KEY UPDATE`,
+      () => [report(awa, threadId, idOf(reply), { reason: "spam" })],
+      () => {
+        kit.clock.advance(60_000);
+        return Promise.resolve();
+      },
+    );
+    expect(waited?.statusCode, waited?.body).toBe(201);
+    expect(waited?.json<Json>()["received_at"]).toBe(instant());
   });
 });
 

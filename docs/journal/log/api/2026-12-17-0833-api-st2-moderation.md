@@ -1,0 +1,13 @@
+#### 2026-12-17 08:33 UTC · api · api/st2-moderation · PR none
+
+**Did:** Built slice 8's part 3 (`docs/plans/stage-2-support.md` section 4). Migration 0034 (`db/migrations/0034_moderation.sql`): a report's decision on `app.review_report` and `app.thread_message_report` (outcome, reason, operator, instant, set once and whole, agreeing with the review or message at that instant), no report of what Studio hid, `thread_reports` in `app.read_limit`, the audit's four decisions, `review.hidden` and `thread.message_hidden`. `services/api/src/studio-moderation.ts`: `listStudioReviewReports`, `getStudioReviewReport`, `decideStudioReviewReport`, `listStudioMessageReports`, `decideStudioMessageReport`; a message's decision decides its every open report and empties its send's receipt (`hideMessage`). `reportReview` and `reportThreadMessage` refuse what Studio hid (STATE_CONFLICT); the latter takes the account's `thread_reports` turn first (`threads.ts` `accountTurn`). FQ91's default in `review-reads.ts` `branchReviewOf`. The overview counts open message reports. At the web lane's finding on PR #183: `createStudioSupportCase` refuses the operator's own account and `openStudioAccount`'s own-account refusal names `account_id` (`studio-accounts.ts` `OWN_ACCOUNT`). Tests in `tests/src/counter/reviews.test.ts`, `tests/src/requests/threads.test.ts`, `tests/src/db/threads.test.ts`, `tests/src/support/accounts.test.ts`; the privacy world's reports (`world.ts` `reports`, `STUDIO_MODERATION`) and the matrix's five rows.
+
+**Why:** S04's Avis signalés and Messages signalés are the web lane's next screens, and reports had no decision; the receipt purge and the report limit were follow-ups of PR #158's review; the own-account case was left behind by PR #183.
+
+**Verified:** On a fresh database: root typecheck and lint; the DB suite (79 files, 1113 tests); the privacy suite (5 files, 53 tests, 359 s) and again with the own-account state (5 files, 53 tests, 348 s); `apps/mobile` `tests/api-shapes.test.ts` (29 tests); the copy lint; `openapi:check`.
+
+**Not verified:** `ci`; the fresh reviews; `dev` (not deployed before merge).
+
+**Decisions and questions:** The web lane's two options for the own-account case: both taken (refuse the case; name `account_id` on the access's refusal), told to it at 08:13 UTC before landing. reportReview on a hidden review stays out of the matrix: none of its roles manage the world's hidden review's branch; the DB suite tests it. FQ91 stands on its default.
+
+**Next:** Three fresh reviews of this commit, fixes, `ci`, the PR and the founder's card; PR #184 on the founder's card.

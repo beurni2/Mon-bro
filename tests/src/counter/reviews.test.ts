@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 import type { LightMyRequestResponse } from "fastify";
 import type { TransactionSql } from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { call, Places } from "../geography/places.ts";
+import { call, operator, Places } from "../geography/places.ts";
 import { makeKit, type Json } from "../identity/kit.ts";
 import { Counter, idOf, items, keyed, made, refusalOf, type Seller, type Who } from "./counter.ts";
 
@@ -281,12 +281,18 @@ describe("the branch's reviews (spec §20; FQ44, FQ70; T7, T8, T13, T20)", () =>
     expect(((await purchase(one.awa, one.purchaseId)).json<Json>()["review"] as Json)["response"]).toEqual(
       value["response"],
     );
-    // A review Studio hid takes no response; it stays listed for the branch, hidden, and its author sees so.
+    // A review Studio hid takes no response and no report; it stays listed for the branch, hidden, without its
+    // text (FQ91), and its author sees so, with their text.
     await hide(idOf(hiddenOne));
     expect(codeOf(await respond(at.owner, at.branchId, idOf(hiddenOne), "Merci"))).toBe("STATE_CONFLICT");
+    expect(codeOf(await report(at.owner, at.branchId, idOf(hiddenOne)))).toBe("STATE_CONFLICT");
     const listed = items(await branchReviews(at.owner, at.branchId)).find((item) => idOf(item) === idOf(hiddenOne));
     expect(listed).toMatchObject({ hidden: true });
-    expect((await purchase(two.awa, two.purchaseId)).json<Json>()["review"]).toMatchObject({ hidden: true });
+    expect(listed).not.toHaveProperty("text");
+    expect((await purchase(two.awa, two.purchaseId)).json<Json>()["review"]).toMatchObject({
+      hidden: true,
+      text: REVIEW_TEXT,
+    });
     // Another branch's review, or another merchant's staff: as a missing review (T7).
     const elsewhere = await counter.seller((await counter.area()).id, 0);
     const missing = await respond(
@@ -350,6 +356,242 @@ describe("the branch's reviews (spec §20; FQ44, FQ70; T7, T8, T13, T20)", () =>
   });
 });
 
+/** Every reported review Studio's `who` lists with `query`, page after page. */
+async function allReviewReports(who: Who, query = ""): Promise<Json[]> {
+  const all: Json[] = [];
+  let cursor: string | undefined;
+  for (;;) {
+    const answer = await call(
+      kit,
+      "GET",
+      `/v1/studio/review-reports?limit=100${query}${cursor === undefined ? "" : `&cursor=${cursor}`}`,
+      who?.access,
+    );
+    if (answer.statusCode !== 200) throw new Error(`reviews: Studio's list answered ${answer.body}`);
+    const page = answer.json<Json>();
+    all.push(...(page["items"] as Json[]));
+    cursor = page["next_cursor"] as string | undefined;
+    if (cursor === undefined) return all;
+  }
+}
+
+const reviewReport = (who: Who, reportId: string) =>
+  call(kit, "GET", `/v1/studio/review-reports/${reportId}`, who?.access);
+const decideReview = (who: Who, reportId: string, payload: Json, key: string | null = randomUUID()) =>
+  call(kit, "POST", `/v1/studio/review-reports/${reportId}/decision`, who?.access, {
+    payload,
+    headers: keyed(key),
+  });
+const HIDING = { outcome: "hidden", reason: "Propos injurieux envers le vendeur" };
+
+/** A staff account's one grant (each of these shops' staff holds one). */
+const grantOf = async (userId: string) =>
+  (await kit.sql<{ id: string }[]>`SELECT id FROM app.staff_grant WHERE user_id = ${userId}`)[0]?.id ?? "";
+
+describe("Studio's reported reviews (S04; spec §19, §20; FQ44, FQ71, FQ91; slice 8's part 3)", () => {
+  it("lists them for support and admin, open first, by branch: the review, its response and the report, never the buyer or the purchase; finance and an app account FORBIDDEN; a guessed one NOT_FOUND", async () => {
+    const { at, awa, purchaseId } = await handed();
+    const [admin, support, finance] = [
+      await operator(kit, "admin"),
+      await operator(kit, "support"),
+      await operator(kit, "finance"),
+    ];
+    const reviewed = made(await review(awa, purchaseId));
+    // The review's own instant is kept from Studio: the report comes a minute later.
+    kit.clock.advance(MINUTE_MS);
+    made(await respond(at.owner, at.branchId, idOf(reviewed), "Merci pour votre visite"));
+    const receipt = made(await report(at.owner, at.branchId, idOf(reviewed)));
+    for (const who of [admin, support]) {
+      const listed = await allReviewReports(who, `&branch_id=${at.branchId}`);
+      expect(listed).toEqual([
+        {
+          id: idOf(receipt),
+          state: "open",
+          review_id: idOf(reviewed),
+          branch: {
+            id: at.branchId,
+            merchant_id: at.merchantId,
+            name: expect.any(String) as unknown,
+            zone: expect.any(Object) as unknown,
+          },
+          ...RATINGS,
+          text: REVIEW_TEXT,
+          purchase_month: reviewed["purchase_month"],
+          response: "Merci pour votre visite",
+          hidden: false,
+          reason: "abusive",
+          note: "Propos insultants",
+          received_at: receipt["received_at"],
+        },
+      ]);
+      const one = await reviewReport(who, idOf(receipt));
+      expect([one.statusCode, one.json<Json>()]).toEqual([200, listed[0]]);
+      for (const leak of [awa.id, purchaseId, awa.phone.slice(-8), String(reviewed["created_at"])]) {
+        expect(one.body).not.toContain(leak);
+      }
+    }
+    expect(await allReviewReports(admin, `&branch_id=${at.branchId}&state=decided`)).toEqual([]);
+    expect((await allReviewReports(admin, "&state=open")).some((item) => idOf(item) === idOf(receipt))).toBe(true);
+    expect((await reviewReport(admin, `rrp_${randomUUID().replaceAll("-", "")}`)).statusCode).toBe(404);
+    for (const who of [finance, awa]) {
+      for (const answer of [
+        await call(kit, "GET", "/v1/studio/review-reports", who.access),
+        await reviewReport(who, idOf(receipt)),
+      ]) {
+        expect([answer.statusCode, codeOf(answer)]).toEqual([403, "FORBIDDEN"]);
+      }
+    }
+  });
+
+  it("pages the queue from where each page left it: a report decided between two pages leaves the open ones after it in place; a cursor that isn't one INVALID_REQUEST", async () => {
+    const { at, awa, purchaseId, zone } = await handed();
+    const admin = await operator(kit, "admin");
+    const first = made(await report(at.owner, at.branchId, idOf(made(await review(awa, purchaseId)))));
+    kit.clock.advance(MINUTE_MS);
+    const two = await handed(at, zone.id);
+    const second = made(await report(at.owner, at.branchId, idOf(made(await review(two.awa, two.purchaseId)))));
+    const page = async (query: string) => {
+      const answer = await call(
+        kit,
+        "GET",
+        `/v1/studio/review-reports?branch_id=${at.branchId}&limit=1${query}`,
+        admin.access,
+      );
+      expect(answer.statusCode, answer.body).toBe(200);
+      const read = answer.json<Json>();
+      return { ids: (read["items"] as Json[]).map(idOf), cursor: read["next_cursor"] as string | undefined };
+    };
+    // Studio reads the open ones a page at a time and decides the one it just read: the next page goes on.
+    const one = await page("&state=open");
+    expect(one.ids).toEqual([idOf(first)]);
+    made(await decideReview(admin, idOf(first), { outcome: "kept", reason: "Avis argumenté" }));
+    const next = await page(`&state=open&cursor=${one.cursor ?? ""}`);
+    expect([next.ids, next.cursor]).toEqual([[idOf(second)], undefined]);
+    // Unfiltered: the open one, then the decided one, each page after the last.
+    const open = await page("");
+    expect(open.ids).toEqual([idOf(second)]);
+    const decided = await page(`&cursor=${open.cursor ?? ""}`);
+    expect([decided.ids, decided.cursor]).toEqual([[idOf(first)], undefined]);
+    for (const cursor of [idOf(second), `o.rrp_${randomUUID().replaceAll("-", "")}`, `x.${idOf(second)}`]) {
+      const refused = await call(kit, "GET", `/v1/studio/review-reports?cursor=${cursor}`, admin.access);
+      expect([refused.statusCode, refused.json<Json>()["param"]]).toEqual([422, "cursor"]);
+    }
+  });
+
+  it("hides a review for an admin: hidden with the reason, its branch reads it without its text (FQ91), its response's retry and receipt too, its author with it; reported or decided again STATE_CONFLICT; support FORBIDDEN", async () => {
+    const { at, awa, purchaseId } = await handed();
+    const [admin, support] = [await operator(kit, "admin"), await operator(kit, "support")];
+    const reviewed = made(await review(awa, purchaseId));
+    const responseKey = randomUUID();
+    const responded = made(
+      await respond(at.owner, at.branchId, idOf(reviewed), "Merci pour votre visite", responseKey),
+    );
+    expect(responded).toMatchObject({ text: REVIEW_TEXT, hidden: false });
+    const receipt = made(await report(at.owner, at.branchId, idOf(reviewed)));
+    expect(codeOf(await decideReview(support, idOf(receipt), HIDING))).toBe("FORBIDDEN");
+    expect((await decideReview(admin, idOf(receipt), HIDING, null)).json<Json>()).toMatchObject({
+      code: "INVALID_REQUEST",
+      param: "Idempotency-Key",
+    });
+    expect((await decideReview(admin, `rrp_${randomUUID().replaceAll("-", "")}`, HIDING)).statusCode).toBe(404);
+    kit.clock.advance(MINUTE_MS);
+    const key = randomUUID();
+    const decided = await decideReview(admin, idOf(receipt), HIDING, key);
+    expect(decided.statusCode).toBe(201);
+    const value = decided.json<Json>();
+    expect(value).toMatchObject({
+      id: idOf(receipt),
+      state: "decided",
+      hidden: true,
+      text: REVIEW_TEXT,
+      decision: { outcome: "hidden", reason: HIDING.reason, by: { user_id: admin.id }, decided_at: nowIso() },
+    });
+    expect((await decideReview(admin, idOf(receipt), HIDING, key)).json<Json>()).toEqual(value);
+    expect(codeOf(await decideReview(admin, idOf(receipt), { ...HIDING, outcome: "kept" }))).toBe("STATE_CONFLICT");
+    const [row] = await kit.sql<{ hidden_at: Date; hidden_reason: string }[]>`
+      SELECT hidden_at, hidden_reason FROM app.review WHERE id = ${idOf(reviewed)}`;
+    expect([row?.hidden_at.toISOString(), row?.hidden_reason]).toEqual([nowIso(), HIDING.reason]);
+    // Its branch reads it hidden, without its text; its author with it; nothing left to report.
+    const listed = items(await branchReviews(at.owner, at.branchId)).find((item) => idOf(item) === idOf(reviewed));
+    expect(listed).toMatchObject({ hidden: true, reported: false });
+    expect(listed).not.toHaveProperty("text");
+    // The response's retry answers it as the branch reads it now; its receipt keeps no copy of the text.
+    const retried = made(await respond(at.owner, at.branchId, idOf(reviewed), "Merci pour votre visite", responseKey));
+    const withoutText = Object.fromEntries(Object.entries(responded).filter(([name]) => name !== "text"));
+    expect(retried).toEqual({ ...withoutText, hidden: true });
+    const [stored] = await kit.sql<{ answer: string }[]>`
+      SELECT answer FROM app.idempotency_record
+      WHERE caller_id = ${at.owner.id} AND operation_id = 'respondToReview' AND idempotency_key = ${responseKey}::uuid`;
+    expect(stored?.answer).not.toContain(REVIEW_TEXT);
+    expect(JSON.parse(stored?.answer ?? "{}")).toEqual({ ...withoutText, hidden: true });
+    expect((await purchase(awa, purchaseId)).json<Json>()["review"]).toMatchObject({ hidden: true, text: REVIEW_TEXT });
+    expect(codeOf(await report(at.owner, at.branchId, idOf(reviewed)))).toBe("STATE_CONFLICT");
+    // Its event, ids only; the audit row with the reason.
+    expect(
+      await kit.sql`SELECT event_type, payload FROM app.outbox_event
+                    WHERE aggregate_id = ${idOf(reviewed)} AND event_type = 'review.hidden'`,
+    ).toEqual([{ event_type: "review.hidden", payload: { review_id: idOf(reviewed), branch_id: at.branchId } }]);
+    expect(
+      await kit.sql`SELECT actor_id, action, target_type, reason FROM app.audit_event WHERE target_id = ${idOf(receipt)}`,
+    ).toEqual([
+      { actor_id: admin.id, action: "review_report.hide", target_type: "review_report", reason: HIDING.reason },
+    ]);
+  });
+
+  it("keeps a review for an admin: the review shown, nothing else written; the branch may report it again", async () => {
+    const { at, awa, purchaseId } = await handed();
+    const admin = await operator(kit, "admin");
+    const reviewed = made(await review(awa, purchaseId));
+    const first = made(await report(at.owner, at.branchId, idOf(reviewed)));
+    const kept = made(await decideReview(admin, idOf(first), { outcome: "kept", reason: "Avis argumenté" }));
+    expect(kept).toMatchObject({ state: "decided", hidden: false, decision: { outcome: "kept" } });
+    expect(items(await branchReviews(at.owner, at.branchId))[0]).toMatchObject({
+      hidden: false,
+      reported: false,
+      text: REVIEW_TEXT,
+    });
+    expect(
+      await kit.sql`SELECT 1 FROM app.outbox_event WHERE aggregate_id = ${idOf(reviewed)} AND event_type = 'review.hidden'`,
+    ).toHaveLength(0);
+    kit.clock.advance(MINUTE_MS);
+    const second = made(await report(at.owner, at.branchId, idOf(reviewed)));
+    expect(idOf(second)).not.toBe(idOf(first));
+    expect(
+      (await allReviewReports(admin, `&branch_id=${at.branchId}`)).map((item) => [idOf(item), item["state"]]),
+    ).toEqual([
+      [idOf(second), "open"],
+      [idOf(first), "decided"],
+    ]);
+  });
+
+  it("a decision and the branch's report, or two decisions, wait on the review's purchase: the one after STATE_CONFLICT (T24)", async () => {
+    const { at, awa, purchaseId, zone } = await handed();
+    const admin = await operator(kit, "admin");
+    const reviewed = made(await review(awa, purchaseId));
+    const receipt = made(await report(at.owner, at.branchId, idOf(reviewed)));
+    const lock = (tx: TransactionSql) => tx`SELECT 1 FROM app.purchase WHERE id = ${purchaseId} FOR UPDATE`;
+    const [hiding, again] = await counter.inTurn(
+      lock,
+      () => decideReview(admin, idOf(receipt), HIDING),
+      () => report(at.owner, at.branchId, idOf(reviewed)),
+    );
+    expect([hiding.statusCode, codeOf(again)]).toEqual([201, "STATE_CONFLICT"]);
+    const two = await handed(at, zone.id);
+    const other = made(await review(two.awa, two.purchaseId));
+    const second = made(await report(at.owner, at.branchId, idOf(other)));
+    const both = await counter.inTurn(
+      (tx) => tx`SELECT 1 FROM app.purchase WHERE id = ${two.purchaseId} FOR UPDATE`,
+      () => decideReview(admin, idOf(second), { outcome: "kept", reason: "Avis argumenté" }),
+      () => decideReview(admin, idOf(second), HIDING),
+    );
+    expect(both.map((answer) => [answer.statusCode, codeOf(answer)])).toEqual([
+      [201, undefined],
+      [409, "STATE_CONFLICT"],
+    ]);
+    expect(await kit.sql`SELECT hidden_at FROM app.review WHERE id = ${idOf(other)}`).toEqual([{ hidden_at: null }]);
+  });
+});
+
 describe("the database keeps the reviews (db/migrations/0030)", () => {
   it("takes a review only of its buyer's purchase handed over, with the handover's month; keeps it as written but for Studio's one hiding; responses and reports by the branch's owner or a manager", async () => {
     const { at, awa, purchaseId, handedOverAt } = await handed();
@@ -358,8 +600,6 @@ describe("the database keeps the reviews (db/migrations/0030)", () => {
     const reviewed = made(await review(awa, purchaseId));
     const cashier = await counter.cashier(at);
     const manager = await counter.manager(at);
-    const grantOf = async (userId: string) =>
-      (await kit.sql<{ id: string }[]>`SELECT id FROM app.staff_grant WHERE user_id = ${userId}`)[0]?.id ?? "";
     const month = handedOverAt.slice(0, 7);
     await kit.sql.begin(async (tx) => {
       const insert = (
@@ -439,9 +679,10 @@ describe("the database keeps the reviews (db/migrations/0030)", () => {
         }),
       ).toBe(REFUSED);
     });
-    // A response and a report kept: never changed, removed or truncated; a report decided once.
+    // A response and a report kept: never changed, removed or truncated; a report decided once, whole (0034).
     made(await respond(at.owner, at.branchId, idOf(reviewed), "Merci"));
     made(await report(at.owner, at.branchId, idOf(reviewed)));
+    const decider = await operator(kit, "admin");
     await kit.sql.begin(async (tx) => {
       expect(
         await sqlState(
@@ -465,8 +706,78 @@ describe("the database keeps the reviews (db/migrations/0030)", () => {
       expect(await sqlState(tx, (sp) => sp`TRUNCATE app.review_report`)).toBe(REFUSED);
       expect(
         await sqlState(tx, async (sp) => {
-          await sp`UPDATE app.review_report SET decided_at = ${nowIso()}::timestamptz WHERE review_id = ${idOf(reviewed)}`;
+          await sp`UPDATE app.review_report
+                   SET decided_at = ${nowIso()}::timestamptz, outcome = 'kept', decision_reason = 'Rien à redire',
+                       decided_by = ${decider.id}
+                   WHERE review_id = ${idOf(reviewed)}`;
           await sp`UPDATE app.review_report SET decided_at = NULL WHERE review_id = ${idOf(reviewed)}`;
+        }),
+      ).toBe(REFUSED);
+    });
+  });
+  it("decides a report once, whole, agreeing with its review: hidden by the decision, or shown; a hidden review takes no report (0034)", async () => {
+    const { at, awa, purchaseId } = await handed();
+    const admin = await operator(kit, "admin");
+    const reviewed = made(await review(awa, purchaseId));
+    made(await report(at.owner, at.branchId, idOf(reviewed)));
+    const ownerGrant = await grantOf(at.owner.id);
+    await kit.sql.begin(async (tx) => {
+      const decide =
+        (at2: string, outcome: string | null, reason: string | null = "Injurieux", by: string | null = admin.id) =>
+        (sp: TransactionSql) =>
+          sp`UPDATE app.review_report
+             SET decided_at = ${at2}::timestamptz, outcome = ${outcome}, decision_reason = ${reason}, decided_by = ${by}
+             WHERE review_id = ${idOf(reviewed)}`;
+      const hide =
+        (at2: string, reason = "Injurieux") =>
+        (sp: TransactionSql) =>
+          sp`UPDATE app.review SET hidden_at = ${at2}::timestamptz, hidden_reason = ${reason} WHERE id = ${idOf(reviewed)}`;
+      const now = nowIso();
+      const later = new Date(Date.parse(now) + MINUTE_MS).toISOString();
+      // Whole, a known outcome, a trimmed reason, an operator who's there.
+      expect(await sqlState(tx, decide(now, null))).toBe("23514");
+      expect(await sqlState(tx, decide(now, "kept", null))).toBe("23514");
+      expect(await sqlState(tx, decide(now, "removed"))).toBe("23514");
+      expect(await sqlState(tx, decide(now, "kept", "Injurieux", `usr_${randomUUID().replaceAll("-", "")}`))).toBe(
+        "23503",
+      );
+      // Kept only while shown; hidden only with the review hidden at that instant, with that reason.
+      expect(await sqlState(tx, decide(now, "hidden"))).toBe(REFUSED);
+      for (const [hiddenAt, reason, at2, outcome] of [
+        [now, "Injurieux", now, "kept"],
+        [now, "Injurieux", later, "hidden"],
+        [now, "Autre motif", now, "hidden"],
+      ] as const) {
+        expect(
+          await sqlState(tx, async (sp) => {
+            await hide(hiddenAt, reason)(sp);
+            await decide(at2, outcome)(sp);
+          }),
+        ).toBe(REFUSED);
+      }
+      expect(
+        await sqlState(tx, async (sp) => {
+          await hide(now)(sp);
+          await decide(now, "hidden")(sp);
+        }),
+      ).toBe("ok");
+      expect(await sqlState(tx, decide(now, "kept"))).toBe("ok");
+      // A hidden review takes no report, even its owner's; shown, the same report is taken.
+      const reportAgain = (sp: TransactionSql) =>
+        sp`INSERT INTO app.review_report (id, review_id, branch_id, user_id, grant_id, reason, created_at)
+           VALUES (${`rrp_${randomUUID().replaceAll("-", "")}`}, ${idOf(reviewed)}, ${at.branchId},
+                   ${at.owner.id}, ${ownerGrant}, 'spam', ${later}::timestamptz)`;
+      expect(
+        await sqlState(tx, async (sp) => {
+          await decide(now, "kept")(sp);
+          await reportAgain(sp);
+        }),
+      ).toBe("ok");
+      expect(
+        await sqlState(tx, async (sp) => {
+          await decide(now, "kept")(sp);
+          await hide(later)(sp);
+          await reportAgain(sp);
         }),
       ).toBe(REFUSED);
     });

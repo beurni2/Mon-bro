@@ -87,7 +87,7 @@ export const SUPPORT_OPERATIONS: Operation[] = [
     path: "/v1/studio/support-cases",
     summary: "Open a case for an account",
     description:
-      "S04: a case for an account found, when the person asked another way: a lost or recycled number (spec §32), a deletion, another account matter. The case is what an access to the account is for, and Studio's alone: the account's buyer never lists or reads it. A retry with the same key answers the case it opened.",
+      "S04: a case for an account found, when the person asked another way: a lost or recycled number (spec §32), a deletion, another account matter. The case is what an access to the account is for, and Studio's alone: the account's buyer never lists or reads it. Never on the operator's own account, which they may never open (ADR-058): FORBIDDEN naming `account_id`, nothing written; a role's refusal names nothing. A retry with the same key answers the case it opened.",
     studioRoles: ["support", "admin"],
     idempotent: true,
     body: s.StudioSupportCaseCreate,
@@ -99,7 +99,7 @@ export const SUPPORT_OPERATIONS: Operation[] = [
     path: "/v1/studio/account-accesses",
     summary: "Open an account for a case",
     description:
-      "S04 / Motif d'accès (spec §19, §32; T13): opens an account for one of its cases, with the reason, audited with the operator and the time before anything is shown; the access lasts an hour, or until its case is resolved (an appeal reopens the case, never the access), and is the operator's own (ADR-058). Never the operator's own account: FORBIDDEN. A case not of that account answers INVALID_REQUEST naming `case_id`; a resolved case, STATE_CONFLICT. Answers the account, still masked. A retry with the same key answers the access it opened while that access lasts; once it ended, STATE_CONFLICT.",
+      "S04 / Motif d'accès (spec §19, §32; T13): opens an account for one of its cases, with the reason, audited with the operator and the time before anything is shown; the access lasts an hour, or until its case is resolved (an appeal reopens the case, never the access), and is the operator's own (ADR-058). Never the operator's own account: FORBIDDEN naming `account_id`, where a role's refusal names nothing. A case not of that account answers INVALID_REQUEST naming `case_id`; a resolved case, STATE_CONFLICT. Answers the account, still masked. A retry with the same key answers the access it opened while that access lasts; once it ended, STATE_CONFLICT.",
     studioRoles: ["support", "admin"],
     idempotent: true,
     body: s.StudioAccountAccessCreate,
@@ -282,7 +282,7 @@ export const SUPPORT_OPERATIONS: Operation[] = [
     path: "/v1/studio/review-reports/{report_id}/decision",
     summary: "Keep or hide a reported review",
     description:
-      "S04 (spec §20): keep the review or hide it, with the reason. A hidden review leaves W03, B31 and the ratings' averages and stays recorded; the shop can't remove it itself. Appeals of the decision come with Stage 8. A report already decided answers STATE_CONFLICT. A retry with the same key answers the decision it made.",
+      "S04 (spec §20): keep the review or hide it, with the reason. A hidden review leaves W03, B31 and the ratings' averages and stays recorded; its author still reads it, marked hidden; its branch reads it marked hidden without its text (FQ91), and can't report it again; the shop can't remove it itself. Appeals of the decision come with Stage 8. A report already decided answers STATE_CONFLICT. A retry with the same key answers the decision it made.",
     studioRoles: ["admin"],
     idempotent: true,
     body: s.StudioReportDecisionCreate,
@@ -306,7 +306,7 @@ export const SUPPORT_OPERATIONS: Operation[] = [
     path: "/v1/studio/message-reports/{report_id}/decision",
     summary: "Keep or hide a reported message",
     description:
-      "Keep the message or hide it, with the reason (spec §19). A hidden message reads hidden, with no body, in its thread for both sides, and stays recorded. A report already decided answers STATE_CONFLICT. A retry with the same key answers the decision it made.",
+      "Keep the message or hide it, with the reason (spec §19). Studio decides the message: every report of it not decided yet is decided with this one, the same way. A hidden message reads hidden, with no body, in its thread for both sides, a retry of its send included, and stays recorded for Studio; it takes no new report. A report already decided answers STATE_CONFLICT. A retry with the same key answers the decision it made.",
     studioRoles: ["admin"],
     idempotent: true,
     body: s.StudioReportDecisionCreate,

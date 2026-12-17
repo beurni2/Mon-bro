@@ -317,7 +317,8 @@ export async function listBranchReviews(
  * (FQ70): another branch's review NOT_FOUND (T7); with a key; its purchase locked, the policy again with the
  * grants held and the clock after it; a review answered already, or hidden by Studio, STATE_CONFLICT; a phone
  * number in the text, INVALID_REQUEST naming `text` (T13); else the response, under the caller's grant (kept,
- * never shown), with `review.responded`, and the review as the branch reads it as the receipt.
+ * never shown), with `review.responded`, and the review as the branch reads it as the receipt. A retry with the
+ * key answers it as the branch reads it now (`hiddenSince`): once Studio hid the review, without its text (FQ91).
  */
 export async function respondToReview(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   const { branch_id: branchId, review_id: reviewId } = request.params as { branch_id: string; review_id: string };
@@ -325,50 +326,73 @@ export async function respondToReview(deps: Deps, request: FastifyRequest, reply
   const key = idempotencyKey(request.headers["idempotency-key"]);
   if (key === undefined) return keyless(deps, request, reply, branchId, reviewId);
   const receipt = branchReceipt(deps, request, "respondToReview", key, branchId, reviewId);
-  return runCommand(deps, reply, receipt, async (tx): Promise<Outcome> => {
-    const first = await mayManage(deps, tx, request, branchId, false);
-    if ("refusal" in first) return first;
-    if (!(await reviewAt(tx, reviewId, branchId, true))) return NOT_FOUND;
-    const who = await mayManage(deps, tx, request, branchId, true);
-    if ("refusal" in who) return who;
-    const row = await readReview(tx, reviewId);
-    if (row.hidden || row.response_text !== null) return CONFLICT;
-    if (holdsPhoneNumber(body.text)) return invalid("text");
-    const grantId = await managingGrant(tx, who);
-    if (grantId === undefined) throw new Error("reviews: the policy allowed a response no grant gives");
-    const id = newId("rsp");
-    await tx`
+  return runCommand(
+    deps,
+    reply,
+    receipt,
+    async (tx): Promise<Outcome> => {
+      const first = await mayManage(deps, tx, request, branchId, false);
+      if ("refusal" in first) return first;
+      if (!(await reviewAt(tx, reviewId, branchId, true))) return NOT_FOUND;
+      const who = await mayManage(deps, tx, request, branchId, true);
+      if ("refusal" in who) return who;
+      const row = await readReview(tx, reviewId);
+      if (row.hidden || row.response_text !== null) return CONFLICT;
+      if (holdsPhoneNumber(body.text)) return invalid("text");
+      const grantId = await managingGrant(tx, who);
+      if (grantId === undefined) throw new Error("reviews: the policy allowed a response no grant gives");
+      const id = newId("rsp");
+      await tx`
       INSERT INTO app.review_response (id, review_id, branch_id, user_id, grant_id, text, created_at)
       VALUES (${id}, ${reviewId}, ${branchId}, ${who.person.userId}, ${grantId}, ${body.text},
               ${pgInstant(who.now.epochMicroseconds)})
     `;
-    await outbox(tx, {
-      type: "review.responded",
-      aggregateType: "review",
-      aggregateId: reviewId,
-      aggregateVersion: 1,
-      requestId: request.id,
-      now: who.now,
-      payload: { review_id: reviewId, branch_id: branchId, response_id: id },
-    });
-    return {
-      ok: {
-        status: 201,
-        audience: "branch",
-        schema: "BranchReview",
-        value: branchReviewOf(await readReview(tx, reviewId), await readBranchRef(tx, branchId)),
+      await outbox(tx, {
+        type: "review.responded",
+        aggregateType: "review",
+        aggregateId: reviewId,
+        aggregateVersion: 1,
+        requestId: request.id,
         now: who.now,
-      },
-    };
-  });
+        payload: { review_id: reviewId, branch_id: branchId, response_id: id },
+      });
+      return {
+        ok: {
+          status: 201,
+          audience: "branch",
+          schema: "BranchReview",
+          value: branchReviewOf(await readReview(tx, reviewId), await readBranchRef(tx, branchId)),
+          now: who.now,
+        },
+      };
+    },
+    hiddenSince(deps),
+  );
 }
+
+/**
+ * `runCommand`'s finish for a response: a review Studio hid since answers marked hidden, without its text, as
+ * its branch reads it now (FQ91; ./review-reads.ts `branchReviewOf`). Studio's hiding empties the stored copy
+ * too (./studio-moderation.ts `decideStudioReviewReport`).
+ */
+const hiddenSince =
+  (deps: Deps) =>
+  async (answer: Readonly<Record<string, unknown>>): Promise<Record<string, unknown>> => {
+    const [row] = await deps.sql<{ hidden: boolean }[]>`
+      SELECT hidden_at IS NOT NULL AS hidden FROM app.review WHERE id = ${String(answer.id)}
+    `;
+    if (row?.hidden !== true) return { ...answer };
+    return { ...Object.fromEntries(Object.entries(answer).filter(([name]) => name !== "text")), hidden: true };
+  };
 
 /**
  * A branch's report of one of its reviews to Studio (reportReview; spec §20), by its owner or a manager there
  * (FQ70): another branch's review NOT_FOUND (T7); with a key; its purchase locked, the policy again with the
- * grants held and the clock after it; the branch's report Studio hasn't decided yet, if there is one, answers
- * (reporting again changes nothing), else a new one, with `review.reported`. The review stays public until
- * Studio decides (slice 8); its author isn't told who reported it.
+ * grants held and the clock after it; a review Studio hid STATE_CONFLICT (nothing left to hide; the purchase's
+ * lock orders it with Studio's decision, ./studio-moderation.ts); the branch's report Studio hasn't decided
+ * yet, if there is one, answers (reporting again changes nothing), else a new one, with `review.reported`, so
+ * a review Studio kept may be reported again. The review stays public until Studio decides; its author isn't
+ * told who reported it.
  */
 export async function reportReview(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   const { branch_id: branchId, review_id: reviewId } = request.params as { branch_id: string; review_id: string };
@@ -382,6 +406,8 @@ export async function reportReview(deps: Deps, request: FastifyRequest, reply: F
     if (!(await reviewAt(tx, reviewId, branchId, true))) return NOT_FOUND;
     const who = await mayManage(deps, tx, request, branchId, true);
     if ("refusal" in who) return who;
+    const [shown] = await tx`SELECT 1 FROM app.review WHERE id = ${reviewId} AND hidden_at IS NULL`;
+    if (shown === undefined) return CONFLICT;
     const [open] = await tx<{ id: string; received_us: string }[]>`
       SELECT id, (EXTRACT(EPOCH FROM created_at) * 1000000)::int8::text AS received_us
       FROM app.review_report

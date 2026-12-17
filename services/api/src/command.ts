@@ -345,6 +345,8 @@ export interface AuditEvent {
     | "branch_product"
     | "support_case"
     | "account"
+    | "review_report"
+    | "thread_message_report"
     /** None only for a search of accounts, which records who and when, never what (0033; T13). */
     | null;
   readonly targetId: string | null;
@@ -418,7 +420,9 @@ export interface OutboxEvent {
     | "support_case.opened"
     | "support_case.updated"
     | "support_case.resolved"
-    | "support_case.appealed";
+    | "support_case.appealed"
+    | "review.hidden"
+    | "thread.message_hidden";
   readonly aggregateType:
     | "locality"
     | "zone"

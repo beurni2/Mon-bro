@@ -83,11 +83,13 @@ export const myReviewOf = (row: ReviewRow) => ({
 });
 
 /**
- * The contract's BranchReview, for the branch reviewed: whether it reported it and whether Studio hid it; no
- * time but the month and its own response's (FQ44), so it can't be matched to a handover.
+ * The contract's BranchReview, for the branch reviewed: whether it reported it and whether Studio hid it, and
+ * once hidden, without its text, which may be abuse or the buyer's own contact details (FQ91's default; its
+ * author still reads it, `myReviewOf`); no time but the month and its own response's (FQ44), so it can't be
+ * matched to a handover.
  */
 export const branchReviewOf = (row: ReviewRow, branch: Record<string, unknown>) => ({
-  ...publicReviewOf(row),
+  ...publicReviewOf(row.hidden ? { ...row, text: null } : row),
   branch,
   hidden: row.hidden,
   reported: row.reported,

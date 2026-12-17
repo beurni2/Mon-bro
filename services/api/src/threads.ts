@@ -477,20 +477,22 @@ export async function openOfferThread(deps: Deps, request: FastifyRequest, reply
 // ---- Sending.
 
 /**
- * The account's turn at the `thread_messages` limit, in a short transaction of its own, before anything is
- * looked up (./read-limits.ts): RATE_LIMITED with the seconds left, nothing kept, so the same key may be
- * sent again; a key already answered passes, never limited. A guest UNAUTHENTICATED first.
+ * The account's turn at a thread's limit (`thread_messages` for a message, `thread_reports` for a report), in
+ * a short transaction of its own, before anything is looked up (./read-limits.ts): RATE_LIMITED with the
+ * seconds left, nothing kept, so the same key may be sent again; a key already answered passes, never
+ * limited. A guest UNAUTHENTICATED first.
  */
-function messageTurn(
+function accountTurn(
   deps: Deps,
   request: FastifyRequest,
   receipt: { readonly callerId: string; readonly operationId: string; readonly key: string },
+  scope: "thread_messages" | "thread_reports",
 ): Promise<Refused | undefined> {
   return deps.sql.begin(async (tx) => {
     const who = await allowed(deps, tx, request, { action: "app.call" }, false);
     if ("refusal" in who) return who;
     if (await receiptKept(tx, receipt)) return undefined;
-    const read = await takeRead(deps, tx, who.person.userId, "thread_messages");
+    const read = await takeRead(deps, tx, who.person.userId, scope);
     return "refusal" in read ? read : undefined;
   });
 }
@@ -501,7 +503,8 @@ function messageTurn(
  * branch NOT_FOUND, the branch's other staff FORBIDDEN); the request `FOR SHARE`; the policy again with the
  * clock after it (T1); a read-only thread STATE_CONFLICT; the message, `thread.message_sent` with ids and
  * the author's side (T46), the receipt. A retry with the key answers the same message, once, as it is now:
- * hidden since, its body empty (`finish`; the receipt's copy is Studio's to purge, slice 8). Text that looks
+ * hidden since, its body empty (`finish`; Studio's hiding empties the receipt's copy too, ./studio-moderation.ts
+ * `hideMessage`). Text that looks
  * like contact details isn't refused: the other side reports it (`contact_details`).
  */
 export async function sendThreadMessage(
@@ -529,7 +532,7 @@ export async function sendThreadMessage(
       return "refusal" in found ? found : undefined;
     },
   };
-  const turn = await messageTurn(deps, request, receipt);
+  const turn = await accountTurn(deps, request, receipt, "thread_messages");
   if (turn) return problem(reply, turn.refusal, turn.facts);
   return runCommand(
     deps,
@@ -594,12 +597,15 @@ const hiddenSince =
 // ---- Reporting.
 
 /**
- * Reports a message to Studio (reportThreadMessage; spec §19; S04 in slice 8), for the thread's other side:
- * the buyer a branch's message, staff naming the branch (`answer_requests`) a buyer's; a message of one's
- * own side FORBIDDEN (it can be seen, not reported); a read-only thread may be reported. One command (T54):
- * a snapshot row with the message as it was, the reporting account (never told to the author), the reason
- * and the note (Studio's alone, T13), and `thread.message_reported` with ids only (T46). A retry with the key
- * answers its receipt, asking the policy again first; each new key is a new report.
+ * Reports a message to Studio (reportThreadMessage; spec §19; S04), for the thread's other side: the buyer a
+ * branch's message, staff naming the branch (`answer_requests`) a buyer's; a message of one's own side
+ * FORBIDDEN (it can be seen, not reported); a read-only thread may be reported. The account's turn at the
+ * `thread_reports` limit first (`accountTurn`). Then one command (T54): the policy with the grants held, the
+ * message `FOR SHARE` (ADR-059: so Studio's hiding waits for the report, or the report sees it hidden:
+ * STATE_CONFLICT); the policy and the clock again after that lock (T1), since it may wait for a whole
+ * decision; a snapshot row with the message as it was, the reporting account (never told to the author), the
+ * reason and the note (Studio's alone, T13), and `thread.message_reported` with ids only (T46). A retry with the key
+ * answers its receipt, asking the policy again first, whatever Studio did since; each new key is a new report.
  */
 export async function reportThreadMessage(
   deps: Deps,
@@ -611,9 +617,13 @@ export async function reportThreadMessage(
   const may = async (tx: postgres.TransactionSql, hold: boolean) => {
     const who = await asWriter(deps, tx, request, await factsOf(tx, threadId), body.branch_id, hold);
     if ("refusal" in who) return who;
-    const [message] = await tx<{ author: Side; body: string }[]>`
-      SELECT author, body FROM app.thread_message WHERE id = ${messageId} AND thread_id = ${threadId}
-    `;
+    const [message] = hold
+      ? await tx<{ author: Side; body: string; hidden: boolean }[]>`
+          SELECT author, body, hidden_at IS NOT NULL AS hidden FROM app.thread_message
+          WHERE id = ${messageId} AND thread_id = ${threadId} FOR SHARE`
+      : await tx<{ author: Side; body: string; hidden: boolean }[]>`
+          SELECT author, body, hidden_at IS NOT NULL AS hidden FROM app.thread_message
+          WHERE id = ${messageId} AND thread_id = ${threadId}`;
     if (message === undefined) return NOT_FOUND;
     return message.author === who.side ? ({ refusal: "FORBIDDEN" } as const) : { who, message };
   };
@@ -633,10 +643,15 @@ export async function reportThreadMessage(
       return "refusal" in found ? found : undefined;
     },
   };
+  const turn = await accountTurn(deps, request, receipt, "thread_reports");
+  if (turn) return problem(reply, turn.refusal, turn.facts);
   return runCommand(deps, reply, receipt, async (tx): Promise<Outcome> => {
-    const found = await may(tx, true);
+    const held = await may(tx, true);
+    if ("refusal" in held) return held;
+    const found = await may(tx, false);
     if ("refusal" in found) return found;
     const { who, message } = found;
+    if (message.hidden) return CONFLICT;
     const id = newId("rpt");
     await tx`
       INSERT INTO app.thread_message_report (id, message_id, thread_id, reported_by, user_id, reason, note, body,

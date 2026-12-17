@@ -286,9 +286,9 @@ describe("app.thread_message_report", () => {
         expect(await sqlState(tx, reported(w, { message: mine, thread: thr, note })), note.slice(0, 8)).toBe(CHECK);
       }
       expect(await sqlState(tx, reported(w, { message: mine, thread: thr, by: id("usr") }))).toBe(FOREIGN);
-      // A hidden message may still be reported, as sent.
+      // A message Studio hid takes no new report (0034): nothing is left to hide.
       await tx`UPDATE app.thread_message SET hidden_at = ${LATER} WHERE id = ${mine}`;
-      expect(await sqlState(tx, reported(w, { message: mine, thread: thr }))).toBe("none");
+      expect(await sqlState(tx, reported(w, { message: mine, thread: thr }))).toBe(REFUSED);
     });
   });
 
@@ -309,6 +309,66 @@ describe("app.thread_message_report", () => {
       expect(await sqlState(tx, (sp) => sp`TRUNCATE app.thread_message_report`)).toBe(REFUSED);
     });
   });
+
+  it("is decided once, whole, never before it came, agreeing with its message: hidden by the decision, or shown (0034)", async () => {
+    await rolledBack(sql, async (tx) => {
+      const w = await world(tx);
+      const thr = id("thr");
+      const [kept, hidden] = [id("msg"), id("msg")];
+      await opened(w, w.brn, "branch", thr)(tx);
+      for (const msg of [kept, hidden]) {
+        await sent(w, thr, { id: msg })(tx);
+        await reported(w, { message: msg, thread: thr })(tx);
+      }
+      const decide =
+        (msg: string, at: string, outcome: string | null, reason: string | null = "Rien", by: string | null = w.usr) =>
+        (sp: TransactionSql) =>
+          sp`UPDATE app.thread_message_report
+             SET decided_at = ${at}, outcome = ${outcome}, decision_reason = ${reason}, decided_by = ${by}
+             WHERE message_id = ${msg}`;
+      const hide = (msg: string, at: string) => (sp: TransactionSql) =>
+        sp`UPDATE app.thread_message SET hidden_at = ${at} WHERE id = ${msg}`;
+      // Whole, a known outcome, a trimmed reason, an operator who's there, never before the report.
+      expect(await sqlState(tx, decide(kept, LATER, null))).toBe(CHECK);
+      expect(await sqlState(tx, decide(kept, LATER, "kept", null))).toBe(CHECK);
+      expect(await sqlState(tx, decide(kept, LATER, "removed"))).toBe(CHECK);
+      expect(await sqlState(tx, decide(kept, LATER, "kept", " Rien"))).toBe(CHECK);
+      expect(await sqlState(tx, decide(kept, LATER, "kept", "Rien", id("usr")))).toBe(FOREIGN);
+      expect(await sqlState(tx, decide(kept, BEFORE, "kept"))).toBe(CHECK);
+      // Hidden only with the message hidden at that instant; kept only while it's shown.
+      expect(await sqlState(tx, decide(hidden, WEEK, "hidden"))).toBe(REFUSED);
+      for (const [at, outcome] of [
+        [WEEK, "kept"],
+        [LATER, "hidden"],
+      ] as const) {
+        expect(
+          await sqlState(tx, async (sp) => {
+            await hide(hidden, WEEK)(sp);
+            await decide(hidden, at, outcome)(sp);
+          }),
+          `${outcome} at ${at}`,
+        ).toBe(REFUSED);
+      }
+      await hide(hidden, WEEK)(tx);
+      await decide(hidden, WEEK, "hidden")(tx);
+      await decide(kept, LATER, "kept")(tx);
+      // Once decided: never again, never undone, the report itself unchanged.
+      expect(await sqlState(tx, decide(kept, WEEK, "kept"))).toBe(REFUSED);
+      expect(await sqlState(tx, decide(kept, LATER, null, null, null))).toBe(REFUSED);
+      expect(
+        await sqlState(tx, (sp) => sp`UPDATE app.thread_message_report SET note = 'Autre' WHERE message_id = ${kept}`),
+      ).toBe(REFUSED);
+      expect(await sqlState(tx, (sp) => sp`DELETE FROM app.thread_message_report WHERE message_id = ${hidden}`)).toBe(
+        REFUSED,
+      );
+      expect(
+        await tx`SELECT message_id, outcome FROM app.thread_message_report WHERE thread_id = ${thr} ORDER BY outcome`,
+      ).toEqual([
+        { message_id: hidden, outcome: "hidden" },
+        { message_id: kept, outcome: "kept" },
+      ]);
+    });
+  });
 });
 
 describe("a thread's columns", () => {
@@ -327,9 +387,13 @@ describe("a thread's columns", () => {
     expect(await columns("thread_message_report")).toEqual([
       "body",
       "created_at",
+      "decided_at",
+      "decided_by",
+      "decision_reason",
       "id",
       "message_id",
       "note",
+      "outcome",
       "reason",
       "reported_by",
       "thread_id",
@@ -344,9 +408,9 @@ describe("the read limit's third scope", () => {
       const w = await world(tx);
       await tx`INSERT INTO app.read_limit (user_id, scope, window_started_at, reads)
                VALUES (${w.usr}, 'thread_messages', ${AT}, 1), (${w.usr}, 'intent_preview', ${AT}, 1),
-                      (${w.usr}, 'catalog_counts', ${AT}, 1)`;
+                      (${w.usr}, 'catalog_counts', ${AT}, 1), (${w.usr}, 'thread_reports', ${AT}, 1)`;
       const [row] = await tx<{ n: number }[]>`SELECT count(*)::int AS n FROM app.read_limit WHERE user_id = ${w.usr}`;
-      expect(row?.n).toBe(3);
+      expect(row?.n).toBe(4);
       expect(
         await sqlState(
           tx,
