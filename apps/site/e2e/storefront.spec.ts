@@ -251,8 +251,10 @@ test("W03 / Introuvable: an unknown, an unpublished and a malformed id answer th
     // The same status, headers and body as any missing address, the address itself set aside (T7).
     expect(answer, addresses[index]).toEqual(reference);
   }
-  // Only well-formed ids reach the API.
-  expect((await seenByApi()).map((r) => r.path)).toEqual([`/v1/storefronts/inconnu`, `/v1/storefronts/${UNPUBLISHED}`]);
+  // Only well-formed ids reach the API, in any order: the five requests went together.
+  expect((await seenByApi()).map((r) => r.path).sort()).toEqual(
+    [`/v1/storefronts/inconnu`, `/v1/storefronts/${UNPUBLISHED}`].sort(),
+  );
 
   const response = await page.goto(`/boutique/${UNPUBLISHED}`);
   expect(response?.status()).toBe(404);
