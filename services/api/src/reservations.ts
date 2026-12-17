@@ -270,14 +270,15 @@ function reservationOf(row: ReservationRow, deps: Pick<Deps, "storage">, now: Se
   };
 }
 
-/** The contract's ReservationSummary. */
-function summaryOf(row: ReservationRow): Record<string, unknown> {
+/** The contract's ReservationSummary: its product built as the Reservation's (`productOf`). */
+function summaryOf(row: ReservationRow, deps: Pick<Deps, "storage">): Record<string, unknown> {
   return {
     id: row.id,
     reference: row.reference,
     state: row.state,
     branch: branchOf(row),
     title: row.product.title,
+    product: productOf(row, deps),
     quantity: row.quantity,
     amount_due_xof: row.amount_due_xof,
     deadline: instant(row.deadline_us),
@@ -781,7 +782,7 @@ export async function listMyReservations(
     const last = page.more ? page.rows.at(-1) : undefined;
     return {
       page: {
-        items: page.rows.map(summaryOf),
+        items: page.rows.map((row) => summaryOf(row, deps)),
         ...(last === undefined ? {} : { next_cursor: last.id }),
         server_time: contractInstant(who.now.epochMicroseconds),
       },
@@ -934,10 +935,11 @@ export async function cancelReservation(
     if (expected !== held.version) return { refusal: "VERSION_CONFLICT", facts: { current_version: held.version } };
     const released = await releaseLapsed(tx, line, now);
     await endHold(tx, released, held, { state: "cancelled", key: receipt.key, requestId: request.id }, now);
+    // Open again, unless Studio removed the request since the reservation, which it kept (spec §19; FQ74).
     await tx`
       UPDATE app.intent
-      SET state = 'active', reserved_until = NULL, version = ${intent.version + 1},
-          updated_at = ${pgInstant(now.epochMicroseconds)}
+      SET state = CASE WHEN state = 'removed' THEN state ELSE 'active' END, reserved_until = NULL,
+          version = ${intent.version + 1}, updated_at = ${pgInstant(now.epochMicroseconds)}
       WHERE id = ${held.intent_id}
     `;
     const value = await readOne(tx, deps, reservationId, now);

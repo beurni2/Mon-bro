@@ -769,9 +769,11 @@ export async function redeemPurchase(deps: Deps, request: FastifyRequest, reply:
       FROM app.branch b JOIN app.zone z ON z.id = b.zone_id
       WHERE b.id = ${seen.branch_id}
     `;
+    // Fulfilled, unless Studio removed the request since the reservation, which it keeps (spec §19; FQ74).
     await tx`
       UPDATE app.intent
-      SET state = 'fulfilled', reserved_until = NULL, version = ${intent.version + 1}, updated_at = ${at}
+      SET state = CASE WHEN state = 'removed' THEN state ELSE 'fulfilled' END, reserved_until = NULL,
+          version = ${intent.version + 1}, updated_at = ${at}
       WHERE id = ${seen.intent_id}
     `;
     // A purchase is written once, at its handover: its first and only version.

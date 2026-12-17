@@ -60,6 +60,7 @@ const reservationSummary = {
   state: "reserved",
   branch: branches.boutiqueAGounghin,
   title: ecranorCard.title,
+  product,
   quantity: 1,
   amount_due_xof: 165_000,
   deadline: DEADLINE,

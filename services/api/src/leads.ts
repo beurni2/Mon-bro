@@ -37,7 +37,7 @@ import type postgres from "postgres";
 import { problem } from "./answers.ts";
 import type { Person } from "./authz/actor.ts";
 import { admittedIntents, eligibleBranches, matchingRegistrations, type AdmittedIntent } from "./authz/eligibility.ts";
-import { idempotencyKey, outbox, requestHash, runCommand, type Outcome } from "./command.ts";
+import { idempotencyKey, outbox, receiptKept, requestHash, runCommand, type Outcome } from "./command.ts";
 import { contentOf, variantCard, versionOf, type VersionJson } from "./catalog-entries.ts";
 import { catalogImageOf } from "./catalog-images.ts";
 import type { Deps } from "./deps.ts";
@@ -62,6 +62,7 @@ import {
 } from "./offer-states.ts";
 import { photoList } from "./photos.ts";
 import { allowed, type Refused } from "./pro.ts";
+import { takeRead } from "./read-limits.ts";
 import { send } from "./respond.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, fromMicros, pgInstant } from "./time/instants.ts";
@@ -600,11 +601,36 @@ export async function getLead(deps: Deps, request: FastifyRequest, reply: Fastif
 // ---- Reporting.
 
 /**
- * Reports a request to Studio's moderation (reportIntent; S05 in slice 8; spec §19): the policy and the
- * predicate, then a row with the branch, the reporting account, the revision it read, the reason and the
- * note (Studio's alone, T13), and an `intent.reported` event with ids only (T46). The buyer is never told
- * who. One command (T54): a retry with the key answers its receipt, asking the policy and the predicate
- * again first, so a branch that lost the request since answers NOT_FOUND; each new key is a new report.
+ * The account's turn at `intent_reports` (./read-limits.ts), in its own transaction before the command's and
+ * before anything is looked up: RATE_LIMITED past 20 reports in ten minutes; a key already answered passes, so
+ * a replay is never limited (the app lane's rule, 14 December). A guest answers UNAUTHENTICATED as the
+ * command would.
+ */
+function reportTurn(
+  deps: Deps,
+  request: FastifyRequest,
+  receipt: { readonly callerId: string; readonly operationId: string; readonly key: string },
+): Promise<Refused | undefined> {
+  return deps.sql.begin(async (tx) => {
+    const who = await allowed(deps, tx, request, { action: "app.call" }, false);
+    if ("refusal" in who) return who;
+    if (await receiptKept(tx, receipt)) return undefined;
+    const read = await takeRead(deps, tx, who.person.userId, "intent_reports");
+    return "refusal" in read ? read : undefined;
+  });
+}
+
+/**
+ * Reports a request to Studio's moderation (reportIntent; S05 in slice 8; spec §19): the account's turn at the
+ * limit first (`reportTurn`); then one command (T54): the policy with the grants held and the predicate, the
+ * request held `FOR SHARE` once admitted, with the clock, the policy and the predicate again after it
+ * (`pinAdmitted`, then `mayRead`; T1), so a
+ * Studio decision on the request waits for the report or the report waits for it, and a request Studio
+ * removed is no lead the branch can read (NOT_FOUND, as any other); then a row with the branch, the reporting
+ * account, the revision it read, the reason and the note (Studio's alone, T13), and an `intent.reported`
+ * event with ids only (T46). The buyer is never told who. A retry with the key answers its receipt, asking
+ * the policy and the predicate again first, so a branch that lost the request since answers NOT_FOUND; each
+ * new key is a new report.
  */
 export async function reportIntent(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   const { branch_id: branchId, intent_id: intentId } = request.params as { branch_id: string; intent_id: string };
@@ -625,9 +651,19 @@ export async function reportIntent(deps: Deps, request: FastifyRequest, reply: F
       return "refusal" in who ? who : undefined;
     },
   };
+  const turn = await reportTurn(deps, request, receipt);
+  if (turn) return problem(reply, turn.refusal, turn.facts);
   return runCommand(deps, reply, receipt, async (tx): Promise<Outcome> => {
-    const who = await mayRead(deps, tx, request, branchId, intentId, true);
-    if ("refusal" in who) return who;
+    const first = await mayRead(deps, tx, request, branchId, intentId, true);
+    if ("refusal" in first) return first;
+    const pinned = await pinAdmitted(deps, tx, first, branchId, intentId);
+    if (pinned === undefined) return { refusal: "NOT_FOUND" };
+    // The policy and the predicate again at a clock read after the request's lock (T1, T54), as
+    // reportThreadMessage asks them after the message's: a grant that ended while the report waited on a
+    // Studio decision or an edit refuses it, as any branch without the request.
+    const again = await mayRead(deps, tx, request, branchId, intentId, false);
+    if ("refusal" in again) return again;
+    const who = { person: again.person, now: again.now, admitted: again.admitted };
     const id = newId("rpt");
     await tx`
       INSERT INTO app.intent_report (id, intent_id, branch_id, user_id, revision, reason, note, created_at)

@@ -123,6 +123,17 @@ export const SUPPORT_FIXTURES: Readonly<Record<string, WebFixture>> = {
     ...search,
     body: { items: [benMatch], more: true, server_time: SEARCHED },
   },
+  // A case on the operator's own account: refused, naming it, and nothing written (ADR-058).
+  "web-case-own-account": {
+    ...caseCreation,
+    status: 403,
+    body: {
+      code: "FORBIDDEN",
+      message: "Ce compte n’a pas le droit de faire cette action.",
+      request_id: "req_web_case_own",
+      param: "account_id",
+    },
+  },
   // The recovery case Studio opens for K7MW-3QAD.
   "web-case-k7mw": {
     ...caseCreation,
@@ -162,6 +173,7 @@ export const SUPPORT_FIXTURES: Readonly<Record<string, WebFixture>> = {
       code: "FORBIDDEN",
       message: "Ce compte n’a pas le droit de faire cette action.",
       request_id: "req_web_open_own",
+      param: "account_id",
     },
   },
   // The case was resolved meanwhile.

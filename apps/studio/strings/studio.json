@@ -2116,6 +2116,7 @@
       "maybeAccess": "Un envoi précédent resté sans réponse a peut-être déjà ouvert l’accès.",
       "failedTitle": "Compte non ouvert",
       "ownAccount": "Vous ne pouvez pas ouvrir votre propre compte. Un autre membre de l’équipe peut l’ouvrir pour ce dossier.",
+      "ownAccountCase": "Vous ne pouvez pas ouvrir de dossier sur votre propre compte. Un autre membre de l’équipe peut s’en charger.",
       "resolvedOrEnded": "Ce dossier a été résolu entre-temps, ou l’accès ouvert par un envoi précédent a pris fin. Envoyez de nouveau pour le savoir : le compte s’ouvrira si le dossier le permet encore.",
       "resolvedTitle": "Dossier résolu",
       "resolved": "Ce dossier a été résolu entre-temps. Choisissez un autre dossier ou ouvrez-en un nouveau.",

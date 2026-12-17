@@ -154,10 +154,18 @@ import {
 import {
   decideStudioMessageReport,
   decideStudioReviewReport,
+  getStudioMessageReport,
   getStudioReviewReport,
   listStudioMessageReports,
   listStudioReviewReports,
 } from "./studio-moderation.ts";
+import {
+  dismissStudioIntentReports,
+  getStudioIntent,
+  listStudioIntentReports,
+  previewStudioIntentRemoval,
+  removeStudioIntent,
+} from "./studio-requests.ts";
 import {
   createStudioSupportCase,
   getStudioAccount,
@@ -336,24 +344,21 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   getStudioReviewReport,
   decideStudioReviewReport,
   listStudioMessageReports,
+  getStudioMessageReport,
   decideStudioMessageReport,
+  listStudioIntentReports,
+  getStudioIntent,
+  previewStudioIntentRemoval,
+  dismissStudioIntentReports,
+  removeStudioIntent,
 };
-
-const SLICE_8 =
-  "Stage 2, slice 8 (api/st2-support): support cases, Studio's S04 and S05 (docs/plans/stage-2-api.md section 11)";
 
 /**
  * The operations not built yet, and what builds each: Stage 2's, which its contract slice declared
  * before any route (docs/plans/stage-2-contract.md). Until built, each answers as a path the API
  * doesn't serve.
  */
-export const PLANNED: Readonly<Record<string, string>> = {
-  listStudioIntentReports: SLICE_8,
-  getStudioIntent: SLICE_8,
-  previewStudioIntentRemoval: SLICE_8,
-  dismissStudioIntentReports: SLICE_8,
-  removeStudioIntent: SLICE_8,
-};
+export const PLANNED: Readonly<Record<string, string>> = {};
 
 /** Fastify's form of a contract path: `{name}` becomes `:name`. */
 export function fastifyPath(op: Operation): string {

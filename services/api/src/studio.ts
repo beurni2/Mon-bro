@@ -48,7 +48,7 @@ export async function getStudioOverview(
              (SELECT count(*)::int FROM app.catalog_proposal WHERE status = 'submitted')
                + (SELECT count(*)::int FROM app.catalog_suggestion WHERE status = 'submitted') AS proposals,
              (SELECT count(*)::int FROM app.support_case WHERE state <> 'resolved') AS cases,
-             (SELECT count(DISTINCT intent_id)::int FROM app.intent_report) AS intent_reports,
+             (SELECT count(DISTINCT intent_id)::int FROM app.intent_report WHERE decision_id IS NULL) AS intent_reports,
              (SELECT count(*)::int FROM app.review_report WHERE decided_at IS NULL) AS review_reports,
              (SELECT count(*)::int FROM app.thread_message_report WHERE decided_at IS NULL) AS message_reports
       FROM app.locality

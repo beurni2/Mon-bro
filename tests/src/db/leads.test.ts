@@ -143,13 +143,14 @@ describe("app.intent_report", () => {
     });
   });
 
-  it("holds ids, the reason and the note only: no budget, phone or name", async () => {
+  it("holds ids, the reason and the note only: no budget, phone or name (0035 adds the decision's id)", async () => {
     const columns = await sql<{ column_name: string }[]>`
       SELECT column_name FROM information_schema.columns
       WHERE table_schema = 'app' AND table_name = 'intent_report' ORDER BY column_name`;
     expect(columns.map((column) => column.column_name)).toEqual([
       "branch_id",
       "created_at",
+      "decision_id",
       "id",
       "intent_id",
       "note",

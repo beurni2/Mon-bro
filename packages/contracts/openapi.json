@@ -1941,7 +1941,7 @@
       "post": {
         "operationId": "reportIntent",
         "summary": "Report a request",
-        "description": "For the branch's staff holding `answer_requests`, through the predicate (T65): reports a request to Studio's moderation (S05; spec §19), with a reason. The buyer isn't told who reported it.",
+        "description": "For the branch's staff holding `answer_requests`, through the predicate (T65): reports a request to Studio's moderation (S05; spec §19), with a reason. The buyer isn't told who reported it. A request Studio removed is no longer the branch's lead: NOT_FOUND, as for any lead it can't read. Counted: an account makes 20 reports of requests in ten minutes from the first, across its branches, then RATE_LIMITED with `retry_after_seconds`, before anything is looked up (nothing kept, so the same key may be sent again); a retry under a key already answered is never limited, and answers the report it made.",
         "parameters": [
           {
             "name": "branch_id",
@@ -14219,6 +14219,70 @@
                             }
                           },
                           "title": "Écranor 43EX1 · 43 pouces",
+                          "product": {
+                            "variant": {
+                              "id": "var_ecranor_43ex1",
+                              "title": "Écranor 43EX1 · 43 pouces",
+                              "brand": "Écranor",
+                              "model": "43EX1",
+                              "generic": false,
+                              "pack": {
+                                "count": 1
+                              },
+                              "attributes": [
+                                {
+                                  "type": "number",
+                                  "key": "ecran_pouces",
+                                  "label": "Écran",
+                                  "value": 43,
+                                  "display": "43 pouces",
+                                  "on_card": true
+                                },
+                                {
+                                  "type": "boolean",
+                                  "key": "wifi",
+                                  "label": "Wi-Fi",
+                                  "value": true,
+                                  "display": "Oui",
+                                  "on_card": true
+                                },
+                                {
+                                  "type": "choice",
+                                  "key": "resolution",
+                                  "label": "Résolution",
+                                  "value": "full_hd",
+                                  "display": "Full HD",
+                                  "on_card": false
+                                }
+                              ],
+                              "image": {
+                                "id": "img_ecranor_43ex1",
+                                "kind": "exact",
+                                "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                                "sizes": [
+                                  {
+                                    "width": 160,
+                                    "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
+                                  },
+                                  {
+                                    "width": 320,
+                                    "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
+                                  },
+                                  {
+                                    "width": 640,
+                                    "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
+                                  },
+                                  {
+                                    "width": 1200,
+                                    "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
+                                  }
+                                ]
+                              }
+                            },
+                            "catalog_version": 1,
+                            "condition": "new",
+                            "alternative": false
+                          },
                           "quantity": 1,
                           "amount_due_xof": 165000,
                           "deadline": "2026-12-03T10:30:00Z",
@@ -30706,7 +30770,7 @@
       "post": {
         "operationId": "previewStudioIntentRemoval",
         "summary": "Preview removing a request",
-        "description": "S05 (ux §19's review before deciding): what removing a reported request would do, its open offers by branch and the counts, owned by the operator who made it. A request no one reported answers NOT_FOUND; one already removed, STATE_CONFLICT. Changes nothing. Studio roles: support, admin.",
+        "description": "S05 (ux §19's review before deciding): what removing a reported request would do, its open offers by branch and the counts, owned by the operator who made it, for 10 minutes. A request no one reported answers NOT_FOUND; one already removed, closed by its buyer or fulfilled, STATE_CONFLICT. Changes nothing. Studio roles: support, admin.",
         "x-studio-roles": [
           "support",
           "admin"
@@ -30763,7 +30827,7 @@
                         "threads_read_only": 1,
                         "reservations_kept": 0
                       },
-                      "expires_at": "2026-12-02T10:40:00Z",
+                      "expires_at": "2026-12-02T10:20:00Z",
                       "server_time": "2026-12-02T10:10:00Z"
                     }
                   }
@@ -30901,7 +30965,7 @@
       "post": {
         "operationId": "removeStudioIntent",
         "summary": "Remove a reported request",
-        "description": "S05 / Décision enregistrée (spec §19): removes the request as previewed, with the reason, and decides every report open on it. It leaves every branch's queue, its open offers are suspended (each reads ended for its branch, FQ69) and its threads read-only; its reservations and receipts stay, and its buyer keeps reading it as removed by Mon Bro (FQ74). Answers the effect applied. A preview whose counts moved since, that expired, or whose request was removed meanwhile answers PREVIEW_STALE. A retry with the same key answers the removal it made. Studio roles: admin.",
+        "description": "S05 / Décision enregistrée (spec §19): removes the request as previewed, with the reason, and decides every report open on it. It leaves every branch's queue (a branch that offered reads its lead ended, as whatever ended it, FQ69), its open offers are suspended (each reads ended for its branch) and its threads read-only; its reservations and receipts stay, and its buyer keeps reading it as removed by Mon Bro (FQ74). Answers the effect applied. A preview that isn't the operator's own answers NOT_FOUND naming preview_id; one whose counts or offers moved since, that expired, or whose request was removed, closed or fulfilled meanwhile, PREVIEW_STALE. A retry with the same key answers the removal it made. Studio roles: admin.",
         "x-studio-roles": [
           "admin"
         ],
@@ -31422,6 +31486,7 @@
                       "reports": [
                         {
                           "id": "rpt_int_tv43_r",
+                          "state": "open",
                           "branch": {
                             "id": "br_wend_electronique_pissy",
                             "merchant_id": "mer_wend_electronique",
@@ -31540,6 +31605,7 @@
                       "reports": [
                         {
                           "id": "rpt_int_tv43_r",
+                          "state": "decided",
                           "branch": {
                             "id": "br_wend_electronique_pissy",
                             "merchant_id": "mer_wend_electronique",
@@ -31725,7 +31791,7 @@
       "post": {
         "operationId": "dismissStudioIntentReports",
         "summary": "Dismiss a request's reports",
-        "description": "S05 / Décision enregistrée (spec §19): the request's open reports, named as the operator read them, dismissed with the reason; the request stays as it is. A request no one reported answers NOT_FOUND; one removed, with no open report, or whose open reports aren't exactly those named (one came since, or one named was decided), STATE_CONFLICT. A retry with the same key answers the decision it made. Studio roles: admin.",
+        "description": "S05 / Décision enregistrée (spec §19): the request's open reports, named as the operator read them, dismissed with the reason; the request stays as it is. A request no one reported answers NOT_FOUND; one removed, with no open report, or whose open reports aren't exactly those named (one came since, or one named was decided), STATE_CONFLICT. Past 50 open reports, the 50 oldest are named, and the rest dismissed in turn. A retry with the same key answers the decision it made. Studio roles: admin.",
         "x-studio-roles": [
           "admin"
         ],
@@ -32390,6 +32456,208 @@
                 "examples": {
                   "FORBIDDEN": {
                     "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/studio/message-reports/{report_id}": {
+      "get": {
+        "operationId": "getStudioMessageReport",
+        "summary": "Read a reported message",
+        "description": "S04 / Message signalé (spec §19): the report as the queue lists it, the message's snapshot and the decision once made, so a decision has a page of its own to read again after a STATE_CONFLICT. A report no one made answers NOT_FOUND. Studio roles: support, admin.",
+        "x-studio-roles": [
+          "support",
+          "admin"
+        ],
+        "parameters": [
+          {
+            "name": "report_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read a reported message",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioMessageReport"
+                },
+                "examples": {
+                  "open": {
+                    "summary": "The message as reported, and the report",
+                    "value": {
+                      "id": "rpt_msg_awa_r",
+                      "state": "open",
+                      "message_id": "msg_tv43_r_awa_2",
+                      "thread_id": "thr_tv43_r_awa",
+                      "branch": {
+                        "id": "br_maison_awa_gounghin",
+                        "merchant_id": "mer_maison_awa",
+                        "name": "Maison Awa",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "author": "buyer",
+                      "body": "Vos prix sont du vol, vous êtes des escrocs.",
+                      "sent_at": "2026-12-02T09:15:00Z",
+                      "reported_by": "branch",
+                      "reason": "abusive",
+                      "note": "Insultes envers la boutique.",
+                      "received_at": "2026-12-02T09:20:00Z"
+                    }
+                  },
+                  "hidden": {
+                    "summary": "Hidden, with the reason",
+                    "value": {
+                      "id": "rpt_msg_awa_r",
+                      "state": "decided",
+                      "message_id": "msg_tv43_r_awa_2",
+                      "thread_id": "thr_tv43_r_awa",
+                      "branch": {
+                        "id": "br_maison_awa_gounghin",
+                        "merchant_id": "mer_maison_awa",
+                        "name": "Maison Awa",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "author": "buyer",
+                      "body": "Vos prix sont du vol, vous êtes des escrocs.",
+                      "sent_at": "2026-12-02T09:15:00Z",
+                      "reported_by": "branch",
+                      "reason": "abusive",
+                      "note": "Insultes envers la boutique.",
+                      "received_at": "2026-12-02T09:20:00Z",
+                      "decision": {
+                        "outcome": "hidden",
+                        "reason": "Propos injurieux envers la boutique.",
+                        "by": {
+                          "user_id": "usr_founder"
+                        },
+                        "decided_at": "2026-12-02T10:20:00Z"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
                   }
                 }
               }
@@ -47194,7 +47462,7 @@
         ]
       },
       "ReservationSummary": {
-        "description": "A reservation in the buyer's list (B22 / Mes réservations; B04's pickup due).",
+        "description": "A reservation in the buyer's list (B22 / Mes réservations; B04's pickup due), with its product as the reservation carries it (the variant at the catalog version reserved, its approved image if any, its condition and whether it's an alternative).",
         "type": "object",
         "required": [
           "id",
@@ -47202,6 +47470,7 @@
           "state",
           "branch",
           "title",
+          "product",
           "quantity",
           "amount_due_xof",
           "deadline",
@@ -47228,6 +47497,9 @@
           "title": {
             "type": "string",
             "description": "The product's title, as reserved."
+          },
+          "product": {
+            "$ref": "#/components/schemas/OfferProduct"
           },
           "quantity": {
             "type": "integer",
@@ -50035,7 +50307,7 @@
         ]
       },
       "StudioIntentDismissal": {
-        "description": "Dismiss a request's open reports (S05), naming the ones the operator read, with the reason: the request stays as it is. A report that came since, or one named that's no longer open, answers STATE_CONFLICT: read the request again.",
+        "description": "Dismiss a request's open reports (S05), naming the ones the operator read, with the reason: the request stays as it is. A report that came since, or one named that's no longer open, answers STATE_CONFLICT: read the request again. Past 50 open reports, name the 50 oldest (by received_at, then id); the rest are dismissed in turn.",
         "type": "object",
         "required": [
           "report_ids",
@@ -50052,7 +50324,7 @@
             "minItems": 1,
             "maxItems": 50,
             "uniqueItems": true,
-            "description": "Every open report on the request, as the operator read them."
+            "description": "Every open report on the request, as the operator read them; past 50, the 50 oldest."
           },
           "reason": {
             "type": "string",
@@ -50210,10 +50482,11 @@
         "additionalProperties": false
       },
       "StudioIntentReport": {
-        "description": "One report on a request: the reporting branch, the reason, its note, when.",
+        "description": "One report on a request: whether a decision decided it yet, the reporting branch, the reason, its note, when. A dismissal names every open one.",
         "type": "object",
         "required": [
           "id",
+          "state",
           "branch",
           "reason",
           "received_at"
@@ -50223,6 +50496,9 @@
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
             "description": "An opaque id."
+          },
+          "state": {
+            "$ref": "#/components/schemas/StudioReportState"
           },
           "branch": {
             "$ref": "#/components/schemas/BranchRef"
