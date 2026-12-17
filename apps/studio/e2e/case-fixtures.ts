@@ -11,7 +11,21 @@
 // - a deletion request D9PL-2KXM taken by a teammate the API names no further, and an appeal on a
 //   purchase, P7KC-4RNW, for the queue.
 // Accounts read by a random reference and the number's last two digits (T13); no budget (T8).
+import { StudioSupportCase, StudioSupportCaseSummary } from "@monbro/contracts";
+
 import type { WebFixture } from "./fixtures.ts";
+
+// Who opened each case: slice 8's contract (the api lane's `api/st2-support`) makes `opened_by`
+// required on a case and on its summary, while `main`'s contract, until then, refuses it as an unknown
+// field (e2e/geography.spec.ts checks every fixture against it). So a fixture carries it exactly when
+// the contract it's checked against has it, and this goes once that change is on `main`
+// (docs/plans/stage-2-web.md, slice 8). e2e/support-fixtures.ts's case opened in Studio uses it too.
+// Studio opened the recoveries and the deletion request D9PL-2KXM (asked by telephone,
+// e2e/support-fixtures.ts); the buyers opened the others.
+export const caseOpenedBy = (side: "buyer" | "studio") =>
+  Object.hasOwn(StudioSupportCase.properties, "opened_by") ? { opened_by: side } : {};
+const summaryOpenedBy = (side: "buyer" | "studio") =>
+  Object.hasOwn(StudioSupportCaseSummary.properties, "opened_by") ? { opened_by: side } : {};
 
 const ben = { user_id: "usr_founder", display_name: "Ben" };
 const teammate = { user_id: "usr_support_1" };
@@ -63,6 +77,7 @@ const debbySummary = {
   account: debbyAccount,
   subject_title: "Écranor 43EX1 · 43 pouces",
   on_hold: true,
+  ...summaryOpenedBy("buyer"),
   assignee: ben,
   opened_at: "2026-12-03T11:10:00Z",
   updated_at: "2026-12-03T11:30:00Z",
@@ -75,6 +90,7 @@ const appealSummary = {
   account: m5qdAccount,
   subject_title: "Télésahel 32TS · 32 pouces",
   on_hold: false,
+  ...summaryOpenedBy("buyer"),
   assignee: ben,
   opened_at: "2026-12-01T16:00:00Z",
   updated_at: "2026-12-03T13:00:00Z",
@@ -86,6 +102,7 @@ const deletionSummary = {
   state: "in_review",
   account: w2hnAccount,
   on_hold: false,
+  ...summaryOpenedBy("studio"),
   assignee: teammate,
   opened_at: "2026-12-03T15:00:00Z",
   updated_at: "2026-12-03T15:20:00Z",
@@ -97,6 +114,7 @@ const recoverySummary = {
   state: "open",
   account: benAccount,
   on_hold: false,
+  ...summaryOpenedBy("studio"),
   opened_at: "2026-12-04T09:00:00Z",
   updated_at: "2026-12-04T09:00:00Z",
 };
@@ -107,6 +125,7 @@ const lastSummary = {
   state: "open",
   account: { account_id: "acc_k7mw", reference: "K7MW-3QAD", phone_suffix: "01" },
   on_hold: false,
+  ...summaryOpenedBy("buyer"),
   opened_at: "2026-12-04T09:20:00Z",
   updated_at: "2026-12-04T09:20:00Z",
 };
@@ -168,6 +187,7 @@ const debbyHeld = {
   statement,
   evidence: [photo(TAKEN)],
   on_hold: true,
+  ...caseOpenedBy("buyer"),
   assignee: ben,
   history,
   version: 5,
@@ -249,6 +269,7 @@ const benRecovery = {
   statement: recoveryStatement,
   evidence: [],
   on_hold: false,
+  ...caseOpenedBy("studio"),
   history: [{ kind: "opened", at: RECOVERY, text: recoveryStatement, by: ben }],
   version: 1,
   opened_at: RECOVERY,

@@ -17,6 +17,7 @@ import { Suspense } from "react";
 
 import { call, type FeatureSwitchListBody, type OverviewBody } from "../../src/api.ts";
 import { mockCookie, sessionState } from "../../src/cookies.ts";
+import { queueTiles } from "../../src/overview.ts";
 import { allows } from "../../src/roles.ts";
 import { t } from "../../src/strings.ts";
 import { paidJoinsOpen } from "../../src/switches.ts";
@@ -70,9 +71,6 @@ async function PaidJoinsPanel({ overview }: { readonly overview: OverviewBody })
   );
 }
 
-/** F47's order: the shops to examine, then the catalogue. */
-const QUEUE_ORDER: readonly OverviewBody["queues"][number]["queue"][] = ["verifications", "catalog_proposals"];
-
 export default async function OverviewPage() {
   const result = await askOverview();
   if (result === null) redirect("/connexion");
@@ -108,7 +106,7 @@ export default async function OverviewPage() {
   }
 
   const overview = result.data;
-  const queues = [...overview.queues].sort((a, b) => QUEUE_ORDER.indexOf(a.queue) - QUEUE_ORDER.indexOf(b.queue));
+  const tiles = queueTiles(overview.queues, overview.viewer_roles);
   return (
     <>
       <PageHead {...head}>
@@ -126,25 +124,16 @@ export default async function OverviewPage() {
           {t("overview.queues")}
         </h2>
         <ul className="tiles">
-          {queues.map((queue) => (
-            <li key={queue.queue} className="card tile">
-              <h3>{t(`overview.queue.${queue.queue}`)}</h3>
-              <p className="amount">{queue.open}</p>
-              {queue.open === 0 ? <p className="secondary">{t("overview.nothing")}</p> : null}
-              {queue.queue === "verifications" &&
-              queue.open > 0 &&
-              allows(overview.viewer_roles, "listStudioVerifications") ? (
-                <Link className="link-button" href="/boutiques?statut=submitted" prefetch={false}>
-                  {t("overview.reviewShops")}
+          {tiles.map((tile) => (
+            <li key={tile.queue} className="card tile">
+              <h3>{t(tile.title)}</h3>
+              <p className="amount">{tile.open}</p>
+              {tile.open === 0 ? <p className="secondary">{t("overview.nothing")}</p> : null}
+              {tile.link === null ? null : (
+                <Link className="link-button" href={tile.link.href} prefetch={false}>
+                  {t(tile.link.label)}
                 </Link>
-              ) : null}
-              {queue.queue === "catalog_proposals" &&
-              queue.open > 0 &&
-              allows(overview.viewer_roles, "listStudioCatalogSubmissions") ? (
-                <Link className="link-button" href="/catalogue?statut=submitted" prefetch={false}>
-                  {t("overview.reviewCatalog")}
-                </Link>
-              ) : null}
+              )}
             </li>
           ))}
         </ul>

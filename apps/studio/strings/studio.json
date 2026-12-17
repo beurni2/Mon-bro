@@ -111,7 +111,11 @@
     "queues": "Files de travail",
     "queue": {
       "verifications": "Boutiques à examiner",
-      "catalog_proposals": "Catalogue à compléter"
+      "catalog_proposals": "Catalogue à compléter",
+      "support_cases": "Dossiers à résoudre",
+      "intent_reports": "Demandes signalées",
+      "review_reports": "Avis signalés",
+      "message_reports": "Messages signalés"
     },
     "nothing": "Aucun dossier à traiter",
     "market": "Le marché",
@@ -130,6 +134,8 @@
     "manageZones": "Gérer les zones",
     "reviewShops": "Examiner les dossiers",
     "reviewCatalog": "Examiner les propositions",
+    "reviewCases": "Traiter les dossiers d’assistance",
+    "reviewReviews": "Examiner les avis",
     "paid": {
       "off": "Participations payantes désactivées",
       "on": "Participations payantes activées · {places}",
