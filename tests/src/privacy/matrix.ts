@@ -24,6 +24,7 @@ import {
   priceSentinel,
   PROPOSAL_READERS,
   random,
+  referenceSentinel,
   SECOND_BRANCH_STAFF,
   SUSPENDED_BRANCH_STAFF,
   type CaseOf,
@@ -2976,6 +2977,107 @@ function caseDecision(
       },
       sentinels: [message, reason],
     };
+  };
+}
+
+/**
+ * The cells of an operation through an access to an account (S04; ADR-058; T7): the operator whose access it
+ * is answers `cell`; the other operator NOT_FOUND, exactly as for an access that isn't there; finance
+ * FORBIDDEN before anything is looked up.
+ */
+function accessCells(own: "support" | "admin", cell: Cell): Record<ActiveRole, Cell> {
+  const other = studio(404, "NOT_FOUND");
+  return studioCells({
+    admin: own === "admin" ? cell : other,
+    support: own === "support" ? cell : other,
+    finance: FORBIDDEN_STUDIO,
+  });
+}
+
+/** An access to the owning buyer's account (`Accounts`), or one that was never opened. */
+function accessAt(which: "support" | "admin" | "ended" | "closed" | "unknown") {
+  return (world: World) => ({
+    access_id: which === "unknown" ? unknownId("acs") : planted(world).accounts.accesses[which],
+  });
+}
+
+/**
+ * A search by the cell's Studio caller (searchStudioAccounts; S04; T13), in its body, as `by` names it: the
+ * owning buyer's number's last six digits; its account's reference; the `access` case's; its counter
+ * purchase's; a reference nothing has; or three digits, too few.
+ */
+function accountSearch(by: "digits" | "account" | "case" | "purchase" | "unknown" | "short") {
+  return ({ world }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const references = {
+      account: w.accounts.reference,
+      case: w.accounts.caseReference,
+      purchase: w.requests.purchases.counter.reference,
+      unknown: referenceSentinel("a reference nothing has", []).reference,
+    };
+    const body =
+      by === "digits" || by === "short"
+        ? { by: "phone_digits", digits: by === "short" ? w.accounts.digits.slice(-3) : w.accounts.digits }
+        : { by: "reference", reference: references[by] };
+    return Promise.resolve({ body });
+  };
+}
+
+/**
+ * A case the cell's Studio caller opens for an account (createStudioSupportCase; S04), its statement for
+ * Studio's support and admin alone, as `kind` names it: for the owning buyer's account; for one that isn't
+ * there; or without a key.
+ */
+function studioCaseRequest(kind: "fresh" | "unknown" | "keyless") {
+  return ({ world, role }: CellContext): Promise<Prepared> => {
+    const statement = nameSentinel(`the statement ${role} records opening a case for an account (${kind})`, [
+      ...CASE_OPERATORS,
+    ]);
+    const account = kind === "unknown" ? unknownId("usr") : planted(world).ids.owner;
+    return Promise.resolve({
+      body: { account_id: account, kind: "account_recovery", statement: statement.name },
+      headers: keyed(kind === "keyless").headers,
+      sentinels: [statement],
+    });
+  };
+}
+
+/**
+ * An access the cell's Studio caller opens (openStudioAccount; S04; T13), its reason for Studio's support and
+ * admin (it's in its case's history), as `kind` names it: the owning buyer's account through the `access`
+ * case; the other buyer's through it, not theirs; the owning buyer's through the `answered` case, resolved;
+ * an account that isn't there; or without a key.
+ */
+function accessRequest(kind: "fresh" | "other" | "resolved" | "unknown" | "keyless") {
+  return ({ world, role }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const reason = nameSentinel(`the reason ${role} gives opening an account (${kind})`, [...CASE_OPERATORS]);
+    const account = kind === "other" ? w.ids.other : kind === "unknown" ? unknownId("usr") : w.ids.owner;
+    return Promise.resolve({
+      body: {
+        account_id: account,
+        case_id: kind === "resolved" ? w.cases.answered : w.cases.access,
+        reason: reason.name,
+      },
+      headers: keyed(kind === "keyless").headers,
+      sentinels: [reason],
+    });
+  };
+}
+
+/**
+ * What the cell's Studio caller does through an access (S04; spec §32): revoke the account's sessions, or
+ * record a recovery or a deletion request (`act`), with a reason for Studio's support and admin (it's in the
+ * case's history); with a key unless `keyless`.
+ */
+function accountAction(act: "revoke" | "recovery" | "deletion", keyless = false) {
+  return ({ role }: CellContext): Promise<Prepared> => {
+    const reason = nameSentinel(`the reason ${role} gives (${act}${keyless ? ", keyless" : ""})`, [...CASE_OPERATORS]);
+    return Promise.resolve({
+      body: act === "revoke" ? { reason: reason.name } : { kind: act, reason: reason.name },
+      headers: keyed(keyless).headers,
+      sentinels: [reason],
+    });
   };
 }
 
@@ -9660,6 +9762,242 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         params: () => ({ case_id: unknownId("cas") }),
         cells: byKind(UNAUTHENTICATED, NOT_FOUND_SELF, UNAUTHENTICATED),
+      },
+    ],
+  },
+  {
+    // S04 / Recherche masquée (spec §19, §32; T13): support's and admin's, in the body, masked accounts alone,
+    // each with its cases not resolved; finance FORBIDDEN before anything is looked up. After the case rows,
+    // so the owning buyer's account has Studio's cases and the buyer's.
+    operationId: "searchStudioAccounts",
+    states: [
+      {
+        name: "the owning buyer's number's last six digits",
+        database: "answers",
+        request: accountSearch("digits"),
+        cells: DOSSIER_CELLS(studio(200)),
+      },
+      {
+        name: "the owning buyer's account reference",
+        database: "answers",
+        request: accountSearch("account"),
+        cells: DOSSIER_CELLS(studio(200)),
+      },
+      {
+        name: "a reference of a case Studio opened for the account",
+        database: "answers",
+        request: accountSearch("case"),
+        cells: DOSSIER_CELLS(studio(200)),
+      },
+      {
+        name: "the counter reservation's purchase reference",
+        database: "answers",
+        request: accountSearch("purchase"),
+        cells: DOSSIER_CELLS(studio(200)),
+      },
+      {
+        name: "a reference nothing has",
+        database: "answers",
+        request: accountSearch("unknown"),
+        cells: DOSSIER_CELLS(studio(200)),
+      },
+      {
+        name: "three digits, too few",
+        database: "answers",
+        request: accountSearch("short"),
+        cells: DOSSIER_CELLS(studio(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    // S04: a case Studio opens for an account (spec §32), support's and admin's, Studio's alone (its buyer
+    // never reads it, T7); finance FORBIDDEN before anything is looked up.
+    operationId: "createStudioSupportCase",
+    states: [
+      {
+        name: "for the owning buyer's account",
+        database: "answers",
+        request: studioCaseRequest("fresh"),
+        cells: DOSSIER_CELLS(studio(201)),
+      },
+      {
+        name: "for an account that isn't there",
+        database: "answers",
+        request: studioCaseRequest("unknown"),
+        cells: DOSSIER_CELLS(studio(404, "NOT_FOUND")),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        request: studioCaseRequest("keyless"),
+        cells: DOSSIER_CELLS(studio(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    // S04 / Motif d'accès (spec §19, §32; T13; ADR-058): an account opened through a case of its own not
+    // resolved, with a reason, audited, the access the operator's own; finance FORBIDDEN before anything is
+    // looked up.
+    operationId: "openStudioAccount",
+    states: [
+      {
+        name: "the owning buyer's account, through a case Studio opened for it",
+        database: "answers",
+        request: accessRequest("fresh"),
+        cells: DOSSIER_CELLS(studio(201)),
+      },
+      {
+        name: "the other buyer's account, through the owning buyer's case",
+        database: "answers",
+        request: accessRequest("other"),
+        cells: DOSSIER_CELLS(studio(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "the owning buyer's account, through a resolved case",
+        database: "answers",
+        request: accessRequest("resolved"),
+        cells: DOSSIER_CELLS(studio(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "an account that isn't there",
+        database: "answers",
+        request: accessRequest("unknown"),
+        cells: DOSSIER_CELLS(studio(404, "NOT_FOUND")),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        request: accessRequest("keyless"),
+        cells: DOSSIER_CELLS(studio(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    // S04 / Compte (T7, T13; ADR-058): the account through the operator's own access, masked; another
+    // operator's access NOT_FOUND, as one that isn't there; an access past its hour STATE_CONFLICT.
+    operationId: "getStudioAccount",
+    states: [
+      {
+        name: "support's access",
+        database: "answers",
+        params: accessAt("support"),
+        cells: accessCells("support", studio(200)),
+      },
+      {
+        name: "admin's access",
+        database: "answers",
+        params: accessAt("admin"),
+        cells: accessCells("admin", studio(200)),
+      },
+      {
+        name: "support's access, past its hour",
+        database: "answers",
+        params: accessAt("ended"),
+        cells: accessCells("support", studio(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "support's access, its case resolved since",
+        database: "answers",
+        params: accessAt("closed"),
+        cells: accessCells("support", studio(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "an access never opened",
+        database: "answers",
+        params: accessAt("unknown"),
+        cells: DOSSIER_CELLS(studio(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // S04 (spec §32): the account's app sessions revoked through the operator's own access, with a reason;
+    // another operator's access NOT_FOUND; an access past its hour STATE_CONFLICT.
+    operationId: "revokeStudioAccountSessions",
+    states: [
+      {
+        name: "support's access",
+        database: "answers",
+        params: accessAt("support"),
+        request: accountAction("revoke"),
+        cells: accessCells("support", studio(201)),
+      },
+      {
+        name: "admin's access",
+        database: "answers",
+        params: accessAt("admin"),
+        request: accountAction("revoke"),
+        cells: accessCells("admin", studio(201)),
+      },
+      {
+        name: "support's access, past its hour",
+        database: "answers",
+        params: accessAt("ended"),
+        request: accountAction("revoke"),
+        cells: accessCells("support", studio(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "support's access, its case resolved since",
+        database: "answers",
+        params: accessAt("closed"),
+        request: accountAction("revoke"),
+        cells: accessCells("support", studio(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: accessAt("support"),
+        request: accountAction("revoke", true),
+        cells: accessCells("support", studio(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    // S04 / Récupération ou suppression (spec §32): a request recorded through the operator's own access, with
+    // a reason; the state the account already has STATE_CONFLICT; another operator's access NOT_FOUND; an
+    // access past its hour STATE_CONFLICT.
+    operationId: "recordStudioAccountRequest",
+    states: [
+      {
+        name: "a recovery, through support's access",
+        database: "answers",
+        params: accessAt("support"),
+        request: accountAction("recovery"),
+        cells: accessCells("support", studio(201)),
+      },
+      {
+        name: "a recovery again, already recorded",
+        database: "answers",
+        params: accessAt("support"),
+        request: accountAction("recovery"),
+        cells: accessCells("support", studio(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "a deletion, through admin's access",
+        database: "answers",
+        params: accessAt("admin"),
+        request: accountAction("deletion"),
+        cells: accessCells("admin", studio(201)),
+      },
+      {
+        name: "support's access, past its hour",
+        database: "answers",
+        params: accessAt("ended"),
+        request: accountAction("recovery"),
+        cells: accessCells("support", studio(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "support's access, its case resolved since",
+        database: "answers",
+        params: accessAt("closed"),
+        request: accountAction("recovery"),
+        cells: accessCells("support", studio(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: accessAt("support"),
+        request: accountAction("deletion", true),
+        cells: accessCells("support", studio(422, "INVALID_REQUEST")),
       },
     ],
   },

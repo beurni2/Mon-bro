@@ -110,6 +110,10 @@
     "reference": "design/reference/screens/B04-donnees-anciennes.png"
   },
   {
+    "id": "B04-retrait-du-jour",
+    "reference": "design/reference/screens/B04-retrait-du-jour.png"
+  },
+  {
     "id": "B05-resultats",
     "reference": "design/reference/screens/B05-resultats.png"
   },
@@ -607,6 +611,16 @@
   },
   {
     "id": "B22-introuvable"
+  },
+  {
+    "id": "B22-mes-reservations",
+    "reference": "design/reference/screens/B22-mes-reservations.png"
+  },
+  {
+    "id": "B22-mes-reservations-historique"
+  },
+  {
+    "id": "B22-mes-reservations-hors-ligne"
   },
   {
     "id": "B15-aucun-plan-dans-tes-zones",

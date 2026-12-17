@@ -2041,7 +2041,45 @@ function reserveRefusal(sent: Record<string, unknown>): Response | { offer: Fake
   return shown;
 }
 
-function reservationsAnswer(method: string, path: string, ifMatch: string | undefined, body: unknown): Response | null {
+/** A reservation in its buyer's list (slice 7b): its summary, with the purchase's id planted, which
+ * the list doesn't name and the phone never keeps (T9). */
+const summaryOfReservation = (one: FakeReservation) => ({
+  id: one.id,
+  reference: one.reference,
+  state: servedReservation(one).state,
+  branch: one.branch,
+  title: (one.product as { variant: { title: string } }).variant.title,
+  quantity: one.quantity,
+  amount_due_xof: one.amount_due_xof,
+  deadline: one.deadline,
+  on_hold: one.on_hold,
+  stock_exception: one.stock_exception,
+  purchase_id: RESERVATION_SENTINELS.purchase,
+});
+
+function reservationsAnswer(
+  method: string,
+  path: string,
+  query: URLSearchParams,
+  ifMatch: string | undefined,
+  body: unknown,
+): Response | null {
+  if (method === "GET" && path === "/v1/me/reservations") {
+    // À retirer as of this read first, the nearest deadline first; then the rest, the newest first;
+    // then id (the api lane's order).
+    const items = world.reservations.map(summaryOfReservation);
+    const due = items
+      .filter((one) => one.state === "reserved")
+      .sort((a, b) => a.deadline.localeCompare(b.deadline) || a.id.localeCompare(b.id));
+    const createdOf = (id: string) => {
+      const created = world.reservations.find((one) => one.id === id)?.created_at;
+      return typeof created === "string" ? created : "";
+    };
+    const rest = items
+      .filter((one) => one.state !== "reserved")
+      .sort((a, b) => createdOf(b.id).localeCompare(createdOf(a.id)) || a.id.localeCompare(b.id));
+    return json(200, { ...paged([...due, ...rest], query), server_time: world.intentTime });
+  }
   if (method === "POST" && (path === "/v1/reservation-previews" || path === "/v1/reservations")) {
     const checked = reserveRefusal((body ?? {}) as Record<string, unknown>);
     if (checked instanceof Response) return checked;
@@ -2796,7 +2834,7 @@ export function answer(
     suggestionsAnswer(method, path, query, ifMatch, body) ??
     offersAnswer(method, path, ifMatch, body) ??
     theirOffersAnswer(method, path, query, ifMatch) ??
-    reservationsAnswer(method, path, ifMatch, body) ??
+    reservationsAnswer(method, path, query, ifMatch, body) ??
     threadsAnswer(method, path, query, body) ??
     leadsAnswer(method, path, query) ??
     buyerAnswer(method, path, body);

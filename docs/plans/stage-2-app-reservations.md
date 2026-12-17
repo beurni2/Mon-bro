@@ -72,3 +72,49 @@ One fresh subagent reviewed the slice before its first commit (privacy, money an
 - **Must-fix, both fixed.** (1) The review stayed loading when the offer couldn't be read: an offer read that fails now stops the review with « Réessayer », even with B09's copy in the cache (`ReserveScreen` `offerFailed`). (2) A reservation sent and not answered became a refusal once the offer was read again (the server had made it, so the offer read `reserved`), and its key was lost on leaving: the unanswered try (its terms, key and review) is now held in the query cache's memory by request and offer (`UNANSWERED`), shown as sent with « Réessayer » whatever the offer reads, and dropped only when a try is answered; an offer that reads `reserved` says « Tu as déjà réservé cette offre. ».
 - **Should-fix, all fixed.** The cancel's notice holds for the version it was about; VERSION_CONFLICT on cancel reads « Ta réservation a changé. Vérifie-la, puis réessaie. » and the reservation again; F40 when only the terms changed (the same total) shows the offer's rows and « J’ai vérifié la nouvelle offre de … »; F42's title by what is left (none, one, a few); the missing tests (a newer version reached while reviewing, B09's stale cached offer, the stock gone between preview and « Réserver », a lost cancel after a reconnect, the expiry at the deadline).
 - **Nits, all fixed.** `answersTerms` also checks the total; « Réessayer » only while a try is held; the rate limit's panel has its own title; B09's « Réserver » held offline; this plan.
+
+## 7b: where it lives
+
+Branch `app/st2-my-reservations`, from `main` at `fe79f78` (PR #178 merged, 05:04 UTC on 17 December 2026).
+
+- `apps/mobile/src/api/reservations.ts`: `myReservationsQuery(send)` (`GET /v1/me/reservations?limit=100`: À retirer comes first in the server's order, so a long history never hides one to collect), each summary whitelisted to its card's fields (`ownReservation`: id, reference, state, branch, title, quantity, amount due, deadline, on hold). `src/api/shapes.ts` `isReservationPage`. `src/api/keys.ts` `myReservations()`, in `PERSISTED`: the list is what B04 keeps offline (the decision 7a left to this part), never a code (T13), the pickup place or a photo; one reservation (`["reservation", id]`) stays in memory.
+- `src/requests/reservationWords.ts`: `toCollect`, `dueToday` (to collect, not held by a case, its deadline on today's date in branch time by the server's clock), `splitReservations` (À retirer in the server's order; the history, one that lapsed since the read first), `reservationCardOf` (a card's words by state).
+- `src/screens/MyReservations.tsx`: `ReservationCard` (F38's card, F01's on Accueil) and `MyReservations` (F38).
+- `src/requests/MyReservationsFlow.tsx`: `MyReservationsScreen` and `useHomePickups`, over one query; the server's time moved on by the phone's clock to each deadline (`useServerNow`, T1); read again when shown anew and the copy is older than 30 seconds, and after a reservation is made or cancelled (`src/requests/ReserveFlow.tsx`).
+- Routes: `app/(acheteur)/moi/reservations.tsx` (inside Moi's stack, under its tab, as F38 draws it); Moi's « Mes réservations » (`src/screens/Me.tsx`); Accueil (`app/(acheteur)/accueil.tsx`, `src/screens/Home.tsx` `pickups`).
+
+## 7b: the screens
+
+**B22 / Mes réservations (F38).** From Moi's « Mes réservations » (« À retirer · historique »; built from Mes préférences' card, F09 drawing none): « Mes réservations », « À retirer », then « Historique » (ux §15). Each card: its state's badge, the product's title, « Wend Électronique · Pissy », « Quantité 1 »; while to collect, « À payer au retrait » with the amount and « Avant le 3 décembre à 14 h » (and, held by a case, « Un dossier d’assistance est ouvert : ta réservation attend sa décision. »); then « Réservation R-3218 », or « Réservation R-3218 · terminée le 3 décembre à 14 h » once lapsed; and « Voir ma réservation », which opens B22 / Ma réservation. F38's « Voir mon retrait » opens B23's pickup code, which is slice 8's (FQ50); until then the card opens the reservation. F38 draws the catalog photo and « Neuf · quantité 1 »: `ReservationSummary` carries neither, so the card shows the quantity alone until the api lane adds the reserved product to it (asked 05:05 UTC on 17 December; it answered at 05:12 that a required `product: OfferProduct`, the same object `Reservation` has, comes in its own small PR, `api/st2-reservation-product`). Empty: « Aucune réservation à retirer », « Tes réservations à retirer apparaîtront ici. » (built from components); « Aucune ancienne réservation », « Tes réservations terminées apparaîtront ici. » (F38). A reservation reserved past its deadline by the server's time reads expired and moves to the history at that instant, unless a case holds it (T1). Offline with the list kept: F20's panel over the copy (T52); nothing kept, or a read that failed: « Tes réservations n’ont pas pu être chargées » and « Réessayer ». A guest reaching it by a link goes to Moi.
+
+**B04 / Retrait du jour (F01).** A pickup due today moves ahead of discovery (ux §05): « Ton retrait du jour » under the greeting and before the search, with the card as F38's; several read « Tes retraits du jour » (built from components), the nearest deadline first. Due today: to collect, its deadline on today's date in branch time by the server's clock (Ouagadougou is UTC+0), and not held by a case, which the counter can't hand over (spec §14, §17). F01's read-time line is left out, as B22's review leaves F37's: the deadline names the time that matters. Offline, the panel above gives the profile's last refresh (Home's F20, since Stage 1), not the list's; Mes réservations gives the list's. Home shows only what it has: nothing while the list is read or if it can't be, so Home stands on its own; a guest reads none.
+
+## 7b: tests first (`tests/my-reservations.test.tsx`, `tests/reservation-words.test.ts`, `tests/api-shapes.test.ts`, `tests/api-cache.test.ts`, `tests/lab.test.ts`)
+
+- The list: À retirer apart from the history, in the server's order, each card's words; one past its deadline reads expired; one whose deadline passes while shown moves to the history at that instant (T1).
+- A card opens B22 / Ma réservation; cancelled there, the list is read again and shows it in the history.
+- The list kept by its cards' fields alone: no purchase id, request, offer or field the list doesn't name (T9, T13); offline with the copy and its last refresh, « Réessayer » reads now (T52); nothing kept or a failure says so.
+- A guest: no read, Moi.
+- Accueil: one due today first, before the search; two, the nearest first; none for one due tomorrow, held by a case, past its deadline or ended; the card leaves at the deadline; a list that can't be read leaves Home as it is; a guest reads none.
+- `dueToday` at the day's edges in branch time; `splitReservations`; each card's words by state.
+- The guard against the contract's examples, each field a card shows required.
+
+## 7b: the Lab's states
+
+From the frames: `B04-retrait-du-jour` (F01), `B22-mes-reservations` (F38). Built from components: `B22-mes-reservations-historique`, `B22-mes-reservations-hors-ligne`. The Lab holds 316 states (the cap is 360).
+
+## 7b: what it leaves out, and why
+
+- **A stock exception** (`Reservation.stock_exception`, spec §9: units a count found missing). `ownReservation` drops it: no screen of ux §15 names its words for the buyer, and the stock-exception event is FQ86's, for slice 8. Asked with B30's design.
+- **A read when the app comes back to the foreground.** The list is read again when its screen or Accueil is shown anew with a copy older than 30 seconds; nothing in the app wires React Native's `AppState` to TanStack's `focusManager` yet, for any screen. A follow-up in its own branch, for every query at once.
+- **Past 100 reservations.** The list reads the first 100 in the server's order, À retirer first (nearest deadline, then id; the api lane confirmed it on dev), so none to collect is ever hidden; the history stops at 100 without saying so. A pilot buyer won't reach it; « Voir plus » comes with paging for the other lists (the next design handoff).
+- **A cold start reads 100 on Accueil.** A hundred summaries at most, read at most once per 30 seconds shown; Accueil needs only today's, which no endpoint filters. Kept.
+- **The history's order after a lapse.** One that lapsed while shown goes first in the history until the next read, which puts it in the server's order (newest created first). Kept: the next read is the truth.
+- **A read that fails while a copy is kept** is quiet, as on B09 and B08: the copy stays, and offline F20's panel says so.
+
+## 7b: what the independent review changed
+
+One fresh subagent reviewed the slice before its first commit (privacy, time, the frames). No must-fix.
+
+- **Should-fix, all fixed.** A cancel that fails or isn't answered still marks the list to be read again (it may have reached the server); B22 / Ma réservation, read with a state, hold or deadline the list's copy doesn't have, marks the list to be read again; a reservation held by a case shows no deadline, on its card and on B22 / Ma réservation (the counter can't hand it over, so the deadline isn't the buyer's to meet); « À payer au retrait » isn't a second accessible element inside the card's; Home's comment and this plan say whose refresh time F20's panel gives. Tests added for each, and for a reservation made today showing on Accueil offline, the focus read, and the deadline passing at its exact instant on Accueil; each fails when its fix is taken out.
+- **Notes, answered above:** the stock exception, the foreground read, the 100, the cold start, the history's order.

@@ -308,8 +308,10 @@ test("Home's search field and Trouve-moi ça open B05; a composed draft kept ope
   await fireEvent.press(await screen.findByTestId("home-find"));
   await settle();
   expect(await screen.findByTestId("find")).toBeTruthy();
-  // Home's search starts Trouve-moi ça and nothing else (T66): no price, plan or count read.
-  expect(world.calls.filter((call) => call.path !== "/v1/me")).toEqual([]);
+  // Home's search starts Trouve-moi ça and nothing else (T66): no price, plan or count read. Home
+  // reads only the account and, since slice 7b, the buyer's own reservations, for a pickup due
+  // today (ux §05).
+  expect(world.calls.filter((call) => call.path !== "/v1/me" && call.path !== "/v1/me/reservations")).toEqual([]);
 
   queryClient.clear();
   await saveDraft(TAG, {

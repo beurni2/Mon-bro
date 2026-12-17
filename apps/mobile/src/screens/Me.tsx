@@ -6,6 +6,8 @@
 // A guest: the invitation to sign in, "Continuer avec mon numéro", and the zones kept on this
 // phone with the way to change them; none yet, the way to choose them (built from the components).
 // Reservations, payments, savings and favourites join Moi as their stages build them (ux §15).
+// Slice 7b: « Mes réservations » (B22 / Mes réservations), first for a signed-in account, as Moi is
+// the stable entry for reservations (ux §15); built from Mes préférences' card, as F09 draws none.
 import { StyleSheet, View } from "react-native";
 
 import { tb } from "../copy/index.ts";
@@ -24,6 +26,8 @@ export type MeProps =
       name?: string | undefined;
       phoneSuffix: string;
       onPreferences: () => void;
+      /** Slice 7b: Mes réservations (B22). */
+      onReservations: () => void;
       onPro: () => void;
       onSignOut: () => void;
     };
@@ -39,7 +43,14 @@ export function Me(props: MeProps) {
   );
 }
 
-function SignedIn({ name, phoneSuffix, onPreferences, onPro, onSignOut }: Extract<MeProps, { signedIn: true }>) {
+function SignedIn({
+  name,
+  phoneSuffix,
+  onPreferences,
+  onReservations,
+  onPro,
+  onSignOut,
+}: Extract<MeProps, { signedIn: true }>) {
   return (
     <>
       <Card>
@@ -50,6 +61,10 @@ function SignedIn({ name, phoneSuffix, onPreferences, onPro, onSignOut }: Extrac
           <Txt variant="sub">{tb("me.numberRow")}</Txt>
           <Txt variant="strong">{tb("me.numberValue", { suffix: phoneSuffix })}</Txt>
         </View>
+      </Card>
+      <Card>
+        <Link label={tb("me.reservationsTitle")} chevron onPress={onReservations} testID="me-reservations" />
+        <Txt variant="sub">{tb("me.reservationsLine")}</Txt>
       </Card>
       <Card>
         <Link label={tb("me.prefsTitle")} chevron onPress={onPreferences} testID="me-preferences" />

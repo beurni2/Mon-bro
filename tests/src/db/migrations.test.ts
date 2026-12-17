@@ -50,11 +50,13 @@ describe("the migrations", () => {
     await expect(
       readMigrations(await withExtra({ [`${number(files.length + 2)}_late.sql`]: "SELECT 1;" })),
     ).rejects.toThrow(new RegExp(`expected migration ${number(files.length + 1)}`, "u"));
-    await expect(
-      readMigrations(await withExtra({ [`${number(files.length)}_again.sql`]: "SELECT 1;" })),
-    ).rejects.toThrow(
+    // Two files of the last number: the one that sorts second is the repeat, whichever name it has
+    // (0033_account_access.sql sorts before 0033_again.sql, 0032_support_cases.sql after it).
+    const again = `${number(files.length)}_again.sql`;
+    const repeat = [last, again].sort()[1] ?? again;
+    await expect(readMigrations(await withExtra({ [again]: "SELECT 1;" }))).rejects.toThrow(
       new RegExp(
-        `expected migration ${number(files.length + 1)}, found ${last.replace(".", "\\.")}: number them from 0001 with no gap or repeat`,
+        `expected migration ${number(files.length + 1)}, found ${repeat.replace(".", "\\.")}: number them from 0001 with no gap or repeat`,
         "u",
       ),
     );

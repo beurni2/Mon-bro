@@ -80,6 +80,10 @@ export const keys = {
   /** Slice 7a (B22): what reserving one offer would hold now (amounts, deadline, pickup), by the
    * terms read: memory only (T14). */
   reservationPreview: (terms: string) => ["reservation-preview", terms] as const,
+  /** Slice 7b (B22 / Mes réservations, B04 / Retrait du jour): the buyer's reservations, their fields
+   * whitelisted (src/api/reservations.ts `ownReservation`): kept on the phone for reading offline;
+   * no code (T13), no pickup place, no photo. */
+  myReservations: () => ["my-reservations"] as const,
   /** An upload's ticket holds its signed URL: never persisted (T14). */
   upload: (uploadId: string) => ["upload", uploadId] as const,
 };
@@ -128,6 +132,12 @@ export const PERSISTED: readonly (readonly string[])[] = [
   // (`["branch", id, "lead", id]`) and the branch's offer (`["branch", id, "offer", id]`) stay in
   // memory.
   ["branch", "*", "leads"],
+  // Slice 7b (B22 / Mes réservations, B04 / Retrait du jour): the buyer's reservations, read offline
+  // with the time of their last refresh, so a pickup due today shows without a connection; their
+  // fields whitelisted (src/api/reservations.ts `ownReservation`): the reference, state, branch,
+  // title, quantity, amount due and deadline, never a code (T13). One reservation read alone
+  // (`["reservation", id]`) stays in memory.
+  ["my-reservations"],
 ];
 
 /** Whether a query's key is one of PERSISTED's shapes, segment for segment. */
