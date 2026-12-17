@@ -306,7 +306,7 @@ export const StudioSupportCaseCreate = named(
 
 export const StudioAccountAccessCreate = named(
   "StudioAccountAccessCreate",
-  "Open an account (S04 / Motif d'accès): the case it's for, which must be that account's (INVALID_REQUEST naming `case_id` otherwise) and not resolved (STATE_CONFLICT otherwise), and the reason. The access is audited with the operator, the time and the reason, and lasts an hour (T13).",
+  "Open an account (S04 / Motif d'accès): the case it's for, which must be that account's (INVALID_REQUEST naming `case_id` otherwise) and not resolved (STATE_CONFLICT otherwise), and the reason. The access is audited with the operator, the time and the reason, and lasts an hour, or until its case is resolved (T13; ADR-058).",
   input({ account_id: id("From the search."), case_id: id(), reason: reason("Why the account is opened.") }),
 );
 
@@ -331,7 +331,9 @@ export const StudioAccountAccess = named(
     reason: Type.String(),
     opened_by: Operator,
     opened_at: instant("When it was opened."),
-    expires_at: instant("When it ends: open it again, with a reason, after."),
+    expires_at: instant(
+      "When it ends at the latest; it ends sooner if its case is resolved. Open it again, with a reason, after.",
+    ),
   }),
 );
 
@@ -344,7 +346,7 @@ export const StudioAccount = named(
     phone_suffix: phoneSuffix(),
     state: StudioAccountState,
     zones: Type.Array(ZoneRef, { description: "Mes zones." }),
-    active_sessions: count("Its sessions not ended."),
+    active_sessions: count("Its app sessions not ended (ADR-058)."),
     created_at: instant("When it was made."),
     cases: Type.Array(StudioCaseRef, { description: "Its cases, newest first." }),
   }),

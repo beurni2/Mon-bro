@@ -151,6 +151,14 @@ import {
   resolveStudioSupportCase,
   updateStudioSupportCase,
 } from "./studio-support.ts";
+import {
+  createStudioSupportCase,
+  getStudioAccount,
+  openStudioAccount,
+  recordStudioAccountRequest,
+  revokeStudioAccountSessions,
+  searchStudioAccounts,
+} from "./studio-accounts.ts";
 
 export type Handler = (deps: Deps, request: FastifyRequest, reply: FastifyReply) => Promise<FastifyReply>;
 
@@ -311,6 +319,12 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   getStudioSupportCase,
   updateStudioSupportCase,
   resolveStudioSupportCase,
+  searchStudioAccounts,
+  createStudioSupportCase,
+  openStudioAccount,
+  getStudioAccount,
+  revokeStudioAccountSessions,
+  recordStudioAccountRequest,
 };
 
 const SLICE_8 =
@@ -322,12 +336,6 @@ const SLICE_8 =
  * doesn't serve.
  */
 export const PLANNED: Readonly<Record<string, string>> = {
-  searchStudioAccounts: SLICE_8,
-  createStudioSupportCase: SLICE_8,
-  openStudioAccount: SLICE_8,
-  getStudioAccount: SLICE_8,
-  revokeStudioAccountSessions: SLICE_8,
-  recordStudioAccountRequest: SLICE_8,
   listStudioIntentReports: SLICE_8,
   getStudioIntent: SLICE_8,
   previewStudioIntentRemoval: SLICE_8,

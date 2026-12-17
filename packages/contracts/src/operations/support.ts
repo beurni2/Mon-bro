@@ -99,7 +99,7 @@ export const SUPPORT_OPERATIONS: Operation[] = [
     path: "/v1/studio/account-accesses",
     summary: "Open an account for a case",
     description:
-      "S04 / Motif d'accès (spec §19, §32; T13): opens an account for one of its cases, with the reason, audited with the operator and the time before anything is shown; the access lasts an hour and is the operator's own. A case not of that account answers INVALID_REQUEST naming `case_id`; a resolved case, STATE_CONFLICT. Answers the account, still masked. A retry with the same key answers the access it opened.",
+      "S04 / Motif d'accès (spec §19, §32; T13): opens an account for one of its cases, with the reason, audited with the operator and the time before anything is shown; the access lasts an hour, or until its case is resolved, and is the operator's own (ADR-058). A case not of that account answers INVALID_REQUEST naming `case_id`; a resolved case, STATE_CONFLICT. Answers the account, still masked. A retry with the same key answers the access it opened.",
     studioRoles: ["support", "admin"],
     idempotent: true,
     body: s.StudioAccountAccessCreate,
@@ -112,7 +112,7 @@ export const SUPPORT_OPERATIONS: Operation[] = [
     path: "/v1/studio/account-accesses/{access_id}",
     summary: "Read an opened account",
     description:
-      "S04 / Compte: the account through the operator's own access. Another operator's access answers NOT_FOUND; an access that ended, STATE_CONFLICT: open it again, with a reason.",
+      "S04 / Compte: the account through the operator's own access. Another operator's access answers NOT_FOUND; an access that ended (its hour past, or its case resolved), STATE_CONFLICT: open it again, with a reason.",
     studioRoles: ["support", "admin"],
     ok: { status: 200, json: s.StudioAccountView },
     errors: ["STATE_CONFLICT"],
@@ -123,7 +123,7 @@ export const SUPPORT_OPERATIONS: Operation[] = [
     path: "/v1/studio/account-accesses/{access_id}/session-revocations",
     summary: "Revoke an account's sessions",
     description:
-      "S04 (spec §32: old sessions revoked on recovery): ends every session of the account opened, with the reason, recorded in its case; answers how many it ended. Moving the account to a new number comes with Stage 8, so whoever holds a recycled number can still sign in until then (a known limit). An access that ended answers STATE_CONFLICT. A retry with the same key answers the revocation it made.",
+      "S04 (spec §32: old sessions revoked on recovery): ends every app session of the account opened, with the reason, recorded in its case; answers how many it ended. A Studio session of a staff member's account stays `ops`'s (ADR-058). Moving the account to a new number comes with Stage 8, so whoever holds a recycled number can still sign in until then (a known limit). An access that ended answers STATE_CONFLICT. A retry with the same key answers the revocation it made.",
     studioRoles: ["support", "admin"],
     idempotent: true,
     body: s.StudioSessionRevocation,

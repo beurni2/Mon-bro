@@ -67,7 +67,7 @@ const accountOf = (row: CaseRow) => ({
 });
 
 /** The case as support and admin read it (the contract's StudioSupportCase), its evidence unsigned. */
-async function studioCase(
+export async function studioCase(
   tx: postgres.TransactionSql,
   caseId: string,
   now: ServerNow,

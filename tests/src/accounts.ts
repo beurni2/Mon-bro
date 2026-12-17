@@ -433,9 +433,22 @@ export async function removeIntents(tx: TransactionSql, which: PendingQuery<Row[
  * db/migrations/0032 keeps: their triggers set aside in this transaction alone. The caller has locked
  * their tables (`removeIntents`, which `removeMerchants` calls first).
  */
+/** The account accesses `which` selects, with the actions through them, which 0033 keeps. */
+async function removeAccesses(tx: TransactionSql, which: PendingQuery<Row[]>): Promise<void> {
+  const ids = (await tx<{ id: string }[]>`${which}`).map((row) => row.id);
+  if (ids.length === 0) return;
+  await tx`ALTER TABLE app.account_action DISABLE TRIGGER account_action_kept`;
+  await tx`DELETE FROM app.account_action WHERE access_id = ANY(${ids})`;
+  await tx`ALTER TABLE app.account_action ENABLE TRIGGER account_action_kept`;
+  await tx`ALTER TABLE app.account_access DISABLE TRIGGER account_access_kept`;
+  await tx`DELETE FROM app.account_access WHERE id = ANY(${ids})`;
+  await tx`ALTER TABLE app.account_access ENABLE TRIGGER account_access_kept`;
+}
+
 async function removeCases(tx: TransactionSql, which: PendingQuery<Row[]>): Promise<void> {
   const ids = (await tx<{ id: string }[]>`${which}`).map((row) => row.id);
   if (ids.length === 0) return;
+  await removeAccesses(tx, tx`SELECT id FROM app.account_access WHERE case_id = ANY(${ids})`);
   await tx`ALTER TABLE app.support_case_photo DISABLE TRIGGER support_case_photo_kept`;
   await tx`DELETE FROM app.support_case_photo WHERE case_id = ANY(${ids})`;
   await tx`ALTER TABLE app.support_case_photo ENABLE TRIGGER support_case_photo_kept`;
@@ -506,6 +519,11 @@ export async function removeAccounts(
       tx,
       owned.map((row) => row.merchant_id),
       users,
+    );
+    // What 0033 keeps: the accesses to these accounts, and those their operators opened.
+    await removeAccesses(
+      tx,
+      tx`SELECT id FROM app.account_access WHERE user_id = ANY(${users}) OR operator_id = ANY(${users})`,
     );
     await tx`DELETE FROM app.session_token WHERE session_id IN (SELECT id FROM app.session WHERE user_id = ANY(${users}))`;
     await tx`DELETE FROM app.session WHERE user_id = ANY(${users})`;

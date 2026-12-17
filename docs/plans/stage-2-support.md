@@ -49,6 +49,37 @@ Every new route as `guest`, `buyer.owner`, `buyer.other`, a branch's staff, `stu
 
 The account search and access (part 2): until then a Studio-opened case exists only as planted in tests. A merchant's view of a case: none in Stage 2 (the contract gives the branch only `on_hold`). A limit on how many cases a buyer opens: none, as the spec names none; noted for before `prod` with the other per-caller limits.
 
-## 3. Part 2 and part 3
+## 3. Part 2: S04's accounts (`api/st2-accounts`)
 
-Their own plans come in their branches' first commits, after part 1's reviews: part 2's access record, its hour, its audit and allowed actions (T13; FQ75); part 3's removal preview and PREVIEW_STALE, `ended` for the branches and `removed`/`suspended` for the buyer (FQ69, FQ74), hidden reviews leaving W03, B31 and the averages, hidden messages with an empty body for both sides.
+Part 1 merged as PR #180 (`220eeab`). Part 2 builds the contract's six account operations (`packages/contracts/src/operations/support.ts`), for Studio's support and admin, finance FORBIDDEN before anything is looked up (spec §32's least privilege); S04 / Recherche masquée, Motif d'accès, Compte and Récupération ou suppression are the web lane's, built on the mock.
+
+### 3.1 Migration 0033
+
+- **`app.account_access`:** an access to an account (T13: "open more only through a case with a recorded reason"): its id, the account, the case it's for, the operator, the reason, opened at, and `expires_at`, exactly an hour later. Checks: the case is the account's and isn't resolved when it's opened (a trigger, beside the command's check under the case's lock). Kept: no update, no delete.
+- **`app.account_action`:** what was done through an access, one row per action, numbered per account (`position`): revoke_sessions (with `sessions_ended`), record_recovery, record_deletion; the reason, the operator, the time, the account's state before and after and its active sessions after. Checks, by trigger: the access is the operator's own, of that account, live at that instant (its hour, its case not resolved); `position` and `state_before` follow the account's last action. A revocation leaves the state; a record changes it to its own, never to the one it has. Kept: no update, no delete.
+- **The account's state** (the contract's StudioAccountState) is its last action's `state_after`, or `active` (`app.account_state`): nothing is written to `app.app_user`, so a buyer's own `If-Match` never goes stale on Studio's account.
+- **A session revoked by support:** `app.session.revoked_because` gains `support_revocation`.
+- **The audit trail** gains `support_case.open`, `account.search` (who and when, with no target: never what, T13), `account.open`, `account.revoke_sessions`, `account.record_recovery`, `account.record_deletion`, and the target `account`.
+
+### 3.2 The rules, tested first
+
+- **The search** (searchStudioAccounts; FQ75's default): four to eight digits match the end of an account's number; a reference matches an account's, or its account's for a case or a purchase (a reservation's is its purchase's). At most 20 accounts, by reference, `more` when there are others; each masked (its reference, the number's last two digits, its cases not resolved, newest first). The digits travel in the POST body only; the API never logs a body, keeps no receipt of a search (it takes no key) and answers `no-store`; the audit row says who and when.
+- **A Studio case** (createStudioSupportCase): for an account that exists (a guessed one NOT_FOUND, naming nothing), opened `open` by the operator (`opened_by` studio, the `opened` step with the operator), Studio's alone: no event, nothing in the buyer's list or reads (part 1's rules), counted in the overview.
+- **Opening an account** (openStudioAccount): a guessed account NOT_FOUND; a case missing or another account's INVALID_REQUEST naming `case_id`; a resolved case STATE_CONFLICT; else the access for an hour from the server's clock (T1), the `account_action` step on the case with the reason and the operator, and the audit row, in the transaction that answers.
+- **An access ends** at its hour, or as soon as its case is resolved (ADR-058): then reading it, or acting through it, answers STATE_CONFLICT; another operator's access answers NOT_FOUND, exactly as a guessed one (T7).
+- **The account view** (getStudioAccount, and each command's answer): the reference, the last two digits, the state, Mes zones (open ones, as Me lists them), its active app sessions, when it was made, its cases newest first; and `allowed_actions`: revoke_sessions always, record_recovery unless recovery is recorded, record_deletion unless deletion is. Never the whole number, a name, a budget, a code (T8, T13).
+- **Revoking** (revokeStudioAccountSessions; spec §32): every app session of the account not revoked ends at once (`support_revocation`); `sessions_ended` counts those that could still be used (a refresh token unspent and unexpired); a Studio session stays `ops`'s (ADR-058). A session opened after it is the number's holder signing in again: the contract's known limit until Stage 8.
+- **Recording** (recordStudioAccountRequest): recovery or deletion, STATE_CONFLICT when the account already has that state; nothing else changes in Stage 2.
+- Each action: the `account_action` step on the access's case, one version up, and its audit row with the reason. Replays answer the stored answer (T54), to the same operator while they hold a role.
+
+### 3.3 Locks (ADR-058, proposed)
+
+After the receipt: the access's support case `FOR UPDATE` (ADR-057: first), then the account `FOR NO KEY UPDATE` (as the counter's turn takes it before the purchase), then its app sessions `FOR UPDATE` in code-point order; the clock after them (T1). Opening an access takes the case alone; a Studio case is new and takes nothing. Nothing takes a case after an account, nor an account after a session (`refreshSession` and `signOut` take only the session and its tokens). Races tested: a revocation and a refresh on one session; two records on one account through two cases; an action and the case's resolution.
+
+### 3.4 Privacy matrix and scanner
+
+The six routes as every role; the owning buyer's account opened through the `studio` case by support and by admin, each access its operator's own (the other's NOT_FOUND, as a guessed one); an ended access (its hour past); a resolved case (STATE_CONFLICT). Sentinels: the owning buyer's account reference, for Studio's support and admin in the case and account reads; the other buyer's, for nobody; the searched digits, in no answer and no log; the whole number, in nothing.
+
+## 4. Part 3
+
+Its own plan comes in its branch's first commit, after part 2's reviews: the removal preview and PREVIEW_STALE, `ended` for the branches and `removed`/`suspended` for the buyer (FQ69, FQ74), hidden reviews leaving W03, B31 and the averages, hidden messages with an empty body for both sides.

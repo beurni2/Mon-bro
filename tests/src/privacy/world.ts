@@ -364,6 +364,8 @@ export interface PlantedWorld extends World {
   readonly cases: Cases;
   /** A support case's version now (slice 8). */
   caseVersion(caseId: string): Promise<number>;
+  /** The owning buyer's account as Studio finds and opens it (`Accounts`; slice 8's part 2). */
+  readonly accounts: Accounts;
   /**
    * A request's stored state and version now (slice 3), its current revision with that revision's
    * quantity, and its expiry (an instant of the contract's), which an offer's validity may reach (slice 4).
@@ -712,7 +714,7 @@ export interface Requests {
 export type ReservationOf = "held" | "lapsed" | "counter" | "handed";
 
 /** The cases of `Cases`. */
-export type CaseOf = "open" | "reviewed" | "resolved" | "appealed" | "answered" | "requested" | "studio";
+export type CaseOf = "open" | "reviewed" | "resolved" | "appealed" | "answered" | "requested" | "studio" | "access";
 
 /**
  * The owning buyer's support cases (slice 8; B30, S04; docs/plans/stage-2-support.md), as the case commands
@@ -722,9 +724,11 @@ export type CaseOf = "open" | "reviewed" | "resolved" | "appealed" | "answered" 
  * appealSupportCase's row appeals; `appealed`, closed and appealed, waiting for an admin's answer;
  * `answered`, resolved, appealed and answered, its appeal's reason Studio's alone; `requested`, about the
  * owning buyer's request for the roles' family (`Requests["catalog"]`), whose id and reference Studio reads
- * as its subject, never its budget (T8); and `studio`, Studio's own account_recovery for the account, which
- * its buyer never reads (T7). Each case's id, reference, statement and words to the buyer
- * are for its buyer and Studio's support and admin; `studio`'s for those two alone. Beside them, the owning
+ * as its subject, never its budget (T8); `studio`, Studio's own account_recovery for the account, which
+ * its buyer never reads (T7); and `access`, another Studio opened, which no row resolves, the case the
+ * world's accesses to the account are for (`Accounts`; part 2). Each case's id, reference, statement and words
+ * to the buyer are for its buyer and Studio's support and admin; `studio`'s and `access`'s for those two
+ * alone. Beside them, the owning
  * buyer's evidence uploads: `attached`, `open`'s photo; and two attached nowhere, `spare`, ready, and
  * `pending`, not yet checked.
  */
@@ -733,6 +737,21 @@ export type Cases = Readonly<Record<CaseOf, string>> & {
   readonly spare: string;
   readonly pending: string;
 };
+
+/**
+ * The owning buyer's account as Studio's search and accesses find it (S04; slice 8's part 2; T13): the
+ * number's last six digits, the account's reference and the `access` case's, which a search sends; and three
+ * accesses through the
+ * `access` case, as openStudioAccount writes them (db/migrations/0033), on the database's clock: `support`'s
+ * and `admin`'s, each opened just before the matrix and its operator's own, and `ended`, support's, opened two
+ * hours before, its hour past. Each access's reason is its operator's alone.
+ */
+export interface Accounts {
+  readonly digits: string;
+  readonly reference: string;
+  readonly caseReference: string;
+  readonly accesses: { readonly support: string; readonly admin: string; readonly ended: string };
+}
 
 /**
  * Where the owning buyer reads a case of theirs (B30; slice 8): its subject's branch, the world's first, as
@@ -755,8 +774,24 @@ export const STUDIO_CASE_READS: readonly string[] = [
   "getStudioSupportCase",
   "updateStudioSupportCase",
   "resolveStudioSupportCase",
+  "createStudioSupportCase",
 ];
 const STUDIO_CASES: Reading = { roles: ["studio.support", "studio.admin"], onlyIn: STUDIO_CASE_READS };
+
+/**
+ * Where Studio's support and admin read an account (S04; spec §19, §32; T13; slice 8's part 2): masked in a
+ * search, and through an access, the operator's own, for one of its cases: its id and reference, the number's
+ * last two digits, its zones, its cases, and what was done through the access.
+ */
+export const STUDIO_ACCOUNT_READS: readonly string[] = [
+  "searchStudioAccounts",
+  "createStudioSupportCase",
+  "openStudioAccount",
+  "getStudioAccount",
+  "revokeStudioAccountSessions",
+  "recordStudioAccountRequest",
+];
+const STUDIO_ACCOUNTS: Reading = { roles: ["studio.support", "studio.admin"], onlyIn: STUDIO_ACCOUNT_READS };
 
 /**
  * Where Studio's support and admin read a case's subject (S04): its reference, branch and amounts, in a case's
@@ -1035,16 +1070,27 @@ export async function plantWorld(
   const otherName = nameSentinel("the other buyer's name", ["buyer.other"]);
   // Each buyer's own id, which only that buyer's answers carry (Me.id): planted so that no answer
   // to anyone else, Studio's included, names the buyer beside the zones they chose.
-  // Studio's support and admin read it as a case's account's id (StudioCaseAccount.account_id; slice 8).
+  // Studio's support and admin read it as a case's account's id (StudioCaseAccount.account_id; slice 8), and
+  // as the account's own in a search and through an access (StudioAccountMatch, StudioAccount; part 2).
   const ownerId: Sentinel = {
     label: "the owning buyer's id",
     forms: [owner],
     visibleTo: ["buyer.owner"],
-    alsoTo: STUDIO_CASES,
+    alsoTo: [STUDIO_CASES, STUDIO_ACCOUNTS],
   };
   const otherId: Sentinel = { label: "the other buyer's id", forms: [other], visibleTo: ["buyer.other"] };
   const ownerPhone = phoneSentinel("the owning buyer's number");
   const otherPhone = phoneSentinel("the other buyer's number");
+  // Each buyer's account reference (db/migrations/0032): the owning buyer's for Studio's support and admin,
+  // as a case's account's and in a search or an access (part 2), never for the buyer, whose answers carry
+  // none; the other buyer's for no one, as no row opens that account. (The number's last six digits, which
+  // Studio's search sends, aren't planted: six random digits would turn up in the run's other numbers by
+  // chance; tests/src/support/accounts.test.ts proves the search's log lines and answer never carry them.)
+  const ownerReference = {
+    ...referenceSentinel("the owning buyer's account reference", []),
+    alsoTo: [STUDIO_CASES, STUDIO_ACCOUNTS],
+  };
+  const otherReference = referenceSentinel("the other buyer's account reference", []);
   // Each buyer's own zone choices, beside the zone they share: one open, one archived (spec §2, A14).
   // A zone's name is geography, which S01 lists whole to Studio's admin and support; who chose which
   // zone stays the buyer's (CLAUDE.md). So each name stands in for its buyer's choice: planted for
@@ -1091,6 +1137,8 @@ export async function plantWorld(
     otherPhone,
     ownerId,
     otherId,
+    ownerReference,
+    otherReference,
     ...Object.values(ownZones).flatMap((own) => [own.open.name, own.archived.name]),
     draftLabel,
   ];
@@ -1145,12 +1193,12 @@ export async function plantWorld(
                VALUES (${id}, ${random("Rayon")}, ${category}, true, ${AT}, ${AT})`;
       await plantSchema(tx, id, schema);
     }
-    for (const [id, name, phone, own] of [
-      [owner, ownerName.name, ownerPhone.e164, ownZones.owner],
-      [other, otherName.name, otherPhone.e164, ownZones.other],
+    for (const [id, name, phone, own, reference] of [
+      [owner, ownerName.name, ownerPhone.e164, ownZones.owner, ownerReference.reference],
+      [other, otherName.name, otherPhone.e164, ownZones.other, otherReference.reference],
     ] as const) {
-      await tx`INSERT INTO app.app_user (id, display_name, locality_id, version, created_at, updated_at)
-               VALUES (${id}, ${name}, ${locality}, 1, ${AT}, ${AT})`;
+      await tx`INSERT INTO app.app_user (id, display_name, locality_id, reference, version, created_at, updated_at)
+               VALUES (${id}, ${name}, ${locality}, ${reference}, 1, ${AT}, ${AT})`;
       await tx`INSERT INTO app.user_phone (user_id, phone_e164, verified_at) VALUES (${id}, ${phone}, ${AT})`;
       for (const chosen of [zone, own.open.id, own.archived.id]) {
         await tx`INSERT INTO app.buyer_zone (user_id, zone_id, locality_id, created_at)
@@ -1662,7 +1710,7 @@ export async function plantWorld(
         role === "studio.admin"
           ? null
           : role === "studio.support"
-            ? ["listStudioStaff", ...STUDIO_CASE_READS]
+            ? ["listStudioStaff", ...STUDIO_CASE_READS, ...STUDIO_ACCOUNT_READS]
             : ["listStudioStaff"],
       )
     ).userId;
@@ -1684,6 +1732,7 @@ export async function plantWorld(
   const suggestions = await plantSuggestions();
   const requests = await plantRequests();
   const cases = await plantCases();
+  const accounts = await plantAccesses();
 
   /**
    * A buyer's upload (no merchant; db/migrations/0023), ready with its checked copy in the fake Storage
@@ -3582,6 +3631,7 @@ export async function plantWorld(
       answered: random("cas"),
       requested: random("cas"),
       studio: random("cas"),
+      access: random("cas"),
     };
     const uploads = { evidence: random("upl"), spare: random("upl"), pending: random("upl") };
     const words = (label: string, readers: readonly Role[]) => {
@@ -3678,8 +3728,35 @@ export async function plantWorld(
       await open("requested", "other", false, 0, requests.catalog);
 
       await open("studio", "account_recovery", true);
+
+      await open("access", "other", true);
     });
     return { ...ids, attached: uploads.evidence, spare: uploads.spare, pending: uploads.pending };
+  }
+
+  /** The owning buyer's account's accesses (`Accounts`; db/migrations/0033), through the `access` case. */
+  async function plantAccesses(): Promise<Accounts> {
+    const accesses = { support: random("acs"), admin: random("acs"), ended: random("acs") };
+    const caseReference = await sql.begin(async (tx) => {
+      for (const [which, role, ago] of [
+        ["support", "studio.support", "0 seconds"],
+        ["admin", "studio.admin", "0 seconds"],
+        ["ended", "studio.support", "2 hours"],
+      ] as const) {
+        const reason = nameSentinel(`the reason ${role} gave opening the account (${which})`, [role]);
+        sentinels.push({ ...reason, onlyIn: STUDIO_ACCOUNT_READS });
+        await tx`
+          INSERT INTO app.account_access (id, user_id, case_id, operator_id, reason, opened_at, expires_at)
+          SELECT ${accesses[which]}, ${owner}, ${cases.access}, ${studioUsers[role]}, ${reason.name}, x.t,
+                 x.t + interval '1 hour'
+          FROM (SELECT pg_catalog.clock_timestamp() - ${ago}::interval AS t) x`;
+      }
+      const [row] = await tx<{ reference: string }[]>`
+        SELECT reference FROM app.support_case WHERE id = ${cases.access}`;
+      if (row === undefined) throw new Error("privacy: the access case wasn't planted");
+      return row.reference;
+    });
+    return { digits: ownerPhone.e164.slice(-6), reference: ownerReference.reference, caseReference, accesses };
   }
 
   /** A person role's account. */
@@ -3856,6 +3933,7 @@ export async function plantWorld(
     suggestions,
     requests,
     cases,
+    accounts,
     async caseVersion(caseId) {
       const [row] = await sql<{ version: number }[]>`SELECT version FROM app.support_case WHERE id = ${caseId}`;
       return row?.version ?? 0;
