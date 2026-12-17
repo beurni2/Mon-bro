@@ -223,6 +223,17 @@ export function StockListFlow() {
 }
 
 export function HistoryFlow() {
+  return <History readOnly={false} />;
+}
+
+/** M11's history of a line opened from M12 / Libérée (« Consulter le mouvement de stock », slice 7c),
+ * inside Ventes so Back returns to the reservation: to read, its count and discrepancy left to
+ * Boutique, where the line lives. */
+export function ReleasedMovementFlow() {
+  return <History readOnly />;
+}
+
+function History({ readOnly }: { readOnly: boolean }) {
   const context = useProContext();
   const header = useProHeader(context);
   const router = useRouter();
@@ -252,7 +263,7 @@ export function HistoryFlow() {
   // The line as last read: alone if it has answered, else from the list kept on the phone.
   const line = fresh.data ? fresh.data.data : stock.data?.data.items.find(isLine(variantId, condition));
   if (!line) {
-    if (fresh.data) return <Redirect href="/pro/boutique/stock" />;
+    if (fresh.data) return <Redirect href={readOnly ? "/pro/ventes" : "/pro/boutique/stock"} />;
     return (
       <ProWaiting header={header} testID="stock-history-waiting" stopped={stopOf(fresh, () => void fresh.refetch())} />
     );
@@ -290,11 +301,15 @@ export function HistoryFlow() {
       }
       now={nowOf(fresh.data?.at, stock.data?.at, movements.data?.at)}
       offline={offline}
-      onCount={() => {
-        router.push({ pathname: "/pro/boutique/comptage", params: { variant: variantId, condition } });
-      }}
+      onCount={
+        readOnly
+          ? undefined
+          : () => {
+              router.push({ pathname: "/pro/boutique/comptage", params: { variant: variantId, condition } });
+            }
+      }
       onCountOther={
-        countOther
+        countOther && !readOnly
           ? {
               condition: countOther,
               onPress: () => {
@@ -307,7 +322,7 @@ export function HistoryFlow() {
           : undefined
       }
       onGap={
-        line.counts.on_hand > 0
+        line.counts.on_hand > 0 && !readOnly
           ? () => {
               router.push({ pathname: "/pro/boutique/ecart", params: { variant: variantId, condition } });
             }

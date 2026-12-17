@@ -12,15 +12,24 @@
 // and Accueil's pickup due today read offline with the time of their last refresh (T52): the
 // reference, the state, the branch, the product's title, the quantity, the amount the counter
 // collects and the deadline. Never a code (T13): the list carries none, and nothing else is kept.
+// Slice 7c (M12): the branch's reservations for its staff holding `confirm_pickups`
+// (`listBranchReservations`), each kept by its card's own fields (`shopReservation`) so the counter
+// reads them offline with the time of their last refresh (T52): the reference, the state, the
+// variant and condition, the quantity, the amount and the deadline, whether a case holds it and
+// whether the line's stock falls short of it. Never a code, a buyer's name or phone (T13; FQ48): the
+// answer carries none; never the purchase's id, the total or a photo: nothing else is kept.
 import type { Period } from "./pro.ts";
 import { commandHeaders } from "./commands.ts";
+import { ownCard, type OwnAttribute } from "./products.ts";
 import { FailureError, fetched, type Fetched } from "./query.ts";
 import { buyerVariant, type BuyerEntry } from "./requests.ts";
 import type { Send } from "./session.ts";
 import {
+  isBranchReservationPage,
   isReservation,
   isReservationPage,
   isReservationPreview,
+  type BranchReservationPageBody,
   type ReservationBody,
   type ReservationCreateBody,
   type ReservationPageBody,
@@ -285,3 +294,88 @@ export const myReservationsQuery = (send: Send) => async (): Promise<Fetched<MyR
     at: answer.at,
   };
 };
+
+/** One of the branch's reservations as the phone keeps it (slice 7c, M12): its card's fields and M12 /
+ * Libérée's, nothing else. */
+export type ShopReservation = {
+  id: string;
+  /** Its purchase's reference, which the buyer shows at the counter; never a secret (FQ48). */
+  reference: string;
+  state: ReservationState;
+  /** The variant reserved, by id (M11's line), title and the attributes its card names (F28's
+   * « Taille M »), in its condition. */
+  variantId: string;
+  title: string;
+  attributes: OwnAttribute[];
+  condition: "new" | "used";
+  quantity: number;
+  /** « À encaisser au comptoir » while reserved; « Montant prévu » once it ended. */
+  amountDue: number;
+  deadline: string;
+  /** A support case holds it (spec §14, §17): not handed over, and not lapsing, until it resolves. */
+  onHold: boolean;
+  /** The line's stock falls short of what its reservations promised (spec §9): still collectable. */
+  stockException: boolean;
+};
+
+/** The branch's reservations, with the server's time of the answer (T1). */
+export type ShopReservations = { items: ShopReservation[]; serverTime: string };
+
+type BranchReservationBody = BranchReservationPageBody["items"][number];
+
+/** The fields kept, by name (T9's whitelist, on this side): never the purchase's id, the total, the
+ * catalog photo or the time it was made. */
+export const shopReservation = (body: BranchReservationBody): ShopReservation => ({
+  id: body.id,
+  reference: body.reference,
+  state: body.state,
+  variantId: body.product.variant.id,
+  title: body.product.variant.title,
+  attributes: ownCard(body.product.variant).attributes,
+  condition: body.product.condition,
+  quantity: body.quantity,
+  amountDue: body.amount_due_xof,
+  deadline: body.deadline,
+  onHold: body.on_hold,
+  stockException: body.stock_exception,
+});
+
+/** The most pages read in one go, 100 each: a pilot branch has far fewer reservations. */
+const MOST_PAGES = 10;
+
+/** `GET /v1/branches/{branch_id}/reservations` (M12): every page of the branch's reservations, in the
+ * server's order (reserved first, the nearest deadline first; then the others, the newest first),
+ * for staff holding `confirm_pickups` (FORBIDDEN otherwise, T20). Each is kept once, where it first
+ * came; another branch's reservation in the answer is taken as no answer (T20). */
+export const branchReservationsQuery =
+  (send: Send, branchId: string) => async (): Promise<Fetched<ShopReservations>> => {
+    const items: ShopReservation[] = [];
+    const seen = new Set<string>();
+    let cursor: string | undefined;
+    let at: string | null = null;
+    let serverTime = "";
+    for (let page = 0; page < MOST_PAGES; page += 1) {
+      const answer: Fetched<BranchReservationPageBody> = await fetched(
+        send,
+        {
+          method: "GET",
+          path: "/v1/branches/{branch_id}/reservations",
+          params: { branch_id: branchId },
+          query: { limit: 100, ...(cursor ? { cursor } : {}) },
+        },
+        isBranchReservationPage,
+      );
+      if (answer.data.items.some((one) => one.branch.id !== branchId)) throw new FailureError({ kind: "unavailable" });
+      at ??= answer.at;
+      // The last page's time: the screen moves it on from when the whole list came (T1).
+      serverTime = answer.data.server_time;
+      for (const one of answer.data.items) {
+        if (seen.has(one.id)) continue;
+        seen.add(one.id);
+        items.push(shopReservation(one));
+      }
+      cursor = answer.data.next_cursor;
+      if (!cursor) break;
+    }
+    return { data: { items, serverTime }, at };
+  };

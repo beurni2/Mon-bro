@@ -118,3 +118,48 @@ One fresh subagent reviewed the slice before its first commit (privacy, time, th
 
 - **Should-fix, all fixed.** A cancel that fails or isn't answered still marks the list to be read again (it may have reached the server); B22 / Ma réservation, read with a state, hold or deadline the list's copy doesn't have, marks the list to be read again; a reservation held by a case shows no deadline, on its card and on B22 / Ma réservation (the counter can't hand it over, so the deadline isn't the buyer's to meet); « À payer au retrait » isn't a second accessible element inside the card's; Home's comment and this plan say whose refresh time F20's panel gives. Tests added for each, and for a reservation made today showing on Accueil offline, the focus read, and the deadline passing at its exact instant on Accueil; each fails when its fix is taken out.
 - **Notes, answered above:** the stock exception, the foreground read, the 100, the cold start, the history's order.
+
+## 7c: where it lives
+
+Branch `app/st2-branch-reservations`, from `main` at `122bb8b` (PR #182 merged at 06:42 UTC on 17 December 2026 as `fa47630`; the api lane's PR #183 after it).
+
+- `apps/mobile/src/api/reservations.ts`: `branchReservationsQuery(send, branchId)` (`GET /v1/branches/{branch_id}/reservations?limit=100`, every page, up to ten: reserved first, the nearest deadline first, in the server's order; a page naming another branch is taken as no answer), each reservation whitelisted to its card's fields (`shopReservation`: id, reference, state, the variant's id and title, condition, quantity, amount, deadline, on hold, stock exception; never the purchase's id, the total or a photo). `src/api/shapes.ts` `isBranchReservationPage`. `src/api/keys.ts`: `branch(id, "reservations")` in `PERSISTED`, so the counter reads the list offline with its time (T52), and it goes with the branch's access and with `confirm_pickups` there (`src/api/cache.ts` `NEEDS`, `purgeLostAccess`).
+- `src/pro/reservationWords.ts`: the state as of now is the buyer's rule (`src/requests/reservationWords.ts` `stateAt`: a reservation reserved past its deadline by the server's clock reads expired, unless a case holds it: T1); `shopCounts`, `shopSections` (by state, in the server's order), `shopListOf` (the filters, heard « Réservées, 1 », and the sections), `shopCardOf`, `releasedOf`.
+- `src/screens/ShopReservations.tsx`: `ShopReservations` (F28) and `ReleasedReservation` (F29).
+- `src/pro/ReservationsFlow.tsx`: `ReservationsHome` (Ventes' first screen) and `ReleasedPage`, over one query.
+- Routes: Ventes becomes a stack, as Demandes is: `app/pro/ventes/_layout.tsx`, `index.tsx` (M12 / Liste, or M16 / Aucune vente with none) and `reservation.tsx` (`?id=`, M12 / Libérée). M16 (the purchases) joins it in slice 8.
+
+## 7c: the screens
+
+**M12 / Liste (F28).** For a role holding `confirm_pickups` at the active branch (spec §18; T20); any other role gets M03 / Accès refusé (ventes), reading nothing (built from F11 of handoff 2, with « Les ventes et les retraits sont traités par les rôles qui peuvent confirmer les retraits. »). The role under the header, « Réservations de la boutique », then the filters: « Toutes », « Réservées · 1 », « Expirées · 1 » (each count as of the read, moved on at each deadline), then a section per state present, in that order: « Réservées », « Expirées », « Annulées », « Retirées », « Clôturées » (the last three built from components). Each card: its state's badge, the product's title, the attributes its card names, the condition and the quantity (« Taille M · coton · neuf · quantité 1 »; F28 draws « Taille M · quantité 1 », and the counter's line is by condition), « Réservation R3K8-4TXD »; while reserved « À encaisser au comptoir » with the amount and « Échéance · 3 décembre à 14 h »; once ended « Montant prévu » (F29's words: nothing is collected for a reservation that ended) and, expired, « Échéance passée · 2 décembre à 10 h ». Held by a case: « Un dossier d’assistance est ouvert : cette réservation ne peut pas être remise avant sa décision. » and no deadline (the case decides it; spec §14, §17). A stock exception (spec §9; the api lane's PR #167): « Écart de stock : le stock compté ne couvre pas cette réservation. », which stays collectable. « Ouvrir cette réservation » on an expired or cancelled one opens M12 / Libérée (not one a support case closed, `resolved`: the case may have released its units or handed them over, and the list doesn't say which; slice 8 reads the case); a reserved one opens the counter's handover with slice 8 (M16, M17), so until then its card has no link. None at all: M16 / Aucune vente, as Stage 0 built it. Offline with the list kept, F20's panel with its refresh time (T52); nothing kept or a read that failed, « Réessayer ».
+
+F28 also draws « En attente · 0 » and « Aucune confirmation de réservation en attente pour cette boutique. ». ux §16's « held » units are a Plan d’offre's seats held while a buyer pays (spec §9, the campaign checkout's « available → held → committed »), which Stage 2 doesn't have: the filter and its line come with the campaigns' checkout (Stage 3). Noted on M12 / Liste's row.
+
+**M12 / Libérée (F29).** « Réservation libérée », the card: « Libérée », « Réservation R-3217 », « Polo en coton · Taille M · coton · neuf · quantité 1 », « Montant prévu », and, expired, « Échéance passée · 2 décembre à 10 h »; the panel « L’article est de nouveau disponible », « Une unité a été rendue au stock libre. » (« 2 unités ont été rendues au stock libre. »), « Libération enregistrée le 2 décembre à 10 h » (an expired reservation's units are free from its deadline: the api lane's FQ45 reading; a cancelled one names no time, since the list carries none); « La libération est déjà enregistrée. Elle ne sera pas répétée. » (T23); « Consulter le mouvement de stock » (M11's history of the line, for a role that may manage stock, to read inside Ventes, `app/pro/ventes/mouvement.tsx`, so Back returns to the reservation; its count and discrepancy stay in Boutique); the dock « Maison Awa · Gounghin » and « Revenir aux réservations ». A shop never releases a reservation itself (FQ45): nothing here sends anything. One no longer in the list (another branch chosen, or gone): « Cette réservation n’est plus dans la liste de la boutique. » and the way back. A link to one the list holds but not released (still reserved, handed over or closed) opens the list.
+
+## 7c: tests first (`tests/shop-reservations.test.tsx`, `tests/reservation-words.test.ts`, `tests/api-shapes.test.ts`, `tests/api-cache.test.ts`, `tests/lab.test.ts`)
+
+- A cashier reads the active branch's reservations by state, in the server's order, with F28's filters and counts; each card's words; no purchase id, total or photo kept (T9, T13); a reservation reserved past its deadline reads expired, at that instant (T1).
+- Held by a case and a stock exception say so; held shows no deadline.
+- An expired card opens M12 / Libérée with its release once and its time; a cancelled one without a time; a reserved one has no link; « Consulter le mouvement de stock » only for a role that may manage stock, opening M11's line.
+- A sales clerk (no `confirm_pickups`) reads M03 / Accès refusé and nothing is asked of the server (T20); another branch chosen reads its own list (`branch(id, "reservations")`).
+- Offline with the list kept: the copy and its time; nothing kept or a failure: « Réessayer ».
+- None: M16 / Aucune vente.
+- The guard against the contract's example.
+
+## 7c: the Lab's states
+
+From the frames: `M12-liste` (F28), `M12-liberee` (F29). Built from components: `M12-dossier-et-ecart` (a reservation held by a case, one with a stock exception, one cancelled, one handed over), `M12-dossier-et-ecart-bas` (its end), `M12-hors-ligne`, `M12-echec` (nothing kept, the read failed), `M12-introuvable`, `M03-acces-refuse-ventes`. The Lab holds 324 states (the cap is 360).
+
+## 7c: the review
+
+A fresh subagent reviewed the slice before its first commit: no must-fix. Fixed:
+- « Consulter le mouvement de stock » pushed Boutique's M11 from Ventes, so Back landed on Accueil: it opens M11 inside Ventes now, to read (`app/pro/ventes/mouvement.tsx`, `src/pro/StockFlow.tsx` `ReleasedMovementFlow`), and Back returns to the reservation (tested).
+- The card's deadline was a node of its own for TalkBack, heard twice: `TimeLine` takes `bare` inside a card heard as one (tested). The spoken deadline says « Échéance le … »; the filters are heard « Réservées, 1 ».
+- A link to a reservation the list holds but not released said « introuvable »: it opens the list now (tested).
+- Tests that didn't prove their names: the paging test repeats a page's items (the dedupe is exercised), the offline test checks the time of the last refresh, a new test reads the list again when Ventes shows anew after half a minute; each fails when its rule is removed.
+- Lab states for what the code draws: `M12-echec`, `M12-introuvable`; a reservation a case closed in `M12-dossier-et-ecart` (« Clôturées »), and why it has no Libérée page; the inventory's differences for F29.
+- The line names the condition as Mes produits labels it (« Neuf »), not an adjective that must agree; a copy kept empty offline says « Aucune réservation pour cette boutique. »; the list's time is the last page's; copy: « Les ventes sont traitées par les rôles qui peuvent confirmer les retraits. », « … ne peut pas être remise tant qu’il n’est pas décidé. ».
+
+Left as is: M12 / Libérée shows no offline panel, since a released reservation no longer changes.
+
