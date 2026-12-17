@@ -39,7 +39,7 @@ The split keeps part 1 small and lets the web lane read W03 on `dev` now; part 2
 
 ## 5. Part 2: the branch photos' public copies (`api/st2-storefront-photos`)
 
-ADR-056 (proposed, asked of the founder by decision card in the api thread on 16 December) approves the worker's removal of a branch photo's public copy; nothing in this part is merged before its answer, and with the second or third option the part changes as section 5.6 says. FQ89 (reserved 16 December; its default in `docs/QUESTIONS.md`) is how Studio takes a shop's photos off the public page: a suspension from S14.
+ADR-056 approves the worker's removal of a branch photo's public copy: asked of the founder by decision card in the api thread on 16 December, approved on 17 December (00:20 UTC), so section 5.6 doesn't apply. FQ89 (reserved 16 December; its default in `docs/QUESTIONS.md`) is how Studio takes a shop's photos off the public page: a suspension from S14.
 
 ### 5.1 Migration 0031 (`db/migrations/0031_branch_photo_copies.sql`)
 
