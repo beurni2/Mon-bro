@@ -921,7 +921,13 @@ describe("Studio's reported messages (S04; spec §19; FQ71; slice 8's part 3)", 
       expect(listed[1]).toMatchObject({ author: "buyer", body: ASK, reported_by: "branch", reason: "abusive" });
       expect(listed[1]).not.toHaveProperty("note");
       expect(JSON.stringify(listed)).not.toMatch(new RegExp(`${awa.id}|${sam.id}|${awa.phone.slice(-8)}`, "u"));
+      // One by its id, as the queue lists it (getStudioMessageReport; part 4, for S04's page of its own).
+      for (const item of listed) {
+        const one = await call(kit, "GET", `/v1/studio/message-reports/${idOf(item)}`, who.access);
+        expect([one.statusCode, one.json<Json>()]).toEqual([200, item]);
+      }
     }
+    expect((await call(kit, "GET", `/v1/studio/message-reports/${nowhere("rpt")}`, boss.access)).statusCode).toBe(404);
     expect((await allMessageReports(boss, "&state=open")).some((item) => idOf(item) === idOf(byBuyer))).toBe(true);
     expect((await allMessageReports(boss, "&state=decided")).some((item) => idOf(item) === idOf(byBuyer))).toBe(false);
     const page = read(await call(kit, "GET", "/v1/studio/message-reports?limit=1", boss.access));
@@ -930,8 +936,10 @@ describe("Studio's reported messages (S04; spec §19; FQ71; slice 8's part 3)", 
     const badCursor = await call(kit, "GET", `/v1/studio/message-reports?cursor=${nowhere("rpt")}`, boss.access);
     expect([badCursor.statusCode, badCursor.json<Json>()]).toMatchObject([422, { param: "cursor" }]);
     for (const who of [finance, awa]) {
-      const refused = await call(kit, "GET", "/v1/studio/message-reports", who.access);
-      expect([refused.statusCode, refused.json<Json>()["code"]]).toEqual([403, "FORBIDDEN"]);
+      for (const url of ["/v1/studio/message-reports", `/v1/studio/message-reports/${idOf(byBuyer)}`]) {
+        const refused = await call(kit, "GET", url, who.access);
+        expect([refused.statusCode, refused.json<Json>()["code"]]).toEqual([403, "FORBIDDEN"]);
+      }
     }
     expect((await call(kit, "GET", "/v1/studio/message-reports", undefined)).statusCode).toBe(401);
   });
@@ -987,6 +995,9 @@ describe("Studio's reported messages (S04; spec §19; FQ71; slice 8's part 3)", 
       [idOf(second), "decided"],
     ]);
     expect(listed[2]?.["decision"]).toEqual(value["decision"]);
+    // Read again by its id after the decision: decided, with it (getStudioMessageReport).
+    const again = await call(kit, "GET", `/v1/studio/message-reports/${idOf(second)}`, support.access);
+    expect([again.statusCode, again.json<Json>()]).toEqual([200, listed[2]]);
     expect(await overview()).toBe((before as number) - 2);
     // Both sides read it hidden, empty; the send's retry too; the receipt keeps no text; the row keeps it.
     for (const who of [awa, sam]) {

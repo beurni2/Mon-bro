@@ -1,6 +1,7 @@
 // The harness's teeth (docs/plans/stage-0-schema.md, "Its teeth"): each planted fault is caught by
 // the check named for it, and an app without the fault passes, so a quiet matrix means something.
 import { randomBytes, randomUUID } from "node:crypto";
+import { messageOf } from "@monbro/contracts";
 import type { FastifyInstance } from "fastify";
 import { describe, expect, it } from "vitest";
 import { routesOf, runMatrix } from "./harness.ts";
@@ -259,6 +260,76 @@ describe("the harness", () => {
     expect(guessed(marked404)).toEqual(
       signedIn.map(
         (role) => `getMerchant as ${role}, hidden from the caller, a guessed id: answered 403, not 404 NOT_FOUND`,
+      ),
+    );
+  });
+
+  it("holds a RATE_LIMITED cell marked beforeLookup to the same answer for a guessed id, and an unmarked one to NOT_FOUND", async () => {
+    const signedOut: Cell = { status: 401, code: "UNAUTHENTICATED", audience: "everyone" };
+    const marked: Cell = { status: 429, code: "RATE_LIMITED", audience: "everyone", beforeLookup: true };
+    const unmarked: Cell = { status: 429, code: "RATE_LIMITED", audience: "everyone" };
+    const row = (cell: Cell): Row => ({
+      operationId: "getMerchant",
+      states: [
+        {
+          name: "hidden from the caller",
+          database: "answers",
+          params: (w) => ({ merchant_id: (w as typeof world).hidden }),
+          cells: byKind(signedOut, cell, cell),
+        },
+      ],
+    });
+    /** Limited for the ids `limited` picks, 404 for the rest, once signed in. */
+    const limiting = (limited: (id: string) => boolean) => (app: FastifyInstance) => {
+      health(app);
+      app.get<{ Params: { merchant_id: string } }>("/v1/merchants/:merchant_id", (request, reply) => {
+        if (request.headers.authorization === undefined) return errorAnswer(reply, 401, "UNAUTHENTICATED");
+        if (!limited(request.params.merchant_id)) return errorAnswer(reply, 404, "NOT_FOUND");
+        // As the API writes RATE_LIMITED: the wait in the body and in Retry-After.
+        const body = { code: "RATE_LIMITED", message: messageOf("RATE_LIMITED"), retry_after_seconds: 600 };
+        return reply
+          .code(429)
+          .header("retry-after", "600")
+          .type("application/json; charset=utf-8")
+          .send(JSON.stringify({ ...body, request_id: request.id }));
+      });
+    };
+    const signedIn = ACTIVE_ROLES.filter((role) => role !== "guest");
+    const guessed = (found: readonly Finding[]) =>
+      only(found, "t7").filter((line) => line.includes(", a guessed id: "));
+
+    // Limited before anything is looked up, the same for every id: it passes.
+    expect(
+      await findings(
+        limiting(() => true),
+        [HEALTH_ROW, row(marked)],
+      ),
+    ).toEqual([]);
+    // Limited only for the real merchant: a guessed id answers 404, so the 429 says it exists.
+    expect(
+      guessed(
+        await findings(
+          limiting((id) => id === world.hidden),
+          [HEALTH_ROW, row(marked)],
+        ),
+      ),
+    ).toEqual(
+      signedIn.map(
+        (role) =>
+          `getMerchant as ${role}, hidden from the caller, a guessed id: doesn't answer as the cell's RATE_LIMITED does`,
+      ),
+    );
+    // Unmarked, a RATE_LIMITED cell's guessed id must answer NOT_FOUND, as before.
+    expect(
+      guessed(
+        await findings(
+          limiting(() => true),
+          [HEALTH_ROW, row(unmarked)],
+        ),
+      ),
+    ).toEqual(
+      signedIn.map(
+        (role) => `getMerchant as ${role}, hidden from the caller, a guessed id: answered 429, not 404 NOT_FOUND`,
       ),
     );
   });

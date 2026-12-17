@@ -112,7 +112,7 @@ describe("the document", () => {
     expect(new Set(ids).size).toBe(ids.length);
     const routes = OPERATIONS.map((op) => `${op.method} ${op.path}`);
     expect(new Set(routes).size).toBe(routes.length);
-    expect(OPERATIONS.length).toBe(171);
+    expect(OPERATIONS.length).toBe(172);
   });
 
   it("names every schema it lists from some operation, so none is left over", () => {
@@ -1350,7 +1350,7 @@ describe("the projection rules (T9, T13, T14)", () => {
         ...of("NumberRequirement", ["type", "key", "label", "display", "importance", "source", "value", "comparison"]),
         ...of("BooleanRequirement", ["type", "key", "label", "display", "importance", "source", "value"]),
         ...photo,
-        ...of("StudioIntentReport", ["id", "branch", "reason", "note", "received_at"]),
+        ...of("StudioIntentReport", ["id", "state", "branch", "reason", "note", "received_at"]),
         ...offer,
         ...decision,
       ],
@@ -1409,6 +1409,7 @@ describe("the projection rules (T9, T13, T14)", () => {
       getStudioReviewReport: "StudioReviewReport",
       decideStudioReviewReport: "StudioReviewReport",
       listStudioMessageReports: "StudioMessageReportPage",
+      getStudioMessageReport: "StudioMessageReport",
       decideStudioMessageReport: "StudioMessageReport",
     };
     for (const [id, schema] of Object.entries(answers)) {

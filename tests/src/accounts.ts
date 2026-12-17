@@ -327,6 +327,7 @@ export async function removeIntents(tx: TransactionSql, which: PendingQuery<Row[
                app.pickup_credential, app.purchase, app.reservation,
                app.thread_message_report,
                app.thread_message, app.thread, app.offer_photo, app.offer_version, app.offer, app.intent_report,
+               app.intent_decision, app.intent_removal_preview,
                app.intent_dispatch, app.intent_photo, app.intent_zone, app.intent_revision, app.intent
     IN ACCESS EXCLUSIVE MODE`;
   const ids = (await tx<{ id: string }[]>`${which}`).map((row) => row.id);
@@ -405,6 +406,13 @@ export async function removeIntents(tx: TransactionSql, which: PendingQuery<Row[
   await tx`ALTER TABLE app.intent_report DISABLE TRIGGER intent_report_kept`;
   await tx`DELETE FROM app.intent_report WHERE intent_id = ANY(${ids})`;
   await tx`ALTER TABLE app.intent_report ENABLE TRIGGER intent_report_kept`;
+  // Studio's decisions on them and the removals' previews (0035), kept as made.
+  await tx`ALTER TABLE app.intent_decision DISABLE TRIGGER intent_decision_kept`;
+  await tx`DELETE FROM app.intent_decision WHERE intent_id = ANY(${ids})`;
+  await tx`ALTER TABLE app.intent_decision ENABLE TRIGGER intent_decision_kept`;
+  await tx`ALTER TABLE app.intent_removal_preview DISABLE TRIGGER intent_removal_preview_kept`;
+  await tx`DELETE FROM app.intent_removal_preview WHERE intent_id = ANY(${ids})`;
+  await tx`ALTER TABLE app.intent_removal_preview ENABLE TRIGGER intent_removal_preview_kept`;
   await tx`ALTER TABLE app.intent_dispatch DISABLE TRIGGER intent_dispatch_kept`;
   await tx`DELETE FROM app.intent_dispatch WHERE intent_id = ANY(${ids})`;
   await tx`ALTER TABLE app.intent_dispatch ENABLE TRIGGER intent_dispatch_kept`;

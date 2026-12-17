@@ -15,7 +15,7 @@
 //
 // On a command (createIntent, and updateIntent when it asks the predicate again, take intent_preview's
 // turn: ./intents.ts, predicateTurn; sendThreadMessage takes thread_messages' and reportThreadMessage
-// thread_reports': ./threads.ts, accountTurn;
+// thread_reports': ./threads.ts, accountTurn; reportIntent takes intent_reports': ./leads.ts, reportTurn;
 // reissuePickupCode takes pickup_reissues': ./reservations.ts, reissueTurn; redeemPurchase counts its own
 // attempts, the staff account's and the purchase's, from the attempts it keeps: ./purchases.ts, attemptTurn):
 // a limit answers before the command's transaction, or as a refusal inside it, which `runCommand` rolls
@@ -50,6 +50,11 @@ export const READ_LIMITS = {
    * can't flood Studio's queue (slice 8's part 3); the contract says so.
    */
   thread_reports: { reads: 20, window: 10 * MINUTE },
+  /**
+   * reportIntent (M05): a staff account's reports of requests, across its branches and requests, so one account
+   * can't flood S05's queue (slice 8's part 4); the contract says so.
+   */
+  intent_reports: { reads: 20, window: 10 * MINUTE },
   /** reissuePickupCode (B23): an account's new pickup codes (spec §14; T13: throttled); the contract says so. */
   pickup_reissues: { reads: 5, window: 60 * MINUTE },
   /**

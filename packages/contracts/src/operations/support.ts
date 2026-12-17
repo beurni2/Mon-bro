@@ -221,7 +221,7 @@ export const SUPPORT_OPERATIONS: Operation[] = [
     path: "/v1/studio/intent-removal-previews",
     summary: "Preview removing a request",
     description:
-      "S05 (ux §19's review before deciding): what removing a reported request would do, its open offers by branch and the counts, owned by the operator who made it. A request no one reported answers NOT_FOUND; one already removed, STATE_CONFLICT. Changes nothing.",
+      "S05 (ux §19's review before deciding): what removing a reported request would do, its open offers by branch and the counts, owned by the operator who made it, for 10 minutes. A request no one reported answers NOT_FOUND; one already removed, or closed by its buyer, STATE_CONFLICT. Changes nothing.",
     studioRoles: ["support", "admin"],
     body: s.StudioIntentRemovalPreviewRequest,
     ok: { status: 200, json: s.StudioIntentRemovalPreview },
@@ -246,7 +246,7 @@ export const SUPPORT_OPERATIONS: Operation[] = [
     path: "/v1/studio/intent-removals",
     summary: "Remove a reported request",
     description:
-      "S05 / Décision enregistrée (spec §19): removes the request as previewed, with the reason, and decides every report open on it. It leaves every branch's queue, its open offers are suspended (each reads ended for its branch, FQ69) and its threads read-only; its reservations and receipts stay, and its buyer keeps reading it as removed by Mon Bro (FQ74). Answers the effect applied. A preview whose counts moved since, that expired, or whose request was removed meanwhile answers PREVIEW_STALE. A retry with the same key answers the removal it made.",
+      "S05 / Décision enregistrée (spec §19): removes the request as previewed, with the reason, and decides every report open on it. It leaves every branch's queue (a branch that offered reads its lead ended, as whatever ended it, FQ69), its open offers are suspended (each reads ended for its branch) and its threads read-only; its reservations and receipts stay, and its buyer keeps reading it as removed by Mon Bro (FQ74). Answers the effect applied. A preview that isn't the operator's own answers NOT_FOUND naming preview_id; one whose counts or offers moved since, that expired, or whose request was removed or closed meanwhile, PREVIEW_STALE. A retry with the same key answers the removal it made.",
     studioRoles: ["admin"],
     idempotent: true,
     body: s.StudioIntentRemoval,
@@ -299,6 +299,16 @@ export const SUPPORT_OPERATIONS: Operation[] = [
     studioRoles: ["support", "admin"],
     query: reportQuery,
     ok: { status: 200, json: s.StudioMessageReportPage },
+  },
+  {
+    id: "getStudioMessageReport",
+    method: "get",
+    path: "/v1/studio/message-reports/{report_id}",
+    summary: "Read a reported message",
+    description:
+      "S04 / Message signalé (spec §19): the report as the queue lists it, the message's snapshot and the decision once made, so a decision has a page of its own to read again after a STATE_CONFLICT. A report no one made answers NOT_FOUND.",
+    studioRoles: ["support", "admin"],
+    ok: { status: 200, json: s.StudioMessageReport },
   },
   {
     id: "decideStudioMessageReport",

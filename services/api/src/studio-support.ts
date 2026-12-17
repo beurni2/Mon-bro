@@ -492,9 +492,11 @@ export async function resolveStudioSupportCase(
           if (line === undefined) throw new Error("studio-support: a cancellation's line wasn't locked");
           const released = await releaseLapsed(tx, line, now);
           await endHold(tx, released, held, { state: "resolved", key: receipt.key, requestId: request.id }, now);
+          // Open again, unless Studio removed the request since the reservation, which it kept (FQ74).
           await tx`
             UPDATE app.intent
-            SET state = 'active', reserved_until = NULL, version = version + 1, updated_at = ${at}
+            SET state = CASE WHEN state = 'removed' THEN state ELSE 'active' END, reserved_until = NULL,
+                version = version + 1, updated_at = ${at}
             WHERE id = ${facts.intent_id}
           `;
         }
@@ -554,7 +556,7 @@ async function decided(
 
 /**
  * Lifts a held reservation's hold (FQ73): no longer `on_hold`, due at `deadline`, one version up; its request
- * reserved until then, one version up; the lapse due then (`jobAt`); `reservation.hold_lifted` with ids
+ * reserved until then, one version up, or still removed with no end if Studio removed it (0035; FQ74); the lapse due then (`jobAt`); `reservation.hold_lifted` with ids
  * only (T46).
  */
 async function liftHold(
@@ -579,7 +581,10 @@ async function liftHold(
     WHERE id = ${held.id}
   `;
   await tx`
-    UPDATE app.intent SET reserved_until = ${until}, version = version + 1, updated_at = ${at} WHERE id = ${intentId}
+    UPDATE app.intent
+    SET reserved_until = CASE WHEN state = 'removed' THEN NULL ELSE ${until}::timestamptz END,
+        version = version + 1, updated_at = ${at}
+    WHERE id = ${intentId}
   `;
   await jobAt(tx, "reservation.lapse", held.id, newId("job"), deadline, now);
   await outbox(tx, {

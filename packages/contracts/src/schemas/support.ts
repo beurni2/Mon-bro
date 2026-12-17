@@ -586,9 +586,10 @@ export const StudioIntentReportPage = timedPage(
 
 export const StudioIntentReport = named(
   "StudioIntentReport",
-  "One report on a request: the reporting branch, the reason, its note, when.",
+  "One report on a request: whether a decision decided it yet, the reporting branch, the reason, its note, when. A dismissal names every open one.",
   Type.Object({
     id: id(),
+    state: StudioReportState,
     branch: BranchRef,
     reason: ReportReason,
     note: opt(Type.String()),
