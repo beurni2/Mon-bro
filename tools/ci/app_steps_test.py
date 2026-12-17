@@ -712,17 +712,18 @@ class Shoot(Scratch):
             self.assertTrue(os.path.isfile(os.path.join(out, "maestro", f"diagnosis-{tag}.txt")), tag)
 
     def test_further_flows_stop_at_their_limit(self):
-        # Every flow drops out after one state: four flows after the first, then the display fails
+        # Every flow drops out after one state: six flows after the first, then the display fails
         # with the last state unshot.
         out = os.path.join(self.root, "out")
-        tags = ("390-200", *(f"390-200-again{n}" if n > 1 else "390-200-again" for n in range(1, 5)))
-        device = FakeDevice(self.MORE, drop_at=tags, drop_index=1)
+        states = [{"id": f"B01-state{i}"} for i in range(8)]
+        tags = ("390-200", *(f"390-200-again{n}" if n > 1 else "390-200-again" for n in range(1, 7)))
+        device = FakeDevice(states, drop_at=tags, drop_index=1)
         with contextlib.redirect_stdout(io.StringIO()):
-            with self.assertRaisesRegex(app_steps.StepError, r"^Maestro failed at 390-200 \(and its 4 more flows\); "
-                                                              r"screenshots missing \(1\): B01-state5-390-200\.png$"):
+            with self.assertRaisesRegex(app_steps.StepError, r"^Maestro failed at 390-200 \(and its 6 more flows\); "
+                                                              r"screenshots missing \(1\): B01-state7-390-200\.png$"):
                 app_steps.shoot("/tmp/app.apk", out, run=device)
-        self.assertEqual(app_steps.MORE_FLOWS, 4)
-        self.assertEqual(len([c for c in device.commands if c[0] == "maestro"]), 3 + 4)
+        self.assertEqual(app_steps.MORE_FLOWS, 6)
+        self.assertEqual(len([c for c in device.commands if c[0] == "maestro"]), 3 + 6)
 
     def test_a_later_flow_that_hangs_ends_the_flows(self):
         # The third flow shoots a state, then runs out of time: that isn't a dropout, so no fourth.
@@ -800,8 +801,8 @@ class Shoot(Scratch):
             with self.assertRaisesRegex(app_steps.StepError, r"^Maestro failed at 320 \(and its second flow\); "
                                                               r"screenshots missing \(1\): B01-empty-320\.png$"):
                 app_steps.shoot("/tmp/app.apk", out, run=device)
-        self.assertEqual(device.timeouts, [99.0, 99.0, 94.5, 99.0])
-        self.assertIn("still running at 320-again after 94.5 s", printed.getvalue())
+        self.assertEqual(device.timeouts, [97.7, 97.7, 93.85, 97.7])
+        self.assertIn("still running at 320-again after 93.85 s", printed.getvalue())
         self.assertTrue(os.path.isfile(os.path.join(out, "maestro", "diagnosis-320-again.txt")))
 
     def test_whole_png(self):
@@ -816,8 +817,8 @@ class Shoot(Scratch):
         # Stopped at the first display: the second flow, its stop and its diagnosis must fit beside
         # the two displays still to come, at their worst (the step's timeout counts on it).
         first = app_steps.display_worst("390", 2)
-        self.assertEqual(first, 4 * 30 + 60 + 99 + 4 * 30)
-        last_start = first - (30 + 4 * 30) - 94.5  # the stop and a diagnosis, and one state's flow
+        self.assertEqual(first, 4 * 30 + 60 + 97.7 + 4 * 30)
+        last_start = first - (30 + 4 * 30) - 93.85  # the stop and a diagnosis, and one state's flow
         for elapsed, again in ((last_start, True), (last_start + 1, False)):
             clock = iter([0.0, elapsed])
             device = FakeDevice(self.STATES, drop_at="390")
@@ -847,8 +848,8 @@ class Shoot(Scratch):
                 app_steps.shoot("/tmp/app.apk", out, run=device)
         # No second flow after one that ran out of time: that isn't the emulator dropping out.
         self.assertEqual(device.timeouts, [app_steps.display_timeout(2)] * 3)
-        self.assertEqual(app_steps.display_timeout(2), 99.0)
-        self.assertIn("still running at 390 after 99 s", printed.getvalue())
+        self.assertEqual(app_steps.display_timeout(2), 97.7)
+        self.assertIn("still running at 390 after 97.7 s", printed.getvalue())
         self.assertTrue(os.path.isfile(os.path.join(out, "maestro", "diagnosis-390.txt")))
 
     def test_demo_mode_failing_costs_only_the_repeat(self):

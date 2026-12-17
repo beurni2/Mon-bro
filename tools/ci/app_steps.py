@@ -125,17 +125,21 @@ PREVIEW_DATA = "preview.json"
 MAX_PREVIEW_BYTES = 4 * 1024
 RUNTIME = re.compile(r"exposdk:[0-9]+\.0\.0")
 # Time limits, each below its step's, so a command that hangs is stopped with its output in the
-# log and the diagnosis runs (docs/LIMITATIONS.md: sessions read logs only). On GitHub's runners
-# (run 48631509584, 106 states; docs/LIMITATIONS.md, 2026-12-10) Maestro takes 26 to 43 s to open
-# a display's first state, then 1.9 to 2.8 s a state on average (6.7 s at most); a display gets
-# 90 s and 4.5 s a state. MAX_STATES keeps `settle` and the three displays, one after another,
-# inside the emulator step's timeout (`test_the_emulator_step_has_time_for_the_largest_lab`); a larger Lab
-# needs the displays split across jobs, in a CI-configuration PR. A screenshot is 85 to 260 KB:
-# 300 states make 900 of them, about 150 MB, but a state that didn't change since an earlier run
+# log and the diagnosis runs (docs/LIMITATIONS.md: sessions read logs only). On GitHub's runners,
+# every green `app` run of 2026-12-16 (16 runs, 48 displays of 273 to 297 states; docs/LIMITATIONS.md,
+# 2026-12-16, Maestro's speed), Maestro opens a display's first state 16 to 39 s after it starts,
+# then takes 1.4 to 2.4 s a state on average (9.4 s at most); a display gets 90 s and 3.85 s a
+# state, 1.6 times the slowest display's average, the rule 2026-12-10's measure set from one run
+# (it gave 4.5 s from 2.8); one day's runs differ that much at the same display (1.7 to 2.4 s at
+# 390 points), so a new measure takes every comparable run. MAX_STATES keeps `settle` and the
+# three displays, one after another, inside the emulator step's timeout
+# (`test_the_emulator_step_has_time_for_the_largest_lab`); a larger Lab needs the displays split
+# across jobs, in a CI-configuration PR. A screenshot is 85 to 260 KB (169 KB on average):
+# 360 states make 1 080 of them, about 180 MB, but a state that didn't change since an earlier run
 # can make the same file (DEMO), which `evidence` holds once, when nothing else on the screen moves
 # (docs/LIMITATIONS.md, 2026-12-11: scroll bars and the emulator's anti-aliasing still do).
-MAX_STATES = 300
-DISPLAY_START, PER_STATE = 90, 4.5
+MAX_STATES = 360
+DISPLAY_START, PER_STATE = 90, 3.85
 ADB_TIMEOUT, INSTALL_TIMEOUT, TOOL_TIMEOUT, DIAGNOSE_TIMEOUT = 30, 180, 120, 30
 GRADLE_TIMEOUT = 40 * 60
 RETRY_ROOM = 15 * 60  # a whole build took 10 to 14 minutes on GitHub's runners
@@ -597,10 +601,12 @@ def diagnose(run, folder, variant, lines=150):
 # stops having got further (a state shot, or a picture cut short by a dropout) is followed by
 # another of what is still unshot, up to MORE_FLOWS after the first, each in the time left. One
 # that got nothing, not even a cut picture, ends them: its first state never got ready, which no
-# further flow mends; so does one that ran out of time.
+# further flow mends; so does one that ran out of time. Six after the first: dropouts came as
+# close as 75 states apart (`app` run 49700291081), so seven flows of 75 cover a display of
+# MAX_STATES with room to spare; each still runs only in the time left.
 AGAIN_EXTRA = ADB_TIMEOUT + 4 * DIAGNOSE_TIMEOUT
-MORE_FLOWS = 4
-ORDINALS = ("second", "third", "fourth", "fifth")  # one for each of MORE_FLOWS
+MORE_FLOWS = 6
+ORDINALS = ("second", "third", "fourth", "fifth", "sixth", "seventh")  # one for each of MORE_FLOWS
 MAESTRO_DRIVER = "dev.mobile.maestro"  # and its instrumentation, MAESTRO_DRIVER + ".test"
 # A PNG's last chunk: IEND, no data, its CRC.
 PNG_END = (0).to_bytes(4, "big") + b"IEND" + bytes.fromhex("ae426082")
