@@ -74,6 +74,12 @@ export const keys = {
    * buyer's, or the branch's under its branch, so it goes with the access): ids only, memory only,
    * never a reason, a note or a receipt (T14). */
   reported: (thread: readonly unknown[]) => [...thread, "reported"] as const,
+  /** Slice 7a (B22): one of the buyer's reservations, its amounts, deadline and branch: memory only
+   * (T14), never a code (T13). */
+  reservation: (reservationId: string) => ["reservation", reservationId] as const,
+  /** Slice 7a (B22): what reserving one offer would hold now (amounts, deadline, pickup), by the
+   * terms read: memory only (T14). */
+  reservationPreview: (terms: string) => ["reservation-preview", terms] as const,
   /** An upload's ticket holds its signed URL: never persisted (T14). */
   upload: (uploadId: string) => ["upload", uploadId] as const,
 };

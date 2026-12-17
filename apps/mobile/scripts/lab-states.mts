@@ -15,7 +15,7 @@ for (const { id, reference } of states) {
   seen.add(id);
   if (reference && !existsSync(join(root, reference))) throw new Error(`${id}: no file at ${reference}`);
 }
-// The workflow's own cap (tools/ci/app_steps.py `MAX_STATES`, 300 since PR #94), read from there.
+// The workflow's own cap (tools/ci/app_steps.py `MAX_STATES`, 360 since PR #176), read from there.
 const most = Number(
   /^MAX_STATES = (\d+)$/mu.exec(readFileSync(join(root, "tools", "ci", "app_steps.py"), "utf8"))?.[1],
 );

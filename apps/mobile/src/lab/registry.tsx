@@ -48,6 +48,8 @@ import { changeOf } from "../requests/edit.ts";
 import type { Terms } from "../requests/terms.ts";
 import { Request, RequestWaiting } from "../screens/Request.tsx";
 import { CompareOffers, TheirOfferPage, type CompareProps, type TheirOfferProps } from "../screens/Compare.tsx";
+import { ReservationPage, ReservationReview } from "../screens/Reservation.tsx";
+import { changedOf, productOf, reviewOf, stockOf, viewOf } from "../requests/ReserveFlow.tsx";
 import { ThreadScreen, type ComposerView, type ThreadProps } from "../screens/Thread.tsx";
 import {
   buyerCard,
@@ -148,6 +150,7 @@ import {
   fixtures,
   labCatalog,
   labCompare,
+  labReserve,
   labThread,
   labCompose,
   labFind,
@@ -1119,12 +1122,71 @@ const theirOfferPage = (offer: TheirOffer | null, more: Partial<TheirOfferProps>
         // Slice 6c: « Poser une question privée » where the flow offers it, an offer still in the
         // comparison (F29).
         {...(offer && !isHistory(stateAt(offer, more.now ?? compareNow)) ? { onAsk: noop } : {})}
+        // Slice 7a: « Réserver » on an active offer, as F29 and F30 draw it.
+        {...(offer && stateAt(offer, more.now ?? compareNow) === "active" ? { onReserve: noop } : {})}
         {...more}
       />
     </WithTabs>
   );
 };
-const [hisenseOffer] = labCompare.offers;
+const [hisenseOffer, tclOffer] = labCompare.offers;
+/** B22 before reserving (slice 7a), as handoff 3's part 1 F37, F40 and F42 draw it; a try not
+ * confirmed built from components. Outside the tabs, as the flow opens it. */
+const reserveNow = Date.parse(labReserve.now);
+const reserveReview = (more: Partial<ComponentProps<typeof ReservationReview>> = {}) => (
+  <ReservationReview
+    onBack={noop}
+    backLabel={tb("reserve.backOffer")}
+    stopped={null}
+    review={reviewOf(labReserve.offer, labReserve.preview, reserveNow)}
+    changed={null}
+    stock={null}
+    product={productOf(labReserve.offer)}
+    refused={null}
+    notice={null}
+    busy={false}
+    offline={false}
+    unconfirmed={false}
+    onReserve={noop}
+    onOthers={noop}
+    {...more}
+  />
+);
+const priceChanged = () =>
+  reserveReview({
+    review: reviewOf(labReserve.revised, labReserve.revisedPreview, reserveNow),
+    changed: changedOf(labReserve.revised, labReserve.seenTotal, false, { onTick: noop, onRefuse: noop }),
+    product: productOf(labReserve.revised),
+  });
+/** B22 / Ma réservation (slice 7a), as F39, F41 and F43 draw it; to collect, the cancellation asked
+ * and a reservation not there built from components. */
+type Reserved = typeof labReserve.reservation;
+const reservationPage = (
+  reservation: Reserved | null,
+  state: Reserved["state"],
+  at: string,
+  more: Partial<ComponentProps<typeof ReservationPage>> = {},
+) => (
+  <ReservationPage
+    onBack={noop}
+    backLabel={tb("reserve.pageTitle")}
+    view={reservation ? viewOf(reservation, state, Date.parse(at), labReserve.request, noop) : null}
+    stopped={reservation ? null : { kind: "gone" }}
+    stale={null}
+    cancel={{
+      offered: state === "reserved",
+      asking: false,
+      busy: false,
+      notice: null,
+      onAsk: noop,
+      onConfirm: noop,
+      onKeep: noop,
+    }}
+    onConversation={noop}
+    offline={false}
+    {...more}
+  />
+);
 /** B09 · Conversation privée (slice 6c), as handoff 3's part 1 F35 and F36 draw it; its other states
  * built from components. */
 type ComposerKey = "thread.label" | "thread.send" | "thread.sending" | "thread.contactTitle" | "thread.contactBody";
@@ -1648,6 +1710,35 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     ),
   "B09-offre-declinee": () => theirOfferPage(labCompare.declined),
   "B09-offre-introuvable": () => theirOfferPage(null, { request: null, reference: null, stopped: { kind: "gone" } }),
+  // Slice 7a: another offer of the request reserved; this one, active, gives way to a note.
+  "B09-recherche-reservee": () =>
+    atEnd(theirOfferPage(tclOffer ?? null, { onReserve: undefined, reservedElsewhere: true })),
+  "B22-a-retirer": () => reserveReview(),
+  "B22-a-retirer-bas": () => atEnd(reserveReview()),
+  "B22-prix-modifie": () => priceChanged(),
+  "B22-prix-modifie-bas": () => atEnd(priceChanged()),
+  "B22-rupture-de-stock": () =>
+    reserveReview({ review: null, stock: stockOf(labReserve.offer, 0), product: productOf(labReserve.offer) }),
+  "B22-non-confirmee": () =>
+    atEnd(
+      reserveReview({
+        notice: { title: tb("reserve.unconfirmedTitle"), body: tb("reserve.unconfirmedBody") },
+        unconfirmed: true,
+      }),
+    ),
+  "B22-ma-reservation": () => reservationPage(labReserve.reservation, "reserved", labReserve.readAt),
+  "B22-ma-reservation-bas": () => atEnd(reservationPage(labReserve.reservation, "reserved", labReserve.readAt)),
+  "B22-annuler": () =>
+    atEnd(
+      reservationPage(labReserve.reservation, "reserved", labReserve.readAt, {
+        cancel: { offered: true, asking: true, busy: false, notice: null, onAsk: noop, onConfirm: noop, onKeep: noop },
+      }),
+    ),
+  "B22-reservation-expiree": () => reservationPage(labReserve.reservation, "expired", labReserve.expiredAt),
+  "B22-annulee": () => reservationPage(labReserve.cancelled, "cancelled", labReserve.cancelledAt),
+  "B22-boutique-suspendue": () => reservationPage(labReserve.suspended, "reserved", labReserve.readAt),
+  "B22-boutique-suspendue-bas": () => atEnd(reservationPage(labReserve.suspended, "reserved", labReserve.readAt)),
+  "B22-introuvable": () => reservationPage(null, "reserved", labReserve.readAt, { stopped: { kind: "gone" } }),
   "B09-conversation": () => buyerThread(labThread.answered),
   "B09-conversation-bas": () => atEnd(buyerThread(labThread.answered)),
   "B09-conversation-sans-reponse": () => buyerThread(labThread.waiting),

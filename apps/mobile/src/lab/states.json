@@ -507,6 +507,9 @@
     "id": "B09-offre-introuvable"
   },
   {
+    "id": "B09-recherche-reservee"
+  },
+  {
     "id": "B09-conversation",
     "reference": "design/reference/screens/B09-conversation.png"
   },
@@ -553,6 +556,57 @@
   },
   {
     "id": "B09-conversation-sans-offre-bas"
+  },
+  {
+    "id": "B22-a-retirer",
+    "reference": "design/reference/screens/B22-a-retirer.png"
+  },
+  {
+    "id": "B22-a-retirer-bas",
+    "reference": "design/reference/screens/B22-a-retirer.png"
+  },
+  {
+    "id": "B22-prix-modifie",
+    "reference": "design/reference/screens/B22-prix-modifie.png"
+  },
+  {
+    "id": "B22-prix-modifie-bas",
+    "reference": "design/reference/screens/B22-prix-modifie.png"
+  },
+  {
+    "id": "B22-rupture-de-stock",
+    "reference": "design/reference/screens/B22-rupture-de-stock.png"
+  },
+  {
+    "id": "B22-non-confirmee"
+  },
+  {
+    "id": "B22-ma-reservation"
+  },
+  {
+    "id": "B22-ma-reservation-bas"
+  },
+  {
+    "id": "B22-annuler"
+  },
+  {
+    "id": "B22-reservation-expiree",
+    "reference": "design/reference/screens/B22-reservation-expiree.png"
+  },
+  {
+    "id": "B22-annulee",
+    "reference": "design/reference/screens/B22-annulee.png"
+  },
+  {
+    "id": "B22-boutique-suspendue",
+    "reference": "design/reference/screens/B22-boutique-suspendue.png"
+  },
+  {
+    "id": "B22-boutique-suspendue-bas",
+    "reference": "design/reference/screens/B22-boutique-suspendue.png"
+  },
+  {
+    "id": "B22-introuvable"
   },
   {
     "id": "B15-aucun-plan-dans-tes-zones",

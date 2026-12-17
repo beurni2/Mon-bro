@@ -997,6 +997,82 @@ export const labCompare = {
   expiredNow: "2026-12-04T18:05:00.000Z",
 };
 
+/** B22's data (slice 7a), as handoff 3's part 1 F37 to F43 draw Ben's reservation of the Hisense at
+ * Wend Électronique · Pissy: reviewed and reserved on 2 December at 14 h, to collect before 3 December
+ * at 14 h, 125 000 F CFA paid at the counter and nothing before; read at 14:05. F40: the Hisense went
+ * to 135 000 F CFA before he reserved; F42: its last unit went first. F39 reads it at 14:01 on
+ * 3 December; F41 after Ben cancelled it; F43 after Wend Électronique was suspended. The request,
+ * valid until 9 December at 10 h, may resume. In the shapes src/api/reservations.ts keeps; the
+ * reference is the contract's pattern, not F39's « R-3218 ». */
+const wendPickup = {
+  address: "Pissy · rue du marché · Ouagadougou",
+  landmark: "rue du marché",
+  hours: (["monday", "tuesday", "wednesday", "thursday", "friday", "saturday"] as const).map((day) => ({
+    day,
+    opens: "08:00",
+    closes: "18:00",
+  })),
+};
+const reservedProduct = { variant: hisenseModel, condition: "new" as const, alternative: false };
+const reservePreview = {
+  branch: wendPissy,
+  product: reservedProduct,
+  quantity: 1,
+  total: 125_000,
+  amountDue: 125_000,
+  deadline: "2026-12-03T14:00:00.000Z",
+  pickup: wendPickup,
+  serverTime: "2026-12-02T14:00:00.000Z",
+};
+const benReservation = {
+  id: "res_tv43_wend",
+  reference: "R3K8-4TXD",
+  state: "reserved" as "reserved" | "cancelled" | "expired" | "collected" | "resolved",
+  branch: wendPissy,
+  product: reservedProduct,
+  quantity: 1,
+  total: 125_000,
+  amountDue: 125_000,
+  deadline: "2026-12-03T14:00:00.000Z",
+  onHold: false,
+  createdAt: "2026-12-02T14:00:00.000Z",
+  version: 1,
+  intentId: "int_tv43_a",
+  offerId: hisenseOffer.id,
+  offerVersion: 1,
+  unitPrice: 125_000,
+  fees: [] as { label: string; amount: number }[],
+  pickup: wendPickup,
+  standing: "active" as "active" | "suspended",
+  threadId: "thr_tv43_wend" as string | null,
+  serverTime: "2026-12-02T14:05:00.000Z",
+};
+export const labReserve = {
+  now: "2026-12-02T14:00:00.000Z",
+  offer: hisenseOffer,
+  preview: reservePreview,
+  /** F40: the Hisense at 135 000 F CFA since 13:55, Ben having seen 125 000 F CFA on B09. */
+  revised: {
+    ...hisenseOffer,
+    ...theirTerms(hisenseModel, 135_000, 6),
+    version: 2,
+    revisedAt: "2026-12-02T13:55:00.000Z",
+    previous: { ...theirTerms(hisenseModel, 125_000, 6), version: 1, quantity: 1 },
+  },
+  revisedPreview: { ...reservePreview, total: 135_000, amountDue: 135_000 },
+  seenTotal: 125_000,
+  reservation: benReservation,
+  readAt: "2026-12-02T14:05:00.000Z",
+  /** F39: read a minute after its deadline. */
+  expiredAt: "2026-12-03T14:01:00.000Z",
+  /** F41: cancelled by Ben at 15 h, read then. */
+  cancelled: { ...benReservation, state: "cancelled" as const, version: 2, serverTime: "2026-12-02T15:00:00.000Z" },
+  cancelledAt: "2026-12-02T15:00:00.000Z",
+  /** F43: Wend Électronique suspended since; still to collect until its deadline (FQ46). */
+  suspended: { ...benReservation, standing: "suspended" as const },
+  request: { state: "active" as const, expiresAt: "2026-12-09T10:00:00.000Z", title: "Téléviseur 43 pouces" },
+};
+
 /** B09 / Conversation and M06 / Conversation (slice 6c), as handoff 3's part 1 F35 and F36 and part 2
  * F27 draw them: Ben asks Maison Awa · Gounghin about its TCL at 12:40 on 2 December, the branch
  * answers at 12:45, read at 12:50; F36 the question alone. Built from components: the thread read

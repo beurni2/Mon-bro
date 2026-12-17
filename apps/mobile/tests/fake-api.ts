@@ -253,6 +253,11 @@ export const world: {
   threads: FakeThread[];
   /** Part 6d: the reports of a thread's messages, as Studio would receive them. */
   reports: FakeReport[];
+  /** Slice 7a (B22): the buyer's reservations as the server keeps them, each offer's free units
+   * (plenty when left out), and the deadline reserving now gives (24 hours on when null; FQ47). */
+  reservations: FakeReservation[];
+  units: Record<string, number>;
+  holdUntil: string | null;
 } = {
   profile: newAccount(),
   open: {},
@@ -289,6 +294,9 @@ export const world: {
   theirOffers: [],
   threads: [],
   reports: [],
+  reservations: [],
+  units: {},
+  holdUntil: null,
 };
 
 const branchBody = (branch: Branch) => ({
@@ -1921,6 +1929,166 @@ function theirOffersAnswer(
   return null;
 }
 
+// Slice 7a (B22): reserving an offer, reading and cancelling the reservation (the api lane's PR #164).
+
+export type FakeReservation = Record<string, unknown> & {
+  id: string;
+  reference: string;
+  state: string;
+  version: number;
+  intent_id: string;
+  offer_id: string;
+  quantity: number;
+  deadline: string;
+  on_hold: boolean;
+};
+
+/** Where Wend Électronique · Pissy hands over, as a reservation and its review name it. */
+export const WEND_PICKUP = {
+  address: "Rue fictive 12, Pissy",
+  landmark: "Face à la pharmacie fictive",
+  hours: [
+    { day: "monday", opens: "08:00", closes: "18:00" },
+    { day: "tuesday", opens: "08:00", closes: "18:00" },
+    { day: "wednesday", opens: "08:00", closes: "18:00" },
+    { day: "thursday", opens: "08:00", closes: "18:00" },
+    { day: "friday", opens: "08:00", closes: "18:00" },
+    { day: "saturday", opens: "09:00", closes: "13:00" },
+  ],
+};
+
+/** What B22 never shows, planted in every reservation the fake answers: its whitelist drops them
+ * (T9, T13): the purchase behind it and the storefront it links to. */
+export const RESERVATION_SENTINELS = { purchase: "pur_sentinel_b22", storefront: "sto_sentinel_b22" };
+
+const DAY_MS = 24 * 3_600_000;
+const deadlineNow = () => world.holdUntil ?? new Date(Date.parse(world.intentTime) + DAY_MS).toISOString();
+
+/** A reservation as the server answers its buyer: past its deadline it reads expired at this read,
+ * unless a case holds it (T1). */
+const servedReservation = (one: FakeReservation) => ({
+  ...one,
+  ...(one.state === "reserved" && !one.on_hold && Date.parse(one.deadline) <= Date.parse(world.intentTime)
+    ? { state: "expired" }
+    : {}),
+  server_time: world.intentTime,
+});
+
+/** A reservation of the buyer's, as the server would have made it from an offer (or as a test plants
+ * it): Wend Électronique's Hisense, to collect by tomorrow at 08:00. */
+export function reservation(offer: FakeTheirOffer, more: Partial<FakeReservation> = {}): FakeReservation {
+  const n = world.reservations.length + 1;
+  const one: FakeReservation = {
+    id: `res_${String(n)}`,
+    reference: `K7Q${"MNPQRSTUVW"[n % 10] ?? "M"}-4TXD`,
+    state: "reserved",
+    branch: offer.branch,
+    product: offer.product,
+    quantity: offer.quantity as number,
+    total_xof: offer.total_xof,
+    amount_due_xof: offer.total_xof,
+    deadline: deadlineNow(),
+    on_hold: false,
+    stock_exception: false,
+    purchase_id: RESERVATION_SENTINELS.purchase,
+    created_at: world.intentTime,
+    version: 1,
+    intent_id: offer.intent_id,
+    offer_id: offer.id,
+    offer_version: offer.version,
+    unit_price_xof: offer.unit_price_xof,
+    fees: offer.fees,
+    pickup: WEND_PICKUP,
+    branch_standing: "active",
+    storefront_id: RESERVATION_SENTINELS.storefront,
+    ...threadIdOf(offer.intent_id, (offer.branch as { id: string }).id),
+    ...more,
+  };
+  world.reservations.push(one);
+  return one;
+}
+
+/** `previewReservation` and `createReservation`'s checks, in the contract's order (RESERVE_CHECKS). */
+function reserveRefusal(sent: Record<string, unknown>): Response | { offer: FakeTheirOffer; intent: FakeIntent } {
+  const source = (sent.source ?? {}) as { offer_id?: unknown; offer_version?: unknown };
+  const shown = typeof source.offer_id === "string" ? shownOffer(source.offer_id) : null;
+  if (!shown) return refusal(404, "NOT_FOUND");
+  const { offer, intent } = shown;
+  if (typeof source.offer_version !== "number" || source.offer_version > offer.version)
+    return refusal(422, "INVALID_REQUEST", { param: "source.offer_version" });
+  if (source.offer_version === offer.version) {
+    const own: [string, unknown][] = [
+      ["branch_id", (offer.branch as { id: string }).id],
+      ["variant_id", (offer.product as { variant: { id: string } }).variant.id],
+      ["quantity", offer.quantity],
+      ["accepted_total_xof", offer.total_xof],
+    ];
+    const other = own.find(([field, value]) => sent[field] !== value);
+    if (other) return refusal(422, "INVALID_REQUEST", { param: other[0] });
+  }
+  if (
+    source.offer_version < offer.version ||
+    offer.state === "to_reconfirm" ||
+    Date.parse(offer.valid_until as string) <= Date.parse(world.intentTime)
+  )
+    return refusal(409, "OFFER_STALE");
+  if (offer.state !== "active" || !["active", "expired"].includes(intent.state)) return refusal(409, "STATE_CONFLICT");
+  if (intent.state === "expired" || Date.parse(intent.expires_at) <= Date.parse(world.intentTime))
+    return refusal(409, "INTENT_EXPIRED");
+  const free = world.units[offer.id];
+  if (free !== undefined && free < (offer.quantity as number))
+    return refusal(409, "STOCK_CONFLICT", { available: free });
+  return shown;
+}
+
+function reservationsAnswer(method: string, path: string, ifMatch: string | undefined, body: unknown): Response | null {
+  if (method === "POST" && (path === "/v1/reservation-previews" || path === "/v1/reservations")) {
+    const checked = reserveRefusal((body ?? {}) as Record<string, unknown>);
+    if (checked instanceof Response) return checked;
+    const { offer } = checked;
+    if (path === "/v1/reservation-previews")
+      return json(200, {
+        branch: offer.branch,
+        product: offer.product,
+        quantity: offer.quantity,
+        total_xof: offer.total_xof,
+        amount_due_xof: offer.total_xof,
+        deadline: deadlineNow(),
+        pickup: WEND_PICKUP,
+        server_time: world.intentTime,
+      });
+    const made = reservation(offer);
+    offer.state = "reserved";
+    checked.intent.state = "reserved";
+    if (world.units[offer.id] !== undefined) world.units[offer.id] = (world.units[offer.id] ?? 0) - made.quantity;
+    return json(201, servedReservation(made));
+  }
+  const one = /^\/v1\/reservations\/([^/]+)$/.exec(path);
+  if (method === "GET" && one) {
+    const found = world.reservations.find((it) => it.id === one[1]);
+    return found ? json(200, servedReservation(found)) : refusal(404, "NOT_FOUND");
+  }
+  const cancelled = /^\/v1\/reservations\/([^/]+)\/cancellation$/.exec(path);
+  if (method === "POST" && cancelled) {
+    const found = world.reservations.find((it) => it.id === cancelled[1]);
+    if (!found) return refusal(404, "NOT_FOUND");
+    if (ifMatch !== `"${String(found.version)}"`)
+      return refusal(409, "VERSION_CONFLICT", { current_version: found.version });
+    if (servedReservation(found).state !== "reserved") return refusal(409, "STATE_CONFLICT");
+    found.state = "cancelled";
+    found.version += 1;
+    // The units go back once, and the request is active again while it's still valid (spec §14).
+    const offer = world.theirOffers.find((it) => it.id === found.offer_id);
+    if (offer?.state === "reserved") offer.state = "active";
+    if (offer && world.units[offer.id] !== undefined)
+      world.units[offer.id] = (world.units[offer.id] ?? 0) + found.quantity;
+    const intent = world.intents.find((it) => it.id === found.intent_id);
+    if (intent?.state === "reserved") intent.state = "active";
+    return json(201, servedReservation(found));
+  }
+  return null;
+}
+
 /** The request's thread with a branch, as an offer or a lead names it once it's open. */
 const threadIdOf = (intentId: string, branchId: string) => {
   const one = threadOf(intentId, branchId);
@@ -2628,6 +2796,7 @@ export function answer(
     suggestionsAnswer(method, path, query, ifMatch, body) ??
     offersAnswer(method, path, ifMatch, body) ??
     theirOffersAnswer(method, path, query, ifMatch) ??
+    reservationsAnswer(method, path, ifMatch, body) ??
     threadsAnswer(method, path, query, body) ??
     leadsAnswer(method, path, query) ??
     buyerAnswer(method, path, body);
@@ -2726,6 +2895,9 @@ export async function installFakeApi(): Promise<void> {
   world.theirOffers = [];
   world.threads = [];
   world.reports = [];
+  world.reservations = [];
+  world.units = {};
+  world.holdUntil = null;
   sentCount = 0;
   resetFiles();
   backs.length = 0;

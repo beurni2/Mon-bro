@@ -52,6 +52,8 @@ import {
   isZoneList,
   type MovementBody,
   type StockLineBody,
+  isReservation,
+  isReservationPreview,
 } from "../src/api/shapes.ts";
 
 type Content = { examples?: Record<string, { value: unknown }> };
@@ -690,4 +692,70 @@ test("a report's receipt is read as the contract gives it: its id and when it wa
   expect(isReportReceipt({ ...receipt, received_at: "hier" })).toBe(false);
   // A field the contract adds later is no reason to refuse the receipt.
   expect(isReportReceipt({ ...receipt, something_new: 1 })).toBe(true);
+});
+
+test("a reservation's preview and the reservation are read as the contract gives them; one missing what B22 shows is refused (app/st2-reservations)", () => {
+  const previews = examples("previewReservation") as Record<string, unknown>[];
+  expect(previews.length).toBeGreaterThan(0);
+  for (const value of previews) expect(isReservationPreview(value)).toBe(true);
+  const reservations = [
+    ...examples("createReservation"),
+    ...examples("getReservation"),
+    ...examples("cancelReservation"),
+  ] as Record<string, unknown>[];
+  expect(reservations.length).toBeGreaterThan(2);
+  for (const value of reservations) expect(isReservation(value)).toBe(true);
+  expect(new Set(reservations.map((one) => one.state))).toEqual(new Set(["reserved", "expired", "cancelled"]));
+  const [preview] = previews as [Record<string, unknown>];
+  const [reservation] = reservations as [Record<string, unknown>];
+  // What F37's review shows, each one required.
+  for (const field of [
+    "branch",
+    "product",
+    "quantity",
+    "total_xof",
+    "amount_due_xof",
+    "deadline",
+    "pickup",
+    "server_time",
+  ])
+    expect([field, isReservationPreview({ ...preview, [field]: undefined })]).toEqual([field, false]);
+  // What the reservation's page shows and sends back, each one required.
+  for (const field of [
+    "id",
+    "reference",
+    "state",
+    "branch",
+    "product",
+    "quantity",
+    "total_xof",
+    "amount_due_xof",
+    "deadline",
+    "on_hold",
+    "version",
+    "intent_id",
+    "offer_id",
+    "pickup",
+    "branch_standing",
+    "server_time",
+  ])
+    expect([field, isReservation({ ...reservation, [field]: undefined })]).toEqual([field, false]);
+  expect(isReservation({ ...reservation, total_xof: 1.5 })).toBe(false);
+  expect(isReservation({ ...reservation, amount_due_xof: -1 })).toBe(false);
+  expect(isReservation({ ...reservation, state: "held" })).toBe(false);
+  expect(isReservation({ ...reservation, reference: "k7qm-4txd" })).toBe(false);
+  expect(isReservation({ ...reservation, branch_standing: "closed" })).toBe(false);
+  expect(
+    isReservation({
+      ...reservation,
+      pickup: { address: "x", hours: [{ day: "lundi", opens: "08:00", closes: "18:00" }] },
+    }),
+  ).toBe(false);
+  // No thread yet, no landmark: still a reservation.
+  expect(isReservation({ ...reservation, thread_id: undefined })).toBe(true);
+  expect(isReservation({ ...reservation, pickup: { ...(reservation.pickup as object), landmark: undefined } })).toBe(
+    true,
+  );
+  // A field the contract adds later is no reason to refuse it.
+  expect(isReservation({ ...reservation, something_new: 1 })).toBe(true);
 });

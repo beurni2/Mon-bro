@@ -54,6 +54,9 @@ import type {
   StockPage,
   StorefrontPreview,
   ReportReceipt,
+  Reservation,
+  ReservationCreate,
+  ReservationPreview,
   Thread,
   ThreadMessage,
   ThreadList,
@@ -149,6 +152,11 @@ export type ThreadMessagePageBody = Static<typeof ThreadMessagePage>;
 export type ThreadListBody = Static<typeof ThreadList>;
 /** Slice 6d (B09, M06): a message reported to Studio, its receipt. */
 export type ReportReceiptBody = Static<typeof ReportReceipt>;
+/** Slice 7a (B22): what reserving would hold, a reservation for its buyer, and what reserving sends
+ * (a request: checked at compile time, not by a guard). */
+export type ReservationPreviewBody = Static<typeof ReservationPreview>;
+export type ReservationBody = Static<typeof Reservation>;
+export type ReservationCreateBody = Static<typeof ReservationCreate>;
 /** An invitation waiting for the caller, with what it would give at its branch: the api lane adds
  * `capabilities` in its slice 7 (agreed 2026-12-10); until the contract has it, it may be absent. */
 export type InvitationBody = ProBody["invitations"][number];
@@ -1109,3 +1117,63 @@ export const isThreadList = (value: unknown): value is ThreadListBody =>
  * decides later. */
 export const isReportReceipt = (value: unknown): value is ReportReceiptBody =>
   isObject(value) && isText(value.id) && isInstant(value.received_at);
+
+// Stage 2, slice 7a: reserving an offer (B22; spec §14; T1, T13, T72; FQ46, FQ47).
+
+/** Where and when to collect: the branch's address, an optional landmark, its hours. */
+const isPickupPlace = (value: unknown) =>
+  isObject(value) && isText(value.address) && isOptionalText(value.landmark) && isListOf(value.hours, isPeriod);
+
+/** The offer's product as reserved (T72). */
+const isReservedProduct = (value: unknown) =>
+  isObject(value) &&
+  isVariantSummary(value.variant) &&
+  isWhole(value.catalog_version, 1) &&
+  isCondition(value.condition) &&
+  typeof value.alternative === "boolean";
+
+const RESERVATION_STATES = ["reserved", "collected", "cancelled", "expired", "resolved"];
+const RESERVATION_REFERENCE = /^[A-Z0-9]{4}-[A-Z0-9]{4}$/;
+
+/** `POST /v1/reservation-previews` (B22 / À retirer): what reserving now would hold, its deadline by
+ * the server's clock (T1; FQ47). */
+export const isReservationPreview = (value: unknown): value is ReservationPreviewBody =>
+  isObject(value) &&
+  isBranchRef(value.branch) &&
+  isReservedProduct(value.product) &&
+  isWhole(value.quantity, 1) &&
+  isWhole(value.total_xof, 0) &&
+  isWhole(value.amount_due_xof, 0) &&
+  isInstant(value.deadline) &&
+  isPickupPlace(value.pickup) &&
+  isInstant(value.server_time);
+
+/** `POST /v1/reservations`, `GET /v1/reservations/{id}` and its cancellation (B22): a reservation for
+ * its buyer, never its code (T13). */
+export const isReservation = (value: unknown): value is ReservationBody =>
+  isObject(value) &&
+  isText(value.id) &&
+  typeof value.reference === "string" &&
+  RESERVATION_REFERENCE.test(value.reference) &&
+  oneOf(...RESERVATION_STATES)(value.state) &&
+  isBranchRef(value.branch) &&
+  isReservedProduct(value.product) &&
+  isWhole(value.quantity, 1) &&
+  isWhole(value.total_xof, 0) &&
+  isWhole(value.amount_due_xof, 0) &&
+  isInstant(value.deadline) &&
+  typeof value.on_hold === "boolean" &&
+  typeof value.stock_exception === "boolean" &&
+  isText(value.purchase_id) &&
+  isInstant(value.created_at) &&
+  isWhole(value.version, 1) &&
+  isText(value.intent_id) &&
+  isText(value.offer_id) &&
+  isWhole(value.offer_version, 1) &&
+  isWhole(value.unit_price_xof, 0) &&
+  isListOf(value.fees, isOfferFee) &&
+  isPickupPlace(value.pickup) &&
+  oneOf("active", "suspended")(value.branch_standing) &&
+  isOptional(value.storefront_id, isText) &&
+  isOptional(value.thread_id, isText) &&
+  isInstant(value.server_time);

@@ -1273,5 +1273,40 @@ describe("M07 and M11 (slice 6)", () => {
       const style = StyleSheet.flatten(totals.props.style as StyleProp<ViewStyle>);
       expect(style?.flexDirection ?? "column").toBe(row ? "row" : "column");
     });
+
+    // B22 / Prix modifié (F40): at 320 points the old total broke before « CFA » beside the new one in
+    // the amount's size; below 360 points at the text's size the two stack.
+    test.each([
+      [390, 2, "stacks", false],
+      [390, 1.3, "stacks", false],
+      [320, 1, "stacks", false],
+      [390, 1, "keeps them side by side", true],
+    ])("%i points at text ×%d, F40's two totals %s", async (width, fontScale, _what, row) => {
+      Dimensions.set({ window: { ...window, width, fontScale } });
+      await show("B22-prix-modifie");
+      const totals = screen.getByTestId("reserve-totals");
+      const style = StyleSheet.flatten(totals.props.style as StyleProp<ViewStyle>);
+      expect(style?.flexDirection ?? "column").toBe(row ? "row" : "column");
+    });
+  });
+});
+
+describe("B22's status cards (F39, F41, F43)", () => {
+  const edgeOf = (node: TestInstance) =>
+    (
+      Object.assign({}, ...[node.props.style as object | object[]].flat(3).filter(Boolean)) as {
+        borderLeftColor?: string;
+      }
+    ).borderLeftColor;
+
+  // The frames draw these cards on the neutral panel's control edge, not forest or critical: the
+  // shots of `6c6c5de` had the expired and cancelled cards in forest and the suspended one in red.
+  test.each([
+    ["B22-reservation-expiree", "reservation-status"],
+    ["B22-annulee", "reservation-status"],
+    ["B22-boutique-suspendue", "reservation-suspended"],
+  ])("%s: %s on the control edge, its words saying the state", async (id, testID) => {
+    await show(id);
+    expect(edgeOf(screen.getByTestId(testID))).toBe(color.control);
   });
 });
