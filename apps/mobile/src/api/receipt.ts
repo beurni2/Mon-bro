@@ -2,9 +2,10 @@
 // `getPurchase` is read for its buyer alone (anyone else NOT_FOUND, T7) and whitelisted to what B23 and
 // B24 show (`ownPurchase`): the reference, the state, whether a case holds it, the receipt once handed
 // over (spec §14, immutable: the product as reserved, the quantity, the branch as it was at the
-// handover, paid at the counter apart from paid through the partner, what remains, the shop's receipt
-// number, the handover's time), the buyer's own review (the five ratings, the text, when, whether Studio hid it, the branch's response)
-// and whether it may still be reviewed. Memory only (src/api/keys.ts `purchase`, T14): B23 / Déjà
+// handover, the warranty and each fee's label and amount of the offer's version reserved, paid at the
+// counter apart from paid through the partner, what remains, the shop's receipt number, the
+// handover's time), the buyer's own review (the five ratings, the text, when, whether Studio hid it,
+// the branch's response) and whether it may still be reviewed. Memory only (src/api/keys.ts `purchase`, T14): B23 / Déjà
 // remis reads the same query for « Remis le … », so one key keeps one shape.
 // `createReview` (spec §20): one review per purchase, five ratings kept apart and an optional text,
 // under one key for every retry of the same review (T54); its answer is the review as its author reads
@@ -38,6 +39,10 @@ export type OwnReceipt = {
   quantity: number;
   /** The branch's name and zone as they were at the handover. */
   branch: { name: string; zone: string };
+  /** The warranty of the offer's version reserved, in months: 0 for none (T72). */
+  warrantyMonths: number;
+  /** The fees of the offer's version reserved, already in the total (spec §5): none when empty. */
+  fees: readonly { label: string; amount: number }[];
   total: number;
   paidAtCounter: number;
   paidOnline: number;
@@ -91,6 +96,8 @@ export const ownPurchase = (body: PurchaseBody): MyPurchase => ({
         },
         quantity: body.receipt.quantity,
         branch: { name: body.receipt.branch.name, zone: body.receipt.branch.zone.name },
+        warrantyMonths: body.receipt.warranty_months,
+        fees: body.receipt.fees.map((fee) => ({ label: fee.label, amount: fee.amount_xof })),
         total: body.receipt.total_xof,
         paidAtCounter: body.receipt.paid_at_counter_xof,
         paidOnline: body.receipt.paid_online_xof,

@@ -1,13 +1,14 @@
 // B24 · Mon reçu (ux §15; spec §14, §20; T47, T49, T51; docs/plans/stage-2-app-receipt.md), as
 // handoff 3's part 1 draws it:
 // - F49 · Payé en boutique: « Achat vérifié », the heading, the product's head with its catalog photo
-//   labelled, the forest card (« Payé au comptoir » and its amount, « Payé en ligne », « Reste à
-//   payer »), the receipt's rows, then « Comment s’est passé ton achat ? »: each of the five aspects
-//   with one score from 1 to 5, « Ton commentaire · facultatif », « Publier mon avis ».
+//   labelled, the forest card (« Payé au comptoir » and its amount, « Payé en ligne », « Frais » or
+//   each fee by its label, « Reste à payer »), the receipt's rows with « Garantie », then « Comment
+//   s’est passé ton achat ? »: each of the five aspects with one score from 1 to 5, « Ton
+//   commentaire · facultatif », « Publier mon avis ».
 // - F50 · Avis déjà donné: the same receipt, then « Ton avis est enregistré » with the review given.
-// F49's « Garantie » and « Frais » aren't on the receipt (the contract's `Receipt`), so « Reste à
-// payer » (ux §15) takes « Frais »'s place; « Obtenir de l’aide pour cet achat » waits for B30
-// (slice 10). Every word comes from src/requests/receiptWords.ts; this file only draws it.
+// « Reste à payer » (ux §15's outstanding amount) follows F49's « Frais » in the card; « Obtenir de
+// l’aide pour cet achat » waits for B30 (slice 10). Every word comes from
+// src/requests/receiptWords.ts; this file only draws it.
 import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 
 import { ASPECTS, type Aspect, type Ratings } from "../api/receipt.ts";
@@ -195,7 +196,8 @@ function GivenCard({ given }: { given: GivenView }) {
   );
 }
 
-/** F49's forest card: what was paid at the counter, then online and what remains, heard as one. */
+/** F49's forest card: what was paid at the counter, then online, the fees in it and what remains,
+ * heard as one. */
 function PaidCard({ paid }: { paid: PaidView }) {
   const stacked = useStacked();
   return (

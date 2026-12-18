@@ -2019,6 +2019,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B24-avis-masque": () => atEnd(receiptPage(labReceipt.hidden, labReceipt.hiddenAt)),
   "B24-avis-reponse": () => atEnd(receiptPage(labReceipt.answered, labReceipt.answeredAt)),
   "B24-sans-avis": () => atEnd(receiptPage(labReceipt.notReviewable, labReceipt.readAt)),
+  "B24-paye-avec-frais": () => receiptPage(labReceipt.withFees, labReceipt.readAt),
   "B24-chargement": () => receiptPage(null, labReceipt.readAt, {}, { kind: "loading" }),
   "B24-hors-connexion": () => receiptPage(null, labReceipt.readAt, {}, { kind: "offline" }),
   "B24-hors-connexion-lu": () =>

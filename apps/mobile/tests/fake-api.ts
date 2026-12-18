@@ -267,6 +267,9 @@ export const world: {
    * code), and the shop's receipt number of each purchase handed over. */
   redemptions: string[];
   counterReceipts: Record<string, string>;
+  /** The warranty of the offer's version each reservation was made on, by reservation: its receipt
+   * names it with the reservation's fees (the api lane's PR #203; T72). */
+  reservedWarranty: Record<string, number>;
   /** Slice 8c (B24): each purchase's review as its author reads it, and the purchases their buyer may
    * not review (FQ87: someone who worked at the shop). */
   reviews: Record<string, Record<string, unknown>>;
@@ -315,6 +318,7 @@ export const world: {
   handedOver: {},
   redemptions: [],
   counterReceipts: {},
+  reservedWarranty: {},
   reviews: {},
   notReviewable: [],
 };
@@ -2017,7 +2021,8 @@ export function reservation(offer: FakeTheirOffer, more: Partial<FakeReservation
     offer_id: offer.id,
     offer_version: offer.version,
     unit_price_xof: offer.unit_price_xof,
-    fees: offer.fees,
+    // A copy, so an offer's fees changed in place afterwards never move the reservation's (T72).
+    fees: Array.isArray(offer.fees) ? offer.fees.map((fee: unknown) => ({ ...(fee as object) })) : [],
     pickup: WEND_PICKUP,
     branch_standing: "active",
     storefront_id: RESERVATION_SENTINELS.storefront,
@@ -2025,7 +2030,18 @@ export function reservation(offer: FakeTheirOffer, more: Partial<FakeReservation
     ...more,
   };
   world.reservations.push(one);
+  world.reservedWarranty[one.id] = typeof offer.warranty_months === "number" ? offer.warranty_months : 0;
   return one;
+}
+
+/** A receipt's terms (the api lane's PR #203): the warranty and the fees of the offer's version the
+ * reservation was made on, never the offer's as it reads since (T72). As the server's `receiptOf`, it
+ * refuses a reservation without them rather than answer a receipt with none. */
+function receiptTerms(one: FakeReservation) {
+  const warranty = world.reservedWarranty[one.id];
+  if (warranty === undefined || !Array.isArray(one.fees))
+    throw new Error(`the fake has no reserved terms for ${one.id}: make it with reservation()`);
+  return { warranty_months: warranty, fees: one.fees };
 }
 
 /** `previewReservation` and `createReservation`'s checks, in the contract's order (RESERVE_CHECKS). */
@@ -2242,6 +2258,7 @@ const branchPurchaseOf = (one: FakeReservation) => {
             product: one.product,
             quantity: one.quantity,
             branch: one.branch,
+            ...receiptTerms(one),
             total_xof: one.total_xof,
             paid_at_counter_xof: one.total_xof,
             paid_online_xof: 0,
@@ -2359,6 +2376,7 @@ function pickupAnswer(method: string, path: string, body: unknown): Response | n
               product: found.product,
               quantity: found.quantity,
               branch: found.branch,
+              ...receiptTerms(found),
               total_xof: found.total_xof,
               paid_at_counter_xof: found.total_xof,
               paid_online_xof: 0,
@@ -3227,6 +3245,7 @@ export async function installFakeApi(): Promise<void> {
   world.handedOver = {};
   world.redemptions = [];
   world.counterReceipts = {};
+  world.reservedWarranty = {};
   world.reviews = {};
   world.notReviewable = [];
   sentCount = 0;
