@@ -37,7 +37,7 @@ Built from components or the spec, each with its inventory row: the review chose
 
 - `tests/receipt.test.tsx`: B24 opened on a collected purchase shows F49's words and amounts; « Publier mon avis » held until five ratings are chosen, and offline; publishing sends the five ratings and the text once, with one key, and shows F50; a lost answer keeps the key, a changed rating makes a new one; INVALID_REQUEST on `text` shows the field's error and keeps everything; STATE_CONFLICT reads the purchase again; RATE_LIMITED shows the wait; a reviewed purchase opens on F50; a hidden review and a response; not reviewable; NOT_FOUND reads as gone; nothing of the purchase reaches the persisted cache.
 - `tests/receipt-words.test.ts`: the rows, the amounts with narrow no-break spaces, the dates, the heading by what was paid.
-- `tests/pickup.test.tsx`: « Voir mon reçu » on B23 / Déjà remis opens B24.
+- `tests/receipt.test.tsx` again, and `tests/pickup-words.test.ts`: « Voir mon reçu » on B23 / Déjà remis opens B24.
 - `tests/api-shapes.test.ts`: `getPurchase`'s and `createReview`'s contract examples pass the guards; a review with a rating of 6 or a collected purchase without its receipt doesn't.
 - `tests/lab.test.ts`: every new state renders.
 
