@@ -36,13 +36,25 @@ const byState = (page: Page) => page.getByRole("navigation", { name: "Filtrer pa
 const review = (page: Page) => page.getByRole("form", { name: "Décision proposée" });
 
 /** Presses a button of the page's decision, waits for Studio's server to answer it, and gives that
- * answer as the browser received it. */
+ * answer as Studio's server sent it. It's read through the route, since the browser may not keep a
+ * streamed answer's body once the page has moved on, as "Relire la demande" does (decisions.spec.ts
+ * `actionAnswer`). */
 async function press(page: Page, name: string): Promise<string> {
-  const answered = page.waitForResponse(
-    (r) => r.request().method() === "POST" && new URL(r.url()).pathname.startsWith("/demandes/"),
-  );
+  const path = (url: URL) => url.pathname.startsWith("/demandes/");
+  let answer: string | undefined;
+  await page.route(path, async (route) => {
+    if (route.request().method() !== "POST" || answer !== undefined) {
+      await route.fallback();
+      return;
+    }
+    const response = await route.fetch();
+    answer = await response.text();
+    await route.fulfill({ response });
+  });
   await page.getByRole("button", { name, exact: true }).click();
-  return (await answered).text();
+  await expect.poll(() => answer).toBeDefined();
+  await page.unroute(path);
+  return answer ?? "";
 }
 
 /** The ids the API's answers carry that the page never shows: the merchants', the catalog entry's,
