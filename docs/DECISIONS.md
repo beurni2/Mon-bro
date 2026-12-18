@@ -734,3 +734,17 @@ Consequences: part 3 builds it (migration 0034; `services/api/src/threads.ts` `r
 Links: spec §19, §20; ux S04; `docs/INVARIANTS.md` T1, T13, T24, T54; ADR-042, ADR-057; FQ91; `docs/plans/stage-2-support.md` section 4.3.
 
 Update 2026-12-17 (api lane, `api/st2-request-moderation`): approved by the founder by decision card in the api thread (18:29 UTC, "Merge at c9b41ed"), with PR #187 (slice 8's part 3), which builds it (`services/api/src/threads.ts` `reportThreadMessage`, `services/api/src/studio-moderation.ts`, migration 0034). T24's first bullet names the thread message after the offer.
+
+## ADR-060 · The API deletes voice recordings once transcribed, and a sweep within 24 hours · 2026-12-18 · proposed
+Context: T70 keeps a cloud recording in private storage only while it's processed: deleted after processing, and within 24 hours after a failure (FQ60; ai §16.1). Stage 2A's voice slice (`docs/plans/stage-2a-api.md` section 6) keeps each recording in its own table, `app.voice_recording`, with its object at `monbro-private/voice/<id>` (T14, T15); an `app.upload` belongs to a merchant, holds only images and PDFs (migration 0007) and follows FQ40's discard rules (0009), so a recording isn't one. Deleting stored objects needs the founder's yes (`CLAUDE.md`, "Git"), as ADR-056 had for the branch photos' public copies.
+Decision:
+- **When its transcription ends,** whatever the outcome (a transcript, `AUDIO_UNCLEAR`, `AUDIO_TOO_LONG`, a refused type or size, or the provider's failure), the API records the outcome in the recording's row, commits, then deletes its object and records when Storage removed it (`removed_at`), as 0009 orders a discard. A provider's failure means the person records again; nothing is kept for a retry.
+- **A sweep,** a worker job every 15 minutes, takes every recording whose object isn't removed 23 hours after its upload URL was issued (an upload never transcribed, a removal that failed), marks it failed (`expired`) and deletes its object, so none outlives 24 hours. Turning the voice switch off has the sweep delete the pending ones at once.
+- **Nothing else:** the job deletes only objects under `monbro-private/voice/`; every upload keeps FQ40's rules.
+- Deleting Mon Bro's copy proves nothing about the provider's; counsel checks its terms (FQ22). The transcript stays with its session for its draft's or request's life (T70).
+Alternatives:
+- **Keep recordings until an operator deletes them by hand:** breaks T70's 24 hours, and each deletion would need its own yes.
+- **Keep a failed recording for a retry until the 24 hours:** saves the person a new recording after a provider's timeout, but keeps a voice longer than the work needs; the sweep alone would then carry T70's limit.
+- **Send the audio in the transcription request itself, never stored:** nothing to delete, but a retry on a weak connection uploads it again, and T70 and ai §16.1 plan temporary storage.
+Consequences: the voice slice builds it, with tests under a fake clock: the object gone after a transcript, after `AUDIO_UNCLEAR`, after a provider's failure, and by the sweep before 24 hours for one never transcribed. To undo: revert the slice's deletion and sweep; recordings already deleted stay deleted, and any kept after would need a new decision against T70.
+Links: ai §11.1, §16.1; `docs/INVARIANTS.md` T13, T14, T15, T70; ADR-049, ADR-056; FQ22, FQ40, FQ60, FQ96.
