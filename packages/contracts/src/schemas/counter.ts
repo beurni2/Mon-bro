@@ -312,11 +312,18 @@ export const PurchaseState = named(
 
 export const Receipt = named(
   "Receipt",
-  "The handover's receipt, immutable (spec §14; B24, M17): the product as reserved, the branch, what was paid at the counter and through the partner, what remains, and when it was handed over.",
+  "The handover's receipt, immutable (spec §14; B24, M17): the product as reserved, the branch, the warranty and the fees of the offer's version reserved, what was paid at the counter and through the partner, what remains, and when it was handed over.",
   Type.Object({
     product: OfferProduct,
     quantity: quantity(),
     branch: BranchRef,
+    warranty_months: Type.Integer({
+      minimum: 0,
+      description: "The warranty of the offer's version reserved, in months: 0 for none (T72).",
+    }),
+    fees: Type.Array(OfferFee, {
+      description: "The fees of the offer's version reserved, in the total (spec §5): none when empty (T72).",
+    }),
     total_xof: amountXof("The accepted total."),
     paid_at_counter_xof: amountXof("Collected at the counter."),
     paid_online_xof: amountXof("Collected through the payment partner: 0 for an ordinary reservation."),

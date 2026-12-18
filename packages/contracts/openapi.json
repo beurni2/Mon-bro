@@ -4951,6 +4951,13 @@
                             "name": "Gounghin"
                           }
                         },
+                        "warranty_months": 12,
+                        "fees": [
+                          {
+                            "label": "Installation",
+                            "amount_xof": 5000
+                          }
+                        ],
                         "total_xof": 165000,
                         "paid_at_counter_xof": 165000,
                         "paid_online_xof": 0,
@@ -17875,6 +17882,13 @@
                             "name": "Gounghin"
                           }
                         },
+                        "warranty_months": 12,
+                        "fees": [
+                          {
+                            "label": "Installation",
+                            "amount_xof": 5000
+                          }
+                        ],
                         "total_xof": 165000,
                         "paid_at_counter_xof": 165000,
                         "paid_online_xof": 0,
@@ -18045,6 +18059,13 @@
                             "name": "Gounghin"
                           }
                         },
+                        "warranty_months": 12,
+                        "fees": [
+                          {
+                            "label": "Installation",
+                            "amount_xof": 5000
+                          }
+                        ],
                         "total_xof": 165000,
                         "paid_at_counter_xof": 165000,
                         "paid_online_xof": 0,
@@ -18364,6 +18385,13 @@
                             "name": "Gounghin"
                           }
                         },
+                        "warranty_months": 12,
+                        "fees": [
+                          {
+                            "label": "Installation",
+                            "amount_xof": 5000
+                          }
+                        ],
                         "total_xof": 165000,
                         "paid_at_counter_xof": 165000,
                         "paid_online_xof": 0,
@@ -47010,12 +47038,14 @@
         }
       },
       "Receipt": {
-        "description": "The handover's receipt, immutable (spec §14; B24, M17): the product as reserved, the branch, what was paid at the counter and through the partner, what remains, and when it was handed over.",
+        "description": "The handover's receipt, immutable (spec §14; B24, M17): the product as reserved, the branch, the warranty and the fees of the offer's version reserved, what was paid at the counter and through the partner, what remains, and when it was handed over.",
         "type": "object",
         "required": [
           "product",
           "quantity",
           "branch",
+          "warranty_months",
+          "fees",
           "total_xof",
           "paid_at_counter_xof",
           "paid_online_xof",
@@ -47033,6 +47063,18 @@
           },
           "branch": {
             "$ref": "#/components/schemas/BranchRef"
+          },
+          "warranty_months": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The warranty of the offer's version reserved, in months: 0 for none (T72)."
+          },
+          "fees": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfferFee"
+            },
+            "description": "The fees of the offer's version reserved, in the total (spec §5): none when empty (T72)."
           },
           "total_xof": {
             "type": "integer",

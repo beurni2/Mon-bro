@@ -494,6 +494,8 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "product:OfferProduct",
       "quantity",
       "branch:BranchRef",
+      "warranty_months",
+      "fees:OfferFee[]",
       "total_xof",
       "paid_at_counter_xof",
       "paid_online_xof",
@@ -746,6 +748,8 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "product:OfferProduct",
       "quantity",
       "branch:BranchRef",
+      "warranty_months",
+      "fees:OfferFee[]",
       "total_xof",
       "paid_at_counter_xof",
       "paid_online_xof",
@@ -753,6 +757,9 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "counter_receipt_reference",
       "handed_over_at",
     ],
+    // The branch's own offer's fees, as its receipt keeps them (T72): new to a cashier, who reads the
+    // purchase but never the offer (`confirm_pickups` without `answer_requests`), and the shop's own terms.
+    OfferFee: ["label", "amount_xof"],
     BranchPurchasePage: ["items:BranchPurchaseSummary[]", "next_cursor", "server_time"],
     BranchPurchaseSummary: [
       "id",
