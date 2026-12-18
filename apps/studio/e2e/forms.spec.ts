@@ -190,6 +190,19 @@ const PAGES: readonly Shown[] = [
     forms: 1,
     choices: { getStudioMessageReport: "example=open" },
   },
+  // S05: the queue's zone filter is a search in the address (a zone's id, nothing private).
+  {
+    path: "/demandes",
+    heading: "Demandes signalées",
+    forms: 1,
+    choices: { listStudioIntentReports: "example=web-intents-queue" },
+  },
+  {
+    path: "/demandes/int_tv43_r",
+    heading: "Revoir la modération de la demande",
+    forms: 2,
+    choices: { getStudioIntent: "example=web-intent" },
+  },
   {
     path: "/catalogue/photos",
     heading: "Photothèque",

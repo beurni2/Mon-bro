@@ -13,6 +13,7 @@
 import { messageOf } from "@monbro/contracts";
 
 import { CASE_FIXTURES } from "./case-fixtures.ts";
+import { INTENT_FIXTURES } from "./intent-fixtures.ts";
 import { PHOTO_FIXTURES } from "./photo-fixtures.ts";
 import { MESSAGE_FIXTURES } from "./message-fixtures.ts";
 import { REVIEW_FIXTURES } from "./review-fixtures.ts";
@@ -96,14 +97,13 @@ const overviewBody = (
   server_time: SERVER_TIME,
 });
 
-// The six queues slice 8's contract counts (api PR #180), given out of F47's order: no reported
-// request waits, and the others have cases.
+// The six queues slice 8's contract counts (api PR #180), given out of F47's order, each with cases.
 const sixQueues = [
   { queue: "message_reports", open: 2 },
   { queue: "support_cases", open: 3 },
   { queue: "verifications", open: 1 },
   { queue: "review_reports", open: 1 },
-  { queue: "intent_reports", open: 0 },
+  { queue: "intent_reports", open: 4 },
   { queue: "catalog_proposals", open: 2 },
 ];
 
@@ -1684,6 +1684,7 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   // S04's cases (e2e/case-fixtures.ts).
   ...CASE_FIXTURES,
   ...REVIEW_FIXTURES,
+  ...INTENT_FIXTURES,
   ...MESSAGE_FIXTURES,
   // S02's photo library (e2e/photo-fixtures.ts).
   ...PHOTO_FIXTURES,
