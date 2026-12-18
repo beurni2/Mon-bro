@@ -234,10 +234,15 @@ test("a preview the API no longer takes is out of date, nothing merged, and a ne
   }
   await page.getByRole("textbox", { name: "Motif de la décision" }).fill("Même téléviseur.");
   await page.getByRole("button", { name: "Fusionner les références" }).click();
-  await expect(title(page)).toHaveText("Aperçu périmé");
+  await expect(title(page)).toHaveText("Aperçu de fusion périmé");
+  await expect(page.getByText(/^Doublon\s\S.*\s→\sréférence\s\S/u)).toBeVisible();
   await expect(page.getByRole("region", { name: "L’aperçu n’est plus valable" })).toContainText(
     "Rien n’a été fusionné.",
   );
+  await expect(page.getByRole("region", { name: "Fusion prévue" })).toContainText(
+    /Aperçu\sinitial\s*\d.*Doublon\s*\S.*Référence\sconservée\s*\S.*Les\sréférences\shistoriques\set\sles\sengagements\srestent\sconservés\./u,
+  );
+  await expect(page.getByRole("region", { name: "Motif conservé" })).toContainText("Même téléviseur.");
   await accessible(page);
   await shoot(page, "S02-fusion-perimee");
   await page.getByRole("button", { name: "Prévisualiser à nouveau" }).click();
@@ -255,13 +260,13 @@ test("a preview's time runs on the API's clock, and the page shows it out of dat
   await page.getByRole("button", { name: "Prévisualiser la fusion" }).click();
   await expect(page.getByText(/^Aperçu valable encore [123]\s+s$/u)).toBeVisible();
   await page.getByRole("textbox", { name: "Motif de la décision" }).fill("Même téléviseur.");
-  await expect(title(page)).toHaveText("Aperçu périmé", { timeout: 6000 });
+  await expect(title(page)).toHaveText("Aperçu de fusion périmé", { timeout: 6000 });
   await expect(title(page)).toBeFocused();
   await expect(page.getByRole("region", { name: "L’aperçu n’est plus valable" })).toContainText(
     "Rien n’a été fusionné.",
   );
   // The new preview is asked from the page's own out-of-date step, with the reason typed. While it
-  // runs (held here for a moment), the page stays "Aperçu périmé": it never says a merge is on its
+  // runs (held here for a moment), the page stays out of date: it never says a merge is on its
   // way; the new preview takes the focus.
   await mock(context, { getVariant: "example=web-tv-pair" });
   let release: () => void = () => undefined;
@@ -277,7 +282,7 @@ test("a preview's time runs on the API's clock, and the page shows it out of dat
   );
   await page.getByRole("button", { name: "Prévisualiser à nouveau" }).click();
   await expect(page.getByRole("button", { name: "Prévisualiser à nouveau" })).toBeDisabled();
-  await expect(title(page)).toHaveText("Aperçu périmé");
+  await expect(title(page)).toHaveText("Aperçu de fusion périmé");
   await expect(page.getByText("Fusion en cours…")).toHaveCount(0);
   release();
   await expect(title(page)).toHaveText("Fusionner deux références");
@@ -311,7 +316,7 @@ test("a merge that got no answer may have been made: its retry sends the same ke
   await mock(context, { getVariant: "example=web-tv-pair", mergeVariants: "code=409, example=PREVIEW_STALE" });
   await page.getByRole("textbox", { name: "Motif de la décision" }).fill("Même téléviseur, même boîte.");
   await merge.click();
-  await expect(title(page)).toHaveText("Aperçu périmé");
+  await expect(title(page)).toHaveText("Aperçu de fusion périmé");
   const stale = page.getByRole("region", { name: "L’aperçu n’est plus valable" });
   await expect(stale).toContainText("la fusion a peut-être été faite. Vérifiez le doublon avant de recommencer.");
   await expect(stale).not.toContainText("Rien n’a été fusionné.");

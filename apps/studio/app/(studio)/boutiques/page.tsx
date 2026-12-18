@@ -159,59 +159,76 @@ export default async function VerificationQueuePage({
       ) : (
         // The roles keep the table's meaning for assistive technology when it stacks below 960
         // points (globals.css).
-        <table className="datatable" role="table">
-          <caption className="visually-hidden">
-            {status === null
-              ? t("verification.queue.caption")
-              : t("verification.queue.captionFiltered", { status: statusWord(status) })}
-          </caption>
-          <thead role="rowgroup">
-            <tr role="row">
-              <th scope="col" role="columnheader">
-                {t("verification.queue.dossier")}
-              </th>
-              <th scope="col" role="columnheader">
-                {t("verification.queue.status")}
-              </th>
-              <th scope="col" role="columnheader">
-                {t("verification.queue.branches")}
-              </th>
-              <th scope="col" role="columnheader">
-                {t("verification.queue.documents")}
-              </th>
-              <th scope="col" role="columnheader">
-                {t("verification.queue.received")}
-              </th>
-            </tr>
-          </thead>
-          <tbody role="rowgroup">
-            {items.map((item) => (
-              <tr key={item.id} role="row">
-                <th scope="row" role="rowheader">
-                  <Link
-                    className="link-button"
-                    href={`/boutiques/${encodeURIComponent(item.id)}${status === null ? "" : `?file=${status}`}`}
-                    prefetch={false}
-                  >
-                    {item.merchant.business_name}
-                  </Link>
+        <>
+          <table className="datatable verification-queue" role="table">
+            <caption className="visually-hidden">
+              {status === null
+                ? t("verification.queue.caption")
+                : t("verification.queue.captionFiltered", { status: statusWord(status) })}
+            </caption>
+            <thead role="rowgroup">
+              <tr role="row">
+                <th scope="col" role="columnheader">
+                  {t("verification.queue.dossierAndBranches")}
                 </th>
-                <td role="cell" data-label={t("verification.queue.status")}>
-                  {statusWord(item.status)}
-                </td>
-                <td role="cell" data-label={t("verification.queue.branches")}>
-                  {item.branch_count}
-                </td>
-                <td role="cell" data-label={t("verification.queue.documents")}>
-                  {item.document_count}
-                </td>
-                <td role="cell" data-label={t("verification.queue.received")}>
-                  {item.submitted_at === undefined ? t("verification.queue.notSent") : when(item.submitted_at)}
-                </td>
+                <th scope="col" role="columnheader">
+                  {t("verification.queue.stateAndDocuments")}
+                </th>
+                <th scope="col" role="columnheader">
+                  {t("verification.queue.arrivalAndAction")}
+                </th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody role="rowgroup">
+              {items.map((item) => (
+                <tr key={item.id} role="row">
+                  <th scope="row" role="rowheader">
+                    <span className="strong">{item.merchant.business_name}</span>
+                    <span className="cell-line">
+                      {t(
+                        item.branch_count <= 1 ? "verification.queue.branchesOne" : "verification.queue.branchesMany",
+                        {
+                          count: String(item.branch_count),
+                        },
+                      )}
+                    </span>
+                  </th>
+                  <td role="cell" data-label={t("verification.queue.stateAndDocuments")}>
+                    <span className="badge">{statusWord(item.status)}</span>
+                    <span className="cell-line">
+                      {t(
+                        item.document_count > 1
+                          ? "verification.queue.documentsMany"
+                          : "verification.queue.documentsOne",
+                        { count: String(item.document_count) },
+                      )}
+                    </span>
+                  </td>
+                  <td role="cell" data-label={t("verification.queue.arrivalAndAction")}>
+                    <span className="cell-line">
+                      {item.submitted_at === undefined ? t("verification.queue.notSent") : when(item.submitted_at)}
+                    </span>
+                    <Link
+                      className="secondary-button"
+                      href={`/boutiques/${encodeURIComponent(item.id)}${status === null ? "" : `?file=${status}`}`}
+                      prefetch={false}
+                    >
+                      {t("verification.queue.open")}
+                      <span className="visually-hidden">
+                        {" "}
+                        {t("verification.queue.openWhich", { name: item.merchant.business_name })}
+                      </span>
+                    </Link>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="notice inline-icon">
+            <Icon name="info" />
+            <span>{t("verification.queue.note")}</span>
+          </p>
+        </>
       )}
       {next === undefined && cursor === null ? null : (
         <nav className="actions-row" aria-label={t("verification.queue.pages")}>

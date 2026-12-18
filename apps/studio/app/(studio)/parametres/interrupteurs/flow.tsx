@@ -1,13 +1,14 @@
 "use client";
 // S14 / Interrupteurs and its steps (spec §19, §40; ux §19, §27; T1, T44, T54), built from handoff
-// 1's F56 and handoff 2's F45 and F47:
+// 1's F56, handoff 2's F45 and F47, and handoff 3's F36 to F41:
 // - the list (F56): paid joins as the environment allows them, then each feature's switches from
 //   the widest scope to the narrowest, the change each offers, and a new switch at a locality, a
 //   zone, or a merchant or one of its branches found by business name;
 // - a switch's preview (F45, with F56's panel): before (as the list read beside the preview said)
 //   and after, who it affects as counts, the reason, the time the preview has left;
-// - "Aperçu périmé", "Changement déjà en place", "Activation bloquée" (F56's lock), "Interrupteur
-//   modifié", and the refused state (F47).
+// - "Aperçu d'interrupteur périmé" (F36), "Aucun changement à appliquer" (F37), "Activation
+//   refusée" (F38), "Interrupteur modifié" (F39), the new switch's merchant search (F40), the list
+//   with no switch anywhere (F41), and the refused state (F47).
 // Each step posts to one server action (./actions.ts) and shows what comes back; focus moves to
 // the title when the step changes, and to what went wrong when a step fails and stays.
 // The preview counts down from the time the API gave it (T1): the seconds left when it answered,
@@ -29,6 +30,7 @@ import {
   findSwitch,
   flip,
   inPlace,
+  inverseOf,
   paidJoinsOpen,
   pickFrom,
   pickValue,
@@ -65,6 +67,8 @@ interface Shared {
   readonly merchants: MerchantSearch | null;
   readonly badge: string | null;
   readonly environment: Environment;
+  /** When the API answered the list: a date drops its year only when it's the same. */
+  readonly now: string | null;
   readonly act: Act;
   readonly pending: boolean;
   readonly titleRef: RefObject<HTMLHeadingElement | null>;
@@ -130,10 +134,10 @@ export function SwitchFlow({
     document.getElementById("merchant-results")?.focus();
   }, []);
 
-  const shared: Shared = { list, places, merchants, badge, environment, act, pending, titleRef: title, roles };
+  const shared: Shared = { list, places, merchants, badge, environment, now, act, pending, titleRef: title, roles };
   switch (state.view) {
     case "list":
-      return <ListView {...shared} refreshed={refreshed} now={now} canChange={canChange} problem={state.problem} />;
+      return <ListView {...shared} refreshed={refreshed} canChange={canChange} problem={state.problem} />;
     case "preview":
       return <PreviewView key={state.preview.body.preview_id} {...shared} state={state} />;
     case "stale":
@@ -343,6 +347,21 @@ function NewSwitch({ places, merchants, act, pending }: Shared) {
           </p>
         )}
       </form>
+      {found.length === 0 ? null : (
+        <ul className="plain-list" aria-label={t("switches.new.foundList")}>
+          {found.map((merchant) => (
+            <li key={merchant.id} className="card">
+              <p className="strong">{merchant.business_name}</p>
+              <p className="secondary">
+                {t(merchant.branches.length <= 1 ? "switches.new.branchesOne" : "switches.new.branchesMany", {
+                  count: String(merchant.branches.length),
+                  zones: [...new Set(merchant.branches.map((branch) => branch.zone.name))].join(", "),
+                })}
+              </p>
+            </li>
+          ))}
+        </ul>
+      )}
       {localities.length === 0 && found.length === 0 ? null : (
         <form action={act} className="new-switch">
           <input type="hidden" name="intent" value="preview" />
@@ -410,6 +429,10 @@ function NewSwitch({ places, merchants, act, pending }: Shared) {
           </button>
         </form>
       )}
+      <p className="notice inline-icon">
+        <Icon name="info" />
+        <span>{t("switches.new.note")}</span>
+      </p>
     </section>
   );
 }
@@ -430,10 +453,11 @@ function ListView({
   problem,
 }: Shared & {
   readonly refreshed: string | null;
-  readonly now: string | null;
   readonly canChange: boolean;
   readonly problem: Problem | undefined;
 }) {
+  // F41: with no switch anywhere, one table says each feature is closed everywhere.
+  const nothing = list.items.length === 0;
   const features = byFeature(list).map(({ key, switches }) => {
     const heading = `feature-${key}`;
     return (
@@ -507,7 +531,7 @@ function ListView({
   return (
     <>
       <PageHead section={t("switches.section")} badge={badge} title={t("switches.title")} titleRef={titleRef}>
-        <p className="secondary">{t("switches.subtitle")}</p>
+        <p className="secondary">{t(nothing ? "switches.none.subtitle" : "switches.subtitle")}</p>
         {refreshed === null ? null : <p className="secondary">{t("common.refreshed", { time: refreshed })}</p>}
         <p role="status" className="secondary">
           {pending ? t("switches.previewing") : null}
@@ -515,17 +539,56 @@ function ListView({
       </PageHead>
       {problem === undefined ? null : <ProblemPanel problem={problem} step="preview" />}
       <div className="recordgrid switches">
-        <div className="stack">
-          <p className="notice">{t("switches.rule")}</p>
-          {canChange ? (
-            <form action={act} className="features">
-              <input type="hidden" name="intent" value="preview" />
-              {features}
-            </form>
-          ) : (
-            <div className="features">{features}</div>
-          )}
-        </div>
+        {nothing ? (
+          <div className="stack">
+            <table className="datatable features-none" role="table">
+              <caption className="visually-hidden">{t("switches.none.caption")}</caption>
+              <thead role="rowgroup">
+                <tr role="row">
+                  <th scope="col" role="columnheader">
+                    {t("switches.none.feature")}
+                  </th>
+                  <th scope="col" role="columnheader">
+                    {t("switches.none.effective")}
+                  </th>
+                </tr>
+              </thead>
+              <tbody role="rowgroup">
+                {FEATURES.map((key) => (
+                  <tr key={key} role="row">
+                    <th scope="row" role="rowheader">
+                      {featureName(key)}
+                    </th>
+                    <td role="cell" data-label={t("switches.none.effective")}>
+                      {t("switches.noSwitch")}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {canChange ? (
+              <a className="secondary-button wide-button" href="#new-switch">
+                {t("switches.none.create")}
+              </a>
+            ) : null}
+            <p className="notice inline-icon">
+              <Icon name="info" />
+              <span>{t("switches.none.note")}</span>
+            </p>
+          </div>
+        ) : (
+          <div className="stack">
+            <p className="notice">{t("switches.rule")}</p>
+            {canChange ? (
+              <form action={act} className="features">
+                <input type="hidden" name="intent" value="preview" />
+                {features}
+              </form>
+            ) : (
+              <div className="features">{features}</div>
+            )}
+          </div>
+        )}
         <div className="stack">
           <PaidJoinsCard list={list} environment={environment} />
           {canChange ? (
@@ -535,6 +598,7 @@ function ListView({
               merchants={merchants}
               badge={badge}
               environment={environment}
+              now={now}
               act={act}
               pending={pending}
               titleRef={titleRef}
@@ -797,66 +861,134 @@ function StaleView({
   /** Called when its form is sent: the preview it's shown for keeps this view while it runs. */
   readonly onSend?: () => void;
 }) {
+  const set = findSwitch(shared.list, pick);
   const done = unchanged || inPlace(shared.list, pick);
   // Already so with no switch at that scope: the API's no-op for a locality closed by having none,
   // or a narrower scope opened by having none. No change made it so, so no history names one.
-  const none = done && findSwitch(shared.list, pick) === null;
+  const none = done && set === null;
   const words = pickWords({ ...pick, list: shared.list, places: shared.places, merchants: shared.merchants, preview });
-  const title = t(unchanged ? "switches.preview.title" : "switches.stale.title");
-  return (
-    <>
-      <SwitchHead {...shared} title={title} line={subject(pick.key, pick.scope, words)} />
-      {problem === undefined ? null : <ProblemPanel problem={problem} step="preview" />}
-      <div className="recordgrid">
+  if (done) {
+    return (
+      <>
+        <SwitchHead {...shared} title={t("switches.stale.doneHead")} line={subject(pick.key, pick.scope, words)} />
+        {problem === undefined ? null : <ProblemPanel problem={problem} step="preview" />}
         <div className="stack">
-          {done ? (
-            <CircleCard id="stale" icon="check" tone="confirmed" title={t("switches.stale.doneTitle")}>
-              {none ? (
-                <>
-                  <p>{t(pick.enabled ? "switches.stale.noneOn" : "switches.stale.noneOff")}</p>
-                  {pick.enabled && pick.scope !== "locality" ? (
-                    <p className="secondary">{t("switches.preview.narrowOn")}</p>
-                  ) : null}
-                </>
-              ) : (
-                <>
-                  <p>{t(pick.enabled ? "switches.stale.doneOn" : "switches.stale.doneOff")}</p>
-                  <p className="secondary">{t("switches.stale.doneBody")}</p>
-                </>
-              )}
+          {none ? (
+            <CircleCard id="stale" icon="lock" tone="neutral" title={t("switches.stale.noneTitle")}>
+              <p>{t(pick.enabled ? "switches.stale.noneOn" : "switches.stale.noneOff")}</p>
+              {pick.enabled && pick.scope !== "locality" ? (
+                <p className="secondary">{t("switches.preview.narrowOn")}</p>
+              ) : null}
+              <p className="secondary">{t("switches.stale.noEvent")}</p>
             </CircleCard>
           ) : (
             <>
-              {preview === null ? null : <ImpactCard preview={preview} />}
-              <CircleCard id="stale" icon="clock" tone="warn" title={t("switches.stale.card")}>
-                <p>{t("switches.stale.body")}</p>
-                {preview === null ? null : (
-                  <p className="secondary">{t("switches.stale.previewedAt", { time: preview.at })}</p>
-                )}
+              <CircleCard id="stale" icon="check" tone="confirmed" title={t("switches.stale.doneTitle")}>
+                {/* No "Rien n’a été modifié" (F37): a preview that finds it so may follow the
+                    operator's own attempt that got no answer and made it so (T54). */}
+                <p>{t(pick.enabled ? "switches.stale.doneOn" : "switches.stale.doneOff")}</p>
               </CircleCard>
+              <section className="card" aria-labelledby="existing">
+                <h2 id="existing">{t("switches.stale.existing")}</h2>
+                <dl className="rows">
+                  <div className="row">
+                    <dt>{t("switches.stale.currentAndAsked")}</dt>
+                    <dd>{stateWord(pick.enabled)}</dd>
+                  </div>
+                </dl>
+                {set === null ? null : (
+                  <p className="secondary">
+                    {t("switches.stale.lastChange", {
+                      time: formatDateTime(set.changed_at, { now: shared.now ?? set.changed_at }),
+                    })}
+                  </p>
+                )}
+                <p className="secondary">
+                  {t("switches.stale.doneBody")}{" "}
+                  <Link href="/parametres/interrupteurs/historique" prefetch={false}>
+                    {t("switches.historyLink")}
+                  </Link>
+                </p>
+              </section>
             </>
           )}
+          <form action={shared.act} onSubmit={onSend}>
+            <button
+              type="submit"
+              name="intent"
+              value="cancel"
+              className="secondary-button wide-button"
+              disabled={shared.pending}
+            >
+              {t("switches.back")}
+            </button>
+          </form>
+        </div>
+      </>
+    );
+  }
+  const before = set === null ? "none" : set.enabled;
+  return (
+    <>
+      <SwitchHead {...shared} title={t("switches.stale.title")} line={subject(pick.key, pick.scope, words)} />
+      {problem === undefined ? null : <ProblemPanel problem={problem} step="preview" />}
+      <div className="recordgrid">
+        <div className="stack">
+          <CircleCard id="stale" icon="clock" tone="warn" title={t("switches.stale.card")}>
+            <p>{t("switches.stale.body")}</p>
+          </CircleCard>
+          <section className="card" aria-labelledby="stale-asked">
+            <h2 id="stale-asked" className="visually-hidden">
+              {t("switches.stale.recompute")}
+            </h2>
+            <dl className="rows">
+              {preview === null ? null : (
+                <div className="row">
+                  <dt>{t("switches.stale.initial")}</dt>
+                  <dd>{preview.at}</dd>
+                </div>
+              )}
+              <div className="row">
+                <dt>{t("switches.stale.requested")}</dt>
+                <dd>{t("switches.stale.change", { before: stateWord(before), after: stateWord(pick.enabled) })}</dd>
+              </div>
+              <div className="row">
+                <dt>{t("switches.stale.scope")}</dt>
+                <dd>{words}</dd>
+              </div>
+            </dl>
+          </section>
         </div>
         <div className="stack">
           <section className="card" aria-labelledby="stale-actions">
-            <h2 id="stale-actions">{t("switches.stale.actions")}</h2>
+            <h2 id="stale-actions" className="visually-hidden">
+              {t("switches.stale.actions")}
+            </h2>
             <form action={shared.act} onSubmit={onSend} className="decision">
-              {none ? null : done ? (
-                <Link className="secondary-button" href="/parametres/interrupteurs/historique" prefetch={false}>
-                  {t("switches.historyLink")}
-                </Link>
-              ) : (
-                <>
-                  <input type="hidden" name="pick" value={pickValue(pick)} />
-                  <input type="hidden" name="reason" value={reason} />
-                  <button type="submit" name="intent" value="preview" className="primary" disabled={shared.pending}>
-                    {t("switches.stale.again")}
-                  </button>
-                  <button type="button" className="primary" disabled>
-                    {t("switches.preview.confirm")}
-                  </button>
-                </>
-              )}
+              <input type="hidden" name="pick" value={pickValue(pick)} />
+              <div className="field">
+                <label htmlFor="stale-reason" className="card-lead">
+                  {t("switches.stale.reason")}
+                </label>
+                <textarea
+                  id="stale-reason"
+                  name="reason"
+                  className="reason-field"
+                  rows={2}
+                  maxLength={REASON_MAX}
+                  defaultValue={reason}
+                  aria-describedby="stale-reason-help"
+                />
+                <p id="stale-reason-help" className="secondary">
+                  {t("switches.stale.reasonKept")}
+                </p>
+              </div>
+              <button type="submit" name="intent" value="preview" className="primary" disabled={shared.pending}>
+                {t("switches.stale.again")}
+              </button>
+              <button type="button" className="primary" disabled>
+                {t("switches.preview.confirm")}
+              </button>
               <button
                 type="submit"
                 name="intent"
@@ -864,7 +996,7 @@ function StaleView({
                 className="text-button centred"
                 disabled={shared.pending}
               >
-                {t(done ? "switches.back" : "switches.preview.cancel")}
+                {t("switches.preview.cancel")}
               </button>
             </form>
           </section>
@@ -874,11 +1006,14 @@ function StaleView({
   );
 }
 
-/** "Activation bloquée" (F56's lock): paid joins can't be turned on outside `dev` until the
- * partner's evidence is recorded; the API refused before any reason was typed, or at the change
- * (PAID_JOINS_LOCKED, T44). Nothing changed. */
+/** "Activation refusée" (F38): paid joins can't be turned on outside `dev` until the partner's
+ * evidence is recorded; the API refused before any reason was typed, or at the change
+ * (PAID_JOINS_LOCKED, T44). Every attempt at it is refused, so nothing was created or changed. */
 function LockedView({ pick, ...shared }: Shared & { readonly pick: Pick }) {
   const words = pickWords({ ...pick, list: shared.list, places: shared.places, merchants: shared.merchants });
+  // Outside dev, paid joins stay off everywhere until the partner's evidence is in (T44); the list
+  // says so too.
+  const open = paidJoinsOpen(shared.list);
   return (
     <>
       <SwitchHead {...shared} title={t("switches.locked.title")} line={subject(pick.key, pick.scope, words)} />
@@ -886,13 +1021,38 @@ function LockedView({ pick, ...shared }: Shared & { readonly pick: Pick }) {
         <div className="stack">
           <CircleCard id="locked" icon="lock" tone="warn" title={t("switches.locked.card")}>
             <p>{t("switches.locked.body")}</p>
-            <p className="secondary">{t("switches.locked.nothing")}</p>
           </CircleCard>
+          <section className="card" aria-labelledby="locked-asked">
+            <h2 id="locked-asked" className="visually-hidden">
+              {t("switches.locked.states")}
+            </h2>
+            <dl className="rows">
+              {shared.environment === null ? null : (
+                <div className="row">
+                  <dt>{t("switches.locked.environment")}</dt>
+                  <dd>{t(shared.environment === "dev" ? "switches.locked.envDev" : "switches.locked.envProd")}</dd>
+                </div>
+              )}
+              <div className="row">
+                <dt>{t("switches.locked.asked")}</dt>
+                <dd>{stateWord(pick.enabled)}</dd>
+              </div>
+              <div className="row">
+                <dt>{t("switches.locked.effective")}</dt>
+                <dd>{open.length === 0 ? stateWord(false) : t("switches.paid.on", { places: open.join(", ") })}</dd>
+              </div>
+            </dl>
+            <p>{t("switches.locked.simulatedOnly")}</p>
+          </section>
         </div>
         <div className="stack">
           <section className="card" aria-labelledby="locked-actions">
-            <h2 id="locked-actions">{t("switches.stale.actions")}</h2>
+            <h2 id="locked-actions">{t("switches.locked.checks")}</h2>
+            <p>{t("switches.locked.checksBody")}</p>
             <form action={shared.act} className="decision">
+              <button type="button" className="primary" disabled>
+                {t("switches.locked.turnOn")}
+              </button>
               <button type="submit" name="intent" value="cancel" className="secondary-button" disabled={shared.pending}>
                 {t("switches.back")}
               </button>
@@ -904,13 +1064,17 @@ function LockedView({ pick, ...shared }: Shared & { readonly pick: Pick }) {
   );
 }
 
-/** "Interrupteur modifié": what changed, by whom and when, the counts it was decided on, and the
- * reason recorded. Before is what the list said beside the preview; a switch's first version was
- * set by this change, so there was none. When neither says, only after is shown. */
+/** "Interrupteur modifié" (F39): what changed, before and after, where with the branches counted at
+ * the preview, and when it took effect; then who and why, the history, and the way back previewed
+ * at once (the opposite at the same scope, when a switch can undo it). Before is what the list
+ * said beside the preview; a switch's first version was set by this change, so there was none.
+ * When neither says, only after is shown. */
 function AppliedView({ state, ...shared }: Shared & { readonly state: Extract<SwitchState, { view: "applied" }> }) {
   const { change } = state;
   const words = scopeWords(shared.places, change.scope, change.scope_id, change.scope_name, change.scope_zone);
   const was = change.version === 1 ? "none" : state.before === "none" ? null : state.before;
+  const inverse = inverseOf(change);
+  const branches = state.preview.body.impact.branches;
   return (
     <>
       <SwitchHead
@@ -935,15 +1099,11 @@ function AppliedView({ state, ...shared }: Shared & { readonly state: Extract<Sw
             {change.enabled && change.scope !== "locality" ? (
               <p className="secondary">{t("switches.preview.narrowOn")}</p>
             ) : null}
-            {change.by.display_name === undefined ? null : (
-              <p className="secondary">{t("switches.applied.author", { name: change.by.display_name })}</p>
-            )}
           </CircleCard>
-          <ImpactCard preview={state.preview} />
-        </div>
-        <div className="stack">
-          <section className="card" aria-labelledby="recorded">
-            <h2 id="recorded">{t("switches.applied.recorded")}</h2>
+          <section className="card" aria-labelledby="applied-rows">
+            <h2 id="applied-rows" className="visually-hidden">
+              {t("switches.applied.what")}
+            </h2>
             <dl className="rows">
               {was === null ? null : (
                 <div className="row">
@@ -955,12 +1115,52 @@ function AppliedView({ state, ...shared }: Shared & { readonly state: Extract<Sw
                 <dt>{t("switches.preview.after")}</dt>
                 <dd>{stateWord(change.enabled)}</dd>
               </div>
+              <div className="row">
+                <dt>{t("switches.table.scope")}</dt>
+                <dd>
+                  {t(branches <= 1 ? "switches.applied.scopeOne" : "switches.applied.scopeMany", {
+                    scope: words,
+                    count: String(branches),
+                  })}
+                </dd>
+              </div>
+              <div className="row">
+                <dt>{t("switches.preview.takesEffect")}</dt>
+                <dd>{state.effectiveAt}</dd>
+              </div>
             </dl>
+          </section>
+        </div>
+        <div className="stack">
+          <section className="card" aria-labelledby="recorded">
+            <h2 id="recorded">{t("switches.applied.recorded")}</h2>
+            <p className="secondary">
+              {change.by.display_name === undefined
+                ? state.effectiveAt
+                : t("switches.applied.byAt", { name: change.by.display_name, time: state.effectiveAt })}
+            </p>
             <p>{t("switches.applied.reason", { reason: change.reason })}</p>
+          </section>
+          <div className="decision">
+            <Link className="secondary-button" href="/parametres/interrupteurs/historique" prefetch={false}>
+              {t("switches.historyLink")}
+            </Link>
+            {inverse === null ? null : (
+              // The way back is a preview, the same server step as the list's changes.
+              <form action={shared.act} className="decision">
+                <input type="hidden" name="intent" value="preview" />
+                <button
+                  type="submit"
+                  name="pick"
+                  value={pickValue(inverse)}
+                  className="secondary-button"
+                  disabled={shared.pending}
+                >
+                  {t("switches.applied.inverse")}
+                </button>
+              </form>
+            )}
             <form action={shared.act} className="decision">
-              <Link className="secondary-button" href="/parametres/interrupteurs/historique" prefetch={false}>
-                {t("switches.historyLink")}
-              </Link>
               <button
                 type="submit"
                 name="intent"
@@ -971,7 +1171,7 @@ function AppliedView({ state, ...shared }: Shared & { readonly state: Extract<Sw
                 {t("switches.back")}
               </button>
             </form>
-          </section>
+          </div>
         </div>
       </div>
     </>

@@ -347,11 +347,6 @@
       "all": "Tous les dossiers",
       "caption": "Dossiers de vérification",
       "captionFiltered": "Dossiers de vérification · {status}",
-      "dossier": "Dossier",
-      "status": "Statut",
-      "branches": "Boutiques",
-      "documents": "Pièces",
-      "received": "Reçu",
       "notSent": "Pas encore envoyé",
       "emptyTitle": "Aucun dossier à traiter",
       "empty": "Les dossiers envoyés par les boutiques apparaîtront ici.",
@@ -361,7 +356,17 @@
       "unavailableTitle": "File de vérification indisponible",
       "pages": "Pages de la file",
       "next": "Dossiers suivants",
-      "first": "Revenir au début de la file"
+      "first": "Revenir au début de la file",
+      "dossierAndBranches": "Dossier et boutiques",
+      "stateAndDocuments": "État et pièces",
+      "arrivalAndAction": "Arrivée et action",
+      "branchesOne": "{count} boutique",
+      "branchesMany": "{count} boutiques",
+      "documentsOne": "{count} pièce",
+      "documentsMany": "{count} pièces",
+      "open": "Ouvrir le dossier",
+      "openWhich": "· {name}",
+      "note": "L’examen de la boutique et l’éligibilité aux Plans d’offre restent deux états distincts."
     },
     "status": {
       "draft": "Dossier incomplet",
@@ -885,10 +890,9 @@
       "expired": "Délai de l’aperçu dépassé",
       "confirm": "Fusionner les références",
       "saving": "Fusion en cours…",
-      "staleTitle": "Aperçu périmé",
+      "staleTitle": "Aperçu de fusion périmé",
       "staleCard": "L’aperçu n’est plus valable",
       "stale": "Le délai de l’aperçu est dépassé, ou les références ou leur stock ont changé. Prévisualisez à nouveau avant de fusionner.",
-      "previewedAt": "Dernier aperçu · {time}",
       "again": "Prévisualiser à nouveau",
       "actions": "Actions disponibles",
       "blockedTitle": "Fusion bloquée",
@@ -908,7 +912,14 @@
       "unknown": "Le service n’a pas répondu : la fusion a peut-être été faite. Confirmez à nouveau sans rien modifier : elle ne sera faite qu’une fois.",
       "mergeFailedTitle": "Fusion non faite",
       "previewFailedTitle": "Aperçu indisponible",
-      "loading": "Chargement de la fusion…"
+      "loading": "Chargement de la fusion…",
+      "staleLine": "Doublon {source} → référence {target}",
+      "staleMerge": "Fusion prévue",
+      "staleInitial": "Aperçu initial",
+      "staleSource": "Doublon",
+      "staleTarget": "Référence conservée",
+      "staleKept": "Les références historiques et les engagements restent conservés.",
+      "reasonKept": "Motif conservé"
     },
     "entries": {
       "sections": "Pages du catalogue",
@@ -1909,7 +1920,11 @@
       "zone": "Zone {name}",
       "state": "Effet proposé",
       "preview": "Prévisualiser",
-      "unavailable": "Les localités et les zones sont indisponibles : cherchez un commerce, ou modifiez un interrupteur existant."
+      "unavailable": "Les localités et les zones sont indisponibles : cherchez un commerce, ou modifiez un interrupteur existant.",
+      "foundList": "Commerces trouvés",
+      "branchesOne": "{count} boutique · {zones}",
+      "branchesMany": "{count} boutiques · {zones}",
+      "note": "Cet interrupteur ne remplace ni l’inscription des produits ni les contrôles de compatibilité et de zone."
     },
     "preview": {
       "title": "Prévisualiser un interrupteur",
@@ -1947,24 +1962,46 @@
       "cancel": "Annuler"
     },
     "stale": {
-      "title": "Aperçu périmé",
-      "card": "Aperçu périmé",
-      "body": "Le délai de l’aperçu est dépassé ou l’interrupteur a changé. Prévisualisez à nouveau avant de confirmer.",
-      "previewedAt": "Dernier aperçu · {time}",
-      "actions": "Action disponible",
+      "title": "Aperçu d’interrupteur périmé",
+      "card": "L’aperçu n’est plus à jour",
+      "body": "Le délai de l’aperçu est dépassé, ou l’interrupteur ou sa portée ont changé. Recalculez les effets avant de confirmer.",
+      "actions": "Actions disponibles",
       "again": "Prévisualiser à nouveau",
-      "doneTitle": "Changement déjà en place",
-      "doneOn": "Cet interrupteur est déjà activé.",
-      "doneOff": "Cet interrupteur est déjà désactivé.",
+      "doneTitle": "L’état demandé est déjà en place",
+      "doneOn": "L’interrupteur existant est déjà activé.",
+      "doneOff": "L’interrupteur existant est déjà désactivé.",
       "doneBody": "L’historique indique qui a fait ce changement, quand et pourquoi.",
       "noneOff": "Aucun interrupteur n’ouvre cette fonctionnalité à cette portée : elle y est déjà fermée. Rien n’a été modifié.",
-      "noneOn": "Aucun interrupteur ne ferme cette fonctionnalité à cette portée : elle y suit déjà les portées plus larges. Rien n’a été modifié."
+      "noneOn": "Aucun interrupteur ne ferme cette fonctionnalité à cette portée : elle y suit déjà les portées plus larges. Rien n’a été modifié.",
+      "doneHead": "Aucun changement à appliquer",
+      "recompute": "Aperçu à recalculer",
+      "existing": "Interrupteur existant",
+      "currentAndAsked": "État actuel et demandé",
+      "lastChange": "Dernière modification · {time}",
+      "noneTitle": "Aucun interrupteur applicable",
+      "noEvent": "Aucun événement de modification n’est créé.",
+      "asked": "Changement demandé",
+      "initial": "Aperçu initial",
+      "requested": "Changement demandé",
+      "change": "{before} → {after}",
+      "scope": "Portée à vérifier",
+      "reason": "Motif",
+      "reasonKept": "Votre motif est conservé pour le nouvel aperçu."
     },
     "locked": {
-      "title": "Activation bloquée",
-      "card": "Participations payantes hors dev · Désactivées",
-      "body": "Le partenaire et les preuves requises doivent être validés avant toute activation payante.",
-      "nothing": "Rien n’a été modifié."
+      "title": "Activation refusée",
+      "states": "Activation demandée",
+      "environment": "Environnement",
+      "envDev": "dev",
+      "envProd": "Production",
+      "card": "Activation bloquée hors dev",
+      "body": "Les participations payantes restent désactivées. Aucun interrupteur n’a été créé ou modifié.",
+      "asked": "État demandé",
+      "effective": "État effectif",
+      "simulatedOnly": "Les participations simulées restent limitées à l’environnement dev.",
+      "checks": "Contrôles requis",
+      "checksBody": "Partenaire contractuel et preuves du parcours financier à valider.",
+      "turnOn": "Activer les participations payantes"
     },
     "applied": {
       "title": "Interrupteur modifié",
@@ -1973,9 +2010,13 @@
       "off": "{feature} · désactivé",
       "bodyOn": "Activé à cette portée : {scope}.",
       "bodyOff": "Fermé à cette portée : {scope}. Les nouvelles activités y sont suspendues.",
-      "author": "Auteur · {name}",
-      "recorded": "Décision enregistrée",
-      "reason": "Motif · {reason}"
+      "recorded": "Action enregistrée",
+      "reason": "Motif · {reason}",
+      "what": "Ce qui a changé",
+      "scopeOne": "{scope} · {count} boutique",
+      "scopeMany": "{scope} · {count} boutiques",
+      "byAt": "{name} · {time}",
+      "inverse": "Prévisualiser l’action inverse"
     },
     "problem": {
       "previewTitle": "Aperçu indisponible",
@@ -2004,6 +2045,14 @@
       "pages": "Pages de l’historique",
       "older": "Changements plus anciens",
       "newest": "Revenir aux plus récents"
+    },
+    "none": {
+      "subtitle": "Aucune règle d’ouverture enregistrée",
+      "caption": "Les fonctionnalités, sans interrupteur",
+      "feature": "Fonctionnalité",
+      "effective": "État effectif",
+      "create": "Créer un interrupteur",
+      "note": "Toute ouverture demande une portée, un aperçu des effets et un motif. Les contrôles des participations payantes restent applicables."
     }
   },
   "team": {

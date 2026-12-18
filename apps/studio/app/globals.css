@@ -2292,3 +2292,21 @@ td > .hold-tag {
   display: flex;
   justify-content: center;
 }
+
+/* F41: with no switch anywhere, each feature's name leads its row, bold as F41 draws it. */
+.datatable.features-none tbody th {
+  font-weight: 700;
+}
+
+/* F35: each queue row holds two lines per cell and the dossier's button. */
+.datatable.verification-queue tbody th,
+.datatable.verification-queue tbody td {
+  height: auto;
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+.datatable.verification-queue .secondary-button {
+  display: flex;
+  width: 100%;
+  margin-top: 6px;
+}
