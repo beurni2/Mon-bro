@@ -44,6 +44,7 @@ import type {
   LeadPage,
   LocalityList,
   Me,
+  MyReview,
   Merchant,
   OfferCreate,
   OfferRevise,
@@ -52,6 +53,7 @@ import type {
   ProContext,
   Purchase,
   Redemption,
+  ReviewCreate,
   ShopTypeList,
   StaffGrant,
   StaffGrantList,
@@ -173,6 +175,8 @@ export type BranchReservationPageBody = Static<typeof BranchReservationPage>;
 export type PickupCodeBody = Static<typeof PickupCode>;
 export type PickupCodeReissueBody = Static<typeof PickupCodeReissue>;
 export type PurchaseBody = Static<typeof Purchase>;
+export type MyReviewBody = Static<typeof MyReview>;
+export type ReviewCreateBody = Static<typeof ReviewCreate>;
 /** Slice 8b (M16, M17): the branch's purchases, one at the counter, and the handover sent (a request:
  * checked at compile time, not by a guard). */
 export type BranchPurchasePageBody = Static<typeof BranchPurchasePage>;
@@ -1261,8 +1265,8 @@ export const isPickupCode = (value: unknown): value is PickupCodeBody =>
 export const isPickupCodeReissue = (value: unknown): value is PickupCodeReissueBody =>
   isObject(value) && isText(value.reservation_id) && isInstant(value.reissued_at) && isInstant(value.server_time);
 
-/** A handover's receipt (spec §14): what B23 / Déjà remis reads of it is when it was handed over;
- * slice 8c (B24) reads the rest. */
+/** A handover's receipt (spec §14): B23 / Déjà remis reads when it was handed over; B24 the rest
+ * (slice 8c). */
 const isReceipt = (value: unknown) =>
   isObject(value) &&
   isReservedProduct(value.product) &&
@@ -1277,8 +1281,29 @@ const isReceipt = (value: unknown) =>
 
 const PURCHASE_STATES = ["ready", "collected", "cancelled"];
 
+const isRating = (value: unknown) => isWhole(value, 1) && (value as number) <= 5;
+
+/** `POST /v1/purchases/{id}/review` (B24), and a purchase's review once given: the five ratings apart,
+ * each from 1 to 5 (spec §20), the text, the purchase's month, when it was written, whether Studio hid
+ * it, and the branch's one response. Never the buyer's name (FQ44). */
+export const isMyReview = (value: unknown): value is MyReviewBody =>
+  isObject(value) &&
+  isText(value.id) &&
+  isRating(value.price_compliance) &&
+  isRating(value.accuracy) &&
+  isRating(value.availability) &&
+  isRating(value.service) &&
+  isRating(value.collection) &&
+  isOptionalText(value.text) &&
+  typeof value.purchase_month === "string" &&
+  /^[0-9]{4}-(0[1-9]|1[0-2])$/.test(value.purchase_month) &&
+  isOptional(value.response, (one) => isObject(one) && typeof one.text === "string" && isInstant(one.responded_at)) &&
+  typeof value.hidden === "boolean" &&
+  isInstant(value.created_at);
+
 /** `GET /v1/purchases/{id}` (B23, B24): the purchase, for its buyer alone, its receipt once handed
- * over. Its review is slice 8c's to read and guard. */
+ * over (the contract's `PurchaseState`: "collected: handed over, with its receipt", so one collected
+ * without it is refused), and its review once given. */
 export const isPurchase = (value: unknown): value is PurchaseBody =>
   isObject(value) &&
   isText(value.id) &&
@@ -1292,7 +1317,8 @@ export const isPurchase = (value: unknown): value is PurchaseBody =>
   typeof value.on_hold === "boolean" &&
   isText(value.reservation_id) &&
   isInstant(value.deadline) &&
-  isOptional(value.receipt, isReceipt) &&
+  (value.state === "collected" ? isReceipt(value.receipt) : isOptional(value.receipt, isReceipt)) &&
+  isOptional(value.review, isMyReview) &&
   typeof value.reviewable === "boolean" &&
   isInstant(value.server_time);
 

@@ -62,6 +62,8 @@ import { CompareOffers, TheirOfferPage, type CompareProps, type TheirOfferProps 
 import { ReservationPage, ReservationReview } from "../screens/Reservation.tsx";
 import { PickupPage, type CodeProps } from "../screens/Pickup.tsx";
 import { codeSpoken, pickupViewOf, refreshedOf, validOf } from "../requests/pickupWords.ts";
+import { ReceiptPage, type ReceiptPageProps, type ReviewFormProps } from "../screens/Receipt.tsx";
+import { receiptViewOf } from "../requests/receiptWords.ts";
 import { changedOf, productOf, reviewOf, stockOf, viewOf } from "../requests/ReserveFlow.tsx";
 import { dueToday, reservationCardOf, splitReservations } from "../requests/reservationWords.ts";
 import { releasedOf, shopListOf } from "../pro/reservationWords.ts";
@@ -177,6 +179,7 @@ import {
   labCompare,
   labReserve,
   labPickup,
+  labReceipt,
   labMyReservations,
   labShopReservations,
   labCounter,
@@ -1379,7 +1382,38 @@ const pickupPage = (
     stale={options.offline ? { reason: "offline", refreshedAt: refreshedOf(labPickup.refreshedAt) } : null}
     code={pickupCode(at, options.shown ?? false, options.reissue)}
     onReservation={noop}
+    onReceipt={noop}
     onRetry={noop}
+  />
+);
+/** B24 · Mon reçu (slice 8c), as handoff 3's part 1 F49 and F50 draw it: the form empty, or as Ben
+ * filled it in; the review given. */
+const receiptForm = (more: Partial<ReviewFormProps> = {}): ReviewFormProps => ({
+  ratings: {},
+  onRate: noop,
+  text: "",
+  onText: noop,
+  textError: null,
+  attempt: 0,
+  notice: null,
+  busy: false,
+  offline: false,
+  onPublish: noop,
+  ...more,
+});
+const receiptPage = (
+  purchase: typeof labReceipt.purchase | null,
+  at: string,
+  form: Partial<ReviewFormProps> = {},
+  stopped: ReceiptPageProps["stopped"] = null,
+  stale: ReceiptPageProps["stale"] = null,
+) => (
+  <ReceiptPage
+    onBack={noop}
+    view={purchase ? receiptViewOf(purchase, Date.parse(at)) : null}
+    stopped={purchase ? stopped : (stopped ?? { kind: "gone" })}
+    stale={stale}
+    form={receiptForm(form)}
   />
 );
 /** B09 · Conversation privée (slice 6c), as handoff 3's part 1 F35 and F36 draw it; its other states
@@ -1960,6 +1994,40 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     ),
   "B23-annulee": () => pickupPage(labPickup.cancelled, labPickup.readyAt),
   "B23-introuvable": () => pickupPage(null, labPickup.readyAt),
+  "B24-paye-en-boutique": () => receiptPage(labReceipt.purchase, labReceipt.readAt),
+  "B24-paye-en-boutique-bas": () => atEnd(receiptPage(labReceipt.purchase, labReceipt.readAt)),
+  "B24-avis-a-publier": () =>
+    atEnd(receiptPage(labReceipt.purchase, labReceipt.readAt, { ratings: labReceipt.ratings, text: labReceipt.text })),
+  "B24-avis-refuse": () =>
+    atEnd(
+      receiptPage(labReceipt.purchase, labReceipt.readAt, {
+        ratings: labReceipt.ratings,
+        text: labReceipt.refusedText,
+        textError: tb("receipt.review.phoneRefused"),
+      }),
+    ),
+  "B24-avis-non-confirme": () =>
+    atEnd(
+      receiptPage(labReceipt.purchase, labReceipt.readAt, {
+        ratings: labReceipt.ratings,
+        text: labReceipt.text,
+        notice: tb("receipt.review.unconfirmed"),
+      }),
+    ),
+  "B24-avis-deja-donne": () => receiptPage(labReceipt.reviewed, labReceipt.reviewedAt),
+  "B24-avis-deja-donne-bas": () => atEnd(receiptPage(labReceipt.reviewed, labReceipt.reviewedAt)),
+  "B24-avis-masque": () => atEnd(receiptPage(labReceipt.hidden, labReceipt.hiddenAt)),
+  "B24-avis-reponse": () => atEnd(receiptPage(labReceipt.answered, labReceipt.answeredAt)),
+  "B24-sans-avis": () => atEnd(receiptPage(labReceipt.notReviewable, labReceipt.readAt)),
+  "B24-chargement": () => receiptPage(null, labReceipt.readAt, {}, { kind: "loading" }),
+  "B24-hors-connexion": () => receiptPage(null, labReceipt.readAt, {}, { kind: "offline" }),
+  "B24-hors-connexion-lu": () =>
+    receiptPage(labReceipt.purchase, labReceipt.readAt, { ratings: labReceipt.ratings, offline: true }, null, {
+      reason: "offline",
+      refreshedAt: refreshedOf(labReceipt.readAt),
+    }),
+  "B24-erreur": () => receiptPage(null, labReceipt.readAt, {}, { kind: "failed", onRetry: noop }),
+  "B24-introuvable": () => receiptPage(null, labReceipt.readAt),
   "B22-mes-reservations": () => myReservations(labMyReservations.due, labMyReservations.now),
   "B22-mes-reservations-historique": () => myReservations(labMyReservations.history, labMyReservations.historyNow),
   "B22-mes-reservations-hors-ligne": () =>

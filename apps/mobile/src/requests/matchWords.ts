@@ -76,7 +76,7 @@ export const availabilityWord = (state: MatchState) =>
 const validityLine = (state: MatchState, validUntil: string, now: number) =>
   dated(state === "expired" ? "expiredOn" : isHistory(state) ? "oldValidUntil" : "expires", validUntil, now);
 
-export const place = (offer: Pick<TheirOffer, "branch">) =>
+export const place = (offer: { branch: { name: string; zone: string } }) =>
   tb("compare.place", { branch: offer.branch.name, zone: offer.branch.zone });
 
 /** One of B09 / Comparer's cards (F03): every card these fields, in this order (T73). */

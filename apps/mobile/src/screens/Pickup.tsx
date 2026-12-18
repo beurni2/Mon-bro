@@ -7,8 +7,8 @@
 //   nouveau code » (built from components). F44's « Voir la boutique » waits for B31 (slice 9) and
 //   « Signaler un problème » for B30 (slice 10).
 // - F45 · Expiré, F46 · Déjà remis, F47 · Contesté: the product's head with its catalog photo
-//   labelled, the state's card, « Afficher mon code » held, « Voir ma réservation » in the dock (F46's
-//   « Voir mon reçu » is B24's, slice 8c; F47's « Suivre mon dossier » B30's, slice 10).
+//   labelled, the state's card, « Afficher mon code » held, « Voir ma réservation » in the dock; F46's
+//   « Voir mon reçu » opens B24 (slice 8c); F47's « Suivre mon dossier » is B30's (slice 10).
 // - F48 · Hors connexion: « Hors connexion » with the time of the last refresh, the reservation as
 //   last read, « Code de retrait masqué », « Réessayer » in the dock.
 // Every word comes from src/requests/pickupWords.ts; this file only draws it.
@@ -67,10 +67,14 @@ type PageProps = {
   /** « Obtenir un nouveau code », for the reader's focus to come back to it when the question closes. */
   openerRef?: Ref<ComponentRef<typeof Pressable> | null> | undefined;
   onReservation: () => void;
+  /** F46's « Voir mon reçu »: B24. */
+  onReceipt: () => void;
   onRetry: () => void;
 };
 
-function ProductHead({ product }: { product: PickupProduct }) {
+/** The product's head (F46, F49): its title, the branch, the condition with the quantity, and its
+ * catalog photo labelled (T71). */
+export function ProductHead({ product }: { product: PickupProduct }) {
   const stacked = useStacked();
   return (
     <View style={stacked ? styles.stack : styles.headRow} testID="pickup-product">
@@ -190,13 +194,15 @@ function HeldShow() {
 
 /** B23 · Mon retrait, by the reservation's state as of now. */
 export function PickupPage(props: PageProps) {
-  const { view, stopped, stale, code, openerRef, onBack, onReservation, onRetry } = props;
+  const { view, stopped, stale, code, openerRef, onBack, onReservation, onReceipt, onRetry } = props;
   const reference = view ? (
     <Txt variant="sub" accessibilityLabel={view.reference.spoken} testID="pickup-reference">
       {view.reference.text}
     </Txt>
   ) : null;
-  const dock = view?.toReservation ? (
+  const dock = view?.toReceipt ? (
+    <Button label={tb("pickup.receipt")} onPress={onReceipt} testID="pickup-receipt" />
+  ) : view?.toReservation ? (
     <Button
       kind={view.code === "offer" ? "secondary" : "primary"}
       label={tb("reserve.open")}

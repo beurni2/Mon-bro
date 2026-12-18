@@ -10,6 +10,8 @@ export const hairline = {
   card: "#14533C38",
   bar: "#14533C30",
   row: "#14533C24",
+  /** A rule inside a forest card (B24's « Payé au comptoir »): cream at a low alpha. */
+  onForest: `${tokens.color.cream}40`,
 } as const;
 
 export const font = {

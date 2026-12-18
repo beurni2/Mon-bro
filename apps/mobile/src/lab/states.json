@@ -652,6 +652,55 @@
     "id": "B23-introuvable"
   },
   {
+    "id": "B24-paye-en-boutique",
+    "reference": "design/reference/screens/B24-paye-en-boutique.png"
+  },
+  {
+    "id": "B24-paye-en-boutique-bas",
+    "reference": "design/reference/screens/B24-paye-en-boutique.png"
+  },
+  {
+    "id": "B24-avis-a-publier"
+  },
+  {
+    "id": "B24-avis-refuse"
+  },
+  {
+    "id": "B24-avis-non-confirme"
+  },
+  {
+    "id": "B24-avis-deja-donne",
+    "reference": "design/reference/screens/B24-avis-deja-donne.png"
+  },
+  {
+    "id": "B24-avis-deja-donne-bas",
+    "reference": "design/reference/screens/B24-avis-deja-donne.png"
+  },
+  {
+    "id": "B24-avis-masque"
+  },
+  {
+    "id": "B24-avis-reponse"
+  },
+  {
+    "id": "B24-sans-avis"
+  },
+  {
+    "id": "B24-chargement"
+  },
+  {
+    "id": "B24-hors-connexion"
+  },
+  {
+    "id": "B24-hors-connexion-lu"
+  },
+  {
+    "id": "B24-erreur"
+  },
+  {
+    "id": "B24-introuvable"
+  },
+  {
     "id": "B22-mes-reservations",
     "reference": "design/reference/screens/B22-mes-reservations.png"
   },

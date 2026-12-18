@@ -101,7 +101,15 @@ test("F45, F46, F47: expired, handed over and held each hold the code back and l
   expect(held.pay).not.toBeNull();
   expect(held.code).toBe("held");
   expect(held.check).toBeNull();
-  for (const view of [expired, collected, held]) expect(view.toReservation).toBe(true);
+  for (const view of [expired, held]) expect(view.toReservation).toBe(true);
+  for (const view of [expired, held]) expect(view.toReceipt).toBe(false);
+  // Slice 8c: F46's « Voir mon reçu », read with its purchase; the copy Mes réservations kept names none.
+  expect(collected.toReceipt).toBe(true);
+  expect(collected.toReservation).toBe(false);
+  const keptCollected = pickupViewOf(kept({ state: "collected" }), READY_AT, { offline: false, handedOverAt: null });
+  expect(keptCollected.kind).toBe("collected");
+  expect(keptCollected.toReceipt).toBe(false);
+  expect(keptCollected.toReservation).toBe(true);
 });
 
 test("the code is heard digit by digit, and its validity is its reservation's deadline", () => {
