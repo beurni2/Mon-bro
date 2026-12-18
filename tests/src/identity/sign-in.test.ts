@@ -6,6 +6,7 @@
 import type { LightMyRequestResponse } from "fastify";
 import { afterAll, describe, expect, it } from "vitest";
 import { comparable, makeKit, type Json } from "./kit.ts";
+import { logText } from "../logs.ts";
 
 const kit = makeKit();
 afterAll(() => kit.close());
@@ -342,13 +343,8 @@ describe("the logs (T13)", () => {
       });
       const tokens = session.json<{ session: Json }>().session;
       expect(own.logs).toHaveLength(3);
-      // Each line as the API wrote it, without pino's time, process and host, whose digits aren't ours.
-      const text = own.logs
-        .map((line) => {
-          const fields = Object.entries(JSON.parse(line) as Json);
-          return JSON.stringify(fields.filter(([key]) => !["time", "pid", "hostname"].includes(key)));
-        })
-        .join("\n");
+      // Each line as the API wrote it, without pino's time, process, host and request id, whose digits aren't ours.
+      const text = logText(own.logs);
       expect(own.sms.sent).toHaveLength(1);
       for (const sent of own.sms.sent) {
         expect(text).not.toContain(sent.phone.slice(4));

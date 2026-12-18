@@ -1869,7 +1869,7 @@ const LOG_TIME_SLACK_MS = 60 * 60 * 1000;
  * in it, through inject), so a handler can't hide a value under one of their names: pino doesn't
  * drop a repeated key, and JSON.parse keeps the last one.
  */
-const LOG_FIELDS: Readonly<Record<string, (value: unknown) => boolean>> = {
+export const LOG_FIELDS: Readonly<Record<string, (value: unknown) => boolean>> = {
   level: (value) => value === 30 || value === 40 || value === 50,
   time: (value) => Number.isInteger(value) && Math.abs((value as number) - Date.now()) <= LOG_TIME_SLACK_MS,
   pid: (value) => value === process.pid,
