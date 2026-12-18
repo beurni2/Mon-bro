@@ -44,6 +44,7 @@ const LINKS: Readonly<Partial<Record<QueueName, QueueLink>>> = {
     operation: "listStudioCatalogSubmissions",
   },
   support_cases: { href: "/litiges/dossiers", label: "overview.reviewCases", operation: "listStudioSupportCases" },
+  intent_reports: { href: "/demandes", label: "overview.reviewRequests", operation: "listStudioIntentReports" },
   review_reports: { href: "/litiges/avis", label: "overview.reviewReviews", operation: "listStudioReviewReports" },
   message_reports: {
     href: "/litiges/messages",

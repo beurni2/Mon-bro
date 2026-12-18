@@ -25,9 +25,10 @@ test("the empty overview says there is nothing to handle, with the time of the d
   // Destinations not built yet are listed under words that say so, never as links (T49).
   await expect(page.getByText("Pas encore disponibles")).toBeVisible();
   await expect(page.getByRole("list", { name: "Pas encore disponibles" }).getByRole("listitem")).toHaveText([
-    "Demandes et offres",
     "Finances",
   ]);
+  // Demandes et offres is built for support and admin (S05), between Boutiques and Litiges.
+  await expect(page.getByRole("link", { name: "Demandes et offres" })).toHaveAttribute("href", "/demandes");
   // Litiges is built for support and admin (S04), between Boutiques and Paramètres.
   await expect(page.getByRole("link", { name: "Litiges" })).toHaveAttribute("href", "/litiges");
   // With nothing to examine, the tile leads nowhere.
@@ -75,15 +76,16 @@ test("the six queues come in F47's order, and each built queue with cases waitin
     /^Boutiques à examiner\s*1\s*Examiner les dossiers$/u,
     /^Catalogue à compléter\s*2\s*Examiner les propositions$/u,
     /^Dossiers à résoudre\s*3\s*Traiter les dossiers d’assistance$/u,
-    /^Demandes signalées\s*0\s*Aucun dossier à traiter$/u,
+    /^Demandes signalées\s*4\s*Examiner les demandes$/u,
     /^Avis signalés\s*1\s*Examiner les avis$/u,
     /^Messages signalés\s*2\s*Examiner les messages$/u,
   ]);
-  await expect(tiles.getByRole("link")).toHaveCount(5);
+  await expect(tiles.getByRole("link")).toHaveCount(6);
   await expect(tiles.getByRole("link", { name: "Traiter les dossiers d’assistance" })).toHaveAttribute(
     "href",
     "/litiges/dossiers",
   );
+  await expect(tiles.getByRole("link", { name: "Examiner les demandes" })).toHaveAttribute("href", "/demandes");
   await expect(tiles.getByRole("link", { name: "Examiner les avis" })).toHaveAttribute("href", "/litiges/avis");
   await expect(tiles.getByRole("link", { name: "Examiner les messages" })).toHaveAttribute("href", "/litiges/messages");
   await accessible(page);
@@ -102,6 +104,7 @@ test("support's overview links only the queues support may list, never the catal
   await expect(tiles.getByRole("link")).toHaveText([
     "Examiner les dossiers",
     "Traiter les dossiers d’assistance",
+    "Examiner les demandes",
     "Examiner les avis",
     "Examiner les messages",
   ]);
