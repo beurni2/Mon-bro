@@ -199,6 +199,7 @@ export const COUNTER_EXAMPLES: Record<string, Examples> = {
             reference,
             state: "ready",
             title: ecranorCard.title,
+            product,
             quantity: 1,
             amount_due_xof: 165_000,
             on_hold: false,

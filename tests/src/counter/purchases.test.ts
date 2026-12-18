@@ -858,7 +858,7 @@ describe("the purchases as the buyer and the counter read them (B23, B24, M16, M
     expect(JSON.stringify(ready)).not.toContain(String(BUDGET));
   });
 
-  it("the counter reads the branch's by M16's views and order, or by the reference the buyer shows; never a code or the buyer", async () => {
+  it("the counter reads the branch's by M16's views and order, or by the reference the buyer shows, each with its product as the purchase reads it (T72); never a code or the buyer", async () => {
     const zone = await area();
     const at = await seller(zone.id, 4);
     const early = await bought(at, zone.id);
@@ -890,12 +890,23 @@ describe("the purchases as the buyer and the counter read them (B23, B24, M16, M
       "reference",
       "state",
       "title",
+      "product",
       "quantity",
       "amount_due_xof",
       "on_hold",
       "deadline",
       "handed_over_at",
     ]);
+    // Each item's product is its purchase's own, as the counter reads it whole: the variant at the version
+    // reserved, its condition, whether it's an alternative (M16's « Taille M · quantité 1 »).
+    const products = new Map<string, unknown>();
+    for (const item of items(all)) {
+      const whole = (await atCounter(desk, at.branchId, idOf(item))).json<Json>();
+      expect(item["product"]).toEqual(whole["product"]);
+      expect(item["title"]).toBe((whole["product"] as { variant: { title: string } }).variant.title);
+      expect(item["product"]).toMatchObject({ variant: { id: idOf(hisense) }, condition: "new", alternative: false });
+      products.set(idOf(item), item["product"]);
+    }
     expect(items(await board(desk, at.branchId, "?view=ready")).map((item) => item["id"])).toEqual([
       early.purchaseId,
       late.purchaseId,
@@ -908,8 +919,9 @@ describe("the purchases as the buyer and the counter read them (B23, B24, M16, M
       cancelled.purchaseId,
     ]);
     const reference = late.reservation["reference"] as string;
-    expect(items(await board(desk, at.branchId, `?reference=${reference}`)).map((item) => item["id"])).toEqual([
-      late.purchaseId,
+    const found = items(await board(desk, at.branchId, `?reference=${reference}`));
+    expect(found.map((item) => [item["id"], item["product"]])).toEqual([
+      [late.purchaseId, products.get(late.purchaseId)],
     ]);
     const paged = await board(desk, at.branchId, "?limit=2");
     expect(
@@ -917,6 +929,37 @@ describe("the purchases as the buyer and the counter read them (B23, B24, M16, M
         (item) => item["id"],
       ),
     ).toEqual([cancelled.purchaseId, collected.purchaseId]);
+    // The variant's next version, published after the purchases: the board keeps the version each reserved
+    // (T72), and a purchase made after it reads the new one, each row its own purchase's.
+    admin = await operator(kit, "admin"); // Studio's session lasts 15 minutes of the clock earlier tests moved.
+    const before = await board(desk, at.branchId);
+    const first = products.get(early.purchaseId) as { catalog_version: number; variant: { title: string } };
+    const bis = `${first.variant.title} bis`;
+    const next = (await catalog.publish(await catalog.save(hisense, { title: bis })))["published"] as Json;
+    expect([next["number"], next["title"]]).toEqual([first.catalog_version + 1, bis]);
+    expect(items(await board(desk, at.branchId)).map((item) => [idOf(item), item["product"], item["title"]])).toEqual(
+      items(before).map((item) => [idOf(item), products.get(idOf(item)), item["title"]]),
+    );
+    kit.clock.advance(MINUTE_MS);
+    const newer = await bought(at, zone.id);
+    const after = items(await board(desk, at.branchId));
+    expect(after.map(idOf)).toEqual([
+      early.purchaseId,
+      late.purchaseId,
+      newer.purchaseId,
+      cancelled.purchaseId,
+      collected.purchaseId,
+    ]);
+    for (const item of after) {
+      const whole = (await atCounter(desk, at.branchId, idOf(item))).json<Json>();
+      expect(item["product"]).toEqual(whole["product"]);
+      const { catalog_version, variant } = item["product"] as { catalog_version: number; variant: { title: string } };
+      expect([catalog_version, variant.title, item["title"]]).toEqual(
+        idOf(item) === newer.purchaseId
+          ? [first.catalog_version + 1, bis, bis]
+          : [first.catalog_version, first.variant.title, first.variant.title],
+      );
+    }
     // Another branch's reference lists nothing there; its purchase reads NOT_FOUND there (T7).
     const other = await seller(zone.id, 1);
     const there = await cashier(other);

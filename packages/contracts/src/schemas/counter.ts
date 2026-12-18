@@ -391,12 +391,13 @@ export const BranchPurchase = named(
 
 export const BranchPurchaseSummary = named(
   "BranchPurchaseSummary",
-  "A purchase in the branch's fulfilment board (M16).",
+  "A purchase in the branch's fulfilment board (M16), with its product as the purchase carries it (the variant at the catalog version reserved, its approved image if any, its condition and whether it's an alternative).",
   Type.Object({
     id: id(),
     reference: reference("Its reference."),
     state: PurchaseState,
     title: Type.String({ description: "The product's title, as reserved." }),
+    product: OfferProduct,
     quantity: quantity(),
     amount_due_xof: amountXof("What the counter collects now."),
     on_hold: Type.Boolean(),

@@ -759,6 +759,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "reference",
       "state",
       "title",
+      "product:OfferProduct",
       "quantity",
       "amount_due_xof",
       "on_hold",
