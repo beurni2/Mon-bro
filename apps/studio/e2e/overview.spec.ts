@@ -58,7 +58,7 @@ test("the pilot's overview counts branches and open cases", async ({ page, conte
     "/boutiques?statut=submitted",
   );
   const catalog = page.getByRole("listitem").filter({ hasText: "Catalogue à compléter" });
-  await expect(catalog).toHaveText(/Catalogue à compléter\s*1\s*Examiner les propositions$/u);
+  await expect(catalog).toHaveText(/Catalogue à compléter\s*2\s*Examiner les propositions$/u);
   await expect(catalog.getByRole("link", { name: "Examiner les propositions" })).toHaveAttribute(
     "href",
     "/catalogue?statut=submitted",

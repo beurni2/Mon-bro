@@ -33011,7 +33011,7 @@
                 },
                 "examples": {
                   "empty": {
-                    "summary": "Stage 0's empty overview",
+                    "summary": "An empty overview: no queue holds anything",
                     "value": {
                       "viewer_roles": [
                         "admin"
@@ -33052,7 +33052,7 @@
                     }
                   },
                   "pilot": {
-                    "summary": "With the fixtures' branches, and one item in each queue",
+                    "summary": "With the fixtures' branches; each queue counts its own list example's items",
                     "value": {
                       "viewer_roles": [
                         "admin",
@@ -33066,7 +33066,7 @@
                       "queues": [
                         {
                           "queue": "catalog_proposals",
-                          "open": 1
+                          "open": 2
                         },
                         {
                           "queue": "verifications",
