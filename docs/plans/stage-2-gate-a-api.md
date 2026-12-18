@@ -21,4 +21,4 @@ Every Stage 2 api slice has merged (`docs/plans/stage-2-api.md` section 2): slic
 ## 2. Where it goes
 
 - On `evidence`, under `gates/gate-a/api/`: `api-part.md` (the part, readable on a phone) and `logs/` (what it quotes).
-- This branch records the evidence commit in the api lane's journal (section 4's row; `docs/journal/shared.md`'s gate line stays the assembling lane's) and opens a documents-only PR for the founder's card.
+- On `evidence` at `e035e3a`, after one fresh review (its findings fixed). This branch records the evidence commit in the api lane's journal (section 4's row; `docs/journal/shared.md`'s gate line stays the assembling lane's) and opens a documents-only PR for the founder's card.
