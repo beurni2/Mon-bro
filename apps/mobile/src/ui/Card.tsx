@@ -182,6 +182,7 @@ export function Rows({
   rows,
   bare,
   stacked: narrow,
+  wideValues,
   testID,
 }: {
   title?: string | undefined;
@@ -191,6 +192,9 @@ export function Rows({
   /** Each label above its value whatever the text's size: in a card half the screen wide (B05's
    * F03). Otherwise they stack only when the text is large for the screen. */
   stacked?: boolean | undefined;
+  /** Short labels, long values (B24's receipt, F49): the value takes five sevenths of the row, so a
+   * product's name or a branch stays on one line where the frame draws it so. */
+  wideValues?: boolean | undefined;
   testID?: string | undefined;
 }) {
   const Frame = bare ? View : Card;
@@ -211,10 +215,10 @@ export function Rows({
           testID={row.testID}
           style={[stacked ? styles.rowStacked : styles.row, index > 0 && styles.rowRule]}
         >
-          <Txt variant="sub" style={stacked ? undefined : styles.rowLabel}>
+          <Txt variant="sub" style={stacked ? undefined : wideValues ? styles.rowLabelShort : styles.rowLabel}>
             {row.label}
           </Txt>
-          <Txt variant="strong" style={stacked ? undefined : styles.rowValue}>
+          <Txt variant="strong" style={stacked ? undefined : wideValues ? styles.rowValueWide : styles.rowValue}>
             {row.value}
           </Txt>
         </View>
@@ -297,6 +301,8 @@ const styles = StyleSheet.create({
   rowRule: { borderTopWidth: 1, borderTopColor: hairline.row },
   rowLabel: { flex: 1 },
   rowValue: { flex: 1, textAlign: "right" },
+  rowLabelShort: { flex: 2 },
+  rowValueWide: { flex: 5, textAlign: "right" },
   check: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 32 },
   badge: {
     alignSelf: "flex-start",

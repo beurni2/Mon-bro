@@ -270,7 +270,7 @@ export function ReceiptPage({ onBack, view, stopped, stale, form }: ReceiptPageP
           </Txt>
           <ProductHead product={view.product} />
           <PaidCard paid={view.paid} />
-          <Rows bare rows={view.rows} testID="receipt-rows" />
+          <Rows bare wideValues rows={view.rows} testID="receipt-rows" />
           {view.review.kind === "form" ? <ReviewForm form={form} /> : null}
           {view.review.kind === "given" ? <GivenCard given={view.review.given} /> : null}
           {view.review.kind === "none" ? (
