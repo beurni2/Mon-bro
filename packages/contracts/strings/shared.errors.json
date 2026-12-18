@@ -26,6 +26,11 @@
     "LOCALITY_NOT_ACTIVE": "Mon Bro n’est pas encore ouvert dans cette ville.",
     "ZONE_NOT_ACTIVE": "Cette zone n’est pas disponible.",
     "VERIFICATION_INCOMPLETE": "Des éléments manquent pour envoyer la vérification.",
+    "AI_UNAVAILABLE": "L’assistance n’est pas disponible pour le moment. Le formulaire reste disponible.",
+    "SESSION_EXPIRED": "Cette session d’assistance a expiré. Recommencer pour continuer.",
+    "VOICE_CONSENT_REQUIRED": "L’accord pour la transcription vocale est nécessaire avant d’enregistrer.",
+    "AUDIO_TOO_LONG": "L’enregistrement dépasse 30 secondes.",
+    "AUDIO_UNCLEAR": "L’enregistrement n’a pas pu être compris. Réessayer ou écrire.",
     "RATE_LIMITED": "Trop de tentatives. Réessayer un peu plus tard."
   }
 }

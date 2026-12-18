@@ -6,6 +6,7 @@ export { buildDocument } from "./document.ts";
 export type { Method, Operation, Success } from "./operation.ts";
 export { pathParameters, standardErrors } from "./operation.ts";
 export { OPERATIONS } from "./operations/index.ts";
+export * from "./schemas/ai.ts";
 export * from "./schemas/assortment.ts";
 export * from "./schemas/catalog.ts";
 export * from "./schemas/counter.ts";

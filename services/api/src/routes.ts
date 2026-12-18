@@ -354,11 +354,47 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
 };
 
 /**
- * The operations not built yet, and what builds each: Stage 2's, which its contract slice declared
- * before any route (docs/plans/stage-2-contract.md). Until built, each answers as a path the API
- * doesn't serve.
+ * The operations not built yet, and what builds each: Stage 2A's, which its contract slice declared
+ * before any route (docs/plans/stage-2a-contract.md; the slices are docs/plans/stage-2a-api.md
+ * section 3's). Until built, each answers as a path the API doesn't serve.
  */
-export const PLANNED: Readonly<Record<string, string>> = {};
+export const PLANNED: Readonly<Record<string, string>> = {
+  createIntentGuidance: "Stage 2A slice 2, api/st2a-ai-module",
+  getIntentGuidance: "Stage 2A slice 2, api/st2a-ai-module",
+  sendIntentGuidanceMessage: "Stage 2A slice 2, api/st2a-ai-module",
+  answerIntentGuidance: "Stage 2A slice 2, api/st2a-ai-module",
+  discardIntentGuidance: "Stage 2A slice 2, api/st2a-ai-module",
+  getVoiceConsent: "Stage 2A slice 4, api/st2a-voice",
+  recordVoiceConsent: "Stage 2A slice 4, api/st2a-voice",
+  withdrawVoiceConsent: "Stage 2A slice 4, api/st2a-voice",
+  createIntentGuidanceRecording: "Stage 2A slice 4, api/st2a-voice",
+  transcribeIntentGuidanceRecording: "Stage 2A slice 4, api/st2a-voice",
+  createProductSelectionGuidance: "Stage 2A slice 5, api/st2a-merchant-guidance",
+  getProductSelectionGuidance: "Stage 2A slice 5, api/st2a-merchant-guidance",
+  sendProductSelectionGuidanceMessage: "Stage 2A slice 5, api/st2a-merchant-guidance",
+  answerProductSelectionGuidance: "Stage 2A slice 5, api/st2a-merchant-guidance",
+  discardProductSelectionGuidance: "Stage 2A slice 5, api/st2a-merchant-guidance",
+  createProductSelectionRecording: "Stage 2A slice 5, api/st2a-merchant-guidance",
+  transcribeProductSelectionRecording: "Stage 2A slice 5, api/st2a-merchant-guidance",
+  createOfferGuidance: "Stage 2A slice 5, api/st2a-merchant-guidance",
+  getOfferGuidance: "Stage 2A slice 5, api/st2a-merchant-guidance",
+  sendOfferGuidanceMessage: "Stage 2A slice 5, api/st2a-merchant-guidance",
+  answerOfferGuidance: "Stage 2A slice 5, api/st2a-merchant-guidance",
+  discardOfferGuidance: "Stage 2A slice 5, api/st2a-merchant-guidance",
+  getStudioAiModels: "Stage 2A slice 2, api/st2a-ai-module",
+  getStudioAiBudget: "Stage 2A slice 2, api/st2a-ai-module",
+  getStudioAiUsage: "Stage 2A slice 6, api/st2a-studio-ai",
+  listStudioUnmetSearches: "Stage 2A slice 6, api/st2a-studio-ai",
+  getStudioCatalogMeasures: "Stage 2A slice 6, api/st2a-studio-ai",
+  listStudioVocabulary: "Stage 2A slice 6, api/st2a-studio-ai",
+  getStudioVocabularyTerm: "Stage 2A slice 6, api/st2a-studio-ai",
+  createStudioVocabularyTerm: "Stage 2A slice 6, api/st2a-studio-ai",
+  updateStudioVocabularyTerm: "Stage 2A slice 6, api/st2a-studio-ai",
+  retireStudioVocabularyTerm: "Stage 2A slice 6, api/st2a-studio-ai",
+  listStudioIndexingJobs: "Stage 2A slice 6, api/st2a-studio-ai",
+  getStudioIndexingJob: "Stage 2A slice 6, api/st2a-studio-ai",
+  retryStudioIndexingJob: "Stage 2A slice 6, api/st2a-studio-ai",
+};
 
 /** Fastify's form of a contract path: `{name}` becomes `:name`. */
 export function fastifyPath(op: Operation): string {

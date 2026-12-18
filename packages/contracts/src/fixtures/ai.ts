@@ -1,0 +1,663 @@
+// Stage 2A's examples (api slice 1): Ben's guided request for a 43-inch Smart TV with Wi-Fi, Boutique A's
+// Mes produits search and its guided offer on Ben's lead, the voice consent and a recording, and
+// Studio's AI pages, in the specs' world (fixtures/world.ts) on 2 December. Every word, recording,
+// count and cost is synthetic (FQ22, FQ59); the URLs point nowhere (T60). Ben's budget appears only in
+// his own session's examples (T8), and no Studio example names a search's words, a transcript or a
+// person (T68).
+import {
+  ecranorCard,
+  ecranorEntry,
+  familyTv43Entry,
+  fullHd,
+  regEcranorNew,
+  telesahelCard,
+  telesahelEntry,
+  televiseurs,
+  value43,
+  wifiYes,
+} from "./catalog-v2.ts";
+import type { Examples } from "./examples.ts";
+import { branches, categories, people, SERVER_TIME } from "./world.ts";
+
+const founder = { user_id: people.founder.id };
+const CREATED = SERVER_TIME; // 08:40
+const ANSWERED = "2026-12-02T08:41:00Z";
+const tv = { ...televiseurs, parent_id: categories.electronique.id };
+
+const step = (component: string, question: string, extra: object = {}) => ({
+  component,
+  question,
+  skippable: false,
+  ...extra,
+});
+const explicit = { source: "explicit", confirmation_required: false };
+const inferred = { source: "inferred", confirmation_required: true };
+// A budget, a price or a validity read from words waits for a tap whatever its source (T8, T67).
+const read = { source: "explicit", confirmation_required: true };
+const confirmed = { source: "confirmed", confirmation_required: false };
+const dayAfter = (instant: string) => new Date(Date.parse(instant) + 86_400_000).toISOString().replace(".000Z", "Z");
+/** A session's change at `instant`: its expiry moves to 24 hours later (FQ98). */
+const at = (instant: string) => ({ expires_at: dayAfter(instant), server_time: instant });
+
+// ── Ben's session ──
+const sessionBase = {
+  id: "aig_ben_tv43",
+  mode: "individual_search",
+  voice_available: true,
+  created_at: CREATED,
+  extra_zones: [],
+};
+const created = {
+  ...sessionBase,
+  version: 1,
+  status: "created",
+  step: step("describe", "describe_need"),
+  terms: { requirements: [], unknown_keys: [] },
+  candidates: [],
+  messages_left: 30,
+  ...at(CREATED),
+};
+const understoodTerms = {
+  category: { category: tv, ...explicit },
+  product: { entry: familyTv43Entry, ...inferred },
+  requirements: [
+    { value: value43, importance: "required", ...explicit },
+    { value: wifiYes, importance: "required", ...explicit },
+  ],
+  unknown_keys: [],
+  condition: { value: "new", ...inferred },
+  quantity: { value: 1, source: "default", confirmation_required: false },
+  max_total_xof: { value: 185_000, ...read },
+};
+const candidates = [
+  { entry: ecranorEntry, registrations: 2 },
+  { entry: telesahelEntry, registrations: 1 },
+];
+const understood = {
+  ...sessionBase,
+  version: 2,
+  status: "awaiting_clarification",
+  step: step("confirm_values", "confirm_values"),
+  terms: understoodTerms,
+  candidates,
+  messages_left: 29,
+  ...at(ANSWERED),
+};
+const askResolution = {
+  ...understood,
+  version: 3,
+  terms: {
+    ...understoodTerms,
+    product: { entry: familyTv43Entry, ...confirmed },
+    condition: { value: "new", ...confirmed },
+    max_total_xof: { value: 185_000, ...confirmed },
+  },
+  step: step("choose_value", "choose_attribute", {
+    attribute_key: "resolution",
+    option_values: ["hd", "full_hd", "uhd_4k"],
+    skippable: true,
+  }),
+  ...at("2026-12-02T08:42:00Z"),
+};
+const ready = {
+  ...askResolution,
+  version: 4,
+  status: "ready_for_review",
+  terms: {
+    ...askResolution.terms,
+    requirements: [...askResolution.terms.requirements, { value: fullHd, importance: "preferred", ...explicit }],
+  },
+  step: step("review", "review_request"),
+  candidates: [{ entry: ecranorEntry, registrations: 2 }],
+  ...at("2026-12-02T08:43:00Z"),
+};
+const noMatch = {
+  ...sessionBase,
+  version: 2,
+  status: "awaiting_clarification",
+  step: step("no_match", "no_match"),
+  terms: { category: { category: tv, ...inferred }, requirements: [], unknown_keys: [] },
+  candidates: [],
+  messages_left: 29,
+  ...at(ANSWERED),
+};
+const manual = {
+  ...sessionBase,
+  version: 2,
+  status: "awaiting_clarification",
+  step: step("manual", "manual_form", { reason: "model_invalid" }),
+  terms: { requirements: [], unknown_keys: [] },
+  candidates: [],
+  voice_available: false,
+  messages_left: 29,
+  ...at(ANSWERED),
+};
+
+// ── Boutique A's Mes produits search ──
+const selectionBase = {
+  id: "aig_boutique_a_select",
+  mode: "merchant_product_selection",
+  branch: branches.boutiqueAGounghin,
+  voice_available: true,
+  created_at: CREATED,
+};
+const selectionCreated = {
+  ...selectionBase,
+  version: 1,
+  status: "created",
+  step: step("describe", "describe_product"),
+  filters: { attributes: [], unknown_keys: [] },
+  candidates: [],
+  messages_left: 30,
+  ...at(CREATED),
+};
+const selectionFound = {
+  ...selectionBase,
+  version: 2,
+  status: "ready_for_review",
+  step: step("choose_product", "choose_product", { entry_ids: [ecranorCard.id, telesahelCard.id] }),
+  filters: {
+    category: { category: tv, ...inferred },
+    attributes: [{ value: value43, ...explicit }],
+    unknown_keys: [],
+    condition: { value: "new", ...explicit },
+  },
+  candidates: [
+    { entry: ecranorEntry, registered: true },
+    { entry: telesahelEntry, registered: false },
+  ],
+  messages_left: 29,
+  ...at(ANSWERED),
+};
+const selectionBranded = {
+  ...selectionFound,
+  version: 3,
+  filters: { ...selectionFound.filters, brand: { value: "Écranor", ...explicit } },
+  step: step("review", "review_selection"),
+  candidates: [{ entry: ecranorEntry, registered: true }],
+  ...at("2026-12-02T08:42:00Z"),
+};
+
+// ── Boutique A's guided offer on Ben's lead ──
+const OFFER_AT = "2026-12-02T09:05:00Z";
+const offerBase = {
+  id: "aig_boutique_a_offer",
+  mode: "merchant_private_offer",
+  branch: branches.boutiqueAGounghin,
+  intent_id: "int_tv43_a",
+  intent_revision: 1,
+  voice_available: false,
+  created_at: OFFER_AT,
+};
+const offerCreated = {
+  ...offerBase,
+  version: 1,
+  status: "created",
+  step: step("describe", "describe_offer"),
+  draft: {},
+  messages_left: 30,
+  ...at(OFFER_AT),
+};
+const offerDrafted = {
+  ...offerBase,
+  version: 2,
+  status: "ready_for_review",
+  step: step("confirm_values", "confirm_values"),
+  draft: {
+    registration_id: { value: regEcranorNew.id, ...inferred },
+    unit_price_xof: { value: 145_000, ...read },
+    warranty_months: { value: 6, ...explicit },
+    valid_until: { value: "2026-12-05T09:06:00Z", ...read },
+  },
+  messages_left: 29,
+  ...at("2026-12-02T09:06:00Z"),
+};
+const offerConfirmed = {
+  ...offerDrafted,
+  version: 3,
+  step: step("review", "review_offer"),
+  draft: {
+    registration_id: { value: regEcranorNew.id, ...confirmed },
+    unit_price_xof: { value: 145_000, ...confirmed },
+    warranty_months: { value: 6, ...explicit },
+    valid_until: { value: "2026-12-05T09:06:00Z", ...confirmed },
+  },
+  ...at("2026-12-02T09:07:00Z"),
+};
+const offerExplain = {
+  ...offerDrafted,
+  version: 3,
+  status: "awaiting_clarification",
+  step: step("explain", "explain_requirement", { attribute_key: "wifi" }),
+  messages_left: 28,
+  ...at("2026-12-02T09:07:00Z"),
+};
+
+// ── Voice ──
+const consentNone = { state: "none", disclosure_version: 1, current: false, server_time: SERVER_TIME };
+const consentGiven = {
+  state: "given",
+  disclosure_version: 1,
+  given_version: 1,
+  current: true,
+  given_at: SERVER_TIME,
+  server_time: SERVER_TIME,
+};
+const ticket = (recordingId: string) => ({
+  recording_id: recordingId,
+  upload_url: `https://storage.example.invalid/object/upload/sign/private/voice/${recordingId}?token=mock`,
+  headers: [
+    { name: "Content-Type", value: "audio/mp4" },
+    { name: "Cache-Control", value: "no-store" },
+  ],
+  expires_at: "2026-12-02T08:50:00Z",
+  server_time: SERVER_TIME,
+});
+
+// ── Studio ──
+const granite = "@cf/ibm-granite/granite-4.0-h-micro";
+const gemma = "@cf/google/embeddinggemma-2";
+const whisper = "@cf/openai/whisper-large-v3-turbo";
+const prompts = ["individual_search", "merchant_product_selection", "merchant_private_offer"].map((mode) => ({
+  mode,
+  prompt_version: 1,
+  response_version: 1,
+  since: "2026-12-01T10:00:00Z",
+}));
+const thresholds = (crossed: Record<number, string>) =>
+  [50, 80, 100].map((threshold) =>
+    crossed[threshold] === undefined ? { threshold } : { threshold, crossed_at: crossed[threshold] },
+  );
+const usageRow = (fields: object) => ({
+  provider: "cloudflare_workers_ai",
+  requests: 0,
+  input_tokens: 0,
+  output_tokens: 0,
+  audio_seconds: 0,
+  cache_hits: 0,
+  errors: 0,
+  policy_rejects: 0,
+  cost_usd_micros: 0,
+  ...fields,
+});
+const term = (fields: object) => ({
+  version: 1,
+  status: "active",
+  saved_at: "2026-12-01T11:00:00Z",
+  saved_by: founder,
+  ...fields,
+});
+const frigo = term({
+  kind: "category",
+  id: "voc_frigo",
+  phrase: "frigo",
+  category: { id: "cat_refrigerateurs", name: "Réfrigérateurs", parent_id: categories.electromenager.id },
+});
+const ventilo = term({
+  kind: "category",
+  id: "voc_ventilo",
+  phrase: "ventilo",
+  category: { id: "cat_ventilateurs", name: "Ventilateurs", parent_id: categories.electromenager.id },
+});
+const portable = term({
+  kind: "clarify",
+  id: "voc_portable",
+  phrase: "portable",
+  categories: [
+    { id: "cat_telephones", name: "Téléphones", parent_id: categories.electronique.id },
+    { id: "cat_ordinateurs", name: "Ordinateurs", parent_id: categories.electronique.id },
+  ],
+});
+const fullHdTerm = term({ kind: "attribute_value", id: "voc_full_hd", phrase: "full hd", category: tv, value: fullHd });
+const job = <T extends object>(fields: T) => ({
+  version: 1,
+  entry: { id: ecranorCard.id, kind: "variant", title: ecranorCard.title },
+  catalog_version: 1,
+  attempts: 1,
+  queued_at: "2026-12-01T16:00:00Z",
+  ...fields,
+});
+const failedJob = job({
+  id: "idx_telesahel_43ts_2",
+  entry: { id: telesahelCard.id, kind: "variant", title: telesahelCard.title },
+  catalog_version: 2,
+  state: "failed",
+  failure: "provider_unavailable",
+  attempts: 3,
+  queued_at: "2026-12-02T08:00:00Z",
+  finished_at: "2026-12-02T08:03:00Z",
+});
+
+export const AI_EXAMPLES: Record<string, Examples> = {
+  createIntentGuidance: { created: { summary: "Ben opens B05 and starts a session", value: created } },
+  getIntentGuidance: {
+    resumed: { summary: "Ben comes back to B05: his session's last answer, with no new call", value: askResolution },
+    expired: {
+      summary: "A session 24 hours after its last change",
+      value: { ...understood, status: "expired", server_time: "2026-12-03T09:00:00Z" },
+    },
+  },
+  sendIntentGuidanceMessage: {
+    understood: {
+      summary:
+        "« télé 43 pouces wifi, 185 000 maximum »: the family inferred, the values said, the condition to confirm",
+      value: understood,
+    },
+    no_match: { summary: "Nothing published matches: B05 / Aucun résultat", value: noMatch },
+    manual: { summary: "The model's answer failed twice: the manual form", value: manual },
+  },
+  answerIntentGuidance: {
+    confirmed: {
+      summary: "Ben confirms the family and the condition; an optional question follows",
+      value: askResolution,
+    },
+    ready: { summary: "Ben chose Full HD as a preference: ready for review", value: ready },
+  },
+  discardIntentGuidance: {
+    discarded: {
+      summary: "Ben clears his search",
+      value: { ...understood, version: 3, status: "discarded", ...at("2026-12-02T08:45:00Z") },
+    },
+  },
+  getVoiceConsent: {
+    none: { summary: "Not asked yet: B05 / Consentement comes first", value: consentNone },
+    given: { summary: "Given for the disclosure in force", value: consentGiven },
+  },
+  recordVoiceConsent: { given: { summary: "Ben consents", value: consentGiven } },
+  withdrawVoiceConsent: {
+    withdrawn: {
+      summary: "Withdrawn from Moi's preferences",
+      value: { ...consentGiven, state: "withdrawn", current: false, withdrawn_at: "2026-12-02T09:00:00Z" },
+    },
+  },
+  createIntentGuidanceRecording: { ticket: { summary: "Where Ben's recording goes", value: ticket("rec_ben_1") } },
+  transcribeIntentGuidanceRecording: {
+    transcript: {
+      summary: "The transcript, for Ben to read and keep",
+      value: { recording_id: "rec_ben_1", text: "télé 43 pouces avec wifi", server_time: "2026-12-02T08:40:20Z" },
+    },
+  },
+  createProductSelectionGuidance: {
+    created: { summary: "Boutique A · Gounghin opens M07's search", value: selectionCreated },
+  },
+  getProductSelectionGuidance: { found: { summary: "The search as it stands", value: selectionFound } },
+  sendProductSelectionGuidanceMessage: {
+    found: { summary: "« télé 43 pouces neuve »: two televisions, one already registered", value: selectionFound },
+  },
+  answerProductSelectionGuidance: {
+    branded: { summary: "The shop picks the brand Écranor", value: selectionBranded },
+  },
+  discardProductSelectionGuidance: {
+    discarded: {
+      summary: "M07 closes",
+      value: { ...selectionBranded, version: 4, status: "discarded", ...at("2026-12-02T08:45:00Z") },
+    },
+  },
+  createProductSelectionRecording: {
+    ticket: { summary: "Where the shop's recording goes", value: ticket("rec_boutique_a_1") },
+  },
+  transcribeProductSelectionRecording: {
+    transcript: {
+      summary: "The transcript, for the shop to read and keep",
+      value: { recording_id: "rec_boutique_a_1", text: "télé Écranor 43 pouces", server_time: "2026-12-02T08:40:20Z" },
+    },
+  },
+  createOfferGuidance: { created: { summary: "Boutique A opens M06 on Ben's lead", value: offerCreated } },
+  getOfferGuidance: { drafted: { summary: "The values proposed, each to confirm", value: offerDrafted } },
+  sendOfferGuidanceMessage: {
+    drafted: {
+      summary: "« 145 000 l'unité, garantie 6 mois, valable 3 jours »: the form's values, never the note or the fees",
+      value: offerDrafted,
+    },
+    explain: { summary: "The shop asks what the Wi-Fi requirement means", value: offerExplain },
+  },
+  answerOfferGuidance: { confirmed: { summary: "Every value confirmed: ready to send", value: offerConfirmed } },
+  discardOfferGuidance: {
+    discarded: {
+      summary: "M06 closes",
+      value: { ...offerConfirmed, version: 4, status: "discarded", ...at("2026-12-02T09:08:00Z") },
+    },
+  },
+  getStudioAiModels: {
+    live: {
+      summary: "Workers AI's models on `dev`",
+      value: {
+        models: [
+          { role: "language", provider: "cloudflare_workers_ai", model: granite, since: "2026-12-01T10:00:00Z" },
+          { role: "embedding", provider: "cloudflare_workers_ai", model: gemma, since: "2026-12-01T10:00:00Z" },
+          { role: "speech", provider: "cloudflare_workers_ai", model: whisper, since: "2026-12-01T10:00:00Z" },
+        ],
+        prompts,
+        server_time: SERVER_TIME,
+      },
+    },
+    fake: {
+      summary: "The test adapter answers every role",
+      value: {
+        models: ["language", "embedding", "speech"].map((role) => ({
+          role,
+          provider: "fake",
+          model: "fake",
+          since: "2026-11-30T10:00:00Z",
+        })),
+        prompts,
+        server_time: SERVER_TIME,
+      },
+    },
+  },
+  getStudioAiBudget: {
+    under: {
+      summary: "US$0.03 of US$25 spent, the usage example's total; no threshold crossed",
+      value: {
+        month: "2026-12",
+        limit_usd_micros: 25_000_000,
+        spent_usd_micros: 30_812,
+        used_basis_points: 12,
+        thresholds: thresholds({}),
+        stopped: false,
+        resumes_at: "2027-01-01T00:00:00Z",
+        server_time: SERVER_TIME,
+      },
+    },
+    past_80: {
+      summary: "84 % spent: 50 and 80 % crossed",
+      value: {
+        month: "2026-12",
+        limit_usd_micros: 25_000_000,
+        spent_usd_micros: 21_000_000,
+        used_basis_points: 8400,
+        thresholds: thresholds({ 50: "2026-12-01T14:00:00Z", 80: "2026-12-02T07:30:00Z" }),
+        stopped: false,
+        resumes_at: "2027-01-01T00:00:00Z",
+        server_time: SERVER_TIME,
+      },
+    },
+    stopped: {
+      summary: "The limit reached: inference stopped until 1 January, manual paths on",
+      value: {
+        month: "2026-12",
+        limit_usd_micros: 25_000_000,
+        spent_usd_micros: 25_001_200,
+        used_basis_points: 10000,
+        thresholds: thresholds({
+          50: "2026-12-01T14:00:00Z",
+          80: "2026-12-02T07:30:00Z",
+          100: "2026-12-02T08:30:00Z",
+        }),
+        stopped: true,
+        stopped_at: "2026-12-02T08:30:00Z",
+        resumes_at: "2027-01-01T00:00:00Z",
+        server_time: SERVER_TIME,
+      },
+    },
+  },
+  getStudioAiUsage: {
+    this_month: {
+      summary: "December so far, synthetic tries only",
+      value: {
+        period: "this_month",
+        from: "2026-12-01T00:00:00Z",
+        to: SERVER_TIME,
+        rows: [
+          usageRow({
+            mode: "individual_search",
+            role: "language",
+            model: granite,
+            requests: 1240,
+            input_tokens: 248_000,
+            output_tokens: 49_600,
+            cache_hits: 384,
+            errors: 6,
+            policy_rejects: 2,
+            latency_median_ms: 900,
+            latency_p95_ms: 2400,
+            cost_usd_micros: 9_772,
+          }),
+          usageRow({
+            mode: "individual_search",
+            role: "speech",
+            model: whisper,
+            requests: 82,
+            audio_seconds: 2460,
+            latency_median_ms: 1800,
+            latency_p95_ms: 4100,
+            cost_usd_micros: 21_033,
+          }),
+          usageRow({
+            role: "embedding",
+            model: gemma,
+            requests: 33,
+            input_tokens: 4_100,
+            latency_median_ms: 120,
+            latency_p95_ms: 300,
+            cost_usd_micros: 7,
+          }),
+          usageRow({
+            mode: "merchant_product_selection",
+            role: "language",
+            provider: "fake",
+            model: "fake",
+            requests: 40,
+          }),
+        ],
+        server_time: SERVER_TIME,
+      },
+    },
+  },
+  listStudioUnmetSearches: {
+    month: {
+      summary: "This month's unmet searches, from three accounts or more each",
+      value: {
+        items: [
+          {
+            category: categories.electromenager,
+            term: "ventilateur sur pied",
+            searches: 7,
+            last_searched_on: "2026-12-01",
+          },
+          {
+            category: categories.electronique,
+            term: "chargeur rapide",
+            searches: 4,
+            last_searched_on: "2026-11-30",
+          },
+        ],
+        server_time: SERVER_TIME,
+      },
+    },
+    empty: { summary: "None this month", value: { items: [], server_time: SERVER_TIME } },
+  },
+  getStudioCatalogMeasures: {
+    this_month: {
+      summary: "December so far",
+      value: {
+        period: "this_month",
+        published_entries: 33,
+        registered_entries: 21,
+        selection_sessions: 40,
+        selection_completed: 29,
+        unmet_searches: 18,
+        submissions_open: 2,
+        oldest_submission_at: "2026-11-29T10:00:00Z",
+        duplicates_merged: 1,
+        irrelevant_reports: 1,
+        eligibility_denials: 3,
+        server_time: SERVER_TIME,
+      },
+    },
+  },
+  listStudioVocabulary: {
+    all: { summary: "The vocabulary's active terms", value: { items: [frigo, fullHdTerm, portable, ventilo] } },
+    empty: { summary: "No term yet", value: { items: [] } },
+  },
+  getStudioVocabularyTerm: {
+    portable: {
+      summary: "« portable », to clarify between phones and computers",
+      value: {
+        term: portable,
+        changes: [
+          {
+            version: 1,
+            action: "created",
+            reason: "Ambigu en ville : téléphone ou ordinateur",
+            by: founder,
+            at: "2026-12-01T11:00:00Z",
+          },
+        ],
+      },
+    },
+  },
+  createStudioVocabularyTerm: { created: { summary: "« frigo » for refrigerators", value: frigo } },
+  updateStudioVocabularyTerm: {
+    changed: {
+      summary: "« full hd » restated",
+      value: { ...fullHdTerm, version: 2, saved_at: SERVER_TIME },
+    },
+  },
+  retireStudioVocabularyTerm: {
+    retired: {
+      summary: "« ventilo » retired",
+      value: { ...ventilo, version: 2, status: "retired", saved_at: SERVER_TIME },
+    },
+  },
+  listStudioIndexingJobs: {
+    health: {
+      summary: "One job failed; nothing pending",
+      value: {
+        items: [failedJob, job({ id: "idx_ecranor_43ex1_1", state: "done", finished_at: "2026-12-01T16:00:20Z" })],
+        pending: 0,
+        suspended: 0,
+        failed: 1,
+        latency_p95_ms: 21_000,
+        server_time: SERVER_TIME,
+      },
+    },
+    suspended: {
+      summary: "Inference stopped: the jobs wait",
+      value: {
+        items: [
+          job({ id: "idx_telesahel_43ts_2", state: "suspended", attempts: 0, queued_at: "2026-12-02T08:35:00Z" }),
+        ],
+        pending: 0,
+        suspended: 1,
+        failed: 0,
+        server_time: SERVER_TIME,
+      },
+    },
+  },
+  getStudioIndexingJob: { failed: { summary: "A job the provider didn't answer", value: failedJob } },
+  retryStudioIndexingJob: {
+    pending: {
+      summary: "Retried: pending again",
+      value: job({
+        id: failedJob.id,
+        entry: failedJob.entry,
+        catalog_version: 2,
+        version: 2,
+        state: "pending",
+        attempts: 3,
+        queued_at: failedJob.queued_at,
+      }),
+    },
+  },
+};

@@ -240,7 +240,7 @@ describe("the Prism mock", () => {
   });
 
   // Every read answers with its default example, and the answer is what the schema says.
-  const queryValues: Record<string, string> = { locality_id: "loc_ouagadougou" };
+  const queryValues: Record<string, string> = { locality_id: "loc_ouagadougou", period: "this_month" };
   for (const op of OPERATIONS) {
     if (op.method !== "get" || !("json" in op.ok)) continue;
     const schema = op.ok.json;

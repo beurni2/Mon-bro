@@ -547,7 +547,7 @@ Consequences: ADR-006's photograph line and T50 are amended. The pilot's catalog
 Links: cat §4; ADR-006, ADR-010; T14, T50, T71, T72.
 Update 2026-12-12 (api lane, `api/st2-catalog-photos`): approved by the founder by decision card in the api thread (03:27 UTC); slice 2p builds it as `docs/plans/stage-2-catalog-photos.md` plans it.
 
-## ADR-047 · The AI module inside the API · 2026-12-10 · proposed
+## ADR-047 · The AI module inside the API · 2026-12-10 · approved
 Context: The AI spec names an orchestrator, language inference, embedding retrieval, a guidance renderer and a voice service (ai §2.1), and asks to "adapt to existing repository conventions rather than duplicate services" (ai §13). The API and the worker share one image (ADR-024).
 Decision:
 - The orchestrator, sessions and messages (versions, reserved message ids), validation, prompt and schema versions, the user-scoped cache and telemetry live in `services/api` as a module; indexing, image derivatives and audio cleanup are jobs in the worker. There's no separate AI deployable: ai §2.1's "services" are modules.
@@ -556,8 +556,9 @@ Decision:
 Alternatives: **A separate AI service.** Another deployable, another network hop, and a second place where authorization could drift.
 Consequences: Stage 2A builds it (`docs/plans/ai-catalog-r1.md` section 7). The privacy matrix and the leak scanner cover the AI routes like every other.
 Links: ai §2, §4, §12 to §15; ADR-024; T67 to T69.
+Update 2026-12-18 (api lane, `api/st2a-contract`): approved by the founder by decision card in the api thread (20:44 UTC, "Merge at 329a15e"), with PR #208, the api lane's Stage 2A plan (`docs/plans/stage-2a-api.md`), whose card named it approved.
 
-## ADR-048 · pgvector for catalog embeddings, after exact, alias and full-text retrieval · 2026-12-10 · proposed
+## ADR-048 · pgvector for catalog embeddings, after exact, alias and full-text retrieval · 2026-12-10 · approved
 Context: ADR-023 chose Postgres full-text search with `unaccent`. The AI spec adds semantic retrieval: "full-text search, approved aliases and pgvector cosine retrieval, with thresholds calibrated on actual queries" (ai §6.3), one vector per approved searchable catalog version (cat §7.2, §11.2). ADR-041, still to be written in Stage 2's search slice, departs from ADR-023 on requests and text folding.
 Decision:
 - Supabase's `vector` extension, in Paris with the rest of the data, holds 768-dimension vectors keyed by model and searchable hash, one per approved searchable version.
@@ -566,8 +567,9 @@ Decision:
 Alternatives: **A hosted vector database.** Another processor of the catalog and the queries, outside Paris.
 Consequences: A Supabase extension and its migration in Stage 2A; the Supabase probe still proves the data API closed (T15). Amends ADR-023, and ADR-041 once it's written.
 Links: ai §6.2, §6.3; cat §7.2, §11.2; ADR-023; T15, T65.
+Update 2026-12-18 (api lane, `api/st2a-contract`): approved by the founder by decision card in the api thread (20:44 UTC, "Merge at 329a15e"), with PR #208, the api lane's Stage 2A plan (`docs/plans/stage-2a-api.md`), whose card named it approved.
 
-## ADR-049 · Voice in two steps · 2026-12-10 · proposed
+## ADR-049 · Voice in two steps · 2026-12-10 · approved
 Context: The AI spec wants on-device recognition where the device proves support, and consented cloud transcription otherwise (ai §11.1). T61 keeps the app to Expo Go's modules until Stage 5. Expo Go includes `expo-audio`, which records (Expo's documentation, read on 10 December 2026); speech recognition needs a native module Expo Go lacks (`expo-speech-recognition` needs a development build; FQ14 said so).
 Decision:
 - **From Stage 2A:** cloud transcription through the API (Whisper Large V3 Turbo, the spec's candidate, once the founder approves the provider, FQ59), recorded with `expo-audio` in Expo Go, after disclosure and consent; on the fake adapter until then, and with synthetic recordings only until counsel's review (FQ22).
@@ -575,6 +577,7 @@ Decision:
 Alternatives: **Wait for Stage 5 for all voice.** Leaves voice untested until the store switch, and the founder can't try it in Expo Go.
 Consequences: `docs/LIMITATIONS.md` records the platforms' limits. T61 and T70 say so.
 Links: ai §11, §16.1; T61, T63, T70; FQ14, FQ60.
+Update 2026-12-18 (api lane, `api/st2a-contract`): approved by the founder by decision card in the api thread (20:44 UTC, "Merge at 329a15e"), with PR #208, the api lane's Stage 2A plan (`docs/plans/stage-2a-api.md`), whose card named it approved.
 
 ## ADR-050 · The stages re-planned for the catalog and AI · 2026-12-10 · proposed
 Context: ADR-019 maps nine stages to the spec's milestones. The catalog spec's phases (cat §14.3) and the AI spec's build order (ai §19.1) put the catalog, registrations and strict access before any guidance. Stage 2's plans are merged but its requests, dispatch, offers and search aren't built.
@@ -735,7 +738,7 @@ Links: spec §19, §20; ux S04; `docs/INVARIANTS.md` T1, T13, T24, T54; ADR-042,
 
 Update 2026-12-17 (api lane, `api/st2-request-moderation`): approved by the founder by decision card in the api thread (18:29 UTC, "Merge at c9b41ed"), with PR #187 (slice 8's part 3), which builds it (`services/api/src/threads.ts` `reportThreadMessage`, `services/api/src/studio-moderation.ts`, migration 0034). T24's first bullet names the thread message after the offer.
 
-## ADR-060 · The API deletes voice recordings once transcribed, and a sweep within 24 hours · 2026-12-18 · proposed
+## ADR-060 · The API deletes voice recordings once transcribed, and a sweep within 24 hours · 2026-12-18 · approved
 Context: T70 keeps a cloud recording in private storage only while it's processed: deleted after processing, and within 24 hours after a failure (FQ60; ai §16.1). Stage 2A's voice slice (`docs/plans/stage-2a-api.md` section 6) keeps each recording in its own table, `app.voice_recording`, with its object at `monbro-private/voice/<id>` (T14, T15); an `app.upload` belongs to a merchant, holds only images and PDFs (migration 0007) and follows FQ40's discard rules (0009), so a recording isn't one. Deleting stored objects needs the founder's yes (`CLAUDE.md`, "Git"), as ADR-056 had for the branch photos' public copies.
 Decision:
 - **When its transcription ends,** whatever the outcome (a transcript, `AUDIO_UNCLEAR`, `AUDIO_TOO_LONG`, a refused type or size, or the provider's failure), the API records the outcome in the recording's row, commits, then deletes its object and records when Storage removed it (`removed_at`), as 0009 orders a discard. A provider's failure means the person records again; nothing is kept for a retry.
@@ -748,3 +751,4 @@ Alternatives:
 - **Send the audio in the transcription request itself, never stored:** nothing to delete, but a retry on a weak connection uploads it again, and T70 and ai §16.1 plan temporary storage.
 Consequences: the voice slice builds it, with tests under a fake clock: the object gone after a transcript, after `AUDIO_UNCLEAR`, after a provider's failure, and by the sweep before 24 hours for one never transcribed. To undo: revert the slice's deletion and sweep; recordings already deleted stay deleted, and any kept after would need a new decision against T70.
 Links: ai §11.1, §16.1; `docs/INVARIANTS.md` T13, T14, T15, T70; ADR-049, ADR-056; FQ22, FQ40, FQ60, FQ96.
+Update 2026-12-18 (api lane, `api/st2a-contract`): approved by the founder by decision card in the api thread (20:44 UTC, "Merge at 329a15e"), with PR #208, the api lane's Stage 2A plan (`docs/plans/stage-2a-api.md`), whose card named it approved. Correction to its context: since migration 0023, an `app.upload` of a buyer's purpose (`request_photo`, `case_evidence`) has no merchant, so the reason a recording isn't an upload is the rest of the sentence: uploads hold images and PDFs, each with a checked copy, under FQ40's discard rules, while a recording keeps one object, deleted as its transcription ends.

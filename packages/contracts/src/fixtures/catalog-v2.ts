@@ -517,6 +517,10 @@ export const CATALOG_V2_EXAMPLES: Record<string, Examples> = {
   getStudioCatalogEntry: {
     with_draft: { summary: "Écranor 43EX1, with a draft adding an alias", value: studioEcranorWithDraft },
     family: { summary: "The family Smart TV 43 pouces", value: studioFamilyTv43 },
+    indexed: {
+      summary: "Écranor 43EX1, its published version indexed for retrieval by meaning (Stage 2A)",
+      value: { ...studioEcranorWithDraft, index_status: "current" },
+    },
   },
   createCatalogFamily: {
     created: { summary: "Smart TV 32 pouces, a draft", value: studioFamilyTv32Draft },
@@ -846,5 +850,7 @@ export const CATALOG_V2_EXAMPLES: Record<string, Examples> = {
 
 // For Trouve-moi ça's examples (fixtures/intents.ts).
 export { ecranorCard, familyTv43, imageTv43, regEcranorNew, value43, wifiYes };
+// For Stage 2A's examples (fixtures/ai.ts).
+export { ecranorEntry, familyTv43Entry, fullHd };
 // For submissions v2's examples (fixtures/submissions.ts).
 export { telesahelCard, telesahelEntry };

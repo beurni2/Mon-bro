@@ -100,6 +100,26 @@ export const ERRORS = {
   LOCALITY_NOT_ACTIVE: [422, "The locality isn't open on Mon Bro yet (spec §2): `param` names the field."],
   ZONE_NOT_ACTIVE: [422, "A zone isn't active, or isn't in the locality given (spec §2): `param` names the field."],
   VERIFICATION_INCOMPLETE: [422, "Something the verification needs is missing (spec §18): `missing` names each item."],
+  AI_UNAVAILABLE: [
+    409,
+    "The guidance can't answer now: its workflow is switched off, the month's AI spending stopped inference, or the model is unreachable (ai §13.1, §15.3). Nothing was sent to a model; the manual path works as before (T69), and the code gives no reason.",
+  ],
+  SESSION_EXPIRED: [
+    409,
+    "The guidance session expired, 24 hours after its last change (FQ98): nothing was applied. Start a new one; the draft on the phone stays.",
+  ],
+  VOICE_CONSENT_REQUIRED: [
+    409,
+    "The account hasn't consented to cloud transcription for the disclosure in force (ai §11.1; FQ96): nothing was issued or recorded. Ask, then record.",
+  ],
+  AUDIO_TOO_LONG: [
+    422,
+    "The recording passes 30 seconds (FQ60), as declared or as received: nothing was transcribed, and the recording is deleted (ADR-060).",
+  ],
+  AUDIO_UNCLEAR: [
+    422,
+    "The speech couldn't be transcribed clearly enough to use (ai §11.2): nothing was kept but the attempt, for the limits, and the recording is deleted (ADR-060). Record again or type.",
+  ],
   RATE_LIMITED: [
     429,
     "Too many attempts: wait `retry_after_seconds` (also the `Retry-After` header) before trying again (T21).",
