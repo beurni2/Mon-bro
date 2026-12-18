@@ -59,6 +59,7 @@ import {
   isPickupCode,
   isPickupCodeReissue,
   isPurchase,
+  isMyReview,
   isBranchPurchasePage,
   isBranchPurchase,
 } from "../src/api/shapes.ts";
@@ -865,10 +866,37 @@ test("the pickup code, a new one and the purchase are read as the contract gives
   const receipt = purchase.receipt as Record<string, unknown>;
   expect(isPurchase({ ...purchase, receipt: { ...receipt, handed_over_at: undefined } })).toBe(false);
   expect(isPurchase({ ...purchase, receipt: { ...receipt, paid_at_counter_xof: 1.5 } })).toBe(false);
-  expect(isPurchase({ ...purchase, receipt: undefined })).toBe(true);
+  // Slice 8c: "collected: handed over, with its receipt" (the contract's `PurchaseState`): one collected
+  // without it is refused; one still to collect has none.
+  expect(isPurchase({ ...purchase, receipt: undefined })).toBe(false);
+  expect(isPurchase({ ...purchase, state: "ready", receipt: undefined })).toBe(true);
   expect(isPurchase({ ...purchase, state: "reserved" })).toBe(false);
   expect(isPurchase({ ...purchase, server_time: undefined })).toBe(false);
   expect(isPurchase({ ...purchase, something_new: 1 })).toBe(true);
+});
+
+test("a purchase's review and the review made are read as the contract gives them; one missing a rating, or out of 1 to 5, is refused (app/st2-receipt)", () => {
+  const made = examples("createReview") as Record<string, unknown>[];
+  expect(made.length).toBeGreaterThan(0);
+  for (const value of made) expect(isMyReview(value)).toBe(true);
+  const purchases = examples("getPurchase") as Record<string, unknown>[];
+  const reviewed = purchases.find((one) => one.review !== undefined) as Record<string, unknown>;
+  expect(isPurchase(reviewed)).toBe(true);
+  const review = reviewed.review as Record<string, unknown>;
+  expect(review.response).toBeDefined();
+  expect(isMyReview(review)).toBe(true);
+  for (const aspect of ["price_compliance", "accuracy", "availability", "service", "collection"]) {
+    expect(isMyReview({ ...review, [aspect]: undefined })).toBe(false);
+    expect(isMyReview({ ...review, [aspect]: 0 })).toBe(false);
+    expect(isMyReview({ ...review, [aspect]: 6 })).toBe(false);
+    expect(isMyReview({ ...review, [aspect]: 4.5 })).toBe(false);
+  }
+  expect(isMyReview({ ...review, hidden: undefined })).toBe(false);
+  expect(isMyReview({ ...review, created_at: undefined })).toBe(false);
+  expect(isMyReview({ ...review, purchase_month: "2026-13" })).toBe(false);
+  expect(isMyReview({ ...review, response: { text: "Merci" } })).toBe(false);
+  expect(isMyReview({ ...review, text: undefined, response: undefined })).toBe(true);
+  expect(isPurchase({ ...reviewed, review: { ...review, service: 6 } })).toBe(false);
 });
 
 test("the branch's purchases, one at the counter and its handover are read as the contract gives them; one missing what M16 or M17 shows is refused (app/st2-counter)", () => {

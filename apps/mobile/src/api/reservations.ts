@@ -27,8 +27,8 @@
 // only on B23 once the buyer checked the product and the amount, whitelisted to the code and when it
 // stops working (`theirCode`), and kept by its query in memory alone while B23 is open (src/api/keys.ts
 // `pickupCode`; T13, FQ50); a new code on request (`reissuePickupCode`, one key for every retry, its
-// answer carrying no code); and when a collected reservation was handed over (`getPurchase`, read for
-// that time alone: slice 8c reads the receipt). A reservation now names its purchase, in memory only.
+// answer carrying no code). A reservation now names its purchase, in memory only: B23 / Déjà remis
+// reads when it was handed over, and B24 the receipt, from src/api/receipt.ts (slice 8c).
 import type { Period } from "./pro.ts";
 import { commandHeaders } from "./commands.ts";
 import { ownCard, type OwnAttribute } from "./products.ts";
@@ -39,7 +39,6 @@ import {
   isBranchReservationPage,
   isPickupCode,
   isPickupCodeReissue,
-  isPurchase,
   isReservation,
   isReservationPage,
   isReservationPreview,
@@ -457,22 +456,3 @@ export async function reissuePickupCode(send: Send, key: string, reservationId: 
   );
   if (answer.data.reservation_id !== reservationId) throw new FailureError({ kind: "unavailable" });
 }
-
-/** `GET /v1/purchases/{id}`, read by B23 / Déjà remis for when it was handed over alone (« Remis le … »):
- * null until it is, or for a purchase the buyer can't read (T7). Slice 8c (B24) reads the receipt. */
-export const handedOverQuery =
-  (send: Send, purchaseId: string) => async (): Promise<Fetched<{ handedOverAt: string | null }>> => {
-    try {
-      const answer = await fetched(
-        send,
-        { method: "GET", path: "/v1/purchases/{purchase_id}", params: { purchase_id: purchaseId } },
-        isPurchase,
-      );
-      if (answer.data.id !== purchaseId) throw new FailureError({ kind: "unavailable" });
-      return { data: { handedOverAt: answer.data.receipt?.handed_over_at ?? null }, at: answer.at };
-    } catch (error) {
-      if (error instanceof FailureError && error.failure.kind === "missing")
-        return { data: { handedOverAt: null }, at: null };
-      throw error;
-    }
-  };

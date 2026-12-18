@@ -89,7 +89,8 @@ export const keys = {
    * checked: memory only, and removed as soon as B23 closes (`gcTime: 0`; T13, FQ50). Its own kind,
    * so that reading a reservation again (`keys.reservation`) never reads or cancels the code. */
   pickupCode: (reservationId: string) => ["pickup-code", reservationId] as const,
-  /** Slice 8a (B23 / Déjà remis): when a purchase was handed over: memory only (T14). */
+  /** Slice 8c (B23 / Déjà remis, B24): the buyer's purchase, its receipt and review
+   * (src/api/receipt.ts `ownPurchase`): memory only (T14). */
   purchase: (purchaseId: string) => ["purchase", purchaseId] as const,
   /** An upload's ticket holds its signed URL: never persisted (T14). */
   upload: (uploadId: string) => ["upload", uploadId] as const,

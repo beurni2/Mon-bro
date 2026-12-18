@@ -1104,6 +1104,78 @@ export const labPickup = {
   offlineAt: "2026-12-03T11:00:00.000Z",
 };
 
+/** B24 / Mon reçu (slice 8c), as handoff 3's part 1 F49 and F50 draw it: Ben's Hisense handed over at
+ * Wend Électronique · Pissy on 3 December at 12 h, 125 000 F CFA paid at the counter against the shop's
+ * receipt A-3218 and nothing online; read at 12:05 (F49), and with Ben's review of 12:10 read at 12:15
+ * (F50). Built from components: the same review hidden by Studio (FQ91), answered by the shop that
+ * evening, and a purchase that can't be reviewed (FQ87). In the shape src/api/receipt.ts keeps. */
+const benPurchase = {
+  id: "pur_tv43_wend",
+  reference: "R3K8-4TXD",
+  state: "collected" as "ready" | "collected" | "cancelled",
+  onHold: false,
+  reservationId: "res_tv43_wend",
+  receipt: {
+    product: { variant: hisenseModel, condition: "new" as const },
+    quantity: 1,
+    branch: { name: wendPissy.name, zone: wendPissy.zone },
+    total: 125_000,
+    paidAtCounter: 125_000,
+    paidOnline: 0,
+    outstanding: 0,
+    counterReference: "A-3218" as string | null,
+    handedOverAt: "2026-12-03T12:00:00.000Z",
+  },
+  review: null as {
+    ratings: { priceCompliance: number; accuracy: number; availability: number; service: number; collection: number };
+    text: string | null;
+    createdAt: string;
+    hidden: boolean;
+    response: { text: string; respondedAt: string } | null;
+  } | null,
+  reviewable: true,
+  serverTime: "2026-12-03T12:05:00.000Z",
+};
+const benReview = {
+  ratings: { priceCompliance: 5, accuracy: 5, availability: 4, service: 5, collection: 4 },
+  text: "Produit conforme, retrait bien organisé." as string | null,
+  createdAt: "2026-12-03T12:10:00.000Z",
+  hidden: false,
+  response: null as { text: string; respondedAt: string } | null,
+};
+const reviewedPurchase = {
+  ...benPurchase,
+  review: benReview,
+  reviewable: false,
+  serverTime: "2026-12-03T12:15:00.000Z",
+};
+export const labReceipt = {
+  purchase: benPurchase,
+  readAt: "2026-12-03T12:05:00.000Z",
+  /** F49 filled in: Ben's five scores and his words, before « Publier mon avis ». */
+  ratings: benReview.ratings,
+  text: "Produit conforme, retrait bien organisé.",
+  /** The same words with a number in them, which the server refuses (T13): synthetic, as T60 asks. */
+  refusedText: "Produit conforme. Appelez-moi au 00 00 00 27.",
+  reviewed: reviewedPurchase,
+  reviewedAt: "2026-12-03T12:15:00.000Z",
+  hidden: { ...reviewedPurchase, review: { ...benReview, hidden: true }, serverTime: "2026-12-04T09:00:00.000Z" },
+  hiddenAt: "2026-12-04T09:00:00.000Z",
+  answered: {
+    ...reviewedPurchase,
+    review: {
+      ...benReview,
+      response: {
+        text: "Merci pour votre avis. Toute l’équipe de Wend Électronique vous attend pour vos prochains achats.",
+        respondedAt: "2026-12-03T17:30:00.000Z",
+      },
+    },
+    serverTime: "2026-12-03T18:00:00.000Z",
+  },
+  answeredAt: "2026-12-03T18:00:00.000Z",
+  notReviewable: { ...benPurchase, reviewable: false },
+};
+
 /** B22 / Mes réservations and B04 / Retrait du jour (slice 7b), as handoff 3's part 1 F38 and F01 draw
  * them: Ben's Hisense at Wend Électronique · Pissy, to collect before 3 December at 14 h, read that
  * morning at 9 h. Built from components: the history (a reservation that lapsed, one cancelled, one

@@ -20,8 +20,8 @@ import { useCommand } from "../api/commands.ts";
 import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
 import type { Fetched } from "../api/query.ts";
+import { purchaseQuery } from "../api/receipt.ts";
 import {
-  handedOverQuery,
   myReservationsQuery,
   pickupCodeQuery,
   reissuePickupCode,
@@ -130,11 +130,11 @@ export function PickupScreen() {
       void client.invalidateQueries({ queryKey: keys.myReservations() });
   }, [mine, client]);
 
-  // F46: when a collected one was handed over, from its purchase.
+  // F46: when a collected one was handed over, from its purchase's receipt (B24 reads the rest).
   const collected = mine !== null && kind === "collected";
   const purchase = useQuery({
     queryKey: keys.purchase(mine?.purchaseId ?? ""),
-    queryFn: handedOverQuery(send, mine?.purchaseId ?? ""),
+    queryFn: purchaseQuery(send, mine?.purchaseId ?? ""),
     enabled: collected,
   });
 
@@ -203,7 +203,7 @@ export function PickupScreen() {
   const view = source
     ? pickupViewOf(source, now, {
         offline: (offline || unread) && !codeOnScreen,
-        handedOverAt: purchase.data?.data.handedOverAt ?? null,
+        handedOverAt: purchase.data?.data?.receipt?.handedOverAt ?? null,
       })
     : null;
   const answeredAt = mine ? (reservation.data?.at ?? mine.serverTime) : (list.data?.at ?? list.data?.data.serverTime);
@@ -285,6 +285,9 @@ export function PickupScreen() {
       openerRef={opener}
       onReservation={() => {
         router.dismissTo({ pathname: "/reservations/[id]", params: { id: reservationId } });
+      }}
+      onReceipt={() => {
+        if (mine) router.push({ pathname: "/recu/[id]", params: { id: mine.purchaseId } });
       }}
       onRetry={() => {
         void reservation.refetch();

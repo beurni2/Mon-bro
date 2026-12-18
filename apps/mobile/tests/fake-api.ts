@@ -3,7 +3,7 @@
 // checked, the version raised by each save, `profile_complete` once there's a name, a city and an
 // open zone, the closed city and zones refused. `world` is its state, which each test sets up;
 // `installFakeApi` and `removeFakeApi` go in `beforeEach` and `afterEach`.
-import { holdsContactAddress } from "@monbro/domain/text";
+import { holdsContactAddress, holdsPhoneNumber } from "@monbro/domain/text";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { notifyManager, onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, screen } from "expo-router/testing-library";
@@ -267,6 +267,10 @@ export const world: {
    * code), and the shop's receipt number of each purchase handed over. */
   redemptions: string[];
   counterReceipts: Record<string, string>;
+  /** Slice 8c (B24): each purchase's review as its author reads it, and the purchases their buyer may
+   * not review (FQ87: someone who worked at the shop). */
+  reviews: Record<string, Record<string, unknown>>;
+  notReviewable: string[];
 } = {
   profile: newAccount(),
   open: {},
@@ -311,6 +315,8 @@ export const world: {
   handedOver: {},
   redemptions: [],
   counterReceipts: {},
+  reviews: {},
+  notReviewable: [],
 };
 
 const branchBody = (branch: Branch) => ({
@@ -2176,7 +2182,7 @@ function reservationsAnswer(
     if (intent?.state === "reserved") intent.state = "active";
     return json(201, servedReservation(found));
   }
-  return pickupAnswer(method, path) ?? counterAnswer(method, path, query, body);
+  return pickupAnswer(method, path, body) ?? counterAnswer(method, path, query, body);
 }
 
 // Slice 8a (B23): the buyer's pickup code, a new one, and the purchase (the api lane's PRs #164, #170).
@@ -2308,7 +2314,7 @@ function counterAnswer(method: string, path: string, query: URLSearchParams, bod
   return null;
 }
 
-function pickupAnswer(method: string, path: string): Response | null {
+function pickupAnswer(method: string, path: string, body: unknown): Response | null {
   const code = /^\/v1\/reservations\/([^/]+)\/pickup-code$/.exec(path);
   const reissue = /^\/v1\/reservations\/([^/]+)\/pickup-code-reissues$/.exec(path);
   const forCode = (method === "GET" && code?.[1]) || (method === "POST" && reissue?.[1]) || null;
@@ -2357,16 +2363,55 @@ function pickupAnswer(method: string, path: string): Response | null {
               paid_at_counter_xof: found.total_xof,
               paid_online_xof: 0,
               outstanding_xof: 0,
+              ...(world.counterReceipts[found.purchase_id as string]
+                ? { counter_receipt_reference: world.counterReceipts[found.purchase_id as string] }
+                : {}),
               handed_over_at: world.handedOver[found.purchase_id as string] ?? world.intentTime,
             },
           }
         : {}),
-      reviewable: collected,
+      ...(world.reviews[found.purchase_id as string] ? { review: world.reviews[found.purchase_id as string] } : {}),
+      reviewable: reviewable(found),
       server_time: world.intentTime,
     });
   }
+  // Slice 8c (B24): one review per purchase handed over (spec §20), STATE_CONFLICT first, as the server
+  // checks it (services/api/src/reviews.ts); then a text with a phone number in it refused (T13), by the
+  // server's own rule (@monbro/domain/text).
+  const review = /^\/v1\/purchases\/([^/]+)\/review$/.exec(path);
+  if (method === "POST" && review) {
+    const id = review[1] ?? "";
+    const found = world.reservations.find((it) => it.purchase_id === id);
+    if (!found) return refusal(404, "NOT_FOUND");
+    const sent = body as Record<string, unknown>;
+    if (!reviewable(found)) return refusal(409, "STATE_CONFLICT");
+    if (typeof sent.text === "string" && holdsPhoneNumber(sent.text))
+      return refusal(422, "INVALID_REQUEST", { param: "text" });
+    const made = {
+      id: `rev_${id}`,
+      price_compliance: sent.price_compliance,
+      accuracy: sent.accuracy,
+      availability: sent.availability,
+      service: sent.service,
+      collection: sent.collection,
+      ...(typeof sent.text === "string" ? { text: sent.text } : {}),
+      purchase_month: world.intentTime.slice(0, 7),
+      hidden: false,
+      created_at: world.intentTime,
+    };
+    world.reviews[id] = made;
+    return json(201, made);
+  }
   return null;
 }
+
+/** Handed over, not yet reviewed, and not bought by someone who worked at the shop (FQ87). */
+const reviewable = (one: FakeReservation) => {
+  const id = one.purchase_id as string;
+  return (
+    servedReservation(one).state === "collected" && world.reviews[id] === undefined && !world.notReviewable.includes(id)
+  );
+};
 
 /** The request's thread with a branch, as an offer or a lead names it once it's open. */
 const threadIdOf = (intentId: string, branchId: string) => {
@@ -3182,6 +3227,8 @@ export async function installFakeApi(): Promise<void> {
   world.handedOver = {};
   world.redemptions = [];
   world.counterReceipts = {};
+  world.reviews = {};
+  world.notReviewable = [];
   sentCount = 0;
   resetFiles();
   backs.length = 0;

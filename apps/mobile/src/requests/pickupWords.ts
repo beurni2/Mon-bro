@@ -47,9 +47,11 @@ export type PickupView = {
   /** The amount the check names (« J’ai vérifié le produit et le montant de 125 000 F CFA. »). */
   check: Said | null;
   reference: Said;
-  /** The dock's action: B22 / Ma réservation. F44's « Voir la boutique » waits for B31 (slice 9), and
-   * F46's « Voir mon reçu » for B24 (slice 8c). */
+  /** The dock's action: B22 / Ma réservation. F44's « Voir la boutique » waits for B31 (slice 9). */
   toReservation: boolean;
+  /** F46's « Voir mon reçu » (B24, slice 8c), for a collected reservation read with its purchase: the
+   * copy Mes réservations kept names none, so it keeps « Voir ma réservation ». */
+  toReceipt: boolean;
 };
 
 const at = (iso: string, now: number) => formatDateTime(iso, { now: new Date(now).toISOString() });
@@ -126,6 +128,7 @@ export function pickupViewOf(
     check: null,
     reference,
     toReservation: true,
+    toReceipt: false,
   } satisfies Partial<PickupView>;
   // F48: offline, a reservation to collect shows as last read, its code masked; an ended one reads as
   // its state says below, which needs no code.
@@ -201,6 +204,8 @@ export function pickupViewOf(
           line: null,
           warn: false,
         },
+        toReservation: !isFull(reservation),
+        toReceipt: isFull(reservation),
       };
     case "cancelled":
     case "resolved":
