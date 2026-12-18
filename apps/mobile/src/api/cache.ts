@@ -39,8 +39,9 @@ export const CACHE_KEY = "mb.cache.v1";
 // reference, required since the api lane's PR #153 (FQ48), so leads kept before, without one, are
 // dropped and read again. "6": a reservation in the buyer's list keeps its product's condition and
 // photo, required since the api lane's PR #184, so lists kept before, without them, are dropped and
-// read again.
-export const BUSTER = "6";
+// read again. "7": the branch's reservations keep their purchase's id (slice 8b: M12's reserved card
+// opens M17), so reservations kept before, without one, are dropped and read again.
+export const BUSTER = "7";
 export const MAX_AGE = 7 * 24 * 60 * 60 * 1000;
 
 /** The saved cache's owner: its shape, the API and the session's tag. */
@@ -127,6 +128,11 @@ const NEEDS: ReadonlyMap<string, string> = new Map([
   // Slice 7c: the branch's reservations (M12; the contract's listBranchReservations), read only with
   // `confirm_pickups`.
   ["reservations", "confirm_pickups"],
+  // Slice 8b: the branch's purchases, one at the counter, and the counter's search (M16, M17; the
+  // contract's listBranchPurchases, getBranchPurchase), read only with `confirm_pickups`.
+  ["purchases", "confirm_pickups"],
+  ["purchase", "confirm_pickups"],
+  ["purchase-reference", "confirm_pickups"],
 ]);
 
 /** Removes every query of a branch or merchant the caller no longer works at (a grant revoked, a

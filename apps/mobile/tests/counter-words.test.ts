@@ -1,0 +1,156 @@
+// The counter's words (slice 8b; docs/plans/stage-2-app-counter.md): where a purchase sits on M16's
+// board as of the server's time (T1), what each card and M17's handover say, the code and the receipt
+// number as typed, and F35's receipt. The fixtures are the Lab's (fixtures/lab.ts `labCounter`).
+import { formatAmount } from "@monbro/domain/format";
+
+import { labCounter } from "../fixtures/lab.ts";
+import { tp } from "../src/copy/index.ts";
+import { shownReference } from "../src/ui/reference.ts";
+import {
+  boardCardOf,
+  boardOf,
+  boardStateAt,
+  codeOf,
+  handoverOf,
+  lastTryOf,
+  RECEIPT_LENGTH,
+  receiptNumberOf,
+  receiptOf,
+  tooManyOf,
+} from "../src/pro/counterWords.ts";
+
+const NBSP = String.fromCharCode(0xa0);
+const now = Date.parse(labCounter.now);
+const [ready, collected, held] = labCounter.board as unknown as [
+  (typeof labCounter.board)[number],
+  (typeof labCounter.board)[number],
+  (typeof labCounter.board)[number],
+];
+
+test("a purchase's place on the board is the server's time's: past its deadline unheld it has ended, a case keeps it held (T1)", () => {
+  expect(boardStateAt(ready, now)).toBe("ready");
+  expect(boardStateAt(collected, now)).toBe("collected");
+  expect(boardStateAt(held, now)).toBe("held");
+  // At the deadline's instant it has ended: the window is open before it, never at it.
+  const deadline = Date.parse(ready.deadline);
+  expect(boardStateAt(ready, deadline - 1)).toBe("ready");
+  expect(boardStateAt(ready, deadline)).toBe("ended");
+  // A case holds it past its deadline: the case decides, the board keeps it.
+  expect(boardStateAt(held, Date.parse(held.deadline) + 3_600_000)).toBe("held");
+  expect(boardStateAt({ ...ready, state: "cancelled" }, now)).toBe("ended");
+  expect(boardStateAt({ ...collected, deadline: "2026-11-01T00:00:00.000Z" }, now)).toBe("collected");
+});
+
+test("M16's three filters keep their own cards in the server's order, and an ended one leaves the board", () => {
+  const lapsed = { ...ready, id: "pur_lapsed", deadline: "2026-12-02T14:59:59.000Z" };
+  const second = { ...ready, id: "pur_second", deadline: "2026-12-03T16:00:00.000Z" };
+  const items = [ready, second, lapsed, collected, held];
+  const toHand = boardOf(items, now, "ready");
+  expect(toHand.filters.map((one) => one.label)).toEqual([
+    tp("counter.filters.ready"),
+    tp("counter.filters.collected"),
+    tp("counter.filters.held"),
+  ]);
+  expect(toHand.cards.map((card) => card.id)).toEqual([ready.id, second.id]);
+  expect(boardOf(items, now, "collected").cards.map((card) => card.id)).toEqual([collected.id]);
+  expect(boardOf(items, now, "held").cards.map((card) => card.id)).toEqual([held.id]);
+  const none = boardOf([], now, "held");
+  expect(none.cards).toEqual([]);
+  expect(none.none).toBe(tp("counter.none.held"));
+});
+
+test("a card to hand over names the amount to collect and its deadline; a handed-over one when, and opens its receipt", () => {
+  const toHand = boardCardOf(ready, now);
+  expect(toHand?.badge).toBe(tp("counter.badges.ready"));
+  expect(toHand?.line).toBe(`Quantité 1`);
+  expect(toHand?.amount?.text).toBe(formatAmount(2_500));
+  expect(toHand?.time?.text).toBe(`Échéance · 3${NBSP}décembre à 14${NBSP}h`);
+  expect(toHand?.open.label).toBe(tp("reservations.open"));
+  expect(toHand?.head).toBeNull();
+  expect(toHand?.held).toBeNull();
+
+  const done = boardCardOf(collected, now);
+  expect(done?.badge).toBe(tp("counter.badges.collected"));
+  expect(done?.amount).toBeNull();
+  expect(done?.time?.text).toBe(`Remis le 2${NBSP}décembre à 14:10`);
+  expect(done?.time?.spoken).toBe("Remis le mercredi 2\u00a0décembre\u00a02026 à 14:10");
+  expect(done?.open.label).toBe(tp("counter.openReceipt"));
+  // Handed over without its time in the answer: no line rather than a guessed one.
+  expect(boardCardOf({ ...collected, handedOverAt: null }, now)?.time).toBeNull();
+});
+
+test("a held card is F32's: the reference and product on its head card, the case's words on the sale's, said once", () => {
+  const card = boardCardOf(held, now);
+  expect(card?.badge).toBe(tp("counter.badges.held"));
+  expect(card?.held).toBe(tp("reservations.held"));
+  expect(card?.time).toBeNull();
+  expect(card?.head?.line).toBe(tp("counter.titleLine", { title: held.title, count: "1" }));
+  expect(card?.head?.spoken).toContain(held.title);
+  // The sale's card says the badge, the amount and the case, not the title a second time.
+  expect(card?.spoken).not.toContain(held.title);
+  expect(card?.spoken).toContain(tp("reservations.held"));
+});
+
+test("the code is the six digits typed or pasted, whatever else comes with them", () => {
+  expect(codeOf("58 31 04")).toBe("583104");
+  expect(codeOf("583-104")).toBe("583104");
+  expect(codeOf("5831049")).toBe("583104");
+  expect(codeOf("abc")).toBe("");
+  // Only the digits 0 to 9: a full-width digit isn't one the server would read.
+  expect(codeOf("５８３１０４")).toBe("");
+});
+
+test("the shop's receipt number is sent trimmed, at most the contract's 40 signs", () => {
+  expect(receiptNumberOf("  A-3218 ")).toBe("A-3218");
+  expect(receiptNumberOf("   ")).toBe("");
+  expect(receiptNumberOf("x".repeat(RECEIPT_LENGTH + 5))).toHaveLength(40);
+});
+
+test("M17's handover names what to collect, what was paid online, and asks the receipt number only when money is due", () => {
+  const view = handoverOf(labCounter.ready);
+  expect(view.head.text).toBe(
+    tp("counter.handover.head", { reference: shownReference("R3K8-4TXD"), title: labCounter.ready.title }),
+  );
+  expect(view.due.text).toBe(formatAmount(2_500));
+  expect(view.paidOnline.text).toBe(formatAmount(0));
+  expect(view.needsReceipt).toBe(true);
+  expect(view.ack.text).toBe(`J’ai encaissé ${formatAmount(2_500)} et je remets le produit au client.`);
+  expect(view.line).toContain("Neuf");
+  const nothingDue = handoverOf({ ...labCounter.ready, amountDue: 0 });
+  expect(nothingDue.needsReceipt).toBe(false);
+});
+
+test("F35's receipt: the shop's number as its title, else the reference; the role only when the answer names it", () => {
+  expect(receiptOf(labCounter.ready, now)).toBeNull();
+  const receipt = receiptOf(labCounter.collected, now);
+  expect(receipt?.title.text).toBe("Reçu A-3218");
+  expect(receipt?.rows.map((row) => row.testID)).toEqual([
+    "handover-receipt-counter",
+    "handover-receipt-online",
+    "handover-receipt-at",
+    "handover-receipt-by",
+    "handover-receipt-branch",
+  ]);
+  expect(receipt?.rows.find((row) => row.testID === "handover-receipt-by")?.value).toBe(tp("roles.cashier"));
+  expect(receipt?.meta.text).toBe(
+    tp("counter.receipt.meta", { date: `2${NBSP}décembre à 14:10`, role: tp("roles.cashier") }),
+  );
+
+  const plain = receiptOf(
+    {
+      ...labCounter.collected,
+      handedOverBy: null,
+      receipt: { ...labCounter.collected.receipt, counterReceiptReference: null },
+    },
+    now,
+  );
+  expect(plain?.title.text).toBe(tp("reservations.reference", { reference: shownReference("A3K2-8QXF") }));
+  expect(plain?.rows.some((row) => row.testID === "handover-receipt-by")).toBe(false);
+  expect(plain?.meta.text).toBe(`2${NBSP}décembre à 14:10`);
+});
+
+test("the last try and too many tries are said in the branch's time and the wait the server gave", () => {
+  expect(lastTryOf(Date.parse(labCounter.lastTry)).text).toBe(`Dernier essai · 2${NBSP}décembre à 14:10`);
+  expect(tooManyOf(null)).toBe(tp("counter.handover.rateLimitedLater"));
+  expect(tooManyOf(120)).not.toBe(tp("counter.handover.rateLimitedLater"));
+});

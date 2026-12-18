@@ -224,6 +224,7 @@ const shop = (more: Partial<ShopReservation> = {}): ShopReservation => ({
   deadline: "2026-12-09T14:00:00.000Z",
   onHold: false,
   stockException: false,
+  purchaseId: "pur_1",
   ...more,
 });
 
@@ -266,7 +267,7 @@ test("M12's card says what the counter collects while reserved, what was planned
   expect(shopCardOf(shop({ attributes: [], condition: "used", quantity: 2 }), now).line).toBe(
     "D’occasion · quantité 2",
   );
-  expect(due.opens).toBe(false);
+  expect(due.opens).toBe(true);
   const held = shopCardOf(shop({ onHold: true, deadline: "2026-12-09T07:00:00.000Z" }), now);
   expect([held.badge, held.time, held.held !== null]).toEqual(["Réservée", null, true]);
   const lapsed = shopCardOf(shop({ deadline: "2026-12-09T07:00:00.000Z", stockException: true }), now);

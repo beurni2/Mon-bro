@@ -1330,5 +1330,95 @@
       "goneTitle": "Réservation introuvable",
       "goneBody": "Cette réservation n’est plus dans la liste de la boutique."
     }
+  },
+  "counter": {
+    "title": "Ventes",
+    "filtersLabel": "Filtrer les ventes",
+    "filters": {
+      "ready": "À remettre",
+      "collected": "Remis",
+      "held": "Contestés"
+    },
+    "none": {
+      "ready": "Aucune vente à remettre.",
+      "collected": "Aucune remise enregistrée.",
+      "held": "Aucune vente contestée."
+    },
+    "reservationsLink": "Réservations de la boutique",
+    "badges": {
+      "ready": "À remettre",
+      "collected": "Remise confirmée",
+      "held": "Vente · Remise suspendue"
+    },
+    "quantity": "Quantité {count}",
+    "titleLine": "{title} · quantité {count}",
+    "headSpoken": "{reference}. {line}",
+    "handedOver": "Remis le {date}",
+    "openReceipt": "Ouvrir le reçu",
+    "openReceiptLabel": "Ouvrir le reçu de la réservation {reference}",
+    "counterOpen": "Ouvrir le comptoir",
+    "back": "Revenir aux ventes",
+    "failedTitle": "Impossible de charger les ventes",
+    "handover": {
+      "title": "Confirmer la remise",
+      "head": "Réservation {reference} · {title}",
+      "due": "Montant à encaisser en boutique",
+      "paidOnline": "Déjà payé en ligne",
+      "codeLabel": "Code présenté par le client",
+      "codeHint": "Saisissez ou collez le code en une seule fois.",
+      "codeRefused": "Code non reconnu. Vérifiez les six chiffres et réessayez.",
+      "receiptLabel": "Numéro du reçu de la boutique",
+      "receiptInvalid": "Vérifiez le numéro du reçu, puis réessayez.",
+      "ack": "J’ai encaissé {amount} et je remets le produit au client.",
+      "notice": "Une fois la remise confirmée, le code est utilisé.",
+      "confirm": "Confirmer la remise",
+      "sending": "Confirmation en cours…",
+      "balanceChanged": "Le montant à encaisser a changé. Vérifiez-le avec le client avant de confirmer.",
+      "stock": "La remise n’a pas pu être enregistrée : le stock compté de la boutique ne couvre pas cette réservation.",
+      "failed": "La remise n’a pas pu être enregistrée. Réessayez.",
+      "rateLimited": "Trop d’essais pour cette remise. Réessayez dans {time}.",
+      "rateLimitedLater": "Trop d’essais pour cette remise. Réessayez plus tard."
+    },
+    "receipt": {
+      "already": "Cette remise est déjà enregistrée.",
+      "done": "Remise confirmée",
+      "badge": "Remise confirmée",
+      "number": "Reçu {number}",
+      "line": "{title} · {details} · quantité {count}",
+      "paidAtCounter": "Encaissé au comptoir",
+      "paidOnline": "Payé en ligne",
+      "handedOverAt": "Remis le",
+      "by": "Enregistré par",
+      "branch": "Boutique",
+      "branchName": "{name} · {zone}",
+      "noneNew": "Aucune nouvelle remise effectuée",
+      "noneNewBody": "Le reçu existant confirme l’opération.",
+      "meta": "{date} · {role}"
+    },
+    "unconfirmed": {
+      "title": "Remise non confirmée",
+      "lead": "Remise non confirmée. Vérifiez la vente avant de recommencer.",
+      "body": "Actualisez l’état de cette réservation avant toute nouvelle tentative.",
+      "last": "Dernier essai · {date}",
+      "check": "Vérifier la vente",
+      "checking": "Vérification…"
+    },
+    "suspended": {
+      "title": "Remise suspendue"
+    },
+    "missing": {
+      "title": "Réservation introuvable",
+      "body": "Cette réservation n’existe pas pour cette boutique."
+    },
+    "search": {
+      "title": "Rechercher une réservation de cette boutique",
+      "label": "Référence de la réservation",
+      "hint": "La référence affichée sur l’écran du client.",
+      "invalid": "Vérifiez la référence : huit lettres ou chiffres.",
+      "send": "Rechercher",
+      "searching": "Recherche…",
+      "none": "Aucune réservation de cette boutique avec cette référence.",
+      "failed": "La recherche n’a pas abouti. Réessayez."
+    }
   }
 }

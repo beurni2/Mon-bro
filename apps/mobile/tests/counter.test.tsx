@@ -1,0 +1,602 @@
+// Slice 8b (docs/plans/stage-2-app-counter.md): the counter, M16 and M17, over Expo Router's testing
+// library and the fake API in tests/fake-api.ts, where each purchase is a reservation's and the code
+// the buyer presents is its pickup code:
+// - a cashier's Ventes is M16: to hand over, handed over, held by a case, as of the server's time
+//   (T1), kept by its cards' fields alone (T9, T13);
+// - M17 waits for six digits, the shop's receipt number and the tick, then hands over once, under one
+//   key (T54); a refused code reads the same whatever the cause and shows no other order (T25);
+// - no answer: « Remise non confirmée », and « Vérifier la vente » reads the purchase before any new
+//   try, which keeps the key, so the server hands over once (spec §14);
+// - a changed amount, a case's hold, one handed over meanwhile: the purchase read again says so;
+// - the code typed is in no query, cache, route or log, and goes when the branch changes (T13);
+// - the counter's search finds the branch's order by its reference, without the code;
+// - any other role reads M03 / Accès refusé and asks the server nothing (T20).
+import { formatAmount } from "@monbro/domain/format";
+import { router as navigation } from "expo-router";
+import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
+
+import { queryClient } from "../src/api/client.ts";
+import { keys } from "../src/api/keys.ts";
+import type { ShopPurchases } from "../src/api/purchases.ts";
+import { tp } from "../src/copy/index.ts";
+import {
+  addMerchant,
+  app,
+  ben,
+  gounghin,
+  held,
+  installFakeApi,
+  pissy,
+  PICKUP_CODE,
+  published,
+  refusal,
+  removeFakeApi,
+  reply,
+  reservation,
+  sent,
+  session,
+  theirOffer,
+  world,
+  type FakeReservation,
+} from "./fake-api.ts";
+import { persisted } from "./persisted.ts";
+
+const SecureStore = jest.requireMock<{ __items: Map<string, string> }>("expo-secure-store");
+
+beforeEach(installFakeApi);
+afterEach(removeFakeApi);
+afterAll(() => {
+  queryClient.clear();
+});
+
+const BRANCH = "brn_mer_1_1";
+const OTHER = "brn_mer_1_2";
+const BOARD = `/v1/branches/${BRANCH}/purchases`;
+/** A code that isn't the purchase's: made up, nobody's. */
+const WRONG = "000027";
+
+function signIn() {
+  SecureStore.__items.set("mb.session", JSON.stringify({ ...session, cache_tag: "tag-ben" }));
+  world.profile = ben();
+}
+
+/** Ben owns Maison Awa, approved, in Gounghin (and Pissy). */
+function awa(zones = [gounghin]) {
+  addMerchant("Maison Awa", zones, "approved");
+}
+
+/** Ben's role at the branch he works at first. */
+function as(roles: string[], capabilities: string[]) {
+  const access = world.pro.branches[0];
+  if (!access) throw new Error("no branch");
+  world.pro.branches[0] = { ...access, roles, capabilities };
+}
+
+/** A purchase at one of Awa's branches: a reservation of an offer it made, with its own purchase id. */
+function at(branchId: string, purchaseId: string, more: Partial<FakeReservation> = {}) {
+  const branch = world.branches.get(branchId)?.ref;
+  if (!branch) throw new Error(`no branch ${branchId}`);
+  const intent = published({ offers_received: 1, state: "reserved" });
+  const offer = theirOffer(intent, { state: "reserved", branch });
+  return reservation(offer, { purchase_id: purchaseId, deadline: "2026-12-09T14:00:00.000Z", ...more });
+}
+
+const settle = () =>
+  act(async () => {
+    await jest.advanceTimersByTimeAsync(400);
+  });
+
+async function open(url = "/pro/ventes") {
+  signIn();
+  await renderRouter(app, { initialUrl: url });
+  await settle();
+}
+
+async function press(testID: string) {
+  await fireEvent.press(screen.getByTestId(testID));
+  await settle();
+}
+
+async function type(testID: string, text: string) {
+  await fireEvent.changeText(screen.getByTestId(testID), text);
+  await settle();
+}
+
+/** A badge's words, its short words kept together by no-break spaces. */
+const badge = (testID: string) =>
+  String((screen.getByTestId(testID).props.children as { props: { children: unknown } }).props.children)
+    .replace(/\s+/gu, " ")
+    .trim();
+
+const redeemed = (purchaseId: string) => sent("POST", `/v1/purchases/${purchaseId}/redeem`);
+
+/** Fills M17 as the cashier would: the code (pasted with spaces), the receipt number, the tick. */
+async function fill(code = PICKUP_CODE) {
+  await type("handover-code", `${code.slice(0, 2)} ${code.slice(2, 4)} ${code.slice(4)}`);
+  await type("handover-receipt", "A-3218");
+  await press("handover-ack");
+}
+
+test("a cashier's Ventes is M16: to hand over, handed over and held, each as F30 to F32 draw it, kept by its cards' fields", async () => {
+  awa();
+  as(["cashier"], ["confirm_pickups"]);
+  const ready = at(BRANCH, "pur_ready");
+  const done = at(BRANCH, "pur_done", { state: "collected" });
+  world.handedOver.pur_done = "2026-12-09T07:10:00.000Z";
+  const held = at(BRANCH, "pur_held", { on_hold: true, deadline: "2026-12-08T09:00:00.000Z" });
+  at(BRANCH, "pur_lapsed", { deadline: "2026-12-09T07:00:00.000Z" });
+  await open();
+  expect(await screen.findByTestId("counter-board")).toBeTruthy();
+  expect(screen.getAllByRole("header").some((h) => h.props.children === tp("counter.title"))).toBe(true);
+  expect(screen.getByTestId("counter-board-filter-ready").props.accessibilityState).toMatchObject({ checked: true });
+
+  // À remettre: the one to hand over alone (the lapsed one has left the board, T1).
+  const card = "counter-card-pur_ready";
+  expect(badge(`${card}-state`)).toBe(tp("counter.badges.ready"));
+  expect(screen.getByTestId(`${card}-amount`)).toHaveTextContent(`${tp("reservations.due")}${formatAmount(125_000)}`);
+  expect(screen.getByTestId(`${card}-time`)).toHaveTextContent("Échéance · 9 décembre à 14 h");
+  expect(screen.getByText(tp("counter.quantity", { count: "1" }))).toBeTruthy();
+  expect(screen.queryByTestId("counter-card-pur_done")).toBeNull();
+  expect(screen.queryByTestId("counter-card-pur_held")).toBeNull();
+  expect(screen.queryByTestId("counter-card-pur_lapsed")).toBeNull();
+
+  // Remis: the receipt's way, when it was handed over.
+  await press("counter-board-filter-collected");
+  expect(badge("counter-card-pur_done-state")).toBe(tp("counter.badges.collected"));
+  expect(screen.getByTestId("counter-card-pur_done-time")).toHaveTextContent(/^Remis le 9\sdécembre à 07:10$/);
+  expect(screen.getByTestId("counter-card-pur_done-open")).toHaveTextContent(tp("counter.openReceipt"));
+
+  // Contestés: F32's head card, then the sale's, which waits for the case.
+  await press("counter-board-filter-held");
+  expect(screen.getByTestId("counter-card-pur_held-head")).toBeTruthy();
+  expect(badge("counter-card-pur_held-state")).toBe(tp("counter.badges.held"));
+  expect(screen.getByTestId("counter-card-pur_held-held")).toHaveTextContent(tp("reservations.held"));
+
+  // Kept by the cards' fields alone: no code, no buyer (T9, T13).
+  const kept = queryClient.getQueryData<{ data: ShopPurchases }>(keys.branch(BRANCH, "purchases"));
+  expect(Object.keys(kept?.data.items[0] ?? {}).sort()).toEqual(
+    ["amountDue", "deadline", "handedOverAt", "id", "onHold", "quantity", "reference", "state", "title"].sort(),
+  );
+  const saved = persisted();
+  expect(saved).toContain(ready.reference);
+  expect(saved).toContain(done.reference);
+  expect(saved).toContain(held.reference);
+  expect(saved).not.toContain(PICKUP_CODE);
+  expect(sent("GET", BOARD)).toHaveLength(1);
+});
+
+test("« Ouvrir cette réservation » opens M17, which waits for six digits, the receipt number and the tick, then hands over once", async () => {
+  awa();
+  as(["cashier"], ["confirm_pickups"]);
+  at(BRANCH, "pur_ready");
+  await open();
+  await press("counter-card-pur_ready-open");
+  expect(screen).toHavePathname("/pro/ventes/remise");
+  expect(await screen.findByTestId("handover")).toBeTruthy();
+  expect(screen.getByTestId("handover-due-amount")).toHaveTextContent(formatAmount(125_000));
+  expect(screen.getByTestId("handover-paid-online")).toHaveTextContent(
+    `${tp("counter.handover.paidOnline")}${formatAmount(0)}`,
+  );
+  expect(screen.getByTestId("handover-ack").props.accessibilityState).toMatchObject({ checked: false });
+  expect(screen.getByText(tp("counter.handover.ack", { amount: formatAmount(125_000) }))).toBeTruthy();
+
+  // Held until all three are there: a press sends nothing.
+  await press("handover-confirm");
+  await type("handover-code", PICKUP_CODE);
+  await press("handover-confirm");
+  await type("handover-receipt", "A-3218");
+  await press("handover-confirm");
+  expect(redeemed("pur_ready")).toHaveLength(0);
+
+  // A paste « 58 31 04 » is the code 583104.
+  await type("handover-code", "58 31 04");
+  expect(screen.getByTestId("handover-code").props.value).toBe(PICKUP_CODE);
+  await press("handover-ack");
+  // Two presses at once send one handover.
+  const button = screen.getByTestId("handover-confirm");
+  await act(async () => {
+    await Promise.all([fireEvent.press(button), fireEvent.press(button)]);
+  });
+  await settle();
+  expect(redeemed("pur_ready")).toHaveLength(1);
+  const [call] = redeemed("pur_ready");
+  expect(call?.body).toEqual({
+    branch_id: BRANCH,
+    code: PICKUP_CODE,
+    expected_balance_xof: 125_000,
+    counter_receipt_reference: "A-3218",
+  });
+  expect(call?.key).toMatch(/^[0-9a-f-]{36}$/u);
+
+  // The receipt: « Remise confirmée », the shop's receipt number, money at the counter apart.
+  expect(await screen.findByTestId("handover-receipt")).toBeTruthy();
+  expect(screen.getByTestId("handover-receipt-title")).toHaveTextContent(tp("counter.receipt.done"));
+  expect(screen.getByTestId("handover-receipt-number")).toHaveTextContent(
+    tp("counter.receipt.number", { number: "A-3218" }),
+  );
+  expect(screen.getByTestId("handover-receipt-counter")).toHaveTextContent(formatAmount(125_000), { exact: false });
+  expect(screen.getByTestId("handover-receipt-by")).toHaveTextContent(tp("roles.cashier"), { exact: false });
+  expect(screen.queryByTestId("handover-receipt-met")).toBeNull();
+
+  // The code is nowhere: not on screen, in a query, the cache or the route (T13).
+  expect(JSON.stringify(screen.toJSON())).not.toContain(PICKUP_CODE);
+  expect(
+    JSON.stringify(
+      queryClient
+        .getQueryCache()
+        .getAll()
+        .map((one) => one.queryKey),
+    ),
+  ).not.toContain(PICKUP_CODE);
+  expect(persisted()).not.toContain(PICKUP_CODE);
+});
+
+test("a wrong code reads the same whatever its cause, names no other order, and stays to correct (T25)", async () => {
+  awa([gounghin, pissy]);
+  as(["cashier"], ["confirm_pickups"]);
+  const mine = at(BRANCH, "pur_ready");
+  // A code that works at another branch is no code here.
+  const elsewhere = at(OTHER, "pur_elsewhere");
+  world.pickupCodes[elsewhere.id] = WRONG;
+  await open(`/pro/ventes/remise?id=pur_ready`);
+  expect(await screen.findByTestId("handover")).toBeTruthy();
+  await fill(WRONG);
+  await press("handover-confirm");
+  expect(redeemed("pur_ready")).toHaveLength(1);
+  expect(screen.getByText(tp("counter.handover.codeRefused"))).toBeTruthy();
+  expect(screen.getByTestId("handover-code").props.value).toBe(WRONG);
+  expect(JSON.stringify(screen.toJSON())).not.toContain(elsewhere.reference);
+  expect(screen.getByText(tp("counter.handover.ack", { amount: formatAmount(125_000) }))).toBeTruthy();
+  // Corrected, it hands over.
+  await type("handover-code", PICKUP_CODE);
+  expect(screen.queryByText(tp("counter.handover.codeRefused"))).toBeNull();
+  await press("handover-confirm");
+  expect(await screen.findByTestId("handover-receipt")).toBeTruthy();
+  expect(mine.state).toBe("collected");
+});
+
+test("no answer: « Remise non confirmée », « Vérifier la vente » reads first, and the next try keeps its key", async () => {
+  awa();
+  as(["cashier"], ["confirm_pickups"]);
+  at(BRANCH, "pur_ready");
+  await open(`/pro/ventes/remise?id=pur_ready`);
+  expect(await screen.findByTestId("handover")).toBeTruthy();
+  await fill();
+  reply(`POST /v1/purchases/pur_ready/redeem`, () => Promise.reject(new TypeError("Network request failed")));
+  await press("handover-confirm");
+  expect(await screen.findByTestId("handover-unconfirmed")).toBeTruthy();
+  expect(screen.getByText(tp("counter.unconfirmed.lead"))).toBeTruthy();
+  expect(screen.getByTestId("handover-confirm-held").props.accessibilityState).toMatchObject({ disabled: true });
+  const reads = sent("GET", `${BOARD}/pur_ready`).length;
+  await press("handover-check");
+  expect(sent("GET", `${BOARD}/pur_ready`)).toHaveLength(reads + 1);
+  // Still to hand over: the form back, as it was, and the same key for the same handover.
+  expect(await screen.findByTestId("handover")).toBeTruthy();
+  expect(screen.getByTestId("handover-code").props.value).toBe(PICKUP_CODE);
+  await press("handover-confirm");
+  const [first, second] = redeemed("pur_ready");
+  expect(second?.key).toBe(first?.key);
+  expect(await screen.findByTestId("handover-receipt")).toBeTruthy();
+});
+
+test("handed over but the answer lost: « Vérifier la vente » shows the recorded receipt, and nothing more is sent", async () => {
+  awa();
+  as(["cashier"], ["confirm_pickups"]);
+  at(BRANCH, "pur_ready");
+  await open(`/pro/ventes/remise?id=pur_ready`);
+  expect(await screen.findByTestId("handover")).toBeTruthy();
+  await fill();
+  reply(`POST /v1/purchases/pur_ready/redeem`, (next) => {
+    next();
+    return Promise.reject(new TypeError("Network request failed"));
+  });
+  await press("handover-confirm");
+  expect(await screen.findByTestId("handover-unconfirmed")).toBeTruthy();
+  await press("handover-check");
+  expect(await screen.findByTestId("handover-receipt")).toBeTruthy();
+  expect(screen.getByTestId("handover-receipt-title")).toHaveTextContent(tp("counter.receipt.already"));
+  expect(screen.getByTestId("handover-receipt-met")).toHaveTextContent(tp("counter.receipt.noneNew"), { exact: false });
+  expect(redeemed("pur_ready")).toHaveLength(1);
+  expect(world.redemptions).toEqual(["pur_ready"]);
+});
+
+test("a changed amount reads the purchase again and clears the tick; a case's hold shows Remise suspendue", async () => {
+  awa();
+  as(["cashier"], ["confirm_pickups"]);
+  const one = at(BRANCH, "pur_ready");
+  await open(`/pro/ventes/remise?id=pur_ready`);
+  expect(await screen.findByTestId("handover")).toBeTruthy();
+  await fill();
+  one.amount_due_xof = 120_000;
+  await press("handover-confirm");
+  expect(screen.getByText(tp("counter.handover.balanceChanged"))).toBeTruthy();
+  expect(screen.getByTestId("handover-due-amount")).toHaveTextContent(formatAmount(120_000));
+  expect(screen.getByTestId("handover-ack").props.accessibilityState).toMatchObject({ checked: false });
+  expect(screen.getByTestId("handover-code").props.value).toBe("");
+
+  await type("handover-code", PICKUP_CODE);
+  await press("handover-ack");
+  one.on_hold = true;
+  await press("handover-confirm");
+  expect(await screen.findByTestId("handover-suspended")).toBeTruthy();
+  expect(screen.getByText(tp("reservations.held"))).toBeTruthy();
+  expect(one.state).toBe("reserved");
+});
+
+test("one handed over meanwhile answers with its recorded receipt (STATE_CONFLICT)", async () => {
+  awa();
+  as(["cashier"], ["confirm_pickups"]);
+  const one = at(BRANCH, "pur_ready");
+  await open(`/pro/ventes/remise?id=pur_ready`);
+  expect(await screen.findByTestId("handover")).toBeTruthy();
+  await fill();
+  one.state = "collected";
+  world.handedOver.pur_ready = "2026-12-09T07:55:00.000Z";
+  await press("handover-confirm");
+  expect(await screen.findByTestId("handover-receipt")).toBeTruthy();
+  expect(screen.getByTestId("handover-receipt-title")).toHaveTextContent(tp("counter.receipt.already"));
+  expect(screen.getByTestId("handover-receipt-met")).toBeTruthy();
+  expect(screen.getByTestId("handover-receipt-at")).toHaveTextContent(/9\sdécembre à 07:55/);
+});
+
+test("another branch chosen starts the counter afresh: nothing typed carries over (T13)", async () => {
+  awa([gounghin, pissy]);
+  as(["owner"], ["confirm_pickups", "manage_branches"]);
+  at(BRANCH, "pur_ready");
+  await open(`/pro/ventes/remise?id=pur_ready`);
+  expect(await screen.findByTestId("handover")).toBeTruthy();
+  await type("handover-code", PICKUP_CODE);
+  await type("handover-receipt", "A-3218");
+  await act(() => {
+    navigation.navigate("/pro/boutique/changer");
+  });
+  await fireEvent.press(await screen.findByTestId(`switch-branch-${OTHER}`));
+  await press("switch-open");
+  await act(() => {
+    navigation.navigate({ pathname: "/pro/ventes/remise", params: { id: "pur_ready" } });
+  });
+  await settle();
+  // Another branch's purchase reads as missing (T7), and the code typed is gone.
+  expect(await screen.findByTestId("handover-missing")).toBeTruthy();
+  expect(JSON.stringify(screen.toJSON())).not.toContain(PICKUP_CODE);
+  // Back at the first branch, its M17 starts afresh: nothing typed for it before carries over.
+  await act(() => {
+    navigation.navigate("/pro/boutique/changer");
+  });
+  await fireEvent.press(await screen.findByTestId(`switch-branch-${BRANCH}`));
+  await press("switch-open");
+  await act(() => {
+    navigation.navigate({ pathname: "/pro/ventes/remise", params: { id: "pur_ready" } });
+  });
+  await settle();
+  expect(await screen.findByTestId("handover")).toBeTruthy();
+  expect(screen.getByTestId("handover-code").props.value).toBe("");
+  expect(screen.getByTestId("handover-receipt").props.value).toBe("");
+  expect(screen.getByTestId("handover-ack").props.accessibilityState).toMatchObject({ checked: false });
+  expect(redeemed("pur_ready")).toHaveLength(0);
+});
+
+test("the counter's search finds the branch's order by its reference, typed in any case, and says when there's none", async () => {
+  awa();
+  as(["cashier"], ["confirm_pickups"]);
+  const one = at(BRANCH, "pur_ready");
+  await open();
+  await press("counter-board-counter");
+  expect(screen).toHavePathname("/pro/ventes/comptoir");
+  await type("counter-search-reference", "ab");
+  await press("counter-search-send");
+  expect(screen.getByText(tp("counter.search.invalid"))).toBeTruthy();
+  await type("counter-search-reference", "ZZZZ-ZZZZ");
+  await press("counter-search-send");
+  expect(screen.getByTestId("counter-search-none")).toBeTruthy();
+  await type("counter-search-reference", one.reference.toLowerCase().replace("-", " "));
+  await press("counter-search-send");
+  expect(sent("GET", BOARD).map((call) => call.query)).toContain(`?reference=${one.reference}&limit=1`);
+  await press("counter-card-pur_ready-open");
+  expect(screen).toHavePathname("/pro/ventes/remise");
+  expect(await screen.findByTestId("handover")).toBeTruthy();
+});
+
+test("M12's reserved card opens the counter's M17 for its purchase", async () => {
+  awa();
+  as(["cashier"], ["confirm_pickups"]);
+  const one = at(BRANCH, "pur_ready");
+  await open("/pro/ventes/reservations");
+  await press(`shop-reservation-${one.id}-open`);
+  expect(screen).toHavePathname("/pro/ventes/remise");
+  expect(await screen.findByTestId("handover")).toBeTruthy();
+});
+
+test("any other role reads M03 / Accès refusé and asks the server nothing (T20)", async () => {
+  awa();
+  as(["sales_clerk"], ["answer_requests"]);
+  at(BRANCH, "pur_ready");
+  await open();
+  expect(await screen.findByTestId("denied-sales")).toBeTruthy();
+  await act(() => {
+    navigation.navigate({ pathname: "/pro/ventes/remise", params: { id: "pur_ready" } });
+  });
+  await settle();
+  expect(await screen.findByTestId("denied-sales")).toBeTruthy();
+  expect(world.calls.filter((call) => call.path.includes("/purchases"))).toHaveLength(0);
+});
+
+test("the tick acknowledges one amount: read again at another, it reads unticked, and nothing goes at an amount nobody ticked", async () => {
+  awa();
+  as(["cashier"], ["confirm_pickups"]);
+  const one = at(BRANCH, "pur_ready");
+  await open(`/pro/ventes/remise?id=pur_ready`);
+  expect(await screen.findByTestId("handover")).toBeTruthy();
+  await fill();
+  expect(screen.getByTestId("handover-ack").props.accessibilityState).toMatchObject({ checked: true });
+  // Read again from anywhere (the app back in front, a reconnection) at another amount.
+  one.amount_due_xof = 130_000;
+  await act(async () => {
+    await queryClient.refetchQueries({ queryKey: keys.branch(BRANCH, "purchase", "pur_ready") });
+  });
+  await settle();
+  expect(screen.getByTestId("handover-due-amount")).toHaveTextContent(formatAmount(130_000));
+  expect(screen.getByTestId("handover-ack").props.accessibilityState).toMatchObject({ checked: false });
+  expect(screen.getByText(tp("counter.handover.balanceChanged"))).toBeTruthy();
+  expect(screen.getByTestId("handover-confirm").props.accessibilityState).toMatchObject({ disabled: true });
+  await press("handover-confirm");
+  expect(redeemed("pur_ready")).toHaveLength(0);
+  // Ticked again, at the amount now shown: that amount goes.
+  await press("handover-ack");
+  await press("handover-confirm");
+  expect(
+    redeemed("pur_ready").map((call) => (call.body as { expected_balance_xof: number }).expected_balance_xof),
+  ).toEqual([130_000]);
+  expect(await screen.findByTestId("handover-receipt")).toBeTruthy();
+});
+
+test("« Vérifier la vente » at another amount brings the form back unticked", async () => {
+  awa();
+  as(["cashier"], ["confirm_pickups"]);
+  const one = at(BRANCH, "pur_ready");
+  await open(`/pro/ventes/remise?id=pur_ready`);
+  expect(await screen.findByTestId("handover")).toBeTruthy();
+  await fill();
+  reply(`POST /v1/purchases/pur_ready/redeem`, () => Promise.reject(new TypeError("Network request failed")));
+  await press("handover-confirm");
+  expect(await screen.findByTestId("handover-unconfirmed")).toBeTruthy();
+  one.amount_due_xof = 130_000;
+  await press("handover-check");
+  expect(await screen.findByTestId("handover")).toBeTruthy();
+  expect(screen.getByTestId("handover-ack").props.accessibilityState).toMatchObject({ checked: false });
+  expect(screen.getByText(tp("counter.handover.balanceChanged"))).toBeTruthy();
+  expect(redeemed("pur_ready")).toHaveLength(1);
+});
+
+test("a handover on its way waits for its answer, even past the deadline by the phone's reckoning (T1)", async () => {
+  awa();
+  as(["cashier"], ["confirm_pickups"]);
+  // Five seconds before its deadline by the server's time.
+  at(BRANCH, "pur_ready", { deadline: "2026-12-09T08:00:05.000Z" });
+  await open(`/pro/ventes/remise?id=pur_ready`);
+  expect(await screen.findByTestId("handover")).toBeTruthy();
+  await fill();
+  const slow = held();
+  reply(`POST /v1/purchases/pur_ready/redeem`, slow.reply);
+  await press("handover-confirm");
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(10_000);
+  });
+  // The deadline has passed on the phone's clock: the page still waits for the server's word.
+  expect(screen).toHavePathname("/pro/ventes/remise");
+  expect(screen.getByTestId("handover")).toBeTruthy();
+  await slow.release();
+  await settle();
+  expect(await screen.findByTestId("handover-receipt")).toBeTruthy();
+  expect(screen.getByTestId("handover-receipt-title")).toHaveTextContent(tp("counter.receipt.done"));
+});
+
+test("another tab chosen forgets the code and the tick (T13); the receipt number stays", async () => {
+  awa();
+  as(["cashier"], ["confirm_pickups"]);
+  at(BRANCH, "pur_ready");
+  await open(`/pro/ventes/remise?id=pur_ready`);
+  expect(await screen.findByTestId("handover")).toBeTruthy();
+  await fill();
+  await act(() => {
+    navigation.navigate("/pro/boutique");
+  });
+  await settle();
+  await act(() => {
+    navigation.navigate({ pathname: "/pro/ventes/remise", params: { id: "pur_ready" } });
+  });
+  await settle();
+  // The same page, kept by Ventes' stack (its receipt number is still there), without the code.
+  expect(await screen.findByTestId("handover")).toBeTruthy();
+  expect(screen.getByTestId("handover-receipt").props.value).toBe("A-3218");
+  expect(screen.getByTestId("handover-code").props.value).toBe("");
+  expect(screen.getByTestId("handover-ack").props.accessibilityState).toMatchObject({ checked: false });
+  expect(JSON.stringify(screen.toJSON())).not.toContain(PICKUP_CODE);
+});
+
+test("too many tries: the wait, and the same code typed again goes under the same key (T54)", async () => {
+  awa();
+  as(["cashier"], ["confirm_pickups"]);
+  at(BRANCH, "pur_ready");
+  await open(`/pro/ventes/remise?id=pur_ready`);
+  expect(await screen.findByTestId("handover")).toBeTruthy();
+  await fill();
+  reply(`POST /v1/purchases/pur_ready/redeem`, refusal(429, "RATE_LIMITED", { retry_after_seconds: 42 }));
+  await press("handover-confirm");
+  expect(screen.getByTestId("handover-notice")).toHaveTextContent(/Trop d’essais pour cette remise/u);
+  expect(screen.getByTestId("handover-code").props.value).toBe("");
+  await type("handover-code", PICKUP_CODE);
+  await press("handover-confirm");
+  const [first, second] = redeemed("pur_ready");
+  expect(second?.key).toBe(first?.key);
+  expect(await screen.findByTestId("handover-receipt")).toBeTruthy();
+});
+
+test("a receipt number refused marks its field and keeps the code", async () => {
+  awa();
+  as(["cashier"], ["confirm_pickups"]);
+  at(BRANCH, "pur_ready");
+  await open(`/pro/ventes/remise?id=pur_ready`);
+  expect(await screen.findByTestId("handover")).toBeTruthy();
+  await fill();
+  reply(`POST /v1/purchases/pur_ready/redeem`, refusal(422, "INVALID_REQUEST", { param: "counter_receipt_reference" }));
+  await press("handover-confirm");
+  expect(screen.getByText(tp("counter.handover.receiptInvalid"))).toBeTruthy();
+  expect(screen.getByTestId("handover-code").props.value).toBe(PICKUP_CODE);
+});
+
+test("a role that lost confirm_pickups meanwhile reads M03 / Accès refusé (T20)", async () => {
+  awa();
+  as(["cashier"], ["confirm_pickups"]);
+  at(BRANCH, "pur_ready");
+  await open(`/pro/ventes/remise?id=pur_ready`);
+  expect(await screen.findByTestId("handover")).toBeTruthy();
+  await fill();
+  as(["sales_clerk"], ["answer_requests"]);
+  await press("handover-confirm");
+  expect(await screen.findByTestId("denied-sales")).toBeTruthy();
+  expect(JSON.stringify(screen.toJSON())).not.toContain(PICKUP_CODE);
+});
+
+test("one gone from the branch reads « Réservation introuvable » (T7)", async () => {
+  awa();
+  as(["cashier"], ["confirm_pickups"]);
+  at(BRANCH, "pur_ready");
+  await open(`/pro/ventes/remise?id=pur_ready`);
+  expect(await screen.findByTestId("handover")).toBeTruthy();
+  await fill();
+  reply(`POST /v1/purchases/pur_ready/redeem`, refusal(404, "NOT_FOUND"));
+  reply(`GET ${BOARD}/pur_ready`, refusal(404, "NOT_FOUND"));
+  await press("handover-confirm");
+  expect(await screen.findByTestId("handover-missing")).toBeTruthy();
+  expect(JSON.stringify(screen.toJSON())).not.toContain(PICKUP_CODE);
+});
+
+test("one past its deadline when confirmed (STATE_CONFLICT) shows its reservation released", async () => {
+  awa();
+  as(["cashier"], ["confirm_pickups"]);
+  const one = at(BRANCH, "pur_ready");
+  await open(`/pro/ventes/remise?id=pur_ready`);
+  expect(await screen.findByTestId("handover")).toBeTruthy();
+  await fill();
+  one.state = "expired";
+  await press("handover-confirm");
+  await settle();
+  expect(screen).toHavePathname("/pro/ventes/reservation");
+  expect(one.state).toBe("expired");
+});
+
+test("a failed read holds the form back: nothing acts on a copy that may be out of date", async () => {
+  awa();
+  as(["cashier"], ["confirm_pickups"]);
+  at(BRANCH, "pur_ready");
+  await open(`/pro/ventes/remise?id=pur_ready`);
+  expect(await screen.findByTestId("handover")).toBeTruthy();
+  reply(`GET ${BOARD}/pur_ready`, refusal(500, "INTERNAL"));
+  await act(async () => {
+    await queryClient.refetchQueries({ queryKey: keys.branch(BRANCH, "purchase", "pur_ready") });
+  });
+  await settle();
+  expect(screen.queryByTestId("handover")).toBeNull();
+  expect(screen.getByTestId("handover-waiting")).toBeTruthy();
+});

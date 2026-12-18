@@ -263,7 +263,7 @@ function History({ readOnly }: { readOnly: boolean }) {
   // The line as last read: alone if it has answered, else from the list kept on the phone.
   const line = fresh.data ? fresh.data.data : stock.data?.data.items.find(isLine(variantId, condition));
   if (!line) {
-    if (fresh.data) return <Redirect href={readOnly ? "/pro/ventes" : "/pro/boutique/stock"} />;
+    if (fresh.data) return <Redirect href={readOnly ? "/pro/ventes/reservations" : "/pro/boutique/stock"} />;
     return (
       <ProWaiting header={header} testID="stock-history-waiting" stopped={stopOf(fresh, () => void fresh.refetch())} />
     );

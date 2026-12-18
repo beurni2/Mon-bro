@@ -85,6 +85,7 @@ test("PERSISTED lists whole key shapes: the account's own lists and the market's
     ["branch", "*", "leads"],
     ["my-reservations"],
     ["branch", "*", "reservations"],
+    ["branch", "*", "purchases"],
   ]);
   expect(isPersistedKey(keys.zones("loc-1"))).toBe(true);
   expect(isPersistedKey(keys.merchant("m-1"))).toBe(true);
@@ -339,6 +340,34 @@ test("purgeLostAccess removes a branch's reservations once confirm_pickups is no
   expect(all().sort()).toEqual([keys.branch("b-1", "stock"), keys.branch("b-2", "reservations")].sort());
 });
 
+test("purgeLostAccess removes a branch's purchases, a purchase and a reference searched once confirm_pickups is no longer held there, and nothing else (T20; slice 8b)", () => {
+  const client = newClient();
+  for (const key of [
+    keys.branch("b-1", "purchases"),
+    keys.branch("b-1", "purchase", "pur-1"),
+    keys.branch("b-1", "purchase-reference", "R3K8-4TXD"),
+    keys.branch("b-1", "stock"),
+    keys.branch("b-2", "purchases"),
+    keys.branch("b-2", "purchase", "pur-2"),
+  ])
+    client.setQueryData(key, fetched({}));
+  const all = () =>
+    client
+      .getQueryCache()
+      .getAll()
+      .map((query) => query.queryKey);
+  const branches = (one: string[], two: string[]) => [
+    { branch: { id: "b-1" }, capabilities: one },
+    { branch: { id: "b-2" }, capabilities: two },
+  ];
+  purgeLostAccess(client, { merchants: [], branches: branches(["confirm_pickups"], ["confirm_pickups"]) });
+  expect(all()).toHaveLength(6);
+  purgeLostAccess(client, { merchants: [], branches: branches(["adjust_stock"], ["confirm_pickups"]) });
+  expect(all().sort()).toEqual(
+    [keys.branch("b-1", "stock"), keys.branch("b-2", "purchases"), keys.branch("b-2", "purchase", "pur-2")].sort(),
+  );
+});
+
 test("a restored cache gives each answer with the server's time of its last refresh (the offline read)", async () => {
   await save(seeded());
   const back = await restored();
@@ -366,6 +395,15 @@ test("a cache saved for another session, or in an older shape, is dropped and de
   // lane's PR #184, BUSTER "5"): its cards would have none, so it goes too.
   const beforeProduct = busterFor(TAG).replace(`${BUSTER}|`, "5|");
   await persistQueryClientSave({ ...persistOptions, queryClient: seeded(), buster: beforeProduct });
+  expect((await restored()).getQueryData(keys.me())).toBeUndefined();
+  expect(await AsyncStorage.getItem(CACHE_KEY)).toBeNull();
+});
+
+test("a cache saved before the branch's reservations kept their purchase is dropped and deleted (slice 8b)", async () => {
+  // Saved before M12's card kept the purchase it opens at the counter (slice 8b, BUSTER "6"): its
+  // reservations have none, so it goes.
+  const beforeCounter = busterFor(TAG).replace(`${BUSTER}|`, "6|");
+  await persistQueryClientSave({ ...persistOptions, queryClient: seeded(), buster: beforeCounter });
   expect((await restored()).getQueryData(keys.me())).toBeUndefined();
   expect(await AsyncStorage.getItem(CACHE_KEY)).toBeNull();
 });

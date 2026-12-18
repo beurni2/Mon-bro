@@ -263,6 +263,10 @@ export const world: {
   pickupCodes: Record<string, string>;
   reissues: string[];
   handedOver: Record<string, string>;
+  /** Slice 8b (M17): each handover the counter sent past its branch's checks, by purchase (never the
+   * code), and the shop's receipt number of each purchase handed over. */
+  redemptions: string[];
+  counterReceipts: Record<string, string>;
 } = {
   profile: newAccount(),
   open: {},
@@ -305,6 +309,8 @@ export const world: {
   pickupCodes: {},
   reissues: [],
   handedOver: {},
+  redemptions: [],
+  counterReceipts: {},
 };
 
 const branchBody = (branch: Branch) => ({
@@ -2067,7 +2073,7 @@ const summaryOfReservation = (one: FakeReservation) => ({
 });
 
 /** A reservation at its branch, for its staff (slice 7c, M12): the contract's BranchReservation, its
- * state as of this read, with the purchase's id planted, which the phone never keeps (T9). */
+ * state as of this read, with its purchase's id (M12's reserved card opens M17 with it, slice 8b). */
 const branchReservationOf = (one: FakeReservation) => ({
   id: one.id,
   reference: one.reference,
@@ -2080,7 +2086,7 @@ const branchReservationOf = (one: FakeReservation) => ({
   deadline: one.deadline,
   on_hold: one.on_hold,
   stock_exception: one.stock_exception,
-  purchase_id: RESERVATION_SENTINELS.purchase,
+  purchase_id: one.purchase_id,
   created_at: one.created_at,
 });
 
@@ -2170,7 +2176,7 @@ function reservationsAnswer(
     if (intent?.state === "reserved") intent.state = "active";
     return json(201, servedReservation(found));
   }
-  return pickupAnswer(method, path);
+  return pickupAnswer(method, path) ?? counterAnswer(method, path, query, body);
 }
 
 // Slice 8a (B23): the buyer's pickup code, a new one, and the purchase (the api lane's PRs #164, #170).
@@ -2184,6 +2190,123 @@ const nextCode = (code: string) => String((Number(code) + 111_111) % 1_000_000).
 
 /** The code a first reissue makes of PICKUP_CODE. */
 export const REISSUED_CODE = nextCode(PICKUP_CODE);
+
+// Slice 8b (M16, M17): the branch's purchases, one at the counter, and the handover. A purchase is its
+// reservation's (`purchase_id`, which a counter test sets on each); the code the buyer presents is the
+// reservation's pickup code (PICKUP_CODE unless reissued).
+const purchaseStateOf = (one: FakeReservation) => {
+  const state = servedReservation(one).state;
+  return state === "reserved" ? "ready" : state === "collected" ? "collected" : "cancelled";
+};
+
+const branchPurchaseSummaryOf = (one: FakeReservation) => {
+  const state = purchaseStateOf(one);
+  const id = one.purchase_id as string;
+  return {
+    id,
+    reference: one.reference,
+    state,
+    title: (one.product as { variant: { title: string } }).variant.title,
+    quantity: one.quantity,
+    amount_due_xof: state === "ready" ? one.amount_due_xof : 0,
+    on_hold: one.on_hold,
+    deadline: one.deadline,
+    ...(state === "collected" ? { handed_over_at: world.handedOver[id] ?? world.intentTime } : {}),
+  };
+};
+
+const branchPurchaseOf = (one: FakeReservation) => {
+  const state = purchaseStateOf(one);
+  const id = one.purchase_id as string;
+  const counterReference = world.counterReceipts[id];
+  return {
+    id,
+    reference: one.reference,
+    state,
+    branch: one.branch,
+    product: one.product,
+    quantity: one.quantity,
+    amount_due_xof: state === "ready" ? one.amount_due_xof : 0,
+    on_hold: one.on_hold,
+    reservation_id: one.id,
+    deadline: one.deadline,
+    ...(state === "collected"
+      ? {
+          receipt: {
+            product: one.product,
+            quantity: one.quantity,
+            branch: one.branch,
+            total_xof: one.total_xof,
+            paid_at_counter_xof: one.total_xof,
+            paid_online_xof: 0,
+            outstanding_xof: 0,
+            ...(counterReference ? { counter_receipt_reference: counterReference } : {}),
+            handed_over_at: world.handedOver[id] ?? world.intentTime,
+          },
+          handed_over_by: "cashier",
+        }
+      : {}),
+    server_time: world.intentTime,
+  };
+};
+
+type FakeRedemption = {
+  branch_id?: string;
+  code?: string;
+  expected_balance_xof?: number;
+  counter_receipt_reference?: string;
+};
+
+function counterAnswer(method: string, path: string, query: URLSearchParams, body: unknown): Response | null {
+  const list = /^\/v1\/branches\/([^/]+)\/purchases$/.exec(path);
+  const one = /^\/v1\/branches\/([^/]+)\/purchases\/([^/]+)$/.exec(path);
+  const at = list?.[1] ?? one?.[1];
+  if (method === "GET" && at !== undefined) {
+    // Staff of the branch holding `confirm_pickups`; anyone else there FORBIDDEN; a branch the caller
+    // doesn't work at, or another branch's purchase, missing (T7, T20).
+    const access = accessAt(at);
+    if (!access) return refusal(404, "NOT_FOUND");
+    if (!access.capabilities.includes("confirm_pickups")) return refusal(403, "FORBIDDEN");
+    const mine = world.reservations.filter((it) => (it.branch as { id: string }).id === at);
+    if (one) {
+      const found = mine.find((it) => it.purchase_id === one[2]);
+      return found ? json(200, branchPurchaseOf(found)) : refusal(404, "NOT_FOUND");
+    }
+    const reference = query.get("reference");
+    const items = mine.map(branchPurchaseSummaryOf).filter((it) => reference === null || it.reference === reference);
+    // Ready first, the nearest deadline first; then the others, the newest first (the api lane's order).
+    const ready = items
+      .filter((it) => it.state === "ready")
+      .sort((a, b) => a.deadline.localeCompare(b.deadline) || a.id.localeCompare(b.id));
+    const rest = items.filter((it) => it.state !== "ready").reverse();
+    return json(200, { ...paged([...ready, ...rest], query), server_time: world.intentTime });
+  }
+  const redeem = /^\/v1\/purchases\/([^/]+)\/redeem$/.exec(path);
+  if (method === "POST" && redeem) {
+    // The contract's order: FORBIDDEN, NOT_FOUND, STATE_CONFLICT, PURCHASE_ON_HOLD, BALANCE_CHANGED,
+    // INVALID_REQUEST for the receipt number, then the code (T25: one refusal for every cause).
+    const sent = body as FakeRedemption;
+    const access = accessAt(sent.branch_id ?? "");
+    if (!access?.capabilities.includes("confirm_pickups")) return refusal(403, "FORBIDDEN");
+    const found = world.reservations.find(
+      (it) => it.purchase_id === redeem[1] && (it.branch as { id: string }).id === sent.branch_id,
+    );
+    if (!found) return refusal(404, "NOT_FOUND");
+    world.redemptions.push(redeem[1] ?? "");
+    if (purchaseStateOf(found) !== "ready") return refusal(409, "STATE_CONFLICT");
+    if (found.on_hold) return refusal(409, "PURCHASE_ON_HOLD");
+    if (sent.expected_balance_xof !== found.amount_due_xof) return refusal(409, "BALANCE_CHANGED");
+    if ((found.amount_due_xof as number) > 0 && !sent.counter_receipt_reference)
+      return refusal(422, "INVALID_REQUEST", { param: "counter_receipt_reference" });
+    if (sent.code !== (world.pickupCodes[found.id] ?? PICKUP_CODE)) return refusal(422, "PICKUP_CODE_REFUSED");
+    const id = found.purchase_id as string;
+    found.state = "collected";
+    world.handedOver[id] = world.intentTime;
+    if (sent.counter_receipt_reference) world.counterReceipts[id] = sent.counter_receipt_reference;
+    return json(201, branchPurchaseOf(found));
+  }
+  return null;
+}
 
 function pickupAnswer(method: string, path: string): Response | null {
   const code = /^\/v1\/reservations\/([^/]+)\/pickup-code$/.exec(path);
@@ -3057,6 +3180,8 @@ export async function installFakeApi(): Promise<void> {
   world.pickupCodes = {};
   world.reissues = [];
   world.handedOver = {};
+  world.redemptions = [];
+  world.counterReceipts = {};
   sentCount = 0;
   resetFiles();
   backs.length = 0;

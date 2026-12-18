@@ -147,7 +147,7 @@ export type ShopCardView = {
   /** The line's stock falls short of it (spec §9): still collectable. */
   stockException: string | null;
   /** « Ouvrir cette réservation »: M12 / Libérée for one released; a reserved one opens the counter's
-   * handover with slice 8. */
+   * handover (M17, slice 8b). */
   opens: boolean;
   /** What a screen reader hears for the link: « Ouvrir la réservation K 7 Q M, 4 T X D ». */
   openLabel: string;
@@ -174,7 +174,7 @@ export function shopCardOf(reservation: ShopReservation, now: number): ShopCardV
     time,
     held,
     stockException,
-    opens: isReleased(state),
+    opens: live || isReleased(state),
     openLabel: tp("reservations.openLabel", { reference: spokenReference(reservation.reference) }),
     spoken: [
       tp("reservations.cardSpoken", { title: reservation.title, state: shopBadgeOf(state) }),
