@@ -960,12 +960,14 @@ describe("the projection rules (T9, T13, T14)", () => {
           "reference",
           "state",
           "title",
+          "product",
           "quantity",
           "amount_due_xof",
           "on_hold",
           "deadline",
           "handed_over_at",
         ]),
+        ...product,
       ],
       BranchPurchase: [
         ...of("BranchPurchase", [

@@ -238,12 +238,13 @@ const summaryOf = (row: PurchaseRow) => ({
   reviewable: reviewable(row),
 });
 
-/** The contract's BranchPurchaseSummary. */
-const branchSummaryOf = (row: PurchaseRow) => ({
+/** The contract's BranchPurchaseSummary: its product built as the BranchPurchase's (`productOf`). */
+const branchSummaryOf = (row: PurchaseRow, deps: Pick<Deps, "storage">) => ({
   id: row.id,
   reference: row.reference,
   state: row.state,
   title: row.product.title,
+  product: productOf(row, deps),
   quantity: row.quantity,
   amount_due_xof: row.amount_due_xof,
   on_hold: row.on_hold,
@@ -516,7 +517,7 @@ export async function listBranchPurchases(
     const last = page.more ? page.rows.at(-1) : undefined;
     return {
       page: {
-        items: page.rows.map(branchSummaryOf),
+        items: page.rows.map((row) => branchSummaryOf(row, deps)),
         ...(last === undefined ? {} : { next_cursor: last.id }),
         server_time: contractInstant(who.now.epochMicroseconds),
       },

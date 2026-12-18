@@ -4475,6 +4475,70 @@
                           "reference": "K7QM-4TXD",
                           "state": "ready",
                           "title": "Écranor 43EX1 · 43 pouces",
+                          "product": {
+                            "variant": {
+                              "id": "var_ecranor_43ex1",
+                              "title": "Écranor 43EX1 · 43 pouces",
+                              "brand": "Écranor",
+                              "model": "43EX1",
+                              "generic": false,
+                              "pack": {
+                                "count": 1
+                              },
+                              "attributes": [
+                                {
+                                  "type": "number",
+                                  "key": "ecran_pouces",
+                                  "label": "Écran",
+                                  "value": 43,
+                                  "display": "43 pouces",
+                                  "on_card": true
+                                },
+                                {
+                                  "type": "boolean",
+                                  "key": "wifi",
+                                  "label": "Wi-Fi",
+                                  "value": true,
+                                  "display": "Oui",
+                                  "on_card": true
+                                },
+                                {
+                                  "type": "choice",
+                                  "key": "resolution",
+                                  "label": "Résolution",
+                                  "value": "full_hd",
+                                  "display": "Full HD",
+                                  "on_card": false
+                                }
+                              ],
+                              "image": {
+                                "id": "img_ecranor_43ex1",
+                                "kind": "exact",
+                                "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                                "sizes": [
+                                  {
+                                    "width": 160,
+                                    "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
+                                  },
+                                  {
+                                    "width": 320,
+                                    "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
+                                  },
+                                  {
+                                    "width": 640,
+                                    "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
+                                  },
+                                  {
+                                    "width": 1200,
+                                    "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
+                                  }
+                                ]
+                              }
+                            },
+                            "catalog_version": 1,
+                            "condition": "new",
+                            "alternative": false
+                          },
                           "quantity": 1,
                           "amount_due_xof": 165000,
                           "on_hold": false,
@@ -40236,13 +40300,14 @@
         }
       },
       "BranchPurchaseSummary": {
-        "description": "A purchase in the branch's fulfilment board (M16).",
+        "description": "A purchase in the branch's fulfilment board (M16), with its product as the purchase carries it (the variant at the catalog version reserved, its approved image if any, its condition and whether it's an alternative).",
         "type": "object",
         "required": [
           "id",
           "reference",
           "state",
           "title",
+          "product",
           "quantity",
           "amount_due_xof",
           "on_hold",
@@ -40265,6 +40330,9 @@
           "title": {
             "type": "string",
             "description": "The product's title, as reserved."
+          },
+          "product": {
+            "$ref": "#/components/schemas/OfferProduct"
           },
           "quantity": {
             "type": "integer",
