@@ -2280,3 +2280,15 @@ td > .hold-tag {
 .preview-thumb img {
   width: 48px;
 }
+
+/* S05's rows: a value, then the line that explains it (F10's result, an offer and its state). */
+.rows .block {
+  display: block;
+  font-weight: 400;
+}
+
+/* S05's "Choisir une autre décision": a text button in its own form, centred as the way back is. */
+.centred-form {
+  display: flex;
+  justify-content: center;
+}

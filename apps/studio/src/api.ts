@@ -45,6 +45,10 @@ import type {
   StudioMessageReportPage,
   StudioReviewReport,
   StudioReviewReportPage,
+  StudioIntent,
+  StudioIntentDecision,
+  StudioIntentRemovalPreview,
+  StudioIntentReportPage,
   StudioCatalogImage,
   StudioCatalogImagePage,
   CatalogImageRevocation,
@@ -107,6 +111,10 @@ export type SupportCaseBody = Answer<typeof StudioSupportCase>;
 export type SupportCasePageBody = Answer<typeof StudioSupportCasePage>;
 export type ReviewReportBody = Answer<typeof StudioReviewReport>;
 export type ReviewReportPageBody = Answer<typeof StudioReviewReportPage>;
+export type IntentReportPageBody = Answer<typeof StudioIntentReportPage>;
+export type StudioIntentBody = Answer<typeof StudioIntent>;
+export type IntentRemovalPreviewBody = Answer<typeof StudioIntentRemovalPreview>;
+export type IntentDecisionBody = Answer<typeof StudioIntentDecision>;
 export type MessageReportBody = Answer<typeof StudioMessageReport>;
 export type MessageReportPageBody = Answer<typeof StudioMessageReportPage>;
 export type CatalogImageBody = Answer<typeof StudioCatalogImage>;
@@ -182,6 +190,11 @@ export type OperationId =
   | "listStudioReviewReports"
   | "getStudioReviewReport"
   | "decideStudioReviewReport"
+  | "listStudioIntentReports"
+  | "getStudioIntent"
+  | "previewStudioIntentRemoval"
+  | "dismissStudioIntentReports"
+  | "removeStudioIntent"
   | "listStudioMessageReports"
   | "getStudioMessageReport"
   | "decideStudioMessageReport"

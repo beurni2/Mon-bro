@@ -82,7 +82,8 @@ export const keys = {
   reservationPreview: (terms: string) => ["reservation-preview", terms] as const,
   /** Slice 7b (B22 / Mes réservations, B04 / Retrait du jour): the buyer's reservations, their fields
    * whitelisted (src/api/reservations.ts `ownReservation`): kept on the phone for reading offline;
-   * no code (T13), no pickup place, no photo. */
+   * no code (T13), no pickup place; the product's catalog photo by its public derivatives alone
+   * (ADR-046). */
   myReservations: () => ["my-reservations"] as const,
   /** Slice 8a (B23): the buyer's pickup code, read only on B23 once the product and the amount were
    * checked: memory only, and removed as soon as B23 closes (`gcTime: 0`; T13, FQ50). Its own kind,
@@ -141,7 +142,9 @@ export const PERSISTED: readonly (readonly string[])[] = [
   // Slice 7b (B22 / Mes réservations, B04 / Retrait du jour): the buyer's reservations, read offline
   // with the time of their last refresh, so a pickup due today shows without a connection; their
   // fields whitelisted (src/api/reservations.ts `ownReservation`): the reference, state, branch,
-  // title, quantity, amount due and deadline, never a code (T13). One reservation read alone
+  // title, quantity, amount due and deadline, and since the api lane's PR #184 the product's
+  // condition and catalog photo (the variant's id, title and public image, ADR-046), never a code
+  // (T13). One reservation read alone
   // (`["reservation", id]`) stays in memory.
   ["my-reservations"],
   // Slice 7c (M12): the branch's reservations, so the counter reads them offline with the time of

@@ -391,9 +391,18 @@ test("a cache saved for another session, or in an older shape, is dropped and de
   expect((await restored()).getQueryData(keys.me())).toBeUndefined();
   expect(await AsyncStorage.getItem(CACHE_KEY)).toBeNull();
 
-  // Saved before M12's card kept the purchase it opens at the counter (slice 8b, BUSTER "5"): its
-  // reservations have none, so it goes too.
-  const beforeCounter = busterFor(TAG).replace(`${BUSTER}|`, "5|");
+  // Saved before each reservation in the buyer's list kept its product's condition and photo (the api
+  // lane's PR #184, BUSTER "5"): its cards would have none, so it goes too.
+  const beforeProduct = busterFor(TAG).replace(`${BUSTER}|`, "5|");
+  await persistQueryClientSave({ ...persistOptions, queryClient: seeded(), buster: beforeProduct });
+  expect((await restored()).getQueryData(keys.me())).toBeUndefined();
+  expect(await AsyncStorage.getItem(CACHE_KEY)).toBeNull();
+});
+
+test("a cache saved before the branch's reservations kept their purchase is dropped and deleted (slice 8b)", async () => {
+  // Saved before M12's card kept the purchase it opens at the counter (slice 8b, BUSTER "6"): its
+  // reservations have none, so it goes.
+  const beforeCounter = busterFor(TAG).replace(`${BUSTER}|`, "6|");
   await persistQueryClientSave({ ...persistOptions, queryClient: seeded(), buster: beforeCounter });
   expect((await restored()).getQueryData(keys.me())).toBeUndefined();
   expect(await AsyncStorage.getItem(CACHE_KEY)).toBeNull();

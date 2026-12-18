@@ -8,11 +8,12 @@
 import { formatAmount, formatDateTime, formatFullDateTime, spokenAmount } from "@monbro/domain/format";
 
 import type { OwnReservation, PickupPlace, ReservationState, TheirReservation } from "../api/reservations.ts";
+import type { BuyerEntry } from "../api/requests.ts";
 import { tb } from "../copy/index.ts";
 import { hoursLines } from "../pro/hours.ts";
 import { failureOf } from "../prefs/save.ts";
 import { shownReference, spokenReference } from "../ui/reference.ts";
-import { place, type Said } from "./matchWords.ts";
+import { place, productLine, type Said } from "./matchWords.ts";
 import { countText } from "./terms.ts";
 
 /** A hold's ordinary length (spec §14; FQ47): a deadline later than this moved to the end of the
@@ -165,14 +166,18 @@ export function splitReservations(items: readonly OwnReservation[], now: number)
   return { due, history: [...lapsed, ...past] };
 }
 
-/** One reservation's card (F38, F01): its state, the product, the branch, the quantity; to collect,
- * « À payer au retrait » with the amount and « Avant le … »; then its reference, or when it ended. */
+/** One reservation's card (F38, F01): its state, the product with its catalog photo, the branch, the
+ * condition and quantity; to collect, « À payer au retrait » with the amount and « Avant le … »; then
+ * its reference, or when it ended. */
 export type ReservationCardView = {
   id: string;
   badge: string;
   title: string;
+  /** The catalog photo, labelled, or the labelled placeholder (FQ56). */
+  photo: BuyerEntry;
   place: string;
-  quantity: string;
+  /** « Neuf · quantité 1 ». */
+  line: string;
   pay: Said | null;
   deadline: Said | null;
   /** A case holds it: the counter can't hand it over until the case is decided. */
@@ -188,7 +193,7 @@ export type ReservationCardView = {
 export function reservationCardOf(reservation: OwnReservation, now: number): ReservationCardView {
   const state = stateAt(reservation, now);
   const live = state === "reserved";
-  const quantity = tb("mine.quantity", { count: countText(reservation.quantity) });
+  const line = productLine(reservation);
   const pay = live
     ? {
         text: formatAmount(reservation.amountDue),
@@ -210,8 +215,9 @@ export function reservationCardOf(reservation: OwnReservation, now: number): Res
     id: reservation.id,
     badge: badgeOf(state),
     title: reservation.title,
+    photo: reservation.photo,
     place: shownPlace,
-    quantity,
+    line,
     pay,
     deadline,
     held,
@@ -220,7 +226,7 @@ export function reservationCardOf(reservation: OwnReservation, now: number): Res
     spoken: [
       tb("reserve.cardSpoken", { title: reservation.title, state: badgeOf(state) }),
       shownPlace,
-      quantity,
+      line,
       pay?.spoken,
       deadline?.spoken,
       held,

@@ -125,6 +125,8 @@ const own = (more: Partial<OwnReservation> = {}): OwnReservation => ({
   state: "reserved",
   branch: { id: "bra_wend", name: "Wend Électronique", zone: "Pissy" },
   title: "Hisense 43″ Smart TV Wi-Fi",
+  photo: { kind: "variant", id: "var_hisense_43", title: "Hisense 43″ Smart TV Wi-Fi", attributes: [], required: [] },
+  condition: "new",
   quantity: 1,
   amountDue: 125_000,
   deadline: "2026-12-09T14:00:00.000Z",
@@ -165,7 +167,11 @@ test("a card to collect says what the counter collects and until when; an ended 
   const live = reservationCardOf(own(), now);
   expect(live.badge).toBe(tb("reserve.badges.reserved"));
   expect(live.place).toBe("Wend Électronique · Pissy");
-  expect(live.quantity).toBe(tb("mine.quantity", { count: "1" }));
+  // F38's and F01's line under the branch, now that the list carries the product (the api lane's PR #184).
+  expect(live.line).toBe("Neuf · quantité 1");
+  expect(live.spoken).toContain("Neuf · quantité 1");
+  expect(live.photo.id).toBe("var_hisense_43");
+  expect(reservationCardOf(own({ condition: "used", quantity: 2 }), now).line).toBe("D’occasion · quantité 2");
   expect(live.pay).toEqual({
     text: formatAmount(125_000),
     spoken: tb("reserve.dueSpoken", { amount: spokenAmount(125_000) }),

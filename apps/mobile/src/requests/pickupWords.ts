@@ -10,14 +10,13 @@ import type { BuyerEntry } from "../api/requests.ts";
 import { tb } from "../copy/index.ts";
 import { place, productLine, type Said } from "./matchWords.ts";
 import { badgeOf, deadlineOf, payOf, pickupLines, referenceLine, stateAt } from "./reservationWords.ts";
-import { countText } from "./terms.ts";
 
 /** What B23 shows, by the reservation's state as of now. */
 export type PickupKind = "ready" | "expired" | "collected" | "held" | "cancelled" | "resolved";
 
 /** The product: its title, the branch and the condition with the quantity, beside its catalog photo
- * labelled (T71); the kept list's card carries no photo or condition. */
-export type PickupProduct = { title: string; photo: BuyerEntry | null; lines: readonly string[] };
+ * labelled (T71); from the kept list's card too, which keeps both since the api lane's PR #184. */
+export type PickupProduct = { title: string; photo: BuyerEntry; lines: readonly string[] };
 
 export type PickupStatus = {
   icon: "clock" | "check" | "warning" | "info";
@@ -81,8 +80,8 @@ const productOf = (reservation: TheirReservation | OwnReservation): PickupProduc
       }
     : {
         title: reservation.title,
-        photo: null,
-        lines: [place(reservation), tb("mine.quantity", { count: countText(reservation.quantity) })],
+        photo: reservation.photo,
+        lines: [place(reservation), productLine({ condition: reservation.condition, quantity: reservation.quantity })],
       };
 
 const titleOf = (reservation: TheirReservation | OwnReservation) =>

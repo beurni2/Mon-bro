@@ -2063,6 +2063,7 @@ const summaryOfReservation = (one: FakeReservation) => ({
   state: servedReservation(one).state,
   branch: one.branch,
   title: (one.product as { variant: { title: string } }).variant.title,
+  product: one.product,
   quantity: one.quantity,
   amount_due_xof: one.amount_due_xof,
   deadline: one.deadline,

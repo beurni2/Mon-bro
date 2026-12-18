@@ -73,8 +73,8 @@ type PageProps = {
 function ProductHead({ product }: { product: PickupProduct }) {
   const stacked = useStacked();
   return (
-    <View style={stacked || !product.photo ? styles.stack : styles.headRow} testID="pickup-product">
-      <View style={[styles.stack, !stacked && product.photo ? styles.grow : null]}>
+    <View style={stacked ? styles.stack : styles.headRow} testID="pickup-product">
+      <View style={[styles.stack, !stacked && styles.grow]}>
         <Txt variant="section">{product.title}</Txt>
         {product.lines.map((line, index) => (
           <Txt key={index} variant="sub" style={index === 1 ? styles.semibold : undefined}>
@@ -82,7 +82,7 @@ function ProductHead({ product }: { product: PickupProduct }) {
           </Txt>
         ))}
       </View>
-      {product.photo ? <EntryPhoto entry={product.photo} size={stacked ? "wide" : "small"} /> : null}
+      <EntryPhoto entry={product.photo} size={stacked ? "wide" : "small"} />
     </View>
   );
 }

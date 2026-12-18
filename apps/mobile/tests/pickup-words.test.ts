@@ -16,6 +16,8 @@ const kept = (more: Partial<OwnReservation> = {}): OwnReservation => ({
   state: "reserved",
   branch: labPickup.reservation.branch,
   title: labPickup.reservation.product.variant.title,
+  photo: labPickup.reservation.product.variant,
+  condition: "new",
   quantity: 1,
   amountDue: 125_000,
   deadline: labPickup.reservation.deadline,
@@ -63,7 +65,10 @@ test("F48: offline, a reservation to collect is shown as last read, its code mas
   const fromList = pickupViewOf(kept(), READY_AT, { offline: true, handedOverAt: null });
   expect(fromList.code).toBe("masked");
   expect(fromList.pickup).toBeNull();
-  expect(fromList.product?.photo).toBeNull();
+  // The kept card's photo and « Neuf · quantité 1 » (the list carries the product since the api
+  // lane's PR #184), but no address: the list has none.
+  expect(fromList.product?.photo.id).toBe(labPickup.reservation.product.variant.id);
+  expect(fromList.product?.lines).toContain("Neuf · quantité 1");
   expect(fromList.product?.title).toBe(labPickup.reservation.product.variant.title);
   // An ended one needs no code: offline, it reads as its state says.
   const ended = pickupViewOf(full(), Date.parse(labPickup.expiredAt), { offline: true, handedOverAt: null });
