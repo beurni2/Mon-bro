@@ -1,0 +1,1401 @@
+﻿2026-12-18T08:51:10.0861453Z Current runner version: '2.338.2'
+2026-12-18T08:51:10.0884317Z ##[group]Runner Image Provisioner
+2026-12-18T08:51:10.0885117Z Hosted Compute Agent
+2026-12-18T08:51:10.0885743Z Version: 20261111.635
+2026-12-18T08:51:10.0886393Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+2026-12-18T08:51:10.0887108Z Build Date: 2026-11-11T01:49:01Z
+2026-12-18T08:51:10.0887770Z Worker ID: {1eda8a82-48c7-4b02-a7b2-b2f0e1ba4d03}
+2026-12-18T08:51:10.0888456Z Region: us-east-1
+2026-12-18T08:51:10.0889012Z Cloud: AWS
+2026-12-18T08:51:10.0889528Z ##[endgroup]
+2026-12-18T08:51:10.0891293Z ##[group]Operating System
+2026-12-18T08:51:10.0891886Z Ubuntu
+2026-12-18T08:51:10.0892679Z 24.04.5
+2026-12-18T08:51:10.0893212Z LTS
+2026-12-18T08:51:10.0893722Z ##[endgroup]
+2026-12-18T08:51:10.0894254Z ##[group]Runner Image
+2026-12-18T08:51:10.0894829Z Image: ubuntu-24.04
+2026-12-18T08:51:10.0895346Z Version: 20261129.29.1
+2026-12-18T08:51:10.0896615Z Included Software: https://github.com/actions/runner-images/blob/ubuntu24/20261129.29/images/ubuntu/Ubuntu2404-Readme.md
+2026-12-18T08:51:10.0898135Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu24%2F20261129.29
+2026-12-18T08:51:10.0899074Z ##[endgroup]
+2026-12-18T08:51:10.0900453Z ##[group]GITHUB_TOKEN Permissions
+2026-12-18T08:51:10.0902791Z Contents: read
+2026-12-18T08:51:10.0903390Z Metadata: read
+2026-12-18T08:51:10.0903900Z ##[endgroup]
+2026-12-18T08:51:10.0905937Z Secret source: Actions
+2026-12-18T08:51:10.0906913Z Cache mode: write
+2026-12-18T08:51:10.0907728Z Prepare workflow directory
+2026-12-18T08:51:10.1287201Z Prepare all required actions
+2026-12-18T08:51:10.1358016Z Getting action download info
+2026-12-18T08:51:10.3681748Z Download action repository 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' (SHA:3d3c42e5aac5ba805825da76410c181273ba90b1)
+2026-12-18T08:51:11.7055165Z Download action repository 'actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce' (SHA:8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce)
+2026-12-18T08:51:11.9105157Z Complete job name: node
+2026-12-18T08:51:11.9755516Z ##[group]Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+2026-12-18T08:51:11.9756330Z with:
+2026-12-18T08:51:11.9756818Z   persist-credentials: false
+2026-12-18T08:51:11.9757324Z   repository: beurni2/Mon-bro
+2026-12-18T08:51:11.9761077Z   token: ***
+2026-12-18T08:51:11.9761518Z   ssh-strict: true
+2026-12-18T08:51:11.9761932Z   ssh-user: git
+2026-12-18T08:51:11.9762349Z   clean: true
+2026-12-18T08:51:11.9762810Z   sparse-checkout-cone-mode: true
+2026-12-18T08:51:11.9763304Z   fetch-depth: 1
+2026-12-18T08:51:11.9763718Z   fetch-tags: false
+2026-12-18T08:51:11.9764143Z   show-progress: true
+2026-12-18T08:51:11.9764583Z   lfs: false
+2026-12-18T08:51:11.9764999Z   submodules: false
+2026-12-18T08:51:11.9765410Z   set-safe-directory: true
+2026-12-18T08:51:11.9765895Z   allow-unsafe-pr-checkout: false
+2026-12-18T08:51:11.9766515Z ##[endgroup]
+2026-12-18T08:51:14.4728434Z Syncing repository: beurni2/Mon-bro
+2026-12-18T08:51:14.4731494Z ##[group]Getting Git version info
+2026-12-18T08:51:14.4732740Z Working directory is '/home/runner/work/Mon-bro/Mon-bro'
+2026-12-18T08:51:14.4734721Z [command]/usr/bin/git version
+2026-12-18T08:51:14.7416813Z git version 2.56.1
+2026-12-18T08:51:14.7436002Z ##[endgroup]
+2026-12-18T08:51:14.7444539Z Temporarily overriding HOME='/home/runner/work/_temp/f36704e2-59c8-4b44-a298-b8312494e08e' before making global git config changes
+2026-12-18T08:51:14.7445209Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-18T08:51:14.7449091Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/Mon-bro/Mon-bro
+2026-12-18T08:51:14.7902557Z Deleting the contents of '/home/runner/work/Mon-bro/Mon-bro'
+2026-12-18T08:51:14.7904824Z ##[group]Determining repository object format
+2026-12-18T08:51:14.7905512Z ##[endgroup]
+2026-12-18T08:51:14.7906030Z ##[group]Initializing the repository
+2026-12-18T08:51:14.7908574Z [command]/usr/bin/git init /home/runner/work/Mon-bro/Mon-bro
+2026-12-18T08:51:14.9065372Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-18T08:51:14.9066000Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-18T08:51:14.9066554Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-18T08:51:14.9066908Z hint: call:
+2026-12-18T08:51:14.9067154Z hint:
+2026-12-18T08:51:14.9067494Z hint: 	git config --global init.defaultBranch <name>
+2026-12-18T08:51:14.9067839Z hint:
+2026-12-18T08:51:14.9068161Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-18T08:51:14.9068588Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-18T08:51:14.9068936Z hint:
+2026-12-18T08:51:14.9069190Z hint: 	git branch -m <name>
+2026-12-18T08:51:14.9069501Z hint:
+2026-12-18T08:51:14.9069844Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-18T08:51:14.9071492Z Initialized empty Git repository in /home/runner/work/Mon-bro/Mon-bro/.git/
+2026-12-18T08:51:14.9078736Z [command]/usr/bin/git remote add origin https://github.com/beurni2/Mon-bro
+2026-12-18T08:51:14.9132347Z ##[endgroup]
+2026-12-18T08:51:14.9132823Z ##[group]Disabling automatic garbage collection
+2026-12-18T08:51:14.9134415Z [command]/usr/bin/git config --local gc.auto 0
+2026-12-18T08:51:14.9156945Z ##[endgroup]
+2026-12-18T08:51:14.9157402Z ##[group]Setting up auth
+2026-12-18T08:51:14.9157764Z Removing SSH command configuration
+2026-12-18T08:51:14.9161389Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-18T08:51:14.9188164Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-18T08:51:15.2044510Z Removing HTTP extra header
+2026-12-18T08:51:15.2048299Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-18T08:51:15.2077406Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-18T08:51:15.2214553Z Removing includeIf entries pointing to credentials config files
+2026-12-18T08:51:15.2219343Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-18T08:51:15.2248579Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-18T08:51:15.2395484Z [command]/usr/bin/git config --file /home/runner/work/_temp/git-credentials-c5143814-718e-432d-8a61-c2849483bf60.config http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-12-18T08:51:15.2439017Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/Mon-bro/Mon-bro/.git.path /home/runner/work/_temp/git-credentials-c5143814-718e-432d-8a61-c2849483bf60.config
+2026-12-18T08:51:15.2441748Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/Mon-bro/Mon-bro/.git/worktrees/*.path /home/runner/work/_temp/git-credentials-c5143814-718e-432d-8a61-c2849483bf60.config
+2026-12-18T08:51:15.2464334Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git.path /github/runner_temp/git-credentials-c5143814-718e-432d-8a61-c2849483bf60.config
+2026-12-18T08:51:15.2491221Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git/worktrees/*.path /github/runner_temp/git-credentials-c5143814-718e-432d-8a61-c2849483bf60.config
+2026-12-18T08:51:15.2506787Z ##[endgroup]
+2026-12-18T08:51:15.2507305Z ##[group]Fetching the repository
+2026-12-18T08:51:15.2512740Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +8b8c1c510b1a6f9b9dd07c29d7c87a2cec47ec6f:refs/remotes/origin/main
+2026-12-18T08:51:16.9995831Z From https://github.com/beurni2/Mon-bro
+2026-12-18T08:51:16.9996395Z  * [new ref]         8b8c1c510b1a6f9b9dd07c29d7c87a2cec47ec6f -> origin/main
+2026-12-18T08:51:17.0004066Z [command]/usr/bin/git branch --list --remote origin/main
+2026-12-18T08:51:17.0039888Z   origin/main
+2026-12-18T08:51:17.0045027Z [command]/usr/bin/git rev-parse refs/remotes/origin/main
+2026-12-18T08:51:17.0065275Z 8b8c1c510b1a6f9b9dd07c29d7c87a2cec47ec6f
+2026-12-18T08:51:17.0066727Z ##[endgroup]
+2026-12-18T08:51:17.0067280Z ##[group]Determining the checkout info
+2026-12-18T08:51:17.0068016Z ##[endgroup]
+2026-12-18T08:51:17.0071820Z [command]/usr/bin/git sparse-checkout disable
+2026-12-18T08:51:17.0124116Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-12-18T08:51:17.0145913Z ##[group]Checking out the ref
+2026-12-18T08:51:17.0148266Z [command]/usr/bin/git checkout --progress --force -B main refs/remotes/origin/main
+2026-12-18T08:51:17.8534773Z Switched to a new branch 'main'
+2026-12-18T08:51:17.8540792Z branch 'main' set up to track 'origin/main'.
+2026-12-18T08:51:17.8555446Z ##[endgroup]
+2026-12-18T08:51:17.8597412Z [command]/usr/bin/git log -1 --format=%H
+2026-12-18T08:51:17.8619343Z 8b8c1c510b1a6f9b9dd07c29d7c87a2cec47ec6f
+2026-12-18T08:51:17.8629390Z ##[group]Removing auth
+2026-12-18T08:51:17.8629802Z Removing SSH command configuration
+2026-12-18T08:51:17.8630531Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-18T08:51:17.8656449Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-18T08:51:17.8810154Z Removing HTTP extra header
+2026-12-18T08:51:17.8812440Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-18T08:51:17.8834397Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-18T08:51:17.8982988Z Removing includeIf entries pointing to credentials config files
+2026-12-18T08:51:17.8985677Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-18T08:51:17.9008839Z includeif.gitdir:/home/runner/work/Mon-bro/Mon-bro/.git.path
+2026-12-18T08:51:17.9011034Z includeif.gitdir:/home/runner/work/Mon-bro/Mon-bro/.git/worktrees/*.path
+2026-12-18T08:51:17.9012046Z includeif.gitdir:/github/workspace/.git.path
+2026-12-18T08:51:17.9012559Z includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-18T08:51:17.9015292Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/Mon-bro/Mon-bro/.git.path
+2026-12-18T08:51:17.9036945Z /home/runner/work/_temp/git-credentials-c5143814-718e-432d-8a61-c2849483bf60.config
+2026-12-18T08:51:17.9043473Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/Mon-bro/Mon-bro/.git.path \/home\/runner\/work\/_temp\/git\-credentials\-c5143814\-718e\-432d\-8a61\-c2849483bf60\.config
+2026-12-18T08:51:17.9068907Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/Mon-bro/Mon-bro/.git/worktrees/*.path
+2026-12-18T08:51:17.9087461Z /home/runner/work/_temp/git-credentials-c5143814-718e-432d-8a61-c2849483bf60.config
+2026-12-18T08:51:17.9092634Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/Mon-bro/Mon-bro/.git/worktrees/*.path \/home\/runner\/work\/_temp\/git\-credentials\-c5143814\-718e\-432d\-8a61\-c2849483bf60\.config
+2026-12-18T08:51:17.9116816Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git.path
+2026-12-18T08:51:17.9135378Z /github/runner_temp/git-credentials-c5143814-718e-432d-8a61-c2849483bf60.config
+2026-12-18T08:51:17.9139775Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git.path \/github\/runner_temp\/git\-credentials\-c5143814\-718e\-432d\-8a61\-c2849483bf60\.config
+2026-12-18T08:51:17.9162810Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-18T08:51:17.9179676Z /github/runner_temp/git-credentials-c5143814-718e-432d-8a61-c2849483bf60.config
+2026-12-18T08:51:17.9189178Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git/worktrees/*.path \/github\/runner_temp\/git\-credentials\-c5143814\-718e\-432d\-8a61\-c2849483bf60\.config
+2026-12-18T08:51:17.9208210Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-18T08:51:17.9351838Z Removing credentials config '/home/runner/work/_temp/git-credentials-c5143814-718e-432d-8a61-c2849483bf60.config'
+2026-12-18T08:51:17.9357686Z ##[endgroup]
+2026-12-18T08:51:17.9552231Z ##[group]Run actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+2026-12-18T08:51:17.9552644Z with:
+2026-12-18T08:51:17.9552859Z   node-version: 26
+2026-12-18T08:51:17.9553085Z   package-manager-cache: false
+2026-12-18T08:51:17.9553338Z   check-latest: false
+2026-12-18T08:51:17.9553586Z   allow-alpha: false
+2026-12-18T08:51:17.9555561Z   token: ***
+2026-12-18T08:51:17.9555799Z ##[endgroup]
+2026-12-18T08:51:18.1699595Z Found in cache @ /opt/hostedtoolcache/node/26.13.1/x64
+2026-12-18T08:51:19.4286332Z ##[group]Environment details
+2026-12-18T08:51:21.8620849Z node: v26.13.1
+2026-12-18T08:51:21.8621366Z npm: 11.20.0
+2026-12-18T08:51:21.8621616Z yarn: 1.22.22
+2026-12-18T08:51:21.8622393Z ##[endgroup]
+2026-12-18T08:51:21.8722629Z ##[group]Run python3 tools/ci/ci_steps.py setup-pnpm
+2026-12-18T08:51:21.8723079Z [36;1mpython3 tools/ci/ci_steps.py setup-pnpm[0m
+2026-12-18T08:51:22.2321988Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-18T08:51:22.2322423Z ##[endgroup]
+2026-12-18T08:51:22.2746255Z + npm pack --loglevel=error --pack-destination /tmp/pnpm-tarballs-9a2c0od7 pnpm@12.26.0 @pnpm/exe.linux-x64@12.26.0
+2026-12-18T08:51:24.6395866Z pnpm-12.26.0.tgz
+2026-12-18T08:51:24.6397339Z pnpm-exe.linux-x64-12.26.0.tgz
+2026-12-18T08:51:24.7033514Z + npm install --global --offline /tmp/pnpm-tarballs-9a2c0od7/pnpm-12.26.0.tgz /tmp/pnpm-tarballs-9a2c0od7/pnpm-exe.linux-x64-12.26.0.tgz
+2026-12-18T08:51:26.2709712Z 
+2026-12-18T08:51:26.2710931Z added 2 packages in 2s
+2026-12-18T08:51:26.2721141Z npm warn install-scripts 1 package has install scripts not yet covered by allowScripts:
+2026-12-18T08:51:26.2722283Z npm warn install-scripts   pnpm@12.26.0 (preinstall: node install.js; postinstall: node install.js)
+2026-12-18T08:51:26.2723289Z npm warn install-scripts
+2026-12-18T08:51:26.2725029Z npm warn install-scripts Run `npm install -g --allow-scripts=pnpm` to allow these scripts once, or `npm config set allow-scripts=pnpm --location=user` to allow them for all global installs.
+2026-12-18T08:51:26.9811507Z ##[group]Run python3 tools/ci/ci_steps.py install
+2026-12-18T08:51:26.9811864Z [36;1mpython3 tools/ci/ci_steps.py install[0m
+2026-12-18T08:51:26.9840762Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-18T08:51:26.9841078Z ##[endgroup]
+2026-12-18T08:51:27.0452087Z + pnpm install --frozen-lockfile
+2026-12-18T08:51:27.1302579Z Progress: resolved 1, reused 0, downloaded 0, added 0
+2026-12-18T08:51:27.2237506Z Packages are hard linked from the content-addressable store to the virtual store.
+2026-12-18T08:51:27.2238187Z   Content-addressable store is at: /home/runner/.local/share/pnpm/store/v11
+2026-12-18T08:51:27.2238616Z   Virtual store is at:             node_modules/.pnpm
+2026-12-18T08:51:27.6435572Z Downloading @img/sharp-libvips-linux-x64@1.3.5: 8.32 MB/8.32 MB, done
+2026-12-18T08:51:27.7018787Z Downloading @rolldown/binding-linux-x64-gnu@1.3.4: 9.44 MB/9.44 MB, done
+2026-12-18T08:51:28.0466412Z Downloading hermes-compiler@260318099.0.5: 19.35 MB/19.35 MB, done
+2026-12-18T08:51:28.2512428Z Downloading react-native-worklets@0.14.1: 7.56 MB/7.56 MB, done
+2026-12-18T08:51:28.5310520Z Downloading expo-modules-macros@0.33.0: 6.40 MB/6.40 MB, done
+2026-12-18T08:51:28.6452111Z Downloading expo-file-system@58.0.16: 8.78 MB/8.78 MB, done
+2026-12-18T08:51:28.9428196Z Downloading @expo/modules-macros-linux-x64@0.33.0: 9.09 MB/9.09 MB, done
+2026-12-18T08:51:29.5555038Z Downloading @next/swc-linux-x64-gnu@16.5.0: 37.30 MB/37.30 MB, done
+2026-12-18T08:51:29.5614358Z Downloading expo-modules-core@58.2.1: 35.56 MB/35.56 MB, done
+2026-12-18T08:51:29.8764998Z Downloading expo-image@58.0.19: 24.70 MB/24.70 MB, done
+2026-12-18T08:51:31.3069030Z Downloading next@16.5.0: 45.50 MB/45.50 MB, done
+2026-12-18T08:51:31.4648314Z Progress: resolved 1135, reused 0, downloaded 1135, added 1135, done
+2026-12-18T08:51:31.4648863Z Packages: +1135 (100% downloaded)
+2026-12-18T08:51:31.4649548Z ↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓
+2026-12-18T08:51:31.5221505Z 
+2026-12-18T08:51:31.5225320Z ✓ Lockfile passes supply-chain policies
+2026-12-18T08:51:31.5226181Z · Lockfile is up to date, resolution step is skipped
+2026-12-18T08:51:31.5226669Z 
+2026-12-18T08:51:31.5231351Z Done in 4.5s using pnpm v12.26.0
+2026-12-18T08:51:31.5490587Z ##[group]Run python3 tools/ci/ci_steps.py lint
+2026-12-18T08:51:31.5491019Z [36;1mpython3 tools/ci/ci_steps.py lint[0m
+2026-12-18T08:51:31.5521265Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-18T08:51:31.5521574Z ##[endgroup]
+2026-12-18T08:51:31.6209510Z + pnpm run lint
+2026-12-18T08:51:31.6328687Z $ eslint .
+2026-12-18T08:53:22.1646053Z ##[group]Run python3 tools/ci/ci_steps.py typecheck
+2026-12-18T08:53:22.1646574Z [36;1mpython3 tools/ci/ci_steps.py typecheck[0m
+2026-12-18T08:53:22.1686762Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-18T08:53:22.1687203Z ##[endgroup]
+2026-12-18T08:53:22.2282096Z + pnpm run typecheck
+2026-12-18T08:53:22.2414141Z $ pnpm -r typecheck
+2026-12-18T08:53:22.2608322Z packages/contracts typecheck$ tsc -p tsconfig.json
+2026-12-18T08:53:22.2609093Z packages/design-tokens typecheck$ tsc -p tsconfig.json
+2026-12-18T08:53:22.2621337Z packages/domain typecheck$ tsc -p tsconfig.json
+2026-12-18T08:53:23.5626543Z packages/design-tokens typecheck: Done
+2026-12-18T08:53:23.8881793Z packages/domain typecheck: Done
+2026-12-18T08:53:24.3841056Z packages/contracts typecheck: Done
+2026-12-18T08:53:24.3842828Z apps/site typecheck$ NEXT_TELEMETRY_DISABLED=1 next typegen && tsc -p tsconfig.json
+2026-12-18T08:53:24.3843626Z apps/studio typecheck$ NEXT_TELEMETRY_DISABLED=1 next typegen && tsc -p tsconfig.json
+2026-12-18T08:53:24.3844172Z apps/mobile typecheck$ tsc -p tsconfig.json
+2026-12-18T08:53:24.3864816Z services/api typecheck$ tsc -p tsconfig.json
+2026-12-18T08:53:24.6663325Z apps/site typecheck: Generating route types...
+2026-12-18T08:53:24.6901690Z apps/site typecheck: ✓ Types generated successfully
+2026-12-18T08:53:24.6902332Z apps/studio typecheck: Generating route types...
+2026-12-18T08:53:24.7171755Z apps/studio typecheck: ✓ Types generated successfully
+2026-12-18T08:53:30.4303852Z apps/site typecheck: Done
+2026-12-18T08:53:35.6150976Z services/api typecheck: Done
+2026-12-18T08:53:35.6152207Z tools/ops typecheck$ tsc -p tsconfig.json
+2026-12-18T08:53:36.9402070Z apps/mobile typecheck: Done
+2026-12-18T08:53:40.1327185Z apps/studio typecheck: Done
+2026-12-18T08:53:41.3679687Z tools/ops typecheck: Done
+2026-12-18T08:53:41.3681378Z tests typecheck$ tsc -p tsconfig.json
+2026-12-18T08:53:52.6404077Z tests typecheck: Done
+2026-12-18T08:53:52.6545129Z ##[group]Run python3 tools/ci/ci_steps.py format
+2026-12-18T08:53:52.6545619Z [36;1mpython3 tools/ci/ci_steps.py format[0m
+2026-12-18T08:53:52.6585766Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-18T08:53:52.6586323Z ##[endgroup]
+2026-12-18T08:53:52.7171266Z + pnpm run format:check
+2026-12-18T08:53:52.7301018Z $ prettier --check .
+2026-12-18T08:53:52.7928906Z Checking formatting...
+2026-12-18T08:54:04.8460870Z All matched files use Prettier code style!
+2026-12-18T08:54:04.8816908Z ##[group]Run python3 tools/ci/ci_steps.py copy-lint
+2026-12-18T08:54:04.8817289Z [36;1mpython3 tools/ci/ci_steps.py copy-lint[0m
+2026-12-18T08:54:04.8852896Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-18T08:54:04.8853444Z ##[endgroup]
+2026-12-18T08:54:04.9436523Z + pnpm run lint:copy
+2026-12-18T08:54:04.9568458Z $ node packages/domain/src/copy/cli.ts
+2026-12-18T08:54:05.1226369Z copy lint: 7 string file(s), 0 finding(s)
+2026-12-18T08:54:05.1397898Z ##[group]Run python3 tools/ci/ci_steps.py openapi
+2026-12-18T08:54:05.1398407Z [36;1mpython3 tools/ci/ci_steps.py openapi[0m
+2026-12-18T08:54:05.1427872Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-18T08:54:05.1428195Z ##[endgroup]
+2026-12-18T08:54:05.1991470Z ci: openapi: `openapi:check` in packages/contracts
+2026-12-18T08:54:05.1992146Z + pnpm -r run openapi:check
+2026-12-18T08:54:05.2108221Z Scope: 9 of 10 workspace projects
+2026-12-18T08:54:05.2181362Z $ node scripts/openapi.ts check
+2026-12-18T08:54:05.4323110Z openapi.json is up to date
+2026-12-18T08:54:05.4487343Z ##[group]Run python3 tools/ci/ci_steps.py unit
+2026-12-18T08:54:05.4487677Z [36;1mpython3 tools/ci/ci_steps.py unit[0m
+2026-12-18T08:54:05.4517869Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-18T08:54:05.4518186Z ##[endgroup]
+2026-12-18T08:54:05.5087572Z ci: unit: `test` in apps/site, apps/studio, packages/contracts, packages/design-tokens, packages/domain, services/api, tools/ops
+2026-12-18T08:54:05.5088308Z + pnpm -r run test
+2026-12-18T08:54:05.5237274Z Scope: 9 of 10 workspace projects
+2026-12-18T08:54:05.5307371Z packages/contracts test$ vitest run
+2026-12-18T08:54:05.5311478Z packages/design-tokens test$ vitest run
+2026-12-18T08:54:05.5316985Z packages/domain test$ vitest run
+2026-12-18T08:54:05.8038199Z packages/domain test: 
+2026-12-18T08:54:05.8057312Z packages/domain test:  RUN  v5.1.2 /home/runner/work/Mon-bro/Mon-bro/packages/domain
+2026-12-18T08:54:05.8080886Z packages/domain test: 
+2026-12-18T08:54:05.8103256Z packages/design-tokens test: 
+2026-12-18T08:54:05.8104353Z packages/design-tokens test:  RUN  v5.1.2 /home/runner/work/Mon-bro/Mon-bro/packages/design-tokens
+2026-12-18T08:54:05.8105007Z packages/design-tokens test: 
+2026-12-18T08:54:05.8260900Z packages/contracts test: 
+2026-12-18T08:54:05.8286445Z packages/contracts test:  RUN  v5.1.2 /home/runner/work/Mon-bro/Mon-bro/packages/contracts
+2026-12-18T08:54:05.8340677Z packages/contracts test: 
+2026-12-18T08:54:06.2676826Z packages/design-tokens test:  ✓ src/tokens.test.ts (14 tests) 15ms
+2026-12-18T08:54:06.2752957Z packages/design-tokens test: 
+2026-12-18T08:54:06.2757812Z packages/design-tokens test:  Test Files  1 passed (1)
+2026-12-18T08:54:06.2758605Z packages/design-tokens test:       Tests  14 passed (14)
+2026-12-18T08:54:06.2759246Z packages/design-tokens test:    Start at  08:54:05
+2026-12-18T08:54:06.2760237Z packages/design-tokens test:    Duration  456ms (transform 65%, import 20%, tests 9%, worker 6%)
+2026-12-18T08:54:06.2760948Z packages/design-tokens test: 
+2026-12-18T08:54:06.3136233Z packages/design-tokens test: Done
+2026-12-18T08:54:06.3771718Z packages/domain test:  ✓ src/copy/rules.test.ts (158 tests) 114ms
+2026-12-18T08:54:06.5892779Z packages/domain test:  ✓ src/money/money.test.ts (19 tests) 258ms
+2026-12-18T08:54:06.7943352Z packages/domain test:  ✓ src/time/windows.test.ts (10 tests) 32ms
+2026-12-18T08:54:07.2746822Z packages/domain test:  ✓ src/time/holds.test.ts (5 tests) 262ms
+2026-12-18T08:54:07.4679693Z packages/domain test:  ✓ src/independent.test.ts (4 tests) 326ms
+2026-12-18T08:54:07.5051830Z packages/contracts test:  ✓ src/contract.test.ts (1252 tests) 578ms
+2026-12-18T08:54:07.6575573Z packages/domain test:  ✓ src/text/contact.test.ts (6 tests) 16ms
+2026-12-18T08:54:07.7639364Z packages/domain test:  ✓ src/format/format.test.ts (18 tests) 1468ms
+2026-12-18T08:54:07.7671476Z packages/domain test:    ✓ formatAmount (3)
+2026-12-18T08:54:07.7701615Z packages/domain test:      ✓ reads back to the same number for every amount up to 100 000 and around each power of ten 1267ms
+2026-12-18T08:54:07.8591200Z packages/domain test:  ✓ src/copy/strings.test.ts (34 tests) 24ms
+2026-12-18T08:54:07.9422488Z packages/domain test:  ✓ src/text/phone.test.ts (4 tests) 7ms
+2026-12-18T08:54:08.0578966Z packages/domain test:  ✓ src/copy/cli.test.ts (4 tests) 538ms
+2026-12-18T08:54:08.0671236Z packages/domain test: 
+2026-12-18T08:54:08.0686362Z packages/domain test:  Test Files  10 passed (10)
+2026-12-18T08:54:08.0687236Z packages/domain test:       Tests  262 passed (262)
+2026-12-18T08:54:08.0687908Z packages/domain test:    Start at  08:54:05
+2026-12-18T08:54:08.0688624Z packages/domain test:    Duration  2.25s (tests 66%, import 20%, transform 13%, worker 1%)
+2026-12-18T08:54:08.0690860Z packages/domain test: 
+2026-12-18T08:54:08.0692254Z packages/domain test:     Isolate  10 workers spawned · ~164ms startup each (spawn + environment, per file)
+2026-12-18T08:54:08.0701544Z packages/domain test:              at least ~384ms faster with isolate: false — reuses workers across files instead of one per file
+2026-12-18T08:54:08.0702201Z packages/domain test: 
+2026-12-18T08:54:08.0870235Z packages/domain test: Done
+2026-12-18T08:54:09.6352880Z packages/contracts test:  ✓ src/mock.test.ts (92 tests) 2777ms
+2026-12-18T08:54:09.6402317Z packages/contracts test: 
+2026-12-18T08:54:09.6421256Z packages/contracts test:  Test Files  2 passed (2)
+2026-12-18T08:54:09.6422113Z packages/contracts test:       Tests  1344 passed (1344)
+2026-12-18T08:54:09.6422838Z packages/contracts test:    Start at  08:54:05
+2026-12-18T08:54:09.6423454Z packages/contracts test:    Duration  3.81s (tests 67%, transform 18%, import 15%, worker 1%)
+2026-12-18T08:54:09.6431104Z packages/contracts test: 
+2026-12-18T08:54:09.6597548Z packages/contracts test: Done
+2026-12-18T08:54:09.6600167Z services/api test$ vitest run
+2026-12-18T08:54:09.6600784Z apps/studio test$ vitest run
+2026-12-18T08:54:09.6601195Z apps/site test$ vitest run
+2026-12-18T08:54:09.9421790Z services/api test: 
+2026-12-18T08:54:09.9441385Z services/api test:  RUN  v5.1.2 /home/runner/work/Mon-bro/Mon-bro/services/api
+2026-12-18T08:54:09.9481726Z services/api test: 
+2026-12-18T08:54:09.9502322Z apps/studio test: 
+2026-12-18T08:54:09.9503160Z apps/studio test:  RUN  v5.1.2 /home/runner/work/Mon-bro/Mon-bro/apps/studio
+2026-12-18T08:54:09.9503789Z apps/studio test: 
+2026-12-18T08:54:09.9504163Z apps/site test: 
+2026-12-18T08:54:09.9504748Z apps/site test:  RUN  v5.1.2 /home/runner/work/Mon-bro/Mon-bro/apps/site
+2026-12-18T08:54:09.9505251Z apps/site test: 
+2026-12-18T08:54:10.5632234Z services/api test:  ✓ src/image.test.ts (15 tests) 124ms
+2026-12-18T08:54:10.5692203Z services/api test:  ✓ src/authz/decide.test.ts (46 tests) 52ms
+2026-12-18T08:54:10.6181878Z services/api test:  ✓ src/storage/supabase.test.ts (23 tests) 103ms
+2026-12-18T08:54:10.9116487Z services/api test:  ✓ src/catalog-entry-rules.test.ts (16 tests) 13ms
+2026-12-18T08:54:11.0100367Z apps/studio test:  ✓ src/entry-steps.test.ts (33 tests) 106ms
+2026-12-18T08:54:11.0821514Z apps/studio test:  ✓ src/catalog-steps.test.ts (36 tests) 135ms
+2026-12-18T08:54:11.1048256Z services/api test:  ✓ src/catalog-checks.test.ts (14 tests) 14ms
+2026-12-18T08:54:11.1314092Z apps/studio test:  ✓ src/schema-steps.test.ts (46 tests) 167ms
+2026-12-18T08:54:11.4581824Z services/api test:  ✓ src/catalog-text.test.ts (13 tests) 36ms
+2026-12-18T08:54:11.4811656Z apps/site test:  ✓ src/storefront.test.ts (16 tests) 55ms
+2026-12-18T08:54:11.5338725Z apps/site test:  ✓ src/proxy.test.ts (3 tests) 11ms
+2026-12-18T08:54:11.5458685Z apps/site test:  ✓ src/api.test.ts (13 tests) 114ms
+2026-12-18T08:54:11.5561214Z apps/studio test:  ✓ src/entry-form.test.ts (34 tests) 98ms
+2026-12-18T08:54:11.7928983Z apps/site test:  ✓ src/units.test.ts (2 tests) 8ms
+2026-12-18T08:54:11.8151615Z apps/site test:  ✓ src/type-scale.test.ts (5 tests) 13ms
+2026-12-18T08:54:11.8621270Z apps/studio test:  ✓ src/archive-steps.test.ts (37 tests) 185ms
+2026-12-18T08:54:12.0221422Z services/api test:  ✓ src/authz/projections.test.ts (10 tests) 26ms
+2026-12-18T08:54:12.1278747Z apps/site test:  ✓ src/no-inline-copy.test.ts (19 tests) 216ms
+2026-12-18T08:54:12.1440912Z apps/site test: 
+2026-12-18T08:54:12.1471546Z apps/site test:  Test Files  6 passed (6)
+2026-12-18T08:54:12.1505783Z apps/site test:       Tests  58 passed (58)
+2026-12-18T08:54:12.1572236Z apps/site test:    Start at  08:54:09
+2026-12-18T08:54:12.1591616Z apps/site test:    Duration  2.18s (transform 49%, import 40%, tests 10%, worker 1%)
+2026-12-18T08:54:12.1615863Z apps/site test: 
+2026-12-18T08:54:12.1744133Z apps/site test: Done
+2026-12-18T08:54:12.3412513Z services/api test:  ✓ src/time/clock.test.ts (7 tests) 23ms
+2026-12-18T08:54:12.3588545Z apps/studio test:  ✓ src/suggestion-steps.test.ts (26 tests) 54ms
+2026-12-18T08:54:12.6089900Z apps/studio test:  ✓ src/photos.test.ts (30 tests) 21ms
+2026-12-18T08:54:12.6639494Z apps/studio test:  ✓ src/support-steps.test.ts (31 tests) 52ms
+2026-12-18T08:54:12.7150747Z apps/studio test:  ✓ src/moderation-steps.test.ts (34 tests) 91ms
+2026-12-18T08:54:13.0882014Z apps/studio test:  ✓ src/verification-steps.test.ts (21 tests) 51ms
+2026-12-18T08:54:13.1211668Z apps/studio test:  ✓ src/shop-type-steps.test.ts (30 tests) 127ms
+2026-12-18T08:54:13.3451532Z apps/studio test:  ✓ src/intents.test.ts (18 tests) 83ms
+2026-12-18T08:54:13.5858856Z apps/studio test:  ✓ src/entry-edit-steps.test.ts (16 tests) 51ms
+2026-12-18T08:54:13.6341893Z apps/studio test:  ✓ src/photo-steps.test.ts (24 tests) 85ms
+2026-12-18T08:54:13.6482876Z apps/studio test:  ✓ src/schemas.test.ts (36 tests) 40ms
+2026-12-18T08:54:13.9952408Z apps/studio test:  ✓ src/catalog.test.ts (29 tests) 30ms
+2026-12-18T08:54:14.0221407Z services/api test:  ✓ src/app.test.ts (11 tests) 691ms
+2026-12-18T08:54:14.0451394Z apps/studio test:  ✓ src/merge-steps.test.ts (24 tests) 71ms
+2026-12-18T08:54:14.1328616Z apps/studio test:  ✓ src/entries.test.ts (23 tests) 30ms
+2026-12-18T08:54:14.2241516Z services/api test:  ✓ src/db/connection.test.ts (8 tests) 21ms
+2026-12-18T08:54:14.3472150Z services/api test: (node:3524) Warning: Setting the NODE_TLS_REJECT_UNAUTHORIZED environment variable to '0' makes TLS connections and HTTPS requests insecure by disabling certificate verification.
+2026-12-18T08:54:14.3506590Z services/api test: (Use `node --trace-warnings ...` to show where the warning was created)
+2026-12-18T08:54:14.3552132Z services/api test:  ✓ src/db/tls-handshake.test.ts (3 tests) 1848ms
+2026-12-18T08:54:14.4634375Z apps/studio test:  ✓ src/switch-steps.test.ts (26 tests) 74ms
+2026-12-18T08:54:14.4993735Z apps/studio test:  ✓ src/units.test.ts (33 tests) 100ms
+2026-12-18T08:54:14.6411933Z apps/studio test:  ✓ src/case-steps.test.ts (24 tests) 45ms
+2026-12-18T08:54:14.8513706Z apps/studio test:  ✓ src/geography-steps.test.ts (24 tests) 60ms
+2026-12-18T08:54:14.8747783Z apps/studio test:  ✓ src/shop-types.test.ts (20 tests) 35ms
+2026-12-18T08:54:14.8977109Z services/api test:  ✓ src/worker-loop.test.ts (4 tests) 8ms
+2026-12-18T08:54:14.9781404Z apps/studio test:  ✓ src/cases.test.ts (20 tests) 58ms
+2026-12-18T08:54:15.1689478Z services/api test:  ✓ src/auth/config.test.ts (4 tests) 18ms
+2026-12-18T08:54:15.3541911Z apps/studio test:  ✓ src/support.test.ts (18 tests) 50ms
+2026-12-18T08:54:15.3682821Z apps/studio test:  ✓ src/catalog-actions.test.ts (14 tests) 98ms
+2026-12-18T08:54:15.5150971Z services/api test:  ✓ src/pickup-codes.test.ts (4 tests) 73ms
+2026-12-18T08:54:15.5763240Z services/api test:  ✓ src/media/check.test.ts (10 tests) 4688ms
+2026-12-18T08:54:15.5776286Z services/api test:    ✓ the worker's check of a file (T14) (10)
+2026-12-18T08:54:15.5799658Z services/api test:      ✓ refuses a catalog photograph whose checked shorter side is under its minimum, as dimensions 332ms
+2026-12-18T08:54:15.5801327Z services/api test:      ✓ refuses another size, another type, a cut file, and too many pixels 991ms
+2026-12-18T08:54:15.5802663Z services/api test:      ✓ refuses, before decoding, a progressive image or a WebP past its smaller budget, which a plain one passes 3240ms
+2026-12-18T08:54:15.6453263Z apps/studio test:  ✓ src/support-request-steps.test.ts (13 tests) 65ms
+2026-12-18T08:54:15.6568263Z apps/studio test:  ✓ src/revoke-steps.test.ts (15 tests) 46ms
+2026-12-18T08:54:15.6921245Z services/api test:  ✓ src/category-schema.test.ts (4 tests) 5ms
+2026-12-18T08:54:15.8671894Z services/api test:  ✓ src/auth/totp.test.ts (4 tests) 10ms
+2026-12-18T08:54:15.9911991Z services/api test:  ✓ src/verification.test.ts (5 tests) 18ms
+2026-12-18T08:54:16.0876288Z apps/studio test:  ✓ src/review-steps.test.ts (12 tests) 22ms
+2026-12-18T08:54:16.1522402Z apps/studio test:  ✓ src/review-reports.test.ts (16 tests) 32ms
+2026-12-18T08:54:16.2446541Z apps/studio test:  ✓ src/verification.test.ts (16 tests) 68ms
+2026-12-18T08:54:16.3865751Z apps/studio test:  ✓ src/switch-actions.test.ts (8 tests) 57ms
+2026-12-18T08:54:16.4276918Z services/api test:  ✓ src/media/squares.test.ts (5 tests) 1894ms
+2026-12-18T08:54:16.4383347Z services/api test:    ✓ a catalog photograph's squares (ADR-046) (5)
+2026-12-18T08:54:16.4409175Z services/api test:      ✓ contain a wide picture whole, touching the margin left and right, centred top and bottom 803ms
+2026-12-18T08:54:16.4443931Z services/api test:      ✓ contain a tall picture whole, touching the margin top and bottom, centred left and right 632ms
+2026-12-18T08:54:16.4565031Z services/api test:  ✓ src/command.test.ts (6 tests) 8ms
+2026-12-18T08:54:16.5003345Z services/api test:  ✓ src/db/tls.test.ts (3 tests) 369ms
+2026-12-18T08:54:16.5051214Z services/api test:    ✓ Supabase's root (2)
+2026-12-18T08:54:16.5081288Z services/api test:      ✓ refuses anything but exactly that one certificate 356ms
+2026-12-18T08:54:16.6004385Z apps/studio test:  ✓ src/switches.test.ts (13 tests) 19ms
+2026-12-18T08:54:16.6722762Z apps/studio test:  ✓ src/operators.test.ts (9 tests) 79ms
+2026-12-18T08:54:16.6894936Z services/api test:  ✓ src/auth/tokens.test.ts (5 tests) 21ms
+2026-12-18T08:54:16.7421398Z apps/studio test:  ✓ src/suggestion-actions.test.ts (7 tests) 107ms
+2026-12-18T08:54:16.9256983Z services/api test:  ✓ src/media/fitted.test.ts (4 tests) 243ms
+2026-12-18T08:54:16.9594193Z services/api test:  ✓ src/pro.test.ts (2 tests) 22ms
+2026-12-18T08:54:17.0472206Z apps/studio test:  ✓ src/seal.test.ts (11 tests) 57ms
+2026-12-18T08:54:17.0873432Z apps/studio test:  ✓ src/submissions.test.ts (14 tests) 11ms
+2026-12-18T08:54:17.1103457Z apps/studio test:  ✓ src/verification-actions.test.ts (10 tests) 83ms
+2026-12-18T08:54:17.2324469Z services/api test:  ✓ src/authz/capabilities.test.ts (3 tests) 6ms
+2026-12-18T08:54:17.2631419Z services/api test:  ✓ src/catalog-images.test.ts (3 tests) 18ms
+2026-12-18T08:54:17.3063039Z apps/studio test:  ✓ src/revocation.test.ts (8 tests) 20ms
+2026-12-18T08:54:17.3812024Z services/api test:  ✓ src/storage/buckets.test.ts (3 tests) 13ms
+2026-12-18T08:54:17.4171607Z services/api test:  ✓ src/time/instants.test.ts (2 tests) 6ms
+2026-12-18T08:54:17.4456019Z services/api test:  ✓ src/auth/sms.test.ts (2 tests) 8ms
+2026-12-18T08:54:17.5191381Z apps/studio test:  ✓ src/geography.test.ts (9 tests) 19ms
+2026-12-18T08:54:17.5507033Z services/api test:  ✓ src/auth/seal.test.ts (1 test) 6ms
+2026-12-18T08:54:17.5598415Z services/api test: 
+2026-12-18T08:54:17.5621625Z services/api test:  Test Files  30 passed (30)
+2026-12-18T08:54:17.5651630Z services/api test:       Tests  240 passed (240)
+2026-12-18T08:54:17.5669509Z services/api test:    Start at  08:54:09
+2026-12-18T08:54:17.5672815Z services/api test:    Duration  7.61s (tests 62%, import 21%, transform 16%, worker 1%)
+2026-12-18T08:54:17.5675340Z services/api test: 
+2026-12-18T08:54:17.5676642Z services/api test:     Isolate  30 workers spawned · ~179ms startup each (spawn + environment, per file)
+2026-12-18T08:54:17.5677883Z services/api test:              at least ~1.61s faster with isolate: false — reuses workers across files instead of one per file
+2026-12-18T08:54:17.5678679Z services/api test: 
+2026-12-18T08:54:17.5679339Z apps/studio test:  ✓ src/message-reports.test.ts (8 tests) 21ms
+2026-12-18T08:54:17.5865083Z apps/studio test:  ✓ src/suggestion-pick.test.ts (4 tests) 27ms
+2026-12-18T08:54:17.6139041Z services/api test: Done
+2026-12-18T08:54:17.6148369Z tools/ops test$ vitest run
+2026-12-18T08:54:17.7288060Z apps/studio test:  ✓ src/overview.test.ts (5 tests) 7ms
+2026-12-18T08:54:17.7396462Z apps/studio test:  ✓ src/instrumentation.test.ts (5 tests) 11ms
+2026-12-18T08:54:17.8508722Z apps/studio test:  ✓ src/proposal-pick.test.ts (4 tests) 41ms
+2026-12-18T08:54:17.8908790Z apps/studio test:  ✓ src/type-scale.test.ts (5 tests) 6ms
+2026-12-18T08:54:17.9190619Z tools/ops test: 
+2026-12-18T08:54:17.9191429Z tools/ops test:  RUN  v5.1.2 /home/runner/work/Mon-bro/Mon-bro/tools/ops
+2026-12-18T08:54:17.9192163Z tools/ops test: 
+2026-12-18T08:54:18.0800733Z apps/studio test:  ✓ src/roles.test.ts (71 tests) 18ms
+2026-12-18T08:54:18.0938759Z apps/studio test: 
+2026-12-18T08:54:18.0946863Z apps/studio test:  Test Files  47 passed (47)
+2026-12-18T08:54:18.0954239Z apps/studio test:       Tests  970 passed (970)
+2026-12-18T08:54:18.0955191Z apps/studio test:    Start at  08:54:09
+2026-12-18T08:54:18.0960865Z apps/studio test:    Duration  8.14s (import 48%, transform 30%, tests 19%, worker 2%)
+2026-12-18T08:54:18.0973615Z apps/studio test: 
+2026-12-18T08:54:18.0974871Z apps/studio test:      Import  156 modules were evaluated 323 times · 7.02s total, 48% of tracked time
+2026-12-18T08:54:18.0976130Z apps/studio test:              ~732ms faster with isolate: false — shared modules are evaluated once per worker instead of once per file
+2026-12-18T08:54:18.0977179Z apps/studio test:              learn more: https://vitest.dev/guide/improving-performance#test-isolation
+2026-12-18T08:54:18.0977833Z apps/studio test: 
+2026-12-18T08:54:18.1300558Z apps/studio test: Done
+2026-12-18T08:54:19.1584166Z tools/ops test:  ✓ src/supabase-probe.test.ts (61 tests) 90ms
+2026-12-18T08:54:19.1594860Z tools/ops test:  ✓ src/deploy.test.ts (33 tests) 86ms
+2026-12-18T08:54:19.1597543Z tools/ops test:  ✓ src/run.test.ts (30 tests) 71ms
+2026-12-18T08:54:19.6854586Z tools/ops test:  ✓ src/deploy-files.test.ts (40 tests) 51ms
+2026-12-18T08:54:19.6964416Z tools/ops test:  ✓ src/fly.test.ts (49 tests) 34ms
+2026-12-18T08:54:19.7122328Z tools/ops test:  ✓ src/storage.test.ts (11 tests) 43ms
+2026-12-18T08:54:19.8424618Z tools/ops test:  ✓ src/web-image.test.ts (16 tests) 35ms
+2026-12-18T08:54:20.1738680Z tools/ops test:  ✓ src/environment.test.ts (25 tests) 10ms
+2026-12-18T08:54:20.1854771Z tools/ops test:  ✓ src/output.test.ts (16 tests) 8ms
+2026-12-18T08:54:20.2820675Z tools/ops test:  ✓ src/scram.test.ts (3 tests) 7ms
+2026-12-18T08:54:20.3111225Z tools/ops test:  ✓ src/dev-clock.test.ts (12 tests) 5ms
+2026-12-18T08:54:20.3177955Z tools/ops test: 
+2026-12-18T08:54:20.3182100Z tools/ops test:  Test Files  11 passed (11)
+2026-12-18T08:54:20.3183053Z tools/ops test:       Tests  296 passed (296)
+2026-12-18T08:54:20.3191043Z tools/ops test:    Start at  08:54:17
+2026-12-18T08:54:20.3191624Z tools/ops test:    Duration  2.39s (import 58%, transform 34%, tests 8%, worker 1%)
+2026-12-18T08:54:20.3195812Z tools/ops test: 
+2026-12-18T08:54:20.3196613Z tools/ops test:     Isolate  11 workers spawned · ~100ms startup each (spawn + environment, per file)
+2026-12-18T08:54:20.3197451Z tools/ops test:              at least ~268ms faster with isolate: false — reuses workers across files instead of one per file
+2026-12-18T08:54:20.3198006Z tools/ops test: 
+2026-12-18T08:54:20.3380554Z tools/ops test: Done
+2026-12-18T08:54:20.3521196Z ##[group]Run python3 tools/ci/ci_steps.py app
+2026-12-18T08:54:20.3521529Z [36;1mpython3 tools/ci/ci_steps.py app[0m
+2026-12-18T08:54:20.3550843Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-18T08:54:20.3551150Z ##[endgroup]
+2026-12-18T08:54:20.4122416Z ci: app: `test:app` in apps/mobile
+2026-12-18T08:54:20.4123147Z + pnpm -r run test:app
+2026-12-18T08:54:20.4262595Z Scope: 9 of 10 workspace projects
+2026-12-18T08:54:20.4337648Z $ node scripts/test-app.mts
+2026-12-18T08:54:42.1513982Z PASS tests/screens.test.tsx (21.153 s)
+2026-12-18T08:54:42.5097358Z PASS tests/api-shapes.test.ts
+2026-12-18T08:54:43.0610919Z PASS tests/catalog.test.tsx (22.073 s)
+2026-12-18T08:54:47.3046309Z PASS tests/pro.test.tsx (26.345 s)
+2026-12-18T08:54:49.6618751Z PASS tests/products.test.tsx (7.144 s)
+2026-12-18T08:54:49.7468545Z PASS tests/proposals.test.tsx (6.675 s)
+2026-12-18T08:54:53.8681791Z PASS tests/suggest.test.tsx
+2026-12-18T08:54:56.0318718Z PASS tests/edit.test.tsx (8.718 s)
+2026-12-18T08:54:57.0793034Z PASS tests/offers.test.tsx (7.41 s)
+2026-12-18T08:54:58.3834224Z PASS tests/publish.test.tsx
+2026-12-18T08:54:58.8072036Z PASS tests/find.test.tsx
+2026-12-18T08:55:00.7167514Z PASS tests/staff.test.tsx
+2026-12-18T08:55:01.9930782Z PASS tests/shop-reservations.test.tsx
+2026-12-18T08:55:02.7286414Z PASS tests/manage.test.tsx
+2026-12-18T08:55:04.2135939Z PASS tests/counter.test.tsx
+2026-12-18T08:55:05.0555915Z PASS tests/leads.test.tsx
+2026-12-18T08:55:05.9401697Z PASS tests/reserve.test.tsx
+2026-12-18T08:55:07.5871707Z PASS tests/threads.test.tsx
+2026-12-18T08:55:09.9774887Z PASS tests/compare.test.tsx
+2026-12-18T08:55:10.3719815Z PASS tests/compose.test.tsx
+2026-12-18T08:55:11.3451704Z PASS tests/moi.test.tsx (5.398 s)
+2026-12-18T08:55:14.3931069Z PASS tests/storefront.test.tsx
+2026-12-18T08:55:14.6611045Z PASS tests/pickup.test.tsx
+2026-12-18T08:55:15.0481748Z PASS tests/preferences.test.tsx
+2026-12-18T08:55:15.2081788Z PASS tests/uploads.test.ts
+2026-12-18T08:55:16.6832695Z PASS tests/thread-report.test.tsx
+2026-12-18T08:55:17.1081992Z PASS tests/routes.test.tsx
+2026-12-18T08:55:17.5509281Z PASS tests/my-reservations.test.tsx
+2026-12-18T08:55:18.3215936Z PASS tests/receipt.test.tsx
+2026-12-18T08:55:19.5107555Z PASS tests/thread-list.test.tsx
+2026-12-18T08:55:19.5789881Z PASS tests/reservation-words.test.ts
+2026-12-18T08:55:20.4597891Z PASS tests/lead-thread.test.tsx
+2026-12-18T08:55:20.6322045Z PASS tests/signin.test.tsx
+2026-12-18T08:55:21.9059898Z PASS tests/lab.test.ts
+2026-12-18T08:55:21.9982079Z PASS tests/api-session.test.ts
+2026-12-18T08:55:22.0692670Z PASS tests/match-words.test.ts
+2026-12-18T08:55:22.1418897Z PASS tests/mine.test.tsx
+2026-12-18T08:55:22.2165300Z PASS tests/edit-rules.test.ts
+2026-12-18T08:55:22.2521685Z PASS tests/offer-words.test.ts
+2026-12-18T08:55:22.4732980Z [33m  ▲ fireEvent: "contentSizeChange" does not bubble in React Native. fireEvent will stop bubbling it in the next major version. Fire it on:
+2026-12-18T08:55:22.4733554Z 
+2026-12-18T08:55:22.4733973Z       [36m<RCTScrollView />[33m
+2026-12-18T08:55:22.4734271Z [39m
+2026-12-18T08:55:22.4782183Z [33m  ▲ fireEvent: "contentSizeChange" does not bubble in React Native. fireEvent will stop bubbling it in the next major version. Fire it on:
+2026-12-18T08:55:22.4792514Z 
+2026-12-18T08:55:22.4795760Z       [36m<RCTScrollView />[33m
+2026-12-18T08:55:22.4796326Z [39m
+2026-12-18T08:55:22.4798204Z [33m  ▲ fireEvent: "contentSizeChange" does not bubble in React Native. fireEvent will stop bubbling it in the next major version. Fire it on:
+2026-12-18T08:55:22.4799028Z 
+2026-12-18T08:55:22.4799276Z       [36m<RCTScrollView />[33m
+2026-12-18T08:55:22.4799622Z [39m
+2026-12-18T08:55:22.4800667Z [33m  ▲ fireEvent: "contentSizeChange" does not bubble in React Native. fireEvent will stop bubbling it in the next major version. Fire it on:
+2026-12-18T08:55:22.4801205Z 
+2026-12-18T08:55:22.4801396Z       [36m<RCTScrollView />[33m
+2026-12-18T08:55:22.4801729Z [39m
+2026-12-18T08:55:22.4804105Z PASS tests/thread-words.test.tsx
+2026-12-18T08:55:22.5389482Z PASS tests/machine.test.ts
+2026-12-18T08:55:22.5901810Z PASS tests/terms.test.ts
+2026-12-18T08:55:24.5554259Z PASS tests/expo-go-check.test.ts
+2026-12-18T08:55:24.6224888Z PASS tests/prefs.test.ts
+2026-12-18T08:55:24.6393475Z PASS tests/release-check.test.ts
+2026-12-18T08:55:25.3757458Z PASS tests/foreground.test.tsx
+2026-12-18T08:55:25.4113131Z PASS tests/pro-words.test.ts
+2026-12-18T08:55:25.4530549Z PASS tests/counter-words.test.ts
+2026-12-18T08:55:25.5056616Z PASS tests/receipt-words.test.ts
+2026-12-18T08:55:25.5398218Z PASS tests/hours.test.ts
+2026-12-18T08:55:25.5783115Z PASS tests/pickup-words.test.ts
+2026-12-18T08:55:25.6842827Z PASS tests/lead-words.test.ts
+2026-12-18T08:55:25.7363272Z PASS tests/api-commands.test.ts
+2026-12-18T08:55:26.7492153Z PASS tests/data-session.test.tsx
+2026-12-18T08:55:26.7936038Z PASS tests/api-http.test.ts
+2026-12-18T08:55:26.8307002Z PASS tests/api-failures.test.ts
+2026-12-18T08:55:26.8691507Z PASS tests/storage.test.ts
+2026-12-18T08:55:26.9877596Z PASS tests/lab-data.test.tsx
+2026-12-18T08:55:27.0139466Z PASS tests/clock.test.ts
+2026-12-18T08:55:27.0468752Z PASS tests/counts-kept.test.ts
+2026-12-18T08:55:27.2186788Z PASS tests/no-inline-copy.test.ts
+2026-12-18T08:55:27.3041715Z PASS tests/api-cache.test.ts (10.189 s)
+2026-12-18T08:55:27.3907272Z PASS tests/api-online.test.ts
+2026-12-18T08:55:27.3949699Z PASS tests/copy.test.ts
+2026-12-18T08:55:27.4252545Z PASS tests/fields.test.ts
+2026-12-18T08:55:27.4284467Z PASS tests/reference.test.ts
+2026-12-18T08:55:27.4691897Z PASS tests/brand.test.ts
+2026-12-18T08:55:27.5081398Z PASS tests/badge.test.ts
+2026-12-18T08:55:29.9863144Z PASS tests/metro-config.test.ts
+2026-12-18T08:55:30.1994626Z 
+2026-12-18T08:55:30.1997091Z Test Suites: 69 passed, 69 total
+2026-12-18T08:55:30.1997659Z Tests:       2010 passed, 2010 total
+2026-12-18T08:55:30.1997998Z Snapshots:   0 total
+2026-12-18T08:55:30.1998250Z Time:        69.461 s
+2026-12-18T08:55:30.1998480Z Ran all test suites.
+2026-12-18T08:55:30.5185763Z Expo Autolinking module resolution enabled
+2026-12-18T08:55:30.8681927Z Starting Metro Bundler
+2026-12-18T08:55:30.8682283Z 
+2026-12-18T08:55:55.7822843Z Android Bundled 24870ms node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/entry.js (1655 modules)
+2026-12-18T08:56:04.7257221Z iOS Bundled 33813ms node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/entry.js (1660 modules)
+2026-12-18T08:56:04.7316307Z 
+2026-12-18T08:56:04.7329134Z › Assets (49):
+2026-12-18T08:56:04.7377600Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/200ExtraLight_Italic/SourceSans3_200ExtraLight_Italic.ttf (236KB)
+2026-12-18T08:56:04.7378970Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/200ExtraLight/SourceSans3_200ExtraLight.ttf (375KB)
+2026-12-18T08:56:04.7382344Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/300Light_Italic/SourceSans3_300Light_Italic.ttf (237KB)
+2026-12-18T08:56:04.7384431Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/300Light/SourceSans3_300Light.ttf (376KB)
+2026-12-18T08:56:04.7385723Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/400Regular_Italic/SourceSans3_400Regular_Italic.ttf (237KB)
+2026-12-18T08:56:04.7387058Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/400Regular/SourceSans3_400Regular.ttf (381KB)
+2026-12-18T08:56:04.7388222Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/500Medium_Italic/SourceSans3_500Medium_Italic.ttf (237KB)
+2026-12-18T08:56:04.7389587Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/500Medium/SourceSans3_500Medium.ttf (381KB)
+2026-12-18T08:56:04.7390813Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/600SemiBold_Italic/SourceSans3_600SemiBold_Italic.ttf (237KB)
+2026-12-18T08:56:04.7391685Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/600SemiBold/SourceSans3_600SemiBold.ttf (381KB)
+2026-12-18T08:56:04.7392719Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/700Bold_Italic/SourceSans3_700Bold_Italic.ttf (237KB)
+2026-12-18T08:56:04.7393591Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/700Bold/SourceSans3_700Bold.ttf (381KB)
+2026-12-18T08:56:04.7394578Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/800ExtraBold_Italic/SourceSans3_800ExtraBold_Italic.ttf (237KB)
+2026-12-18T08:56:04.7395490Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/800ExtraBold/SourceSans3_800ExtraBold.ttf (381KB)
+2026-12-18T08:56:04.7396416Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/900Black_Italic/SourceSans3_900Black_Italic.ttf (236KB)
+2026-12-18T08:56:04.7397267Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/900Black/SourceSans3_900Black.ttf (379KB)
+2026-12-18T08:56:04.7398033Z ../../node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/assets/arrow_down.png (9.5KB)
+2026-12-18T08:56:04.7398764Z ../../node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/assets/arrow_right.xml (307B)
+2026-12-18T08:56:04.7399522Z ../../node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/assets/checkmark.xml (312B)
+2026-12-18T08:56:04.7400387Z ../../node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/assets/error.png (469B)
+2026-12-18T08:56:04.7401066Z ../../node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/assets/file.png (138B)
+2026-12-18T08:56:04.7401745Z ../../node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/assets/forward.png (188B)
+2026-12-18T08:56:04.7402450Z ../../node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/assets/pkg.png (364B)
+2026-12-18T08:56:04.7403232Z ../../node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/assets/react-navigation/elements/back-icon-mask.png (653B)
+2026-12-18T08:56:04.7404125Z ../../node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/assets/react-navigation/elements/back-icon.png (8 variations | 359B)
+2026-12-18T08:56:04.7405040Z ../../node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/assets/react-navigation/elements/clear-icon.png (4 variations | 425B)
+2026-12-18T08:56:04.7405970Z ../../node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/assets/react-navigation/elements/close-icon.png (4 variations | 235B)
+2026-12-18T08:56:04.7406939Z ../../node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/assets/react-navigation/elements/search-icon.png (7 variations | 592B)
+2026-12-18T08:56:04.7407760Z ../../node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/assets/sitemap.png (465B)
+2026-12-18T08:56:04.7408471Z ../../node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/assets/unmatched.png (4.8KB)
+2026-12-18T08:56:04.7408855Z 
+2026-12-18T08:56:04.7409164Z › android bundles (2):
+2026-12-18T08:56:04.7409622Z _expo/static/js/android/entry-60c96933525c5f8a0dcc4eec1e226b5f.hbc (3.9MB)
+2026-12-18T08:56:04.7488521Z _expo/static/js/android/entry-60c96933525c5f8a0dcc4eec1e226b5f.hbc.map (10MB)
+2026-12-18T08:56:04.7488879Z 
+2026-12-18T08:56:04.7489056Z › ios bundles (2):
+2026-12-18T08:56:04.7489480Z _expo/static/js/ios/entry-4f93bceae578213e1100403774b678a2.hbc (3.9MB)
+2026-12-18T08:56:04.7597412Z _expo/static/js/ios/entry-4f93bceae578213e1100403774b678a2.hbc.map (10MB)
+2026-12-18T08:56:04.7597721Z 
+2026-12-18T08:56:04.7597981Z › Files (1):
+2026-12-18T08:56:04.7598253Z metadata.json (5.3KB)
+2026-12-18T08:56:04.7786192Z 
+2026-12-18T08:56:04.7789469Z Exported: /tmp/monbro-export-CelcVJ
+2026-12-18T08:56:05.0745362Z expo-go check: passed: expo-go.json's packages, and the 55 packages in the bundle
+2026-12-18T08:56:05.2792132Z release check: passed, 2 bundle(s) and 2 source map(s) read: every bundle keeps the Lab, and the check finds it
+2026-12-18T08:56:05.5895232Z Expo Autolinking module resolution enabled
+2026-12-18T08:56:05.9237166Z Starting Metro Bundler
+2026-12-18T08:56:05.9237426Z 
+2026-12-18T08:56:15.8567063Z Android Bundled 9876ms node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/entry.js (1646 modules)
+2026-12-18T08:56:24.5597637Z iOS Bundled 18578ms node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/entry.js (1651 modules)
+2026-12-18T08:56:24.5640619Z 
+2026-12-18T08:56:24.5646532Z › Assets (49):
+2026-12-18T08:56:24.5721617Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/200ExtraLight_Italic/SourceSans3_200ExtraLight_Italic.ttf (236KB)
+2026-12-18T08:56:24.5723567Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/200ExtraLight/SourceSans3_200ExtraLight.ttf (375KB)
+2026-12-18T08:56:24.5725658Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/300Light_Italic/SourceSans3_300Light_Italic.ttf (237KB)
+2026-12-18T08:56:24.5728044Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/300Light/SourceSans3_300Light.ttf (376KB)
+2026-12-18T08:56:24.5732597Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/400Regular_Italic/SourceSans3_400Regular_Italic.ttf (237KB)
+2026-12-18T08:56:24.5734162Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/400Regular/SourceSans3_400Regular.ttf (381KB)
+2026-12-18T08:56:24.5735703Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/500Medium_Italic/SourceSans3_500Medium_Italic.ttf (237KB)
+2026-12-18T08:56:24.5739044Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/500Medium/SourceSans3_500Medium.ttf (381KB)
+2026-12-18T08:56:24.5740713Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/600SemiBold_Italic/SourceSans3_600SemiBold_Italic.ttf (237KB)
+2026-12-18T08:56:24.5742108Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/600SemiBold/SourceSans3_600SemiBold.ttf (381KB)
+2026-12-18T08:56:24.5743586Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/700Bold_Italic/SourceSans3_700Bold_Italic.ttf (237KB)
+2026-12-18T08:56:24.5745329Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/700Bold/SourceSans3_700Bold.ttf (381KB)
+2026-12-18T08:56:24.5747577Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/800ExtraBold_Italic/SourceSans3_800ExtraBold_Italic.ttf (237KB)
+2026-12-18T08:56:24.5749260Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/800ExtraBold/SourceSans3_800ExtraBold.ttf (381KB)
+2026-12-18T08:56:24.5751039Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/900Black_Italic/SourceSans3_900Black_Italic.ttf (236KB)
+2026-12-18T08:56:24.5752491Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/900Black/SourceSans3_900Black.ttf (379KB)
+2026-12-18T08:56:24.5753710Z ../../node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/assets/arrow_down.png (9.5KB)
+2026-12-18T08:56:24.5754954Z ../../node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/assets/arrow_right.xml (307B)
+2026-12-18T08:56:24.5756255Z ../../node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/assets/checkmark.xml (312B)
+2026-12-18T08:56:24.5757376Z ../../node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/assets/error.png (469B)
+2026-12-18T08:56:24.5758477Z ../../node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/assets/file.png (138B)
+2026-12-18T08:56:24.5759602Z ../../node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/assets/forward.png (188B)
+2026-12-18T08:56:24.5761005Z ../../node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/assets/pkg.png (364B)
+2026-12-18T08:56:24.5762202Z ../../node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/assets/react-navigation/elements/back-icon-mask.png (653B)
+2026-12-18T08:56:24.5763633Z ../../node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/assets/react-navigation/elements/back-icon.png (8 variations | 359B)
+2026-12-18T08:56:24.5765047Z ../../node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/assets/react-navigation/elements/clear-icon.png (4 variations | 425B)
+2026-12-18T08:56:24.5766404Z ../../node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/assets/react-navigation/elements/close-icon.png (4 variations | 235B)
+2026-12-18T08:56:24.5767965Z ../../node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/assets/react-navigation/elements/search-icon.png (7 variations | 592B)
+2026-12-18T08:56:24.5769196Z ../../node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/assets/sitemap.png (465B)
+2026-12-18T08:56:24.5773037Z ../../node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/assets/unmatched.png (4.8KB)
+2026-12-18T08:56:24.5773753Z 
+2026-12-18T08:56:24.5774230Z › android bundles (2):
+2026-12-18T08:56:24.5774992Z _expo/static/js/android/entry-698cc5d7ce0c658f2b35ab2eeaccfd14.hbc (3.8MB)
+2026-12-18T08:56:24.5838153Z _expo/static/js/android/entry-698cc5d7ce0c658f2b35ab2eeaccfd14.hbc.map (9.8MB)
+2026-12-18T08:56:24.5838745Z 
+2026-12-18T08:56:24.5839327Z › ios bundles (2):
+2026-12-18T08:56:24.5840191Z _expo/static/js/ios/entry-5d2866ea95c50f1aade24378f6828129.hbc (3.8MB)
+2026-12-18T08:56:24.5972692Z _expo/static/js/ios/entry-5d2866ea95c50f1aade24378f6828129.hbc.map (9.8MB)
+2026-12-18T08:56:24.5980448Z 
+2026-12-18T08:56:24.6001050Z › Files (1):
+2026-12-18T08:56:24.6001605Z metadata.json (5.3KB)
+2026-12-18T08:56:24.6250582Z 
+2026-12-18T08:56:24.6261158Z Exported: /tmp/monbro-export-prod-a7w0qH
+2026-12-18T08:56:24.9212695Z release check: passed, 2 bundle(s) and 2 source map(s) read: no Lab file in a source map and none of the Lab's marks in a bundle
+2026-12-18T08:56:24.9484427Z ##[group]Run python3 tools/ci/ci_steps.py web
+2026-12-18T08:56:24.9484946Z [36;1mpython3 tools/ci/ci_steps.py web[0m
+2026-12-18T08:56:24.9520293Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-18T08:56:24.9520730Z ##[endgroup]
+2026-12-18T08:56:25.0116641Z ci: web: `build` in apps/site, apps/studio, services/api
+2026-12-18T08:56:25.0117338Z + pnpm -r run build
+2026-12-18T08:56:25.0231747Z Scope: 9 of 10 workspace projects
+2026-12-18T08:56:25.0329924Z apps/site build$ NEXT_TELEMETRY_DISABLED=1 next build
+2026-12-18T08:56:25.0330869Z apps/studio build$ NEXT_TELEMETRY_DISABLED=1 next build
+2026-12-18T08:56:25.0331354Z services/api build$ node scripts/image.ts
+2026-12-18T08:56:25.1309645Z services/api build: image: building infra/api/Dockerfile at 8b8c1c510b1a6f9b9dd07c29d7c87a2cec47ec6f
+2026-12-18T08:56:25.3125385Z apps/studio build: ▲ Next.js 16.5.0 (Turbopack)
+2026-12-18T08:56:25.3392328Z apps/studio build: ✓ Running next.config.ts took 25ms
+2026-12-18T08:56:25.3394178Z apps/studio build: ⚠ No build cache found. Please configure build caching for faster rebuilds. Read more: https://nextjs.org/docs/messages/no-cache
+2026-12-18T08:56:25.3410474Z apps/site build: ▲ Next.js 16.5.0 (Turbopack)
+2026-12-18T08:56:25.3591114Z apps/studio build: 
+2026-12-18T08:56:25.3720311Z apps/site build: ✓ Running next.config.ts took 28ms
+2026-12-18T08:56:25.3721391Z apps/site build: ⚠ No build cache found. Please configure build caching for faster rebuilds. Read more: https://nextjs.org/docs/messages/no-cache
+2026-12-18T08:56:25.3856926Z apps/site build: 
+2026-12-18T08:56:25.4056177Z apps/site build:   Creating an optimized production build ...
+2026-12-18T08:56:25.4060522Z apps/studio build:   Creating an optimized production build ...
+2026-12-18T08:56:29.2233395Z apps/site build: ✓ Compiled successfully in 3.8s
+2026-12-18T08:56:29.2262923Z apps/site build:   Running TypeScript ...
+2026-12-18T08:56:29.6333228Z services/api build: #0 building with "default" instance using docker driver
+2026-12-18T08:56:29.6371552Z services/api build: 
+2026-12-18T08:56:29.6372436Z services/api build: #1 [internal] load build definition from Dockerfile
+2026-12-18T08:56:29.6381376Z services/api build: #1 transferring dockerfile: 5.44kB 0.0s done
+2026-12-18T08:56:29.6424828Z services/api build: #1 DONE 0.0s
+2026-12-18T08:56:29.6425322Z services/api build: 
+2026-12-18T08:56:29.6430755Z services/api build: #2 [auth] library/node:pull token for registry-1.docker.io
+2026-12-18T08:56:29.7826537Z services/api build: #2 DONE 0.0s
+2026-12-18T08:56:29.7828538Z services/api build: 
+2026-12-18T08:56:29.7847172Z services/api build: #3 [internal] load metadata for docker.io/library/node:26.14.0-trixie-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389
+2026-12-18T08:56:29.9931457Z services/api build: #3 DONE 0.4s
+2026-12-18T08:56:30.1045496Z services/api build: 
+2026-12-18T08:56:30.1072734Z services/api build: #4 [internal] load build context
+2026-12-18T08:56:30.1080625Z services/api build: #4 transferring context: 2.59MB 0.1s done
+2026-12-18T08:56:30.1135456Z services/api build: #4 DONE 0.1s
+2026-12-18T08:56:30.1177495Z services/api build: 
+2026-12-18T08:56:30.1178770Z services/api build: #5 [deps 1/8] FROM docker.io/library/node:26.14.0-trixie-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389
+2026-12-18T08:56:30.1183305Z services/api build: #5 resolve docker.io/library/node:26.14.0-trixie-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389 done
+2026-12-18T08:56:30.1186150Z services/api build: #5 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 5.24MB / 56.92MB 0.1s
+2026-12-18T08:56:30.1187271Z services/api build: #5 sha256:a09c8d128be6c84ebc2b6c36ff70b00dea548a447cf039f9b777a805444dd2a1 447B / 447B 0.1s
+2026-12-18T08:56:30.1189135Z services/api build: #5 sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389 5.15kB / 5.15kB done
+2026-12-18T08:56:30.1191868Z services/api build: #5 sha256:978934d865338a577408d699044dc4a7adfad546af0114143d72c00589645247 1.72kB / 1.72kB done
+2026-12-18T08:56:30.1192816Z services/api build: #5 sha256:774963174e1116ab567172e857b7fba0cd0cb45cddb707611e7517e937cd0517 4.47kB / 4.47kB done
+2026-12-18T08:56:30.1193800Z services/api build: #5 sha256:40748add9f4f6f944f334cbfc286590d6e93f60fb06f6ee7ffa1b894080ad861 6.29MB / 29.84MB 0.1s
+2026-12-18T08:56:30.1194828Z services/api build: #5 sha256:2cb86a4eb5284ec72da809ad977e4d13686f0966363c99464bf9139cc327d11b 3.31kB / 3.31kB 0.1s done
+2026-12-18T08:56:30.2036210Z services/api build: #5 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 15.73MB / 56.92MB 0.2s
+2026-12-18T08:56:30.2038401Z services/api build: #5 sha256:a09c8d128be6c84ebc2b6c36ff70b00dea548a447cf039f9b777a805444dd2a1 447B / 447B 0.1s done
+2026-12-18T08:56:30.2039375Z services/api build: #5 sha256:40748add9f4f6f944f334cbfc286590d6e93f60fb06f6ee7ffa1b894080ad861 16.78MB / 29.84MB 0.2s
+2026-12-18T08:56:30.3912341Z services/api build: #5 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 25.17MB / 56.92MB 0.3s
+2026-12-18T08:56:30.3972021Z services/api build: #5 sha256:40748add9f4f6f944f334cbfc286590d6e93f60fb06f6ee7ffa1b894080ad861 26.21MB / 29.84MB 0.3s
+2026-12-18T08:56:30.3976763Z services/api build: #5 extracting sha256:40748add9f4f6f944f334cbfc286590d6e93f60fb06f6ee7ffa1b894080ad861
+2026-12-18T08:56:30.4968948Z services/api build: #5 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 35.65MB / 56.92MB 0.4s
+2026-12-18T08:56:30.4982705Z services/api build: #5 sha256:40748add9f4f6f944f334cbfc286590d6e93f60fb06f6ee7ffa1b894080ad861 29.84MB / 29.84MB 0.4s done
+2026-12-18T08:56:30.6127106Z services/api build: #5 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 45.09MB / 56.92MB 0.5s
+2026-12-18T08:56:30.7109679Z services/api build: #5 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 56.92MB / 56.92MB 0.7s
+2026-12-18T08:56:30.8122396Z services/api build: #5 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 56.92MB / 56.92MB 0.8s done
+2026-12-18T08:56:31.4484978Z apps/studio build: ✓ Compiled successfully in 6.0s
+2026-12-18T08:56:31.4553169Z apps/studio build:   Running TypeScript ...
+2026-12-18T08:56:31.9642327Z services/api build: #5 extracting sha256:40748add9f4f6f944f334cbfc286590d6e93f60fb06f6ee7ffa1b894080ad861 1.4s done
+2026-12-18T08:56:31.9753397Z services/api build: #5 extracting sha256:2cb86a4eb5284ec72da809ad977e4d13686f0966363c99464bf9139cc327d11b
+2026-12-18T08:56:32.1219472Z services/api build: #5 extracting sha256:2cb86a4eb5284ec72da809ad977e4d13686f0966363c99464bf9139cc327d11b done
+2026-12-18T08:56:32.1256884Z services/api build: #5 extracting sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 0.1s
+2026-12-18T08:56:34.0555807Z services/api build: #5 extracting sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 1.8s done
+2026-12-18T08:56:34.0557117Z services/api build: #5 extracting sha256:a09c8d128be6c84ebc2b6c36ff70b00dea548a447cf039f9b777a805444dd2a1 done
+2026-12-18T08:56:34.0557866Z services/api build: #5 DONE 3.9s
+2026-12-18T08:56:34.0558222Z services/api build: 
+2026-12-18T08:56:34.0558667Z services/api build: #6 [deps 2/8] WORKDIR /app
+2026-12-18T08:56:34.0851803Z apps/site build:   Finished TypeScript in 4.9s ...
+2026-12-18T08:56:34.0862105Z apps/site build:   Collecting page data using 3 workers ...
+2026-12-18T08:56:34.2791972Z services/api build: #6 DONE 0.4s
+2026-12-18T08:56:34.4268655Z services/api build: 
+2026-12-18T08:56:34.4272803Z services/api build: #7 [deps 3/8] RUN npm pack --silent pnpm@12.26.0 @pnpm/exe.linux-x64@12.26.0 > /dev/null     && printf '%s\n'         "5b4e5e08e703dcbc8bfe091e747d1cf70b3449d96da39137b050cb4904f3eaa4ce3cf9e45fb09a3290a64f03d8e8b370f95b90ef9a937fd00fb39f83348345a9  pnpm-12.26.0.tgz"         "31988c493902f1bb87dc419f903a28b5cd96bc4ff9b54cd786b33a855702803592ed66d4ec079f8cb029ee1123070ef813cf095e0969eddf80d0149b46df75c8  pnpm-exe.linux-x64-12.26.0.tgz"         | sha512sum --check --strict --quiet     && npm install --global --offline ./pnpm-12.26.0.tgz ./pnpm-exe.linux-x64-12.26.0.tgz     && rm pnpm-12.26.0.tgz pnpm-exe.linux-x64-12.26.0.tgz
+2026-12-18T08:56:34.5689012Z apps/site build:   Generating static pages using 3 workers (0/5) ...
+2026-12-18T08:56:34.6328605Z apps/site build:   Generating static pages using 3 workers (1/5) 
+2026-12-18T08:56:34.6329966Z apps/site build:   Generating static pages using 3 workers (2/5) 
+2026-12-18T08:56:34.6333776Z apps/site build:   Generating static pages using 3 workers (3/5) 
+2026-12-18T08:56:34.6502323Z apps/site build: ✓ Generating static pages using 3 workers (5/5) in 84ms
+2026-12-18T08:56:34.6662370Z apps/site build:   Finalizing page optimization ...
+2026-12-18T08:56:34.8581805Z apps/site build: 
+2026-12-18T08:56:34.8593630Z apps/site build: Route (app)
+2026-12-18T08:56:34.8603876Z apps/site build: ┌ ƒ /
+2026-12-18T08:56:34.8605091Z apps/site build: ├ ƒ /_not-found
+2026-12-18T08:56:34.8606025Z apps/site build: ├ ƒ /aide
+2026-12-18T08:56:34.8607256Z apps/site build: ├ ○ /apple-icon.png
+2026-12-18T08:56:34.8610871Z apps/site build: ├ ƒ /boutique/[public_id]
+2026-12-18T08:56:34.8611299Z apps/site build: ├ ƒ /conditions
+2026-12-18T08:56:34.8611762Z apps/site build: ├ ƒ /confidentialite
+2026-12-18T08:56:34.8612202Z apps/site build: ├ ○ /icon.svg
+2026-12-18T08:56:34.8612589Z apps/site build: └ ○ /robots.txt
+2026-12-18T08:56:34.8612922Z apps/site build: 
+2026-12-18T08:56:34.8613205Z apps/site build: 
+2026-12-18T08:56:34.8613637Z apps/site build: ƒ Proxy (Middleware)
+2026-12-18T08:56:34.8613977Z apps/site build: 
+2026-12-18T08:56:34.8614428Z apps/site build: ○  (Static)   prerendered as static content
+2026-12-18T08:56:34.8615008Z apps/site build: ƒ  (Dynamic)  server-rendered on demand
+2026-12-18T08:56:34.8615450Z apps/site build: 
+2026-12-18T08:56:34.8724612Z apps/site build: Done
+2026-12-18T08:56:37.6232389Z services/api build: #7 3.349 
+2026-12-18T08:56:37.6233023Z services/api build: #7 3.349 added 2 packages in 2s
+2026-12-18T08:56:37.7286693Z services/api build: #7 3.351 npm warn install-scripts 1 package has install scripts not yet covered by allowScripts:
+2026-12-18T08:56:37.7288400Z services/api build: #7 3.351 npm warn install-scripts   pnpm@12.26.0 (preinstall: node install.js; postinstall: node install.js)
+2026-12-18T08:56:37.7289853Z services/api build: #7 3.351 npm warn install-scripts
+2026-12-18T08:56:37.7291544Z services/api build: #7 3.351 npm warn install-scripts Run `npm install -g --allow-scripts=pnpm` to allow these scripts once, or `npm config set allow-scripts=pnpm --location=user` to allow them for all global installs.
+2026-12-18T08:56:37.7293335Z services/api build: #7 DONE 3.4s
+2026-12-18T08:56:37.7293814Z services/api build: 
+2026-12-18T08:56:37.7294497Z services/api build: #8 [deps 4/8] COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+2026-12-18T08:56:37.7295204Z services/api build: #8 DONE 0.0s
+2026-12-18T08:56:37.7295668Z services/api build: 
+2026-12-18T08:56:37.7296411Z services/api build: #9 [deps 5/8] COPY packages/contracts/package.json packages/contracts/
+2026-12-18T08:56:37.7297123Z services/api build: #9 DONE 0.0s
+2026-12-18T08:56:37.7297589Z services/api build: 
+2026-12-18T08:56:37.7298272Z services/api build: #10 [deps 6/8] COPY packages/domain/package.json packages/domain/
+2026-12-18T08:56:37.7298922Z services/api build: #10 DONE 0.0s
+2026-12-18T08:56:37.8789188Z services/api build: 
+2026-12-18T08:56:37.8790523Z services/api build: #11 [deps 7/8] COPY services/api/package.json services/api/
+2026-12-18T08:56:37.8791400Z services/api build: #11 DONE 0.0s
+2026-12-18T08:56:37.8792051Z services/api build: 
+2026-12-18T08:56:37.8793030Z services/api build: #12 [deps 8/8] RUN /usr/local/lib/node_modules/@pnpm/exe.linux-x64/pnpm install --frozen-lockfile --prod --filter "@monbro/api..."
+2026-12-18T08:56:37.8793993Z services/api build: #12 0.144 Scope: 3 of 4 workspace projects
+2026-12-18T08:56:38.0951383Z services/api build: #12 0.210 Update available! 12.26.0 → 12.29.0.
+2026-12-18T08:56:38.0953744Z services/api build: #12 0.210 Changelog: https://pnpm.io/v/12.29.0
+2026-12-18T08:56:38.0956788Z services/api build: #12 0.210 To update, run: curl -fsSL https://get.pnpm.io/install.sh | sh -
+2026-12-18T08:56:39.9888210Z services/api build: #12 2.255 Progress: resolved 1, reused 0, downloaded 0, added 0
+2026-12-18T08:56:40.2316035Z services/api build: #12 2.342 Packages are hard linked from the content-addressable store to the virtual store.
+2026-12-18T08:56:40.2330756Z services/api build: #12 2.342   Content-addressable store is at: /root/.local/share/pnpm/store/v11
+2026-12-18T08:56:40.2331504Z services/api build: #12 2.342   Virtual store is at:             node_modules/.pnpm
+2026-12-18T08:56:40.2588008Z services/api build: #12 2.523 Downloading @img/sharp-libvips-linux-x64@1.3.5: 8.32 MB/8.32 MB, done
+2026-12-18T08:56:40.4517779Z services/api build: #12 2.534 Progress: resolved 56, reused 0, downloaded 56, added 56, done
+2026-12-18T08:56:40.4519011Z services/api build: #12 2.534 Packages: +56 (100% downloaded)
+2026-12-18T08:56:40.4520371Z services/api build: #12 2.534 ↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓
+2026-12-18T08:56:40.4521402Z services/api build: #12 2.568 
+2026-12-18T08:56:40.4522187Z services/api build: #12 2.568 ✓ Lockfile passes supply-chain policies
+2026-12-18T08:56:40.4523065Z services/api build: #12 2.568 · Lockfile is up to date, resolution step is skipped
+2026-12-18T08:56:40.4523740Z services/api build: #12 2.568 
+2026-12-18T08:56:40.4524229Z services/api build: #12 2.568 Done in 2.4s using pnpm v12.26.0
+2026-12-18T08:56:40.5240823Z services/api build: #12 DONE 2.8s
+2026-12-18T08:56:40.7853605Z services/api build: 
+2026-12-18T08:56:40.7854119Z services/api build: #13 [stage-1 3/8] COPY --from=deps /app/ ./
+2026-12-18T08:56:40.9917127Z services/api build: #13 DONE 0.2s
+2026-12-18T08:56:41.1855150Z services/api build: 
+2026-12-18T08:56:41.1881631Z services/api build: #14 [stage-1 4/8] COPY packages/contracts/src packages/contracts/src
+2026-12-18T08:56:41.1882888Z services/api build: #14 DONE 0.0s
+2026-12-18T08:56:41.1883457Z services/api build: 
+2026-12-18T08:56:41.1884271Z services/api build: #15 [stage-1 5/8] COPY packages/contracts/strings packages/contracts/strings
+2026-12-18T08:56:41.1884997Z services/api build: #15 DONE 0.0s
+2026-12-18T08:56:41.1885460Z services/api build: 
+2026-12-18T08:56:41.1886227Z services/api build: #16 [stage-1 6/8] COPY packages/domain/src packages/domain/src
+2026-12-18T08:56:41.1886886Z services/api build: #16 DONE 0.0s
+2026-12-18T08:56:41.1887388Z services/api build: 
+2026-12-18T08:56:41.1888014Z services/api build: #17 [stage-1 7/8] COPY services/api/src services/api/src
+2026-12-18T08:56:41.1888635Z services/api build: #17 DONE 0.0s
+2026-12-18T08:56:41.1889211Z services/api build: 
+2026-12-18T08:56:41.1889800Z services/api build: #18 [stage-1 8/8] WORKDIR /app/services/api
+2026-12-18T08:56:41.1890682Z services/api build: #18 DONE 0.0s
+2026-12-18T08:56:41.1891154Z services/api build: 
+2026-12-18T08:56:41.1891680Z services/api build: #19 exporting to image
+2026-12-18T08:56:41.1892269Z services/api build: #19 exporting layers
+2026-12-18T08:56:41.2947178Z services/api build: #19 exporting layers 0.3s done
+2026-12-18T08:56:41.3054202Z services/api build: #19 writing image sha256:460b5ebf82f86f70270af81b4db9b737ee0d8cf6c24e676fe2c83cfcb78543a6 done
+2026-12-18T08:56:41.3055143Z services/api build: #19 naming to docker.io/library/monbro-api:build done
+2026-12-18T08:56:41.3055819Z services/api build: #19 DONE 0.3s
+2026-12-18T08:56:43.6562878Z apps/studio build:   Finished TypeScript in 12.2s ...
+2026-12-18T08:56:43.6571161Z apps/studio build:   Collecting page data using 3 workers ...
+2026-12-18T08:56:44.2843430Z apps/studio build:   Generating static pages using 3 workers (0/4) ...
+2026-12-18T08:56:44.3503032Z apps/studio build:   Generating static pages using 3 workers (1/4) 
+2026-12-18T08:56:44.3503688Z apps/studio build:   Generating static pages using 3 workers (2/4) 
+2026-12-18T08:56:44.3504210Z apps/studio build:   Generating static pages using 3 workers (3/4) 
+2026-12-18T08:56:44.3655189Z apps/studio build: ✓ Generating static pages using 3 workers (4/4) in 81ms
+2026-12-18T08:56:44.3693327Z apps/studio build:   Finalizing page optimization ...
+2026-12-18T08:56:44.6268007Z apps/studio build: 
+2026-12-18T08:56:44.6289147Z apps/studio build: Route (app)
+2026-12-18T08:56:44.6290516Z apps/studio build: ┌ ƒ /
+2026-12-18T08:56:44.6292466Z apps/studio build: ├ ƒ /_not-found
+2026-12-18T08:56:44.6293343Z apps/studio build: ├ ƒ /boutiques
+2026-12-18T08:56:44.6293939Z apps/studio build: ├ ƒ /boutiques/[id]
+2026-12-18T08:56:44.6294461Z apps/studio build: ├ ƒ /catalogue
+2026-12-18T08:56:44.6294966Z apps/studio build: ├ ƒ /catalogue/[id]
+2026-12-18T08:56:44.6295515Z apps/studio build: ├ ƒ /catalogue/fusion
+2026-12-18T08:56:44.6296073Z apps/studio build: ├ ƒ /catalogue/photos
+2026-12-18T08:56:44.6296586Z apps/studio build: ├ ƒ /catalogue/photos/[id]
+2026-12-18T08:56:44.6297172Z apps/studio build: ├ ƒ /catalogue/photos/[id]/retirer
+2026-12-18T08:56:44.6297798Z apps/studio build: ├ ƒ /catalogue/photos/nouvelle
+2026-12-18T08:56:44.6298798Z apps/studio build: ├ ƒ /catalogue/produits
+2026-12-18T08:56:44.6299301Z apps/studio build: ├ ƒ /catalogue/produits/[id]
+2026-12-18T08:56:44.6299763Z apps/studio build: ├ ƒ /catalogue/produits/[id]/archiver
+2026-12-18T08:56:44.6300457Z apps/studio build: ├ ƒ /catalogue/produits/nouvelle-famille
+2026-12-18T08:56:44.6300967Z apps/studio build: ├ ƒ /catalogue/produits/nouvelle-variante
+2026-12-18T08:56:44.6301446Z apps/studio build: ├ ƒ /catalogue/schemas
+2026-12-18T08:56:44.6301912Z apps/studio build: ├ ƒ /catalogue/schemas/[id]
+2026-12-18T08:56:44.6302367Z apps/studio build: ├ ƒ /catalogue/schemas/[id]/brouillon
+2026-12-18T08:56:44.6302854Z apps/studio build: ├ ƒ /catalogue/schemas/nouvelle
+2026-12-18T08:56:44.6303309Z apps/studio build: ├ ƒ /catalogue/suggestions/[id]
+2026-12-18T08:56:44.6303803Z apps/studio build: ├ ƒ /catalogue/types
+2026-12-18T08:56:44.6304224Z apps/studio build: ├ ƒ /catalogue/types/nouveau
+2026-12-18T08:56:44.6304634Z apps/studio build: ├ ƒ /connexion
+2026-12-18T08:56:44.6305039Z apps/studio build: ├ ƒ /deconnexion
+2026-12-18T08:56:44.6305414Z apps/studio build: ├ ƒ /demandes
+2026-12-18T08:56:44.6305852Z apps/studio build: ├ ƒ /demandes/[id]
+2026-12-18T08:56:44.6306297Z apps/studio build: ├ ƒ /geographie
+2026-12-18T08:56:44.6306706Z apps/studio build: ├ ƒ /geographie/historique
+2026-12-18T08:56:44.6307150Z apps/studio build: ├ ○ /icon.svg
+2026-12-18T08:56:44.6307530Z apps/studio build: ├ ƒ /litiges
+2026-12-18T08:56:44.6307874Z apps/studio build: ├ ƒ /litiges/avis
+2026-12-18T08:56:44.6308232Z apps/studio build: ├ ƒ /litiges/avis/[id]
+2026-12-18T08:56:44.6308567Z apps/studio build: ├ ƒ /litiges/comptes/[access]
+2026-12-18T08:56:44.6308992Z apps/studio build: ├ ƒ /litiges/comptes/[access]/recuperation
+2026-12-18T08:56:44.6309429Z apps/studio build: ├ ƒ /litiges/comptes/[access]/suppression
+2026-12-18T08:56:44.6309790Z apps/studio build: ├ ƒ /litiges/dossiers
+2026-12-18T08:56:44.6310442Z apps/studio build: ├ ƒ /litiges/dossiers/[id]
+2026-12-18T08:56:44.6310804Z apps/studio build: ├ ƒ /litiges/messages
+2026-12-18T08:56:44.6311175Z apps/studio build: ├ ƒ /litiges/messages/[id]
+2026-12-18T08:56:44.6311566Z apps/studio build: ├ ƒ /parametres
+2026-12-18T08:56:44.6312120Z apps/studio build: ├ ƒ /parametres/droits
+2026-12-18T08:56:44.6312612Z apps/studio build: ├ ƒ /parametres/interrupteurs
+2026-12-18T08:56:44.6313143Z apps/studio build: ├ ƒ /parametres/interrupteurs/historique
+2026-12-18T08:56:44.6313894Z apps/studio build: └ ○ /robots.txt
+2026-12-18T08:56:44.6314252Z apps/studio build: 
+2026-12-18T08:56:44.6314563Z apps/studio build: 
+2026-12-18T08:56:44.6314975Z apps/studio build: ƒ Proxy (Middleware)
+2026-12-18T08:56:44.6315375Z apps/studio build: 
+2026-12-18T08:56:44.6315874Z apps/studio build: ○  (Static)   prerendered as static content
+2026-12-18T08:56:44.6316344Z apps/studio build: ƒ  (Dynamic)  server-rendered on demand
+2026-12-18T08:56:44.6316650Z apps/studio build: 
+2026-12-18T08:56:44.6467905Z apps/studio build: Done
+2026-12-18T08:56:44.6824253Z services/api build: image: monbro-api:build checked: runs `node --disable-sigusr1 src/server.ts` as node (uid 1000) on Node v26.14.0, loads the API, the worker (sharp checking a PNG) and Supabase's pinned root, refuses a bare start of either, holds no test, dev tool or stray file, can't change its files, and sets PATH, NODE_VERSION, NODE_ENV
+2026-12-18T08:56:44.6863604Z services/api build: Done
+2026-12-18T08:56:44.7094873Z ##[group]Run python3 tools/ci/ci_steps.py web-smoke
+2026-12-18T08:56:44.7095155Z [36;1mpython3 tools/ci/ci_steps.py web-smoke[0m
+2026-12-18T08:56:44.7123244Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-18T08:56:44.7123501Z ##[endgroup]
+2026-12-18T08:56:44.7705455Z ci: web-smoke: `test:smoke` in apps/site, apps/studio
+2026-12-18T08:56:44.7706111Z + pnpm -r run test:smoke
+2026-12-18T08:56:44.7848910Z Scope: 9 of 10 workspace projects
+2026-12-18T08:56:44.7922238Z apps/site test:smoke$ node scripts/smoke.ts
+2026-12-18T08:56:44.7922902Z apps/studio test:smoke$ node scripts/smoke.ts
+2026-12-18T08:56:45.3602197Z apps/site test:smoke: Downloading Chrome for Testing 153.0.8010.12 (playwright chromium v1243) from https://cdn.playwright.dev/builds/cft/153.0.8010.12/linux64/chrome-linux64.zip
+2026-12-18T08:56:45.6458274Z apps/site test:smoke: |                                                                                |   0% of 186.8 MiB
+2026-12-18T08:56:45.7355221Z apps/site test:smoke: |■■■■■■■■                                                                        |  10% of 186.8 MiB
+2026-12-18T08:56:45.7905781Z apps/site test:smoke: |■■■■■■■■■■■■■■■■                                                                |  20% of 186.8 MiB
+2026-12-18T08:56:45.8728798Z apps/site test:smoke: |■■■■■■■■■■■■■■■■■■■■■■■■                                                        |  30% of 186.8 MiB
+2026-12-18T08:56:45.9552128Z apps/site test:smoke: |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                                                |  40% of 186.8 MiB
+2026-12-18T08:56:46.0372477Z apps/site test:smoke: |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                                        |  50% of 186.8 MiB
+2026-12-18T08:56:46.1339935Z apps/site test:smoke: |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                                |  60% of 186.8 MiB
+2026-12-18T08:56:46.2033583Z apps/site test:smoke: |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                        |  70% of 186.8 MiB
+2026-12-18T08:56:46.2702065Z apps/site test:smoke: |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                |  80% of 186.8 MiB
+2026-12-18T08:56:46.3235806Z apps/site test:smoke: |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■        |  90% of 186.8 MiB
+2026-12-18T08:56:46.4182074Z apps/site test:smoke: |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■| 100% of 186.8 MiB
+2026-12-18T08:56:49.0168018Z apps/site test:smoke: Chrome for Testing 153.0.8010.12 (playwright chromium v1243) downloaded to /home/runner/.cache/ms-playwright/chromium-1243
+2026-12-18T08:56:49.0169067Z apps/site test:smoke: Downloading FFmpeg (playwright ffmpeg v1011) from https://cdn.playwright.dev/dbazure/download/playwright/builds/ffmpeg/1011/ffmpeg-linux.zip
+2026-12-18T08:56:49.2630804Z apps/site test:smoke: |                                                                                |   0% of 2.3 MiB
+2026-12-18T08:56:49.2663609Z apps/site test:smoke: |■■■■■■■■                                                                        |  10% of 2.3 MiB
+2026-12-18T08:56:49.2674007Z apps/site test:smoke: |■■■■■■■■■■■■■■■■                                                                |  20% of 2.3 MiB
+2026-12-18T08:56:49.2683874Z apps/site test:smoke: |■■■■■■■■■■■■■■■■■■■■■■■■                                                        |  30% of 2.3 MiB
+2026-12-18T08:56:49.2690808Z apps/site test:smoke: |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                                                |  40% of 2.3 MiB
+2026-12-18T08:56:49.2696457Z apps/site test:smoke: |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                                        |  50% of 2.3 MiB
+2026-12-18T08:56:49.2706081Z apps/site test:smoke: |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                                |  60% of 2.3 MiB
+2026-12-18T08:56:49.2713691Z apps/site test:smoke: |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                        |  70% of 2.3 MiB
+2026-12-18T08:56:49.2722127Z apps/site test:smoke: |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                |  80% of 2.3 MiB
+2026-12-18T08:56:49.2730382Z apps/site test:smoke: |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■        |  90% of 2.3 MiB
+2026-12-18T08:56:49.2737406Z apps/site test:smoke: |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■| 100% of 2.3 MiB
+2026-12-18T08:56:49.3122825Z apps/site test:smoke: FFmpeg (playwright ffmpeg v1011) downloaded to /home/runner/.cache/ms-playwright/ffmpeg-1011
+2026-12-18T08:56:49.3125975Z apps/site test:smoke: Downloading Chrome Headless Shell 153.0.8010.12 (playwright chromium-headless-shell v1243) from https://cdn.playwright.dev/builds/cft/153.0.8010.12/linux64/chrome-headless-shell-linux64.zip
+2026-12-18T08:56:49.5815009Z apps/site test:smoke: |                                                                                |   0% of 114.3 MiB
+2026-12-18T08:56:49.6674651Z apps/site test:smoke: |■■■■■■■■                                                                        |  10% of 114.3 MiB
+2026-12-18T08:56:49.6977074Z apps/site test:smoke: |■■■■■■■■■■■■■■■■                                                                |  20% of 114.3 MiB
+2026-12-18T08:56:49.7314002Z apps/site test:smoke: |■■■■■■■■■■■■■■■■■■■■■■■■                                                        |  30% of 114.3 MiB
+2026-12-18T08:56:49.7730545Z apps/site test:smoke: |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                                                |  40% of 114.3 MiB
+2026-12-18T08:56:49.7986986Z apps/site test:smoke: |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                                        |  50% of 114.3 MiB
+2026-12-18T08:56:49.8238058Z apps/site test:smoke: |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                                |  60% of 114.3 MiB
+2026-12-18T08:56:49.8604569Z apps/site test:smoke: |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                        |  70% of 114.3 MiB
+2026-12-18T08:56:49.8770537Z apps/site test:smoke: |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                |  80% of 114.3 MiB
+2026-12-18T08:56:49.8970585Z apps/site test:smoke: |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■        |  90% of 114.3 MiB
+2026-12-18T08:56:49.9307608Z apps/site test:smoke: |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■| 100% of 114.3 MiB
+2026-12-18T08:56:51.6636029Z apps/site test:smoke: Chrome Headless Shell 153.0.8010.12 (playwright chromium-headless-shell v1243) downloaded to /home/runner/.cache/ms-playwright/chromium_headless_shell-1243
+2026-12-18T08:56:52.5028136Z apps/site test:smoke: [WebServer] $ node scripts/start.ts 3100
+2026-12-18T08:56:53.4214411Z apps/site test:smoke: 
+2026-12-18T08:56:53.4214761Z apps/site test:smoke: Running 16 tests using 1 worker
+2026-12-18T08:56:53.4215026Z apps/site test:smoke: 
+2026-12-18T08:56:56.8572674Z apps/studio test:smoke: [WebServer] $ node scripts/start.ts 3200
+2026-12-18T08:56:57.8330866Z apps/site test:smoke:   ✓   1 [chromium] › e2e/site.spec.ts:7:1 › the home shows the wordmark and Mon Bro's line, and loads nothing from elsewhere (1.5s)
+2026-12-18T08:56:58.5800504Z apps/studio test:smoke: 
+2026-12-18T08:56:58.5801064Z apps/studio test:smoke: Running 370 tests using 1 worker
+2026-12-18T08:56:58.5805799Z apps/studio test:smoke: 
+2026-12-18T08:56:58.6967067Z apps/site test:smoke:   ✓   2 [chromium] › e2e/site.spec.ts:37:3 › /conditions holds its place, without its text until counsel's or the founder's (857ms)
+2026-12-18T08:56:59.6096144Z apps/site test:smoke:   ✓   3 [chromium] › e2e/site.spec.ts:37:3 › /confidentialite holds its place, without its text until counsel's or the founder's (907ms)
+2026-12-18T08:57:00.3744558Z apps/site test:smoke:   ✓   4 [chromium] › e2e/site.spec.ts:37:3 › /aide holds its place, without its text until counsel's or the founder's (758ms)
+2026-12-18T08:57:01.0220382Z apps/site test:smoke:   ✓   5 [chromium] › e2e/site.spec.ts:49:1 › an unknown address answers 404 with a way home (642ms)
+2026-12-18T08:57:01.1829719Z apps/site test:smoke:   ✓   6 [chromium] › e2e/storefront.spec.ts:33:1 › every fixture is an answer its operation's contract allows (30ms)
+2026-12-18T08:57:02.7876205Z apps/site test:smoke:   ✓   7 [chromium] › e2e/storefront.spec.ts:62:1 › W03 / Fiche: the verified branch, its hours, empty sections and reviews from completed purchases (1.6s)
+2026-12-18T08:57:02.8308978Z apps/studio test:smoke:   ✓    1 [chromium] › e2e/archive.spec.ts:40:1 › “Archiver l’entrée” previews what archiving touches, and the archive goes with the preview’s id, the reason and a key (F22; T54, T72) (3.8s)
+2026-12-18T08:57:03.7542461Z apps/site test:smoke:   ✓   8 [chromium] › e2e/storefront.spec.ts:173:1 › W03 / Sections vides: no address, no review yet, and the two sections to come (958ms)
+2026-12-18T08:57:04.1893255Z apps/studio test:smoke:   ✓    2 [chromium] › e2e/archive.spec.ts:100:1 › a family’s preview counts its published variants, which stay published out of its browse (1.3s)
+2026-12-18T08:57:04.6722533Z apps/studio test:smoke:   ✓    3 [chromium] › e2e/archive.spec.ts:121:1 › the archive isn’t sent without a reason, and the field says so (472ms)
+2026-12-18T08:57:04.6919046Z apps/site test:smoke:   ✓   9 [chromium] › e2e/storefront.spec.ts:187:1 › W03 / Restreinte ou fermée: a restricted branch stays verified, with FQ42's line (927ms)
+2026-12-18T08:57:05.5777367Z apps/site test:smoke:   ✓  10 [chromium] › e2e/storefront.spec.ts:199:1 › W03 / Restreinte ou fermée: a closed branch explains itself and offers nothing (874ms)
+2026-12-18T08:57:05.9162552Z apps/studio test:smoke:   ✓    4 [chromium] › e2e/archive.spec.ts:131:1 › a preview the API no longer takes is out of date, nothing archived, and a new one keeps the reason (1.2s)
+2026-12-18T08:57:06.3912491Z apps/site test:smoke:   ✓  11 [chromium] › e2e/storefront.spec.ts:235:1 › W03 / Introuvable: an unknown, an unpublished and a malformed id answer the site's one missing page (807ms)
+2026-12-18T08:57:09.5205647Z apps/studio test:smoke:   ✓    5 [chromium] › e2e/archive.spec.ts:151:1 › a preview’s time runs on the API’s clock, and the page shows it out of date when it runs out (T1) (3.6s)
+2026-12-18T08:57:10.2964843Z apps/studio test:smoke:   ✓    6 [chromium] › e2e/archive.spec.ts:191:1 › an archive that got no answer may have been made: its retry sends the same key (T54) (755ms)
+2026-12-18T08:57:10.4293830Z apps/site test:smoke:   ✓  12 [chromium] › e2e/storefront.spec.ts:269:1 › W03 / Introuvable: NOT_FOUND from a slow API still answers the missing page rendered on the server (4.0s)
+2026-12-18T08:57:10.6149520Z apps/site test:smoke:   ✓  13 [chromium] › e2e/storefront.spec.ts:282:3 › without JavaScript › the storefront and the missing page read the same (180ms)
+2026-12-18T08:57:11.5453878Z apps/site test:smoke:   ✓  14 [chromium] › e2e/storefront.spec.ts:300:1 › photos load from the Storage prefix alone, and any other address is left out (915ms)
+2026-12-18T08:57:12.3266041Z apps/site test:smoke:   ✓  15 [chromium] › e2e/storefront.spec.ts:335:1 › reviews that don't load say so, and the rest of the page stands (775ms)
+2026-12-18T08:57:12.5525424Z apps/studio test:smoke:   ✓    7 [chromium] › e2e/archive.spec.ts:237:1 › an entry archived meanwhile can’t be archived from here; an archived or never published entry has nothing to archive (2.2s)
+2026-12-18T08:57:13.2398602Z apps/site test:smoke:   ✓  16 [chromium] › e2e/storefront.spec.ts:345:1 › an API that refuses or breaks the contract shows Service indisponible, not indexed (907ms)
+2026-12-18T08:57:13.2841300Z apps/site test:smoke: 
+2026-12-18T08:57:13.2843187Z apps/site test:smoke:   16 passed (21.2s)
+2026-12-18T08:57:13.3090343Z apps/site test:smoke: Done
+2026-12-18T08:57:13.5292824Z apps/studio test:smoke:   ✓    8 [chromium] › e2e/archive.spec.ts:271:1 › a preview that couldn’t be made is asked again from the page; a missing entry is missing (968ms)
+2026-12-18T08:57:14.8778870Z apps/studio test:smoke:   ✓    9 [chromium] › e2e/archive.spec.ts:298:1 › support is refused the archive, and the entry’s page offers it only to an administrator (1.3s)
+2026-12-18T08:57:16.0498532Z apps/studio test:smoke:   ✓   10 [chromium] › e2e/cases.spec.ts:65:1 › S04 / Dossiers: held cases first, each account masked, filtered by state and paged by the API's cursor (1.2s)
+2026-12-18T08:57:17.9525684Z apps/studio test:smoke:   ✓   11 [chromium] › e2e/cases.spec.ts:133:1 › S04 / Dossiers / vide and aucun résultat: no case to handle, none for these filters, or the service down (1.9s)
+2026-12-18T08:57:19.3611757Z apps/studio test:smoke:   ✓   12 [chromium] › e2e/cases.spec.ts:172:1 › S04 / Dossier: a held case, its account masked, its evidence signed for this operator, its internal notes marked (1.4s)
+2026-12-18T08:57:20.3352412Z apps/studio test:smoke:   ✓   13 [chromium] › e2e/cases.spec.ts:239:1 › S04 / Dossier: a note goes with the case's version and its own key, and the buyer never reads it (969ms)
+2026-12-18T08:57:21.6753811Z apps/studio test:smoke:   ✓   14 [chromium] › e2e/cases.spec.ts:274:1 › S04 / Dossier / action peut-être faite and a changé: what was typed stays, a retry keeps its key, a new version takes a new one (1.3s)
+2026-12-18T08:57:23.0025815Z apps/studio test:smoke:   ✓   15 [chromium] › e2e/cases.spec.ts:339:1 › S04 / Dossier / résolu: an admin resolves a held case with an outcome its hold allows, what the buyer reads and the reason (1.3s)
+2026-12-18T08:57:24.1012289Z apps/studio test:smoke:   ✓   16 [chromium] › e2e/cases.spec.ts:393:1 › S04 / Dossier: an outcome the case no longer allows, and a decision the API refuses (1.1s)
+2026-12-18T08:57:25.0122163Z apps/studio test:smoke:   ✓   17 [chromium] › e2e/cases.spec.ts:441:1 › S04 / Dossier: a case gone between the read and the press ends the steps, and leads back to the queue (905ms)
+2026-12-18T08:57:26.0469811Z apps/studio test:smoke:   ✓   18 [chromium] › e2e/cases.spec.ts:473:1 › S04 / Dossier: a step that ends the others says another step may have been made (1.0s)
+2026-12-18T08:57:26.8779825Z apps/studio test:smoke:   ✓   19 [chromium] › e2e/cases.spec.ts:515:1 › S04 / Dossier / support: support takes, notes and writes, and reads that the decision is an admin's (823ms)
+2026-12-18T08:57:27.9383970Z apps/studio test:smoke:   ✓   20 [chromium] › e2e/cases.spec.ts:531:1 › S04 / Dossier: a case Studio opened, which its buyer never reads, taken, closed only, with no message to the buyer (1.1s)
+2026-12-18T08:57:29.1845940Z apps/studio test:smoke:   ✓   21 [chromium] › e2e/cases.spec.ts:583:1 › S04 / Dossier / recours: an admin answers the appeal, and the resolution stands (1.2s)
+2026-12-18T08:57:30.1519830Z apps/studio test:smoke:   ✓   22 [chromium] › e2e/cases.spec.ts:622:1 › S04 / Dossier introuvable, a case address Studio refuses before asking, and the service down (962ms)
+2026-12-18T08:57:30.4688497Z apps/studio test:smoke:   ✓   23 [chromium] › e2e/cases.spec.ts:648:1 › S04 / Dossier: a refusal after an action that got no answer says it may have been made, never that nothing changed (312ms)
+2026-12-18T08:57:31.4875270Z apps/studio test:smoke:   ✓   24 [chromium] › e2e/catalog.spec.ts:42:1 › a proposal without its version shows the product, the missing photo and the close references, and offers no decision (F33) (1.0s)
+2026-12-18T08:57:32.5044550Z apps/studio test:smoke:   ✓   25 [chromium] › e2e/catalog.spec.ts:72:1 › a proposal's note and photos: links to the public derivatives, opened in a new window (1.0s)
+2026-12-18T08:57:33.4854909Z apps/studio test:smoke:   ✓   26 [chromium] › e2e/catalog.spec.ts:104:1 › a decided proposal shows its decision and the reason the shop reads, with no decision left to take (976ms)
+2026-12-18T08:57:34.1020596Z apps/studio test:smoke:   ✓   27 [chromium] › e2e/catalog.spec.ts:121:1 › a proposal the API doesn't show, or an id Studio wouldn't send, is missing; an unanswered one says so (610ms)
+2026-12-18T08:57:35.6789895Z apps/studio test:smoke:   ✓   28 [chromium] › e2e/catalog.spec.ts:139:1 › a merge starts by choosing the duplicate, then the variant kept, with the catalog's search (F32) (1.6s)
+2026-12-18T08:57:37.5284783Z apps/studio test:smoke:   ✓   29 [chromium] › e2e/catalog.spec.ts:172:1 › a preview shows what the merge moves, and the merge goes out only with the three checks and a reason (F51, F36) (1.8s)
+2026-12-18T08:57:38.3284380Z apps/studio test:smoke:   ✓   30 [chromium] › e2e/catalog.spec.ts:210:1 › a merge waits while units of the duplicate are reserved or pooled (F35) (795ms)
+2026-12-18T08:57:39.4112910Z apps/studio test:smoke:   ✓   31 [chromium] › e2e/catalog.spec.ts:226:1 › a preview the API no longer takes is out of date, nothing merged, and a new one keeps the reason (1.1s)
+2026-12-18T08:57:43.0647648Z apps/studio test:smoke:   ✓   32 [chromium] › e2e/catalog.spec.ts:255:1 › a preview's time runs on the API's clock, and the page shows it out of date when it runs out (T1) (3.6s)
+2026-12-18T08:57:45.0736224Z apps/studio test:smoke:   ✓   33 [chromium] › e2e/catalog.spec.ts:296:1 › a merge that got no answer may have been made: its retry sends the same key (T54) (2.0s)
+2026-12-18T08:57:45.9132902Z apps/studio test:smoke:   ✓   34 [chromium] › e2e/catalog.spec.ts:325:1 › support is refused the merge before choosing anything; a duplicate chosen twice is said to be the same (832ms)
+2026-12-18T08:57:46.6639688Z apps/studio test:smoke:   ✓   35 [chromium] › e2e/catalog.spec.ts:342:1 › a merge refused after one that got no answer says the first may have been made, never that nothing changed (740ms)
+2026-12-18T08:57:48.4631995Z apps/studio test:smoke:   ✓   36 [chromium] › e2e/decisions.spec.ts:67:1 › an approval names the published variant Studio prepared, ticked as described, and shows the registration the API answered (F31) (1.7s)
+2026-12-18T08:57:49.8692634Z apps/studio test:smoke:   ✓   37 [chromium] › e2e/decisions.spec.ts:150:1 › a match chooses a close reference, not ticked as described: nothing registered, the shop chooses (F32) (1.4s)
+2026-12-18T08:57:51.5108953Z apps/studio test:smoke:   ✓   38 [chromium] › e2e/decisions.spec.ts:192:1 › a request for information sends the message the shop reads and Studio's own note (F28) (1.6s)
+2026-12-18T08:57:52.5453797Z apps/studio test:smoke:   ✓   39 [chromium] › e2e/decisions.spec.ts:230:1 › a rejection's reason is what the shop reads, and says what's missing (F34; FQ33) (1.0s)
+2026-12-18T08:57:53.4318237Z apps/studio test:smoke:   ✓   40 [chromium] › e2e/decisions.spec.ts:252:1 › a decision that got no answer may have been recorded: its retry sends the same key at the same version (T54) (881ms)
+2026-12-18T08:57:54.6957700Z apps/studio test:smoke:   ✓   41 [chromium] › e2e/decisions.spec.ts:281:1 › a proposal the shop answered meanwhile is read again with what was typed kept, and the decision goes at its new version (1.3s)
+2026-12-18T08:57:55.6714727Z apps/studio test:smoke:   ✓   42 [chromium] › e2e/decisions.spec.ts:319:1 › a proposal decided meanwhile shows the decision recorded first and the note kept, never sent again (F33) (970ms)
+2026-12-18T08:57:56.2747629Z apps/studio test:smoke:   ✓   43 [chromium] › e2e/decisions.spec.ts:355:1 › after a decision that got no answer, a conflict says the decision recorded may be the operator's own; one withdrawn meanwhile says it changed (598ms)
+2026-12-18T08:57:57.4399640Z apps/studio test:smoke:   ✓   44 [chromium] › e2e/decisions.spec.ts:401:1 › an approval ticked as described is unticked when the shop changed the proposal meanwhile, and goes unticked unless ticked again (FQ79) (1.2s)
+2026-12-18T08:57:58.0296141Z apps/studio test:smoke:   ✓   45 [chromium] › e2e/decisions.spec.ts:443:1 › a text the API refuses though Studio let it through is said at its field, with the refusal's reference (584ms)
+2026-12-18T08:57:58.9785191Z apps/studio test:smoke:   ✓   46 [chromium] › e2e/decisions.spec.ts:463:1 › a variant the API won't take is said at its field and dropped, the form kept (942ms)
+2026-12-18T08:57:59.5094966Z apps/studio test:smoke:   ✓   47 [chromium] › e2e/decisions.spec.ts:486:1 › a decision the API refuses shows the refused state without signing out; an ended session signs in again (525ms)
+2026-12-18T08:58:01.1426840Z apps/studio test:smoke:   ✓   48 [chromium] › e2e/editor.spec.ts:40:1 › a change is saved as the draft: only the fields changed, with If-Match and no key, and the form starts again from the version saved (F18; T54) (1.6s)
+2026-12-18T08:58:02.2551118Z apps/studio test:smoke:   ✓   49 [chromium] › e2e/editor.spec.ts:83:1 › a field Studio refuses says why beside it, and nothing is sent (1.1s)
+2026-12-18T08:58:02.7883390Z apps/studio test:smoke:   ✓   50 [chromium] › e2e/editor.spec.ts:108:1 › the API's refusal of a material change says to create another entry; nothing is saved (CAT-07) (526ms)
+2026-12-18T08:58:04.2830604Z apps/studio test:smoke:   ✓   51 [chromium] › e2e/editor.spec.ts:130:1 › the image: another approved image allowed on the entry, saved as the draft's; the API's refusal said at the field (cat §4.1; T71) (1.5s)
+2026-12-18T08:58:04.8873792Z apps/studio test:smoke:   ✓   52 [chromium] › e2e/editor.spec.ts:175:1 › an image withdrawn since the version named it is said as such, and another is sent in its place (cat §4.3) (599ms)
+2026-12-18T08:58:06.2195494Z apps/studio test:smoke:   ✓   53 [chromium] › e2e/editor.spec.ts:207:1 › an entry saved meanwhile by someone else: nothing is sent, and the operator's changes are kept over the version now (1.3s)
+2026-12-18T08:58:07.2514158Z apps/studio test:smoke:   ✓   54 [chromium] › e2e/editor.spec.ts:240:1 › a field someone else changed too says the value saved meanwhile, and keeps the operator's (1.0s)
+2026-12-18T08:58:07.4495035Z apps/studio test:smoke:   ✓   55 [chromium] › e2e/editor.spec.ts:263:1 › an entry whose category can't be read is shown, with a word, and never edited without its fields (193ms)
+2026-12-18T08:58:08.7040785Z apps/studio test:smoke:   ✓   56 [chromium] › e2e/editor.spec.ts:277:1 › a save that got no answer may have gone through: its retry reads the entry first (T54) (1.2s)
+2026-12-18T08:58:12.4050308Z apps/studio test:smoke:   ✓   57 [chromium] › e2e/editor.spec.ts:301:1 › a family is created in a category, from its published schema, under one key (cat §2.1; T54) (3.7s)
+2026-12-18T08:58:15.0599089Z apps/studio test:smoke:   ✓   58 [chromium] › e2e/editor.spec.ts:363:1 › a variant is created in its family, stating the family's values; one with no answer is sent again unchanged under the same key (FQ53; T54) (2.6s)
+2026-12-18T08:58:16.4329327Z apps/studio test:smoke:   ✓   59 [chromium] › e2e/editor.spec.ts:440:1 › creating is an administrator's, and a family that isn't there takes no variant (T7) (1.4s)
+2026-12-18T08:58:16.7989414Z apps/studio test:smoke:   ✓   60 [chromium] › e2e/editor.spec.ts:465:1 › a creation refused after one that got no answer says the first may have been made, never that nothing changed (T54) (361ms)
+2026-12-18T08:58:18.0002657Z apps/studio test:smoke:   ✓   61 [chromium] › e2e/entries.spec.ts:38:1 › the catalog lists each entry with its photograph's label, kind, version and states (F16) (1.2s)
+2026-12-18T08:58:19.2747942Z apps/studio test:smoke:   ✓   62 [chromium] › e2e/entries.spec.ts:89:1 › an empty catalog and a search with no result are told apart, and the filters reach the API (F16) (1.3s)
+2026-12-18T08:58:20.0877713Z apps/studio test:smoke:   ✓   63 [chromium] › e2e/entries.spec.ts:118:1 › the catalog is an administrator's: another role gets the refused state (808ms)
+2026-12-18T08:58:21.1836466Z apps/studio test:smoke:   ✓   64 [chromium] › e2e/entries.spec.ts:130:1 › a variant opens in its editor as F18 draws it, with what its draft changes from the published version (T64) (1.1s)
+2026-12-18T08:58:22.4128725Z apps/studio test:smoke:   ✓   65 [chromium] › e2e/entries.spec.ts:190:1 › a family opens in its editor as F17 draws it, with its variants read by family (FQ53) (1.2s)
+2026-12-18T08:58:24.3410620Z apps/studio test:smoke:   ✓   66 [chromium] › e2e/entries.spec.ts:234:1 › a draft is checked, previewed as buyers and shops will read it, and published once (F20, F21; T54) (1.9s)
+2026-12-18T08:58:25.4183415Z apps/studio test:smoke:   ✓   67 [chromium] › e2e/entries.spec.ts:287:1 › a failed check stops the publication and says what to do (F19) (1.1s)
+2026-12-18T08:58:25.9513140Z apps/studio test:smoke:   ✓   68 [chromium] › e2e/entries.spec.ts:330:1 › each probable duplicate is named a different product before publishing (528ms)
+2026-12-18T08:58:26.5368304Z apps/studio test:smoke:   ✓   69 [chromium] › e2e/entries.spec.ts:350:1 › the API's checks again at publication: nothing is published, and the failed check is named (581ms)
+2026-12-18T08:58:27.7224514Z apps/studio test:smoke:   ✓   70 [chromium] › e2e/entries.spec.ts:371:1 › an entry the catalog already holds stops the publication: naming it resolves nothing (FQ78) (1.2s)
+2026-12-18T08:58:28.7277860Z apps/studio test:smoke:   ✓   71 [chromium] › e2e/entries.spec.ts:397:1 › a duplicates check failed with no entry listed stops the publication, and says why (1.0s)
+2026-12-18T08:58:29.6839055Z apps/studio test:smoke:   ✓   72 [chromium] › e2e/entries.spec.ts:416:1 › a named duplicate the API no longer lists: nothing published, the checks read again as they are now (950ms)
+2026-12-18T08:58:30.2002214Z apps/studio test:smoke:   ✓   73 [chromium] › e2e/entries.spec.ts:453:1 › duplicates refused though each was named, with none new: the checks say a name is held (510ms)
+2026-12-18T08:58:30.7794829Z apps/studio test:smoke:   ✓   74 [chromium] › e2e/entries.spec.ts:487:1 › a draft no longer there shows the entry read again, and nothing is sent again (575ms)
+2026-12-18T08:58:31.7587771Z apps/studio test:smoke:   ✓   75 [chromium] › e2e/entries.spec.ts:498:1 › a draft changed since the page read it shows the entry read again, and nothing is sent again (974ms)
+2026-12-18T08:58:32.5020237Z apps/studio test:smoke:   ✓   76 [chromium] › e2e/entries.spec.ts:515:1 › a publication that got no answer may have gone through: its retry sends the same key (T54) (738ms)
+2026-12-18T08:58:33.6008703Z apps/studio test:smoke:   ✓   77 [chromium] › e2e/entries.spec.ts:539:1 › a draft is discarded after a confirmation that says what stays (1.1s)
+2026-12-18T08:58:34.0471351Z apps/studio test:smoke:   ✓   78 [chromium] › e2e/entries.spec.ts:559:1 › a discard that got no answer may have gone through: its retry sends the same key (T54) (441ms)
+2026-12-18T08:58:34.4319117Z apps/studio test:smoke:   ✓   79 [chromium] › e2e/entries.spec.ts:578:1 › a discard refused to this account shows the refused state, without signing out (377ms)
+2026-12-18T08:58:35.2042216Z apps/studio test:smoke:   ✓   80 [chromium] › e2e/entries.spec.ts:591:1 › a draft never published is archived as such when discarded; nothing is deleted (764ms)
+2026-12-18T08:58:36.1168764Z apps/studio test:smoke:   ✓   81 [chromium] › e2e/entries.spec.ts:610:1 › an entry the API doesn't show, or an id Studio wouldn't send, is missing either way (T7) (908ms)
+2026-12-18T08:58:36.7791696Z apps/studio test:smoke:   ✓   82 [chromium] › e2e/entries.spec.ts:626:1 › a publication refused after one that got no answer says the first may have gone through, never that nothing changed (646ms)
+2026-12-18T08:58:37.4262187Z apps/studio test:smoke:   ✓   83 [chromium] › e2e/entries.spec.ts:650:1 › a discard refused after one that got no answer says the first may have gone through, never that nothing changed (641ms)
+2026-12-18T08:58:37.5698279Z apps/studio test:smoke:   ✓   84 [chromium] › e2e/forms.spec.ts:288:5 › before the page's scripts run › /connexion: each form posts to Studio's server, searches on purpose, or waits for the scripts (130ms)
+2026-12-18T08:58:37.6966980Z apps/studio test:smoke:   ✓   85 [chromium] › e2e/forms.spec.ts:288:5 › before the page's scripts run › /: each form posts to Studio's server, searches on purpose, or waits for the scripts (121ms)
+2026-12-18T08:58:38.1162233Z apps/studio test:smoke:   ✓   86 [chromium] › e2e/forms.spec.ts:288:5 › before the page's scripts run › /geographie: each form posts to Studio's server, searches on purpose, or waits for the scripts (414ms)
+2026-12-18T08:58:38.2477452Z apps/studio test:smoke:   ✓   87 [chromium] › e2e/forms.spec.ts:288:5 › before the page's scripts run › /geographie?apercu=deactivate_locality:loc_ouagadougou: each form posts to Studio's server, searches on purpose, or waits for the scripts (125ms)
+2026-12-18T08:58:38.3823996Z apps/studio test:smoke:   ✓   88 [chromium] › e2e/forms.spec.ts:288:5 › before the page's scripts run › /catalogue: each form posts to Studio's server, searches on purpose, or waits for the scripts (128ms)
+2026-12-18T08:58:38.8066843Z apps/studio test:smoke:   ✓   89 [chromium] › e2e/forms.spec.ts:288:5 › before the page's scripts run › /catalogue/cpr_telesahel_43ts: each form posts to Studio's server, searches on purpose, or waits for the scripts (418ms)
+2026-12-18T08:58:38.9613185Z apps/studio test:smoke:   ✓   90 [chromium] › e2e/forms.spec.ts:288:5 › before the page's scripts run › /catalogue/suggestions/csg_telesahel_43ts: each form posts to Studio's server, searches on purpose, or waits for the scripts (148ms)
+2026-12-18T08:58:39.3802782Z apps/studio test:smoke:   ✓   91 [chromium] › e2e/forms.spec.ts:288:5 › before the page's scripts run › /catalogue/fusion: each form posts to Studio's server, searches on purpose, or waits for the scripts (414ms)
+2026-12-18T08:58:39.5202576Z apps/studio test:smoke:   ✓   92 [chromium] › e2e/forms.spec.ts:288:5 › before the page's scripts run › /catalogue/fusion?doublon=var_smart_tv_43_doublon&cible=var_smart_tv_43: each form posts to Studio's server, searches on purpose, or waits for the scripts (133ms)
+2026-12-18T08:58:39.6618550Z apps/studio test:smoke:   ✓   93 [chromium] › e2e/forms.spec.ts:288:5 › before the page's scripts run › /catalogue/produits: each form posts to Studio's server, searches on purpose, or waits for the scripts (135ms)
+2026-12-18T08:58:40.0835200Z apps/studio test:smoke:   ✓   94 [chromium] › e2e/forms.spec.ts:288:5 › before the page's scripts run › /catalogue/produits/var_telesahel_43ts: each form posts to Studio's server, searches on purpose, or waits for the scripts (415ms)
+2026-12-18T08:58:40.2590768Z apps/studio test:smoke:   ✓   95 [chromium] › e2e/forms.spec.ts:288:5 › before the page's scripts run › /catalogue/produits/nouvelle-famille: each form posts to Studio's server, searches on purpose, or waits for the scripts (167ms)
+2026-12-18T08:58:40.3878574Z apps/studio test:smoke:   ✓   96 [chromium] › e2e/forms.spec.ts:288:5 › before the page's scripts run › /catalogue/produits/nouvelle-famille?categorie=cat_televiseurs: each form posts to Studio's server, searches on purpose, or waits for the scripts (122ms)
+2026-12-18T08:58:40.8152432Z apps/studio test:smoke:   ✓   97 [chromium] › e2e/forms.spec.ts:288:5 › before the page's scripts run › /catalogue/produits/nouvelle-variante?famille=prd_smart_tv_43: each form posts to Studio's server, searches on purpose, or waits for the scripts (418ms)
+2026-12-18T08:58:40.9642361Z apps/studio test:smoke:   ✓   98 [chromium] › e2e/forms.spec.ts:288:5 › before the page's scripts run › /catalogue/produits/var_telesahel_43ts/archiver: each form posts to Studio's server, searches on purpose, or waits for the scripts (143ms)
+2026-12-18T08:58:41.3802542Z apps/studio test:smoke:   ✓   99 [chromium] › e2e/forms.spec.ts:288:5 › before the page's scripts run › /catalogue/schemas: each form posts to Studio's server, searches on purpose, or waits for the scripts (409ms)
+2026-12-18T08:58:41.7948999Z apps/studio test:smoke:   ✓  100 [chromium] › e2e/forms.spec.ts:288:5 › before the page's scripts run › /catalogue/schemas/nouvelle: each form posts to Studio's server, searches on purpose, or waits for the scripts (409ms)
+2026-12-18T08:58:42.2325540Z apps/studio test:smoke:   ✓  101 [chromium] › e2e/forms.spec.ts:288:5 › before the page's scripts run › /catalogue/schemas/cat_televiseurs: each form posts to Studio's server, searches on purpose, or waits for the scripts (431ms)
+2026-12-18T08:58:42.3681711Z apps/studio test:smoke:   ✓  102 [chromium] › e2e/forms.spec.ts:288:5 › before the page's scripts run › /catalogue/schemas/cat_televiseurs/brouillon: each form posts to Studio's server, searches on purpose, or waits for the scripts (128ms)
+2026-12-18T08:58:42.5045163Z apps/studio test:smoke:   ✓  103 [chromium] › e2e/forms.spec.ts:288:5 › before the page's scripts run › /catalogue/types?type=sht_electronique_tv&famille=smart: each form posts to Studio's server, searches on purpose, or waits for the scripts (131ms)
+2026-12-18T08:58:42.9385868Z apps/studio test:smoke:   ✓  104 [chromium] › e2e/forms.spec.ts:288:5 › before the page's scripts run › /catalogue/types/nouveau: each form posts to Studio's server, searches on purpose, or waits for the scripts (427ms)
+2026-12-18T08:58:43.3501672Z apps/studio test:smoke:   ✓  105 [chromium] › e2e/forms.spec.ts:288:5 › before the page's scripts run › /boutiques: each form posts to Studio's server, searches on purpose, or waits for the scripts (406ms)
+2026-12-18T08:58:43.4848003Z apps/studio test:smoke:   ✓  106 [chromium] › e2e/forms.spec.ts:288:5 › before the page's scripts run › /boutiques/ver_maison_awa: each form posts to Studio's server, searches on purpose, or waits for the scripts (128ms)
+2026-12-18T08:58:43.6204426Z apps/studio test:smoke:   ✓  107 [chromium] › e2e/forms.spec.ts:288:5 › before the page's scripts run › /parametres/interrupteurs?commerce=awa: each form posts to Studio's server, searches on purpose, or waits for the scripts (128ms)
+2026-12-18T08:58:43.7454950Z apps/studio test:smoke:   ✓  108 [chromium] › e2e/forms.spec.ts:288:5 › before the page's scripts run › /parametres/droits: each form posts to Studio's server, searches on purpose, or waits for the scripts (119ms)
+2026-12-18T08:58:43.8664900Z apps/studio test:smoke:   ✓  109 [chromium] › e2e/forms.spec.ts:288:5 › before the page's scripts run › /litiges: each form posts to Studio's server, searches on purpose, or waits for the scripts (116ms)
+2026-12-18T08:58:44.2792967Z apps/studio test:smoke:   ✓  110 [chromium] › e2e/forms.spec.ts:288:5 › before the page's scripts run › /litiges/comptes/acs_ben_1/recuperation: each form posts to Studio's server, searches on purpose, or waits for the scripts (407ms)
+2026-12-18T08:58:44.4010289Z apps/studio test:smoke:   ✓  111 [chromium] › e2e/forms.spec.ts:288:5 › before the page's scripts run › /litiges/comptes/acs_w2hn_1/suppression: each form posts to Studio's server, searches on purpose, or waits for the scripts (116ms)
+2026-12-18T08:58:44.8146717Z apps/studio test:smoke:   ✓  112 [chromium] › e2e/forms.spec.ts:288:5 › before the page's scripts run › /litiges/dossiers: each form posts to Studio's server, searches on purpose, or waits for the scripts (408ms)
+2026-12-18T08:58:45.2298544Z apps/studio test:smoke:   ✓  113 [chromium] › e2e/forms.spec.ts:288:5 › before the page's scripts run › /litiges/dossiers/cas_debby_a: each form posts to Studio's server, searches on purpose, or waits for the scripts (408ms)
+2026-12-18T08:58:45.6445904Z apps/studio test:smoke:   ✓  114 [chromium] › e2e/forms.spec.ts:288:5 › before the page's scripts run › /litiges/dossiers/cas_ben_recovery: each form posts to Studio's server, searches on purpose, or waits for the scripts (409ms)
+2026-12-18T08:58:45.7844357Z apps/studio test:smoke:   ✓  115 [chromium] › e2e/forms.spec.ts:288:5 › before the page's scripts run › /litiges/avis: each form posts to Studio's server, searches on purpose, or waits for the scripts (134ms)
+2026-12-18T08:58:45.9218529Z apps/studio test:smoke:   ✓  116 [chromium] › e2e/forms.spec.ts:288:5 › before the page's scripts run › /litiges/avis/rpt_rev_awa_b: each form posts to Studio's server, searches on purpose, or waits for the scripts (132ms)
+2026-12-18T08:58:46.3305706Z apps/studio test:smoke:   ✓  117 [chromium] › e2e/forms.spec.ts:288:5 › before the page's scripts run › /litiges/messages: each form posts to Studio's server, searches on purpose, or waits for the scripts (403ms)
+2026-12-18T08:58:46.7439383Z apps/studio test:smoke:   ✓  118 [chromium] › e2e/forms.spec.ts:288:5 › before the page's scripts run › /litiges/messages/rpt_msg_awa_r: each form posts to Studio's server, searches on purpose, or waits for the scripts (406ms)
+2026-12-18T08:58:47.1607240Z apps/studio test:smoke:   ✓  119 [chromium] › e2e/forms.spec.ts:288:5 › before the page's scripts run › /demandes: each form posts to Studio's server, searches on purpose, or waits for the scripts (411ms)
+2026-12-18T08:58:47.5776595Z apps/studio test:smoke:   ✓  120 [chromium] › e2e/forms.spec.ts:288:5 › before the page's scripts run › /demandes/int_tv43_r: each form posts to Studio's server, searches on purpose, or waits for the scripts (410ms)
+2026-12-18T08:58:47.9955534Z apps/studio test:smoke:   ✓  121 [chromium] › e2e/forms.spec.ts:288:5 › before the page's scripts run › /catalogue/photos: each form posts to Studio's server, searches on purpose, or waits for the scripts (412ms)
+2026-12-18T08:58:48.4083829Z apps/studio test:smoke:   ✓  122 [chromium] › e2e/forms.spec.ts:288:5 › before the page's scripts run › /catalogue/photos/nouvelle: each form posts to Studio's server, searches on purpose, or waits for the scripts (407ms)
+2026-12-18T08:58:48.5380447Z apps/studio test:smoke:   ✓  123 [chromium] › e2e/forms.spec.ts:288:5 › before the page's scripts run › /catalogue/photos/img_telesahel_43ts?variante=t%C3%A9l%C3%A9sahel: each form posts to Studio's server, searches on purpose, or waits for the scripts (124ms)
+2026-12-18T08:58:48.6732015Z apps/studio test:smoke:   ✓  124 [chromium] › e2e/forms.spec.ts:288:5 › before the page's scripts run › /catalogue/photos/img_telesahel_43ts/retirer: each form posts to Studio's server, searches on purpose, or waits for the scripts (129ms)
+2026-12-18T08:58:49.1957680Z apps/studio test:smoke:   ✓  125 [chromium] › e2e/forms.spec.ts:312:3 › before the page's scripts run › a family's creation goes to Studio's server with the page's own key, so the same press sent twice makes one family (cat §2.1; T13, T54) (517ms)
+2026-12-18T08:58:49.4577147Z apps/studio test:smoke:   ✓  126 [chromium] › e2e/forms.spec.ts:348:3 › before the page's scripts run › a case's internal note goes to Studio's server with the case's version, never to the address (spec §19; T13, T54) (254ms)
+2026-12-18T08:58:50.8176089Z apps/studio test:smoke:   ✓  127 [chromium] › e2e/forms.spec.ts:378:3 › before the page's scripts run › a reported review's decision goes to Studio's server with its key, never to the address (spec §20; T13, T54) (1.4s)
+2026-12-18T08:58:51.3711132Z apps/studio test:smoke:   ✓  128 [chromium] › e2e/forms.spec.ts:409:3 › before the page's scripts run › a reported message's decision goes to Studio's server with its key, never to the address (spec §19; T13, T54) (546ms)
+2026-12-18T08:58:51.5957287Z apps/studio test:smoke:   ✓  129 [chromium] › e2e/forms.spec.ts:439:3 › before the page's scripts run › a new category's name goes to Studio's server, never to the address (cat §3.1; T13) (217ms)
+2026-12-18T08:58:52.1814449Z apps/studio test:smoke:   ✓  130 [chromium] › e2e/forms.spec.ts:463:3 › before the page's scripts run › a shop type's change goes to Studio's server, and the page it answers with keeps what was typed (cat §3.1) (580ms)
+2026-12-18T08:58:52.7378528Z apps/studio test:smoke:   ✓  131 [chromium] › e2e/forms.spec.ts:498:3 › before the page's scripts run › a shop type changed meanwhile, pressed before the scripts run, is said, with what was typed laid over it (T54) (550ms)
+2026-12-18T08:58:53.1287955Z apps/studio test:smoke:   ✓  132 [chromium] › e2e/geography.spec.ts:31:1 › every web fixture is an answer its operation's contract allows (351ms)
+2026-12-18T08:58:54.2831525Z apps/studio test:smoke:   ✓  133 [chromium] › e2e/geography.spec.ts:64:1 › the list shows each locality and its zones, with their state, branches and changes (1.1s)
+2026-12-18T08:58:55.5819434Z apps/studio test:smoke:   ✓  134 [chromium] › e2e/geography.spec.ts:97:1 › closing a zone previews who it affects, waits for a reason, then applies once (F49) (1.3s)
+2026-12-18T08:58:56.5055377Z apps/studio test:smoke:   ✓  135 [chromium] › e2e/geography.spec.ts:156:1 › opening a zone shows its effect and the branch waiting in it (F48) (919ms)
+2026-12-18T08:58:57.9572119Z apps/studio test:smoke:   ✓  136 [chromium] › e2e/geography.spec.ts:181:1 › opening a locality counts its active zones and branches, then records the change (F27, F30) (1.4s)
+2026-12-18T08:58:58.8263665Z apps/studio test:smoke:   ✓  137 [chromium] › e2e/geography.spec.ts:224:1 › closing a locality warns that new activity stops and existing records stay (F28) (864ms)
+2026-12-18T08:58:59.7681000Z apps/studio test:smoke:   ✓  138 [chromium] › e2e/geography.spec.ts:239:1 › a preview the API no longer takes asks for a new one, with the reason kept (F29) (937ms)
+2026-12-18T08:59:02.6366642Z apps/studio test:smoke:   ✓  139 [chromium] › e2e/geography.spec.ts:261:1 › a preview whose time runs out on the page's own count goes stale without asking the API (T1) (2.9s)
+2026-12-18T08:59:03.1720455Z apps/studio test:smoke:   ✓  140 [chromium] › e2e/geography.spec.ts:278:1 › a retry of the same change keeps its key; a changed reason gets a new one (T54) (530ms)
+2026-12-18T08:59:03.6263531Z apps/studio test:smoke:   ✓  141 [chromium] › e2e/geography.spec.ts:304:1 › a change that got no answer may have been made: the page says so, and its retry sends the same key (449ms)
+2026-12-18T08:59:04.3683557Z apps/studio test:smoke:   ✓  142 [chromium] › e2e/geography.spec.ts:325:1 › a refusal after a change that got no answer says it may have been made, never that nothing changed (737ms)
+2026-12-18T08:59:05.4342021Z apps/studio test:smoke:   ✓  143 [chromium] › e2e/geography.spec.ts:348:1 › a change already in place when its preview went stale says so, and never offers the opposite change (1.1s)
+2026-12-18T08:59:06.3999518Z apps/studio test:smoke:   ✓  144 [chromium] › e2e/geography.spec.ts:402:1 › a preview of a change already in place, made since the page loaded, says so instead of a refusal (962ms)
+2026-12-18T08:59:07.0762755Z apps/studio test:smoke:   ✓  145 [chromium] › e2e/geography.spec.ts:423:1 › a preview asked again from "Aperçu périmé" for a change now in place says so, and keeps the focus (671ms)
+2026-12-18T08:59:07.2660203Z apps/studio test:smoke:   ✓  146 [chromium] › e2e/geography.spec.ts:444:1 › the history's way back to a change already in place says so (184ms)
+2026-12-18T08:59:07.4979276Z apps/studio test:smoke:   ✓  147 [chromium] › e2e/geography.spec.ts:460:3 › a preview that fails (code=502) leaves the list, saying why (226ms)
+2026-12-18T08:59:07.7534333Z apps/studio test:smoke:   ✓  148 [chromium] › e2e/geography.spec.ts:460:3 › a preview that fails (code=404, example=NOT_FOUND) leaves the list, saying why (250ms)
+2026-12-18T08:59:08.2479314Z apps/studio test:smoke:   ✓  149 [chromium] › e2e/geography.spec.ts:460:3 › a preview that fails (code=422, example=INVALID_REQUEST) leaves the list, saying why (489ms)
+2026-12-18T08:59:08.8393185Z apps/studio test:smoke:   ✓  150 [chromium] › e2e/geography.spec.ts:468:1 › a session that ends during a change is forgotten, and the sign-in says so (584ms)
+2026-12-18T08:59:09.8095304Z apps/studio test:smoke:   ✓  151 [chromium] › e2e/geography.spec.ts:478:1 › support reads the geography without its changes (964ms)
+2026-12-18T08:59:10.7030273Z apps/studio test:smoke:   ✓  152 [chromium] › e2e/geography.spec.ts:490:1 › a role the page lacks shows the refusal and keeps the session (F47) (888ms)
+2026-12-18T08:59:11.5830774Z apps/studio test:smoke:   ✓  153 [chromium] › e2e/geography.spec.ts:516:1 › a change refused for want of the administrator's role says so, and leads back (F47) (874ms)
+2026-12-18T08:59:12.2117037Z apps/studio test:smoke:   ✓  154 [chromium] › e2e/geography.spec.ts:537:1 › a change refused to an administrator says the service refused it, with its reference, not a missing role (623ms)
+2026-12-18T08:59:18.1884372Z apps/studio test:smoke:   ✓  155 [chromium] › e2e/geography.spec.ts:553:1 › the list's other states: loading, the API not answering, no locality yet (6.0s)
+2026-12-18T08:59:19.0328206Z apps/studio test:smoke:   ✓  156 [chromium] › e2e/geography.spec.ts:578:1 › the history lists who changed what, when and why, and leads to the way back (F31) (839ms)
+2026-12-18T08:59:19.5705048Z apps/studio test:smoke:   ✓  157 [chromium] › e2e/geography.spec.ts:610:1 › the history's way back opens the opposite change's preview (532ms)
+2026-12-18T08:59:19.8131479Z apps/studio test:smoke:   ✓  158 [chromium] › e2e/geography.spec.ts:622:1 › the way back's link opens no preview for support (237ms)
+2026-12-18T08:59:20.0552480Z apps/studio test:smoke:   ✓  159 [chromium] › e2e/geography.spec.ts:630:1 › when the overview can't give the roles, the geography and its changes stay offered, and the API decides (237ms)
+2026-12-18T08:59:20.2272180Z apps/studio test:smoke:   ✓  160 [chromium] › e2e/geography.spec.ts:644:1 › a history whose places can't be read shows their ids and says why, never a missing place (167ms)
+2026-12-18T08:59:21.1056907Z apps/studio test:smoke:   ✓  161 [chromium] › e2e/geography.spec.ts:661:1 › an empty history says so (869ms)
+2026-12-18T08:59:22.1895200Z apps/studio test:smoke:   ✓  162 [chromium] › e2e/geography.spec.ts:671:1 › the overview leads to the zones, and the narrow menu folds on the way (1.1s)
+2026-12-18T08:59:23.2447862Z apps/studio test:smoke:   ✓  163 [chromium] › e2e/messages.spec.ts:61:1 › S04 / Messages signalés: the reports to examine, the oldest first, then decided ones and every one (1.0s)
+2026-12-18T08:59:24.0977734Z apps/studio test:smoke:   ✓  164 [chromium] › e2e/messages.spec.ts:117:1 › S04 / Messages signalés / vide, aucun résultat and an old page: nothing to examine, nothing for this filter, the first page (848ms)
+2026-12-18T08:59:25.6089374Z apps/studio test:smoke:   ✓  165 [chromium] › e2e/messages.spec.ts:146:1 › S04 / Message signalé: the message as it was, never the thread, and an admin hides it with a reason, once (1.5s)
+2026-12-18T08:59:26.8355946Z apps/studio test:smoke:   ✓  166 [chromium] › e2e/messages.spec.ts:204:1 › S04 / Message signalé / décision peut-être enregistrée: the same words keep their key, edited ones take a new one (1.2s)
+2026-12-18T08:59:27.2847872Z apps/studio test:smoke:   ✓  167 [chromium] › e2e/messages.spec.ts:252:1 › S04 / Message signalé: the API refusing a role that changed ends the step, until the page is read again (444ms)
+2026-12-18T08:59:27.9716092Z apps/studio test:smoke:   ✓  168 [chromium] › e2e/messages.spec.ts:291:1 › S04 / Message signalé / déjà décidé: another report of the message decided first, said, the reason kept (682ms)
+2026-12-18T08:59:28.9229445Z apps/studio test:smoke:   ✓  169 [chromium] › e2e/messages.spec.ts:310:1 › S04 / Message signalé / support: the message and the report, and that the decision is an admin's (946ms)
+2026-12-18T08:59:29.1864774Z apps/studio test:smoke:   ✓  170 [chromium] › e2e/messages.spec.ts:336:1 › S04 / Message signalé: a report that isn't there, or an id Studio wouldn't send, is missing (259ms)
+2026-12-18T08:59:30.7083206Z apps/studio test:smoke:   ✓  171 [chromium] › e2e/moderation.spec.ts:93:1 › S05 / Demandes: the requests to examine, the oldest first, under Demandes et offres, then decided ones and one zone's (1.5s)
+2026-12-18T08:59:31.9789297Z apps/studio test:smoke:   ✓  172 [chromium] › e2e/moderation.spec.ts:180:1 › S05 / Demandes / vide, aucun résultat and an old page: nothing to examine, nothing for these filters, the first page (1.3s)
+2026-12-18T08:59:42.8803227Z apps/studio test:smoke:   ✓  173 [chromium] › e2e/moderation.spec.ts:213:1 › S05 / Demandes and S05 / Demande while they load: a skeleton, with nothing to press (10.9s)
+2026-12-18T08:59:46.4426808Z apps/studio test:smoke:   ✓  174 [chromium] › e2e/moderation.spec.ts:228:1 › S05 / Demande: the request without its budget, the buyer masked, its reports, offers and photos, then F10's review and F11's decision (3.6s)
+2026-12-18T08:59:47.9306473Z apps/studio test:smoke:   ✓  175 [chromium] › e2e/moderation.spec.ts:335:1 › S05 / Demande / retrait peut-être fait: the same words keep their key until the API answers (1.5s)
+2026-12-18T08:59:56.6945614Z apps/studio test:smoke:   ✓  176 [chromium] › e2e/moderation.spec.ts:368:1 › S05 / Demande / aperçu périmé: the preview's time runs out in the page, and the API's refusal says the same (8.8s)
+2026-12-18T08:59:58.2641187Z apps/studio test:smoke:   ✓  177 [chromium] › e2e/moderation.spec.ts:432:1 › S05 / Demande / classement: an admin dismisses the open reports the page read, and the request stays (1.6s)
+2026-12-18T09:00:00.0832279Z apps/studio test:smoke:   ✓  178 [chromium] › e2e/moderation.spec.ts:478:1 › S05 / Demande / changée: a report came meanwhile, or the request closed: nothing done, read it again (1.8s)
+2026-12-18T09:00:01.2042788Z apps/studio test:smoke:   ✓  179 [chromium] › e2e/moderation.spec.ts:526:1 › S05 / Demande: a role the API refuses ends the step; support reads that the Administration decides (1.1s)
+2026-12-18T09:00:02.3582314Z apps/studio test:smoke:   ✓  180 [chromium] › e2e/moderation.spec.ts:553:1 › S05 / Demande / introuvable and rien à décider: a request no one reported, an id Studio wouldn't send, one closed (1.1s)
+2026-12-18T09:00:03.4534192Z apps/studio test:smoke:   ✓  181 [chromium] › e2e/overview.spec.ts:10:1 › the empty overview says there is nothing to handle, with the time of the data (1.1s)
+2026-12-18T09:00:04.2564079Z apps/studio test:smoke:   ✓  182 [chromium] › e2e/overview.spec.ts:48:1 › the pilot's overview counts branches and open cases (798ms)
+2026-12-18T09:00:05.0714140Z apps/studio test:smoke:   ✓  183 [chromium] › e2e/overview.spec.ts:82:1 › the six queues come in F47's order, and each built queue with cases waiting links to its page (809ms)
+2026-12-18T09:00:05.2355883Z apps/studio test:smoke:   ✓  184 [chromium] › e2e/overview.spec.ts:112:1 › support's overview links only the queues support may list, never the catalogue's (158ms)
+2026-12-18T09:00:05.6728988Z apps/studio test:smoke:   ✓  185 [chromium] › e2e/overview.spec.ts:130:1 › production's overview carries no environment badge (D2) (432ms)
+2026-12-18T09:00:05.9681294Z apps/studio test:smoke:   ✓  186 [chromium] › e2e/overview.spec.ts:144:3 › a session the overview refuses (403) is revoked and forgotten, and the sign-in says why (289ms)
+2026-12-18T09:00:06.2548647Z apps/studio test:smoke:   ✓  187 [chromium] › e2e/overview.spec.ts:144:3 › a session the overview refuses (401) is revoked and forgotten, and the sign-in says why (281ms)
+2026-12-18T09:00:06.2652440Z apps/studio test:smoke:   ✓  188 [chromium] › e2e/overview.spec.ts:165:1 › the way out signs no one out from a request without the session's cookie (4ms)
+2026-12-18T09:00:06.9528758Z apps/studio test:smoke:   ✓  189 [chromium] › e2e/overview.spec.ts:172:1 › when the API doesn't answer, the overview says so and shows no figures (683ms)
+2026-12-18T09:00:07.6529077Z apps/studio test:smoke:   ✓  190 [chromium] › e2e/overview.spec.ts:185:1 › a refusal the page can't act on gives the request's reference, to quote to support (695ms)
+2026-12-18T09:00:13.1928478Z apps/studio test:smoke:   ✓  191 [chromium] › e2e/overview.spec.ts:199:1 › while the overview loads, a skeleton stands in, with nothing to press (5.5s)
+2026-12-18T09:00:13.9821917Z apps/studio test:smoke:   ✓  192 [chromium] › e2e/overview.spec.ts:213:1 › below 960 points the rail folds behind Menu, and Escape folds it again (782ms)
+2026-12-18T09:00:14.4886667Z apps/studio test:smoke:   ✓  193 [chromium] › e2e/overview.spec.ts:232:1 › the keyboard's focus ring shows on the forest rail (503ms)
+2026-12-18T09:00:15.0786648Z apps/studio test:smoke:   ✓  194 [chromium] › e2e/overview.spec.ts:246:1 › a page Studio doesn't have says so, and leads back to the overview (585ms)
+2026-12-18T09:00:15.0903642Z apps/studio test:smoke:   ✓  195 [chromium] › e2e/overview.spec.ts:256:1 › a prefetch header doesn't get past the sign-in or the headers (7ms)
+2026-12-18T09:00:15.5284400Z apps/studio test:smoke:   ✓  196 [chromium] › e2e/overview.spec.ts:265:1 › an access token about to expire is refreshed before the page asks the API (432ms)
+2026-12-18T09:00:15.6689094Z apps/studio test:smoke:   ✓  197 [chromium] › e2e/overview.spec.ts:280:1 › a session that can't be refreshed without its installation ends (136ms)
+2026-12-18T09:00:15.8229893Z apps/studio test:smoke:   ✓  198 [chromium] › e2e/overview.spec.ts:288:1 › a rate-limited refresh keeps the session and the page (149ms)
+2026-12-18T09:00:15.9761857Z apps/studio test:smoke:   ✓  199 [chromium] › e2e/overview.spec.ts:297:1 › a refused refresh ends the session (148ms)
+2026-12-18T09:00:16.2466520Z apps/studio test:smoke:   ✓  200 [chromium] › e2e/overview.spec.ts:307:1 › signing out revokes and forgets the session (266ms)
+2026-12-18T09:00:16.3908292Z apps/studio test:smoke:   ✓  201 [chromium] › e2e/overview.spec.ts:334:3 › a session sealed with another key is no session (139ms)
+2026-12-18T09:00:16.5332082Z apps/studio test:smoke:   ✓  202 [chromium] › e2e/overview.spec.ts:334:3 › a session in clear, as before sealing is no session (137ms)
+2026-12-18T09:00:16.6807071Z apps/studio test:smoke:   ✓  203 [chromium] › e2e/overview.spec.ts:334:3 › a session sealed for another cookie is no session (142ms)
+2026-12-18T09:00:17.8197612Z apps/studio test:smoke:   ✓  204 [chromium] › e2e/photos.spec.ts:114:1 › S02 / Photothèque: every image, newest first, as F25 draws it, by state and by page; the CSP names the storage origin alone (1.1s)
+2026-12-18T09:00:19.2722756Z apps/studio test:smoke:   ✓  205 [chromium] › e2e/photos.spec.ts:193:1 › S02 / Photothèque / vide and aucun résultat: an empty library, apart from nothing in one state (1.4s)
+2026-12-18T09:00:20.0902590Z apps/studio test:smoke:   ✓  206 [chromium] › e2e/photos.spec.ts:214:1 › S02 / Ajouter une photo: the file put once at the ticket's URL with exactly its headers, then the image's check (T15, T54) (813ms)
+2026-12-18T09:00:21.3186494Z apps/studio test:smoke:   ✓  207 [chromium] › e2e/photos.spec.ts:258:1 › S02 / Ajouter une photo / envoi interrompu: the retry asks again under the same key, then goes to the image once its file arrived (1.2s)
+2026-12-18T09:00:21.9321735Z apps/studio test:smoke:   ✓  208 [chromium] › e2e/photos.spec.ts:297:1 › S02 / Ajouter une photo / envoi peut-être préparé: no answer, then the same file under the same key makes one image (608ms)
+2026-12-18T09:00:22.6060566Z apps/studio test:smoke:   ✓  209 [chromium] › e2e/photos.spec.ts:322:1 › S02 / Ajouter une photo / refus après un envoi sans réponse: another file refused says the first may have made an image, never that nothing changed (669ms)
+2026-12-18T09:00:23.2336101Z apps/studio test:smoke:   ✓  210 [chromium] › e2e/photos.spec.ts:349:1 › S02 / Ajouter une photo / réponse perdue en route: the first key comes with the page, so the retry sends it again (621ms)
+2026-12-18T09:00:23.5519299Z apps/studio test:smoke:   ✓  211 [chromium] › e2e/photos.spec.ts:385:1 › S02 / Ajouter une photo / réponse perdue, puis un autre fichier refusé: the lost send stays in doubt, and the other file goes under a new key (313ms)
+2026-12-18T09:00:24.2426417Z apps/studio test:smoke:   ✓  212 [chromium] › e2e/photos.spec.ts:422:1 › S02 / Ajouter une photo / retour arrière: the page shown again from the history makes a new key, so the next file is never the last one's (686ms)
+2026-12-18T09:00:24.8037626Z apps/studio test:smoke:   ✓  213 [chromium] › e2e/photos.spec.ts:450:1 › S02 / Ajouter une photo / refusé: a role that can't upload reads why, and nothing is put (557ms)
+2026-12-18T09:00:27.2859231Z apps/studio test:smoke:   ✓  214 [chromium] › e2e/photos.spec.ts:464:1 › S02 / Approbation d'une photo: the original reviewed in squares, the variant found by its words, approved as exact (F26; T14, T54, T71) (2.5s)
+2026-12-18T09:00:28.3712702Z apps/studio test:smoke:   ✓  215 [chromium] › e2e/photos.spec.ts:561:1 › S02 / Approbation d'une photo / refusée: refused with the reason alone (1.1s)
+2026-12-18T09:00:28.7833747Z apps/studio test:smoke:   ✓  216 [chromium] › e2e/photos.spec.ts:586:1 › S02 / Approbation d'une photo / représentative, décision peut-être enregistrée: the same words send the same key, If-Match the same version (406ms)
+2026-12-18T09:00:30.2023144Z apps/studio test:smoke:   ✓  217 [chromium] › e2e/photos.spec.ts:636:1 › S02 / Approbation d'une photo / refus de l'API: a variant that can't take it said at the variant, a decision made meanwhile said, the words kept (1.4s)
+2026-12-18T09:00:33.6168346Z apps/studio test:smoke:   ✓  218 [chromium] › e2e/photos.spec.ts:679:1 › S02 / Photothèque: an image in each other state, and the original that can't be shown (3.4s)
+2026-12-18T09:00:33.8168251Z apps/studio test:smoke:   ✓  219 [chromium] › e2e/photos.spec.ts:748:1 › S02 / Photothèque: a request to the storage host carries nothing of Studio's (194ms)
+2026-12-18T09:00:35.5728755Z apps/studio test:smoke:   ✓  220 [chromium] › e2e/photos.spec.ts:774:1 › S02 / Photo retirée: an approved image withdrawn, its entry showing the labelled placeholder, as F27 draws it (T54, T72) (1.8s)
+2026-12-18T09:00:37.4739347Z apps/studio test:smoke:   ✓  221 [chromium] › e2e/photos.spec.ts:867:1 › S02 / Photo retirée / sans réponse: the same words send the same key, then the replacement shows (1.9s)
+2026-12-18T09:00:40.6224881Z apps/studio test:smoke:   ✓  222 [chromium] › e2e/photos.spec.ts:903:1 › S02 / Photo retirée / refus de l'API: a changed image read again, a replacement refused at its field, an image revoked meanwhile, a role refused (3.1s)
+2026-12-18T09:00:41.3002237Z apps/studio test:smoke:   ✓  223 [chromium] › e2e/photos.spec.ts:971:1 › S02 / Approbation d'une photo: a refusal after a decision that got no answer says the decision may have been recorded, never that nothing changed (673ms)
+2026-12-18T09:00:43.2724332Z apps/studio test:smoke:   ✓  224 [chromium] › e2e/proposal-editor.spec.ts:65:1 › from the approval, the editor offers the families of the proposal's category, the archived one left out, and says which one the proposal states otherwise (2.0s)
+2026-12-18T09:00:46.0621787Z apps/studio test:smoke:   ✓  225 [chromium] › e2e/proposal-editor.spec.ts:115:1 › the form starts from the proposal's words and attributes, its family's values read and no image; the draft opens with the way back to the proposal (T71; T54) (2.8s)
+2026-12-18T09:00:46.9002652Z apps/studio test:smoke:   ✓  226 [chromium] › e2e/proposal-editor.spec.ts:182:1 › back from the editor, the approval opens with the published variant chosen and unticked, and sends it (FQ79) (833ms)
+2026-12-18T09:00:49.4374010Z apps/studio test:smoke:   ✓  227 [chromium] › e2e/proposal-editor.spec.ts:226:1 › a variant not published yet, one that can't be chosen or read, and a proposal no longer waiting each say so (2.5s)
+2026-12-18T09:00:53.2875570Z apps/studio test:smoke:   ✓  228 [chromium] › e2e/proposal-editor.spec.ts:289:1 › the editor says when the proposal is missing or no longer waiting, when its category has no family or more, and when a family states it otherwise (T7) (3.8s)
+2026-12-18T09:00:53.4875205Z apps/studio test:smoke:   ✓  229 [chromium] › e2e/proposal-editor.spec.ts:377:1 › the shop's barcode is left beside the form, for the operator to check before typing it (cat §3.3) (195ms)
+2026-12-18T09:00:55.3716029Z apps/studio test:smoke:   ✓  230 [chromium] › e2e/proposal-editor.spec.ts:392:1 › a family made for the proposal opens with the way to add its variant; another role than an administrator's gets the refused state (1.9s)
+2026-12-18T09:00:56.7019381Z apps/studio test:smoke:   ✓  231 [chromium] › e2e/reviews.spec.ts:68:1 › S04 / Avis signalés: the reports to examine, the oldest first, as F07 draws them, then decided ones and every one (1.3s)
+2026-12-18T09:00:58.3247303Z apps/studio test:smoke:   ✓  232 [chromium] › e2e/reviews.spec.ts:139:1 › S04 / Avis signalés / vide and aucun résultat: nothing to examine, apart from nothing for these filters (1.6s)
+2026-12-18T09:00:59.7745559Z apps/studio test:smoke:   ✓  233 [chromium] › e2e/reviews.spec.ts:178:1 › S04 / Avis signalé: the review as F08 draws it, and an admin keeps it with a reason, once (1.4s)
+2026-12-18T09:01:01.1634615Z apps/studio test:smoke:   ✓  234 [chromium] › e2e/reviews.spec.ts:241:1 › S04 / Avis signalé / décision peut-être enregistrée and déjà décidé: the same words keep their key, edited ones take a new one (1.4s)
+2026-12-18T09:01:01.6173122Z apps/studio test:smoke:   ✓  235 [chromium] › e2e/reviews.spec.ts:303:1 › S04 / Avis signalé: an admin hides a review, and the API refusing a role that changed is said (448ms)
+2026-12-18T09:01:02.3026519Z apps/studio test:smoke:   ✓  236 [chromium] › e2e/reviews.spec.ts:339:1 › S04 / Avis signalé / support: the review and the report, and that the decision is an admin's (680ms)
+2026-12-18T09:01:03.6260245Z apps/studio test:smoke:   ✓  237 [chromium] › e2e/reviews.spec.ts:353:1 › S04 / Avis signalé: one branch's reports from a report, reports with less, and a report that isn't there (1.3s)
+2026-12-18T09:01:03.8906967Z apps/studio test:smoke:   ✓  238 [chromium] › e2e/reviews.spec.ts:409:1 › S04 / Avis signalé: a report gone when the decision is sent is said where the form was (259ms)
+2026-12-18T09:01:04.4450447Z apps/studio test:smoke:   ✓  239 [chromium] › e2e/reviews.spec.ts:429:1 › S04 / Avis signalé: a refusal after a decision that got no answer says the decision may have been recorded, never that nothing changed (548ms)
+2026-12-18T09:01:07.7324901Z apps/studio test:smoke:   ✓  240 [chromium] › e2e/schemas.spec.ts:86:1 › the tree, a category’s versions, its draft’s attributes and changes, and its publication with the draft’s number, the reason, a key and If-Match (F23; T54) (3.3s)
+2026-12-18T09:01:10.2149943Z apps/studio test:smoke:   ✓  241 [chromium] › e2e/schemas.spec.ts:168:1 › a publication that got no answer goes again with the same key; a draft changed or published meanwhile is read again, the reason kept (T54) (2.5s)
+2026-12-18T09:01:11.8402931Z apps/studio test:smoke:   ✓  242 [chromium] › e2e/schemas.spec.ts:224:1 › the draft’s editor reads fixed what the published version fixes, and a new attribute’s key follows its label (F23; cat §3.1) (1.6s)
+2026-12-18T09:01:13.6025277Z apps/studio test:smoke:   ✓  243 [chromium] › e2e/schemas.spec.ts:289:1 › refusals show beside their fields, the form kept and nothing sent; the API’s refusal of a key’s meaning is said (1.8s)
+2026-12-18T09:01:14.6752366Z apps/studio test:smoke:   ✓  244 [chromium] › e2e/schemas.spec.ts:327:1 › a draft saved goes as a PUT with If-Match and no key, and the category’s page says so (cat §3.1; T54) (1.1s)
+2026-12-18T09:01:16.4997986Z apps/studio test:smoke:   ✓  245 [chromium] › e2e/schemas.spec.ts:355:1 › a category saved by someone else meanwhile is never overwritten unasked: take the draft saved, or keep one’s own (1.8s)
+2026-12-18T09:01:16.8504042Z apps/studio test:smoke:   ✓  246 [chromium] › e2e/schemas.spec.ts:410:1 › a conflict the API reports while the category reads unchanged claims nothing, and says so (345ms)
+2026-12-18T09:01:18.0680648Z apps/studio test:smoke:   ✓  247 [chromium] › e2e/schemas.spec.ts:428:1 › a save that got no answer may have gone through: the next one reads the category first and finds it saved (T54) (1.2s)
+2026-12-18T09:01:21.3559103Z apps/studio test:smoke:   ✓  248 [chromium] › e2e/schemas.spec.ts:449:1 › a new category under a parent at most two deep, a name already taken there, and the created category’s empty draft (cat §3.1; FQ76) (3.3s)
+2026-12-18T09:01:23.8997843Z apps/studio test:smoke:   ✓  249 [chromium] › e2e/schemas.spec.ts:518:1 › an empty tree, the service not answering, a refusal and a missing category each say so (2.5s)
+2026-12-18T09:01:24.2429892Z apps/studio test:smoke:   ✓  250 [chromium] › e2e/schemas.spec.ts:567:1 › a schema's publication refused after one that got no answer says the first may have published it, never that nothing changed (338ms)
+2026-12-18T09:01:25.9917873Z apps/studio test:smoke:   ✓  251 [chromium] › e2e/shop-types.spec.ts:39:1 › the types, one type’s categories and families, and what a shop of that type browses first (F24; cat §2.1; T65) (1.7s)
+2026-12-18T09:01:27.4325427Z apps/studio test:smoke:   ✓  252 [chromium] › e2e/shop-types.spec.ts:96:1 › a family found by its words, ticked and saved: a PATCH under If-Match with no key, the families and the reason (T54) (1.4s)
+2026-12-18T09:01:28.5207371Z apps/studio test:smoke:   ✓  253 [chromium] › e2e/shop-types.spec.ts:146:1 › a type changed by someone else meanwhile is shown, never overwritten unasked; the second press is the operator’s (T54) (1.1s)
+2026-12-18T09:01:29.6832747Z apps/studio test:smoke:   ✓  254 [chromium] › e2e/shop-types.spec.ts:196:1 › refusals show beside their fields and take the focus; a form Studio refuses sends nothing (1.2s)
+2026-12-18T09:01:32.8330930Z apps/studio test:smoke:   ✓  255 [chromium] › e2e/shop-types.spec.ts:246:1 › a new type with its name, its categories and the reason, under one key, opens its page (3.1s)
+2026-12-18T09:01:35.1319165Z apps/studio test:smoke:   ✓  256 [chromium] › e2e/shop-types.spec.ts:304:1 › an empty list, the service not answering, a refusal, a missing type and a search that fails each say so (2.3s)
+2026-12-18T09:01:35.7627574Z apps/studio test:smoke:   ✓  257 [chromium] › e2e/signin.spec.ts:56:1 › a visitor without a session is sent to the sign-in, with Studio's headers (618ms)
+2026-12-18T09:01:36.4473656Z apps/studio test:smoke:   ✓  258 [chromium] › e2e/signin.spec.ts:72:1 › a number that isn't eight digits is refused inline, before any call, and kept (678ms)
+2026-12-18T09:01:39.0703460Z apps/studio test:smoke:   ✓  259 [chromium] › e2e/signin.spec.ts:86:1 › staff sign in with the SMS code, then the second factor, and reach the overview (2.6s)
+2026-12-18T09:01:39.8645924Z apps/studio test:smoke:   ✓  260 [chromium] › e2e/signin.spec.ts:145:1 › a wrong SMS code says how many tries are left, and keeps the step (788ms)
+2026-12-18T09:01:40.6724467Z apps/studio test:smoke:   ✓  261 [chromium] › e2e/signin.spec.ts:157:1 › an expired SMS code asks for a new one (802ms)
+2026-12-18T09:01:41.0804656Z apps/studio test:smoke:   ✓  262 [chromium] › e2e/signin.spec.ts:173:1 › a code typed before the page's JavaScript runs is still there once it does (403ms)
+2026-12-18T09:01:41.3610543Z apps/studio test:smoke:   ✓  263 [chromium] › e2e/signin.spec.ts:197:1 › a pasted code with a space in it is one code, its digits in the six cells (275ms)
+2026-12-18T09:01:41.6253688Z apps/studio test:smoke:   ✓  264 [chromium] › e2e/signin.spec.ts:207:1 › without the page's JavaScript, the code is a plain field that still signs in (260ms)
+2026-12-18T09:01:41.8937480Z apps/studio test:smoke:   ✓  265 [chromium] › e2e/signin.spec.ts:224:1 › a code of the wrong length is refused before any call (262ms)
+2026-12-18T09:01:42.6166639Z apps/studio test:smoke:   ✓  266 [chromium] › e2e/signin.spec.ts:232:1 › too many attempts give the server's wait (717ms)
+2026-12-18T09:01:43.3305176Z apps/studio test:smoke:   ✓  267 [chromium] › e2e/signin.spec.ts:243:1 › when the API doesn't answer, the sign-in says so and keeps the number (709ms)
+2026-12-18T09:01:43.9791021Z apps/studio test:smoke:   ✓  268 [chromium] › e2e/signin.spec.ts:261:3 › the sign-in says why it starts again: fin (642ms)
+2026-12-18T09:01:44.6305657Z apps/studio test:smoke:   ✓  269 [chromium] › e2e/signin.spec.ts:261:3 › the sign-in says why it starts again: session (647ms)
+2026-12-18T09:01:45.2811876Z apps/studio test:smoke:   ✓  270 [chromium] › e2e/signin.spec.ts:261:3 › the sign-in says why it starts again: refus (645ms)
+2026-12-18T09:01:45.9126521Z apps/studio test:smoke:   ✓  271 [chromium] › e2e/signin.spec.ts:261:3 › the sign-in says why it starts again: etape (627ms)
+2026-12-18T09:01:46.3132738Z apps/studio test:smoke:   ✓  272 [chromium] › e2e/signin.spec.ts:270:1 › a reason it doesn't know, an object's own key included, shows nothing and never fails (396ms)
+2026-12-18T09:01:46.6494895Z apps/studio test:smoke:   ✓  273 [chromium] › e2e/signin.spec.ts:279:1 › a number that isn't Studio staff is refused at its code, with no account and no session (329ms)
+2026-12-18T09:01:46.9153785Z apps/studio test:smoke:   ✓  274 [chromium] › e2e/signin.spec.ts:293:1 › a session answered to a Studio code, which the contract never gives, is refused and never kept (260ms)
+2026-12-18T09:01:47.8002010Z apps/studio test:smoke:   ✓  275 [chromium] › e2e/signin.spec.ts:308:1 › a wrong authenticator code reads as handoff 1 writes it, with the tries left before the lock (879ms)
+2026-12-18T09:01:48.1774688Z apps/studio test:smoke:   ✓  276 [chromium] › e2e/signin.spec.ts:329:1 › after a wrong code the next one types straight in, the caret kept after the last digit (371ms)
+2026-12-18T09:01:49.0304133Z apps/studio test:smoke:   ✓  277 [chromium] › e2e/signin.spec.ts:355:1 › help for the second factor opens in place, and says who can reopen it (847ms)
+2026-12-18T09:01:49.8976199Z apps/studio test:smoke:   ✓  278 [chromium] › e2e/signin.spec.ts:367:1 › a locked account is told an administrator must unlock it (861ms)
+2026-12-18T09:01:50.2441082Z apps/studio test:smoke:   ✓  279 [chromium] › e2e/signin.spec.ts:379:1 › a role revoked since the code is refused at the second factor (341ms)
+2026-12-18T09:01:51.6207927Z apps/studio test:smoke:   ✓  280 [chromium] › e2e/signin.spec.ts:386:1 › an account without a second factor enrols, with its key shown once (1.4s)
+2026-12-18T09:01:52.3668733Z apps/studio test:smoke:   ✓  281 [chromium] › e2e/signin.spec.ts:413:1 › an enrolment that isn't open says an administrator must open it (740ms)
+2026-12-18T09:01:52.7000949Z apps/studio test:smoke:   ✓  282 [chromium] › e2e/signin.spec.ts:436:1 › a role revoked since the code is refused at the enrolment (328ms)
+2026-12-18T09:01:52.9196186Z apps/studio test:smoke:   ✓  283 [chromium] › e2e/signin.spec.ts:445:1 › a sign-in step kept in clear, as before sealing, is no step: the number is asked again (214ms)
+2026-12-18T09:01:53.4600848Z apps/studio test:smoke:   ✓  284 [chromium] › e2e/signin.spec.ts:468:1 › changing the number forgets the steps so far, from the SMS code or the second factor (535ms)
+2026-12-18T09:01:54.6416209Z apps/studio test:smoke:   ✓  285 [chromium] › e2e/submissions.spec.ts:63:1 › the queue lists a shop's proposal and a buyer's suggestion, the buyer never named (F29) (1.2s)
+2026-12-18T09:01:55.9521787Z apps/studio test:smoke:   ✓  286 [chromium] › e2e/submissions.spec.ts:127:1 › the two filters ask the API together, each keeps the other, the rows carry them, and pages follow the cursor (1.3s)
+2026-12-18T09:01:57.3049110Z apps/studio test:smoke:   ✓  287 [chromium] › e2e/submissions.spec.ts:175:1 › an empty queue and a filter with no result are told apart (F37, spec §22) (1.3s)
+2026-12-18T09:01:57.9114292Z apps/studio test:smoke:   ✓  288 [chromium] › e2e/submissions.spec.ts:194:1 › finance and support see no Catalogue; a queue the API refuses or doesn't answer says so (601ms)
+2026-12-18T09:01:58.8229055Z apps/studio test:smoke:   ✓  289 [chromium] › e2e/submissions.spec.ts:233:1 › a proposal reads as the shop's answer corrected it, its photo private evidence, its consent, exchanges and group (F30) (906ms)
+2026-12-18T09:02:00.0422879Z apps/studio test:smoke:   ✓  290 [chromium] › e2e/submissions.spec.ts:295:1 › a proposal waiting for the shop's answer, sent used without consent, offers no decision (1.2s)
+2026-12-18T09:02:01.8549240Z apps/studio test:smoke:   ✓  291 [chromium] › e2e/submissions.spec.ts:327:1 › a decided proposal shows whether Studio found it as described and the registration as the API answered it (1.8s)
+2026-12-18T09:02:02.6865331Z apps/studio test:smoke:   ✓  292 [chromium] › e2e/submissions.spec.ts:355:1 › a buyer's suggestion is read by its id alone, with its exchanges and its group (T13) (827ms)
+2026-12-18T09:02:05.3532347Z apps/studio test:smoke:   ✓  293 [chromium] › e2e/submissions.spec.ts:398:1 › a suggestion corrected by its buyer, waiting for an answer, resolved or rejected (2.7s)
+2026-12-18T09:02:05.9470582Z apps/studio test:smoke:   ✓  294 [chromium] › e2e/submissions.spec.ts:451:1 › a suggestion the API doesn't show, or an id Studio wouldn't send, is missing; an unanswered one says so (588ms)
+2026-12-18T09:02:07.8652186Z apps/studio test:smoke:   ✓  295 [chromium] › e2e/suggestion-decisions.spec.ts:76:1 › a resolution names a published entry found in Studio's catalog, and the buyer then checks it and publishes their own request (F31) (1.9s)
+2026-12-18T09:02:09.3000396Z apps/studio test:smoke:   ✓  296 [chromium] › e2e/suggestion-decisions.spec.ts:152:1 › a request for information sends the message the buyer reads and Studio's own note (F28) (1.4s)
+2026-12-18T09:02:10.8486914Z apps/studio test:smoke:   ✓  297 [chromium] › e2e/suggestion-decisions.spec.ts:195:1 › a rejection's reason is what the buyer reads (F34) (1.5s)
+2026-12-18T09:02:11.6869545Z apps/studio test:smoke:   ✓  298 [chromium] › e2e/suggestion-decisions.spec.ts:220:1 › a decision that got no answer may have been recorded: its retry sends the same key at the same version (T54) (833ms)
+2026-12-18T09:02:12.8749643Z apps/studio test:smoke:   ✓  299 [chromium] › e2e/suggestion-decisions.spec.ts:248:1 › a suggestion the buyer answered meanwhile is read again with what was typed kept, and the decision goes at its new version (1.2s)
+2026-12-18T09:02:14.5747662Z apps/studio test:smoke:   ✓  300 [chromium] › e2e/suggestion-decisions.spec.ts:279:1 › a suggestion decided meanwhile shows the decision recorded first and the note kept, never sent again (F33); one asked meanwhile says it changed (1.7s)
+2026-12-18T09:02:15.1832978Z apps/studio test:smoke:   ✓  301 [chromium] › e2e/suggestion-decisions.spec.ts:329:1 › after a decision that got no answer, a conflict says the decision recorded may be the operator's own (604ms)
+2026-12-18T09:02:16.3807468Z apps/studio test:smoke:   ✓  302 [chromium] › e2e/suggestion-decisions.spec.ts:359:1 › an entry the API won't take is said at its field and dropped, the form kept; a message it won't take, at its field (1.2s)
+2026-12-18T09:02:17.0960885Z apps/studio test:smoke:   ✓  303 [chromium] › e2e/suggestion-decisions.spec.ts:399:1 › a decision the API refuses shows the refused state without signing out; an ended session signs in again (711ms)
+2026-12-18T09:02:18.2835300Z apps/studio test:smoke:   ✓  304 [chromium] › e2e/support.spec.ts:73:1 › S04 / Recherche masquée: the digits go to the API in the body, never in the address or the page's answer (1.2s)
+2026-12-18T09:02:19.2654739Z apps/studio test:smoke:   ✓  305 [chromium] › e2e/support.spec.ts:124:1 › S04 / Aucun compte trouvé: a reference in any case, apart from a refusal or a service down (976ms)
+2026-12-18T09:02:20.2017494Z apps/studio test:smoke:   ✓  306 [chromium] › e2e/support.spec.ts:159:1 › S04 / Recherche masquée: past its limit, the search says when to try again, and shows nothing (930ms)
+2026-12-18T09:02:21.3069093Z apps/studio test:smoke:   ✓  307 [chromium] › e2e/support.spec.ts:178:1 › S04 / Motif d'accès: the operator's own account is refused, with the way back and nothing more to send (1.1s)
+2026-12-18T09:02:22.5111528Z apps/studio test:smoke:   ✓  308 [chromium] › e2e/support.spec.ts:212:1 › S04 / Motif d'accès: no case opens on the operator's own account, not even one in doubt, and the way back keeps the results (1.2s)
+2026-12-18T09:02:23.6520576Z apps/studio test:smoke:   ✓  309 [chromium] › e2e/support.spec.ts:256:1 › S04 / Motif d'accès: a new case opened once, then the account opened for it under one key (1.1s)
+2026-12-18T09:02:24.0916526Z apps/studio test:smoke:   ✓  310 [chromium] › e2e/support.spec.ts:320:1 › S04 / Motif d'accès: an account's open case is chosen first; a case resolved meanwhile leaves the list (434ms)
+2026-12-18T09:02:24.6183966Z apps/studio test:smoke:   ✓  311 [chromium] › e2e/support.spec.ts:350:1 › S04 / Motif d'accès: a refusal after an access that got no answer says the account may be open, never that nothing changed (521ms)
+2026-12-18T09:02:25.5238330Z apps/studio test:smoke:   ✓  312 [chromium] › e2e/support.spec.ts:376:1 › S04 / Compte: the access and the account, still masked, with the requests its case allows (900ms)
+2026-12-18T09:02:26.2464150Z apps/studio test:smoke:   ✓  313 [chromium] › e2e/support.spec.ts:423:1 › S04 / Compte: an access that ended, one not found, and an id Studio wouldn't send (717ms)
+2026-12-18T09:02:27.9929936Z apps/studio test:smoke:   ✓  314 [chromium] › e2e/support.spec.ts:440:1 › S04 / Récupération: revoking asks for the reason, keeps its key across no answer, and shows the count (F06) (1.7s)
+2026-12-18T09:02:29.1343733Z apps/studio test:smoke:   ✓  315 [chromium] › e2e/support.spec.ts:498:1 › S04 / Suppression: the request recorded; finalising stays unavailable until Stage 8 (1.1s)
+2026-12-18T09:02:29.6302228Z apps/studio test:smoke:   ✓  316 [chromium] › e2e/support.spec.ts:544:1 › S04 / Récupération: a conflict reads the account again, and an access that ended says so (490ms)
+2026-12-18T09:02:30.1732296Z apps/studio test:smoke:   ✓  317 [chromium] › e2e/support.spec.ts:561:1 › S04 is support's and admin's: finance sees no Litiges and its search is refused before asking (539ms)
+2026-12-18T09:02:30.5121220Z apps/studio test:smoke:   ✓  318 [chromium] › e2e/support.spec.ts:588:3 › before the page's scripts run › S04's forms post to Studio's server, so the digits and the reason never reach the address (332ms)
+2026-12-18T09:02:31.0826378Z apps/studio test:smoke:   ✓  319 [chromium] › e2e/support.spec.ts:621:1 › S04 / Récupération: a refusal after a revocation that got no answer says it may have been made, never that nothing changed (566ms)
+2026-12-18T09:02:32.2189792Z apps/studio test:smoke:   ✓  320 [chromium] › e2e/switches.spec.ts:43:1 › the switches list every feature from the widest scope to the narrowest, with paid joins simulated on dev (F56) (1.1s)
+2026-12-18T09:02:32.6638580Z apps/studio test:smoke:   ✓  321 [chromium] › e2e/switches.spec.ts:94:1 › paid joins switched on on dev say where, simulated only (440ms)
+2026-12-18T09:02:33.5064431Z apps/studio test:smoke:   ✓  322 [chromium] › e2e/switches.spec.ts:101:1 › outside dev, paid joins are locked, and turning them on is refused before any reason (T44) (837ms)
+2026-12-18T09:02:35.0718466Z apps/studio test:smoke:   ✓  323 [chromium] › e2e/switches.spec.ts:139:1 › a switch's preview shows before and after, who it affects and what it does, then the change is made with a reason (F45, F56) (1.6s)
+2026-12-18T09:02:35.6774792Z apps/studio test:smoke:   ✓  324 [chromium] › e2e/switches.spec.ts:202:1 › a change made leads back to the switches (600ms)
+2026-12-18T09:02:36.2959928Z apps/studio test:smoke:   ✓  325 [chromium] › e2e/switches.spec.ts:215:1 › a new switch at a zone starts from no switch there; turning a narrower scope on says it only closes (613ms)
+2026-12-18T09:02:37.7341548Z apps/studio test:smoke:   ✓  326 [chromium] › e2e/switches.spec.ts:248:1 › a new switch at a merchant or one of its branches: the merchant found by name, then the preview (1.4s)
+2026-12-18T09:02:39.6958312Z apps/studio test:smoke:   ✓  327 [chromium] › e2e/switches.spec.ts:296:1 › a merchant search that finds nothing, fails or finds more says so; a merchant or branch turned on with no switch there is already so (2.0s)
+2026-12-18T09:02:39.9504460Z apps/studio test:smoke:   ✓  328 [chromium] › e2e/switches.spec.ts:362:1 › a branch's preview out of date names the branch from the preview, with no search behind it (248ms)
+2026-12-18T09:02:41.0318217Z apps/studio test:smoke:   ✓  329 [chromium] › e2e/switches.spec.ts:385:1 › with no switch set anywhere, each feature says it stays closed, and a new switch is offered (1.1s)
+2026-12-18T09:02:42.1255599Z apps/studio test:smoke:   ✓  330 [chromium] › e2e/switches.spec.ts:436:1 › a switch asked for that's already in place says so, with nothing to confirm (1.1s)
+2026-12-18T09:02:46.3177087Z apps/studio test:smoke:   ✓  331 [chromium] › e2e/switches.spec.ts:467:1 › a preview's time runs on the API's clock, and the page shows it out of date when it runs out (T1) (4.2s)
+2026-12-18T09:02:47.4058873Z apps/studio test:smoke:   ✓  332 [chromium] › e2e/switches.spec.ts:517:1 › a preview the API no longer takes is out of date; a switch already in place says so, not offered again (1.1s)
+2026-12-18T09:02:48.5004981Z apps/studio test:smoke:   ✓  333 [chromium] › e2e/switches.spec.ts:548:1 › a change that got no answer may have been made: its retry sends the same key (T54) (1.1s)
+2026-12-18T09:02:52.2524125Z apps/studio test:smoke:   ✓  334 [chromium] › e2e/switches.spec.ts:574:1 › a change in doubt keeps its preview when the time runs out, so its retry keeps the key (T1, T54) (3.7s)
+2026-12-18T09:02:52.6449005Z apps/studio test:smoke:   ✓  335 [chromium] › e2e/switches.spec.ts:596:1 › a refused retry after an attempt with no answer says the change may have been made (T54) (387ms)
+2026-12-18T09:02:54.2603303Z apps/studio test:smoke:   ✓  336 [chromium] › e2e/switches.spec.ts:614:1 › the history lists each change with who, when, the scope, before and after, and the reason; the newest leads back (F46) (1.6s)
+2026-12-18T09:02:55.2846099Z apps/studio test:smoke:   ✓  337 [chromium] › e2e/switches.spec.ts:667:1 › the history's other states: older pages, no change yet, a newest change no switch can undo (1.0s)
+2026-12-18T09:02:56.4043426Z apps/studio test:smoke:   ✓  338 [chromium] › e2e/switches.spec.ts:700:1 › the team's access shows each operator masked: name, last two digits, roles, second factor, last sign-in (F55) (1.1s)
+2026-12-18T09:03:01.8778074Z apps/studio test:smoke:   ✓  339 [chromium] › e2e/switches.spec.ts:729:1 › Paramètres opens the switches; the pages' loading and the API not answering (5.5s)
+2026-12-18T09:03:03.4577809Z apps/studio test:smoke:   ✓  340 [chromium] › e2e/switches.spec.ts:751:1 › support sees no Paramètres; its pages show the refusal and keep the session (F47) (1.6s)
+2026-12-18T09:03:03.7696807Z apps/studio test:smoke:   ✓  341 [chromium] › e2e/switches.spec.ts:773:1 › a change refused for want of the administrator's role says so, and leads back to the switches (F47) (294ms)
+2026-12-18T09:03:05.3004447Z apps/studio test:smoke:   ✓  342 [chromium] › e2e/switches.spec.ts:792:1 › the overview's paid-joins panel, for administrators: simulated on dev, closed elsewhere (F47; T44) (1.5s)
+2026-12-18T09:03:06.0633307Z apps/studio test:smoke:   ✓  343 [chromium] › e2e/verification.spec.ts:49:1 › the queue lists each dossier with its branches, status, documents, arrival and its button (F35) (748ms)
+2026-12-18T09:03:06.7686361Z apps/studio test:smoke:   ✓  344 [chromium] › e2e/verification.spec.ts:96:1 › a filter asks the API for its status, keeps itself in each dossier's link, and pages follow the cursor (697ms)
+2026-12-18T09:03:07.8295847Z apps/studio test:smoke:   ✓  345 [chromium] › e2e/verification.spec.ts:132:1 › an empty queue says there's nothing to handle; a filtered one, that nothing matches (ux §19) (1.1s)
+2026-12-18T09:03:08.2639336Z apps/studio test:smoke:   ✓  346 [chromium] › e2e/verification.spec.ts:151:1 › finance sees no Boutiques; a queue the API refuses shows the refused state (429ms)
+2026-12-18T09:03:08.6895914Z apps/studio test:smoke:   ✓  347 [chromium] › e2e/verification.spec.ts:163:1 › a queue the API doesn't answer says so, with a way to try again (420ms)
+2026-12-18T09:03:09.7045884Z apps/studio test:smoke:   ✓  348 [chromium] › e2e/verification.spec.ts:171:1 › the dossier shows the shop, its branches, the documents' facts and the history, eligibility apart (F52) (1.0s)
+2026-12-18T09:03:10.7848479Z apps/studio test:smoke:   ✓  349 [chromium] › e2e/verification.spec.ts:228:1 › support reads the dossier and the documents' facts without the actions (spec §32) (1.1s)
+2026-12-18T09:03:11.5889219Z apps/studio test:smoke:   ✓  350 [chromium] › e2e/verification.spec.ts:239:1 › a dossier waiting for the shop, or already decided, offers no decision (799ms)
+2026-12-18T09:03:12.2092790Z apps/studio test:smoke:   ✓  351 [chromium] › e2e/verification.spec.ts:262:1 › a dossier the API doesn't show answers as missing; one it can't read says so (614ms)
+2026-12-18T09:03:13.5732420Z apps/studio test:smoke:   ✓  352 [chromium] › e2e/verification.spec.ts:280:1 › a document opens only through a link asked with a reason, shown in that link alone (F39, F40; T14) (1.4s)
+2026-12-18T09:03:14.1492062Z apps/studio test:smoke:   ✓  353 [chromium] › e2e/verification.spec.ts:331:1 › a read whose session has ended goes to the sign-in, which says why, with no error on the way (571ms)
+2026-12-18T09:03:17.2816882Z apps/studio test:smoke:   ✓  354 [chromium] › e2e/verification.spec.ts:345:1 › an expired link leaves the page, and a new one asks the reason again, kept (F41; T1) (3.1s)
+2026-12-18T09:03:17.9324656Z apps/studio test:smoke:   ✓  355 [chromium] › e2e/verification.spec.ts:368:1 › a read the API refuses or doesn't answer shows no link (645ms)
+2026-12-18T09:03:19.2620443Z apps/studio test:smoke:   ✓  356 [chromium] › e2e/verification.spec.ts:393:1 › a request for information names the items and one message for the shop, then is recorded (F53, F43) (1.3s)
+2026-12-18T09:03:20.8280894Z apps/studio test:smoke:   ✓  357 [chromium] › e2e/verification.spec.ts:436:1 › a decision approves with the activities chosen, or restricts to those kept, with the reason (F54, F43) (1.6s)
+2026-12-18T09:03:22.0177796Z apps/studio test:smoke:   ✓  358 [chromium] › e2e/verification.spec.ts:501:1 › a restriction leaves out at least one activity: keeping all three says to approve instead (1.2s)
+2026-12-18T09:03:23.2307433Z apps/studio test:smoke:   ✓  359 [chromium] › e2e/verification.spec.ts:530:1 › a rejection needs the reason the shop will read, and is recorded (F42, F43) (1.2s)
+2026-12-18T09:03:24.0128677Z apps/studio test:smoke:   ✓  360 [chromium] › e2e/verification.spec.ts:559:1 › a decision that got no answer may have been recorded: its retry sends the same key (T54) (777ms)
+2026-12-18T09:03:24.4998384Z apps/studio test:smoke:   ✓  361 [chromium] › e2e/verification.spec.ts:593:1 › a refusal after a decision that got no answer says it may have been recorded, never that nothing changed (482ms)
+2026-12-18T09:03:25.6142278Z apps/studio test:smoke:   ✓  362 [chromium] › e2e/verification.spec.ts:624:3 › a decision found after one that got no answer is called another's only when this form couldn't have made it (web-awa-rejected, F44) (1.1s)
+2026-12-18T09:03:25.9770214Z apps/studio test:smoke:   ✓  363 [chromium] › e2e/verification.spec.ts:624:3 › a decision found after one that got no answer is called another's only when this form couldn't have made it (web-awa-approved, F44) (358ms)
+2026-12-18T09:03:26.2798124Z apps/studio test:smoke:   ✓  364 [chromium] › e2e/verification.spec.ts:664:1 › a decision whose session has ended goes to the sign-in, which says why (297ms)
+2026-12-18T09:03:26.9276434Z apps/studio test:smoke:   ✓  365 [chromium] › e2e/verification.spec.ts:673:1 › an approval is recorded with its note, which stays in the dossier's history (F43) (642ms)
+2026-12-18T09:03:27.2887311Z apps/studio test:smoke:   ✓  366 [chromium] › e2e/verification.spec.ts:701:3 › a dossier that changed meanwhile (VERSION_CONFLICT) reloads before any decision, the reason kept (F44) (355ms)
+2026-12-18T09:03:28.1729033Z apps/studio test:smoke:   ✓  367 [chromium] › e2e/verification.spec.ts:701:3 › a dossier that changed meanwhile (STATE_CONFLICT) reloads before any decision, the reason kept (F44) (879ms)
+2026-12-18T09:03:28.7259442Z apps/studio test:smoke:   ✓  368 [chromium] › e2e/verification.spec.ts:733:1 › the reason kept from a conflict starts the next decision (546ms)
+2026-12-18T09:03:29.1771860Z apps/studio test:smoke:   ✓  369 [chromium] › e2e/verification.spec.ts:747:1 › an approval's note kept from a conflict never lands in a field the shop reads (444ms)
+2026-12-18T09:03:29.5845689Z apps/studio test:smoke:   ✓  370 [chromium] › e2e/verification.spec.ts:762:1 › a decision the API refuses for want of a role shows the refused state and keeps the session (402ms)
+2026-12-18T09:03:29.6511390Z apps/studio test:smoke: 
+2026-12-18T09:03:29.6521032Z apps/studio test:smoke:   370 passed (6.6m)
+2026-12-18T09:03:29.6720925Z apps/studio test:smoke: Done
+2026-12-18T09:03:29.6823464Z ##[group]Run python3 tools/ci/ci_steps.py audit
+2026-12-18T09:03:29.6823735Z [36;1mpython3 tools/ci/ci_steps.py audit[0m
+2026-12-18T09:03:29.6853243Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-18T09:03:29.6853496Z ##[endgroup]
+2026-12-18T09:03:29.7449057Z + pnpm audit --prod --registry=https://registry.npmjs.org/ --json
+2026-12-18T09:03:29.9695531Z + pnpm audit --registry=https://registry.npmjs.org/ --json
+2026-12-18T09:03:30.2394794Z ci: audit: the whole tree, dev tools' included, printed and not failed on: 0 critical, 2 high, 11 moderate, 0 low, 0 info
+2026-12-18T09:03:30.2395635Z   high GHSA-r5fr-rjxr-66jc lodash: lodash vulnerable to Code Injection via `_.template` imports key names
+2026-12-18T09:03:30.2396153Z   high GHSA-qxc2-j82w-r537 @faker-js/faker: Faker: helpers.fake exploitable into arbritary code execution
+2026-12-18T09:03:30.2396646Z   moderate GHSA-w5hq-g745-h8pq uuid: uuid: Missing buffer bounds check in v3/v5/v6 when buf is provided
+2026-12-18T09:03:30.2397245Z   moderate GHSA-xxjr-mmjv-4gpg lodash: Lodash has Prototype Pollution Vulnerability in `_.unset`, `_.omit`, and `_.pullAt` functions
+2026-12-18T09:03:30.2397834Z   moderate GHSA-g3hv-75wg-m249 minimatch: minimatch has potential denial of service via globparts amplification
+2026-12-18T09:03:30.2398384Z   moderate GHSA-3g3m-2fjr-6pw4 glob: Glob: AbortSignal cancellation bypass allows post-timeout filesystem traversal
+2026-12-18T09:03:30.2398933Z   moderate GHSA-qxr8-q827-836c glob: Glob : `ignore` patterns lack the braceExpandMax limit applied to `pattern`
+2026-12-18T09:03:30.2399486Z   moderate GHSA-c859-jr93-m5j4 minimatch: minimatch: minimatch.escape() output matches more or less than the literal input
+2026-12-18T09:03:30.2400276Z   moderate GHSA-c6wh-w8c3-cv3g glob: Glob: Absolute `ignore` pattern silently bypassed when `root`/`cwd` path contains braces
+2026-12-18T09:03:30.2400959Z   moderate GHSA-4x64-245j-54h4 css-what: css-what accepts and re-emits raw CSS structural delimiters in selectors (scope-escape / CSS injection in consumers)
+2026-12-18T09:03:30.2401565Z   moderate GHSA-2xp8-p559-r942 css-what: css-what: Deeply nested selectors overflow the parser call stack
+2026-12-18T09:03:30.2402073Z   moderate GHSA-9j36-46c5-8qff css-what: css-what: Serializing deeply nested selector ASTs exhausts the call stack
+2026-12-18T09:03:30.2402610Z   moderate GHSA-rfgr-cjwv-66j6 semver: node-semver has Regular Expression Denial of Service (ReDoS) in range parsing
+2026-12-18T09:03:30.2403108Z ci: audit: the production dependencies: 0 critical, 0 high, 5 moderate, 0 low, 0 info
+2026-12-18T09:03:30.2403587Z   moderate GHSA-g3hv-75wg-m249 minimatch: minimatch has potential denial of service via globparts amplification
+2026-12-18T09:03:30.2404138Z   moderate GHSA-c859-jr93-m5j4 minimatch: minimatch: minimatch.escape() output matches more or less than the literal input
+2026-12-18T09:03:30.2404786Z   moderate GHSA-4x64-245j-54h4 css-what: css-what accepts and re-emits raw CSS structural delimiters in selectors (scope-escape / CSS injection in consumers)
+2026-12-18T09:03:30.2405372Z   moderate GHSA-2xp8-p559-r942 css-what: css-what: Deeply nested selectors overflow the parser call stack
+2026-12-18T09:03:30.2405874Z   moderate GHSA-9j36-46c5-8qff css-what: css-what: Serializing deeply nested selector ASTs exhausts the call stack
+2026-12-18T09:03:30.2406329Z ci: audit: passed: no high or critical advisory in a production dependency
+2026-12-18T09:03:30.2519686Z Post job cleanup.
+2026-12-18T09:03:30.3497370Z Post job cleanup.
+2026-12-18T09:03:30.4111559Z [command]/usr/bin/git version
+2026-12-18T09:03:30.4138349Z git version 2.56.1
+2026-12-18T09:03:30.4192390Z Temporarily overriding HOME='/home/runner/work/_temp/44606949-0949-4496-ab2a-e14d1814deb5' before making global git config changes
+2026-12-18T09:03:30.4193620Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-18T09:03:30.4195951Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/Mon-bro/Mon-bro
+2026-12-18T09:03:30.4217158Z Removing SSH command configuration
+2026-12-18T09:03:30.4221843Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-18T09:03:30.4244927Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-18T09:03:30.4423947Z Removing HTTP extra header
+2026-12-18T09:03:30.4424656Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-18T09:03:30.4428363Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-18T09:03:30.4650977Z Removing includeIf entries pointing to credentials config files
+2026-12-18T09:03:30.4656621Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-18T09:03:30.4689743Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-18T09:03:30.5029391Z Cleaning up orphan processes
