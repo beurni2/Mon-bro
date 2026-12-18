@@ -1,0 +1,737 @@
+Sentinels planted in the privacy matrix's world: 734.
+Each: its label; the roles that may read it in an answer (none: nobody, in any answer); where only some operations may show it. No log line may carry any of them.
+
+- the owning buyer's name: buyer.owner
+- the other buyer's name: buyer.other
+- the owning buyer's number: nobody
+- the other buyer's number: nobody
+- the owning buyer's id: buyer.owner; also studio.support, studio.admin in listStudioSupportCases, getStudioSupportCase, updateStudioSupportCase, resolveStudioSupportCase, createStudioSupportCase; studio.support, studio.admin in searchStudioAccounts, createStudioSupportCase, openStudioAccount, getStudioAccount, revokeStudioAccountSessions, recordStudioAccountRequest
+- the other buyer's id: buyer.other
+- the owning buyer's account reference: nobody; also studio.support, studio.admin in listStudioSupportCases, getStudioSupportCase, updateStudioSupportCase, resolveStudioSupportCase, createStudioSupportCase; studio.support, studio.admin in searchStudioAccounts, createStudioSupportCase, openStudioAccount, getStudioAccount, revokeStudioAccountSessions, recordStudioAccountRequest; studio.support, studio.admin in listStudioIntentReports, getStudioIntent, previewStudioIntentRemoval
+- the other buyer's account reference: nobody
+- a zone only the owning buyer chose: buyer.owner, studio.support, studio.admin
+- an archived zone the owning buyer chose: buyer.owner, studio.support, studio.admin
+- a zone only the other buyer chose: buyer.other, studio.support, studio.admin
+- an archived zone the other buyer chose: buyer.other, studio.support, studio.admin
+- a draft schema's attribute label: studio.admin
+- the merchant's business name: staff.owner, staff.manager, staff.finance, seller.eligible_branch, cashier.branch, cashier.other_branch, staff.suspended_branch, studio.admin, studio.support
+- the competitor's business name: seller.competing_branch, studio.admin, studio.support
+- the merchant's business number: nobody
+- the competitor's business number: nobody
+- the first branch's name: staff.owner, staff.manager, staff.finance, seller.eligible_branch, cashier.branch, studio.admin; also buyer.owner in previewReservation, createReservation, getReservation, listMyReservations, cancelReservation, getOffer, listIntentMatches, declineOffer, getPurchase, listMyPurchases; buyer.owner in createSupportCase, getSupportCase, listMySupportCases, addSupportCaseMessage, appealSupportCase; studio.support, studio.admin in getStudioSupportCase, updateStudioSupportCase, resolveStudioSupportCase; studio.support, studio.admin in listStudioReviewReports, getStudioReviewReport, decideStudioReviewReport, listStudioMessageReports, getStudioMessageReport, decideStudioMessageReport
+- the first branch's landmark: staff.owner, staff.manager, staff.finance, seller.eligible_branch, cashier.branch; also buyer.owner in previewReservation, createReservation, getReservation, listMyReservations, cancelReservation, getOffer, listIntentMatches, declineOffer, getPurchase, listMyPurchases
+- the second branch's name: staff.owner, cashier.other_branch, studio.admin
+- the branch in the archived zone's name: staff.owner, studio.admin
+- the suspended branch's name: staff.owner, staff.suspended_branch, studio.admin
+- the competitor's branch's name: seller.competing_branch, studio.admin
+- Studio's reason to the merchant's owner: staff.owner
+- the merchant's id: staff.owner, staff.manager, staff.finance, seller.eligible_branch, cashier.branch, cashier.other_branch, staff.suspended_branch, studio.admin, studio.admin, studio.support; also buyer.owner in previewReservation, createReservation, getReservation, listMyReservations, cancelReservation, getOffer, listIntentMatches, declineOffer, getPurchase, listMyPurchases; buyer.owner in createSupportCase, getSupportCase, listMySupportCases, addSupportCaseMessage, appealSupportCase; studio.support, studio.admin in getStudioSupportCase, updateStudioSupportCase, resolveStudioSupportCase
+- the first branch's id: staff.owner, staff.manager, staff.finance, seller.eligible_branch, cashier.branch, studio.admin; also buyer.owner in previewReservation, createReservation, getReservation, listMyReservations, cancelReservation, getOffer, listIntentMatches, declineOffer, getPurchase, listMyPurchases; buyer.owner in createSupportCase, getSupportCase, listMySupportCases, addSupportCaseMessage, appealSupportCase; studio.support, studio.admin in getStudioSupportCase, updateStudioSupportCase, resolveStudioSupportCase; studio.support, studio.admin in listStudioReviewReports, getStudioReviewReport, decideStudioReviewReport, listStudioMessageReports, getStudioMessageReport, decideStudioMessageReport
+- the second branch's id: staff.owner, cashier.other_branch, studio.admin
+- the branch in the archived zone's id: staff.owner, studio.admin
+- the suspended branch's id: staff.owner, staff.suspended_branch, studio.admin
+- the competitor's id: seller.competing_branch, studio.admin, studio.admin, studio.support
+- the competitor's branch's id: seller.competing_branch, studio.admin
+- the verification's id: staff.owner, studio.admin, studio.support
+- the first branch's public id: staff.owner, staff.manager
+- the second branch's public id: staff.owner
+- the archived zone's branch's public id: staff.owner
+- the suspended branch's public id: staff.owner, staff.suspended_branch
+- the competitor's branch's public id: nobody
+- the owner's upload's id: staff.owner
+- the owner's ready upload's id: staff.owner
+- the owner's discarded upload's id: nobody
+- the ready upload's checked size: nobody
+- the manager's upload's id: staff.manager
+- the revoked manager's upload's id: nobody
+- the first branch's photo's id: staff.owner, staff.manager, staff.finance, seller.eligible_branch, cashier.branch
+- the first branch's photo's public copy's key: nobody
+- staff.owner's name: staff.owner
+- staff.owner's number: nobody
+- staff.owner's id: staff.owner
+- staff.manager's name: staff.manager, staff.owner
+- staff.manager's number: nobody
+- staff.manager's id: staff.manager
+- staff.finance's name: staff.finance, staff.owner
+- staff.finance's number: nobody
+- staff.finance's id: staff.finance
+- seller.eligible_branch's name: seller.eligible_branch, staff.owner
+- seller.eligible_branch's number: nobody
+- seller.eligible_branch's id: seller.eligible_branch
+- cashier.branch's name: cashier.branch, staff.owner
+- cashier.branch's number: nobody
+- cashier.branch's id: cashier.branch
+- cashier.other_branch's name: cashier.other_branch, staff.owner
+- cashier.other_branch's number: nobody
+- cashier.other_branch's id: cashier.other_branch
+- seller.competing_branch's name: seller.competing_branch
+- seller.competing_branch's number: nobody
+- seller.competing_branch's id: seller.competing_branch
+- staff.revoked's name: staff.revoked
+- staff.revoked's number: nobody
+- staff.revoked's id: staff.revoked
+- staff.suspended_branch's name: staff.suspended_branch, staff.owner
+- staff.suspended_branch's number: nobody
+- staff.suspended_branch's id: staff.suspended_branch
+- seller.category_only's name: seller.category_only
+- seller.category_only's number: nobody
+- seller.category_only's id: seller.category_only
+- seller.registration_pending's name: seller.registration_pending
+- seller.registration_pending's number: nobody
+- seller.registration_pending's id: seller.registration_pending
+- seller.registration_paused's name: seller.registration_paused
+- seller.registration_paused's number: nobody
+- seller.registration_paused's id: seller.registration_paused
+- seller.unavailable's name: seller.unavailable
+- seller.unavailable's number: nobody
+- seller.unavailable's id: seller.unavailable
+- seller.attribute_unknown's name: seller.attribute_unknown
+- seller.attribute_unknown's number: nobody
+- seller.attribute_unknown's id: seller.attribute_unknown
+- seller.wrong_condition's name: seller.wrong_condition
+- seller.wrong_condition's number: nobody
+- seller.wrong_condition's id: seller.wrong_condition
+- seller.wrong_zone's name: seller.wrong_zone
+- seller.wrong_zone's number: nobody
+- seller.wrong_zone's id: seller.wrong_zone
+- seller.version_ineligible's name: seller.version_ineligible
+- seller.version_ineligible's number: nobody
+- seller.version_ineligible's id: seller.version_ineligible
+- seller.merchant_unapproved's name: seller.merchant_unapproved
+- seller.merchant_unapproved's number: nobody
+- seller.merchant_unapproved's id: seller.merchant_unapproved
+- seller.eligibility_lost's name: seller.eligibility_lost
+- seller.eligibility_lost's number: nobody
+- seller.eligibility_lost's id: seller.eligibility_lost
+- seller.stock_unknown's name: seller.stock_unknown
+- seller.stock_unknown's number: nobody
+- seller.stock_unknown's id: seller.stock_unknown
+- seller.offer_holder_lost_eligibility's name: seller.offer_holder_lost_eligibility
+- seller.offer_holder_lost_eligibility's number: nobody
+- seller.offer_holder_lost_eligibility's id: seller.offer_holder_lost_eligibility
+- the competitor's owner's name: nobody
+- the competitor's owner's number: nobody
+- the competitor's owner's id: nobody
+- owner usr_khimjljjoedcbndknkapkfap's grant's id: staff.owner, staff.manager, staff.finance, seller.eligible_branch, cashier.branch, cashier.other_branch, staff.suspended_branch
+- manager usr_dlajccldfoemfejeejkocidi's grant's id: staff.owner, staff.manager, staff.finance, seller.eligible_branch, cashier.branch
+- finance usr_mpljoibhkbcjejdeclaicmlk's grant's id: staff.owner
+- sales_clerk usr_apokcffcfibmjgfamhjphkhd's grant's id: staff.owner
+- cashier usr_nmpejfhnhjmefnjegiemodkd's grant's id: staff.owner
+- cashier usr_onokjaclikhjklmigpdehkll's grant's id: staff.owner
+- manager usr_coaiheehlljejiggbpgjmdbg's grant's id: staff.owner, staff.suspended_branch
+- owner usr_iphbcndfifblohddbfmebbon's grant's id: nobody
+- sales_clerk usr_aiamimjioklmjflgbcklcglm's grant's id: nobody
+- the revoked manager's grant's id: staff.owner
+- the suspended branch's switches' reason: studio.admin
+- the number invited that no account holds: nobody
+- the invitation waiting for cashier.other_branch's id: staff.owner, cashier.other_branch
+- the revoked invitation's id: staff.owner
+- the invitation to a number no account holds's id: staff.owner
+- the owner's second merchant's business name: staff.owner, studio.admin, studio.support
+- the owner's second merchant's business number: nobody
+- the owner's second merchant's branch's name: staff.owner, studio.admin, studio.support
+- the owner's second merchant's branch's landmark: staff.owner, studio.admin, studio.support
+- the owner's second merchant's note to Studio: studio.admin, studio.support
+- the owner's second merchant's id: staff.owner, studio.admin, studio.support
+- the owner's second merchant's branch's id: staff.owner, studio.admin, studio.support
+- the owner's second merchant's verification's id: staff.owner, studio.admin, studio.support
+- the owner's second merchant's photo's id: staff.owner, studio.admin, studio.support
+- the owner's second merchant's identity document's id: studio.admin, studio.support
+- the owner's second merchant's branch document's id: studio.admin, studio.support
+- the dossier to read's business name: studio.admin, studio.support
+- the dossier to read's business number: nobody
+- the dossier to read's branch's name: studio.admin, studio.support
+- the dossier to read's branch's landmark: studio.admin, studio.support
+- the dossier to read's note to Studio: studio.admin, studio.support
+- the dossier to read's id: studio.admin, studio.support
+- the dossier to read's branch's id: studio.admin, studio.support
+- the dossier to read's verification's id: studio.admin, studio.support
+- the dossier to read's photo's id: studio.admin, studio.support
+- the dossier to read's identity document's id: studio.admin, studio.support
+- the dossier to read's branch document's id: studio.admin, studio.support
+- the dossier to read's owner's name: nobody
+- the dossier to read's owner's number: nobody
+- the dossier to read's owner's id: nobody
+- the dossier to approve's business name: studio.admin, studio.support
+- the dossier to approve's business number: nobody
+- the dossier to approve's branch's name: studio.admin, studio.support
+- the dossier to approve's branch's landmark: studio.admin, studio.support
+- the dossier to approve's note to Studio: studio.admin, studio.support
+- the dossier to approve's id: studio.admin, studio.support
+- the dossier to approve's branch's id: studio.admin, studio.support
+- the dossier to approve's verification's id: studio.admin, studio.support
+- the dossier to approve's photo's id: studio.admin, studio.support
+- the dossier to approve's identity document's id: studio.admin, studio.support
+- the dossier to approve's branch document's id: studio.admin, studio.support
+- the dossier to approve's owner's name: nobody
+- the dossier to approve's owner's number: nobody
+- the dossier to approve's owner's id: nobody
+- the dossier decided twice's business name: studio.admin, studio.support
+- the dossier decided twice's business number: nobody
+- the dossier decided twice's branch's name: studio.admin, studio.support
+- the dossier decided twice's branch's landmark: studio.admin, studio.support
+- the dossier decided twice's note to Studio: studio.admin, studio.support
+- the dossier decided twice's id: studio.admin, studio.support
+- the dossier decided twice's branch's id: studio.admin, studio.support
+- the dossier decided twice's verification's id: studio.admin, studio.support
+- the dossier decided twice's photo's id: studio.admin, studio.support
+- the dossier decided twice's identity document's id: studio.admin, studio.support
+- the dossier decided twice's branch document's id: studio.admin, studio.support
+- the dossier decided twice's owner's name: nobody
+- the dossier decided twice's owner's number: nobody
+- the dossier decided twice's owner's id: nobody
+- the sign-in code of studio.support's number: nobody
+- studio.support's number: nobody
+- studio.support's name: studio.admin, studio.support (only in listStudioStaff, listStudioSupportCases, getStudioSupportCase, updateStudioSupportCase, resolveStudioSupportCase, createStudioSupportCase, searchStudioAccounts, createStudioSupportCase, openStudioAccount, getStudioAccount, revokeStudioAccountSessions, recordStudioAccountRequest)
+- the sign-in code of studio.finance's number: nobody
+- studio.finance's number: nobody
+- studio.finance's name: studio.admin (only in listStudioStaff)
+- the sign-in code of studio.admin's number: nobody
+- studio.admin's number: nobody
+- studio.admin's name: studio.admin, studio.support
+- studio.admin's id: studio.admin, studio.support
+- the proposal to read's id: staff.owner, staff.manager, staff.finance, seller.eligible_branch, cashier.branch, studio.admin
+- the proposal to accept's id: staff.owner, staff.manager, staff.finance, seller.eligible_branch, cashier.branch, studio.admin
+- the proposal to match's id: staff.owner, staff.manager, staff.finance, seller.eligible_branch, cashier.branch, studio.admin
+- the proposal decided twice's id: staff.owner, staff.manager, staff.finance, seller.eligible_branch, cashier.branch, studio.admin
+- the proposal of a product the catalog holds's id: staff.owner, staff.manager, staff.finance, seller.eligible_branch, cashier.branch, studio.admin
+- the rejected proposal's id: staff.owner, cashier.other_branch, studio.admin
+- the competitor's proposal's id: seller.competing_branch, studio.admin
+- the proposal to read's photo's id: staff.owner, staff.manager, staff.finance, seller.eligible_branch, cashier.branch, studio.admin
+- the proposal waiting for an answer's id: staff.owner, staff.manager, staff.finance, seller.eligible_branch, cashier.branch, studio.admin
+- the proposal with consent's id: staff.owner, staff.manager, staff.finance, seller.eligible_branch, cashier.branch, studio.admin
+- the proposal to withdraw's id: staff.owner, staff.manager, staff.finance, seller.eligible_branch, cashier.branch, studio.admin
+- the proposal rejected twice's id: staff.owner, staff.manager, staff.finance, seller.eligible_branch, cashier.branch, studio.admin
+- the competitor's duplicate proposal's id: seller.competing_branch, studio.admin
+- the proposal waiting for an answer's photo's id: staff.owner, staff.manager, staff.finance, seller.eligible_branch, cashier.branch, studio.admin
+- the proposal to read's note to Studio: studio.admin
+- the proposal to read's brand: staff.owner, staff.manager, staff.finance, seller.eligible_branch, cashier.branch, studio.admin
+- the proposal to accept's note to Studio: studio.admin
+- the proposal to match's note to Studio: studio.admin
+- the proposal to match's brand: staff.owner, staff.manager, staff.finance, seller.eligible_branch, cashier.branch, studio.admin
+- the proposal decided twice's note to Studio: studio.admin
+- the proposal decided twice's brand: staff.owner, staff.manager, staff.finance, seller.eligible_branch, cashier.branch, studio.admin
+- the proposal of a product the catalog holds's note to Studio: studio.admin
+- the rejected proposal's note to Studio: studio.admin
+- the rejected proposal's brand: staff.owner, cashier.other_branch, studio.admin
+- the rejected proposal's reason: staff.owner, cashier.other_branch, studio.admin
+- the proposal waiting for an answer's note to Studio: studio.admin
+- the proposal waiting for an answer's brand: staff.owner, staff.manager, staff.finance, seller.eligible_branch, cashier.branch, studio.admin
+- the proposal waiting for an answer's request from Studio: staff.owner, staff.manager, staff.finance, seller.eligible_branch, cashier.branch, studio.admin
+- the proposal waiting for an answer's request's note for Studio: studio.admin
+- the proposal with consent's note to Studio: studio.admin
+- the proposal to withdraw's note to Studio: studio.admin
+- the proposal to withdraw's brand: staff.owner, staff.manager, staff.finance, seller.eligible_branch, cashier.branch, studio.admin
+- the competitor's duplicate proposal's note to Studio: studio.admin
+- the proposal rejected twice's note to Studio: studio.admin
+- the proposal rejected twice's brand: staff.owner, staff.manager, staff.finance, seller.eligible_branch, cashier.branch, studio.admin
+- the competitor's proposal's note to Studio: studio.admin
+- the competitor's proposal's brand: seller.competing_branch, studio.admin
+- a published family's draft title: studio.admin
+- a family never published's title: studio.admin
+- a published variant's alias: studio.admin
+- a published variant's draft title, in its family's list: studio.admin
+- a never-published family's id, on a shop type: studio.admin
+- an approved image's source: studio.admin
+- a rejected image's reason: studio.admin
+- a revoked image's reason: studio.admin
+- a revoked image's id: studio.admin
+- the first branch's keeper's name: staff.owner, staff.manager, staff.finance, seller.eligible_branch, cashier.branch
+- the first branch's keeper's number: nobody
+- the first branch's keeper's id: nobody
+- the first branch's keeper's grant's id: staff.owner, staff.manager, staff.finance, seller.eligible_branch, cashier.branch
+- the first branch's keeper's movements' time: staff.owner, staff.manager, staff.finance, seller.eligible_branch, cashier.branch
+- a note on the first branch's keeper's received: staff.owner, staff.manager, staff.finance, seller.eligible_branch, cashier.branch
+- the first branch's keeper's received's id: staff.owner, staff.manager, staff.finance, seller.eligible_branch, cashier.branch
+- a note on the first branch's keeper's shelf_sale: staff.owner, staff.manager, staff.finance, seller.eligible_branch, cashier.branch
+- the first branch's keeper's shelf_sale's id: staff.owner, staff.manager, staff.finance, seller.eligible_branch, cashier.branch
+- the second branch's keeper's name: staff.owner, cashier.other_branch
+- the second branch's keeper's number: nobody
+- the second branch's keeper's id: nobody
+- the second branch's keeper's grant's id: staff.owner, cashier.other_branch
+- the second branch's keeper's movements' time: staff.owner, cashier.other_branch
+- a note on the second branch's keeper's received: staff.owner, cashier.other_branch
+- the second branch's keeper's received's id: staff.owner, cashier.other_branch
+- a note on the second branch's keeper's shelf_sale: staff.owner, cashier.other_branch
+- the second branch's keeper's shelf_sale's id: staff.owner, cashier.other_branch
+- the competitor's keeper's name: seller.competing_branch
+- the competitor's keeper's number: nobody
+- the competitor's keeper's id: nobody
+- the competitor's keeper's grant's id: seller.competing_branch
+- the competitor's keeper's movements' time: seller.competing_branch
+- a note on the competitor's keeper's received: seller.competing_branch
+- the competitor's keeper's received's id: seller.competing_branch
+- a note on the competitor's keeper's shelf_sale: seller.competing_branch
+- the competitor's keeper's shelf_sale's id: seller.competing_branch
+- the first branch's registration's id: staff.owner, staff.manager, staff.finance, seller.eligible_branch, cashier.branch
+- the first branch's registration's time: staff.owner, staff.manager, staff.finance, seller.eligible_branch, cashier.branch
+- the competitor's registration's id: seller.competing_branch
+- the competitor's registration's time: seller.competing_branch
+- the suggestion to read's id: buyer.owner, studio.admin
+- the suggestion to read's name: buyer.owner, studio.admin
+- the suggestion to read's brand: buyer.owner, studio.admin
+- the suggestion to read's details: buyer.owner, studio.admin
+- the suggestion to resolve's id: buyer.owner, studio.admin
+- the suggestion to resolve's name: buyer.owner, studio.admin
+- the suggestion to ask about's id: buyer.owner, studio.admin
+- the suggestion to ask about's name: buyer.owner, studio.admin
+- the suggestion rejected twice's id: buyer.owner, studio.admin
+- the suggestion rejected twice's name: buyer.owner, studio.admin
+- the suggestion waiting for an answer's id: buyer.owner, studio.admin
+- the suggestion waiting for an answer's name: buyer.owner, studio.admin
+- the suggestion waiting for an answer's request from Studio: buyer.owner, studio.admin
+- the suggestion waiting for an answer's request's note for Studio: studio.admin
+- the resolved suggestion's id: buyer.owner, studio.admin
+- the resolved suggestion's name: buyer.owner, studio.admin
+- the rejected suggestion's id: buyer.owner, studio.admin
+- the rejected suggestion's name: buyer.owner, studio.admin
+- the rejected suggestion's reason: buyer.owner, studio.admin
+- the other buyer's suggestion's id: buyer.other, studio.admin
+- the other buyer's suggestion's name: buyer.other, studio.admin
+- the other buyer's suggestion of the catalog's product's id: buyer.other, studio.admin
+- the requests place's switch's reason: studio.admin
+- the requests place's merchant's name: studio.admin, studio.support, seller.eligible_branch; also guest, buyer.owner, buyer.other, seller.eligible_branch, seller.competing_branch, cashier.branch, cashier.other_branch, staff.manager, staff.owner, staff.finance, staff.revoked, staff.suspended_branch, seller.category_only, seller.registration_pending, seller.registration_paused, seller.unavailable, seller.attribute_unknown, seller.wrong_condition, seller.wrong_zone, seller.version_ineligible, seller.merchant_unapproved, seller.eligibility_lost, seller.stock_unknown, seller.offer_holder_lost_eligibility, studio.support, studio.finance, studio.admin in getPublicStorefront
+- the requests place's merchant's number: nobody
+- the requests place's branch's name: studio.admin, studio.support, seller.eligible_branch, buyer.owner; also guest, buyer.owner, buyer.other, seller.eligible_branch, seller.competing_branch, cashier.branch, cashier.other_branch, staff.manager, staff.owner, staff.finance, staff.revoked, staff.suspended_branch, seller.category_only, seller.registration_pending, seller.registration_paused, seller.unavailable, seller.attribute_unknown, seller.wrong_condition, seller.wrong_zone, seller.version_ineligible, seller.merchant_unapproved, seller.eligibility_lost, seller.stock_unknown, seller.offer_holder_lost_eligibility, studio.support, studio.finance, studio.admin in getPublicStorefront
+- the requests place's owner's name: nobody
+- the requests place's owner's number: nobody
+- the requests place's merchant's id: studio.admin, studio.support, seller.eligible_branch, buyer.owner
+- the requests place's branch's id: studio.admin, studio.support, seller.eligible_branch, buyer.owner
+- the requests place's verification's id: studio.admin, studio.support
+- the requests place's owner's id: nobody
+- the requests place's registration's id: seller.eligible_branch
+- the requests place's owner's grant's id: nobody
+- the requests place's sales clerk's grant's id: nobody
+- the requests place's suspended branch's name: studio.admin, studio.support; also guest, buyer.owner, buyer.other, seller.eligible_branch, seller.competing_branch, cashier.branch, cashier.other_branch, staff.manager, staff.owner, staff.finance, staff.revoked, staff.suspended_branch, seller.category_only, seller.registration_pending, seller.registration_paused, seller.unavailable, seller.attribute_unknown, seller.wrong_condition, seller.wrong_zone, seller.version_ineligible, seller.merchant_unapproved, seller.eligibility_lost, seller.stock_unknown, seller.offer_holder_lost_eligibility, studio.support, studio.finance, studio.admin in getPublicStorefront
+- the requests place's suspended branch's switches' reason: studio.admin
+- the requests place's suspended branch's id: studio.admin, studio.support
+- the requests place's storefront photo's id: studio.admin, studio.support, seller.eligible_branch
+- the requests place's storefront photo's public copy's key: nobody; also guest, buyer.owner, buyer.other, seller.eligible_branch, seller.competing_branch, cashier.branch, cashier.other_branch, staff.manager, staff.owner, staff.finance, staff.revoked, staff.suspended_branch, seller.category_only, seller.registration_pending, seller.registration_paused, seller.unavailable, seller.attribute_unknown, seller.wrong_condition, seller.wrong_zone, seller.version_ineligible, seller.merchant_unapproved, seller.eligibility_lost, seller.stock_unknown, seller.offer_holder_lost_eligibility, studio.support, studio.finance, studio.admin in getPublicStorefront
+- the requests place's photo taken off's id: nobody
+- the requests place's photo taken off's public copy's key: nobody
+- the requests place's photo with no live copy yet's id: studio.admin, studio.support, seller.eligible_branch
+- the requests place's photo with no live copy yet's public copy's key: nobody
+- the requests place's rival's merchant's name: studio.admin, studio.support, seller.competing_branch
+- the requests place's rival's merchant's number: nobody
+- the requests place's rival's branch's name: studio.admin, studio.support, seller.competing_branch, buyer.other
+- the requests place's rival's owner's name: nobody
+- the requests place's rival's owner's number: nobody
+- the requests place's rival's merchant's id: studio.admin, studio.support, seller.competing_branch, buyer.other
+- the requests place's rival's branch's id: studio.admin, studio.support, seller.competing_branch, buyer.other
+- the requests place's rival's verification's id: studio.admin, studio.support
+- the requests place's rival's owner's id: nobody
+- the requests place's rival's registration's id: seller.competing_branch
+- the requests place's rival's owner's grant's id: nobody
+- the requests place's rival's sales clerk's grant's id: nobody
+- seller.stock_unknown's shop's merchant's name: studio.admin, studio.support, seller.stock_unknown
+- seller.stock_unknown's shop's merchant's number: nobody
+- seller.stock_unknown's shop's branch's name: studio.admin, studio.support, seller.stock_unknown, buyer.owner
+- seller.stock_unknown's shop's owner's name: nobody
+- seller.stock_unknown's shop's owner's number: nobody
+- seller.stock_unknown's shop's merchant's id: studio.admin, studio.support, seller.stock_unknown, buyer.owner
+- seller.stock_unknown's shop's branch's id: studio.admin, studio.support, seller.stock_unknown, buyer.owner
+- seller.stock_unknown's shop's verification's id: studio.admin, studio.support
+- seller.stock_unknown's shop's owner's id: nobody
+- seller.stock_unknown's shop's registration's id: seller.stock_unknown
+- seller.stock_unknown's shop's owner's grant's id: nobody
+- seller.stock_unknown's shop's sales clerk's grant's id: nobody
+- seller.offer_holder_lost_eligibility's shop's merchant's name: studio.admin, studio.support, seller.offer_holder_lost_eligibility
+- seller.offer_holder_lost_eligibility's shop's merchant's number: nobody
+- seller.offer_holder_lost_eligibility's shop's branch's name: studio.admin, studio.support, seller.offer_holder_lost_eligibility, buyer.owner
+- seller.offer_holder_lost_eligibility's shop's owner's name: nobody
+- seller.offer_holder_lost_eligibility's shop's owner's number: nobody
+- seller.offer_holder_lost_eligibility's shop's merchant's id: studio.admin, studio.support, seller.offer_holder_lost_eligibility, buyer.owner
+- seller.offer_holder_lost_eligibility's shop's branch's id: studio.admin, studio.support, seller.offer_holder_lost_eligibility, buyer.owner
+- seller.offer_holder_lost_eligibility's shop's verification's id: studio.admin, studio.support
+- seller.offer_holder_lost_eligibility's shop's owner's id: nobody
+- seller.offer_holder_lost_eligibility's shop's registration's id: seller.offer_holder_lost_eligibility
+- seller.offer_holder_lost_eligibility's shop's owner's grant's id: nobody
+- seller.offer_holder_lost_eligibility's shop's sales clerk's grant's id: nobody
+- seller.category_only's shop's merchant's name: studio.admin, studio.support, seller.category_only
+- seller.category_only's shop's merchant's number: nobody
+- seller.category_only's shop's branch's name: studio.admin, studio.support, seller.category_only
+- seller.category_only's shop's owner's name: nobody
+- seller.category_only's shop's owner's number: nobody
+- seller.category_only's shop's merchant's id: studio.admin, studio.support, seller.category_only
+- seller.category_only's shop's branch's id: studio.admin, studio.support, seller.category_only
+- seller.category_only's shop's verification's id: studio.admin, studio.support
+- seller.category_only's shop's owner's id: nobody
+- seller.category_only's shop's owner's grant's id: nobody
+- seller.category_only's shop's sales clerk's grant's id: nobody
+- seller.registration_pending's shop's merchant's name: studio.admin, studio.support, seller.registration_pending
+- seller.registration_pending's shop's merchant's number: nobody
+- seller.registration_pending's shop's branch's name: studio.admin, studio.support, seller.registration_pending
+- seller.registration_pending's shop's owner's name: nobody
+- seller.registration_pending's shop's owner's number: nobody
+- seller.registration_pending's shop's merchant's id: studio.admin, studio.support, seller.registration_pending
+- seller.registration_pending's shop's branch's id: studio.admin, studio.support, seller.registration_pending
+- seller.registration_pending's shop's verification's id: studio.admin, studio.support
+- seller.registration_pending's shop's owner's id: nobody
+- seller.registration_pending's shop's owner's grant's id: nobody
+- seller.registration_pending's shop's sales clerk's grant's id: nobody
+- seller.registration_paused's shop's merchant's name: studio.admin, studio.support, seller.registration_paused
+- seller.registration_paused's shop's merchant's number: nobody
+- seller.registration_paused's shop's branch's name: studio.admin, studio.support, seller.registration_paused
+- seller.registration_paused's shop's owner's name: nobody
+- seller.registration_paused's shop's owner's number: nobody
+- seller.registration_paused's shop's merchant's id: studio.admin, studio.support, seller.registration_paused
+- seller.registration_paused's shop's branch's id: studio.admin, studio.support, seller.registration_paused
+- seller.registration_paused's shop's verification's id: studio.admin, studio.support
+- seller.registration_paused's shop's owner's id: nobody
+- seller.registration_paused's shop's registration's id: seller.registration_paused
+- seller.registration_paused's shop's owner's grant's id: nobody
+- seller.registration_paused's shop's sales clerk's grant's id: nobody
+- seller.unavailable's shop's merchant's name: studio.admin, studio.support, seller.unavailable
+- seller.unavailable's shop's merchant's number: nobody
+- seller.unavailable's shop's branch's name: studio.admin, studio.support, seller.unavailable
+- seller.unavailable's shop's owner's name: nobody
+- seller.unavailable's shop's owner's number: nobody
+- seller.unavailable's shop's merchant's id: studio.admin, studio.support, seller.unavailable
+- seller.unavailable's shop's branch's id: studio.admin, studio.support, seller.unavailable
+- seller.unavailable's shop's verification's id: studio.admin, studio.support
+- seller.unavailable's shop's owner's id: nobody
+- seller.unavailable's shop's registration's id: seller.unavailable
+- seller.unavailable's shop's owner's grant's id: nobody
+- seller.unavailable's shop's sales clerk's grant's id: nobody
+- seller.attribute_unknown's shop's merchant's name: studio.admin, studio.support, seller.attribute_unknown
+- seller.attribute_unknown's shop's merchant's number: nobody
+- seller.attribute_unknown's shop's branch's name: studio.admin, studio.support, seller.attribute_unknown
+- seller.attribute_unknown's shop's owner's name: nobody
+- seller.attribute_unknown's shop's owner's number: nobody
+- seller.attribute_unknown's shop's merchant's id: studio.admin, studio.support, seller.attribute_unknown
+- seller.attribute_unknown's shop's branch's id: studio.admin, studio.support, seller.attribute_unknown
+- seller.attribute_unknown's shop's verification's id: studio.admin, studio.support
+- seller.attribute_unknown's shop's owner's id: nobody
+- seller.attribute_unknown's shop's registration's id: seller.attribute_unknown
+- seller.attribute_unknown's shop's owner's grant's id: nobody
+- seller.attribute_unknown's shop's sales clerk's grant's id: nobody
+- seller.wrong_condition's shop's merchant's name: studio.admin, studio.support, seller.wrong_condition
+- seller.wrong_condition's shop's merchant's number: nobody
+- seller.wrong_condition's shop's branch's name: studio.admin, studio.support, seller.wrong_condition
+- seller.wrong_condition's shop's owner's name: nobody
+- seller.wrong_condition's shop's owner's number: nobody
+- seller.wrong_condition's shop's merchant's id: studio.admin, studio.support, seller.wrong_condition
+- seller.wrong_condition's shop's branch's id: studio.admin, studio.support, seller.wrong_condition
+- seller.wrong_condition's shop's verification's id: studio.admin, studio.support
+- seller.wrong_condition's shop's owner's id: nobody
+- seller.wrong_condition's shop's registration's id: seller.wrong_condition
+- seller.wrong_condition's shop's owner's grant's id: nobody
+- seller.wrong_condition's shop's sales clerk's grant's id: nobody
+- seller.wrong_zone's shop's merchant's name: studio.admin, studio.support, seller.wrong_zone
+- seller.wrong_zone's shop's merchant's number: nobody
+- seller.wrong_zone's shop's branch's name: studio.admin, studio.support, seller.wrong_zone
+- seller.wrong_zone's shop's owner's name: nobody
+- seller.wrong_zone's shop's owner's number: nobody
+- seller.wrong_zone's shop's merchant's id: studio.admin, studio.support, seller.wrong_zone
+- seller.wrong_zone's shop's branch's id: studio.admin, studio.support, seller.wrong_zone
+- seller.wrong_zone's shop's verification's id: studio.admin, studio.support
+- seller.wrong_zone's shop's owner's id: nobody
+- seller.wrong_zone's shop's registration's id: seller.wrong_zone
+- seller.wrong_zone's shop's owner's grant's id: nobody
+- seller.wrong_zone's shop's sales clerk's grant's id: nobody
+- seller.version_ineligible's shop's merchant's name: studio.admin, studio.support, seller.version_ineligible
+- seller.version_ineligible's shop's merchant's number: nobody
+- seller.version_ineligible's shop's branch's name: studio.admin, studio.support, seller.version_ineligible
+- seller.version_ineligible's shop's owner's name: nobody
+- seller.version_ineligible's shop's owner's number: nobody
+- seller.version_ineligible's shop's merchant's id: studio.admin, studio.support, seller.version_ineligible
+- seller.version_ineligible's shop's branch's id: studio.admin, studio.support, seller.version_ineligible
+- seller.version_ineligible's shop's verification's id: studio.admin, studio.support
+- seller.version_ineligible's shop's owner's id: nobody
+- seller.version_ineligible's shop's registration's id: seller.version_ineligible
+- seller.version_ineligible's shop's owner's grant's id: nobody
+- seller.version_ineligible's shop's sales clerk's grant's id: nobody
+- seller.merchant_unapproved's shop's merchant's name: studio.admin, studio.support, seller.merchant_unapproved
+- seller.merchant_unapproved's shop's merchant's number: nobody
+- seller.merchant_unapproved's shop's branch's name: studio.admin, studio.support, seller.merchant_unapproved
+- seller.merchant_unapproved's shop's owner's name: nobody
+- seller.merchant_unapproved's shop's owner's number: nobody
+- seller.merchant_unapproved's shop's merchant's id: studio.admin, studio.support, seller.merchant_unapproved
+- seller.merchant_unapproved's shop's branch's id: studio.admin, studio.support, seller.merchant_unapproved
+- seller.merchant_unapproved's shop's verification's id: studio.admin, studio.support
+- seller.merchant_unapproved's shop's owner's id: nobody
+- seller.merchant_unapproved's shop's registration's id: seller.merchant_unapproved
+- seller.merchant_unapproved's shop's owner's grant's id: nobody
+- seller.merchant_unapproved's shop's sales clerk's grant's id: nobody
+- seller.eligibility_lost's shop's merchant's name: studio.admin, studio.support, seller.eligibility_lost
+- seller.eligibility_lost's shop's merchant's number: nobody
+- seller.eligibility_lost's shop's branch's name: studio.admin, studio.support, seller.eligibility_lost
+- seller.eligibility_lost's shop's owner's name: nobody
+- seller.eligibility_lost's shop's owner's number: nobody
+- seller.eligibility_lost's shop's merchant's id: studio.admin, studio.support, seller.eligibility_lost
+- seller.eligibility_lost's shop's branch's id: studio.admin, studio.support, seller.eligibility_lost
+- seller.eligibility_lost's shop's verification's id: studio.admin, studio.support
+- seller.eligibility_lost's shop's owner's id: nobody
+- seller.eligibility_lost's shop's registration's id: seller.eligibility_lost
+- seller.eligibility_lost's shop's owner's grant's id: nobody
+- seller.eligibility_lost's shop's sales clerk's grant's id: nobody
+- the place's registration of the roles' family's variant's id: seller.eligible_branch
+- the waiting consented proposal's id: seller.registration_pending, studio.admin
+- the waiting consented proposal's product name: seller.registration_pending, studio.admin
+- the waiting consented proposal's note to Studio: studio.admin
+- the photo of the owning buyer's reported request: buyer.owner, seller.eligible_branch, seller.competing_branch, seller.stock_unknown, seller.offer_holder_lost_eligibility; also studio.support, studio.admin in getStudioIntent
+- the photo of the owning buyer's revised request: buyer.owner
+- the owning buyer's request photo's id: buyer.owner, seller.eligible_branch, seller.competing_branch, seller.stock_unknown, seller.offer_holder_lost_eligibility
+- the photo of the owning buyer's request for the roles' family: buyer.owner, seller.eligible_branch
+- a request photo of an account that isn't a role: nobody
+- the owning buyer's waiting request photo's id: buyer.owner
+- the owning buyer's refused request photo's id: buyer.owner
+- the owning buyer's request (read)'s id: buyer.owner, seller.eligible_branch, seller.competing_branch, seller.stock_unknown, seller.offer_holder_lost_eligibility; also studio.support, studio.admin in listStudioIntentReports
+- the owning buyer's request (read)'s reference: buyer.owner, seller.eligible_branch, seller.competing_branch, seller.stock_unknown, seller.offer_holder_lost_eligibility
+- the owning buyer's request (read)'s budget: buyer.owner
+- the owning buyer's request (read)'s description: buyer.owner, seller.eligible_branch, seller.competing_branch, seller.stock_unknown, seller.offer_holder_lost_eligibility
+- the owning buyer's request (editing)'s id: buyer.owner, seller.eligible_branch, seller.competing_branch, seller.stock_unknown, seller.offer_holder_lost_eligibility
+- the owning buyer's request (editing)'s reference: buyer.owner, seller.eligible_branch, seller.competing_branch, seller.stock_unknown, seller.offer_holder_lost_eligibility
+- the owning buyer's request (editing)'s budget: buyer.owner
+- the owning buyer's request (editing)'s description: buyer.owner, seller.eligible_branch, seller.competing_branch, seller.stock_unknown, seller.offer_holder_lost_eligibility
+- the owning buyer's request (closing)'s id: buyer.owner
+- the owning buyer's request (closing)'s reference: buyer.owner
+- the owning buyer's request (closing)'s budget: buyer.owner
+- the owning buyer's request (closing)'s description: buyer.owner
+- the owning buyer's request (replayed)'s id: buyer.owner
+- the owning buyer's request (replayed)'s reference: buyer.owner
+- the owning buyer's request (replayed)'s budget: buyer.owner
+- the owning buyer's request (replayed)'s description: buyer.owner
+- the owning buyer's request (expired)'s id: buyer.owner
+- the owning buyer's request (expired)'s reference: buyer.owner
+- the owning buyer's request (expired)'s budget: buyer.owner
+- the owning buyer's request (expired)'s description: buyer.owner
+- the owning buyer's request (lapsed)'s id: buyer.owner, seller.eligible_branch, seller.competing_branch, seller.stock_unknown, seller.offer_holder_lost_eligibility
+- the owning buyer's request (lapsed)'s reference: buyer.owner, seller.eligible_branch, seller.competing_branch, seller.stock_unknown, seller.offer_holder_lost_eligibility
+- the owning buyer's request (lapsed)'s budget: buyer.owner
+- the owning buyer's request (lapsed)'s description: buyer.owner, seller.eligible_branch, seller.competing_branch, seller.stock_unknown, seller.offer_holder_lost_eligibility
+- the owning buyer's request (closed)'s id: buyer.owner
+- the owning buyer's request (closed)'s reference: buyer.owner
+- the owning buyer's request (closed)'s budget: buyer.owner
+- the owning buyer's request (closed)'s description: buyer.owner
+- the owning buyer's request (reserved)'s id: buyer.owner
+- the owning buyer's request (reserved)'s reference: buyer.owner
+- the owning buyer's request (reserved)'s budget: buyer.owner
+- the owning buyer's request (reserved)'s description: buyer.owner
+- the other buyer's request (other)'s id: buyer.other, seller.eligible_branch, seller.competing_branch, seller.stock_unknown, seller.offer_holder_lost_eligibility
+- the other buyer's request (other)'s reference: buyer.other, seller.eligible_branch, seller.competing_branch, seller.stock_unknown, seller.offer_holder_lost_eligibility
+- the other buyer's request (other)'s budget: buyer.other
+- the other buyer's request (other)'s description: buyer.other, seller.eligible_branch, seller.competing_branch, seller.stock_unknown, seller.offer_holder_lost_eligibility
+- the owning buyer's request (reconfirm)'s id: buyer.owner, seller.eligible_branch, seller.competing_branch, seller.stock_unknown, seller.offer_holder_lost_eligibility
+- the owning buyer's request (reconfirm)'s reference: buyer.owner, seller.eligible_branch, seller.competing_branch, seller.stock_unknown, seller.offer_holder_lost_eligibility
+- the owning buyer's request (reconfirm)'s budget: buyer.owner
+- the owning buyer's request (reconfirm)'s description: buyer.owner, seller.eligible_branch, seller.competing_branch, seller.stock_unknown, seller.offer_holder_lost_eligibility
+- the owning buyer's request (outdated)'s id: buyer.owner, seller.eligible_branch, seller.competing_branch, seller.stock_unknown, seller.offer_holder_lost_eligibility
+- the owning buyer's request (outdated)'s reference: buyer.owner, seller.eligible_branch, seller.competing_branch, seller.stock_unknown, seller.offer_holder_lost_eligibility
+- the owning buyer's request (outdated)'s budget: buyer.owner
+- the owning buyer's request (outdated)'s description: buyer.owner, seller.eligible_branch, seller.competing_branch, seller.stock_unknown, seller.offer_holder_lost_eligibility
+- the owning buyer's request (withdrawn)'s id: buyer.owner, seller.eligible_branch, seller.competing_branch, seller.stock_unknown, seller.offer_holder_lost_eligibility
+- the owning buyer's request (withdrawn)'s reference: buyer.owner, seller.eligible_branch, seller.competing_branch, seller.stock_unknown, seller.offer_holder_lost_eligibility
+- the owning buyer's request (withdrawn)'s budget: buyer.owner
+- the owning buyer's request (withdrawn)'s description: buyer.owner, seller.eligible_branch, seller.competing_branch, seller.stock_unknown, seller.offer_holder_lost_eligibility
+- the owning buyer's request (declined)'s id: buyer.owner, seller.eligible_branch, seller.competing_branch, seller.stock_unknown, seller.offer_holder_lost_eligibility
+- the owning buyer's request (declined)'s reference: buyer.owner, seller.eligible_branch, seller.competing_branch, seller.stock_unknown, seller.offer_holder_lost_eligibility
+- the owning buyer's request (declined)'s budget: buyer.owner
+- the owning buyer's request (declined)'s description: buyer.owner, seller.eligible_branch, seller.competing_branch, seller.stock_unknown, seller.offer_holder_lost_eligibility
+- the owning buyer's request (revised)'s id: buyer.owner, seller.offer_holder_lost_eligibility
+- the owning buyer's request (revised)'s reference: buyer.owner, seller.offer_holder_lost_eligibility
+- the owning buyer's request (revised)'s budget: buyer.owner
+- the owning buyer's request (revised)'s description: buyer.owner
+- the place's offer on read's id: seller.eligible_branch, buyer.owner
+- the place's offer on read's price: seller.eligible_branch, buyer.owner
+- the place's offer on read's note: seller.eligible_branch, buyer.owner
+- the place's offer on read's photo's id: seller.eligible_branch, buyer.owner
+- the rival's offer above read's budget's id: seller.competing_branch
+- the rival's offer above read's budget's price: seller.competing_branch
+- the rival's offer above read's budget's note: seller.competing_branch
+- the rival's offer on other's id: seller.competing_branch, buyer.other
+- the rival's offer on other's price: seller.competing_branch, buyer.other
+- the rival's offer on other's note: seller.competing_branch, buyer.other
+- the place's offer to reconfirm's id: seller.eligible_branch, buyer.owner
+- the place's offer to reconfirm's price: seller.eligible_branch, buyer.owner
+- the place's offer to reconfirm's note: seller.eligible_branch, buyer.owner
+- the place's expired offer's id: seller.eligible_branch, buyer.owner
+- the place's expired offer's price: seller.eligible_branch, buyer.owner
+- the place's expired offer's note: seller.eligible_branch, buyer.owner
+- the place's withdrawn offer's id: seller.eligible_branch, buyer.owner
+- the place's withdrawn offer's price: seller.eligible_branch, buyer.owner
+- the place's withdrawn offer's note: seller.eligible_branch, buyer.owner
+- the place's declined offer's id: seller.eligible_branch, buyer.owner
+- the place's declined offer's price: seller.eligible_branch, buyer.owner
+- the place's declined offer's note: seller.eligible_branch, buyer.owner
+- seller.offer_holder_lost_eligibility's offer's id: seller.offer_holder_lost_eligibility, buyer.owner
+- seller.offer_holder_lost_eligibility's offer's price: seller.offer_holder_lost_eligibility, buyer.owner
+- seller.offer_holder_lost_eligibility's offer's note: seller.offer_holder_lost_eligibility, buyer.owner
+- the owning buyer's request (flagged)'s id: buyer.owner, seller.eligible_branch, seller.competing_branch, seller.stock_unknown, seller.offer_holder_lost_eligibility; also studio.support, studio.admin in listStudioIntentReports, getStudioIntent, previewStudioIntentRemoval, dismissStudioIntentReports, removeStudioIntent
+- the owning buyer's request (flagged)'s reference: buyer.owner, seller.eligible_branch, seller.competing_branch, seller.stock_unknown, seller.offer_holder_lost_eligibility
+- the owning buyer's request (flagged)'s budget: buyer.owner
+- the owning buyer's request (flagged)'s description: buyer.owner, seller.eligible_branch, seller.competing_branch, seller.stock_unknown, seller.offer_holder_lost_eligibility; also studio.support, studio.admin in getStudioIntent
+- the owning buyer's request (dismissed)'s id: buyer.owner, seller.eligible_branch, seller.competing_branch, seller.stock_unknown, seller.offer_holder_lost_eligibility; also studio.support, studio.admin in listStudioIntentReports, getStudioIntent, previewStudioIntentRemoval, dismissStudioIntentReports, removeStudioIntent
+- the owning buyer's request (dismissed)'s reference: buyer.owner, seller.eligible_branch, seller.competing_branch, seller.stock_unknown, seller.offer_holder_lost_eligibility
+- the owning buyer's request (dismissed)'s budget: buyer.owner
+- the owning buyer's request (dismissed)'s description: buyer.owner, seller.eligible_branch, seller.competing_branch, seller.stock_unknown, seller.offer_holder_lost_eligibility; also studio.support, studio.admin in getStudioIntent
+- the owning buyer's request (removed)'s id: buyer.owner, seller.eligible_branch; also studio.support, studio.admin in listStudioIntentReports, getStudioIntent, previewStudioIntentRemoval, dismissStudioIntentReports, removeStudioIntent
+- the owning buyer's request (removed)'s reference: buyer.owner, seller.eligible_branch
+- the owning buyer's request (removed)'s budget: buyer.owner
+- the owning buyer's request (removed)'s description: buyer.owner; also studio.support, studio.admin in getStudioIntent
+- the place's offer on the reported request's id: seller.eligible_branch, buyer.owner; also studio.support, studio.admin in getStudioIntent, previewStudioIntentRemoval, removeStudioIntent
+- the place's offer on the reported request's price: seller.eligible_branch, buyer.owner; also studio.support, studio.admin in getStudioIntent, previewStudioIntentRemoval, removeStudioIntent
+- the place's offer on the reported request's note: seller.eligible_branch, buyer.owner
+- the place's offer on the request Studio removed's id: seller.eligible_branch, buyer.owner; also studio.support, studio.admin in getStudioIntent, previewStudioIntentRemoval, removeStudioIntent
+- the place's offer on the request Studio removed's price: seller.eligible_branch, buyer.owner; also studio.support, studio.admin in getStudioIntent, previewStudioIntentRemoval, removeStudioIntent
+- the place's offer on the request Studio removed's note: seller.eligible_branch, buyer.owner
+- what the place's clerk wrote reporting flagged: nobody; also studio.support, studio.admin in getStudioIntent
+- the place's clerk's report of flagged's id: nobody; also studio.support, studio.admin in getStudioIntent
+- what the place's clerk wrote reporting dismissed: nobody; also studio.support, studio.admin in getStudioIntent
+- the place's clerk's report of dismissed's id: nobody; also studio.support, studio.admin in getStudioIntent
+- what the place's clerk wrote reporting removed: nobody; also studio.support, studio.admin in getStudioIntent
+- the place's clerk's report of removed's id: nobody; also studio.support, studio.admin in getStudioIntent
+- Studio's reason deciding dismissed: nobody; also studio.support, studio.admin in getStudioIntent
+- Studio's decision on dismissed's id: nobody; also studio.support, studio.admin in getStudioIntent
+- Studio's reason deciding removed: nobody; also studio.support, studio.admin in getStudioIntent
+- Studio's decision on removed's id: nobody; also studio.support, studio.admin in getStudioIntent
+- the place's thread on read's id: buyer.owner, seller.eligible_branch; also studio.support, studio.admin in listStudioReviewReports, getStudioReviewReport, decideStudioReviewReport, listStudioMessageReports, getStudioMessageReport, decideStudioMessageReport
+- the place's thread on read's message 1's id: buyer.owner, seller.eligible_branch; also studio.support, studio.admin in listStudioReviewReports, getStudioReviewReport, decideStudioReviewReport, listStudioMessageReports, getStudioMessageReport, decideStudioMessageReport
+- the place's thread on read's message 1's body: buyer.owner, seller.eligible_branch; also studio.support, studio.admin in listStudioReviewReports, getStudioReviewReport, decideStudioReviewReport, listStudioMessageReports, getStudioMessageReport, decideStudioMessageReport
+- the place's thread on read's message 1's delivery id: nobody
+- the place's thread on read's message 2's id: buyer.owner, seller.eligible_branch; also studio.support, studio.admin in listStudioReviewReports, getStudioReviewReport, decideStudioReviewReport, listStudioMessageReports, getStudioMessageReport, decideStudioMessageReport
+- the place's thread on read's message 2's body: buyer.owner, seller.eligible_branch; also studio.support, studio.admin in listStudioReviewReports, getStudioReviewReport, decideStudioReviewReport, listStudioMessageReports, getStudioMessageReport, decideStudioMessageReport
+- the place's thread on read's message 2's delivery id: nobody
+- the place's thread on read's message 3's id: buyer.owner, seller.eligible_branch; also studio.support, studio.admin in listStudioReviewReports, getStudioReviewReport, decideStudioReviewReport, listStudioMessageReports, getStudioMessageReport, decideStudioMessageReport
+- the place's thread on read's message 3's body: nobody; also studio.support, studio.admin in listStudioReviewReports, getStudioReviewReport, decideStudioReviewReport, listStudioMessageReports, getStudioMessageReport, decideStudioMessageReport
+- the place's thread on read's message 3's delivery id: nobody
+- what the buyer wrote reporting the place's thread on read's message 3: nobody; also studio.support, studio.admin in listStudioReviewReports, getStudioReviewReport, decideStudioReviewReport, listStudioMessageReports, getStudioMessageReport, decideStudioMessageReport
+- Studio's reason for hiding the place's thread on read's message 3: nobody; also studio.support, studio.admin in listStudioReviewReports, getStudioReviewReport, decideStudioReviewReport, listStudioMessageReports, getStudioMessageReport, decideStudioMessageReport
+- the buyer's report of the place's thread on read's message 3's id: nobody; also studio.support, studio.admin in listStudioReviewReports, getStudioReviewReport, decideStudioReviewReport, listStudioMessageReports, getStudioMessageReport, decideStudioMessageReport
+- the place's thread on read's message 4's id: buyer.owner, seller.eligible_branch
+- the place's thread on read's message 4's body: buyer.owner, seller.eligible_branch
+- the place's thread on read's message 4's delivery id: nobody
+- seller.stock_unknown's thread on read's id: buyer.owner, seller.stock_unknown
+- seller.stock_unknown's thread on read's message 1's id: buyer.owner, seller.stock_unknown
+- seller.stock_unknown's thread on read's message 1's body: buyer.owner, seller.stock_unknown
+- seller.stock_unknown's thread on read's message 1's delivery id: nobody
+- the rival's thread on other's id: buyer.other, seller.competing_branch
+- the rival's thread on other's message 1's id: buyer.other, seller.competing_branch
+- the rival's thread on other's message 1's body: buyer.other, seller.competing_branch
+- the rival's thread on other's message 1's delivery id: nobody
+- seller.offer_holder_lost_eligibility's thread on revised's id: buyer.owner, seller.offer_holder_lost_eligibility; also studio.support, studio.admin in listStudioReviewReports, getStudioReviewReport, decideStudioReviewReport, listStudioMessageReports, getStudioMessageReport, decideStudioMessageReport
+- seller.offer_holder_lost_eligibility's thread on revised's message 1's id: buyer.owner, seller.offer_holder_lost_eligibility; also studio.support, studio.admin in listStudioReviewReports, getStudioReviewReport, decideStudioReviewReport, listStudioMessageReports, getStudioMessageReport, decideStudioMessageReport
+- seller.offer_holder_lost_eligibility's thread on revised's message 1's body: buyer.owner, seller.offer_holder_lost_eligibility; also studio.support, studio.admin in listStudioReviewReports, getStudioReviewReport, decideStudioReviewReport, listStudioMessageReports, getStudioMessageReport, decideStudioMessageReport
+- seller.offer_holder_lost_eligibility's thread on revised's message 1's delivery id: nobody
+- the place's thread on the closed request's id: buyer.owner
+- the place's thread on the closed request's message 1's id: buyer.owner
+- the place's thread on the closed request's message 1's body: buyer.owner
+- the place's thread on the closed request's message 1's delivery id: nobody
+- what the place's clerk wrote reporting a thread's message: nobody; also studio.support, studio.admin in listStudioReviewReports, getStudioReviewReport, decideStudioReviewReport, listStudioMessageReports, getStudioMessageReport, decideStudioMessageReport
+- the place's clerk's report of a thread's message's id: nobody; also studio.support, studio.admin in listStudioReviewReports, getStudioReviewReport, decideStudioReviewReport, listStudioMessageReports, getStudioMessageReport, decideStudioMessageReport
+- the owning buyer's request for the roles' family's id: buyer.owner, seller.eligible_branch; also studio.support, studio.admin in getStudioSupportCase, updateStudioSupportCase, resolveStudioSupportCase; studio.support, studio.admin in listStudioIntentReports
+- the owning buyer's request for the roles' family's reference: buyer.owner, seller.eligible_branch; also studio.support, studio.admin in getStudioSupportCase, updateStudioSupportCase, resolveStudioSupportCase
+- the owning buyer's request for the roles' family's budget: buyer.owner
+- the owning buyer's request for the roles' family's description: buyer.owner, seller.eligible_branch
+- the owning buyer's lapsed reservation's request's id: buyer.owner, staff.owner, staff.manager, seller.eligible_branch
+- the owning buyer's lapsed reservation's request's reference: buyer.owner, staff.owner, staff.manager, seller.eligible_branch
+- the owning buyer's lapsed reservation's request's budget: buyer.owner
+- the owning buyer's lapsed reservation's request's description: buyer.owner
+- the owning buyer's lapsed reservation's price: buyer.owner, staff.owner, staff.manager, seller.eligible_branch, staff.owner, cashier.branch
+- the owning buyer's lapsed reservation's offer's note: buyer.owner, staff.owner, staff.manager, seller.eligible_branch
+- the owning buyer's lapsed reservation's purchase's reference: buyer.owner, staff.owner, cashier.branch
+- the owning buyer's lapsed reservation's offer's id: buyer.owner, staff.owner, staff.manager, seller.eligible_branch
+- the owning buyer's lapsed reservation's id: buyer.owner, staff.owner, cashier.branch
+- the owning buyer's lapsed reservation's purchase's id: buyer.owner, staff.owner, cashier.branch
+- the owning buyer's lapsed reservation's pickup code: nobody (only in getPickupCode)
+- the owning buyer's held reservation's request's id: buyer.owner, staff.owner, staff.manager, seller.eligible_branch
+- the owning buyer's held reservation's request's reference: buyer.owner, staff.owner, staff.manager, seller.eligible_branch
+- the owning buyer's held reservation's request's budget: buyer.owner
+- the owning buyer's held reservation's request's description: buyer.owner
+- the owning buyer's held reservation's price: buyer.owner, staff.owner, staff.manager, seller.eligible_branch, staff.owner, cashier.branch
+- the owning buyer's held reservation's offer's note: buyer.owner, staff.owner, staff.manager, seller.eligible_branch
+- the owning buyer's held reservation's purchase's reference: buyer.owner, staff.owner, cashier.branch
+- the owning buyer's held reservation's offer's id: buyer.owner, staff.owner, staff.manager, seller.eligible_branch
+- the owning buyer's held reservation's id: buyer.owner, staff.owner, cashier.branch
+- the owning buyer's held reservation's purchase's id: buyer.owner, staff.owner, cashier.branch
+- the owning buyer's held reservation's pickup code: buyer.owner (only in getPickupCode)
+- the owning buyer's counter reservation's request's id: buyer.owner, staff.owner, staff.manager, seller.eligible_branch
+- the owning buyer's counter reservation's request's reference: buyer.owner, staff.owner, staff.manager, seller.eligible_branch
+- the owning buyer's counter reservation's request's budget: buyer.owner
+- the owning buyer's counter reservation's request's description: buyer.owner
+- the owning buyer's counter reservation's price: buyer.owner, staff.owner, staff.manager, seller.eligible_branch, staff.owner, cashier.branch; also studio.support, studio.admin in getStudioSupportCase, updateStudioSupportCase, resolveStudioSupportCase
+- the owning buyer's counter reservation's offer's note: buyer.owner, staff.owner, staff.manager, seller.eligible_branch
+- the owning buyer's counter reservation's purchase's reference: buyer.owner, staff.owner, cashier.branch; also studio.support, studio.admin in getStudioSupportCase, updateStudioSupportCase, resolveStudioSupportCase
+- the owning buyer's counter reservation's offer's id: buyer.owner, staff.owner, staff.manager, seller.eligible_branch
+- the owning buyer's counter reservation's id: buyer.owner, staff.owner, cashier.branch; also studio.support, studio.admin in getStudioSupportCase, updateStudioSupportCase, resolveStudioSupportCase
+- the owning buyer's counter reservation's purchase's id: buyer.owner, staff.owner, cashier.branch
+- the owning buyer's counter reservation's pickup code: buyer.owner (only in getPickupCode)
+- the owning buyer's handed reservation's request's id: buyer.owner, staff.owner, staff.manager, seller.eligible_branch
+- the owning buyer's handed reservation's request's reference: buyer.owner, staff.owner, staff.manager, seller.eligible_branch
+- the owning buyer's handed reservation's request's budget: buyer.owner
+- the owning buyer's handed reservation's request's description: buyer.owner
+- the owning buyer's handed reservation's price: buyer.owner, staff.owner, staff.manager, seller.eligible_branch, staff.owner, cashier.branch
+- the owning buyer's handed reservation's offer's note: buyer.owner, staff.owner, staff.manager, seller.eligible_branch
+- the owning buyer's handed reservation's purchase's reference: buyer.owner, staff.owner, cashier.branch
+- the owning buyer's handed reservation's offer's id: buyer.owner, staff.owner, staff.manager, seller.eligible_branch
+- the owning buyer's handed reservation's id: buyer.owner, staff.owner, cashier.branch
+- the owning buyer's handed reservation's purchase's id: buyer.owner, staff.owner, cashier.branch
+- the owning buyer's handed reservation's pickup code: buyer.owner (only in getPickupCode)
+- the published storefront's visible review's purchase's request's id: buyer.owner, seller.eligible_branch
+- the published storefront's visible review's purchase's offer's id: buyer.owner, seller.eligible_branch
+- the published storefront's visible review's purchase's reservation's id: buyer.owner
+- the published storefront's visible review's purchase's id: buyer.owner
+- the published storefront's visible review's purchase's request's reference: buyer.owner, seller.eligible_branch
+- the published storefront's visible review's purchase's request's budget: buyer.owner
+- the published storefront's visible review's purchase's request's description: buyer.owner
+- the published storefront's visible review's purchase's price: buyer.owner, seller.eligible_branch
+- the published storefront's visible review's purchase's purchase's reference: buyer.owner
+- the published storefront's visible review's purchase's review's text: buyer.owner; also guest, buyer.owner, buyer.other, seller.eligible_branch, seller.competing_branch, cashier.branch, cashier.other_branch, staff.manager, staff.owner, staff.finance, staff.revoked, staff.suspended_branch, seller.category_only, seller.registration_pending, seller.registration_paused, seller.unavailable, seller.attribute_unknown, seller.wrong_condition, seller.wrong_zone, seller.version_ineligible, seller.merchant_unapproved, seller.eligibility_lost, seller.stock_unknown, seller.offer_holder_lost_eligibility, studio.support, studio.finance, studio.admin in listStorefrontReviews; studio.support, studio.admin in listStudioReviewReports, getStudioReviewReport, decideStudioReviewReport, listStudioMessageReports, getStudioMessageReport, decideStudioMessageReport
+- the published storefront's visible review's purchase's review's id: buyer.owner; also guest, buyer.owner, buyer.other, seller.eligible_branch, seller.competing_branch, cashier.branch, cashier.other_branch, staff.manager, staff.owner, staff.finance, staff.revoked, staff.suspended_branch, seller.category_only, seller.registration_pending, seller.registration_paused, seller.unavailable, seller.attribute_unknown, seller.wrong_condition, seller.wrong_zone, seller.version_ineligible, seller.merchant_unapproved, seller.eligibility_lost, seller.stock_unknown, seller.offer_holder_lost_eligibility, studio.support, studio.finance, studio.admin in listStorefrontReviews; studio.support, studio.admin in listStudioReviewReports, getStudioReviewReport, decideStudioReviewReport, listStudioMessageReports, getStudioMessageReport, decideStudioMessageReport
+- what the branch's owner wrote reporting the published storefront's visible review's purchase's review: nobody; also studio.support, studio.admin in listStudioReviewReports, getStudioReviewReport, decideStudioReviewReport, listStudioMessageReports, getStudioMessageReport, decideStudioMessageReport
+- the report of the published storefront's visible review's purchase's review's id: nobody; also studio.support, studio.admin in listStudioReviewReports, getStudioReviewReport, decideStudioReviewReport, listStudioMessageReports, getStudioMessageReport, decideStudioMessageReport
+- the published storefront's visible review's purchase's review's response: buyer.owner; also guest, buyer.owner, buyer.other, seller.eligible_branch, seller.competing_branch, cashier.branch, cashier.other_branch, staff.manager, staff.owner, staff.finance, staff.revoked, staff.suspended_branch, seller.category_only, seller.registration_pending, seller.registration_paused, seller.unavailable, seller.attribute_unknown, seller.wrong_condition, seller.wrong_zone, seller.version_ineligible, seller.merchant_unapproved, seller.eligibility_lost, seller.stock_unknown, seller.offer_holder_lost_eligibility, studio.support, studio.finance, studio.admin in listStorefrontReviews; studio.support, studio.admin in listStudioReviewReports, getStudioReviewReport, decideStudioReviewReport, listStudioMessageReports, getStudioMessageReport, decideStudioMessageReport
+- the published storefront's hidden review's purchase's request's id: buyer.owner, seller.eligible_branch
+- the published storefront's hidden review's purchase's offer's id: buyer.owner, seller.eligible_branch
+- the published storefront's hidden review's purchase's reservation's id: buyer.owner
+- the published storefront's hidden review's purchase's id: buyer.owner
+- the published storefront's hidden review's purchase's request's reference: buyer.owner, seller.eligible_branch
+- the published storefront's hidden review's purchase's request's budget: buyer.owner
+- the published storefront's hidden review's purchase's request's description: buyer.owner
+- the published storefront's hidden review's purchase's price: buyer.owner, seller.eligible_branch
+- the published storefront's hidden review's purchase's purchase's reference: buyer.owner
+- the published storefront's hidden review's purchase's review's text: buyer.owner; also studio.support, studio.admin in listStudioReviewReports, getStudioReviewReport, decideStudioReviewReport, listStudioMessageReports, getStudioMessageReport, decideStudioMessageReport
+- the published storefront's hidden review's purchase's review's id: buyer.owner; also studio.support, studio.admin in listStudioReviewReports, getStudioReviewReport, decideStudioReviewReport, listStudioMessageReports, getStudioMessageReport, decideStudioMessageReport
+- what the branch's owner wrote reporting the published storefront's hidden review's purchase's review: nobody; also studio.support, studio.admin in listStudioReviewReports, getStudioReviewReport, decideStudioReviewReport, listStudioMessageReports, getStudioMessageReport, decideStudioMessageReport
+- the report of the published storefront's hidden review's purchase's review's id: nobody; also studio.support, studio.admin in listStudioReviewReports, getStudioReviewReport, decideStudioReviewReport, listStudioMessageReports, getStudioMessageReport, decideStudioMessageReport
+- the published storefront's hidden review's purchase's review's reason for hiding: nobody; also studio.support, studio.admin in listStudioReviewReports, getStudioReviewReport, decideStudioReviewReport, listStudioMessageReports, getStudioMessageReport, decideStudioMessageReport
+- the owning buyer's open case's reference: buyer.owner, studio.support, studio.admin
+- the owning buyer's open case's id: buyer.owner, studio.support, studio.admin
+- the owning buyer's open case's statement: buyer.owner, studio.support, studio.admin
+- the owning buyer's reviewed case's reference: buyer.owner, studio.support, studio.admin
+- the owning buyer's reviewed case's id: buyer.owner, studio.support, studio.admin
+- the owning buyer's reviewed case's statement: buyer.owner, studio.support, studio.admin
+- Studio's internal note on the reviewed case: studio.support, studio.admin
+- Studio's words to the buyer on the reviewed case: buyer.owner, studio.support, studio.admin
+- the owning buyer's resolved case's reference: buyer.owner, studio.support, studio.admin
+- the owning buyer's resolved case's id: buyer.owner, studio.support, studio.admin
+- the owning buyer's resolved case's statement: buyer.owner, studio.support, studio.admin
+- the words to the buyer resolving the resolved case: buyer.owner, studio.support, studio.admin
+- the internal reason resolving the resolved case: studio.support, studio.admin
+- the owning buyer's appealed case's reference: buyer.owner, studio.support, studio.admin
+- the owning buyer's appealed case's id: buyer.owner, studio.support, studio.admin
+- the owning buyer's appealed case's statement: buyer.owner, studio.support, studio.admin
+- the words to the buyer resolving the appealed case: buyer.owner, studio.support, studio.admin
+- the internal reason resolving the appealed case: studio.support, studio.admin
+- the owning buyer's appeal of the appealed case: buyer.owner, studio.support, studio.admin
+- the owning buyer's answered case's reference: buyer.owner, studio.support, studio.admin
+- the owning buyer's answered case's id: buyer.owner, studio.support, studio.admin
+- the owning buyer's answered case's statement: buyer.owner, studio.support, studio.admin
+- the words to the buyer resolving the answered case: buyer.owner, studio.support, studio.admin
+- the internal reason resolving the answered case: studio.support, studio.admin
+- the owning buyer's appeal of the answered case: buyer.owner, studio.support, studio.admin
+- Studio's answer to the answered case's appeal: buyer.owner, studio.support, studio.admin
+- the internal reason answering the answered case's appeal: studio.support, studio.admin
+- the owning buyer's requested case's reference: buyer.owner, studio.support, studio.admin
+- the owning buyer's requested case's id: buyer.owner, studio.support, studio.admin
+- the owning buyer's requested case's statement: buyer.owner, studio.support, studio.admin
+- the owning buyer's studio case's reference: studio.support, studio.admin
+- the owning buyer's studio case's id: studio.support, studio.admin
+- the owning buyer's studio case's statement: studio.support, studio.admin
+- the owning buyer's access case's reference: studio.support, studio.admin
+- the owning buyer's access case's id: studio.support, studio.admin
+- the owning buyer's access case's statement: studio.support, studio.admin
+- the reason studio.support gave opening the account (ended): nobody; also studio.support, studio.admin in listStudioSupportCases, getStudioSupportCase, updateStudioSupportCase, resolveStudioSupportCase, createStudioSupportCase
+- the reason studio.support gave opening the account (support): studio.support (only in searchStudioAccounts, createStudioSupportCase, openStudioAccount, getStudioAccount, revokeStudioAccountSessions, recordStudioAccountRequest); also studio.support, studio.admin in listStudioSupportCases, getStudioSupportCase, updateStudioSupportCase, resolveStudioSupportCase, createStudioSupportCase
+- the reason studio.admin gave opening the account (admin): studio.admin (only in searchStudioAccounts, createStudioSupportCase, openStudioAccount, getStudioAccount, revokeStudioAccountSessions, recordStudioAccountRequest); also studio.support, studio.admin in listStudioSupportCases, getStudioSupportCase, updateStudioSupportCase, resolveStudioSupportCase, createStudioSupportCase
+- the reason studio.support gave opening the account (closed): nobody; also studio.support, studio.admin in listStudioSupportCases, getStudioSupportCase, updateStudioSupportCase, resolveStudioSupportCase, createStudioSupportCase
