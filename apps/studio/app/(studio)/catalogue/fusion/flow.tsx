@@ -597,32 +597,48 @@ function StaleView({
         title={t("catalog.merge.staleTitle")}
         titleRef={shared.titleRef}
       >
-        <p className="secondary">{t("catalog.merge.subtitle")}</p>
+        <p className="secondary">
+          {preview === null
+            ? t("catalog.merge.subtitle")
+            : t("catalog.merge.staleLine", { source: preview.body.source.label, target: preview.body.target.label })}
+        </p>
       </PageHead>
       {state.problem === undefined ? null : (
         <ProblemPanel problem={state.problem} step="preview" doubt={state.uncertain === true} />
       )}
       <div className="recordgrid">
         <div className="stack">
-          {preview === null ? null : (
-            <>
-              <VariantCard id="source" title={t("catalog.merge.sourceSelected")} variant={preview.body.source} />
-              <VariantCard id="target" title={t("catalog.merge.main")} variant={preview.body.target} kept />
-            </>
-          )}
           <CircleCard id="stale" icon="clock" tone="warn" title={t("catalog.merge.staleCard")}>
             <p>{t("catalog.merge.stale")}</p>
-            <p className={state.uncertain === true ? "strong" : "secondary"}>
+            <p className={state.uncertain === true ? "strong" : undefined}>
               {t(state.uncertain === true ? "catalog.merge.maybeMerged" : "catalog.merge.nothingMerged")}
             </p>
-            {preview === null ? null : (
-              <p className="secondary">{t("catalog.merge.previewedAt", { time: preview.at })}</p>
-            )}
           </CircleCard>
+          {preview === null ? null : (
+            <section className="card" aria-labelledby="stale-merge">
+              <h2 id="stale-merge">{t("catalog.merge.staleMerge")}</h2>
+              <dl className="rows">
+                <div className="row">
+                  <dt>{t("catalog.merge.staleInitial")}</dt>
+                  <dd>{preview.at}</dd>
+                </div>
+                <div className="row">
+                  <dt>{t("catalog.merge.staleSource")}</dt>
+                  <dd>{preview.body.source.label}</dd>
+                </div>
+                <div className="row">
+                  <dt>{t("catalog.merge.staleTarget")}</dt>
+                  <dd>{preview.body.target.label}</dd>
+                </div>
+              </dl>
+              <p>{t("catalog.merge.staleKept")}</p>
+            </section>
+          )}
         </div>
         <div className="stack">
           <section className="card" aria-labelledby="stale-actions">
-            <h2 id="stale-actions">{t("catalog.merge.actions")}</h2>
+            <h2 id="stale-actions">{t(state.reason === "" ? "catalog.merge.actions" : "catalog.merge.reasonKept")}</h2>
+            {state.reason === "" ? null : <p>{state.reason}</p>}
             <form action={shared.act} onSubmit={onSend} className="decision">
               <input type="hidden" name="source" value={state.source} />
               <input type="hidden" name="target" value={state.target} />

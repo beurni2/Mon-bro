@@ -46,7 +46,7 @@ async function noFullPhone(page: Page): Promise<void> {
   expect(text).not.toMatch(/(?:\d[\s.\u00a0\u202f-]?){8,}/u);
 }
 
-test("the queue lists each dossier with its status, branches, documents and when it was received (F38)", async ({
+test("the queue lists each dossier with its branches, status, documents, arrival and its button (F35)", async ({
   page,
   context,
 }) => {
@@ -69,13 +69,23 @@ test("the queue lists each dossier with its status, branches, documents and when
   await expect(filters.getByRole("link", { name: "Tous les dossiers" })).toHaveAttribute("aria-current", "page");
   const table = page.getByRole("table", { name: "Dossiers de vérification" });
   await expect(table.getByRole("row")).toHaveCount(2);
-  await expect(table.getByRole("row").nth(1)).toContainText(
-    /Comptoir Issa\s*En examen\s*1\s*1\s*1er\s+décembre à 10:05/u,
+  await expect(table.getByRole("columnheader")).toHaveText([
+    "Dossier et boutiques",
+    "État et pièces",
+    "Arrivée et action",
+  ]);
+  await expect(table.getByRole("row").nth(1)).toHaveText(
+    /^Comptoir Issa\s*1\sboutique\s*En examen\s*1\spièce\s*1er\s+décembre à 10:05\s*Ouvrir le dossier · Comptoir Issa$/u,
   );
-  await expect(table.getByRole("link", { name: "Comptoir Issa" })).toHaveAttribute(
+  await expect(table.getByRole("link", { name: "Ouvrir le dossier · Comptoir Issa" })).toHaveAttribute(
     "href",
     "/boutiques/ver_comptoir_issa",
   );
+  await expect(
+    page.getByText("L’examen de la boutique et l’éligibilité aux Plans d’offre restent deux états distincts.", {
+      exact: true,
+    }),
+  ).toBeVisible();
   // The rail's Boutiques is built now, and marks the page.
   await expect(page.getByRole("link", { name: "Boutiques" })).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("list", { name: "Pas encore disponibles" }).getByRole("listitem")).toHaveCount(1);
@@ -94,10 +104,10 @@ test("a filter asks the API for its status, keeps itself in each dossier's link,
   await expect(page.getByRole("link", { name: "En examen" })).toHaveAttribute("aria-current", "page");
   const table = page.getByRole("table", { name: "Dossiers de vérification · En examen" });
   await expect(table.getByRole("row")).toHaveCount(5);
-  await expect(table.getByRole("row").nth(4)).toContainText(
-    /Wend Électronique\s*Dossier incomplet\s*1\s*0\s*Pas encore envoyé/u,
+  await expect(table.getByRole("row").nth(4)).toHaveText(
+    /^Wend Électronique\s*1\sboutique\s*Dossier incomplet\s*0\spièce\s*Pas encore envoyé\s*Ouvrir le dossier · Wend Électronique$/u,
   );
-  await expect(table.getByRole("link", { name: "Maison Awa" })).toHaveAttribute(
+  await expect(table.getByRole("link", { name: "Ouvrir le dossier · Maison Awa" })).toHaveAttribute(
     "href",
     "/boutiques/ver_maison_awa?file=submitted",
   );
