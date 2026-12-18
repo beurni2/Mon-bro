@@ -1,0 +1,98 @@
+
+ RUN  v5.1.2 /tmp/wt-gatea/tests
+
+migrate: applied 0001_close_data_api.sql
+migrate: applied 0002_shared_rules.sql
+migrate: applied 0003_identity_geography.sql
+migrate: applied 0004_sign_in.sql
+migrate: applied 0005_geography_commands.sql
+migrate: applied 0006_merchants.sql
+migrate: applied 0007_uploads.sql
+migrate: applied 0008_verification.sql
+migrate: applied 0009_upload_retention.sql
+migrate: applied 0010_catalog.sql
+migrate: applied 0011_stock.sql
+migrate: applied 0012_staff.sql
+migrate: applied 0013_switches.sql
+migrate: applied 0014_category_schemas.sql
+migrate: applied 0015_catalog_entries.sql
+migrate: applied 0016_catalog_search.sql
+migrate: applied 0017_catalog_images.sql
+migrate: applied 0018_branch_products.sql
+migrate: applied 0019_eligibility.sql
+migrate: applied 0020_submissions.sql
+migrate: applied 0021_suggestions.sql
+migrate: applied 0022_read_limits.sql
+migrate: applied 0023_requests.sql
+migrate: applied 0024_leads.sql
+migrate: applied 0025_offers.sql
+migrate: applied 0026_threads.sql
+migrate: applied 0027_reservations.sql
+migrate: applied 0028_stock_exceptions.sql
+migrate: applied 0029_handover.sql
+migrate: applied 0030_reviews.sql
+migrate: applied 0031_branch_photo_copies.sql
+migrate: applied 0032_support_cases.sql
+migrate: applied 0033_account_access.sql
+migrate: applied 0034_moderation.sql
+migrate: applied 0035_request_moderation.sql
+ ✓ src/privacy/scanner.test.ts > the leak scanner > passes a health check that answers as the contract says 95ms
+ ✓ src/privacy/scanner.test.ts > the leak scanner > catches a field the contract allows but the audience's whitelist doesn't list 26ms
+ ✓ src/privacy/harness.test.ts > the harness > passes an app without faults, hidden objects included 247ms
+ ✓ src/privacy/scanner.test.ts > the leak scanner > catches a field the contract doesn't name, and the number it carries 42ms
+ ✓ src/privacy/scanner.test.ts > the leak scanner > catches a sentinel in a body, for the roles that may not see it only 38ms
+ ✓ src/privacy/scanner.test.ts > the leak scanner > lets a further reader see a sentinel only in its own operations, and catches it elsewhere 66ms
+ ✓ src/privacy/scanner.test.ts > the leak scanner > catches a sentinel its readers see only in other operations' answers, for every role 31ms
+ ✓ src/privacy/scanner.test.ts > the leak scanner > catches a sentinel in a header, even one the API's answers have 28ms
+ ✓ src/privacy/scanner.test.ts > the leak scanner > catches a 429 without Retry-After, or with one that isn't the body's wait 75ms
+ ✓ src/privacy/harness.test.ts > the harness > catches a registered route with no row, and one that isn't in the contract 29ms
+ ✓ src/privacy/harness.test.ts > the harness > catches a row for a route that isn't registered 164ms
+ ✓ src/privacy/scanner.test.ts > the leak scanner > catches a header the API's answers don't have, whatever it carries, and Retry-After off a 429 23ms
+ ✓ src/privacy/scanner.test.ts > the leak scanner > catches an answer without no-store, a status the operation doesn't declare, and a body off its schema 89ms
+ ✓ src/privacy/scanner.test.ts > the leak scanner > catches a phone number, a token, a sentinel and a field the API's lines don't have, in a log line 23ms
+ ✓ src/privacy/scanner.test.ts > the leak scanner > catches the fake Storage's address out of place: in a body, in a header, in a log line (T14, T57) 125ms
+ ✓ src/privacy/harness.test.ts > the harness > catches a row whose cells aren't exactly the world's roles 19ms
+ ✓ src/privacy/harness.test.ts > the harness > catches an answer that isn't the cell's 11ms
+ ✓ src/privacy/harness.test.ts > the harness > catches a hidden object whose 404 differs from a guessed id's, in its message or a header 228ms
+ ✓ src/privacy/scanner.test.ts > the leak scanner > finds no storage mark in an upload's status words 99ms
+ ✓ src/privacy/scanner.test.ts > the leak scanner > lets a signed upload URL through only at createUpload's upload_url, for its caller, of its own upload 18ms
+ ✓ src/privacy/scanner.test.ts > the leak scanner > lets a signed read URL through only at a photo's url, for whoever reads it there, and a document's at its read URL 29ms
+ ✓ src/privacy/scanner.test.ts > the leak scanner > lets a public square through only in an image's sizes, of its own image, at its own side (ADR-046) 45ms
+ ✓ src/privacy/scanner.test.ts > the leak scanner > finds a number however it's written, each form on its own 1ms
+ ✓ src/privacy/scanner.test.ts > the leak scanner > finds a sentinel spaced as French copy writes it, or percent-encoded, in a body or a header 20ms
+ ✓ src/privacy/scanner.test.ts > the leak scanner > catches an answer that echoes what the request carried: a cookie, a user agent, a client's request id 24ms
+ ✓ src/privacy/harness.test.ts > the harness > catches a hidden object that answers FORBIDDEN, and a guessed id that isn't NOT_FOUND 99ms
+ ✓ src/privacy/harness.test.ts > the harness > lets a route answer UNAUTHENTICATED before any lookup, the same for every id, and catches one that doesn't 187ms
+ ✓ src/privacy/matrix.test.ts > the privacy matrix, from getHealth to getStudioCatalogSuggestion > lists section 9's roles, each either in the world now or pending with the slice that makes it 99ms
+ ✓ src/privacy/matrix.test.ts > the privacy matrix, from getHealth to getStudioCatalogSuggestion > fixes each sign-in number's code before it's asked for, and plants it for no answer and no log line 1ms
+ ✓ src/privacy/matrix.test.ts > the privacy matrix, from getHealth to getStudioCatalogSuggestion > has one row for each operation the API builds, and none for any other 11ms
+ ✓ src/privacy/matrix.test.ts > the privacy matrix, from getHealth to getStudioCatalogSuggestion > plays every row in exactly one part, in the matrix's order 1ms
+ ✓ src/privacy/harness.test.ts > the harness > holds a FORBIDDEN cell marked beforeLookup to the same answer for a guessed id, and only such a cell 371ms
+ ✓ src/privacy/harness.test.ts > the harness > holds a RATE_LIMITED cell marked beforeLookup to the same answer for a guessed id, and an unmarked one to NOT_FOUND 237ms
+ ✓ src/privacy/harness.test.ts > the harness > catches a value a cell's request planted, echoed back or logged, and a session's token echoed back 70ms
+ ✓ src/privacy/harness.test.ts > the harness > catches a code in a header of the answer's own, and a challenge the answer handed out in a log line 51ms
+ ✓ src/privacy/scanner.test.ts > the leak scanner > catches a value hidden under pino's own field names, repeated or not the process's own 14ms
+ ✓ src/privacy/scanner.test.ts > the leak scanner > doesn't take pino's time, an id's digits or a duration for a phone number 0ms
+ ✓ src/privacy/scanner.test.ts > the leak scanner > finds a sentinel exactly where reading each of its forms in the text would, in the sentinels' order 1060ms
+ ✓ src/privacy/scanner.test.ts > the leak scanner > refuses a form added to a sentinel once it's been scanned, rather than leaving it unscanned 1ms
+ ✓ src/privacy/harness.test.ts > the harness > scans a step's answers and the world's values planted during a request, and passes an honest app 173ms
+ ✓ src/privacy/harness.test.ts > the harness > catches a cell that expects UNAUTHENTICATED of a public operation 14ms
+ ✓ src/privacy/harness.test.ts > the harness > catches a path id in a log line 134ms
+ ✓ src/privacy/harness.test.ts > the harness > catches a row with ids whose malformed ids would go unprobed: no state where the database answers 29ms
+ ✓ src/privacy/harness.test.ts > the harness > catches a malformed id that's echoed back 126ms
+ ✓ src/privacy/harness.test.ts > the world's numbers > never draws one twice in a run, so no two cells share a number's sign-in limits 42ms
+ ✓ src/privacy/harness.test.ts > the world's numbers > draws a part's numbers from its own share of the range, so worlds side by side never take one number 15ms
+ ✓ src/privacy/harness.test.ts > the world's numbers > never end in a planted code, nor is a code ever a number's last six digits (a guard for whole numbers in answers) 14ms
+ ✓ src/privacy/harness.test.ts > the world's ids and names > hold letters only after their prefix, so no planted code or number sits inside one 23ms
+ ✓ src/privacy/harness.test.ts > Fastify's route listing and the contract's paths > reads a child that adds a segment, or the rest of its parent's last one, and refuses any other line 1ms
+ ✓ src/privacy/harness.test.ts > Fastify's route listing and the contract's paths > matches a step's path to the contract's, an id in each parameter and no more 0ms
+ ✓ src/privacy/harness.test.ts > Fastify's route listing and the contract's paths > takes the most literal of the operations a step's path matches, as the router does 0ms
+ ✓ src/privacy/matrix.test.ts > the privacy matrix, from getHealth to getStudioCatalogSuggestion > finds nothing wrong in any cell, answer or log line 110104ms
+ ✓ src/privacy/matrix-catalog.test.ts > the privacy matrix, from searchVariants to revokeCatalogImage > finds nothing wrong in any cell, answer or log line 109787ms
+ ✓ src/privacy/matrix-demand.test.ts > the privacy matrix, from previewIntent to removeStudioIntent > finds nothing wrong in any cell, answer or log line 308721ms
+
+ Test Files  5 passed (5)
+      Tests  54 passed (54)
+   Start at  23:43:08
+   Duration  318.58s (tests 99%)
+

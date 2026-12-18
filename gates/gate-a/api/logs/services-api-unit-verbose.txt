@@ -1,0 +1,254 @@
+
+ RUN  v5.1.2 /tmp/wt-gatea/services/api
+
+ ✓ src/authz/decide.test.ts > the authorization module > a guest (spec §32) > is asked to sign in for anything that isn't public 3ms
+ ✓ src/authz/decide.test.ts > the authorization module > a guest (spec §32) > goes on from a right Studio code towards Studio only with an active Studio role (T21) 1ms
+ ✓ src/authz/decide.test.ts > the authorization module > a guest (spec §32) > lets anyone read a published storefront, the same with a session or without; an unpublished one is missing to all, its own staff included (T7, T16) 2ms
+ ✓ src/authz/decide.test.ts > the authorization module > a guest (spec §32) > shows a branch's photos while its storefront is published and neither it nor its merchant is suspended (ADR-056, FQ89) 1ms
+ ✓ src/authz/decide.test.ts > the authorization module > the session check, before a request's body is read (T7) > lets any signed-in actor end its own session 0ms
+ ✓ src/authz/decide.test.ts > the authorization module > the session check, before a request's body is read (T7) > lets an app account call the app's operations, and asks a Studio session to sign in to the app 0ms
+ ✓ src/authz/decide.test.ts > the authorization module > a buyer's own account (spec §32) > is the buyer's alone; another account's answers as if it didn't exist (T7) 0ms
+ ✓ src/authz/decide.test.ts > the authorization module > a buyer's own account (spec §32) > isn't reached from a Studio session, which isn't the app's 0ms
+ ✓ src/authz/decide.test.ts > the authorization module > a buyer's support case (spec §17, §32; B30) > is its buyer's alone: to another buyer, a shop's owner or its staff it's missing (T7) 0ms
+ ✓ src/authz/decide.test.ts > the authorization module > a buyer's support case (spec §17, §32; B30) > is missing to its own account's buyer once Studio opened it, a number perhaps in other hands 0ms
+ ✓ src/authz/decide.test.ts > the authorization module > a buyer's support case (spec §17, §32; B30) > isn't reached from a Studio session, which reads cases through Studio's own operations 0ms
+ ✓ src/authz/decide.test.ts > the authorization module > a buyer's suggestion of a missing product (cat §6.3; FQ55) > is its buyer's alone: to another buyer, a shop's owner or its staff it's missing (T7) 0ms
+ ✓ src/authz/decide.test.ts > the authorization module > a buyer's suggestion of a missing product (cat §6.3; FQ55) > isn't reached from a Studio session, which reads it through Studio's own operations 0ms
+ ✓ src/authz/decide.test.ts > the authorization module > a buyer's request and own uploads (spec §4; T7, T8, T14) > shows a request to its buyer alone: to another buyer, a shop's owner or its staff it's missing 0ms
+ ✓ src/authz/decide.test.ts > the authorization module > a buyer's request and own uploads (spec §4; T7, T8, T14) > shows a reservation and its code to its buyer alone: to another buyer, the branch's owner or its cashier it's missing (T13) 0ms
+ ✓ src/authz/decide.test.ts > the authorization module > a buyer's request and own uploads (spec §4; T7, T8, T14) > shows a buyer's upload to its uploader alone, and only for a buyer's purpose 0ms
+ ✓ src/authz/decide.test.ts > the authorization module > a buyer's request and own uploads (spec §4; T7, T8, T14) > isn't reached from a Studio session, which reads requests through Studio's own operations 1ms
+ ✓ src/authz/decide.test.ts > the authorization module > a merchant's roles (spec §18; T20) > give the owner the merchant's full record, its changes and its staff 0ms
+ ✓ src/authz/decide.test.ts > the authorization module > a merchant's roles (spec §18; T20) > refuse the merchant's record, changes and staff to its other staff, who can see it, and hide a grant from them 2ms
+ ✓ src/authz/decide.test.ts > the authorization module > a merchant's roles (spec §18; T20) > show an invitation to the account of the number it was sent to, then only to the account that accepted it (T7, T21) 1ms
+ ✓ src/authz/decide.test.ts > the authorization module > a merchant's roles (spec §18; T20) > hide a merchant from a competitor, its staff and a buyer (T7, T10) 1ms
+ ✓ src/authz/decide.test.ts > the authorization module > a merchant's roles (spec §18; T20) > show a branch to the owner and to that branch's own staff, and hide it from another branch's (T7) 0ms
+ ✓ src/authz/decide.test.ts > the authorization module > a merchant's roles (spec §18; T20) > let the owner or a manager there change a branch and its stock; refuse its other staff; hide it from other branches' 0ms
+ ✓ src/authz/decide.test.ts > the authorization module > a merchant's roles (spec §18; T20) > never take a merchant-wide grant from anyone but the owner 0ms
+ ✓ src/authz/decide.test.ts > the authorization module > a merchant's roles (spec §18; T20) > never let a grant at one merchant reach another's branch with the same id 0ms
+ ✓ src/authz/decide.test.ts > the authorization module > a merchant's roles (spec §18; T20) > combine the roles of several grants at one branch 0ms
+ ✓ src/authz/decide.test.ts > the authorization module > a grant's validity, by the server's clock (spec §26; T1) > counts from its start until it ends or is revoked, the end itself excluded 0ms
+ ✓ src/authz/decide.test.ts > the authorization module > a grant's validity, by the server's clock (spec §26; T1) > gives nothing once revoked or expired: a revoked manager is hidden, as anyone outside 1ms
+ ✓ src/authz/decide.test.ts > the authorization module > the active branch the phone shows (T6, T20) > isn't part of an actor: only the grants decide 0ms
+ ✓ src/authz/decide.test.ts > the authorization module > a capability at a branch (spec §18; T20; FQ35) > is the role's: the owner anywhere at its merchant, each other role at its own branch 1ms
+ ✓ src/authz/decide.test.ts > the authorization module > a capability at a branch (spec §18; T20; FQ35) > is nothing at another branch or merchant, which doesn't exist for them (T7) 0ms
+ ✓ src/authz/decide.test.ts > the authorization module > a capability at a branch (spec §18; T20; FQ35) > ends with its grant: before its start, at its end, once revoked 0ms
+ ✓ src/authz/decide.test.ts > the authorization module > a capability at a branch (spec §18; T20; FQ35) > adds two roles' capabilities at one branch, and lists them in the contract's order 0ms
+ ✓ src/authz/decide.test.ts > the authorization module > a proposal of a missing product (proposeVariant; M07; T7, T20) > comes from whoever's tasks at the branch name a variant: the owner, a manager, a sales clerk 1ms
+ ✓ src/authz/decide.test.ts > the authorization module > a proposal of a missing product (proposeVariant; M07; T7, T20) > is refused to the branch's cashier and finance, who see it; hidden from anyone else 0ms
+ ✓ src/authz/decide.test.ts > the authorization module > a proposal of a missing product (proposeVariant; M07; T7, T20) > comes with a cashier's grant once another role there names a variant 0ms
+ ✓ src/authz/decide.test.ts > the authorization module > uploads (createUpload, getUpload; ADR-010, T6, T7) > takes a verification document from the merchant's owner alone, who alone submits it 0ms
+ ✓ src/authz/decide.test.ts > the authorization module > uploads (createUpload, getUpload; ADR-010, T6, T7) > takes a photo from the owner or whoever holds manage_branches at one of its branches (FQ35) 0ms
+ ✓ src/authz/decide.test.ts > the authorization module > uploads (createUpload, getUpload; ADR-010, T6, T7) > takes an offer's photo also from whoever answers requests at one of its branches (spec §18; T71) 1ms
+ ✓ src/authz/decide.test.ts > the authorization module > uploads (createUpload, getUpload; ADR-010, T6, T7) > counts only active grants: a revoked manager is refused as staff no longer is 0ms
+ ✓ src/authz/decide.test.ts > the authorization module > uploads (createUpload, getUpload; ADR-010, T6, T7) > shows an upload to its uploader alone, while they may still make it; to anyone else it's missing 0ms
+ ✓ src/authz/decide.test.ts > the authorization module > Studio (spec §32: least privilege, staff MFA) > lets a Studio session through with a role the operation names, its second factor verified 0ms
+ ✓ src/authz/decide.test.ts > the authorization module > Studio (spec §32: least privilege, staff MFA) > refuses before anything is looked up: another role, no second factor, an app session (T21) 0ms
+ ✓ src/authz/decide.test.ts > the authorization module > Studio (spec §32: least privilege, staff MFA) > opens any account but the operator's own (ADR-058); an access is its operator's alone, missing to another (T7) 0ms
+ ✓ src/authz/decide.test.ts > the authorization module > Studio (spec §32: least privilege, staff MFA) > keeps an access live from its opening to its hour, while its case hasn't been resolved since (ADR-058; T1) 0ms
+ ✓ src/authz/decide.test.ts > the authorization module > Studio (spec §32: least privilege, staff MFA) > gives a Studio session nothing in Espace Pro 0ms
+ ✓ src/image.test.ts > Dockerfile > has one base, pinned by digest, at .nvmrc's major, for both stages 4ms
+ ✓ src/image.test.ts > Dockerfile > installs pnpm and its x86-64 Linux binary only from the tarballs the lockfile pins, and runs nothing else but the frozen install 3ms
+ ✓ src/image.test.ts > Dockerfile > copies the workspace's files and the manifests of the API and the packages it needs before it installs 6ms
+ ✓ src/image.test.ts > Dockerfile > copies into the image pnpm's tree once, then each needed package's source and the files it reads, each to its own place 3ms
+ ✓ src/image.test.ts > Dockerfile > brings every file the copied code imports by a relative path, outside tests and their doubles 50ms
+ ✓ src/image.test.ts > Dockerfile > has exactly the instructions each stage needs, in order 1ms
+ ✓ src/image.test.ts > Dockerfile > runs the API as node, in production, from its folder, with the command a bare run starts 1ms
+ ✓ src/image.test.ts > Dockerfile > names no secret, key, password or environment file in what it sets or copies, and adds nothing from outside 1ms
+ ✓ src/image.test.ts > Dockerfile > is what services/api's `build` script builds and checks 0ms
+ ✓ src/image.test.ts > Dockerfile.dockerignore > is an allowlist: everything out, then exactly what the Dockerfile copies, then tests, their doubles, node_modules and dotfiles 1ms
+ ✓ src/image.test.ts > Dockerfile.dockerignore > lets nothing of the repository's records, renders, history, migrations or secrets in 0ms
+ ✓ src/image.test.ts > Dockerfile.dockerignore > sits beside the Dockerfile, named after it, where Docker's builder reads it in place of the root's 0ms
+ ✓ src/image.test.ts > Dockerfile.dockerignore > has a root .dockerignore that lets nothing in, for a builder that reads only the root's 0ms
+ ✓ src/image.test.ts > strayFiles > finds what isn't TypeScript, JSON, YAML or Supabase's pinned root, and any dotfile, in the image's listing 0ms
+ ✓ src/image.test.ts > devToolPaths > looks for each dev tool as pnpm stores it and under its own name, in every node_modules folder 0ms
+ ✓ src/storage/supabase.test.ts > the storage configuration > takes the project's address and a secret key 2ms
+ ✓ src/storage/supabase.test.ts > the storage configuration > refuses {"SUPABASE_SECRET_KEY":"sb_secret_AbCdEf0123456789_xyz"}, naming SUPABASE_URL and quoting nothing 0ms
+ ✓ src/storage/supabase.test.ts > the storage configuration > refuses {"SUPABASE_URL":"http://abcdefghijklmnopqrst.supabase.co","SUPABASE_SECRET_KEY":"sb_secret_AbCdEf0123456789_xyz"}, naming SUPABASE_URL and quoting nothing 0ms
+ ✓ src/storage/supabase.test.ts > the storage configuration > refuses {"SUPABASE_URL":"https://abcdefghijklmnopqrst.supabase.co.evil.test","SUPABASE_SECRET_KEY":"sb_secret_AbCdEf0123456789_xyz"}, naming SUPABASE_URL and quoting nothing 0ms
+ ✓ src/storage/supabase.test.ts > the storage configuration > refuses {"SUPABASE_URL":"https://abcdefghijklmnopqrst.supabase.co"}, naming SUPABASE_SECRET_KEY and quoting nothing 0ms
+ ✓ src/storage/supabase.test.ts > the storage configuration > refuses {"SUPABASE_URL":"https://abcdefghijklmnopqrst.supabase.co","SUPABASE_SECRET_KEY":"eyJhbGciOi.legacy.key"}, naming SUPABASE_SECRET_KEY and quoting nothing 0ms
+ ✓ src/storage/supabase.test.ts > the storage configuration > refuses {"SUPABASE_URL":"https://abcdefghijklmnopqrst.supabase.co","SUPABASE_SECRET_KEY":"sb_publishable_AbCdEf0123456789"}, naming SUPABASE_SECRET_KEY and quoting nothing 0ms
+ ✓ src/storage/supabase.test.ts > the Supabase storage adapter > signs an upload with the key in apikey and Authorization, never overwriting, following no redirect 27ms
+ ✓ src/storage/supabase.test.ts > the Supabase storage adapter > refuses a signed answer for another object, or without its token 3ms
+ ✓ src/storage/supabase.test.ts > the Supabase storage adapter > signs reads of several objects in one call, with the key, for the seconds asked, following no redirect 2ms
+ ✓ src/storage/supabase.test.ts > the Supabase storage adapter > asks Storage nothing when there's nothing to sign 0ms
+ ✓ src/storage/supabase.test.ts > the Supabase storage adapter > refuses a read Storage couldn't sign, and a signed answer for another object, without its token, or short 6ms
+ ✓ src/storage/supabase.test.ts > the Supabase storage adapter > names a signed read URL's download, so Storage serves it as an attachment under that name 0ms
+ ✓ src/storage/supabase.test.ts > the Supabase storage adapter > names a public object's address with no call to Storage, and no other bucket's (ADR-046) 1ms
+ ✓ src/storage/supabase.test.ts > the Supabase storage adapter > reads an object's bytes, and an absent one as absent 2ms
+ ✓ src/storage/supabase.test.ts > the Supabase storage adapter > stops reading an object past the most asked for 1ms
+ ✓ src/storage/supabase.test.ts > the Supabase storage adapter > reads a long answer that isn't the object as a failure, never as a file too large 3ms
+ ✓ src/storage/supabase.test.ts > the Supabase storage adapter > puts an object with its type, its Cache-Control and whether it may replace one 0ms
+ ✓ src/storage/supabase.test.ts > the Supabase storage adapter > removes objects by their paths, in the bucket's own call 0ms
+ ✓ src/storage/supabase.test.ts > the Supabase storage adapter > reads a removal's answer listing every object it removed, a few hundred bytes each, past 64 KB 4ms
+ ✓ src/storage/supabase.test.ts > the Supabase storage adapter > tells Storage's refusal and its "exists" from a passing failure, by the status Storage meant 3ms
+ ✓ src/storage/supabase.test.ts > the Supabase storage adapter > names the operation and the status in a failure, never a URL, a path, a token or the key 1ms
+ ✓ src/storage/supabase.test.ts > the Supabase storage adapter > reads Storage's not-found in either form, and a bare 404 as nothing of Storage's 3ms
+ ✓ src/catalog-entry-rules.test.ts > the attributes an entry states > fit when each names a key of the schema version once, with its type and, for a choice, one of its values 2ms
+ ✓ src/catalog-entry-rules.test.ts > the attributes an entry states > don't fit with a key the version doesn't hold, a key twice, another type or a value outside the choices 0ms
+ ✓ src/catalog-entry-rules.test.ts > the attributes an entry states > state every required attribute, for a generic entry (FQ53) 0ms
+ ✓ src/catalog-entry-rules.test.ts > the attributes an entry states > name, for a family, only keys of the schema version as required 0ms
+ ✓ src/catalog-entry-rules.test.ts > a variant before its first publication (FQ53) > is exact, with a brand and a model, or generic, with neither 0ms
+ ✓ src/catalog-entry-rules.test.ts > a variant before its first publication (FQ53) > names the field that's missing, or that a generic entry holds 0ms
+ ✓ src/catalog-entry-rules.test.ts > a version after the first publication (T64; CAT-07; cat §8.2) > may change the title, aliases, the barcode, a newly stated attribute, a newly allowed condition and review 0ms
+ ✓ src/catalog-entry-rules.test.ts > a version after the first publication (T64; CAT-07; cat §8.2) > may not change a stated attribute's value, nor leave it out 1ms
+ ✓ src/catalog-entry-rules.test.ts > a version after the first publication (T64; CAT-07; cat §8.2) > may not change the brand, the model, the grade, whether it's generic or the pack 0ms
+ ✓ src/catalog-entry-rules.test.ts > a version after the first publication (T64; CAT-07; cat §8.2) > reads a pack by its count and its size in base units, whatever the unit or the container's name 1ms
+ ✓ src/catalog-entry-rules.test.ts > a version after the first publication (T64; CAT-07; cat §8.2) > may not take back an allowed condition 0ms
+ ✓ src/catalog-entry-rules.test.ts > a version after the first publication (T64; CAT-07; cat §8.2) > may not change a family's required attributes, though their order doesn't matter 0ms
+ ✓ src/catalog-entry-rules.test.ts > a version after the first publication (T64; CAT-07; cat §8.2) > may not state a new attribute for a family, which would narrow what its published variants mean 0ms
+ ✓ src/catalog-entry-rules.test.ts > a value as a card shows it > reads a number in French with its unit, a choice by its label and a yes-or-no as Oui or Non 0ms
+ ✓ src/catalog-entry-rules.test.ts > a value as a card shows it > groups thousands with a narrow no-break space and writes decimals with a comma 0ms
+ ✓ src/catalog-entry-rules.test.ts > a value as a card shows it > throws on a value its attribute can't hold, which the checks keep out 1ms
+ ✓ src/catalog-checks.test.ts > the checks before publishing > answers each check in the contract's order, every one passing for a complete variant 3ms
+ ✓ src/catalog-checks.test.ts > the checks before publishing > fails `schema` when the draft follows an older schema version, or the category has none published 0ms
+ ✓ src/catalog-checks.test.ts > the checks before publishing > fails `required_attributes` when a variant leaves out what its schema or its family requires 0ms
+ ✓ src/catalog-checks.test.ts > the checks before publishing > fails `image` without the placeholder, and with it outside `dev` 0ms
+ ✓ src/catalog-checks.test.ts > the checks before publishing > passes `image` with a library image allowed on the entry, anywhere 0ms
+ ✓ src/catalog-checks.test.ts > the checks before publishing > passes `duplicates` once every probable duplicate is named different, never when Stage 1 refuses 0ms
+ ✓ src/catalog-checks.test.ts > the checks before publishing > fails `conditions` for a variant that allows none 0ms
+ ✓ src/catalog-checks.test.ts > the checks before publishing > fails `family` when the family is unpublished, archived at a first publication, or states another value 0ms
+ ✓ src/catalog-checks.test.ts > the checks before publishing > checks a family's schema, image and duplicates, and passes it on what binds only variants 1ms
+ ✓ src/catalog-checks.test.ts > the checks before publishing > names every failed check at once, in the contract's order 0ms
+ ✓ src/catalog-checks.test.ts > probable duplicates > finds a family by its folded title or an alias, either way 2ms
+ ✓ src/catalog-checks.test.ts > probable duplicates > finds a variant by its exact attributes, whatever its title, aliases or container 1ms
+ ✓ src/catalog-checks.test.ts > probable duplicates > finds a carried-over variant, with no model and fewer attributes, beside a new exact one 0ms
+ ✓ src/catalog-checks.test.ts > probable duplicates > keeps variants apart by brand, model, grade, kind, pack or any attribute both state 1ms
+ ✓ src/media/check.test.ts > the worker's check of a file (T14) > knows the four types by their first bytes 27ms
+ ✓ src/media/check.test.ts > the worker's check of a file (T14) > writes a JPEG again without its camera, location, author or XMP, turned upright 11ms
+ ✓ src/media/check.test.ts > the worker's check of a file (T14) > writes a PNG again as a PNG, without its EXIF 10ms
+ ✓ src/media/check.test.ts > the worker's check of a file (T14) > writes a catalog photograph's WebP again as WebP, without its camera, location, author or XMP 20ms
+ ✓ src/catalog-text.test.ts > folding > drops accents and case, reads ligatures as letters, and makes every other run one space 4ms
+ ✓ src/catalog-text.test.ts > folding > reads compatibility forms as the letters they stand for 0ms
+ ✓ src/catalog-text.test.ts > folding > splits a search into its folded words, each once, a number and its unit one word 2ms
+ ✓ src/catalog-text.test.ts > sizes > writes a number plainly, without an exponent 1ms
+ ✓ src/catalog-text.test.ts > sizes > compares sizes in grams and millilitres, so 0.75 l and 750 ml are one 1ms
+ ✓ src/catalog-text.test.ts > sizes > writes a size in French: a decimal comma, a narrow no-break space between thousands, L for litres 0ms
+ ✓ src/catalog-text.test.ts > the equivalence key (spec §6, §26) > is one for one pack however it's written 0ms
+ ✓ src/catalog-text.test.ts > the equivalence key (spec §6, §26) > leaves the container's name out, and keeps a 25 kg bag apart from five 5 kg bags 1ms
+ ✓ src/catalog-text.test.ts > the equivalence key (spec §6, §26) > tells brands, grades, sizes and specs apart, and reads specs in any order 1ms
+ ✓ src/catalog-text.test.ts > the equivalence key (spec §6, §26) > adds a catalog variant's folded model after the rest, and reads a key without one as Stage 1's 2ms
+ ✓ src/catalog-text.test.ts > the label > writes the product, its brand, its grade, its pack and its specs 0ms
+ ✓ src/catalog-text.test.ts > the label > writes a pack of several 0ms
+ ✓ src/catalog-text.test.ts > the search text > holds every folded word once, each number whole, the size also in one word and in its other units 1ms
+ ✓ src/media/check.test.ts > the worker's check of a file (T14) > refuses a catalog photograph whose checked shorter side is under its minimum, as dimensions 288ms
+ ✓ src/media/check.test.ts > the worker's check of a file (T14) > brings a large image inside 4 096 pixels on its longer side 51ms
+ ✓ src/media/check.test.ts > the worker's check of a file (T14) > keeps a whole PDF as it came 1ms
+ ✓ src/authz/projections.test.ts > project > copies only the fields the audience's whitelist names 2ms
+ ✓ src/authz/projections.test.ts > project > refuses a schema the audience has no list for 1ms
+ ✓ src/authz/projections.test.ts > project > refuses an object or a list where the whitelist names a plain value, which would go out whole 0ms
+ ✓ src/authz/projections.test.ts > project > projects a nested object and a list of them by their own whitelists 1ms
+ ✓ src/authz/projections.test.ts > the storefront's preview (W03; T9, T16) > carries exactly the public storefront's fields, so the owner sees what a guest will 1ms
+ ✓ src/authz/projections.test.ts > the storefront's preview (W03; T9, T16) > keeps the owner's record, and Studio's reasons in it, out of a branch's answer and the storefront 1ms
+ ✓ src/authz/projections.test.ts > the storefront's preview (W03; T9, T16) > drops a merchant's or branch's own id, a number or a member of staff put beside it 0ms
+ ✓ src/authz/projections.test.ts > a tagged union (T9; cat §3.1's attributes) > projects each value by its member's own list, chosen by its tag 0ms
+ ✓ src/authz/projections.test.ts > a tagged union (T9; cat §3.1's attributes) > refuses a value whose tag isn't one of the union's 1ms
+ ✓ src/authz/projections.test.ts > a tagged union (T9; cat §3.1's attributes) > agrees with the contract's discriminators, and names every union a whitelist carries 2ms
+ ✓ src/time/clock.test.ts > the time module > writes the server's time to the millisecond, dropping the microseconds, never rounding up (T1) 2ms
+ ✓ src/time/clock.test.ts > the time module > takes a sample only as whole microseconds, under READ COMMITTED 2ms
+ ✓ src/time/clock.test.ts > the time module > refuses any environment but dev and prod, before asking the database anything (T5) 3ms
+ ✓ src/time/clock.test.ts > the time module > refuses to run prod on a database that has a dev clock (T5) 1ms
+ ✓ src/time/clock.test.ts > the time module > refuses to run dev without a dev clock as db/dev/dev_clock.sql makes it 2ms
+ ✓ src/time/clock.test.ts > the time module > gives the tests a fake clock that refuses another isolation too 1ms
+ ✓ src/time/clock.test.ts > the time module > moves the fake clock's samples by an offset as dev's does, leaving real time (ADR-039) 1ms
+ ✓ src/media/check.test.ts > the worker's check of a file (T14) > refuses another size, another type, a cut file, and too many pixels 519ms
+ ✓ src/media/check.test.ts > the worker's check of a file (T14) > counts what an image's pixels take decoded, by its header: size, bands and depth 0ms
+ ✓ src/app.test.ts > the API's routes > cover every operation of the contract: each built, or planned with the slice that builds it 4ms
+ ✓ src/app.test.ts > the API's routes > are registered exactly as openapi.json declares the built operations, and nothing else 152ms
+ ✓ src/app.test.ts > GET /v1/health > answers the database's clock, to the millisecond, and nothing else (T1) 54ms
+ ✓ src/app.test.ts > GET /v1/health > answers 503 with no body when the database doesn't, and logs only the failure's kind (T13) 36ms
+ ✓ src/app.test.ts > every answer > answers a path the API doesn't serve with the neutral NOT_FOUND (T7) 39ms
+ ✓ src/db/tls-handshake.test.ts > the pinned TLS, through postgres.js > sends the StartupMessage, inside TLS, to a server whose chain ends at the root and whose name is the host 75ms
+(node:22475) Warning: Setting the NODE_TLS_REJECT_UNAUTHORIZED environment variable to '0' makes TLS connections and HTTPS requests insecure by disabling certificate verification.
+(Use `node --trace-warnings ...` to show where the warning was created)
+ ✓ src/db/tls-handshake.test.ts > the pinned TLS, through postgres.js > sends nothing to a server from another root with the same name, under another name, or offering no TLS 26ms
+ ✓ src/db/tls-handshake.test.ts > the pinned TLS, through postgres.js > sends nothing to a server from another root with the same name, under another name, or offering no TLS, even with NODE_TLS_REJECT_UNAUTHORIZED=0 16ms
+ ✓ src/app.test.ts > every answer > refuses a body or a query that doesn't match the contract with INVALID_REQUEST, naming the field, never its value 62ms
+ ✓ src/app.test.ts > every answer > names a field inside an object by its path, a list by its own name, and stops before a name the caller made up 63ms
+ ✓ src/app.test.ts > every answer > answers a path it can't even read with the neutral NOT_FOUND, its headers and its log line, never echoing it 20ms
+ ✓ src/app.test.ts > every answer > serves only the methods the contract declares: no HEAD 22ms
+ ✓ src/app.test.ts > every answer > logs one line per answer: the route as declared, never a header's value, the query or the path's ids (T13) 19ms
+ ✓ src/app.test.ts > a text the database can't keep > names the top-level field holding U+0000 at any depth, in a key or a value, and nothing otherwise 0ms
+ ✓ src/db/connection.test.ts > the database URL > is read into its parts, localhost as 127.0.0.1, never looked up 2ms
+ ✓ src/db/connection.test.ts > the database URL > reads Supabase's session pooler in Paris, as monbro_app, with TLS checked, and the host kept as the certificate's name 0ms
+ ✓ src/db/connection.test.ts > the database URL > refuses the pooler in another region or mode, another database, another role or no password 2ms
+ ✓ src/db/connection.test.ts > the database URL > refuses a host that isn't a loopback one or the pooler, however it's written 1ms
+ ✓ src/db/connection.test.ts > the database URL > refuses a query string or a fragment, which postgres.js would take over the URL's own host, TLS or settings 1ms
+ ✓ src/db/connection.test.ts > the database URL > refuses what isn't a postgresql:// URL, and never quotes the URL, which holds the password 1ms
+ ✓ src/db/connection.test.ts > connect > pins the host, TLS, debugging and SCRAM, whatever the PG* environment says 4ms
+ ✓ src/db/connection.test.ts > connect > gives the pooler TLS pinned to Supabase's root alone, which PGSSLMODE can't loosen 2ms
+ ✓ src/media/squares.test.ts > a catalog photograph's squares (ADR-046) > are four JPEG squares, 160 to 1200 pixels a side, smallest first, with no metadata 113ms
+ ✓ src/worker-loop.test.ts > the worker's waits > backs off from 5 seconds, doubling to at most 10 minutes, less a jitter of up to a fifth 3ms
+ ✓ src/worker-loop.test.ts > the worker's waits > looks for a file after 2 seconds, then a thirtieth of its URL's age, at most a minute 0ms
+ ✓ src/worker-loop.test.ts > a failure's kind (T13, T57) > names Storage's operation and fault, the job's own fault, or the database, and nothing of the message 2ms
+ ✓ src/worker-loop.test.ts > a failure's kind (T13, T57) > calls only Storage or the database out of reach a passing failure, which never makes a job dead 0ms
+ ✓ src/auth/config.test.ts > the sign-in's configuration > takes three different random 32-byte keys, and refuses anything else without quoting it 4ms
+ ✓ src/auth/config.test.ts > the sign-in's configuration > reads dev's test numbers and codes, and prod refuses them 1ms
+ ✓ src/auth/config.test.ts > the sign-in's configuration > refuses a malformed or repeated pair, naming its place, never its number 1ms
+ ✓ src/auth/config.test.ts > the sign-in's configuration > gives a test number its fixed code on dev, and any other number a random one 0ms
+ ✓ src/media/squares.test.ts > a catalog photograph's squares (ADR-046) > contain a wide picture whole, touching the margin left and right, centred top and bottom 371ms
+ ✓ src/pickup-codes.test.ts > a pickup code's credential > derives two different subkeys from PICKUP_KEY, the same each time, neither the key itself 3ms
+ ✓ src/pickup-codes.test.ts > a pickup code's credential > makes six digits, every digit in every place 19ms
+ ✓ src/pickup-codes.test.ts > a pickup code's credential > matches the code it was made from for its reservation alone, under its key alone 1ms
+ ✓ src/pickup-codes.test.ts > a pickup code's credential > opens its copy for its reservation alone, under its key alone, and the copy never shows the code 2ms
+ ✓ src/media/check.test.ts > the worker's check of a file (T14) > refuses, before decoding, a progressive image or a WebP past its smaller budget, which a plain one passes 1994ms
+ ✓ src/category-schema.test.ts > a draft with nothing published yet > takes any attributes, each key once and each choice's value once 2ms
+ ✓ src/category-schema.test.ts > a draft after a published version > keeps a published key's type, unit and choices' values 0ms
+ ✓ src/category-schema.test.ts > a draft after a published version > lets labels, required, on_card, the comparison and new choices change, and a key be left out 0ms
+ ✓ src/category-schema.test.ts > a draft after a published version > lets a key left out come back only with its first meaning, and every value any version had 0ms
+ ✓ src/media/squares.test.ts > a catalog photograph's squares (ADR-046) > contain a tall picture whole, touching the margin top and bottom, centred left and right 324ms
+ ✓ src/auth/totp.test.ts > TOTP > gives RFC 4226's HOTP values 3ms
+ ✓ src/auth/totp.test.ts > TOTP > gives RFC 6238's SHA-1 values at its test times, to eight digits 1ms
+ ✓ src/auth/totp.test.ts > TOTP > takes a code of the current step or the one on either side, never one used before 2ms
+ ✓ src/auth/totp.test.ts > TOTP > writes the secret in base32 and the link authenticator apps read 2ms
+ ✓ src/media/squares.test.ts > a catalog photograph's squares (ADR-046) > lay a transparent background on white, and make a checked original's squares 102ms
+ ✓ src/media/squares.test.ts > a catalog photograph's squares (ADR-046) > refuse a file that isn't a picture 6ms
+ ✓ src/verification.test.ts > what a submission still needs > needs nothing when complete, with no document on a first submission (FQ39) 2ms
+ ✓ src/verification.test.ts > what a submission still needs > names each item alone 1ms
+ ✓ src/verification.test.ts > what a submission still needs > names an item once however many branches miss it, all of them in the contract's order 0ms
+ ✓ src/verification.test.ts > what a submission still needs > takes a document of each kind asked for, and only asks with a resubmission 0ms
+ ✓ src/verification.test.ts > a submission's documents' own shape > refuses an upload twice, and a branch named for the wrong kind or not for a branch document 0ms
+ ✓ src/auth/tokens.test.ts > tokens > are 32 random bytes behind their kind's prefix, and pass only as their own kind 3ms
+ ✓ src/auth/tokens.test.ts > tokens > are kept as a keyed hash: another key or another token gives another hash 2ms
+ ✓ src/auth/tokens.test.ts > tokens > hash their parts unambiguously, and a code only with its challenge 0ms
+ ✓ src/auth/tokens.test.ts > tokens > give six digits for a code 4ms
+ ✓ src/auth/tokens.test.ts > tokens > derive a refresh token's successors: the same for the same token and seed, of their kinds, else unrelated 1ms
+ ✓ src/db/tls.test.ts > Supabase's root > is the committed file, one CA certificate named Supabase Root 2021 CA, with the pinned SHA-256 4ms
+ ✓ src/db/tls.test.ts > Supabase's root > refuses anything but exactly that one certificate 151ms
+ ✓ src/db/tls.test.ts > the pooler's TLS options > trust the root alone and refuse what it doesn't vouch for, with nothing else set, frozen 2ms
+ ✓ src/command.test.ts > the receipt's hash > reads a body the same whatever order its keys were written in, at every depth 5ms
+ ✓ src/command.test.ts > the receipt's hash > keeps a list's order, and tells apart a changed value, path or method 10ms
+ ✓ src/command.test.ts > the receipt's hash > reads the path without its query, and a missing body as null 0ms
+ ✓ src/command.test.ts > the receipt's hash > keeps a string's own characters, so two texts that look alike are two commands 0ms
+ ✓ src/command.test.ts > the headers a command reads > takes an Idempotency-Key that is a UUID, in lower case, and nothing else 1ms
+ ✓ src/command.test.ts > the headers a command reads > takes If-Match as the contract writes it: a version from 1, in quotes 0ms
+ ✓ src/pro.test.ts > a branch's hours > come back in week order, each day's periods by their opening 2ms
+ ✓ src/pro.test.ts > a branch's hours > allow two periods a day that meet, but not one that closes before it opens, a third, or an overlap 0ms
+ ✓ src/media/fitted.test.ts > a storefront photo's public copy (ADR-056) > is a JPEG of the whole picture, its longer side 1200 pixels, with no metadata from a photo that has some 131ms
+ ✓ src/media/fitted.test.ts > a storefront photo's public copy (ADR-056) > keeps a tall picture whole, and never enlarges a small one 62ms
+ ✓ src/media/fitted.test.ts > a storefront photo's public copy (ADR-056) > lays a transparent picture on white 10ms
+ ✓ src/media/fitted.test.ts > a storefront photo's public copy (ADR-056) > refuses a file that isn't a picture 2ms
+ ✓ src/catalog-images.test.ts > stateOf > reads the upload's status until Studio decides, then the decision 5ms
+ ✓ src/catalog-images.test.ts > stateOf > throws on a discarded library upload, which retention never makes 1ms
+ ✓ src/catalog-images.test.ts > sizesOf > names each square made, smallest first, at its derivatives' number 2ms
+ ✓ src/authz/capabilities.test.ts > the capabilities > are the contract's, in its order, and every role the contract names has its own 3ms
+ ✓ src/authz/capabilities.test.ts > the capabilities > match the fixtures' grants: the owner all, a cashier confirm_pickups, a sales clerk answer_requests and confirm_prices 0ms
+ ✓ src/authz/capabilities.test.ts > the capabilities > leave staff to the owner alone 0ms
+ ✓ src/auth/sms.test.ts > dev's test numbers > give a listed number its fixed code and any other a random six-digit one 3ms
+ ✓ src/auth/sms.test.ts > dev's test numbers > send nothing, to a listed number or any other 1ms
+ ✓ src/storage/buckets.test.ts > Storage's buckets > take into the private bucket exactly what the contract lets an upload or a catalog photograph be 3ms
+ ✓ src/storage/buckets.test.ts > Storage's buckets > have one public bucket, the derivatives', which takes only photos 0ms
+ ✓ src/storage/buckets.test.ts > Storage's buckets > are two, with ids in Storage's form 1ms
+ ✓ src/time/instants.test.ts > a requested instant > reads the contract's UTC instants to the microsecond 2ms
+ ✓ src/time/instants.test.ts > a requested instant > refuses a moment that doesn't exist, or isn't written as the contract writes one 0ms
+ ✓ src/auth/seal.test.ts > a sealed TOTP secret > opens with its key and its account, and with nothing else 3ms
+
+ Test Files  30 passed (30)
+      Tests  240 passed (240)
+   Start at  00:00:09
+   Duration  4.78s (tests 58%, import 22%, transform 20%, worker 1%)
+
+    Isolate  30 workers spawned · ~106ms startup each (spawn + environment, per file)
+             at least ~954ms faster with isolate: false — reuses workers across files instead of one per file
+

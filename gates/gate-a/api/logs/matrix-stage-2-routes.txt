@@ -1,0 +1,862 @@
+Contract operations: 172; built (HANDLERS): 172; planned, not built: 0; matrix rows: 172; roles per state: 27
+Stage 2 operations: 117; with a matrix row: 117
+Roles: guest, buyer.owner, buyer.other, seller.eligible_branch, seller.competing_branch, cashier.branch, cashier.other_branch, staff.manager, staff.owner, staff.finance, staff.revoked, staff.suspended_branch, seller.category_only, seller.registration_pending, seller.registration_paused, seller.unavailable, seller.attribute_unknown, seller.wrong_condition, seller.wrong_zone, seller.version_ineligible, seller.merchant_unapproved, seller.eligibility_lost, seller.stock_unknown, seller.offer_holder_lost_eligibility, studio.support, studio.finance, studio.admin
+
+## catalog v2
+GET /v1/shop-types  listShopTypes: 1 state(s)
+    - every shop type
+GET /v1/catalog/entries  searchCatalog: 7 state(s)
+    - the world's category
+    - words of the world's catalog
+    - the published variant's alias
+    - what the world's shop type shows
+    - a page of one
+    - families showing the photo library's images
+    - a cursor that isn't one of the search's
+GET /v1/catalog/brands  listCatalogBrands: 2 state(s)
+    - the world's category
+    - a cursor that isn't a brand's
+GET /v1/catalog/entries/{entry_id}  getCatalogEntry: 8 state(s)
+    - a published family with its variants, a draft of its next version waiting
+    - a published variant with an alias
+    - a Stage 1 variant merged into another, archived
+    - a published family showing an approved image, by its squares alone
+    - a published family whose image was revoked since (T64), no image named
+    - a published family whose image was revoked for a replacement, the replacement's squares alone
+    - a family never published
+    - a family discarded before any publication
+GET /v1/categories/{category_id}/schema  getCategorySchema: 4 state(s)
+    - the world's category, its schema published and a draft
+    - a closed category, its schema published
+    - an open category under a closed one, its schema published
+    - a category with only a draft
+POST /v1/catalog/counts  countCatalogRegistrations: 4 state(s)
+    - the world's variant, family, a draft, an archived family and an unknown id, in Mes zones
+    - with the world's zone added, and its archived zone
+    - with the world's zone added
+    - past the account's limit of counted reads
+GET /v1/branches/{branch_id}/products  listBranchProducts: 6 state(s)
+    - the first branch's products
+    - the available ones, a page of one
+    - a cursor at the competitor's branch
+    - the competitor's products
+    - the suspended branch's products, none
+    - an unknown branch
+POST /v1/branches/{branch_id}/products  registerBranchProducts: 5 state(s)
+    - a batch at the first branch
+    - the same key and body again
+    - a batch without a key
+    - a batch at the competitor's branch
+    - an unknown branch
+POST /v1/branches/{branch_id}/product-changes  updateBranchProducts: 6 state(s)
+    - a confirmation at the first branch
+    - a version the registration hasn't reached
+    - the competitor's registration named at the first branch
+    - a batch without a key
+    - a confirmation at the competitor's branch
+    - an unknown branch
+GET /v1/catalog/proposals/{proposal_id}  getCatalogProposal: 10 state(s)
+    - the proposal to read, with a photo
+    - a proposal answered after Studio's requests
+    - a proposal approved and registered with the shop's consent
+    - a proposal Studio groups with a competitor's
+    - the competitor's proposal in that group
+    - an accepted proposal
+    - a withdrawn proposal
+    - the rejected proposal at the second branch
+    - the competitor's proposal
+    - an unknown proposal
+POST /v1/catalog/proposals/{proposal_id}/answers  answerCatalogProposal: 10 state(s)
+    - an answer with the product described again
+    - the same key and body again
+    - a version the proposal hasn't reached
+    - no If-Match
+    - no Idempotency-Key
+    - a proposal waiting for Studio
+    - the rejected proposal at the second branch, where only the owner may answer
+    - the competitor's proposal
+    - the proposal waiting for an answer, named from the second branch (T20)
+    - an unknown proposal
+POST /v1/catalog/proposals/{proposal_id}/withdrawal  withdrawCatalogProposal: 7 state(s)
+    - a proposal waiting for the shop's answer
+    - a version the proposal hasn't reached
+    - no If-Match
+    - no Idempotency-Key
+    - the rejected proposal at the second branch, where only the owner may withdraw
+    - a proposal waiting for Studio, named from the second branch (T20)
+    - an unknown proposal
+POST /v1/catalog/suggestions  suggestCatalogProduct: 8 state(s)
+    - a suggestion in a category
+    - the same key and body again
+    - the same key with another product
+    - a suggestion without a category
+    - an email address in the product's name
+    - a phone number in its details, kept as written
+    - an unknown category
+    - no Idempotency-Key
+GET /v1/me/catalog-suggestions  listMyCatalogSuggestions: 5 state(s)
+    - each caller's own
+    - the rejected ones
+    - a page of one
+    - a cursor among the other buyer's
+    - a cursor that isn't one
+GET /v1/catalog/suggestions/{suggestion_id}  getMyCatalogSuggestion: 8 state(s)
+    - a suggestion waiting for Studio, with a brand and details
+    - a suggestion answered after Studio's requests
+    - a suggestion Studio asked about
+    - a suggestion Studio resolved
+    - a resolved suggestion
+    - a rejected suggestion
+    - the other buyer's suggestion
+    - an unknown suggestion
+POST /v1/catalog/suggestions/{suggestion_id}/answers  answerCatalogSuggestion: 9 state(s)
+    - an answer with the product suggested again
+    - the same key and body again
+    - a messaging link in the answer
+    - a version the suggestion hasn't reached
+    - no If-Match
+    - no Idempotency-Key
+    - a suggestion waiting for Studio
+    - the other buyer's suggestion
+    - an unknown suggestion
+
+## Studio's catalog
+GET /v1/studio/categories  listStudioCategories: 1 state(s)
+    - the categories
+POST /v1/studio/categories  createStudioCategory: 7 state(s)
+    - a category under the world's
+    - the same key and body again
+    - the same key with another name
+    - no Idempotency-Key
+    - a parent that isn't there
+    - a parent already three deep
+    - a sibling's name in capitals
+GET /v1/studio/categories/{category_id}  getStudioCategory: 1 state(s)
+    - the world's category, its schema published and a draft
+PUT /v1/studio/categories/{category_id}/schema-draft  saveCategorySchemaDraft: 4 state(s)
+    - a category's draft under the version read
+    - under another version
+    - no If-Match
+    - a published key in another unit
+POST /v1/studio/categories/{category_id}/schema-publications  publishCategorySchema: 7 state(s)
+    - a category's draft as read
+    - the same key and body again
+    - the same key with another reason
+    - under another version
+    - a category with no draft
+    - no Idempotency-Key
+    - a number that isn't the draft's
+GET /v1/studio/shop-types  listStudioShopTypes: 1 state(s)
+    - every shop type
+POST /v1/studio/shop-types  createShopType: 4 state(s)
+    - a type showing the world's category and its never-published family
+    - the same key and body again
+    - the same key with another name
+    - no Idempotency-Key
+PATCH /v1/studio/shop-types/{shop_type_id}  updateShopType: 4 state(s)
+    - under the version read
+    - under another version
+    - no If-Match
+    - a type that isn't there
+GET /v1/studio/shop-types/{shop_type_id}/preview  previewShopType: 2 state(s)
+    - the world's shop type
+    - a type that isn't there
+GET /v1/studio/catalog-entries  listStudioCatalog: 1 state(s)
+    - the world's category's entries
+GET /v1/studio/catalog-entries/{entry_id}  getStudioCatalogEntry: 3 state(s)
+    - a published family with a draft of its next version
+    - a family never published
+    - an entry that isn't there
+POST /v1/studio/catalog-families  createCatalogFamily: 6 state(s)
+    - a family in the world's category
+    - the same key and body again
+    - the same key with another title
+    - no Idempotency-Key
+    - a category that isn't there
+    - a category whose schema is only a draft
+POST /v1/studio/catalog-variants  createCatalogVariant: 5 state(s)
+    - an exact variant in the world's published family
+    - the same key and body again
+    - a family that isn't there
+    - a family discarded before any publication
+    - a brand without a model
+PUT /v1/studio/catalog-entries/{entry_id}/draft  saveCatalogVersion: 6 state(s)
+    - a draft under the version read
+    - under another version
+    - no If-Match
+    - a published variant given a brand
+    - an entry discarded before any publication
+    - an entry that isn't there
+GET /v1/studio/catalog-entries/{entry_id}/publish-preview  previewCatalogPublish: 4 state(s)
+    - a family never published, its title planted
+    - a published family with a draft of its next version, and its variants
+    - a published variant with no draft
+    - an entry that isn't there
+POST /v1/studio/catalog-entries/{entry_id}/publications  publishCatalogEntry: 7 state(s)
+    - a family's draft that passes every check
+    - the same key and body again
+    - a draft without an image (the check `image`)
+    - under another version
+    - a published variant with no draft
+    - no Idempotency-Key
+    - an entry that isn't there
+POST /v1/studio/catalog-entries/{entry_id}/draft-discards  discardCatalogDraft: 6 state(s)
+    - a draft never published
+    - the same key again
+    - no Idempotency-Key
+    - under another version
+    - a published variant with no draft
+    - an entry that isn't there
+POST /v1/studio/catalog-archive-previews  previewCatalogArchive: 3 state(s)
+    - a published family with its variants
+    - a family never published
+    - an entry that isn't there
+POST /v1/studio/catalog-archives  archiveCatalogEntry: 6 state(s)
+    - a fresh preview
+    - the same key and body again
+    - the same key with another reason
+    - a draft of the entry saved since
+    - another operator's preview
+    - no Idempotency-Key
+POST /v1/studio/catalog-images  createStudioCatalogUpload: 4 state(s)
+    - a photograph
+    - the same key and body again, before the file arrived
+    - the same key with another size
+    - no Idempotency-Key
+GET /v1/studio/catalog-images  listStudioCatalogImages: 3 state(s)
+    - every image
+    - the revoked images
+    - a cursor naming no image
+GET /v1/studio/catalog-images/{image_id}  getStudioCatalogImage: 6 state(s)
+    - an image uploading
+    - an image waiting for review
+    - an image approved
+    - an image rejected
+    - an image revoked
+    - an image that isn't there
+POST /v1/studio/catalog-images/{image_id}/read-urls  createCatalogImageReadUrl: 4 state(s)
+    - a checked image
+    - an image the check refused
+    - an image whose file hasn't arrived
+    - an image that isn't there
+POST /v1/studio/catalog-images/{image_id}/decisions  decideCatalogImage: 7 state(s)
+    - an approval of an image waiting for review
+    - the same key and body again
+    - exact, on a family
+    - an image already approved
+    - under another version
+    - no Idempotency-Key
+    - an image that isn't there
+POST /v1/studio/catalog-images/{image_id}/revocations  revokeCatalogImage: 7 state(s)
+    - an approved image a published family shows
+    - the same key and body again
+    - a replacement that isn't approved
+    - an image that isn't approved
+    - under another version
+    - no Idempotency-Key
+    - an image that isn't there
+GET /v1/studio/catalog-submissions  listStudioCatalogSubmissions: 6 state(s)
+    - the queue
+    - the shops' proposals
+    - the buyers' suggestions
+    - those waiting for an answer
+    - a page of one
+    - a cursor that isn't one of the queue's
+POST /v1/studio/catalog-proposals/{proposal_id}/reviews  decideCatalogSubmission: 10 state(s)
+    - an approval with the shop's consent, which registers it
+    - a proposal already decided
+    - a request for information
+    - a proposal waiting for the shop's answer
+    - a rejection, the same key and body again
+    - a version the proposal hasn't reached
+    - no If-Match
+    - an approval naming a family
+    - no Idempotency-Key
+    - an unknown proposal
+GET /v1/studio/catalog-suggestions/{suggestion_id}  getStudioCatalogSuggestion: 7 state(s)
+    - a suggestion waiting, with a brand and details
+    - a suggestion answered after Studio's requests, with Studio's own notes
+    - a suggestion grouped with the shops' proposals
+    - a suggestion without a category
+    - a resolved suggestion
+    - a rejected suggestion
+    - an unknown suggestion
+POST /v1/studio/catalog-suggestions/{suggestion_id}/decisions  decideCatalogSuggestion: 10 state(s)
+    - a resolution to a published family
+    - a suggestion already decided
+    - a request for information
+    - a suggestion waiting for the buyer's answer
+    - a rejection, the same key and body again
+    - a version the suggestion hasn't reached
+    - no If-Match
+    - a resolution to a family never published
+    - no Idempotency-Key
+    - an unknown suggestion
+
+## requests, offers, threads
+POST /v1/intent-previews  previewIntent: 4 state(s)
+    - the catalog's variant, in Mes zones and the requests place
+    - with an archived zone added
+    - a family never published
+    - past the account's limit of previews
+POST /v1/intents  createIntent: 7 state(s)
+    - a request reaching the requests place, with a photo
+    - the same key and body again
+    - the same key with another description
+    - reaching only zones where no branch is admitted
+    - with an archived zone added
+    - with another account's photo
+    - no Idempotency-Key
+GET /v1/intents/{intent_id}  getIntent: 7 state(s)
+    - the owning buyer's request, with a photo
+    - the owning buyer's request Studio removed
+    - the owning buyer's request past its expiry
+    - the owning buyer's closed request
+    - the owning buyer's reserved request
+    - the other buyer's request
+    - an unknown request
+GET /v1/me/intents  listMyIntents: 3 state(s)
+    - each caller's own
+    - each caller's own past their expiry
+    - a cursor among another's requests
+PATCH /v1/intents/{intent_id}  updateIntent: 10 state(s)
+    - a new budget, description and photo
+    - a new quantity, a new revision
+    - a version the request hasn't reached
+    - no If-Match
+    - with another account's photo
+    - with a photo another request shows
+    - a request past its expiry
+    - a closed request
+    - the other buyer's request
+    - an unknown request
+POST /v1/intents/{intent_id}/renewal  renewIntent: 8 state(s)
+    - a request past its expiry
+    - the same key again
+    - a version the request hasn't reached
+    - no Idempotency-Key
+    - a reserved request
+    - a closed request
+    - the other buyer's request
+    - an unknown request
+POST /v1/intents/{intent_id}/closure  closeIntent: 6 state(s)
+    - an active request
+    - the same key again
+    - no If-Match
+    - a closed request
+    - a reserved request
+    - an unknown request
+GET /v1/branches/{branch_id}/leads  listLeads: 17 state(s)
+    - the requests place's branch
+    - the rival's branch in the requests place
+    - the world's first branch, which no request admits
+    - seller.category_only's branch
+    - seller.registration_pending's branch
+    - seller.registration_paused's branch
+    - seller.unavailable's branch
+    - seller.attribute_unknown's branch
+    - seller.wrong_condition's branch
+    - seller.wrong_zone's branch
+    - seller.version_ineligible's branch
+    - seller.merchant_unapproved's branch
+    - seller.eligibility_lost's branch
+    - seller.stock_unknown's branch
+    - seller.offer_holder_lost_eligibility's branch
+    - seller.offer_holder_lost_eligibility's ended leads
+    - an unknown branch
+GET /v1/branches/{branch_id}/leads/{intent_id}  getLead: 25 state(s)
+    - an open request with a photo, at the requests place's branch
+    - a request Studio removed, at the requests place's branch, which offered
+    - the other buyer's request, at the rival's branch
+    - a request renewed after its expiry
+    - a request its buyer's edits revised, with their description and photo
+    - a request its buyer closed
+    - a request past its expiry
+    - a reserved request
+    - an open request, at the world's first branch, which no request admits
+    - a request its buyer revised since the place's offer, at its branch
+    - an open request, at seller.stock_unknown's branch
+    - a request its buyer revised past the branch's offer, at that branch (ended, FQ69)
+    - a request its buyer revised past every branch, at the requests place's
+    - the request naming the catalog seller roles' family, at the requests place's branch
+    - the request naming the catalog seller roles' family, at seller.category_only's branch
+    - the request naming the catalog seller roles' family, at seller.registration_pending's branch
+    - the request naming the catalog seller roles' family, at seller.registration_paused's branch
+    - the request naming the catalog seller roles' family, at seller.unavailable's branch
+    - the request naming the catalog seller roles' family, at seller.attribute_unknown's branch
+    - the request naming the catalog seller roles' family, at seller.wrong_condition's branch
+    - the request naming the catalog seller roles' family, at seller.wrong_zone's branch
+    - the request naming the catalog seller roles' family, at seller.version_ineligible's branch
+    - the request naming the catalog seller roles' family, at seller.merchant_unapproved's branch
+    - the request naming the catalog seller roles' family, at seller.eligibility_lost's branch
+    - an unknown request
+POST /v1/branches/{branch_id}/leads/{intent_id}/reports  reportIntent: 20 state(s)
+    - an open request, at the requests place's branch
+    - the same key and body again
+    - the same key with another note
+    - no Idempotency-Key
+    - a request its buyer closed
+    - an open request, at the world's first branch, which no request admits
+    - the request naming the catalog seller roles' family, at the requests place's branch
+    - the request naming the catalog seller roles' family, at seller.category_only's branch
+    - the request naming the catalog seller roles' family, at seller.registration_pending's branch
+    - the request naming the catalog seller roles' family, at seller.registration_paused's branch
+    - the request naming the catalog seller roles' family, at seller.unavailable's branch
+    - the request naming the catalog seller roles' family, at seller.attribute_unknown's branch
+    - the request naming the catalog seller roles' family, at seller.wrong_condition's branch
+    - the request naming the catalog seller roles' family, at seller.wrong_zone's branch
+    - the request naming the catalog seller roles' family, at seller.version_ineligible's branch
+    - the request naming the catalog seller roles' family, at seller.merchant_unapproved's branch
+    - the request naming the catalog seller roles' family, at seller.eligibility_lost's branch
+    - an unknown request
+    - a request Studio removed, at the requests place's branch
+    - past the account's limit of reports
+POST /v1/intents/{intent_id}/offers  createOffer: 22 state(s)
+    - an open request, from the place's registration, with a photo
+    - the same key and body again
+    - the same key with another note
+    - no Idempotency-Key
+    - a registration that already offered on the request
+    - the revision before the request's current one
+    - a registration of unknown availability
+    - a request its buyer closed, the branch never having offered
+    - a request past its expiry, the branch never having offered
+    - a request its buyer revised past the registration the branch offered from
+    - the request naming the catalog seller roles' family, from seller.category_only's registration
+    - the request naming the catalog seller roles' family, from seller.registration_pending's registration
+    - the request naming the catalog seller roles' family, from seller.registration_paused's registration
+    - the request naming the catalog seller roles' family, from seller.unavailable's registration
+    - the request naming the catalog seller roles' family, from seller.attribute_unknown's registration
+    - the request naming the catalog seller roles' family, from seller.wrong_condition's registration
+    - the request naming the catalog seller roles' family, from seller.wrong_zone's registration
+    - the request naming the catalog seller roles' family, from seller.version_ineligible's registration
+    - the request naming the catalog seller roles' family, from seller.merchant_unapproved's registration
+    - the request naming the catalog seller roles' family, from seller.eligibility_lost's registration
+    - an unknown request
+    - an unknown branch
+POST /v1/branches/{branch_id}/offers/{offer_id}/revisions  reviseOffer: 9 state(s)
+    - an offer on a request its buyer revised, reconfirmed
+    - the rival's offer above the budget, revised
+    - a version the offer hasn't reached
+    - no If-Match
+    - no Idempotency-Key
+    - an offer its branch withdrew
+    - an offer whose request no longer takes its registration (FQ69)
+    - the place's offer, at the rival's branch
+    - an unknown offer
+POST /v1/branches/{branch_id}/offers/{offer_id}/withdrawal  withdrawOffer: 8 state(s)
+    - an offer past its validity
+    - an offer whose request no longer takes its registration (FQ69)
+    - a version the offer hasn't reached
+    - no If-Match
+    - no Idempotency-Key
+    - an offer its buyer declined
+    - the rival's offer, at the place's branch
+    - an unknown offer
+GET /v1/branches/{branch_id}/offers/{offer_id}  getBranchOffer: 10 state(s)
+    - the place's offer, with its photo
+    - the place's offer on a request Studio removed
+    - the rival's offer above its request's budget
+    - an offer on a request its buyer revised since
+    - an offer past its validity
+    - an offer its branch withdrew
+    - an offer its buyer declined
+    - an offer whose request its buyer revised past the branch's registration (ended, FQ69)
+    - the place's offer, at the rival's branch
+    - an unknown offer
+GET /v1/branches/{branch_id}/offers  listBranchOffers: 8 state(s)
+    - the requests place's branch
+    - the place's offers to reconfirm
+    - the rival's branch
+    - seller.stock_unknown's branch
+    - seller.offer_holder_lost_eligibility's branch
+    - the world's first branch, its offers the owning buyer reserved
+    - a cursor that isn't an id
+    - an unknown branch
+GET /v1/offers/{offer_id}  getOffer: 10 state(s)
+    - the place's offer, with its photo
+    - the place's offer on a request Studio removed
+    - the rival's offer above the budget
+    - the rival's offer on the other buyer's request
+    - an offer to reconfirm
+    - an offer past its validity
+    - an offer its branch withdrew
+    - an offer the buyer declined
+    - an offer the buyer's revision no longer takes from its branch (withdrawn, FQ69)
+    - an unknown offer
+POST /v1/offers/{offer_id}/decline  declineOffer: 8 state(s)
+    - the rival's offer on the other buyer's request
+    - the rival's offer above the budget
+    - the rival's offer above the budget, without a key
+    - a version the offer hasn't reached
+    - no If-Match
+    - no Idempotency-Key
+    - an offer its branch withdrew
+    - an unknown offer
+GET /v1/intents/{intent_id}/matches  listIntentMatches: 6 state(s)
+    - the owning buyer's request, one offer within its budget and one above
+    - by comparable total, the active ones
+    - the other buyer's request
+    - a request revised past an offer's registration (FQ69)
+    - a cursor that isn't an id
+    - an unknown request
+GET /v1/intents/{intent_id}/threads  listIntentThreads: 5 state(s)
+    - the owning buyer's request, with the place's and seller.stock_unknown's threads
+    - the other buyer's request, with the rival's thread
+    - a request its buyer revised past the holder's offer, its thread read-only (FQ69)
+    - a closed request, its thread read-only
+    - an unknown request
+POST /v1/intents/{intent_id}/threads  openLeadThread: 8 state(s)
+    - the place's lead on read, its thread there
+    - the rival's lead on editing, a new thread
+    - the same key and body again
+    - no Idempotency-Key
+    - the world's first branch, which no request admits
+    - a request its buyer revised past the branch's offer (FQ69)
+    - a request its buyer closed, the branch never having offered
+    - an unknown request
+POST /v1/offers/{offer_id}/threads  openOfferThread: 7 state(s)
+    - the place's offer on read, its thread there
+    - the rival's offer on the other buyer's request, its thread there
+    - the rival's offer above the budget
+    - the rival's offer above the budget, without a key
+    - no Idempotency-Key
+    - an offer the buyer's revision no longer takes from its branch (FQ69)
+    - an unknown offer
+GET /v1/threads/{thread_id}/messages  listThreadMessages: 8 state(s)
+    - the place's thread on read, a message hidden
+    - seller.stock_unknown's thread on the same request
+    - the rival's thread on the other buyer's request
+    - the holder's thread, read-only since the buyer's revision (FQ69)
+    - a closed request's thread, with a branch that never offered
+    - a page of one
+    - a cursor naming none of the thread's messages
+    - an unknown thread
+POST /v1/threads/{thread_id}/messages  sendThreadMessage: 10 state(s)
+    - the place's thread on read, as the buyer
+    - the place's thread on read, as the branch
+    - the rival's thread on the other buyer's request, as the buyer
+    - the same key and body again, as the buyer
+    - no Idempotency-Key
+    - the holder's thread, read-only since the buyer's revision, as the branch (FQ69)
+    - the holder's read-only thread, as the buyer
+    - a closed request's thread, as the buyer
+    - naming the world's first branch
+    - an unknown thread
+POST /v1/threads/{thread_id}/messages/{message_id}/reports  reportThreadMessage: 9 state(s)
+    - the branch's answer on the place's thread, by the buyer
+    - the buyer's question on the place's thread, by the branch
+    - the buyer's own question, by the buyer
+    - the holder's message on its read-only thread, by the buyer (FQ69)
+    - the branch's message Studio hid on the place's thread, by the buyer (slice 8's part 3)
+    - a message of another thread
+    - naming the world's first branch
+    - no Idempotency-Key
+    - an unknown thread
+POST /v1/me/uploads  createMyUpload: 2 state(s)
+    - a request photo
+    - no Idempotency-Key
+GET /v1/me/uploads/{upload_id}  getMyUpload: 5 state(s)
+    - the owning buyer's request photo
+    - the owning buyer's photo still waiting for its check
+    - the owning buyer's photo the check refused
+    - the owner's ready branch photo
+    - an unknown upload
+
+## reservations, handover, reviews, storefront
+POST /v1/reservation-previews  previewReservation: 5 state(s)
+    - the place's offer within the budget
+    - a quantity the offer doesn't state
+    - the rival's offer above the budget
+    - the offer a reservation holds
+    - an unknown offer
+POST /v1/reservations  createReservation: 6 state(s)
+    - no Idempotency-Key
+    - a total other than the offer's
+    - the rival's offer above the budget
+    - the offer a reservation holds
+    - an unknown offer
+    - the place's offer within the budget, reserved, then the same key and body again
+GET /v1/reservations/{reservation_id}  getReservation: 3 state(s)
+    - the held reservation, its branch suspended since (FQ46)
+    - a reservation past its deadline, read expired
+    - an unknown reservation
+GET /v1/me/reservations  listMyReservations: 2 state(s)
+    - the caller's own
+    - a cursor that isn't one
+POST /v1/reservations/{reservation_id}/cancellation  cancelReservation: 6 state(s)
+    - no If-Match
+    - no Idempotency-Key
+    - a version the reservation hasn't reached
+    - a reservation past its deadline
+    - the held reservation
+    - an unknown reservation
+GET /v1/reservations/{reservation_id}/pickup-code  getPickupCode: 3 state(s)
+    - the held reservation
+    - a reservation past its deadline
+    - an unknown reservation
+POST /v1/reservations/{reservation_id}/pickup-code-reissues  reissuePickupCode: 5 state(s)
+    - the held reservation
+    - the same key again
+    - no Idempotency-Key
+    - a reservation past its deadline
+    - an unknown reservation
+GET /v1/branches/{branch_id}/reservations  listBranchReservations: 4 state(s)
+    - the world's first branch, a reservation held and one past its deadline
+    - a cursor that isn't one
+    - the requests place's branch, where no role confirms pickups
+    - an unknown branch
+GET /v1/branches/{branch_id}/purchases  listBranchPurchases: 7 state(s)
+    - the world's first branch: one ready, one collected, one cancelled by its buyer, one past its deadline
+    - the ready ones
+    - the collected ones
+    - the counter purchase's reference
+    - a cursor that isn't one
+    - the requests place's branch, where no role confirms pickups
+    - an unknown branch
+GET /v1/branches/{branch_id}/purchases/{purchase_id}  getBranchPurchase: 6 state(s)
+    - the counter purchase at the world's first branch
+    - the handed purchase, collected, with its receipt and who confirmed it
+    - the purchase of a reservation its buyer cancelled
+    - the counter purchase at the merchant's second branch, where it isn't
+    - the counter purchase at the requests place's branch, where no role confirms pickups
+    - an unknown purchase at the world's first branch
+POST /v1/purchases/{purchase_id}/redeem  redeemPurchase: 8 state(s)
+    - no Idempotency-Key
+    - a code that isn't the buyer's
+    - a purchase past its deadline
+    - the merchant's second branch named, where the purchase isn't
+    - a purchase at its limit of attempts
+    - a purchase at its limit of attempts, the merchant's second branch named
+    - an unknown purchase
+    - the buyer's code: the cashier's handover sent again with its key and body, then the owner's
+GET /v1/purchases/{purchase_id}  getPurchase: 5 state(s)
+    - the counter purchase, ready, its branch suspended since (FQ46)
+    - the handed purchase, collected, with its receipt, its review and the branch's response
+    - the purchase of a reservation its buyer cancelled
+    - a purchase past its deadline, read cancelled
+    - an unknown purchase
+GET /v1/me/purchases  listMyPurchases: 3 state(s)
+    - the caller's own
+    - the ready ones
+    - a cursor that isn't one
+GET /v1/branches/{branch_id}/dashboard  getBranchDashboard: 5 state(s)
+    - the world's first branch
+    - the merchant's second branch
+    - the suspended branch
+    - the requests place's branch
+    - an unknown branch
+POST /v1/purchases/{purchase_id}/review  createReview: 7 state(s)
+    - no Idempotency-Key
+    - a phone number in the text
+    - the counter purchase, not handed over
+    - a purchase past its deadline
+    - an unknown purchase
+    - the handed purchase: its buyer's review sent again with its key and body
+    - the handed purchase reviewed, another key
+GET /v1/branches/{branch_id}/reviews  listBranchReviews: 4 state(s)
+    - the world's first branch: the handed purchase's review, answered and reported
+    - a cursor that isn't one
+    - the merchant's second branch, no review
+    - an unknown branch
+POST /v1/branches/{branch_id}/reviews/{review_id}/response  respondToReview: 5 state(s)
+    - no Idempotency-Key
+    - a phone number in the text
+    - an unknown review at the world's first branch
+    - the review at the merchant's second branch, where it isn't
+    - the handed purchase's review: the manager's response, then the owner's
+POST /v1/branches/{branch_id}/reviews/{review_id}/reports  reportReview: 4 state(s)
+    - no Idempotency-Key
+    - an unknown review at the world's first branch
+    - the review at the merchant's second branch, where it isn't
+    - the handed purchase's review: the manager's report, then the owner's
+GET /v1/storefronts/{public_id}  getPublicStorefront: 6 state(s)
+    - the requests place's branch, its merchant approved
+    - the first branch, its merchant asked for information
+    - the requests place's merchant's suspended branch: published, closed (FQ42)
+    - the first branch's merchant's suspended branch, its merchant asked for information
+    - the competitor's branch, its dossier a draft
+    - an unknown storefront
+GET /v1/storefronts/{public_id}/reviews  listStorefrontReviews: 5 state(s)
+    - the requests place's branch: a review answered, another hidden by Studio
+    - the requests place's branch, after its hidden review
+    - the requests place's branch, after a review of another branch's
+    - the first branch, reviewed by the rows above, its merchant asked for information
+    - an unknown storefront
+
+## support and moderation
+POST /v1/support-cases  createSupportCase: 9 state(s)
+    - no Idempotency-Key
+    - a deletion request naming the owning buyer's reservation
+    - a pickup problem with the owning buyer's photo not yet checked
+    - an account case with a photo attached to another case
+    - a pickup problem at a reservation collected
+    - a pickup problem at an unknown reservation
+    - an account case with an upload nobody has
+    - a pickup problem at the counter reservation, opened, then the same key and body again
+    - a pickup problem at the counter reservation again, with another key
+GET /v1/me/support-cases  listMySupportCases: 5 state(s)
+    - the caller's own
+    - the caller's own resolved
+    - after the owning buyer's open case
+    - after the case Studio opened for the owning buyer's account
+    - a cursor that isn't one
+GET /v1/support-cases/{case_id}  getSupportCase: 9 state(s)
+    - the case with a photo, closed by Studio
+    - the case in review, with Studio's notes and words
+    - the case appealed, taken and answered by Studio's rows
+    - the case appealed, waiting for an answer
+    - the case resolved, appealed and answered
+    - the pickup problem, its hold lifted
+    - the case about the owning buyer's request, closed
+    - the case Studio opened for the owning buyer's account
+    - an unknown case
+POST /v1/support-cases/{case_id}/messages  addSupportCaseMessage: 6 state(s)
+    - no Idempotency-Key
+    - the owning buyer's photo not yet checked
+    - a text on the case in review
+    - a text on the resolved case
+    - a text on the case Studio opened for the owning buyer's account
+    - an unknown case
+POST /v1/support-cases/{case_id}/appeal  appealSupportCase: 7 state(s)
+    - no Idempotency-Key
+    - the open case
+    - the case whose appeal was answered
+    - the resolved case
+    - the resolved case, appealed by the state before
+    - the case Studio opened for the owning buyer's account
+    - an unknown case
+POST /v1/studio/account-searches  searchStudioAccounts: 6 state(s)
+    - the owning buyer's number's last six digits
+    - the owning buyer's account reference
+    - a reference of a case Studio opened for the account
+    - the counter reservation's purchase reference
+    - a reference nothing has
+    - three digits, too few
+POST /v1/studio/support-cases  createStudioSupportCase: 4 state(s)
+    - for the owning buyer's account
+    - for an account that isn't there
+    - for the caller's own account (ADR-058; slice 8's part 3)
+    - no Idempotency-Key
+POST /v1/studio/account-accesses  openStudioAccount: 5 state(s)
+    - the owning buyer's account, through a case Studio opened for it
+    - the other buyer's account, through the owning buyer's case
+    - the owning buyer's account, through a resolved case
+    - an account that isn't there
+    - no Idempotency-Key
+GET /v1/studio/account-accesses/{access_id}  getStudioAccount: 5 state(s)
+    - support's access
+    - admin's access
+    - support's access, past its hour
+    - support's access, its case resolved since
+    - an access never opened
+POST /v1/studio/account-accesses/{access_id}/session-revocations  revokeStudioAccountSessions: 5 state(s)
+    - support's access
+    - admin's access
+    - support's access, past its hour
+    - support's access, its case resolved since
+    - no Idempotency-Key
+POST /v1/studio/account-accesses/{access_id}/account-requests  recordStudioAccountRequest: 6 state(s)
+    - a recovery, through support's access
+    - a recovery again, already recorded
+    - a deletion, through admin's access
+    - support's access, past its hour
+    - support's access, its case resolved since
+    - no Idempotency-Key
+GET /v1/studio/support-cases  listStudioSupportCases: 4 state(s)
+    - the queue
+    - the appealed cases of kind other
+    - the pickup problems
+    - a cursor that isn't one
+GET /v1/studio/support-cases/{case_id}  getStudioSupportCase: 9 state(s)
+    - the open case, with a photo
+    - the case in review, with a note
+    - the resolved case, appealed
+    - the case appealed, waiting for an answer
+    - the case resolved, appealed and answered
+    - the pickup problem holding the counter reservation
+    - the case about the owning buyer's request
+    - the case Studio opened for an account
+    - an unknown case
+POST /v1/studio/support-cases/{case_id}/actions  updateStudioSupportCase: 12 state(s)
+    - no Idempotency-Key
+    - no If-Match
+    - a version the case hasn't reached
+    - a note on the case in review
+    - taking the case in review
+    - words to the buyer on the case resolved and answered
+    - taking the appealed case
+    - words to the buyer on the pickup problem
+    - a note on the case about the owning buyer's request
+    - a note on the case Studio opened for an account
+    - words to the buyer on the case Studio opened for an account
+    - an unknown case
+POST /v1/studio/support-cases/{case_id}/resolution  resolveStudioSupportCase: 10 state(s)
+    - no Idempotency-Key
+    - the pickup problem closed while it holds its reservation
+    - the pickup problem resolved with the hold lifted
+    - the pickup problem, resolved by the state before
+    - the appealed case's appeal answered
+    - a version the open case hasn't reached
+    - the open case closed
+    - the case about the owning buyer's request closed
+    - the case Studio opened for an account closed
+    - an unknown case
+GET /v1/studio/intent-reports  listStudioIntentReports: 4 state(s)
+    - the queue
+    - the decided ones
+    - the requests' zone's
+    - a cursor that isn't one
+GET /v1/studio/intents/{intent_id}  getStudioIntent: 5 state(s)
+    - the open reported request
+    - the dismissed one
+    - the removed one
+    - a request no one reported
+    - an unknown request
+POST /v1/studio/intent-removal-previews  previewStudioIntentRemoval: 4 state(s)
+    - the open reported request
+    - the removed one
+    - a request no one reported
+    - an unknown request
+POST /v1/studio/intents/{intent_id}/report-dismissals  dismissStudioIntentReports: 5 state(s)
+    - no Idempotency-Key
+    - a request no one reported
+    - the dismissed request, nothing open
+    - the removed request
+    - the open reported request's report, dismissed
+POST /v1/studio/intent-removals  removeStudioIntent: 6 state(s)
+    - no Idempotency-Key
+    - an unknown preview
+    - the world's support's preview
+    - a preview whose counts moved
+    - a preview past its ten minutes
+    - the open reported request, as previewed
+GET /v1/studio/review-reports  listStudioReviewReports: 4 state(s)
+    - the queue
+    - the decided ones
+    - the world's first branch's
+    - a cursor that isn't one
+GET /v1/studio/review-reports/{report_id}  getStudioReviewReport: 3 state(s)
+    - the open report of the storefront's visible review
+    - the report Studio decided by hiding the review
+    - an unknown report
+POST /v1/studio/review-reports/{report_id}/decision  decideStudioReviewReport: 4 state(s)
+    - no Idempotency-Key
+    - an unknown report
+    - the report Studio decided already
+    - the visible review's open report, kept
+GET /v1/studio/message-reports  listStudioMessageReports: 3 state(s)
+    - the queue
+    - the decided ones
+    - a cursor that isn't one
+GET /v1/studio/message-reports/{report_id}  getStudioMessageReport: 3 state(s)
+    - the place's clerk's open report of the buyer's question
+    - the report Studio decided by hiding the message
+    - an unknown report
+POST /v1/studio/message-reports/{report_id}/decision  decideStudioMessageReport: 4 state(s)
+    - no Idempotency-Key
+    - an unknown report
+    - the report Studio decided already
+    - the place's clerk's open report of the buyer's question, hidden
+
+Stage 2 cells (states x roles): 19710

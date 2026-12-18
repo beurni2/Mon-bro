@@ -1,0 +1,2 @@
+migrate: notice: relation "schema_migrations" already exists, skipping
+migrate: nothing to apply

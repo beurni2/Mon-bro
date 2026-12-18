@@ -1,0 +1,539 @@
+What each catalog role is answered on Stage 2's routes (the matrix's expected cells; the harness fails on any other answer).
+
+## seller.category_only
+Refused: 403 FORBIDDEN x253, 404 NOT_FOUND x412, 409 IDEMPOTENCY_MISMATCH x2, 422 INVALID_REQUEST x16, 422 ZONE_NOT_ACTIVE x3, 429 RATE_LIMITED x3, 409 NO_ELIGIBLE_BRANCH x1
+Answered (40):
+    suggestCatalogProduct [a suggestion in a category] 201
+    suggestCatalogProduct [the same key and body again] 201
+    suggestCatalogProduct [a suggestion without a category] 201
+    suggestCatalogProduct [a phone number in its details, kept as written] 201
+    listMyCatalogSuggestions [each caller's own] 200
+    listMyCatalogSuggestions [the rejected ones] 200
+    listMyCatalogSuggestions [a page of one] 200
+    countCatalogRegistrations [the world's variant, family, a draft, an archived family and an unknown id, in Mes zones] 200
+    countCatalogRegistrations [with the world's zone added] 200
+    getCategorySchema [the world's category, its schema published and a draft] 200
+    getCatalogEntry [a published family with its variants, a draft of its next version waiting] 200
+    getCatalogEntry [a published variant with an alias] 200
+    getCatalogEntry [a Stage 1 variant merged into another, archived] 200
+    getCatalogEntry [a published family showing an approved image, by its squares alone] 200
+    getCatalogEntry [a published family whose image was revoked since (T64), no image named] 200
+    getCatalogEntry [a published family whose image was revoked for a replacement, the replacement's squares alone] 200
+    searchCatalog [the world's category] 200
+    searchCatalog [words of the world's catalog] 200
+    searchCatalog [the published variant's alias] 200
+    searchCatalog [what the world's shop type shows] 200
+    searchCatalog [a page of one] 200
+    searchCatalog [families showing the photo library's images] 200
+    listCatalogBrands [the world's category] 200
+    listShopTypes [every shop type] 200
+    previewIntent [the catalog's variant, in Mes zones and the requests place] 200
+    createIntent [a request reaching the requests place, with a photo] 201
+    createIntent [the same key and body again] 201
+    listMyIntents [each caller's own] 200
+    listMyIntents [each caller's own past their expiry] 200
+    createMyUpload [a request photo] 201
+    listLeads [seller.category_only's branch] 200
+    listMyReservations [the caller's own] 200
+    listMyPurchases [the caller's own] 200
+    listMyPurchases [the ready ones] 200
+    getPublicStorefront [the requests place's branch, its merchant approved] 200
+    getPublicStorefront [the requests place's merchant's suspended branch: published, closed (FQ42)] 200
+    listStorefrontReviews [the requests place's branch: a review answered, another hidden by Studio] 200
+    listStorefrontReviews [the requests place's branch, after its hidden review] 200
+    listMySupportCases [the caller's own] 200
+    listMySupportCases [the caller's own resolved] 200
+
+## seller.registration_pending
+Refused: 403 FORBIDDEN x253, 404 NOT_FOUND x412, 409 IDEMPOTENCY_MISMATCH x2, 422 INVALID_REQUEST x16, 422 ZONE_NOT_ACTIVE x3, 429 RATE_LIMITED x3, 409 NO_ELIGIBLE_BRANCH x1
+Answered (40):
+    suggestCatalogProduct [a suggestion in a category] 201
+    suggestCatalogProduct [the same key and body again] 201
+    suggestCatalogProduct [a suggestion without a category] 201
+    suggestCatalogProduct [a phone number in its details, kept as written] 201
+    listMyCatalogSuggestions [each caller's own] 200
+    listMyCatalogSuggestions [the rejected ones] 200
+    listMyCatalogSuggestions [a page of one] 200
+    countCatalogRegistrations [the world's variant, family, a draft, an archived family and an unknown id, in Mes zones] 200
+    countCatalogRegistrations [with the world's zone added] 200
+    getCategorySchema [the world's category, its schema published and a draft] 200
+    getCatalogEntry [a published family with its variants, a draft of its next version waiting] 200
+    getCatalogEntry [a published variant with an alias] 200
+    getCatalogEntry [a Stage 1 variant merged into another, archived] 200
+    getCatalogEntry [a published family showing an approved image, by its squares alone] 200
+    getCatalogEntry [a published family whose image was revoked since (T64), no image named] 200
+    getCatalogEntry [a published family whose image was revoked for a replacement, the replacement's squares alone] 200
+    searchCatalog [the world's category] 200
+    searchCatalog [words of the world's catalog] 200
+    searchCatalog [the published variant's alias] 200
+    searchCatalog [what the world's shop type shows] 200
+    searchCatalog [a page of one] 200
+    searchCatalog [families showing the photo library's images] 200
+    listCatalogBrands [the world's category] 200
+    listShopTypes [every shop type] 200
+    previewIntent [the catalog's variant, in Mes zones and the requests place] 200
+    createIntent [a request reaching the requests place, with a photo] 201
+    createIntent [the same key and body again] 201
+    listMyIntents [each caller's own] 200
+    listMyIntents [each caller's own past their expiry] 200
+    createMyUpload [a request photo] 201
+    listLeads [seller.registration_pending's branch] 200
+    listMyReservations [the caller's own] 200
+    listMyPurchases [the caller's own] 200
+    listMyPurchases [the ready ones] 200
+    getPublicStorefront [the requests place's branch, its merchant approved] 200
+    getPublicStorefront [the requests place's merchant's suspended branch: published, closed (FQ42)] 200
+    listStorefrontReviews [the requests place's branch: a review answered, another hidden by Studio] 200
+    listStorefrontReviews [the requests place's branch, after its hidden review] 200
+    listMySupportCases [the caller's own] 200
+    listMySupportCases [the caller's own resolved] 200
+
+## seller.registration_paused
+Refused: 403 FORBIDDEN x253, 404 NOT_FOUND x412, 409 IDEMPOTENCY_MISMATCH x2, 422 INVALID_REQUEST x16, 422 ZONE_NOT_ACTIVE x3, 429 RATE_LIMITED x3, 409 NO_ELIGIBLE_BRANCH x1
+Answered (40):
+    suggestCatalogProduct [a suggestion in a category] 201
+    suggestCatalogProduct [the same key and body again] 201
+    suggestCatalogProduct [a suggestion without a category] 201
+    suggestCatalogProduct [a phone number in its details, kept as written] 201
+    listMyCatalogSuggestions [each caller's own] 200
+    listMyCatalogSuggestions [the rejected ones] 200
+    listMyCatalogSuggestions [a page of one] 200
+    countCatalogRegistrations [the world's variant, family, a draft, an archived family and an unknown id, in Mes zones] 200
+    countCatalogRegistrations [with the world's zone added] 200
+    getCategorySchema [the world's category, its schema published and a draft] 200
+    getCatalogEntry [a published family with its variants, a draft of its next version waiting] 200
+    getCatalogEntry [a published variant with an alias] 200
+    getCatalogEntry [a Stage 1 variant merged into another, archived] 200
+    getCatalogEntry [a published family showing an approved image, by its squares alone] 200
+    getCatalogEntry [a published family whose image was revoked since (T64), no image named] 200
+    getCatalogEntry [a published family whose image was revoked for a replacement, the replacement's squares alone] 200
+    searchCatalog [the world's category] 200
+    searchCatalog [words of the world's catalog] 200
+    searchCatalog [the published variant's alias] 200
+    searchCatalog [what the world's shop type shows] 200
+    searchCatalog [a page of one] 200
+    searchCatalog [families showing the photo library's images] 200
+    listCatalogBrands [the world's category] 200
+    listShopTypes [every shop type] 200
+    previewIntent [the catalog's variant, in Mes zones and the requests place] 200
+    createIntent [a request reaching the requests place, with a photo] 201
+    createIntent [the same key and body again] 201
+    listMyIntents [each caller's own] 200
+    listMyIntents [each caller's own past their expiry] 200
+    createMyUpload [a request photo] 201
+    listLeads [seller.registration_paused's branch] 200
+    listMyReservations [the caller's own] 200
+    listMyPurchases [the caller's own] 200
+    listMyPurchases [the ready ones] 200
+    getPublicStorefront [the requests place's branch, its merchant approved] 200
+    getPublicStorefront [the requests place's merchant's suspended branch: published, closed (FQ42)] 200
+    listStorefrontReviews [the requests place's branch: a review answered, another hidden by Studio] 200
+    listStorefrontReviews [the requests place's branch, after its hidden review] 200
+    listMySupportCases [the caller's own] 200
+    listMySupportCases [the caller's own resolved] 200
+
+## seller.unavailable
+Refused: 403 FORBIDDEN x253, 404 NOT_FOUND x412, 409 IDEMPOTENCY_MISMATCH x2, 422 INVALID_REQUEST x16, 422 ZONE_NOT_ACTIVE x3, 429 RATE_LIMITED x3, 409 NO_ELIGIBLE_BRANCH x1
+Answered (40):
+    suggestCatalogProduct [a suggestion in a category] 201
+    suggestCatalogProduct [the same key and body again] 201
+    suggestCatalogProduct [a suggestion without a category] 201
+    suggestCatalogProduct [a phone number in its details, kept as written] 201
+    listMyCatalogSuggestions [each caller's own] 200
+    listMyCatalogSuggestions [the rejected ones] 200
+    listMyCatalogSuggestions [a page of one] 200
+    countCatalogRegistrations [the world's variant, family, a draft, an archived family and an unknown id, in Mes zones] 200
+    countCatalogRegistrations [with the world's zone added] 200
+    getCategorySchema [the world's category, its schema published and a draft] 200
+    getCatalogEntry [a published family with its variants, a draft of its next version waiting] 200
+    getCatalogEntry [a published variant with an alias] 200
+    getCatalogEntry [a Stage 1 variant merged into another, archived] 200
+    getCatalogEntry [a published family showing an approved image, by its squares alone] 200
+    getCatalogEntry [a published family whose image was revoked since (T64), no image named] 200
+    getCatalogEntry [a published family whose image was revoked for a replacement, the replacement's squares alone] 200
+    searchCatalog [the world's category] 200
+    searchCatalog [words of the world's catalog] 200
+    searchCatalog [the published variant's alias] 200
+    searchCatalog [what the world's shop type shows] 200
+    searchCatalog [a page of one] 200
+    searchCatalog [families showing the photo library's images] 200
+    listCatalogBrands [the world's category] 200
+    listShopTypes [every shop type] 200
+    previewIntent [the catalog's variant, in Mes zones and the requests place] 200
+    createIntent [a request reaching the requests place, with a photo] 201
+    createIntent [the same key and body again] 201
+    listMyIntents [each caller's own] 200
+    listMyIntents [each caller's own past their expiry] 200
+    createMyUpload [a request photo] 201
+    listLeads [seller.unavailable's branch] 200
+    listMyReservations [the caller's own] 200
+    listMyPurchases [the caller's own] 200
+    listMyPurchases [the ready ones] 200
+    getPublicStorefront [the requests place's branch, its merchant approved] 200
+    getPublicStorefront [the requests place's merchant's suspended branch: published, closed (FQ42)] 200
+    listStorefrontReviews [the requests place's branch: a review answered, another hidden by Studio] 200
+    listStorefrontReviews [the requests place's branch, after its hidden review] 200
+    listMySupportCases [the caller's own] 200
+    listMySupportCases [the caller's own resolved] 200
+
+## seller.attribute_unknown
+Refused: 403 FORBIDDEN x253, 404 NOT_FOUND x412, 409 IDEMPOTENCY_MISMATCH x2, 422 INVALID_REQUEST x16, 422 ZONE_NOT_ACTIVE x3, 429 RATE_LIMITED x3, 409 NO_ELIGIBLE_BRANCH x1
+Answered (40):
+    suggestCatalogProduct [a suggestion in a category] 201
+    suggestCatalogProduct [the same key and body again] 201
+    suggestCatalogProduct [a suggestion without a category] 201
+    suggestCatalogProduct [a phone number in its details, kept as written] 201
+    listMyCatalogSuggestions [each caller's own] 200
+    listMyCatalogSuggestions [the rejected ones] 200
+    listMyCatalogSuggestions [a page of one] 200
+    countCatalogRegistrations [the world's variant, family, a draft, an archived family and an unknown id, in Mes zones] 200
+    countCatalogRegistrations [with the world's zone added] 200
+    getCategorySchema [the world's category, its schema published and a draft] 200
+    getCatalogEntry [a published family with its variants, a draft of its next version waiting] 200
+    getCatalogEntry [a published variant with an alias] 200
+    getCatalogEntry [a Stage 1 variant merged into another, archived] 200
+    getCatalogEntry [a published family showing an approved image, by its squares alone] 200
+    getCatalogEntry [a published family whose image was revoked since (T64), no image named] 200
+    getCatalogEntry [a published family whose image was revoked for a replacement, the replacement's squares alone] 200
+    searchCatalog [the world's category] 200
+    searchCatalog [words of the world's catalog] 200
+    searchCatalog [the published variant's alias] 200
+    searchCatalog [what the world's shop type shows] 200
+    searchCatalog [a page of one] 200
+    searchCatalog [families showing the photo library's images] 200
+    listCatalogBrands [the world's category] 200
+    listShopTypes [every shop type] 200
+    previewIntent [the catalog's variant, in Mes zones and the requests place] 200
+    createIntent [a request reaching the requests place, with a photo] 201
+    createIntent [the same key and body again] 201
+    listMyIntents [each caller's own] 200
+    listMyIntents [each caller's own past their expiry] 200
+    createMyUpload [a request photo] 201
+    listLeads [seller.attribute_unknown's branch] 200
+    listMyReservations [the caller's own] 200
+    listMyPurchases [the caller's own] 200
+    listMyPurchases [the ready ones] 200
+    getPublicStorefront [the requests place's branch, its merchant approved] 200
+    getPublicStorefront [the requests place's merchant's suspended branch: published, closed (FQ42)] 200
+    listStorefrontReviews [the requests place's branch: a review answered, another hidden by Studio] 200
+    listStorefrontReviews [the requests place's branch, after its hidden review] 200
+    listMySupportCases [the caller's own] 200
+    listMySupportCases [the caller's own resolved] 200
+
+## seller.wrong_condition
+Refused: 403 FORBIDDEN x253, 404 NOT_FOUND x412, 409 IDEMPOTENCY_MISMATCH x2, 422 INVALID_REQUEST x16, 422 ZONE_NOT_ACTIVE x3, 429 RATE_LIMITED x3, 409 NO_ELIGIBLE_BRANCH x1
+Answered (40):
+    suggestCatalogProduct [a suggestion in a category] 201
+    suggestCatalogProduct [the same key and body again] 201
+    suggestCatalogProduct [a suggestion without a category] 201
+    suggestCatalogProduct [a phone number in its details, kept as written] 201
+    listMyCatalogSuggestions [each caller's own] 200
+    listMyCatalogSuggestions [the rejected ones] 200
+    listMyCatalogSuggestions [a page of one] 200
+    countCatalogRegistrations [the world's variant, family, a draft, an archived family and an unknown id, in Mes zones] 200
+    countCatalogRegistrations [with the world's zone added] 200
+    getCategorySchema [the world's category, its schema published and a draft] 200
+    getCatalogEntry [a published family with its variants, a draft of its next version waiting] 200
+    getCatalogEntry [a published variant with an alias] 200
+    getCatalogEntry [a Stage 1 variant merged into another, archived] 200
+    getCatalogEntry [a published family showing an approved image, by its squares alone] 200
+    getCatalogEntry [a published family whose image was revoked since (T64), no image named] 200
+    getCatalogEntry [a published family whose image was revoked for a replacement, the replacement's squares alone] 200
+    searchCatalog [the world's category] 200
+    searchCatalog [words of the world's catalog] 200
+    searchCatalog [the published variant's alias] 200
+    searchCatalog [what the world's shop type shows] 200
+    searchCatalog [a page of one] 200
+    searchCatalog [families showing the photo library's images] 200
+    listCatalogBrands [the world's category] 200
+    listShopTypes [every shop type] 200
+    previewIntent [the catalog's variant, in Mes zones and the requests place] 200
+    createIntent [a request reaching the requests place, with a photo] 201
+    createIntent [the same key and body again] 201
+    listMyIntents [each caller's own] 200
+    listMyIntents [each caller's own past their expiry] 200
+    createMyUpload [a request photo] 201
+    listLeads [seller.wrong_condition's branch] 200
+    listMyReservations [the caller's own] 200
+    listMyPurchases [the caller's own] 200
+    listMyPurchases [the ready ones] 200
+    getPublicStorefront [the requests place's branch, its merchant approved] 200
+    getPublicStorefront [the requests place's merchant's suspended branch: published, closed (FQ42)] 200
+    listStorefrontReviews [the requests place's branch: a review answered, another hidden by Studio] 200
+    listStorefrontReviews [the requests place's branch, after its hidden review] 200
+    listMySupportCases [the caller's own] 200
+    listMySupportCases [the caller's own resolved] 200
+
+## seller.wrong_zone
+Refused: 403 FORBIDDEN x253, 404 NOT_FOUND x412, 409 IDEMPOTENCY_MISMATCH x2, 422 INVALID_REQUEST x16, 422 ZONE_NOT_ACTIVE x3, 429 RATE_LIMITED x3, 409 NO_ELIGIBLE_BRANCH x1
+Answered (40):
+    suggestCatalogProduct [a suggestion in a category] 201
+    suggestCatalogProduct [the same key and body again] 201
+    suggestCatalogProduct [a suggestion without a category] 201
+    suggestCatalogProduct [a phone number in its details, kept as written] 201
+    listMyCatalogSuggestions [each caller's own] 200
+    listMyCatalogSuggestions [the rejected ones] 200
+    listMyCatalogSuggestions [a page of one] 200
+    countCatalogRegistrations [the world's variant, family, a draft, an archived family and an unknown id, in Mes zones] 200
+    countCatalogRegistrations [with the world's zone added] 200
+    getCategorySchema [the world's category, its schema published and a draft] 200
+    getCatalogEntry [a published family with its variants, a draft of its next version waiting] 200
+    getCatalogEntry [a published variant with an alias] 200
+    getCatalogEntry [a Stage 1 variant merged into another, archived] 200
+    getCatalogEntry [a published family showing an approved image, by its squares alone] 200
+    getCatalogEntry [a published family whose image was revoked since (T64), no image named] 200
+    getCatalogEntry [a published family whose image was revoked for a replacement, the replacement's squares alone] 200
+    searchCatalog [the world's category] 200
+    searchCatalog [words of the world's catalog] 200
+    searchCatalog [the published variant's alias] 200
+    searchCatalog [what the world's shop type shows] 200
+    searchCatalog [a page of one] 200
+    searchCatalog [families showing the photo library's images] 200
+    listCatalogBrands [the world's category] 200
+    listShopTypes [every shop type] 200
+    previewIntent [the catalog's variant, in Mes zones and the requests place] 200
+    createIntent [a request reaching the requests place, with a photo] 201
+    createIntent [the same key and body again] 201
+    listMyIntents [each caller's own] 200
+    listMyIntents [each caller's own past their expiry] 200
+    createMyUpload [a request photo] 201
+    listLeads [seller.wrong_zone's branch] 200
+    listMyReservations [the caller's own] 200
+    listMyPurchases [the caller's own] 200
+    listMyPurchases [the ready ones] 200
+    getPublicStorefront [the requests place's branch, its merchant approved] 200
+    getPublicStorefront [the requests place's merchant's suspended branch: published, closed (FQ42)] 200
+    listStorefrontReviews [the requests place's branch: a review answered, another hidden by Studio] 200
+    listStorefrontReviews [the requests place's branch, after its hidden review] 200
+    listMySupportCases [the caller's own] 200
+    listMySupportCases [the caller's own resolved] 200
+
+## seller.version_ineligible
+Refused: 403 FORBIDDEN x253, 404 NOT_FOUND x412, 409 IDEMPOTENCY_MISMATCH x2, 422 INVALID_REQUEST x16, 422 ZONE_NOT_ACTIVE x3, 429 RATE_LIMITED x3, 409 NO_ELIGIBLE_BRANCH x1
+Answered (40):
+    suggestCatalogProduct [a suggestion in a category] 201
+    suggestCatalogProduct [the same key and body again] 201
+    suggestCatalogProduct [a suggestion without a category] 201
+    suggestCatalogProduct [a phone number in its details, kept as written] 201
+    listMyCatalogSuggestions [each caller's own] 200
+    listMyCatalogSuggestions [the rejected ones] 200
+    listMyCatalogSuggestions [a page of one] 200
+    countCatalogRegistrations [the world's variant, family, a draft, an archived family and an unknown id, in Mes zones] 200
+    countCatalogRegistrations [with the world's zone added] 200
+    getCategorySchema [the world's category, its schema published and a draft] 200
+    getCatalogEntry [a published family with its variants, a draft of its next version waiting] 200
+    getCatalogEntry [a published variant with an alias] 200
+    getCatalogEntry [a Stage 1 variant merged into another, archived] 200
+    getCatalogEntry [a published family showing an approved image, by its squares alone] 200
+    getCatalogEntry [a published family whose image was revoked since (T64), no image named] 200
+    getCatalogEntry [a published family whose image was revoked for a replacement, the replacement's squares alone] 200
+    searchCatalog [the world's category] 200
+    searchCatalog [words of the world's catalog] 200
+    searchCatalog [the published variant's alias] 200
+    searchCatalog [what the world's shop type shows] 200
+    searchCatalog [a page of one] 200
+    searchCatalog [families showing the photo library's images] 200
+    listCatalogBrands [the world's category] 200
+    listShopTypes [every shop type] 200
+    previewIntent [the catalog's variant, in Mes zones and the requests place] 200
+    createIntent [a request reaching the requests place, with a photo] 201
+    createIntent [the same key and body again] 201
+    listMyIntents [each caller's own] 200
+    listMyIntents [each caller's own past their expiry] 200
+    createMyUpload [a request photo] 201
+    listLeads [seller.version_ineligible's branch] 200
+    listMyReservations [the caller's own] 200
+    listMyPurchases [the caller's own] 200
+    listMyPurchases [the ready ones] 200
+    getPublicStorefront [the requests place's branch, its merchant approved] 200
+    getPublicStorefront [the requests place's merchant's suspended branch: published, closed (FQ42)] 200
+    listStorefrontReviews [the requests place's branch: a review answered, another hidden by Studio] 200
+    listStorefrontReviews [the requests place's branch, after its hidden review] 200
+    listMySupportCases [the caller's own] 200
+    listMySupportCases [the caller's own resolved] 200
+
+## seller.merchant_unapproved
+Refused: 403 FORBIDDEN x253, 404 NOT_FOUND x412, 409 IDEMPOTENCY_MISMATCH x2, 422 INVALID_REQUEST x16, 422 ZONE_NOT_ACTIVE x3, 429 RATE_LIMITED x3, 409 NO_ELIGIBLE_BRANCH x1
+Answered (40):
+    suggestCatalogProduct [a suggestion in a category] 201
+    suggestCatalogProduct [the same key and body again] 201
+    suggestCatalogProduct [a suggestion without a category] 201
+    suggestCatalogProduct [a phone number in its details, kept as written] 201
+    listMyCatalogSuggestions [each caller's own] 200
+    listMyCatalogSuggestions [the rejected ones] 200
+    listMyCatalogSuggestions [a page of one] 200
+    countCatalogRegistrations [the world's variant, family, a draft, an archived family and an unknown id, in Mes zones] 200
+    countCatalogRegistrations [with the world's zone added] 200
+    getCategorySchema [the world's category, its schema published and a draft] 200
+    getCatalogEntry [a published family with its variants, a draft of its next version waiting] 200
+    getCatalogEntry [a published variant with an alias] 200
+    getCatalogEntry [a Stage 1 variant merged into another, archived] 200
+    getCatalogEntry [a published family showing an approved image, by its squares alone] 200
+    getCatalogEntry [a published family whose image was revoked since (T64), no image named] 200
+    getCatalogEntry [a published family whose image was revoked for a replacement, the replacement's squares alone] 200
+    searchCatalog [the world's category] 200
+    searchCatalog [words of the world's catalog] 200
+    searchCatalog [the published variant's alias] 200
+    searchCatalog [what the world's shop type shows] 200
+    searchCatalog [a page of one] 200
+    searchCatalog [families showing the photo library's images] 200
+    listCatalogBrands [the world's category] 200
+    listShopTypes [every shop type] 200
+    previewIntent [the catalog's variant, in Mes zones and the requests place] 200
+    createIntent [a request reaching the requests place, with a photo] 201
+    createIntent [the same key and body again] 201
+    listMyIntents [each caller's own] 200
+    listMyIntents [each caller's own past their expiry] 200
+    createMyUpload [a request photo] 201
+    listLeads [seller.merchant_unapproved's branch] 200
+    listMyReservations [the caller's own] 200
+    listMyPurchases [the caller's own] 200
+    listMyPurchases [the ready ones] 200
+    getPublicStorefront [the requests place's branch, its merchant approved] 200
+    getPublicStorefront [the requests place's merchant's suspended branch: published, closed (FQ42)] 200
+    listStorefrontReviews [the requests place's branch: a review answered, another hidden by Studio] 200
+    listStorefrontReviews [the requests place's branch, after its hidden review] 200
+    listMySupportCases [the caller's own] 200
+    listMySupportCases [the caller's own resolved] 200
+
+## seller.eligibility_lost
+Refused: 403 FORBIDDEN x253, 404 NOT_FOUND x412, 409 IDEMPOTENCY_MISMATCH x2, 422 INVALID_REQUEST x16, 422 ZONE_NOT_ACTIVE x3, 429 RATE_LIMITED x3, 409 NO_ELIGIBLE_BRANCH x1
+Answered (40):
+    suggestCatalogProduct [a suggestion in a category] 201
+    suggestCatalogProduct [the same key and body again] 201
+    suggestCatalogProduct [a suggestion without a category] 201
+    suggestCatalogProduct [a phone number in its details, kept as written] 201
+    listMyCatalogSuggestions [each caller's own] 200
+    listMyCatalogSuggestions [the rejected ones] 200
+    listMyCatalogSuggestions [a page of one] 200
+    countCatalogRegistrations [the world's variant, family, a draft, an archived family and an unknown id, in Mes zones] 200
+    countCatalogRegistrations [with the world's zone added] 200
+    getCategorySchema [the world's category, its schema published and a draft] 200
+    getCatalogEntry [a published family with its variants, a draft of its next version waiting] 200
+    getCatalogEntry [a published variant with an alias] 200
+    getCatalogEntry [a Stage 1 variant merged into another, archived] 200
+    getCatalogEntry [a published family showing an approved image, by its squares alone] 200
+    getCatalogEntry [a published family whose image was revoked since (T64), no image named] 200
+    getCatalogEntry [a published family whose image was revoked for a replacement, the replacement's squares alone] 200
+    searchCatalog [the world's category] 200
+    searchCatalog [words of the world's catalog] 200
+    searchCatalog [the published variant's alias] 200
+    searchCatalog [what the world's shop type shows] 200
+    searchCatalog [a page of one] 200
+    searchCatalog [families showing the photo library's images] 200
+    listCatalogBrands [the world's category] 200
+    listShopTypes [every shop type] 200
+    previewIntent [the catalog's variant, in Mes zones and the requests place] 200
+    createIntent [a request reaching the requests place, with a photo] 201
+    createIntent [the same key and body again] 201
+    listMyIntents [each caller's own] 200
+    listMyIntents [each caller's own past their expiry] 200
+    createMyUpload [a request photo] 201
+    listLeads [seller.eligibility_lost's branch] 200
+    listMyReservations [the caller's own] 200
+    listMyPurchases [the caller's own] 200
+    listMyPurchases [the ready ones] 200
+    getPublicStorefront [the requests place's branch, its merchant approved] 200
+    getPublicStorefront [the requests place's merchant's suspended branch: published, closed (FQ42)] 200
+    listStorefrontReviews [the requests place's branch: a review answered, another hidden by Studio] 200
+    listStorefrontReviews [the requests place's branch, after its hidden review] 200
+    listMySupportCases [the caller's own] 200
+    listMySupportCases [the caller's own resolved] 200
+
+## seller.stock_unknown
+Refused: 403 FORBIDDEN x253, 404 NOT_FOUND x408, 409 IDEMPOTENCY_MISMATCH x2, 422 INVALID_REQUEST x16, 422 ZONE_NOT_ACTIVE x3, 429 RATE_LIMITED x3, 409 NO_ELIGIBLE_BRANCH x1, 409 STOCK_CONFLICT x1
+Answered (43):
+    suggestCatalogProduct [a suggestion in a category] 201
+    suggestCatalogProduct [the same key and body again] 201
+    suggestCatalogProduct [a suggestion without a category] 201
+    suggestCatalogProduct [a phone number in its details, kept as written] 201
+    listMyCatalogSuggestions [each caller's own] 200
+    listMyCatalogSuggestions [the rejected ones] 200
+    listMyCatalogSuggestions [a page of one] 200
+    countCatalogRegistrations [the world's variant, family, a draft, an archived family and an unknown id, in Mes zones] 200
+    countCatalogRegistrations [with the world's zone added] 200
+    getCategorySchema [the world's category, its schema published and a draft] 200
+    getCatalogEntry [a published family with its variants, a draft of its next version waiting] 200
+    getCatalogEntry [a published variant with an alias] 200
+    getCatalogEntry [a Stage 1 variant merged into another, archived] 200
+    getCatalogEntry [a published family showing an approved image, by its squares alone] 200
+    getCatalogEntry [a published family whose image was revoked since (T64), no image named] 200
+    getCatalogEntry [a published family whose image was revoked for a replacement, the replacement's squares alone] 200
+    searchCatalog [the world's category] 200
+    searchCatalog [words of the world's catalog] 200
+    searchCatalog [the published variant's alias] 200
+    searchCatalog [what the world's shop type shows] 200
+    searchCatalog [a page of one] 200
+    searchCatalog [families showing the photo library's images] 200
+    listCatalogBrands [the world's category] 200
+    listShopTypes [every shop type] 200
+    previewIntent [the catalog's variant, in Mes zones and the requests place] 200
+    createIntent [a request reaching the requests place, with a photo] 201
+    createIntent [the same key and body again] 201
+    listMyIntents [each caller's own] 200
+    listMyIntents [each caller's own past their expiry] 200
+    createMyUpload [a request photo] 201
+    listLeads [seller.stock_unknown's branch] 200
+    getLead [an open request, at seller.stock_unknown's branch] 200
+    listBranchOffers [seller.stock_unknown's branch] 200
+    listThreadMessages [seller.stock_unknown's thread on the same request] 200
+    listMyReservations [the caller's own] 200
+    listMyPurchases [the caller's own] 200
+    listMyPurchases [the ready ones] 200
+    getPublicStorefront [the requests place's branch, its merchant approved] 200
+    getPublicStorefront [the requests place's merchant's suspended branch: published, closed (FQ42)] 200
+    listStorefrontReviews [the requests place's branch: a review answered, another hidden by Studio] 200
+    listStorefrontReviews [the requests place's branch, after its hidden review] 200
+    listMySupportCases [the caller's own] 200
+    listMySupportCases [the caller's own resolved] 200
+
+## seller.offer_holder_lost_eligibility
+Refused: 403 FORBIDDEN x253, 404 NOT_FOUND x402, 409 IDEMPOTENCY_MISMATCH x2, 422 INVALID_REQUEST x16, 422 ZONE_NOT_ACTIVE x3, 429 RATE_LIMITED x3, 409 NO_ELIGIBLE_BRANCH x1, 409 STATE_CONFLICT x4
+Answered (46):
+    suggestCatalogProduct [a suggestion in a category] 201
+    suggestCatalogProduct [the same key and body again] 201
+    suggestCatalogProduct [a suggestion without a category] 201
+    suggestCatalogProduct [a phone number in its details, kept as written] 201
+    listMyCatalogSuggestions [each caller's own] 200
+    listMyCatalogSuggestions [the rejected ones] 200
+    listMyCatalogSuggestions [a page of one] 200
+    countCatalogRegistrations [the world's variant, family, a draft, an archived family and an unknown id, in Mes zones] 200
+    countCatalogRegistrations [with the world's zone added] 200
+    getCategorySchema [the world's category, its schema published and a draft] 200
+    getCatalogEntry [a published family with its variants, a draft of its next version waiting] 200
+    getCatalogEntry [a published variant with an alias] 200
+    getCatalogEntry [a Stage 1 variant merged into another, archived] 200
+    getCatalogEntry [a published family showing an approved image, by its squares alone] 200
+    getCatalogEntry [a published family whose image was revoked since (T64), no image named] 200
+    getCatalogEntry [a published family whose image was revoked for a replacement, the replacement's squares alone] 200
+    searchCatalog [the world's category] 200
+    searchCatalog [words of the world's catalog] 200
+    searchCatalog [the published variant's alias] 200
+    searchCatalog [what the world's shop type shows] 200
+    searchCatalog [a page of one] 200
+    searchCatalog [families showing the photo library's images] 200
+    listCatalogBrands [the world's category] 200
+    listShopTypes [every shop type] 200
+    previewIntent [the catalog's variant, in Mes zones and the requests place] 200
+    createIntent [a request reaching the requests place, with a photo] 201
+    createIntent [the same key and body again] 201
+    listMyIntents [each caller's own] 200
+    listMyIntents [each caller's own past their expiry] 200
+    createMyUpload [a request photo] 201
+    listLeads [seller.offer_holder_lost_eligibility's branch] 200
+    listLeads [seller.offer_holder_lost_eligibility's ended leads] 200
+    getLead [a request its buyer revised past the branch's offer, at that branch (ended, FQ69)] 200
+    getBranchOffer [an offer whose request its buyer revised past the branch's registration (ended, FQ69)] 200
+    listBranchOffers [seller.offer_holder_lost_eligibility's branch] 200
+    withdrawOffer [an offer whose request no longer takes its registration (FQ69)] 201
+    listThreadMessages [the holder's thread, read-only since the buyer's revision (FQ69)] 200
+    listMyReservations [the caller's own] 200
+    listMyPurchases [the caller's own] 200
+    listMyPurchases [the ready ones] 200
+    getPublicStorefront [the requests place's branch, its merchant approved] 200
+    getPublicStorefront [the requests place's merchant's suspended branch: published, closed (FQ42)] 200
+    listStorefrontReviews [the requests place's branch: a review answered, another hidden by Studio] 200
+    listStorefrontReviews [the requests place's branch, after its hidden review] 200
+    listMySupportCases [the caller's own] 200
+    listMySupportCases [the caller's own resolved] 200
+

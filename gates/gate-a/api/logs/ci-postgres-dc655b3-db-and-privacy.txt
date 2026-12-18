@@ -1,0 +1,383 @@
+2026-12-17T23:33:47.3840853Z ##[group]Run python3 tools/ci/ci_steps.py db-tests
+2026-12-17T23:33:47.3841369Z python3 tools/ci/ci_steps.py db-tests
+2026-12-17T23:33:47.3871234Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-17T23:33:47.3871779Z ##[endgroup]
+2026-12-17T23:33:47.4791844Z ci: db-tests: `test:db` in tests
+2026-12-17T23:33:47.4793218Z + pnpm -r --workspace-concurrency=1 run test:db
+2026-12-17T23:33:47.5013051Z Scope: 9 of 10 workspace projects
+2026-12-17T23:33:47.5203489Z ##[group]@monbro/tests : test:db tests
+2026-12-17T23:33:47.5211003Z $ vitest run --config vitest.db.config.ts
+2026-12-17T23:33:47.8906274Z 
+2026-12-17T23:33:47.8911062Z  RUN  v5.1.2 /home/runner/work/Mon-bro/Mon-bro/tests
+2026-12-17T23:33:47.8911675Z 
+2026-12-17T23:33:49.2247148Z migrate: applied 0001_close_data_api.sql
+2026-12-17T23:33:49.2375105Z migrate: applied 0002_shared_rules.sql
+2026-12-17T23:33:49.2526545Z migrate: applied 0003_identity_geography.sql
+2026-12-17T23:33:49.2704244Z migrate: applied 0004_sign_in.sql
+2026-12-17T23:33:49.2908056Z migrate: applied 0005_geography_commands.sql
+2026-12-17T23:33:49.3083790Z migrate: applied 0006_merchants.sql
+2026-12-17T23:33:49.3226360Z migrate: applied 0007_uploads.sql
+2026-12-17T23:33:49.3408251Z migrate: applied 0008_verification.sql
+2026-12-17T23:33:49.3543731Z migrate: applied 0009_upload_retention.sql
+2026-12-17T23:33:49.3752500Z migrate: applied 0010_catalog.sql
+2026-12-17T23:33:49.4127896Z migrate: applied 0011_stock.sql
+2026-12-17T23:33:49.4258661Z migrate: applied 0012_staff.sql
+2026-12-17T23:33:49.4440638Z migrate: applied 0013_switches.sql
+2026-12-17T23:33:49.4616088Z migrate: applied 0014_category_schemas.sql
+2026-12-17T23:33:49.4886029Z migrate: applied 0015_catalog_entries.sql
+2026-12-17T23:33:49.5072417Z migrate: applied 0016_catalog_search.sql
+2026-12-17T23:33:49.5268804Z migrate: applied 0017_catalog_images.sql
+2026-12-17T23:33:49.5446896Z migrate: applied 0018_branch_products.sql
+2026-12-17T23:33:49.5585445Z migrate: applied 0019_eligibility.sql
+2026-12-17T23:33:49.5801326Z migrate: applied 0020_submissions.sql
+2026-12-17T23:33:49.5989596Z migrate: applied 0021_suggestions.sql
+2026-12-17T23:33:49.6109227Z migrate: applied 0022_read_limits.sql
+2026-12-17T23:33:49.6331490Z migrate: applied 0023_requests.sql
+2026-12-17T23:33:49.6577851Z migrate: applied 0024_leads.sql
+2026-12-17T23:33:49.6794396Z migrate: applied 0025_offers.sql
+2026-12-17T23:33:49.6986499Z migrate: applied 0026_threads.sql
+2026-12-17T23:33:49.7262049Z migrate: applied 0027_reservations.sql
+2026-12-17T23:33:49.7478941Z migrate: applied 0028_stock_exceptions.sql
+2026-12-17T23:33:49.7681069Z migrate: applied 0029_handover.sql
+2026-12-17T23:33:49.7878283Z migrate: applied 0030_reviews.sql
+2026-12-17T23:33:49.8042880Z migrate: applied 0031_branch_photo_copies.sql
+2026-12-17T23:33:49.8332332Z migrate: applied 0032_support_cases.sql
+2026-12-17T23:33:49.8542512Z migrate: applied 0033_account_access.sql
+2026-12-17T23:33:49.8729887Z migrate: applied 0034_moderation.sql
+2026-12-17T23:33:49.8946335Z migrate: applied 0035_request_moderation.sql
+2026-12-17T23:34:11.0288431Z  ✓ src/requests/offers.test.ts (28 tests) 19665ms
+2026-12-17T23:34:11.0289720Z    ✓ createOffer (M06; spec §5; cat §7, §8.1; T20, T22, T26, T54, T65, T72) (7)
+2026-12-17T23:34:11.0291445Z      ✓ sends from a match as the branch's clerk, manager and owner: the server's total, the catalog's snapshot, ids only in its event 811ms
+2026-12-17T23:34:11.0293241Z      ✓ refuses the branch's cashier and finance, and answers anyone else as for a missing branch or offer (T7, T10, T20) 737ms
+2026-12-17T23:34:11.0294971Z      ✓ answers a branch the predicate doesn't admit exactly as for a missing request, before the key, newer revision or not (T7, T65) 2023ms
+2026-12-17T23:34:11.0297745Z      ✓ takes one of the lead's matches, or an alternative the request welcomes, labelled; anything else names registration_id (FQ82) 1147ms
+2026-12-17T23:34:11.0300061Z      ✓ confirms the stock: available and its line holding the quantity free, else STOCK_CONFLICT (with the free units only when available), allocating nothing (T22, T23; cat §8.1) 1063ms
+2026-12-17T23:34:11.0301859Z      ✓ refuses terms its revision doesn't take: the quantity, a total past 1 000 000 000, a validity, a warranty; an older revision OFFER_STALE (T26, T32) 1183ms
+2026-12-17T23:34:11.0303149Z      ✓ keeps what each version agreed when the catalog changes after: a new version, a merge, an archive (CAT-11; T72) 1872ms
+2026-12-17T23:34:11.0304277Z    ✓ the buyer's offers: getOffer, listIntentMatches, declineOffer (B09; FQ51, FQ61; T8, T27, T28, T66, T73) (6)
+2026-12-17T23:34:11.0305747Z      ✓ shows each offer within the budget, the same fields in the same order, and one above it as a missing one; the branch reads both alike (T8, T73) 655ms
+2026-12-17T23:34:11.0306933Z      ✓ orders by receipt, total or latest send, then id; filters by state; pages after the last card shown (FQ61; T28) 682ms
+2026-12-17T23:34:11.0309134Z      ✓ signs the actual item's photos for the buyer alone, after the transaction; the branch reads their ids (T14, T71) 768ms
+2026-12-17T23:34:11.0311145Z      ✓ compares with the version before at its quantity, and leaves it out while its total is above the budget now: in a read, the list and a decline's replay (T8, T26, T27, T54) 631ms
+2026-12-17T23:34:11.0313701Z      ✓ shows an offer its shop revised from above the budget to under it without the version above, which its buyer never read (T8, T27) 307ms
+2026-12-17T23:34:11.0315081Z      ✓ answers a decline of an offer above the budget as for a missing one: without a key, with a key used for another, or replayed once the budget drops (T7, T8, T54) 361ms
+2026-12-17T23:34:11.0316376Z    ✓ each state both sides read (spec §5; cat §5.3; FQ69, FQ74; T1, T26, T27) (8)
+2026-12-17T23:34:11.0317992Z      ✓ asks to reconfirm after an edit the shop still meets, and withdraws or ends one it doesn't, keeping the shop's ended lead (T26, T65; FQ69) 1220ms
+2026-12-17T23:34:11.0319715Z      ✓ reconfirms with a new version the buyer accepts afresh; refuses a stale one, a missing or stale If-Match (T26, T27, T54) 378ms
+2026-12-17T23:34:11.0321020Z      ✓ expires at its validity's instant and revises with a new one while the request is open; ends for the branch with the request (T1, T27) 431ms
+2026-12-17T23:34:11.0322260Z      ✓ withdraws with the shop's pause or unavailability, ends with a close, and is suspended with Studio's removal (cat §5.3; FQ74) 506ms
+2026-12-17T23:34:11.0323423Z      ✓ withdraws for good, and declines for good; each refuses what follows, readable to both (T27, T54) 545ms
+2026-12-17T23:34:11.0324796Z      ✓ labels each version as its registration answered the request then: an alternative a revision makes a match, and back; ended once alternatives aren't welcome (FQ82, FQ83) 599ms
+2026-12-17T23:34:11.0326300Z      ✓ withdraws an offer once its line holds less than its quantity free, on both sides, and stands again when units come back; an edit meanwhile names it neither way (spec §5; T22) 363ms
+2026-12-17T23:34:11.0328000Z      ✓ pages through the open leads, then the ended ones: a lead that ends between two pages shows again, never skipped (FQ69; T7) 544ms
+2026-12-17T23:34:11.0328965Z    ✓ the races T24's locks settle (T1, T24, T26, T65) (7)
+2026-12-17T23:34:11.0330016Z      ✓ an offer waiting on the buyer's edit answers OFFER_STALE; an edit waiting on an offer names it to reconfirm 432ms
+2026-12-17T23:34:11.0331086Z      ✓ a revision racing a withdrawal or a decline: the first whole, the other refused (T24, T27, T54) 582ms
+2026-12-17T23:34:24.8518403Z  ✓ src/counter/reservations.test.ts (32 tests) 13252ms
+2026-12-17T23:34:24.8519554Z    ✓ createReservation (B22; spec §4, §14, §28; T13, T22, T23, T46, T54, T72) (8)
+2026-12-17T23:34:24.8521158Z      ✓ reserves the offer as reviewed: its terms, the deadline, the reserve, the request and the offer reserved, ids only in its event, no code 414ms
+2026-12-17T23:34:24.8522695Z      ✓ answers in the contract's order: NOT_FOUND, then INVALID_REQUEST naming the term, OFFER_STALE, STATE_CONFLICT, STOCK_CONFLICT 461ms
+2026-12-17T23:34:24.8523991Z      ✓ refuses a request revised since (OFFER_STALE), an offer past its validity (OFFER_STALE) and a short line (STOCK_CONFLICT) 583ms
+2026-12-17T23:34:24.8525495Z      ✓ refuses an offer whose registration is paused, or whose branch no longer answers requests since: its switch off, its zone closed, its merchant no longer approved (A14; FQ46): STATE_CONFLICT 534ms
+2026-12-17T23:34:24.8526788Z      ✓ answers the first refusal in the contract's order when several apply 970ms
+2026-12-17T23:34:24.8528369Z      ✓ pauses the request's other offers: they read as they are to the buyer, ended to their branches, and can't be reserved (spec §4) 388ms
+2026-12-17T23:34:24.8529613Z    ✓ the threads while reserved (FQ85's default; spec §4, §5) (1)
+2026-12-17T23:34:24.8531115Z      ✓ reads every thread of the request read-only while the hold lasts, the reserved branch's too, and open again once cancelled 391ms
+2026-12-17T23:34:24.8532742Z    ✓ reading a reservation (getReservation, listMyReservations, listBranchReservations; B22, M12; T1, T7, T20) (3)
+2026-12-17T23:34:24.8534822Z      ✓ lists the buyer's reservations: reserved first by deadline, then the others newest first; by state now; in pages; each with its product as the reservation reads it 1168ms
+2026-12-17T23:34:24.8536042Z    ✓ a lapse (A05; T1): read expired at its deadline, released once by whichever comes first (3)
+2026-12-17T23:34:24.8537142Z      ✓ lets the buyer reserve again once the hold lapsed, the earlier one released first (one held per request) 384ms
+2026-12-17T23:34:24.8538446Z    ✓ the races T24's locks settle (ADR-042; A08) (7)
+2026-12-17T23:34:24.8539313Z      ✓ gives the last unit to one buyer: the other STOCK_CONFLICT with 0 available (A08) 386ms
+2026-12-17T23:34:24.8540376Z      ✓ a revision of the offer that goes first makes the version reviewed stale; one that comes after finds the request reserved 728ms
+2026-12-17T23:34:24.8541687Z      ✓ the lapse job due at the deadline and another buyer's reservation on the line release once, whichever takes it first (A05, A08) 475ms
+2026-12-17T23:34:24.8542897Z    ✓ spec §9's physical exceptions: promises kept, uncovered, and nothing new from the line (6)
+2026-12-17T23:34:24.8544326Z      ✓ a discrepancy past free stock leaves the promised unit uncovered, the reservation kept and flagged, and nothing new reserved; units received cover it first 542ms
+2026-12-17T23:34:24.8545703Z      ✓ a cancellation gives its units back to the uncovered ones first, closing the exception for every reservation of the line 414ms
+2026-12-17T23:34:24.8547001Z      ✓ a second shortfall uncovers more under the same exception, past on hand refused with the units on hand; it closes once every unit is covered 450ms
+2026-12-17T23:34:24.8548817Z      ✓ a discrepancy and a reservation racing for the line's last free unit: either order keeps every promise counted (T24) 439ms
+2026-12-17T23:34:37.9388722Z  ✓ src/requests/threads.test.ts (23 tests) 12476ms
+2026-12-17T23:34:37.9392165Z    ✓ openLeadThread and openOfferThread (M06, B09; spec §5; T7, T8, T10, T20, T54, T65) (3)
+2026-12-17T23:34:37.9393706Z      ✓ opens one thread per request and branch, from the lead or the offer, the same on every retry and side; ids only in its event 877ms
+2026-12-17T23:34:37.9395311Z      ✓ refuses the branch's cashier and finance, and answers anyone else as for a missing request or offer (T7, T8, T10, T20) 394ms
+2026-12-17T23:34:37.9396756Z      ✓ answers STATE_CONFLICT once the lead ended for a branch that offered, NOT_FOUND to one that never did (FQ69; T65) 405ms
+2026-12-17T23:34:37.9398354Z    ✓ sendThreadMessage, listThreadMessages and listIntentThreads (B09, M06; spec §5; FQ48; T7, T10, T13, T46, T54) (9)
+2026-12-17T23:34:37.9399622Z      ✓ sends as the buyer and as the branch's staff, each message naming its side alone; a retry with the key answers the same message, once 451ms
+2026-12-17T23:34:37.9400933Z      ✓ reads and writes for the buyer and the branch's staff holding answer_requests alone; anyone else as for a missing thread (T7, T10, T20) 522ms
+2026-12-17T23:34:37.9402437Z      ✓ pages back from the newest, then id; a cursor naming none of the thread's messages answers INVALID_REQUEST 712ms
+2026-12-17T23:34:37.9403555Z      ✓ pages by the database's microseconds: two messages inside one millisecond are each shown once, in order 302ms
+2026-12-17T23:34:37.9405285Z      ✓ lists a request's threads for its buyer, the newest message first (one with none by when it opened), each in its state now 510ms
+2026-12-17T23:34:37.9406626Z      ✓ lets a shop whose only offer is above the budget open its lead's thread, which the buyer reads, never the offer (FQ84; T8) 444ms
+2026-12-17T23:34:37.9408251Z      ✓ reads read-only for both sides once the lead ended: no send, a report still taken; the holder keeps reading, a branch that never offered no longer (FQ69; FQ74; T1, T65) 1580ms
+2026-12-17T23:34:37.9409636Z      ✓ counts 60 messages in ten minutes per account across its threads, before anything is looked up; an answered key passes 455ms
+2026-12-17T23:34:37.9410515Z    ✓ reportThreadMessage (spec §19; T7, T13, T46, T54) (2)
+2026-12-17T23:34:37.9411986Z      ✓ reports the other side's message to Studio, as sent; one's own side FORBIDDEN; ids only in its event 733ms
+2026-12-17T23:34:37.9413871Z      ✓ counts 20 reports in ten minutes per account across its threads, before anything is looked up; an answered key passes 348ms
+2026-12-17T23:34:37.9415237Z    ✓ Studio's reported messages (S04; spec §19; FQ71; slice 8's part 3) (6)
+2026-12-17T23:34:37.9417133Z      ✓ lists them for support and admin, open first, then decided, each the oldest first: the snapshot and the sides, never an account; finance and an app account FORBIDDEN 432ms
+2026-12-17T23:34:37.9418980Z      ✓ hides a message for an admin: every open report of it decided with it, empty for both sides and its send's retry, its receipt's text gone; reported again STATE_CONFLICT 581ms
+2026-12-17T23:34:37.9420760Z      ✓ keeps a message for an admin: its reports decided kept, the message shown; a later report opens again 365ms
+2026-12-17T23:34:37.9421933Z      ✓ a report waiting on the message's hiding answers STATE_CONFLICT; a hiding waiting on a report decides it too (T24) 404ms
+2026-12-17T23:34:37.9423412Z      ✓ a hiding, then a report, in turn on one message: the report waits, then STATE_CONFLICT; two decisions on its two reports: the second waits, then STATE_CONFLICT, both reports the first's (T24) 543ms
+2026-12-17T23:34:37.9424575Z    ✓ thread_id on the lead and the offers (spec §5) (1)
+2026-12-17T23:34:37.9425443Z      ✓ names the request's thread with the branch on its lead and offers, and on the buyer's offers, once open 538ms
+2026-12-17T23:34:37.9426368Z    ✓ the races the request's lock settles (T1, T24, T54) (2)
+2026-12-17T23:34:37.9427408Z      ✓ a send waiting on the buyer's close answers STATE_CONFLICT; a close waiting on a send commits after it 498ms
+2026-12-17T23:34:37.9428484Z      ✓ two opens at once, from the lead and from the offer, make one thread and one event (T54) 309ms
+2026-12-17T23:34:53.4515024Z  ✓ src/requests/moderation.test.ts (21 tests) 14943ms
+2026-12-17T23:34:53.4516578Z    ✓ S05's queue and a reported request (spec §19; ux §19; T7, T8, T13) (4)
+2026-12-17T23:34:53.4518556Z      ✓ lists the reported requests for support and admin, open first, each by its first report: the product, the buyer's account reference, the reasons; never the budget; finance and an app account FORBIDDEN 807ms
+2026-12-17T23:34:53.4520158Z      ✓ pages the queue from where each page left it: a request decided between two pages leaves the open ones after it in place; a cursor that isn't one INVALID_REQUEST 546ms
+2026-12-17T23:34:53.4522379Z      ✓ reads a reported request for support and admin: its terms, its buyer by reference, its reports with their notes, its offers by branch with their totals, its threads and reservations counted; never the budget; one no one reported, or none, NOT_FOUND 495ms
+2026-12-17T23:34:53.4523715Z    ✓ previewStudioIntentRemoval (ux §19's review before deciding; T1, T7) (2)
+2026-12-17T23:34:53.4524897Z      ✓ counts what a removal would do: the open offers by branch, the threads open, the reservations held; the operator's own for ten minutes; changes nothing 581ms
+2026-12-17T23:34:53.4526466Z      ✓ answers NOT_FOUND naming intent_id for a request no one reported; STATE_CONFLICT for one removed, closed by its buyer or fulfilled at the counter; FORBIDDEN for finance 1010ms
+2026-12-17T23:34:53.4527732Z    ✓ removeStudioIntent (spec §19; FQ69, FQ71, FQ74; T46, T54) (5)
+2026-12-17T23:34:53.4529579Z      ✓ removes the request as previewed, for an admin: removed one version up; out of every branch's queue, its offer ended for its branch and suspended for its buyer, its thread read-only; its buyer reads it removed and can't change it; every open report decided; the audit row and intent.removed with its id alone 777ms
+2026-12-17T23:34:53.4531685Z      ✓ goes stale: another operator's preview NOT_FOUND naming preview_id; one past its ten minutes, or whose offers or counts moved, or whose request was closed since, PREVIEW_STALE 593ms
+2026-12-17T23:34:53.4533152Z      ✓ goes stale with its counts unchanged: a request closed by its buyer since, or removed by the operator's other preview, PREVIEW_STALE 420ms
+2026-12-17T23:34:53.4534827Z      ✓ keeps a removed request's reservations: counted in the preview; the code reissued and the goods handed over at the counter, or the reservation cancelled by its buyer, the request staying removed; a pickup problem holds it 1032ms
+2026-12-17T23:34:53.4536613Z      ✓ keeps a removed request's reservation through its pickup problem: the hold lifted, then handed over; or the reservation cancelled by the case, released once; the request removed, keeping no end, throughout 728ms
+2026-12-17T23:34:53.4538217Z    ✓ dismissStudioIntentReports (spec §19; FQ71; T54) (2)
+2026-12-17T23:34:53.4539708Z      ✓ dismisses exactly the open reports read, for an admin: the request stays as it is; a report since, or one named decided, STATE_CONFLICT; a later report opens it again; the audit row, and no event 1280ms
+2026-12-17T23:34:53.4541253Z      ✓ past 50 open reports, dismisses exactly the 50 oldest by when they came, then the rest in turn: no number of reports keeps a request open for good 319ms
+2026-12-17T23:34:53.4542268Z    ✓ reportIntent's limit (spec §19; the app lane's rule of 14 December) (1)
+2026-12-17T23:34:53.4543351Z      ✓ counts 20 reports in ten minutes per account, before anything is looked up; an answered key passes and nothing refused is kept 376ms
+2026-12-17T23:34:53.4544348Z    ✓ the request's lock settles a decision and a report (T24; ADR-042's request) (4)
+2026-12-17T23:34:53.4545913Z      ✓ reads the clock and asks the policy after the request's lock (T1): a report that waited is received at the server's time after it, and refused once its clerk's grant ended meanwhile; a dismissal and a removal that waited decide then 872ms
+2026-12-17T23:34:53.4548078Z      ✓ a removal and a branch's report: the removal first, the report NOT_FOUND; the report first, the removal decides it too 906ms
+2026-12-17T23:34:53.4549579Z      ✓ a dismissal and a branch's report: the dismissal first, the report opens it again; the report first, the dismissal STATE_CONFLICT; two removals: one, the other PREVIEW_STALE 1215ms
+2026-12-17T23:34:53.4551086Z      ✓ a removal and its buyer's reservation: the reservation first, the removal PREVIEW_STALE (its counts moved); the removal first, the offer suspended and nothing reserved 834ms
+2026-12-17T23:34:53.4552147Z    ✓ the database keeps the decisions (db/migrations/0035) (3)
+2026-12-17T23:34:53.4553156Z      ✓ decides a report once, by a decision on its request made after it; takes no report on a removed request, nor one decided already 570ms
+2026-12-17T23:34:53.4554664Z      ✓ takes a removal only of a request removed at its instant, from that operator's own preview of it before it expired, once; a dismissal only of a request still shown, deciding at least one report 352ms
+2026-12-17T23:34:53.4556280Z      ✓ keeps a decision whole at commit: it decided exactly the reports it counts; a removal applied its preview's counts and offers and left no report of its request open 415ms
+2026-12-17T23:35:01.3767719Z  ✓ src/requests/requests.test.ts (39 tests) 7368ms
+2026-12-17T23:35:01.3769308Z    ✓ previewIntent (ai §7.3; T65, T73) (4)
+2026-12-17T23:35:01.3770764Z      ✓ counts the branches the predicate admits now, naming none, and zero as zero 321ms
+2026-12-17T23:35:01.3771993Z    ✓ createIntent (spec §4; ai §7.3; T8, T54, T65) (12)
+2026-12-17T23:35:01.3773384Z      ✓ takes no catalog lock: an archive committed while it waits is read (NOT_FOUND), one after keeps the request's snapshot 640ms
+2026-12-17T23:35:01.3774703Z    ✓ getIntent and listMyIntents (B08; T1, T7) (3)
+2026-12-17T23:35:01.3775859Z      ✓ lists active and reserved first, then by last change, each state read now, and pages by the last id 327ms
+2026-12-17T23:35:01.3776776Z    ✓ updateIntent (spec §4, §28; T26, T8) (11)
+2026-12-17T23:35:01.3778186Z      ✓ adds zones only, telling the branches newly admitted there; a zone reached adds nothing; closed or past 50 refused 605ms
+2026-12-17T23:35:01.3779096Z    ✓ Studio's previews count the open requests (S01, S02, S14; T8) (1)
+2026-12-17T23:35:01.3780398Z      ✓ counts the open requests reaching a zone, a locality or a branch, and those naming an entry; never a closed or expired one 469ms
+2026-12-17T23:35:11.7673446Z  ✓ src/support/cases.test.ts (29 tests) 9829ms
+2026-12-17T23:35:11.7674314Z    ✓ createSupportCase (B30; spec §14, §17; T1, T7, T46, T54) (6)
+2026-12-17T23:35:11.7675689Z      ✓ opens a pickup problem that holds the purchase: the reservation on hold one version up, its request reserved without end, the time left kept; ids-only events 374ms
+2026-12-17T23:35:11.7677125Z      ✓ reads the reservation by the server's clock (T1): reserved until its deadline, STATE_CONFLICT from it; one case not resolved per subject 467ms
+2026-12-17T23:35:11.7679549Z      ✓ keeps one case not resolved per subject, an appealed one among them, as the overview counts them; a pickup problem opens beside a case of another kind, or one under appeal (FQ90) 361ms
+2026-12-17T23:35:11.7682073Z      ✓ answers a repeat with the same key as first answered; the key with another body 409; evidence attached once, signed for the buyer (T14) 443ms
+2026-12-17T23:35:11.7684149Z    ✓ the buyer's reads (getSupportCase, listMySupportCases; T7, T9) (4)
+2026-12-17T23:35:11.7685623Z      ✓ shows the buyer's eight steps without who acted: never an internal note, nor the resolution's reason 313ms
+2026-12-17T23:35:11.7686895Z    ✓ addSupportCaseMessage and appealSupportCase (B30; FQ72) (3)
+2026-12-17T23:35:11.7688696Z      ✓ appeals a resolved case once: appealed until an admin answers, then resolved with the answer and the resolution as it was 324ms
+2026-12-17T23:35:11.7690525Z      ✓ goes on once the purchase is handed over and its request closed or opened again: an appeal, a note, an answer, a new case about it (the hold's rules alone checked) 642ms
+2026-12-17T23:35:11.7692334Z    ✓ Studio's queue and steps (S04; spec §19, §32; FQ71; T13, T54) (6)
+2026-12-17T23:35:11.7694117Z      ✓ takes an open or appealed case, notes in any state, writes to the buyer while not resolved; If-Match missing or stale refused; each audited 343ms
+2026-12-17T23:35:11.7695831Z    ✓ resolving a held case (resolveStudioSupportCase; spec §14, §17; FQ71, FQ73; T22, T23) (4)
+2026-12-17T23:35:11.7697984Z      ✓ lifts the hold: the deadline the time left from now, never less than FQ47's window; the lapse due then; the handover goes ahead 300ms
+2026-12-17T23:35:11.7699076Z    ✓ races T24's locks settle, the case's first (ADR-057) (6)
+2026-12-17T23:35:11.7700061Z      ✓ a hold racing the handover: whichever takes the request first wins, the other refused 548ms
+2026-12-17T23:35:11.7701131Z      ✓ a resolution racing the buyer's cancellation: the units released once, whichever comes first 595ms
+2026-12-17T23:35:11.7702099Z      ✓ a take racing a resolution on the same version: the second VERSION_CONFLICT 324ms
+2026-12-17T23:35:11.7703304Z      ✓ a hold waiting on its photo across the deadline while the lapse waits on it: the clock read after the locks decides (T1); held, or released once 520ms
+2026-12-17T23:35:20.0931325Z  ✓ src/counter/purchases.test.ts (18 tests) 7771ms
+2026-12-17T23:35:20.0932839Z    ✓ redeemPurchase (M17; spec §4, §9, §14, §28; T22, T25, T46, T54; A10) (6)
+2026-12-17T23:35:20.0935660Z      ✓ hands over once: the receipt, the units off the shelf, the reservation collected and its code void, the request fulfilled, ids only in its event; a repeat answers the receipt 473ms
+2026-12-17T23:35:20.0938072Z      ✓ is the owner's and a cashier's: a manager and a clerk FORBIDDEN before the purchase is looked up, another shop's staff and the buyer NOT_FOUND, a guest UNAUTHENTICATED; nothing written 352ms
+2026-12-17T23:35:20.0940204Z      ✓ a cancelled purchase STATE_CONFLICT; one past its deadline STATE_CONFLICT at it, whatever the release has done (T1) 445ms
+2026-12-17T23:35:20.0941520Z      ✓ releases the line's lapsed holds first, then hands over (A05) 382ms
+2026-12-17T23:35:20.0942812Z    ✓ the attempts at the handover: throttled and kept (spec §14; T7, T13, T25) (4)
+2026-12-17T23:35:20.0943802Z      ✓ takes 30 failed ones per staff account across its purchases; its handovers don't count 578ms
+2026-12-17T23:35:20.0944914Z      ✓ counts concurrent attempts one at a time: of eight wrong codes at once, five are compared and three RATE_LIMITED 311ms
+2026-12-17T23:35:20.0946262Z    ✓ a line with an open stock exception (spec §9; slice 5's second part) (1)
+2026-12-17T23:35:20.0947776Z      ✓ hands over what the shelf holds, leaving the uncovered unit uncovered; refuses what it doesn't until units arrive; an exception opened after a handover doesn't name it 631ms
+2026-12-17T23:35:20.0949019Z    ✓ the races the handover's locks settle (T24; ADR-042) (3)
+2026-12-17T23:35:20.0949973Z      ✓ a reissue and a handover: whichever holds the reservation first decides, the handover with the code current then 513ms
+2026-12-17T23:35:20.0950959Z    ✓ the purchases as the buyer and the counter read them (B23, B24, M16, M17; T7, T8, T13; FQ48) (2)
+2026-12-17T23:35:20.0951904Z      ✓ the buyer alone reads theirs, newest first, by state; never who handed it over 408ms
+2026-12-17T23:35:20.0952999Z      ✓ the counter reads the branch's by M16's views and order, or by the reference the buyer shows; never a code or the buyer 824ms
+2026-12-17T23:35:20.0953903Z    ✓ the database keeps the handover (db/migrations/0029) (2)
+2026-12-17T23:35:20.0954841Z      ✓ a redemption and an attempt are never changed; a reservation is collected only with its handover and redemption 416ms
+2026-12-17T23:35:23.5933064Z  ✓ src/catalog/publish.test.ts (26 tests) 2959ms
+2026-12-17T23:35:26.8733392Z  ✓ src/catalog/branch-products.test.ts (27 tests) 2734ms
+2026-12-17T23:35:27.6842946Z  ✓ src/db/reservations.test.ts (16 tests) 634ms
+2026-12-17T23:35:38.6889088Z  ✓ src/requests/leads.test.ts (16 tests) 10456ms
+2026-12-17T23:35:38.6890279Z    ✓ listLeads and getLead (M05, M06; ai §7.2; T8, T10, T65) (11)
+2026-12-17T23:35:38.6891574Z      ✓ shows the branch's clerk, manager and owner what the predicate admits: no budget, buyer or other zone 452ms
+2026-12-17T23:35:38.6892908Z      ✓ answers NOT_FOUND exactly as a missing request when one term fails, and lists it nowhere (CAT-01 to CAT-03) 1128ms
+2026-12-17T23:35:38.6894567Z      ✓ drops a request once it closes, expires, is reserved or removed, and once the branch loses it (T1, T65) 695ms
+2026-12-17T23:35:38.6896336Z      ✓ reads a request a command held only once it commits, at the clock after the lock: reserved or expired meanwhile, gone (T1, T7, T65) 308ms
+2026-12-17T23:35:38.6898382Z      ✓ orders by when the branch received each, newest first, and pages after the last one shown (T7, T65) 815ms
+2026-12-17T23:35:38.6900526Z      ✓ starts again from the top once a lead the branch was never told of has left: repeats, never skips (T7) 340ms
+2026-12-17T23:35:38.6902634Z      ✓ filters by a category with its subcategories, as a product's own category or an ancestor (M05) 707ms
+2026-12-17T23:35:38.6903949Z      ✓ signs the request's photos for an hour less a margin, after the predicate, and shows none detached (T14) 345ms
+2026-12-17T23:35:38.6905196Z    ✓ dispatch to a branch a registration newly admits (T46; ADR-045) (4)
+2026-12-17T23:35:38.6906922Z      ✓ tells it once per routing, ids only, when it registers, resumes, is available again or is approved 479ms
+2026-12-17T23:35:38.6908310Z      ✓ tells a branch a variant's new published version admits, in the publication's transaction (T64, T65) 709ms
+2026-12-17T23:35:38.6909934Z      ✓ tells a branch Studio's decision registers through its consent, and one a merge moves onto the requested variant (cat §6.2; ADR-053) 1363ms
+2026-12-17T23:35:38.6911154Z      ✓ follows a chain of merges: a request naming a variant merged earlier reaches the last target's holders (ADR-053) 1474ms
+2026-12-17T23:35:38.6912068Z    ✓ reportIntent (spec §19; T54, T65) (1)
+2026-12-17T23:35:38.6913034Z      ✓ records a report once per key, through the predicate, with ids only in its event 359ms
+2026-12-17T23:35:45.6107735Z  ✓ src/counter/reviews.test.ts (15 tests) 6377ms
+2026-12-17T23:35:45.6108618Z    ✓ createReview (B24; spec §14, §20; FQ44; T7, T13, T46, T54) (4)
+2026-12-17T23:35:45.6110424Z      ✓ reviews a purchase once handed over: five ratings apart, the text, the handover's month; on the purchase after; a repeat with the key answers it, another key STATE_CONFLICT 389ms
+2026-12-17T23:35:45.6112743Z      ✓ is the buyer's alone: anyone else NOT_FOUND as a missing purchase, a guest UNAUTHENTICATED; the key after the policy; a phone number refused; a cancelled purchase STATE_CONFLICT 508ms
+2026-12-17T23:35:45.6115498Z      ✓ never by someone who works at the shop, at the handover or since (FQ87): not reviewable, STATE_CONFLICT, refused by the database 419ms
+2026-12-17T23:35:45.6116460Z    ✓ the branch's reviews (spec §20; FQ44, FQ70; T7, T8, T13, T20) (4)
+2026-12-17T23:35:45.6118165Z      ✓ lists every review of the branch for its owner and a manager, the newest month first, then by id, never by the instant (FQ44), paged; other staff FORBIDDEN; anyone else NOT_FOUND; never the buyer, the purchase or a day 699ms
+2026-12-17T23:35:45.6120013Z      ✓ responds once, publicly: the owner's or a manager's; a repeat with the key answers it, a second STATE_CONFLICT; none to a hidden review; a phone number refused; another branch's review NOT_FOUND; other staff FORBIDDEN 493ms
+2026-12-17T23:35:45.6121624Z      ✓ two responses at once, both waiting on the review's purchase: one response, one STATE_CONFLICT; two reports at once: one report, both answered with it 312ms
+2026-12-17T23:35:45.6122835Z    ✓ Studio's reported reviews (S04; spec §19, §20; FQ44, FQ71, FQ91; slice 8's part 3) (5)
+2026-12-17T23:35:45.6124143Z      ✓ lists them for support and admin, open first, by branch: the review, its response and the report, never the buyer or the purchase; finance and an app account FORBIDDEN; a guessed one NOT_FOUND 320ms
+2026-12-17T23:35:45.6125799Z      ✓ pages the queue from where each page left it: a report decided between two pages leaves the open ones after it in place; a cursor that isn't one INVALID_REQUEST 446ms
+2026-12-17T23:35:45.6127106Z      ✓ a decision and the branch's report, or two decisions, wait on the review's purchase: the one after STATE_CONFLICT (T24) 511ms
+2026-12-17T23:35:45.6128679Z    ✓ the database keeps the reviews (db/migrations/0030) (2)
+2026-12-17T23:35:45.6129972Z      ✓ takes a review only of its buyer's purchase handed over, with the handover's month; keeps it as written but for Studio's one hiding; responses and reports by the branch's owner or a manager 451ms
+2026-12-17T23:35:48.4005444Z  ✓ src/catalog/submissions.test.ts (29 tests) 2244ms
+2026-12-17T23:35:52.1266095Z  ✓ src/support/accounts.test.ts (23 tests) 3174ms
+2026-12-17T23:35:52.1267613Z    ✓ searchStudioAccounts (S04 / Recherche masquée; FQ75; T13) (5)
+2026-12-17T23:35:52.1268671Z      ✓ finds the account by its reference, a case's, or a purchase's; an unknown reference finds none 353ms
+2026-12-17T23:35:54.9144595Z  ✓ src/studio/switches.test.ts (18 tests) 2206ms
+2026-12-17T23:35:57.1390165Z  ✓ src/catalog/suggestions.test.ts (23 tests) 1676ms
+2026-12-17T23:35:59.1839770Z  ✓ src/catalog/entries.test.ts (23 tests) 1484ms
+2026-12-17T23:35:59.6991202Z  ✓ src/db/catalog-images.test.ts (19 tests) 362ms
+2026-12-17T23:36:05.7850722Z  ✓ src/authz/eligibility.test.ts (32 tests) 5552ms
+2026-12-17T23:36:05.7851627Z    ✓ the identity a demand names (5)
+2026-12-17T23:36:05.7852846Z      ✓ stops an archived variant's registrations granting, and an archived family's demand reaching anyone 362ms
+2026-12-17T23:36:05.7853716Z    ✓ the branch's side, each term turned off one at a time (5)
+2026-12-17T23:36:05.7854760Z      ✓ refuses a branch where requests are switched off at the branch, its merchant or its zone, or suspended 497ms
+2026-12-17T23:36:05.7856063Z    ✓ the counts the buyer sees (countCatalogRegistrations; ai §7.3; T73) (5)
+2026-12-17T23:36:05.7857470Z      ✓ agrees with the predicate's own list for a demand that requires nothing and takes either condition 514ms
+2026-12-17T23:36:06.3249604Z  ✓ src/db/catalog-entries.test.ts (17 tests) 364ms
+2026-12-17T23:36:08.0567007Z  ✓ src/catalog/categories.test.ts (22 tests) 1199ms
+2026-12-17T23:36:11.6514273Z  ✓ src/catalog/images.test.ts (13 tests) 3056ms
+2026-12-17T23:36:11.6515418Z    ✓ entries naming images (2)
+2026-12-17T23:36:11.6516558Z      ✓ takes an approved image, representative anywhere, exact on its own variant alone 407ms
+2026-12-17T23:36:11.6517917Z    ✓ revocations (2)
+2026-12-17T23:36:11.6519037Z      ✓ names a replacement allowed on every entry, followed through a later revocation 609ms
+2026-12-17T23:36:14.3859431Z  ✓ src/pro/studio-verification.test.ts (23 tests) 2205ms
+2026-12-17T23:36:14.9181006Z  ✓ src/db/branch-products.test.ts (12 tests) 382ms
+2026-12-17T23:36:19.4679186Z  ✓ src/counter/storefront-photos.test.ts (17 tests) 4024ms
+2026-12-17T23:36:19.4680325Z    ✓ the worker's hourly look (ensureBranchPhotoCopies) (2)
+2026-12-17T23:36:19.4681303Z      ✓ queues a copy for a shown photo with none, never a dead one's again, and the removal of a copy no longer shown 375ms
+2026-12-17T23:36:19.4682296Z    ✓ a suspension from S14 (FQ89's default) (1)
+2026-12-17T23:36:19.4683571Z      ✓ takes a branch's photos off its public page at once and has their copies removed; lifting it copies them again 355ms
+2026-12-17T23:36:21.3994859Z  ✓ src/catalog/seed.test.ts (11 tests) 1226ms
+2026-12-17T23:36:21.8938591Z  ✓ src/db/offers.test.ts (9 tests) 335ms
+2026-12-17T23:36:23.5052428Z  ✓ src/catalog/studio.test.ts (20 tests) 1080ms
+2026-12-17T23:36:25.3328833Z  ✓ src/pro/staff.test.ts (16 tests) 1280ms
+2026-12-17T23:36:26.9104522Z  ✓ src/uploads/worker.test.ts (20 tests) 1033ms
+2026-12-17T23:36:30.0206678Z  ✓ src/catalog/shops-seed.test.ts (11 tests) 2623ms
+2026-12-17T23:36:30.0208187Z    ✓ dev's Stage 2 shops (slice 2c's part 3) (11)
+2026-12-17T23:36:30.0209609Z      ✓ answers cat §8.2's rows through the one predicate, once Studio has opened Ouagadougou to requests 1651ms
+2026-12-17T23:36:31.6952097Z  ✓ src/pro/merchants.test.ts (19 tests) 1154ms
+2026-12-17T23:36:33.4781445Z  ✓ src/uploads/retention.test.ts (15 tests) 1230ms
+2026-12-17T23:36:33.4782392Z    ✓ the worker and the retention job (3)
+2026-12-17T23:36:33.4783278Z      ✓ is made by the worker when it starts, and a failure to make it is logged and tried again 303ms
+2026-12-17T23:36:35.2435743Z  ✓ src/stock/merges.test.ts (13 tests) 1222ms
+2026-12-17T23:36:35.6956004Z  ✓ src/db/catalog-proposals.test.ts (11 tests) 297ms
+2026-12-17T23:36:37.4111230Z  ✓ src/stock/movements.test.ts (16 tests) 1176ms
+2026-12-17T23:36:39.4868203Z  ✓ src/geography/studio.test.ts (20 tests) 1537ms
+2026-12-17T23:36:41.7785921Z  ✓ src/catalog/catalog-search.test.ts (24 tests) 1763ms
+2026-12-17T23:36:42.2278796Z  ✓ src/db/threads.test.ts (11 tests) 301ms
+2026-12-17T23:36:42.7644169Z  ✓ src/db/switches.test.ts (8 tests) 195ms
+2026-12-17T23:36:44.1458752Z  ✓ src/catalog/proposals.test.ts (18 tests) 842ms
+2026-12-17T23:36:44.5341757Z  ✓ src/db/stock.test.ts (9 tests) 242ms
+2026-12-17T23:36:44.9379799Z  ✓ src/db/requests.test.ts (9 tests) 253ms
+2026-12-17T23:36:46.2843272Z  ✓ src/identity/studio.test.ts (18 tests) 798ms
+2026-12-17T23:36:47.5541139Z  ✓ src/identity/sign-in.test.ts (17 tests) 743ms
+2026-12-17T23:36:48.8582909Z  ✓ src/pro/photos.test.ts (15 tests) 734ms
+2026-12-17T23:36:50.4491070Z  ✓ src/catalog/shop-types.test.ts (14 tests) 1056ms
+2026-12-17T23:36:50.8604791Z  ✓ src/db/catalog-suggestions.test.ts (11 tests) 266ms
+2026-12-17T23:36:53.7853184Z  ✓ src/counter/storefront.test.ts (4 tests) 2398ms
+2026-12-17T23:36:53.7853994Z    ✓ a storefront's reviews (spec §20; FQ44; T9) (1)
+2026-12-17T23:36:53.7855309Z      ✓ lists the visible reviews, the newest month first, then by id, with the branch's response and their summary to one decimal; never a review Studio hid, the buyer, the purchase, its price or a day 1352ms
+2026-12-17T23:36:56.1968452Z  ✓ src/support/schema.test.ts (6 tests) 1885ms
+2026-12-17T23:36:56.1969394Z    ✓ app.support_case (2)
+2026-12-17T23:36:56.1970274Z      ✓ is opened open at version 1 about a subject of its account's own; keeps what it's about; never deleted 370ms
+2026-12-17T23:36:56.1971841Z      ✓ holds a reservation exactly while a pickup problem not resolved names it (app.check_reservation_whole) 467ms
+2026-12-17T23:36:57.6329042Z  ✓ src/pro/verification.test.ts (11 tests) 904ms
+2026-12-17T23:36:58.8247027Z  ✓ src/uploads/uploads.test.ts (16 tests) 642ms
+2026-12-17T23:36:59.1378554Z  ✓ src/db/catalog.test.ts (10 tests) 163ms
+2026-12-17T23:36:59.4615440Z  ✓ src/db/staff.test.ts (6 tests) 174ms
+2026-12-17T23:37:00.6538252Z  ✓ src/db/ops.test.ts (19 tests) 691ms
+2026-12-17T23:37:02.1113200Z  ✓ src/catalog/image-jobs.test.ts (9 tests) 922ms
+2026-12-17T23:37:03.2441097Z  ✓ src/identity/sessions.test.ts (15 tests) 584ms
+2026-12-17T23:37:03.5420030Z  ✓ src/db/category-schemas.test.ts (10 tests) 141ms
+2026-12-17T23:37:03.8462866Z  ✓ src/db/merchants.test.ts (9 tests) 154ms
+2026-12-17T23:37:04.8215450Z  ✓ src/catalog/search.test.ts (10 tests) 419ms
+2026-12-17T23:37:06.0221501Z  ✓ src/geography/zones.test.ts (12 tests) 658ms
+2026-12-17T23:37:06.9568666Z  ✓ src/db/migrations.test.ts (8 tests) 458ms
+2026-12-17T23:37:07.4245462Z  ✓ src/db/identity.test.ts (13 tests) 159ms
+2026-12-17T23:37:08.4546099Z  ✓ src/identity/staff.test.ts (7 tests) 494ms
+2026-12-17T23:37:09.4598024Z  ✓ src/identity/me.test.ts (9 tests) 464ms
+2026-12-17T23:37:10.6637204Z  ✓ src/support/accounts-schema.test.ts (4 tests) 683ms
+2026-12-17T23:37:11.6538281Z  ✓ src/catalog/read-limits.test.ts (10 tests) 472ms
+2026-12-17T23:37:11.9060650Z  ✓ src/db/geography.test.ts (7 tests) 111ms
+2026-12-17T23:37:13.4519477Z  ✓ src/db/upgrade.test.ts (1 test) 1084ms
+2026-12-17T23:37:13.4520951Z    ✓ 0020 on Stage 1's proposals (cat §6.1; FQ54, FQ79) (1)
+2026-12-17T23:37:13.4522403Z      ✓ carries each over as Stage 1 wrote it: new, without consent, a wait at version 1, a decision at 2 as FQ79's default reads it 732ms
+2026-12-17T23:37:13.7261783Z  ✓ src/db/leads.test.ts (3 tests) 131ms
+2026-12-17T23:37:17.0351988Z  ✓ src/counter/dashboard.test.ts (5 tests) 2768ms
+2026-12-17T23:37:17.0352880Z    ✓ getBranchDashboard (M04; spec §18; FQ35; T7, T20) (5)
+2026-12-17T23:37:17.0354441Z      ✓ sends each count only for a capability held at the branch: the owner all five, a cashier the pickups, a sales clerk the requests, a manager the stock and the requests, finance none; anyone else NOT_FOUND as a missing branch, a guest UNAUTHENTICATED 455ms
+2026-12-17T23:37:17.0356235Z      ✓ counts the purchases ready to hand over and those a case holds; a handover, or the deadline at the read, takes one off (T1) 623ms
+2026-12-17T23:37:17.0357695Z      ✓ counts the requests the branch is admitted to without its offer, and its offers to reconfirm after a material edit (T26, T65) 649ms
+2026-12-17T23:37:17.9283047Z  ✓ src/db/clock.test.ts (10 tests) 400ms
+2026-12-17T23:37:17.9284133Z    ✓ prod's clock (4)
+2026-12-17T23:37:17.9285443Z      ✓ reads the time after a lock wait, not the transaction's start (T1) 309ms
+2026-12-17T23:37:19.0249879Z  ✓ src/pro/storefront.test.ts (4 tests) 559ms
+2026-12-17T23:37:19.8334994Z  ✓ src/geography/public.test.ts (7 tests) 275ms
+2026-12-17T23:37:20.7899999Z  ✓ src/identity/recovery.test.ts (3 tests) 420ms
+2026-12-17T23:37:21.5187508Z  ✓ src/db/closed.test.ts (5 tests) 237ms
+2026-12-17T23:37:22.2264754Z  ✓ src/geography/seed.test.ts (1 test) 185ms
+2026-12-17T23:37:22.4345768Z  ✓ src/db/read-limits.test.ts (3 tests) 64ms
+2026-12-17T23:37:23.1781367Z  ✓ src/geography/command.test.ts (1 test) 207ms
+2026-12-17T23:37:23.4360620Z  ✓ src/db/bootstrap.test.ts (3 tests) 110ms
+2026-12-17T23:37:23.4500066Z 
+2026-12-17T23:37:23.4509872Z  Test Files  80 passed (80)
+2026-12-17T23:37:23.4521606Z       Tests  1137 passed (1137)
+2026-12-17T23:37:23.4523121Z    Start at  23:33:47
+2026-12-17T23:37:23.4525903Z    Duration  215.54s (tests 86%, import 12%, transform 1%)
+2026-12-17T23:37:23.4541902Z 
+2026-12-17T23:37:23.4949751Z ##[endgroup]
+2026-12-17T23:37:23.5188261Z ##[group]Run python3 tools/ci/ci_steps.py privacy
+2026-12-17T23:37:23.5188756Z python3 tools/ci/ci_steps.py privacy
+2026-12-17T23:37:23.5219273Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-17T23:37:23.5219860Z ##[endgroup]
+2026-12-17T23:37:23.6091011Z ci: privacy: `test:privacy` in tests
+2026-12-17T23:37:23.6092838Z + pnpm -r --workspace-concurrency=1 run test:privacy
+2026-12-17T23:37:23.6284356Z Scope: 9 of 10 workspace projects
+2026-12-17T23:37:23.6396027Z ##[group]@monbro/tests : test:privacy tests
+2026-12-17T23:37:23.6397758Z $ vitest run --config vitest.privacy.config.ts
+2026-12-17T23:37:23.9713016Z 
+2026-12-17T23:37:23.9718160Z  RUN  v5.1.2 /home/runner/work/Mon-bro/Mon-bro/tests
+2026-12-17T23:37:23.9718722Z 
+2026-12-17T23:37:29.5390511Z  ✓ src/privacy/scanner.test.ts (23 tests) 2420ms
+2026-12-17T23:37:29.5396800Z    ✓ the leak scanner (23)
+2026-12-17T23:37:29.5398932Z      ✓ finds a sentinel exactly where reading each of its forms in the text would, in the sentinels' order 1376ms
+2026-12-17T23:37:29.9280032Z  ✓ src/privacy/harness.test.ts (24 tests) 2819ms
+2026-12-17T23:37:29.9296740Z    ✓ the harness (17)
+2026-12-17T23:37:29.9298316Z      ✓ passes an app without faults, hidden objects included 322ms
+2026-12-17T23:37:29.9300248Z      ✓ holds a FORBIDDEN cell marked beforeLookup to the same answer for a guessed id, and only such a cell 461ms
+2026-12-17T23:37:29.9302252Z      ✓ holds a RATE_LIMITED cell marked beforeLookup to the same answer for a guessed id, and an unmarked one to NOT_FOUND 347ms
+2026-12-17T23:42:11.4378593Z  ✓ src/privacy/matrix-catalog.test.ts (1 test) 280677ms
+2026-12-17T23:42:11.4380140Z    ✓ the privacy matrix, from searchVariants to revokeCatalogImage (1)
+2026-12-17T23:42:11.4381868Z      ✓ finds nothing wrong in any cell, answer or log line 116858ms
+2026-12-17T23:42:12.0798815Z  ✓ src/privacy/matrix.test.ts (5 tests) 284966ms
+2026-12-17T23:42:12.0800504Z    ✓ the privacy matrix, from getHealth to getStudioCatalogSuggestion (5)
+2026-12-17T23:42:12.0801930Z      ✓ finds nothing wrong in any cell, answer or log line 123053ms
+2026-12-17T23:42:12.7251843Z  ✓ src/privacy/matrix-demand.test.ts (1 test) 282383ms
+2026-12-17T23:42:12.7253005Z    ✓ the privacy matrix, from previewIntent to removeStudioIntent (1)
+2026-12-17T23:42:12.7253861Z      ✓ finds nothing wrong in any cell, answer or log line 279333ms
+2026-12-17T23:42:12.7307537Z 
+2026-12-17T23:42:12.7311497Z  Test Files  5 passed (5)
+2026-12-17T23:42:12.7313178Z       Tests  54 passed (54)
+2026-12-17T23:42:12.7314218Z    Start at  23:37:23
+2026-12-17T23:42:12.7317728Z    Duration  288.75s (tests 99%)
+2026-12-17T23:42:12.7327420Z 
+2026-12-17T23:42:12.8365951Z ##[endgroup]
+2026-12-17T23:42:12.8578356Z Post job cleanup.
