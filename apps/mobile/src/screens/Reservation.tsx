@@ -13,7 +13,7 @@
 // - The reservation (`ReservationPage`): F39 · Réservation expirée, F41 · Annulée, F43 · Boutique
 //   suspendue, and, built from components, the reservation to collect (F43 without its notice), with
 //   "Annuler ma réservation" asked first, collected, resolved and held by a case. "Voir mon retrait"
-//   (B23) is slice 8's; F43's "Ouvrir un dossier d’assistance" is B30's (slice 10).
+//   (B23, slice 8a) opens Mon retrait; F43's "Ouvrir un dossier d’assistance" is B30's (slice 10).
 // Every word comes from src/requests/reservationWords.ts or matchWords.ts; these screens only draw it.
 import type { ComponentRef, ReactNode, Ref } from "react";
 import { StyleSheet, useWindowDimensions, View, type Pressable } from "react-native";
@@ -114,7 +114,7 @@ function ProductHead({ product, testID }: { product: ProductView; testID: string
 }
 
 /** F37's forest card: « À payer au retrait », the amount, « Rien à payer maintenant. ». */
-function PayCard({ pay }: { pay: Said }) {
+export function PayCard({ pay }: { pay: Said }) {
   return (
     <View style={styles.pay} accessible accessibilityLabel={pay.spoken} testID="reserve-pay">
       <Txt tone="cream">{tb("reserve.payTitle")}</Txt>
@@ -148,7 +148,7 @@ export function PickupCard({ pickup }: { pickup: PickupView }) {
   );
 }
 
-function Deadline({ deadline, lines }: { deadline: Said; lines: readonly string[] }) {
+export function Deadline({ deadline, lines }: { deadline: Said; lines: readonly string[] }) {
   return (
     <View style={styles.stack} testID="reserve-deadline">
       <DateLine text={deadline.text} spoken={deadline.spoken} />
@@ -381,18 +381,26 @@ type PageProps = {
   /** « Annuler ma réservation », for the reader's focus to come back to it when the question closes. */
   openerRef?: Ref<ComponentRef<typeof Pressable> | null> | undefined;
   onConversation?: (() => void) | undefined;
+  /** Slice 8a: to collect, « Voir mon retrait » in the dock opens B23 (F43). */
+  onPickup?: (() => void) | undefined;
   offline: boolean;
 };
 
 /** B22 / Ma réservation, by its state (F39, F41, F43; built from components: to collect, collected,
  * resolved, held by a case). */
 export function ReservationPage(props: PageProps) {
-  const { view, cancel, openerRef, onBack, backLabel, stale, stopped, onConversation, offline } = props;
+  const { view, cancel, openerRef, onBack, backLabel, stale, stopped, onConversation, onPickup, offline } = props;
   return (
     <Screen
       title={tb("reserve.pageTitle")}
       onBack={onBack}
       backLabel={backLabel}
+      dock={
+        // Not while the cancellation is asked, or under way: one question at a time.
+        view && onPickup && !cancel.asking && !cancel.busy ? (
+          <Button label={tb("pickup.open")} onPress={onPickup} testID="reservation-pickup" />
+        ) : undefined
+      }
       testID={view ? "reservation" : "reservation-waiting"}
     >
       {stale}

@@ -22,6 +22,12 @@
 // variant and condition, the quantity, the amount and the deadline, whether a case holds it and
 // whether the line's stock falls short of it. Never a code, a buyer's name or phone (T13; FQ48): the
 // answer carries none; never the purchase's id, the total or a photo: nothing else is kept.
+// Slice 8a (B23; docs/plans/stage-2-app-pickup.md): the buyer's pickup code (`getPickupCode`), read
+// only on B23 once the buyer checked the product and the amount, whitelisted to the code and when it
+// stops working (`theirCode`), and kept by its query in memory alone while B23 is open (src/api/keys.ts
+// `pickupCode`; T13, FQ50); a new code on request (`reissuePickupCode`, one key for every retry, its
+// answer carrying no code); and when a collected reservation was handed over (`getPurchase`, read for
+// that time alone: slice 8c reads the receipt). A reservation now names its purchase, in memory only.
 import type { Period } from "./pro.ts";
 import { commandHeaders } from "./commands.ts";
 import { ownCard, type OwnAttribute } from "./products.ts";
@@ -30,6 +36,9 @@ import { buyerVariant, type BuyerEntry } from "./requests.ts";
 import type { Send } from "./session.ts";
 import {
   isBranchReservationPage,
+  isPickupCode,
+  isPickupCodeReissue,
+  isPurchase,
   isReservation,
   isReservationPage,
   isReservationPreview,
@@ -98,6 +107,8 @@ export type TheirReservation = {
   standing: "active" | "suspended";
   /** The thread with the branch, still linked (spec §14). */
   threadId: string | null;
+  /** The purchase it makes (B23 / Déjà remis reads when it was handed over): an id, never a secret. */
+  purchaseId: string;
   serverTime: string;
 };
 
@@ -152,6 +163,7 @@ export const theirReservation = (body: ReservationBody): TheirReservation => ({
   pickup: pickupOf(body.pickup),
   standing: body.branch_standing,
   threadId: body.thread_id ?? null,
+  purchaseId: body.purchase_id,
   serverTime: body.server_time,
 });
 
@@ -398,4 +410,65 @@ export const branchReservationsQuery =
       if (!cursor) break;
     }
     return { data: { items, serverTime }, at };
+  };
+
+// Slice 8a (B23): the pickup code, a new one, and when a purchase was handed over.
+
+/** The buyer's pickup code as B23 holds it, in memory only (T13): the six digits, when they stop
+ * working (the reservation's deadline) and the server's time of the read (T1). Nothing else. */
+export type TheirCode = { code: string; expiresAt: string; serverTime: string };
+
+/** `GET /v1/reservations/{id}/pickup-code`: the code, for the reservation's buyer alone. A reservation
+ * no longer reserved answers STATE_CONFLICT, which the caller reads as « read the reservation again »;
+ * an answer for another reservation is no answer. */
+export const pickupCodeQuery = (send: Send, reservationId: string) => async (): Promise<Fetched<TheirCode>> => {
+  const answer = await fetched(
+    send,
+    {
+      method: "GET",
+      path: "/v1/reservations/{reservation_id}/pickup-code",
+      params: { reservation_id: reservationId },
+    },
+    isPickupCode,
+  );
+  if (answer.data.reservation_id !== reservationId) throw new FailureError({ kind: "unavailable" });
+  return {
+    data: { code: answer.data.code, expiresAt: answer.data.expires_at, serverTime: answer.data.server_time },
+    at: answer.at,
+  };
+};
+
+/** `POST /v1/reservations/{id}/pickup-code-reissues`: a new code, the old one void at once (spec §14),
+ * under one key for every retry (T54). Its answer carries no code: B23 reads the new one. */
+export async function reissuePickupCode(send: Send, key: string, reservationId: string): Promise<void> {
+  const answer = await fetched(
+    send,
+    {
+      method: "POST",
+      path: "/v1/reservations/{reservation_id}/pickup-code-reissues",
+      params: { reservation_id: reservationId },
+      headers: commandHeaders(key),
+    },
+    isPickupCodeReissue,
+  );
+  if (answer.data.reservation_id !== reservationId) throw new FailureError({ kind: "unavailable" });
+}
+
+/** `GET /v1/purchases/{id}`, read by B23 / Déjà remis for when it was handed over alone (« Remis le … »):
+ * null until it is, or for a purchase the buyer can't read (T7). Slice 8c (B24) reads the receipt. */
+export const handedOverQuery =
+  (send: Send, purchaseId: string) => async (): Promise<Fetched<{ handedOverAt: string | null }>> => {
+    try {
+      const answer = await fetched(
+        send,
+        { method: "GET", path: "/v1/purchases/{purchase_id}", params: { purchase_id: purchaseId } },
+        isPurchase,
+      );
+      if (answer.data.id !== purchaseId) throw new FailureError({ kind: "unavailable" });
+      return { data: { handedOverAt: answer.data.receipt?.handed_over_at ?? null }, at: answer.at };
+    } catch (error) {
+      if (error instanceof FailureError && error.failure.kind === "missing")
+        return { data: { handedOverAt: null }, at: null };
+      throw error;
+    }
   };

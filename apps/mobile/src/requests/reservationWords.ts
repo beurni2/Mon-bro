@@ -185,6 +185,9 @@ export type ReservationCardView = {
   reference: Said;
   /** What a screen reader hears for the whole card, which opens the reservation. */
   spoken: string;
+  /** Slice 8a: to collect, its link opens B23 / Mon retrait (« Voir mon retrait »; F38, F01); an
+   * ended one opens B22 / Ma réservation. */
+  pickup: boolean;
 };
 
 export function reservationCardOf(reservation: OwnReservation, now: number): ReservationCardView {
@@ -219,6 +222,7 @@ export function reservationCardOf(reservation: OwnReservation, now: number): Res
     deadline,
     held,
     reference,
+    pickup: live,
     spoken: [
       tb("reserve.cardSpoken", { title: reservation.title, state: badgeOf(state) }),
       shownPlace,

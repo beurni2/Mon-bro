@@ -613,6 +613,45 @@
     "id": "B22-introuvable"
   },
   {
+    "id": "B23-pret-a-retirer",
+    "reference": "design/reference/screens/B23-pret-a-retirer.png"
+  },
+  {
+    "id": "B23-pret-a-retirer-bas",
+    "reference": "design/reference/screens/B23-pret-a-retirer.png"
+  },
+  {
+    "id": "B23-avant-verification"
+  },
+  {
+    "id": "B23-expire",
+    "reference": "design/reference/screens/B23-expire.png"
+  },
+  {
+    "id": "B23-deja-remis",
+    "reference": "design/reference/screens/B23-deja-remis.png"
+  },
+  {
+    "id": "B23-conteste",
+    "reference": "design/reference/screens/B23-conteste.png"
+  },
+  {
+    "id": "B23-hors-connexion",
+    "reference": "design/reference/screens/B23-hors-connexion.png"
+  },
+  {
+    "id": "B23-nouveau-code"
+  },
+  {
+    "id": "B23-nouveau-code-non-confirme"
+  },
+  {
+    "id": "B23-annulee"
+  },
+  {
+    "id": "B23-introuvable"
+  },
+  {
     "id": "B22-mes-reservations",
     "reference": "design/reference/screens/B22-mes-reservations.png"
   },

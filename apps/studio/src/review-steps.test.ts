@@ -1,4 +1,5 @@
-// S04 / Avis signalé's decision on Studio's server (app/(studio)/litiges/avis/[id]/steps.ts), with
+// S04's decisions on a reported review or message, on Studio's server
+// (app/(studio)/litiges/report-steps.ts), with
 // the API client and the viewer's roles replaced: the path, the body and the Idempotency-Key (T54),
 // the doubt kept until its own key answers, what each answer the contract allows does to the page's
 // state, and the state the browser sends back, checked before it's used.
@@ -12,7 +13,7 @@ import {
   type DecisionOutcome,
   type DecisionState,
   type Result,
-} from "../app/(studio)/litiges/avis/[id]/steps.ts";
+} from "../app/(studio)/litiges/report-steps.ts";
 import { call, type ApiResult } from "./api.ts";
 import { REASON_MAX } from "./command.ts";
 import { contractExample } from "./contract-examples.ts";
@@ -44,7 +45,7 @@ const unreachable: ApiResult<never> = { ok: false, kind: "unreachable" };
 const decided = contractExample("decideStudioReviewReport", "kept");
 
 const run = (from: DecisionState, typed: Typed, report = REPORT): Promise<DecisionOutcome> =>
-  decide(from, report, typed, "tok", undefined);
+  decide(from, "review", report, typed, "tok", undefined);
 const stateIn = (outcome: DecisionOutcome): DecisionState => {
   if (outcome.ended) throw new Error("the session ended");
   return outcome.state;
@@ -73,7 +74,29 @@ describe("the decision", () => {
     expect(sentWith()?.ifMatch).toBeUndefined();
     expect(resultIn(outcome)).toEqual({ kind: "done" });
     expect(rereads(outcome)).toBe(true);
-    expect(stateIn(outcome)).toMatchObject({ report: REPORT, command: { key: sentWith()?.idempotencyKey } });
+    expect(stateIn(outcome)).toMatchObject({
+      kind: "review",
+      report: REPORT,
+      command: { key: sentWith()?.idempotencyKey },
+    });
+    expect(stateIn(outcome).unanswered).toBeUndefined();
+  });
+
+  it("decides a reported message on its own path, and never under a review's key", async () => {
+    called.mockResolvedValueOnce(unreachable);
+    const review = stateIn(await run(UNSENT, KEPT, "rpt_same"));
+    called.mockResolvedValueOnce(ok(contractExample("decideStudioMessageReport", "hidden")));
+    const outcome = await decide(review, "message", "rpt_same", KEPT, "tok", undefined);
+    expect(called.mock.calls[1]?.[0]).toBe("decideStudioMessageReport");
+    expect(sentWith(1)).toMatchObject({
+      method: "post",
+      path: "/v1/studio/message-reports/rpt_same/decision",
+      body: { outcome: "kept", reason: REASON },
+    });
+    // The review's attempt in doubt belongs to the review's page: the message's send takes its own key.
+    expect(sentWith(1)?.idempotencyKey).not.toBe(review.command?.key);
+    expect(resultIn(outcome)).toEqual({ kind: "done" });
+    expect(stateIn(outcome)).toMatchObject({ kind: "message", report: "rpt_same" });
     expect(stateIn(outcome).unanswered).toBeUndefined();
   });
 
@@ -186,16 +209,22 @@ describe("what the browser sends back", () => {
     called.mockResolvedValueOnce(unreachable);
     const state = stateIn(await run(UNSENT, KEPT));
     const back = stateOf(JSON.parse(JSON.stringify(state)));
-    expect(back).toEqual({ report: REPORT, command: state.command, unanswered: state.unanswered });
+    expect(back).toEqual({ kind: "review", report: REPORT, command: state.command, unanswered: state.unanswered });
     expect(back.last).toBeUndefined();
   });
 
   it("starts over from anything malformed", () => {
     const command = { key: "6f1d2c1e-1b2a-4c3d-8e4f-0a1b2c3d4e5f", sentFor: null };
     expect(stateOf(null)).toEqual(UNSENT);
-    expect(stateOf({ report: "../x", command })).toEqual(UNSENT);
-    expect(stateOf({ report: REPORT, command: { key: "not-a-key", sentFor: null } })).toEqual(UNSENT);
-    expect(stateOf({ report: REPORT, command, unanswered: "nope" })).toEqual({ report: REPORT, command });
+    expect(stateOf({ kind: "review", report: "../x", command })).toEqual(UNSENT);
+    expect(stateOf({ kind: "review", report: REPORT, command: { key: "not-a-key", sentFor: null } })).toEqual(UNSENT);
+    expect(stateOf({ kind: "intent", report: REPORT, command })).toEqual(UNSENT);
+    expect(stateOf({ report: REPORT, command })).toEqual(UNSENT);
+    expect(stateOf({ kind: "message", report: REPORT, command, unanswered: "nope" })).toEqual({
+      kind: "message",
+      report: REPORT,
+      command,
+    });
   });
 
   it("takes what the form sent: a known outcome and the reason kept to a little more than the contract takes", () => {

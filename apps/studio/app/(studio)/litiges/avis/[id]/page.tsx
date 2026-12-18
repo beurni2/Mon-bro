@@ -2,7 +2,7 @@
 // FQ44; T9): the review ("Achat vérifié" with its month, never a day, the buyer's name, the purchase
 // or its price; the five ratings; its text; the branch's response; "Avis masqué" while Studio hides
 // it), the branch's report (why, its note, when it came), and the decision once made. The decision
-// is ./decision.tsx's, offered to an admin while the report is open. F08's note says the shop can't
+// is ../../report-decision.tsx's, offered to an admin while the report is open. F08's note says the shop can't
 // remove a review itself (spec §20). Only the fields shown reach the page (src/review-reports.ts
 // pickReport). The last refresh is the answer's `Date` header: a report carries no `server_time` (T52).
 // A session the API no longer takes (401) is signed out at /deconnexion; a role the page lacks (403)
@@ -34,8 +34,9 @@ import { PageHead } from "../../../head.tsx";
 import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
 import { SupportSections } from "../../sections.tsx";
-import { ReviewDecision } from "./decision.tsx";
-import { UNSENT } from "./steps.ts";
+import { ReportDecision } from "../../report-decision.tsx";
+import { UNSENT } from "../../report-steps.ts";
+import { decisionStep } from "./actions.ts";
 
 export const metadata: Metadata = { title: t("reviews.report.pageTitle") };
 
@@ -150,7 +151,9 @@ export default async function ReviewReportPage({
             {report.note === null ? null : <p className="kept-text">{report.note}</p>}
             <p className="secondary">{t("reviews.report.received", { when: when(report.receivedAt) })}</p>
           </section>
-          <ReviewDecision
+          <ReportDecision
+            kind="review"
+            action={decisionStep}
             report={report.id}
             open={report.state === "open"}
             admin={allows(roles, "decideStudioReviewReport")}

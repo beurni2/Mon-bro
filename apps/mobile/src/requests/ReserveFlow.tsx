@@ -551,6 +551,13 @@ export function ReservationScreen() {
             }
           : undefined
       }
+      onPickup={
+        state === "reserved"
+          ? () => {
+              router.push({ pathname: "/retrait/[id]", params: { id: reservationId } });
+            }
+          : undefined
+      }
       offline={!online}
     />
   );

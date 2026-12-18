@@ -513,4 +513,9 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - **Default:** the branch reads a hidden review marked hidden, with its ratings, its month and the branch's own response, without the review's text; its author still reads their own text, marked hidden (B24); Studio reads it all (S04).
     - The other readings: the branch keeps reading the text; the author loses it too.
     - Needed by: the api lane's slice 8, part 3 (`api/st2-moderation`), and the app lane's Espace Pro reviews.
+- **FQ92. Whether B23 hides the pickup code from the app switcher and from screenshots.**
+    - FQ50 holds the pickup code in memory while B23 is open and never saves it, and T13 keeps it off every other screen, the lock screen included. But while B23 shows the code, iOS and Android keep a picture of the app for their app switcher, and the buyer may take a screenshot, which the phone keeps in its photos. `expo-screen-capture` (in Expo Go, SDK 58) can blank the app-switcher picture on iOS; on Android the same call blocks screenshots and screen recording of the screen as well. Raised by the independent review of the app lane's slice 8a (`app/st2-pickup-code`); reserved through the coordinator, 2026-12-17.
+    - **Default:** change nothing in slice 8a. The code is the buyer's own, shown on their own phone at their choice («Afficher mon code»), never saved by the app, and gone at the deadline or once used; no new dependency.
+    - The other readings: blank B23 in the app switcher while the code is shown (iOS), which also blocks screenshots on Android; block screenshots and recordings on both while the code is shown; blank every screen of the app in the app switcher.
+    - Needed by: the app lane's slice 8a (`app/st2-pickup-code`, B23).
     - Decided by the founder on 17 December 2026, in the api thread, by choosing "Merge at c9b41ed" on PR #187's decision card, which named FQ91's default as standing (18:29 UTC): the default.

@@ -14,6 +14,8 @@ import {
   app,
   ben,
   installFakeApi,
+  PICKUP_CODE,
+  REISSUED_CODE,
   published,
   removeFakeApi,
   reservation,
@@ -139,13 +141,13 @@ test("a screen held behind the one in front is read again too, once, with it", a
   expect(await screen.findByTestId(`reservation-card-${due.id}`)).toBeTruthy();
   await fireEvent.press(screen.getByTestId(`reservation-card-${due.id}-open`));
   await settle();
-  expect(await screen.findByTestId("reservation")).toBeTruthy();
+  expect(await screen.findByTestId("pickup-ready")).toBeTruthy();
   const list = reads("/v1/me/reservations");
   const one = reads(`/v1/reservations/${due.id}`);
   await phone("background");
   await wait(31_000);
   await phone("active");
-  // Mes réservations, under B22 / Ma réservation in Moi's stack, and B22 itself.
+  // Mes réservations, under B23 / Mon retrait, and B23's reservation itself.
   expect(reads("/v1/me/reservations")).toBe(list + 1);
   expect(reads(`/v1/reservations/${due.id}`)).toBe(one + 1);
 });
@@ -181,4 +183,25 @@ test("started in the background, the app is away until it comes in front; stoppe
   expect(focusManager.isFocused()).toBe(true);
   stop();
   expect(listeners.size).toBe(0);
+});
+
+test("B23's code, back in front after half a minute, is read again: one replaced on another phone shows", async () => {
+  signIn();
+  const due = reserved();
+  await open(`/retrait/${due.id}`);
+  expect(await screen.findByTestId("pickup-ready")).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("pickup-check"));
+  await settle();
+  await fireEvent.press(screen.getByTestId("pickup-show"));
+  await settle();
+  expect(screen.getByTestId("pickup-digits").props.children).toBe(PICKUP_CODE);
+  const before = reads(`/v1/reservations/${due.id}/pickup-code`);
+  // Replaced from another phone while this one was away.
+  world.pickupCodes[due.id] = REISSUED_CODE;
+  await phone("background");
+  await wait(31_000);
+  expect(reads(`/v1/reservations/${due.id}/pickup-code`)).toBe(before);
+  await phone("active");
+  expect(reads(`/v1/reservations/${due.id}/pickup-code`)).toBe(before + 1);
+  expect(screen.getByTestId("pickup-digits").props.children).toBe(REISSUED_CODE);
 });

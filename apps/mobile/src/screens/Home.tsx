@@ -46,8 +46,11 @@ export type HomeProps = {
   onPlans: (kind: PlanKind) => void;
   /** The search field and "Trouve-moi ça": Trouve-moi ça (B05), or the draft kept (B06). */
   onFind?: (() => void) | undefined;
-  /** Slice 7b: the buyer's pickups due today, each opening its reservation (B22). */
-  pickups?: { cards: readonly ReservationCardView[]; onOpen: (reservationId: string) => void } | null | undefined;
+  /** Slice 7b: the buyer's pickups due today, each opening its pickup (B23, slice 8a). */
+  pickups?:
+    | { cards: readonly ReservationCardView[]; onOpen: (reservationId: string, pickup: boolean) => void }
+    | null
+    | undefined;
 };
 
 export function Home({ name, zones, stale, onPlans, onFind, pickups }: HomeProps) {

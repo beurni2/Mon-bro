@@ -45,7 +45,10 @@ import type {
   Merchant,
   OfferCreate,
   OfferRevise,
+  PickupCode,
+  PickupCodeReissue,
   ProContext,
+  Purchase,
   ShopTypeList,
   StaffGrant,
   StaffGrantList,
@@ -163,6 +166,10 @@ export type ReservationCreateBody = Static<typeof ReservationCreate>;
 export type ReservationPageBody = Static<typeof ReservationPage>;
 /** Slice 7c (M12): the branch's reservations, for its staff holding `confirm_pickups`. */
 export type BranchReservationPageBody = Static<typeof BranchReservationPage>;
+/** Slice 8a (B23): the buyer's pickup code, a new one asked for, and the purchase a reservation makes. */
+export type PickupCodeBody = Static<typeof PickupCode>;
+export type PickupCodeReissueBody = Static<typeof PickupCodeReissue>;
+export type PurchaseBody = Static<typeof Purchase>;
 /** An invitation waiting for the caller, with what it would give at its branch: the api lane adds
  * `capabilities` in its slice 7 (agreed 2026-12-10); until the contract has it, it may be absent. */
 export type InvitationBody = ProBody["invitations"][number];
@@ -1224,3 +1231,57 @@ const isBranchReservation = (value: unknown) =>
  * read (T1). */
 export const isBranchReservationPage = (value: unknown): value is BranchReservationPageBody =>
   isPageOf(value, isBranchReservation) && isInstant((value as Fields).server_time);
+
+// Stage 2, slice 8a: the buyer's pickup (B23; spec §14; T1, T13; FQ50).
+
+const PICKUP_CODE = /^[0-9]{6}$/;
+
+/** `GET /v1/reservations/{id}/pickup-code` (B23): the code, six digits, for the reservation's buyer
+ * alone, with when it stops working (its deadline) and the server's time (T1, T13). */
+export const isPickupCode = (value: unknown): value is PickupCodeBody =>
+  isObject(value) &&
+  isText(value.reservation_id) &&
+  typeof value.code === "string" &&
+  PICKUP_CODE.test(value.code) &&
+  isInstant(value.expires_at) &&
+  isInstant(value.server_time);
+
+/** `POST /v1/reservations/{id}/pickup-code-reissues` (B23): a new code issued, the old one void; it
+ * carries no code (`getPickupCode` reads it). */
+export const isPickupCodeReissue = (value: unknown): value is PickupCodeReissueBody =>
+  isObject(value) && isText(value.reservation_id) && isInstant(value.reissued_at) && isInstant(value.server_time);
+
+/** A handover's receipt (spec §14): what B23 / Déjà remis reads of it is when it was handed over;
+ * slice 8c (B24) reads the rest. */
+const isReceipt = (value: unknown) =>
+  isObject(value) &&
+  isReservedProduct(value.product) &&
+  isWhole(value.quantity, 1) &&
+  isBranchRef(value.branch) &&
+  isWhole(value.total_xof, 0) &&
+  isWhole(value.paid_at_counter_xof, 0) &&
+  isWhole(value.paid_online_xof, 0) &&
+  isWhole(value.outstanding_xof, 0) &&
+  isOptionalText(value.counter_receipt_reference) &&
+  isInstant(value.handed_over_at);
+
+const PURCHASE_STATES = ["ready", "collected", "cancelled"];
+
+/** `GET /v1/purchases/{id}` (B23, B24): the purchase, for its buyer alone, its receipt once handed
+ * over. Its review is slice 8c's to read and guard. */
+export const isPurchase = (value: unknown): value is PurchaseBody =>
+  isObject(value) &&
+  isText(value.id) &&
+  typeof value.reference === "string" &&
+  RESERVATION_REFERENCE.test(value.reference) &&
+  oneOf(...PURCHASE_STATES)(value.state) &&
+  isBranchRef(value.branch) &&
+  isReservedProduct(value.product) &&
+  isWhole(value.quantity, 1) &&
+  isWhole(value.amount_due_xof, 0) &&
+  typeof value.on_hold === "boolean" &&
+  isText(value.reservation_id) &&
+  isInstant(value.deadline) &&
+  isOptional(value.receipt, isReceipt) &&
+  typeof value.reviewable === "boolean" &&
+  isInstant(value.server_time);

@@ -300,3 +300,12 @@ test("lab:states prints the list", () => {
   const printed = execFileSync(process.execPath, [join(__dirname, "../scripts/lab-states.mts")], { encoding: "utf8" });
   expect(JSON.parse(printed)).toEqual(STATES);
 });
+
+test("B23 sits beside its frames; before the check it's F44's HTML as it opens, a state of its own (app/st2-pickup-code)", () => {
+  for (const id of ["B23-pret-a-retirer", "B23-expire", "B23-deja-remis", "B23-conteste", "B23-hors-connexion"])
+    expect(STATES.find((s) => s.id === id)?.reference).toBe(`design/reference/screens/${id}.png`);
+  expect(STATES.find((s) => s.id === "B23-pret-a-retirer-bas")?.reference).toBe(
+    "design/reference/screens/B23-pret-a-retirer.png",
+  );
+  expect(STATES.find((s) => s.id === "B23-avant-verification")?.reference).toBeUndefined();
+});

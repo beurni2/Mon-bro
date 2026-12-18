@@ -40,10 +40,11 @@ describe("queueTiles", () => {
       support_cases: { href: "/litiges/dossiers", label: "overview.reviewCases" },
       intent_reports: null,
       review_reports: { href: "/litiges/avis", label: "overview.reviewReviews" },
-      message_reports: null,
+      message_reports: { href: "/litiges/messages", label: "overview.reviewMessages" },
     });
     expect(t("overview.reviewCases")).toBe("Traiter les dossiers d’assistance");
     expect(t("overview.reviewReviews")).toBe("Examiner les avis");
+    expect(t("overview.reviewMessages")).toBe("Examiner les messages");
     expect(queueTiles(all(0), ["admin"]).map((tile) => tile.link)).toEqual(QUEUES.map(() => null));
   });
 
@@ -53,7 +54,7 @@ describe("queueTiles", () => {
         .filter((tile) => tile.link !== null)
         .map((tile) => tile.queue);
     // The catalogue's submissions are Administration's alone (src/roles.ts).
-    expect(linked(["support"])).toEqual(["verifications", "support_cases", "review_reports"]);
+    expect(linked(["support"])).toEqual(["verifications", "support_cases", "review_reports", "message_reports"]);
     expect(linked(["finance"])).toEqual([]);
     expect(linked([])).toEqual([]);
   });

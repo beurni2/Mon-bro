@@ -56,6 +56,9 @@ import {
   isReservationPage,
   isBranchReservationPage,
   isReservationPreview,
+  isPickupCode,
+  isPickupCodeReissue,
+  isPurchase,
 } from "../src/api/shapes.ts";
 
 type Content = { examples?: Record<string, { value: unknown }> };
@@ -831,4 +834,36 @@ test("the branch's reservations are read as the contract gives them; one missing
   expect(one({ product: { ...product, variant: undefined } })).toBe(false);
   expect(isBranchReservationPage({ ...page, next_cursor: 3 })).toBe(false);
   expect(one({ something_new: 1 })).toBe(true);
+});
+
+test("the pickup code, a new one and the purchase are read as the contract gives them; a code that isn't six digits is refused (app/st2-pickup-code)", () => {
+  const codes = examples("getPickupCode") as Record<string, unknown>[];
+  expect(codes.length).toBeGreaterThan(0);
+  for (const value of codes) expect(isPickupCode(value)).toBe(true);
+  const [code] = codes as [Record<string, unknown>];
+  for (const field of ["reservation_id", "code", "expires_at", "server_time"])
+    expect([field, isPickupCode({ ...code, [field]: undefined })]).toEqual([field, false]);
+  for (const wrong of ["58310", "5831040", "58 31 04", "５８３１０４", "abcdef", 583104])
+    expect([wrong, isPickupCode({ ...code, code: wrong })]).toEqual([wrong, false]);
+  expect(isPickupCode({ ...code, something_new: 1 })).toBe(true);
+
+  const reissues = examples("reissuePickupCode");
+  expect(reissues.length).toBeGreaterThan(0);
+  for (const value of reissues) expect(isPickupCodeReissue(value)).toBe(true);
+  const [reissue] = reissues as [Record<string, unknown>];
+  expect(isPickupCodeReissue({ ...reissue, reissued_at: undefined })).toBe(false);
+
+  const purchases = examples("getPurchase") as Record<string, unknown>[];
+  expect(purchases.length).toBeGreaterThan(0);
+  for (const value of purchases) expect(isPurchase(value)).toBe(true);
+  const collected = purchases.find((one) => one.state === "collected");
+  expect(collected?.receipt).toBeDefined();
+  const purchase = collected as Record<string, unknown>;
+  const receipt = purchase.receipt as Record<string, unknown>;
+  expect(isPurchase({ ...purchase, receipt: { ...receipt, handed_over_at: undefined } })).toBe(false);
+  expect(isPurchase({ ...purchase, receipt: { ...receipt, paid_at_counter_xof: 1.5 } })).toBe(false);
+  expect(isPurchase({ ...purchase, receipt: undefined })).toBe(true);
+  expect(isPurchase({ ...purchase, state: "reserved" })).toBe(false);
+  expect(isPurchase({ ...purchase, server_time: undefined })).toBe(false);
+  expect(isPurchase({ ...purchase, something_new: 1 })).toBe(true);
 });

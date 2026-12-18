@@ -179,6 +179,18 @@ const PAGES: readonly Shown[] = [
     choices: { getStudioReviewReport: "example=open" },
   },
   {
+    path: "/litiges/messages",
+    heading: "Messages signalés",
+    forms: 0,
+    choices: { listStudioMessageReports: "example=web-messages-queue" },
+  },
+  {
+    path: "/litiges/messages/rpt_msg_awa_r",
+    heading: "Examiner un message signalé",
+    forms: 1,
+    choices: { getStudioMessageReport: "example=open" },
+  },
+  {
     path: "/catalogue/photos",
     heading: "Photothèque",
     forms: 0,
@@ -378,6 +390,36 @@ test.describe("before the page's scripts run", () => {
     );
     expect(posts).toHaveLength(1);
     expect(posts[0]).toMatchObject({ ifMatch: null, body: { outcome: "kept", reason } });
+    expect(posts[0]?.idempotencyKey).toMatch(/^[0-9a-f-]{36}$/u);
+  });
+
+  test("a reported message's decision goes to Studio's server with its key, never to the address (spec §19; T13, T54)", async ({
+    page,
+    context,
+  }) => {
+    await signIn(context, {
+      getStudioMessageReport: "example=web-message-open-then-hidden",
+      decideStudioMessageReport: "example=hidden",
+    });
+    const here = "/litiges/messages/rpt_msg_awa_r";
+    await page.goto(here);
+    await expect(title(page)).toHaveText("Examiner un message signalé");
+    expect(refused).toBeGreaterThan(0);
+    const reason = "Propos injurieux envers la boutique.";
+    await page.getByRole("radio", { name: /Masquer le message/u }).check();
+    await page.getByRole("textbox", { name: "Motif" }).fill(reason);
+    const pressed = page.waitForResponse(pressedTo(here));
+    await page.getByRole("button", { name: "Enregistrer la décision" }).click();
+    const answer = await pressed;
+    expect(answer.request().postData() ?? "").toContain("Propos injurieux");
+    await expect(page).toHaveURL(`${BASE}${here}`);
+    await expect(page.getByRole("heading", { name: "Décision enregistrée" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Enregistrer la décision" })).toHaveCount(0);
+    const posts = (await seenByApi()).filter(
+      (r) => r.method === "POST" && r.path === "/v1/studio/message-reports/rpt_msg_awa_r/decision",
+    );
+    expect(posts).toHaveLength(1);
+    expect(posts[0]).toMatchObject({ ifMatch: null, body: { outcome: "hidden", reason } });
     expect(posts[0]?.idempotencyKey).toMatch(/^[0-9a-f-]{36}$/u);
   });
 
