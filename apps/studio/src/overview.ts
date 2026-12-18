@@ -2,7 +2,7 @@
 // words and, while cases wait and the viewer's roles may read its queue, the link to it. Slice 8's
 // contract (api PR #180) added four queues: support cases not resolved; reported requests, reviews
 // and messages not decided. A queue Studio has no words for is left out rather than shown under a
-// key, and a queue whose page Studio hasn't built yet (reported requests and messages) has no link.
+// key. Each of the six has its page now (S04's messages since PR #192, S05's requests since PR #194).
 // The cases' link opens S04 / Dossiers on every state: the contract filters by one state, and "not
 // resolved" is three.
 import type { OverviewBody } from "./api.ts";

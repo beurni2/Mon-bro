@@ -15,11 +15,16 @@ test("the empty overview says there is nothing to handle, with the time of the d
   // The overview names the environment it reads when it isn't production (handoff 2's D2).
   await expect(page.getByText("Environnement dev", { exact: true })).toBeVisible();
   await expect(page.getByText("Vos rôles : Administration")).toBeVisible();
-  // One tile per queue, each saying there's nothing to handle (ux §19).
+  // One tile per queue the API counts, in F47's order, each saying there's nothing to handle (ux §19).
   const tiles = page.getByRole("list").filter({ has: page.getByRole("heading", { name: "Boutiques à examiner" }) });
-  await expect(tiles.getByRole("listitem")).toHaveCount(2);
-  await expect(tiles.getByRole("listitem").nth(0)).toHaveText(/Boutiques à examiner\s*0\s*Aucun dossier à traiter/u);
-  await expect(tiles.getByRole("listitem").nth(1)).toHaveText(/Catalogue à compléter\s*0\s*Aucun dossier à traiter/u);
+  await expect(tiles.getByRole("listitem")).toHaveText([
+    /^Boutiques à examiner\s*0\s*Aucun dossier à traiter$/u,
+    /^Catalogue à compléter\s*0\s*Aucun dossier à traiter$/u,
+    /^Dossiers à résoudre\s*0\s*Aucun dossier à traiter$/u,
+    /^Demandes signalées\s*0\s*Aucun dossier à traiter$/u,
+    /^Avis signalés\s*0\s*Aucun dossier à traiter$/u,
+    /^Messages signalés\s*0\s*Aucun dossier à traiter$/u,
+  ]);
   await expect(page.getByText("Dernière actualisation · 2 décembre à 08:40")).toBeVisible();
   await expect(page.getByRole("link", { name: "Marchés" })).toHaveAttribute("aria-current", "page");
   // Destinations not built yet are listed under words that say so, never as links (T49).
@@ -31,7 +36,8 @@ test("the empty overview says there is nothing to handle, with the time of the d
   await expect(page.getByRole("link", { name: "Demandes et offres" })).toHaveAttribute("href", "/demandes");
   // Litiges is built for support and admin (S04), between Boutiques and Paramètres.
   await expect(page.getByRole("link", { name: "Litiges" })).toHaveAttribute("href", "/litiges");
-  // With nothing to examine, the tile leads nowhere.
+  // With nothing to examine, no tile leads anywhere.
+  await expect(tiles.getByRole("link")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Examiner les dossiers" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Examiner les propositions" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: /Finances/u })).toHaveCount(0);
@@ -52,11 +58,22 @@ test("the pilot's overview counts branches and open cases", async ({ page, conte
     "/boutiques?statut=submitted",
   );
   const catalog = page.getByRole("listitem").filter({ hasText: "Catalogue à compléter" });
-  await expect(catalog).toHaveText(/Catalogue à compléter\s*1\s*Examiner les propositions$/u);
+  await expect(catalog).toHaveText(/Catalogue à compléter\s*2\s*Examiner les propositions$/u);
   await expect(catalog.getByRole("link", { name: "Examiner les propositions" })).toHaveAttribute(
     "href",
     "/catalogue?statut=submitted",
   );
+  // One case in each of the other four queues, each with its link for an admin.
+  const tiles = page.getByRole("list").filter({ has: page.getByRole("heading", { name: "Boutiques à examiner" }) });
+  await expect(tiles.getByRole("listitem")).toHaveCount(6);
+  await expect(tiles.getByRole("link")).toHaveText([
+    "Examiner les dossiers",
+    "Examiner les propositions",
+    "Traiter les dossiers d’assistance",
+    "Examiner les demandes",
+    "Examiner les avis",
+    "Examiner les messages",
+  ]);
   await expect(page.getByRole("region", { name: "Le marché" })).toContainText(/Boutiques actives\s*7/u);
   await accessible(page);
   await shoot(page, "S01-bureau");

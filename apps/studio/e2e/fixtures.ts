@@ -87,6 +87,10 @@ const overviewBody = (
   queues: readonly { readonly queue: string; readonly open: number }[] = [
     { queue: "catalog_proposals", open: 0 },
     { queue: "verifications", open: 0 },
+    { queue: "support_cases", open: 0 },
+    { queue: "intent_reports", open: 0 },
+    { queue: "review_reports", open: 0 },
+    { queue: "message_reports", open: 0 },
   ],
 ) => ({
   viewer_roles: roles,

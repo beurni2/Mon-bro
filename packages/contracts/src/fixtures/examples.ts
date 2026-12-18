@@ -732,7 +732,7 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
   },
   getStudioOverview: {
     empty: {
-      summary: "Stage 0's empty overview",
+      summary: "An empty overview: no queue holds anything",
       value: {
         viewer_roles: ["admin"],
         localities: { active: 1, inactive: 1 },
@@ -740,20 +740,28 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
         queues: [
           { queue: "catalog_proposals", open: 0 },
           { queue: "verifications", open: 0 },
+          { queue: "support_cases", open: 0 },
+          { queue: "intent_reports", open: 0 },
+          { queue: "review_reports", open: 0 },
+          { queue: "message_reports", open: 0 },
         ],
         environment: "dev",
         server_time: SERVER_TIME,
       },
     },
     pilot: {
-      summary: "With the fixtures' branches and queues",
+      summary: "With the fixtures' branches; each queue counts its own list example's items",
       value: {
         viewer_roles: ["admin", "finance"],
         localities: { active: 1, inactive: 1 },
         active_branches: 7,
         queues: [
-          { queue: "catalog_proposals", open: 1 },
+          { queue: "catalog_proposals", open: 2 },
           { queue: "verifications", open: 1 },
+          { queue: "support_cases", open: 1 },
+          { queue: "intent_reports", open: 1 },
+          { queue: "review_reports", open: 1 },
+          { queue: "message_reports", open: 1 },
         ],
         environment: "dev",
         server_time: SERVER_TIME,
