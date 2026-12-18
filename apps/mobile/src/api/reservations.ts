@@ -12,6 +12,10 @@
 // and Accueil's pickup due today read offline with the time of their last refresh (T52): the
 // reference, the state, the branch, the product's title, the quantity, the amount the counter
 // collects and the deadline. Never a code (T13): the list carries none, and nothing else is kept.
+// Since the api lane's PR #184 each also keeps its product's condition and catalog photo, for F38's and
+// F01's « Neuf · quantité 1 » and labelled photo: the variant's id, title and approved image, whose
+// addresses are public derivatives (ADR-046), never signed, so they may be kept (as
+// src/api/products.ts `ownImage`); the variant's other fields stay out.
 // Slice 7c (M12): the branch's reservations for its staff holding `confirm_pickups`
 // (`listBranchReservations`), each kept by its card's own fields (`shopReservation`) so the counter
 // reads them offline with the time of their last refresh (T52): the reference, the state, the
@@ -261,6 +265,10 @@ export type OwnReservation = {
   branch: { id: string; name: string; zone: string };
   /** The product's title, as reserved. */
   title: string;
+  /** Its catalog photo as the card draws it (F38, F01): the variant's id, title and approved image,
+   * nothing else of its card. */
+  photo: BuyerEntry;
+  condition: "new" | "used";
   quantity: number;
   /** « À payer au retrait »: what the counter collects. */
   amountDue: number;
@@ -275,6 +283,16 @@ export type MyReservations = { items: OwnReservation[]; serverTime: string };
 
 type SummaryBody = ReservationPageBody["items"][number];
 
+/** A variant as a list's photo needs it: its id, title and image, by name. */
+const photoOf = (variant: BuyerEntry): BuyerEntry => ({
+  kind: "variant",
+  id: variant.id,
+  title: variant.title,
+  attributes: [],
+  required: [],
+  ...(variant.image ? { image: variant.image } : {}),
+});
+
 /** The fields kept, by name: an answer's other fields, today's or a later contract's, never reach
  * the phone's storage (T9's whitelist, on this side). */
 export const ownReservation = (summary: SummaryBody): OwnReservation => ({
@@ -283,6 +301,8 @@ export const ownReservation = (summary: SummaryBody): OwnReservation => ({
   state: summary.state,
   branch: branchOf(summary),
   title: summary.title,
+  photo: photoOf(buyerVariant(summary.product.variant)),
+  condition: summary.product.condition,
   quantity: summary.quantity,
   amountDue: summary.amount_due_xof,
   deadline: summary.deadline,

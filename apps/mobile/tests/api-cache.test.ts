@@ -361,6 +361,13 @@ test("a cache saved for another session, or in an older shape, is dropped and de
   await persistQueryClientSave({ ...persistOptions, queryClient: seeded(), buster: before });
   expect((await restored()).getQueryData(keys.me())).toBeUndefined();
   expect(await AsyncStorage.getItem(CACHE_KEY)).toBeNull();
+
+  // Saved before each reservation in the buyer's list kept its product's condition and photo (the api
+  // lane's PR #184, BUSTER "5"): its cards would have none, so it goes too.
+  const beforeProduct = busterFor(TAG).replace(`${BUSTER}|`, "5|");
+  await persistQueryClientSave({ ...persistOptions, queryClient: seeded(), buster: beforeProduct });
+  expect((await restored()).getQueryData(keys.me())).toBeUndefined();
+  expect(await AsyncStorage.getItem(CACHE_KEY)).toBeNull();
 });
 
 test("a cache older than its life is dropped and deleted", async () => {

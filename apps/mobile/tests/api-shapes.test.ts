@@ -779,6 +779,7 @@ test("the buyer's reservations are read as the contract gives them; one missing 
     "state",
     "branch",
     "title",
+    "product",
     "quantity",
     "amount_due_xof",
     "deadline",
@@ -787,11 +788,15 @@ test("the buyer's reservations are read as the contract gives them; one missing 
     expect([field, one({ [field]: undefined })]).toEqual([field, false]);
   expect(isReservationPage({ ...page, server_time: undefined })).toBe(false);
   expect(one({ state: "held" })).toBe(false);
+  // The reserved product (the api lane's PR #184), its photo and condition on the card (F38, F01).
+  const product = summary.product as Record<string, unknown>;
+  expect(one({ product: { ...product, condition: "refurbished" } })).toBe(false);
+  expect(one({ product: { ...product, variant: undefined } })).toBe(false);
   expect(one({ quantity: 0 })).toBe(false);
   expect(one({ amount_due_xof: 1.5 })).toBe(false);
   expect(one({ reference: "k7qm-4txd" })).toBe(false);
   expect(isReservationPage({ ...page, next_cursor: 3 })).toBe(false);
-  // A field the contract adds later (the reserved product, say) is no reason to refuse it.
+  // A field the contract adds later is no reason to refuse it.
   expect(one({ something_new: 1 })).toBe(true);
 });
 
