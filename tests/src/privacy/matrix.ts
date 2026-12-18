@@ -2460,9 +2460,20 @@ function switchApplyRequest(kind: "fresh" | "replay" | "mismatch" | "moved" | "f
  * name and zone in the answer); at a zone that isn't there; or opening a zone none closed (already
  * as asked).
  */
-function switchPreviewRequest(target: "fresh" | "suspended" | "unknown" | "unchanged") {
+function switchPreviewRequest(
+  target: "fresh" | "suspended" | "unknown" | "unchanged" | "platform" | "otherPlatform" | "aiAtZone",
+) {
   return async ({ world }: CellContext): Promise<Prepared> => {
     const w = planted(world);
+    // An AI workflow switches at the platform's own scope alone (0036; T69): there, under another id, at a zone.
+    if (target === "platform")
+      return { body: { key: "ai_voice", scope: "platform", scope_id: "platform", enabled: true } };
+    if (target === "otherPlatform") {
+      return { body: { key: "ai_voice", scope: "platform", scope_id: random("plt"), enabled: true } };
+    }
+    if (target === "aiAtZone") {
+      return { body: { key: "ai_voice", scope: "zone", scope_id: await w.freshZone(), enabled: true } };
+    }
     if (target === "suspended") {
       return { body: { key: "requests", scope: "branch", scope_id: w.shops.suspendedBranch, enabled: true } };
     }
@@ -5944,6 +5955,24 @@ export const MATRIX: readonly Row[] = [
         name: "opening a zone none closed",
         database: "answers",
         request: switchPreviewRequest("unchanged"),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "turning an AI workflow on at the platform, counting nobody",
+        database: "answers",
+        request: switchPreviewRequest("platform"),
+        cells: ADMIN_ONLY(studio(200)),
+      },
+      {
+        name: "the platform under another id",
+        database: "answers",
+        request: switchPreviewRequest("otherPlatform"),
+        cells: ADMIN_ONLY(studio(404, "NOT_FOUND")),
+      },
+      {
+        name: "an AI workflow at a zone",
+        database: "answers",
+        request: switchPreviewRequest("aiAtZone"),
         cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
       },
     ],

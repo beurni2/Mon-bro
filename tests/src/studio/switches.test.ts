@@ -4,18 +4,30 @@
 // docs/plans/stage-1-switches.md): every switch previewed, then applied with a reason as a versioned
 // and audited command with its receipt and its outbox event; a no-op, a missing scope and paid joins
 // outside `dev` refused before anything's written; a stale preview refused; a suspended branch's
-// storefront closed; the merchants found by their words; the operators masked.
+// storefront closed; the merchants found by their words; the operators masked. Since Stage 2A, the AI
+// workflows' switches at the platform (ai §17; T69; migration 0036): one row per workflow for the
+// whole database, so their tests start from whatever state it holds and leave it as they found it.
 import { randomUUID } from "node:crypto";
 import type { LightMyRequestResponse } from "fastify";
 import type { Sql, TransactionSql } from "postgres";
 import { requestHash } from "@monbro/api/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { makeKit, type Json, type Kit } from "../identity/kit.ts";
+import { comparable, makeKit, type Json, type Kit } from "../identity/kit.ts";
 import { AT, buyer, call, label, operator, Places, uid, whileLocked } from "../geography/places.ts";
 import { addBranch, shop, verify, type Shop } from "../pro/shops.ts";
 
 const kit = makeKit();
 const prod = makeKit({ environment: "prod" });
+/**
+ * `on`'s fake clock moved past the platform's last switch change. Both kits, and any earlier run on
+ * this database, write the same few platform rows, whose history never runs backwards.
+ */
+const pastPlatform = async (on: Kit) => {
+  const [last] = await kit.sql<{ ms: number | null }[]>`
+    SELECT (extract(epoch FROM max(changed_at)) * 1000)::float8 AS ms FROM app.feature_switch WHERE scope = 'platform'`;
+  const now = Number(on.clock.peek().epochMicroseconds / 1000n);
+  if (last?.ms != null && last.ms >= now) on.clock.advance(Math.ceil(last.ms - now) + 1000);
+};
 const places = new Places(kit);
 let category: string;
 
@@ -28,8 +40,9 @@ afterAll(async () => {
   await prod.close();
 });
 
-type Key = "requests" | "daily_prices" | "buying_plans" | "offer_plans" | "paid_joins";
-type Scope = "locality" | "zone" | "merchant" | "branch";
+type AiKey = "ai_request_guidance" | "ai_merchant_guidance" | "ai_voice" | "ai_embeddings";
+type Key = "requests" | "daily_prices" | "buying_plans" | "offer_plans" | "paid_joins" | AiKey;
+type Scope = "locality" | "zone" | "merchant" | "branch" | "platform";
 const KEYS: readonly Key[] = ["requests", "daily_prices", "buying_plans", "offer_plans", "paid_joins"];
 
 const preview = (token: string, key: Key, scope: Scope, scopeId: string, enabled: boolean, on: Kit = kit) =>
@@ -74,7 +87,8 @@ async function plantPreview(
     INSERT INTO app.feature_switch_preview (id, operator_id, key, scope, scope_id, enabled, switch_version,
                                             impact_branches, impact_buyers, impact_open_requests, created_at,
                                             expires_at)
-    VALUES (${id}, ${operatorId}, ${key}, ${scope}, ${scopeId}, ${enabled}, 0, 1, 0, 0, ${AT}, '2099-01-01T00:00:00Z')`;
+    VALUES (${id}, ${operatorId}, ${key}, ${scope}, ${scopeId}, ${enabled}, 0, ${scope === "platform" ? 0 : 1}, 0, 0,
+            ${AT}, '2099-01-01T00:00:00Z')`;
   return id;
 }
 
@@ -290,6 +304,130 @@ describe("paid joins outside dev (T44)", () => {
       VALUES (${admin.id}, 'applyFeatureSwitch', ${key}, ${hash}, 201, ${done.body}, ${AT})`;
     const replayed = await apply(admin.access, body.preview_id, body.reason, key, prod);
     expect([replayed.statusCode, codeOf(replayed)]).toEqual([409, "PAID_JOINS_LOCKED"]);
+  });
+});
+
+describe("the AI workflows' switches (ai §17; T69; FQ59)", () => {
+  /** The platform's switch for `key` now: on or off, with no switch off. */
+  const isOn = async (key: AiKey) =>
+    (
+      await kit.sql<{ enabled: boolean }[]>`
+      SELECT enabled FROM app.feature_switch WHERE key = ${key} AND scope = 'platform'`
+    )[0]?.enabled ?? false;
+  /** The AI switches' history so far, counted with their audit and outbox events. */
+  const platformWritten = async () => written("platform");
+
+  it("turns one off and on at the platform on dev, as Mon Bro, counting nobody, versioned and audited", async () => {
+    // Past the platform's last change before signing in, so the session's 15 minutes hold.
+    await pastPlatform(kit);
+    const admin = await operator(kit);
+    for (const key of ["ai_embeddings", "ai_merchant_guidance", "ai_request_guidance"] as const) {
+      const before = await isOn(key);
+      const existing = await kit.sql`SELECT 1 FROM app.feature_switch WHERE key = ${key} AND scope = 'platform'`;
+      const counted = await platformWritten();
+      // Asked as it already reads: no switch is off.
+      const same = await preview(admin.access, key, "platform", "platform", before);
+      expect([same.statusCode, paramOf(same)], key).toEqual([422, "enabled"]);
+      const shown = await previewed(admin.access, key, "platform", "platform", !before);
+      expect(shown, key).toMatchObject({
+        key,
+        scope: "platform",
+        scope_id: "platform",
+        scope_name: "Mon Bro",
+        enabled: !before,
+        impact: { branches: 0, buyers: 0, open_requests: 0 },
+      });
+      expect(shown["scope_zone"], key).toBeUndefined();
+      const change = await apply(admin.access, shown["preview_id"] as string, "Essai du guidage");
+      expect(change.statusCode, key).toBe(201);
+      const made = change.json<Json>();
+      expect(made, key).toMatchObject({ key, scope: "platform", scope_id: "platform", scope_name: "Mon Bro" });
+      expect(await isOn(key), key).toBe(!before);
+      const listed = (await call(kit, "GET", "/v1/studio/feature-switches", admin.access)).json<{ items: Json[] }>();
+      expect(
+        listed.items.find((item) => item["key"] === key),
+        key,
+      ).toMatchObject({ scope: "platform", scope_id: "platform", scope_name: "Mon Bro", enabled: !before });
+      // As it was: another change, the path back (S14).
+      const back = await switched(admin.access, key, "platform", "platform", before);
+      expect(back["version"], key).toBe((made["version"] as number) + 1);
+      expect(await platformWritten(), key).toEqual({
+        switches: counted.switches + (existing.length === 0 ? 1 : 0),
+        changes: counted.changes + 2,
+        audits: counted.audits + 2,
+        events: counted.events + 2,
+      });
+    }
+  });
+
+  it("refuses an AI feature at a market's scope and a commerce feature at the platform's, and any other platform id", async () => {
+    const admin = await operator(kit);
+    const place = await town();
+    const counted = await platformWritten();
+    for (const scope of ["locality", "zone", "merchant", "branch"] as const) {
+      const scopeId = {
+        locality: place.locality,
+        zone: place.zone,
+        merchant: place.at.merchantId,
+        branch: place.at.branchId,
+      }[scope];
+      const answer = await preview(admin.access, "ai_voice", scope, scopeId, false);
+      expect([answer.statusCode, paramOf(answer)], scope).toEqual([422, "scope"]);
+    }
+    const commerce = await preview(admin.access, "requests", "platform", "platform", true);
+    expect([commerce.statusCode, paramOf(commerce)]).toEqual([422, "scope"]);
+    // The platform under another id answers exactly as a locality that doesn't exist (T7).
+    const unknown = await preview(admin.access, "requests", "locality", uid("loc"), true);
+    expect([unknown.statusCode, codeOf(unknown), paramOf(unknown)]).toEqual([404, "NOT_FOUND", "scope_id"]);
+    for (const scopeId of [place.locality, uid("plt")]) {
+      const answer = await preview(admin.access, "ai_voice", "platform", scopeId, true);
+      expect(comparable(answer), scopeId).toBe(comparable(unknown));
+    }
+    expect(await written(place.locality)).toEqual({ switches: 0, changes: 0, audits: 0, events: 0 });
+    expect(await platformWritten()).toEqual(counted);
+  });
+
+  it("refuses turning one on outside dev with AI_LOCKED, at the preview, the apply and a replay; off goes through", async () => {
+    await pastPlatform(kit);
+    await pastPlatform(prod);
+    const admin = await operator(prod);
+    const dev = await operator(kit);
+    const key = "ai_voice";
+    const before = await isOn(key);
+    const locked = await preview(admin.access, key, "platform", "platform", true, prod);
+    expect([locked.statusCode, codeOf(locked)]).toEqual([409, "AI_LOCKED"]);
+    // On, from dev, so it can be turned off outside dev.
+    if (!before) await switched(dev.access, key, "platform", "platform", true);
+    await pastPlatform(prod);
+    const off = await preview(admin.access, key, "platform", "platform", false, prod);
+    expect(off.statusCode).toBe(200);
+    const done = await apply(admin.access, off.json<Json>()["preview_id"] as string, "Gel", randomUUID(), prod);
+    expect([done.statusCode, done.json<Json>()["enabled"]]).toEqual([201, false]);
+    const back = await preview(admin.access, key, "platform", "platform", true, prod);
+    expect([back.statusCode, codeOf(back)]).toEqual([409, "AI_LOCKED"]);
+    // A preview made where it could be turned on, applied outside dev.
+    const counted = await platformWritten();
+    const planted = await plantPreview(kit.sql, admin.id, key, "platform", "platform", true);
+    const refused = await apply(admin.access, planted, "Ouverture", randomUUID(), prod);
+    expect([refused.statusCode, codeOf(refused)]).toEqual([409, "AI_LOCKED"]);
+    expect(await platformWritten()).toEqual(counted);
+    // On dev, then that change's answer as a receipt the operator outside dev holds, replayed there.
+    await pastPlatform(kit);
+    const opened = await previewed(dev.access, key, "platform", "platform", true);
+    const turnedOn = await apply(dev.access, opened["preview_id"] as string, "Ouverture");
+    expect([turnedOn.statusCode, turnedOn.json<Json>()["enabled"]]).toEqual([201, true]);
+    const receipt = randomUUID();
+    const body = { preview_id: opened["preview_id"] as string, reason: "Ouverture" };
+    const hash = requestHash("POST", "/v1/studio/feature-switch-changes", body);
+    await kit.sql`
+      INSERT INTO app.idempotency_record (caller_id, operation_id, idempotency_key, request_sha256, status, answer,
+                                          stored_at)
+      VALUES (${admin.id}, 'applyFeatureSwitch', ${receipt}, ${hash}, 201, ${turnedOn.body}, ${AT})`;
+    const replayed = await apply(admin.access, body.preview_id, body.reason, receipt, prod);
+    expect([replayed.statusCode, codeOf(replayed)]).toEqual([409, "AI_LOCKED"]);
+    // As it was.
+    if (!before) await switched(dev.access, key, "platform", "platform", false);
+    expect(await isOn(key)).toBe(before);
   });
 });
 

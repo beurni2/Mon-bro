@@ -2,8 +2,9 @@
 // sign-in's doubles (fixed keys, a recording SMS adapter, a planted session, a TOTP code), and an
 // in-memory Storage, and the catalog's text rules, its save rules, a schema draft's rules and part 3's
 // checks (the seeds' forms, schemas and entries are checked against them), and a request's hash as a
-// receipt keeps it (a test plants a receipt as another environment stored it).
-export { requestHash } from "./command.ts";
+// receipt keeps it (a test plants a receipt as another environment stored it), and the switches' lock
+// (a test writes a platform switch as the API does).
+export { lockSwitches, requestHash } from "./command.ts";
 export { fakeClock, type FakeClock } from "./time/testing.ts";
 export { newSecret, plantSession, recordingSms, seal, testAuth, totpAt, type RecordingSms } from "./auth/testing.ts";
 export type { AuthConfig } from "./auth/config.ts";

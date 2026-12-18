@@ -52,6 +52,10 @@ export const ERRORS = {
     409,
     "Paid joins stay off outside `dev` until a contracted partner's evidence is recorded: nothing was previewed or switched (T44).",
   ],
+  AI_LOCKED: [
+    409,
+    "The AI workflows stay off outside `dev` until the founder's own yes (FQ59): nothing was previewed or switched. Turning one off is never refused.",
+  ],
   MEDIA_NOT_READY: [409, "An upload it names isn't ready: still being checked, or refused. `param` names the field."],
   CATALOG_CHECKS_FAILED: [
     409,

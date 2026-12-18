@@ -16,6 +16,14 @@
 // or a branch, it also queues the worker's jobs for the photos there, which a suspension takes off the
 // public page and its lifting shows again (FQ89; ./branch-photo-jobs.ts `photosMoved`). Nothing is
 // deleted: a switch is undone by another change.
+//
+// Since Stage 2A (ai §17; T69; migration 0036), the four AI workflows switch at the platform's own
+// scope, Mon Bro as a whole (its id `platform`), and nowhere else; no commerce feature switches there,
+// so either answers INVALID_REQUEST naming `scope`. With no switch a workflow is off, as a locality's
+// features are. A platform switch counts nobody: no AI workflow closes a branch, a buyer's zones or a
+// request. Turning one on outside `dev` answers AI_LOCKED, at the preview, the apply and a replay, as
+// paid joins do (FQ59: Workers AI on `dev` with synthetic data alone, `prod` only on the founder's own
+// yes); turning one off never is.
 
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
@@ -32,13 +40,26 @@ import { studioActor } from "./studio-verification.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, fromMicros, later, pgInstant } from "./time/instants.ts";
 
+/** The AI workflows' switches (the contract's FeatureKey, from `ai_request_guidance`). */
+export const AI_FEATURE_KEYS = ["ai_request_guidance", "ai_merchant_guidance", "ai_voice", "ai_embeddings"] as const;
 /** The contract's features, in its order (FeatureKey), which the list follows. */
-export const FEATURE_KEYS = ["requests", "daily_prices", "buying_plans", "offer_plans", "paid_joins"] as const;
+export const FEATURE_KEYS = [
+  "requests",
+  "daily_prices",
+  "buying_plans",
+  "offer_plans",
+  "paid_joins",
+  ...AI_FEATURE_KEYS,
+] as const;
 /** The contract's scopes, widest first (FeatureScope). */
-export const FEATURE_SCOPES = ["locality", "zone", "merchant", "branch"] as const;
+export const FEATURE_SCOPES = ["platform", "locality", "zone", "merchant", "branch"] as const;
+/** The platform's scope: its one id, and the name Studio shows for it. */
+export const PLATFORM = { id: "platform", name: "Mon Bro" } as const;
 
 type Key = (typeof FEATURE_KEYS)[number];
 type Scope = (typeof FEATURE_SCOPES)[number];
+
+const isAi = (key: Key): boolean => (AI_FEATURE_KEYS as readonly string[]).includes(key);
 
 interface Impact {
   readonly branches: number;
@@ -52,8 +73,11 @@ interface ScopeFacts {
   readonly zone: { readonly id: string; readonly name: string } | null;
 }
 
-/** What having no switch at a scope means: a locality with none is closed; a narrower one closes nothing. */
-const unsetMeans = (scope: Scope): boolean => scope !== "locality";
+/**
+ * What having no switch at a scope means: a locality with none is closed, and so is an AI workflow
+ * at the platform; a narrower one closes nothing.
+ */
+const unsetMeans = (scope: Scope): boolean => scope !== "locality" && scope !== "platform";
 
 /**
  * Paid joins stay off outside `dev` until a contracted partner's evidence is recorded (T44). No
@@ -63,8 +87,16 @@ const unsetMeans = (scope: Scope): boolean => scope !== "locality";
 const paidJoinsLocked = (deps: Deps, key: Key, enabled: boolean): boolean =>
   key === "paid_joins" && enabled && deps.environment !== "dev";
 
+/**
+ * An AI workflow stays off outside `dev` (FQ59: Workers AI on `dev`, with synthetic data alone, until
+ * the founder's own yes for `prod`), so turning one on there is always refused; turning one off never is.
+ */
+const aiLocked = (deps: Deps, key: Key, enabled: boolean): boolean =>
+  isAi(key) && enabled && deps.environment !== "dev";
+
 /** The scope's facts, or null when no scope of that kind has that id. */
 async function scopeOf(tx: postgres.TransactionSql, scope: Scope, scopeId: string): Promise<ScopeFacts | null> {
+  if (scope === "platform") return scopeId === PLATFORM.id ? { name: PLATFORM.name, zone: null } : null;
   if (scope === "branch") {
     const [row] = await tx<{ name: string; zone_id: string; zone_name: string }[]>`
       SELECT b.name, z.id AS zone_id, z.name AS zone_name
@@ -109,6 +141,7 @@ async function impactOf(
   scopeId: string,
   now: ServerNow,
 ): Promise<Impact> {
+  if (scope === "platform") return { branches: 0, buyers: 0, open_requests: 0 };
   const zones = tx`
     SELECT id FROM app.zone
     WHERE (${scope} = 'locality' AND locality_id = ${scopeId}) OR (${scope} = 'zone' AND id = ${scopeId})
@@ -158,7 +191,9 @@ export async function listFeatureSwitches(
         changed_us: string;
       }[]
     >`
-      SELECT s.key, s.scope, s.scope_id, COALESCE(l.name, z.name, m.business_name, b.name) AS scope_name,
+      SELECT s.key, s.scope, s.scope_id,
+             COALESCE(l.name, z.name, m.business_name, b.name,
+                      CASE WHEN s.scope = 'platform' THEN ${PLATFORM.name}::text END) AS scope_name,
              bz.id AS zone_id, bz.name AS zone_name, s.enabled, s.version,
              (EXTRACT(EPOCH FROM s.changed_at) * 1000000)::int8::text AS changed_us
       FROM app.feature_switch s
@@ -169,7 +204,9 @@ export async function listFeatureSwitches(
       LEFT JOIN app.zone bz ON bz.id = b.zone_id
       ORDER BY pg_catalog.array_position(${FEATURE_KEYS}::text[], s.key),
                pg_catalog.array_position(${FEATURE_SCOPES}::text[], s.scope),
-               COALESCE(l.name, z.name, m.business_name, b.name) COLLATE app.fr, s.scope_id
+               COALESCE(l.name, z.name, m.business_name, b.name,
+                        CASE WHEN s.scope = 'platform' THEN ${PLATFORM.name}::text END) COLLATE app.fr,
+               s.scope_id
     `;
     return { rows };
   });
@@ -191,10 +228,12 @@ export async function listFeatureSwitches(
 }
 
 /**
- * Previews a switch (previewFeatureSwitch; S14, ux §27): the scope NOT_FOUND naming `scope_id` when
- * none of its kind has that id; paid joins turned on outside `dev` PAID_JOINS_LOCKED, before any
- * reason is typed (T44); a switch that already reads as asked INVALID_REQUEST naming `enabled` (the
- * contract has no other code: Studio says the change is already in place).
+ * Previews a switch (previewFeatureSwitch; S14, ux §27): an AI workflow anywhere but the platform, or
+ * a commerce feature there, INVALID_REQUEST naming `scope`; the scope NOT_FOUND naming `scope_id`
+ * when none of its kind has that id; paid joins turned on outside `dev` PAID_JOINS_LOCKED, before any
+ * reason is typed (T44), and an AI workflow AI_LOCKED (FQ59); a switch that already reads as asked
+ * INVALID_REQUEST naming `enabled` (the contract has no other code: Studio says the change is
+ * already in place).
  */
 export async function previewFeatureSwitch(
   deps: Deps,
@@ -211,9 +250,12 @@ export async function previewFeatureSwitch(
     const now = await deps.clock.sample(tx);
     const operator = studioActor(request, "previewFeatureSwitch", now);
     if ("refusal" in operator) return operator;
+    if (isAi(body.key) !== (body.scope === "platform"))
+      return { refusal: "INVALID_REQUEST", facts: { param: "scope" } };
     const facts = await scopeOf(tx, body.scope, body.scope_id);
     if (facts === null) return { refusal: "NOT_FOUND", facts: { param: "scope_id" } };
     if (paidJoinsLocked(deps, body.key, body.enabled)) return { refusal: "PAID_JOINS_LOCKED" };
+    if (aiLocked(deps, body.key, body.enabled)) return { refusal: "AI_LOCKED" };
     const current = await switchAt(tx, body.key, body.scope, body.scope_id);
     if ((current?.enabled ?? unsetMeans(body.scope)) === body.enabled) {
       return { refusal: "INVALID_REQUEST", facts: { param: "enabled" } };
@@ -301,15 +343,19 @@ export async function applyFeatureSwitch(
     operationId: "applyFeatureSwitch",
     key,
     hash: requestHash(request.method, request.url, body),
-    // A replay asks the policy again, then T44 again: a stored change that turned paid joins on
-    // answers PAID_JOINS_LOCKED wherever they're locked, as a fresh apply would.
+    // A replay asks the policy again, then T44 and FQ59 again: a stored change that turned paid joins
+    // or an AI workflow on answers PAID_JOINS_LOCKED or AI_LOCKED wherever they're locked, as a fresh
+    // apply would.
     mayReplay: async (tx: postgres.TransactionSql, answer: string) => {
       const now = await deps.clock.sample(tx);
       const operator = studioActor(request, "applyFeatureSwitch", now);
       if ("refusal" in operator) return operator;
       const stored = JSON.parse(answer) as { key?: unknown; enabled?: unknown };
-      const locked = stored.key === "paid_joins" && paidJoinsLocked(deps, stored.key, stored.enabled === true);
-      return locked ? { refusal: "PAID_JOINS_LOCKED" as const } : undefined;
+      const key = FEATURE_KEYS.find((known) => known === stored.key);
+      if (key === undefined) return undefined;
+      if (paidJoinsLocked(deps, key, stored.enabled === true)) return { refusal: "PAID_JOINS_LOCKED" as const };
+      if (aiLocked(deps, key, stored.enabled === true)) return { refusal: "AI_LOCKED" as const };
+      return undefined;
     },
   };
   return runCommand(deps, reply, receipt, async (tx): Promise<Outcome> => {
@@ -342,6 +388,7 @@ export async function applyFeatureSwitch(
     `;
     if (!preview) return { refusal: "NOT_FOUND", facts: { param: "preview_id" } };
     if (paidJoinsLocked(deps, preview.key, preview.enabled)) return { refusal: "PAID_JOINS_LOCKED" };
+    if (aiLocked(deps, preview.key, preview.enabled)) return { refusal: "AI_LOCKED" };
     // Only while it holds: from its making (a clock set back on `dev` reads as stale) to its expiry.
     const made = fromMicros(preview.created_us) ?? 0n;
     const expires = fromMicros(preview.expires_us) ?? 0n;
