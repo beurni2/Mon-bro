@@ -519,3 +519,8 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - The other readings: blank B23 in the app switcher while the code is shown (iOS), which also blocks screenshots on Android; block screenshots and recordings on both while the code is shown; blank every screen of the app in the app switcher.
     - Needed by: the app lane's slice 8a (`app/st2-pickup-code`, B23).
     - Decided by the founder on 17 December 2026, in the api thread, by choosing "Merge at c9b41ed" on PR #187's decision card, which named FQ91's default as standing (18:29 UTC): the default.
+- **FQ93. Whether the founder's own made-up text reaches the live AI model on `dev`.**
+    - FQ59's answer approves Cloudflare Workers AI on `dev` "with synthetic text and synthetic recordings only", and keeps "a real person's text or voice, the founder's own included" from it until counsel's review (FQ22). `docs/MILESTONES.md`, Stage 2A, has the founder try each flow "with synthetic text and recordings only". Typed into the app, made-up text is still a real person's typing, and the app's routes can't tell made-up text from real; a recording is a real voice whatever it says. Raised by the api lane's Stage 2A index (`docs/plans/stage-2a.md`, `api/st2a-plan`).
+    - **Default:** only the evaluation harness's synthetic cases reach the live model; the app's own traffic on `dev`, typed or recorded, stays on the fake adapters until counsel's review, so the founder tries each flow on the fakes.
+    - The other readings: the founder's typed tries reach the live model on `dev` when they are made-up text only, never a recording; or the founder's typed and spoken tries both reach it, knowing they leave Paris.
+    - Needed by: the api lane's Stage 2A slice 7c (the live adapter).
