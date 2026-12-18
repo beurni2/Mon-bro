@@ -3,11 +3,13 @@
 # step calls tools/ci/app_steps.py, where the logic and its tests live (app_steps_test.py).
 # - gate, read-only: whether the branch has the app. Without it, the rest is skipped while neither
 #   main nor this branch has ever had it, and the gate fails once either has (T58).
-# - shots, read-only: a standalone Android build (expo prebuild and Gradle), Android's emulator with
-#   hardware acceleration, and Maestro opening each of the Lab's states by its link, at 390 and 320
-#   points and at 390 with 200 % text; contact sheets and side-by-sides with ImageMagick; all
-#   uploaded as an artifact. On a failure, Maestro's output is uploaded instead, and nothing
-#   reaches `evidence`.
+# - shots, read-only, one job per display (390 and 320 points, 390 with 200 % text), in parallel:
+#   a standalone Android build (expo prebuild and Gradle), Android's emulator with hardware
+#   acceleration, and Maestro opening each of the Lab's states by its link at that display;
+#   uploaded as an artifact. On a failure, Maestro's output is uploaded instead.
+# - sheets, read-only, once every display's job passed: the three displays' screenshots together,
+#   contact sheets and side-by-sides with ImageMagick, all uploaded as one artifact. A display that
+#   failed skips it and publish, so nothing reaches `evidence`.
 # - publish, the one job that may write: no workspace install and no image tool, only that artifact
 #   and the script, which checks it and puts it, with a README, under <branch>/<short-sha>/app/ on
 #   `evidence`.
@@ -66,13 +68,17 @@ jobs:
         run: python3 tools/ci/app_steps.py gate
 
   shots:
-    name: shots
+    name: shots (${{ matrix.display }})
     needs: gate
     if: needs.gate.outputs.run == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 180  # a backstop above the sum of the steps' own (10, 45 and 105 minutes)
+    timeout-minutes: 140  # a backstop above the sum of the steps' own (10, 45 and 60 minutes)
     permissions:
       contents: read
+    strategy:
+      fail-fast: false  # each display's screenshots, whatever another's
+      matrix:
+        display: ["390", "320", "390-200"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -83,8 +89,6 @@ jobs:
           package-manager-cache: false
       - run: python3 tools/ci/ci_steps.py setup-pnpm
       - run: python3 tools/ci/ci_steps.py install
-      # GitHub's runner has no ImageMagick (docs/LIMITATIONS.md); the contact sheets need it.
-      - run: sudo apt-get update -q && sudo apt-get install -q -y --no-install-recommends imagemagick fonts-dejavu-core
       - name: hardware acceleration for the emulator
         run: python3 tools/ci/app_steps.py kvm
       - name: Maestro
@@ -96,7 +100,7 @@ jobs:
         timeout-minutes: 45
         run: python3 tools/ci/app_steps.py build --out "$RUNNER_TEMP/app" --retry-mirror
       - name: the Lab's states on the emulator
-        timeout-minutes: 105  # the three displays for app_steps.py's MAX_STATES, and the emulator's start
+        timeout-minutes: 60  # one display for app_steps.py's MAX_STATES, and the emulator's start
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d  # v2.38.0
         with:
           api-level: 35
@@ -105,8 +109,43 @@ jobs:
           profile: pixel_7
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: python3 tools/ci/app_steps.py shoot --apk "$RUNNER_TEMP/app/app.apk" --out "$RUNNER_TEMP/app/evidence"
+          script: python3 tools/ci/app_steps.py shoot --apk "$RUNNER_TEMP/app/app.apk" --out "$RUNNER_TEMP/app/evidence" --display "${{ matrix.display }}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: app-shots-${{ matrix.display }}
+          path: ${{ runner.temp }}/app/evidence
+          if-no-files-found: error
+          retention-days: 7  # as long as app-shots: a later re-run of one display finds the others'
+      - name: Maestro's output and the screenshots taken, when a step failed
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: app-failure-${{ matrix.display }}
+          path: ${{ runner.temp }}/app/evidence
+          if-no-files-found: ignore
+          retention-days: 7
+
+  sheets:
+    name: sheets
+    needs: shots
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      # The references each screenshot goes beside, and the script.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      # GitHub's runner has no ImageMagick (docs/LIMITATIONS.md); the contact sheets need it.
+      - run: sudo apt-get update -q && sudo apt-get install -q -y --no-install-recommends imagemagick fonts-dejavu-core
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          pattern: app-shots-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/app/evidence
       - name: contact sheets and side-by-sides
+        timeout-minutes: 10
         run: python3 tools/ci/app_steps.py sheets --folder "$RUNNER_TEMP/app/evidence"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -114,18 +153,10 @@ jobs:
           path: ${{ runner.temp }}/app/evidence
           if-no-files-found: error
           retention-days: 7
-      - name: Maestro's output and the screenshots taken, when a step failed
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
-        with:
-          name: app-failure
-          path: ${{ runner.temp }}/app/evidence
-          if-no-files-found: ignore
-          retention-days: 7
 
   publish:
     name: publish
-    needs: shots
+    needs: sheets
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
