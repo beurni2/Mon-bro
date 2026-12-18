@@ -1,0 +1,73 @@
+# Studio: every page route, asked with no session (expected: 303 to /connexion; /connexion itself 200)
+/                                                303 https://monbro-studio-dev.fly.dev/connexion  ok
+/boutiques                                       303 https://monbro-studio-dev.fly.dev/connexion  ok
+/boutiques/gate_a_probe                          303 https://monbro-studio-dev.fly.dev/connexion  ok
+/catalogue                                       303 https://monbro-studio-dev.fly.dev/connexion  ok
+/catalogue/gate_a_probe                          303 https://monbro-studio-dev.fly.dev/connexion  ok
+/catalogue/fusion                                303 https://monbro-studio-dev.fly.dev/connexion  ok
+/catalogue/photos                                303 https://monbro-studio-dev.fly.dev/connexion  ok
+/catalogue/photos/gate_a_probe                   303 https://monbro-studio-dev.fly.dev/connexion  ok
+/catalogue/photos/gate_a_probe/retirer           303 https://monbro-studio-dev.fly.dev/connexion  ok
+/catalogue/photos/nouvelle                       303 https://monbro-studio-dev.fly.dev/connexion  ok
+/catalogue/produits                              303 https://monbro-studio-dev.fly.dev/connexion  ok
+/catalogue/produits/gate_a_probe                 303 https://monbro-studio-dev.fly.dev/connexion  ok
+/catalogue/produits/gate_a_probe/archiver        303 https://monbro-studio-dev.fly.dev/connexion  ok
+/catalogue/produits/nouvelle-famille             303 https://monbro-studio-dev.fly.dev/connexion  ok
+/catalogue/produits/nouvelle-variante            303 https://monbro-studio-dev.fly.dev/connexion  ok
+/catalogue/schemas                               303 https://monbro-studio-dev.fly.dev/connexion  ok
+/catalogue/schemas/gate_a_probe                  303 https://monbro-studio-dev.fly.dev/connexion  ok
+/catalogue/schemas/gate_a_probe/brouillon        303 https://monbro-studio-dev.fly.dev/connexion  ok
+/catalogue/schemas/nouvelle                      303 https://monbro-studio-dev.fly.dev/connexion  ok
+/catalogue/suggestions/gate_a_probe              303 https://monbro-studio-dev.fly.dev/connexion  ok
+/catalogue/types                                 303 https://monbro-studio-dev.fly.dev/connexion  ok
+/catalogue/types/nouveau                         303 https://monbro-studio-dev.fly.dev/connexion  ok
+/connexion                                       200   ok
+/demandes                                        303 https://monbro-studio-dev.fly.dev/connexion  ok
+/demandes/gate_a_probe                           303 https://monbro-studio-dev.fly.dev/connexion  ok
+/geographie                                      303 https://monbro-studio-dev.fly.dev/connexion  ok
+/geographie/historique                           303 https://monbro-studio-dev.fly.dev/connexion  ok
+/litiges                                         303 https://monbro-studio-dev.fly.dev/connexion  ok
+/litiges/avis                                    303 https://monbro-studio-dev.fly.dev/connexion  ok
+/litiges/avis/gate_a_probe                       303 https://monbro-studio-dev.fly.dev/connexion  ok
+/litiges/comptes/gate_a_probe                    303 https://monbro-studio-dev.fly.dev/connexion  ok
+/litiges/comptes/gate_a_probe/recuperation       303 https://monbro-studio-dev.fly.dev/connexion  ok
+/litiges/comptes/gate_a_probe/suppression        303 https://monbro-studio-dev.fly.dev/connexion  ok
+/litiges/dossiers                                303 https://monbro-studio-dev.fly.dev/connexion  ok
+/litiges/dossiers/gate_a_probe                   303 https://monbro-studio-dev.fly.dev/connexion  ok
+/litiges/messages                                303 https://monbro-studio-dev.fly.dev/connexion  ok
+/litiges/messages/gate_a_probe                   303 https://monbro-studio-dev.fly.dev/connexion  ok
+/parametres                                      303 https://monbro-studio-dev.fly.dev/connexion  ok
+/parametres/droits                               303 https://monbro-studio-dev.fly.dev/connexion  ok
+/parametres/interrupteurs                        303 https://monbro-studio-dev.fly.dev/connexion  ok
+/parametres/interrupteurs/historique             303 https://monbro-studio-dev.fly.dev/connexion  ok
+Studio: 41 routes, 0 unexpected
+
+# Studio's headers on /connexion
+cache-control: private, no-store
+content-security-policy: default-src 'self'; script-src 'self' 'nonce-…' 'strict-dynamic'; style-src 'self' 'nonce-…'; img-src 'self' https://ysffgnrklsuomorlvqfb.supabase.co/storage/v1/object/public/ https://ysffgnrklsuomorlvqfb.supabase.co/storage/v1/object/sign/; font-src 'self'; connect-src 'self' https://ysffgnrklsuomorlvqfb.supabase.co/storage/v1/object/upload/sign/; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
+permissions-policy: camera=(), microphone=(), geolocation=(), payment=()
+referrer-policy: same-origin
+strict-transport-security: max-age=63072000; includeSubDomains
+x-content-type-options: nosniff
+x-frame-options: DENY
+x-robots-tag: noindex, nofollow
+
+# The site: W03 for the three seeded storefronts, an unknown id and a malformed one
+/boutique/bq_seed_bQj8SXu-uMWF1zq7uLxaiA           200
+/boutique/bq_seed_3SadsRe1AXN6iKqYuXyp-w           200
+/boutique/bq_seed_K8zf2m73aMCZtUf4UqSwtQ           200
+/boutique/bq_gate_a_unknown_0000000000             404
+/boutique/%3Cnot-an-id%3E                          404
+404 bodies' sha256, the nonce and the typed id set aside: unknown id 1506a12bab4333f3, another unknown id 1506a12bab4333f3, a malformed id 1506a12bab4333f3
+
+# What a storefront's HTML must not hold (T9): ids of zones, localities, categories, merchants, other branches, accounts
+/boutique/bq_seed_bQj8SXu-uMWF1zq7uLxaiA: none
+/boutique/bq_seed_3SadsRe1AXN6iKqYuXyp-w: none
+/boutique/bq_seed_K8zf2m73aMCZtUf4UqSwtQ: none
+
+# The site's headers on a storefront
+content-security-policy: default-src 'self'; script-src 'self' 'nonce-…' 'strict-dynamic'; style-src 'self' 'nonce-…'; img-src 'self' https://ysffgnrklsuomorlvqfb.supabase.co/storage/v1/object/; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
+referrer-policy: no-referrer
+strict-transport-security: max-age=63072000
+x-content-type-options: nosniff
+cache-control: private, no-cache, no-store, max-age=0, must-revalidate
