@@ -1119,6 +1119,8 @@ const benPurchase = {
     product: { variant: hisenseModel, condition: "new" as const },
     quantity: 1,
     branch: { name: wendPissy.name, zone: wendPissy.zone },
+    warrantyMonths: 6,
+    fees: [] as { label: string; amount: number }[],
     total: 125_000,
     paidAtCounter: 125_000,
     paidOnline: 0,
@@ -1174,6 +1176,22 @@ export const labReceipt = {
   },
   answeredAt: "2026-12-03T18:00:00.000Z",
   notReviewable: { ...benPurchase, reviewable: false },
+  /** Built from components: the same Hisense with the offer's two fees, « Installation » and a long
+   * label as a shop may write one (ux §27's realistic lengths), in the 132 000 F CFA paid at the
+   * counter, and a year's warranty. */
+  withFees: {
+    ...benPurchase,
+    receipt: {
+      ...benPurchase.receipt,
+      warrantyMonths: 12,
+      fees: [
+        { label: "Installation", amount: 5_000 },
+        { label: "Livraison et mise en service à domicile dans Ouagadougou", amount: 2_000 },
+      ],
+      total: 132_000,
+      paidAtCounter: 132_000,
+    },
+  },
 };
 
 /** B22 / Mes réservations and B04 / Retrait du jour (slice 7b), as handoff 3's part 1 F38 and F01 draw

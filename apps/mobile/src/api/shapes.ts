@@ -1272,6 +1272,8 @@ const isReceipt = (value: unknown) =>
   isReservedProduct(value.product) &&
   isWhole(value.quantity, 1) &&
   isBranchRef(value.branch) &&
+  isWhole(value.warranty_months, 0) &&
+  isListOf(value.fees, isOfferFee) &&
   isWhole(value.total_xof, 0) &&
   isWhole(value.paid_at_counter_xof, 0) &&
   isWhole(value.paid_online_xof, 0) &&

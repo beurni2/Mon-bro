@@ -866,6 +866,19 @@ test("the pickup code, a new one and the purchase are read as the contract gives
   const receipt = purchase.receipt as Record<string, unknown>;
   expect(isPurchase({ ...purchase, receipt: { ...receipt, handed_over_at: undefined } })).toBe(false);
   expect(isPurchase({ ...purchase, receipt: { ...receipt, paid_at_counter_xof: 1.5 } })).toBe(false);
+  // The warranty and the fees of the version reserved (the api lane's PR #203): both required, none of
+  // either a receipt like any other.
+  expect(isPurchase({ ...purchase, receipt: { ...receipt, warranty_months: 0, fees: [] } })).toBe(true);
+  for (const warranty of [undefined, -1, 1.5, "12", null])
+    expect([warranty, isPurchase({ ...purchase, receipt: { ...receipt, warranty_months: warranty } })]).toEqual([
+      warranty,
+      false,
+    ]);
+  for (const fees of [undefined, null, {}, [{ label: "", amount_xof: 5_000 }], [{ label: "Installation" }]])
+    expect(isPurchase({ ...purchase, receipt: { ...receipt, fees } })).toBe(false);
+  expect(isPurchase({ ...purchase, receipt: { ...receipt, fees: [{ label: "Installation", amount_xof: -1 }] } })).toBe(
+    false,
+  );
   // Slice 8c: "collected: handed over, with its receipt" (the contract's `PurchaseState`): one collected
   // without it is refused; one still to collect has none.
   expect(isPurchase({ ...purchase, receipt: undefined })).toBe(false);
@@ -943,6 +956,10 @@ test("the branch's purchases, one at the counter and its handover are read as th
   const handed = collected as Record<string, unknown>;
   const receipt = handed.receipt as Record<string, unknown>;
   expect(isBranchPurchase({ ...handed, receipt: { ...receipt, handed_over_at: undefined } })).toBe(false);
+  // M17 keeps neither the warranty nor the fees, but reads a receipt only in the contract's shape.
+  expect(isBranchPurchase({ ...handed, receipt: { ...receipt, warranty_months: 0, fees: [] } })).toBe(true);
+  expect(isBranchPurchase({ ...handed, receipt: { ...receipt, warranty_months: undefined } })).toBe(false);
+  expect(isBranchPurchase({ ...handed, receipt: { ...receipt, fees: undefined } })).toBe(false);
   // Handed over comes with its receipt (the contract's PurchaseState); one to hand over has none yet.
   expect(isBranchPurchase({ ...handed, receipt: undefined })).toBe(false);
   expect(isBranchPurchase({ ...ready, receipt: undefined })).toBe(true);

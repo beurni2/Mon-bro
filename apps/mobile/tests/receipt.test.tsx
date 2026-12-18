@@ -33,6 +33,7 @@ import {
   session,
   theirOffer,
   world,
+  type FakeTheirOffer,
 } from "./fake-api.ts";
 
 const SecureStore = jest.requireMock<{ __items: Map<string, string> }>("expo-secure-store");
@@ -81,9 +82,9 @@ const disabled = (testID: string) =>
 
 /** Ben's Hisense, handed over at Wend Électronique · Pissy on 9 December at 7 h against the shop's
  * receipt A-3218: its purchase's id. */
-function handedOver(more: { counterReceipt?: string | null } = {}) {
+function handedOver(more: { counterReceipt?: string | null; offer?: Partial<FakeTheirOffer> } = {}) {
   const intent = published({ offers_received: 1, state: "reserved" });
-  const offer = theirOffer(intent, { state: "reserved" });
+  const offer = theirOffer(intent, { state: "reserved", ...more.offer });
   const n = world.reservations.length + 1;
   const done = reservation(offer, { purchase_id: `pur_b24_${String(n)}`, state: "collected" });
   const id = done.purchase_id as string;
@@ -125,23 +126,31 @@ test("B23 / Déjà remis's « Voir mon reçu » opens B24 (F46)", async () => {
   expect(text("receipt-heading")).toBe(tb("receipt.counterTitle"));
 });
 
-test("the receipt separates the counter from online, with what remains, the receipt's number and the handover (F49)", async () => {
+test("the receipt separates the counter from online, with the fees, what remains, the warranty, the receipt's number and the handover (F49)", async () => {
   signIn();
   const done = handedOver();
   await open(`/recu/${done.id}`);
   expect(await screen.findByTestId("receipt-form")).toBeTruthy();
   expect(sent("GET", `/v1/purchases/${done.id}`)).toHaveLength(1);
   expect(text("receipt-paid-counter")).toBe("125\u202F000\u00A0F\u00A0CFA");
-  // The forest card is heard as one: the counter, then online, then what remains, each in words.
-  const spoken = (key: "receipt.paidAtCounter" | "receipt.paidOnline" | "receipt.outstanding", francs: number) =>
-    tb("receipt.spokenRow", { label: tb(key), amount: spokenAmount(francs) });
+  // The forest card is heard as one: the counter, then online, the fees, then what remains, each in words.
+  const spoken = (
+    key: "receipt.paidAtCounter" | "receipt.paidOnline" | "receipt.fees" | "receipt.outstanding",
+    francs: number,
+  ) => tb("receipt.spokenRow", { label: tb(key), amount: spokenAmount(francs) });
   expect(screen.getByTestId("receipt-paid").props.accessibilityLabel).toBe(
-    [spoken("receipt.paidAtCounter", 125_000), spoken("receipt.paidOnline", 0), spoken("receipt.outstanding", 0)].join(
-      ". ",
-    ),
+    [
+      spoken("receipt.paidAtCounter", 125_000),
+      spoken("receipt.paidOnline", 0),
+      spoken("receipt.fees", 0),
+      spoken("receipt.outstanding", 0),
+    ].join(". "),
   );
   expect(screen.getByTestId("receipt-paid-online")).toBeTruthy();
+  expect(screen.getByTestId("receipt-fees")).toBeTruthy();
   expect(screen.getByTestId("receipt-outstanding")).toBeTruthy();
+  // The offer's six months, from the receipt (the api lane's PR #203).
+  expect(screen.getByTestId("receipt-warranty").props.accessibilityLabel).toBe(`${tb("receipt.warranty")}, 6 mois`);
   expect(screen.getByTestId("receipt-number").props.accessibilityLabel).toBe(`${tb("receipt.number")}, A-3218`);
   expect(screen.getByTestId("receipt-handed-over").props.accessibilityLabel).toBe(
     `${tb("receipt.handedOver")}, 9\u00A0décembre à 7\u00A0h`,
@@ -152,6 +161,36 @@ test("the receipt separates the counter from online, with what remains, the rece
     await jest.advanceTimersByTimeAsync(2_000);
   });
   expect(await onThePhone()).not.toContain("A-3218");
+});
+
+test("B24 shows the receipt's fees and warranty, which stay as reserved when the shop revises its offer after (the fake API keeps them, T72)", async () => {
+  signIn();
+  const done = handedOver({
+    offer: { fees: [{ label: "Installation", amount_xof: 5_000 }], total_xof: 130_000, warranty_months: 12 },
+  });
+  // The shop revises its offer after the handover: the receipt doesn't move.
+  const offer = world.theirOffers.find((one) => one.id === done.reservation.offer_id);
+  if (!offer) throw new Error("no offer");
+  Object.assign(offer, { version: 2, warranty_months: 3, fees: [] });
+  await open(`/recu/${done.id}`);
+  expect(await screen.findByTestId("receipt-form")).toBeTruthy();
+  expect(text("receipt-paid-counter")).toBe("130\u202F000\u00A0F\u00A0CFA");
+  expect(screen.getByTestId("receipt-fee-0")).toBeTruthy();
+  expect(screen.getByTestId("receipt-paid").props.accessibilityLabel).toContain(
+    tb("receipt.spokenRow", { label: "Frais · Installation", amount: spokenAmount(5_000) }),
+  );
+  expect(screen.queryByTestId("receipt-fees")).toBeNull();
+  expect(screen.getByTestId("receipt-warranty").props.accessibilityLabel).toBe(`${tb("receipt.warranty")}, 12 mois`);
+});
+
+test("an offer with no warranty: the receipt reads « Sans garantie » (the api lane's PR #203)", async () => {
+  signIn();
+  const done = handedOver({ offer: { warranty_months: 0 } });
+  await open(`/recu/${done.id}`);
+  expect(await screen.findByTestId("receipt-form")).toBeTruthy();
+  expect(screen.getByTestId("receipt-warranty").props.accessibilityLabel).toBe(
+    `${tb("receipt.warranty")}, ${tb("compare.noWarranty")}`,
+  );
 });
 
 test("without the shop's receipt number, the row gives the purchase's reference", async () => {
