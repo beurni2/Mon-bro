@@ -44,3 +44,19 @@ Built from components or the spec, each with its inventory row: the review chose
 ## The Lab's states
 
 `B24-paye-en-boutique` and its end (`-bas`), `B24-avis-a-publier`, `B24-avis-refuse`, `B24-avis-non-confirme`, `B24-avis-deja-donne` and its end, `B24-avis-masque`, `B24-avis-reponse`, `B24-sans-avis`, `B24-chargement`, `B24-hors-connexion`, `B24-hors-connexion-lu`, `B24-erreur`, `B24-introuvable`: 15, so 368 of the workflow's 520 (`tools/ci/app_steps.py` `MAX_STATES`, PR #200).
+
+## After the api lane's PR #203: the warranty and the fees (`app/st2-receipt-terms`)
+
+The api lane's PR #203 (`77d7fa8`, 18 December 2026) gives `Receipt` two required fields: `warranty_months` and `fees` (`OfferFee[]`). Both are terms of the offer's version the buyer reserved, so the receipt never changes (T72). This branch draws F49's two missing lines from them.
+
+- **The guard and the copy.** `src/api/shapes.ts` `isReceipt` requires both: a whole number of months from 0, and a list of fees, each a label with a whole amount from 0. `src/api/receipt.ts` `OwnReceipt` keeps `warrantyMonths` and `fees` (`label`, `amount`). The counter's copy (`src/api/purchases.ts` `CounterReceipt`) keeps neither, since M17's frames draw neither.
+- **The words** (`src/requests/receiptWords.ts`):
+    - The forest card puts F49's « Frais » at 0 F CFA after « Payé en ligne » when the offer had no fee. Otherwise it names each fee by the offer's own label (« Frais · Installation »), already counted in « Payé au comptoir ». A label that already starts with « Frais » stands alone, so « Frais de livraison » is never « Frais · Frais de livraison ». « Reste à payer » (ux §15) stays last.
+    - The rows put « Garantie » after « Quantité », as F49 does, with B22's words (`warrantyWord`: « 6 mois », or « Sans garantie »).
+- **The fake API** (`tests/fake-api.ts`) keeps each reservation's warranty when it's made (`world.reservedWarranty`). It answers every receipt with that warranty and the reservation's fees (`receiptTerms`), never the offer's terms as revised since.
+- **Tests:**
+    - `tests/receipt-words.test.ts`: F49's card and rows in order; each fee by its label, with « Sans garantie » for none; the contract's example with its 12 months and its « Installation » fee; a receipt without either field refused.
+    - `tests/receipt.test.tsx`: the warranty and the fees as reserved, after the shop revised its offer.
+- **The Lab:** `B24-paye-avec-frais`, built from components (369 states): two fees, one with a long label as a shop may write it, for 320 points and 200 % text. `labReceipt.purchase` carries F49's 6 months and no fee.
+- **After the independent review:** no must-fix. The should-fix: a receipt with no warranty and no fees now goes through the guards in `tests/api-shapes.test.ts`, for the buyer's purchase and M17's, with each malformed value refused, and B24 reads « Sans garantie » through the fake API. Also fixed: the fake API refuses a reservation without its reserved terms, as the server's `receiptOf` does, and copies the offer's fees; the T72 claims in two test names say what the tests prove; the comments; a label already starting with « Frais »; the long label in the Lab.
+- **A known limit, on `dev` only.** The api lane's plan notes it (`docs/plans/stage-2-receipt-terms.md`): a `redeemPurchase` key answered before PR #203 replays the answer stored then, without the two fields. M17's guard would refuse that replay as unreadable. Only `dev` holds such answers, and only for a key sent again after its answer was lost.
