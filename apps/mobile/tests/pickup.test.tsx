@@ -287,6 +287,10 @@ test("opened offline, B23 shows the reservation as Mes réservations kept it, it
   expect(screen.queryByTestId("pickup-check")).toBeNull();
   expect(screen.getByTestId("pickup-reference")).toBeTruthy();
   expect(codeReads()).toBe(0);
+  // The product as F48 draws it, from the copy kept: its photo (the labelled placeholder here) and
+  // « Neuf · quantité 1 », which the list carries since the api lane's PR #184.
+  expect(screen.getByText("Neuf · quantité 1")).toBeTruthy();
+  expect(screen.getByTestId("find-photo-var_hisense_43")).toBeTruthy();
 
   expect(screen.getByTestId("pickup-retry")).toBeTruthy();
   // Back online, the reservation is read, and the code's card comes back.
