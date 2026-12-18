@@ -4,7 +4,7 @@
 Commands that need a runner (adb, Maestro, Gradle, Expo, EAS) are stubbed by a fake `run` that
 records each command and acts as the tool would on files. The git cases run real git on scratch
 repositories, a bare one standing in for GitHub with its `evidence` branch. The contact sheets run
-ImageMagick when the machine has it (GitHub's runner has none outside the `app` workflow's shots job).
+ImageMagick when the machine has it (GitHub's runner has none outside the `app` workflow's sheets job).
 
 CI configuration: change this file only in its own PR (docs/INVARIANTS.md T58).
 """
@@ -117,15 +117,19 @@ class Workflows(unittest.TestCase):
         text = self.read("app.yml")
         step = text[text.index("      - name: the Lab's states on the emulator\n"):]
         minutes = int(re.search(r"timeout-minutes: (\d+)", step).group(1))
-        n, variants = app_steps.MAX_STATES, app_steps.VARIANTS
+        n = app_steps.MAX_STATES
         settle = app_steps.SETTLE_LIMIT + 2  # its last look gets at least 1 s, then a 1 s wait
+        # One display a job: the slowest display's.
         worst = (2 * app_steps.TOOL_TIMEOUT + settle + app_steps.ADB_TIMEOUT + app_steps.INSTALL_TIMEOUT
-                 + sum((len(app_steps.display(v)) + 1) * app_steps.ADB_TIMEOUT + app_steps.DEMO_TIMEOUT
-                       + app_steps.display_timeout(n) + 4 * app_steps.DIAGNOSE_TIMEOUT for v in variants)
+                 + max((len(app_steps.display(v)) + 1) * app_steps.ADB_TIMEOUT + app_steps.DEMO_TIMEOUT
+                       + app_steps.display_timeout(n) + 4 * app_steps.DIAGNOSE_TIMEOUT for v in app_steps.VARIANTS)
                  + len(app_steps.RESET) * app_steps.ADB_TIMEOUT)
         boot = 5 * 60  # the emulator ready in about 1.3 minutes on GitHub (run 47933369346)
         self.assertLessEqual(worst + boot, minutes * 60)
         self.assertGreater(worst + boot, (minutes - 10) * 60)  # and not much more than it needs
+        # The first flow and MORE_FLOWS after it, 75 states apart at worst, cover the largest Lab.
+        self.assertGreaterEqual((app_steps.MORE_FLOWS + 1) * 75, n)
+        self.assertEqual(len(app_steps.ORDINALS), app_steps.MORE_FLOWS)
 
     def test_app_preview_runs_only_by_hand(self):
         text = self.read("app-preview.yml")
@@ -173,16 +177,41 @@ class Workflows(unittest.TestCase):
                 if "uses:" in line:
                     self.assertRegex(line, r"uses: [\w./-]+@[0-9a-f]{40}  # v\d", f"{name}: {line}")
 
-    def test_the_shots_job_runs_after_the_gate_and_its_steps_are_the_script(self):
+    def test_the_jobs_run_gate_shots_sheets_publish_and_their_steps_are_the_script(self):
         jobs = self.jobs(self.read("app.yml"))
+        self.assertEqual(list(jobs), ["gate", "shots", "sheets", "publish"])
         self.assertIn("    needs: gate\n    if: needs.gate.outputs.run == 'true'\n", jobs["shots"])
+        self.assertIn("    needs: shots\n", jobs["sheets"])
+        self.assertIn("    needs: sheets\n", jobs["publish"])
+        # A display that failed skips the sheets and the publish: a partial run publishes nothing.
+        for job in ("sheets", "publish"):
+            self.assertNotIn("\n    if:", jobs[job], job)
         self.assertIn("run: python3 tools/ci/app_steps.py gate", jobs["gate"])
-        shots = jobs["shots"]
-        order = [shots.index(f"app_steps.py {step}") for step in ("kvm", "maestro", "build", "shoot", "sheets")]
+        shots, sheets = jobs["shots"], jobs["sheets"]
+        order = [shots.index(f"app_steps.py {step}") for step in ("kvm", "maestro", "build", "shoot")] + \
+            [shots.index("name: app-shots-")]
         self.assertEqual(order, sorted(order))
-        self.assertIn("script: python3 tools/ci/app_steps.py shoot ", shots)
-        for step in ("Maestro", "the standalone Android build", "the Lab's states on the emulator"):
-            block = shots[shots.index(f"name: {step}"):]
+        self.assertIn('script: python3 tools/ci/app_steps.py shoot --apk "$RUNNER_TEMP/app/app.apk" '
+                      '--out "$RUNNER_TEMP/app/evidence" --display "${{ matrix.display }}"', shots)
+        self.assertIn('run: python3 tools/ci/app_steps.py build --out "$RUNNER_TEMP/app" --retry-mirror', shots)
+        # One job a display, each display once, its screenshots uploaded under its own name.
+        self.assertIn("      fail-fast: false", shots)
+        matrix = re.search(r"\n        display: \[(.*)\]\n", shots).group(1)
+        self.assertEqual([d.strip().strip('"') for d in matrix.split(",")], list(app_steps.VARIANTS))
+        self.assertIn("name: app-shots-${{ matrix.display }}\n          path: ${{ runner.temp }}/app/evidence\n", shots)
+        self.assertIn("name: app-failure-${{ matrix.display }}\n", shots)
+        # The sheets job: ImageMagick, then the three displays' uploads in one folder, the sheets made
+        # there, and that folder uploaded for the publish job.
+        order = [sheets.index("apt-get install -q -y --no-install-recommends imagemagick fonts-dejavu-core"),
+                 sheets.index("pattern: app-shots-*\n          merge-multiple: true\n"
+                              "          path: ${{ runner.temp }}/app/evidence\n"),
+                 sheets.index('app_steps.py sheets --folder "$RUNNER_TEMP/app/evidence"'),
+                 sheets.index("name: app-shots\n          path: ${{ runner.temp }}/app/evidence\n")]
+        self.assertEqual(order, sorted(order))
+        self.assertIn("name: app-shots\n          path: ${{ runner.temp }}/app\n", jobs["publish"])
+        for job, step in (("shots", "Maestro"), ("shots", "the standalone Android build"),
+                          ("shots", "the Lab's states on the emulator"), ("sheets", "contact sheets and side-by-sides")):
+            block = jobs[job][jobs[job].index(f"name: {step}"):]
             self.assertRegex(block.split("\n      - ")[0], r"timeout-minutes: \d+", step)
 
     # ADR-034: the second try from Google's copy of Central is asked for in one place, the build
@@ -536,6 +565,63 @@ class Shoot(Scratch):
                 self.assertEqual(device.commands[at - 5:at],
                                  [*app_steps.display(variant), ["adb", "shell", "am", "force-stop", "com.monbro.app"],
                                   app_steps.DEMO])
+
+    def test_a_job_shoots_its_own_display_alone(self):
+        for variant in app_steps.VARIANTS:
+            out = os.path.join(self.root, f"one-{variant}")
+            device = FakeDevice(self.STATES)
+            app_steps.shoot("/tmp/app.apk", out, run=device, variants=(variant,))
+            self.assertEqual(sorted(os.listdir(os.path.join(out, "shots"))),
+                             sorted(f"{s['id']}-{variant}.png" for s in self.STATES))
+            maestro = [c for c in device.commands if c[0] == "maestro"]
+            self.assertEqual(len(maestro), 1)
+            at = device.commands.index(maestro[0])
+            self.assertEqual(device.commands[at - 5:at - 2], app_steps.display(variant))
+            with open(os.path.join(out, "states.json"), encoding="utf-8") as f:
+                self.assertEqual([s["id"] for s in json.load(f)], ["B01-home", "B01-empty"])
+
+    def test_the_display_jobs_merged_make_the_sheets_the_publish_accepts_and_two_alone_do_not(self):
+        """app.yml's hand-off: each display's job uploads its folder; the sheets job downloads them into
+        one (merge-multiple), makes the sheets there, and the publish job checks what it gets."""
+        def montage(args, **kwargs):
+            write(args[-1][len("jpg:"):], JPEG)
+
+        def merged(displays):
+            folder = os.path.join(self.root, "merged-" + "-".join(displays))
+            for variant in displays:
+                job = os.path.join(self.root, f"job-{variant}")
+                if not os.path.isdir(job):
+                    app_steps.shoot("/tmp/app.apk", job, run=FakeDevice(self.STATES), variants=(variant,))
+                shutil.copytree(job, folder, dirs_exist_ok=True)
+            return folder
+        folder = merged(list(app_steps.VARIANTS))
+        app_steps.sheets(folder, run=montage)
+        shots, sheet_names, beside = app_steps.check(folder)
+        self.assertEqual(sorted(shots), sorted(f"{s['id']}-{v}.png" for s in self.STATES for v in app_steps.VARIANTS))
+        self.assertEqual(sorted(sheet_names), sorted(f"contact-B01-{v}.jpg" for v in app_steps.VARIANTS))
+        # Without one display's job, its sheet can't be made (the step fails: `main` reports an
+        # OSError as a line), and the publish job's check refuses what there is.
+        folder = merged(["390", "390-200"])
+        with self.assertRaises(FileNotFoundError) as stopped:
+            app_steps.sheets(folder, run=montage)
+        self.assertIn("-320.png", str(stopped.exception))
+        with self.assertRaisesRegex(ValueError, "screenshots missing: B01-empty-320.png"):
+            app_steps.check(folder)
+
+    def test_unknown_or_no_displays_are_refused_before_anything_runs(self):
+        for variants in ((), ("1280",), ("390", "390,320")):
+            with self.subTest(variants=variants):
+                device = FakeDevice(self.STATES)
+                with self.assertRaises(app_steps.StepError):
+                    app_steps.shoot("/tmp/app.apk", os.path.join(self.root, "none"), run=device, variants=variants)
+                self.assertEqual(device.commands, [])
+
+    def test_a_job_whose_display_lost_a_state_fails_for_that_display_alone(self):
+        device = FakeDevice(self.STATES, skip="B01-empty-320")
+        with self.assertRaises(app_steps.StepError) as failed:
+            app_steps.shoot("/tmp/app.apk", os.path.join(self.root, "lost"), run=device, variants=("320",))
+        self.assertIn("B01-empty-320.png", str(failed.exception))
+        self.assertNotIn("-390", str(failed.exception))
 
     def test_demo_mode_commands(self):
         self.assertEqual(app_steps.DEMO[:2], ["adb", "shell"])
@@ -1573,6 +1659,18 @@ class Main(Scratch):
         code, out = self.quiet(["gate"], self.env(GITHUB_REF_NAME="evidence"))
         self.assertEqual(code, 1)
         self.assertIn("no evidence path", out)
+
+    def test_shoot_takes_one_display_named_in_full(self):
+        with mock.patch.object(app_steps, "shoot") as shoot:
+            self.assertEqual(self.quiet(["shoot", "--apk", "a.apk", "--out", "o", "--display", "390-200"], self.env())[0], 0)
+        self.assertEqual(shoot.call_args.args, ("a.apk", "o"))
+        self.assertEqual(shoot.call_args.kwargs, {"variants": ("390-200",)})
+        for wrong in ([], ["--display", "1280"], ["--display", "390,320"]):
+            with self.subTest(argv=wrong):
+                with contextlib.redirect_stderr(io.StringIO()), mock.patch.object(app_steps, "shoot") as shoot:
+                    with self.assertRaises(SystemExit):
+                        app_steps.main(["shoot", "--apk", "a.apk", "--out", "o", *wrong], env=self.env())
+                shoot.assert_not_called()
 
     def test_analytics_are_off(self):
         for name in app_steps.QUIET:

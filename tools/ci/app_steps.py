@@ -7,7 +7,7 @@ and each branch as an EAS Update, with its Expo Go link.
   python3 tools/ci/app_steps.py kvm
   python3 tools/ci/app_steps.py maestro --dest DIR
   python3 tools/ci/app_steps.py build --out DIR [--retry-mirror]
-  python3 tools/ci/app_steps.py shoot --apk FILE --out DIR
+  python3 tools/ci/app_steps.py shoot --apk FILE --out DIR --display {390,320,390-200}
   python3 tools/ci/app_steps.py sheets --folder DIR
   python3 tools/ci/app_steps.py publish --source DIR
   python3 tools/ci/app_steps.py eas-cli --dest DIR
@@ -30,12 +30,12 @@ the scripts it runs, and by hand):
   (tools/ci/app_release_steps.py), which calls `gradle` without it.
 - `shoot`, inside the emulator: installs the APK, asks the app for its Lab's states (the mobile
   package's `lab:states` script, which prints a JSON list of `{"id": ..., "reference": ...}`), and
-  for each display in VARIANTS (390 points, 320 points, 390 with 200 % text) has Maestro open each
-  state at `<scheme>://lab/<id>`, wait for the element whose testID is `lab-ready-<id>`, and take
+  at the display `--display` names (one of VARIANTS: 390 points, 320 points, 390 with 200 % text;
+  app.yml gives each display a job and an emulator of its own) has Maestro open each state at `<scheme>://lab/<id>`, wait for the element whose testID is `lab-ready-<id>`, and take
   a screenshot, `shots/<id>-<variant>.png`, kept only when whole (`whole_png`); when Maestro
   stops at a display with states unshot, one more flow of those alone, then others of what is
   still unshot while each gets further, at most MORE_FLOWS after the first, in the time the
-  displays left unused (`again`). The status bar is in Android's demo mode (DEMO), its clock alone
+  display left unused (`again`). The status bar is in Android's demo mode (DEMO), its clock alone
   showing, set once SystemUI's first-start clear of its settings is over
   (`settle`), so that a state that didn't change can make the same file byte for byte, which
   `evidence` stores once.
@@ -131,14 +131,15 @@ RUNTIME = re.compile(r"exposdk:[0-9]+\.0\.0")
 # then takes 1.4 to 2.4 s a state on average (9.4 s at most); a display gets 90 s and 3.85 s a
 # state, 1.6 times the slowest display's average, the rule 2026-12-10's measure set from one run
 # (it gave 4.5 s from 2.8); one day's runs differ that much at the same display (1.7 to 2.4 s at
-# 390 points), so a new measure takes every comparable run. MAX_STATES keeps `settle` and the
-# three displays, one after another, inside the emulator step's timeout
-# (`test_the_emulator_step_has_time_for_the_largest_lab`); a larger Lab needs the displays split
-# across jobs, in a CI-configuration PR. A screenshot is 85 to 260 KB (169 KB on average):
-# 360 states make 1 080 of them, about 180 MB, but a state that didn't change since an earlier run
+# 390 points), so a new measure takes every comparable run. Each display has a job and an emulator
+# of its own (app.yml's `shots`, one per display, since 360 states no longer fitted three displays
+# in one job): MAX_STATES keeps `settle` and one display inside the emulator step's timeout
+# (`test_the_emulator_step_has_time_for_the_largest_lab`), and MORE_FLOWS's flows of 75 states
+# cover it. A screenshot is 85 to 260 KB (169 KB on average):
+# 520 states make 1 560 of them, about 260 MB, but a state that didn't change since an earlier run
 # can make the same file (DEMO), which `evidence` holds once, when nothing else on the screen moves
 # (docs/LIMITATIONS.md, 2026-12-11: scroll bars and the emulator's anti-aliasing still do).
-MAX_STATES = 360
+MAX_STATES = 520
 DISPLAY_START, PER_STATE = 90, 3.85
 ADB_TIMEOUT, INSTALL_TIMEOUT, TOOL_TIMEOUT, DIAGNOSE_TIMEOUT = 30, 180, 120, 30
 GRADLE_TIMEOUT = 40 * 60
@@ -594,7 +595,7 @@ def diagnose(run, folder, variant, lines=150):
 # ready check, so a state that never gets ready fails it again; one ready only now and then passes
 # it, which the run's summary shows as a warning. Not after a flow that ran out of time: that isn't a
 # dropout. It runs only in the time the displays so far left unused, so the step's worst case stays
-# the three displays' own (`test_the_emulator_step_has_time_for_the_largest_lab`): Maestro's driver
+# the display's own (`test_the_emulator_step_has_time_for_the_largest_lab`): Maestro's driver
 # and the app stopped first (one adb command), and a diagnosis if it fails too.
 # Since 2026-12-16 the driver drops out every few minutes on some runs, the second flow too
 # (docs/LIMITATIONS.md, 2026-12-16: `app` runs 49700291081 and 49704647214), so a later flow that
@@ -602,8 +603,8 @@ def diagnose(run, folder, variant, lines=150):
 # another of what is still unshot, up to MORE_FLOWS after the first, each in the time left. One
 # that got nothing, not even a cut picture, ends them: its first state never got ready, which no
 # further flow mends; so does one that ran out of time. Six after the first: dropouts came as
-# close as 75 states apart (`app` run 49700291081), so seven flows of 75 cover a display of
-# MAX_STATES with room to spare; each still runs only in the time left.
+# close as 75 states apart (`app` run 49700291081), so seven flows of 75 (525 states) cover a
+# display of MAX_STATES; each still runs only in the time left.
 AGAIN_EXTRA = ADB_TIMEOUT + 4 * DIAGNOSE_TIMEOUT
 MORE_FLOWS = 6
 ORDINALS = ("second", "third", "fourth", "fifth", "sixth", "seventh")  # one for each of MORE_FLOWS
@@ -632,7 +633,11 @@ def display_worst(variant, states):
             + 4 * DIAGNOSE_TIMEOUT)
 
 
-def shoot(apk, out, run=subprocess.run, maestro="maestro", wait=time.sleep, now=time.monotonic):
+def shoot(apk, out, run=subprocess.run, maestro="maestro", wait=time.sleep, now=time.monotonic,
+          variants=tuple(VARIANTS)):
+    """The Lab's states at each of `variants`: the workflow gives each display a job of its own."""
+    if not variants or any(variant not in VARIANTS for variant in variants):
+        raise StepError(f"not displays to shoot: {list(variants)!r}; each is one of {', '.join(VARIANTS)}")
     config = app_config(run)
     package, scheme = android_facts(config)
     name = app_name(config)
@@ -705,10 +710,11 @@ def shoot(apk, out, run=subprocess.run, maestro="maestro", wait=time.sleep, now=
             diagnose(run, work, tag)
         return True, passed, hung, cut
 
-    # Each display may take its own worst case and what the displays before it left unused.
+    # Each display may take its own worst case and what the displays before it left unused (one
+    # display a call in CI).
     deadline = now()
     try:
-        for variant in VARIANTS:
+        for variant in variants:
             deadline += display_worst(variant, len(states))
             for command in display(variant):
                 run(command, check=True, timeout=ADB_TIMEOUT)
@@ -745,13 +751,13 @@ def shoot(apk, out, run=subprocess.run, maestro="maestro", wait=time.sleep, now=
         if failed:
             shutil.copytree(work, os.path.join(out, "maestro"), dirs_exist_ok=True)
         shutil.rmtree(work, ignore_errors=True)
-    missing = [f"{item['id']}-{variant}.png" for variant in VARIANTS for item in unshot(variant)]
+    missing = [f"{item['id']}-{variant}.png" for variant in variants for item in unshot(variant)]
     if failed or missing:
         problems = [f"Maestro failed at {', '.join(failed)}"] if failed else []
         if missing:
             problems.append(f"screenshots missing ({len(missing)}): {', '.join(missing[:10])}")
         raise StepError("; ".join(problems))
-    say(f"{len(states) * len(VARIANTS)} screenshots")
+    say(f"{len(states) * len(variants)} screenshots")
 
 
 # ---- sheets -----------------------------------------------------------------------------------
@@ -863,9 +869,9 @@ def readme(branch, sha, run_url, shots, sheet_names, beside):
     states = len({SHOT.fullmatch(s).group(1) for s in shots})
     lines = [f"# {branch} at {sha[:7]}: the app's screenshots", "",
              f"Taken by the `app` workflow ({run_url}) at commit `{sha}`: a standalone Android build "
-             "(`expo prebuild` and Gradle) on Android's emulator, where Maestro opened each of the "
-             "Lab's states by its link. Each state at 390 points, at 320 points, and at 390 with "
-             "200 % text. The status bar is set in Android's demo mode (8:40, and no other icon); the log says "
+             "(`expo prebuild` and Gradle) on Android's emulator, one for each display, where Maestro "
+             "opened each of the Lab's states by its link. Each state at 390 points, at 320 points, and "
+             "at 390 with 200 % text. The status bar is set in Android's demo mode (8:40, and no other icon); the log says "
              "when it couldn't be.", "",
              f"- `shots/`: {len(shots)} screenshots of {states} states."]
     for name in sorted(sheet_names, key=sheet_order):
@@ -1053,9 +1059,11 @@ def main(argv, env=None):
     build_args.add_argument("--retry-mirror", action="store_true",
                             help="a failed download is tried once more from Google's copy of Maven Central "
                                  "(ADR-034: the emulator's screenshot APK alone)")
-    shoot_args = sub.add_parser("shoot")
+    shoot_args = sub.add_parser("shoot", allow_abbrev=False)
     shoot_args.add_argument("--apk", required=True)
     shoot_args.add_argument("--out", required=True)
+    shoot_args.add_argument("--display", required=True, choices=list(VARIANTS),
+                            help="the one display this job shoots: each has a job of its own")
     sub.add_parser("sheets").add_argument("--folder", required=True)
     sub.add_parser("publish").add_argument("--source", required=True)
     sub.add_parser("eas-cli").add_argument("--dest", required=True)
@@ -1085,7 +1093,7 @@ def main(argv, env=None):
         elif args.command == "build":
             build(args.out, retry_mirror=args.retry_mirror)
         elif args.command == "shoot":
-            shoot(args.apk, args.out)
+            shoot(args.apk, args.out, variants=(args.display,))
         elif args.command == "sheets":
             sheets(args.folder)
         elif args.command == "publish":
