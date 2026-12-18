@@ -1867,13 +1867,18 @@
       "daily_prices": "Le Prix du Jour",
       "buying_plans": "Plans d’achat",
       "offer_plans": "Plans d’offre",
-      "paid_joins": "Participations payantes"
+      "paid_joins": "Participations payantes",
+      "ai_request_guidance": "Guidage de Trouve-moi ça",
+      "ai_merchant_guidance": "Guidage des boutiques",
+      "ai_voice": "Transcription vocale",
+      "ai_embeddings": "Indexation sémantique du catalogue"
     },
     "scope": {
       "locality": "Localité",
       "zone": "Zone",
       "merchant": "Commerce",
-      "branch": "Boutique"
+      "branch": "Boutique",
+      "platform": "Plateforme"
     },
     "state": {
       "on": "Activé",
@@ -1942,7 +1947,11 @@
         "daily_prices": "Les nouvelles publications seront suspendues.",
         "buying_plans": "Les nouveaux Plans d’achat seront suspendus.",
         "offer_plans": "Les nouveaux Plans d’offre seront suspendus.",
-        "paid_joins": "Les nouvelles participations payantes seront suspendues."
+        "paid_joins": "Les nouvelles participations payantes seront suspendues.",
+        "ai_request_guidance": "Le guidage de Trouve-moi ça sera suspendu. Les acheteurs termineront leur demande avec le formulaire, y compris une demande commencée avec le guidage.",
+        "ai_merchant_guidance": "Le guidage des boutiques sera suspendu. Mes produits et les offres privées restent disponibles sans lui.",
+        "ai_voice": "La transcription vocale sera suspendue. Les enregistrements vocaux en attente seront supprimés sans être transcrits, et la saisie au clavier reste disponible.",
+        "ai_embeddings": "La recherche sémantique et l’indexation du catalogue seront suspendues. La recherche exacte et par mots-clés continue, et les indexations en attente reprendront à la réactivation."
       },
       "offKept": "Les enregistrements historiques restent consultables.",
       "offKeptPaid": "Les suivis, retours et obligations existantes restent accessibles.",
