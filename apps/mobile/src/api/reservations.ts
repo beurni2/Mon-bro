@@ -16,8 +16,9 @@
 // (`listBranchReservations`), each kept by its card's own fields (`shopReservation`) so the counter
 // reads them offline with the time of their last refresh (T52): the reference, the state, the
 // variant and condition, the quantity, the amount and the deadline, whether a case holds it and
-// whether the line's stock falls short of it. Never a code, a buyer's name or phone (T13; FQ48): the
-// answer carries none; never the purchase's id, the total or a photo: nothing else is kept.
+// whether the line's stock falls short of it, and (slice 8b) its purchase's id, which opens M17.
+// Never a code, a buyer's name or phone (T13; FQ48): the answer carries none; never the total or a
+// photo: nothing else is kept.
 // Slice 8a (B23; docs/plans/stage-2-app-pickup.md): the buyer's pickup code (`getPickupCode`), read
 // only on B23 once the buyer checked the product and the amount, whitelisted to the code and when it
 // stops working (`theirCode`), and kept by its query in memory alone while B23 is open (src/api/keys.ts
@@ -328,6 +329,8 @@ export type ShopReservation = {
   onHold: boolean;
   /** The line's stock falls short of what its reservations promised (spec §9): still collectable. */
   stockException: boolean;
+  /** The purchase it makes (slice 8b): a reserved one opens the counter's handover (M17). */
+  purchaseId: string;
 };
 
 /** The branch's reservations, with the server's time of the answer (T1). */
@@ -335,8 +338,8 @@ export type ShopReservations = { items: ShopReservation[]; serverTime: string };
 
 type BranchReservationBody = BranchReservationPageBody["items"][number];
 
-/** The fields kept, by name (T9's whitelist, on this side): never the purchase's id, the total, the
- * catalog photo or the time it was made. */
+/** The fields kept, by name (T9's whitelist, on this side): never the total, the catalog photo or the
+ * time it was made. */
 export const shopReservation = (body: BranchReservationBody): ShopReservation => ({
   id: body.id,
   reference: body.reference,
@@ -350,6 +353,7 @@ export const shopReservation = (body: BranchReservationBody): ShopReservation =>
   deadline: body.deadline,
   onHold: body.on_hold,
   stockException: body.stock_exception,
+  purchaseId: body.purchase_id,
 });
 
 /** The most pages read in one go, 100 each: a pilot branch has far fewer reservations. */

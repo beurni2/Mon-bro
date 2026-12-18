@@ -1111,6 +1111,60 @@
     "reference": "design/reference/screens/M16-aucune-vente.png"
   },
   {
+    "id": "M16-a-remettre",
+    "reference": "design/reference/screens/M16-a-remettre.png"
+  },
+  {
+    "id": "M16-remis",
+    "reference": "design/reference/screens/M16-remis.png"
+  },
+  {
+    "id": "M16-contestes",
+    "reference": "design/reference/screens/M16-contestes.png"
+  },
+  {
+    "id": "M17-retrait-acquittement",
+    "reference": "design/reference/screens/M17-retrait-acquittement.png"
+  },
+  {
+    "id": "M17-retrait-code-invalide",
+    "reference": "design/reference/screens/M17-retrait-code-invalide.png"
+  },
+  {
+    "id": "M17-retrait-mauvaise-boutique",
+    "reference": "design/reference/screens/M17-retrait-mauvaise-boutique.png"
+  },
+  {
+    "id": "M17-retrait-deja-remis",
+    "reference": "design/reference/screens/M17-retrait-deja-remis.png"
+  },
+  {
+    "id": "M17-retrait-remise-non-confirmee",
+    "reference": "design/reference/screens/M17-retrait-remise-non-confirmee.png"
+  },
+  {
+    "id": "M17-retrait-remise-confirmee",
+    "reference": "design/reference/screens/M17-retrait-deja-remis.png"
+  },
+  {
+    "id": "M17-retrait-montant-modifie",
+    "reference": "design/reference/screens/M17-retrait-acquittement.png"
+  },
+  {
+    "id": "M17-retrait-remise-suspendue"
+  },
+  {
+    "id": "M17-retrait-trop-d-essais",
+    "reference": "design/reference/screens/M17-retrait-acquittement.png"
+  },
+  {
+    "id": "M17-retrait-introuvable"
+  },
+  {
+    "id": "M17-comptoir",
+    "reference": "design/reference/screens/M17-retrait-mauvaise-boutique.png"
+  },
+  {
     "id": "M20-aucune-boutique"
   },
   {

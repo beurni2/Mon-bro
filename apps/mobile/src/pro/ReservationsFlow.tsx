@@ -1,10 +1,12 @@
 // M12 · Réservations as a person uses it, in Espace Pro's Ventes (spec §9, §14, §18; ux §16; T1, T7,
-// T9, T13, T20, T23, T52; docs/plans/stage-2-app-reservations.md, part 7c):
+// T9, T13, T20, T23, T52; docs/plans/stage-2-app-reservations.md, part 7c), under M16 since slice 8b
+// (src/pro/CounterFlow.tsx; F28's back hint « revenir à Ventes »):
 // - `ReservationsHome`: the active branch's reservations for a role holding `confirm_pickups` (anyone
 //   else gets M03 / Accès refusé and reads nothing; the server refuses them anyway, T20), every page,
 //   kept for reading offline by their cards' fields and replaced by each answer
 //   (src/api/reservations.ts `shopReservation`), read again when Ventes shows anew and the copy is
-//   older than the cache's half minute; M16 / Aucune vente when there are none. Each reads its state
+//   older than the cache's half minute; M16 / Aucune vente when there are none. A reserved one opens the
+//   counter's handover (M17) for its purchase; one released, F29. Each reads its state
 //   by the server's time, moved on by the phone's clock between reads (`useServerNow`, T1): a
 //   reservation reserved past its deadline moves to Expirées at that instant, unless a case holds it.
 // - `ReleasedPage`: M12 / Libérée, one expired or cancelled, from the same list: its units back in
@@ -21,6 +23,7 @@ import { useOnline } from "../api/online.ts";
 import { branchReservationsQuery } from "../api/reservations.ts";
 import { failureOf } from "../prefs/save.ts";
 import { useServerNow } from "../requests/CompareFlow.tsx";
+import { stateAt } from "../requests/reservationWords.ts";
 import { AccessDenied } from "../screens/Branches.tsx";
 import { ProEmpty, ProWaiting } from "../screens/Pro.tsx";
 import { ReleasedReservation, ShopReservations } from "../screens/ShopReservations.tsx";
@@ -30,7 +33,11 @@ import { placeOf, stopOf, useGate, useLost } from "./ProductsFlow.tsx";
 import { releasedOf, shopListOf, type ShopFilter } from "./reservationWords.ts";
 import { hasCapability, rolesLine } from "./words.ts";
 
-export const RESERVATIONS = "/pro/ventes";
+/** Ventes' pages (src/pro/CounterFlow.tsx): M16, M17, the counter's search, then M12's. */
+export const SALES = "/pro/ventes";
+export const HANDOVER = "/pro/ventes/remise";
+export const COUNTER = "/pro/ventes/comptoir";
+export const RESERVATIONS = "/pro/ventes/reservations";
 export const RELEASED = "/pro/ventes/reservation";
 /** M11's history of the released line, inside Ventes (to read). */
 export const RELEASED_MOVEMENT = "/pro/ventes/mouvement";
@@ -140,7 +147,10 @@ export function ReservationsHome() {
               : null
       }
       onOpen={(id) => {
-        router.push({ pathname: RELEASED, params: { id } });
+        const one = kept?.data.items.find((each) => each.id === id);
+        if (one && stateAt(one, now) === "reserved")
+          router.push({ pathname: HANDOVER, params: { id: one.purchaseId } });
+        else router.push({ pathname: RELEASED, params: { id } });
       }}
     />
   );
@@ -155,9 +165,10 @@ export function ReleasedPage() {
   const { active, allowed, list, kept, now, retry } = useShopReservations(context);
   const gate = useGate(context, "reservation-waiting");
   if (gate || !active) return gate;
+  // « Revenir aux réservations »: M12's list, beneath it or put in its place (a link opened straight
+  // here has M16 beneath, Ventes' root).
   const back = () => {
-    if (router.canGoBack()) router.back();
-    else router.replace(RESERVATIONS);
+    router.dismissTo(RESERVATIONS);
   };
   if (!allowed)
     return (
@@ -174,7 +185,7 @@ export function ReleasedPage() {
   const one = kept.data.items.find((each) => each.id === id) ?? null;
   const released = one ? releasedOf(one, now) : null;
   // One the list holds but not released (still reserved, handed over or closed by a case) has no page
-  // here: the list, where its card says where it stands (a reserved one opens slice 8's counter).
+  // here: the list, where its card says where it stands (a reserved one opens the counter's M17).
   if (one && !released) return <Redirect href={RESERVATIONS} />;
   const mayMoveStock = hasCapability(active.capabilities, "adjust_stock");
   return (

@@ -11,6 +11,8 @@ import type {
   BranchProductBatch,
   BranchProductPage,
   BranchProductRegistration,
+  BranchPurchase,
+  BranchPurchasePage,
   BranchReservationPage,
   BuyerOffer,
   BuyerUpload,
@@ -49,6 +51,7 @@ import type {
   PickupCodeReissue,
   ProContext,
   Purchase,
+  Redemption,
   ShopTypeList,
   StaffGrant,
   StaffGrantList,
@@ -170,6 +173,11 @@ export type BranchReservationPageBody = Static<typeof BranchReservationPage>;
 export type PickupCodeBody = Static<typeof PickupCode>;
 export type PickupCodeReissueBody = Static<typeof PickupCodeReissue>;
 export type PurchaseBody = Static<typeof Purchase>;
+/** Slice 8b (M16, M17): the branch's purchases, one at the counter, and the handover sent (a request:
+ * checked at compile time, not by a guard). */
+export type BranchPurchasePageBody = Static<typeof BranchPurchasePage>;
+export type BranchPurchaseBody = Static<typeof BranchPurchase>;
+export type RedemptionBody = Static<typeof Redemption>;
 /** An invitation waiting for the caller, with what it would give at its branch: the api lane adds
  * `capabilities` in its slice 7 (agreed 2026-12-10); until the contract has it, it may be absent. */
 export type InvitationBody = ProBody["invitations"][number];
@@ -1210,8 +1218,9 @@ const isReservationSummary = (value: unknown) =>
 export const isReservationPage = (value: unknown): value is ReservationPageBody =>
   isPageOf(value, isReservationSummary) && isInstant((value as Fields).server_time);
 
-/** One of the branch's reservations (slice 7c, M12): what its card and M12 / Libérée show, never a
- * code, a buyer's name or phone (T13; FQ48). */
+/** One of the branch's reservations (slice 7c, M12): what its card and M12 / Libérée show, and the
+ * purchase a reserved one opens at the counter (M17, slice 8b), never a code, a buyer's name or phone
+ * (T13; FQ48). */
 const isBranchReservation = (value: unknown) =>
   isObject(value) &&
   isText(value.id) &&
@@ -1224,7 +1233,8 @@ const isBranchReservation = (value: unknown) =>
   isWhole(value.amount_due_xof, 0) &&
   isInstant(value.deadline) &&
   typeof value.on_hold === "boolean" &&
-  typeof value.stock_exception === "boolean";
+  typeof value.stock_exception === "boolean" &&
+  isText(value.purchase_id);
 
 /** `GET /v1/branches/{branch_id}/reservations` (M12): the branch's reservations, each state as of this
  * read (T1). */
@@ -1283,4 +1293,46 @@ export const isPurchase = (value: unknown): value is PurchaseBody =>
   isInstant(value.deadline) &&
   isOptional(value.receipt, isReceipt) &&
   typeof value.reviewable === "boolean" &&
+  isInstant(value.server_time);
+
+// Stage 2, slice 8b: the counter (M16, M17; spec §14; T1, T13, T20, T25).
+
+/** One of the branch's purchases on M16's board: never a code, a buyer's name or phone (T13; FQ48). */
+const isBranchPurchaseSummary = (value: unknown) =>
+  isObject(value) &&
+  isText(value.id) &&
+  typeof value.reference === "string" &&
+  RESERVATION_REFERENCE.test(value.reference) &&
+  oneOf(...PURCHASE_STATES)(value.state) &&
+  isText(value.title) &&
+  isWhole(value.quantity, 1) &&
+  isWhole(value.amount_due_xof, 0) &&
+  typeof value.on_hold === "boolean" &&
+  isInstant(value.deadline) &&
+  isOptional(value.handed_over_at, isInstant);
+
+/** `GET /v1/branches/{branch_id}/purchases` (M16): the branch's purchases, each state as of this read
+ * (T1). */
+export const isBranchPurchasePage = (value: unknown): value is BranchPurchasePageBody =>
+  isPageOf(value, isBranchPurchaseSummary) && isInstant((value as Fields).server_time);
+
+/** `GET /v1/branches/{branch_id}/purchases/{id}` and `POST /v1/purchases/{id}/redeem` (M17): a purchase
+ * at the counter, its receipt once handed over (the contract's `PurchaseState`: "collected: handed
+ * over, with its receipt", so one collected without it is refused) and the role that confirmed it. No
+ * code (T13). */
+export const isBranchPurchase = (value: unknown): value is BranchPurchaseBody =>
+  isObject(value) &&
+  isText(value.id) &&
+  typeof value.reference === "string" &&
+  RESERVATION_REFERENCE.test(value.reference) &&
+  oneOf(...PURCHASE_STATES)(value.state) &&
+  isBranchRef(value.branch) &&
+  isReservedProduct(value.product) &&
+  isWhole(value.quantity, 1) &&
+  isWhole(value.amount_due_xof, 0) &&
+  typeof value.on_hold === "boolean" &&
+  isText(value.reservation_id) &&
+  isInstant(value.deadline) &&
+  (value.state === "collected" ? isReceipt(value.receipt) : isOptional(value.receipt, isReceipt)) &&
+  isOptional(value.handed_over_by, oneOf("owner", "cashier")) &&
   isInstant(value.server_time);

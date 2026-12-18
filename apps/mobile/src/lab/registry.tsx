@@ -13,6 +13,15 @@ import { Me } from "../screens/Me.tsx";
 import { MyReservations } from "../screens/MyReservations.tsx";
 import { ReleasedReservation, ShopReservations } from "../screens/ShopReservations.tsx";
 import {
+  CounterSearch,
+  HandoverForm,
+  HandoverMissing,
+  HandoverReceipt,
+  HandoverSuspended,
+  HandoverUnconfirmed,
+  SalesBoard,
+} from "../screens/Counter.tsx";
+import {
   GuestZones,
   LeaveQuestion,
   Overview,
@@ -56,6 +65,16 @@ import { codeSpoken, pickupViewOf, refreshedOf, validOf } from "../requests/pick
 import { changedOf, productOf, reviewOf, stockOf, viewOf } from "../requests/ReserveFlow.tsx";
 import { dueToday, reservationCardOf, splitReservations } from "../requests/reservationWords.ts";
 import { releasedOf, shopListOf } from "../pro/reservationWords.ts";
+import {
+  boardCardOf,
+  boardOf,
+  handoverOf,
+  lastTryOf,
+  orderOf,
+  receiptOf,
+  tooManyOf,
+  type CounterFilter,
+} from "../pro/counterWords.ts";
 import { ThreadScreen, type ComposerView, type ThreadProps } from "../screens/Thread.tsx";
 import {
   buyerCard,
@@ -160,6 +179,7 @@ import {
   labPickup,
   labMyReservations,
   labShopReservations,
+  labCounter,
   labThread,
   labCompose,
   labFind,
@@ -1232,6 +1252,63 @@ const shopReleased = () =>
       onBack={noop}
     />,
   );
+/** M16 and M17 · the counter (slice 8b) for Maison Awa · Gounghin, as handoff 3's part 2 F30 to F36
+ * and handoff 0's F21 draw it, seen by a cashier, inside Ventes. */
+const counterNow = Date.parse(labCounter.now);
+const counterBoard = (filter: CounterFilter) => {
+  const board = boardOf(labCounter.board, counterNow, filter);
+  return sales(
+    <SalesBoard
+      header={awaHeader}
+      role={rolesLine(["cashier"])}
+      filters={board.filters}
+      filter={filter}
+      onFilter={noop}
+      cards={board.cards}
+      none={board.none}
+      onOpen={noop}
+      onReservations={noop}
+      place={awaPlace}
+      onCounter={noop}
+    />,
+  );
+};
+const handover = (more: Partial<ComponentProps<typeof HandoverForm>> = {}) =>
+  sales(
+    <HandoverForm
+      header={awaHeader}
+      role={rolesLine(["cashier"])}
+      view={handoverOf(labCounter.ready)}
+      code={labCounter.enteredCode}
+      onCode={noop}
+      receipt={labCounter.receiptNumber}
+      onReceipt={noop}
+      acked
+      onAck={noop}
+      busy={false}
+      ready
+      offline={false}
+      onConfirm={noop}
+      place={awaPlace}
+      {...more}
+    />,
+  );
+const handoverReceipt = (done: boolean) => {
+  const receipt = receiptOf(labCounter.collected, counterNow);
+  if (!receipt) throw new Error("the Lab's handed-over purchase has its receipt");
+  return sales(
+    <HandoverReceipt
+      header={awaHeader}
+      role={rolesLine(["cashier"])}
+      done={done}
+      receipt={receipt}
+      met={!done}
+      place={awaPlace}
+      onBack={noop}
+    />,
+  );
+};
+const counterFound = boardCardOf(labCounter.found, counterNow);
 const reservationPage = (
   reservation: Reserved | null,
   state: Reserved["state"],
@@ -2293,6 +2370,62 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       />,
     ),
   "M16-aucune-vente": () => pro("sales", "ventes"),
+  "M16-a-remettre": () => counterBoard("ready"),
+  "M16-remis": () => counterBoard("collected"),
+  "M16-contestes": () => counterBoard("held"),
+  "M17-retrait-acquittement": () => handover(),
+  // F33 and F34 read word for word the same (T25): one sentence whatever made the code fail.
+  "M17-retrait-code-invalide": () =>
+    handover({ code: labCounter.typedCode, codeError: tp("counter.handover.codeRefused"), ready: false }),
+  "M17-retrait-mauvaise-boutique": () =>
+    handover({ code: labCounter.typedCode, codeError: tp("counter.handover.codeRefused"), ready: false }),
+  "M17-retrait-deja-remis": () => handoverReceipt(false),
+  "M17-retrait-remise-confirmee": () => handoverReceipt(true),
+  "M17-retrait-remise-non-confirmee": () =>
+    sales(
+      <HandoverUnconfirmed
+        header={awaHeader}
+        role={rolesLine(["cashier"])}
+        order={orderOf(labCounter.ready)}
+        last={lastTryOf(Date.parse(labCounter.lastTry))}
+        checking={false}
+        offline={false}
+        onCheck={noop}
+        place={awaPlace}
+      />,
+    ),
+  "M17-retrait-montant-modifie": () =>
+    handover({ code: "", acked: false, ready: false, notice: tp("counter.handover.balanceChanged") }),
+  "M17-retrait-remise-suspendue": () =>
+    sales(
+      <HandoverSuspended
+        header={awaHeader}
+        role={rolesLine(["cashier"])}
+        order={orderOf(labCounter.held)}
+        place={awaPlace}
+        onBack={noop}
+      />,
+    ),
+  // Too many tries (RATE_LIMITED): the wait the server gave; the code forgotten, the tick kept.
+  "M17-retrait-trop-d-essais": () => handover({ code: "", ready: false, notice: tooManyOf(labCounter.waitSeconds) }),
+  // Another branch's, or gone (NOT_FOUND, T7): nothing of it shown.
+  "M17-retrait-introuvable": () =>
+    sales(<HandoverMissing header={awaHeader} role={rolesLine(["cashier"])} onBack={noop} />),
+  "M17-comptoir": () =>
+    sales(
+      <CounterSearch
+        header={awaHeader}
+        role={rolesLine(["cashier"])}
+        value={labCounter.found.reference}
+        onChange={noop}
+        busy={false}
+        offline={false}
+        onSearch={noop}
+        found={counterFound}
+        onOpen={noop}
+        place={awaPlace}
+      />,
+    ),
   "M12-liste": () => shopList(labShopReservations.list),
   "M12-liste-bas": () => atEnd(shopList(labShopReservations.list)),
   "M12-liberee": () => shopReleased(),

@@ -24,6 +24,11 @@ export const RULE_CODES = [
   "INTENT_EXPIRED",
   // Slice 6a: an offer sent for a revision the request has moved past (T26).
   "OFFER_STALE",
+  // Slice 8b (M17): the handover refused on its merits: a code that doesn't match, said the same way for
+  // every cause (T25); an amount to collect other than the one confirmed; a case holding the purchase.
+  "PICKUP_CODE_REFUSED",
+  "BALANCE_CHANGED",
+  "PURCHASE_ON_HOLD",
 ] as const satisfies readonly ErrorCodeName[];
 export type RuleCode = (typeof RULE_CODES)[number];
 

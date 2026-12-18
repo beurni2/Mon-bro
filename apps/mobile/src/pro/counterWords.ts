@@ -1,0 +1,285 @@
+// The counter's words (slice 8b; docs/plans/stage-2-app-counter.md), for the branch's staff (vous):
+// M16's board (F30 to F32), M17's handover (F21, F33 to F36) and the counter's search. Times are the
+// branch's, from the server's clock (T1, T4): a purchase ready past its deadline has ended and leaves
+// the board at that instant, unless a case holds it. The code the buyer presents is never in these
+// words (T13), and a refused code reads the same whatever the cause (T25). The screens only draw what
+// these give.
+import { formatAmount, formatDateTime, formatFullDateTime, spokenAmount } from "@monbro/domain/format";
+
+import type { CounterPurchase, ShopPurchase } from "../api/purchases.ts";
+import { tp } from "../copy/index.ts";
+import { countText } from "../requests/terms.ts";
+import { waitText } from "../screens/failures.ts";
+import { shownReference, spokenReference } from "../ui/reference.ts";
+import { cardLine, conditionWord } from "./productWords.ts";
+
+/** A line as a screen shows it and as a screen reader hears it. */
+export type Said = { text: string; spoken: string };
+
+/** M16's filters, in F30's order: to hand over, handed over, held by a case. */
+export type CounterFilter = "ready" | "collected" | "held";
+export const COUNTER_FILTERS: readonly CounterFilter[] = ["ready", "collected", "held"];
+
+/** Where a purchase sits on the board as of now: ready (not held, before its deadline), held by a
+ * case, handed over, or ended (cancelled, or past its deadline unheld: off the board, in M12). */
+export type BoardState = CounterFilter | "ended";
+
+export function boardStateAt(purchase: Pick<ShopPurchase, "state" | "onHold" | "deadline">, now: number): BoardState {
+  if (purchase.state === "collected") return "collected";
+  if (purchase.state === "cancelled") return "ended";
+  if (purchase.onHold) return "held";
+  return Date.parse(purchase.deadline) <= now ? "ended" : "ready";
+}
+
+const at = (iso: string, now: number) => formatDateTime(iso, { now: new Date(now).toISOString() });
+
+/** « Réservation R3K8-4TXD », said sign by sign. */
+export const referenceLine = (reference: string): Said => ({
+  text: tp("reservations.reference", { reference: shownReference(reference) }),
+  spoken: tp("reservations.reference", { reference: spokenReference(reference) }),
+});
+
+/** An amount's row: its label, the amount, and both as heard. */
+export type AmountView = { label: string; text: string; spoken: string };
+
+const amountRow = (label: string, amount: number): AmountView => ({
+  label,
+  text: formatAmount(amount),
+  spoken: tp("reservations.amountSpoken", { label, amount: spokenAmount(amount) }),
+});
+
+/** One card of M16's board. */
+export type BoardCardView = {
+  id: string;
+  filter: CounterFilter;
+  /** À remettre, Remis: the state's badge above the title. Contestés: F32's sale card's badge. */
+  badge: string;
+  title: string;
+  line: string;
+  reference: Said;
+  amount: AmountView | null;
+  time: Said | null;
+  /** Contestés: the case holds it, nothing is handed over until it's decided. */
+  held: string | null;
+  /** Contestés: F32's head card above the sale's, « Réservation R3K8-4TXD », « Hisense · quantité 1 »,
+   * and what a screen reader hears for it; the sale's card then says its own words alone. */
+  head: { line: string; spoken: string } | null;
+  /** The link's words and what a screen reader hears for it. */
+  open: { label: string; spoken: string };
+  spoken: string;
+};
+
+/** F30's line « quantité 1 » under the title: the board's answer names the product's title and the
+ * quantity, not the variant's attributes or condition (M17 names them). */
+const quantityLine = (quantity: number) => tp("counter.quantity", { count: countText(quantity) });
+
+export function boardCardOf(purchase: ShopPurchase, now: number): BoardCardView | null {
+  const state = boardStateAt(purchase, now);
+  if (state === "ended") return null;
+  const reference = referenceLine(purchase.reference);
+  const line = quantityLine(purchase.quantity);
+  const badge = tp(`counter.badges.${state}`);
+  const amount = state === "collected" ? null : amountRow(tp("reservations.due"), purchase.amountDue);
+  const time: Said | null =
+    state === "ready"
+      ? {
+          text: tp("reservations.deadline", { date: at(purchase.deadline, now) }),
+          spoken: tp("reservations.deadlineSpoken", { date: formatFullDateTime(purchase.deadline) }),
+        }
+      : state === "collected" && purchase.handedOverAt
+        ? {
+            text: tp("counter.handedOver", { date: at(purchase.handedOverAt, now) }),
+            spoken: tp("counter.handedOver", { date: formatFullDateTime(purchase.handedOverAt) }),
+          }
+        : null;
+  const held = state === "held" ? tp("reservations.held") : null;
+  const titleLine = tp("counter.titleLine", { title: purchase.title, count: countText(purchase.quantity) });
+  const head =
+    state === "held"
+      ? { line: titleLine, spoken: tp("counter.headSpoken", { reference: reference.spoken, line: titleLine }) }
+      : null;
+  const open =
+    state === "collected"
+      ? {
+          label: tp("counter.openReceipt"),
+          spoken: tp("counter.openReceiptLabel", { reference: spokenReference(purchase.reference) }),
+        }
+      : {
+          label: tp("reservations.open"),
+          spoken: tp("reservations.openLabel", { reference: spokenReference(purchase.reference) }),
+        };
+  return {
+    id: purchase.id,
+    filter: state,
+    badge,
+    title: purchase.title,
+    line,
+    reference,
+    amount,
+    time,
+    held,
+    head,
+    open,
+    spoken: (head
+      ? [badge, amount?.spoken, held]
+      : [
+          tp("reservations.cardSpoken", { title: purchase.title, state: badge }),
+          line,
+          reference.spoken,
+          amount?.spoken,
+          time?.spoken,
+        ]
+    )
+      .filter((part): part is string => Boolean(part))
+      .join(". "),
+  };
+}
+
+/** M16 as drawn as of now: its three filters, the cards the chosen one keeps in the server's order
+ * (ready by the nearest deadline; the others the newest first), and the line when it keeps none. */
+export function boardOf(items: readonly ShopPurchase[], now: number, filter: CounterFilter) {
+  const cards = items
+    .map((one) => boardCardOf(one, now))
+    .filter((card): card is BoardCardView => card !== null && card.filter === filter);
+  return {
+    filters: COUNTER_FILTERS.map((one) => ({ filter: one, label: tp(`counter.filters.${one}`) })),
+    cards,
+    none: tp(`counter.none.${filter}`),
+  };
+}
+
+/** What the variant's card names, then its condition: « Taille M · Neuf », or « Neuf ». */
+function detailsOf(purchase: Pick<CounterPurchase, "id" | "title" | "attributes" | "condition">) {
+  const named = cardLine({ id: purchase.id, title: purchase.title, attributes: purchase.attributes });
+  const condition = conditionWord(purchase.condition);
+  return named ? tp("reservations.details", { attributes: named, condition }) : condition;
+}
+
+/** « Taille M · Neuf · quantité 1 ». */
+const productLine = (purchase: CounterPurchase) =>
+  tp("reservations.line", { details: detailsOf(purchase), count: countText(purchase.quantity) });
+
+/** M17 / Acquittement (F21): what the cashier checks before the code. */
+export type HandoverView = {
+  head: Said;
+  line: string;
+  due: AmountView;
+  paidOnline: AmountView;
+  /** Money to collect: the shop's receipt number goes with the handover (the contract asks it). */
+  needsReceipt: boolean;
+  /** The acknowledgement, unticked at first: « J’ai encaissé 2 500 F CFA et je remets le produit au
+   * client. » */
+  ack: { text: string; spoken: string };
+};
+
+export function handoverOf(purchase: CounterPurchase): HandoverView {
+  return {
+    head: {
+      text: tp("counter.handover.head", { reference: shownReference(purchase.reference), title: purchase.title }),
+      spoken: tp("counter.handover.head", { reference: spokenReference(purchase.reference), title: purchase.title }),
+    },
+    line: productLine(purchase),
+    due: amountRow(tp("counter.handover.due"), purchase.amountDue),
+    // Stage 2's reservations take no money online (spec §14): nothing paid through the partner.
+    paidOnline: amountRow(tp("counter.handover.paidOnline"), 0),
+    needsReceipt: purchase.amountDue > 0,
+    ack: {
+      text: tp("counter.handover.ack", { amount: formatAmount(purchase.amountDue) }),
+      spoken: tp("counter.handover.ack", { amount: spokenAmount(purchase.amountDue) }),
+    },
+  };
+}
+
+/** The six digits as typed or pasted: anything but digits dropped (« 00 00 27 » is 000027), at most
+ * six. */
+export const codeOf = (typed: string) => typed.replace(/[^0-9]/g, "").slice(0, 6);
+
+/** The shop's receipt number as sent: trimmed, at most the contract's 40 signs. */
+export const RECEIPT_LENGTH = 40;
+export const receiptNumberOf = (typed: string) => typed.trim().slice(0, RECEIPT_LENGTH);
+
+/** F35's receipt: the shop's receipt number as its title (« Reçu A-3218 »), else the reservation's
+ * reference; the product; money at the counter apart from money online; when, by which role, where. */
+export type ReceiptView = {
+  title: Said;
+  line: string;
+  rows: { label: string; value: string; testID: string }[];
+  /** After an attempt that found it handed over: when and by which role, under « Aucune nouvelle
+   * remise effectuée ». */
+  meta: Said;
+};
+
+export function receiptOf(purchase: CounterPurchase, now: number): ReceiptView | null {
+  const receipt = purchase.receipt;
+  if (!receipt) return null;
+  const role = purchase.handedOverBy ? tp(`roles.${purchase.handedOverBy}`) : null;
+  const title = receipt.counterReceiptReference
+    ? {
+        text: tp("counter.receipt.number", { number: receipt.counterReceiptReference }),
+        spoken: tp("counter.receipt.number", { number: receipt.counterReceiptReference }),
+      }
+    : referenceLine(purchase.reference);
+  const handedOver = at(receipt.handedOverAt, now);
+  return {
+    title,
+    line: tp("counter.receipt.line", {
+      title: purchase.title,
+      details: detailsOf(purchase),
+      count: countText(purchase.quantity),
+    }),
+    rows: [
+      {
+        label: tp("counter.receipt.paidAtCounter"),
+        value: formatAmount(receipt.paidAtCounter),
+        testID: "handover-receipt-counter",
+      },
+      {
+        label: tp("counter.receipt.paidOnline"),
+        value: formatAmount(receipt.paidOnline),
+        testID: "handover-receipt-online",
+      },
+      { label: tp("counter.receipt.handedOverAt"), value: handedOver, testID: "handover-receipt-at" },
+      ...(role ? [{ label: tp("counter.receipt.by"), value: role, testID: "handover-receipt-by" }] : []),
+      {
+        label: tp("counter.receipt.branch"),
+        value: tp("counter.receipt.branchName", { name: purchase.branch.name, zone: purchase.branch.zone }),
+        testID: "handover-receipt-branch",
+      },
+    ],
+    meta: {
+      text: role ? tp("counter.receipt.meta", { date: handedOver, role }) : handedOver,
+      spoken: role
+        ? tp("counter.receipt.meta", { date: formatFullDateTime(receipt.handedOverAt), role })
+        : formatFullDateTime(receipt.handedOverAt),
+    },
+  };
+}
+
+/** F36's card: the order as last read, with what the counter collects beside what was paid online. */
+export type OrderView = { reference: Said; line: string; place: string; due: AmountView; paidOnline: AmountView };
+
+export function orderOf(purchase: CounterPurchase): OrderView {
+  return {
+    reference: referenceLine(purchase.reference),
+    line: tp("counter.receipt.line", {
+      title: purchase.title,
+      details: detailsOf(purchase),
+      count: countText(purchase.quantity),
+    }),
+    place: tp("counter.receipt.branchName", { name: purchase.branch.name, zone: purchase.branch.zone }),
+    due: amountRow(tp("reservations.due"), purchase.amountDue),
+    paidOnline: amountRow(tp("counter.handover.paidOnline"), 0),
+  };
+}
+
+/** F36's « Dernier essai · 2 décembre à 14 h 10 », by the server's time moved on (T1). */
+export const lastTryOf = (when: number): Said => ({
+  text: tp("counter.unconfirmed.last", { date: at(new Date(when).toISOString(), when) }),
+  spoken: tp("counter.unconfirmed.last", { date: formatFullDateTime(new Date(when).toISOString()) }),
+});
+
+/** Too many tries for this handover: the wait, or later. */
+export const tooManyOf = (wait: number | null) =>
+  wait === null
+    ? tp("counter.handover.rateLimitedLater")
+    : tp("counter.handover.rateLimited", { time: waitText(wait) });

@@ -1,5 +1,5 @@
-// M12 · Réservations: the active branch's reservations (F28), M16 / Aucune vente, or M03 / Accès refusé
-// for a role that can't confirm pickups (src/pro/ReservationsFlow.tsx).
-import { ReservationsHome } from "../../../src/pro/ReservationsFlow.tsx";
+// M16 · Ventes: the active branch's purchases (F30 to F32), M16 / Aucune vente, or M03 / Accès refusé
+// for a role that can't confirm pickups (src/pro/CounterFlow.tsx).
+import { SalesHome } from "../../../src/pro/CounterFlow.tsx";
 
-export default ReservationsHome;
+export default SalesHome;

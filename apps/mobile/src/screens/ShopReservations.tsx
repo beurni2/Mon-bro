@@ -6,7 +6,7 @@
 //   comptoir » with the amount and « Échéance · 3 décembre à 14 h »; once expired or cancelled
 //   « Montant prévu », expired with « Échéance passée · … ». A case or a stock exception says so.
 //   « Ouvrir cette réservation » on one released opens F29; a reserved one opens the counter's
-//   handover with slice 8 (M16, M17), so until then it has no link. F28's « En attente » (a Plan
+//   handover (M17, slice 8b). F28's « En attente » (a Plan
 //   d’offre's seats held while a buyer pays, spec §9) comes with the campaigns' checkout.
 // - F29 · Libérée: the reservation, its units back in free stock once (T23), when, and M11's line.
 // A shop never ends a buyer's reservation (FQ45): nothing here sends anything.
@@ -30,7 +30,7 @@ import { Dock, RoleLine } from "./Products.tsx";
 /** A label and its amount at the row's end, as F28 and F29 draw them; the amount under its label when
  * the text is large for the screen (T51). Not a node of its own for a screen reader: the card's
  * words are heard once, as one. */
-function AmountRow({ label, amount, testID }: { label: string; amount: string; testID: string }) {
+export function AmountRow({ label, amount, testID }: { label: string; amount: string; testID: string }) {
   const stacked = useStacked();
   return (
     <View style={stacked ? styles.amountStacked : styles.amountRow} testID={testID}>

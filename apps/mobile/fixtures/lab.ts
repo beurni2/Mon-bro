@@ -1164,10 +1164,12 @@ const shopPolo = {
   deadline: "2026-12-03T14:00:00.000Z",
   onHold: false,
   stockException: false,
+  purchaseId: "pur_polo_m_1",
 };
 const shopPoloExpired = {
   ...shopPolo,
   id: "res_polo_m_2",
+  purchaseId: "pur_polo_m_2",
   reference: "R3K7-9MWA",
   state: "expired" as const,
   deadline: "2026-12-02T10:00:00.000Z",
@@ -1175,6 +1177,7 @@ const shopPoloExpired = {
 const shopHeld = {
   ...shopPolo,
   id: "res_polo_s_1",
+  purchaseId: "pur_polo_s_1",
   reference: "H6PD-2QNC",
   attributes: poloS.attributes,
   onHold: true,
@@ -1183,6 +1186,7 @@ const shopHeld = {
 const shopShort = {
   ...shopPolo,
   id: "res_tcl_1",
+  purchaseId: "pur_tcl_1",
   reference: "T9WX-3LBM",
   variantId: tcl.id,
   title: tcl.title,
@@ -1226,6 +1230,101 @@ export const labShopReservations = {
   ],
   /** Kept offline: the list read at 10 h 30, shown at 11 h with no connection. */
   keptAt: "2026-12-02T10:30:00.000Z",
+};
+
+/** M16 and M17 · the counter (slice 8b) at Maison Awa · Gounghin on 2 December at 15 h, as handoff 3's
+ * part 2 F30 to F36 and handoff 0's F21 draw it: the polo in size M to hand over before 3 December at
+ * 14 h, 2 500 F CFA to collect; one handed over at 14 h 10 by the cashier, the shop's receipt A-3218;
+ * the polo in size S a case holds. Board items in src/api/purchases.ts `ShopPurchase`'s shape, the
+ * counter's in `CounterPurchase`'s. No code anywhere (T13): the cashier types it. */
+const counterReady = {
+  id: "pur_polo_m_1",
+  reference: "R3K8-4TXD",
+  state: "ready" as const,
+  title: poloM.title,
+  quantity: 1,
+  amountDue: 2_500,
+  onHold: false,
+  deadline: "2026-12-03T14:00:00.000Z",
+  handedOverAt: null,
+};
+const counterCollected = {
+  ...counterReady,
+  id: "pur_polo_m_0",
+  reference: "A3K2-8QXF",
+  state: "collected" as const,
+  amountDue: 0,
+  deadline: "2026-12-02T18:00:00.000Z",
+  handedOverAt: "2026-12-02T14:10:00.000Z",
+};
+const counterHeld = {
+  ...counterReady,
+  id: "pur_polo_s_1",
+  reference: "H6PD-2QNC",
+  title: poloS.title,
+  onHold: true,
+  deadline: "2026-12-02T09:00:00.000Z",
+};
+const atCounter = {
+  id: "pur_polo_m_1",
+  reference: "R3K8-4TXD",
+  state: "ready" as const,
+  branch: { id: "br_awa_gounghin", name: "Maison Awa", zone: "Gounghin" },
+  title: poloM.title,
+  attributes: poloM.attributes,
+  condition: "new" as const,
+  quantity: 1,
+  amountDue: 2_500,
+  onHold: false,
+  reservationId: "res_polo_m_1",
+  deadline: "2026-12-03T14:00:00.000Z",
+  receipt: null,
+  handedOverBy: null,
+  serverTime: "2026-12-02T15:00:00.000Z",
+};
+export const labCounter = {
+  now: "2026-12-02T15:00:00.000Z",
+  /** M16: one to hand over, one handed over, one a case holds. */
+  board: [counterReady, counterCollected, counterHeld],
+  /** The counter's search: the one to hand over, found by its reference. */
+  found: counterReady,
+  /** M17: the polo in size M before its handover. */
+  ready: atCounter,
+  /** F35: handed over at 14 h 10 by the cashier, the shop's receipt A-3218. */
+  collected: {
+    ...atCounter,
+    id: "pur_polo_m_0",
+    reference: "A3K2-8QXF",
+    state: "collected" as const,
+    amountDue: 0,
+    receipt: {
+      paidAtCounter: 2_500,
+      paidOnline: 0,
+      handedOverAt: "2026-12-02T14:10:00.000Z",
+      counterReceiptReference: "A-3218",
+    },
+    handedOverBy: "cashier" as const,
+  },
+  /** Remise suspendue: the polo in size S, a case holding it. */
+  held: {
+    ...atCounter,
+    id: "pur_polo_s_1",
+    reference: "H6PD-2QNC",
+    title: poloS.title,
+    attributes: poloS.attributes,
+    onHold: true,
+    reservationId: "res_polo_s_1",
+    deadline: "2026-12-02T09:00:00.000Z",
+  },
+  /** F21: a code as the cashier typed it, and the shop's receipt number. Made up, nobody's (T13). */
+  enteredCode: "123456",
+  receiptNumber: "A-3218",
+  /** F33: a code that doesn't match, as the cashier typed it. Made up, nobody's (T13). */
+  typedCode: "000027",
+  /** F36: the last try, at 14 h 10. */
+  lastTry: "2026-12-02T14:10:00.000Z",
+  /** Trop d’essais: the seconds the server gives to wait. */
+  waitSeconds: 540,
 };
 
 /** B09 / Conversation and M06 / Conversation (slice 6c), as handoff 3's part 1 F35 and F36 and part 2

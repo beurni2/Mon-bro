@@ -1,11 +1,11 @@
 // Slice 7c (docs/plans/stage-2-app-reservations.md): M12 · Réservations, the branch's reservations for
 // its staff, over Expo Router's testing library and the fake API in tests/fake-api.ts, which plants in
-// every reservation what M12 never keeps (the purchase's id, the total, the catalog photo):
+// every reservation what M12 never keeps (the total, the catalog photo):
 // - a role holding `confirm_pickups` reads the active branch's reservations by state, in the server's
 //   order, with F28's filters and counts; each card's words; one reserved past its deadline reads
 //   expired at that instant, by the server's clock (T1); a case or a stock exception says so;
 // - an expired or cancelled one opens M12 / Libérée (F29): its units back once (T23), M11's line for
-//   a role that may manage stock; a reserved one has no link until slice 8's counter;
+//   a role that may manage stock; a reserved one opens the counter's M17 for its purchase (slice 8b);
 // - the list is kept by its cards' fields alone (T9, T13), read offline with its time (T52), refused
 //   when it names another branch, gone once the role no longer confirms pickups, and every page read;
 // - any other role reads M03 / Accès refusé and asks the server nothing (T20); none: M16.
@@ -90,7 +90,7 @@ const settle = () =>
     await jest.advanceTimersByTimeAsync(400);
   });
 
-async function open(url = "/pro/ventes") {
+async function open(url = "/pro/ventes/reservations") {
   signIn();
   await renderRouter(app, { initialUrl: url });
   await settle();
@@ -169,7 +169,7 @@ test("a cashier reads the branch's reservations by state, in the server's order,
   expect(text(`${id}-reference`)).toBe(`Réservation ${shownReference(sooner.reference)}`);
   expect(screen.getByTestId(`${id}-amount`)).toHaveTextContent(`${tp("reservations.due")}${formatAmount(250_000)}`);
   expect(screen.getByTestId(`${id}-time`)).toHaveTextContent("Échéance · 9 décembre à 10 h");
-  expect(screen.queryByTestId(`${id}-open`)).toBeNull();
+  expect(screen.getByTestId(`${id}-open`)).toBeTruthy();
   expect(screen.queryByTestId(`${id}-held`)).toBeNull();
   expect(screen.queryByTestId(`${id}-stock`)).toBeNull();
   expect(screen.getByTestId(`${id}-words`).props.accessibilityLabel).toBe(
@@ -336,12 +336,12 @@ test("a cancelled one opens M12 / Libérée without a time; a cashier has no way
   expect(screen.queryByTestId("shop-reservation-recorded")).toBeNull();
   expect(screen.queryByTestId("shop-reservation-movement")).toBeNull();
   await press("shop-reservation-back");
-  expect(screen).toHavePathname("/pro/ventes");
+  expect(screen).toHavePathname("/pro/ventes/reservations");
   expect(screen.getByTestId(`shop-reservation-${cancelled.id}`)).toBeTruthy();
   await press(`shop-reservation-${cancelled.id}-open`);
   expect(await pressBack()).toBe(true);
   await settle();
-  expect(screen).toHavePathname("/pro/ventes");
+  expect(screen).toHavePathname("/pro/ventes/reservations");
 });
 
 test("a link to a reservation the list doesn't hold says it isn't there; one still reserved opens the list", async () => {
@@ -352,17 +352,17 @@ test("a link to a reservation the list doesn't hold says it isn't there; one sti
   expect(screen.getByText(tp("reservations.released.goneBody"))).toBeTruthy();
   expect(screen.queryByTestId("shop-reservation-units")).toBeNull();
   await press("shop-reservation-back");
-  expect(screen).toHavePathname("/pro/ventes");
+  expect(screen).toHavePathname("/pro/ventes/reservations");
   expect(screen.getByTestId(`shop-reservation-${due.id}`)).toBeTruthy();
   await act(() => {
     navigation.navigate({ pathname: "/pro/ventes/reservation", params: { id: due.id } });
   });
   await settle();
-  expect(screen).toHavePathname("/pro/ventes");
+  expect(screen).toHavePathname("/pro/ventes/reservations");
   expect(screen.queryByTestId("shop-reservation-gone")).toBeNull();
 });
 
-test("the list is kept by its cards' fields alone: never the purchase's id, the total or the photo (T9, T13)", async () => {
+test("the list is kept by its cards' fields alone, its purchase's id included: never the total or the photo (T9, T13)", async () => {
   awa();
   const due = at(BRANCH, { deadline: "2026-12-09T14:00:00.000Z" });
   await open();
@@ -375,6 +375,7 @@ test("the list is kept by its cards' fields alone: never the purchase's id, the 
       "deadline",
       "id",
       "onHold",
+      "purchaseId",
       "quantity",
       "reference",
       "state",
@@ -385,7 +386,9 @@ test("the list is kept by its cards' fields alone: never the purchase's id, the 
   );
   const saved = persisted();
   expect(saved).toContain(due.reference);
-  for (const planted of [RESERVATION_SENTINELS.purchase, PHOTO, "img_sentinel", "total_xof"])
+  // Its purchase's id opens M17 from the card (slice 8b): an id, never a code (T13).
+  expect(saved).toContain(RESERVATION_SENTINELS.purchase);
+  for (const planted of [PHOTO, "img_sentinel", "total_xof"])
     expect([planted, saved.includes(planted)]).toEqual([planted, false]);
   expect(JSON.stringify(screen.toJSON())).not.toContain(PHOTO);
 });
@@ -438,7 +441,7 @@ test("offline before the first read, the list says to check the connection, and 
     onlineManager.setOnline(false);
   });
   await act(() => {
-    navigation.navigate("/pro/ventes");
+    navigation.navigate("/pro/ventes/reservations");
   });
   await settle();
   expect(await screen.findByTestId("shop-reservations-failed")).toBeTruthy();
@@ -497,7 +500,7 @@ test("another branch chosen reads its own reservations, none of the first's (T20
   await fireEvent.press(await screen.findByTestId(`switch-branch-${OTHER}`));
   await press("switch-open");
   await act(() => {
-    navigation.navigate("/pro/ventes");
+    navigation.navigate("/pro/ventes/reservations");
   });
   expect(await screen.findByTestId(`shop-reservation-${second.id}`)).toBeTruthy();
   expect(screen.queryByTestId(`shop-reservation-${first.id}`)).toBeNull();
@@ -550,7 +553,7 @@ test("Ventes shown again reads the list again once its copy is older than half a
     await jest.advanceTimersByTimeAsync(31_000);
   });
   await press("shop-reservation-back");
-  expect(screen).toHavePathname("/pro/ventes");
+  expect(screen).toHavePathname("/pro/ventes/reservations");
   expect(sent("GET", LIST)).toHaveLength(2);
 });
 

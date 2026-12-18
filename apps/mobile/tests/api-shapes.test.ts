@@ -59,6 +59,8 @@ import {
   isPickupCode,
   isPickupCodeReissue,
   isPurchase,
+  isBranchPurchasePage,
+  isBranchPurchase,
 } from "../src/api/shapes.ts";
 
 type Content = { examples?: Record<string, { value: unknown }> };
@@ -815,10 +817,11 @@ test("the branch's reservations are read as the contract gives them; one missing
     "deadline",
     "on_hold",
     "stock_exception",
+    "purchase_id",
   ])
     expect([field, one({ [field]: undefined })]).toEqual([field, false]);
-  // Neither the total nor the purchase is shown: neither is required.
-  expect(one({ total_xof: undefined, purchase_id: undefined })).toBe(true);
+  // The total isn't shown: it isn't required. The purchase is what a reserved card opens (M17, slice 8b).
+  expect(one({ total_xof: undefined })).toBe(true);
   expect(isBranchReservationPage({ ...page, server_time: undefined })).toBe(false);
   expect(one({ state: "held" })).toBe(false);
   expect(one({ quantity: 0 })).toBe(false);
@@ -861,4 +864,56 @@ test("the pickup code, a new one and the purchase are read as the contract gives
   expect(isPurchase({ ...purchase, state: "reserved" })).toBe(false);
   expect(isPurchase({ ...purchase, server_time: undefined })).toBe(false);
   expect(isPurchase({ ...purchase, something_new: 1 })).toBe(true);
+});
+
+test("the branch's purchases, one at the counter and its handover are read as the contract gives them; one missing what M16 or M17 shows is refused (app/st2-counter)", () => {
+  const pages = examples("listBranchPurchases") as { items: Record<string, unknown>[] }[];
+  expect(pages.length).toBeGreaterThan(0);
+  for (const value of pages) expect(isBranchPurchasePage(value)).toBe(true);
+  const page = pages.find((one) => one.items.length > 0) as { items: Record<string, unknown>[] };
+  const [card] = page.items as [Record<string, unknown>];
+  const onBoard = (fields: Record<string, unknown>) =>
+    isBranchPurchasePage({ ...page, items: [{ ...card, ...fields }] });
+  // What M16's card shows, each one required; when it was handed over only once it was.
+  for (const field of ["id", "reference", "state", "title", "quantity", "amount_due_xof", "on_hold", "deadline"])
+    expect([field, onBoard({ [field]: undefined })]).toEqual([field, false]);
+  expect(onBoard({ handed_over_at: "2026-12-03T09:00:00Z" })).toBe(true);
+  expect(onBoard({ handed_over_at: "hier" })).toBe(false);
+  expect(onBoard({ state: "reserved" })).toBe(false);
+  expect(onBoard({ quantity: 0 })).toBe(false);
+  expect(onBoard({ amount_due_xof: 1.5 })).toBe(false);
+  expect(onBoard({ reference: "k7qm-4txd" })).toBe(false);
+  expect(isBranchPurchasePage({ ...page, server_time: undefined })).toBe(false);
+  expect(onBoard({ something_new: 1 })).toBe(true);
+
+  const purchases = [...examples("getBranchPurchase"), ...examples("redeemPurchase")] as Record<string, unknown>[];
+  expect(purchases.length).toBeGreaterThan(2);
+  for (const value of purchases) expect(isBranchPurchase(value)).toBe(true);
+  const [ready] = purchases as [Record<string, unknown>];
+  // What M17 shows and sends, each one required.
+  for (const field of [
+    "id",
+    "reference",
+    "state",
+    "branch",
+    "product",
+    "quantity",
+    "amount_due_xof",
+    "on_hold",
+    "reservation_id",
+    "deadline",
+    "server_time",
+  ])
+    expect([field, isBranchPurchase({ ...ready, [field]: undefined })]).toEqual([field, false]);
+  const collected = purchases.find((one) => one.state === "collected" && one.receipt !== undefined);
+  expect(collected).toBeDefined();
+  const handed = collected as Record<string, unknown>;
+  const receipt = handed.receipt as Record<string, unknown>;
+  expect(isBranchPurchase({ ...handed, receipt: { ...receipt, handed_over_at: undefined } })).toBe(false);
+  // Handed over comes with its receipt (the contract's PurchaseState); one to hand over has none yet.
+  expect(isBranchPurchase({ ...handed, receipt: undefined })).toBe(false);
+  expect(isBranchPurchase({ ...ready, receipt: undefined })).toBe(true);
+  expect(isBranchPurchase({ ...handed, handed_over_by: "manager" })).toBe(false);
+  expect(isBranchPurchase({ ...handed, handed_over_by: undefined })).toBe(true);
+  expect(isBranchPurchase({ ...handed, something_new: 1 })).toBe(true);
 });
