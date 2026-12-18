@@ -11,6 +11,7 @@ import { buildDocument, errorsOf, type Json, type JsonObject } from "./document.
 import { ApiError, ERROR_CODES, ERRORS, messageOf, statusOf } from "./errors.ts";
 import { errorExample, SUCCESS_EXAMPLES } from "./fixtures/examples.ts";
 import { pathParameters, type StudioRoleName } from "./operation.ts";
+import { AI_OPERATIONS } from "./operations/ai.ts";
 import { OPERATIONS } from "./operations/index.ts";
 import { SUPPORT_OPERATIONS } from "./operations/support.ts";
 import { metaOf, namedSchemas } from "./registry.ts";
@@ -18,6 +19,12 @@ import { renderOpenApi } from "./render.ts";
 import { CodeRequest, MeChange, MyZonesChange, SecondFactorEnrollmentRequest } from "./schemas/identity.ts";
 import { OpeningHoursInput, StaffGrantCreate } from "./schemas/pro.ts";
 import { BranchProductChanges, BranchProductRegistration } from "./schemas/assortment.ts";
+import {
+  GuidanceMessageCreate,
+  IntentGuidanceAnswer,
+  OfferGuidanceAnswer,
+  VoiceRecordingCreate,
+} from "./schemas/ai.ts";
 import { CatalogCountsRequest } from "./schemas/catalog.ts";
 import { Redemption, ReservationCreate, ReviewCreate, ReviewResponseCreate } from "./schemas/counter.ts";
 import {
@@ -112,7 +119,7 @@ describe("the document", () => {
     expect(new Set(ids).size).toBe(ids.length);
     const routes = OPERATIONS.map((op) => `${op.method} ${op.path}`);
     expect(new Set(routes).size).toBe(routes.length);
-    expect(OPERATIONS.length).toBe(172);
+    expect(OPERATIONS.length).toBe(207);
   });
 
   it("names every schema it lists from some operation, so none is left over", () => {
@@ -452,14 +459,20 @@ describe("the projection rules (T9, T13, T14)", () => {
   });
 
   it("carries a budget or price ceiling only in the request's own projection, for its buyer (T8)", () => {
-    expect(list.filter((p) => /budget|max_total|ceiling|plafond/iu.test(p))).toEqual(["Intent.max_total_xof"]);
+    expect(list.filter((p) => /budget|max_total|ceiling|plafond/iu.test(p))).toEqual([
+      "Intent.max_total_xof",
+      // Stage 2A: the buyer's budget as their own guidance session holds it (T8, T68).
+      "IntentGuidanceTerms.max_total_xof",
+    ]);
+    const reachingOf = (property: string) =>
+      OPERATIONS.filter(
+        (op) =>
+          "json" in op.ok &&
+          properties({ $ref: `#/components/schemas/${metaOf(op.ok.json)?.id ?? ""}` }).includes(property),
+      );
     // The operations whose answer reaches it are the buyer's own reads and writes of their request:
     // none of a shop, a guest or Studio.
-    const reaching = OPERATIONS.filter(
-      (op) =>
-        "json" in op.ok &&
-        properties({ $ref: `#/components/schemas/${metaOf(op.ok.json)?.id ?? ""}` }).includes("Intent.max_total_xof"),
-    );
+    const reaching = reachingOf("Intent.max_total_xof");
     expect(reaching.map((op) => op.id).sort()).toEqual(
       ["closeIntent", "createIntent", "getIntent", "renewIntent", "updateIntent"].sort(),
     );
@@ -467,6 +480,25 @@ describe("the projection rules (T9, T13, T14)", () => {
       expect(op.public, op.id).toBeUndefined();
       expect(op.studioRoles, op.id).toBeUndefined();
       expect(op.path, op.id).toMatch(/^\/v1\/intents(?:\/\{intent_id\}(?:\/(?:renewal|closure))?)?$/u);
+    }
+    // And the buyer's own guidance session, on its own paths: none of a shop's sessions, a guest's
+    // or Studio's reaches it (T8, T66).
+    const guiding = reachingOf("IntentGuidanceTerms.max_total_xof");
+    expect(guiding.map((op) => op.id).sort()).toEqual(
+      [
+        "answerIntentGuidance",
+        "createIntentGuidance",
+        "discardIntentGuidance",
+        "getIntentGuidance",
+        "sendIntentGuidanceMessage",
+      ].sort(),
+    );
+    for (const op of guiding) {
+      expect(op.public, op.id).toBeUndefined();
+      expect(op.studioRoles, op.id).toBeUndefined();
+      expect(op.path, op.id).toMatch(
+        /^\/v1\/intent-guidance(?:\/\{guidance_id\}(?:\/(?:messages|answers|discard))?)?$/u,
+      );
     }
   });
 
@@ -483,7 +515,14 @@ describe("the projection rules (T9, T13, T14)", () => {
       "SecondFactorEnrollment.otpauth_uri",
       "StorefrontPhoto.url",
       "UploadTicket.upload_url",
+      // Stage 2A: a recording's signed upload URL, for its account alone, in the answer that issued it.
+      "VoiceRecordingTicket.upload_url",
     ]);
+    expect(
+      OPERATIONS.filter((op) => "json" in op.ok && metaOf(op.ok.json)?.id === "VoiceRecordingTicket")
+        .map((op) => op.id)
+        .sort(),
+    ).toEqual(["createIntentGuidanceRecording", "createProductSelectionRecording"]);
   });
 
   it("carries a token, a secret or a code only in the sign-in answers, the pickup code's own read, and the error's own code (T13)", () => {
@@ -496,7 +535,15 @@ describe("the projection rules (T9, T13, T14)", () => {
       "SecondFactorNeeded.second_factor_token",
       "Session.access_token",
       "Session.refresh_token",
+      // Stage 2A: counts of a model's tokens in Studio's usage, whole numbers, never a credential.
+      "StudioAiUsage.input_tokens",
+      "StudioAiUsage.output_tokens",
     ]);
+    const usage = ((schemas.StudioAiUsage as JsonObject).properties as JsonObject).rows as JsonObject;
+    for (const field of ["input_tokens", "output_tokens"])
+      expect(((usage.items as JsonObject).properties as JsonObject)[field], field).toEqual(
+        expect.objectContaining({ type: "integer", minimum: 0 }),
+      );
     // The pickup code reaches one answer: getPickupCode's, a signed-in read by a path under the
     // buyer's reservation, never a list, a command's answer (kept for its retries), a shop's or
     // Studio's (T13).
@@ -1918,5 +1965,207 @@ describe("the request schemas", () => {
     expect(invite.Check({ phone: "+22600000005", role: "cashier", branch_id: "br_boutique_awa_pissy" })).toBe(true);
     expect(invite.Check({ phone: "+22600000005", role: "owner", branch_id: "br_boutique_awa_pissy" })).toBe(false);
     expect(invite.Check({ phone: "+22600000005", role: "cashier" })).toBe(false);
+  });
+});
+
+describe("Stage 2A's guidance, voice and Studio's AI pages (ai §3, §11, §13, §17; T8, T57, T66 to T70)", () => {
+  const answering = (schema: string) => OPERATIONS.filter((op) => "json" in op.ok && metaOf(op.ok.json)?.id === schema);
+  const sessions = ["IntentGuidance", "ProductSelectionGuidance", "OfferGuidance"];
+  const reachedFrom = (schema: string): string[] => {
+    const seen = new Set<string>();
+    properties({ $ref: `#/components/schemas/${schema}` }, seen);
+    return [...seen];
+  };
+
+  it("answer each mode's session on that mode's own paths alone, signed in, for no guest or Studio (T66)", () => {
+    const tail = "(?:\\/\\{guidance_id\\}(?:\\/(?:messages|answers|discard))?)?";
+    const modes: Record<string, { mode: string; path: RegExp }> = {
+      IntentGuidance: { mode: "individual_search", path: new RegExp(`^\\/v1\\/intent-guidance${tail}$`, "u") },
+      ProductSelectionGuidance: {
+        mode: "merchant_product_selection",
+        path: new RegExp(`^\\/v1\\/branches\\/\\{branch_id\\}\\/product-guidance${tail}$`, "u"),
+      },
+      OfferGuidance: {
+        mode: "merchant_private_offer",
+        path: /^\/v1\/branches\/\{branch_id\}\/(?:leads\/\{intent_id\}\/offer-guidance|offer-guidance\/\{guidance_id\}(?:\/(?:messages|answers|discard))?)$/u,
+      },
+    };
+    for (const [schema, { mode, path }] of Object.entries(modes)) {
+      const ops = answering(schema);
+      expect(ops.map((op) => op.method).sort(), schema).toEqual(["get", "post", "post", "post", "post"]);
+      for (const op of ops) {
+        expect(op.path, op.id).toMatch(path);
+        expect(op.public, op.id).toBeUndefined();
+        expect(op.studioRoles, op.id).toBeUndefined();
+      }
+      // The mode is the route's: a constant of the answer, never a field of a body.
+      expect(((schemas[schema] as JsonObject).properties as JsonObject).mode, schema).toEqual(
+        expect.objectContaining({ const: mode }),
+      );
+      // And no session reaches another's terms.
+      const reached = reachedFrom(schema);
+      for (const other of sessions.filter((name) => name !== schema)) expect(reached, schema).not.toContain(other);
+    }
+    expect(reachedFrom("IntentGuidance")).toContain("IntentGuidanceTerms");
+    expect(reachedFrom("ProductSelectionGuidance")).not.toContain("IntentGuidanceTerms");
+    expect(reachedFrom("OfferGuidance")).not.toContain("IntentGuidanceTerms");
+  });
+
+  it("give a shop's session on a lead its own fields alone: no budget, buyer, requirement, note or fees (T8, T10, T67, T68)", () => {
+    const of = (schema: string, fields: string[]) => fields.map((field) => `${schema}.${field}`);
+    expect(properties({ $ref: "#/components/schemas/OfferGuidance" }).sort()).toEqual(
+      [
+        ...of("OfferGuidance", [
+          "id",
+          "version",
+          "status",
+          "step",
+          "voice_available",
+          "messages_left",
+          "created_at",
+          "expires_at",
+          "server_time",
+          "mode",
+          "branch",
+          "intent_id",
+          "intent_revision",
+          "draft",
+        ]),
+        ...of("GuidanceStep", [
+          "component",
+          "question",
+          "reason",
+          "attribute_key",
+          "option_values",
+          "category_ids",
+          "entry_ids",
+          "registration_ids",
+          "skippable",
+        ]),
+        ...of("BranchRef", ["id", "merchant_id", "name", "zone"]),
+        ...of("ZoneRef", ["id", "name"]),
+        ...of("OfferGuidanceDraft", [
+          "registration_id",
+          "value",
+          "source",
+          "confirmation_required",
+          "unit_price_xof",
+          "value",
+          "source",
+          "confirmation_required",
+          "warranty_months",
+          "value",
+          "source",
+          "confirmation_required",
+          "valid_until",
+          "value",
+          "source",
+          "confirmation_required",
+        ]),
+      ].sort(),
+    );
+    // A tap on M06's form names only those four values, and at least one.
+    const answer = Schema.Compile(OfferGuidanceAnswer);
+    expect(answer.Check({ unit_price_xof: 145_000 })).toBe(true);
+    expect(answer.Check({})).toBe(false);
+    expect(answer.Check({ unit_price_xof: 145_000.5 })).toBe(false);
+    expect(answer.Check({ note: "Neuf, sous emballage" })).toBe(false);
+    expect(answer.Check({ fees: [] })).toBe(false);
+  });
+
+  it("take a message of at most 500 characters, and a tap as one closed answer of its kind (ai §4.2, §13.1; FQ98)", () => {
+    const message = Schema.Compile(GuidanceMessageCreate);
+    expect(message.Check({ text: "télé 43 pouces wifi" })).toBe(true);
+    expect(message.Check({ text: "a".repeat(500) })).toBe(true);
+    expect(message.Check({ text: "a".repeat(501) })).toBe(false);
+    expect(message.Check({ text: " télé" })).toBe(false);
+    expect(message.Check({ text: "télé", mode: "merchant_private_offer" })).toBe(false);
+    const tap = Schema.Compile(IntentGuidanceAnswer);
+    const value = { type: "number", key: "ecran_pouces", value: 43 };
+    expect(tap.Check({ kind: "requirement", value, importance: "required" })).toBe(true);
+    // The source is the server's to say: a tap is the person's choice or confirmation.
+    expect(tap.Check({ kind: "requirement", value, importance: "required", source: "inferred" })).toBe(false);
+    expect(tap.Check({ kind: "max_total_xof", max_total_xof: 185_000 })).toBe(true);
+    expect(tap.Check({ kind: "max_total_xof", max_total_xof: 185_000.5 })).toBe(false);
+    expect(tap.Check({ kind: "zones", zone_ids: ["zone_pissy"] })).toBe(false);
+    expect(tap.Check({ kind: "clear", field: "requirement", key: "wifi" })).toBe(true);
+  });
+
+  it("issue a recording within 1 MB as Expo records it, and transcribe it for its owner alone, in the same answer (ai §11; T15, T70; FQ60)", () => {
+    const recording = Schema.Compile(VoiceRecordingCreate);
+    const ok = { content_type: "audio/mp4", byte_size: 480_000, duration_ms: 20_000 };
+    expect(recording.Check(ok)).toBe(true);
+    // Past 30 seconds is the server's AUDIO_TOO_LONG, not a malformed request.
+    expect(recording.Check({ ...ok, duration_ms: 30_001 })).toBe(true);
+    expect(recording.Check({ ...ok, byte_size: 1_000_001 })).toBe(false);
+    expect(recording.Check({ ...ok, content_type: "audio/mpeg" })).toBe(false);
+    expect(recording.Check({ ...ok, purpose: "request_photo" })).toBe(false);
+    const transcribing = answering("VoiceTranscript");
+    expect(transcribing.map((op) => op.id).sort()).toEqual([
+      "transcribeIntentGuidanceRecording",
+      "transcribeProductSelectionRecording",
+    ]);
+    for (const op of transcribing) {
+      expect(op.method, op.id).toBe("post");
+      expect(op.idempotent, op.id).toBe(true);
+      expect(op.public, op.id).toBeUndefined();
+      expect(op.studioRoles, op.id).toBeUndefined();
+      expect(op.path, op.id).toMatch(/\/\{guidance_id\}\/recordings\/\{recording_id\}\/transcription$/u);
+    }
+    // No other AI answer carries a person's words: a session holds ids, values and keys (T67, T70).
+    const aiFields = new Set<string>();
+    for (const op of AI_OPERATIONS)
+      if ("json" in op.ok)
+        for (const p of properties({ $ref: `#/components/schemas/${metaOf(op.ok.json)?.id ?? ""}` })) aiFields.add(p);
+    expect([...aiFields].filter((p) => /\.(?:text|words|message|transcript)$/u.test(p))).toEqual([
+      "VoiceTranscript.text",
+    ]);
+  });
+
+  it("give Studio's AI pages versions, counts and aggregates alone: no words, transcript, prompt, budget, person or provider secret (T57, T68)", () => {
+    const studio = OPERATIONS.filter(
+      (op) => "json" in op.ok && /^\/v1\/studio\/(?:ai\/|indexing-jobs|catalog-measures)/u.test(op.path),
+    );
+    expect(studio.length).toBe(13);
+    const banned =
+      /^(?:text|transcript|prompt|query|q|words|message|account|account_id|endpoint|api_key|phone|phone_suffix|buyer|intent_id|branch|branch_id)$|url$|uri$|secret|password|token(?!s$)|max_total|budget/iu;
+    for (const op of studio) {
+      const fields = properties({
+        $ref: `#/components/schemas/${metaOf("json" in op.ok ? op.ok.json : undefined)?.id ?? ""}`,
+      });
+      expect(
+        fields.filter((p) => banned.test(p.split(".").pop() ?? "")),
+        op.id,
+      ).toEqual([]);
+    }
+    // Money for Studio is US$ in whole micro-dollars, never F CFA (FQ95).
+    for (const schema of ["StudioAiSpending", "StudioAiUsage"]) {
+      const fields = properties({ $ref: `#/components/schemas/${schema}` });
+      expect(
+        fields.filter((p) => p.endsWith("_xof")),
+        schema,
+      ).toEqual([]);
+      expect(fields.filter((p) => p.endsWith("_usd_micros")).length, schema).toBeGreaterThan(0);
+    }
+    // admin reads everything; finance the spending and the usage too, support the unmet searches (spec §32; FQ94).
+    const roles = Object.fromEntries(studio.map((op) => [op.id, op.studioRoles]));
+    const shared: Record<string, string[]> = {
+      getStudioAiBudget: ["admin", "finance"],
+      getStudioAiUsage: ["admin", "finance"],
+      listStudioUnmetSearches: ["admin", "support"],
+    };
+    for (const [id, granted] of Object.entries(roles)) expect(granted, id).toEqual(shared[id] ?? ["admin"]);
+  });
+
+  it("answer the AI's refusals with their own codes: the guidance off, a session expired, no consent, a recording too long or unclear (ai §13.1; T69)", () => {
+    for (const code of ["AI_UNAVAILABLE", "SESSION_EXPIRED", "VOICE_CONSENT_REQUIRED"] as const)
+      expect(statusOf(code), code).toBe(409);
+    for (const code of ["AUDIO_TOO_LONG", "AUDIO_UNCLEAR"] as const) expect(statusOf(code), code).toBe(422);
+    // AI_UNAVAILABLE where a model would answer: at a session's start, a message, a recording, a
+    // transcription; never on a tap, which calls none (ai §4.2), nor on Studio's reads.
+    const unavailable = OPERATIONS.filter((op) => errorsOf(op).includes("AI_UNAVAILABLE")).map((op) => op.id);
+    for (const id of unavailable) expect(id, id).toMatch(/^(?:create|send|transcribe)/u);
+    for (const op of AI_OPERATIONS.filter((candidate) => /^answer/u.test(candidate.id)))
+      expect(errorsOf(op), op.id).not.toContain("AI_UNAVAILABLE");
   });
 });

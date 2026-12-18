@@ -1,0 +1,886 @@
+// AI guidance, voice and Studio's AI operations (Stage 2A; ai §3 to §5, §11, §13, §15 to §17; cat §11.2,
+// §13; ADR-047 to ADR-049, ADR-060; T8, T47, T54, T57, T66 to T70). Three sessions, one per mode, each
+// on its own paths, so no route answers one mode's session as another's (T66): Trouve-moi ça's buyer
+// (`individual_search`), Mes produits' search (`merchant_product_selection`) and a lead's private offer
+// (`merchant_private_offer`). A session proposes; the person decides, and publishing, registering or
+// sending an offer stays its own operation under its own key (ai §4.3; T67). A session's answer names
+// what to draw by keys and ids the app's own strings and components render, never a sentence the model
+// wrote (T47, T67), and carries each value with where it came from: an inferred value waits for a tap
+// (ai §5.1). Only the buyer's own session holds a budget (T8, T68). Studio reads models, versions,
+// spending, usage and aggregates, never a search, a transcript, a prompt or a person (T68), and never a
+// provider's account, token or endpoint (T57).
+import Type from "typebox";
+
+import {
+  amountXof,
+  BranchRef,
+  count,
+  cursor,
+  id,
+  input,
+  instant,
+  noteText,
+  serverTime,
+  version,
+  ZoneRef,
+} from "../common.ts";
+import { named, opt, tagged } from "../registry.ts";
+import { AttributeValue, AttributeValueInput, CatalogEntry, Category, ItemCondition } from "./catalog.ts";
+import { IntentCondition, IntentProductInput, RequirementImportance } from "./intents.ts";
+import { StudioCatalogEntryRef } from "./studio-catalog.ts";
+import { AiThreshold, Operator } from "./studio.ts";
+
+const ATTRIBUTE_KEY = "^[a-z][a-z0-9_]{0,39}$";
+const attributeKey = (description: string) => Type.String({ pattern: ATTRIBUTE_KEY, description });
+const reason = (description = "The operator's reason, kept in the audit trail (spec §19; ai §16.2).") =>
+  noteText(500, description);
+
+// ─── What every session shares ───────────────────────────────────────────────────────────────────
+
+export const AiMode = named(
+  "AiMode",
+  "The mode a session runs in, fixed by the route that created it and never sent by the app (ai §3; T66). Stage 2A's three: a buyer's Trouve-moi ça request, a shop's Mes produits search, and a shop's private offer on a lead. Le Prix du Jour's and Les bons plans' modes come with their stages.",
+  Type.Enum(["individual_search", "merchant_product_selection", "merchant_private_offer"]),
+);
+
+export const GuidanceStatus = named(
+  "GuidanceStatus",
+  "A session's state (ai §4.1). `understanding` and `retrieving_matches` hold only while a message is processed; `completed` once the request it prepared was published (`createIntent` with its `guidance_id`), a shop's sessions ending only by discard or expiry, since registering and sending an offer stay their own operations; `discarded` by its owner; `expired` 24 hours after its last change (FQ98); `failed` when its workflow was switched off or inference stopped while it was open, its terms kept readable for the manual form. A session in one of the last four takes no message or answer: STATE_CONFLICT, or SESSION_EXPIRED once expired.",
+  Type.Enum([
+    "created",
+    "understanding",
+    "awaiting_clarification",
+    "ready_for_review",
+    "retrieving_matches",
+    "completed",
+    "discarded",
+    "expired",
+    "failed",
+  ]),
+);
+
+export const GuidanceValueSource = named(
+  "GuidanceValueSource",
+  "Where a value came from (ai §5.1): `explicit`, the person chose or typed it; `confirmed`, proposed and confirmed by a tap; `default`, the server's default the person kept; `inferred`, proposed from the person's words and waiting for a tap. An inferred value is never sent on to a publishing operation (T67).",
+  Type.Enum(["explicit", "confirmed", "default", "inferred"]),
+);
+
+const sourceFields = {
+  source: GuidanceValueSource,
+  confirmation_required: Type.Boolean({
+    description:
+      "The app holds the next step until the person confirms, changes or removes it: every inferred value; a budget, a price, a quantity or a validity read from the person's words, typed or spoken, whatever its source (T8: a budget the model returns is a proposed value; T67); and a unit, a brand or a reference heard in a recording (T70). A tap's value never needs it.",
+  }),
+};
+
+/** A value as the session holds it, with where it came from: an inline object, so its fields stay its owner's. */
+const sourced = <T extends Parameters<typeof Type.Object>[0]>(fields: T, description: string) =>
+  Type.Object({ ...fields, ...sourceFields }, { description });
+
+export const GuidanceComponent = named(
+  "GuidanceComponent",
+  "The native component the app draws for the next step (ai §12.2; T67): describe (the words box), choose_category, choose_product (among `candidates`), choose_value (an attribute's choices or yes and no), enter_value (a number in the schema's unit), confirm_values (each value marked `confirmation_required`), explain (a requirement from the catalog's approved words, in the private offer's mode), review (everything stated and confirmed), no_match (ai §13.1's NO_MATCHES: nothing published matches, with the mode's own way on) or manual (the form, after a model's answer failed twice or when nothing usable was understood).",
+  Type.Enum([
+    "describe",
+    "choose_category",
+    "choose_product",
+    "choose_value",
+    "enter_value",
+    "confirm_values",
+    "explain",
+    "review",
+    "no_match",
+    "manual",
+  ]),
+);
+
+export const GuidanceQuestion = named(
+  "GuidanceQuestion",
+  "The question or explanation to show, by its key: the app's string files hold its words, in tu for a buyer and vous for a shop, so the copy lint reads every word (T47, T67). Each mode answers only its own keys (ai §12.1's allowlist). The buyer's request: describe_need, choose_category, choose_product, choose_attribute, enter_attribute, choose_condition, enter_quantity, confirm_values, review_request, no_match and manual_form. Mes produits: describe_product, choose_category, choose_product, choose_attribute, enter_attribute, choose_condition, confirm_values, review_selection, no_match and manual_form (a brand is chosen with M07's own picker). The private offer: describe_offer, choose_registration, confirm_values, explain_requirement, review_offer and manual_form. choose_condition is drawn with choose_value and the condition's own values, enter_quantity with enter_value, neither with an `attribute_key`.",
+  Type.Enum([
+    "describe_need",
+    "choose_category",
+    "choose_product",
+    "choose_attribute",
+    "enter_attribute",
+    "choose_condition",
+    "enter_quantity",
+    "confirm_values",
+    "review_request",
+    "describe_product",
+    "review_selection",
+    "describe_offer",
+    "choose_registration",
+    "explain_requirement",
+    "review_offer",
+    "no_match",
+    "manual_form",
+  ]),
+);
+
+export const GuidanceReason = named(
+  "GuidanceReason",
+  "Why the session asks (ai §5.2): a term that could mean two things (\"portable\"), values that contradict each other, a negation, a specification the schema doesn't know, speech that wasn't clear, a required attribute not stated yet, or a model's answer that failed validation twice (ai §12.2).",
+  Type.Enum([
+    "ambiguous_term",
+    "conflicting_values",
+    "negation",
+    "unknown_specification",
+    "unclear_speech",
+    "required_missing",
+    "model_invalid",
+  ]),
+);
+
+export const GuidanceStep = named(
+  "GuidanceStep",
+  "What the app draws next, by component, question key and ids only, which the server validated against the mode, the category's published schema and the catalog (ai §4.2, §12.2; T67). The ids it offers are a subset of what the session's own fields and `candidates` carry, so the app draws them from the same answer.",
+  Type.Object({
+    component: GuidanceComponent,
+    question: GuidanceQuestion,
+    reason: opt(GuidanceReason),
+    attribute_key: opt(
+      attributeKey(
+        "With choose_attribute, enter_attribute and explain_requirement: the schema's attribute. Absent for choose_condition and enter_quantity, whose fields are the session's own.",
+      ),
+    ),
+    option_values: opt(
+      Type.Array(Type.String({ pattern: ATTRIBUTE_KEY }), {
+        minItems: 2,
+        maxItems: 20,
+        uniqueItems: true,
+        description: "With choose_value on a choice attribute: the schema's choices offered, by `value`.",
+      }),
+    ),
+    category_ids: opt(
+      Type.Array(id(), { minItems: 2, maxItems: 5, uniqueItems: true, description: "With choose_category." }),
+    ),
+    entry_ids: opt(
+      Type.Array(id(), {
+        minItems: 1,
+        maxItems: 20,
+        uniqueItems: true,
+        description: "With choose_product: entries of `candidates`, in their order.",
+      }),
+    ),
+    registration_ids: opt(
+      Type.Array(id(), {
+        minItems: 1,
+        maxItems: 10,
+        uniqueItems: true,
+        description:
+          "With choose_registration, in the private offer's mode: this branch's registrations that match the lead (`Lead.matches`).",
+      }),
+    ),
+    skippable: Type.Boolean({
+      description: 'An optional preference: the app offers "Je ne sais pas", which never becomes a filter (ai §5.2).',
+    }),
+  }),
+);
+
+const sessionFields = {
+  id: id(),
+  version: version(
+    "The session's version: a message or an answer sends it in `If-Match`, so an old answer never replaces a later choice (ai §13.1).",
+  ),
+  status: GuidanceStatus,
+  step: GuidanceStep,
+  voice_available: Type.Boolean({
+    description:
+      "Whether the microphone may be offered now: the voice workflow on, inference not stopped, and the mode taking voice (Mes produits and the buyer's request; not the private offer). The app also needs the account's consent (VoiceConsent) and the phone's permission.",
+  }),
+  messages_left: Type.Integer({
+    minimum: 0,
+    maximum: 30,
+    description:
+      "Messages the session still takes (FQ98: 30 a session). At zero, a message answers STATE_CONFLICT with nothing sent, and the app offers the manual form or starts a new session; taps go on.",
+  }),
+  created_at: instant("When it was created."),
+  expires_at: instant(
+    "24 hours after its last change (FQ98): then SESSION_EXPIRED, and the app starts again from its draft.",
+  ),
+  server_time: serverTime(),
+};
+
+export const GuidanceMessageCreate = named(
+  "GuidanceMessageCreate",
+  "The person's words, typed or from a transcript they read and kept, sent on an explicit action, never on a keystroke (ai §4.2). The `Idempotency-Key` is the app's message id, the same for every retry of these words at this version; `If-Match` the session's version read (ai §13.1; T54).",
+  input({
+    text: noteText(
+      500,
+      "At most 500 characters (FQ98). Text that looks like contact details is never sent to a model (T68).",
+    ),
+    recording_id: opt(
+      id(
+        "The recording its transcript came from, so the server applies T70's confirmations; the session's own, once transcribed.",
+      ),
+    ),
+  }),
+);
+
+// ─── Trouve-moi ça: the buyer's request (individual_search) ──────────────────────────────────────
+
+export const GuidanceRequirement = named(
+  "GuidanceRequirement",
+  "One value of the product's attributes the session holds, as the category's published schema keys it, labels it and shows it, with how much it matters and where it came from. Sent on to `createIntent` as a RequirementInput only once it isn't inferred.",
+  Type.Object({
+    value: AttributeValue,
+    importance: RequirementImportance,
+    ...sourceFields,
+  }),
+);
+
+export const IntentGuidanceTerms = named(
+  "IntentGuidanceTerms",
+  "What the session has understood so far (ai §5.1), each value with its source. Zones aren't here: they stay Mes zones and the zones the buyer added, never the model's (T17).",
+  Type.Object({
+    category: opt(sourced({ category: Category }, "The category, once one is chosen or understood.")),
+    product: opt(
+      sourced(
+        { entry: CatalogEntry },
+        "The published family or variant, at the version read, once one is chosen or understood (T64).",
+      ),
+    ),
+    requirements: Type.Array(GuidanceRequirement, { maxItems: 40 }),
+    unknown_keys: Type.Array(Type.String({ pattern: ATTRIBUTE_KEY }), {
+      uniqueItems: true,
+      description:
+        'The attributes the buyer answered "Je ne sais pas" for: never a filter, never asked again (ai §5.2).',
+    }),
+    condition: opt(sourced({ value: IntentCondition }, "The condition the buyer accepts.")),
+    quantity: opt(
+      sourced({ value: Type.Integer({ minimum: 1, maximum: 1000 }) }, "How many: the server's default is 1."),
+    ),
+    max_total_xof: opt(
+      sourced(
+        { value: amountXof('"Budget total pour cette quantité", as the buyer said it.', 1) },
+        "The buyer's own budget: in this session alone, which its buyer alone reads (T8, T68); it reaches no shop, log or Studio page, and it never filters `candidates`.",
+      ),
+    ),
+  }),
+);
+
+export const GuidanceCandidate = named(
+  "GuidanceCandidate",
+  "A published entry the session's terms retrieved (ai §6.2), as `searchCatalog` answers it, with its approved image labelled (T71), and the registrations in the buyer's zones as `countCatalogRegistrations` counts them (ai §7.3; T73): proposed, never granting anything (T65).",
+  Type.Object({ entry: CatalogEntry, registrations: count("As CatalogCount's `registrations`.") }),
+);
+
+export const IntentGuidance = named(
+  "IntentGuidance",
+  "A buyer's Trouve-moi ça session (ai §4, §7.1), for its buyer alone: anyone else gets NOT_FOUND (T7). One message answers the session as it stands, with the step to draw and the candidates, so a weak connection carries one request.",
+  Type.Object({
+    ...sessionFields,
+    mode: Type.Literal("individual_search"),
+    terms: IntentGuidanceTerms,
+    candidates: Type.Array(GuidanceCandidate, { maxItems: 10, description: "Best first; empty before a search." }),
+    extra_zones: Type.Array(ZoneRef, {
+      description: "The zones the buyer added for this request, beside Mes zones, which the counts include.",
+    }),
+  }),
+);
+
+export const IntentGuidanceCreate = named(
+  "IntentGuidanceCreate",
+  "Start a session from B05 (ai §4.1), with the product the buyer already chose, if any, and the zones they added.",
+  input({
+    product: opt(IntentProductInput),
+    extra_zone_ids: opt(
+      Type.Array(id(), {
+        minItems: 1,
+        maxItems: 50,
+        uniqueItems: true,
+        description: "As IntentCreate's: an added zone that isn't active answers ZONE_NOT_ACTIVE.",
+      }),
+    ),
+  }),
+);
+
+export const GuidanceCategoryAnswer = named(
+  "GuidanceCategoryAnswer",
+  "A category tapped.",
+  input({ kind: Type.Literal("category"), category_id: id() }),
+);
+export const GuidanceProductAnswer = named(
+  "GuidanceProductAnswer",
+  "An entry tapped, at the version read: one that isn't published answers NOT_FOUND naming `entry_id`.",
+  input({ kind: Type.Literal("product"), entry_id: id(), version: Type.Integer({ minimum: 1 }) }),
+);
+export const GuidanceRequirementAnswer = named(
+  "GuidanceRequirementAnswer",
+  "An attribute's value chosen, typed or confirmed: the same value as an inferred one confirms it; another replaces it as explicit. Its key and type must be the schema's: another answers INVALID_REQUEST naming `value`.",
+  input({ kind: Type.Literal("requirement"), value: AttributeValueInput, importance: RequirementImportance }),
+);
+export const GuidanceUnknownAnswer = named(
+  "GuidanceUnknownAnswer",
+  '"Je ne sais pas" for an optional preference (ai §5.2).',
+  input({ kind: Type.Literal("unknown"), key: attributeKey("The schema's attribute.") }),
+);
+export const GuidanceClearAnswer = named(
+  "GuidanceClearAnswer",
+  "A value removed (B05 / Corriger l'extraction): the session forgets it, and asks again only if it's required.",
+  input({
+    kind: Type.Literal("clear"),
+    field: Type.Enum(["category", "product", "requirement", "condition", "quantity", "max_total_xof"]),
+    key: opt(attributeKey("With `requirement`: the attribute; required then, refused otherwise.")),
+  }),
+);
+export const GuidanceConditionAnswer = named(
+  "GuidanceConditionAnswer",
+  "The condition chosen or confirmed.",
+  input({ kind: Type.Literal("condition"), condition: IntentCondition }),
+);
+export const GuidanceQuantityAnswer = named(
+  "GuidanceQuantityAnswer",
+  "The quantity chosen or confirmed.",
+  input({ kind: Type.Literal("quantity"), quantity: Type.Integer({ minimum: 1, maximum: 1000 }) }),
+);
+export const GuidanceMaxTotalAnswer = named(
+  "GuidanceMaxTotalAnswer",
+  "The buyer's budget stated or confirmed, kept in their own session alone (T8).",
+  input({ kind: Type.Literal("max_total_xof"), max_total_xof: amountXof("The total for the quantity.", 1) }),
+);
+
+export const IntentGuidanceAnswer = tagged(
+  "IntentGuidanceAnswer",
+  "A tap applied to the session's terms directly, with no model call (ai §4.2): `If-Match` the session's version, an `Idempotency-Key` per tap.",
+  "kind",
+  [
+    GuidanceCategoryAnswer,
+    GuidanceProductAnswer,
+    GuidanceRequirementAnswer,
+    GuidanceUnknownAnswer,
+    GuidanceClearAnswer,
+    GuidanceConditionAnswer,
+    GuidanceQuantityAnswer,
+    GuidanceMaxTotalAnswer,
+  ],
+);
+
+// ─── Mes produits' search (merchant_product_selection) ───────────────────────────────────────────
+
+export const ProductSelectionFilters = named(
+  "ProductSelectionFilters",
+  "What the session understood of the shop's words, as filters on the published catalog (cat §5.2). It ticks nothing and registers nothing: only `registerBranchProducts` does (T65, T67).",
+  Type.Object({
+    category: opt(sourced({ category: Category }, "The category.")),
+    brand: opt(sourced({ value: Type.String() }, "A brand as the catalog spells it.")),
+    attributes: Type.Array(
+      Type.Object({ value: AttributeValue, ...sourceFields }, { description: "An attribute's value." }),
+      { maxItems: 40 },
+    ),
+    unknown_keys: Type.Array(Type.String({ pattern: ATTRIBUTE_KEY }), { uniqueItems: true }),
+    condition: opt(sourced({ value: ItemCondition }, "The condition the shop sells it in.")),
+  }),
+);
+
+export const ProductSelectionCandidate = named(
+  "ProductSelectionCandidate",
+  "A published entry the filters retrieved, and whether the branch already registered it.",
+  Type.Object({ entry: CatalogEntry, registered: Type.Boolean() }),
+);
+
+export const ProductSelectionGuidance = named(
+  "ProductSelectionGuidance",
+  "A shop's Mes produits search session (M07; ai §3, §19; cat §5.2), bound to one branch, for its staff holding a catalog task as `registerBranchProducts` is (the owner, a manager, a sales clerk; FQ41; T20), dropped on a branch switch. Anyone else gets NOT_FOUND (T7).",
+  Type.Object({
+    ...sessionFields,
+    mode: Type.Literal("merchant_product_selection"),
+    branch: BranchRef,
+    filters: ProductSelectionFilters,
+    candidates: Type.Array(ProductSelectionCandidate, { maxItems: 20, description: "Best first." }),
+  }),
+);
+
+export const ProductSelectionGuidanceCreate = named(
+  "ProductSelectionGuidanceCreate",
+  "Start a session from M07, optionally within a category.",
+  input({ category_id: opt(id()) }),
+);
+
+export const SelectionBrandAnswer = named(
+  "SelectionBrandAnswer",
+  "A brand chosen.",
+  input({ kind: Type.Literal("brand"), brand: Type.String({ minLength: 1, maxLength: 60 }) }),
+);
+export const SelectionAttributeAnswer = named(
+  "SelectionAttributeAnswer",
+  "An attribute's value chosen or confirmed.",
+  input({ kind: Type.Literal("attribute"), value: AttributeValueInput }),
+);
+export const SelectionConditionAnswer = named(
+  "SelectionConditionAnswer",
+  "The condition chosen.",
+  input({ kind: Type.Literal("condition"), condition: ItemCondition }),
+);
+export const SelectionClearAnswer = named(
+  "SelectionClearAnswer",
+  "A filter removed.",
+  input({
+    kind: Type.Literal("clear"),
+    field: Type.Enum(["category", "brand", "attribute", "condition"]),
+    key: opt(attributeKey("With `attribute`: the attribute; required then, refused otherwise.")),
+  }),
+);
+export const SelectionCategoryAnswer = named(
+  "SelectionCategoryAnswer",
+  "A category tapped.",
+  input({ kind: Type.Literal("category"), category_id: id() }),
+);
+export const SelectionUnknownAnswer = named(
+  "SelectionUnknownAnswer",
+  '"Je ne sais pas".',
+  input({ kind: Type.Literal("unknown"), key: attributeKey("The schema's attribute.") }),
+);
+
+export const ProductSelectionAnswer = tagged(
+  "ProductSelectionAnswer",
+  "A tap applied to the filters directly, with no model call (ai §4.2).",
+  "kind",
+  [
+    SelectionCategoryAnswer,
+    SelectionBrandAnswer,
+    SelectionAttributeAnswer,
+    SelectionUnknownAnswer,
+    SelectionConditionAnswer,
+    SelectionClearAnswer,
+  ],
+);
+
+// ─── A lead's private offer (merchant_private_offer) ─────────────────────────────────────────────
+
+export const OfferGuidanceDraft = named(
+  "OfferGuidanceDraft",
+  "The structured values the session proposes for M06's form, from the shop's own words (ai §7.2): the registration among the lead's matches, the unit price, the warranty and the validity. Never the note, the fees or their labels, which the buyer reads and the shop types, and never a value the shop didn't state (T67, \"computed, never inferred\"). Nothing here is an offer: `createOffer` sends one, under its own key.",
+  Type.Object({
+    registration_id: opt(sourced({ value: id() }, "One of the lead's `matches`.")),
+    unit_price_xof: opt(
+      sourced({ value: amountXof("The price of one unit, as the shop said it.", 1) }, "The unit price."),
+    ),
+    warranty_months: opt(sourced({ value: Type.Integer({ minimum: 0, maximum: 60 }) }, "The warranty, in months.")),
+    valid_until: opt(
+      sourced(
+        { value: instant("When the offer would lapse: at most the request's expiry.") },
+        "The validity, from the shop's words (\"valable 3 jours\") by the server's clock (T1).",
+      ),
+    ),
+  }),
+);
+
+export const OfferGuidance = named(
+  "OfferGuidance",
+  "A shop's session on one lead (M06; ai §7.2), bound to the branch and the lead, for its staff holding `answer_requests` while the eligibility predicate admits the branch (T20, T65). The session holds the lead as `getLead` shows it: never the budget or the buyer (T8, T68), and never another shop's offer (T10). It answers as `createOffer` does: a lead the branch can't read, NOT_FOUND (T7); one that ended, STATE_CONFLICT; a revision the request has left, OFFER_STALE.",
+  Type.Object({
+    ...sessionFields,
+    mode: Type.Literal("merchant_private_offer"),
+    branch: BranchRef,
+    intent_id: id("The lead's request, as `getLead` names it."),
+    intent_revision: Type.Integer({ minimum: 1, description: "The request's revision the session answers (T26)." }),
+    draft: OfferGuidanceDraft,
+  }),
+);
+
+export const OfferGuidanceAnswer = named(
+  "OfferGuidanceAnswer",
+  "Values chosen, typed or confirmed on M06's form, applied directly with no model call; a field sent with the value proposed confirms it. At least one.",
+  input(
+    {
+      registration_id: opt(id()),
+      unit_price_xof: opt(amountXof("The price of one unit.", 1)),
+      warranty_months: opt(Type.Integer({ minimum: 0, maximum: 60 })),
+      valid_until: opt(instant("At most the request's expiry.")),
+    },
+    { minProperties: 1 },
+  ),
+);
+
+// ─── Voice (ai §11; ADR-049, ADR-060; T70; FQ96, FQ97) ───────────────────────────────────────────
+
+export const VoiceConsent = named(
+  "VoiceConsent",
+  "The account's consent to cloud transcription (ai §11.1; FQ96), for both modes. `current` is true only when it was given for the disclosure in force: a new disclosure asks again before a recording.",
+  Type.Object({
+    state: Type.Enum(["none", "given", "withdrawn"]),
+    disclosure_version: Type.Integer({
+      minimum: 1,
+      description:
+        "The disclosure in force. The app shows its words from its own strings, by this version: an app without that version's words offers no microphone.",
+    }),
+    given_version: opt(Type.Integer({ minimum: 1, description: "The disclosure it was given for." })),
+    current: Type.Boolean(),
+    given_at: opt(instant("When it was given.")),
+    withdrawn_at: opt(instant("When it was withdrawn.")),
+    server_time: serverTime(),
+  }),
+);
+
+export const VoiceConsentCreate = named(
+  "VoiceConsentCreate",
+  "Give consent for the disclosure shown: the version of the words the app displayed, never one echoed from `VoiceConsent`. Another version than the one in force answers STATE_CONFLICT, and the app reads it again.",
+  input({ disclosure_version: Type.Integer({ minimum: 1 }) }),
+);
+
+export const VoiceRecordingCreate = named(
+  "VoiceRecordingCreate",
+  "Ask for a recording's signed upload URL (ai §11.1), with the account's consent current: otherwise VOICE_CONSENT_REQUIRED. One recording of at most 30 seconds (FQ60): longer answers AUDIO_TOO_LONG before anything is issued.",
+  input({
+    content_type: Type.Literal("audio/mp4", { description: "AAC in MPEG-4, as Expo's recorder writes it (ADR-049)." }),
+    byte_size: Type.Integer({ minimum: 1, maximum: 1_000_000, description: "The file's exact size: at most 1 MB." }),
+    duration_ms: Type.Integer({
+      minimum: 1,
+      maximum: 600_000,
+      description:
+        "Its length in milliseconds, as the recorder measured it: past 30 000, AUDIO_TOO_LONG, so the app tells the person rather than a malformed request.",
+    }),
+  }),
+);
+
+export const VoiceRecordingTicket = named(
+  "VoiceRecordingTicket",
+  "Where to put the recording: one `PUT` of the exact bytes to `upload_url`, with exactly the `headers` listed, before `expires_at`, as an upload's (UploadTicket; T15). It's private to its account, never logged or shared, and deleted as its transcription ends, or within the day if it's never transcribed (ADR-060).",
+  Type.Object({
+    recording_id: id(),
+    upload_url: Type.String({
+      format: "uri",
+      pattern: "^https://",
+      description: "A signed URL for this one pending object.",
+    }),
+    headers: Type.Array(Type.Object({ name: Type.String(), value: Type.String() }), {
+      description:
+        "The headers the `PUT` sends, each exactly: the declared `Content-Type`, and `Cache-Control: no-store`.",
+    }),
+    expires_at: instant("When the URL stops working."),
+    server_time: serverTime(),
+  }),
+);
+
+export const VoiceTranscript = named(
+  "VoiceTranscript",
+  "The recording's transcript, for its owner alone (T70), in the same answer as the transcription: the recording is deleted as it ends (ADR-060). The app shows it editable; it goes nowhere until the person sends it as a message.",
+  Type.Object({
+    recording_id: id(),
+    text: noteText(
+      500,
+      "As the speech provider heard it, trimmed by the server, so it can be sent back unedited as a message's `text`.",
+    ),
+    server_time: serverTime(),
+  }),
+);
+
+// ─── Studio: models, spending, usage, unmet searches, measures ───────────────────────────────────
+
+export const AiRole = named(
+  "AiRole",
+  "What a model does (ai §2.2): interpret words (`language`), embed catalog versions and searches (`embedding`), or transcribe a recording (`speech`). One active model per role.",
+  Type.Enum(["language", "embedding", "speech"]),
+);
+
+export const AiProvider = named(
+  "AiProvider",
+  "Who answers: `fake`, the test adapter, deterministic and free; `cloudflare_workers_ai` (FQ59, on `dev` with synthetic data only).",
+  Type.Enum(["fake", "cloudflare_workers_ai"]),
+);
+
+export const StudioAiModels = named(
+  "StudioAiModels",
+  "The active model per role and the prompt and response versions per mode (ai §12.1, §17; FQ59: Studio shows the model in use). Read only: a change of model is a PR the founder approves, evaluated first (ADR-047). Never an account id, a token or an endpoint (T57).",
+  Type.Object({
+    models: Type.Array(
+      Type.Object({
+        role: AiRole,
+        provider: AiProvider,
+        model: Type.String({
+          description: 'The provider\'s model name: "@cf/ibm-granite/granite-4.0-h-micro", or "fake".',
+        }),
+        since: instant("When it became active."),
+      }),
+    ),
+    prompts: Type.Array(
+      Type.Object({
+        mode: AiMode,
+        prompt_version: Type.Integer({ minimum: 1 }),
+        response_version: Type.Integer({ minimum: 1, description: "The response schema's version (ai §12.2)." }),
+        since: instant("When it became active."),
+      }),
+    ),
+    server_time: serverTime(),
+  }),
+);
+
+const usdMicros = (description: string) =>
+  Type.Integer({
+    minimum: 0,
+    description: `${description} In whole micro-dollars (US$ 0.000001), never a float (FQ95).`,
+  });
+
+export const StudioAiSpending = named(
+  "StudioAiSpending",
+  "The month's AI spending against its limit (ai §15.3; FQ63: US$25 a month across `dev` and the pilot), in US dollars, never converted to F CFA (FQ95). The limit is a server setting a PR changes. At 100 %, every model call stops until the month ends, a state of the month rather than a switch: the manual paths, catalog keyword search and every transaction stay (T69), and indexing jobs wait. The alerts reach the founder in Studio alone (FQ98).",
+  Type.Object({
+    month: Type.String({ pattern: "^[0-9]{4}-(?:0[1-9]|1[0-2])$", description: 'In UTC: "2026-12".' }),
+    limit_usd_micros: usdMicros("The month's limit."),
+    spent_usd_micros: usdMicros("Spent so far this month, as the API counts the provider's prices."),
+    used_basis_points: Type.Integer({
+      minimum: 0,
+      description: "Spent over the limit, in hundredths of a percent: 4 700 is 47 %.",
+    }),
+    thresholds: Type.Array(
+      Type.Object({ threshold: AiThreshold, crossed_at: opt(instant("When it was crossed this month.")) }),
+      { minItems: 3, maxItems: 3 },
+    ),
+    stopped: Type.Boolean({ description: "Inference stopped for the rest of the month." }),
+    stopped_at: opt(instant("With `stopped`: when.")),
+    resumes_at: instant(
+      "The next month's start, in Africa/Ouagadougou's time, which is UTC: inference resumes where its switch is still on (FQ98).",
+    ),
+    server_time: serverTime(),
+  }),
+);
+
+export const AiUsagePeriod = named(
+  "AiUsagePeriod",
+  "The periods usage is counted over, in UTC: today, the last 7 days, this month and last month.",
+  Type.Enum(["today", "last_7_days", "this_month", "last_month"]),
+);
+
+export const StudioAiUsage = named(
+  "StudioAiUsage",
+  "AI usage over a period, by mode, role and model (ai §17; cat §13.3), as counts and aggregates only: never a search, a transcript, a prompt, a budget or a person (T68). A row with no `mode` is the catalog's indexing (ADR-048). The test adapter's use is listed at no cost.",
+  Type.Object({
+    period: AiUsagePeriod,
+    from: instant("The period's start."),
+    to: instant("Its end: now, for an open period."),
+    rows: Type.Array(
+      Type.Object({
+        mode: opt(AiMode),
+        role: AiRole,
+        provider: AiProvider,
+        model: Type.String(),
+        requests: count("Calls to the model."),
+        input_tokens: count(
+          "A language or embedding model's input, in the provider's tokens: a count, never a credential.",
+        ),
+        output_tokens: count("A language model's output, in the provider's tokens: a count, never a credential."),
+        audio_seconds: count("Speech transcribed."),
+        cache_hits: count("Answers served from the validated cache, with no call."),
+        errors: count("Calls that failed or timed out."),
+        policy_rejects: count("Answers refused by validation (ai §16.2): their de-identified records are Stage 8's."),
+        latency_median_ms: opt(count("Median, over the calls.")),
+        latency_p95_ms: opt(count("95th percentile, over the calls.")),
+        cost_usd_micros: usdMicros("The period's cost."),
+      }),
+    ),
+    server_time: serverTime(),
+  }),
+);
+
+export const StudioUnmetSearch = named(
+  "StudioUnmetSearch",
+  "A search that found nothing published, as FQ94 lets Studio see it: by category and the normalized product term, with digits and anything like contact details taken out, counted over the month, and listed only once at least three accounts searched it, never which ones, and never the search's text, zone or time of day (T68). Studio's admin and support read it. Nothing is created from it: the founder decides in the catalog's editor.",
+  Type.Object({
+    category: opt(Category),
+    term: Type.String({ minLength: 1, maxLength: 80, description: '"ventilateur sur pied".' }),
+    searches: count("Searches this month."),
+    last_searched_on: Type.String({
+      pattern: "^[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])$",
+      description:
+        'The date of the last search, in Africa/Ouagadougou\'s time, which is UTC: "2026-12-01", never its time of day (FQ94).',
+    }),
+  }),
+);
+
+export const StudioUnmetSearchPage = named(
+  "StudioUnmetSearchPage",
+  "Unmet searches, by count, then the latest, then term.",
+  Type.Object({
+    items: Type.Array(StudioUnmetSearch),
+    next_cursor: opt(cursor("The next page's cursor; absent on the last page.")),
+    server_time: serverTime(),
+  }),
+);
+
+export const StudioCatalogMeasures = named(
+  "StudioCatalogMeasures",
+  "cat §13.3's catalog measures over a period, as counts: never a request, a search's words or a person.",
+  Type.Object({
+    period: AiUsagePeriod,
+    published_entries: count("Published families and variants."),
+    registered_entries: count("Published variants at least one active branch registered (catalog coverage)."),
+    selection_sessions: count("Mes produits sessions started."),
+    selection_completed: count("Those that ended in a registration (selection completion)."),
+    unmet_searches: count("Searches that found nothing published."),
+    submissions_open: count("Missing-product submissions waiting for Studio."),
+    oldest_submission_at: opt(instant("The oldest of those.")),
+    duplicates_merged: count("Variants merged into another."),
+    irrelevant_reports: count("Shops' reports of a request as not for them."),
+    eligibility_denials: count("Attempts the eligibility predicate refused (T65)."),
+    server_time: serverTime(),
+  }),
+);
+
+// ─── Studio: the vocabulary (ai §17; ADR-041) ────────────────────────────────────────────────────
+
+export const VocabularyStatus = named(
+  "VocabularyStatus",
+  "active: the interpreter reads it; retired: kept with its history, read by nothing.",
+  Type.Enum(["active", "retired"]),
+);
+
+const termFields = {
+  id: id(),
+  version: version(),
+  phrase: Type.String({ description: 'The local word or phrase, as buyers and shops say it: "ventilo".' }),
+  status: VocabularyStatus,
+  saved_at: instant("When it was last saved: created, changed or retired."),
+  saved_by: Operator,
+};
+
+export const VocabularyCategoryTerm = named(
+  "VocabularyCategoryTerm",
+  'A word for a category ("frigo" for Réfrigérateurs).',
+  Type.Object({ kind: Type.Literal("category"), ...termFields, category: Category }),
+);
+export const VocabularyValueTerm = named(
+  "VocabularyValueTerm",
+  'A word for an attribute\'s value in a category ("double puce": Double SIM, Oui).',
+  Type.Object({ kind: Type.Literal("attribute_value"), ...termFields, category: Category, value: AttributeValue }),
+);
+export const VocabularyClarifyTerm = named(
+  "VocabularyClarifyTerm",
+  'A phrase that must be clarified between categories ("portable": Téléphones or Ordinateurs), which the session asks with choose_category (ai §5.2).',
+  Type.Object({
+    kind: Type.Literal("clarify"),
+    ...termFields,
+    categories: Type.Array(Category, { minItems: 2, maxItems: 5 }),
+  }),
+);
+
+export const StudioVocabularyTerm = tagged(
+  "StudioVocabularyTerm",
+  "A term of Studio's vocabulary (ai §17): data the interpreter reads, never an instruction (T68), and never a product's alias, which is the catalog entry's own and makes a new catalog version (ADR-041). It makes no catalog version and enters no search index.",
+  "kind",
+  [VocabularyCategoryTerm, VocabularyValueTerm, VocabularyClarifyTerm],
+);
+
+export const StudioVocabularyPage = named(
+  "StudioVocabularyPage",
+  "Terms by phrase in French order, then id.",
+  Type.Object({
+    items: Type.Array(StudioVocabularyTerm),
+    next_cursor: opt(cursor("The next page's cursor; absent on the last page.")),
+  }),
+);
+
+export const StudioVocabularyChange = named(
+  "StudioVocabularyChange",
+  "One change of a term, for the audit trail (ai §16.2).",
+  Type.Object({
+    version: Type.Integer({ minimum: 1, description: "The term's version after it." }),
+    action: Type.Enum(["created", "changed", "retired"]),
+    reason: Type.String(),
+    by: Operator,
+    at: instant("When."),
+  }),
+);
+
+export const StudioVocabularyTermDetail = named(
+  "StudioVocabularyTermDetail",
+  "A term with its history, newest first.",
+  Type.Object({ term: StudioVocabularyTerm, changes: Type.Array(StudioVocabularyChange) }),
+);
+
+const phrase = () =>
+  Type.String({
+    minLength: 1,
+    maxLength: 60,
+    pattern: "^\\S(?:.*\\S)?$",
+    description:
+      "One line, no space at either end; compared without accents, case or punctuation, so a phrase another active term holds answers INVALID_REQUEST naming `phrase`.",
+  });
+
+export const VocabularyCategoryInput = named(
+  "VocabularyCategoryInput",
+  "A word for a category: an active category, or NOT_FOUND naming `category_id`.",
+  input({ kind: Type.Literal("category"), phrase: phrase(), category_id: id(), reason: reason() }),
+);
+export const VocabularyValueInput = named(
+  "VocabularyValueInput",
+  "A word for one of the category's published schema's values: another answers INVALID_REQUEST naming `value`.",
+  input({
+    kind: Type.Literal("attribute_value"),
+    phrase: phrase(),
+    category_id: id(),
+    value: AttributeValueInput,
+    reason: reason(),
+  }),
+);
+export const VocabularyClarifyInput = named(
+  "VocabularyClarifyInput",
+  "A phrase to clarify between two to five active categories.",
+  input({
+    kind: Type.Literal("clarify"),
+    phrase: phrase(),
+    category_ids: Type.Array(id(), { minItems: 2, maxItems: 5, uniqueItems: true }),
+    reason: reason(),
+  }),
+);
+
+export const StudioVocabularyTermInput = tagged(
+  "StudioVocabularyTermInput",
+  "A term as Studio adds it, or restates it whole to change it (`If-Match` the version read).",
+  "kind",
+  [VocabularyCategoryInput, VocabularyValueInput, VocabularyClarifyInput],
+);
+
+export const StudioVocabularyRetirement = named(
+  "StudioVocabularyRetirement",
+  "Retire a term, with the reason.",
+  input({ reason: reason() }),
+);
+
+// ─── Studio: the index (ai §17; cat §11.2, §13.2; ADR-048) ───────────────────────────────────────
+
+export const IndexingJobState = named(
+  "IndexingJobState",
+  "pending, waiting its turn; running; suspended while inference is stopped, by the spending limit or `ai_embeddings`'s switch, kept until it resumes; failed, with its reason, until retried; stale, its catalog version superseded before it was indexed, so it's taken out of retrieval and never retried; done.",
+  Type.Enum(["pending", "running", "suspended", "failed", "stale", "done"]),
+);
+
+export const IndexingFailure = named(
+  "IndexingFailure",
+  "Why a job failed, in Studio's own words, never the provider's text (T13, T57): the provider was unreachable, refused the call, answered an invalid vector, or took too long, each after its retries.",
+  Type.Enum(["provider_unavailable", "provider_refused", "invalid_output", "timed_out"]),
+);
+
+export const StudioIndexingJob = named(
+  "StudioIndexingJob",
+  "One catalog version's embedding job (ADR-048): one embedding per searchable version (cat §13.2).",
+  Type.Object({
+    id: id(),
+    version: version(),
+    entry: StudioCatalogEntryRef,
+    catalog_version: Type.Integer({ minimum: 1 }),
+    state: IndexingJobState,
+    failure: opt(IndexingFailure),
+    attempts: count("Calls made."),
+    queued_at: instant("When the version was published."),
+    finished_at: opt(instant("When it was done, failed or went stale.")),
+  }),
+);
+
+export const StudioIndexingJobPage = named(
+  "StudioIndexingJobPage",
+  "Jobs, newest first, with the index's health beside them.",
+  Type.Object({
+    items: Type.Array(StudioIndexingJob),
+    next_cursor: opt(cursor("The next page's cursor; absent on the last page.")),
+    pending: count("Jobs pending or running."),
+    suspended: count("Jobs suspended."),
+    failed: count("Jobs failed."),
+    oldest_pending_at: opt(instant("The oldest pending job's publication.")),
+    latency_p95_ms: opt(
+      count("From publication to done, 95th percentile over the last 7 days (ai §17.1's target: 60 s)."),
+    ),
+    server_time: serverTime(),
+  }),
+);

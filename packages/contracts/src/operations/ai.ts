@@ -1,0 +1,447 @@
+// Stage 2A's operations (ai §4, §11, §13, §15 to §17; cat §11.2, §13; ADR-047 to ADR-049, ADR-060;
+// T8, T54, T66 to T70): the three guidance sessions, each on its own paths (T66), the voice consent and
+// recordings, and Studio's AI pages. Every one is declared here first, with its examples, so the app
+// and web lanes build on the mock; the API serves each from the slice `services/api/src/routes.ts`
+// `PLANNED` names (docs/plans/stage-2a-api.md section 3), and answers as a path it doesn't serve
+// until then. No AI operation publishes, registers, offers, reserves, pays or moves stock (T67).
+import Type from "typebox";
+
+import { id, pageQuery } from "../common.ts";
+import type { Operation } from "../operation.ts";
+import { opt } from "../registry.ts";
+import * as a from "../schemas/ai.ts";
+
+// What every session's messages share (ai §13.1; T54, T68; FQ98).
+const MESSAGE =
+  "The `Idempotency-Key` is the app's message id, the same for every retry of these words; `If-Match` the session's version read, so a stale one answers VERSION_CONFLICT with `current_version` (ai §13.1's SESSION_VERSION_CONFLICT) and the app reads the session again. A retry under a key already answered replays the answer, with no second model call; one sent while the first is still processed answers STATE_CONFLICT, and the app reads the session again before sending the same key once more. The words reach the model only with the mode's own instructions and what its task needs (T68): contact-like text is taken out first, and the text is never logged. The answer is validated against the mode, the schema, the catalog's ids and ranges, repaired once, and otherwise becomes the step `manual`; nothing usable understood is the step `manual` too, and nothing published matching is `no_match` (ai §12.2). Counted (FQ98): a session takes 30 messages (`messages_left`), then STATE_CONFLICT with nothing sent, and the app offers the manual form or starts a new session; one model call at a time per account, a second, while the first runs, answering RATE_LIMITED with the seconds to wait, before anything is sent; a retry under a key already answered is never limited. With its workflow off or inference stopped, AI_UNAVAILABLE, nothing sent, and the session reads `failed` (T69).";
+const ANSWER =
+  "A tap applied directly, with no language model (ai §4.2): `If-Match` the session's version read, one `Idempotency-Key` per tap. A value the same as an inferred one confirms it; another replaces it as explicit, and a value the person chose is never replaced by a later answer. The candidates are retrieved again only when the terms they depend on changed, by meaning where the embedding answers and by the catalog's keyword search where it doesn't, never AI_UNAVAILABLE (T69).";
+const DISCARD =
+  "Its owner ends it (ai §13's discard), whatever it holds, so it takes no `If-Match`: it takes no message or answer from then on. A retry with the same key answers the discard it made; a completed session answers STATE_CONFLICT.";
+const RECORDING =
+  "A recording's signed upload URL, for its session's owner with the account's consent current (VOICE_CONSENT_REQUIRED otherwise) and the voice workflow on (AI_UNAVAILABLE otherwise, before anything is issued: T69). The recording is the account's own, in its own private storage, never an upload any other operation can attach (ADR-060). A declared length past 30 seconds answers AUDIO_TOO_LONG. As `createMyUpload`, the receipt keeps the recording's id, never the URL: a replay signs a fresh URL until the file arrives, then answers STATE_CONFLICT.";
+const TRANSCRIPTION =
+  "Transcribes the session's recording once it arrived (MEDIA_NOT_READY before), and answers the transcript in the same call (ai §11.1), for its owner alone (T70): it goes nowhere until the person sends it as a message. The recording's audio is deleted as the call ends, whatever its outcome (ADR-060); its transcript is kept with it for the session's life and no longer (FQ60). Longer than 30 seconds as received, AUDIO_TOO_LONG; speech not clear enough, AUDIO_UNCLEAR; the consent withdrawn since, VOICE_CONSENT_REQUIRED; the workflow off, AI_UNAVAILABLE; a session completed, discarded or failed, or a recording already transcribed under another key, STATE_CONFLICT. One model call at a time per account, as for messages. The receipt keeps the recording's id, never the text: a retry under the same key reads the transcript kept with the recording, with no second call, and once the session ended answers STATE_CONFLICT.";
+
+const SELECTION =
+  "For staff of the branch holding a catalog task, as `registerBranchProducts` is (the owner, a manager, a sales clerk; FQ41; T20): others of its staff get FORBIDDEN, anyone else NOT_FOUND (T7).";
+const OFFER =
+  "For staff of the branch holding `answer_requests` (T20), as `createOffer` is: the predicate first, so a request the branch can't read answers NOT_FOUND exactly as a missing one (T7, T65), one the predicate doesn't admit it to, or no longer open, unless the branch offered on it, and it never learns of a newer revision; a lead of the branch's that ended answers STATE_CONFLICT (FQ69); then a session on a revision the request has left, OFFER_STALE, and the shop starts one on the current revision. Others of its staff get FORBIDDEN.";
+
+const OFFER_READ =
+  "For staff of the branch holding `answer_requests` while it can read the lead, as `getLead` is (T20, T65): otherwise NOT_FOUND (T7); others of its staff get FORBIDDEN.";
+
+export const AI_OPERATIONS: Operation[] = [
+  // ── Trouve-moi ça's guidance, for the buyer (Stage 2A slice 2; B05 to B07) ──
+  {
+    id: "createIntentGuidance",
+    method: "post",
+    path: "/v1/intent-guidance",
+    summary: "Start a buyer's guidance session",
+    description:
+      "For the signed-in buyer composing a request (B05; ai §4.1, §7.1), when B05 opens, so the search key sends one message: a session in Trouve-moi ça's mode, bound to the buyer and never answered on another feature's route (T66). Its first step is `describe`, or with a product given, the next question. With `ai_request_guidance` off or inference stopped, AI_UNAVAILABLE before anything is kept, and B05 searches the catalog as it does today (T69). An added zone that isn't active answers ZONE_NOT_ACTIVE. A guest has no session (ai §16.2).",
+    idempotent: true,
+    body: a.IntentGuidanceCreate,
+    ok: { status: 201, json: a.IntentGuidance },
+    errors: ["AI_UNAVAILABLE", "ZONE_NOT_ACTIVE"],
+  },
+  {
+    id: "getIntentGuidance",
+    method: "get",
+    path: "/v1/intent-guidance/{guidance_id}",
+    summary: "Read a buyer's guidance session",
+    description:
+      "For its buyer alone, to resume it (B05 / Reprise; ai §4.1): the session as it stands, with its last step and candidates, and no new model call. An expired one reads `expired`. Anyone else gets NOT_FOUND (T7).",
+    ok: { status: 200, json: a.IntentGuidance },
+  },
+  {
+    id: "sendIntentGuidanceMessage",
+    method: "post",
+    path: "/v1/intent-guidance/{guidance_id}/messages",
+    summary: "Send the buyer's words to their session",
+    description: `For its buyer: interprets the words in Trouve-moi ça's mode, merges what they say into the terms without touching a value the buyer chose, retrieves the candidates from the published catalog (ai §6.2) and answers the session with its next step (ai §4.2). ${MESSAGE} An expired session answers SESSION_EXPIRED; a completed, discarded or failed one, STATE_CONFLICT.`,
+    idempotent: true,
+    versioned: true,
+    body: a.GuidanceMessageCreate,
+    ok: { status: 201, json: a.IntentGuidance },
+    errors: ["AI_UNAVAILABLE", "SESSION_EXPIRED", "STATE_CONFLICT"],
+  },
+  {
+    id: "answerIntentGuidance",
+    method: "post",
+    path: "/v1/intent-guidance/{guidance_id}/answers",
+    summary: "Apply the buyer's tap to their session",
+    description: `For its buyer: a category, a product, a value, "Je ne sais pas", a condition, a quantity or the budget chosen or confirmed, or a value removed (B05 / Question, Corriger l'extraction). ${ANSWER} The budget stays in the buyer's own session (T8). An expired session answers SESSION_EXPIRED; a completed, discarded or failed one, STATE_CONFLICT. Publishing is \`createIntent\`'s, with its own key (ai §4.3).`,
+    idempotent: true,
+    versioned: true,
+    body: a.IntentGuidanceAnswer,
+    ok: { status: 201, json: a.IntentGuidance },
+    errors: ["SESSION_EXPIRED", "STATE_CONFLICT"],
+  },
+  {
+    id: "discardIntentGuidance",
+    method: "post",
+    path: "/v1/intent-guidance/{guidance_id}/discard",
+    summary: "Discard a buyer's guidance session",
+    description: `For its buyer, when the search is cleared or the draft deleted (ai §4.1). ${DISCARD}`,
+    idempotent: true,
+    ok: { status: 201, json: a.IntentGuidance },
+    errors: ["STATE_CONFLICT"],
+  },
+  // ── Voice (Stage 2A slice 4; B05, M07, B29; ai §11; FQ96) ──
+  {
+    id: "getVoiceConsent",
+    method: "get",
+    path: "/v1/me/voice-consent",
+    summary: "Read the account's voice consent",
+    description:
+      "The signed-in account's consent to cloud transcription (ai §11.1; FQ96), for both modes, with the disclosure in force: B05 / Consentement, M07 / Consentement and Moi's preferences (B29 / Transcription vocale) read it.",
+    ok: { status: 200, json: a.VoiceConsent },
+  },
+  {
+    id: "recordVoiceConsent",
+    method: "post",
+    path: "/v1/me/voice-consent",
+    summary: "Give the account's voice consent",
+    description:
+      "After the disclosure, before a first recording (ai §11.1; FQ96): the version shown, which must be the one in force (STATE_CONFLICT otherwise). Kept with its time, for the account. A retry with the same key answers the consent it recorded.",
+    idempotent: true,
+    body: a.VoiceConsentCreate,
+    ok: { status: 201, json: a.VoiceConsent },
+    errors: ["STATE_CONFLICT"],
+  },
+  {
+    id: "withdrawVoiceConsent",
+    method: "post",
+    path: "/v1/me/voice-consent/withdrawal",
+    summary: "Withdraw the account's voice consent",
+    description:
+      "From Moi's preferences (B29 / Transcription vocale): no recording is issued or transcribed from then on, and any recording not yet transcribed is deleted (ADR-060). Typing works as before. A retry with the same key answers the withdrawal it made; with no consent given, it answers the consent as it is.",
+    idempotent: true,
+    ok: { status: 201, json: a.VoiceConsent },
+  },
+  {
+    id: "createIntentGuidanceRecording",
+    method: "post",
+    path: "/v1/intent-guidance/{guidance_id}/recordings",
+    summary: "Get a signed upload URL for a buyer's recording",
+    description: `For its buyer, from B05's microphone (B05 / Enregistrement). ${RECORDING} An expired session answers SESSION_EXPIRED; a completed, discarded or failed one, STATE_CONFLICT.`,
+    idempotent: true,
+    body: a.VoiceRecordingCreate,
+    ok: { status: 201, json: a.VoiceRecordingTicket },
+    errors: ["AI_UNAVAILABLE", "VOICE_CONSENT_REQUIRED", "AUDIO_TOO_LONG", "SESSION_EXPIRED", "STATE_CONFLICT"],
+  },
+  {
+    id: "transcribeIntentGuidanceRecording",
+    method: "post",
+    path: "/v1/intent-guidance/{guidance_id}/recordings/{recording_id}/transcription",
+    summary: "Transcribe a buyer's recording",
+    description: `For its buyer (B05 / Transcription en cours, Transcription). ${TRANSCRIPTION}`,
+    idempotent: true,
+    ok: { status: 201, json: a.VoiceTranscript },
+    errors: [
+      "AI_UNAVAILABLE",
+      "VOICE_CONSENT_REQUIRED",
+      "MEDIA_NOT_READY",
+      "AUDIO_TOO_LONG",
+      "AUDIO_UNCLEAR",
+      "SESSION_EXPIRED",
+      "STATE_CONFLICT",
+    ],
+  },
+  // ── Mes produits' search, for a branch (Stage 2A slice 5; M07) ──
+  {
+    id: "createProductSelectionGuidance",
+    method: "post",
+    path: "/v1/branches/{branch_id}/product-guidance",
+    summary: "Start a shop's Mes produits search session",
+    description: `For M07's search (ai §3, §19; cat §5.2): a session in Mes produits' mode, bound to the branch. ${SELECTION} With \`ai_merchant_guidance\` off for the branch or inference stopped, AI_UNAVAILABLE, and M07 searches by words as today (T69).`,
+    idempotent: true,
+    body: a.ProductSelectionGuidanceCreate,
+    ok: { status: 201, json: a.ProductSelectionGuidance },
+    errors: ["FORBIDDEN", "AI_UNAVAILABLE"],
+  },
+  {
+    id: "getProductSelectionGuidance",
+    method: "get",
+    path: "/v1/branches/{branch_id}/product-guidance/{guidance_id}",
+    summary: "Read a shop's Mes produits search session",
+    description: `As it stands, with no new model call. ${SELECTION}`,
+    ok: { status: 200, json: a.ProductSelectionGuidance },
+    errors: ["FORBIDDEN"],
+  },
+  {
+    id: "sendProductSelectionGuidanceMessage",
+    method: "post",
+    path: "/v1/branches/{branch_id}/product-guidance/{guidance_id}/messages",
+    summary: "Send a shop's words to its search session",
+    description: `Interprets the words in Mes produits' mode as filters on the published catalog and answers the candidates, ticking nothing (T65, T67). ${SELECTION} ${MESSAGE} An expired session answers SESSION_EXPIRED; a discarded or failed one, STATE_CONFLICT.`,
+    idempotent: true,
+    versioned: true,
+    body: a.GuidanceMessageCreate,
+    ok: { status: 201, json: a.ProductSelectionGuidance },
+    errors: ["FORBIDDEN", "AI_UNAVAILABLE", "SESSION_EXPIRED", "STATE_CONFLICT"],
+  },
+  {
+    id: "answerProductSelectionGuidance",
+    method: "post",
+    path: "/v1/branches/{branch_id}/product-guidance/{guidance_id}/answers",
+    summary: "Apply a shop's tap to its search session",
+    description: `A category, a brand, a value, "Je ne sais pas" or a condition chosen, or a filter removed. ${ANSWER} ${SELECTION} An expired session answers SESSION_EXPIRED; a discarded or failed one, STATE_CONFLICT. Registering is \`registerBranchProducts\`'s alone.`,
+    idempotent: true,
+    versioned: true,
+    body: a.ProductSelectionAnswer,
+    ok: { status: 201, json: a.ProductSelectionGuidance },
+    errors: ["FORBIDDEN", "SESSION_EXPIRED", "STATE_CONFLICT"],
+  },
+  {
+    id: "discardProductSelectionGuidance",
+    method: "post",
+    path: "/v1/branches/{branch_id}/product-guidance/{guidance_id}/discard",
+    summary: "Discard a shop's search session",
+    description: `When M07 closes, on a branch switch or at sign-out. ${DISCARD} ${SELECTION}`,
+    idempotent: true,
+    ok: { status: 201, json: a.ProductSelectionGuidance },
+    errors: ["FORBIDDEN", "STATE_CONFLICT"],
+  },
+  {
+    id: "createProductSelectionRecording",
+    method: "post",
+    path: "/v1/branches/{branch_id}/product-guidance/{guidance_id}/recordings",
+    summary: "Get a signed upload URL for a shop's recording",
+    description: `From M07's microphone (M07 / Enregistrement). ${RECORDING} ${SELECTION} An expired session answers SESSION_EXPIRED; a discarded or failed one, STATE_CONFLICT.`,
+    idempotent: true,
+    body: a.VoiceRecordingCreate,
+    ok: { status: 201, json: a.VoiceRecordingTicket },
+    errors: [
+      "FORBIDDEN",
+      "AI_UNAVAILABLE",
+      "VOICE_CONSENT_REQUIRED",
+      "AUDIO_TOO_LONG",
+      "SESSION_EXPIRED",
+      "STATE_CONFLICT",
+    ],
+  },
+  {
+    id: "transcribeProductSelectionRecording",
+    method: "post",
+    path: "/v1/branches/{branch_id}/product-guidance/{guidance_id}/recordings/{recording_id}/transcription",
+    summary: "Transcribe a shop's recording",
+    description: `M07 / Transcription. ${TRANSCRIPTION} ${SELECTION}`,
+    idempotent: true,
+    ok: { status: 201, json: a.VoiceTranscript },
+    errors: [
+      "FORBIDDEN",
+      "AI_UNAVAILABLE",
+      "VOICE_CONSENT_REQUIRED",
+      "MEDIA_NOT_READY",
+      "AUDIO_TOO_LONG",
+      "AUDIO_UNCLEAR",
+      "SESSION_EXPIRED",
+      "STATE_CONFLICT",
+    ],
+  },
+  // ── A lead's private offer, for a branch (Stage 2A slice 5; M06) ──
+  {
+    id: "createOfferGuidance",
+    method: "post",
+    path: "/v1/branches/{branch_id}/leads/{intent_id}/offer-guidance",
+    summary: "Start a shop's guidance on a lead's offer",
+    description: `From M06 (ai §7.2): a session in the private offer's mode, bound to the branch and the lead at its current revision, holding the lead as \`getLead\` shows it, never the budget or the buyer (T8, T68). ${OFFER} With \`ai_merchant_guidance\` off for the branch or inference stopped, AI_UNAVAILABLE, and M06's form works as built (T69). M06 takes no voice in Stage 2A.`,
+    idempotent: true,
+    ok: { status: 201, json: a.OfferGuidance },
+    errors: ["FORBIDDEN", "AI_UNAVAILABLE", "STATE_CONFLICT"],
+  },
+  {
+    id: "getOfferGuidance",
+    method: "get",
+    path: "/v1/branches/{branch_id}/offer-guidance/{guidance_id}",
+    summary: "Read a shop's guidance on a lead's offer",
+    description: `As it stands, with no new model call. ${OFFER_READ}`,
+    ok: { status: 200, json: a.OfferGuidance },
+    errors: ["FORBIDDEN"],
+  },
+  {
+    id: "sendOfferGuidanceMessage",
+    method: "post",
+    path: "/v1/branches/{branch_id}/offer-guidance/{guidance_id}/messages",
+    summary: "Send a shop's words about its offer",
+    description: `Interprets the shop's words ("145 000 l'unité, garantie 6 mois, valable 3 jours") in the private offer's mode into the form's structured values for the lead's matching registrations: never the note or the fees, never a value the shop didn't state, and no stock moved (T22, T67). ${OFFER} ${MESSAGE} An expired session answers SESSION_EXPIRED; a discarded or failed one, STATE_CONFLICT.`,
+    idempotent: true,
+    versioned: true,
+    body: a.GuidanceMessageCreate,
+    ok: { status: 201, json: a.OfferGuidance },
+    errors: ["FORBIDDEN", "AI_UNAVAILABLE", "SESSION_EXPIRED", "STATE_CONFLICT", "OFFER_STALE"],
+  },
+  {
+    id: "answerOfferGuidance",
+    method: "post",
+    path: "/v1/branches/{branch_id}/offer-guidance/{guidance_id}/answers",
+    summary: "Apply a shop's values to its offer guidance",
+    description: `The registration, the unit price, the warranty or the validity chosen, typed or confirmed on M06's form. ${ANSWER} ${OFFER} An expired session answers SESSION_EXPIRED; a discarded or failed one, STATE_CONFLICT. Sending the offer is \`createOffer\`'s, with its own key.`,
+    idempotent: true,
+    versioned: true,
+    body: a.OfferGuidanceAnswer,
+    ok: { status: 201, json: a.OfferGuidance },
+    errors: ["FORBIDDEN", "SESSION_EXPIRED", "STATE_CONFLICT", "OFFER_STALE"],
+  },
+  {
+    id: "discardOfferGuidance",
+    method: "post",
+    path: "/v1/branches/{branch_id}/offer-guidance/{guidance_id}/discard",
+    summary: "Discard a shop's offer guidance",
+    description: `When M06 closes, on a branch switch or at sign-out, a lead ended or revised. ${DISCARD} ${OFFER_READ}`,
+    idempotent: true,
+    ok: { status: 201, json: a.OfferGuidance },
+    errors: ["FORBIDDEN", "STATE_CONFLICT"],
+  },
+  // ── Studio (Stage 2A slices 2 and 6; S01, S02, S13, S14) ──
+  {
+    id: "getStudioAiModels",
+    method: "get",
+    path: "/v1/studio/ai/models",
+    summary: "Read the AI models and prompt versions in use",
+    description:
+      "For S14 / Modèles et consignes (ai §12.1, §17; FQ59): the one active model per role with its provider and since when, and each mode's prompt and response versions; the test adapter shown as `fake`. Read only; never an account id, a token or an endpoint (T57).",
+    studioRoles: ["admin"],
+    ok: { status: 200, json: a.StudioAiModels },
+  },
+  {
+    id: "getStudioAiBudget",
+    method: "get",
+    path: "/v1/studio/ai/budget",
+    summary: "Read the month's AI spending",
+    description:
+      "For S14 / Budget (ai §15.3; FQ63, FQ95, FQ98): the month's limit in US dollars, what is spent, the share used, each threshold with when it was crossed, and the stop at 100 % with when inference resumes. Read only: the limit is a server setting.",
+    studioRoles: ["admin", "finance"],
+    ok: { status: 200, json: a.StudioAiSpending },
+  },
+  {
+    id: "getStudioAiUsage",
+    method: "get",
+    path: "/v1/studio/ai/usage",
+    summary: "Read AI usage over a period",
+    description:
+      "For S13's AI overview (ai §17; cat §13.3): by mode, role and model, counts, latency and cost over the period, aggregates only (T68).",
+    studioRoles: ["admin", "finance"],
+    query: Type.Object({ period: a.AiUsagePeriod }),
+    ok: { status: 200, json: a.StudioAiUsage },
+  },
+  {
+    id: "listStudioUnmetSearches",
+    method: "get",
+    path: "/v1/studio/ai/unmet-searches",
+    summary: "List searches that found nothing",
+    description:
+      "For S13 / Recherches sans résultat (ai §17; cat §3.1; FQ94): this month's unmet searches by category and normalized term, from three accounts each, naming none (T68): admin and support read it (FQ94).",
+    studioRoles: ["admin", "support"],
+    query: Type.Object({ category_id: opt(id("Only this category and its subcategories.")), ...pageQuery }),
+    ok: { status: 200, json: a.StudioUnmetSearchPage },
+  },
+  {
+    id: "getStudioCatalogMeasures",
+    method: "get",
+    path: "/v1/studio/catalog-measures",
+    summary: "Read the catalog's measures over a period",
+    description: "For S13 / Catalogue et demande (cat §13.3): counts only.",
+    studioRoles: ["admin"],
+    query: Type.Object({ period: a.AiUsagePeriod }),
+    ok: { status: 200, json: a.StudioCatalogMeasures },
+  },
+  {
+    id: "listStudioVocabulary",
+    method: "get",
+    path: "/v1/studio/ai/vocabulary",
+    summary: "List the vocabulary's terms",
+    description: "For S02 / Vocabulaire (ai §17): by kind, status or the start of a phrase.",
+    studioRoles: ["admin"],
+    query: Type.Object({
+      kind: opt(Type.Enum(["category", "attribute_value", "clarify"])),
+      status: opt(a.VocabularyStatus),
+      q: opt(Type.String({ minLength: 1, maxLength: 60 })),
+      ...pageQuery,
+    }),
+    ok: { status: 200, json: a.StudioVocabularyPage },
+  },
+  {
+    id: "getStudioVocabularyTerm",
+    method: "get",
+    path: "/v1/studio/ai/vocabulary/{term_id}",
+    summary: "Read a vocabulary term and its history",
+    description: "Who changed it, when and why (ai §16.2).",
+    studioRoles: ["admin"],
+    ok: { status: 200, json: a.StudioVocabularyTermDetail },
+  },
+  {
+    id: "createStudioVocabularyTerm",
+    method: "post",
+    path: "/v1/studio/ai/vocabulary",
+    summary: "Add a vocabulary term",
+    description:
+      "A local word for a category or a value, or a phrase to clarify, with the reason (ai §17). A phrase another active term holds answers INVALID_REQUEST naming `phrase`; a category that isn't active, NOT_FOUND naming `category_id`. It makes no catalog version (ADR-041).",
+    studioRoles: ["admin"],
+    idempotent: true,
+    body: a.StudioVocabularyTermInput,
+    ok: { status: 201, json: a.StudioVocabularyTerm },
+  },
+  {
+    id: "updateStudioVocabularyTerm",
+    method: "put",
+    path: "/v1/studio/ai/vocabulary/{term_id}",
+    summary: "Change a vocabulary term",
+    description:
+      "The term restated whole, of the same kind (another answers INVALID_REQUEST naming `kind`), with `If-Match` the version read and the reason. A retired term answers STATE_CONFLICT.",
+    studioRoles: ["admin"],
+    versioned: true,
+    body: a.StudioVocabularyTermInput,
+    ok: { status: 200, json: a.StudioVocabularyTerm },
+    errors: ["STATE_CONFLICT"],
+  },
+  {
+    id: "retireStudioVocabularyTerm",
+    method: "post",
+    path: "/v1/studio/ai/vocabulary/{term_id}/retirement",
+    summary: "Retire a vocabulary term",
+    description:
+      "Kept with its history, read by nothing from then on. A retry with the same key answers the retirement it made; one already retired, STATE_CONFLICT.",
+    studioRoles: ["admin"],
+    idempotent: true,
+    versioned: true,
+    body: a.StudioVocabularyRetirement,
+    ok: { status: 201, json: a.StudioVocabularyTerm },
+    errors: ["STATE_CONFLICT"],
+  },
+  {
+    id: "listStudioIndexingJobs",
+    method: "get",
+    path: "/v1/studio/indexing-jobs",
+    summary: "List the catalog's indexing jobs",
+    description:
+      "For S02 / Indexation (ai §17; ADR-048): jobs by state, newest first, with the counts, the oldest pending job and the latency (ai §17.1).",
+    studioRoles: ["admin"],
+    query: Type.Object({ state: opt(a.IndexingJobState), ...pageQuery }),
+    ok: { status: 200, json: a.StudioIndexingJobPage },
+  },
+  {
+    id: "getStudioIndexingJob",
+    method: "get",
+    path: "/v1/studio/indexing-jobs/{job_id}",
+    summary: "Read an indexing job",
+    description: "With its failure's reason in Studio's words (T13, T57).",
+    studioRoles: ["admin"],
+    ok: { status: 200, json: a.StudioIndexingJob },
+  },
+  {
+    id: "retryStudioIndexingJob",
+    method: "post",
+    path: "/v1/studio/indexing-jobs/{job_id}/retry",
+    summary: "Retry a failed indexing job",
+    description:
+      "S02 / Indexation's \"Relancer\": a failed job back to pending, suspended while inference is stopped. A retry with the same key answers the retry it made; a job that isn't failed, STATE_CONFLICT.",
+    studioRoles: ["admin"],
+    idempotent: true,
+    versioned: true,
+    ok: { status: 201, json: a.StudioIndexingJob },
+    errors: ["STATE_CONFLICT"],
+  },
+];

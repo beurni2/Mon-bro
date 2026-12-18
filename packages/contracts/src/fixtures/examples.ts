@@ -4,6 +4,7 @@
 // an example can't drift from the contract. Adapted from Tadayo's
 // packages/contracts/src/fixtures/examples.ts (beurni2/tadayo at 9e4fda0, ADR-018).
 import { messageOf, type ErrorCodeName } from "../errors.ts";
+import { AI_EXAMPLES } from "./ai.ts";
 import { CATALOG_V2_EXAMPLES } from "./catalog-v2.ts";
 import { COUNTER_EXAMPLES } from "./counter.ts";
 import { INTENT_EXAMPLES } from "./intents.ts";
@@ -767,6 +768,25 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
         server_time: SERVER_TIME,
       },
     },
+    ai_spending: {
+      summary: "Stage 2A: the month's AI spending crossed 80 %, so S01 shows its line",
+      value: {
+        viewer_roles: ["admin", "finance"],
+        localities: { active: 1, inactive: 1 },
+        active_branches: 7,
+        queues: [
+          { queue: "catalog_proposals", open: 2 },
+          { queue: "verifications", open: 1 },
+          { queue: "support_cases", open: 1 },
+          { queue: "intent_reports", open: 1 },
+          { queue: "review_reports", open: 1 },
+          { queue: "message_reports", open: 1 },
+        ],
+        environment: "dev",
+        ai_spending: { month: "2026-12", threshold: 80, stopped: false },
+        server_time: SERVER_TIME,
+      },
+    },
   },
   listStudioLocalities: {
     pilot: {
@@ -996,6 +1016,7 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
   ...INTENT_EXAMPLES,
   ...COUNTER_EXAMPLES,
   ...SUPPORT_EXAMPLES,
+  ...AI_EXAMPLES,
 };
 
 const ERROR_EXTRAS: Partial<Record<ErrorCodeName, Record<string, unknown>>> = {

@@ -60,9 +60,25 @@ export const StudioQueue = named(
   }),
 );
 
+export const AiThreshold = named(
+  "AiThreshold",
+  "A share of the month's AI spending limit that raises an alert in Studio (ai §15.3; FQ63, FQ98): 50, 80 and 100 %.",
+  Type.Enum([50, 80, 100]),
+);
+
+export const StudioAiSpendingLine = named(
+  "StudioAiSpendingLine",
+  "S01's line once the month's AI spending crossed a threshold (ai §15.3; FQ98: the alerts reach the founder in Studio alone), leading to S14's spending (getStudioAiBudget). Not a queue.",
+  Type.Object({
+    month: Type.String({ pattern: "^[0-9]{4}-(?:0[1-9]|1[0-2])$", description: 'In UTC: "2026-12".' }),
+    threshold: AiThreshold,
+    stopped: Type.Boolean({ description: "Inference stopped for the rest of the month (at 100 %)." }),
+  }),
+);
+
 export const StudioOverview = named(
   "StudioOverview",
-  "Studio's overview (S01): the operator's roles, the market's shape and the queues. In Stage 0 its counts are zero: \"Aucun dossier à traiter\".",
+  "Studio's overview (S01): the operator's roles, the market's shape and the queues. In Stage 0 its counts are zero: \"Aucun dossier à traiter\". From Stage 2A, `ai_spending` once the month's AI spending crossed a threshold, for admin and finance (FQ98).",
   Type.Object({
     viewer_roles: Type.Array(StudioRole, { minItems: 1 }),
     localities: Type.Object({ active: count("Open localities."), inactive: count("Listed but not open.") }),
@@ -72,6 +88,7 @@ export const StudioOverview = named(
       description:
         "The API's environment (ADR-004). On `dev`, paid joins run only against the simulated partner (T44), and Studio says so.",
     }),
+    ai_spending: opt(StudioAiSpendingLine),
     server_time: serverTime(),
   }),
 );

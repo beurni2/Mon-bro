@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 import { STAFF_ROLES } from "./actor.ts";
 import { CAPABILITIES, CAPABILITIES_BY_ROLE } from "./capabilities.ts";
 
-const schemas = openapi.components.schemas as Record<string, { enum?: string[] }>;
+// Through unknown: since Stage 2A some named enums hold numbers (AiThreshold), and these lists are strings.
+const schemas = openapi.components.schemas as unknown as Record<string, { enum?: string[] }>;
 
 describe("the capabilities", () => {
   it("are the contract's, in its order, and every role the contract names has its own", () => {

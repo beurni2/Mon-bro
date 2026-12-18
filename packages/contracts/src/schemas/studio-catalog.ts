@@ -219,6 +219,12 @@ export const StudioCatalogVersion = named(
   }),
 );
 
+export const StudioIndexStatus = named(
+  "StudioIndexStatus",
+  "Whether retrieval finds the entry's published version by meaning (ADR-048; cat §3.2, §11.2): current, indexed; pending, its job waits or runs; failed, its job failed, until retried; suspended, while inference is stopped. Exact and keyword search find it whatever this says (cat §3.3).",
+  Type.Enum(["current", "pending", "failed", "suspended"]),
+);
+
 export const StudioCatalogEntry = named(
   "StudioCatalogEntry",
   "A family or a variant as Studio manages it: its published version, the draft of the next, and its state.",
@@ -241,6 +247,7 @@ export const StudioCatalogEntry = named(
     created_at: instant("When it was created."),
     updated_at: instant("When it last changed."),
     archived_at: opt(instant("When it was archived.")),
+    index_status: opt(StudioIndexStatus),
   }),
 );
 
