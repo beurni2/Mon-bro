@@ -18,6 +18,7 @@
 // entries alone, never a quote, a plan, a shop or a price (T66, FQ52). The flow
 // (src/requests/FindFlow.tsx) holds every piece of state; these screens only draw it.
 import { formatDateTime, formatFullDateTime } from "@monbro/domain/format";
+import { useState } from "react";
 import { Image, StyleSheet, useWindowDimensions, View } from "react-native";
 
 import type { BuyerAttribute, BuyerEntry, BuyerFamily } from "../api/requests.ts";
@@ -41,19 +42,26 @@ const photoKind = (entry: BuyerEntry) => entry.image?.kind ?? (entry.kind === "f
 
 /** The entry's catalog photo with its label, or the labelled placeholder (FQ56): `small` beside a
  * family's title, `wide` across a model's card, `full` across B08 / Produit ajouté's card (F28),
- * whose placeholder is as tall as the photo would be (4:3), or taller for large text. */
+ * whose placeholder is as tall as the photo would be (4:3), or taller for large text. A photo that
+ * can't be loaded (offline from a list kept on the phone, or since Studio withdrew it, ADR-046) shows
+ * the placeholder too, never an empty box. */
 export function EntryPhoto({ entry, size }: { entry: BuyerEntry; size: "small" | "wide" | "full" }) {
   const { fontScale } = useWindowDimensions();
+  const [failedUri, setFailedUri] = useState<string | null>(null);
   const kind = tb(`find.photoKind.${photoKind(entry)}`);
   const box = [styles.photo, size === "small" ? styles.photoSmall : styles.photoWide];
-  if (entry.image) {
+  const uri = entry.image ? (size === "small" ? entry.image.thumb : entry.image.wide) : null;
+  if (entry.image && uri !== failedUri) {
     const alt = entry.image.alt.trim();
     return (
       <View style={box} testID={`find-photo-${entry.id}`}>
         <Image
-          source={{ uri: size === "small" ? entry.image.thumb : entry.image.wide }}
+          source={{ uri: uri ?? "" }}
           resizeMode="contain"
           style={size === "small" ? styles.imageSmall : styles.imageWide}
+          onError={() => {
+            setFailedUri(uri);
+          }}
           accessible
           accessibilityLabel={alt ? tb("find.photoSpokenOf", { alt, kind }) : tb("find.photoSpoken", { kind })}
         />

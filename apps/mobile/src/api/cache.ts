@@ -37,8 +37,10 @@ export const CACHE_KEY = "mb.cache.v1";
 // with photos' addresses, is dropped at launch. "4": a stock line keeps its condition (ADR-052), so
 // lines kept before, with none, are dropped and read again. "5": a lead keeps the request's short
 // reference, required since the api lane's PR #153 (FQ48), so leads kept before, without one, are
-// dropped and read again.
-export const BUSTER = "5";
+// dropped and read again. "6": a reservation in the buyer's list keeps its product's condition and
+// photo, required since the api lane's PR #184, so lists kept before, without them, are dropped and
+// read again.
+export const BUSTER = "6";
 export const MAX_AGE = 7 * 24 * 60 * 60 * 1000;
 
 /** The saved cache's owner: its shape, the API and the session's tag. */

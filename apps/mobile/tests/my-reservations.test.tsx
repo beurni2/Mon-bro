@@ -11,7 +11,7 @@
 //   held by a case or lapsed; none for a guest, and Home stands on its own when the list can't be read.
 import { formatAmount, spokenAmount } from "@monbro/domain/format";
 import { onlineManager } from "@tanstack/react-query";
-import { act, fireEvent, renderRouter, screen, testRouter } from "expo-router/testing-library";
+import { act, fireEvent, renderRouter, screen, testRouter, within } from "expo-router/testing-library";
 
 import { queryClient } from "../src/api/client.ts";
 import { tb } from "../src/copy/index.ts";
@@ -114,8 +114,13 @@ test("Moi's Mes réservations lists À retirer apart from the history; each card
   expect(text("my-reservations-due-title")).toBe(tb("reserve.toCollect"));
   expect(text("my-reservations-history-title")).toBe(tb("reserve.history"));
 
-  // À retirer: the card to collect, as F38 draws it (but its photo and condition, not in the list).
+  // À retirer: the card to collect, as F38 draws it, with « Neuf · quantité 1 » and the labelled
+  // placeholder of a variant with no approved photo (FQ56), now that the list carries the product.
   expect(badge(`reservation-card-${due.id}-state`)).toBe(tb("reserve.badges.reserved"));
+  expect(text(`reservation-card-${due.id}-line`)).toBe("Neuf · quantité 1");
+  // Silent for a screen reader: the card's words name the product already.
+  expect(screen.queryAllByTestId("find-photo-var_hisense_43")).toHaveLength(0);
+  expect(screen.getAllByTestId("find-photo-var_hisense_43", { includeHiddenElements: true })).toHaveLength(3);
   expect(screen.getAllByText(TITLE).length).toBeGreaterThan(0);
   expect(screen.getAllByText(`${WEND_PISSY.name} · ${WEND_PISSY.zone.name}`).length).toBeGreaterThan(0);
   expect(screen.getAllByText(formatAmount(125_000), { normalizer: (shown) => shown }).length).toBeGreaterThan(0);
@@ -256,6 +261,11 @@ test("the list is kept on the phone by its cards' fields alone, and read offline
   expect(kept).not.toContain(due.intent_id);
   expect(kept).not.toContain(due.offer_id);
   expect(kept).not.toContain("stock_exception");
+  // The product: its condition and its variant's id and title; nothing else of the variant's card.
+  expect(kept).toContain('"condition":"new"');
+  expect(kept).toContain("var_hisense_43");
+  for (const field of ['"pack"', '"generic"', '"model"', '"brand"', '"on_card"', '"catalog_version"', '"alternative"'])
+    expect(kept).not.toContain(field);
 
   await act(() => {
     onlineManager.setOnline(false);
@@ -270,6 +280,51 @@ test("the list is kept on the phone by its cards' fields alone, and read offline
   await act(() => {
     onlineManager.setOnline(true);
   });
+});
+
+test("a reserved variant's approved photo shows on its card, labelled, and only its public derivatives are kept (ADR-046)", async () => {
+  signIn();
+  const due = reserved();
+  const product = due.product as { variant: Record<string, unknown> };
+  // The api lane's PR #184: the list's product is the reservation's, with the variant's approved image.
+  due.product = {
+    ...product,
+    variant: {
+      ...product.variant,
+      image: {
+        id: "img_hisense_kept",
+        kind: "exact",
+        alt_text: "Téléviseur Hisense noir, de face",
+        sizes: [160, 320, 640, 1200].map((width) => ({
+          width,
+          url: `https://storage.example/catalog/hisense/${String(width)}.webp`,
+        })),
+      },
+    },
+  };
+  await open("/moi/reservations");
+  expect(await screen.findByTestId(`reservation-card-${due.id}`)).toBeTruthy();
+  // Drawn with its kind's label, which the card's words don't repeat: the title names the product.
+  const hidden = { includeHiddenElements: true };
+  const card = () => within(screen.getByTestId(`reservation-card-${due.id}`));
+  const kind = tb("find.photoKind.exact");
+  const image = card().getByLabelText(
+    tb("find.photoSpokenOf", { alt: "Téléviseur Hisense noir, de face", kind }),
+    hidden,
+  );
+  expect((image.props.source as { uri: string }).uri).toMatch(/^https:\/\/storage\.example\/catalog\/hisense\//u);
+  expect(card().queryByText(tb("find.photoNone"), hidden)).toBeNull();
+  const kept = persisted();
+  expect(kept).toMatch(/https:\/\/storage\.example\/catalog\/hisense\/\d+\.webp/u);
+  expect(kept).toContain("Téléviseur Hisense noir, de face");
+  // The image's id isn't part of what the card draws.
+  expect(kept).not.toContain("img_hisense_kept");
+
+  // Offline from the copy kept, or once Studio withdrew the image, it can't load: the labelled
+  // placeholder, never an empty box.
+  await fireEvent(image, "error");
+  expect(card().getByText(tb("find.photoNone"), hidden)).toBeTruthy();
+  expect(card().getByText(kind, hidden)).toBeTruthy();
 });
 
 test("offline with nothing kept, the list says so; a read that failed says so, and Réessayer reads it again", async () => {
