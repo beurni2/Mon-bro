@@ -15,6 +15,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Catalog, size, word } from "../catalog/published.ts";
 import { buyer, call, label, operator, Places } from "../geography/places.ts";
 import { comparable, makeKit, type Json } from "../identity/kit.ts";
+import { logText } from "../logs.ts";
 import { shop, staff, verify, type Shop } from "../pro/shops.ts";
 
 const kit = makeKit();
@@ -421,7 +422,7 @@ describe("createReservation (B22; spec §4, §14, §28; T13, T22, T23, T46, T54,
     expect(pickup).toMatch(/^[0-9]{6}$/u);
     const [receipt] = await kit.sql<{ answer: string }[]>`
       SELECT answer FROM app.idempotency_record WHERE operation_id = 'createReservation' AND idempotency_key = ${key}`;
-    for (const text of [answer.body, receipt?.answer ?? "", JSON.stringify(events), kit.logs.join("\n")]) {
+    for (const text of [answer.body, receipt?.answer ?? "", JSON.stringify(events), logText(kit.logs)]) {
       expect(text).not.toContain(pickup);
     }
     // The same key and body answer the reservation made; another body under it, IDEMPOTENCY_MISMATCH.
@@ -980,7 +981,7 @@ describe("the pickup code (getPickupCode, reissuePickupCode; B23; spec §14; T13
       { issued_by: awa.id, voided: true },
       { issued_by: awa.id, voided: false },
     ]);
-    for (const text of [reissued.body, kit.logs.join("\n")]) {
+    for (const text of [reissued.body, logText(kit.logs)]) {
       expect(text).not.toContain(first);
       expect(text).not.toContain(next);
     }

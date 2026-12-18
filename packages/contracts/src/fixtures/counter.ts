@@ -81,6 +81,8 @@ const receipt = {
   product,
   quantity: 1,
   branch: branches.boutiqueAGounghin,
+  warranty_months: 12,
+  fees,
   total_xof: 165_000,
   paid_at_counter_xof: 165_000,
   paid_online_xof: 0,

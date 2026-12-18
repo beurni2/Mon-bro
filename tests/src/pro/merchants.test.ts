@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { makeKit, type Json } from "../identity/kit.ts";
 import { buyer, call, label, operator, Places, whileLocked } from "../geography/places.ts";
+import { logText } from "../logs.ts";
 import { addBranch, register, registration, shop, staff, type Person, type Shop } from "./shops.ts";
 
 const kit = makeKit();
@@ -199,7 +200,7 @@ describe("registering a merchant (createMerchant; M01; spec §18)", () => {
       expect(answer.json<Json>(), param).toMatchObject({ code: "INVALID_REQUEST", param });
       expect(answer.body).not.toMatch(/99\D?88\D?77/u);
     }
-    expect(kit.logs.slice(logged).join("\n")).not.toMatch(/99\D?88\D?77/u);
+    expect(logText(kit.logs.slice(logged))).not.toMatch(/99\D?88\D?77/u);
     expect(await merchantsOf(owner.id)).toBe(0);
   });
 

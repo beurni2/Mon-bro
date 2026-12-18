@@ -35,6 +35,7 @@ import { idempotencyKey, outbox, receiptKept, requestHash, runCommand, type Outc
 import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
 import { lockIntent } from "./intents.ts";
+import type { Fee } from "./offer-states.ts";
 import { pickupCodeMatches, redemptionDigest } from "./pickup-codes.ts";
 import { allowed, branchFacts, type Refused } from "./pro.ts";
 import { secondsLeft } from "./read-limits.ts";
@@ -97,6 +98,9 @@ interface PurchaseRow {
   readonly alternative: boolean;
   readonly quantity: number;
   readonly total_xof: number;
+  /** The fees and the warranty of the offer's version reserved (T72); no warranty without an offer version. */
+  readonly fees: Fee[];
+  readonly warranty_months: number | null;
   /** What the counter collects now: the purchase's amount while it's ready, else 0. */
   readonly amount_due_xof: number;
   readonly deadline_us: string;
@@ -140,7 +144,7 @@ function purchaseRows(tx: postgres.TransactionSql, rest: postgres.PendingQuery<p
   const at = pgInstant(now.epochMicroseconds);
   return tx<PurchaseRow[]>`
     SELECT p.id, p.reference, p.reservation_id, r.user_id, r.branch_id, r.variant_id, r.catalog_version, r.condition,
-           r.alternative, r.quantity, r.total_xof::int4 AS total_xof,
+           r.alternative, r.quantity, r.total_xof::int4 AS total_xof, r.fees, ov.warranty_months,
            (CASE WHEN ${readState(tx, at)} = 'ready' THEN p.amount_due_xof ELSE 0 END)::int4 AS amount_due_xof,
            ${us(tx, tx`r.deadline`)} AS deadline_us, ${us(tx, tx`p.created_at`)} AS created_us,
            ${readState(tx, at)} AS state, r.on_hold, b.merchant_id, b.name AS branch_name, z.id AS zone_id,
@@ -153,6 +157,7 @@ function purchaseRows(tx: postgres.TransactionSql, rest: postgres.PendingQuery<p
            d.id IS NOT NULL AND app.works_at_merchant(r.user_id, b.merchant_id, d.handed_over_at, ${at}) AS shop_staff
     FROM app.purchase p
     JOIN app.reservation r ON r.id = p.reservation_id
+    LEFT JOIN app.offer_version ov ON ov.offer_id = r.offer_id AND ov.version = r.offer_version
     LEFT JOIN app.redemption d ON d.purchase_id = p.id
     JOIN app.branch b ON b.id = r.branch_id
     JOIN app.zone z ON z.id = b.zone_id
@@ -162,11 +167,14 @@ function purchaseRows(tx: postgres.TransactionSql, rest: postgres.PendingQuery<p
 }
 
 /**
- * The contract's Receipt, once handed over: the product as reserved, the branch as it was then, what was
- * collected and when; never changed after (T59).
+ * The contract's Receipt, once handed over: the product, the warranty and the fees as reserved, the branch as
+ * it was then, what was collected and when; never changed after (T59, T72).
  */
 function receiptOf(row: PurchaseRow, deps: Pick<Deps, "storage">): Record<string, unknown> | undefined {
   if (row.handed_over_us === null) return undefined;
+  // Every Stage 2 reservation comes from an offer's version (0027's foreign key): a later source of
+  // reservations says where its warranty comes from, rather than losing its purchases to a join.
+  if (row.warranty_months === null) throw new Error("purchases: a receipt's offer version is missing");
   return {
     product: productOf(row, deps),
     quantity: row.quantity,
@@ -176,6 +184,8 @@ function receiptOf(row: PurchaseRow, deps: Pick<Deps, "storage">): Record<string
       zone_id: row.receipt_zone_id ?? row.zone_id,
       zone_name: row.receipt_zone_name ?? row.zone_name,
     }),
+    warranty_months: row.warranty_months,
+    fees: row.fees.map((fee) => ({ label: fee.label, amount_xof: fee.amount_xof })),
     total_xof: row.total_xof,
     paid_at_counter_xof: row.paid_at_counter_xof ?? 0,
     paid_online_xof: row.paid_online_xof ?? 0,

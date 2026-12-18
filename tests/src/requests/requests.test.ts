@@ -11,6 +11,7 @@ import type { TransactionSql } from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { comparable, makeKit, type Json } from "../identity/kit.ts";
 import { buyer, call, label, operator, Places, uid, whileLocked } from "../geography/places.ts";
+import { logText } from "../logs.ts";
 import { plantUpload, shop, verify, type Shop } from "../pro/shops.ts";
 import { Catalog, size, word } from "../catalog/published.ts";
 
@@ -428,7 +429,7 @@ describe("createIntent (spec §4; ai §7.3; T8, T54, T65)", () => {
     for (const event of written.slice(0, 2)) {
       expect(Object.keys(event.payload).sort()).toEqual(["branch_id", "intent_id", "revision", "routing"]);
     }
-    const everywhere = JSON.stringify(written) + kit.logs.join("\n");
+    const everywhere = JSON.stringify(written) + logText(kit.logs);
     expect(everywhere).not.toContain(String(BUDGET));
     expect(everywhere).not.toContain("note-sentinelle");
   });

@@ -12,6 +12,7 @@ import { plantSession } from "@monbro/api/testing";
 import { call, operator, Places } from "../geography/places.ts";
 import { makeKit, type Json } from "../identity/kit.ts";
 import { Counter, idOf, items, keyed, made, refusalOf, type Person, type Who } from "../counter/counter.ts";
+import { logText } from "../logs.ts";
 
 const kit = makeKit();
 const places = new Places(kit);
@@ -167,7 +168,7 @@ describe("searchStudioAccounts (S04 / Recherche masquée; FQ75; T13)", () => {
       WHERE actor_id = ${support.id} AND action = 'account.search'`;
     expect(audited).toEqual([{ action: "account.search", target_type: null, target_id: null, reason: null }]);
     expect(await receipts(support.id)).toBe(kept);
-    expect(kit.logs.slice(lines).filter((line) => line.includes(digits))).toEqual([]);
+    expect(kit.logs.slice(lines).filter((line) => logText([line]).includes(digits))).toEqual([]);
     expect(kit.logs.slice(lines).length).toBeGreaterThan(0);
   });
 

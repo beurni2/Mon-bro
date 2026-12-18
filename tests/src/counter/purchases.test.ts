@@ -306,6 +306,21 @@ const BRANCH_PURCHASE_KEYS = [
   "handed_over_by",
 ];
 
+/** The contract's Receipt, in its order. */
+const RECEIPT_KEYS = [
+  "product",
+  "quantity",
+  "branch",
+  "warranty_months",
+  "fees",
+  "total_xof",
+  "paid_at_counter_xof",
+  "paid_online_xof",
+  "outstanding_xof",
+  "counter_receipt_reference",
+  "handed_over_at",
+];
+
 beforeAll(async () => {
   tag = label();
   admin = await operator(kit, "admin");
@@ -333,6 +348,8 @@ describe("redeemPurchase (M17; spec §4, §9, §14, §28; T22, T25, T46, T54; A1
     expect(answer.statusCode, answer.body).toBe(201);
     const value = answer.json<Json>();
     expect(Object.keys(value)).toEqual(BRANCH_PURCHASE_KEYS);
+    expect(Object.keys(value["receipt"] as Json)).toEqual(RECEIPT_KEYS);
+    expect((value["receipt"] as Json)["fees"]).toEqual([FEE]);
     expect(value).toMatchObject({
       id: purchaseId,
       reference: reservation["reference"],
@@ -348,6 +365,8 @@ describe("redeemPurchase (M17; spec §4, §9, §14, §28; T22, T25, T46, T54; A1
         product: { variant: { id: idOf(hisense) } },
         quantity: 1,
         branch: { id: at.branchId },
+        warranty_months: 12,
+        fees: [FEE],
         total_xof: TOTAL,
         paid_at_counter_xof: TOTAL,
         paid_online_xof: 0,
@@ -439,6 +458,48 @@ describe("redeemPurchase (M17; spec §4, §9, §14, §28; T22, T25, T46, T54; A1
     expect(mine.statusCode).toBe(200);
     expect(mine.json<Json>()).toMatchObject({ state: "collected", receipt: value["receipt"], reviewable: true });
     expect(mine.json<Json>()).not.toHaveProperty("handed_over_by");
+  });
+
+  it("keeps on the receipt the warranty and the fees of the offer's version reserved, as the buyer and the counter read it (F49; spec §14; T72)", async () => {
+    const zone = await area();
+    const at = await seller(zone.id, 1);
+    const awa = await shopper([zone.id]);
+    const intent = await published(awa);
+    const first = await offered(intent, at);
+    // The offer's second version, before the reservation: another warranty, another fee.
+    const fees = [FEE, { label: "Installation", amount_xof: 1_000 }];
+    const total = PRICE + FEE.amount_xof + 1_000;
+    const second = made(
+      await call(kit, "POST", `/v1/branches/${at.branchId}/offers/${idOf(first)}/revisions`, at.owner.access, {
+        payload: {
+          intent_revision: intent["revision"],
+          quantity: intent["quantity"],
+          unit_price_xof: PRICE,
+          fees,
+          valid_until: intent["expires_at"],
+          warranty_months: 6,
+        },
+        headers: { ...keyed(randomUUID()), "if-match": '"1"' },
+      }),
+    );
+    expect(second).toMatchObject({ version: 2, warranty_months: 6, total_xof: total });
+    const reservation = await reserved(awa, second);
+    const purchaseId = reservation["purchase_id"] as string;
+    const desk = await cashier(at);
+    const handed = made(
+      await redeem(
+        desk,
+        purchaseId,
+        redemption(at.branchId, await codeOf(awa, reservation), { expected_balance_xof: total }),
+      ),
+    );
+    const receipt = handed["receipt"] as Json;
+    expect(Object.keys(receipt)).toEqual(RECEIPT_KEYS);
+    expect(receipt).toMatchObject({ warranty_months: 6, total_xof: total, paid_at_counter_xof: total });
+    expect(receipt["fees"]).toEqual(fees);
+    // Both sides read the same receipt, at the counter and in Moi.
+    expect((await atCounter(desk, at.branchId, purchaseId)).json<Json>()["receipt"]).toEqual(receipt);
+    expect((await purchase(awa, purchaseId)).json<Json>()["receipt"]).toEqual(receipt);
   });
 
   it("is the owner's and a cashier's: a manager and a clerk FORBIDDEN before the purchase is looked up, another shop's staff and the buyer NOT_FOUND, a guest UNAUTHENTICATED; nothing written", async () => {
