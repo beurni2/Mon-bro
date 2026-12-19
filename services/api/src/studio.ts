@@ -5,7 +5,8 @@
 // decision (slice 5v); the catalog proposals queue counts the missing products waiting for S02's decision,
 // shops' proposals (slice 6) and buyers' suggestions (slice 2d); the support cases queue counts the cases
 // not resolved (S04, slice 8); the reported requests (S05, one per request), reviews and thread messages
-// count those Studio hasn't decided (none is decided before slice 8's part 3).
+// count those Studio hasn't decided (none is decided before slice 8's part 3). From Stage 2A, the month's AI
+// spending line once it crossed 50 %, for admin and finance alone (FQ98; ./studio-ai.ts `spendingLine`).
 
 import { OPERATIONS } from "@monbro/contracts";
 import type { FastifyReply, FastifyRequest } from "fastify";
@@ -14,6 +15,7 @@ import { GUEST } from "./authz/actor.ts";
 import { decide } from "./authz/decide.ts";
 import type { Deps } from "./deps.ts";
 import { send } from "./respond.ts";
+import { spendingLine } from "./studio-ai.ts";
 import { contractInstant } from "./time/instants.ts";
 
 const ROLES = OPERATIONS.find((op) => op.id === "getStudioOverview")?.studioRoles ?? [];
@@ -62,6 +64,7 @@ export async function getStudioOverview(
       intentReports: counts?.intent_reports ?? 0,
       reviewReports: counts?.review_reports ?? 0,
       messageReports: counts?.message_reports ?? 0,
+      aiSpending: await spendingLine(tx, actor, now),
       now,
     };
   });
@@ -79,6 +82,7 @@ export async function getStudioOverview(
       { queue: "message_reports", open: answer.messageReports },
     ],
     environment: deps.environment,
+    ai_spending: answer.aiSpending,
     server_time: contractInstant(answer.now.epochMicroseconds),
   });
 }

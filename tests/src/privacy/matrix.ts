@@ -4020,13 +4020,17 @@ export const MATRIX: readonly Row[] = [
     operationId: "getStudioOverview",
     states: [
       {
+        // With the world's month past 80 %: S01's AI spending line for admin and finance, never support (FQ98).
         name: "the overview",
         database: "answers",
-        cells: byKind(
-          UNAUTHENTICATED,
-          { status: 403, code: "FORBIDDEN", audience: "studio" },
-          { status: 200, audience: "studio" },
-        ),
+        cells: {
+          ...byKind(
+            UNAUTHENTICATED,
+            { status: 403, code: "FORBIDDEN", audience: "studio" },
+            { status: 200, audience: "studio" },
+          ),
+          "studio.support": { status: 200, audience: "studio.support" },
+        },
       },
     ],
   },
@@ -6056,6 +6060,25 @@ export const MATRIX: readonly Row[] = [
     // Studio's operators (S14), masked (T13): their names and their numbers' last two digits.
     operationId: "listStudioStaff",
     states: [{ name: "the operators", database: "answers", cells: ADMIN_ONLY(studio(200)) }],
+  },
+  {
+    // S14's models and prompt versions in use (ai §12.1, §17; FQ59), to the admin alone: never an account
+    // id, a token or an endpoint (T57).
+    operationId: "getStudioAiModels",
+    states: [{ name: "the models in use", database: "answers", cells: ADMIN_ONLY(studio(200)) }],
+  },
+  {
+    // S14's month of AI spending (ai §15.3; FQ63, FQ95, FQ98), to the admin and finance: the world's month
+    // past 80 %, each crossing with its time. Support is refused here, and its overview is scanned without
+    // S01's line (`studio.support`).
+    operationId: "getStudioAiBudget",
+    states: [
+      {
+        name: "the month past 80 %",
+        database: "answers",
+        cells: studioCells({ admin: studio(200), finance: studio(200), support: FORBIDDEN_STUDIO }),
+      },
+    ],
   },
   {
     // S02's categories (cat §3.1): each with its published schema, its draft and their operators, to

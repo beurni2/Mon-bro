@@ -5,7 +5,8 @@
 // later stages ask: a feature is available at a branch only when its locality's switch is on and no
 // switch on its zone, merchant or branch is off; a branch is suspended once every feature is off at
 // it or at its merchant. Since 0036, the four AI workflows' switches at the platform's own scope
-// (ai §17; T69): an AI feature there and nowhere else, available only while its switch is on. Each
+// (ai §17; T69): an AI feature there and nowhere else, available only while its switch is on and,
+// since 0037, while the month of the time asked about hasn't stopped at its AI spending limit. Each
 // test writes its own rows, with random ids, in a transaction that is rolled back; the platform's
 // rows are one per AI feature, so a test takes the switches' lock, as the API does, and starts from
 // whatever state the database holds.
@@ -419,8 +420,8 @@ describe("an AI workflow's switch (0036; ai §17; T69)", () => {
                                              changed_at = ${last.at} WHERE id = ${row.id}`;
     }
   };
-  const aiAvailable = async (tx: TransactionSql, key: string) =>
-    (await tx<{ open: boolean }[]>`SELECT app.ai_available(${key}) AS open`)[0]?.open;
+  const aiAvailable = async (tx: TransactionSql, key: string, at: string | null = AT) =>
+    (await tx<{ open: boolean }[]>`SELECT app.ai_available(${key}, ${at}::timestamptz) AS open`)[0]?.open;
 
   it("takes an AI feature at the platform alone: no market's row, `platform` as its scope's id, nobody counted", async () => {
     await rolledBack(sql, async (tx) => {
@@ -535,6 +536,40 @@ describe("an AI workflow's switch (0036; ai §17; T69)", () => {
       for (const key of AI_KEYS) await setPlatform(tx, key, false);
       expect(await suspended(tx, where.brn)).toBe(true);
       expect(await available(tx, "requests", where.brn)).toBe(false);
+      await tx`SET CONSTRAINTS ALL IMMEDIATE`;
+    });
+  });
+
+  it("is off from its month's stop at the AI spending limit until the next month starts, in UTC", async () => {
+    await rolledBack(sql, async (tx) => {
+      await tx`SET CONSTRAINTS ALL DEFERRED`;
+      for (const key of AI_KEYS) await setPlatform(tx, key, true);
+      // A month no other test writes: open, then past 80 %, then stopped.
+      const [opened, crossed, stopped] = ["9991-03-10T08:00:00Z", "9991-03-20T08:00:00Z", "9991-03-31T23:00:00Z"];
+      await tx`INSERT INTO app.ai_budget_month (month, limit_usd_micros, spent_usd_micros, created_at, changed_at)
+               VALUES ('9991-03', 1000, 0, ${opened}, ${opened})`;
+      for (const key of AI_KEYS) expect(await aiAvailable(tx, key, stopped), key).toBe(true);
+      await tx`UPDATE app.ai_budget_month SET spent_usd_micros = 900, changed_at = ${crossed},
+                                            crossed_50_at = ${crossed}, crossed_80_at = ${crossed}
+               WHERE month = '9991-03'`;
+      for (const key of AI_KEYS) expect(await aiAvailable(tx, key, stopped), key).toBe(true);
+      await tx`UPDATE app.ai_budget_month SET spent_usd_micros = 1000, changed_at = ${stopped},
+                                            crossed_100_at = ${stopped}
+               WHERE month = '9991-03'`;
+      // Every workflow stops for the whole month, from its first instant to its last, whatever its switch.
+      for (const at of ["9991-03-01T00:00:00Z", stopped, "9991-03-31T23:59:59.999999Z"]) {
+        for (const key of AI_KEYS) expect(await aiAvailable(tx, key, at), `${key} at ${at}`).toBe(false);
+      }
+      // The month before and the next month are their own: a month with no row has spent nothing.
+      for (const at of ["9991-02-28T23:59:59.999999Z", "9991-04-01T00:00:00Z"]) {
+        for (const key of AI_KEYS) expect(await aiAvailable(tx, key, at), `${key} at ${at}`).toBe(true);
+      }
+      // A time given in another zone is the UTC instant it names.
+      expect(await aiAvailable(tx, "ai_voice", "9991-04-01T00:30:00+01:00")).toBe(false);
+      // No time, or a key off, is off.
+      expect(await aiAvailable(tx, "ai_voice", null)).toBe(false);
+      await setPlatform(tx, "ai_voice", false);
+      expect(await aiAvailable(tx, "ai_voice", "9991-04-01T00:00:00Z")).toBe(false);
       await tx`SET CONSTRAINTS ALL IMMEDIATE`;
     });
   });

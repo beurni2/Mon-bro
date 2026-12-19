@@ -29,6 +29,8 @@ Written on 18 December 2026 by the api thread, after the founder passed Gate A a
 
 **Update, 18 December 2026 (after PR #211):** slice 2 is two PRs. Part 1, `api/st2a-ai-switches`, is migration 0036, the AI switches alone (`docs/plans/stage-2a-switches.md`), so S14 switches them on `dev` first; part 2, `api/st2a-ai-module`, is the rest of section 4 on migration 0037. Later migrations move on by one: 3b's is 0038, 4's 0039 and 6's 0040.
 
+**Update, 19 December 2026 (after PR #212):** slice 2 is three PRs. Part 2, `api/st2a-ai-budget`, is migration 0037: the usage rows, the month's spending and its stop, `getStudioAiModels`, `getStudioAiBudget` and S01's line (`docs/plans/stage-2a-budget.md`), with ADR-061 (the guidance session and the month's AI spending in T24's lock order); part 3, `api/st2a-ai-module`, is Trouve-moi ça's sessions on the fake adapter, on migration 0038, charging what part 2 counts. Later migrations move on by one again: 3b's is 0039, 4's 0040 and 6's 0041. The prompt versions are code, not section 4's `app.ai_prompt_version` table (`docs/plans/stage-2a-budget.md` section 3).
+
 Each slice is one PR, with the loop of `CLAUDE.md` ("How you work"): tests first, a fresh review, the DB and privacy suites on fresh databases, the journal in every commit, the founder's card.
 
 ## 3. Slice 1, the contract (`api/st2a-contract`)
