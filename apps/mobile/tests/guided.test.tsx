@@ -304,6 +304,18 @@ test.each([
   expect(sent("POST", MESSAGES)).toHaveLength(1);
 });
 
+test("the buyer's own « Remplir moi-même » is B05 as today, searching the words said, with no line", async () => {
+  signIn();
+  world.guidance.next = [resolutionTurn()];
+  await open();
+  await search("smart tv 43");
+  await press("guide-manual");
+  expect(screen.queryByTestId("guide-note-manual")).toBeNull();
+  expect(screen.queryByTestId("guide-note-unavailable")).toBeNull();
+  expect(sent("GET", "/v1/catalog/entries")).toHaveLength(1);
+  expect(screen.getByTestId(`find-family-${TV_FAMILY.id}`)).toBeTruthy();
+});
+
 test("the candidates are drawn as B05's results, and a catalog title is drawn as a title, whatever it says", async () => {
   signIn();
   const turn = understoodTurn();
@@ -345,25 +357,151 @@ test("an answer that comes after « Annuler », or after newer words, is dropped
   await settle();
   expect(screen.queryByText(tb("guide.reviewTitle"))).toBeNull();
   expect(screen.getByTestId("find-words").props.value).toBe("télé 43 pouces");
+  // The same words searched again: the answer that came, with no second call.
+  await fireEvent(screen.getByTestId("find-words"), "submitEditing");
+  await settle();
+  expect(sent("POST", MESSAGES)).toHaveLength(1);
+  expect(screen.getByText(tb("guide.reviewTitle"))).toBeTruthy();
 });
 
-test("newer words win over an answer still on its way", async () => {
+test("after « Annuler », other words go to the session the dropped answer gave, at its version", async () => {
   signIn();
-  world.guidance.next = [resolutionTurn()];
+  await open();
+  const late = held();
+  reply(`POST ${MESSAGES}`, late.reply);
+  await search("télé 43 pouces");
+  await press("guide-cancel");
+  await late.release();
+  await settle();
+  await search("télé 50 pouces");
+  const messages = sent("POST", MESSAGES);
+  expect(messages).toHaveLength(2);
+  expect(messages.map((call) => call.ifMatch)).toEqual(['"1"', '"2"']);
+  expect(messages[1]?.key).not.toBe(messages[0]?.key);
+  expect(screen.getByText(tb("guide.reviewTitle"))).toBeTruthy();
+});
+
+test("newer words wait for the answer on its way, then go as their own message at its version; only theirs is drawn", async () => {
+  signIn();
+  world.guidance.next = [understoodTurn(), resolutionTurn()];
   await open();
   const first = held();
   reply(`POST ${MESSAGES}`, first.reply);
   await search("une télé");
-  // The buyer searches again before the first answer: the newer words are their own message.
+  // The buyer searches again before the first answer: nothing more goes while it's on its way.
   await search("une télé, résolution à préciser");
-  const messages = sent("POST", MESSAGES);
-  expect(messages).toHaveLength(2);
-  expect(messages[1]?.key).not.toBe(messages[0]?.key);
-  expect(screen.getByTestId("guide-question")).toBeTruthy();
+  expect(sent("POST", MESSAGES)).toHaveLength(1);
+  expect(screen.getByTestId("guide-waiting")).toBeTruthy();
   await first.release();
   await settle();
+  const messages = sent("POST", MESSAGES);
+  expect(messages).toHaveLength(2);
+  expect(messages[1]?.body).toEqual({ text: "une télé, résolution à préciser" });
+  expect(messages[1]?.key).not.toBe(messages[0]?.key);
+  expect(messages.map((call) => call.ifMatch)).toEqual(['"1"', '"2"']);
+  // The first words' answer is never drawn; the newer words' is.
   expect(screen.getByTestId("guide-question")).toBeTruthy();
   expect(screen.queryByText(tb("guide.reviewTitle"))).toBeNull();
+});
+
+test("the same words searched again while on their way go once, and their answer is drawn (T54)", async () => {
+  signIn();
+  await open();
+  const first = held();
+  reply(`POST ${MESSAGES}`, first.reply);
+  await search("télé 43 pouces");
+  await fireEvent(screen.getByTestId("find-words"), "submitEditing");
+  await settle();
+  expect(sent("POST", MESSAGES)).toHaveLength(1);
+  await first.release();
+  await settle();
+  expect(sent("POST", MESSAGES)).toHaveLength(1);
+  expect(screen.getByText(tb("guide.reviewTitle"))).toBeTruthy();
+});
+
+test("words searched while the session opens wait for it: one opening, then one message", async () => {
+  signIn();
+  const opening = held();
+  reply(`POST ${CREATE}`, opening.reply);
+  await open();
+  await search("télé 43 pouces");
+  expect(screen.getByTestId("guide-waiting")).toBeTruthy();
+  expect(sent("POST", MESSAGES)).toHaveLength(0);
+  await fireEvent(screen.getByTestId("find-words"), "submitEditing");
+  await settle();
+  await opening.release();
+  await settle();
+  expect(sent("POST", CREATE)).toHaveLength(1);
+  expect(sent("POST", MESSAGES)).toHaveLength(1);
+  expect(screen.getByText(tb("guide.reviewTitle"))).toBeTruthy();
+});
+
+test("a message refused because the session moved on is read again and sent once more under the same key, at the version read", async () => {
+  signIn();
+  await open();
+  // Another phone's tap meanwhile.
+  if (world.guidance.session) world.guidance.session.version = 2;
+  await search("télé 43 pouces");
+  const messages = sent("POST", MESSAGES);
+  expect(messages).toHaveLength(2);
+  expect(messages[1]?.key).toBe(messages[0]?.key);
+  expect(messages.map((call) => call.ifMatch)).toEqual(['"1"', '"2"']);
+  expect(sent("GET", "/v1/intent-guidance/aig_1")).toHaveLength(1);
+  expect(screen.getByText(tb("guide.reviewTitle"))).toBeTruthy();
+});
+
+test("words refused while another try is still processed wait for it, read every 2 seconds, then go once more under the same key", async () => {
+  signIn();
+  await open();
+  const opened = world.guidance.session;
+  if (!opened) throw new Error("opened");
+  reply(`POST ${MESSAGES}`, refusal(409, "STATE_CONFLICT"));
+  opened.status = "understanding";
+  await search("télé 43 pouces");
+  expect(screen.getByTestId("guide-waiting")).toBeTruthy();
+  expect(sent("GET", "/v1/intent-guidance/aig_1")).toHaveLength(1);
+  opened.status = "awaiting_clarification";
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(2000);
+  });
+  await settle();
+  const messages = sent("POST", MESSAGES);
+  expect(sent("GET", "/v1/intent-guidance/aig_1")).toHaveLength(2);
+  expect(messages).toHaveLength(2);
+  expect(messages[1]?.key).toBe(messages[0]?.key);
+  expect(screen.getByText(tb("guide.reviewTitle"))).toBeTruthy();
+});
+
+test("a try still processed after five reads stops with « Réessayer », which sends the same words under the same key", async () => {
+  signIn();
+  await open();
+  const opened = world.guidance.session;
+  if (!opened) throw new Error("opened");
+  reply(`POST ${MESSAGES}`, refusal(409, "STATE_CONFLICT"));
+  opened.status = "understanding";
+  await search("télé 43 pouces");
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(5 * 2000);
+  });
+  await settle();
+  expect(sent("GET", "/v1/intent-guidance/aig_1")).toHaveLength(6);
+  expect(screen.getByTestId("guide-interrupted")).toBeTruthy();
+  expect(sent("POST", MESSAGES)).toHaveLength(1);
+  opened.status = "awaiting_clarification";
+  await press("guide-retry");
+  const messages = sent("POST", MESSAGES);
+  expect(messages).toHaveLength(2);
+  expect(messages[1]?.key).toBe(messages[0]?.key);
+  expect(screen.getByText(tb("guide.reviewTitle"))).toBeTruthy();
+});
+
+test("a message refused as expired shows Session expirée", async () => {
+  signIn();
+  await open();
+  reply(`POST ${MESSAGES}`, refusal(409, "SESSION_EXPIRED"));
+  await search("télé 43 pouces");
+  expect(screen.getByTestId("guide-expired")).toBeTruthy();
+  expect(screen.getByTestId("find-words").props.value).toBe("télé 43 pouces");
 });
 
 test("a lost answer is sent again under the same key and version; a double tap sends once (T54)", async () => {
@@ -518,7 +656,8 @@ test("a session the server no longer has starts a new one", async () => {
   expect(sent("GET", "/v1/intent-guidance/aig_gone")).toHaveLength(1);
   expect(sent("POST", CREATE)).toHaveLength(1);
   expect(screen.getByTestId("guide-describe")).toBeTruthy();
-  expect((await kept())?.draft.guidance).toEqual({ id: "aig_1", version: 1 });
+  // A session never used is let go: no Reprise names it.
+  expect((await kept())?.draft.guidance).toBeUndefined();
 });
 
 test("emptying the field clears a session that holds values, once, and opens a new one", async () => {
@@ -531,7 +670,7 @@ test("emptying the field clears a session that holds values, once, and opens a n
   expect(sent("POST", "/v1/intent-guidance/aig_1/discard")).toHaveLength(1);
   expect(sent("POST", CREATE)).toHaveLength(2);
   expect(screen.getByTestId("guide-describe")).toBeTruthy();
-  expect((await kept())?.draft.guidance).toEqual({ id: "aig_2", version: 1 });
+  expect((await kept())?.draft.guidance).toBeUndefined();
   // Again on an empty session: nothing to clear.
   await fireEvent(screen.getByTestId("find-words"), "submitEditing");
   await settle();
@@ -545,13 +684,94 @@ test("offline, the words stay in the field and nothing is sent; back online they
     onlineManager.setOnline(false);
   });
   await search("télé 43 pouces");
-  expect(screen.getByTestId("guide-interrupted")).toBeTruthy();
-  expect(screen.getByText(tb("guide.interruptedOffline"))).toBeTruthy();
+  // B05 / Brouillon hors ligne, with the time the draft kept the words.
+  expect(screen.getByTestId("find-offline")).toBeTruthy();
+  expect(screen.getByTestId("find-kept-at")).toBeTruthy();
+  expect(screen.getByTestId("find-words").props.value).toBe("télé 43 pouces");
   expect(sent("POST", MESSAGES)).toHaveLength(0);
   await act(() => {
     onlineManager.setOnline(true);
   });
-  await press("guide-retry");
+  await press("find-retry");
   expect(sent("POST", MESSAGES)).toHaveLength(1);
   expect(screen.getByText(tb("guide.reviewTitle"))).toBeTruthy();
+});
+
+test("offline when B05 opens with the draft's words: Brouillon hors ligne, and « Réessayer » opens the session under the same key", async () => {
+  signIn();
+  await saveDraft(TAG, { words: "télé 43 pouces", chosen: null, keptAt: new Date(Date.now() - 60_000).toISOString() });
+  reply(`POST ${CREATE}`, network());
+  await open();
+  expect(screen.getByTestId("find-offline")).toBeTruthy();
+  expect(screen.getByTestId("find-kept-at")).toBeTruthy();
+  expect(screen.getByTestId("find-words").props.value).toBe("télé 43 pouces");
+  await press("find-retry");
+  const opens = sent("POST", CREATE);
+  expect(opens).toHaveLength(2);
+  expect(opens[1]?.key).toBe(opens[0]?.key);
+  expect(screen.getByTestId("guide-describe")).toBeTruthy();
+});
+
+test("Reprise that couldn't read the session stops, and « Réessayer » reads it again", async () => {
+  signIn();
+  world.guidance.session = keptSession("awaiting_clarification");
+  await keepDraftOf("aig_kept");
+  reply("GET /v1/intent-guidance/aig_kept", network());
+  await open();
+  expect(screen.getByTestId("guide-interrupted")).toBeTruthy();
+  await press("guide-retry");
+  expect(sent("GET", "/v1/intent-guidance/aig_kept")).toHaveLength(2);
+  expect(screen.getByTestId("guide-note-resumed")).toBeTruthy();
+  expect(screen.getByText(tb("guide.reviewTitle"))).toBeTruthy();
+  expect(world.calls.filter((call) => call.method === "POST" && call.path.startsWith(CREATE))).toEqual([]);
+});
+
+test("an expired session with every value confirmed goes on with them (« Continuer avec mes choix »)", async () => {
+  signIn();
+  const done = keptSession("expired");
+  const confirm = (one?: { source: string; confirmation_required: boolean }) => {
+    if (one) Object.assign(one, { source: "confirmed", confirmation_required: false });
+  };
+  confirm(done.terms.product);
+  confirm(done.terms.condition);
+  confirm(done.terms.quantity);
+  confirm(done.terms.max_total_xof);
+  done.terms.requirements.forEach(confirm);
+  world.guidance.session = done;
+  await keepDraftOf("aig_kept");
+  await open();
+  expect(screen.getByTestId("guide-expired")).toBeTruthy();
+  await press("guide-expired-continue");
+  expect(await screen.findByTestId("compose")).toBeTruthy();
+  expect((await kept())?.draft).toMatchObject({
+    chosen: { kind: "family", id: TV_FAMILY.id, version: 1 },
+    guidance: { id: "aig_kept", version: 3 },
+    terms: { answers: { resolution: { value: "full_hd", required: false, source: "confirmed" } }, budget: "150000" },
+  });
+});
+
+test("a family among the candidates opens Modèle à préciser, and the model chosen there answers the session", async () => {
+  signIn();
+  const turn = understoodTurn();
+  world.guidance.next = [
+    {
+      ...turn,
+      step: guidanceStep("choose_product", "choose_product", { entry_ids: [TV_FAMILY.id, HISENSE.id] }),
+      candidates: [
+        { entry: { ...TV_FAMILY }, registrations: 3 },
+        { entry: { ...HISENSE }, registrations: 2 },
+      ],
+    },
+  ];
+  await open();
+  await search("une télé de 43 pouces");
+  await press(`find-see-${TV_FAMILY.id}`);
+  expect(await screen.findByTestId("find-family")).toBeTruthy();
+  await press(`find-choose-${TCL.id}`);
+  // Back on B05, which answers the session with it: what was understood, with the model.
+  expect(await screen.findByText(tb("guide.reviewTitle"))).toBeTruthy();
+  const taps = sent("POST", ANSWERS);
+  expect(taps).toHaveLength(1);
+  expect(taps[0]?.body).toEqual({ kind: "product", entry_id: TCL.id, version: 1 });
+  expect(taps[0]?.ifMatch).toBe('"2"');
 });

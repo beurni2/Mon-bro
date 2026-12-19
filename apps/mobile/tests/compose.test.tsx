@@ -507,6 +507,21 @@ test("Reprends ta recherche: the draft unseen by any shop, resumed or deleted", 
   expect(await AsyncStorage.getItem(FIND_DRAFT)).toBeNull();
 });
 
+test("deleting a guided draft discards its session once, under a key, and never retries (ai §13)", async () => {
+  signIn();
+  await openWith({ terms: terms(), guidance: { id: "aig_kept", version: 3 } }, "/trouve-moi-ca/composer?reprendre=1");
+  reply("POST /v1/intent-guidance/aig_kept/discard", new TypeError("Network request failed"));
+  await fireEvent.press(await screen.findByTestId("compose-delete"));
+  await settle();
+  expect(await screen.findByTestId("find")).toBeTruthy();
+  const discards = world.calls.filter((call) => call.path === "/v1/intent-guidance/aig_kept/discard");
+  expect(discards).toHaveLength(1);
+  expect(discards[0]?.method).toBe("POST");
+  expect(discards[0]?.key).toMatch(/^[0-9a-f-]{36}$/u);
+  await settle();
+  expect(world.calls.filter((call) => call.path === "/v1/intent-guidance/aig_kept/discard")).toHaveLength(1);
+});
+
 test("a product no longer in the catalog says so, and Changer de produit opens the search", async () => {
   signIn();
   world.families = world.families.map((one) => ({ ...one, status: "archived" }));

@@ -125,14 +125,15 @@ const offline = (query: { error: unknown; fetchStatus: string }) =>
   query.fetchStatus === "paused" || (query.error !== null && failureOf(query.error).kind === "offline");
 
 /** What B05 shows of the guidance (Stage 2A slice 3): the session being started, none yet (offline
- * at the opening, or after a discard), its last answer, a message on its way, a stop, an expired
- * session, or the catalog's search instead (a guest's, the guidance unavailable, or the manual
- * form). */
+ * at the opening, or after a discard), its last answer, words on their way, a stop, the words held
+ * with the phone known offline before they went (B05 / Brouillon hors ligne), an expired session, or
+ * the catalog's search instead (a guest's, the guidance unavailable, or the manual form). */
 type Guide = {
-  view: "starting" | "pending" | "ready" | "waiting" | "interrupted" | "limited" | "expired" | "catalog";
-  /** The session as last answered, in memory alone (T68). */
+  view: "starting" | "pending" | "ready" | "waiting" | "interrupted" | "offline" | "limited" | "expired" | "catalog";
+  /** The session as last drawn, in memory alone (T68). */
   session: IntentGuidanceBody | null;
-  /** In the catalog's search: why, or null for a guest's B05 as it was. */
+  /** In the catalog's search: why, or none for a guest's B05 as it was and the buyer's own "Remplir
+   * moi-même". */
   note?: "unavailable" | "manual" | "spent" | null | undefined;
   resumed?: boolean | undefined;
   offline?: boolean | undefined;
@@ -141,6 +142,12 @@ type Guide = {
 
 /** A session's states that take no message or answer (the contract's GuidanceStatus). */
 const ENDED = ["completed", "discarded", "expired", "failed"];
+/** A session's states while one of its messages is processed (a try whose answer was lost, or
+ * another phone's). */
+const BUSY = ["understanding", "retrieving_matches"];
+/** A session still processed is read again every 2 seconds, 5 times at most, before B05 stops. */
+const REREAD_MS = 2000;
+const MOST_REREADS = 5;
 
 /** Whether a session holds anything the buyer would lose by clearing it. */
 const holds = (session: IntentGuidanceBody) => {
@@ -154,18 +161,32 @@ const holds = (session: IntentGuidanceBody) => {
   );
 };
 
-/** A model or family chosen on B05 / Modèle à préciser while the guidance asked for the product:
- * B05 answers the session with it when it's shown again. */
-const pickedRef: { current: BuyerEntry | null } = { current: null };
-const pickForGuide = (entry: BuyerEntry) => {
-  pickedRef.current = entry;
+/** Whether the draft keeps the session: once it holds a value or took the buyer's words or taps. A
+ * session B05 opened and the buyer never used is let go, and no Reprise names it. */
+const worthKeeping = (session: IntentGuidanceBody) => holds(session) || session.version > 1;
+
+/** A model or family chosen on B05 / Modèle à préciser for the session named: B05 answers that
+ * session with it when it's shown again, and lets it go when B05 opens or closes. */
+const pickedRef: { current: { entry: BuyerEntry; session: string } | null } = { current: null };
+const pickForGuide = (entry: BuyerEntry, session: string) => {
+  pickedRef.current = { entry, session };
 };
+
+const pause = (ms: number) =>
+  new Promise<void>((resolve) => {
+    setTimeout(resolve, ms);
+  });
+
+/** Whom an opening, a read or words answer: the turn that draws the answer, and whether the buyer's
+ * words wait on it (an opening or read they wait on draws only its stops, and the words go on). */
+type Mine = { at: number; waited: boolean };
 
 /** B05's guidance for a signed-in buyer (docs/plans/stage-2a-app-guidance.md, section 2): the
  * session created when B05 opens or read again from the draft (B05 / Reprise), one message per
  * search key under one id across its retries (T54), a tap per answer, each answer drawn only if it's
  * the answer to the last thing the buyer did on this B05 (T67), and the catalog's search whenever the
- * guidance can't serve (T69). */
+ * guidance can't serve (T69). Words on their way take no second send: the same words wait for that
+ * answer, and new words go once it's come, at the version it gave. */
 function useGuide({
   signedIn,
   draft,
@@ -176,11 +197,16 @@ function useGuide({
   draft: FindDraft | null | undefined;
   /** Keeps the session's id and version in the draft, or lets it go (null). */
   keepGuidance: (session: IntentGuidanceBody | null) => void;
-  /** The catalog searches these words, as B05 does without guidance. */
-  toCatalogSearch: (words: string | null) => void;
+  /** The catalog's search, as B05 does without guidance: of the words said, or none yet (null). */
+  toCatalogSearch: (said: string | null) => void;
 }) {
   const send = useApi();
   const online = useOnline();
+  // The phone's state and the draft as last rendered: a retry kept from an earlier render reads them.
+  const known = useRef({ online, draft });
+  useEffect(() => {
+    known.current = { online, draft };
+  });
   const [guide, setShown] = useState<Guide>({ view: "starting", session: null, note: null });
   const [busy, setBusy] = useState(false);
   const [tapStop, setTapStop] = useState<TapStop | null>(null);
@@ -196,9 +222,27 @@ function useGuide({
     latest.current = next;
     setShown(next);
   };
+  // The newest session the server answered, drawn or not: after "Annuler", the session the next
+  // words go to, at its version. The session the buyer cleared, whose answers are let go.
+  const fresh = useRef<IntentGuidanceBody | null>(null);
+  const cleared = useRef<string | null>(null);
   const lastWords = useRef<string | null>(null);
   const lastTap = useRef<GuidanceAnswerBody | null>(null);
   const inFlight = useRef(false);
+  // What "Réessayer" does again: the read, the opening or the words that stopped.
+  const again = useRef<(() => void) | null>(null);
+  // The opening or the read under way, which words wait on.
+  const starting = useRef<{ promise: Promise<IntentGuidanceBody | null>; mine: Mine } | null>(null);
+  // The words on their way; the words typed after them, sent once those are answered; the words
+  // answered after "Annuler", drawn with no call when they're searched again.
+  const flight = useRef<{ words: string; mine: Mine } | null>(null);
+  const queued = useRef<{ words: string; at: number } | null>(null);
+  const heard = useRef<{ words: string; session: IntentGuidanceBody } | null>(null);
+  const takeQueued = () => {
+    const waiting = queued.current;
+    queued.current = null;
+    return waiting;
+  };
   useEffect(
     () => () => {
       mounted.current = false;
@@ -211,151 +255,320 @@ function useGuide({
     return turn.current;
   };
   const stale = (at: number) => !mounted.current || at !== turn.current;
+  const own = (at: number): Mine => ({ at, waited: false });
 
-  const toCatalog = (note: "unavailable" | "manual" | "spent", words: string | null) => {
-    setGuide({ view: "catalog", session: latest.current.session, note });
-    toCatalogSearch(words);
+  /** Whether an answer is of the session B05 holds (or the first), kept as the newest when it is. */
+  const current = (session: IntentGuidanceBody) => {
+    if (session.id === cleared.current) return false;
+    const held = fresh.current;
+    if (held && held.id !== session.id) return false;
+    if (!held || session.version >= held.version) fresh.current = session;
+    return true;
   };
 
-  /** The session as it now stands, by its status. */
-  const apply = (session: IntentGuidanceBody, resumed = false): IntentGuidanceBody | null => {
+  const toCatalog = (note: Guide["note"], said: string | null) => {
+    again.current = null;
+    setGuide({ view: "catalog", session: latest.current.session, note });
+    toCatalogSearch(said);
+  };
+
+  /** The session read again until none of its messages is processed, a few times at most: null when
+   * a read stops, when it's still processed, or when the buyer did something else meanwhile. */
+  const settledRead = async (id: string, mine: Mine, from?: IntentGuidanceBody) => {
+    const quiet = async () => {
+      try {
+        const answer = await readGuidance(send, id);
+        return answer.kind === "session" ? answer.session : null;
+      } catch {
+        return null;
+      }
+    };
+    let now = from ?? (await quiet());
+    for (let tries = 0; now && BUSY.includes(now.status); tries += 1) {
+      if (tries >= MOST_REREADS || stale(mine.at)) return null;
+      await pause(REREAD_MS);
+      if (stale(mine.at)) return null;
+      now = await quiet();
+    }
+    return now && current(now) ? now : null;
+  };
+
+  /** The session as it now stands, by its status, drawn when it answers the buyer's last action. */
+  const apply = async (
+    session: IntentGuidanceBody,
+    mine: Mine,
+    how: { resumed?: boolean; opened?: boolean } = {},
+  ): Promise<IntentGuidanceBody | null> => {
+    if (!current(session)) return null;
+    const draw = !stale(mine.at);
     switch (session.status) {
       case "expired":
-        setGuide({ view: "expired", session });
+        if (draw) setGuide({ view: "expired", session });
         return null;
       case "failed":
         keepGuidance(null);
-        toCatalog("unavailable", lastWords.current);
+        if (draw) toCatalog("unavailable", lastWords.current);
         return null;
       case "completed":
       case "discarded":
-        // Published or cleared elsewhere: a new session for these words.
+        // Published or cleared elsewhere: a new session, once (an opening answered so is a stop).
         keepGuidance(null);
-        void open();
-        return null;
-      default:
-        keepGuidance(session);
-        setGuide({ view: "ready", session, resumed });
+        fresh.current = null;
+        if (how.opened) {
+          if (draw) toCatalog("unavailable", lastWords.current);
+          return null;
+        }
+        return opened(mine);
+      default: {
+        if (BUSY.includes(session.status)) {
+          // A message still processed: read again shortly, then B05 stops with "Réessayer".
+          if (draw && !mine.waited) setGuide({ view: "waiting", session: latest.current.session });
+          const now = await settledRead(session.id, mine, session);
+          if (stale(mine.at)) return null;
+          if (!now) {
+            setGuide({ view: "interrupted", session: latest.current.session, offline: false });
+            again.current = () => void read(session.id, how.resumed === true);
+            return null;
+          }
+          return apply(now, mine, how);
+        }
+        const kept = worthKeeping(session);
+        if (kept) keepGuidance(session);
+        if (draw && !mine.waited) setGuide({ view: "ready", session, resumed: how.resumed === true && kept });
         return session;
+      }
     }
   };
 
-  /** A new session (`createIntentGuidance`), with the zones the draft added. */
-  const open = async (): Promise<IntentGuidanceBody | null> => {
-    const at = next();
-    if (latest.current.view !== "starting") setGuide({ view: "starting", session: null });
-    const zones = latest.current.session ? [] : (draft?.extraZones ?? []).map((zone) => zone.id);
+  /** A new session (`createIntentGuidance`), with the zones the draft added (none, when one of them
+   * is no longer active), under one key while its body is the same (T54). */
+  const opened = async (mine: Mine, zones = true): Promise<IntentGuidanceBody | null> => {
+    if (!stale(mine.at) && !mine.waited && latest.current.view !== "starting")
+      setGuide({ view: "starting", session: null });
+    const extra = zones ? (known.current.draft?.extraZones ?? []).map((zone) => zone.id) : [];
+    const body = extra.length > 0 ? { extra_zone_ids: extra } : {};
     try {
-      const answer = await createGuidance(send, opening.key(), zones.length > 0 ? { extra_zone_ids: zones } : {});
+      const answer = await createGuidance(send, opening.key(JSON.stringify(body)), body);
       opening.settle();
-      if (stale(at)) return null;
       if (answer.kind === "unusable") {
-        toCatalog("manual", lastWords.current);
+        if (!stale(mine.at)) toCatalog("manual", lastWords.current);
         return null;
       }
-      return apply(answer.session);
+      fresh.current = answer.session;
+      if (!stale(mine.at)) again.current = null;
+      return await apply(answer.session, mine, { opened: true });
     } catch (error) {
       opening.settle(error);
-      if (stale(at)) return null;
-      if (failureOf(error).kind === "offline") setGuide({ view: "pending", session: null });
+      const failure = failureOf(error);
+      if (extra.length > 0 && failure.kind === "rule" && failure.code === "ZONE_NOT_ACTIVE") return opened(mine, false);
+      if (stale(mine.at)) return null;
+      if (failure.kind === "offline") {
+        setGuide({ view: "pending", session: null });
+        again.current = () => void open();
+      }
       // Off, over budget, unreachable, or a route the server doesn't serve yet: B05 as today (T69).
-      else toCatalog("unavailable", lastWords.current);
+      else if (failure.kind !== "signedOut") toCatalog("unavailable", lastWords.current);
       return null;
     }
   };
 
-  /** The session read again, with no model call (B05 / Reprise, or after a conflict). */
-  const read = async (id: string, resumed: boolean): Promise<IntentGuidanceBody | null> => {
-    const at = next();
+  /** The session read again, with no model call (B05 / Reprise, or "Réessayer" after a stop). */
+  const reading = async (id: string, mine: Mine, resumed: boolean): Promise<IntentGuidanceBody | null> => {
     try {
       const answer = await readGuidance(send, id);
-      if (stale(at)) return null;
       if (answer.kind === "unusable") {
-        toCatalog("manual", lastWords.current);
+        if (!stale(mine.at)) toCatalog("manual", lastWords.current);
         return null;
       }
-      return apply(answer.session, resumed);
+      if (!stale(mine.at)) again.current = null;
+      return await apply(answer.session, mine, { resumed });
     } catch (error) {
-      if (stale(at)) return null;
       const failure = failureOf(error);
       if (failure.kind === "missing") {
+        // The server no longer has it: a new session.
         keepGuidance(null);
-        return open();
+        fresh.current = null;
+        return opened(mine);
       }
-      setGuide({
-        view: failure.kind === "offline" || failure.kind === "unavailable" ? "interrupted" : "catalog",
-        session: latest.current.session,
-        offline: failure.kind === "offline",
-      });
-      if (failure.kind !== "offline" && failure.kind !== "unavailable") toCatalogSearch(lastWords.current);
+      if (stale(mine.at)) return null;
+      if (failure.kind === "offline" || failure.kind === "unavailable") {
+        setGuide({ view: "interrupted", session: latest.current.session, offline: failure.kind === "offline" });
+        again.current = () => void read(id, resumed);
+      } else if (failure.kind !== "signedOut") toCatalog("unavailable", lastWords.current);
       return null;
     }
   };
+
+  /** An opening or read, held while it's under way so the words wait on it, not on a second one. */
+  const track = (mine: Mine, work: Promise<IntentGuidanceBody | null>) => {
+    const promise = work.finally(() => {
+      if (starting.current?.promise === promise) starting.current = null;
+    });
+    starting.current = { promise, mine };
+    return promise;
+  };
+  const open = (mine: Mine = own(next())) => starting.current?.promise ?? track(mine, opened(mine));
+  const read = (id: string, resumed: boolean, mine: Mine = own(next())) => track(mine, reading(id, mine, resumed));
 
   // B05 opens: the draft's session read again, or a new one, once the draft is read.
   const began = useRef(false);
-  const begin = () => {
-    if (draft?.guidance) void read(draft.guidance.id, true);
-    else void open();
-  };
   useEffect(() => {
     if (!signedIn || draft === undefined || began.current) return;
     began.current = true;
+    const kept = draft?.guidance;
     // Its answer sets what B05 shows when it comes, as any request's does.
-    void Promise.resolve().then(begin);
+    void Promise.resolve().then(() => {
+      if (kept) void read(kept.id, true);
+      else void open();
+    });
   });
 
-  /** A session that takes the buyer's words now: the one held, the draft's read again, or a new one. */
-  const usable = async (): Promise<IntentGuidanceBody | null> => {
-    const held = latest.current.session;
+  /** A session that takes the buyer's words now: the opening or read under way, the one held, the
+   * draft's read again, or a new one. */
+  const usable = async (at: number): Promise<IntentGuidanceBody | null> => {
+    const under = starting.current;
+    if (under) {
+      under.mine.at = at;
+      under.mine.waited = true;
+      return under.promise;
+    }
+    const mine = { at, waited: true };
+    const held = fresh.current ?? latest.current.session;
     if (held && !ENDED.includes(held.status) && latest.current.view !== "expired") return held;
-    if (held === null && latest.current.view === "pending" && draft?.guidance) return read(draft.guidance.id, false);
-    return open();
+    const kept = known.current.draft?.guidance;
+    if (held === null && kept) return read(kept.id, false, mine);
+    return open(mine);
   };
 
-  /** The words, as one message (ai §4.2): its id held for these words at this version (T54). */
-  const say = async (words: string) => {
+  /** The words sent as one message, under one key for these words at this version (T54); after a
+   * conflict, the session read again and the same key sent once more (the contract's). */
+  const deliver = async (
+    session: IntentGuidanceBody,
+    words: string,
+    mine: Mine,
+    depth: number,
+    retryKey?: string,
+  ): Promise<void> => {
+    const key = retryKey ?? message.key(`${session.id}\n${String(session.version)}\n${words}`);
+    try {
+      const answer = await sendGuidanceMessage(send, session.id, key, session.version, words);
+      message.settle();
+      if (answer.kind === "unusable") {
+        if (!stale(mine.at)) toCatalog("manual", words);
+        return;
+      }
+      if (stale(mine.at)) {
+        // Not drawn (T67): the session the next words go to, and these words' answer if they're
+        // searched again.
+        if (current(answer.session)) {
+          heard.current = { words, session: answer.session };
+          if (worthKeeping(answer.session)) keepGuidance(answer.session);
+        }
+        return;
+      }
+      await apply(answer.session, mine);
+    } catch (error) {
+      const failure = failureOf(error);
+      if (retryKey === undefined && (failure.kind === "stateConflict" || failure.kind === "versionConflict")) {
+        // Still processed, or the session moved on: read again, then the same key once more.
+        const now = await settledRead(session.id, mine);
+        if (stale(mine.at)) return;
+        if (!now) {
+          setGuide({ view: "interrupted", session: latest.current.session, offline: false });
+          again.current = () => void say(words);
+          return;
+        }
+        message.settle(error);
+        if (ENDED.includes(now.status)) {
+          await apply(now, mine);
+          return;
+        }
+        if (now.messages_left === 0) {
+          toCatalog("spent", words);
+          return;
+        }
+        await deliver(now, words, mine, depth, key);
+        return;
+      }
+      message.settle(error);
+      if (stale(mine.at)) return;
+      if (failure.kind === "offline" || failure.kind === "unavailable") {
+        setGuide({ view: "interrupted", session, offline: failure.kind === "offline" });
+        again.current = () => void say(words);
+      } else if (failure.kind === "rateLimited") setGuide({ view: "limited", session, wait: failure.waitSeconds });
+      else if (failure.kind === "rule" && failure.code === "AI_UNAVAILABLE") toCatalog("unavailable", words);
+      else if (failure.kind === "rule" && failure.code === "SESSION_EXPIRED")
+        setGuide({ view: "expired", session: { ...session, status: "expired" } });
+      else if (failure.kind === "stateConflict" || failure.kind === "versionConflict") {
+        setGuide({ view: "interrupted", session, offline: false });
+        again.current = () => void say(words);
+      } else if (failure.kind === "missing") {
+        // The server no longer has it: the words go to a new session, once.
+        keepGuidance(null);
+        fresh.current = null;
+        if (depth === 0) void say(words, 1);
+        else toCatalog("manual", words);
+      } else if (failure.kind !== "signedOut") toCatalog("manual", words);
+    }
+  };
+
+  /** The words, as one message (ai §4.2). */
+  const say = async (words: string, depth = 0) => {
     lastWords.current = words;
     setTapStop(null);
-    if (!online) {
-      next();
-      setGuide({ view: "interrupted", session: latest.current.session, offline: true });
+    const at = next();
+    queued.current = null;
+    const going = flight.current;
+    if (going) {
+      // Words on their way: the same words wait for their answer, new words go after it.
+      setGuide({ view: "waiting", session: latest.current.session });
+      if (going.words === words) going.mine.at = at;
+      else queued.current = { words, at };
       return;
     }
-    const session = await usable();
-    if (!session) return;
+    if (!known.current.online) {
+      // Known offline before they go: nothing is sent, and the words stay (B05 / Brouillon hors ligne).
+      setGuide({ view: "offline", session: latest.current.session });
+      again.current = () => void say(words);
+      return;
+    }
+    const answered = heard.current;
+    heard.current = null;
+    if (answered?.words === words && fresh.current === answered.session) {
+      // These words were answered after "Annuler": that answer, with no second call.
+      await apply(answered.session, own(at));
+      return;
+    }
+    setGuide({ view: "waiting", session: latest.current.session });
+    const session = await usable(at);
+    if (stale(at)) return;
+    if (!session) {
+      // The opening or the read stopped: "Réessayer" sends these words once they can go.
+      const { view } = latest.current;
+      if (view === "pending" || view === "interrupted" || view === "waiting") {
+        setGuide({
+          view: "interrupted",
+          session: latest.current.session,
+          offline: view === "pending" || latest.current.offline === true,
+        });
+        again.current = () => void say(words);
+      }
+      return;
+    }
     if (session.messages_left === 0) {
       toCatalog("spent", words);
       return;
     }
-    const at = next();
-    setGuide({ view: "waiting", session });
-    const key = message.key(`${session.id}\n${String(session.version)}\n${words}`);
+    const mine = own(at);
+    const mineGoing = { words, mine };
+    flight.current = mineGoing;
     try {
-      const answer = await sendGuidanceMessage(send, session.id, key, session.version, words);
-      message.settle();
-      if (stale(at)) return;
-      if (answer.kind === "unusable") toCatalog("manual", words);
-      else apply(answer.session);
-    } catch (error) {
-      message.settle(error);
-      if (stale(at)) return;
-      const failure = failureOf(error);
-      if (failure.kind === "offline" || failure.kind === "unavailable")
-        setGuide({ view: "interrupted", session, offline: failure.kind === "offline" });
-      else if (failure.kind === "rateLimited") setGuide({ view: "limited", session, wait: failure.waitSeconds });
-      else if (failure.kind === "rule" && failure.code === "AI_UNAVAILABLE") toCatalog("unavailable", words);
-      else if (failure.kind === "rule" && failure.code === "SESSION_EXPIRED")
-        setGuide({ view: "expired", session: { ...session, status: "expired" } });
-      else if (failure.kind === "versionConflict") void read(session.id, false);
-      else if (failure.kind === "stateConflict") {
-        const now = await read(session.id, false);
-        if (now?.messages_left === 0) toCatalog("spent", words);
-      } else if (failure.kind === "missing") {
-        keepGuidance(null);
-        void open();
-      } else if (failure.kind !== "signedOut") toCatalog("manual", words);
+      await deliver(session, words, mine, depth);
+    } finally {
+      if (flight.current === mineGoing) flight.current = null;
     }
+    const waiting = takeQueued();
+    if (waiting && !stale(waiting.at)) void say(waiting.words);
   };
 
   /** A tap, applied with no model call (ai §4.2), under its own key at the version read. */
@@ -365,7 +578,7 @@ function useGuide({
     if (!session || latest.current.view !== "ready" || inFlight.current) return;
     lastTap.current = body;
     setTapStop(null);
-    if (!online) {
+    if (!known.current.online) {
       setTapStop({ offline: true });
       return;
     }
@@ -376,9 +589,9 @@ function useGuide({
     try {
       const answer = await answerGuidance(send, session.id, key, session.version, body);
       tapping.settle();
-      if (stale(at)) return;
-      if (answer.kind === "unusable") toCatalog("manual", lastWords.current);
-      else apply(answer.session);
+      if (answer.kind === "unusable") {
+        if (!stale(at)) toCatalog("manual", lastWords.current);
+      } else await apply(answer.session, own(at));
     } catch (error) {
       tapping.settle(error);
       if (stale(at)) return;
@@ -389,26 +602,40 @@ function useGuide({
         setGuide({ view: "expired", session: { ...session, status: "expired" } });
       // A stale version, a session ended, an entry no longer published or a value the schema no longer
       // takes: the session as it now stands.
-      else if (failure.kind !== "signedOut") void read(session.id, false);
+      else if (failure.kind !== "signedOut") void read(session.id, false, own(at));
     } finally {
       inFlight.current = false;
       if (mounted.current) setBusy(false);
     }
   };
 
-  /** "Annuler": B05 stops waiting and keeps the words; the answer is dropped when it comes (T67). */
+  /** "Annuler": B05 stops waiting and keeps the words; the answer is dropped when it comes (T67),
+   * though the next words go to the session it gave. An opening the words waited on is B05's own
+   * again, and draws when it comes. */
   const cancel = () => {
-    next();
-    const { session } = latest.current;
-    setGuide({ view: session ? "ready" : "pending", session });
+    const at = next();
+    queued.current = null;
+    const under = starting.current;
+    if (under) {
+      under.mine.at = at;
+      under.mine.waited = false;
+    }
+    const shown = [latest.current.session, fresh.current].find(
+      (one) => one && one.id === fresh.current?.id && !ENDED.includes(one.status) && !BUSY.includes(one.status),
+    );
+    setGuide(shown ? { view: "ready", session: shown } : { view: "starting", session: null });
   };
 
   /** The search key on an emptied field: the session cleared, and a new one (ai §13's discard). */
   const clear = () => {
-    const { session } = latest.current;
+    const session = fresh.current ?? latest.current.session;
     if (!session || ENDED.includes(session.status) || !holds(session)) return;
     void discardGuidance(send, session.id, newCommand().key).catch(() => undefined);
     keepGuidance(null);
+    cleared.current = session.id;
+    fresh.current = null;
+    heard.current = null;
+    queued.current = null;
     lastWords.current = null;
     void open();
   };
@@ -422,23 +649,34 @@ function useGuide({
     cancel,
     clear,
     retry: () => {
-      if (lastWords.current !== null) void say(lastWords.current);
+      const action = again.current;
+      again.current = null;
+      if (action) action();
+      else if (lastWords.current !== null) void say(lastWords.current);
     },
     retryTap: () => {
       if (lastTap.current) void tap(lastTap.current);
     },
+    /** The buyer's own "Remplir moi-même": the catalog's search, with no line. */
     manual: () => {
+      next();
+      toCatalog(null, lastWords.current);
+    },
+    /** A step B05 can't draw: the catalog's search, with its line. */
+    unusable: () => {
       next();
       toCatalog("manual", lastWords.current);
     },
   };
 }
 
-/** The draft's session, kept or let go, over the draft as last kept. */
+/** The draft's session, kept or let go, over the draft as last kept; never while a publish of it
+ * waits for its answer (B07), whose body names the session it was sent with. */
 function useKeepGuidance() {
   const { keep, now } = useFindDraft();
   return (session: IntentGuidanceBody | null) => {
     const kept = now();
+    if (kept?.pending) return;
     const guidance = session ? { id: session.id, version: session.version } : undefined;
     if (kept?.guidance?.id === guidance?.id && kept?.guidance?.version === guidance?.version) return;
     void keep({
@@ -472,10 +710,11 @@ export function FindSearch() {
     signedIn: scope.signedIn,
     draft,
     keepGuidance,
-    toCatalogSearch: (text) => {
-      const kept = (text ?? words).slice(0, MOST_WORDS);
-      setTyped(kept);
-      setSearched(kept);
+    // The words typed stay, as the catalog's field takes them; the words said, if any, are searched.
+    // Nothing here reads the render's words, which an answer that comes late would find old.
+    toCatalogSearch: (said) => {
+      setTyped((now) => (now === null ? now : now.slice(0, MOST_WORDS)));
+      if (said !== null) setSearched(said.slice(0, MOST_WORDS));
     },
   });
   const { guide } = guidance;
@@ -489,6 +728,13 @@ export function FindSearch() {
   useEffect(() => {
     leaving.current = { words, kept: draft?.words, chosen: draft?.chosen ?? null, keep, tag: cacheTag };
   });
+  // A pick for the guidance is this B05's alone: one left from an earlier B05 is let go.
+  useEffect(() => {
+    pickedRef.current = null;
+    return () => {
+      pickedRef.current = null;
+    };
+  }, []);
   // Shown (again): Trouve-moi ça is open, and a choice may go to the composer.
   const focused = useIsFocused();
   useEffect(() => {
@@ -590,7 +836,7 @@ export function FindSearch() {
   };
 
   // The guidance's step, drawn only through the app's components (T67): its schema's labels and
-  // choices, or the catalog's categories, read first when it asks by them.
+  // choices, or the catalog's categories, read first when it asks by them or holds requirements.
   const session = scope.signedIn && guide.view === "ready" ? guide.session : null;
   const needs = session ? needsOf(session) : null;
   const categoryId = session ? categoryOf(session) : null;
@@ -613,17 +859,20 @@ export function FindSearch() {
     : null;
   // The manual form: B05 as today, its search by the words (B05 / Remplir moi-même).
   const manual = step?.kind === "manual";
-  const toManual = guidance.manual;
+  const toManual = guidance.unusable;
   useEffect(() => {
     if (manual) toManual();
   }, [manual, toManual]);
   // A model or family chosen on B05 / Modèle à préciser for the guidance: the session's product, at
   // the version read (a model listed in its family's read has none, so it's read first).
   const tap = guidance.tap;
+  const sessionId = session?.id ?? null;
   useEffect(() => {
     if (!focused || !pickedRef.current || guide.view !== "ready") return;
-    const picked = pickedRef.current;
+    const { entry: picked, session: pickedFor } = pickedRef.current;
     pickedRef.current = null;
+    // Chosen for another session than the one shown (cleared, or a new one meanwhile): let go.
+    if (pickedFor !== sessionId) return;
     if (picked.version !== undefined) {
       void tap({ kind: "product", entry_id: picked.id, version: picked.version });
       return;
@@ -633,7 +882,7 @@ export function FindSearch() {
         if (read.data) void tap({ kind: "product", entry_id: read.data.id, version: read.data.version });
       })
       .catch(() => undefined);
-  }, [focused, guide.view, tap, send]);
+  }, [focused, guide.view, tap, send, sessionId]);
 
   const onSearch = () => {
     const next = words.trim();
@@ -684,6 +933,31 @@ export function FindSearch() {
       onClear: (row: Row) => void guidance.tap(clearOf(row)),
       onManual: guidance.manual,
     };
+    // The phone known offline before the words went, or at the opening with words in the field: B05 /
+    // Brouillon hors ligne, with the time the draft kept them, and "Réessayer" sends them once.
+    if (guide.view === "offline" || (guide.view === "pending" && words.trim() !== "")) {
+      const held = words.trim();
+      return (
+        <FindResults
+          onBack={onBack}
+          words={words}
+          onWords={setTyped}
+          onSearch={onSearch}
+          maxLength={MOST_MESSAGE}
+          zones={scope.zones}
+          results={null}
+          stopped={{ kind: "offline", keptAt: draft?.words === held ? draft.keptAt : undefined }}
+          onRetry={guidance.retry}
+          counts={null}
+          onFamily={() => undefined}
+          onChoose={() => undefined}
+          onKeepDraft={() => {
+            close({ words: held, chosen: draft?.chosen ?? null });
+          }}
+          now={new Date().toISOString()}
+        />
+      );
+    }
     // The candidates and no_match, as B05 draws a search's (B05 / Résultats, Aucun résultat).
     if (session && (step?.kind === "product" || step?.kind === "none")) {
       const tapStopped = guidance.tapStop ? <GuideTapStop stop={guidance.tapStop} onRetry={guidance.retryTap} /> : null;
@@ -699,7 +973,7 @@ export function FindSearch() {
           counts={step.kind === "product" ? step.counts : null}
           onRetry={guidance.retryTap}
           onFamily={(family) => {
-            router.push({ pathname: "/trouve-moi-ca/famille", params: { id: family.id, guide: "1" } });
+            router.push({ pathname: "/trouve-moi-ca/famille", params: { id: family.id, guide: session.id } });
           }}
           onChoose={(entry) => {
             if (entry.version !== undefined)
@@ -729,7 +1003,7 @@ export function FindSearch() {
           : guide.view === "limited"
             ? { kind: "limited", wait: guide.wait ?? null }
             : guide.view === "expired"
-              ? { kind: "expired", canContinue: guide.session ? composedOf(guide.session.terms, null) !== null : false }
+              ? { kind: "expired", canContinue: guide.session ? readyToGo(guide.session.terms) : false }
               : guide.view === "pending"
                 ? { kind: "describe" }
                 : !session || step === null || step.kind === "manual"
@@ -737,7 +1011,11 @@ export function FindSearch() {
                   : step.kind === "describe"
                     ? { kind: "describe" }
                     : step.kind === "review"
-                      ? { kind: "review", rows: rowsOf(session.terms), ready: readyToGo(session.terms) }
+                      ? {
+                          kind: "review",
+                          rows: rowsOf(session.terms, schema.data?.data),
+                          ready: readyToGo(session.terms),
+                        }
                       : step.kind === "product" || step.kind === "none"
                         ? { kind: "starting" }
                         : { kind: "question", question: step, turn: session.version };
@@ -811,15 +1089,15 @@ export function FindFamilyScreen() {
   const choose = useChoose();
   const { id, guide } = useLocalSearchParams<{ id?: string; guide?: string }>();
   const familyId = typeof id === "string" ? id : "";
-  // Opened from the guidance's candidates: the choice goes back to B05, which answers the session.
-  const guided = guide === "1";
+  // Opened from the guidance's candidates: the choice goes back to B05, which answers that session.
+  const guided = typeof guide === "string" && guide !== "" ? guide : null;
   const back = () => {
     if (router.canGoBack()) router.back();
     else router.dismissTo(HOME);
   };
   const pick = (entry: BuyerEntry) => {
-    if (guided) {
-      pickForGuide(entry);
+    if (guided !== null) {
+      pickForGuide(entry, guided);
       back();
     } else choose({ words, chosen: chosenOf(entry) });
   };

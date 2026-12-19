@@ -108,8 +108,8 @@ describe("stepOf: what B05 draws, only from the app's own components and the cat
       skippable: false,
     });
     expect(stepOf(at(guidanceStep("enter_value", "enter_quantity")), {})).toEqual({ kind: "quantity" });
-    expect(stepOf(at(guidanceStep("confirm_values", "confirm_values")), {})).toEqual({ kind: "review" });
-    expect(stepOf(at(guidanceStep("review", "review_request")), {})).toEqual({ kind: "review" });
+    expect(stepOf(at(guidanceStep("confirm_values", "confirm_values")), known)).toEqual({ kind: "review" });
+    expect(stepOf(at(guidanceStep("review", "review_request")), known)).toEqual({ kind: "review" });
     expect(stepOf(at(guidanceStep("no_match", "no_match")), {})).toEqual({ kind: "none" });
     expect(stepOf(at(guidanceStep("manual", "manual_form", { reason: "model_invalid" })), {})).toEqual({
       kind: "manual",
@@ -125,7 +125,14 @@ describe("stepOf: what B05 draws, only from the app's own components and the cat
     );
     expect(needsOf(category)).toBe("categories");
     expect(stepOf(category, {})).toBeNull();
-    expect(needsOf(at(guidanceStep("confirm_values", "confirm_values")))).toBeNull();
+    // What was understood waits for the schema while it holds requirements, each drawn under its label.
+    const review = at(guidanceStep("confirm_values", "confirm_values"));
+    expect(needsOf(review)).toBe("schema");
+    expect(stepOf(review, {})).toBeNull();
+    const bare = understoodTurn();
+    bare.terms.requirements = [];
+    expect(needsOf(at(guidanceStep("confirm_values", "confirm_values"), bare))).toBeNull();
+    expect(stepOf(at(guidanceStep("review", "review_request"), bare), {})).toEqual({ kind: "review" });
   });
 
   test("another mode's question, a pair the buyer's mode doesn't answer, or an id outside what the session names is the manual form, never drawn", () => {
@@ -207,6 +214,78 @@ describe("stepOf: what B05 draws, only from the app's own components and the cat
       manual,
     );
     expect(stepOf(at(guidanceStep("enter_value", "enter_quantity", { attribute_key: "poids" })), {})).toEqual(manual);
+    // An id named twice.
+    expect(
+      stepOf(
+        at(
+          guidanceStep("choose_category", "choose_category", {
+            category_ids: ["cat_tv", "cat_tv", "cat_alimentation"],
+          }),
+        ),
+        known,
+      ),
+    ).toEqual(manual);
+    const both = understoodTurn();
+    both.candidates = [
+      { entry: HISENSE, registrations: 2 },
+      { entry: TCL, registrations: 1 },
+    ];
+    expect(
+      stepOf(
+        at(guidanceStep("choose_product", "choose_product", { entry_ids: [HISENSE.id, HISENSE.id, TCL.id] }), both),
+        {},
+      ),
+    ).toEqual(manual);
+    expect(
+      stepOf(
+        at(
+          guidanceStep("choose_value", "choose_attribute", {
+            attribute_key: "resolution",
+            option_values: ["hd", "hd", "full_hd"],
+          }),
+        ),
+        known,
+      ),
+    ).toEqual(manual);
+  });
+
+  test("what was understood is drawn only when each requirement is the published schema's: its key, its type and its choice", () => {
+    const manual = { kind: "manual" };
+    const review = (change: (turn: GuidanceTurn) => void) => {
+      const turn = understoodTurn();
+      change(turn);
+      return stepOf(at(guidanceStep("confirm_values", "confirm_values"), turn), known);
+    };
+    const first = (turn: GuidanceTurn) => {
+      const one = turn.terms.requirements[0];
+      if (!one) throw new Error("the fixture holds a requirement");
+      return one;
+    };
+    expect(review(() => undefined)).toEqual({ kind: "review" });
+    // A key the schema doesn't have.
+    expect(
+      review((turn) => {
+        first(turn).value = { ...first(turn).value, key: "couleur" };
+      }),
+    ).toEqual(manual);
+    // A choice outside the schema's.
+    expect(
+      review((turn) => {
+        first(turn).value = { ...first(turn).value, value: "uhd_8k" };
+      }),
+    ).toEqual(manual);
+    // Another type than the schema's.
+    expect(
+      review((turn) => {
+        first(turn).value = { ...first(turn).value, type: "boolean", display: "Oui", value: true };
+      }),
+    ).toEqual(manual);
+    // A key twice.
+    expect(
+      review((turn) => {
+        turn.terms.requirements.push(first(turn));
+      }),
+    ).toEqual(manual);
   });
 });
 
@@ -227,6 +306,17 @@ describe("rowsOf: what was understood, and what waits for the buyer's tap (ai §
       importance: "preferred",
     });
     expect(rows[4]).toMatchObject({ value: 150_000 });
+  });
+
+  test("with the schema, a requirement's label and choice are the schema's own", () => {
+    const turn = understoodTurn();
+    const one = turn.terms.requirements[0];
+    if (!one) throw new Error("the fixture holds a requirement");
+    one.value = { ...one.value, label: "Résolution d'écran", display: "Full HD 1080p" };
+    const [, requirement] = rowsOf(sessionOf(turn).terms, SCHEMA);
+    expect(requirement).toMatchObject({ label: "Résolution", display: "Full HD" });
+    // Without it (never drawn so, since the review waits for it), the session's.
+    expect(rowsOf(sessionOf(turn).terms)[1]).toMatchObject({ label: "Résolution d'écran", display: "Full HD 1080p" });
   });
 
   test("the category stands in for the product until one is chosen", () => {
@@ -388,6 +478,17 @@ describe("composedOf: what goes on to B06 at Continuer (FQ66, T8, T17, T67)", ()
     });
     expect(composed?.terms.answers.resolution).toEqual({ value: "full_hd", required: false, source: "confirmed" });
     expect(composed?.terms.answers.smart_tv).toBeUndefined();
+    // An answer an earlier session gave (it carries its source) that the buyer removed since goes too;
+    // the buyer's own stays.
+    const removed = composedOf(sessionOf(confirmedTurn()).terms, {
+      ...kept,
+      answers: {
+        smart_tv: { value: "true", required: false, source: "confirmed" },
+        ecran_pouces: { value: "43", required: true },
+      },
+    });
+    expect(removed?.terms.answers.smart_tv).toBeUndefined();
+    expect(removed?.terms.answers.ecran_pouces).toEqual({ value: "43", required: true });
     // Another product's fields are not this one's.
     const other = composedOf(sessionOf(turn).terms, { ...kept, entryId: HISENSE.id });
     expect(other?.terms.description).toBe("");

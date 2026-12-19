@@ -586,6 +586,25 @@ test("an added zone closed, a photo gone or a catalog moved on: nothing publishe
   expect(sent("POST", "/v1/intents").at(-1)?.body).toMatchObject({ product: { entry_id: TV_FAMILY.id, version: 2 } });
 });
 
+test("a guided session that isn't the buyer's: NOT_FOUND naming guidance_id, the draft goes on without it, and the next press publishes", async () => {
+  signIn();
+  await openWith({ guidance: { id: "aig_other", version: 2 } });
+  await toPreview();
+  reply("POST /v1/intents", refusal(404, "NOT_FOUND", { param: "guidance_id" }));
+  await fireEvent.press(screen.getByTestId("preview-publish"));
+  await settle();
+  expect(await screen.findByTestId("preview-stopped")).toBeTruthy();
+  expect(world.intents).toEqual([]);
+  expect((await kept())?.draft.guidance).toBeUndefined();
+  await fireEvent.press(screen.getByTestId("preview-publish"));
+  await settle();
+  expect(await screen.findByTestId("published")).toBeTruthy();
+  const posts = sent("POST", "/v1/intents");
+  expect(posts[0]?.body).toMatchObject({ guidance_id: "aig_other" });
+  expect(posts[1]?.body).not.toHaveProperty("guidance_id");
+  expect(posts[1]?.key).not.toBe(posts[0]?.key);
+});
+
 test("a photo the server no longer has: NOT_FOUND naming it, and Modifier ma recherche back to B06", async () => {
   signIn();
   world.uploads.set("upl_7", {

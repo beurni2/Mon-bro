@@ -5,8 +5,9 @@
 //   the session's candidates, every option among the category's published schema's choices, every
 //   category among the catalog's. Anything else is the manual form, never text from the answer.
 // - `rowsOf`: what was understood (B05 / Corriger l'extraction), each value with whether it waits for
-//   the buyer's tap; `confirmOf` sends the same value back, which confirms it, and `clearOf` removes
-//   it (ai §4.2: a tap, no model call).
+//   the buyer's tap, each requirement under its schema's label and choice (`stepOf` draws the manual
+//   form when one isn't the published schema's); `confirmOf` sends the same value back, which
+//   confirms it, and `clearOf` removes it (ai §4.2: a tap, no model call).
 // - `composedOf`: at "Continuer", the draft's product and B06's fields from the values the buyer
 //   confirmed, over the fields B06 kept for the same product. A value still to confirm never goes on
 //   (T67); the description stays the buyer's own typing (FQ66), and no zone comes from here (T17).
@@ -58,12 +59,28 @@ const PAIRS: Readonly<Record<string, readonly string[]>> = {
 export const categoryOf = (session: Session): string | null =>
   session.terms.product?.entry.category_id ?? session.terms.category?.category.id ?? null;
 
-/** What the step needs read before it's drawn: the category's schema, the catalog's categories. */
+/** What the step needs read before it's drawn: the category's schema (an attribute's question, or
+ * what was understood with its requirements), the catalog's categories. */
 export function needsOf(session: Session): "schema" | "categories" | null {
   const { question } = session.step;
   if (question === "choose_attribute" || question === "enter_attribute") return "schema";
+  if ((question === "confirm_values" || question === "review_request") && session.terms.requirements.length > 0)
+    return "schema";
   if (question === "choose_category") return "categories";
   return null;
+}
+
+/** Whether ids repeat: a step that names one twice isn't drawn. */
+const repeats = (ids: readonly string[]) => new Set(ids).size !== ids.length;
+
+/** Whether a requirement is one the category's published schema takes: its key, its type, and for a
+ * choice one of its values. */
+function inSchema(one: Requirement, schema: readonly SchemaAttribute[]): boolean {
+  const attribute = schema.find((each) => each.key === one.value.key);
+  if (!attribute || attribute.type !== one.value.type) return false;
+  if (attribute.type === "choice") return attribute.choices.some((choice) => choice.value === one.value.value);
+  if (attribute.type === "number") return typeof one.value.value === "number";
+  return typeof one.value.value === "boolean";
 }
 
 /** The step to draw, or null while `needsOf` isn't read yet. */
@@ -81,7 +98,7 @@ export function stepOf(
       return { kind: "describe" };
     case "choose_category": {
       const ids = step.category_ids;
-      if (!ids || ids.length < 2) return MANUAL;
+      if (!ids || ids.length < 2 || repeats(ids)) return MANUAL;
       if (!known.categories) return null;
       const options = ids.map((id) => known.categories?.find((one) => one.id === id));
       if (options.some((one) => one === undefined)) return MANUAL;
@@ -93,7 +110,7 @@ export function stepOf(
     }
     case "choose_product": {
       const ids = step.entry_ids;
-      if (!ids) return MANUAL;
+      if (!ids || repeats(ids)) return MANUAL;
       const found = ids.map((id) => session.candidates.find((one) => one.entry.id === id));
       if (found.some((one) => one === undefined || one.entry.status !== "published")) return MANUAL;
       const counts: Record<string, number> = {};
@@ -117,7 +134,7 @@ export function stepOf(
           : { kind: "choice", key, label: attribute.label, options: null, skippable: step.skippable };
       if (attribute.type !== "choice") return MANUAL;
       const values = step.option_values;
-      if (!values || values.length < 2) return MANUAL;
+      if (!values || values.length < 2 || repeats(values)) return MANUAL;
       const options = values.map((value) => attribute.choices.find((one) => one.value === value));
       if (options.some((one) => one === undefined)) return MANUAL;
       return {
@@ -133,8 +150,14 @@ export function stepOf(
     case "enter_quantity":
       return step.attribute_key ? MANUAL : { kind: "quantity" };
     case "confirm_values":
-    case "review_request":
-      return { kind: "review" };
+    case "review_request": {
+      const { requirements } = session.terms;
+      if (requirements.length === 0) return { kind: "review" };
+      if (repeats(requirements.map((one) => one.value.key))) return MANUAL;
+      if (!known.schema) return null;
+      const schema = known.schema;
+      return requirements.every((one) => inSchema(one, schema)) ? { kind: "review" } : MANUAL;
+    }
     case "no_match":
       return { kind: "none" };
     default:
@@ -167,8 +190,9 @@ const waits = (value: { confirmation_required: boolean; source: string }) =>
   value.confirmation_required || value.source === "inferred";
 
 /** What was understood, in the screen's order: the product (or its category while none is chosen),
- * each requirement, the condition, the quantity and the budget (the buyer's own, T8). */
-export function rowsOf(terms: SessionTerms): Row[] {
+ * each requirement under its schema's label (and a choice under its schema's label), the condition,
+ * the quantity and the budget (the buyer's own, T8). */
+export function rowsOf(terms: SessionTerms, schema?: readonly SchemaAttribute[]): Row[] {
   const rows: Row[] = [];
   if (terms.product)
     rows.push({
@@ -185,16 +209,20 @@ export function rowsOf(terms: SessionTerms): Row[] {
       name: terms.category.category.name,
       pending: waits(terms.category),
     });
-  for (const one of terms.requirements)
+  for (const one of terms.requirements) {
+    const attribute = schema?.find((each) => each.key === one.value.key);
+    const choice =
+      attribute?.type === "choice" ? attribute.choices.find((each) => each.value === one.value.value) : undefined;
     rows.push({
       field: "requirement",
       key: one.value.key,
-      label: one.value.label,
-      display: one.value.display,
+      label: attribute?.label ?? one.value.label,
+      display: choice?.label ?? one.value.display,
       importance: one.importance,
       value: one.value,
       pending: waits(one),
     });
+  }
   if (terms.condition) rows.push({ field: "condition", value: terms.condition.value, pending: waits(terms.condition) });
   if (terms.quantity) rows.push({ field: "quantity", value: terms.quantity.value, pending: waits(terms.quantity) });
   if (terms.max_total_xof)
@@ -275,8 +303,13 @@ export function composedOf(
           budgetFor: "1",
           photoId: null,
         };
+  // B06's answers stay, but not a key the buyer said they don't know, nor one a session gave (it
+  // carries its source) that the buyer since removed from the session.
+  const inSession = new Set(terms.requirements.map((one) => one.value.key));
   const answers: Record<string, Answer> = Object.fromEntries(
-    Object.entries(base.answers).filter(([key]) => !terms.unknown_keys.includes(key)),
+    Object.entries(base.answers).filter(
+      ([key, answer]) => !terms.unknown_keys.includes(key) && (answer.source === undefined || inSession.has(key)),
+    ),
   );
   for (const one of terms.requirements) {
     if (waits(one)) continue;
