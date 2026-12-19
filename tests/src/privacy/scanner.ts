@@ -1375,7 +1375,7 @@ export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Recor
   ),
 };
 
-export type Check = "shape" | "whitelist" | "sentinel" | "log" | "storage" | "coverage" | "cell" | "t7";
+export type Check = "shape" | "whitelist" | "sentinel" | "log" | "storage" | "coverage" | "cell" | "t7" | "model";
 
 /** The fake Storage's address, as the sentinel checks compare text: a signed URL out of place. */
 const STORAGE_HOST = normalized(new URL(FAKE_STORAGE_BASE).host);

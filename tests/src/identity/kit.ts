@@ -5,11 +5,13 @@
 import { buildApp, runStaffCommand, type StudioRole } from "@monbro/api";
 import {
   fakeClock,
+  fakeLanguage,
   fakeStorage,
   recordingSms,
   testAuth,
   totpAt,
   type FakeClock,
+  type FakeLanguage,
   type FakeStorage,
   type RecordingSms,
 } from "@monbro/api/testing";
@@ -31,6 +33,8 @@ export interface Kit {
   readonly auth: AuthConfig;
   /** The in-memory Storage the app signs uploads with. */
   readonly storage: FakeStorage;
+  /** The language model's test adapter: every call it received, and a script for the next ones (T68). */
+  readonly language: FakeLanguage;
   /** Every log line the app wrote. */
   readonly logs: string[];
   /** A fresh synthetic number, removed at the end. */
@@ -101,8 +105,9 @@ export function makeKit(options: { testCodes?: Record<string, string>; environme
   const sms = recordingSms(auth);
   const logs: string[] = [];
   const storage = fakeStorage();
+  const language = fakeLanguage({ keep: true });
   const app = buildApp(
-    { sql, clock, auth, sms, environment: options.environment ?? "dev", storage },
+    { sql, clock, auth, sms, environment: options.environment ?? "dev", storage, language },
     { logStream: { write: (line) => void logs.push(line.trimEnd()) } },
   );
   const phones: string[] = [];
@@ -115,6 +120,7 @@ export function makeKit(options: { testCodes?: Record<string, string>; environme
     sms,
     auth,
     storage,
+    language,
     logs,
     number() {
       const phone = syntheticNumber();
@@ -189,9 +195,18 @@ export function makeKit(options: { testCodes?: Record<string, string>; environme
       return secret;
     },
     async close() {
+      // T68, in every file: no number this file drew reached the language model, in any form.
+      const reached = phones.filter((phone) =>
+        language.received.some((call) =>
+          [phone, phone.slice(1), phone.slice(4)].some((form) =>
+            `${call.instructions}\n${call.context}`.includes(form),
+          ),
+        ),
+      );
       await app.close();
       await removeAccounts(sql, phones, installations);
       await sql.end({ timeout: 5 });
+      if (reached.length > 0) throw new Error(`kit: ${String(reached.length)} drawn numbers reached the model (T68)`);
     },
   };
   return kit;

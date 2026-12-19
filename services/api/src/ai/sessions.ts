@@ -3,20 +3,28 @@
 // the session, the catalog and the counts, and these decide: what a tap changes, which candidates the
 // terms keep, and the step the app draws next, by component, question key and ids alone, never a
 // sentence (T47, T67). A tap is applied directly, with no model (ai §4.2): its value is `explicit`, or
-// `confirmed` when it repeats a value that waited for one. Only part 4's model proposes `inferred`
-// values, and a value waiting for a tap holds the step at `confirm_values` until the buyer answers. The
+// `confirmed` when it repeats a value that waited for one. The buyer's words, read by the model and
+// validated (./validate.ts), are merged by `interpreted`: what the buyer tapped or confirmed is never
+// replaced, a value said is `explicit` and an inferred one `inferred`, and a value waiting for a tap holds
+// the step at `confirm_values` until the buyer answers. The
 // budget is the buyer's own (T8): it filters nothing and decides no step. Zones aren't terms: the buyer
 // added them when the session was made, and nothing here moves one (T17).
 
 import type { Attribute } from "../category-schema.ts";
 import { attributesFit, type ValueInput } from "../catalog-entry-rules.ts";
+import type { Clarification, Interpretation, SaidSource } from "./validate.ts";
 
 export type Source = "explicit" | "confirmed" | "default" | "inferred";
 
-/** Where a value came from, and whether it waits for a tap (the contract's sourceFields). */
+/**
+ * Where a value came from, and whether it waits for a tap (the contract's sourceFields); `said` marks a
+ * value read from the buyer's words rather than tapped, which later words may replace (part 4). Only the
+ * session keeps `said`: no answer shows it.
+ */
 export interface Sourced {
   readonly source: Source;
   readonly confirmation_required: boolean;
+  readonly said?: true;
 }
 
 export type Importance = "required" | "preferred";
@@ -267,16 +275,25 @@ function cleared(
   }
 }
 
-/** Whether a tap changed what the candidates depend on: the category, the product, the requirements or the condition. */
+/**
+ * Whether a tap changed what the candidates depend on: the category, the product, the requirements or the
+ * condition, each with whether it waits for a tap, since a value waiting filters nothing.
+ */
 export function retrievalChanged(before: Terms, after: Terms): boolean {
   const key = (terms: Terms) =>
     JSON.stringify([
       terms.category?.id ?? null,
       terms.product === undefined ? null : [terms.product.entry_id, terms.product.version],
       [...terms.requirements]
-        .map((requirement) => [requirement.key, requirement.type, requirement.value, requirement.importance])
+        .map((requirement) => [
+          requirement.key,
+          requirement.type,
+          requirement.value,
+          requirement.importance,
+          requirement.confirmation_required,
+        ])
         .sort((a, b) => (String(a[0]) < String(b[0]) ? -1 : String(a[0]) > String(b[0]) ? 1 : 0)),
-      terms.condition?.value ?? null,
+      terms.condition === undefined ? null : [terms.condition.value, terms.condition.confirmation_required],
     ]);
   return key(before) !== key(after);
 }
@@ -384,3 +401,254 @@ export function statusOf(step: Step, first: boolean): string {
 
 /** The statuses a session takes no answer in: it ended (ai §4.1). */
 export const ENDED = ["completed", "discarded", "expired", "failed"] as const;
+
+// ---- The buyer's words (part 4; docs/plans/stage-2a-messages.md section 4).
+
+/** Whether the buyer tapped or confirmed a value: words, inferences and the server's default are neither. */
+export const chosen = (value: Sourced | undefined): boolean =>
+  value !== undefined && value.said !== true && (value.source === "explicit" || value.source === "confirmed");
+
+/**
+ * A value read from words: `explicit` when said, `inferred` when the model guessed it, which waits for a
+ * tap; a budget or a quantity read from words waits whatever its source (the contract's
+ * `confirmation_required`; T8, T67).
+ */
+const heard = (source: SaidSource, waits = false): Sourced => ({
+  source,
+  confirmation_required: waits || source === "inferred",
+  said: true,
+});
+
+/** A value chosen that the words contradict: it stays, and the step asks about it (ai §4.2, §5.2). */
+export type Conflict =
+  | { readonly field: "category"; readonly category_ids: readonly [string, string] }
+  | { readonly field: "requirement"; readonly key: string }
+  | { readonly field: "condition" | "quantity" };
+
+/** What the merge reads of the catalog, read by the handler: the facts of each product it may name, each category's schema. */
+export interface WordsCatalog {
+  /** The product the terms name now, at their version. */
+  readonly current: ProductFacts | null;
+  /** The product the words name, when it's still published at the version proposed; else null. */
+  readonly proposed: ProductFacts | null;
+  /** The published schemas of the categories the terms may hold after the merge. */
+  readonly schemas: ReadonlyMap<string, readonly Attribute[]>;
+}
+
+/** The terms after the words, the product they name, and the first chosen value the words contradict. */
+export interface Merged {
+  readonly terms: Terms;
+  readonly product: ProductFacts | null;
+  readonly conflict?: Conflict;
+}
+
+/**
+ * The terms after a validated answer (ai §4.2's mergeAllowedPatch and preserveConfirmedFields; T67): a
+ * value the buyer tapped or confirmed is never replaced, and a different one proposed is the conflict the
+ * step asks about, merging nothing; a value from earlier words, an inferred one or the server's default is
+ * replaced. A new category forgets the product and the values its schema doesn't have, as a tap does; a
+ * category contradicting a chosen one merges nothing else. A product chosen stays, whatever is proposed. A
+ * budget contradicting a chosen one merges nothing and asks nothing: no question names the budget, which
+ * B05 shows the buyer, and it filters nothing (T8).
+ */
+export function interpreted(terms: Terms, said: Interpretation, catalog: WordsCatalog): Merged {
+  let next: Terms = terms;
+  let product = catalog.current;
+  let conflict: Conflict | undefined;
+  const conflicting = (found: Conflict) => {
+    conflict ??= found;
+  };
+
+  // The category, then the product. Words never move the terms out of a category, or away from values,
+  // the buyer chose: that's the question instead, merging nothing (T67; ai §5.1: an explicit requirement
+  // is never silently relaxed).
+  const dropsChosen = (schema: readonly Attribute[] | null) => {
+    const kept = within(terms, schema).requirements;
+    return terms.requirements.some((requirement) => chosen(requirement) && !kept.includes(requirement));
+  };
+  const keepsChoices = (categoryId: string, schema: readonly Attribute[] | null): Conflict | null => {
+    const held = terms.category;
+    if (held === undefined || held.id === categoryId) return null;
+    return chosen(held) || chosen(terms.product) || dropsChosen(schema)
+      ? { field: "category", category_ids: [held.id, categoryId] }
+      : null;
+  };
+  if (said.category !== undefined && said.category.id !== terms.category?.id) {
+    const schema = catalog.schemas.get(said.category.id) ?? null;
+    const refused = keepsChoices(said.category.id, schema);
+    if (refused !== null) return { terms, product, conflict: refused };
+    next = {
+      ...forgetting(next, ["product"]),
+      category: { id: said.category.id, ...heard(said.category.source) },
+      ...within(next, schema),
+    };
+    product = null;
+  }
+  if (said.product !== undefined && catalog.proposed !== null && !chosen(next.product)) {
+    const same = next.product?.entry_id === said.product.entry_id && next.product.version === said.product.version;
+    const refused = same ? null : keepsChoices(catalog.proposed.categoryId, catalog.proposed.schema);
+    if (refused !== null) return { terms, product, conflict: refused };
+    // In the same category, a product whose schema version lacks a value the buyer chose isn't named.
+    if (!same && !dropsChosen(catalog.proposed.schema)) {
+      const facts = catalog.proposed;
+      next = {
+        ...next,
+        ...within(next, facts.schema),
+        category:
+          next.category?.id === facts.categoryId
+            ? next.category
+            : { id: facts.categoryId, ...heard(said.product.source) },
+        product: { entry_id: said.product.entry_id, version: said.product.version, ...heard(said.product.source) },
+      };
+      product = facts;
+    }
+  }
+  const schema =
+    product !== null ? product.schema : next.category === undefined ? null : catalog.schemas.get(next.category.id);
+
+  // The values, each against the schema the terms hold now.
+  let requirements = [...next.requirements];
+  let unknown = [...next.unknown_keys];
+  for (const value of said.requirements) {
+    const { importance, source, ...attribute } = value;
+    if (schema === null || schema === undefined || !attributesFit([attribute], schema)) continue;
+    const before = requirements.find((each) => each.key === attribute.key);
+    // The same value: nothing to merge, nor to ask when only its importance differs from the buyer's.
+    if (before !== undefined && sameValue(before, attribute) && (before.importance === importance || chosen(before))) {
+      continue;
+    }
+    if (before !== undefined && chosen(before)) {
+      conflicting({ field: "requirement", key: attribute.key });
+      continue;
+    }
+    requirements = [
+      ...requirements.filter((each) => each.key !== attribute.key),
+      { ...attribute, importance, ...heard(source) },
+    ];
+    unknown = unknown.filter((key) => key !== attribute.key);
+  }
+  for (const key of said.unknown_keys) {
+    if (schema === null || schema === undefined || !schema.some((attribute) => attribute.key === key)) continue;
+    // "Je ne sais pas" is for an optional preference; one the buyer chose stays.
+    if (product?.kind === "family" && product.requiredKeys.includes(key)) continue;
+    const before = requirements.find((each) => each.key === key);
+    if (before !== undefined && chosen(before)) continue;
+    requirements = requirements.filter((each) => each.key !== key);
+    if (!unknown.includes(key)) unknown = [...unknown, key];
+  }
+  next = { ...next, requirements, unknown_keys: unknown };
+
+  if (said.condition !== undefined && said.condition.value !== next.condition?.value) {
+    if (chosen(next.condition)) conflicting({ field: "condition" });
+    else next = { ...next, condition: { value: said.condition.value, ...heard(said.condition.source) } };
+  }
+  if (said.quantity !== undefined && said.quantity.value !== next.quantity.value) {
+    if (chosen(next.quantity)) conflicting({ field: "quantity" });
+    else next = { ...next, quantity: { value: said.quantity.value, ...heard(said.quantity.source, true) } };
+  }
+  if (said.max_total_xof !== undefined && said.max_total_xof.value !== next.max_total_xof?.value) {
+    if (!chosen(next.max_total_xof)) {
+      next = { ...next, max_total_xof: { value: said.max_total_xof.value, ...heard("explicit", true) } };
+    }
+  }
+  return conflict === undefined ? { terms: next, product } : { terms: next, product, conflict };
+}
+
+/** The conditions' step, the quantity's, with why. */
+const conditionStep = (reason: string): Step => ({
+  component: "choose_value",
+  question: "choose_condition",
+  reason,
+  skippable: false,
+});
+const quantityStep = (reason: string): Step => ({
+  component: "enter_value",
+  question: "enter_quantity",
+  reason,
+  skippable: false,
+});
+
+/**
+ * A question on one attribute, with why (ai §5.2): its choices among the matches when they differ, else
+ * the schema's; with fewer than two or more than 20, the manual form, where every choice can be chosen.
+ */
+function askingWhy(attribute: Attribute, reason: string, required: boolean, matches: readonly CandidateFacts[]): Step {
+  if (attribute.type === "choice") {
+    const values = differing(attribute, matches) ?? attribute.choices.map((choice) => choice.value);
+    if (values.length < 2 || values.length > MAX_OPTIONS) {
+      return { component: "manual", question: "manual_form", reason, skippable: false };
+    }
+    return { ...asking(attribute, required, values), reason };
+  }
+  return { ...asking(attribute, required, []), reason };
+}
+
+/**
+ * The step after the buyer's words, the first that applies: a chosen value the words contradict
+ * (`conflicting_values`); the model's question, if the terms still have what it names; the manual form
+ * when the model asked for it, or when nothing usable was understood and no category is known; otherwise
+ * `nextStep`, as after a tap.
+ */
+export function stepAfterWords(
+  merged: Merged,
+  said: Interpretation,
+  understood: boolean,
+  schema: readonly Attribute[] | null,
+  found: Found,
+): Step {
+  const { terms, product, conflict } = merged;
+  const required = (key: string) => product?.kind === "family" && product.requiredKeys.includes(key);
+  const onKey = (key: string, reason: string): Step | null => {
+    const attribute = schema?.find((each) => each.key === key);
+    return attribute === undefined ? null : askingWhy(attribute, reason, required(key), found.matches);
+  };
+  if (conflict !== undefined) {
+    if (conflict.field === "category") {
+      return {
+        component: "choose_category",
+        question: "choose_category",
+        reason: "conflicting_values",
+        category_ids: [...conflict.category_ids],
+        skippable: false,
+      };
+    }
+    if (conflict.field === "requirement") {
+      const step = onKey(conflict.key, "conflicting_values");
+      if (step !== null) return step;
+    } else {
+      return conflict.field === "condition" ? conditionStep("conflicting_values") : quantityStep("conflicting_values");
+    }
+  }
+  const asked = askedBy(said.clarification, onKey);
+  if (asked !== null) return asked;
+  if (said.next === "manual_input_required" || (!understood && terms.category === undefined)) {
+    return { component: "manual", question: "manual_form", skippable: false };
+  }
+  return nextStep(terms, product, found);
+}
+
+/** The model's question as a step, or null when it names nothing the terms still have. */
+function askedBy(
+  clarification: Clarification | undefined,
+  onKey: (key: string, reason: string) => Step | null,
+): Step | null {
+  if (clarification === undefined) return null;
+  const { reason } = clarification;
+  if (reason === "unknown_specification") {
+    return { component: "describe", question: "describe_need", reason, skippable: false };
+  }
+  if (clarification.category_ids !== undefined) {
+    return {
+      component: "choose_category",
+      question: "choose_category",
+      reason,
+      category_ids: [...clarification.category_ids],
+      skippable: false,
+    };
+  }
+  if (clarification.key !== undefined) return onKey(clarification.key, reason);
+  if (clarification.field === "condition") return conditionStep(reason);
+  if (clarification.field === "quantity") return quantityStep(reason);
+  // The budget: no question names it (B05 shows it to the buyer).
+  return null;
+}
