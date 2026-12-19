@@ -15,7 +15,7 @@
 //   call (T54). The transcript is the buyer's alone (T70): it goes back to the screen, nowhere else.
 import { File } from "expo-file-system";
 
-import type { BuyerKey } from "../copy/index.ts";
+import type { BuyerKey, ProKey } from "../copy/index.ts";
 
 import { commandHeaders } from "./commands.ts";
 import { FailureError, fetched } from "./query.ts";
@@ -23,19 +23,19 @@ import type { Send } from "./session.ts";
 import { isVoiceConsent, isVoiceTicket, isVoiceTranscript, type VoiceConsentBody } from "./shapes.ts";
 import { putToStorage, type Put } from "./uploads.ts";
 
+type Suffix<T> = T extends `voice.${infer K}` ? K : never;
+/** A key of the voice's words that both string files hold, `voice.<key>`: in tu in `buyer.json`
+ * for B05, in vous in `pro.json` for M07, so the copy lint reads both. */
+export type VoiceKey = Suffix<BuyerKey> & Suffix<ProKey>;
+
 /** The disclosures whose words the app holds, by version, each as its paragraphs (strings
- * `voice.consent*`): FQ96's default, version 1. B05 / Consentement draws these and nothing else. */
-const DISCLOSURES: Readonly<Partial<Record<number, readonly BuyerKey[]>>> = {
-  1: [
-    "voice.consent1Sent",
-    "voice.consent1Purpose",
-    "voice.consent1Deleted",
-    "voice.consent1Provider",
-    "voice.consent1Choice",
-  ],
+ * `voice.consent*`): FQ96's default, version 1. B05 / Consentement and M07 / Consentement draw these
+ * and nothing else. */
+const DISCLOSURES: Readonly<Partial<Record<number, readonly VoiceKey[]>>> = {
+  1: ["consent1Sent", "consent1Purpose", "consent1Deleted", "consent1Provider", "consent1Choice"],
 };
 /** A disclosure's paragraphs, or none when the app has no words for it. */
-export const disclosureOf = (version: number): readonly BuyerKey[] => DISCLOSURES[version] ?? [];
+export const disclosureOf = (version: number): readonly VoiceKey[] => DISCLOSURES[version] ?? [];
 /** The contract's type for a recording: AAC in MPEG-4, as the recorder writes it (ADR-049). */
 export const RECORDING_TYPE = "audio/mp4";
 /** The contract's limits: 30 seconds (FQ60), 1 MB. */
@@ -89,7 +89,7 @@ export const newSent = (): Sent => ({ recordingId: null, stored: false });
 /** What the transcription gave, or why there's none; any other refusal, and no answer at all,
  * throw their FailureError, and the screen offers to try again. */
 export type Heard =
-  | { kind: "transcript"; text: string }
+  | { kind: "transcript"; text: string; recordingId: string }
   /** AUDIO_UNCLEAR: B05 / Parole pas claire. */
   | { kind: "unclear" }
   /** AUDIO_TOO_LONG, or a copy that can't be read as it was recorded: only another recording helps. */
@@ -164,17 +164,28 @@ function heardOf(error: unknown): Heard | null {
   return kind === "stateConflict" || kind === "missing" || kind === "forbidden" ? { kind: "ended" } : null;
 }
 
-/** Sends one recording of the session's buyer and answers its transcript, or finds where an earlier
+/** Where a session's recordings go: its own paths, the buyer's request's or a branch's Mes produits
+ * search (`src/api/selection.ts` `selectionVoice`), with the parameters naming the session. */
+export type VoicePlace = { recordings: string; params: (guidanceId: string) => Record<string, string> };
+
+/** Trouve-moi ça's (`createIntentGuidanceRecording`, `transcribeIntentGuidanceRecording`). */
+export const intentVoice: VoicePlace = {
+  recordings: "/v1/intent-guidance/{guidance_id}/recordings",
+  params: (guidanceId) => ({ guidance_id: guidanceId }),
+};
+
+/** Sends one recording of the session's owner and answers its transcript, or finds where an earlier
  * try stands. Throws a FailureError when nothing came back, or for a refusal that judged nothing
  * (RATE_LIMITED), so the same keys go again; throws Cancelled once `deps.cancel` is aborted. */
 export async function transcribe(
   send: Send,
+  place: VoicePlace,
   guidanceId: string,
   recording: Recording,
   sent: Sent,
   deps: Deps,
 ): Promise<Heard> {
-  const path = "/v1/intent-guidance/{guidance_id}/recordings";
+  const path = place.recordings;
   if (!sent.stored) {
     let bytes: Uint8Array;
     try {
@@ -191,7 +202,7 @@ export async function transcribe(
         {
           method: "POST",
           path,
-          params: { guidance_id: guidanceId },
+          params: place.params(guidanceId),
           body: { content_type: RECORDING_TYPE, byte_size: recording.size, duration_ms: recording.durationMs },
           headers: commandHeaders(recording.uploadKey),
         },
@@ -248,13 +259,13 @@ export async function transcribe(
         {
           method: "POST",
           path: `${path}/{recording_id}/transcription`,
-          params: { guidance_id: guidanceId, recording_id: sent.recordingId },
+          params: { ...place.params(guidanceId), recording_id: sent.recordingId },
           headers: commandHeaders(recording.transcribeKey),
         },
         isVoiceTranscript,
       );
       if (heard.data.recording_id !== sent.recordingId) throw new FailureError({ kind: "unavailable" });
-      return { kind: "transcript", text: heard.data.text };
+      return { kind: "transcript", text: heard.data.text, recordingId: sent.recordingId };
     } catch (error) {
       if (ruleOf(error) === "MEDIA_NOT_READY" && tries < NOT_READY_TRIES) {
         await deps.wait(NOT_READY_MS);

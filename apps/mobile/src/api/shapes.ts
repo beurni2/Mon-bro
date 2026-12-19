@@ -84,6 +84,9 @@ import type {
   VoiceConsent,
   VoiceRecordingTicket,
   VoiceTranscript,
+  ProductSelectionAnswer,
+  ProductSelectionGuidance,
+  ProductSelectionGuidanceCreate,
 } from "@monbro/contracts";
 
 export type MeBody = Static<typeof Me>;
@@ -195,6 +198,9 @@ export type IntentGuidanceBody = Static<typeof IntentGuidance>;
 export type IntentGuidanceCreateBody = Static<typeof IntentGuidanceCreate>;
 export type GuidanceMessageBody = Static<typeof GuidanceMessageCreate>;
 export type GuidanceAnswerBody = Static<typeof IntentGuidanceAnswer>;
+export type ProductSelectionGuidanceBody = Static<typeof ProductSelectionGuidance>;
+export type ProductSelectionGuidanceCreateBody = Static<typeof ProductSelectionGuidanceCreate>;
+export type SelectionAnswerBody = Static<typeof ProductSelectionAnswer>;
 /** Slice 4 (B05's voice; B29): the account's consent to cloud transcription, a recording's upload
  * URL, and its transcript, the buyer's own (T70). */
 export type VoiceConsentBody = Static<typeof VoiceConsent>;
@@ -833,6 +839,14 @@ const isGuidanceTerms = (value: unknown) =>
   ) &&
   isOptional(value.max_total_xof, (one) => isSourced(one, (fields) => isWhole(fields.value, 1)));
 
+const isSelectionFilters = (value: unknown) =>
+  isObject(value) &&
+  isOptional(value.category, (one) => isSourced(one, (fields) => isCategory(fields.category))) &&
+  isOptional(value.brand, (one) => isSourced(one, (fields) => isText(fields.value))) &&
+  isListOf(value.attributes, (one) => isSourced(one, (fields) => isAttributeValue(fields.value))) &&
+  isListOf(value.unknown_keys, isKey) &&
+  isOptional(value.condition, (one) => isSourced(one, (fields) => oneOf("new", "used")(fields.value)));
+
 /** `createIntentGuidance`, `getIntentGuidance`, a message, a tap or a discard: the buyer's own
  * session, in Trouve-moi ça's mode alone (T66), with its budget only here (T8). */
 export const isIntentGuidance = (value: unknown): value is IntentGuidanceBody =>
@@ -851,6 +865,29 @@ export const isIntentGuidance = (value: unknown): value is IntentGuidanceBody =>
   isGuidanceTerms(value.terms) &&
   isListOf(value.candidates, (one) => isObject(one) && isCatalogEntry(one.entry) && isWhole(one.registrations, 0)) &&
   isListOf(value.extra_zones, isRef);
+
+/** `createProductSelectionGuidance`, a read, a message, a tap or a discard: a shop's Mes produits
+ * search, in its own mode alone (T66), bound to one branch (T20); its filters and candidates name no
+ * buyer, budget or price. */
+export const isProductSelectionGuidance = (value: unknown): value is ProductSelectionGuidanceBody =>
+  isObject(value) &&
+  isText(value.id) &&
+  isWhole(value.version, 1) &&
+  value.mode === "merchant_product_selection" &&
+  oneOf(...GUIDANCE_STATUSES)(value.status) &&
+  isGuidanceStep(value.step) &&
+  typeof value.voice_available === "boolean" &&
+  isWhole(value.messages_left, 0) &&
+  (value.messages_left as number) <= 30 &&
+  isInstant(value.created_at) &&
+  isInstant(value.expires_at) &&
+  isInstant(value.server_time) &&
+  isBranchRef(value.branch) &&
+  isSelectionFilters(value.filters) &&
+  isListOf(
+    value.candidates,
+    (one) => isObject(one) && isCatalogEntry(one.entry) && typeof one.registered === "boolean",
+  );
 
 /** `GET /v1/catalog/entries`, with how many entries match (F05's "Page 1 sur 2"). */
 export const isCatalogEntryPage = (value: unknown): value is CatalogEntryPageBody =>

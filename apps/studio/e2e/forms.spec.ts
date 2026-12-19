@@ -150,6 +150,9 @@ const PAGES: readonly Shown[] = [
   { path: "/parametres/droits", heading: "Accès de l’équipe", forms: 0 },
   { path: "/parametres/ia/modeles", heading: "Modèles et consignes", forms: 0 },
   { path: "/parametres/ia/budget", heading: "Budget IA", forms: 0 },
+  { path: "/marches/usage-ia", heading: "Usage IA", forms: 1 },
+  { path: "/marches/recherches-sans-resultat", heading: "Recherches sans résultat", forms: 0 },
+  { path: "/marches/catalogue-et-demande", heading: "Catalogue et demande", forms: 1 },
   { path: "/litiges", heading: "Assistance acheteurs", forms: 1 },
   {
     path: "/litiges/comptes/acs_ben_1/recuperation",

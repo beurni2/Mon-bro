@@ -198,7 +198,7 @@ export const IntentCreate = named(
     photo_upload_ids: opt(photoIds("The buyer's `request_photo` uploads, which shops read through short-lived URLs.")),
     guidance_id: opt(
       id(
-        "The buyer's own Trouve-moi ça session it was prepared in (ai §4.3), which it completes; its transcript stays with the request for the request's life, for its buyer and the server alone (T70). One that isn't the buyer's answers NOT_FOUND naming `guidance_id`; one already expired or discarded is ignored, since the body states every term and nothing is read from the session (T67). The API keeps it from Stage 2A's slice 2; until then it accepts it and keeps nothing of it.",
+        "The buyer's own Trouve-moi ça session it was prepared in (ai §4.3), which it completes; its transcript stays with the request for the request's life, for its buyer and the server alone (T70). One that isn't the buyer's answers NOT_FOUND naming `guidance_id`; one already expired, discarded, failed or completed is left as it is, since the body states every term and nothing is read from the session (T67).",
       ),
     ),
   }),

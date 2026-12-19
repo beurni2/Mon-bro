@@ -27,6 +27,9 @@ import type {
   StudioAccountView,
   StudioAiModels,
   StudioAiSpending,
+  StudioAiUsage,
+  StudioCatalogMeasures,
+  StudioUnmetSearchPage,
   StudioLocalityList,
   StudioOverview,
   StudioCatalogEntry,
@@ -134,6 +137,9 @@ export type AccountViewBody = Answer<typeof StudioAccountView>;
 export type AccountActionBody = Answer<typeof StudioAccountAction>;
 export type AiModelsBody = Answer<typeof StudioAiModels>;
 export type AiSpendingBody = Answer<typeof StudioAiSpending>;
+export type AiUsageBody = Answer<typeof StudioAiUsage>;
+export type UnmetSearchPageBody = Answer<typeof StudioUnmetSearchPage>;
+export type CatalogMeasuresBody = Answer<typeof StudioCatalogMeasures>;
 
 /** The operations Studio calls so far, by the contract's operation id. */
 export type OperationId =
@@ -218,7 +224,10 @@ export type OperationId =
   | "decideCatalogImage"
   | "revokeCatalogImage"
   | "getStudioAiModels"
-  | "getStudioAiBudget";
+  | "getStudioAiBudget"
+  | "getStudioAiUsage"
+  | "listStudioUnmetSearches"
+  | "getStudioCatalogMeasures";
 
 export type ApiResult<T> =
   | {

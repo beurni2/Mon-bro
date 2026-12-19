@@ -7,6 +7,7 @@
 // to F CFA. Shares, thresholds and times are the API's (T1, T67): Studio adds or divides nothing
 // here; that the test adapter answers is read from the providers.
 import type { AiModelsBody, AiSpendingBody } from "./api.ts";
+import { isInstant } from "./instant.ts";
 import { t, type StringKey } from "./strings.ts";
 
 const NNBSP = "\u202F";
@@ -36,14 +37,11 @@ export type EveryProviderNamed = Assert<[AiProvider] extends [(typeof AI_PROVIDE
 export type EveryThresholdKnown = Assert<[AiThreshold] extends [(typeof AI_THRESHOLDS)[number]] ? true : false>;
 
 const MONTH_PATTERN = /^[0-9]{4}-(?:0[1-9]|1[0-2])$/u;
-const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/u;
 /** A provider's model name, as "@cf/ibm-granite/granite-4.0-h-micro" or "fake": printable, no space. */
-const MODEL_NAME = /^[\x21-\x7E]{1,200}$/u;
+export const MODEL_NAME = /^[\x21-\x7E]{1,120}$/u;
 
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
-const isInstant = (value: unknown): value is string =>
-  typeof value === "string" && INSTANT.test(value) && !Number.isNaN(Date.parse(value));
 const isMonth = (value: unknown): value is string => typeof value === "string" && MONTH_PATTERN.test(value);
 /** A whole, non-negative number the page can count exactly: micro-dollars, basis points. */
 const isWhole = (value: unknown): value is number =>

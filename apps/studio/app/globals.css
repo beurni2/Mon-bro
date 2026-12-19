@@ -2310,3 +2310,61 @@ td > .hold-tag {
   width: 100%;
   margin-top: 6px;
 }
+
+/* S13's usage: a provider's model name breaks anywhere rather than push a card or a column sideways. */
+.model-name {
+  overflow-wrap: anywhere;
+}
+
+/* F11 (S13 / Usage IA): the summary on a forest edge; the tables by mode and by model, each measure a
+   row, one under the other: within Studio's 72rem, two side by side as F11 draws them would squeeze
+   four modes' figures onto two lines; the test adapter's strip after them, its measures in columns.
+   Below 960 points, F12: a card a mode or a model, the test adapter's measures in a list. */
+.usage-summary,
+.usage-test {
+  display: grid;
+  gap: var(--mon_bro-space-1);
+}
+
+.usage-tables {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mon_bro-space-5);
+}
+
+.usage-tables .datatable tbody th,
+.usage-tables .datatable tbody td {
+  height: auto;
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+
+.usage-narrow {
+  display: none;
+}
+
+@media (min-width: 960px) {
+  .usage-test .rows {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+    column-gap: var(--mon_bro-space-5);
+  }
+
+  .usage-test .row:last-child {
+    border-bottom: 1px solid var(--row-rule);
+  }
+}
+
+@media (max-width: 959px) {
+  .usage-wide {
+    display: none;
+  }
+
+  .usage-narrow {
+    display: grid;
+  }
+}
+
+/* F11's measures, each row's name in bold. */
+.usage-tables .datatable tbody th {
+  font-weight: 700;
+}

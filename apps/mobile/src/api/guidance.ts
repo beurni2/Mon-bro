@@ -43,9 +43,17 @@ export const createGuidance = (send: Send, key: string, body: IntentGuidanceCrea
 export const readGuidance = (send: Send, guidanceId: string) =>
   guided(send, { method: "GET", path: path(), params: { guidance_id: guidanceId } });
 
-/** `POST …/messages`: the buyer's words, under the message's id, at the version read. */
-export const sendGuidanceMessage = (send: Send, guidanceId: string, key: string, version: number, text: string) => {
-  const body: GuidanceMessageBody = { text };
+/** `POST …/messages`: the buyer's words, under the message's id, at the version read; a transcript
+ * names its recording (T70). */
+export const sendGuidanceMessage = (
+  send: Send,
+  guidanceId: string,
+  key: string,
+  version: number,
+  text: string,
+  recordingId?: string,
+) => {
+  const body: GuidanceMessageBody = recordingId === undefined ? { text } : { text, recording_id: recordingId };
   return guided(send, {
     method: "POST",
     path: path("/messages"),

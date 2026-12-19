@@ -22,7 +22,10 @@
     "switches": "Interrupteurs",
     "team": "Accès de l’équipe",
     "aiModels": "Modèles et consignes",
-    "aiBudget": "Budget IA"
+    "aiBudget": "Budget IA",
+    "aiUsage": "Usage IA",
+    "unmet": "Recherches sans résultat",
+    "measures": "Catalogue et demande"
   },
   "signin": {
     "title": "Connexion à Founder Studio",
@@ -3294,6 +3297,132 @@
       "stoppedTitle": "Budget IA de {month} atteint : l’IA est arrêtée",
       "stoppedBody": "Aucun modèle n’est appelé jusqu’au mois prochain. Le formulaire, la recherche par mots-clés et toutes les transactions continuent.",
       "link": "Voir le budget IA"
+    }
+  },
+  "usage": {
+    "section": "Founder Studio · Marchés",
+    "period": {
+      "label": "Période",
+      "show": "Afficher",
+      "today": "Aujourd’hui",
+      "last_7_days": "Les 7 derniers jours",
+      "this_month": "Ce mois-ci",
+      "last_month": "Le mois dernier"
+    },
+    "ai": {
+      "title": "Usage IA",
+      "loading": "Chargement de l’usage de l’IA…",
+      "unavailableTitle": "Usage IA indisponible",
+      "days": "Du {first} au {last}",
+      "today": "Aujourd’hui · {day}",
+      "summaryTitle": "Toute la période",
+      "summaryHead": "{requests} · {cost}",
+      "summaryLine": "Hors adaptateur de test · cache {cache} · médiane {median} · P95 {p95}",
+      "summaryCounts": "{input} · {output} · {audio} de transcription · {errors} · {rejects}",
+      "byModeTitle": "Par mode",
+      "byModelTitle": "Par modèle",
+      "byModeCaption": "Usage de l’IA par mode sur la période, hors adaptateur de test",
+      "byModelCaption": "Usage de l’IA par modèle sur la période, hors adaptateur de test",
+      "measure": {
+        "label": "Mesure",
+        "requests": "Requêtes",
+        "inputTokens": "Jetons entrants",
+        "outputTokens": "Jetons sortants",
+        "audio": "Transcription",
+        "cache": "Cache",
+        "latencyMedian": "Latence médiane",
+        "latencyP95": "Latence P95",
+        "errors": "Erreurs",
+        "policyRejects": "Rejets de politique",
+        "cost": "Coût"
+      },
+      "count": {
+        "requests": {
+          "one": "{count} requête",
+          "other": "{count} requêtes"
+        },
+        "inputTokens": {
+          "one": "{count} jeton entrant",
+          "other": "{count} jetons entrants"
+        },
+        "outputTokens": {
+          "one": "{count} jeton sortant",
+          "other": "{count} jetons sortants"
+        },
+        "errors": {
+          "one": "{count} erreur",
+          "other": "{count} erreurs"
+        },
+        "rejects": {
+          "one": "{count} rejet",
+          "other": "{count} rejets"
+        },
+        "cacheHits": {
+          "one": "{count} réponse du cache",
+          "other": "{count} réponses du cache"
+        }
+      },
+      "indexing": "Indexation du catalogue",
+      "notApplicable": "Sans objet",
+      "notMeasured": "Non mesurée",
+      "notApplicableInline": "sans objet",
+      "notMeasuredInline": "non mesurée",
+      "testTitle": "Adaptateur de test",
+      "testHead": "{requests} · {cost}",
+      "testNote": "Aucun fournisseur appelé · hors du total ci-dessus.",
+      "testNoteAlone": "Aucun fournisseur appelé · aucun coût.",
+      "testOnlyTitle": "Seul l’adaptateur de test a répondu",
+      "testOnly": "Aucun fournisseur n’a été appelé sur cette période : ces réponses sont fixes et ne coûtent rien.",
+      "emptyTitle": "Aucune utilisation IA sur cette période",
+      "empty": "Aucun appel ni résultat mis en cache enregistré pour cette période."
+    },
+    "unmet": {
+      "title": "Recherches sans résultat",
+      "loading": "Chargement des recherches sans résultat…",
+      "unavailableTitle": "Recherches sans résultat indisponibles",
+      "subtitle": "Mois de {month} · les termes cherchés par au moins 3 comptes sans rien trouver de publié",
+      "caption": "Les recherches sans résultat du mois, de la plus fréquente à la moins fréquente",
+      "colTerm": "Terme cherché",
+      "colSearches": "Recherches",
+      "colLast": "Dernière recherche",
+      "colAction": "Catalogue",
+      "noCategory": "Sans catégorie",
+      "add": "Ouvrir l’éditeur",
+      "addFor": " : {term}",
+      "noteTitle": "Rien n’est créé depuis une recherche",
+      "note": "Une entrée s’ajoute dans l’éditeur du catalogue, par l’administration, puis se publie après vérification.",
+      "emptyTitle": "Aucune recherche sans résultat à montrer ce mois-ci",
+      "empty": "Un terme n’apparaît ici qu’une fois cherché par au moins 3 comptes : d’autres recherches ont pu échouer sans atteindre ce seuil.",
+      "pages": "Pages des recherches sans résultat",
+      "next": "Recherches suivantes",
+      "first": "Revenir au début",
+      "emptyLaterTitle": "Aucune autre recherche sans résultat ce mois-ci"
+    },
+    "measures": {
+      "title": "Catalogue et demande",
+      "loading": "Chargement des mesures du catalogue…",
+      "unavailableTitle": "Mesures du catalogue indisponibles",
+      "intro": "Des comptes faits par l’API, jamais une demande, une recherche ni une personne.",
+      "published": "Entrées publiées",
+      "publishedLine": "Familles et variantes publiées dans le catalogue.",
+      "registered": "Variantes enregistrées",
+      "registeredLine": "Variantes publiées qu’au moins une boutique active a enregistrées.",
+      "selections": "Sélections terminées",
+      "selectionsValue": "{completed} sur {sessions}",
+      "selectionsLine": "Sessions de Mes produits terminées par un enregistrement, sur celles commencées.",
+      "unmet": "Recherches sans résultat",
+      "unmetLine": "Recherches de la période qui n’ont rien trouvé de publié.",
+      "unmetLink": "Voir les termes de ce mois-ci",
+      "submissions": "Propositions en attente",
+      "submissionsOldest": "La plus ancienne : {time}",
+      "submissionsNone": "Aucune proposition en attente.",
+      "submissionsLink": "Ouvrir les propositions",
+      "duplicates": "Doublons fusionnés",
+      "duplicatesLine": "Variantes fusionnées dans une autre.",
+      "irrelevant": "Demandes signalées hors sujet",
+      "irrelevantLine": "Demandes qu’une boutique a signalées comme ne la concernant pas.",
+      "denials": "Tentatives d’éligibilité refusées",
+      "denialsLine": "Tentatives de voir ou de répondre à une demande que la règle d’éligibilité a refusées."
     }
   }
 }

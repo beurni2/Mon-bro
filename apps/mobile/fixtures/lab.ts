@@ -608,6 +608,26 @@ export const labGuide = {
   },
   /** The server's wait after too many messages, in seconds. */
   wait: 60,
+  /** M07 / Recherche guidée and its voice (Stage 2A slice 5), as F21 to F24 draw Wend Électronique's
+   * words: the shop's search, and what the speech provider might hear. */
+  proWords: "télé hisense 43 smart",
+  proHeard: "télé hisense 43 smart",
+  /** M07 / À confirmer (FQ99's default): the category understood from the words, and the brand
+   * heard in a recording, each waiting for the shop's tap (ai §11.2; T70). */
+  proPending: [
+    {
+      id: "category",
+      row: { field: "category" as const, name: "Téléviseurs" },
+      confirm: { kind: "category" as const, category_id: "cat_tv" },
+      clear: { kind: "clear" as const, field: "category" as const },
+    },
+    {
+      id: "brand",
+      row: { field: "brand" as const, brand: "Hisense" },
+      confirm: { kind: "brand" as const, brand: "Hisense" },
+      clear: { kind: "clear" as const, field: "brand" as const },
+    },
+  ],
 };
 
 /** B06's data (slice 4b), as handoff 3's part 1 F06 to F10 draw the composer for Ben: the family

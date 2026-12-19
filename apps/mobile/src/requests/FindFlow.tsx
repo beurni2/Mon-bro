@@ -52,13 +52,14 @@ import {
   type BuyerEntry,
 } from "../api/requests.ts";
 import type { GuidanceAnswerBody, IntentGuidanceBody } from "../api/shapes.ts";
+import { intentVoice } from "../api/voice.ts";
 import { failureOf } from "../prefs/save.ts";
 import { useBuyerScope } from "../prefs/scope.ts";
 import { FindFamily, FindResults, type FindStopped } from "../screens/Find.tsx";
 import { FindGuided, GuideNote, GuideTapStop, type GuidedView, type TapStop } from "../screens/Guided.tsx";
 import { FindVoice, type VoiceSlot } from "../screens/Voice.tsx";
 import { useSession } from "../session/SessionProvider.tsx";
-import { useVoice } from "./dictation.ts";
+import { useVoice, type FromVoice } from "./dictation.ts";
 import { MOST_WORDS, useFindDraft, type Chosen, type FindDraft } from "./draft.ts";
 import {
   categoryOf,
@@ -229,6 +230,8 @@ function useGuide({
   const fresh = useRef<IntentGuidanceBody | null>(null);
   const cleared = useRef<string | null>(null);
   const lastWords = useRef<string | null>(null);
+  // The recording the last words came from, so « Réessayer » sends a transcript with it (T70).
+  const lastFrom = useRef<FromVoice | undefined>(undefined);
   const lastTap = useRef<GuidanceAnswerBody | null>(null);
   const inFlight = useRef(false);
   // What "Réessayer" does again: the read, the opening or the words that stopped.
@@ -238,7 +241,7 @@ function useGuide({
   // The words on their way; the words typed after them, sent once those are answered; the words
   // answered after "Annuler", drawn with no call when they're searched again.
   const flight = useRef<{ words: string; mine: Mine } | null>(null);
-  const queued = useRef<{ words: string; at: number } | null>(null);
+  const queued = useRef<{ words: string; at: number; from: FromVoice | undefined } | null>(null);
   const heard = useRef<{ words: string; session: IntentGuidanceBody } | null>(null);
   const takeQueued = () => {
     const waiting = queued.current;
@@ -460,11 +463,14 @@ function useGuide({
     words: string,
     mine: Mine,
     depth: number,
+    from: FromVoice | undefined,
     retryKey?: string,
   ): Promise<"again" | undefined> => {
-    const key = retryKey ?? message.key(`${session.id}\n${words}`);
+    // A transcript names its recording, the session's own (T70); words typed name none.
+    const recordingId = from?.sessionId === session.id ? from.recordingId : undefined;
+    const key = retryKey ?? message.key(`${session.id}\n${words}\n${recordingId ?? ""}`);
     try {
-      const answer = await sendGuidanceMessage(send, session.id, key, session.version, words);
+      const answer = await sendGuidanceMessage(send, session.id, key, session.version, words, recordingId);
       message.settle();
       if (answer.kind === "unusable") {
         if (!stale(mine.at)) toCatalog("manual", words);
@@ -489,7 +495,7 @@ function useGuide({
         // The key stays held until the retry's own answer: a retry that gets none sends it again.
         if (!now) {
           setGuide({ view: "interrupted", session: latest.current.session, offline: false });
-          again.current = () => void say(words);
+          again.current = () => void say(words, 0, from);
           return;
         }
         if (ENDED.includes(now.status)) {
@@ -502,19 +508,19 @@ function useGuide({
           toCatalog("spent", words);
           return;
         }
-        return deliver(now, words, mine, depth, key);
+        return deliver(now, words, mine, depth, from, key);
       }
       message.settle(error);
       if (stale(mine.at)) return;
       if (failure.kind === "offline" || failure.kind === "unavailable") {
         setGuide({ view: "interrupted", session, offline: failure.kind === "offline" });
-        again.current = () => void say(words);
+        again.current = () => void say(words, 0, from);
       } else if (failure.kind === "rateLimited") setGuide({ view: "limited", session, wait: failure.waitSeconds });
       else if (failure.kind === "rule" && failure.code === "AI_UNAVAILABLE") toCatalog("unavailable", words);
       else if (failure.kind === "rule" && failure.code === "SESSION_EXPIRED") expire(session);
       else if (failure.kind === "stateConflict" || failure.kind === "versionConflict") {
         setGuide({ view: "interrupted", session, offline: false });
-        again.current = () => void say(words);
+        again.current = () => void say(words, 0, from);
       } else if (failure.kind === "missing") {
         // The server no longer has it: let go, and the words go to a new session, once.
         keepGuidance(null);
@@ -534,9 +540,10 @@ function useGuide({
     setGuide({ view: "expired", session: expired });
   };
 
-  /** The words, as one message (ai §4.2). */
-  const say = async (words: string, depth = 0) => {
+  /** The words, as one message (ai §4.2); a transcript's with the recording it came from. */
+  const say = async (words: string, depth = 0, from?: FromVoice) => {
     lastWords.current = words;
+    lastFrom.current = from;
     setTapStop(null);
     const at = next();
     queued.current = null;
@@ -545,13 +552,13 @@ function useGuide({
       // Words on their way: the same words wait for their answer, new words go after it.
       setGuide({ view: "waiting", session: latest.current.session });
       if (going.words === words) going.mine.at = at;
-      else queued.current = { words, at };
+      else queued.current = { words, at, from };
       return;
     }
     if (!known.current.online) {
       // Known offline before they go: nothing is sent, and the words stay (B05 / Brouillon hors ligne).
       setGuide({ view: "offline", session: latest.current.session });
-      again.current = () => void say(words);
+      again.current = () => void say(words, 0, from);
       return;
     }
     const answered = heard.current;
@@ -573,7 +580,7 @@ function useGuide({
           session: latest.current.session,
           offline: view === "pending" || view === "offline" || latest.current.offline === true,
         });
-        again.current = () => void say(words);
+        again.current = () => void say(words, 0, from);
       }
       return;
     }
@@ -588,7 +595,7 @@ function useGuide({
     flight.current = mineGoing;
     let then: "again" | undefined;
     try {
-      then = await deliver(session, words, mine, depth);
+      then = await deliver(session, words, mine, depth, from);
     } finally {
       if (flight.current === mineGoing) flight.current = null;
     }
@@ -597,7 +604,7 @@ function useGuide({
       return;
     }
     const waiting = takeQueued();
-    if (waiting && !stale(waiting.at)) void say(waiting.words);
+    if (waiting && !stale(waiting.at)) void say(waiting.words, 0, waiting.from);
   };
 
   /** A tap, applied with no model call (ai §4.2), under its own key at the version read. */
@@ -665,6 +672,7 @@ function useGuide({
     heard.current = null;
     queued.current = null;
     lastWords.current = null;
+    lastFrom.current = undefined;
     // Anything under way was the cleared session's (a read after a tap): let go, and a new opening.
     starting.current = null;
     const at = next();
@@ -684,7 +692,7 @@ function useGuide({
       const action = again.current;
       again.current = null;
       if (action) action();
-      else if (lastWords.current !== null) void say(lastWords.current);
+      else if (lastWords.current !== null) void say(lastWords.current, 0, lastFrom.current);
     },
     retryTap: () => {
       if (lastTap.current) void tap(lastTap.current);
@@ -877,10 +885,11 @@ export function FindSearch() {
     send,
     online,
     session,
-    onHeard: (text) => {
+    place: intentVoice,
+    onHeard: (text, from) => {
       setTyped(text);
       keepWords(text);
-      void guidance.say(text);
+      void guidance.say(text, 0, from);
     },
     onExpired: guidance.expired,
   });
