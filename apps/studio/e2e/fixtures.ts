@@ -12,6 +12,7 @@
 
 import { messageOf } from "@monbro/contracts";
 
+import { AI_FIXTURES, PLANTED_AI } from "./ai-fixtures.ts";
 import { CASE_FIXTURES } from "./case-fixtures.ts";
 import { INTENT_FIXTURES } from "./intent-fixtures.ts";
 import { PHOTO_FIXTURES } from "./photo-fixtures.ts";
@@ -1077,6 +1078,19 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
     ...overview,
     body: { ...overviewBody(["finance"]), ai_spending: { month: "2026-12", threshold: 80, stopped: false } },
   },
+  // The line sent to support, who may not read the budget: Studio shows it only to admin and finance
+  // (FQ95). And the line with a provider's fields planted, which never reach the page (T9).
+  "web-overview-ai-support": {
+    ...overview,
+    body: { ...overviewBody(["support"]), ai_spending: { month: "2026-12", threshold: 80, stopped: false } },
+  },
+  "web-overview-ai-planted": {
+    ...overview,
+    body: {
+      ...overviewBody(["admin"]),
+      ai_spending: { month: "2026-12", threshold: 80, stopped: false, ...PLANTED_AI },
+    },
+  },
   // D2: on `prod`, the head shows no environment's badge.
   "web-prod": { ...overview, body: overviewBody(["admin"], "prod") },
   // F33: the television, with its note and two photos.
@@ -1707,6 +1721,8 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   ...PHOTO_FIXTURES,
   // S02's submissions v2 (e2e/submission-fixtures.ts).
   ...SUBMISSION_FIXTURES,
+  // Stage 2A, S14's AI pages (e2e/ai-fixtures.ts).
+  ...AI_FIXTURES,
   // The variant an exact photograph shows, by "télésahel": the published 43TS with its draft, the
   // 32TS never published, and an archived one the page doesn't offer.
   "web-photo-variants": {

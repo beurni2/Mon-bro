@@ -1,5 +1,6 @@
 // S14's AI pages and S01's line: costs in US dollars as FQ95 says, shares and months in French,
-// the answers picked field by field (T9), and S01's line only once a threshold is crossed (FQ98).
+// the answers checked and picked field by field (T9), an answer the contract doesn't allow refused
+// rather than guessed, and S01's line only once a threshold is crossed (FQ98).
 import { describe, expect, it } from "vitest";
 
 import { lastCrossed, monthWords, pickModels, pickSpending, share, spendingLine, thresholdWords, usd } from "./ai.ts";
@@ -12,14 +13,29 @@ const NBSP = "\u00A0";
 const models = (name: string) => contractExample("getStudioAiModels", name) as unknown as AiModelsBody;
 const spending = (name: string) => contractExample("getStudioAiBudget", name) as unknown as AiSpendingBody;
 
+/** The picked view, or the test fails there. */
+function picked<T>(view: T | null): T {
+  if (view === null) throw new Error("the answer was refused");
+  return view;
+}
+
 describe("US dollars from micro-dollars (FQ95)", () => {
-  it("rounds to the cent, half a cent up, in French", () => {
+  it("writes the cent below, in French", () => {
     expect(usd(25_000_000)).toBe(`25,00${NBSP}$${NBSP}US`);
     expect(usd(30_812)).toBe(`0,03${NBSP}$${NBSP}US`);
     expect(usd(25_001_200)).toBe(`25,00${NBSP}$${NBSP}US`);
-    expect(usd(14_995_000)).toBe(`15,00${NBSP}$${NBSP}US`);
-    expect(usd(14_994_999)).toBe(`14,99${NBSP}$${NBSP}US`);
-    expect(usd(1_234_567_890)).toBe(`1${NNBSP}234,57${NBSP}$${NBSP}US`);
+    expect(usd(14_995_000)).toBe(`14,99${NBSP}$${NBSP}US`);
+    expect(usd(14_999_999)).toBe(`14,99${NBSP}$${NBSP}US`);
+    expect(usd(1_234_567_890)).toBe(`1${NNBSP}234,56${NBSP}$${NBSP}US`);
+  });
+
+  it("never shows a running month at its limit before it is", () => {
+    expect(usd(24_999_999)).toBe(`24,99${NBSP}$${NBSP}US`);
+  });
+
+  it("counts exactly up to the largest whole number", () => {
+    expect(usd(Number.MAX_SAFE_INTEGER)).toBe(`9${NNBSP}007${NNBSP}199${NNBSP}254,74${NBSP}$${NBSP}US`);
+    expect(() => usd(Number.MAX_SAFE_INTEGER + 1)).toThrow(RangeError);
   });
 
   it("says zero as zero, and under a cent as less than one", () => {
@@ -47,6 +63,12 @@ describe("shares, thresholds and months", () => {
     expect(share(8_400)).toBe(`84${NNBSP}%`);
     expect(share(10_000)).toBe(`100${NNBSP}%`);
     expect(() => share(-1)).toThrow(RangeError);
+    expect(() => share(1.5)).toThrow(RangeError);
+  });
+
+  it("groups thousands by a narrow no-break space", () => {
+    expect(share(100_000)).toBe(`1${NNBSP}000${NNBSP}%`);
+    expect(share(123_456)).toBe(`1${NNBSP}234,56${NNBSP}%`);
   });
 
   it("writes a threshold and a month", () => {
@@ -60,7 +82,7 @@ describe("shares, thresholds and months", () => {
 describe("the models and prompt versions", () => {
   it("keeps each model's role, provider, name and date, in ai §2.2's order", () => {
     const body = models("live");
-    const view = pickModels({ ...body, models: [...body.models].reverse() });
+    const view = picked(pickModels({ ...body, models: [...body.models].reverse() }));
     expect(view.models.map((row) => row.role)).toEqual(["language", "embedding", "speech"]);
     expect(view.models[0]).toEqual({
       role: "language",
@@ -79,26 +101,67 @@ describe("the models and prompt versions", () => {
       account_id: "PLANTED-ACCOUNT",
       models: body.models.map((row) => ({ ...row, endpoint: "https://planted.example", token: "PLANTED-TOKEN" })),
       prompts: [...body.prompts].reverse().map((row) => ({ ...row, text: "PLANTED-PROMPT" })),
-    } as AiModelsBody;
-    const view = pickModels(planted);
+    };
+    const view = picked(pickModels(planted));
     expect(view.prompts.map((row) => row.mode)).toEqual([
       "individual_search",
       "merchant_product_selection",
       "merchant_private_offer",
     ]);
     expect(Object.keys(view.prompts[0] ?? {}).sort()).toEqual(["mode", "promptVersion", "responseVersion", "since"]);
-    expect(JSON.stringify(view)).not.toMatch(/PLANTED/u);
+    expect(Object.keys(view.models[0] ?? {}).sort()).toEqual(["model", "provider", "role", "since"]);
+    expect(JSON.stringify(view)).not.toMatch(/PLANTED|planted/u);
   });
 
   it("says when the test adapter answers", () => {
-    expect(pickModels(models("fake")).testAdapter).toBe(true);
+    expect(picked(pickModels(models("fake"))).testAdapter).toBe(true);
+  });
+
+  it("takes no models and no prompts as none", () => {
+    const view = picked(pickModels({ ...models("live"), models: [], prompts: [] }));
+    expect(view.models).toEqual([]);
+    expect(view.prompts).toEqual([]);
+  });
+
+  it("refuses an answer the contract doesn't allow, rather than guess", () => {
+    const body = models("live");
+    const [first, ...rest] = body.models;
+    const [prompt, ...others] = body.prompts;
+    const withModel = (change: Record<string, unknown>) => ({ ...body, models: [{ ...first, ...change }, ...rest] });
+    const withPrompt = (change: Record<string, unknown>) => ({
+      ...body,
+      prompts: [{ ...prompt, ...change }, ...others],
+    });
+    for (const answer of [
+      null,
+      [],
+      "models",
+      { ...body, models: "none" },
+      { ...body, prompts: undefined },
+      { ...body, server_time: "yesterday" },
+      withModel({ role: "vision" }),
+      withModel({ provider: "openai" }),
+      withModel({ model: "" }),
+      withModel({ model: "granite micro" }),
+      withModel({ model: 7 }),
+      withModel({ since: undefined }),
+      withPrompt({ mode: "plan_search" }),
+      withPrompt({ prompt_version: 0 }),
+      withPrompt({ response_version: 1.5 }),
+      withPrompt({ since: "2026-12-01" }),
+      // One active model per role, one prompt per mode.
+      { ...body, models: [...body.models, first] },
+      { ...body, prompts: [...body.prompts, prompt] },
+    ]) {
+      expect(pickModels(answer), JSON.stringify(answer)).toBeNull();
+    }
   });
 });
 
 describe("the month's spending", () => {
   it("keeps the figures as the API counts them, thresholds from the lowest", () => {
     const body = spending("past_80");
-    const view = pickSpending({ ...body, thresholds: [...body.thresholds].reverse() });
+    const view = picked(pickSpending({ ...body, thresholds: [...body.thresholds].reverse() }));
     expect(view).toMatchObject({
       month: "2026-12",
       limitMicros: 25_000_000,
@@ -115,24 +178,64 @@ describe("the month's spending", () => {
     ]);
   });
 
-  it("keeps the stop and its time", () => {
-    const view = pickSpending(spending("stopped"));
+  it("keeps the stop and its time, and a stop time only once stopped", () => {
+    const view = picked(pickSpending(spending("stopped")));
     expect(view.stopped).toBe(true);
     expect(view.stoppedAt).toBe("2026-12-02T08:30:00Z");
+    expect(picked(pickSpending({ ...spending("past_80"), stopped_at: "2026-12-02T08:30:00Z" })).stoppedAt).toBeNull();
   });
 
   it("names the highest threshold crossed while inference runs, none before or once stopped", () => {
-    expect(lastCrossed(pickSpending(spending("past_80")))).toEqual({
+    expect(lastCrossed(picked(pickSpending(spending("past_80"))))).toEqual({
       threshold: 80,
       crossedAt: "2026-12-02T07:30:00Z",
     });
-    expect(lastCrossed(pickSpending(spending("under")))).toBeNull();
-    expect(lastCrossed(pickSpending(spending("stopped")))).toBeNull();
+    expect(lastCrossed(picked(pickSpending(spending("under"))))).toBeNull();
+    expect(lastCrossed(picked(pickSpending(spending("stopped"))))).toBeNull();
   });
 
-  it("keeps nothing the answer adds", () => {
-    const body = { ...spending("under"), provider_account: "PLANTED" };
-    expect(JSON.stringify(pickSpending(body as AiSpendingBody))).not.toMatch(/PLANTED/u);
+  it("keeps nothing the answer adds, at its top or in its thresholds", () => {
+    const body = spending("past_80");
+    const planted = {
+      ...body,
+      provider_account: "PLANTED-ACCOUNT",
+      thresholds: body.thresholds.map((row) => ({
+        ...row,
+        notified: "PLANTED-PHONE",
+        endpoint: "https://planted.example",
+      })),
+    };
+    const view = picked(pickSpending(planted));
+    expect(Object.keys(view.thresholds[0] ?? {}).sort()).toEqual(["crossedAt", "threshold"]);
+    expect(JSON.stringify(view)).not.toMatch(/PLANTED|planted/u);
+  });
+
+  it("refuses an answer the contract doesn't allow, rather than guess", () => {
+    const body = spending("past_80");
+    const [low, middle, high] = body.thresholds;
+    for (const answer of [
+      null,
+      [],
+      { ...body, month: "2026-13" },
+      { ...body, month: undefined },
+      { ...body, limit_usd_micros: 25.5 },
+      { ...body, spent_usd_micros: -1 },
+      { ...body, spent_usd_micros: Number.MAX_SAFE_INTEGER + 1 },
+      { ...body, spent_usd_micros: "21000000" },
+      { ...body, used_basis_points: 84.5 },
+      { ...body, stopped: "no" },
+      { ...body, stopped_at: "soon" },
+      { ...body, resumes_at: undefined },
+      { ...body, server_time: 1 },
+      { ...body, thresholds: [low, middle] },
+      { ...body, thresholds: [low, middle, high, high] },
+      { ...body, thresholds: [low, middle, { ...high, threshold: 90 }] },
+      { ...body, thresholds: [low, middle, middle] },
+      { ...body, thresholds: [low, middle, { ...high, crossed_at: "2026-12-02" }] },
+      { ...body, thresholds: [low, middle, "100"] },
+    ]) {
+      expect(pickSpending(answer), JSON.stringify(answer)).toBeNull();
+    }
   });
 });
 
@@ -145,7 +248,15 @@ describe("S01's line (FQ98)", () => {
     expect(spendingLine({ month: "2026-12", threshold: 80, stopped: false })).toEqual({
       title: `Dépenses d’IA de décembre 2026${NBSP}: seuil de 80${NNBSP}% franchi`,
       body: "ai.line.crossedBody",
-      icon: "warning",
+      stopped: false,
+    });
+  });
+
+  it("at 100 % before the stop, doesn't say again what happens at 100 %", () => {
+    expect(spendingLine({ month: "2026-12", threshold: 100, stopped: false })).toEqual({
+      title: `Dépenses d’IA de décembre 2026${NBSP}: seuil de 100${NNBSP}% franchi`,
+      body: "ai.line.reachedBody",
+      stopped: false,
     });
   });
 
@@ -153,7 +264,21 @@ describe("S01's line (FQ98)", () => {
     expect(spendingLine({ month: "2026-12", threshold: 100, stopped: true })).toEqual({
       title: `Budget IA de décembre 2026 atteint${NBSP}: l’IA est arrêtée`,
       body: "ai.line.stoppedBody",
-      icon: "lock",
+      stopped: true,
     });
+  });
+
+  it("leaves out a line the contract doesn't allow, so the overview shows without it", () => {
+    for (const line of [
+      null,
+      "80",
+      { month: "2026-13", threshold: 80, stopped: false },
+      { month: "2026-12", threshold: 90, stopped: false },
+      { month: "2026-12", threshold: "80", stopped: false },
+      { month: "2026-12", threshold: 80, stopped: "no" },
+      { month: "2026-12", threshold: 80 },
+    ]) {
+      expect(spendingLine(line), JSON.stringify(line)).toBeNull();
+    }
   });
 });

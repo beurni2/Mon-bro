@@ -50,12 +50,13 @@ export default async function ModelsPage() {
       </>
     );
   }
-  if (!result.ok) {
+  const view = result.ok ? pickModels(result.data) : null;
+  if (view === null) {
     return (
       <>
         <PageHead {...head} title={t("ai.models.title")} />
         <StatusPanel tone="critical" title={t("ai.models.unavailableTitle")} role="alert">
-          {result.kind === "error" ? (
+          {!result.ok && result.kind === "error" ? (
             <>
               <p>{t("common.refusedRequest")}</p>
               <p className="secondary">{t("common.reference", { reference: result.error.request_id })}</p>
@@ -72,7 +73,6 @@ export default async function ModelsPage() {
     );
   }
 
-  const view = pickModels(result.data);
   const now = view.serverTime;
   return (
     <>

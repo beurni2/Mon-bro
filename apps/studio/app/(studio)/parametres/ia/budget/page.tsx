@@ -52,12 +52,13 @@ export default async function BudgetPage() {
       </>
     );
   }
-  if (!result.ok) {
+  const view = result.ok ? pickSpending(result.data) : null;
+  if (view === null) {
     return (
       <>
         <PageHead {...head} title={t("ai.budget.title")} />
         <StatusPanel tone="critical" title={t("ai.budget.unavailableTitle")} role="alert">
-          {result.kind === "error" ? (
+          {!result.ok && result.kind === "error" ? (
             <>
               <p>{t("common.refusedRequest")}</p>
               <p className="secondary">{t("common.reference", { reference: result.error.request_id })}</p>
@@ -74,7 +75,6 @@ export default async function BudgetPage() {
     );
   }
 
-  const view = pickSpending(result.data);
   const now = view.serverTime;
   const resumes = formatDateTime(view.resumesAt, { now });
   const crossed = lastCrossed(view);

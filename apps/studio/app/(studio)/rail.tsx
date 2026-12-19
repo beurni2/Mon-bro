@@ -30,6 +30,7 @@ export function RailLinks({
   aiModels,
   aiBudget,
   team,
+  settings,
 }: {
   readonly geography: boolean;
   readonly catalog: boolean;
@@ -40,16 +41,10 @@ export function RailLinks({
   readonly aiModels: boolean;
   readonly aiBudget: boolean;
   readonly team: boolean;
+  /** Paramètres' first page the viewer may read (src/roles.ts settingsPage). */
+  readonly settings: string;
 }) {
   const pathname = usePathname();
-  // Paramètres opens the first of its pages the viewer may read (finance reads the budget alone).
-  const settings = switches
-    ? "/parametres/interrupteurs"
-    : aiModels
-      ? "/parametres/ia/modeles"
-      : aiBudget
-        ? "/parametres/ia/budget"
-        : "/parametres/droits";
   const inGeography = pathname === "/geographie" || pathname.startsWith("/geographie/");
   return (
     <ul>

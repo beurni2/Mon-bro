@@ -3172,6 +3172,7 @@
     "line": {
       "crossedTitle": "Dépenses d’IA de {month} : seuil de {threshold} franchi",
       "crossedBody": "À 100 %, l’IA s’arrête jusqu’à la fin du mois. Le formulaire, la recherche par mots-clés et toutes les transactions restent ouverts.",
+      "reachedBody": "L’IA s’arrête jusqu’à la fin du mois. Le formulaire, la recherche par mots-clés et toutes les transactions restent ouverts.",
       "stoppedTitle": "Budget IA de {month} atteint : l’IA est arrêtée",
       "stoppedBody": "Aucun modèle n’est appelé jusqu’au mois prochain. Le formulaire, la recherche par mots-clés et toutes les transactions continuent.",
       "link": "Voir le budget IA"
