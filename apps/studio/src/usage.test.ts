@@ -18,8 +18,13 @@ import {
   pickUsage,
   unmetHref,
   unmetPath,
-  usageMeasures,
-  usageTitle,
+  measureWords,
+  MEASURES,
+  usageModeWords,
+  periodDays,
+  shareWords,
+  summaryWords,
+  usedAny,
   whole,
 } from "./usage.ts";
 
@@ -36,10 +41,16 @@ function picked<T>(view: T | null): T {
   return view;
 }
 
-const firstRow = () => (usage()["rows"] as Record<string, unknown>[])[0] as Record<string, unknown>;
-const withRow = (change: Record<string, unknown>, drop: readonly string[] = []) => {
-  const row = Object.fromEntries(Object.entries({ ...firstRow(), ...change }).filter(([key]) => !drop.includes(key)));
-  return { ...usage(), rows: [row] };
+/** The example with one of its lists' first item changed, or a field of it dropped. */
+const withItem = (
+  list: "by_mode" | "by_model",
+  change: Record<string, unknown>,
+  drop: readonly string[] = [],
+): Record<string, unknown> => {
+  const answer = usage();
+  const [first, ...rest] = answer[list] as Record<string, unknown>[];
+  const item = Object.fromEntries(Object.entries({ ...first, ...change }).filter(([key]) => !drop.includes(key)));
+  return { ...answer, [list]: [item, ...rest] };
 };
 
 /** The item, or the test fails there. */
@@ -62,8 +73,9 @@ describe("the units, exactly and in French", () => {
     expect(durationWords(0)).toBe(`0${NBSP}s`);
     expect(durationWords(45)).toBe(`45${NBSP}s`);
     expect(durationWords(2460)).toBe(`41${NBSP}min`);
-    expect(durationWords(75)).toBe(`1${NBSP}min 15${NBSP}s`);
-    expect(durationWords(60_059)).toBe(`1${NNBSP}000${NBSP}min 59${NBSP}s`);
+    // One figure, never broken between its parts.
+    expect(durationWords(75)).toBe(`1${NBSP}min${NBSP}15${NBSP}s`);
+    expect(durationWords(60_059)).toBe(`1${NNBSP}000${NBSP}min${NBSP}59${NBSP}s`);
     expect(() => durationWords(-1)).toThrow(RangeError);
   });
 
@@ -100,46 +112,97 @@ describe("the period an address asks for", () => {
 });
 
 describe("Usage IA (getStudioAiUsage)", () => {
-  it("keeps the contract's example row by row, the test adapter's last, and sums nothing", () => {
+  it("keeps the API's total, its modes and its models in the API's order, the test adapter apart", () => {
     const view = picked(pickUsage(usage(), "this_month"));
     expect(view.period).toBe("this_month");
     expect(view.from).toBe("2026-12-01T00:00:00Z");
-    expect(view.testOnly).toBe(false);
-    expect(view.rows.map((row) => [usageTitle(row), row.provider])).toEqual([
-      ["Trouve-moi ça · Compréhension", "cloudflare_workers_ai"],
-      ["Trouve-moi ça · Transcription vocale", "cloudflare_workers_ai"],
-      ["Indexation du catalogue · Recherche sémantique", "cloudflare_workers_ai"],
-      ["Recherche dans Mes produits · Compréhension", "fake"],
+    expect(view.byMode.map((item) => usageModeWords(item.mode))).toEqual(["Trouve-moi ça", "Indexation du catalogue"]);
+    expect(view.byModel.map((item) => [item.role, item.model])).toEqual([
+      ["language", "@cf/ibm-granite/granite-4.0-h-micro"],
+      ["embedding", "@cf/google/embeddinggemma-2"],
+      ["speech", "@cf/openai/whisper-large-v3-turbo"],
     ]);
-    // The view holds the API's rows and nothing Studio worked out: no total, no share.
-    expect(Object.keys(view).sort()).toEqual(["from", "period", "rows", "serverTime", "testOnly", "to"]);
+    expect(view.total.requests).toBe(1355);
+    expect(view.testAdapter?.requests).toBe(40);
+    // The rows, which the tables already count, stay on Studio's server (T9).
+    expect(Object.keys(view).sort()).toEqual([
+      "byMode",
+      "byModel",
+      "from",
+      "period",
+      "serverTime",
+      "testAdapter",
+      "to",
+      "total",
+    ]);
+    expect(usedAny(view)).toBe(true);
   });
 
-  it("lists a row's measures in the card's order, each in its unit", () => {
+  it("says F11's summary in the API's figures, and each measure in its unit", () => {
     const view = picked(pickUsage(usage(), "this_month"));
-    const speech = present(view.rows[1]);
-    expect(usageMeasures(speech).map(({ label, value }) => [label, value])).toEqual([
-      ["usage.ai.requests", "82"],
-      ["usage.ai.inputTokens", "0"],
-      ["usage.ai.outputTokens", "0"],
-      ["usage.ai.audio", `41${NBSP}min`],
-      ["usage.ai.cacheHits", "0"],
-      ["usage.ai.latencyMedian", `1,8${NBSP}s`],
-      ["usage.ai.latencyP95", `4,1${NBSP}s`],
-      ["usage.ai.errors", "0"],
-      ["usage.ai.policyRejects", "0"],
-      ["usage.ai.cost", `0,02${NBSP}$${NBSP}US`],
+    expect(summaryWords(view.total)).toEqual({
+      head: `1${NNBSP}355${NBSP}requêtes · 0,03${NBSP}$${NBSP}US`,
+      line: `Hors adaptateur de test · cache 23,64${NNBSP}% · médiane 900${NBSP}ms · P95 2,5${NBSP}s`,
+      counts: `252${NNBSP}100${NBSP}jetons entrants · 49${NNBSP}600${NBSP}jetons sortants · 41${NBSP}min de transcription · 6${NBSP}erreurs · 2${NBSP}rejets`,
+    });
+    const speech = present(view.byModel[2]);
+    expect(MEASURES.map((measure) => measureWords(measure, speech))).toEqual([
+      "82",
+      "0",
+      "0",
+      `41${NBSP}min`,
+      "Sans objet",
+      `1,8${NBSP}s`,
+      `4,1${NBSP}s`,
+      "0",
+      "0",
+      `0,02${NBSP}$${NBSP}US`,
     ]);
-    const fake = present(view.rows[3]);
-    expect(fake.latencyMedianMs).toBeNull();
-    expect(usageMeasures(fake).find(({ label }) => label === "usage.ai.latencyMedian")?.value).toBe("Non mesurée");
+    // The test adapter's figures carry no share: its answers from the cache are counted instead.
+    const test = present(view.testAdapter);
+    expect(measureWords("cache", test)).toBe(`0${NBSP}réponse du cache`);
+    expect(measureWords("cost", test)).toBe(`0,00${NBSP}$${NBSP}US`);
+    expect(measureWords("latencyMedian", { ...test, latencyMedianMs: null })).toBe("Non mesurée");
   });
 
-  it("says when every row is the test adapter's", () => {
-    const answer = usage();
-    const rows = (answer["rows"] as Record<string, unknown>[]).filter((row) => row["provider"] === "fake");
-    expect(picked(pickUsage({ ...answer, rows }, "this_month")).testOnly).toBe(true);
-    expect(picked(pickUsage({ ...answer, rows: [] }, "this_month")).testOnly).toBe(false);
+  it("writes a share exactly, in hundredths of a percent, and counts in French", () => {
+    expect(shareWords(2364)).toBe(`23,64${NNBSP}%`);
+    expect(shareWords(4800)).toBe(`48${NNBSP}%`);
+    expect(shareWords(2350)).toBe(`23,5${NNBSP}%`);
+    expect(shareWords(0)).toBe(`0${NNBSP}%`);
+    expect(shareWords(10_000)).toBe(`100${NNBSP}%`);
+    expect(shareWords(null)).toBe("Sans objet");
+    expect(() => shareWords(10_001)).toThrow(RangeError);
+    const one = { ...picked(pickUsage(usage(), "this_month")).total, requests: 1, errors: 0, policyRejects: 1 };
+    expect(summaryWords(one).head.startsWith(`1${NBSP}requête · `)).toBe(true);
+    expect(summaryWords(one).counts.endsWith(` · 0${NBSP}erreur · 1${NBSP}rejet`)).toBe(true);
+    // Within the summary's sentence, in lower case: only cache answers, no call to measure.
+    const cached = { ...one, requests: 0, cacheShare: null, latencyMedianMs: null, latencyP95Ms: null };
+    expect(summaryWords(cached).line).toBe(
+      "Hors adaptateur de test · cache sans objet · médiane non mesurée · P95 non mesurée",
+    );
+  });
+
+  it("names the period's days, its end excluded", () => {
+    expect(periodDays("2026-11-01T00:00:00Z", "2026-12-01T00:00:00Z")).toBe(`Du 1er au 30${NBSP}novembre${NBSP}2026`);
+    expect(periodDays("2026-12-01T00:00:00Z", "2026-12-02T08:40:00Z")).toBe(`Du 1er au 2${NBSP}décembre${NBSP}2026`);
+    expect(periodDays("2026-11-26T00:00:00Z", "2026-12-02T08:40:00Z")).toBe(
+      `Du 26${NBSP}novembre au 2${NBSP}décembre${NBSP}2026`,
+    );
+    expect(periodDays("2026-12-27T00:00:00Z", "2027-01-02T10:00:00Z")).toBe(
+      `Du 27${NBSP}décembre${NBSP}2026 au 2${NBSP}janvier${NBSP}2027`,
+    );
+    expect(periodDays("2026-12-02T00:00:00Z", "2026-12-02T08:40:00Z")).toBe(`2${NBSP}décembre${NBSP}2026`);
+    // Today at its first instant: the one day, never the day before.
+    expect(periodDays("2026-12-02T00:00:00Z", "2026-12-02T00:00:00Z")).toBe(`2${NBSP}décembre${NBSP}2026`);
+  });
+
+  it("tells a period with nothing from one with the test adapter alone", () => {
+    expect(usedAny(picked(pickUsage(contractExample("getStudioAiUsage", "empty"), "today")))).toBe(false);
+    const november = picked(pickUsage(contractExample("getStudioAiUsage", "last_month"), "last_month"));
+    expect(usedAny(november)).toBe(true);
+    expect(november.total.requests).toBe(0);
+    expect(november.testAdapter?.requests).toBe(12);
   });
 
   it("refuses an answer for another period than the page asked", () => {
@@ -147,48 +210,105 @@ describe("Usage IA (getStudioAiUsage)", () => {
     expect(pickUsage(usage(), "today")).toBeNull();
   });
 
-  it("refuses the test adapter at a cost, and a row counted twice", () => {
-    expect(pickUsage(withRow({ provider: "fake", model: "fake", cost_usd_micros: 1 }), "this_month")).toBeNull();
-    expect(pickUsage(withRow({ provider: "fake", model: "fake", cost_usd_micros: 0 }), "this_month")).not.toBeNull();
+  it("compares the period's ends as instants, milliseconds included", () => {
+    const start = "2026-12-01T00:00:00Z";
+    expect(pickUsage({ ...usage(), from: start, to: "2026-12-01T00:00:00.250Z" }, "this_month")).not.toBeNull();
+    expect(pickUsage({ ...usage(), from: "2026-12-01T00:00:00.250Z", to: start }, "this_month")).toBeNull();
+  });
+
+  it("orders modes and models as the contract does, whatever order they came in", () => {
     const answer = usage();
-    const rows = answer["rows"] as unknown[];
-    expect(pickUsage({ ...answer, rows: [...rows, rows[0]] }, "this_month")).toBeNull();
+    const modes = [...(answer["by_mode"] as unknown[])].reverse();
+    const models = [...(answer["by_model"] as unknown[])].reverse();
+    const view = picked(pickUsage({ ...answer, by_mode: modes, by_model: models }, "this_month"));
+    expect(view.byMode.map((item) => item.mode)).toEqual(["individual_search", null]);
+    expect(view.byModel.map((item) => item.role)).toEqual(["language", "embedding", "speech"]);
+  });
+
+  it("keeps a model with no call to measure, its latencies absent", () => {
+    const view = picked(pickUsage(withItem("by_model", {}, ["latency_median_ms", "latency_p95_ms"]), "this_month"));
+    expect(present(view.byModel[0]).latencyMedianMs).toBeNull();
+    expect(measureWords("latencyP95", present(view.byModel[0]))).toBe("Non mesurée");
+    // The contract's longest model name, and one longer.
+    expect(pickUsage(withItem("by_model", { model: "m".repeat(120) }), "this_month")).not.toBeNull();
+    expect(pickUsage(withItem("by_model", { model: "m".repeat(121) }), "this_month")).toBeNull();
+  });
+
+  it("refuses the test adapter at a cost or among the models, and a mode or a model counted twice", () => {
+    const answer = usage();
+    const test = answer["test_adapter"] as Record<string, unknown>;
+    expect(pickUsage({ ...answer, test_adapter: { ...test, cost_usd_micros: 1 } }, "this_month")).toBeNull();
+    expect(pickUsage(withItem("by_model", { provider: "fake", model: "fake" }), "this_month")).toBeNull();
+    const modes = answer["by_mode"] as unknown[];
+    const models = answer["by_model"] as unknown[];
+    expect(pickUsage({ ...answer, by_mode: [...modes, modes[0]] }, "this_month")).toBeNull();
+    expect(pickUsage({ ...answer, by_model: [...models, models[0]] }, "this_month")).toBeNull();
+    // More modes than AiMode's three and the catalog's indexing.
+    expect(pickUsage({ ...answer, by_mode: [...modes, ...modes, modes[0]] }, "this_month")).toBeNull();
+    // The test adapter is absent when unused, never null.
+    expect(pickUsage({ ...answer, test_adapter: null }, "this_month")).toBeNull();
+    // Calls counted with no mode or model to show them by.
+    expect(pickUsage({ ...answer, by_mode: [] }, "this_month")).toBeNull();
+    expect(pickUsage({ ...answer, by_model: [] }, "this_month")).toBeNull();
   });
 
   it("refuses a field the contract doesn't allow", () => {
-    for (const change of [
-      { mode: "group_buy" },
-      { mode: null },
-      { role: "vision" },
-      { provider: "openai" },
-      { model: "two words" },
-      { model: "" },
-      { requests: -1 },
-      { input_tokens: 1.5 },
-      { output_tokens: "10" },
-      { audio_seconds: null },
-      { cache_hits: Number.MAX_SAFE_INTEGER + 1 },
-      { errors: -2 },
-      { policy_rejects: 0.1 },
-      { latency_median_ms: -1 },
-      { latency_p95_ms: "2400" },
-      { cost_usd_micros: 9.5 },
-    ]) {
-      expect(pickUsage(withRow(change), "this_month"), JSON.stringify(change)).toBeNull();
+    const changes: readonly (readonly ["by_mode" | "by_model", Record<string, unknown>])[] = [
+      ["by_mode", { mode: "group_buy" }],
+      ["by_mode", { mode: null }],
+      ["by_model", { role: "vision" }],
+      ["by_model", { provider: "openai" }],
+      ["by_model", { model: "" }],
+      ["by_mode", { requests: -1 }],
+      ["by_mode", { input_tokens: 1.5 }],
+      ["by_model", { output_tokens: "10" }],
+      ["by_model", { audio_seconds: null }],
+      ["by_mode", { cache_hits: Number.MAX_SAFE_INTEGER + 1 }],
+      ["by_mode", { errors: -2 }],
+      ["by_model", { policy_rejects: 0.1 }],
+      ["by_mode", { latency_median_ms: -1 }],
+      ["by_model", { latency_p95_ms: "2400" }],
+      ["by_mode", { cost_usd_micros: 9.5 }],
+      ["by_mode", { cache_share_basis_points: 10_001 }],
+      ["by_model", { cache_share_basis_points: -1 }],
+    ];
+    for (const [list, change] of changes) {
+      expect(pickUsage(withItem(list, change), "this_month"), JSON.stringify(change)).toBeNull();
     }
-    expect(pickUsage(withRow({}, ["requests"]), "this_month")).toBeNull();
+    expect(pickUsage(withItem("by_mode", {}, ["requests"]), "this_month")).toBeNull();
+    // Studio reads a model's name as the API's examples write one, printable with no space (the api
+    // lane is asked to say so in the contract's `modelName`).
+    expect(pickUsage(withItem("by_model", { model: "two words" }), "this_month")).toBeNull();
+    const total = usage()["total"] as Record<string, unknown>;
+    expect(pickUsage({ ...usage(), total: undefined }, "this_month")).toBeNull();
+    expect(pickUsage({ ...usage(), total: { ...total, cache_share_basis_points: 1.5 } }, "this_month")).toBeNull();
+    expect(pickUsage({ ...usage(), by_model: "none" }, "this_month")).toBeNull();
     expect(pickUsage({ ...usage(), from: "1 December" }, "this_month")).toBeNull();
     // An impossible time would make the page's dates throw: refused, never shown.
     expect(pickUsage({ ...usage(), from: "2026-02-30T00:00:00Z" }, "this_month")).toBeNull();
     expect(pickUsage({ ...usage(), to: "2026-12-02T24:00:00Z" }, "this_month")).toBeNull();
+    // A period ending before it starts.
+    expect(pickUsage({ ...usage(), to: "2026-11-30T00:00:00Z" }, "this_month")).toBeNull();
     expect(pickUsage({ ...usage(), server_time: "2026-12-02T08:40:00.1234Z" }, "this_month")).toBeNull();
     expect(pickUsage({ ...usage(), server_time: undefined }, "this_month")).toBeNull();
-    expect(pickUsage({ ...usage(), rows: "none" }, "this_month")).toBeNull();
     expect(pickUsage(null, "this_month")).toBeNull();
   });
 
   it("keeps no field it doesn't read (T9)", () => {
-    const view = picked(pickUsage(withRow({ query: "PLANTED frigo", buyer: "PLANTED" }), "this_month"));
+    const planted = { query: "PLANTED frigo", buyer: "PLANTED" };
+    const answer = withItem("by_mode", planted);
+    const view = picked(
+      pickUsage(
+        {
+          ...answer,
+          ...planted,
+          total: { ...(answer["total"] as object), ...planted },
+          test_adapter: { ...(answer["test_adapter"] as object), ...planted },
+          rows: [{ ...planted }],
+        },
+        "this_month",
+      ),
+    );
     expect(JSON.stringify(view)).not.toContain("PLANTED");
   });
 });
@@ -200,7 +320,7 @@ describe("Recherches sans résultat (listStudioUnmetSearches)", () => {
       page.items.map((item) => [item.category?.name ?? null, item.term, item.searches, item.lastSearchedOn]),
     ).toEqual([
       ["Électroménager", "ventilateur sur pied", 7, "2026-12-01"],
-      ["Électronique", "chargeur rapide", 4, "2026-11-30"],
+      ["Électronique", "chargeur rapide", 4, "2026-12-01"],
     ]);
     expect(page.next).toBeNull();
     expect(picked(pickUnmetPage(unmet("empty"))).items).toEqual([]);

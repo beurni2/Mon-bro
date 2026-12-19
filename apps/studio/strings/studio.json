@@ -3219,28 +3219,68 @@
       "title": "Usage IA",
       "loading": "Chargement de l’usage de l’IA…",
       "unavailableTitle": "Usage IA indisponible",
-      "range": "Du {from} jusqu’au {to}",
-      "intro": "Chaque carte est une ligne de l’API : un mode et un modèle, comptés par l’API. Aucune recherche, transcription ni personne n’apparaît ici.",
-      "rowsTitle": "Par mode et par modèle",
+      "days": "Du {first} au {last}",
+      "today": "Aujourd’hui · {day}",
+      "summaryTitle": "Toute la période",
+      "summaryHead": "{requests} · {cost}",
+      "summaryLine": "Hors adaptateur de test · cache {cache} · médiane {median} · P95 {p95}",
+      "summaryCounts": "{input} · {output} · {audio} de transcription · {errors} · {rejects}",
+      "byModeTitle": "Par mode",
+      "byModelTitle": "Par modèle",
+      "byModeCaption": "Usage de l’IA par mode sur la période, hors adaptateur de test",
+      "byModelCaption": "Usage de l’IA par modèle sur la période, hors adaptateur de test",
+      "measure": {
+        "label": "Mesure",
+        "requests": "Requêtes",
+        "inputTokens": "Jetons entrants",
+        "outputTokens": "Jetons sortants",
+        "audio": "Transcription",
+        "cache": "Cache",
+        "latencyMedian": "Latence médiane",
+        "latencyP95": "Latence P95",
+        "errors": "Erreurs",
+        "policyRejects": "Rejets de politique",
+        "cost": "Coût"
+      },
+      "count": {
+        "requests": {
+          "one": "{count} requête",
+          "other": "{count} requêtes"
+        },
+        "inputTokens": {
+          "one": "{count} jeton entrant",
+          "other": "{count} jetons entrants"
+        },
+        "outputTokens": {
+          "one": "{count} jeton sortant",
+          "other": "{count} jetons sortants"
+        },
+        "errors": {
+          "one": "{count} erreur",
+          "other": "{count} erreurs"
+        },
+        "rejects": {
+          "one": "{count} rejet",
+          "other": "{count} rejets"
+        },
+        "cacheHits": {
+          "one": "{count} réponse du cache",
+          "other": "{count} réponses du cache"
+        }
+      },
       "indexing": "Indexation du catalogue",
-      "model": "Modèle",
-      "testRow": "Aucun fournisseur appelé, sans coût.",
+      "notApplicable": "Sans objet",
+      "notMeasured": "Non mesurée",
+      "notApplicableInline": "sans objet",
+      "notMeasuredInline": "non mesurée",
+      "testTitle": "Adaptateur de test",
+      "testHead": "{requests} · {cost}",
+      "testNote": "Aucun fournisseur appelé · hors du total ci-dessus.",
+      "testNoteAlone": "Aucun fournisseur appelé · aucun coût.",
       "testOnlyTitle": "Seul l’adaptateur de test a répondu",
       "testOnly": "Aucun fournisseur n’a été appelé sur cette période : ces réponses sont fixes et ne coûtent rien.",
-      "emptyTitle": "Aucune utilisation de l’IA sur cette période",
-      "empty": "Aucun appel ni aucune réponse du cache comptés pour cette période.",
-      "requests": "Requêtes",
-      "inputTokens": "Jetons entrants",
-      "outputTokens": "Jetons sortants",
-      "audio": "Transcription",
-      "cacheHits": "Réponses du cache",
-      "latencyMedian": "Latence médiane",
-      "latencyP95": "Latence P95",
-      "notMeasured": "Non mesurée",
-      "errors": "Erreurs",
-      "policyRejects": "Rejets à la validation",
-      "cost": "Coût",
-      "rowTitle": "{mode} · {role}"
+      "emptyTitle": "Aucune utilisation IA sur cette période",
+      "empty": "Aucun appel ni résultat mis en cache enregistré pour cette période."
     },
     "unmet": {
       "title": "Recherches sans résultat",

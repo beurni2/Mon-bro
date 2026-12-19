@@ -1,8 +1,8 @@
 // Stage 2A, S13's pages under Marchés against the contract's mock (ai §3, §17; cat §3.1, §13.3; T67,
 // T68; FQ94, FQ95; the web lane's Stage 2A plan, slice 3), built while handoff 4's part 2 waits for
 // its check, following its F11 to F17 where the contract allows: Usage IA over each of the API's
-// periods, row by row as the API counts it, the test adapter's labelled at no cost, empty, and with
-// only the test adapter; Recherches sans résultat with the way to the catalog's editor for the
+// periods, its summary and its tables by mode and by model as the API counts them (F12's cards on a
+// phone), the test adapter apart at no cost, empty, and with only the test adapter; Recherches sans résultat with the way to the catalog's editor for the
 // administration, its pages and its empty state; Catalogue et demande's measures; who may read each
 // page (admin and finance the usage, admin and support the searches, admin the measures), the
 // refusal, the loading, the API not answering, and a search's words, a transcript, a budget, a phone
@@ -43,85 +43,133 @@ async function asked(prefix: string): Promise<string[]> {
   return (await seenByApi()).filter((seen) => seen.path.startsWith(prefix)).map((seen) => seen.path);
 }
 
-const cards = (page: Page) => page.getByRole("region", { name: "Par mode et par modèle" }).getByRole("listitem");
+const usageTables = (page: Page) => page.locator("main table.usage-wide");
+const byMode = (page: Page) => page.getByRole("table", { name: /par mode/u });
+const byModel = (page: Page) => page.getByRole("table", { name: /par modèle/u });
 const rows = (page: Page) => page.getByRole("table").getByRole("rowgroup").nth(1).getByRole("row");
 const figures = (page: Page) => page.locator("main ul.tiles > li");
 
-/** A card's measures, in the card's order, each value as the page writes it. */
-const measures = (values: readonly string[]) =>
+/** F11's measures, in its order, as each table's rows and each card's lines name them. */
+const MEASURE_LABELS = [
+  "Requêtes",
+  "Jetons entrants",
+  "Jetons sortants",
+  "Transcription",
+  "Cache",
+  "Latence médiane",
+  "Latence P95",
+  "Erreurs",
+  "Rejets de politique",
+  "Coût",
+] as const;
+
+/** A table's body, a measure a row: its label, then one value a column, as the page writes them. */
+const measureRows = (columns: readonly (readonly string[])[]) =>
+  MEASURE_LABELS.map(
+    (label, index) =>
+      new RegExp(
+        `^${[label, ...columns.map((values) => values[index] ?? "")]
+          .map((cell) => cell.replace(/[$.()]/gu, "\\$&"))
+          .join("\\s*")}$`,
+        "u",
+      ),
+  );
+
+/** A card's measures, in its order, each value as the page writes it. */
+const measures = (values: readonly string[], labels: readonly string[] = MEASURE_LABELS) =>
   new RegExp(
-    [
-      "Requêtes",
-      "Jetons entrants",
-      "Jetons sortants",
-      "Transcription",
-      "Réponses du cache",
-      "Latence médiane",
-      "Latence P95",
-      "Erreurs",
-      "Rejets à la validation",
-      "Coût",
-    ]
-      .map((label, index) => `${label}\\s*${(values[index] ?? "").replace(/[$.]/gu, "\\$&")}`)
-      .join("\\s*"),
+    labels.map((label, index) => `${label}\\s*${(values[index] ?? "").replace(/[$.()]/gu, "\\$&")}`).join("\\s*"),
     "u",
   );
 
-test("Usage IA this month: one card for each row the API counts, the test adapter's last (ai §17; T67)", async ({
+/** The test adapter's measures under its head, which says its requests and cost. */
+const TEST_LABELS = MEASURE_LABELS.filter((label) => label !== "Requêtes" && label !== "Coût");
+
+test("Usage IA this month: F11's summary, its tables by mode and by model, the test adapter apart (ai §17; T67)", async ({
   page,
   context,
 }) => {
   await open(page, context, "/marches/usage-ia");
   await expect(title(page)).toHaveText("Usage IA");
   await expect(page.getByText("Founder Studio · Marchés")).toBeVisible();
-  await expect(page.getByText(`Du 1er${NBSP}décembre à 0${NBSP}h jusqu’au 2${NBSP}décembre à 08:40`)).toBeVisible();
+  await expect(page.getByText(`Du 1er au 2${NBSP}décembre${NBSP}2026`)).toBeVisible();
   await expect(page.getByText("Dernière actualisation · 2 décembre à 08:40")).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Période" })).toHaveValue("this_month");
   expect(await asked("/v1/studio/ai/usage")).toEqual(["/v1/studio/ai/usage?period=this_month"]);
 
-  await expect(cards(page).getByRole("heading", { level: 3 })).toHaveText([
-    "Trouve-moi ça · Compréhension",
-    "Trouve-moi ça · Transcription vocale",
-    "Indexation du catalogue · Recherche sémantique",
-    "Recherche dans Mes produits · Compréhension",
-  ]);
+  // The whole period, as the API counts it, the test adapter's apart.
+  const summary = page.getByRole("region", { name: "Toute la période" });
+  await expect(summary).toContainText(`1${NNBSP}355${NBSP}requêtes · ${USD("0,03")}`);
+  await expect(summary).toContainText(
+    `Hors adaptateur de test · cache 23,64${NNBSP}% · médiane 900${NBSP}ms · P95 2,5${NBSP}s`,
+  );
+  await expect(summary).toContainText(
+    `252${NNBSP}100${NBSP}jetons entrants · 49${NNBSP}600${NBSP}jetons sortants · 41${NBSP}min de transcription · 6${NBSP}erreurs · 2${NBSP}rejets`,
+  );
+
   const under = `moins de ${USD("0,01")}`;
-  await expect(cards(page).nth(0)).toContainText("Cloudflare Workers AI");
-  await expect(cards(page).nth(0)).toContainText("@cf/ibm-granite/granite-4.0-h-micro");
-  await expect(cards(page).nth(0)).toContainText(
-    measures([
-      `1${NNBSP}240`,
-      `248${NNBSP}000`,
-      `49${NNBSP}600`,
-      `0${NBSP}s`,
-      "384",
-      `900${NBSP}ms`,
-      `2,4${NBSP}s`,
-      "6",
-      "2",
-      under,
+  await expect(byMode(page).getByRole("columnheader")).toHaveText([
+    "Mesure",
+    "Trouve-moi ça",
+    "Indexation du catalogue",
+  ]);
+  await expect(byMode(page).getByRole("rowgroup").nth(1).getByRole("row")).toHaveText(
+    measureRows([
+      [
+        `1${NNBSP}322`,
+        `248${NNBSP}000`,
+        `49${NNBSP}600`,
+        `41${NBSP}min`,
+        `23,64${NNBSP}%`,
+        `950${NBSP}ms`,
+        `2,6${NBSP}s`,
+        "6",
+        "2",
+        USD("0,03"),
+      ],
+      ["33", `4${NNBSP}100`, "0", `0${NBSP}s`, "Sans objet", `120${NBSP}ms`, `300${NBSP}ms`, "0", "0", under],
     ]),
   );
-  await expect(cards(page).nth(1)).toContainText("@cf/openai/whisper-large-v3-turbo");
-  await expect(cards(page).nth(1)).toContainText(
-    measures(["82", "0", "0", `41${NBSP}min`, "0", `1,8${NBSP}s`, `4,1${NBSP}s`, "0", "0", USD("0,02")]),
+  await expect(byModel(page).getByRole("columnheader")).toHaveText([
+    "Mesure",
+    /^@cf\/ibm-granite\/granite-4\.0-h-micro\s*Compréhension · Cloudflare Workers AI$/u,
+    /^@cf\/google\/embeddinggemma-2\s*Recherche sémantique · Cloudflare Workers AI$/u,
+    /^@cf\/openai\/whisper-large-v3-turbo\s*Transcription vocale · Cloudflare Workers AI$/u,
+  ]);
+  await expect(byModel(page).getByRole("rowgroup").nth(1).getByRole("row")).toHaveText(
+    measureRows([
+      [
+        `1${NNBSP}240`,
+        `248${NNBSP}000`,
+        `49${NNBSP}600`,
+        `0${NBSP}s`,
+        `23,64${NNBSP}%`,
+        `900${NBSP}ms`,
+        `2,4${NBSP}s`,
+        "6",
+        "2",
+        under,
+      ],
+      ["33", `4${NNBSP}100`, "0", `0${NBSP}s`, "Sans objet", `120${NBSP}ms`, `300${NBSP}ms`, "0", "0", under],
+      ["82", "0", "0", `41${NBSP}min`, "Sans objet", `1,8${NBSP}s`, `4,1${NBSP}s`, "0", "0", USD("0,02")],
+    ]),
   );
-  await expect(cards(page).nth(2)).toContainText("@cf/google/embeddinggemma-2");
-  await expect(cards(page).nth(2)).toContainText(
-    measures(["33", `4${NNBSP}100`, "0", `0${NBSP}s`, "0", `120${NBSP}ms`, `300${NBSP}ms`, "0", "0", under]),
+  // The test adapter: apart from every figure above, no provider called, at no cost, no model name.
+  const test = page.getByRole("region", { name: "Adaptateur de test" });
+  await expect(test).toContainText(`40${NBSP}requêtes · ${USD("0,00")}`);
+  await expect(test).toContainText("Aucun fournisseur appelé · hors du total ci-dessus.");
+  // Its other measures at every width, F11's strip included.
+  const testMeasures = measures(
+    ["0", "0", `0${NBSP}s`, `0${NBSP}réponse du cache`, `2${NBSP}ms`, `4${NBSP}ms`, "0", "0"],
+    TEST_LABELS,
   );
-  // The test adapter's row: labelled, no provider called, at no cost, and no model name to read.
-  const test = cards(page).nth(3);
-  await expect(test).toContainText("Adaptateur de test");
-  await expect(test).toContainText("Aucun fournisseur appelé, sans coût.");
-  await expect(test).not.toContainText(/\bfake\b/u);
-  await expect(test).toContainText(
-    measures(["40", "0", "0", `0${NBSP}s`, "0", "Non mesurée", "Non mesurée", "0", "0", USD("0,00")]),
-  );
+  await expect(test.locator("dl")).toBeVisible();
+  await expect(test).toContainText(testMeasures);
+  await expect(page.locator("main")).not.toContainText(/\bfake\b/u);
   await expect(page.getByRole("status", { name: "Seul l’adaptateur de test a répondu" })).toHaveCount(0);
-  // No total, no share Studio would have worked out (T67), and US dollars only (FQ95).
-  await expect(page.locator("main")).not.toContainText(/%|[Tt]otal/u);
+  // US dollars only (FQ95); F12's cards wait for a narrow screen.
   await expect(page.locator("main")).not.toContainText(/F\sCFA|\bfrancs?\b/iu);
+  await expect(page.locator("main ul.usage-narrow").first()).toBeHidden();
 
   // The rail marks the page under Marchés, with S13's other pages beside it.
   await expect(page.getByRole("link", { name: "Usage IA" })).toHaveAttribute("aria-current", "page");
@@ -136,6 +184,49 @@ test("Usage IA this month: one card for each row the API counts, the test adapte
   );
   await accessible(page);
   await shoot(page, "S13-ia-vue-d-ensemble");
+
+  // F12: below 960 points, a card a mode or a model, the tables gone, the test adapter's measures in its card.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(usageTables(page).first()).toBeHidden();
+  const modeCards = page.getByRole("region", { name: "Par mode" }).getByRole("listitem");
+  await expect(modeCards.getByRole("heading", { level: 3 })).toHaveText(["Trouve-moi ça", "Indexation du catalogue"]);
+  const modelCards = page.getByRole("region", { name: "Par modèle" }).getByRole("listitem");
+  await expect(modelCards.nth(2)).toContainText("Transcription vocale · Cloudflare Workers AI");
+  await expect(modelCards.nth(2)).toContainText(
+    measures(["82", "0", "0", `41${NBSP}min`, "Sans objet", `1,8${NBSP}s`, `4,1${NBSP}s`, "0", "0", USD("0,02")]),
+  );
+  await expect(test).toContainText(testMeasures);
+  await accessible(page);
+});
+
+test("Usage IA's layout: F12's cards below 960 points, F11's tables from 960, one under the other", async ({
+  page,
+  context,
+}) => {
+  await open(page, context, "/marches/usage-ia?periode=last_month", {
+    getStudioAiUsage: "example=web-ai-usage-last-month",
+  });
+  const cards = page.locator("main ul.usage-narrow");
+  await page.setViewportSize({ width: 959, height: 900 });
+  await expect(usageTables(page).first()).toBeHidden();
+  await expect(cards.first()).toBeVisible();
+  await page.setViewportSize({ width: 960, height: 900 });
+  await expect(usageTables(page)).toHaveCount(2);
+  await expect(usageTables(page).first()).toBeVisible();
+  await expect(cards.first()).toBeHidden();
+  // Within Studio's 72rem, four modes side by side with three models would put figures on two lines:
+  // the tables stand one under the other, at every width, each a figure a line.
+  for (const width of [1280, 1600]) {
+    await page.setViewportSize({ width, height: 900 });
+    const [mode, model] = await Promise.all([byMode(page).boundingBox(), byModel(page).boundingBox()]);
+    expect(model?.y ?? 0).toBeGreaterThan((mode?.y ?? 0) + (mode?.height ?? 0));
+    const transcription = byMode(page)
+      .getByRole("row", { name: /^Transcription/u })
+      .getByRole("cell")
+      .first();
+    const line = await transcription.evaluate((cell) => parseFloat(getComputedStyle(cell).lineHeight));
+    expect((await transcription.boundingBox())?.height ?? 0).toBeLessThan(line * 1.5 + 22);
+  }
 });
 
 test("Usage IA last month, chosen in the page: every mode, the indexing, and nothing planted reaching it (T68)", async ({
@@ -146,21 +237,28 @@ test("Usage IA last month, chosen in the page: every mode, the indexing, and not
   await page.getByRole("combobox", { name: "Période" }).selectOption({ label: "Le mois dernier" });
   await page.getByRole("button", { name: "Afficher" }).click();
   await expect(page).toHaveURL(`${BASE}/marches/usage-ia?periode=last_month`);
-  await expect(
-    page.getByText(`Du 1er${NBSP}novembre à 0${NBSP}h jusqu’au 1er${NBSP}décembre à 0${NBSP}h`),
-  ).toBeVisible();
+  // November whole: its end, December's first instant, excluded.
+  await expect(page.getByText(`Du 1er au 30${NBSP}novembre${NBSP}2026`)).toBeVisible();
   expect((await asked("/v1/studio/ai/usage")).at(-1)).toBe("/v1/studio/ai/usage?period=last_month");
-  await expect(cards(page).getByRole("heading", { level: 3 })).toHaveText([
-    "Trouve-moi ça · Compréhension",
-    "Trouve-moi ça · Transcription vocale",
-    "Recherche dans Mes produits · Compréhension",
-    "Offre privée · Compréhension",
-    "Indexation du catalogue · Recherche sémantique",
-    "Recherche dans Mes produits · Compréhension",
+  await expect(page.getByRole("region", { name: "Toute la période" })).toContainText(
+    `1${NNBSP}680${NBSP}requêtes · ${USD("0,50")}`,
+  );
+  await expect(byMode(page).getByRole("columnheader")).toHaveText([
+    "Mesure",
+    "Trouve-moi ça",
+    "Recherche dans Mes produits",
+    "Offre privée",
+    "Indexation du catalogue",
   ]);
-  await expect(cards(page).nth(1)).toContainText(`41${NBSP}min 15${NBSP}s`);
-  await expect(cards(page).nth(0)).toContainText(USD("0,30"));
-  await expect(cards(page).nth(5)).toContainText("Aucun fournisseur appelé, sans coût.");
+  await expect(byMode(page).getByRole("row", { name: /^Cache/u })).toHaveText(
+    new RegExp(`^Cache\\s*23,8${NNBSP}%\\s*23,07${NNBSP}%\\s*0${NNBSP}%\\s*Sans objet$`, "u"),
+  );
+  await expect(byMode(page).getByRole("row", { name: /^Transcription/u })).toContainText(
+    `41${NBSP}min${NBSP}15${NBSP}s`,
+  );
+  await expect(page.getByRole("region", { name: "Adaptateur de test" })).toContainText(
+    `40${NBSP}requêtes · ${USD("0,00")}`,
+  );
   await nothingPlanted(page);
   await accessible(page);
   await shoot(page, "S13-ia-vue-d-ensemble-mois-dernier");
@@ -170,7 +268,7 @@ test("Usage IA asks the API for the period chosen, and refuses an answer for ano
   page,
   context,
 }) => {
-  // The contract's example counts this month: each other period's answer would be for another one.
+  // The contract's first example counts this month: each other period's answer would be for another one.
   for (const [address, period] of [
     ["today", "today"],
     ["last_7_days", "last_7_days"],
@@ -181,7 +279,7 @@ test("Usage IA asks the API for the period chosen, and refuses an answer for ano
     expect(await asked("/v1/studio/ai/usage")).toEqual([`/v1/studio/ai/usage?period=${period}`]);
     await expect(page.getByRole("combobox", { name: "Période" })).toHaveValue(period);
     if (period === "this_month") {
-      await expect(cards(page)).toHaveCount(4);
+      await expect(usageTables(page)).toHaveCount(2);
     } else {
       await expect(page.getByRole("alert", { name: "Usage IA indisponible" })).toContainText(
         /Le\sservice\sne\srépond\spas/u,
@@ -190,19 +288,20 @@ test("Usage IA asks the API for the period chosen, and refuses an answer for ano
         "href",
         `/marches/usage-ia?periode=${period}`,
       );
-      await expect(cards(page)).toHaveCount(0);
+      await expect(usageTables(page)).toHaveCount(0);
     }
   }
 });
 
 test("Usage IA today with no use: the empty state (F13)", async ({ page, context }) => {
   await open(page, context, "/marches/usage-ia?periode=today", { getStudioAiUsage: "example=web-ai-usage-today-none" });
-  await expect(page.getByRole("region", { name: "Aucune utilisation de l’IA sur cette période" })).toContainText(
-    "Aucun appel ni aucune réponse du cache comptés pour cette période.",
+  await expect(page.getByRole("region", { name: "Aucune utilisation IA sur cette période" })).toContainText(
+    "Aucun appel ni résultat mis en cache enregistré pour cette période.",
   );
-  await expect(page.getByText(`Du 2${NBSP}décembre à 0${NBSP}h jusqu’au 2${NBSP}décembre à 08:40`)).toBeVisible();
+  await expect(page.getByText(`Aujourd’hui · 2${NBSP}décembre${NBSP}2026`, { exact: true })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Période" })).toHaveValue("today");
-  await expect(cards(page)).toHaveCount(0);
+  await expect(usageTables(page)).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Toute la période" })).toHaveCount(0);
   await accessible(page);
   await shoot(page, "S13-ia-vue-d-ensemble-vide");
 });
@@ -214,13 +313,20 @@ test("Usage IA over 7 days with only the test adapter: no provider called, nothi
   await open(page, context, "/marches/usage-ia?periode=last_7_days", {
     getStudioAiUsage: "example=web-ai-usage-7-days-test",
   });
+  await expect(page.getByText(`Du 26${NBSP}novembre au 2${NBSP}décembre${NBSP}2026`)).toBeVisible();
   await expect(page.getByRole("status", { name: "Seul l’adaptateur de test a répondu" })).toContainText(
     "Aucun fournisseur n’a été appelé sur cette période",
   );
-  await expect(cards(page)).toHaveCount(2);
-  await expect(cards(page).nth(1).getByRole("heading")).toHaveText("Trouve-moi ça · Transcription vocale");
-  await expect(cards(page).nth(1)).toContainText("Adaptateur de test");
-  await expect(cards(page).nth(1)).toContainText(`45${NBSP}s`);
+  await expect(page.getByRole("region", { name: "Toute la période" })).toHaveCount(0);
+  await expect(usageTables(page)).toHaveCount(0);
+  const test = page.getByRole("region", { name: "Adaptateur de test" });
+  await expect(test).toContainText(`15${NBSP}requêtes · ${USD("0,00")}`);
+  // No total stands above it: no "ci-dessus", and its measures in full.
+  await expect(test).toContainText("Aucun fournisseur appelé · aucun coût.");
+  await expect(test).not.toContainText("ci-dessus");
+  await expect(test).toContainText(
+    measures(["0", "0", `45${NBSP}s`, `0${NBSP}réponse du cache`, `3${NBSP}ms`, `6${NBSP}ms`, "0", "0"], TEST_LABELS),
+  );
   await accessible(page);
   await shoot(page, "S13-ia-vue-d-ensemble-adaptateur-de-test");
 });
@@ -242,7 +348,7 @@ test("Recherches sans résultat: this month's terms, and the editor for the admi
       `^ventilateur sur pied\\s*Électroménager\\s*7\\s*1er${NBSP}décembre${NBSP}2026\\s*Ouvrir l’éditeur`,
       "u",
     ),
-    new RegExp(`^chargeur rapide\\s*Électronique\\s*4\\s*30${NBSP}novembre${NBSP}2026\\s*Ouvrir l’éditeur`, "u"),
+    new RegExp(`^chargeur rapide\\s*Électronique\\s*4\\s*1er${NBSP}décembre${NBSP}2026\\s*Ouvrir l’éditeur`, "u"),
   ]);
   const add = page.getByRole("link", { name: `Ouvrir l’éditeur${NBSP}: ventilateur sur pied` });
   await expect(add).toHaveAttribute("href", "/catalogue/produits/nouvelle-famille?categorie=cat_electromenager");
@@ -356,7 +462,7 @@ test("support reads the searches without the editor; finance the usage alone (FQ
   await expect(
     page.getByRole("region", { name: "Cet écran demande le rôle Administration ou Finances." }),
   ).toBeVisible();
-  await expect(cards(page)).toHaveCount(0);
+  await expect(usageTables(page)).toHaveCount(0);
   await accessible(page);
   await shoot(page, "S13-ia-vue-d-ensemble-refusee", ["390", "1280"]);
 

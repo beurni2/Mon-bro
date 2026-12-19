@@ -3,10 +3,20 @@
 // picked for the browser, so an answer the contract doesn't allow shows the page's unavailable state
 // rather than a guess, and a field the contract adds later never reaches a page unread (T9); and the
 // words for them. Every count is the API's (the web lane's Stage 2A plan, section 3: "Studio adds,
-// divides or infers none", after T67): the usage reads row by row, as the API counts it, with no
-// total of its own; only units change here (seconds to minutes, milliseconds to seconds,
-// micro-dollars to US dollars), each exactly.
-import { AI_MODES, AI_PROVIDERS, AI_ROLES, usd, type AiMode, type AiProvider, type AiRole } from "./ai.ts";
+// divides or infers none", after T67): the usage's total, modes and models are the API's, and
+// only units change here (seconds to minutes, milliseconds to seconds, hundredths of a percent to a
+// percent, micro-dollars to US dollars), each exactly.
+import {
+  AI_MODES,
+  AI_PROVIDERS,
+  AI_ROLES,
+  MODEL_NAME,
+  share,
+  usd,
+  type AiMode,
+  type AiProvider,
+  type AiRole,
+} from "./ai.ts";
 import { isDay, isInstant } from "./instant.ts";
 import { t, type StringKey } from "./strings.ts";
 
@@ -27,8 +37,6 @@ export function periodOf(value: string | string[] | undefined): UsagePeriod {
 
 export const periodWords = (period: UsagePeriod): string => t(`usage.period.${period}`);
 
-/** A provider's model name, as "@cf/ibm-granite/granite-4.0-h-micro" or "fake": printable, no space. */
-const MODEL_NAME = /^[\x21-\x7E]{1,200}$/u;
 /** The contract's ids (ID_PATTERN): letters, digits, "_" and "-", at most 64. */
 const ID = /^[A-Za-z0-9_-]{1,64}$/u;
 const CURSOR_MAX = 512;
@@ -59,7 +67,8 @@ export function durationWords(seconds: number): string {
   const minutes = Math.floor(seconds / 60);
   const rest = seconds % 60;
   if (minutes === 0) return `${String(rest)}${NBSP}s`;
-  return rest === 0 ? `${whole(minutes)}${NBSP}min` : `${whole(minutes)}${NBSP}min ${String(rest)}${NBSP}s`;
+  // One figure: "1 min 15 s" never breaks between its parts.
+  return rest === 0 ? `${whole(minutes)}${NBSP}min` : `${whole(minutes)}${NBSP}min${NBSP}${String(rest)}${NBSP}s`;
 }
 
 /** A latency, from the API's whole milliseconds, exactly, in whole numbers only: "120 ms" under a
@@ -86,12 +95,9 @@ export function dayWords(day: string): string {
 
 // ─── Usage IA (StudioAiUsage) ────────────────────────────────────────────────────────────────────
 
-export interface UsageRow {
-  /** null: the catalog's indexing, which serves no buyer's or shop's mode (ADR-048). */
-  readonly mode: AiMode | null;
-  readonly role: AiRole;
-  readonly provider: AiProvider;
-  readonly model: string;
+/** One set of figures, as the API counts them for the whole period, a mode, a model or the test
+ * adapter: Studio shows each as given and works none out (T67). */
+export interface UsageFigures {
   readonly requests: number;
   readonly inputTokens: number;
   readonly outputTokens: number;
@@ -99,30 +105,45 @@ export interface UsageRow {
   readonly cacheHits: number;
   readonly errors: number;
   readonly policyRejects: number;
+  /** null: no call counted. */
   readonly latencyMedianMs: number | null;
   readonly latencyP95Ms: number | null;
   readonly costMicros: number;
+}
+
+/** The cache's share in hundredths of a percent, as the API gives it; null where it doesn't apply
+ * (no language model's call nor cache answer to count). */
+type Shared = { readonly cacheShare: number | null };
+
+export interface ModeUsage extends UsageFigures, Shared {
+  /** null: the catalog's indexing, which serves no buyer's or shop's mode (ADR-048). */
+  readonly mode: AiMode | null;
+}
+
+export interface ModelUsage extends UsageFigures, Shared {
+  readonly role: AiRole;
+  readonly provider: AiProvider;
+  readonly model: string;
 }
 
 export interface UsageView {
   readonly period: UsagePeriod;
   readonly from: string;
   readonly to: string;
-  /** Workers AI's rows first, by mode in ai §3's order, the indexing after, then by role; the test
-   * adapter's after them all. */
-  readonly rows: readonly UsageRow[];
-  /** Rows there are, and every one is the test adapter's: no provider was called. */
-  readonly testOnly: boolean;
+  /** The live providers' use, the test adapter's apart. */
+  readonly total: UsageFigures & Shared;
+  /** In the API's order: AiMode's, then the catalog's indexing. */
+  readonly byMode: readonly ModeUsage[];
+  /** In the API's order: by role, then provider and model. */
+  readonly byModel: readonly ModelUsage[];
+  /** The test adapter's use, at no cost; null when it wasn't used. */
+  readonly testAdapter: UsageFigures | null;
   readonly serverTime: string;
 }
 
-function pickUsageRow(value: unknown): UsageRow | null {
+function pickFigures(value: unknown): UsageFigures | null {
   if (!isRecord(value)) return null;
-  const mode = value["mode"] === undefined ? null : oneOf(AI_MODES, value["mode"]);
-  const role = oneOf(AI_ROLES, value["role"]);
-  const provider = oneOf(AI_PROVIDERS, value["provider"]);
   const {
-    model,
     requests,
     input_tokens: inputTokens,
     output_tokens: outputTokens,
@@ -134,17 +155,9 @@ function pickUsageRow(value: unknown): UsageRow | null {
   } = value;
   const latencyMedianMs = optional(value["latency_median_ms"], isWhole);
   const latencyP95Ms = optional(value["latency_p95_ms"], isWhole);
-  if ((value["mode"] !== undefined && mode === null) || role === null || provider === null) return null;
-  if (typeof model !== "string" || !MODEL_NAME.test(model)) return null;
   const counts = [requests, inputTokens, outputTokens, audioSeconds, cacheHits, errors, policyRejects, costMicros];
   if (!counts.every(isWhole) || latencyMedianMs === undefined || latencyP95Ms === undefined) return null;
-  // The test adapter calls no provider: the contract lists its use at no cost.
-  if (provider === "fake" && costMicros !== 0) return null;
   return {
-    mode,
-    role,
-    provider,
-    model,
     requests: requests as number,
     inputTokens: inputTokens as number,
     outputTokens: outputTokens as number,
@@ -158,60 +171,212 @@ function pickUsageRow(value: unknown): UsageRow | null {
   };
 }
 
-const modeRank = (mode: AiMode | null): number => (mode === null ? AI_MODES.length : AI_MODES.indexOf(mode));
-const providerRank = (provider: AiProvider): number => (provider === "fake" ? 1 : 0);
+const isShare = (value: unknown): value is number => isWhole(value) && value <= 10_000;
+
+/** Figures with their cache share (null where the API gives none); null for an answer the contract
+ * doesn't allow, a share out of range among them. */
+function pickShared(value: unknown): (UsageFigures & Shared) | null {
+  const figures = pickFigures(value);
+  if (figures === null || !isRecord(value)) return null;
+  const cacheShare = optional(value["cache_share_basis_points"], isShare);
+  return cacheShare === undefined ? null : { ...figures, cacheShare };
+}
+
+function pickModeUsage(value: unknown): ModeUsage | null {
+  const shared = pickShared(value);
+  if (shared === null || !isRecord(value)) return null;
+  const mode = value["mode"] === undefined ? null : oneOf(AI_MODES, value["mode"]);
+  if (value["mode"] !== undefined && mode === null) return null;
+  return { mode, ...shared };
+}
+
+function pickModelUsage(value: unknown): ModelUsage | null {
+  const shared = pickShared(value);
+  if (shared === null || !isRecord(value)) return null;
+  const role = oneOf(AI_ROLES, value["role"]);
+  const provider = oneOf(AI_PROVIDERS, value["provider"]);
+  const model = value["model"];
+  // A live model: the test adapter's use is `test_adapter`'s alone.
+  if (role === null || provider === null || provider === "fake") return null;
+  if (typeof model !== "string" || !MODEL_NAME.test(model)) return null;
+  return { role, provider, model, ...shared };
+}
 
 /** The usage over the period asked, for the browser, each field checked (T9); null for an answer the
- * contract doesn't allow, one for another period than the page asked, or one that counts a mode,
- * role, provider and model twice. */
+ * contract doesn't allow, one for another period than the page asked, one that names a mode or a
+ * model twice, one with calls counted but no mode or model to show them by, or one where the test
+ * adapter costs something. Modes and models in the contract's order, whatever order they came in.
+ * The rows, which the tables by mode and by model already count, stay on Studio's server. */
 export function pickUsage(value: unknown, asked: UsagePeriod): UsageView | null {
-  if (!isRecord(value) || !Array.isArray(value["rows"]) || value["rows"].length > MOST) return null;
+  if (!isRecord(value) || !Array.isArray(value["by_mode"]) || !Array.isArray(value["by_model"])) return null;
   const { period, from, to, server_time: serverTime } = value;
   if (period !== asked || !isInstant(from) || !isInstant(to) || !isInstant(serverTime)) return null;
-  const rows = (value["rows"] as readonly unknown[]).map(pickUsageRow);
-  if (!rows.every((row) => row !== null)) return null;
-  const keys = rows.map((row) => [row.mode ?? "", row.role, row.provider, row.model].join(" "));
-  if (new Set(keys).size !== keys.length) return null;
+  // As instants, not strings: "…T00:00:00Z" sorts after "…T00:00:00.250Z".
+  if (Date.parse(from) > Date.parse(to)) return null;
+  const total = pickShared(value["total"]);
+  const byModeIn = value["by_mode"] as readonly unknown[];
+  const byModelIn = value["by_model"] as readonly unknown[];
+  if (total === null || byModeIn.length > AI_MODES.length + 1 || byModelIn.length > MOST) return null;
+  const byMode = byModeIn.map(pickModeUsage);
+  const byModel = byModelIn.map(pickModelUsage);
+  if (!byMode.every((item) => item !== null) || !byModel.every((item) => item !== null)) return null;
+  if (new Set(byMode.map((item) => item.mode)).size !== byMode.length) return null;
+  const models = byModel.map((item) => [item.role, item.provider, item.model].join(" "));
+  if (new Set(models).size !== models.length) return null;
+  // Calls counted with no mode or model to show them by: the answer doesn't hold together.
+  if (total.requests > 0 && (byMode.length === 0 || byModel.length === 0)) return null;
+  const testAdapter = value["test_adapter"] === undefined ? null : pickFigures(value["test_adapter"]);
+  // The test adapter calls no provider: the contract lists its use at no cost.
+  if (value["test_adapter"] !== undefined && (testAdapter === null || testAdapter.costMicros !== 0)) return null;
   return {
     period: asked,
     from,
     to,
-    rows: rows.toSorted(
-      (a, b) =>
-        providerRank(a.provider) - providerRank(b.provider) ||
-        modeRank(a.mode) - modeRank(b.mode) ||
-        AI_ROLES.indexOf(a.role) - AI_ROLES.indexOf(b.role) ||
-        (a.model < b.model ? -1 : a.model > b.model ? 1 : 0),
-    ),
-    testOnly: rows.length > 0 && rows.every((row) => row.provider === "fake"),
+    total,
+    byMode: [...byMode].sort((a, b) => modeRank(a.mode) - modeRank(b.mode)),
+    byModel: [...byModel].sort(byRoleProviderModel),
+    testAdapter,
     serverTime,
   };
 }
 
-/** A usage row's title: its mode's name, or the catalog's indexing, and its role, so two rows of one
- * mode read apart: "Trouve-moi ça · Transcription vocale". */
-export const usageTitle = (row: UsageRow): string =>
-  t("usage.ai.rowTitle", {
-    mode: row.mode === null ? t("usage.ai.indexing") : t(`ai.mode.${row.mode}`),
-    role: t(`ai.role.${row.role}`),
-  });
+/** AiMode's order, then the catalog's indexing (the contract's `by_mode`). */
+const modeRank = (mode: AiMode | null): number => (mode === null ? AI_MODES.length : AI_MODES.indexOf(mode));
 
-/** A usage row's measures, as the card lists them, each with its words. */
-export function usageMeasures(row: UsageRow): readonly { readonly label: StringKey; readonly value: string }[] {
-  const latency = (ms: number | null) => (ms === null ? t("usage.ai.notMeasured") : latencyWords(ms));
-  return [
-    { label: "usage.ai.requests", value: whole(row.requests) },
-    { label: "usage.ai.inputTokens", value: whole(row.inputTokens) },
-    { label: "usage.ai.outputTokens", value: whole(row.outputTokens) },
-    { label: "usage.ai.audio", value: durationWords(row.audioSeconds) },
-    { label: "usage.ai.cacheHits", value: whole(row.cacheHits) },
-    { label: "usage.ai.latencyMedian", value: latency(row.latencyMedianMs) },
-    { label: "usage.ai.latencyP95", value: latency(row.latencyP95Ms) },
-    { label: "usage.ai.errors", value: whole(row.errors) },
-    { label: "usage.ai.policyRejects", value: whole(row.policyRejects) },
-    { label: "usage.ai.cost", value: usd(row.costMicros) },
-  ];
+/** By role, then provider, then model (the contract's `by_model`). */
+function byRoleProviderModel(a: ModelUsage, b: ModelUsage): number {
+  return (
+    AI_ROLES.indexOf(a.role) - AI_ROLES.indexOf(b.role) ||
+    AI_PROVIDERS.indexOf(a.provider) - AI_PROVIDERS.indexOf(b.provider) ||
+    (a.model < b.model ? -1 : a.model > b.model ? 1 : 0)
+  );
 }
+
+/** Whether the period counts anything at all, from the API's own figures: a call or a cache answer
+ * on a live provider, or the test adapter's use. */
+export const usedAny = (view: UsageView): boolean =>
+  view.total.requests > 0 || view.total.cacheHits > 0 || view.testAdapter !== null;
+
+/** The period's days ("Du 1er au 30 novembre 2026"; F11 writes "1–30 novembre 2026"), from its
+ * start included to its end excluded, in branch time, which is UTC: the last day is the one before
+ * `to`'s instant. A single day is that day alone. */
+export function periodDays(from: string, to: string): string {
+  const last = new Date(Math.max(Date.parse(from), Date.parse(to) - 1)).toISOString().slice(0, 10);
+  const first = from.slice(0, 10);
+  if (first === last) return dayWords(first);
+  const [fy, fm, fd] = first.split("-") as [string, string, string];
+  const [ly, lm] = last.split("-") as [string, string, string];
+  const start =
+    fy !== ly
+      ? dayWords(first)
+      : fm !== lm
+        ? dayWords(first).replace(new RegExp(`${NBSP}${fy}$`, "u"), "")
+        : Number(fd) === 1
+          ? "1er"
+          : String(Number(fd));
+  return t("usage.ai.days", { first: start, last: dayWords(last) });
+}
+
+/** A cache share, from the API's hundredths of a percent, exactly: "31,05 %", "48 %"; "Sans objet"
+ * where it doesn't apply. */
+export function shareWords(basisPoints: number | null): string {
+  if (basisPoints === null) return t("usage.ai.notApplicable");
+  if (!isShare(basisPoints))
+    throw new RangeError(`A share is 0 to 10 000 hundredths of a percent: got ${String(basisPoints)}`);
+  return share(basisPoints);
+}
+
+/** A mode's name, or the catalog's indexing. */
+export const usageModeWords = (mode: AiMode | null): string =>
+  mode === null ? t("usage.ai.indexing") : t(`ai.mode.${mode}`);
+
+export type MeasureKey =
+  | "requests"
+  | "inputTokens"
+  | "outputTokens"
+  | "audio"
+  | "cache"
+  | "latencyMedian"
+  | "latencyP95"
+  | "errors"
+  | "policyRejects"
+  | "cost";
+
+/** F11's measures, in its order. */
+export const MEASURES: readonly MeasureKey[] = [
+  "requests",
+  "inputTokens",
+  "outputTokens",
+  "audio",
+  "cache",
+  "latencyMedian",
+  "latencyP95",
+  "errors",
+  "policyRejects",
+  "cost",
+];
+
+/** One measure of a set of figures, in words; the cache's share where the API gives one (the test
+ * adapter's figures have none: its answers from the cache are counted instead). */
+export function measureWords(key: MeasureKey, figures: UsageFigures & Partial<Shared>): string {
+  const latency = (ms: number | null) => (ms === null ? t("usage.ai.notMeasured") : latencyWords(ms));
+  switch (key) {
+    case "requests":
+      return whole(figures.requests);
+    case "inputTokens":
+      return whole(figures.inputTokens);
+    case "outputTokens":
+      return whole(figures.outputTokens);
+    case "audio":
+      return durationWords(figures.audioSeconds);
+    case "cache":
+      return figures.cacheShare === undefined
+        ? counted("cacheHits", figures.cacheHits)
+        : shareWords(figures.cacheShare);
+    case "latencyMedian":
+      return latency(figures.latencyMedianMs);
+    case "latencyP95":
+      return latency(figures.latencyP95Ms);
+    case "errors":
+      return whole(figures.errors);
+    case "policyRejects":
+      return whole(figures.policyRejects);
+    case "cost":
+      return usd(figures.costMicros);
+  }
+}
+
+type Counted = "requests" | "inputTokens" | "outputTokens" | "errors" | "rejects" | "cacheHits";
+
+/** A count with its noun, singular for 0 and 1 as French writes them: "1 requête", "1 240 requêtes". */
+export const counted = (noun: Counted, count: number): string =>
+  t(`usage.ai.count.${noun}.${count <= 1 ? "one" : "other"}`, { count: whole(count) });
+
+/** F11's summary of the whole period, the test adapter's apart, in three lines. */
+export function summaryWords(total: UsageFigures & Shared): {
+  readonly head: string;
+  readonly line: string;
+  readonly counts: string;
+} {
+  return {
+    head: t("usage.ai.summaryHead", { requests: counted("requests", total.requests), cost: usd(total.costMicros) }),
+    // Within a sentence, "sans objet" and "non mesurée" in lower case.
+    line: t("usage.ai.summaryLine", {
+      cache: total.cacheShare === null ? t("usage.ai.notApplicableInline") : shareWords(total.cacheShare),
+      median: total.latencyMedianMs === null ? t("usage.ai.notMeasuredInline") : latencyWords(total.latencyMedianMs),
+      p95: total.latencyP95Ms === null ? t("usage.ai.notMeasuredInline") : latencyWords(total.latencyP95Ms),
+    }),
+    counts: t("usage.ai.summaryCounts", {
+      input: counted("inputTokens", total.inputTokens),
+      output: counted("outputTokens", total.outputTokens),
+      audio: durationWords(total.audioSeconds),
+      errors: counted("errors", total.errors),
+      rejects: counted("rejects", total.policyRejects),
+    }),
+  };
+}
+
+export const measureLabel = (key: MeasureKey): StringKey => `usage.ai.measure.${key}`;
 
 // ─── Recherches sans résultat (StudioUnmetSearchPage) ────────────────────────────────────────────
 

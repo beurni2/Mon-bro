@@ -1,28 +1,43 @@
 // S13 / IA / Vue d'ensemble and its empty state (ai §3, §17; cat §13.3; T67, T68; FQ59, FQ95), under
-// Marchés, built while handoff 4's part 2 waits for its check, following its F11 to F13 where the
-// contract allows: the AI's use over a period chosen among the API's (./../period.tsx), one card per
-// row the API counts (a mode, or the catalog's indexing, with its role, provider and model): requests,
-// tokens in and out, speech transcribed, answers from the cache, latency (median and P95), errors,
-// answers rejected at validation and cost, in US dollars from whole micro-dollars, never converted
-// (FQ95). The test adapter's rows come last, labelled, at no cost; a period with only them says no
-// provider was called. Studio sums, divides and averages nothing (the plan's section 3, after T67):
-// the contract gives rows, not F11's totals by mode and by model, nor its cache share, so the page
-// shows none of them, and cards stand for F11's tables, since the rows the API sends are as many as
-// it counts. Each card lists the measures in one order, its note after them, so a row of cards
-// reads across. Aggregates only: never a search, a transcript, a budget or a person (T68), and each
-// field is picked (T9).
+// Marchés, built while handoff 4's part 2 waits for its check, from its F11 to F13: the AI's use over
+// a period chosen among the API's (./../period.tsx), its days from its start to its end excluded.
+// F11's summary of the whole period, then its tables by mode (or the catalog's indexing) and by model,
+// each measure a row: requests, tokens in and out, speech transcribed, the cache's share, latency
+// (median and P95), errors, answers rejected at validation and cost, in US dollars from whole
+// micro-dollars, never converted (FQ95); below 960 points, F12's cards, one a mode or a model. The
+// test adapter's use stands apart, at no cost, outside every figure above it; a period with only it
+// says no provider was called. Every figure is the API's: Studio sums, divides and averages nothing
+// (the plan's section 3, after T67), and the rows the tables already count stay on its server.
+// Aggregates only: never a search, a transcript, a budget or a person (T68), and each field is
+// picked (T9).
 // Admin and finance read it (the contract's roles); a session the API no longer takes (401) is
 // signed out at /deconnexion; a role the page lacks (403) shows the refused state, keeping the session.
 import { formatDateTime } from "@monbro/domain/format";
 import type { Metadata } from "next";
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import { providerWords } from "../../../../src/ai.ts";
+import { providerWords, usd } from "../../../../src/ai.ts";
 import { call, type AiUsageBody } from "../../../../src/api.ts";
 import { mockCookie, sessionState } from "../../../../src/cookies.ts";
 import { t } from "../../../../src/strings.ts";
-import { periodOf, pickUsage, usageMeasures, usageTitle, type UsageRow } from "../../../../src/usage.ts";
+import {
+  MEASURES,
+  measureLabel,
+  measureWords,
+  usageModeWords,
+  periodDays,
+  periodOf,
+  pickUsage,
+  summaryWords,
+  counted,
+  usedAny,
+  type ModelUsage,
+  type ModeUsage,
+  type UsageFigures,
+  type UsageView,
+} from "../../../../src/usage.ts";
 import { environmentBadge, viewerRoles } from "../../../../src/viewer.ts";
 import { CircleCard } from "../../circle-card.tsx";
 import { PageHead } from "../../head.tsx";
@@ -93,64 +108,189 @@ export default async function UsagePage({
 
   const now = view.serverTime;
   const refreshed = t("common.refreshed", { time: formatDateTime(now, { now }) });
+  const live = view.total.requests > 0 || view.total.cacheHits > 0;
   return (
     <>
       <PageHead {...head} title={t("usage.ai.title")}>
         <p className="secondary">
-          {t("usage.ai.range", { from: formatDateTime(view.from, { now }), to: formatDateTime(view.to, { now }) })}
+          {period === "today"
+            ? t("usage.ai.today", { day: periodDays(view.from, view.to) })
+            : periodDays(view.from, view.to)}
         </p>
         <p className="secondary">{refreshed}</p>
       </PageHead>
       <PeriodChoice action={HERE} period={period} />
-      {view.rows.length === 0 ? (
+      {!usedAny(view) ? (
         <CircleCard id="empty" icon="info" tone="neutral" title={t("usage.ai.emptyTitle")}>
           <p>{t("usage.ai.empty")}</p>
         </CircleCard>
       ) : (
         <>
-          {view.testOnly ? (
+          {live ? (
+            <>
+              <Summary view={view} />
+              <div className="usage-tables">
+                <ByMode items={view.byMode} />
+                <ByModel items={view.byModel} />
+              </div>
+            </>
+          ) : (
             <StatusPanel tone="neutral" title={t("usage.ai.testOnlyTitle")} role="status" titleId="test-only">
               <p>{t("usage.ai.testOnly")}</p>
             </StatusPanel>
-          ) : null}
-          <section aria-labelledby="rows" className="stack">
-            <h2 id="rows">{t("usage.ai.rowsTitle")}</h2>
-            <p className="secondary">{t("usage.ai.intro")}</p>
-            <ul className="tiles">
-              {view.rows.map((row) => (
-                <UsageCard key={`${row.mode ?? ""} ${row.role} ${row.provider} ${row.model}`} row={row} />
-              ))}
-            </ul>
-          </section>
+          )}
+          {view.testAdapter === null ? null : <TestAdapter figures={view.testAdapter} apart={live} />}
         </>
       )}
     </>
   );
 }
 
-/** One row the API counts: its mode (or the indexing) and role, its provider and model (none for the
- * test adapter, whose "fake" says nothing more), then its measures. */
-function UsageCard({ row }: { readonly row: UsageRow }) {
-  const test = row.provider === "fake";
+/** F11's summary: the whole period, the test adapter's apart. */
+function Summary({ view }: { readonly view: UsageView }) {
+  const words = summaryWords(view.total);
   return (
-    <li className={test ? "card tile neutral" : "card tile"}>
-      <h3>{usageTitle(row)}</h3>
-      <p className="secondary">{providerWords(row.provider)}</p>
-      {test ? null : (
-        <p className="secondary model-name" translate="no">
-          <span className="visually-hidden">{t("usage.ai.model")} </span>
-          {row.model}
-        </p>
-      )}
+    <section className="card audit usage-summary" aria-labelledby="summary">
+      <h2 id="summary" className="visually-hidden">
+        {t("usage.ai.summaryTitle")}
+      </h2>
+      <p className="strong">{words.head}</p>
+      <p className="secondary">{words.line}</p>
+      <p className="secondary">{words.counts}</p>
+    </section>
+  );
+}
+
+/** One column (wide) or one card (narrow) per mode, the catalog's indexing last, as the API orders them. */
+function ByMode({ items }: { readonly items: readonly ModeUsage[] }) {
+  const columns = items.map((item) => ({
+    key: item.mode ?? "indexing",
+    head: <span>{usageModeWords(item.mode)}</span>,
+    title: usageModeWords(item.mode),
+    note: null,
+    figures: item,
+  }));
+  return (
+    <Measures id="by-mode" title={t("usage.ai.byModeTitle")} caption={t("usage.ai.byModeCaption")} columns={columns} />
+  );
+}
+
+/** One column (wide) or one card (narrow) per live model, by role, then provider and model. */
+function ByModel({ items }: { readonly items: readonly ModelUsage[] }) {
+  const columns = items.map((item) => ({
+    key: `${item.role} ${item.provider} ${item.model}`,
+    head: (
+      <>
+        <span className="model-name" translate="no">
+          {item.model}
+        </span>
+        <span className="cell-line secondary">
+          {t(`ai.role.${item.role}`)} · {providerWords(item.provider)}
+        </span>
+      </>
+    ),
+    title: item.model,
+    note: `${t(`ai.role.${item.role}`)} · ${providerWords(item.provider)}`,
+    figures: item,
+  }));
+  return (
+    <Measures
+      id="by-model"
+      title={t("usage.ai.byModelTitle")}
+      caption={t("usage.ai.byModelCaption")}
+      columns={columns}
+    />
+  );
+}
+
+/** The test adapter's measures under its head, which already says its requests and cost. */
+const TEST_MEASURES = MEASURES.filter((measure) => measure !== "requests" && measure !== "cost");
+
+interface Column {
+  readonly key: string;
+  readonly head: ReactNode;
+  readonly title: string;
+  readonly note: string | null;
+  readonly figures: UsageFigures & { readonly cacheShare: number | null };
+}
+
+/** F11's table, a measure a row and a column each, from 960 points; F12's cards below. */
+function Measures({
+  id,
+  title,
+  caption,
+  columns,
+}: {
+  readonly id: string;
+  readonly title: string;
+  readonly caption: string;
+  readonly columns: readonly Column[];
+}) {
+  return (
+    <section className="stack" aria-labelledby={id}>
+      <h2 id={id}>{title}</h2>
+      <table className="datatable usage-wide">
+        <caption className="visually-hidden">{caption}</caption>
+        <thead>
+          <tr>
+            <th scope="col">{t("usage.ai.measure.label")}</th>
+            {columns.map((column) => (
+              <th scope="col" key={column.key}>
+                {column.head}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {MEASURES.map((measure) => (
+            <tr key={measure}>
+              <th scope="row">{t(measureLabel(measure))}</th>
+              {columns.map((column) => (
+                <td key={column.key}>{measureWords(measure, column.figures)}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <ul className="tiles usage-narrow">
+        {columns.map((column) => (
+          <li className="card tile" key={column.key}>
+            <h3 translate={column.note === null ? undefined : "no"}>{column.title}</h3>
+            {column.note === null ? null : <p className="secondary">{column.note}</p>}
+            <dl className="rows">
+              {MEASURES.map((measure) => (
+                <div className="row" key={measure}>
+                  <dt>{t(measureLabel(measure))}</dt>
+                  <dd>{measureWords(measure, column.figures)}</dd>
+                </div>
+              ))}
+            </dl>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** The test adapter's use, apart from every figure above: F11's strip, and F12's card below 960 points;
+ * its requests and cost in the head, its other measures under it at every width. `apart`: a total
+ * stands above it, which it isn't in. */
+function TestAdapter({ figures, apart }: { readonly figures: UsageFigures; readonly apart: boolean }) {
+  return (
+    <section className="card usage-test" aria-labelledby="test-adapter">
+      <h2 id="test-adapter">{t("usage.ai.testTitle")}</h2>
+      <p className="strong">
+        {t("usage.ai.testHead", { requests: counted("requests", figures.requests), cost: usd(figures.costMicros) })}
+      </p>
+      <p className="secondary">{t(apart ? "usage.ai.testNote" : "usage.ai.testNoteAlone")}</p>
       <dl className="rows">
-        {usageMeasures(row).map(({ label, value }) => (
-          <div className="row" key={label}>
-            <dt>{t(label)}</dt>
-            <dd>{value}</dd>
+        {TEST_MEASURES.map((measure) => (
+          <div className="row" key={measure}>
+            <dt>{t(measureLabel(measure))}</dt>
+            <dd>{measureWords(measure, figures)}</dd>
           </div>
         ))}
       </dl>
-      {test ? <p>{t("usage.ai.testRow")}</p> : null}
-    </li>
+    </section>
   );
 }

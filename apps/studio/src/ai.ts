@@ -38,7 +38,7 @@ export type EveryThresholdKnown = Assert<[AiThreshold] extends [(typeof AI_THRES
 
 const MONTH_PATTERN = /^[0-9]{4}-(?:0[1-9]|1[0-2])$/u;
 /** A provider's model name, as "@cf/ibm-granite/granite-4.0-h-micro" or "fake": printable, no space. */
-const MODEL_NAME = /^[\x21-\x7E]{1,200}$/u;
+export const MODEL_NAME = /^[\x21-\x7E]{1,120}$/u;
 
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
