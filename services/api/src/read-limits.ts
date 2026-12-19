@@ -62,6 +62,12 @@ export const READ_LIMITS = {
    * to a whole number without a case or a reason (T13; FQ75); the contract says so.
    */
   account_searches: { reads: 20, window: 10 * MINUTE },
+  /**
+   * createIntentGuidance (B05): an account's new Trouve-moi ça sessions, so one account can't fill the
+   * database with them (docs/plans/stage-2a-sessions.md section 3, a default for the founder to change);
+   * the contract says so. A tap that finds candidates again takes `catalog_counts`' turn instead.
+   */
+  guidance_sessions: { reads: 20, window: 10 * MINUTE },
 } as const;
 
 export type ReadScope = keyof typeof READ_LIMITS;

@@ -32,6 +32,7 @@ import {
   type CaseOf,
   type CatalogSeller,
   type Credentials,
+  type Guidance,
   type MessageOf,
   type OfferShop,
   type PersonRole,
@@ -1374,7 +1375,7 @@ function requestTerms(world: World, extra: Readonly<Record<string, unknown>> = {
  * branch is admitted (NO_ELIGIBLE_BRANCH); with an archived zone added; with a photo of an account
  * that isn't a role; or without a key. Its budget, description and photo are the caller's alone (T8).
  */
-function publication(kind: "fresh" | "replay" | "mismatch" | "nobody" | "archived" | "foreign" | "keyless") {
+function publication(kind: "fresh" | "replay" | "mismatch" | "nobody" | "archived" | "foreign" | "keyless" | "guided") {
   return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
     const w = planted(world);
     const readers: Role[] = [role];
@@ -1401,6 +1402,7 @@ function publication(kind: "fresh" | "replay" | "mismatch" | "nobody" | "archive
       accepts_alternatives: false,
       warranty: "preferred",
       ...(photos.length === 0 ? {} : { photo_upload_ids: photos }),
+      ...(kind === "guided" ? { guidance_id: w.guidance.publishing } : {}),
     });
     const { key, headers } = keyed(kind === "keyless");
     if ((kind === "replay" || kind === "mismatch") && credentials && isPerson(role)) {
@@ -1484,6 +1486,85 @@ function intentCommand(
       if (first.statusCode !== 201) throw new Error(`privacy: the buyer's first ${path} answered ${first.body}`);
     }
     return { headers: { ...headers, ...ifMatch } };
+  };
+}
+
+/** A guidance session of the world's (`Guidance`). */
+type SessionOf = keyof Guidance;
+
+/** The buyer each guidance session of the world's belongs to. */
+const sessionBuyer = (which: SessionOf): Role =>
+  ["other", "otherAnswering", "otherDiscarding", "publishing"].includes(which) ? "buyer.other" : "buyer.owner";
+
+/** A guidance session of the world's, for the path. */
+function sessionAt(which: SessionOf) {
+  return (world: World) => ({ guidance_id: planted(world).guidance[which] });
+}
+
+/**
+ * A new session (createIntentGuidance; B05), as `kind` names it: nothing chosen, from the catalog's
+ * variant, with an archived zone added, or without a key.
+ */
+function sessionStart(kind: "fresh" | "product" | "archived" | "keyless") {
+  return ({ world }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const body =
+      kind === "product"
+        ? { product: { entry_id: w.catalog.variant, version: w.requests.version } }
+        : kind === "archived"
+          ? { extra_zone_ids: [w.shops.archived] }
+          : {};
+    return Promise.resolve({ body, headers: keyed(kind === "keyless").headers });
+  };
+}
+
+/**
+ * A tap on a guidance session of the world's (answerIntentGuidance; B05), at the version it has now, as
+ * `kind` names it: a new budget, the caller's own sentinel, for the session's buyer alone (T8); under a key
+ * its buyer sent just before (a replay, the buyer's own cell alone); at a version it hasn't reached; without
+ * `If-Match`; or without a key.
+ */
+function sessionTap(which: SessionOf, kind: "fresh" | "replay" | "stale" | "unmatched" | "keyless") {
+  return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const id = w.guidance[which];
+    const version = await w.guidanceVersion(id);
+    const budget = amountSentinel(`${role}'s budget tapped in a guidance session (${which}, ${kind})`, [
+      sessionBuyer(which),
+    ]);
+    const body = { kind: "max_total_xof", max_total_xof: budget.amount };
+    const ifMatch = kind === "unmatched" ? {} : { "if-match": kind === "stale" ? another(version) : current(version) };
+    const { key, headers } = keyed(kind === "keyless");
+    if (kind === "replay" && credentials && role === sessionBuyer(which)) {
+      const first = await inject({
+        method: "POST",
+        url: `/v1/intent-guidance/${id}/answers`,
+        headers: { authorization: `Bearer ${credentials.access}`, "idempotency-key": key, ...ifMatch },
+        payload: body,
+        as: { role, audience: "self" },
+      });
+      if (first.statusCode !== 201) throw new Error(`privacy: the buyer's first tap answered ${first.body}`);
+    }
+    return { body, headers: { ...headers, ...ifMatch }, sentinels: [budget] };
+  };
+}
+
+/** A discard of a guidance session of the world's (discardIntentGuidance), fresh or under a key its buyer sent just before. */
+function sessionDiscard(which: SessionOf, kind: "fresh" | "replay") {
+  return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const id = planted(world).guidance[which];
+    const { key, headers } = keyed(false);
+    if (kind === "replay" && credentials && role === sessionBuyer(which)) {
+      const first = await inject({
+        method: "POST",
+        url: `/v1/intent-guidance/${id}/discard`,
+        headers: { authorization: `Bearer ${credentials.access}`, "idempotency-key": key },
+        payload: {},
+        as: { role, audience: "self" },
+      });
+      if (first.statusCode !== 201) throw new Error(`privacy: the buyer's first discard answered ${first.body}`);
+    }
+    return { body: {}, headers };
   };
 }
 
@@ -7154,6 +7235,14 @@ export const MATRIX: readonly Row[] = [
         request: publication("keyless"),
         cells: byKind(UNAUTHENTICATED, self(422, "INVALID_REQUEST"), UNAUTHENTICATED),
       },
+      {
+        // A request published from a Trouve-moi ça session (ai §4.3): the other buyer's own completes it;
+        // anyone else's names a session that isn't theirs, NOT_FOUND, nothing published (T7).
+        name: "naming the other buyer's guidance session",
+        database: "answers",
+        request: publication("guided"),
+        cells: { ...byKind(UNAUTHENTICATED, self(404, "NOT_FOUND"), UNAUTHENTICATED), "buyer.other": self(201) },
+      },
     ],
   },
   {
@@ -7418,6 +7507,198 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         params: () => ({ intent_id: unknownId("int") }),
         request: intentCommand("closure", "closing", "fresh"),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+    ],
+  },
+  {
+    // A buyer's new Trouve-moi ça session (B05; ai §4.1; T66): any account signed in to the app, for
+    // itself, with the platform's workflow on (the world switches it on).
+    operationId: "createIntentGuidance",
+    states: [
+      {
+        name: "nothing chosen yet",
+        database: "answers",
+        request: sessionStart("fresh"),
+        cells: byKind(UNAUTHENTICATED, self(201), UNAUTHENTICATED),
+      },
+      {
+        name: "from the catalog's variant",
+        database: "answers",
+        request: sessionStart("product"),
+        cells: byKind(UNAUTHENTICATED, self(201), UNAUTHENTICATED),
+      },
+      {
+        name: "with an archived zone added",
+        database: "answers",
+        request: sessionStart("archived"),
+        cells: byKind(UNAUTHENTICATED, self(422, "ZONE_NOT_ACTIVE"), UNAUTHENTICATED),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        request: sessionStart("keyless"),
+        cells: byKind(UNAUTHENTICATED, self(422, "INVALID_REQUEST"), UNAUTHENTICATED),
+      },
+    ],
+  },
+  {
+    // A session (B05 / Reprise; T7, T8, T66): its buyer alone, with its budget; anyone else NOT_FOUND, as
+    // for a missing one.
+    operationId: "getIntentGuidance",
+    states: [
+      {
+        name: "the owning buyer's open session",
+        database: "answers",
+        params: sessionAt("read"),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "the owning buyer's session past its expiry",
+        database: "answers",
+        params: sessionAt("expired"),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "the owning buyer's discarded session",
+        database: "answers",
+        params: sessionAt("discarded"),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "the owning buyer's session completed by a request",
+        database: "answers",
+        params: sessionAt("completed"),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "the other buyer's session",
+        database: "answers",
+        params: sessionAt("other"),
+        cells: buyerCells(NOT_FOUND_SELF, self(200)),
+      },
+      {
+        name: "an unknown session",
+        database: "answers",
+        params: () => ({ guidance_id: unknownId("aig") }),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+    ],
+  },
+  {
+    // A tap (B05; ai §4.2; T8, T54): its buyer alone, with a key and If-Match; anyone else NOT_FOUND
+    // before either is read (T7). The budget tapped is its buyer's alone.
+    operationId: "answerIntentGuidance",
+    states: [
+      {
+        name: "a budget on the owning buyer's session",
+        database: "answers",
+        params: sessionAt("answering"),
+        request: sessionTap("answering", "fresh"),
+        cells: buyerCells(self(201)),
+      },
+      {
+        name: "the same key again",
+        database: "answers",
+        params: sessionAt("replayed"),
+        request: sessionTap("replayed", "replay"),
+        cells: buyerCells(self(201)),
+      },
+      {
+        name: "a version the session hasn't reached",
+        database: "answers",
+        params: sessionAt("read"),
+        request: sessionTap("read", "stale"),
+        cells: buyerCells(self(409, "VERSION_CONFLICT")),
+      },
+      {
+        name: "no If-Match",
+        database: "answers",
+        params: sessionAt("read"),
+        request: sessionTap("read", "unmatched"),
+        cells: buyerCells(self(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: sessionAt("read"),
+        request: sessionTap("read", "keyless"),
+        cells: buyerCells(self(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "a session past its expiry",
+        database: "answers",
+        params: sessionAt("expired"),
+        request: sessionTap("expired", "fresh"),
+        cells: buyerCells(self(409, "SESSION_EXPIRED")),
+      },
+      {
+        name: "a discarded session",
+        database: "answers",
+        params: sessionAt("discarded"),
+        request: sessionTap("discarded", "fresh"),
+        cells: buyerCells(self(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "the other buyer's session",
+        database: "answers",
+        params: sessionAt("otherAnswering"),
+        request: sessionTap("otherAnswering", "fresh"),
+        cells: buyerCells(NOT_FOUND_SELF, self(201)),
+      },
+      {
+        name: "an unknown session",
+        database: "answers",
+        params: () => ({ guidance_id: unknownId("aig") }),
+        request: sessionTap("read", "fresh"),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+    ],
+  },
+  {
+    // A discard (ai §4.1; T54): its buyer alone, with a key; anyone else NOT_FOUND (T7).
+    operationId: "discardIntentGuidance",
+    states: [
+      {
+        name: "the owning buyer's open session",
+        database: "answers",
+        params: sessionAt("discarding"),
+        request: sessionDiscard("discarding", "fresh"),
+        cells: buyerCells(self(201)),
+      },
+      {
+        name: "the same key again",
+        database: "answers",
+        params: sessionAt("discardReplay"),
+        request: sessionDiscard("discardReplay", "replay"),
+        cells: buyerCells(self(201)),
+      },
+      {
+        name: "a session already discarded",
+        database: "answers",
+        params: sessionAt("discarded"),
+        request: sessionDiscard("discarded", "fresh"),
+        cells: buyerCells(self(201)),
+      },
+      {
+        name: "a session completed by a request",
+        database: "answers",
+        params: sessionAt("completed"),
+        request: sessionDiscard("completed", "fresh"),
+        cells: buyerCells(self(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "the other buyer's session",
+        database: "answers",
+        params: sessionAt("otherDiscarding"),
+        request: sessionDiscard("otherDiscarding", "fresh"),
+        cells: buyerCells(NOT_FOUND_SELF, self(201)),
+      },
+      {
+        name: "an unknown session",
+        database: "answers",
+        params: () => ({ guidance_id: unknownId("aig") }),
+        request: sessionDiscard("read", "fresh"),
         cells: buyerCells(NOT_FOUND_SELF),
       },
     ],

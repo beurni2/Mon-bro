@@ -309,8 +309,16 @@ async function removeStockExceptions(tx: TransactionSql, which: PendingQuery<Row
   await tx`ALTER TABLE app.stock_exception ENABLE TRIGGER stock_exception_kept`;
 }
 
+/** Removes the guidance sessions `which` selects (0038 keeps them). */
+async function removeSessions(tx: TransactionSql, which: PendingQuery<Row[]>): Promise<void> {
+  await tx`ALTER TABLE app.ai_session DISABLE TRIGGER ai_session_kept`;
+  await tx`DELETE FROM app.ai_session WHERE id IN (${which})`;
+  await tx`ALTER TABLE app.ai_session ENABLE TRIGGER ai_session_kept`;
+}
+
 /**
- * Removes the requests `which` names (a query of their ids) with their revisions, zones, photos and
+ * Removes the requests `which` names (a query of their ids) with the guidance sessions they were
+ * published from, which db/migrations/0038 keeps, their revisions, zones, photos and
  * dispatches, which db/migrations/0023 keeps, their reports, which 0024 keeps, their offers with their
  * versions and photos, which 0025 keeps, their threads with their messages and reports, which 0026
  * keeps, and their reservations with their purchases, pickup codes, ledger movements and lapse jobs,
@@ -322,7 +330,7 @@ async function removeStockExceptions(tx: TransactionSql, which: PendingQuery<Row
  */
 export async function removeIntents(tx: TransactionSql, which: PendingQuery<Row[]>): Promise<void> {
   await tx`
-    LOCK TABLE app.support_case_photo, app.support_case_event, app.support_case,
+    LOCK TABLE app.ai_session, app.support_case_photo, app.support_case_event, app.support_case,
                app.review_report, app.review_response, app.review, app.pickup_attempt, app.redemption,
                app.pickup_credential, app.purchase, app.reservation,
                app.thread_message_report,
@@ -332,6 +340,8 @@ export async function removeIntents(tx: TransactionSql, which: PendingQuery<Row[
     IN ACCESS EXCLUSIVE MODE`;
   const ids = (await tx<{ id: string }[]>`${which}`).map((row) => row.id);
   if (ids.length === 0) return;
+  // The guidance sessions they were published from (0038), kept as made.
+  await removeSessions(tx, tx`SELECT id FROM app.ai_session WHERE intent_id = ANY(${ids})`);
   const reservations = tx`SELECT id FROM app.reservation WHERE intent_id = ANY(${ids})`;
   await removeCases(
     tx,
@@ -538,6 +548,8 @@ export async function removeAccounts(
     await tx`DELETE FROM app.second_factor_token WHERE user_id = ANY(${users})`;
     await tx`DELETE FROM app.studio_second_factor WHERE user_id = ANY(${users})`;
     await tx`DELETE FROM app.studio_role WHERE user_id = ANY(${users})`;
+    // What 0038 keeps: these accounts' guidance sessions, those that published a request gone with it.
+    await removeSessions(tx, tx`SELECT id FROM app.ai_session WHERE user_id = ANY(${users})`);
     await tx`DELETE FROM app.buyer_zone WHERE user_id = ANY(${users})`;
     await tx`DELETE FROM app.buyer_interest WHERE user_id = ANY(${users})`;
     await tx`DELETE FROM app.read_limit WHERE user_id = ANY(${users})`;

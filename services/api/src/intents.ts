@@ -60,6 +60,7 @@ import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
 import { ownAccount } from "./me.ts";
 import { PHOTO_URL_SECONDS, photoList, signPhotos } from "./photos.ts";
+import { completeGuidance, lockGuidanceFor } from "./intent-guidance.ts";
 import { allowed, type Refused } from "./pro.ts";
 import { takeRead } from "./read-limits.ts";
 import { send } from "./respond.ts";
@@ -117,6 +118,7 @@ interface CreateBody extends Terms {
   readonly accepts_alternatives: boolean;
   readonly warranty: Warranty;
   readonly photo_upload_ids?: readonly string[];
+  readonly guidance_id?: string;
 }
 
 interface ChangeBody {
@@ -146,7 +148,7 @@ interface Named {
  * archived (a merged variant included: a request names what it became), NOT_FOUND naming `entry_id`, as
  * for none (T7); an older version, INVALID_REQUEST naming `version`, so the buyer reads it again.
  */
-async function namedProduct(tx: postgres.TransactionSql, product: ProductInput): Promise<Named | Refused> {
+export async function namedProduct(tx: postgres.TransactionSql, product: ProductInput): Promise<Named | Refused> {
   const [row] = await tx<{ kind: Kind; archived: boolean; published: VersionJson | null }[]>`
     SELECT e.kind, e.archived_at IS NOT NULL AS archived, published.version AS published
     FROM app.catalog_entry e
@@ -664,12 +666,15 @@ export async function previewIntent(deps: Deps, request: FastifyRequest, reply: 
 /**
  * Publishes a request (createIntent; B07 / Publier ma recherche; spec §4; ai §7.3): the policy (an
  * account signed in to the app) and the account's turn at the predicate (`predicateTurn`; a key already
- * answered passes), holding nothing; then one command (T54): the receipt; the shared locks and the
- * photos' (`lockMyUploads`); the clock and the policy again; the terms (`checkedTerms`; with no zone at
- * all, INVALID_REQUEST naming `extra_zone_ids`); the photos (`photosRefused`); then the predicate: with
+ * answered passes), holding nothing; then one command (T54): the receipt; the shared locks, the Trouve-moi
+ * ça session it names if the policy allows it (`lockGuidanceFor`: `guidance.own`, ADR-061) and the photos'
+ * (`lockMyUploads`); the clock and the policy again; a session that isn't the buyer's, NOT_FOUND naming
+ * `guidance_id`; the terms (`checkedTerms`; with no zone at all, INVALID_REQUEST naming `extra_zone_ids`); the photos (`photosRefused`); then the predicate: with
  * no branch admitted, NO_ELIGIBLE_BRANCH and nothing written. Otherwise the request (a fresh reference, seven days by the
- * server's clock), its first revision, its zones and photos, a dispatch to each branch admitted, and
- * `intent.published`. Text that looks like contact details isn't refused: the app warns (T14).
+ * server's clock), its first revision, its zones and photos, a dispatch to each branch admitted,
+ * `intent.published`, and the session completed if it's still open (`completeGuidance`; nothing is read
+ * from it: the body states every term, T67). Text that looks like contact details isn't refused: the app
+ * warns (T14).
  */
 export async function createIntent(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   const body = request.body as CreateBody;
@@ -705,9 +710,11 @@ export async function createIntent(deps: Deps, request: FastifyRequest, reply: F
     async (tx): Promise<Outcome> => {
       await lockGeography(tx, "shared");
       await lockSwitches(tx, "shared");
+      const guidance = body.guidance_id === undefined ? undefined : await lockGuidanceFor(tx, body.guidance_id, before);
       await lockMyUploads(tx, caller, photos);
       const who = await allowed(deps, tx, request, { action: "app.call" }, false);
       if ("refusal" in who) return who;
+      if (guidance !== undefined && "refusal" in guidance) return guidance;
       const userId = who.person.userId;
       const terms = await checkedTerms(tx, userId, body);
       if ("refusal" in terms) return terms;
@@ -771,6 +778,7 @@ export async function createIntent(deps: Deps, request: FastifyRequest, reply: F
         requestId: request.id,
         now,
       });
+      if (guidance !== undefined) await completeGuidance(tx, guidance, intentId, now);
       const value = await intentOf(tx, deps, intentId, now);
       return { ok: { status: 201, audience: "self", schema: "Intent", value, now } };
     },

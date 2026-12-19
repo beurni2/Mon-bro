@@ -128,6 +128,13 @@ export type Request =
    */
   | { readonly action: "intent.own"; readonly buyerId: string }
   /**
+   * A buyer's guidance session (getIntentGuidance, answerIntentGuidance, discardIntentGuidance; B05; ai
+   * §4.1), with its buyer and mode as the database has them, on the route of `routeMode`: its buyer
+   * alone, on its own mode's route (T66). To anyone else, and to its buyer on another mode's route, it's
+   * missing (T7); Studio reads no session.
+   */
+  | { readonly action: "guidance.own"; readonly buyerId: string; readonly mode: string; readonly routeMode: string }
+  /**
    * A buyer's reservation and its pickup code (getReservation, cancelReservation, getPickupCode,
    * reissuePickupCode; B22, B23; spec §14), with its buyer as the database has it: its buyer alone (T13).
    * To anyone else, the branch's staff and its owner included, it's missing (T7); a branch reads its
@@ -384,6 +391,8 @@ export function decide(actor: Actor, request: Request, now: ServerNow): Decision
     case "intent.own":
     case "reservation.own":
       return actor.userId === request.buyerId ? ALLOW : refuse("NOT_FOUND");
+    case "guidance.own":
+      return actor.userId === request.buyerId && request.mode === request.routeMode ? ALLOW : refuse("NOT_FOUND");
     case "case.own":
       return actor.userId === request.buyerId && request.openedBy === "buyer" ? ALLOW : refuse("NOT_FOUND");
     case "upload.own":

@@ -39,7 +39,7 @@ export const AI_OPERATIONS: Operation[] = [
     path: "/v1/intent-guidance",
     summary: "Start a buyer's guidance session",
     description:
-      "For the signed-in buyer composing a request (B05; ai §4.1, §7.1), when B05 opens, so the search key sends one message: a session in Trouve-moi ça's mode, bound to the buyer and never answered on another feature's route (T66). Its first step is `describe`, or with a product given, the next question. With `ai_request_guidance` off or inference stopped, AI_UNAVAILABLE before anything is kept, and B05 searches the catalog as it does today (T69). An added zone that isn't active answers ZONE_NOT_ACTIVE. A guest has no session (ai §16.2).",
+      "For the signed-in buyer composing a request (B05; ai §4.1, §7.1), when B05 opens, so the search key sends one message: a session in Trouve-moi ça's mode, bound to the buyer and never answered on another feature's route (T66). Its first step is `describe`, or with a product given, the next question. With `ai_request_guidance` off or inference stopped, AI_UNAVAILABLE before anything is kept, and B05 searches the catalog as it does today (T69). An added zone that isn't active answers ZONE_NOT_ACTIVE. A guest has no session (ai §16.2). Counted: an account starts 20 sessions in ten minutes from the first, and one that names a product, counted at once, also takes a turn at countCatalogRegistrations' limit; past either, RATE_LIMITED with `retry_after_seconds` and neither turn taken, before anything is looked up (nothing kept, so the same key may be sent again); a retry under a key already answered is never limited.",
     idempotent: true,
     body: a.IntentGuidanceCreate,
     ok: { status: 201, json: a.IntentGuidance },
@@ -71,7 +71,7 @@ export const AI_OPERATIONS: Operation[] = [
     method: "post",
     path: "/v1/intent-guidance/{guidance_id}/answers",
     summary: "Apply the buyer's tap to their session",
-    description: `For its buyer: a category, a product, a value, "Je ne sais pas", a condition, a quantity or the budget chosen or confirmed, or a value removed (B05 / Question, Corriger l'extraction). ${ANSWER} The budget stays in the buyer's own session (T8). An expired session answers SESSION_EXPIRED; a completed, discarded or failed one, STATE_CONFLICT. Publishing is \`createIntent\`'s, with its own key (ai §4.3).`,
+    description: `For its buyer: a category, a product, a value, "Je ne sais pas", a condition, a quantity or the budget chosen or confirmed, or a value removed (B05 / Question, Corriger l'extraction). ${ANSWER} The budget stays in the buyer's own session (T8). A condition a chosen variant doesn't allow answers INVALID_REQUEST naming \`condition\`; a value or a condition that rules out every candidate makes the next step \`no_match\`. A stale \`If-Match\` answers VERSION_CONFLICT first; then an expired session answers SESSION_EXPIRED, and a completed, discarded or failed one STATE_CONFLICT. A category, a product, a value, "Je ne sais pas", a condition or one of these removed takes a turn at \`countCatalogRegistrations\`' limit (its candidates are counted again), then RATE_LIMITED with \`retry_after_seconds\`, before anything is looked up; a quantity or a budget, given or removed, takes none, and a retry under a key already answered is never limited. Publishing is \`createIntent\`'s, with its own key (ai §4.3).`,
     idempotent: true,
     versioned: true,
     body: a.IntentGuidanceAnswer,

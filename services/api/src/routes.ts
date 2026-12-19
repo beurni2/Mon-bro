@@ -114,6 +114,12 @@ import {
   renewIntent,
   updateIntent,
 } from "./intents.ts";
+import {
+  answerIntentGuidance,
+  createIntentGuidance,
+  discardIntentGuidance,
+  getIntentGuidance,
+} from "./intent-guidance.ts";
 import { getLead, listLeads, reportIntent } from "./leads.ts";
 import {
   createOffer,
@@ -289,6 +295,10 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   updateIntent,
   renewIntent,
   closeIntent,
+  createIntentGuidance,
+  getIntentGuidance,
+  answerIntentGuidance,
+  discardIntentGuidance,
   createMyUpload,
   getMyUpload,
   listLeads,
@@ -362,11 +372,7 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
  * section 3's). Until built, each answers as a path the API doesn't serve.
  */
 export const PLANNED: Readonly<Record<string, string>> = {
-  createIntentGuidance: "Stage 2A slice 2, api/st2a-ai-module",
-  getIntentGuidance: "Stage 2A slice 2, api/st2a-ai-module",
-  sendIntentGuidanceMessage: "Stage 2A slice 2, api/st2a-ai-module",
-  answerIntentGuidance: "Stage 2A slice 2, api/st2a-ai-module",
-  discardIntentGuidance: "Stage 2A slice 2, api/st2a-ai-module",
+  sendIntentGuidanceMessage: "Stage 2A slice 2 part 4, api/st2a-ai-messages",
   getVoiceConsent: "Stage 2A slice 4, api/st2a-voice",
   recordVoiceConsent: "Stage 2A slice 4, api/st2a-voice",
   withdrawVoiceConsent: "Stage 2A slice 4, api/st2a-voice",

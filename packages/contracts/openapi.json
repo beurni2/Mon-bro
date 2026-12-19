@@ -13836,7 +13836,7 @@
       "post": {
         "operationId": "createIntentGuidance",
         "summary": "Start a buyer's guidance session",
-        "description": "For the signed-in buyer composing a request (B05; ai §4.1, §7.1), when B05 opens, so the search key sends one message: a session in Trouve-moi ça's mode, bound to the buyer and never answered on another feature's route (T66). Its first step is `describe`, or with a product given, the next question. With `ai_request_guidance` off or inference stopped, AI_UNAVAILABLE before anything is kept, and B05 searches the catalog as it does today (T69). An added zone that isn't active answers ZONE_NOT_ACTIVE. A guest has no session (ai §16.2).",
+        "description": "For the signed-in buyer composing a request (B05; ai §4.1, §7.1), when B05 opens, so the search key sends one message: a session in Trouve-moi ça's mode, bound to the buyer and never answered on another feature's route (T66). Its first step is `describe`, or with a product given, the next question. With `ai_request_guidance` off or inference stopped, AI_UNAVAILABLE before anything is kept, and B05 searches the catalog as it does today (T69). An added zone that isn't active answers ZONE_NOT_ACTIVE. A guest has no session (ai §16.2). Counted: an account starts 20 sessions in ten minutes from the first, and one that names a product, counted at once, also takes a turn at countCatalogRegistrations' limit; past either, RATE_LIMITED with `retry_after_seconds` and neither turn taken, before anything is looked up (nothing kept, so the same key may be sent again); a retry under a key already answered is never limited.",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -14611,7 +14611,7 @@
       "post": {
         "operationId": "answerIntentGuidance",
         "summary": "Apply the buyer's tap to their session",
-        "description": "For its buyer: a category, a product, a value, \"Je ne sais pas\", a condition, a quantity or the budget chosen or confirmed, or a value removed (B05 / Question, Corriger l'extraction). A tap applied directly, with no language model (ai §4.2): `If-Match` the session's version read, one `Idempotency-Key` per tap. A value the same as an inferred one confirms it; another replaces it as explicit, and a value the person chose is never replaced by a later answer. The candidates are retrieved again only when the terms they depend on changed, by meaning where the embedding answers and by the catalog's keyword search where it doesn't, never AI_UNAVAILABLE (T69). The budget stays in the buyer's own session (T8). An expired session answers SESSION_EXPIRED; a completed, discarded or failed one, STATE_CONFLICT. Publishing is `createIntent`'s, with its own key (ai §4.3).",
+        "description": "For its buyer: a category, a product, a value, \"Je ne sais pas\", a condition, a quantity or the budget chosen or confirmed, or a value removed (B05 / Question, Corriger l'extraction). A tap applied directly, with no language model (ai §4.2): `If-Match` the session's version read, one `Idempotency-Key` per tap. A value the same as an inferred one confirms it; another replaces it as explicit, and a value the person chose is never replaced by a later answer. The candidates are retrieved again only when the terms they depend on changed, by meaning where the embedding answers and by the catalog's keyword search where it doesn't, never AI_UNAVAILABLE (T69). The budget stays in the buyer's own session (T8). A condition a chosen variant doesn't allow answers INVALID_REQUEST naming `condition`; a value or a condition that rules out every candidate makes the next step `no_match`. A stale `If-Match` answers VERSION_CONFLICT first; then an expired session answers SESSION_EXPIRED, and a completed, discarded or failed one STATE_CONFLICT. A category, a product, a value, \"Je ne sais pas\", a condition or one of these removed takes a turn at `countCatalogRegistrations`' limit (its candidates are counted again), then RATE_LIMITED with `retry_after_seconds`, before anything is looked up; a quantity or a budget, given or removed, takes none, and a retry under a key already answered is never limited. Publishing is `createIntent`'s, with its own key (ai §4.3).",
         "parameters": [
           {
             "name": "guidance_id",
@@ -54166,7 +54166,7 @@
           "guidance_id": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
-            "description": "The buyer's own Trouve-moi ça session it was prepared in (ai §4.3), which it completes; its transcript stays with the request for the request's life, for its buyer and the server alone (T70). One that isn't the buyer's answers NOT_FOUND naming `guidance_id`; one already expired or discarded is ignored, since the body states every term and nothing is read from the session (T67). The API keeps it from Stage 2A's slice 2; until then it accepts it and keeps nothing of it."
+            "description": "The buyer's own Trouve-moi ça session it was prepared in (ai §4.3), which it completes; its transcript stays with the request for the request's life, for its buyer and the server alone (T70). One that isn't the buyer's answers NOT_FOUND naming `guidance_id`; one already expired, discarded, failed or completed is left as it is, since the body states every term and nothing is read from the session (T67)."
           }
         },
         "additionalProperties": false
@@ -56766,7 +56766,7 @@
         }
       },
       "ProductSelectionGuidance": {
-        "description": "A shop's Mes produits search session (M07; ai §3, §19; cat §5.2), bound to one branch, for its staff holding a catalog task as `registerBranchProducts` is (the owner, a manager, a sales clerk; FQ41; T20), dropped on a branch switch. Anyone else gets NOT_FOUND (T7).",
+        "description": "A shop's Mes produits search session (M07; ai §3, §19; cat §5.2), bound to one branch, for its staff holding a catalog task as `registerBranchProducts` is (the owner, a manager, a sales clerk; FQ41; T20), dropped on a branch switch: the app takes one whose `branch` isn't the active branch as no answer. Anyone else gets NOT_FOUND (T7).",
         "type": "object",
         "required": [
           "id",
@@ -58297,7 +58297,7 @@
         "additionalProperties": false
       },
       "SelectionClearAnswer": {
-        "description": "A filter removed.",
+        "description": "A filter removed. On a skippable `choose_condition`, `condition` cleared is its \"Je ne sais pas\": no condition filter, and the session doesn't ask it again.",
         "type": "object",
         "required": [
           "kind",
@@ -60169,7 +60169,8 @@
                   "type": "string",
                   "minLength": 1,
                   "maxLength": 120,
-                  "description": "The provider's model name: \"@cf/ibm-granite/granite-4.0-h-micro\", or \"fake\"."
+                  "pattern": "^[\\x21-\\x7E]{1,120}$",
+                  "description": "The provider's model name, printable ASCII without a space: \"@cf/ibm-granite/granite-4.0-h-micro\", or \"fake\"."
                 },
                 "requests": {
                   "type": "integer",
@@ -60328,7 +60329,8 @@
                   "type": "string",
                   "minLength": 1,
                   "maxLength": 120,
-                  "description": "The provider's model name: \"@cf/ibm-granite/granite-4.0-h-micro\", or \"fake\"."
+                  "pattern": "^[\\x21-\\x7E]{1,120}$",
+                  "description": "The provider's model name, printable ASCII without a space: \"@cf/ibm-granite/granite-4.0-h-micro\", or \"fake\"."
                 },
                 "requests": {
                   "type": "integer",
