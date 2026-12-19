@@ -28,6 +28,8 @@ import type {
   StudioAiModels,
   StudioAiSpending,
   StudioAiUsage,
+  StudioIndexingJob,
+  StudioIndexingJobPage,
   StudioCatalogMeasures,
   StudioUnmetSearchPage,
   StudioLocalityList,
@@ -133,6 +135,8 @@ export type AiModelsBody = Answer<typeof StudioAiModels>;
 export type AiSpendingBody = Answer<typeof StudioAiSpending>;
 export type AiUsageBody = Answer<typeof StudioAiUsage>;
 export type UnmetSearchPageBody = Answer<typeof StudioUnmetSearchPage>;
+export type IndexingJobBody = Answer<typeof StudioIndexingJob>;
+export type IndexingJobPageBody = Answer<typeof StudioIndexingJobPage>;
 export type CatalogMeasuresBody = Answer<typeof StudioCatalogMeasures>;
 
 /** The operations Studio calls so far, by the contract's operation id. */
@@ -218,6 +222,9 @@ export type OperationId =
   | "getStudioAiBudget"
   | "getStudioAiUsage"
   | "listStudioUnmetSearches"
+  | "listStudioIndexingJobs"
+  | "getStudioIndexingJob"
+  | "retryStudioIndexingJob"
   | "getStudioCatalogMeasures";
 
 export type ApiResult<T> =

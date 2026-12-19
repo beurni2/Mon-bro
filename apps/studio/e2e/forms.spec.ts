@@ -236,6 +236,22 @@ const PAGES: readonly Shown[] = [
       listStudioCatalogImages: "example=web-photos-approved",
     },
   },
+  // S02 / Indexation: the states are links; a failed job's retry posts to Studio's server.
+  {
+    path: "/catalogue/indexation",
+    heading: "Indexation du catalogue",
+    forms: 0,
+    choices: {
+      listStudioIndexingJobs: "example=web-indexing-first-page",
+      listFeatureSwitches: "example=web-switches-ai-on",
+    },
+  },
+  {
+    path: "/catalogue/indexation/idx_telesahel_43ts_2",
+    heading: "Job d’indexation en échec",
+    forms: 1,
+    choices: { getStudioIndexingJob: "example=web-indexing-job-failed" },
+  },
 ];
 
 /** The rail's sign-out form, on every signed-in page (app/(studio)/layout.tsx). */
