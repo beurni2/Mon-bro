@@ -2,6 +2,7 @@
   "sdk": 58,
   "expoGo": "The founder's Expo Go from the App Store, 58.0.8, read on 6 December 2026 (docs/plans/stage-0-workspace.md)",
   "packages": {
+    "expo-audio": "Recording B05's 30 seconds of voice for cloud transcription, after the phone's permission and the account's consent (src/requests/recorder.ts; ai §11.1; ADR-049; T70). Expo's SDK 58 docs: \"Included in Expo Go\"; its config plugin (the microphone prompt's words) only for the store build (FQ38); read on 19 December 2026",
     "expo-constants": "Expo's app constants, which Expo Router reads",
     "expo-crypto": "The installation's random id (src/session/storage.ts)",
     "expo-document-picker": "Picking a verification document (PDF, JPEG or PNG) from the phone's files; its cache copy is deleted after the send and at sign-out (src/pro/picked.ts; T14)",

@@ -5,6 +5,8 @@
 // `["merchant", id, …]`.
 export const keys = {
   me: () => ["me"] as const,
+  /** The account's voice consent (slice 4; FQ96): memory only, never persisted (src/api/cache.ts). */
+  voiceConsent: () => ["voiceConsent"] as const,
   pro: () => ["pro"] as const,
   localities: () => ["localities"] as const,
   zones: (localityId: string) => ["zones", localityId] as const,

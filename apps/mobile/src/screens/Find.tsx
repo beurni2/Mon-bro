@@ -28,9 +28,9 @@ import { Button } from "../ui/Button.tsx";
 import { Badge, Card, FailurePanel, Rows, StatusCard, useStacked } from "../ui/Card.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Screen } from "../ui/Screen.tsx";
-import { SearchField } from "../ui/TextField.tsx";
 import { color, hairline, radius, touch } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
+import { VoiceOfflineNote, WordsField, type VoiceSlot } from "./Voice.tsx";
 
 /** What stopped the search: the phone offline, with the time its words were kept (F05) or none when
  * they couldn't be, or the service. */
@@ -219,6 +219,8 @@ export type FindResultsProps = {
   guide?: ReactNode | undefined;
   /** The most the words hold: `searchCatalog`'s, or a guided message's for a signed-in buyer. */
   maxLength?: number | undefined;
+  /** Slice 4: the microphone beside the words, when B05 draws the guidance's candidates. */
+  voice?: VoiceSlot | null | undefined;
 };
 
 /** B05 · Résultats, Aucun résultat and Brouillon hors ligne. */
@@ -258,18 +260,15 @@ export function FindResults(props: FindResultsProps) {
           </Txt>
         </>
       ) : null}
-      <View style={styles.stack}>
-        <Txt variant="strong">{tb("find.words")}</Txt>
-        <SearchField
-          label={tb("find.words")}
-          value={props.words}
-          onChange={props.onWords}
-          onSubmit={props.onSearch}
-          maxLength={props.maxLength ?? MOST_WORDS}
-          testID="find-words"
-        />
-      </View>
+      <WordsField
+        words={props.words}
+        onWords={props.onWords}
+        onSearch={props.onSearch}
+        maxLength={props.maxLength ?? MOST_WORDS}
+        voice={props.voice}
+      />
       {props.zones.length > 0 && !none ? <FindZones zones={props.zones} /> : null}
+      {props.voice?.mic?.kind === "held" && props.voice.mic.why === "offline" ? <VoiceOfflineNote /> : null}
       {props.guide}
       {stopped?.kind === "offline" ? (
         <>

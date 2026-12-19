@@ -3,8 +3,10 @@
 // C18-11-navigation.html and C19-12-retours-detat.html, handoff-1/editable/F05 to F09, and
 // handoff-2/editable/F12 and F17 (the forward chevron and the receipt), and handoff-1/editable/F22
 // and F23 (the document), and handoff-1/editable/F33 (the product's missing photo), and
-// handoff-3/part-1/editable/F13 (the plus of "Ajouter des zones à cette recherche") (ux §02: "a
-// consistent outline").
+// handoff-3/part-1/editable/F13 (the plus of "Ajouter des zones à cette recherche"), and handoff 4's
+// part 1 F10 (the microphone, B05 / Micro; the export the founder uploaded on 19 December, brought
+// into design/reference/claude-design/ by `app/st2a-handoff-4-export`) (ux §02: "a consistent
+// outline").
 // Decorative: the words beside each icon carry the meaning (T49).
 import Svg, { Path } from "react-native-svg";
 
@@ -28,6 +30,7 @@ export const ICONS = {
   document: "M5 2h9l5 5v15H5Z M14 2v6h5 M8 13h8 M8 17h6",
   image: "M3 4h18v16H3Z M4 17l6-6 4 4 3-3 4 4 M16 8h.01",
   plus: "M12 4v16 M4 12h16",
+  mic: "M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0Z M5 11v1a7 7 0 0 0 14 0v-1 M12 19v3 M8 22h8",
   offline: "m3 3 18 18 M2 9c2-2 4-3 7-3 M12 6c4 0 7 1 10 3 M5 13c2-2 6-3 9-2 M9 17c2-2 5-2 7 0 M12 20h.1",
 } as const;
 
