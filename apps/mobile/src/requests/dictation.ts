@@ -22,6 +22,7 @@ import { FailureError, retryable } from "../api/query.ts";
 import type { Send } from "../api/session.ts";
 import type { IntentGuidanceBody, VoiceConsentBody } from "../api/shapes.ts";
 import {
+  Cancelled,
   defaultDeps,
   giveVoiceConsent,
   knowsDisclosure,
@@ -44,8 +45,9 @@ export type VoiceView =
   | { kind: "refused" }
   /** B05 / Consentement, for the disclosure whose words are shown; `failed` when the consent didn't go. */
   | { kind: "consent"; version: number; busy: boolean; failed: boolean }
-  /** B05 / Enregistrement: whole seconds left, counted down from 30. */
-  | { kind: "recording"; left: number }
+  /** B05 / Enregistrement: whole seconds left, counted down from 30; `starting` while a screen reader
+   * says it's about to start, nothing recorded yet. */
+  | { kind: "recording"; left: number; starting: boolean }
   /** B05 / Transcription en cours. */
   | { kind: "sending" }
   /** B05 / Transcription: the transcript, editable, sent only by "Continuer". */
@@ -54,8 +56,9 @@ export type VoiceView =
   | { kind: "unclear" }
   /** B05 / Enregistrement interrompu: a call, the app sent away, the recorder failing. */
   | { kind: "interrupted" }
-  /** B05 / Transcription impossible: `retry` when the same recording may go again. */
-  | { kind: "failed"; retry: boolean };
+  /** B05 / Transcription impossible: `retry` when the same recording (or the consent's read, `why`
+   * "consent", before anything was recorded) may go again. */
+  | { kind: "failed"; retry: boolean; why: "transcription" | "consent" };
 
 /** The microphone beside the words: offered, held with its reason, or not drawn. */
 export type Mic = { kind: "ready" } | { kind: "held"; why: "offline" | "off" } | null;
@@ -88,7 +91,7 @@ export function useVoice({
   /** SESSION_EXPIRED meanwhile: B05 / Session expirée. */
   onExpired: (session: IntentGuidanceBody) => void;
   /** Tests' storage and clock; the phone's own otherwise. */
-  deps?: Omit<Deps, "stored"> | undefined;
+  deps?: Omit<Deps, "stored" | "cancel"> | undefined;
 }) {
   const client = useQueryClient();
   const [view, setView] = useState<VoiceView>({ kind: "idle" });
@@ -104,6 +107,12 @@ export function useVoice({
   const saidLeft = useRef(false);
   const stopping = useRef(false);
   const consentKey = useRef<{ version: number; key: string } | null>(null);
+  /** The step on its way, aborted as the buyer leaves it: nothing more of it is sent (`transcribe`). */
+  const cancel = useRef<AbortController | null>(null);
+  /** The session the step shown began in: a step outlives no session (`write` when it changes). */
+  const stepFor = useRef<string | null>(null);
+  /** A press of the microphone still deciding (the permission, the consent): a second waits. */
+  const asking = useRef(false);
   /** The handlers as of the last render, for the recorder's and the system's callbacks. */
   const latest = useRef<{
     interrupt: () => Promise<void>;
@@ -126,9 +135,24 @@ export function useVoice({
     viewRef.current = shown;
     setView(shown);
   };
+  const halt = () => {
+    cancel.current?.abort();
+    cancel.current = null;
+  };
   const next = () => {
+    halt();
     turn.current += 1;
     return turn.current;
+  };
+  const failed = (retry: boolean, why: "transcription" | "consent" = "transcription") => {
+    show({ kind: "failed", retry, why });
+  };
+  /** Voice held for this session (AI_UNAVAILABLE, or a disclosure the app has no words for), said
+   * as it answers the buyer's press (T51). */
+  const holdOff = (id: string | null) => {
+    setOffFor(id);
+    show({ kind: "idle" });
+    AccessibilityInfo.announceForAccessibility(tb("voice.heldOff"));
   };
   const drop = () => {
     const held = pending.current;
@@ -155,34 +179,37 @@ export function useVoice({
     const held = pending.current;
     if (!held) return;
     show({ kind: "sending" });
+    const controller = new AbortController();
+    cancel.current = controller;
     let heard;
     try {
       heard = await transcribe(send, held.session.id, held.recording, held.sent, {
-        ...(deps ?? defaultDeps(() => undefined)),
+        ...(deps ?? defaultDeps()),
         stored: () => {
           forgetRecording(held.recording.uri);
         },
+        cancel: controller.signal,
       });
     } catch (error) {
-      if (at !== turn.current) return;
+      if (error instanceof Cancelled || at !== turn.current) return;
       const again = retryable(error) || (error instanceof FailureError && error.failure.kind === "rateLimited");
       if (!again) drop();
-      show({ kind: "failed", retry: again });
+      failed(again);
       return;
+    } finally {
+      if (cancel.current === controller) cancel.current = null;
     }
     if (at !== turn.current) return;
     drop();
     if (heard.kind === "transcript") show({ kind: "transcript", text: heard.text });
     else if (heard.kind === "unclear") show({ kind: "unclear" });
-    else if (heard.kind === "off") {
-      setOffFor(held.session.id);
-      show({ kind: "idle" });
-    } else if (heard.kind === "expired") {
+    else if (heard.kind === "off") holdOff(held.session.id);
+    else if (heard.kind === "expired") {
       show({ kind: "idle" });
       onExpired(held.session);
     } else if (heard.kind === "consent") {
       await askConsent(at);
-    } else show({ kind: "failed", retry: false });
+    } else failed(false);
   };
 
   const finish = async () => {
@@ -199,14 +226,14 @@ export function useVoice({
       return;
     }
     const target = sessionRef.current;
-    if (!take || !target) {
+    if (!take || !target || target.id !== stepFor.current) {
       forgetRecording(take?.uri);
       show({ kind: "interrupted" });
       return;
     }
     if (take.size > MOST_RECORDING_BYTES) {
       forgetRecording(take.uri);
-      show({ kind: "failed", retry: false });
+      failed(false);
       return;
     }
     pending.current = {
@@ -219,11 +246,16 @@ export function useVoice({
 
   const record = async (at: number) => {
     saidLeft.current = false;
-    if (await AccessibilityInfo.isScreenReaderEnabled().catch(() => false)) {
+    const reader = await AccessibilityInfo.isScreenReaderEnabled().catch(() => false);
+    if (at !== turn.current) return;
+    if (reader) {
+      // The recording's screen first, still and silent, then the words, then the microphone: the
+      // screen reader has said everything before anything is recorded.
+      show({ kind: "recording", left: SECONDS, starting: true });
       AccessibilityInfo.announceForAccessibility(tb("voice.a11y.starting"));
       await sleep(SAY_FIRST_MS);
+      if (at !== turn.current) return;
     }
-    if (at !== turn.current) return;
     try {
       await recorder.start();
     } catch {
@@ -235,8 +267,14 @@ export function useVoice({
       await recorder.abandon();
       return;
     }
+    // Sent away while the recorder prepared: nothing of it is kept. Only "background" counts here:
+    // iOS reads "inactive" while its own permission prompt closes.
+    if (AppState.currentState === "background") {
+      await interrupt();
+      return;
+    }
     startedAt.current = Date.now();
-    show({ kind: "recording", left: SECONDS });
+    show({ kind: "recording", left: SECONDS, starting: false });
   };
 
   /** The consent read afresh: recording, B05 / Consentement, or the microphone held. */
@@ -248,31 +286,39 @@ export function useVoice({
     } catch (error) {
       if (at !== turn.current) return;
       // Nothing was recorded: "Réessayer" asks again from the microphone.
-      show({ kind: "failed", retry: retryable(error) });
+      failed(retryable(error), "consent");
       return;
     }
     if (at !== turn.current) return;
     if (!knowsDisclosure(read)) {
-      setOffFor(sessionRef.current?.id ?? null);
-      show({ kind: "idle" });
+      holdOff(sessionRef.current?.id ?? null);
       return;
     }
     if (read.current) await record(at);
     else show({ kind: "consent", version: read.disclosure_version, busy: false, failed: false });
   }
 
-  /** The microphone pressed (and "Recommencer"). */
+  /** The microphone pressed (and "Recommencer"). A second press while the first still decides
+   * waits for it: the phone takes one permission request at a time. */
   const start = async () => {
+    if (asking.current) return;
     const at = next();
     drop();
-    if (!online || !sessionRef.current) return;
-    const allowed = await micPermission();
-    if (at !== turn.current) return;
-    if (allowed === "denied") {
-      show({ kind: "refused" });
-      return;
+    const target = sessionRef.current;
+    if (!online || !target) return;
+    stepFor.current = target.id;
+    asking.current = true;
+    try {
+      const allowed = await micPermission();
+      if (at !== turn.current) return;
+      if (allowed === "denied") {
+        show({ kind: "refused" });
+        return;
+      }
+      await askConsent(at);
+    } finally {
+      asking.current = false;
     }
-    await askConsent(at);
   };
 
   /** "Accepter et enregistrer": consent for the words shown, then the recording. */
@@ -283,9 +329,9 @@ export function useVoice({
     if (consentKey.current?.version !== shown.version)
       consentKey.current = { version: shown.version, key: newCommand().key };
     show({ ...shown, busy: true, failed: false });
-    let given: VoiceConsentBody;
+    let answer: Awaited<ReturnType<typeof giveVoiceConsent>>;
     try {
-      given = (await giveVoiceConsent(send, consentKey.current.key, shown.version)).data;
+      answer = await giveVoiceConsent(send, consentKey.current.key, shown.version);
     } catch (error) {
       if (at !== turn.current) return;
       if (error instanceof FailureError && error.failure.kind === "stateConflict") {
@@ -299,10 +345,12 @@ export function useVoice({
       return;
     }
     consentKey.current = null;
-    client.setQueryData(keys.voiceConsent(), { data: given, at: new Date().toISOString() });
+    client.setQueryData(keys.voiceConsent(), answer);
     if (at !== turn.current) return;
-    if (given.current) await record(at);
-    else show({ kind: "consent", version: given.disclosure_version, busy: false, failed: false });
+    // Consent for the words shown, and those still in force: recording; otherwise the words in force
+    // are read and shown, never echoed back unread.
+    if (answer.data.current) await record(at);
+    else await askConsent(at);
   };
 
   /** Back, "Écrire plutôt", "Annuler": B05 as it was, the words untouched, nothing sent. */
@@ -314,8 +362,10 @@ export function useVoice({
     show({ kind: "idle" });
   };
 
-  /** "Réessayer": the same recording, under the same keys. */
+  /** "Réessayer", on B05 / Transcription impossible alone: the same recording, under the same keys;
+   * a second press finds the transcription already on its way. */
   const retry = () => {
+    if (viewRef.current.kind !== "failed") return;
     if (!pending.current) {
       void start();
       return;
@@ -346,7 +396,7 @@ export function useVoice({
         AccessibilityInfo.announceForAccessibility(tb("voice.a11y.left"));
       }
       const now = viewRef.current;
-      if (now.kind === "recording" && now.left !== left) show({ kind: "recording", left });
+      if (now.kind === "recording" && now.left !== left) show({ ...now, left });
     }, 250);
     return () => {
       clearInterval(timer);
@@ -377,9 +427,19 @@ export function useVoice({
     };
   }, [stepShown]);
 
-  // B05 left: anything recorded goes, and nothing late is drawn.
+  // A step outlives no session: signed out, the session expired and replaced, or B05 given over to
+  // the catalog's search, the step ends as Back ends it, the recording abandoned and deleted.
+  const sessionId = session?.id ?? null;
+  useEffect(() => {
+    const shown = viewRef.current.kind;
+    if (shown === "idle" || shown === "refused" || stepFor.current === sessionId) return;
+    latest.current.write();
+  }, [sessionId]);
+
+  // B05 left: anything recorded goes, nothing more is sent, and nothing late is drawn.
   useEffect(
     () => () => {
+      cancel.current?.abort();
       turn.current += 1;
       const held = pending.current;
       pending.current = null;
@@ -405,7 +465,12 @@ export function useVoice({
     mic,
     start: () => void start(),
     accept: () => void accept(),
-    stop: () => void finish(),
+    /** "Arrêter": before the microphone opened (a screen reader still speaking), nothing to keep. */
+    stop: () => {
+      const shown = viewRef.current;
+      if (shown.kind === "recording" && shown.starting) write();
+      else void finish();
+    },
     write,
     retry,
     edit: (text: string) => {

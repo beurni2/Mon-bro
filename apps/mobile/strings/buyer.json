@@ -370,6 +370,7 @@
     "recordingTitle": "Enregistrement en cours",
     "left": "Temps restant",
     "leftSpoken": "Temps restant : {seconds} secondes",
+    "leftSpokenOne": "Temps restant : 1 seconde",
     "most": "30 secondes maximum",
     "stop": "Arrêter",
     "abandonBack": "Abandonner et supprimer cet enregistrement",
@@ -387,6 +388,7 @@
     "interrupted": "L’enregistrement a été interrompu et supprimé.",
     "failed": "La transcription n’a pas pu aboutir. Tu peux réessayer ou écrire.",
     "failedAgain": "La transcription n’a pas pu aboutir. Tu peux recommencer ou écrire.",
+    "consentUnread": "Ton accord n’a pas pu être lu. Tu peux réessayer ou écrire.",
     "a11y": {
       "starting": "L’enregistrement va commencer. Parle après ce message.",
       "left": "10 secondes restantes.",

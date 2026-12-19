@@ -293,6 +293,9 @@ export const world: {
     };
     recordings: Map<string, { byte_size: number; stored: boolean; text?: string }>;
     heard: string[];
+    /** Which recording each creation's key issued, for its replays; the last issued. */
+    issued: Map<string, string>;
+    last?: string;
   };
 } = {
   profile: newAccount(),
@@ -3336,7 +3339,7 @@ function guidanceTap(session: FakeGuidance, body: Record<string, unknown>): Resp
 export const HEARD = "télé 43 pouces avec wifi";
 
 function newVoice(): (typeof world)["voice"] {
-  return { on: false, disclosure: 1, consent: { state: "none" }, recordings: new Map(), heard: [] };
+  return { on: false, disclosure: 1, consent: { state: "none" }, recordings: new Map(), heard: [], issued: new Map() };
 }
 
 const consentBody = () => {
@@ -3382,6 +3385,7 @@ function voiceAnswer(method: string, path: string, body: unknown): Response | nu
     if (sent.duration_ms > 30_000) return refusal(422, "AUDIO_TOO_LONG");
     const recording = `rec_${String(world.voice.recordings.size + 1)}`;
     world.voice.recordings.set(recording, { byte_size: sent.byte_size, stored: false });
+    world.voice.last = recording;
     return json(201, {
       recording_id: recording,
       upload_url: `https://${STORAGE}/upload/sign/voice/${recording}?token=ticket-sentinel-${recording}`,
@@ -3658,10 +3662,19 @@ export async function installFakeApi(): Promise<void> {
       // The same key again: the first answer if the body is the same, else IDEMPOTENCY_MISMATCH.
       const id = `${method} ${url.pathname} ${key}`;
       const stored = world.receipts.get(id);
-      if (stored)
-        return stored.body === JSON.stringify(body) ? stored.response.clone() : refusal(409, "IDEMPOTENCY_MISMATCH");
+      if (stored) {
+        if (stored.body !== JSON.stringify(body)) return refusal(409, "IDEMPOTENCY_MISMATCH");
+        // createIntentGuidanceRecording's replay signs again until the file arrived, then answers
+        // STATE_CONFLICT (the contract).
+        const recording = world.voice.issued.get(id);
+        if (recording !== undefined && world.voice.recordings.get(recording)?.stored)
+          return refusal(409, "STATE_CONFLICT");
+        return stored.response.clone();
+      }
       const response = answer(method, url.pathname, url.searchParams, headers["If-Match"], body);
       if (response.ok) world.receipts.set(id, { body: JSON.stringify(body), response: response.clone() });
+      if (response.ok && /\/recordings$/u.test(url.pathname) && world.voice.last !== undefined)
+        world.voice.issued.set(id, world.voice.last);
       return response;
     };
     const reply = typeof queued === "function" ? queued(next) : (queued ?? next());

@@ -14,7 +14,8 @@ import { formatDateTime, formatFullDateTime } from "@monbro/domain/format";
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { MOST_MESSAGE } from "../api/guidance.ts";
-import { tb, type BuyerKey } from "../copy/index.ts";
+import { disclosureOf } from "../api/voice.ts";
+import { tb } from "../copy/index.ts";
 import type { Mic, VoiceView } from "../requests/dictation.ts";
 import { Button } from "../ui/Button.tsx";
 import { Card } from "../ui/Card.tsx";
@@ -23,6 +24,7 @@ import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { SearchField, TextField } from "../ui/TextField.tsx";
 import { Txt } from "../ui/Txt.tsx";
+import { useAnnounce } from "../ui/a11y.ts";
 import { color, radius, touch } from "../ui/theme.ts";
 import { FindZones } from "./Find.tsx";
 
@@ -90,11 +92,14 @@ export function WordsField({
 
 /** The one line under the field: where a recording goes, or why the microphone can't be used. */
 function VoiceLine({ mic, refused, onSettings }: { mic: NonNullable<Mic>; refused: boolean; onSettings: () => void }) {
+  // The phone's refusal answers a press of the microphone: said once, on iOS too (T51).
+  useAnnounce(refused && mic.kind !== "held" ? "refused" : null, tb("voice.refused"));
   if (mic.kind === "held")
     return (
       <Txt
         variant={mic.why === "offline" ? "body" : "sub"}
-        accessibilityLiveRegion="polite"
+        // Offline is said as it comes; voice off is said by the flow when it answers a recording.
+        {...(mic.why === "offline" ? { accessibilityLiveRegion: "polite" as const } : {})}
         testID={`voice-held-${mic.why}`}
       >
         {tb(mic.why === "offline" ? "voice.heldOffline" : "voice.heldOff")}
@@ -102,7 +107,7 @@ function VoiceLine({ mic, refused, onSettings }: { mic: NonNullable<Mic>; refuse
     );
   if (refused)
     return (
-      <View style={styles.stack} accessibilityLiveRegion="polite" testID="voice-refused">
+      <View style={styles.stack} testID="voice-refused">
         <Txt>{tb("voice.refused")}</Txt>
         <Link label={tb("voice.settings")} onPress={onSettings} testID="voice-settings" />
       </View>
@@ -142,7 +147,22 @@ export type FindVoiceProps = {
 /** B05's voice steps, each over B05 as a screen of its own. */
 export function FindVoice(props: FindVoiceProps) {
   const { view } = props;
+  // Said once as it appears, on iOS too (a live region speaks only on Android, and only on a change):
+  // the consent that didn't go, the transcription on its way, the transcript to check, and each
+  // stop's line (T51). Never while recording.
+  const said =
+    view.kind === "consent"
+      ? view.failed
+        ? tb("voice.consentFailed")
+        : null
+      : view.kind === "sending"
+        ? tb("voice.sendingBody")
+        : view.kind === "transcript"
+          ? tb("voice.transcriptTitle")
+          : stopLine(view);
+  useAnnounce(said === null ? null : `${view.kind}:${said}`, said ?? undefined);
   if (view.kind === "consent") {
+    const words = disclosureOf(view.version);
     return (
       <Screen
         title={tb("find.title")}
@@ -151,17 +171,19 @@ export function FindVoice(props: FindVoiceProps) {
         dock={
           <View style={styles.stack}>
             {view.failed ? (
-              <Txt variant="sub" accessibilityLiveRegion="polite" testID="voice-consent-failed">
+              <Txt variant="sub" testID="voice-consent-failed">
                 {tb("voice.consentFailed")}
               </Txt>
             ) : null}
-            <Button
-              label={tb("voice.accept")}
-              busy={view.busy}
-              busyLabel={tb("voice.acceptBusy")}
-              onPress={props.onAccept}
-              testID="voice-accept"
-            />
+            {words.length > 0 ? (
+              <Button
+                label={tb("voice.accept")}
+                busy={view.busy}
+                busyLabel={tb("voice.acceptBusy")}
+                onPress={props.onAccept}
+                testID="voice-accept"
+              />
+            ) : null}
             <Button kind="text" label={tb("voice.write")} onPress={props.onWrite} testID="voice-write" />
           </View>
         }
@@ -170,7 +192,7 @@ export function FindVoice(props: FindVoiceProps) {
         <Txt variant="title" accessibilityRole="header">
           {tb("voice.consentTitle")}
         </Txt>
-        {(DISCLOSURE[view.version] ?? []).map((key) => (
+        {words.map((key) => (
           <Txt key={key}>{tb(key)}</Txt>
         ))}
       </Screen>
@@ -195,7 +217,9 @@ export function FindVoice(props: FindVoiceProps) {
           <Txt
             variant="amount"
             tone="forest"
-            accessibilityLabel={tb("voice.leftSpoken", { seconds: String(view.left) })}
+            accessibilityLabel={
+              view.left === 1 ? tb("voice.leftSpokenOne") : tb("voice.leftSpoken", { seconds: String(view.left) })
+            }
             testID="voice-left"
           >
             {`0:${String(view.left).padStart(2, "0")}`}
@@ -214,7 +238,7 @@ export function FindVoice(props: FindVoiceProps) {
         dock={<Button kind="secondary" label={tb("voice.cancel")} onPress={props.onWrite} testID="voice-cancel" />}
         testID="voice-sending"
       >
-        <View accessibilityLiveRegion="polite" style={styles.stack}>
+        <View style={styles.stack}>
           <Txt variant="title" accessibilityRole="header">
             {tb("voice.sendingTitle")}
           </Txt>
@@ -238,7 +262,7 @@ export function FindVoice(props: FindVoiceProps) {
         }
         testID="voice-transcript"
       >
-        <Txt variant="title" accessibilityRole="header" accessibilityLiveRegion="polite">
+        <Txt variant="title" accessibilityRole="header">
           {tb("voice.transcriptTitle")}
         </Txt>
         <TextField
@@ -256,14 +280,7 @@ export function FindVoice(props: FindVoiceProps) {
   }
   // Parole pas claire, Enregistrement interrompu, Transcription impossible: B05's field, the line,
   // and the way on or back to typing.
-  const line =
-    view.kind === "unclear"
-      ? tb("voice.unclear")
-      : view.kind === "interrupted"
-        ? tb("voice.interrupted")
-        : view.retry
-          ? tb("voice.failed")
-          : tb("voice.failedAgain");
+  const line = stopLine(view) ?? "";
   const retry = view.kind === "failed" && view.retry;
   return (
     <Screen
@@ -297,25 +314,22 @@ export function FindVoice(props: FindVoiceProps) {
           </View>
           {props.voice.mic ? <MicButton mic={props.voice.mic} onPress={props.voice.onMic} /> : null}
         </View>
-        <Txt accessibilityLiveRegion="polite" testID="voice-line">
-          {line}
-        </Txt>
+        <Txt testID="voice-line">{line}</Txt>
       </View>
       {props.zones.length > 0 ? <FindZones zones={props.zones} /> : null}
     </Screen>
   );
 }
 
-/** The disclosure's paragraphs by its version (FQ96): the words the server's version names. */
-const DISCLOSURE: Readonly<Record<number, readonly BuyerKey[]>> = {
-  1: [
-    "voice.consent1Sent",
-    "voice.consent1Purpose",
-    "voice.consent1Deleted",
-    "voice.consent1Provider",
-    "voice.consent1Choice",
-  ],
-};
+/** The line of a stop (Parole pas claire, Enregistrement interrompu, Transcription impossible), or
+ * null for the other steps. */
+function stopLine(view: FindVoiceProps["view"]): string | null {
+  if (view.kind === "unclear") return tb("voice.unclear");
+  if (view.kind === "interrupted") return tb("voice.interrupted");
+  if (view.kind !== "failed") return null;
+  if (view.why === "consent") return tb("voice.consentUnread");
+  return view.retry ? tb("voice.failed") : tb("voice.failedAgain");
+}
 
 const styles = StyleSheet.create({
   stack: { gap: 8 },
@@ -341,7 +355,8 @@ export type ConsentCard =
   | { kind: "loading" }
   /** Couldn't be read: offline, or the service down. */
   | { kind: "stopped"; offline: boolean }
-  | { kind: "given"; at: string | null; busy: boolean; offline: boolean; failed: boolean }
+  /** `earlier`: given for a disclosure no longer in force, so the next recording asks again. */
+  | { kind: "given"; at: string | null; earlier: boolean; busy: boolean; offline: boolean; failed: boolean }
   | { kind: "none" };
 
 /** The card in Mes préférences, between Mes zones and the rest: given, with "Retirer mon accord", or
@@ -357,6 +372,7 @@ export function VoiceConsentCard({
   onWithdraw: () => void;
   onRetry: () => void;
 }) {
+  useAnnounce(card.kind === "given" && card.failed ? "withdraw-failed" : null, tb("voice.withdrawFailed"));
   return (
     <Card testID="settings-voice">
       <Txt variant="section">{tb("voice.consentTitle")}</Txt>
@@ -379,8 +395,13 @@ export function VoiceConsentCard({
             </Txt>
           ) : null}
           <Txt>{tb("voice.scope")}</Txt>
+          {card.earlier ? (
+            <Txt variant="sub" testID="settings-voice-earlier">
+              {tb("voice.noneBody")}
+            </Txt>
+          ) : null}
           {card.failed ? (
-            <Txt variant="sub" accessibilityLiveRegion="polite" testID="settings-voice-failed">
+            <Txt variant="sub" testID="settings-voice-failed">
               {tb("voice.withdrawFailed")}
             </Txt>
           ) : null}
@@ -397,7 +418,7 @@ export function VoiceConsentCard({
           <Txt variant="sub">{tb("voice.withdrawNote")}</Txt>
         </View>
       ) : (
-        <View style={styles.stack} accessibilityLiveRegion="polite" testID="settings-voice-none">
+        <View style={styles.stack} testID="settings-voice-none">
           <Txt variant="strong">{tb("voice.none")}</Txt>
           <Txt variant="sub">{tb("voice.noneBody")}</Txt>
         </View>

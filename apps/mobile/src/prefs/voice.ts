@@ -5,6 +5,7 @@
 // read. It recalls nothing already sent; the next recording asks again (B05 / Consentement).
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { AccessibilityInfo } from "react-native";
 
 import { useApi } from "../api/ApiContext.tsx";
 import { useCommand } from "../api/commands.ts";
@@ -12,6 +13,7 @@ import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
 import { FailureError } from "../api/query.ts";
 import { voiceConsentQuery, withdrawVoiceConsent } from "../api/voice.ts";
+import { tb } from "../copy/index.ts";
 import type { ConsentCard } from "../screens/Voice.tsx";
 
 export function useConsentCard(): { card: ConsentCard; withdraw: () => void; retry: () => void } {
@@ -32,6 +34,7 @@ export function useConsentCard(): { card: ConsentCard; withdraw: () => void; ret
       .then((answer) => {
         command.settle();
         client.setQueryData(keys.voiceConsent(), answer);
+        AccessibilityInfo.announceForAccessibility(tb("voice.none"));
       })
       .catch((error: unknown) => {
         command.settle(error);
@@ -45,8 +48,10 @@ export function useConsentCard(): { card: ConsentCard; withdraw: () => void; ret
   let card: ConsentCard;
   if (consent) {
     card =
-      consent.state === "given" && consent.current
-        ? { kind: "given", at: consent.given_at ?? null, busy, offline: !online, failed }
+      // Given for an earlier disclosure still counts as given here: it can be withdrawn, and the next
+      // recording asks again for the words in force.
+      consent.state === "given"
+        ? { kind: "given", at: consent.given_at ?? null, earlier: !consent.current, busy, offline: !online, failed }
         : { kind: "none" };
   } else if (read.error || read.fetchStatus === "paused") {
     const offline =

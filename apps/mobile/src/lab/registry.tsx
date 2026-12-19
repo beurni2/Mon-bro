@@ -961,7 +961,7 @@ const voiceStep = (view: FindVoiceProps["view"]) => (
 /** B29 / Transcription vocale, as Mes préférences draws it under Mes zones. */
 const consentCard = (offline = false) => (
   <VoiceConsentCard
-    card={{ kind: "given", at: labGuide.consentedAt, busy: false, offline, failed: false }}
+    card={{ kind: "given", at: labGuide.consentedAt, earlier: false, busy: false, offline, failed: false }}
     now={labServerTime}
     onWithdraw={noop}
     onRetry={noop}
@@ -1777,12 +1777,12 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B05-micro": () => findResults({ words: labGuide.words, voice: voiceSlot({ kind: "ready" }) }),
   "B05-media-refuse": () => guided({ kind: "describe" }, { voice: voiceSlot({ kind: "ready" }, true) }),
   "B05-consentement": () => voiceStep({ kind: "consent", version: 1, busy: false, failed: false }),
-  "B05-enregistrement": () => voiceStep({ kind: "recording", left: 18 }),
+  "B05-enregistrement": () => voiceStep({ kind: "recording", left: 18, starting: false }),
   "B05-transcription-en-cours": () => voiceStep({ kind: "sending" }),
   "B05-transcription": () => voiceStep({ kind: "transcript", text: labGuide.heard }),
   "B05-parole-pas-claire": () => voiceStep({ kind: "unclear" }),
   "B05-enregistrement-interrompu": () => voiceStep({ kind: "interrupted" }),
-  "B05-transcription-impossible": () => voiceStep({ kind: "failed", retry: true }),
+  "B05-transcription-impossible": () => voiceStep({ kind: "failed", retry: true, why: "transcription" }),
   "B05-voix-indisponible": () => guided({ kind: "describe" }, { voice: voiceSlot({ kind: "held", why: "offline" }) }),
   "B06-etape-1": () => compose({}),
   "B06-etape-1-bas": () => atEnd(compose({})),

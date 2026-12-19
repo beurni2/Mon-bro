@@ -3,7 +3,7 @@
 // `createIntentGuidanceRecording` and `transcribeIntentGuidanceRecording`;
 // docs/plans/stage-2a-app-voice.md).
 // - The consent is the account's, for both modes, given for one disclosure: the app holds the words
-//   of the versions in DISCLOSURES and holds the microphone for any other, never asking consent to
+//   of the versions in DISCLOSURES (`disclosureOf`) and holds the microphone for any other, never asking consent to
 //   words it can't show (the contract's VoiceConsent). It lives in the query cache's memory only, never in its persisted copy
 //   (src/api/cache.ts PERSISTED).
 // - A recording goes as an upload does (src/api/uploads.ts): a signed URL for the session's owner,
@@ -15,14 +15,27 @@
 //   call (T54). The transcript is the buyer's alone (T70): it goes back to the screen, nowhere else.
 import { File } from "expo-file-system";
 
+import type { BuyerKey } from "../copy/index.ts";
+
 import { commandHeaders } from "./commands.ts";
 import { FailureError, fetched } from "./query.ts";
 import type { Send } from "./session.ts";
 import { isVoiceConsent, isVoiceTicket, isVoiceTranscript, type VoiceConsentBody } from "./shapes.ts";
 import { putToStorage, type Put } from "./uploads.ts";
 
-/** The disclosures whose words the app holds (strings `voice.consent*`): FQ96's default, version 1. */
-export const DISCLOSURES: readonly number[] = [1];
+/** The disclosures whose words the app holds, by version, each as its paragraphs (strings
+ * `voice.consent*`): FQ96's default, version 1. B05 / Consentement draws these and nothing else. */
+const DISCLOSURES: Readonly<Partial<Record<number, readonly BuyerKey[]>>> = {
+  1: [
+    "voice.consent1Sent",
+    "voice.consent1Purpose",
+    "voice.consent1Deleted",
+    "voice.consent1Provider",
+    "voice.consent1Choice",
+  ],
+};
+/** A disclosure's paragraphs, or none when the app has no words for it. */
+export const disclosureOf = (version: number): readonly BuyerKey[] => DISCLOSURES[version] ?? [];
 /** The contract's type for a recording: AAC in MPEG-4, as the recorder writes it (ADR-049). */
 export const RECORDING_TYPE = "audio/mp4";
 /** The contract's limits: 30 seconds (FQ60), 1 MB. */
@@ -56,7 +69,7 @@ export const withdrawVoiceConsent = (send: Send, key: string) =>
 
 /** Whether the microphone may be offered under this consent: the disclosure in force is one whose
  * words the app holds. */
-export const knowsDisclosure = (consent: VoiceConsentBody) => DISCLOSURES.includes(consent.disclosure_version);
+export const knowsDisclosure = (consent: VoiceConsentBody) => disclosureOf(consent.disclosure_version).length > 0;
 
 /** One recording on the phone, in memory only: where its copy is, its exact size, the recorder's
  * length, and the keys of its two steps, made once when it stopped. */
@@ -96,6 +109,20 @@ export type Deps = {
   wait: (ms: number) => Promise<void>;
   /** The bytes reached storage: the copy on the phone goes now (ADR-060). */
   stored: () => void;
+  /** Aborted when the buyer leaves the step (« Annuler », « Écrire plutôt », Back, B05 closed): no
+   * further step goes, and an upload on its way stops, so nothing the buyer cancelled is transcribed. */
+  cancel: AbortSignal;
+};
+
+/** The buyer left the step while it was on its way: nothing more was sent. */
+export class Cancelled extends Error {
+  constructor() {
+    super("cancelled");
+    this.name = "Cancelled";
+  }
+}
+const goOn = (deps: Deps) => {
+  if (deps.cancel.aborted) throw new Cancelled();
 };
 
 /** A recording of 30 seconds at about 32 kbit/s weighs about 120 KB: a minute is ample on 3G. */
@@ -104,14 +131,13 @@ export const PUT_TIMEOUT_MS = 60_000;
 const NOT_READY_MS = 2_000;
 const NOT_READY_TRIES = 5;
 
-export const defaultDeps = (stored: () => void): Deps => ({
+export const defaultDeps = (): Omit<Deps, "stored" | "cancel"> => ({
   put: putToStorage,
   read: (uri) => new File(uri).bytes(),
   wait: (ms) =>
     new Promise((resolve) => {
       setTimeout(resolve, ms);
     }),
-  stored,
 });
 
 const ruleOf = (error: unknown): string | null =>
@@ -140,7 +166,7 @@ function heardOf(error: unknown): Heard | null {
 
 /** Sends one recording of the session's buyer and answers its transcript, or finds where an earlier
  * try stands. Throws a FailureError when nothing came back, or for a refusal that judged nothing
- * (RATE_LIMITED), so the same keys go again. */
+ * (RATE_LIMITED), so the same keys go again; throws Cancelled once `deps.cancel` is aborted. */
 export async function transcribe(
   send: Send,
   guidanceId: string,
@@ -157,6 +183,7 @@ export async function transcribe(
       return { kind: "lost" };
     }
     if (bytes.length !== recording.size) return { kind: "lost" };
+    goOn(deps);
     let ticket;
     try {
       ticket = await fetched(
@@ -183,22 +210,27 @@ export async function transcribe(
       sent.stored = true;
       deps.stored();
     }
+    goOn(deps);
     if (ticket) {
       sent.recordingId = ticket.data.recording_id;
       const declared = ticket.data.headers.find((header) => header.name.toLowerCase() === "content-type");
       if (declared?.value.toLowerCase() !== RECORDING_TYPE) throw new FailureError({ kind: "unavailable" });
       const headers = Object.fromEntries(ticket.data.headers.map((header) => [header.name, header.value]));
       const controller = new AbortController();
-      const timer = setTimeout(() => {
+      const stop = () => {
         controller.abort();
-      }, PUT_TIMEOUT_MS);
+      };
+      const timer = setTimeout(stop, PUT_TIMEOUT_MS);
+      deps.cancel.addEventListener("abort", stop);
       let status: number;
       try {
         status = await deps.put({ url: ticket.data.upload_url, headers, body: bytes, signal: controller.signal });
       } catch {
+        goOn(deps);
         throw new FailureError({ kind: "offline" });
       } finally {
         clearTimeout(timer);
+        deps.cancel.removeEventListener("abort", stop);
       }
       // Refused by storage: the URL ran out, or the bytes are there from a try whose answer was lost.
       // The same key asks for a fresh URL, or answers that the file arrived.
@@ -209,6 +241,7 @@ export async function transcribe(
   }
   if (sent.recordingId === null) throw new FailureError({ kind: "unavailable" });
   for (let tries = 1; ; tries += 1) {
+    goOn(deps);
     try {
       const heard = await fetched(
         send,
@@ -227,6 +260,7 @@ export async function transcribe(
         await deps.wait(NOT_READY_MS);
         continue;
       }
+      goOn(deps);
       if (ruleOf(error) === "MEDIA_NOT_READY") throw new FailureError({ kind: "unavailable" });
       const heard = heardOf(error);
       if (heard) return heard;

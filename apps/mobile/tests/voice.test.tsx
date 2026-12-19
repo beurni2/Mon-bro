@@ -38,8 +38,10 @@ type Audio = {
   answer: boolean;
   asked: number;
   size: number;
-  duration: number;
+  duration: number | null;
   failStart: boolean;
+  waitAnswer: boolean;
+  answerNow: (() => void) | null;
   started: number;
   made: number;
   listeners: unknown[];
@@ -65,6 +67,8 @@ beforeEach(async () => {
     size: 4_000,
     duration: 5_000,
     failStart: false,
+    waitAnswer: false,
+    answerNow: null,
     started: 0,
     listeners: [],
   });
@@ -121,6 +125,7 @@ async function back(label: "voice.abandonBack" | "voice.transcriptBack" | "voice
 }
 
 const recordings = () => [...Files.__files.keys()].filter((uri) => uri.includes("/Audio/"));
+const declared = () => (sent("POST", RECORDINGS)[0]?.body as { duration_ms?: number } | undefined)?.duration_ms ?? 0;
 const puts = () => world.calls.filter((call) => call.host === STORAGE);
 
 test("a guest has no microphone", async () => {
@@ -249,15 +254,38 @@ test("Recommencer and Back on the transcript send nothing", async () => {
 
 test("the recording stops by itself under 30 seconds, as Arrêter stops it, and the time left is said once", async () => {
   signIn({ consented: true });
+  audio.duration = null;
   const said = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockImplementation(() => undefined);
   await open();
   await record();
   said.mockClear();
-  await settle(29_600);
+  await settle(28_400);
+  expect(screen.getByTestId("voice-left").props.accessibilityLabel).toBe(tb("voice.leftSpokenOne"));
+  await settle(1_200);
   expect(said.mock.calls.filter(([text]) => text === tb("voice.a11y.left"))).toHaveLength(1);
   expect(said.mock.calls.filter(([text]) => text === tb("voice.a11y.stopped"))).toHaveLength(1);
   expect(sent("POST", RECORDINGS)).toHaveLength(1);
+  // The recording's whole length, under the contract's 30 seconds.
+  expect(declared()).toBeGreaterThanOrEqual(29_400);
+  expect(declared()).toBeLessThan(30_000);
   expect(screen.getByTestId("voice-transcript")).toBeTruthy();
+});
+
+test("the recorder stopping by itself keeps the recording, measured by the phone's clock", async () => {
+  signIn({ consented: true });
+  audio.duration = null;
+  await open();
+  await record();
+  await settle(12_000);
+  // As on a phone, the recorder then measures 0: the length comes from its start to its stop.
+  await act(async () => {
+    audio.finish();
+    await jest.advanceTimersByTimeAsync(400);
+  });
+  expect(screen.getByTestId("voice-transcript")).toBeTruthy();
+  expect(declared()).toBeGreaterThanOrEqual(12_000);
+  expect(declared()).toBeLessThan(13_000);
+  expect(recordings()).toEqual([]);
 });
 
 test("with a screen reader on, the recording starts only after its announcement", async () => {
@@ -267,19 +295,54 @@ test("with a screen reader on, the recording starts only after its announcement"
   const said = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockImplementation(() => undefined);
   await open();
   await press("voice-mic");
+  // The recording's screen first, still, then the words, and only then the microphone.
+  expect(screen.getByTestId("voice-recording")).toBeTruthy();
+  expect(screen.getByTestId("voice-left")).toHaveTextContent("0:30");
   expect(said).toHaveBeenCalledWith(tb("voice.a11y.starting"));
   expect(audio.started).toBe(0);
   await settle(SAY);
   expect(audio.started).toBe(1);
 });
 
+test("Arrêter before the microphone opens records nothing", async () => {
+  signIn({ consented: true });
+  jest.spyOn(AccessibilityInfo, "isScreenReaderEnabled").mockResolvedValueOnce(true);
+  jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockImplementation(() => undefined);
+  await open();
+  await press("voice-mic");
+  await press("voice-stop");
+  await settle(SAY);
+  expect(audio.started).toBe(0);
+  expect(screen.getByTestId("voice-mic")).toBeTruthy();
+  expect(sent("POST", RECORDINGS)).toHaveLength(0);
+});
+
+test("a second press of the microphone while the phone asks waits for the first", async () => {
+  signIn();
+  audio.permission = { granted: false, canAskAgain: true };
+  audio.waitAnswer = true;
+  await open();
+  await fireEvent.press(screen.getByTestId("voice-mic"));
+  await fireEvent.press(screen.getByTestId("voice-mic"));
+  await settle();
+  expect(audio.asked).toBe(1);
+  await act(async () => {
+    audio.answerNow?.();
+    await jest.advanceTimersByTimeAsync(400);
+  });
+  expect(screen.getByTestId("voice-consent")).toBeTruthy();
+});
+
 test("unclear speech says so; Recommencer records again and Écrire plutôt goes back to typing", async () => {
   signIn({ consented: true });
   world.voice.heard = ["AUDIO_UNCLEAR"];
+  const said = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockImplementation(() => undefined);
   await open();
   await record();
   await press("voice-stop");
   expect(screen.getByTestId("voice-line")).toHaveTextContent(tb("voice.unclear"));
+  // Said on iOS too, where a live region says nothing (T51).
+  expect(said.mock.calls.filter(([text]) => text === tb("voice.unclear"))).toHaveLength(1);
   expect(recordings()).toEqual([]);
   await press("voice-again");
   expect(screen.getByTestId("voice-recording")).toBeTruthy();
@@ -331,6 +394,27 @@ test("a failed upload keeps the copy for Réessayer, under the same key; Écrire
   expect(recordings()).toEqual([]);
 });
 
+test("an upload whose answer was lost after the file arrived asks only for the transcript", async () => {
+  signIn({ consented: true });
+  // Storage keeps the bytes; the answer never reaches the phone.
+  reply(`PUT ${STORAGE}`, async (put) => {
+    put();
+    return Promise.reject(new TypeError("Network request failed"));
+  });
+  await open();
+  await record();
+  await press("voice-stop");
+  expect(screen.getByTestId("voice-failed")).toBeTruthy();
+  await press("voice-retry");
+  // The same key: the server says the file arrived (STATE_CONFLICT), so no second upload.
+  expect(sent("POST", RECORDINGS)).toHaveLength(2);
+  expect(sent("POST", RECORDINGS)[1]?.key).toBe(sent("POST", RECORDINGS)[0]?.key);
+  expect(puts()).toHaveLength(1);
+  expect(sent("POST", TRANSCRIBE)).toHaveLength(1);
+  expect(screen.getByTestId("voice-text").props.value).toBe(HEARD);
+  expect(recordings()).toEqual([]);
+});
+
 test("a recording the server finds too long offers another, with nothing transcribed", async () => {
   signIn({ consented: true });
   audio.duration = 31_000;
@@ -374,6 +458,32 @@ test("the recorder failing is an interrupted recording", async () => {
   expect(recordings()).toEqual([]);
 });
 
+test("Annuler stops what's on its way: no upload after the ticket, no transcription after the upload", async () => {
+  signIn({ consented: true });
+  const ticket = held();
+  reply(`POST ${RECORDINGS}`, ticket.reply);
+  await open();
+  await record();
+  await press("voice-stop");
+  await press("voice-cancel");
+  await ticket.release();
+  await settle();
+  expect(puts()).toHaveLength(0);
+  expect(sent("POST", TRANSCRIBE)).toHaveLength(0);
+
+  const upload = held();
+  reply(`PUT ${STORAGE}`, upload.reply);
+  await record();
+  await press("voice-stop");
+  expect(puts()).toHaveLength(1);
+  await press("voice-cancel");
+  await upload.release();
+  await settle(10_000);
+  expect(sent("POST", TRANSCRIBE)).toHaveLength(0);
+  expect(screen.getByTestId("voice-mic")).toBeTruthy();
+  expect(recordings()).toEqual([]);
+});
+
 test("Annuler drops a transcription that comes late, and its copy goes", async () => {
   signIn({ consented: true });
   const late = held();
@@ -404,9 +514,11 @@ test("a consent withdrawn meanwhile asks again; voice switched off holds the mic
 
   world.voice.consent = { state: "given", given_version: 1, given_at: "2026-12-02T10:05:00Z" };
   world.voice.heard = ["AI_UNAVAILABLE"];
+  const said = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockImplementation(() => undefined);
   await record();
   await press("voice-stop");
   expect(screen.getByTestId("voice-held-off")).toHaveTextContent(tb("voice.heldOff"));
+  expect(said.mock.calls.filter(([text]) => text === tb("voice.heldOff"))).toHaveLength(1);
   expect(
     (screen.getByTestId("voice-mic").props as { accessibilityState?: { disabled?: boolean } }).accessibilityState,
   ).toMatchObject({ disabled: true });
@@ -451,7 +563,8 @@ test("leaving B05 while recording deletes the recording", async () => {
   signIn({ consented: true });
   await open();
   await record();
-  expect(recordings()).toHaveLength(0);
+  // The recorder's file exists from its preparation, as on a phone.
+  expect(recordings()).toHaveLength(1);
   await screen.unmount();
   await settle();
   expect(recordings()).toEqual([]);
@@ -488,6 +601,17 @@ test("Mes préférences shows the consent and withdraws it once, under its key",
   expect(sent("POST", `${CONSENT}/withdrawal`)).toHaveLength(1);
   expect(screen.getByTestId("settings-voice-none")).toHaveTextContent(tb("voice.none"), { exact: false });
   expect(world.voice.consent.state).toBe("withdrawn");
+});
+
+test("a consent given for an earlier disclosure still shows, and can be withdrawn", async () => {
+  signIn({ consented: true });
+  world.voice.disclosure = 2;
+  await open("/moi/preferences");
+  expect(screen.getByTestId("settings-voice-given")).toBeTruthy();
+  expect(screen.getByTestId("settings-voice-earlier")).toHaveTextContent(tb("voice.noneBody"));
+  await press("settings-voice-withdraw");
+  expect(sent("POST", `${CONSENT}/withdrawal`)).toHaveLength(1);
+  expect(screen.getByTestId("settings-voice-none")).toBeTruthy();
 });
 
 test("a lost withdrawal says so, and Retirer mon accord sends the same key again", async () => {

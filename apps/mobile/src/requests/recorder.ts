@@ -19,7 +19,7 @@ import {
   type RecordingStatus,
 } from "expo-audio";
 import { Directory, File, Paths } from "expo-file-system";
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 
 /** The recorder's folders in the app's cache: Android's, then iOS's. */
 const FOLDERS = ["Audio", "ExpoAudio"] as const;
@@ -27,6 +27,9 @@ const FOLDERS = ["Audio", "ExpoAudio"] as const;
 /** The longest recording, a little under the contract's 30 seconds (FQ60), so the recorder's own
  * measure never passes it: the screen counts down from 30 and stops here, as "Arrêter" does. */
 export const LONGEST_MS = 29_500;
+/** The recorder's own limit, past the screen's, so the screen's stop normally comes first; when the
+ * recorder stops first (the screen's clock held up), the recording is kept all the same. */
+export const RECORDER_LIMIT_MS = 29_900;
 
 export const RECORDING: RecordingOptions = {
   extension: ".m4a",
@@ -121,27 +124,56 @@ const stopQuietly = async (stop: () => Promise<void>) => {
   }
 };
 
+/** The recorder's measure so far, or 0: it reads 0 once the recorder stopped by itself, and the
+ * native object can't be read once B05 released it. */
+const measureOf = (read: () => number) => {
+  try {
+    return read();
+  } catch {
+    return 0;
+  }
+};
+
 /** The recorder for B05's screen, with `onStatus` told when it finishes or fails on its own (an
- * interruption, its 30 seconds). */
+ * interruption, its limit). The copy's address and the start's time are kept here when it starts, so
+ * a stop or an abandon never reads the native recorder for them after it was released (B05 left). */
 export function useRecorder(onStatus: (status: RecordingStatus) => void): Recorder {
   const recorder = useAudioRecorder(RECORDING, onStatus);
+  const current = useRef<{ uri: string | null; began: number | null }>({ uri: null, began: null });
   return useMemo(() => {
     const release = () => setAudioModeAsync({ allowsRecording: false }).catch(() => undefined);
+    const forget = () => {
+      const kept = current.current;
+      current.current = { uri: null, began: null };
+      return kept;
+    };
     return {
       start: async () => {
-        await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+        forget();
+        // The buyer's music or a video stops while they speak, so it isn't recorded with them.
+        await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true, interruptionMode: "doNotMix" });
         await recorder.prepareToRecordAsync();
-        if (recorder.uri) given.add(recorder.uri);
-        recorder.record({ forDuration: LONGEST_MS / 1000 });
+        const uri = recorder.uri;
+        if (uri) given.add(uri);
+        current.current = { uri, began: null };
+        recorder.record({ forDuration: RECORDER_LIMIT_MS / 1000 });
+        current.current = { uri, began: Date.now() };
       },
       stop: async () => {
-        const measured = recorder.getStatus().durationMillis;
+        const { uri, began } = forget();
+        const measured = measureOf(() => recorder.getStatus().durationMillis);
+        const stoppedAt = Date.now();
         await stopQuietly(() => recorder.stop());
         await release();
-        const uri = recorder.uri;
         if (!uri) return null;
-        given.add(uri);
-        const durationMs = Math.round(Math.max(measured, recorder.getStatus().durationMillis));
+        // The recorder's own measure, or, once it stopped by itself (it then reads 0), the time
+        // from its start to this stop on the phone's clock, never past its limit.
+        const native = Math.max(
+          measured,
+          measureOf(() => recorder.getStatus().durationMillis),
+        );
+        const counted = began === null ? 0 : Math.min(RECORDER_LIMIT_MS, stoppedAt - began);
+        const durationMs = Math.round(native > 0 ? native : counted);
         let size: number;
         try {
           size = new File(uri).size;
@@ -155,9 +187,10 @@ export function useRecorder(onStatus: (status: RecordingStatus) => void): Record
         return { uri, size, durationMs };
       },
       abandon: async () => {
+        const { uri } = forget();
         await stopQuietly(() => recorder.stop());
         await release();
-        forgetRecording(recorder.uri);
+        forgetRecording(uri);
       },
     };
   }, [recorder]);
