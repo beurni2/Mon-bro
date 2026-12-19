@@ -2159,6 +2159,78 @@ describe("Stage 2A's guidance, voice and Studio's AI pages (ai §3, §11, §13, 
     for (const [id, granted] of Object.entries(roles)) expect(granted, id).toEqual(shared[id] ?? ["admin"]);
   });
 
+  it("give Studio's usage counted by the API, the test adapter apart, so S13 adds nothing up (the examples are their rows' sums)", () => {
+    const summed = [
+      "requests",
+      "input_tokens",
+      "output_tokens",
+      "audio_seconds",
+      "cache_hits",
+      "errors",
+      "policy_rejects",
+      "cost_usd_micros",
+    ];
+    const sum = (rows: JsonObject[], field: string) => rows.reduce((total, row) => total + (row[field] as number), 0);
+    const share = (rows: JsonObject[]) => {
+      const hits = sum(rows, "cache_hits");
+      const answers = sum(
+        rows.filter((row) => row["role"] === "language"),
+        "requests",
+      );
+      return answers + hits === 0 ? 0 : Math.floor((hits * 10_000) / (answers + hits));
+    };
+    const modes = (schemas["AiMode"] as { enum: string[] }).enum;
+    const roles = (schemas["AiRole"] as { enum: string[] }).enum;
+    const text = (value: Json | undefined) => (typeof value === "string" ? value : "");
+    // by_mode in AiMode's order, the catalog's indexing (no mode) last; by_model by role, then provider and model.
+    const modeKey = (row: JsonObject) => {
+      const mode = row["mode"];
+      return String(typeof mode === "string" ? modes.indexOf(mode) : modes.length).padStart(2, "0");
+    };
+    const modelKey = (row: JsonObject) =>
+      `${String(roles.indexOf(text(row["role"])))}/${text(row["provider"])}/${text(row["model"])}`;
+    const inOrder = (keys: string[]) => [...keys].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    const examples = Object.values(SUCCESS_EXAMPLES["getStudioAiUsage"] ?? {});
+    expect(examples.length).toBeGreaterThanOrEqual(3);
+    for (const example of examples) {
+      const value = example.value as JsonObject;
+      const rows = value["rows"] as JsonObject[];
+      const live = rows.filter((row) => row["provider"] !== "fake");
+      const fake = rows.filter((row) => row["provider"] === "fake");
+      const total = value["total"] as JsonObject;
+      for (const field of summed) expect(total[field], `${example.summary} total ${field}`).toBe(sum(live, field));
+      expect(total["cache_share_basis_points"], example.summary).toBe(share(live));
+      // The test adapter's figures apart, there only when it was used.
+      const adapter = value["test_adapter"] as JsonObject | undefined;
+      expect(adapter === undefined, example.summary).toBe(fake.length === 0);
+      for (const field of adapter === undefined ? [] : summed)
+        expect(adapter?.[field], `${example.summary} test_adapter ${field}`).toBe(sum(fake, field));
+      for (const [field, keyOf, shared] of [
+        ["by_mode", modeKey, (item: JsonObject) => item["mode"] !== undefined],
+        ["by_model", modelKey, (item: JsonObject) => item["role"] === "language"],
+      ] as const) {
+        const items = value[field] as JsonObject[];
+        expect(items.map(keyOf), `${example.summary} ${field}`).toEqual(inOrder([...new Set(live.map(keyOf))]));
+        for (const item of items) {
+          const own = live.filter((row) => keyOf(row) === keyOf(item));
+          for (const each of summed) expect(item[each], `${example.summary} ${field} ${each}`).toBe(sum(own, each));
+          // A share where the cache could answer: a mode's, a language model's; never the indexing's or another role's.
+          expect(item["cache_share_basis_points"], `${example.summary} ${field}`).toBe(
+            shared(item) ? share(own) : undefined,
+          );
+        }
+      }
+      const rowKeys = rows.map((row) => `${modeKey(row)}|${modelKey(row)}`);
+      expect(rowKeys, `${example.summary} rows`).toEqual(inOrder(rowKeys));
+    }
+    // A period is [from, to): the descriptions say so, and last month ends at this month's first instant.
+    const usage = schemas["StudioAiUsage"] as { properties: Record<string, { description?: string }> };
+    expect(usage.properties["from"]?.description).toMatch(/included/u);
+    expect(usage.properties["to"]?.description).toMatch(/excluded/u);
+    const last = SUCCESS_EXAMPLES["getStudioAiUsage"]?.["last_month"]?.value as JsonObject;
+    expect([last["from"], last["to"]]).toEqual(["2026-11-01T00:00:00Z", "2026-12-01T00:00:00Z"]);
+  });
+
   it("switch the four AI workflows at the platform's own scope alone, as Mon Bro, counting nobody (ai §17; T69)", () => {
     const enumOf = (name: string) => (schemas[name] as { enum?: string[] }).enum ?? [];
     const ai = ["ai_request_guidance", "ai_merchant_guidance", "ai_voice", "ai_embeddings"];

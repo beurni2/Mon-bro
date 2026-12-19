@@ -643,32 +643,88 @@ export const AiUsagePeriod = named(
   Type.Enum(["today", "last_7_days", "this_month", "last_month"]),
 );
 
+/** A period's figures, as a row, a mode, a model and the whole period count them. */
+const usageFigures = {
+  requests: count("Calls to the model."),
+  input_tokens: count("A language or embedding model's input, in the provider's tokens: a count, never a credential."),
+  output_tokens: count("A language model's output, in the provider's tokens: a count, never a credential."),
+  audio_seconds: count("Speech transcribed."),
+  cache_hits: count("Answers served from the validated cache, with no call."),
+  errors: count("Calls that failed or timed out."),
+  policy_rejects: count("Answers refused by validation (ai §16.2): their de-identified records are Stage 8's."),
+  latency_median_ms: opt(count("Median, over the calls these figures count, from the calls themselves.")),
+  latency_p95_ms: opt(count("95th percentile, over the calls these figures count, from the calls themselves.")),
+  cost_usd_micros: usdMicros("The period's cost."),
+};
+
+const cacheShare = (description: string) =>
+  Type.Integer({
+    minimum: 0,
+    maximum: 10_000,
+    description: `The cache's share of the answers it could give: cache hits over a language model's calls and the cache hits together, in hundredths of a percent, rounded down (2 364 is 23,64 %). ${description}`,
+  });
+
 export const StudioAiUsage = named(
   "StudioAiUsage",
-  "AI usage over a period, by mode, role and model (ai §17; cat §13.3), as counts and aggregates only: never a search, a transcript, a prompt, a budget or a person (T68). A row with no `mode` is the catalog's indexing (ADR-048). The test adapter's use is listed at no cost.",
+  "AI usage over a period, by mode, role and model (ai §17; cat §13.3), as counts and aggregates only: never a search, a transcript, a prompt, a budget or a person (T68). A row or a mode with no `mode` is the catalog's indexing (ADR-048). The API sums and divides, so Studio adds nothing up: `total`, `by_mode` and `by_model` count the live models' calls, `test_adapter` the test adapter's apart, each median and 95th percentile worked out from the calls themselves, never from the rows'.",
   Type.Object({
     period: AiUsagePeriod,
-    from: instant("The period's start."),
-    to: instant("Its end: now, for an open period."),
+    from: instant("The period's start, included."),
+    to: instant(
+      "Its end, excluded: a period runs from `from` up to, not including, `to`. Now, for an open period (today, the last 7 days, this month); the next month's first instant for last month, so November's runs to 2026-12-01T00:00:00Z.",
+    ),
+    total: Type.Object(
+      { ...usageFigures, cache_share_basis_points: cacheShare("0 when there were none.") },
+      { description: "The whole period, every mode, role and model, the test adapter's left out." },
+    ),
+    by_mode: Type.Array(
+      Type.Object({
+        mode: opt(AiMode),
+        ...usageFigures,
+        cache_share_basis_points: opt(
+          cacheShare("0 when there were none; absent for the catalog's indexing, which the cache never answers."),
+        ),
+      }),
+      {
+        description:
+          "One item per mode a live model answered, the test adapter's left out: in AiMode's order, then the catalog's indexing (no `mode`).",
+      },
+    ),
+    by_model: Type.Array(
+      Type.Object({
+        role: AiRole,
+        provider: AiProvider,
+        model: Type.String(),
+        ...usageFigures,
+        cache_share_basis_points: opt(
+          cacheShare(
+            "For a language model alone, 0 when there were none: the cache never answers an embedding or a transcription.",
+          ),
+        ),
+      }),
+      {
+        description:
+          "One item per live model used, every mode together, the test adapter left out: by role in AiRole's order, then provider and model in code-point order.",
+      },
+    ),
+    test_adapter: opt(
+      Type.Object(usageFigures, {
+        description:
+          "The test adapter's use, every mode and role together, kept out of `total`, `by_mode` and `by_model`; it costs nothing. Absent when it wasn't used in the period.",
+      }),
+    ),
     rows: Type.Array(
       Type.Object({
         mode: opt(AiMode),
         role: AiRole,
         provider: AiProvider,
         model: Type.String(),
-        requests: count("Calls to the model."),
-        input_tokens: count(
-          "A language or embedding model's input, in the provider's tokens: a count, never a credential.",
-        ),
-        output_tokens: count("A language model's output, in the provider's tokens: a count, never a credential."),
-        audio_seconds: count("Speech transcribed."),
-        cache_hits: count("Answers served from the validated cache, with no call."),
-        errors: count("Calls that failed or timed out."),
-        policy_rejects: count("Answers refused by validation (ai §16.2): their de-identified records are Stage 8's."),
-        latency_median_ms: opt(count("Median, over the calls.")),
-        latency_p95_ms: opt(count("95th percentile, over the calls.")),
-        cost_usd_micros: usdMicros("The period's cost."),
+        ...usageFigures,
       }),
+      {
+        description:
+          "One per mode, role and model used, the test adapter's included: by mode as `by_mode` orders modes, then by role, provider and model as `by_model` orders models.",
+      },
     ),
     server_time: serverTime(),
   }),
