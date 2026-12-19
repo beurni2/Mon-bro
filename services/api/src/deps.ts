@@ -2,6 +2,7 @@
 
 import type { Sql } from "postgres";
 import type { AuthConfig } from "./auth/config.ts";
+import type { LanguageAdapter } from "./ai/language.ts";
 import type { SmsAdapter } from "./auth/sms.ts";
 import type { StorageAdapter } from "./storage/supabase.ts";
 import type { Clock, Environment } from "./time/clock.ts";
@@ -19,4 +20,6 @@ export interface Deps {
   readonly environment: Environment;
   /** Supabase Storage, with the secret key (./storage/supabase.ts; ADR-010, ADR-038). */
   readonly storage: StorageAdapter;
+  /** The language model's adapter (./ai/language.ts; ADR-047): the test adapter, `fake`, until slice 7c. */
+  readonly language: LanguageAdapter;
 }

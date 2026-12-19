@@ -17,6 +17,7 @@ const deps: Deps = {
   sms: kit.sms,
   environment: "dev",
   storage: kit.storage,
+  language: kit.language,
 };
 const OPERATION = "testReplay";
 

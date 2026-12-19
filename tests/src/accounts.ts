@@ -4,12 +4,23 @@
 import { randomInt, randomUUID } from "node:crypto";
 import type { PendingQuery, Row, Sql, TransactionSql } from "postgres";
 
+/** The numbers this file drew: each file runs alone and removes its accounts (vitest.db.config.ts). */
+const drawn = new Set<string>();
+
 /**
  * A number in the synthetic range the project's test data uses (+226 00 …, which no Burkina Faso
- * operator assigns; T60).
+ * operator assigns; T60), never one this file drew before: a number drawn twice signed a buyer in to an
+ * operator's account made earlier in the file, or met the first sign-in's one-minute resend limit (429).
+ * Above +226 00 00 09 99, where the tests' fixed numbers are.
  */
 export function syntheticNumber(): string {
-  return `+22600${String(randomInt(0, 1_000_000)).padStart(6, "0")}`;
+  for (;;) {
+    const phone = `+22600${String(randomInt(1_000, 1_000_000)).padStart(6, "0")}`;
+    if (!drawn.has(phone)) {
+      drawn.add(phone);
+      return phone;
+    }
+  }
 }
 
 export function installationId(): string {
@@ -309,8 +320,10 @@ async function removeStockExceptions(tx: TransactionSql, which: PendingQuery<Row
   await tx`ALTER TABLE app.stock_exception ENABLE TRIGGER stock_exception_kept`;
 }
 
-/** Removes the guidance sessions `which` selects (0038 keeps them). */
+/** Removes the guidance sessions `which` selects (0038 keeps them), with their cache rows and leases (0039). */
 async function removeSessions(tx: TransactionSql, which: PendingQuery<Row[]>): Promise<void> {
+  await tx`DELETE FROM app.ai_cache WHERE session_id IN (${which})`;
+  await tx`DELETE FROM app.ai_call WHERE session_id IN (${which})`;
   await tx`ALTER TABLE app.ai_session DISABLE TRIGGER ai_session_kept`;
   await tx`DELETE FROM app.ai_session WHERE id IN (${which})`;
   await tx`ALTER TABLE app.ai_session ENABLE TRIGGER ai_session_kept`;
