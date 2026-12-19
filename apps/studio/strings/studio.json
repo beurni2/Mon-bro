@@ -20,7 +20,9 @@
     "menu": "Menu",
     "geography": "Géographie",
     "switches": "Interrupteurs",
-    "team": "Accès de l’équipe"
+    "team": "Accès de l’équipe",
+    "aiModels": "Modèles et consignes",
+    "aiBudget": "Budget IA"
   },
   "signin": {
     "title": "Connexion à Founder Studio",
@@ -3099,6 +3101,81 @@
       "required": "Obligatoire",
       "preferred": "Souhaitée",
       "not_needed": "Non précisée"
+    }
+  },
+  "ai": {
+    "usd": {
+      "underCent": "moins de {amount}"
+    },
+    "role": {
+      "language": "Compréhension",
+      "embedding": "Recherche sémantique",
+      "speech": "Transcription vocale"
+    },
+    "provider": {
+      "fake": "Adaptateur de test",
+      "cloudflare_workers_ai": "Cloudflare Workers AI"
+    },
+    "mode": {
+      "individual_search": "Trouve-moi ça",
+      "merchant_product_selection": "Recherche dans Mes produits",
+      "merchant_private_offer": "Offre privée"
+    },
+    "models": {
+      "section": "Founder Studio · Paramètres",
+      "title": "Modèles et consignes",
+      "subtitle": "Le modèle actif pour chaque rôle, et les versions de consigne et de schéma de réponse pour chaque mode.",
+      "loading": "Chargement des modèles et des consignes…",
+      "unavailableTitle": "Modèles et consignes indisponibles",
+      "modelsTitle": "Modèles actifs",
+      "role": "Rôle",
+      "provider": "Fournisseur",
+      "model": "Modèle",
+      "since": "Depuis",
+      "noModels": "Aucun modèle actif : les fonctions d’IA ne répondent pas, et les parcours sans IA restent ouverts.",
+      "promptsTitle": "Consignes par mode",
+      "mode": "Mode",
+      "prompt": "Consigne",
+      "response": "Schéma de réponse",
+      "version": "Version {version}",
+      "noPrompts": "Aucune consigne active.",
+      "testTitle": "Adaptateur de test",
+      "testBody": "Les rôles servis par l’adaptateur de test n’appellent aucun fournisseur : leurs réponses sont fixes et ne coûtent rien.",
+      "readOnlyTitle": "Lecture seule",
+      "readOnly": "Un changement de modèle ou de consigne passe par une modification du dépôt, évaluée puis approuvée. Aucun identifiant de compte, jeton ou adresse de fournisseur ne s’affiche ici."
+    },
+    "budget": {
+      "section": "Founder Studio · Paramètres",
+      "title": "Budget IA",
+      "subtitle": "Les dépenses d’IA du mois, comptées par l’API aux prix du fournisseur. Elles restent en dollars US, sans conversion.",
+      "loading": "Chargement du budget IA…",
+      "unavailableTitle": "Budget IA indisponible",
+      "monthTitle": "Mois de {month}",
+      "limit": "Budget du mois",
+      "spent": "Dépensé",
+      "used": "Part utilisée",
+      "newMonth": "Nouveau mois le {time} : le décompte repart de zéro.",
+      "crossedTitle": "Seuil de {threshold} franchi le {time}",
+      "thresholdsTitle": "Seuils d’alerte",
+      "threshold": "Seuil",
+      "crossed": "Franchi",
+      "notCrossed": "Pas encore franchi",
+      "stoppedTitle": "Budget atteint : l’IA est arrêtée",
+      "stoppedSince": "Depuis le {time}, aucun modèle n’est appelé.",
+      "resumes": "L’IA reprend d’elle-même le {time}, pour chaque fonction dont l’interrupteur est encore activé.",
+      "kept": "Le formulaire, la recherche par mots-clés du catalogue et toutes les transactions continuent. Les indexations attendent la reprise.",
+      "alertsTitle": "Alertes",
+      "alerts": "Les alertes à 50, 80 et 100 % n’arrivent que dans Founder Studio : sur la vue d’ensemble et sur cette page. Aucun SMS, e-mail ou notification n’est envoyé.",
+      "settingTitle": "Montant du budget",
+      "setting": "Le montant est un réglage du serveur : il change par une modification du dépôt approuvée."
+    },
+    "line": {
+      "crossedTitle": "Dépenses d’IA de {month} : seuil de {threshold} franchi",
+      "crossedBody": "À 100 %, l’IA s’arrête jusqu’à la fin du mois. Le formulaire, la recherche par mots-clés et toutes les transactions restent ouverts.",
+      "reachedBody": "L’IA s’arrête jusqu’à la fin du mois. Le formulaire, la recherche par mots-clés et toutes les transactions restent ouverts.",
+      "stoppedTitle": "Budget IA de {month} atteint : l’IA est arrêtée",
+      "stoppedBody": "Aucun modèle n’est appelé jusqu’au mois prochain. Le formulaire, la recherche par mots-clés et toutes les transactions continuent.",
+      "link": "Voir le budget IA"
     }
   }
 }

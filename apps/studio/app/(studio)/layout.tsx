@@ -9,7 +9,7 @@
 // page and its skeleton never wait for the rail.
 import { Suspense, type ReactNode } from "react";
 
-import { allows } from "../../src/roles.ts";
+import { allows, settingsPage } from "../../src/roles.ts";
 import { t, type StringKey } from "../../src/strings.ts";
 import { viewerRoles } from "../../src/viewer.ts";
 import { Icon, type IconName } from "../icons.tsx";
@@ -33,7 +33,10 @@ async function KnownRailLinks() {
       requests={roles === null || allows(roles, "listStudioIntentReports")}
       support={roles === null || allows(roles, "searchStudioAccounts")}
       switches={roles === null || allows(roles, "listFeatureSwitches")}
+      aiModels={roles === null || allows(roles, "getStudioAiModels")}
+      aiBudget={roles === null || allows(roles, "getStudioAiBudget")}
       team={roles === null || allows(roles, "listStudioStaff")}
+      settings={settingsPage(roles)}
     />
   );
 }
@@ -57,7 +60,10 @@ export default function StudioLayout({ children }: { readonly children: ReactNod
                   requests={false}
                   support={false}
                   switches={false}
+                  aiModels={false}
+                  aiBudget={false}
                   team={false}
+                  settings="/parametres"
                 />
               }
             >

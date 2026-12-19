@@ -78,6 +78,8 @@ export const OPERATION_ROLES = {
   createCatalogImageReadUrl: ["admin"],
   decideCatalogImage: ["admin"],
   revokeCatalogImage: ["admin"],
+  getStudioAiModels: ["admin"],
+  getStudioAiBudget: ["admin", "finance"],
 } as const satisfies Readonly<Record<string, readonly StudioRole[]>>;
 
 export type StudioOperation = keyof typeof OPERATION_ROLES;
@@ -88,6 +90,17 @@ export function allows(roles: readonly StudioRole[] | null, operation: StudioOpe
   if (roles === null) return false;
   const permitted: readonly StudioRole[] = OPERATION_ROLES[operation];
   return roles.some((role) => permitted.includes(role));
+}
+
+/** Paramètres' first page the viewer may read, in the rail's order (ux §01): S14's switches, then
+ * Modèles et consignes, then Budget IA (finance reads the budget alone); Accès de l'équipe, admin's
+ * as the switches are, is never first. Unknown roles, and roles with none of these pages, open the
+ * switches, whose page answers for its own roles (T6). */
+export function settingsPage(roles: readonly StudioRole[] | null): string {
+  if (allows(roles, "listFeatureSwitches")) return "/parametres/interrupteurs";
+  if (allows(roles, "getStudioAiModels")) return "/parametres/ia/modeles";
+  if (allows(roles, "getStudioAiBudget")) return "/parametres/ia/budget";
+  return "/parametres/interrupteurs";
 }
 
 const ALL = new Intl.ListFormat("fr-FR", { style: "long", type: "conjunction" });
