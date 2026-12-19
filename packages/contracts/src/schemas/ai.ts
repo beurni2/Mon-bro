@@ -382,7 +382,7 @@ export const ProductSelectionCandidate = named(
 
 export const ProductSelectionGuidance = named(
   "ProductSelectionGuidance",
-  "A shop's Mes produits search session (M07; ai §3, §19; cat §5.2), bound to one branch, for its staff holding a catalog task as `registerBranchProducts` is (the owner, a manager, a sales clerk; FQ41; T20), dropped on a branch switch. Anyone else gets NOT_FOUND (T7).",
+  "A shop's Mes produits search session (M07; ai §3, §19; cat §5.2), bound to one branch, for its staff holding a catalog task as `registerBranchProducts` is (the owner, a manager, a sales clerk; FQ41; T20), dropped on a branch switch: the app takes one whose `branch` isn't the active branch as no answer. Anyone else gets NOT_FOUND (T7).",
   Type.Object({
     ...sessionFields,
     mode: Type.Literal("merchant_product_selection"),
@@ -415,7 +415,7 @@ export const SelectionConditionAnswer = named(
 );
 export const SelectionClearAnswer = named(
   "SelectionClearAnswer",
-  "A filter removed.",
+  'A filter removed. On a skippable `choose_condition`, `condition` cleared is its "Je ne sais pas": no condition filter, and the session doesn\'t ask it again.',
   input({
     kind: Type.Literal("clear"),
     field: Type.Enum(["category", "brand", "attribute", "condition"]),
@@ -669,7 +669,9 @@ const modelName = () =>
   Type.String({
     minLength: 1,
     maxLength: 120,
-    description: 'The provider\'s model name: "@cf/ibm-granite/granite-4.0-h-micro", or "fake".',
+    pattern: "^[\\x21-\\x7E]{1,120}$",
+    description:
+      'The provider\'s model name, printable ASCII without a space: "@cf/ibm-granite/granite-4.0-h-micro", or "fake".',
   });
 
 const cacheShare = () =>

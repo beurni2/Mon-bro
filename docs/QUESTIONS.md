@@ -558,3 +558,8 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - The other readings: a conversion to F CFA at a fixed rate, labelled as an estimate; more decimal places for small costs.
     - Needed by: the web lane's slices 2 and 3 (`web/st2a-studio-ai-controls`, `web/st2a-studio-ai-usage`) and the api lane's Stage 2A usage and budget reads.
     - Decided by the founder on 18 December 2026, in the api thread, by choosing "Merge at 329a15e" on PR #208's decision card, which named FQ98's default as standing (20:44 UTC): the default.
+- **FQ100. How many guidance sessions an account may start.**
+    - ai §16.2 asks for rate limits on AI routes, and FQ98 sets a model call's (one at a time per account), but a Trouve-moi ça session is made without a model, holds the counts its candidates were found with (T73) and is kept (0038). Nothing says how many an account may start. Raised by the independent review of the api lane's Stage 2A slice 2, part 3 (`api/st2a-ai-module`, `docs/plans/stage-2a-sessions.md` section 3); reserved through the coordinator, 2026-12-19.
+    - **Default:** 20 sessions per account in ten minutes from the first (`guidance_sessions` in `services/api/src/read-limits.ts`), then `RATE_LIMITED` with the seconds to wait, before anything is looked up; a session that names a product, found and counted at once, also takes a turn at `countCatalogRegistrations`' limit (60 in ten minutes), refused with neither turn taken; a retry under a key already answered is never limited.
+    - The other readings: a lower or higher number; one open session per account at a time; no limit beyond the counted reads.
+    - Needed by: the api lane's Stage 2A slice 2, part 3 (`api/st2a-ai-module`), and the app lane's B05.

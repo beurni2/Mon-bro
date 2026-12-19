@@ -60,6 +60,9 @@
 // register (FQ69).
 // The month's AI spending (Stage 2A slice 2 part 2; docs/plans/stage-2a-budget.md): the server's month past
 // 80 % of its limit, for S14's budget and S01's line.
+// Trouve-moi ça's guidance sessions (Stage 2A slice 2 part 3; docs/plans/stage-2a-sessions.md): the
+// buyers' sessions naming the catalog's variant, each budget for its buyer alone (T8), in each state a
+// command meets (`Guidance`), with the platform's `ai_request_guidance` on, so every person may start one.
 import { randomInt, randomUUID } from "node:crypto";
 import { runStaffCommand, type Clock } from "@monbro/api";
 import { MONTHLY_LIMIT_USD_MICROS, monthOf } from "@monbro/api/testing";
@@ -365,6 +368,10 @@ export interface PlantedWorld extends World {
   readonly suggestions: Suggestions;
   /** The buyers' requests and the place they reach (`Requests`). */
   readonly requests: Requests;
+  /** The buyers' Trouve-moi ça sessions (`Guidance`; Stage 2A slice 2 part 3). */
+  readonly guidance: Guidance;
+  /** A guidance session's version now. */
+  guidanceVersion(sessionId: string): Promise<number>;
   /** The owning buyer's support cases (`Cases`; slice 8). */
   readonly cases: Cases;
   /** A support case's version now (slice 8). */
@@ -601,6 +608,33 @@ export type Suggestions = Readonly<
  * caller may attach. `rival`: a second approved merchant's branch in `zone`, registering the variant
  * too, never told of the requests (it reads them through the predicate alone, ADR-045).
  */
+/**
+ * The buyers' Trouve-moi ça sessions (Stage 2A slice 2 part 3; db/migrations/0038), each naming the
+ * catalog's variant at its published version, asking its condition next, its budget and id for its buyer
+ * alone (T8): the owning buyer's `read` (read, and refused with a stale or no `If-Match`), `answering` and
+ * `replayed` (taps), `discarding` and `discardReplay` (discards), `discarded`, `expired` (its last change two
+ * days ago) and `completed` (by the owning buyer's closed request); the other buyer's `other` (read),
+ * `otherAnswering`, `otherDiscarding` and `publishing` (which a request names, so its buyer's publication
+ * completes it and anyone else's is refused).
+ */
+export type Guidance = Readonly<
+  Record<
+    | "read"
+    | "answering"
+    | "replayed"
+    | "discarding"
+    | "discardReplay"
+    | "discarded"
+    | "expired"
+    | "completed"
+    | "other"
+    | "otherAnswering"
+    | "otherDiscarding"
+    | "publishing",
+    string
+  >
+>;
+
 export interface Requests {
   readonly zone: string;
   readonly locality: string;
@@ -1833,6 +1867,8 @@ export async function plantWorld(
   const registrations = await plantRegistrations();
   const suggestions = await plantSuggestions();
   const requests = await plantRequests();
+  const guidanceSwitched = await sql.begin((tx) => platformGuidance(tx, true));
+  const guidance = await plantGuidance();
   const cases = await plantCases();
   const accounts = await plantAccesses();
 
@@ -3216,6 +3252,102 @@ export async function plantWorld(
     };
   }
 
+  /**
+   * Sets the platform's `ai_request_guidance` to `enabled` as Studio's commands do (0013, 0036): a preview
+   * and its change, one version up, at the database's clock, under a lock of the worlds' own so two parts
+   * planting side by side take turns. Answers whether it changed anything: only the world that switched it
+   * on switches it off, once every part has played (`GATE`). One row for the whole database.
+   */
+  async function platformGuidance(tx: TransactionSql, enabled: boolean): Promise<boolean> {
+    await tx`SELECT pg_catalog.pg_advisory_xact_lock(4026002)`;
+    const [row] = await tx<{ id: string; version: number; enabled: boolean }[]>`
+      SELECT id, version, enabled FROM app.feature_switch WHERE key = 'ai_request_guidance' AND scope = 'platform'`;
+    if ((row?.enabled ?? false) === enabled) return false;
+    const switcher = random("usr");
+    const previewId = random("fsp");
+    const switchId = row?.id ?? random("fsw");
+    const version = (row?.version ?? 0) + 1;
+    // One instant for the preview, the change and the switch: the history's check compares them exactly.
+    const [clock] = await tx<{ at: string }[]>`SELECT pg_catalog.clock_timestamp()::text AS at`;
+    const at = clock?.at ?? "";
+    await tx`
+      INSERT INTO app.feature_switch_preview (id, operator_id, key, scope, scope_id, enabled, switch_version,
+                                              impact_branches, impact_buyers, impact_open_requests, created_at,
+                                              expires_at)
+      VALUES (${previewId}, ${switcher}, 'ai_request_guidance', 'platform', 'platform', ${enabled}, ${version - 1},
+              0, 0, 0, ${at}::timestamptz, ${at}::timestamptz + interval '10 minutes')`;
+    await tx`
+      INSERT INTO app.feature_switch_change (id, preview_id, switch_id, key, scope, scope_id, scope_name, enabled,
+                                             reason, operator_id, impact_branches, impact_buyers,
+                                             impact_open_requests, version, effective_at)
+      VALUES (${random("fsc")}, ${previewId}, ${switchId}, 'ai_request_guidance', 'platform', 'platform', 'Mon Bro',
+              ${enabled}, 'Essai du guidage', ${switcher}, 0, 0, 0, ${version}, ${at}::timestamptz)`;
+    if (row === undefined) {
+      await tx`
+        INSERT INTO app.feature_switch (id, key, scope, scope_id, enabled, version, created_at, changed_at)
+        VALUES (${switchId}, 'ai_request_guidance', 'platform', 'platform', ${enabled}, 1, ${at}::timestamptz,
+                ${at}::timestamptz)`;
+    } else {
+      await tx`
+        UPDATE app.feature_switch SET enabled = ${enabled}, version = ${version}, changed_at = ${at}::timestamptz
+        WHERE id = ${switchId}`;
+    }
+    return true;
+  }
+
+  /** The buyers' guidance sessions (`Guidance`), as createIntentGuidance writes one (db/migrations/0038). */
+  async function plantGuidance(): Promise<Guidance> {
+    const ids: Record<keyof Guidance, string> = {
+      read: random("aig"),
+      answering: random("aig"),
+      replayed: random("aig"),
+      discarding: random("aig"),
+      discardReplay: random("aig"),
+      discarded: random("aig"),
+      expired: random("aig"),
+      completed: random("aig"),
+      other: random("aig"),
+      otherAnswering: random("aig"),
+      otherDiscarding: random("aig"),
+      publishing: random("aig"),
+    };
+    const ofOther: readonly (keyof Guidance)[] = ["other", "otherAnswering", "otherDiscarding", "publishing"];
+    await sql.begin(async (tx) => {
+      const [entry] = await tx<{ category_id: string }[]>`
+        SELECT category_id FROM app.catalog_entry WHERE id = ${catalog.variant}`;
+      if (entry === undefined) throw new Error("privacy: the catalog's variant isn't there");
+      const explicit = { source: "explicit", confirmation_required: false };
+      for (const which of Object.keys(ids) as (keyof Guidance)[]) {
+        const role: Role = ofOther.includes(which) ? "buyer.other" : "buyer.owner";
+        const label = `the ${role === "buyer.owner" ? "owning" : "other"} buyer's guidance session (${which})`;
+        const budget = amountSentinel(`${label}'s budget`, [role]);
+        sentinels.push(shopSentinel(`${label}'s id`, [ids[which]], [role]), budget);
+        const terms = {
+          category: { id: entry.category_id, ...explicit },
+          product: { entry_id: catalog.variant, version: requests.version, ...explicit },
+          requirements: [],
+          unknown_keys: [],
+          quantity: { value: 1, source: "default", confirmation_required: false },
+          max_total_xof: { value: budget.amount, ...explicit },
+        };
+        const status =
+          which === "discarded" ? "discarded" : which === "completed" ? "completed" : "awaiting_clarification";
+        await tx`
+          WITH t AS (SELECT pg_catalog.clock_timestamp() - ${which === "expired" ? tx`interval '2 days'` : tx`interval '0'`}
+                            AS at)
+          INSERT INTO app.ai_session (id, user_id, mode, status, version, terms, step, candidates, extra_zone_ids,
+                                      messages_left, prompt_version, response_version, intent_id, created_at,
+                                      updated_at, expires_at)
+          SELECT ${ids[which]}, ${role === "buyer.owner" ? owner : other}, 'individual_search', ${status}, 1,
+                 ${tx.json(terms)}, ${tx.json({ component: "choose_value", question: "choose_condition", skippable: false })},
+                 ${tx.json([{ entry_id: catalog.variant, registrations: 1 }])}, '{}'::text[], 30, 1, 1,
+                 ${which === "completed" ? requests.intents.closed : null}, t.at, t.at, t.at + interval '24 hours'
+          FROM t`;
+      }
+    });
+    return ids;
+  }
+
   /** A shop of `Requests["offerShops"]`, by its ids. */
   function shopIds(shop: { branch: string; registration: string; merchant: string; clerk: StaffWorldRole }) {
     return {
@@ -4266,6 +4398,11 @@ export async function plantWorld(
     },
     suggestions,
     requests,
+    guidance,
+    async guidanceVersion(sessionId) {
+      const [row] = await sql<{ version: number }[]>`SELECT version FROM app.ai_session WHERE id = ${sessionId}`;
+      return row?.version ?? 0;
+    },
     cases,
     accounts,
     async caseVersion(caseId) {
@@ -4344,6 +4481,7 @@ export async function plantWorld(
     images,
     async remove() {
       await removeAccounts(sql, phones, installations);
+      if (guidanceSwitched) await sql.begin((tx) => platformGuidance(tx, false));
       if (spending !== null) {
         await sql.begin(async (tx) => {
           await tx`ALTER TABLE app.ai_budget_month DISABLE TRIGGER ai_budget_month_kept`;

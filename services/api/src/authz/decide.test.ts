@@ -53,6 +53,7 @@ describe("the authorization module", () => {
         { action: "account.own", ownerId: "usr_ben" },
         { action: "suggestion.own", buyerId: "usr_ben" },
         { action: "intent.own", buyerId: "usr_ben" },
+        { action: "guidance.own", buyerId: "usr_ben", mode: "individual_search", routeMode: "individual_search" },
         { action: "reservation.own", buyerId: "usr_ben" },
         { action: "case.own", buyerId: "usr_ben", openedBy: "buyer" },
         { action: "upload.own", uploaderId: "usr_ben", purpose: "request_photo" },
@@ -181,6 +182,18 @@ describe("the authorization module", () => {
       for (const actor of [owner, at("sales_clerk"), competitor, competitorStaff, person("usr_debby")]) {
         expect(decide(actor, { action: "intent.own", buyerId: "usr_ben" }, NOW), actor.userId).toEqual(NOT_FOUND);
       }
+    });
+
+    it("shows a guidance session to its buyer alone, on its own mode's route: to anyone else, or on another mode's route, it's missing (T7, T66)", () => {
+      const own = { action: "guidance.own", buyerId: "usr_ben", mode: "individual_search" } as const;
+      expect(decide(ben, { ...own, routeMode: "individual_search" }, NOW)).toEqual(ALLOW);
+      for (const routeMode of ["merchant_product_selection", "merchant_private_offer", ""]) {
+        expect(decide(ben, { ...own, routeMode }, NOW), routeMode).toEqual(NOT_FOUND);
+      }
+      for (const actor of [owner, at("sales_clerk"), competitor, competitorStaff, person("usr_debby")]) {
+        expect(decide(actor, { ...own, routeMode: "individual_search" }, NOW), actor.userId).toEqual(NOT_FOUND);
+      }
+      expect(decide(studio(["admin"]), { ...own, routeMode: "individual_search" }, NOW)).toEqual(UNAUTHENTICATED);
     });
 
     it("shows a reservation and its code to its buyer alone: to another buyer, the branch's owner or its cashier it's missing (T13)", () => {
