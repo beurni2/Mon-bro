@@ -28,6 +28,8 @@ import {
   HEARD,
   HISENSE,
   installFakeApi,
+  json,
+  pissy,
   refusal,
   removeFakeApi,
   reply,
@@ -36,6 +38,7 @@ import {
   sent,
   session,
   TCL,
+  TV_FAMILY,
   world,
 } from "./fake-api.ts";
 
@@ -84,8 +87,8 @@ const settle = (ms = 400) =>
   });
 
 /** Ben owns Maison Awa, approved, with one branch in Gounghin; the guidance serves unless told. */
-async function open({ on = true } = {}) {
-  addMerchant("Maison Awa", [gounghin], "approved");
+async function open({ on = true, zones = [gounghin] } = {}) {
+  addMerchant("Maison Awa", zones, "approved");
   signIn();
   world.selection.on = on;
   const router = await renderRouter(app, { initialUrl: SEARCH });
@@ -105,6 +108,22 @@ async function press(testID: string) {
 }
 
 const network = () => new TypeError("Network request failed");
+/** An answer held until `release()`, then refused as lost on the way. */
+function heldLost(): { reply: () => Promise<Response>; release: () => Promise<void> } {
+  let open: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  return {
+    reply: () => gate.then(() => Promise.reject(network())),
+    release: async () => {
+      await act(async () => {
+        open();
+        await gate;
+      });
+    },
+  };
+}
 const registrations = () => sent("POST", `/v1/branches/${BRANCH}/products`);
 
 test("M07's search opens one session for the branch, and nothing is searched before the search key", async () => {
@@ -431,4 +450,277 @@ test("the consent in vous, then the recording on the branch's own paths; « Cont
   expect(screen.getByTestId("products-guide-words").props.value).toBe("télé hisense 43");
   expect(screen.getByTestId(`products-result-${HISENSE.id}`)).toBeTruthy();
   expect(HEARD).not.toBe("");
+});
+
+test("other words sent while a message is on its way go once it's answered, and M07 never stays waiting (T54, T69)", async () => {
+  await open();
+  const on = held();
+  reply(`POST ${MESSAGES}`, on.reply);
+  await search("télé hisense");
+  await search("télé tcl");
+  expect(sent("POST", MESSAGES)).toHaveLength(1);
+  expect(screen.getByTestId("products-guide-waiting")).toBeTruthy();
+  await on.release();
+  await settle();
+  const messages = sent("POST", MESSAGES);
+  expect(messages.map((call) => call.body)).toEqual([{ text: "télé hisense" }, { text: "télé tcl" }]);
+  expect(messages[1]?.ifMatch).toBe('"2"');
+  expect(screen.queryByTestId("products-guide-waiting")).toBeNull();
+  expect(screen.getByTestId(`products-result-${HISENSE.id}`)).toBeTruthy();
+});
+
+test("« Annuler », then other words before the old answer: those words go once it comes", async () => {
+  await open();
+  const on = held();
+  reply(`POST ${MESSAGES}`, on.reply);
+  await search("télé hisense");
+  await press("products-guide-cancel");
+  await search("télé tcl");
+  await on.release();
+  await settle();
+  expect(sent("POST", MESSAGES).map((call) => call.body)).toEqual([{ text: "télé hisense" }, { text: "télé tcl" }]);
+  expect(screen.queryByTestId("products-guide-waiting")).toBeNull();
+  expect(screen.getByTestId(`products-result-${TCL.id}`)).toBeTruthy();
+});
+
+test("« Annuler », then the same words once their answer came: that answer, with no second message", async () => {
+  await open();
+  const on = held();
+  reply(`POST ${MESSAGES}`, on.reply);
+  await search("télé hisense");
+  await press("products-guide-cancel");
+  await on.release();
+  await settle();
+  expect(screen.queryByTestId(`products-result-${HISENSE.id}`)).toBeNull();
+  await search("télé hisense");
+  expect(sent("POST", MESSAGES)).toHaveLength(1);
+  expect(screen.getByTestId(`products-result-${HISENSE.id}`)).toBeTruthy();
+});
+
+test("words sent while the opening is on its way, which then can't serve: Guidage indisponible with the words, never « Réessayer »", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  signIn();
+  world.selection.on = true;
+  const on = held();
+  reply(`POST ${CREATE}`, on.reply);
+  await renderRouter(app, { initialUrl: SEARCH });
+  await settle();
+  await search("hisense");
+  expect(screen.getByTestId("products-guide-waiting")).toBeTruthy();
+  world.selection.on = false;
+  await on.release();
+  await settle();
+  expect(screen.getByTestId("products-guide-unavailable")).toBeTruthy();
+  expect(screen.queryByTestId("products-guide-interrupted")).toBeNull();
+  expect(screen.getByTestId("products-search-field").props.value).toBe("hisense");
+  expect(sent("POST", CREATE)).toHaveLength(1);
+  expect(sent("POST", MESSAGES)).toHaveLength(0);
+  expect(await screen.findByTestId(`products-result-${HISENSE.id}`)).toBeTruthy();
+});
+
+test("words sent while the opening is on its way, whose answer is lost: today's search with the words, opening nothing more", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  signIn();
+  world.selection.on = true;
+  const on = heldLost();
+  reply(`POST ${CREATE}`, on.reply);
+  await renderRouter(app, { initialUrl: SEARCH });
+  await settle();
+  await search("hisense");
+  await on.release();
+  await settle();
+  expect(screen.getByTestId("products-search")).toBeTruthy();
+  expect(screen.queryByTestId("products-guide-unavailable")).toBeNull();
+  expect(screen.getByTestId("products-search-field").props.value).toBe("hisense");
+  expect(sent("POST", CREATE)).toHaveLength(1);
+});
+
+test("a session naming another branch is taken as no answer: Guidage indisponible (T20)", async () => {
+  await open();
+  reply(`POST ${MESSAGES}`, () => {
+    const now = world.selection.session;
+    return Promise.resolve(
+      json(201, { ...now, version: 2, branch: { ...now?.branch, id: "brn_mer_9_1" }, ...selectionFoundTurn() }),
+    );
+  });
+  await search("hisense");
+  expect(screen.getByTestId("products-guide-unavailable")).toBeTruthy();
+  expect(screen.queryByTestId("products-guided")).toBeNull();
+});
+
+test("a step whose products are all families is the catalog's search by the words, never « Aucun produit trouvé » (T53)", async () => {
+  world.selection.next.push({
+    ...selectionFoundTurn(),
+    step: guidanceStep("choose_product", "choose_product", { entry_ids: [TV_FAMILY.id] }),
+    candidates: [{ entry: { ...TV_FAMILY }, registered: false }],
+  });
+  await open();
+  await search("smart tv");
+  expect(screen.queryByTestId("products-guide-none")).toBeNull();
+  expect(screen.queryByTestId("products-guided")).toBeNull();
+  expect(screen.getByTestId("products-guide-unavailable")).toBeTruthy();
+  expect(sent("GET", ENTRIES).map((call) => call.query)).toEqual(["?kind=variant&limit=10&q=smart%20tv"]);
+});
+
+test("each value understood that waits for the shop is drawn « À confirmer », confirmed or removed by one tap (FQ99, T67, T70)", async () => {
+  world.selection.next.push({
+    ...selectionFoundTurn(),
+    filters: {
+      category: { category: { id: "cat_tv", name: "Téléviseurs" }, source: "inferred", confirmation_required: true },
+      brand: { value: "Hisense", source: "explicit", confirmation_required: true },
+      attributes: [
+        {
+          value: {
+            type: "number",
+            key: "ecran_pouces",
+            label: "Écran",
+            display: "43 pouces",
+            on_card: true,
+            value: 43,
+          },
+          source: "explicit",
+          confirmation_required: false,
+        },
+      ],
+      unknown_keys: [],
+    },
+  });
+  await open();
+  await search("télé hisense 43");
+  expect(screen.getByTestId("products-guide-understood")).toBeTruthy();
+  expect(screen.getByText(tp("products.guide.understoodTitle"))).toBeTruthy();
+  expect(screen.getByTestId("products-guide-pending-category")).toHaveTextContent(/Téléviseurs/u);
+  expect(screen.getByTestId("products-guide-pending-brand")).toHaveTextContent(/Hisense/u);
+  // A value the shop typed and nothing waits on isn't asked again.
+  expect(screen.queryByTestId("products-guide-pending-attribute-ecran_pouces")).toBeNull();
+  // The products stay listed under them, nothing ticked (FQ99's default).
+  expect(screen.getByTestId(`products-sell-${HISENSE.id}`).props.accessibilityState).toMatchObject({ checked: false });
+  expect(screen.getByLabelText(tp("products.guide.confirmSpoken", { value: "Hisense" }))).toBeTruthy();
+  await press("products-guide-confirm-brand");
+  expect(sent("POST", ANSWERS)[0]?.body).toEqual({ kind: "brand", brand: "Hisense" });
+  expect(sent("POST", ANSWERS)[0]?.ifMatch).toBe('"2"');
+  // The next turn (the fake's default) has the category inferred again: removed this time.
+  await press("products-guide-remove-category");
+  expect(sent("POST", ANSWERS)[1]?.body).toEqual({ kind: "clear", field: "category" });
+  expect(sent("POST", MESSAGES)).toHaveLength(1);
+  expect(registrations()).toHaveLength(0);
+});
+
+test("a condition that may be skipped offers « Je ne sais pas », which removes the condition", async () => {
+  world.selection.next.push({
+    ...selectionResolutionTurn(),
+    step: guidanceStep("choose_value", "choose_condition", { skippable: true }),
+  });
+  await open();
+  await search("télé 43");
+  expect(screen.getByText(tp("products.guide.condition"))).toBeTruthy();
+  await press("products-guide-option-unknown");
+  expect(sent("POST", ANSWERS)[0]?.body).toEqual({ kind: "clear", field: "condition" });
+});
+
+test("« Chercher moi-même dans le catalogue » is today's search by the words, with its filters and pages, and no line", async () => {
+  await open();
+  await search("hisense");
+  await press("products-guide-browse");
+  expect(screen.getByTestId("products-search")).toBeTruthy();
+  expect(screen.queryByTestId("products-guide-unavailable")).toBeNull();
+  expect(screen.getByTestId("products-search-field").props.value).toBe("hisense");
+  expect(sent("GET", ENTRIES).map((call) => call.query)).toEqual(["?kind=variant&limit=10&q=hisense"]);
+  expect(await screen.findByTestId(`products-result-${HISENSE.id}`)).toBeTruthy();
+});
+
+test("a tap refused for good is the catalog's search, never « Réessayer » with the same refused body", async () => {
+  world.selection.next.push(selectionResolutionTurn());
+  await open();
+  await search("télé 43");
+  reply(`POST ${ANSWERS}`, refusal(422, "INVALID_REQUEST", { param: "value" }));
+  await press("products-guide-option-hd");
+  expect(screen.queryByTestId("products-guide-retry")).toBeNull();
+  expect(screen.getByTestId("products-guide-unavailable")).toBeTruthy();
+});
+
+test("a message refused while the session is still processed is read again every 2 seconds, then sent once more under the same key", async () => {
+  await open();
+  const live = world.selection.session;
+  if (live) live.status = "understanding";
+  reply(`POST ${MESSAGES}`, refusal(409, "STATE_CONFLICT"));
+  reply(
+    `GET ${SESSION}`,
+    (next) => Promise.resolve(next()),
+    (next) => {
+      if (live) live.status = "awaiting_clarification";
+      return Promise.resolve(next());
+    },
+  );
+  await search("télé hisense");
+  await settle(2_000);
+  await settle(2_000);
+  expect(sent("GET", SESSION)).toHaveLength(2);
+  const messages = sent("POST", MESSAGES);
+  expect(messages).toHaveLength(2);
+  expect(messages[1]?.key).toBe(messages[0]?.key);
+  expect(screen.getByTestId(`products-result-${HISENSE.id}`)).toBeTruthy();
+});
+
+test("a session still processed after five reads stops with « Réessayer », sending nothing more", async () => {
+  await open();
+  const live = world.selection.session;
+  if (live) live.status = "understanding";
+  reply(`POST ${MESSAGES}`, refusal(409, "STATE_CONFLICT"));
+  await search("télé hisense");
+  for (let tries = 0; tries < 6; tries += 1) await settle(2_000);
+  expect(sent("GET", SESSION)).toHaveLength(6);
+  expect(sent("POST", MESSAGES)).toHaveLength(1);
+  expect(screen.getByTestId("products-guide-interrupted")).toBeTruthy();
+});
+
+test("a branch switch discards the old branch's session once, and opens one for the new branch (T20)", async () => {
+  await open({ zones: [gounghin, pissy] });
+  await search("télé hisense");
+  await fireEvent.press(screen.getByTestId("pro-switch"));
+  await fireEvent.press(await screen.findByTestId("switch-branch-brn_mer_1_2"));
+  await fireEvent.press(screen.getByTestId("switch-open"));
+  await settle();
+  expect(sent("POST", DISCARD)).toHaveLength(1);
+  await act(() => {
+    navigation.push(SEARCH);
+  });
+  await settle();
+  expect(sent("POST", DISCARD)).toHaveLength(1);
+  expect(sent("POST", "/v1/branches/brn_mer_1_2/product-guidance")).toHaveLength(1);
+  expect(screen.getByTestId("products-guide-describe")).toBeTruthy();
+  expect(screen.queryByTestId(`products-result-${HISENSE.id}`)).toBeNull();
+});
+
+test("a transcript whose session expired goes to the new session as words alone, without its recording (T70)", async () => {
+  world.voice.on = true;
+  await open();
+  await press("voice-mic");
+  await press("voice-accept");
+  await press("voice-stop");
+  expect(screen.getByTestId("voice-transcript")).toBeTruthy();
+  if (world.selection.session) world.selection.session.status = "expired";
+  await press("voice-go");
+  expect(sent("POST", MESSAGES)[0]?.body).toMatchObject({ recording_id: "rec_1" });
+  const fresh = sent("POST", `${CREATE}/aig_sel_2/messages`);
+  expect(fresh).toHaveLength(1);
+  expect(fresh[0]?.body).toEqual({ text: expect.any(String) as string });
+});
+
+test("on an iPhone, the recording and the transcript each have a way back in the dock, which sends nothing", async () => {
+  world.voice.on = true;
+  await open();
+  await press("voice-mic");
+  await press("voice-accept");
+  expect(screen.getByTestId("voice-back")).toHaveTextContent(tp("voice.abandonBack"));
+  await press("voice-back");
+  expect(screen.getByTestId("products-guided")).toBeTruthy();
+  expect(sent("POST", `${SESSION}/recordings`)).toHaveLength(0);
+  await press("voice-mic");
+  if (screen.queryByTestId("voice-accept")) await press("voice-accept");
+  await press("voice-stop");
+  expect(screen.getByTestId("voice-back")).toHaveTextContent(tp("voice.transcriptBack"));
+  await press("voice-back");
+  expect(screen.getByTestId("products-guided")).toBeTruthy();
+  expect(sent("POST", MESSAGES)).toHaveLength(0);
 });

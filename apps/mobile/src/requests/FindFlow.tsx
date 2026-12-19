@@ -230,6 +230,8 @@ function useGuide({
   const fresh = useRef<IntentGuidanceBody | null>(null);
   const cleared = useRef<string | null>(null);
   const lastWords = useRef<string | null>(null);
+  // The recording the last words came from, so « Réessayer » sends a transcript with it (T70).
+  const lastFrom = useRef<FromVoice | undefined>(undefined);
   const lastTap = useRef<GuidanceAnswerBody | null>(null);
   const inFlight = useRef(false);
   // What "Réessayer" does again: the read, the opening or the words that stopped.
@@ -541,6 +543,7 @@ function useGuide({
   /** The words, as one message (ai §4.2); a transcript's with the recording it came from. */
   const say = async (words: string, depth = 0, from?: FromVoice) => {
     lastWords.current = words;
+    lastFrom.current = from;
     setTapStop(null);
     const at = next();
     queued.current = null;
@@ -669,6 +672,7 @@ function useGuide({
     heard.current = null;
     queued.current = null;
     lastWords.current = null;
+    lastFrom.current = undefined;
     // Anything under way was the cleared session's (a read after a tap): let go, and a new opening.
     starting.current = null;
     const at = next();
@@ -688,7 +692,7 @@ function useGuide({
       const action = again.current;
       again.current = null;
       if (action) action();
-      else if (lastWords.current !== null) void say(lastWords.current);
+      else if (lastWords.current !== null) void say(lastWords.current, 0, lastFrom.current);
     },
     retryTap: () => {
       if (lastTap.current) void tap(lastTap.current);

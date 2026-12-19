@@ -6,10 +6,12 @@
 //   every product among the session's candidates. Anything else is M07 / Guidage indisponible, the
 //   catalog's search by the words, never text from the answer.
 // - `productsOf`: the candidates M07 lists to tick, models only (FQ53: a family can't be registered),
-//   in the step's order. The answer ticks nothing (T65, T67): « Je vends ce produit » opens F06 as a
-//   search's result does.
+//   in the step's order; a step whose candidates are all families is the catalog's search. The answer
+//   ticks nothing (T65, T67): « Je vends ce produit » opens F06 as a search's result does.
+// - `unconfirmedOf`: each value the session understood that waits for the shop, drawn « À confirmer »
+//   with « Confirmer » and « Retirer » (FQ99's default; ai §5.1, §11.2; T67, T70).
 import { ownCard, type OwnCard } from "../api/products.ts";
-import type { ProductSelectionGuidanceBody } from "../api/shapes.ts";
+import type { ProductSelectionGuidanceBody, SelectionAnswerBody } from "../api/shapes.ts";
 import type { SchemaAttribute } from "../requests/terms.ts";
 
 type Session = ProductSelectionGuidanceBody;
@@ -42,6 +44,12 @@ export type ProStep =
   | { kind: "manual" };
 
 const MANUAL: ProStep = { kind: "manual" };
+const PRODUCTS: ProStep = { kind: "products" };
+
+/** The products step, unless every candidate is a family M07 can't list: then the catalog's search,
+ * never « Aucun produit trouvé » for products the catalog has (T53). */
+const listedOr = (session: Session): ProStep =>
+  session.candidates.length > 0 && productsOf(session).length === 0 ? MANUAL : PRODUCTS;
 
 /** The question keys each component answers in Mes produits' mode (ai §12.1's allowlist; the
  * contract's GuidanceQuestion). */
@@ -99,7 +107,8 @@ export function selectionStepOf(
       const ids = step.entry_ids;
       if (!ids || repeats(ids)) return MANUAL;
       const found = ids.map((id) => session.candidates.find((one) => one.entry.id === id));
-      return found.some((one) => one === undefined || one.entry.status !== "published") ? MANUAL : { kind: "products" };
+      if (found.some((one) => one === undefined || one.entry.status !== "published")) return MANUAL;
+      return listedOr(session);
     }
     case "choose_attribute":
     case "enter_attribute": {
@@ -150,7 +159,7 @@ export function selectionStepOf(
         : { kind: "question", question: { kind: "condition", skippable: step.skippable } };
     case "confirm_values":
     case "review_selection":
-      return { kind: "products" };
+      return listedOr(session);
     case "no_match":
       return { kind: "none" };
     default:
@@ -169,4 +178,74 @@ export function productsOf(session: Session): OwnCard[] {
   return ordered.flatMap((one) =>
     one.entry.kind === "variant" && one.entry.status === "published" ? [ownCard(one.entry)] : [],
   );
+}
+
+/** A value the session understood that waits for the shop, in the catalog's own words: a category's
+ * name, a brand as the catalog spells it, an attribute's label and value as Studio wrote them. */
+export type ProPending =
+  | { field: "category"; name: string }
+  | { field: "brand"; brand: string }
+  | { field: "attribute"; key: string; label: string; display: string }
+  | { field: "condition"; condition: "new" | "used" };
+
+export type ProPendingRow = {
+  id: string;
+  row: ProPending;
+  /** The same value sent back as a tap (ai §4.2). */
+  confirm: SelectionAnswerBody;
+  /** The filter removed. */
+  clear: SelectionAnswerBody;
+};
+
+/** A value waits for the shop while the session says so: every inferred value, and a brand, a unit
+ * or a reference heard in a recording (the contract's `confirmation_required`). */
+const waits = (value: { confirmation_required: boolean; source: string }) =>
+  value.confirmation_required || value.source === "inferred";
+
+/** The values understood that wait for the shop, in the filters' order: category, brand, each
+ * attribute, condition. M07 draws them above the products, which stay listed (FQ99's default): they
+ * only narrow what the shop ticks, and nothing is ticked or registered for it (T65, T67). */
+export function unconfirmedOf(session: Session): ProPendingRow[] {
+  const { filters } = session;
+  const rows: ProPendingRow[] = [];
+  if (filters.category && waits(filters.category))
+    rows.push({
+      id: "category",
+      row: { field: "category", name: filters.category.category.name },
+      confirm: { kind: "category", category_id: filters.category.category.id },
+      clear: { kind: "clear", field: "category" },
+    });
+  if (filters.brand && waits(filters.brand))
+    rows.push({
+      id: "brand",
+      row: { field: "brand", brand: filters.brand.value },
+      confirm: { kind: "brand", brand: filters.brand.value },
+      clear: { kind: "clear", field: "brand" },
+    });
+  for (const one of filters.attributes) {
+    if (!waits(one)) continue;
+    const { value } = one;
+    rows.push({
+      id: `attribute-${value.key}`,
+      row: { field: "attribute", key: value.key, label: value.label, display: value.display },
+      confirm: {
+        kind: "attribute",
+        value:
+          value.type === "number"
+            ? { type: "number", key: value.key, value: Number(value.value) }
+            : value.type === "boolean"
+              ? { type: "boolean", key: value.key, value: value.value === true }
+              : { type: "choice", key: value.key, value: String(value.value) },
+      },
+      clear: { kind: "clear", field: "attribute", key: value.key },
+    });
+  }
+  if (filters.condition && waits(filters.condition))
+    rows.push({
+      id: "condition",
+      row: { field: "condition", condition: filters.condition.value },
+      confirm: { kind: "condition", condition: filters.condition.value },
+      clear: { kind: "clear", field: "condition" },
+    });
+  return rows;
 }

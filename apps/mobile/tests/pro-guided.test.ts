@@ -2,7 +2,7 @@
 // docs/plans/stage-2a-app-pro-search.md section 2): what a Mes produits session's step draws, and the
 // products it lists to tick.
 import { isProductSelectionGuidance, type ProductSelectionGuidanceBody } from "../src/api/shapes.ts";
-import { productsOf, selectionNeedsOf, selectionStepOf } from "../src/pro/guided.ts";
+import { productsOf, selectionNeedsOf, selectionStepOf, unconfirmedOf } from "../src/pro/guided.ts";
 import type { SchemaAttribute } from "../src/requests/terms.ts";
 import {
   CATEGORIES,
@@ -155,4 +155,106 @@ test("the products are the session's published models, in the step's order; a fa
   expect(productsOf(withFamily).map((one) => one.id)).toEqual([TCL.id]);
   // Nothing in a product's card comes from the session but the catalog's own entry.
   expect(productsOf(withFamily)[0]?.title).toBe(TCL.title);
+});
+
+test("a step whose candidates are all families, which M07 can't list, is the catalog's search; no candidate at all is « Aucun produit trouvé »", () => {
+  const families = { candidates: [{ entry: { ...TV_FAMILY }, registered: false }] };
+  expect(
+    selectionStepOf(
+      at(guidanceStep("choose_product", "choose_product", { entry_ids: [TV_FAMILY.id] }), families),
+      known,
+    ),
+  ).toEqual({ kind: "manual" });
+  expect(selectionStepOf(at(guidanceStep("review", "review_selection"), families), known)).toEqual({ kind: "manual" });
+  expect(selectionStepOf(at(guidanceStep("confirm_values", "confirm_values"), families), known)).toEqual({
+    kind: "manual",
+  });
+  // A family beside a model: the model is listed.
+  const mixed = {
+    candidates: [
+      { entry: { ...TV_FAMILY }, registered: false },
+      { entry: { ...HISENSE }, registered: false },
+    ],
+  };
+  expect(selectionStepOf(at(guidanceStep("review", "review_selection"), mixed), known)).toEqual({ kind: "products" });
+  expect(selectionStepOf(at(guidanceStep("review", "review_selection"), { candidates: [] }), known)).toEqual({
+    kind: "products",
+  });
+});
+
+test("each value understood that waits for the shop is a row with its tap to confirm and its tap to remove (FQ99)", () => {
+  const waiting = { confirmation_required: true, source: "explicit" };
+  const kept = { confirmation_required: false, source: "explicit" };
+  const session = sessionOf({
+    ...selectionFoundTurn(),
+    filters: {
+      category: { category: { id: "cat_tv", name: "Téléviseurs" }, confirmation_required: false, source: "inferred" },
+      brand: { value: "Hisense", ...waiting },
+      attributes: [
+        {
+          value: {
+            type: "number",
+            key: "ecran_pouces",
+            label: "Écran",
+            display: "43 pouces",
+            on_card: true,
+            value: 43,
+          },
+          ...waiting,
+        },
+        {
+          value: {
+            type: "choice",
+            key: "resolution",
+            label: "Résolution",
+            display: "Full HD",
+            on_card: true,
+            value: "full_hd",
+          },
+          ...kept,
+        },
+        {
+          value: { type: "boolean", key: "wifi", label: "Wi-Fi", display: "Oui", on_card: true, value: true },
+          ...waiting,
+        },
+      ],
+      unknown_keys: [],
+      condition: { value: "used", ...waiting },
+    },
+  });
+  expect(unconfirmedOf(session)).toEqual([
+    {
+      id: "category",
+      row: { field: "category", name: "Téléviseurs" },
+      confirm: { kind: "category", category_id: "cat_tv" },
+      clear: { kind: "clear", field: "category" },
+    },
+    {
+      id: "brand",
+      row: { field: "brand", brand: "Hisense" },
+      confirm: { kind: "brand", brand: "Hisense" },
+      clear: { kind: "clear", field: "brand" },
+    },
+    {
+      id: "attribute-ecran_pouces",
+      row: { field: "attribute", key: "ecran_pouces", label: "Écran", display: "43 pouces" },
+      confirm: { kind: "attribute", value: { type: "number", key: "ecran_pouces", value: 43 } },
+      clear: { kind: "clear", field: "attribute", key: "ecran_pouces" },
+    },
+    {
+      id: "attribute-wifi",
+      row: { field: "attribute", key: "wifi", label: "Wi-Fi", display: "Oui" },
+      confirm: { kind: "attribute", value: { type: "boolean", key: "wifi", value: true } },
+      clear: { kind: "clear", field: "attribute", key: "wifi" },
+    },
+    {
+      id: "condition",
+      row: { field: "condition", condition: "used" },
+      confirm: { kind: "condition", condition: "used" },
+      clear: { kind: "clear", field: "condition" },
+    },
+  ]);
+  expect(unconfirmedOf(sessionOf({ ...selectionFoundTurn(), filters: { attributes: [], unknown_keys: [] } }))).toEqual(
+    [],
+  );
 });

@@ -39,6 +39,10 @@ export type ProGuideView =
 
 export type ProGuide = { view: ProGuideView; session: Session | null };
 
+/** How an opening ended: its session, the catalog's search (`note` for M07 / Guidage indisponible's
+ * line), or null when the screen closed or the branch changed meanwhile. */
+type Opened = { session: Session } | { catalog: boolean } | null;
+
 const ENDED = ["completed", "discarded", "expired", "failed"];
 /** A session's states while one of its messages is processed (a try whose answer was lost). */
 const BUSY = ["understanding", "retrieving_matches"];
@@ -84,11 +88,14 @@ export function useSelectionGuide({
   const fresh = useRef<Session | null>(null);
   // The opening under way, which words wait on, and the screen's life for the branch it opened for:
   // an opening answered after the screen closed or the branch changed is discarded, never drawn.
-  const opening = useRef<Promise<Session | null> | null>(null);
+  const opening = useRef<Promise<Opened> | null>(null);
   const epoch = useRef(0);
-  // The words on their way, and words sent meanwhile, which go once those are answered.
+  // The words on their way, and the newest other words sent meanwhile, with their own turn: they go
+  // once those are answered, unless the shop did something else since.
   const flight = useRef<{ words: string; at: { current: number } } | null>(null);
-  const queued = useRef<{ words: string; from: FromVoice | undefined } | null>(null);
+  const queued = useRef<{ words: string; at: number; from: FromVoice | undefined } | null>(null);
+  // Words answered after « Annuler »: the same words again draw that answer, with no second message.
+  const heard = useRef<{ words: string; session: Session } | null>(null);
   // What « Réessayer » does again.
   const again = useRef<(() => void) | null>(null);
 
@@ -98,6 +105,12 @@ export function useSelectionGuide({
   };
   const stale = (at: number) => !mounted.current || at !== turn.current;
   const inCatalog = () => latest.current.view.kind === "catalog";
+  /** The words sent while others were on their way, taken once. */
+  const takeQueued = () => {
+    const waiting = queued.current;
+    queued.current = null;
+    return waiting;
+  };
 
   /** Whether an answer is of the session M07 holds (or the first), kept as the newest when it is. */
   const current = (session: Session) => {
@@ -118,27 +131,24 @@ export function useSelectionGuide({
     void discardSelection(send, branchId, session.id, newCommand().key).catch(() => undefined);
   };
 
-  /** A new session for the branch. Null when it can't serve: M07 then searches the catalog. */
-  const open = (at: number): Promise<Session | null> => {
+  /** The session opening for the branch, one at a time: the one under way if there is one. */
+  const start = (): Promise<Opened> => {
+    if (opening.current) return opening.current;
     const life = epoch.current;
-    const going = (async () => {
+    const going = (async (): Promise<Opened> => {
       try {
         const answer = await createSelection(send, branchId, newCommand().key);
         if (life !== epoch.current || !mounted.current) {
           if (answer.kind === "session") discard(answer.session);
           return null;
         }
-        if (answer.kind === "unusable" || answer.session.status === "failed") {
-          if (!stale(at)) toCatalog(true);
-          return null;
-        }
+        if (answer.kind === "unusable" || answer.session.status === "failed") return { catalog: true };
         fresh.current = answer.session;
-        if (!stale(at)) setGuide({ view: { kind: "ready" }, session: answer.session });
-        return answer.session;
+        return { session: answer.session };
       } catch (error) {
+        if (life !== epoch.current) return null;
         const failure = failureOf(error);
-        if (!stale(at)) toCatalog(failure?.kind !== "offline" && failure?.kind !== "signedOut");
-        return null;
+        return { catalog: failure?.kind !== "offline" && failure?.kind !== "signedOut" };
       }
     })();
     opening.current = going;
@@ -146,6 +156,17 @@ export function useSelectionGuide({
       if (opening.current === going) opening.current = null;
     });
     return going;
+  };
+
+  /** A session for the branch, drawn for the turn that asked: its step, or the catalog's search when
+   * it can't serve (T69). */
+  const open = async (at: number): Promise<Opened> => {
+    const opened = await start();
+    if (opened && !stale(at)) {
+      if ("session" in opened) setGuide({ view: { kind: "ready" }, session: opened.session });
+      else toCatalog(opened.catalog);
+    }
+    return opened;
   };
 
   /** The session read again until none of its messages is processed, a few times at most: null when
@@ -201,6 +222,7 @@ export function useSelectionGuide({
         if (!stale(mine.current)) toCatalog(true);
         return undefined;
       }
+      if (stale(mine.current) && current(answer.session)) heard.current = { words, session: answer.session };
       return apply(answer.session, mine.current);
     } catch (error) {
       const failure = failureOf(error);
@@ -232,9 +254,11 @@ export function useSelectionGuide({
       } else if (failure?.kind === "rateLimited") {
         setGuide({ view: { kind: "limited", wait: failure.waitSeconds }, session });
         again.current = null;
-      } else if (failure?.kind === "rule" && failure.code === "SESSION_EXPIRED") return "again";
-      else if (failure?.kind === "missing") return "again";
-      else if (failure?.kind === "stateConflict" || failure?.kind === "versionConflict") {
+      } else if ((failure?.kind === "rule" && failure.code === "SESSION_EXPIRED") || failure?.kind === "missing") {
+        // The session is gone: the next words, these included, go to a new one.
+        if (fresh.current?.id === session.id) fresh.current = null;
+        return "again";
+      } else if (failure?.kind === "stateConflict" || failure?.kind === "versionConflict") {
         setGuide({ view: { kind: "interrupted", offline: false, tap: false }, session });
         again.current = () => void say(words, from);
       } else if (failure?.kind !== "signedOut") toCatalog(true);
@@ -243,23 +267,23 @@ export function useSelectionGuide({
   };
 
   /** The session the words go to: the newest answered, else the opening under way, else a new one. */
-  const usable = async (at: number): Promise<Session | null> => {
+  const usable = (): Promise<Opened> => {
     const held = fresh.current;
-    if (held && !ENDED.includes(held.status)) return held;
-    if (opening.current) return opening.current;
-    return open(at);
+    return held && !ENDED.includes(held.status) ? Promise.resolve({ session: held }) : start();
   };
 
   /** The shop's words, as one message (ai §4.2); a transcript's with the recording it came from. */
   const say = async (words: string, from?: FromVoice, depth = 0): Promise<void> => {
-    if (latest.current.view.kind === "catalog") return;
+    if (inCatalog()) return;
     const at = next();
+    queued.current = null;
     const going = flight.current;
     if (going) {
-      // Words on their way: the same words wait for their answer, new words go after it.
+      // Words on their way: the same words wait for their answer, other words go after it, with this
+      // turn, so they go only if the shop does nothing else meanwhile.
       setGuide({ view: { kind: "waiting" }, session: latest.current.session });
       if (going.words === words) going.at.current = at;
-      else queued.current = { words, from };
+      else queued.current = { words, at, from };
       return;
     }
     if (!known.current.online) {
@@ -267,17 +291,20 @@ export function useSelectionGuide({
       again.current = () => void say(words, from);
       return;
     }
+    const answered = heard.current;
+    heard.current = null;
+    // These words were answered after « Annuler »: that answer, with no second message.
+    if (answered?.words === words && fresh.current === answered.session && apply(answered.session, at) !== "again")
+      return;
     setGuide({ view: { kind: "waiting" }, session: latest.current.session });
-    const session = await usable(at);
-    if (stale(at)) return;
-    if (!session) {
-      // The opening may have turned M07 to the catalog's search meanwhile: then nothing more.
-      if (!inCatalog()) {
-        setGuide({ view: { kind: "interrupted", offline: false, tap: false }, session: latest.current.session });
-        again.current = () => void say(words, from);
-      }
+    const opened = await usable();
+    if (stale(at) || !opened) return;
+    if ("catalog" in opened) {
+      // The opening the words waited on can't serve: the catalog's search by the words (T69).
+      toCatalog(opened.catalog);
       return;
     }
+    const { session } = opened;
     if (session.messages_left === 0) {
       toCatalog(true);
       return;
@@ -291,17 +318,15 @@ export function useSelectionGuide({
       if (flight.current === mine) flight.current = null;
     }
     if (then === "again" && !stale(mine.at.current)) {
-      // Expired, ended or gone: a new session, and the same words to it, once (plan section 3).
+      // Expired, ended or gone: a new session, and the same words to it, once (plan section 3); the
+      // recording was the old session's, so they go as words alone (T70).
       fresh.current = null;
-      if (depth === 0) {
-        await open(mine.at.current);
-        if (!stale(mine.at.current)) void say(words, undefined, depth + 1);
-      } else toCatalog(true);
+      if (depth === 0) void say(words, undefined, depth + 1);
+      else toCatalog(true);
       return;
     }
-    const waiting = queued.current;
-    queued.current = null;
-    if (waiting && !stale(mine.at.current) && waiting.words !== words) void say(waiting.words, waiting.from);
+    const waiting = takeQueued();
+    if (waiting && !stale(waiting.at)) void say(waiting.words, waiting.from);
   };
 
   /** A tap, answered with no model call, at the version drawn (ai §4.2). */
@@ -352,12 +377,20 @@ export function useSelectionGuide({
         return;
       }
       if (failure?.kind === "signedOut") return;
-      if (failure?.kind === "forbidden" || failure?.kind === "missing") {
-        toCatalog(true);
+      if (
+        failure?.kind === "offline" ||
+        failure?.kind === "unavailable" ||
+        failure?.kind === "versionConflict" ||
+        failure?.kind === "stateConflict"
+      ) {
+        // Lost, or the session couldn't be read again: « Réessayer » sends the same tap, same key.
+        setGuide({ view: { kind: "interrupted", offline: failure.kind === "offline", tap: true }, session });
+        again.current = () => void answer(body);
         return;
       }
-      setGuide({ view: { kind: "interrupted", offline: failure?.kind === "offline", tap: true }, session });
-      again.current = () => void answer(body);
+      // A refusal the same tap would meet again (not allowed, gone, refused, another body under its
+      // key): the catalog's search, with its line.
+      toCatalog(true);
     }
   };
 
@@ -366,6 +399,9 @@ export function useSelectionGuide({
   useEffect(() => {
     mounted.current = true;
     if (!enabled || branchId === "") return undefined;
+    // A branch switched back, or the search let again: nothing of the session discarded is drawn.
+    if (latest.current.view.kind !== "opening" || latest.current.session !== null)
+      setGuide({ view: { kind: "opening" }, session: null });
     const at = next();
     if (known.current.online) void open(at);
     else toCatalog(false);
@@ -375,6 +411,11 @@ export function useSelectionGuide({
       turn.current += 1;
       const held = fresh.current;
       fresh.current = null;
+      opening.current = null;
+      flight.current = null;
+      queued.current = null;
+      heard.current = null;
+      again.current = null;
       discard(held);
     };
     // Opened once per branch: `open` and `toCatalog` read the latest state through refs.
@@ -388,11 +429,23 @@ export function useSelectionGuide({
       if (trimmed !== "") void say(trimmed, from);
     },
     answer: (body: SelectionAnswerBody) => void answer(body),
-    /** « Annuler »: M07 stops waiting, keeps the words, and drops the answer when it comes. */
+    /** « Annuler »: M07 stops waiting, keeps the words, and drops the answer when it comes. An opening
+     * the words waited on is drawn when it comes. */
     cancel: () => {
+      const at = next();
+      queued.current = null;
+      const shown = latest.current.session ?? fresh.current;
+      if (shown) setGuide({ view: { kind: "ready" }, session: shown });
+      else {
+        setGuide({ view: { kind: "opening" }, session: null });
+        void open(at);
+      }
+    },
+    /** « Chercher moi-même dans le catalogue »: today's search by the words, with no line. */
+    browse: () => {
       next();
       queued.current = null;
-      setGuide({ view: { kind: "ready" }, session: latest.current.session });
+      toCatalog(false);
     },
     retry: () => {
       const doing = again.current;
@@ -401,13 +454,13 @@ export function useSelectionGuide({
     },
     /** A step M07 can't draw (src/pro/guided.ts `selectionStepOf`): M07 / Guidage indisponible. */
     unusable: () => {
-      if (latest.current.view.kind !== "catalog") toCatalog(true);
+      next();
+      if (!inCatalog()) toCatalog(true);
     },
-    /** SESSION_EXPIRED on a recording (the voice's): a new session, quietly. */
+    /** SESSION_EXPIRED on a recording (the voice's): a new session, quietly, or the one opening. */
     expired: () => {
       fresh.current = null;
-      const at = next();
-      void open(at);
+      void open(next());
     },
   };
 }

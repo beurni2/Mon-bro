@@ -888,9 +888,9 @@
       "category": "Quel type de produit vendez-vous ?",
       "attribute": "Précisez votre choix : {label}",
       "attributeBody": "Choisissez ce qui correspond à vos produits.",
-      "preference": "C’est une préférence. « Je ne sais pas » ne filtre aucun produit.",
+      "preference": "C’est une préférence. « Je ne sais pas » ne filtre aucun produit.",
       "condition": "Neuf ou d’occasion ?",
-      "conditionBody": "Vous choisirez l’état de chaque produit avant de l’inscrire.",
+      "conditionBody": "Vous choisirez l’état de chaque produit avant de l’enregistrer.",
       "numberInvalid": "Écrivez un nombre entier ou décimal.",
       "dontKnow": "Je ne sais pas",
       "yes": "Oui",
@@ -904,7 +904,17 @@
       "retry": "Réessayer",
       "limitedBody": "Rien n’a été envoyé. Vos mots sont conservés.",
       "unavailable": "La recherche guidée n’est pas disponible pour le moment.",
-      "nothingTicked": "Rien n’est coché pour vous : choisissez vous-même les produits que vous vendez."
+      "understoodTitle": "Ce que Mon Bro a compris",
+      "understoodBody": "Confirmez ou retirez chaque valeur « À confirmer ». Les produits ci-dessous en tiennent déjà compte.",
+      "pending": "À confirmer",
+      "confirm": "Confirmer",
+      "remove": "Retirer",
+      "confirmSpoken": "Confirmer {value}",
+      "removeSpoken": "Retirer {value}",
+      "categoryLabel": "Catégorie",
+      "brandLabel": "Marque",
+      "conditionLabel": "État",
+      "browse": "Chercher moi-même dans le catalogue"
     }
   },
   "proposals": {

@@ -92,7 +92,11 @@ const settle = () =>
  * Stage 2A (refused here, where the fake's guidance is off), which proposes nothing, and
  * tests/pro-guide.test.tsx checks its writes. */
 const writesSent = () =>
-  world.calls.filter((call) => call.method !== "GET" && !call.path.includes("/product-guidance"));
+  world.calls.filter(
+    (call) =>
+      call.method !== "GET" &&
+      !(call.method === "POST" && /^\/v1\/branches\/[^/]+\/product-guidance$/u.test(call.path)),
+  );
 
 /** The server does it, and its answer is lost on the way back. */
 const lostAfterDone = (next: () => Response) => {

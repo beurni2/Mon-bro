@@ -4,9 +4,13 @@
 // - « Votre recherche », the shop's words with the microphone, sent on the keyboard's search key;
 // - one question card from the app's own words with the catalog's labels (T47, T67), each choice
 //   answering the session at once with no model call, « Je ne sais pas » for a preference;
+// - « Ce que Mon Bro a compris », each value the session understood that waits for the shop, with
+//   « Confirmer » and « Retirer » (FQ99's default; ai §11.2; T67, T70), built from B05's rows;
 // - « Quels produits vendez-vous ? », the session's products as today's result cards, nothing
 //   ticked (T65, T67): « Je vends ce produit » opens F06 as a search's result does;
-// - the waiting line with « Annuler », the lost answer's « Réessayer », the server's wait.
+// - the waiting line with « Annuler », the lost answer's « Réessayer », the server's wait;
+// - « Chercher moi-même dans le catalogue », today's search by the words, with its subcategories,
+//   brands and pages (ai §3, §15.1).
 // Nothing here draws a word the session wrote: only keys and ids it gave, through the app's strings
 // and the catalog's own titles and labels (T67). The flow (src/pro/ProductsFlow.tsx) holds every
 // piece of state; these screens only draw it.
@@ -16,11 +20,11 @@ import { StyleSheet, View } from "react-native";
 import { MOST_MESSAGE } from "../api/guidance.ts";
 import type { SelectionAnswerBody } from "../api/shapes.ts";
 import { tp } from "../copy/index.ts";
-import type { ProQuestion } from "../pro/guided.ts";
+import type { ProPending, ProPendingRow, ProQuestion } from "../pro/guided.ts";
 import { counted } from "../pro/productWords.ts";
 import { numberOf } from "../requests/terms.ts";
 import { Button } from "../ui/Button.tsx";
-import { Card, FailurePanel, Notice, StatusCard } from "../ui/Card.tsx";
+import { Badge, Card, FailurePanel, Notice, StatusCard } from "../ui/Card.tsx";
 import { CheckRow } from "../ui/Choice.tsx";
 import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
@@ -57,6 +61,8 @@ export type ProGuidedProps = {
   status: ProGuidedStatus;
   /** The step's question, drawn only while the status is `ready`. */
   question: ProQuestion | null;
+  /** The values understood that wait for the shop, drawn while the status is `ready`. */
+  pending: readonly ProPendingRow[];
   /** The session's version: a new question starts with nothing typed. */
   turn: number;
   /** The session's products, as today's result cards. */
@@ -73,6 +79,8 @@ export type ProGuidedProps = {
   onReview: () => void;
   /** "Mon produit n'est pas dans le catalogue", for a role that may propose one. */
   onNotListed?: (() => void) | undefined;
+  /** « Chercher moi-même dans le catalogue »: today's search by the words. */
+  onBrowse: () => void;
 };
 
 /** The answer for « Je ne sais pas »: no option's value, which are keys (`^[a-z]`), ids or booleans. */
@@ -99,7 +107,7 @@ function ProQuestionCard({
         : question.kind === "condition"
           ? (["new", "used"] as const).map((one) => ({ value: one, label: tp(`products.condition.${one}`) }))
           : [];
-  const skippable = (question.kind === "choice" || question.kind === "number") && question.skippable;
+  const skippable = question.kind !== "category" && question.skippable;
   const title =
     question.kind === "category"
       ? tp("products.guide.category")
@@ -108,8 +116,11 @@ function ProQuestionCard({
         : tp("products.guide.attribute", { label: question.label });
   const number = numberOf(typed);
   const choose = (value: string) => {
-    if (value === UNKNOWN && (question.kind === "choice" || question.kind === "number")) {
-      onAnswer({ kind: "unknown", key: question.key });
+    if (value === UNKNOWN) {
+      // A condition has no key: « Je ne sais pas » removes the condition, which the session then
+      // doesn't ask again (the api lane's answer of 19 December).
+      if (question.kind === "condition") onAnswer({ kind: "clear", field: "condition" });
+      else if (question.kind !== "category") onAnswer({ kind: "unknown", key: question.key });
       return;
     }
     switch (question.kind) {
@@ -198,6 +209,68 @@ function ProQuestionCard({
   );
 }
 
+/** A value understood, in the app's words or the catalog's. */
+function pendingText(row: ProPending): { label: string; value: string } {
+  switch (row.field) {
+    case "category":
+      return { label: tp("products.guide.categoryLabel"), value: row.name };
+    case "brand":
+      return { label: tp("products.guide.brandLabel"), value: row.brand };
+    case "attribute":
+      return { label: row.label, value: row.display };
+    case "condition":
+      return { label: tp("products.guide.conditionLabel"), value: tp(`products.condition.${row.condition}`) };
+  }
+}
+
+/** « Ce que Mon Bro a compris »: each value waiting for the shop, confirmed or removed by one tap. */
+function PendingCard({
+  rows,
+  onAnswer,
+}: {
+  rows: readonly ProPendingRow[];
+  onAnswer: (body: SelectionAnswerBody) => void;
+}) {
+  return (
+    <Card testID="products-guide-understood">
+      <Txt variant="section" accessibilityRole="header">
+        {tp("products.guide.understoodTitle")}
+      </Txt>
+      <Txt>{tp("products.guide.understoodBody")}</Txt>
+      {rows.map(({ id, row, confirm, clear }) => {
+        const { label, value } = pendingText(row);
+        return (
+          <View key={id} style={styles.stack} testID={`products-guide-pending-${id}`}>
+            <Txt variant="strong">{label}</Txt>
+            <Txt>{value}</Txt>
+            <View style={styles.badge}>
+              <Badge label={tp("products.guide.pending")} />
+            </View>
+            <Button
+              kind="secondary"
+              label={tp("products.guide.confirm")}
+              spoken={tp("products.guide.confirmSpoken", { value })}
+              onPress={() => {
+                onAnswer(confirm);
+              }}
+              testID={`products-guide-confirm-${id}`}
+            />
+            <Button
+              kind="text"
+              label={tp("products.guide.remove")}
+              spoken={tp("products.guide.removeSpoken", { value })}
+              onPress={() => {
+                onAnswer(clear);
+              }}
+              testID={`products-guide-remove-${id}`}
+            />
+          </View>
+        );
+      })}
+    </Card>
+  );
+}
+
 /** The selection's count and « Vérifier ma sélection », under the branch, as F05 and F21. */
 function SelectionDock({ place, selected, onReview }: { place: string; selected: number; onReview: () => void }) {
   return (
@@ -273,6 +346,9 @@ export function ProGuidedSearch(props: ProGuidedProps) {
           {tp("products.guide.limitedBody")}
         </FailurePanel>
       ) : null}
+      {status.kind === "ready" && props.pending.length > 0 ? (
+        <PendingCard rows={props.pending} onAnswer={props.onAnswer} />
+      ) : null}
       {status.kind === "ready" && props.question ? (
         <ProQuestionCard key={props.turn} question={props.question} onAnswer={props.onAnswer} />
       ) : null}
@@ -317,17 +393,32 @@ export function ProGuidedSearch(props: ProGuidedProps) {
           testID="products-not-listed"
         />
       ) : null}
+      {status.kind !== "opening" ? (
+        <Link label={tp("products.guide.browse")} onPress={props.onBrowse} chevron testID="products-guide-browse" />
+      ) : null}
     </Screen>
   );
 }
 
 /** M07's voice steps (M07 / Consentement, Enregistrement, Transcription and their stops): the
  * Espace Pro header, the person's roles and the branch above the dock, as F22 to F24 draw them,
- * with no title row: the phone's back, or leaving M07, steps out of them (src/requests/dictation.ts). */
+ * with no title row. A step whose dock has no way back of its own (Enregistrement, Transcription)
+ * gets one there, since an iPhone has no back button (T51; ai §11.1): « Abandonner et supprimer cet
+ * enregistrement », « Revenir à Mes produits sans envoyer ce texte » (src/requests/dictation.ts). */
 export const proVoiceFrame =
   (header: ReactNode, place: string, role: string | undefined): VoiceFrame =>
-  ({ testID, dock, children }) => (
-    <Screen testID={testID} tabbed header={header} dock={<Dock place={place}>{dock}</Dock>}>
+  ({ testID, onBack, backLabel, dockBack, dock, children }) => (
+    <Screen
+      testID={testID}
+      tabbed
+      header={header}
+      dock={
+        <Dock place={place}>
+          {dock}
+          {dockBack ? <Button kind="text" label={backLabel} onPress={onBack} testID="voice-back" /> : null}
+        </Dock>
+      }
+    >
       <RoleLine role={role} />
       {children}
     </Screen>
@@ -335,4 +426,5 @@ export const proVoiceFrame =
 
 const styles = StyleSheet.create({
   stack: { gap: 8 },
+  badge: { flexDirection: "row" },
 });

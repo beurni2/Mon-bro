@@ -963,8 +963,9 @@ const voiceStep = (view: FindVoiceProps["view"]) => (
   />
 );
 /** M07 guided by the shop's words (Stage 2A slice 5), as src/pro/ProductsFlow.tsx draws it after
- * handoff 4's part 1 F21: the question of a preference above the two televisions, nothing ticked. */
-const proGuided = () =>
+ * handoff 4's part 1 F21: the question of a preference above the two televisions, nothing ticked;
+ * or, `unconfirmed`, the values understood that wait for the shop above the Hisense (FQ99). */
+const proGuided = (unconfirmed = false) =>
   shop(
     <ProGuidedSearch
       header={awaHeader}
@@ -975,9 +976,14 @@ const proGuided = () =>
       onSearch={noop}
       voice={voiceSlot({ kind: "ready" })}
       status={{ kind: "ready" }}
-      question={labGuide.question}
+      question={unconfirmed ? null : labGuide.question}
+      pending={unconfirmed ? labGuide.proPending : []}
       turn={2}
-      results={[hisense, tcl].map((card) => ({ ...cardOf(card), picked: false, registered: [] }))}
+      results={(unconfirmed ? [hisense] : [hisense, tcl]).map((card) => ({
+        ...cardOf(card),
+        picked: false,
+        registered: [],
+      }))}
       none={false}
       onCancel={noop}
       onRetry={noop}
@@ -987,6 +993,7 @@ const proGuided = () =>
       full={false}
       onReview={noop}
       onNotListed={noop}
+      onBrowse={noop}
     />,
   );
 /** M07's voice steps (slice 5), in vous, as F22 to F24 draw them. */
@@ -2348,7 +2355,8 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M07-recherche-bas": () => atEnd(productSearch(false)),
   "M07-recherche-marques": () => productSearch(false, "open"),
   "M07-recherche-marques-erreur": () => productSearch(false, "failed"),
-  "M07-recherche-guidee": proGuided,
+  "M07-recherche-guidee": () => proGuided(),
+  "M07-a-confirmer": () => proGuided(true),
   "M07-consentement": () => proVoiceStep({ kind: "consent", version: 1, busy: false, failed: false }),
   "M07-enregistrement": () => proVoiceStep({ kind: "recording", left: 18, starting: false }),
   "M07-transcription": () => proVoiceStep({ kind: "transcript", text: labGuide.proHeard, recordingId: "rec_lab" }),

@@ -41,6 +41,9 @@ export type VoiceFrame = (parts: {
   testID: string;
   onBack: () => void;
   backLabel: string;
+  /** The step's dock has no way back of its own (Enregistrement, Transcription): a frame with no
+   * back row of its own draws `backLabel` there. */
+  dockBack: boolean;
   dock: ReactNode;
   children: ReactNode;
 }) => ReactNode;
@@ -225,6 +228,7 @@ export function FindVoice(props: FindVoiceProps) {
       testID: "voice-consent",
       onBack: props.onWrite,
       backLabel: w("writeBack"),
+      dockBack: false,
       dock: (
         <View style={styles.stack}>
           {view.failed ? (
@@ -261,6 +265,7 @@ export function FindVoice(props: FindVoiceProps) {
       testID: "voice-recording",
       onBack: props.onWrite,
       backLabel: w("abandonBack"),
+      dockBack: true,
       dock: <Button label={w("stop")} onPress={props.onStop} testID="voice-stop" />,
       children: (
         <>
@@ -292,6 +297,7 @@ export function FindVoice(props: FindVoiceProps) {
       testID: "voice-sending",
       onBack: props.onWrite,
       backLabel: w("cancelBack"),
+      dockBack: false,
       dock: <Button kind="secondary" label={w("cancel")} onPress={props.onWrite} testID="voice-cancel" />,
       children: (
         <View style={styles.stack}>
@@ -309,6 +315,7 @@ export function FindVoice(props: FindVoiceProps) {
       testID: "voice-transcript",
       onBack: props.onWrite,
       backLabel: w("transcriptBack"),
+      dockBack: true,
       dock: (
         <View style={styles.stack}>
           <Button label={w("go")} disabled={empty} onPress={props.onGo} testID="voice-go" />
@@ -342,6 +349,7 @@ export function FindVoice(props: FindVoiceProps) {
     testID: `voice-${view.kind}`,
     onBack: props.onWrite,
     backLabel: props.backLabel ?? tb("find.back"),
+    dockBack: false,
     dock: (
       <View style={styles.stack}>
         <Button

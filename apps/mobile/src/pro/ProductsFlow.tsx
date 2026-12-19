@@ -76,7 +76,14 @@ import { FindVoice, proVoice, type VoiceSlot } from "../screens/Voice.tsx";
 import { CATALOG_TASKS } from "./CatalogFlow.tsx";
 import { useProContext, type BranchAccess, type ProContextState } from "./context.tsx";
 import { useSelectionGuide } from "./guide.ts";
-import { productsOf, selectionCategoryOf, selectionNeedsOf, selectionStepOf, type ProStep } from "./guided.ts";
+import {
+  productsOf,
+  selectionCategoryOf,
+  selectionNeedsOf,
+  selectionStepOf,
+  type ProStep,
+  unconfirmedOf,
+} from "./guided.ts";
 import { useProHeader } from "./header.tsx";
 import { availabilityWord, cardLine, conditionWord, counted, exactLine } from "./productWords.ts";
 import { pendingOf } from "./proposalWords.ts";
@@ -630,7 +637,8 @@ export function ProductsSearch() {
     registered: registered.get(card.id) ?? [],
   });
 
-  if (!catalog) {
+  // A step M07 can't draw is the catalog's search from this render on, never one frame of its products.
+  if (!catalog && !manual) {
     // A voice step, over M07: the consent, the recording, its transcription and their stops.
     if (voice.view.kind !== "idle" && voice.view.kind !== "refused")
       return (
@@ -683,6 +691,7 @@ export function ProductsSearch() {
         voice={voiceSlot}
         status={status}
         question={step?.kind === "question" ? step.question : null}
+        pending={held && step ? unconfirmedOf(held) : []}
         turn={held?.version ?? 0}
         results={results}
         none={step?.kind === "none" || (step?.kind === "products" && results.length === 0)}
@@ -700,12 +709,13 @@ export function ProductsSearch() {
         full={selection.items.length >= MOST_SELECTED}
         onReview={onReview}
         onNotListed={onNotListed}
+        onBrowse={guided.browse}
       />
     );
   }
   return (
     <ProductSearch
-      guideNote={guideView.kind === "catalog" && guideView.note}
+      guideNote={guideView.kind === "catalog" ? guideView.note : manual}
       header={header}
       place={placeOf(context, context.active)}
       role={rolesLine(context.active.roles)}
