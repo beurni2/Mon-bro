@@ -268,8 +268,8 @@ const thresholds = (crossed: Record<number, string>) =>
   [50, 80, 100].map((threshold) =>
     crossed[threshold] === undefined ? { threshold } : { threshold, crossed_at: crossed[threshold] },
   );
-const usageRow = (fields: object) => ({
-  provider: "cloudflare_workers_ai",
+/** A period's figures (StudioAiUsage's `total`, `by_mode`, `by_model` and `rows`): zero but for `fields`. */
+const usageFigures = (fields: object) => ({
   requests: 0,
   input_tokens: 0,
   output_tokens: 0,
@@ -280,6 +280,7 @@ const usageRow = (fields: object) => ({
   cost_usd_micros: 0,
   ...fields,
 });
+const usageRow = (fields: object) => usageFigures({ provider: "cloudflare_workers_ai", ...fields });
 const term = (fields: object) => ({
   version: 1,
   status: "active",
@@ -493,11 +494,85 @@ export const AI_EXAMPLES: Record<string, Examples> = {
   },
   getStudioAiUsage: {
     this_month: {
-      summary: "December so far, synthetic tries only",
+      summary: "December so far, synthetic tries only, with the test adapter apart",
       value: {
         period: "this_month",
         from: "2026-12-01T00:00:00Z",
         to: SERVER_TIME,
+        total: {
+          ...usageFigures({
+            requests: 1355,
+            input_tokens: 252_100,
+            output_tokens: 49_600,
+            audio_seconds: 2460,
+            cache_hits: 384,
+            errors: 6,
+            policy_rejects: 2,
+            latency_median_ms: 900,
+            latency_p95_ms: 2500,
+            cost_usd_micros: 30_812,
+          }),
+          // 384 cache hits over Granite's 1 240 calls and those 384, rounded down.
+          cache_share_basis_points: 2364,
+        },
+        by_mode: [
+          usageFigures({
+            mode: "individual_search",
+            requests: 1322,
+            input_tokens: 248_000,
+            output_tokens: 49_600,
+            audio_seconds: 2460,
+            cache_hits: 384,
+            errors: 6,
+            policy_rejects: 2,
+            latency_median_ms: 950,
+            latency_p95_ms: 2600,
+            cost_usd_micros: 30_805,
+            cache_share_basis_points: 2364,
+          }),
+          usageFigures({
+            requests: 33,
+            input_tokens: 4_100,
+            latency_median_ms: 120,
+            latency_p95_ms: 300,
+            cost_usd_micros: 7,
+          }),
+        ],
+        by_model: [
+          usageRow({
+            role: "language",
+            model: granite,
+            requests: 1240,
+            input_tokens: 248_000,
+            output_tokens: 49_600,
+            cache_hits: 384,
+            errors: 6,
+            policy_rejects: 2,
+            latency_median_ms: 900,
+            latency_p95_ms: 2400,
+            cost_usd_micros: 9_772,
+            cache_share_basis_points: 2364,
+          }),
+          usageRow({
+            role: "embedding",
+            model: gemma,
+            requests: 33,
+            input_tokens: 4_100,
+            latency_median_ms: 120,
+            latency_p95_ms: 300,
+            cost_usd_micros: 7,
+          }),
+          usageRow({
+            role: "speech",
+            model: whisper,
+            requests: 82,
+            audio_seconds: 2460,
+            latency_median_ms: 1800,
+            latency_p95_ms: 4100,
+            cost_usd_micros: 21_033,
+          }),
+        ],
+        test_adapter: usageFigures({ requests: 40, latency_median_ms: 2, latency_p95_ms: 4 }),
         rows: [
           usageRow({
             mode: "individual_search",
@@ -524,6 +599,15 @@ export const AI_EXAMPLES: Record<string, Examples> = {
             cost_usd_micros: 21_033,
           }),
           usageRow({
+            mode: "merchant_product_selection",
+            role: "language",
+            provider: "fake",
+            model: "fake",
+            requests: 40,
+            latency_median_ms: 2,
+            latency_p95_ms: 4,
+          }),
+          usageRow({
             role: "embedding",
             model: gemma,
             requests: 33,
@@ -532,14 +616,44 @@ export const AI_EXAMPLES: Record<string, Examples> = {
             latency_p95_ms: 300,
             cost_usd_micros: 7,
           }),
+        ],
+        server_time: SERVER_TIME,
+      },
+    },
+    last_month: {
+      summary: "November, up to, not including, December's first instant: the test adapter alone",
+      value: {
+        period: "last_month",
+        from: "2026-11-01T00:00:00Z",
+        to: "2026-12-01T00:00:00Z",
+        total: usageFigures({}),
+        by_mode: [],
+        by_model: [],
+        test_adapter: usageFigures({ requests: 12, latency_median_ms: 2, latency_p95_ms: 3 }),
+        rows: [
           usageRow({
-            mode: "merchant_product_selection",
+            mode: "individual_search",
             role: "language",
             provider: "fake",
             model: "fake",
-            requests: 40,
+            requests: 12,
+            latency_median_ms: 2,
+            latency_p95_ms: 3,
           }),
         ],
+        server_time: SERVER_TIME,
+      },
+    },
+    empty: {
+      summary: "No AI use today",
+      value: {
+        period: "today",
+        from: "2026-12-02T00:00:00Z",
+        to: SERVER_TIME,
+        total: usageFigures({}),
+        by_mode: [],
+        by_model: [],
+        rows: [],
         server_time: SERVER_TIME,
       },
     },
@@ -559,7 +673,7 @@ export const AI_EXAMPLES: Record<string, Examples> = {
             category: categories.electronique,
             term: "chargeur rapide",
             searches: 4,
-            last_searched_on: "2026-11-30",
+            last_searched_on: "2026-12-01",
           },
         ],
         server_time: SERVER_TIME,

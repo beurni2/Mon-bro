@@ -1941,7 +1941,7 @@
       "post": {
         "operationId": "createOfferGuidance",
         "summary": "Start a shop's guidance on a lead's offer",
-        "description": "From M06 (ai §7.2): a session in the private offer's mode, bound to the branch and the lead at its current revision, holding the lead as `getLead` shows it, never the budget or the buyer (T8, T68). For staff of the branch holding `answer_requests` (T20), as `createOffer` is: the predicate first, so a request the branch can't read answers NOT_FOUND exactly as a missing one (T7, T65), one the predicate doesn't admit it to, or no longer open, unless the branch offered on it, and it never learns of a newer revision; a lead of the branch's that ended answers STATE_CONFLICT (FQ69); then a session on a revision the request has left, OFFER_STALE, and the shop starts one on the current revision. Others of its staff get FORBIDDEN. With `ai_merchant_guidance` off for the branch or inference stopped, AI_UNAVAILABLE, and M06's form works as built (T69). M06 takes no voice in Stage 2A.",
+        "description": "From M06 (ai §7.2): a session in the private offer's mode, bound to the branch and the lead at its current revision, holding the lead as `getLead` shows it, never the budget or the buyer (T8, T68). For staff of the branch holding `answer_requests` (T20), as `createOffer` is: the predicate first, so a request the branch can't read answers NOT_FOUND exactly as a missing one (T7, T65), one the predicate doesn't admit it to, or no longer open, unless the branch offered on it, and it never learns of a newer revision; a lead of the branch's that ended answers STATE_CONFLICT (FQ69); then a session on a revision the request has left, OFFER_STALE, and the shop starts one on the current revision. Others of its staff get FORBIDDEN. With `ai_merchant_guidance` off (one switch for Mon Bro as a whole, at the `platform` scope) or inference stopped, AI_UNAVAILABLE, and M06's form works as built (T69). M06 takes no voice in Stage 2A.",
         "parameters": [
           {
             "name": "branch_id",
@@ -4866,7 +4866,7 @@
       "post": {
         "operationId": "createProductSelectionGuidance",
         "summary": "Start a shop's Mes produits search session",
-        "description": "For M07's search (ai §3, §19; cat §5.2): a session in Mes produits' mode, bound to the branch. For staff of the branch holding a catalog task, as `registerBranchProducts` is (the owner, a manager, a sales clerk; FQ41; T20): others of its staff get FORBIDDEN, anyone else NOT_FOUND (T7). With `ai_merchant_guidance` off for the branch or inference stopped, AI_UNAVAILABLE, and M07 searches by words as today (T69).",
+        "description": "For M07's search (ai §3, §19; cat §5.2): a session in Mes produits' mode, bound to the branch. For staff of the branch holding a catalog task, as `registerBranchProducts` is (the owner, a manager, a sales clerk; FQ41; T20): others of its staff get FORBIDDEN, anyone else NOT_FOUND (T7). With `ai_merchant_guidance` off (one switch for Mon Bro as a whole, at the `platform` scope) or inference stopped, AI_UNAVAILABLE, and M07 searches by words as today (T69).",
         "parameters": [
           {
             "name": "branch_id",
@@ -29129,7 +29129,7 @@
                           },
                           "term": "chargeur rapide",
                           "searches": 4,
-                          "last_searched_on": "2026-11-30"
+                          "last_searched_on": "2026-12-01"
                         }
                       ],
                       "server_time": "2026-12-02T08:40:00Z"
@@ -29266,46 +29266,40 @@
                 },
                 "examples": {
                   "this_month": {
-                    "summary": "December so far, synthetic tries only",
+                    "summary": "December so far, synthetic tries only, with the test adapter apart",
                     "value": {
                       "period": "this_month",
                       "from": "2026-12-01T00:00:00Z",
                       "to": "2026-12-02T08:40:00Z",
-                      "rows": [
+                      "total": {
+                        "requests": 1355,
+                        "input_tokens": 252100,
+                        "output_tokens": 49600,
+                        "audio_seconds": 2460,
+                        "cache_hits": 384,
+                        "errors": 6,
+                        "policy_rejects": 2,
+                        "cost_usd_micros": 30812,
+                        "latency_median_ms": 900,
+                        "latency_p95_ms": 2500,
+                        "cache_share_basis_points": 2364
+                      },
+                      "by_mode": [
                         {
-                          "provider": "cloudflare_workers_ai",
-                          "requests": 1240,
+                          "requests": 1322,
                           "input_tokens": 248000,
                           "output_tokens": 49600,
-                          "audio_seconds": 0,
+                          "audio_seconds": 2460,
                           "cache_hits": 384,
                           "errors": 6,
                           "policy_rejects": 2,
-                          "cost_usd_micros": 9772,
+                          "cost_usd_micros": 30805,
                           "mode": "individual_search",
-                          "role": "language",
-                          "model": "@cf/ibm-granite/granite-4.0-h-micro",
-                          "latency_median_ms": 900,
-                          "latency_p95_ms": 2400
+                          "latency_median_ms": 950,
+                          "latency_p95_ms": 2600,
+                          "cache_share_basis_points": 2364
                         },
                         {
-                          "provider": "cloudflare_workers_ai",
-                          "requests": 82,
-                          "input_tokens": 0,
-                          "output_tokens": 0,
-                          "audio_seconds": 2460,
-                          "cache_hits": 0,
-                          "errors": 0,
-                          "policy_rejects": 0,
-                          "cost_usd_micros": 21033,
-                          "mode": "individual_search",
-                          "role": "speech",
-                          "model": "@cf/openai/whisper-large-v3-turbo",
-                          "latency_median_ms": 1800,
-                          "latency_p95_ms": 4100
-                        },
-                        {
-                          "provider": "cloudflare_workers_ai",
                           "requests": 33,
                           "input_tokens": 4100,
                           "output_tokens": 0,
@@ -29314,13 +29308,104 @@
                           "errors": 0,
                           "policy_rejects": 0,
                           "cost_usd_micros": 7,
+                          "latency_median_ms": 120,
+                          "latency_p95_ms": 300
+                        }
+                      ],
+                      "by_model": [
+                        {
+                          "requests": 1240,
+                          "input_tokens": 248000,
+                          "output_tokens": 49600,
+                          "audio_seconds": 0,
+                          "cache_hits": 384,
+                          "errors": 6,
+                          "policy_rejects": 2,
+                          "cost_usd_micros": 9772,
+                          "provider": "cloudflare_workers_ai",
+                          "role": "language",
+                          "model": "@cf/ibm-granite/granite-4.0-h-micro",
+                          "latency_median_ms": 900,
+                          "latency_p95_ms": 2400,
+                          "cache_share_basis_points": 2364
+                        },
+                        {
+                          "requests": 33,
+                          "input_tokens": 4100,
+                          "output_tokens": 0,
+                          "audio_seconds": 0,
+                          "cache_hits": 0,
+                          "errors": 0,
+                          "policy_rejects": 0,
+                          "cost_usd_micros": 7,
+                          "provider": "cloudflare_workers_ai",
                           "role": "embedding",
                           "model": "@cf/google/embeddinggemma-2",
                           "latency_median_ms": 120,
                           "latency_p95_ms": 300
                         },
                         {
-                          "provider": "fake",
+                          "requests": 82,
+                          "input_tokens": 0,
+                          "output_tokens": 0,
+                          "audio_seconds": 2460,
+                          "cache_hits": 0,
+                          "errors": 0,
+                          "policy_rejects": 0,
+                          "cost_usd_micros": 21033,
+                          "provider": "cloudflare_workers_ai",
+                          "role": "speech",
+                          "model": "@cf/openai/whisper-large-v3-turbo",
+                          "latency_median_ms": 1800,
+                          "latency_p95_ms": 4100
+                        }
+                      ],
+                      "test_adapter": {
+                        "requests": 40,
+                        "input_tokens": 0,
+                        "output_tokens": 0,
+                        "audio_seconds": 0,
+                        "cache_hits": 0,
+                        "errors": 0,
+                        "policy_rejects": 0,
+                        "cost_usd_micros": 0,
+                        "latency_median_ms": 2,
+                        "latency_p95_ms": 4
+                      },
+                      "rows": [
+                        {
+                          "requests": 1240,
+                          "input_tokens": 248000,
+                          "output_tokens": 49600,
+                          "audio_seconds": 0,
+                          "cache_hits": 384,
+                          "errors": 6,
+                          "policy_rejects": 2,
+                          "cost_usd_micros": 9772,
+                          "provider": "cloudflare_workers_ai",
+                          "mode": "individual_search",
+                          "role": "language",
+                          "model": "@cf/ibm-granite/granite-4.0-h-micro",
+                          "latency_median_ms": 900,
+                          "latency_p95_ms": 2400
+                        },
+                        {
+                          "requests": 82,
+                          "input_tokens": 0,
+                          "output_tokens": 0,
+                          "audio_seconds": 2460,
+                          "cache_hits": 0,
+                          "errors": 0,
+                          "policy_rejects": 0,
+                          "cost_usd_micros": 21033,
+                          "provider": "cloudflare_workers_ai",
+                          "mode": "individual_search",
+                          "role": "speech",
+                          "model": "@cf/openai/whisper-large-v3-turbo",
+                          "latency_median_ms": 1800,
+                          "latency_p95_ms": 4100
+                        },
+                        {
                           "requests": 40,
                           "input_tokens": 0,
                           "output_tokens": 0,
@@ -29329,11 +29414,102 @@
                           "errors": 0,
                           "policy_rejects": 0,
                           "cost_usd_micros": 0,
+                          "provider": "fake",
                           "mode": "merchant_product_selection",
                           "role": "language",
-                          "model": "fake"
+                          "model": "fake",
+                          "latency_median_ms": 2,
+                          "latency_p95_ms": 4
+                        },
+                        {
+                          "requests": 33,
+                          "input_tokens": 4100,
+                          "output_tokens": 0,
+                          "audio_seconds": 0,
+                          "cache_hits": 0,
+                          "errors": 0,
+                          "policy_rejects": 0,
+                          "cost_usd_micros": 7,
+                          "provider": "cloudflare_workers_ai",
+                          "role": "embedding",
+                          "model": "@cf/google/embeddinggemma-2",
+                          "latency_median_ms": 120,
+                          "latency_p95_ms": 300
                         }
                       ],
+                      "server_time": "2026-12-02T08:40:00Z"
+                    }
+                  },
+                  "last_month": {
+                    "summary": "November, up to, not including, December's first instant: the test adapter alone",
+                    "value": {
+                      "period": "last_month",
+                      "from": "2026-11-01T00:00:00Z",
+                      "to": "2026-12-01T00:00:00Z",
+                      "total": {
+                        "requests": 0,
+                        "input_tokens": 0,
+                        "output_tokens": 0,
+                        "audio_seconds": 0,
+                        "cache_hits": 0,
+                        "errors": 0,
+                        "policy_rejects": 0,
+                        "cost_usd_micros": 0
+                      },
+                      "by_mode": [],
+                      "by_model": [],
+                      "test_adapter": {
+                        "requests": 12,
+                        "input_tokens": 0,
+                        "output_tokens": 0,
+                        "audio_seconds": 0,
+                        "cache_hits": 0,
+                        "errors": 0,
+                        "policy_rejects": 0,
+                        "cost_usd_micros": 0,
+                        "latency_median_ms": 2,
+                        "latency_p95_ms": 3
+                      },
+                      "rows": [
+                        {
+                          "requests": 12,
+                          "input_tokens": 0,
+                          "output_tokens": 0,
+                          "audio_seconds": 0,
+                          "cache_hits": 0,
+                          "errors": 0,
+                          "policy_rejects": 0,
+                          "cost_usd_micros": 0,
+                          "provider": "fake",
+                          "mode": "individual_search",
+                          "role": "language",
+                          "model": "fake",
+                          "latency_median_ms": 2,
+                          "latency_p95_ms": 3
+                        }
+                      ],
+                      "server_time": "2026-12-02T08:40:00Z"
+                    }
+                  },
+                  "empty": {
+                    "summary": "No AI use today",
+                    "value": {
+                      "period": "today",
+                      "from": "2026-12-02T00:00:00Z",
+                      "to": "2026-12-02T08:40:00Z",
+                      "total": {
+                        "requests": 0,
+                        "input_tokens": 0,
+                        "output_tokens": 0,
+                        "audio_seconds": 0,
+                        "cache_hits": 0,
+                        "errors": 0,
+                        "policy_rejects": 0,
+                        "cost_usd_micros": 0
+                      },
+                      "by_mode": [],
+                      "by_model": [],
+                      "rows": [],
                       "server_time": "2026-12-02T08:40:00Z"
                     }
                   }
@@ -47950,7 +48126,7 @@
         ]
       },
       "AiUsagePeriod": {
-        "description": "The periods usage is counted over, in UTC: today, the last 7 days, this month and last month.",
+        "description": "The periods usage is counted over, in UTC, Africa/Ouagadougou's time: today, from its 00:00; the last 7 days, today and the six days before it, from 00:00 six days ago; this month, from its first instant; each up to now; and last month, whole.",
         "type": "string",
         "enum": [
           "today",
@@ -59787,12 +59963,15 @@
         }
       },
       "StudioAiUsage": {
-        "description": "AI usage over a period, by mode, role and model (ai §17; cat §13.3), as counts and aggregates only: never a search, a transcript, a prompt, a budget or a person (T68). A row with no `mode` is the catalog's indexing (ADR-048). The test adapter's use is listed at no cost.",
+        "description": "AI usage over a period, by mode, role and model (ai §17; cat §13.3), as counts and aggregates only: never a search, a transcript, a prompt, a budget or a person (T68). A row or a mode with no `mode` is the catalog's indexing (ADR-048). The API counts, sums and divides, so Studio adds nothing up: `total`, `by_mode` and `by_model` count the live providers' calls and cache answers (every provider but `fake`), `test_adapter` the test adapter's apart, each median and 95th percentile worked out from the calls themselves, never from the rows'.",
         "type": "object",
         "required": [
           "period",
           "from",
           "to",
+          "total",
+          "by_mode",
+          "by_model",
           "rows",
           "server_time"
         ],
@@ -59804,13 +59983,319 @@
             "type": "string",
             "format": "date-time",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
-            "description": "The period's start."
+            "description": "The period's start, included."
           },
           "to": {
             "type": "string",
             "format": "date-time",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
-            "description": "Its end: now, for an open period."
+            "description": "The period's end, excluded: a period runs from `from` up to, not including, `to`. For an open period (today, the last 7 days, this month), now, the answer's `server_time`; for last month, this month's first instant, so November's runs to 2026-12-01T00:00:00Z."
+          },
+          "total": {
+            "type": "object",
+            "required": [
+              "requests",
+              "input_tokens",
+              "output_tokens",
+              "audio_seconds",
+              "cache_hits",
+              "errors",
+              "policy_rejects",
+              "cost_usd_micros"
+            ],
+            "properties": {
+              "requests": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Calls to the model, whatever their outcome; a cache answer isn't one (`cache_hits` counts those)."
+              },
+              "input_tokens": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "A language or embedding model's input, in the provider's tokens: a count, never a credential."
+              },
+              "output_tokens": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "A language model's output, in the provider's tokens: a count, never a credential."
+              },
+              "audio_seconds": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Speech transcribed."
+              },
+              "cache_hits": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Answers served from the validated cache, with no call: a language model's alone, since the cache answers neither an embedding nor a transcription (ai §15.1)."
+              },
+              "errors": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Calls that failed or timed out."
+              },
+              "policy_rejects": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Calls whose answer validation refused (ai §16.2): their de-identified records are Stage 8's."
+              },
+              "latency_median_ms": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The calls' median, cache answers left out: a latency one of them took (the nearest rank, `percentile_disc`), worked out from the calls themselves. Absent when these figures count no call."
+              },
+              "latency_p95_ms": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The calls' 95th percentile, cache answers left out, the same way. Absent when these figures count no call."
+              },
+              "cost_usd_micros": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The period's cost. In whole micro-dollars (US$ 0.000001), never a float (FQ95)."
+              },
+              "cache_share_basis_points": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 10000,
+                "description": "The cache's share of the answers it could give: cache hits over a language model's calls and the cache hits together, in hundredths of a percent, rounded down (2 364 is 23,64 %). Absent where there was neither a language model's call nor a cache hit to count (Studio shows it as not applying): the catalog's indexing, an embedding or speech model, a mode whose language calls all went to the test adapter."
+              }
+            },
+            "description": "The whole period, every mode, role and model, the test adapter's left out."
+          },
+          "by_mode": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "requests",
+                "input_tokens",
+                "output_tokens",
+                "audio_seconds",
+                "cache_hits",
+                "errors",
+                "policy_rejects",
+                "cost_usd_micros"
+              ],
+              "properties": {
+                "mode": {
+                  "$ref": "#/components/schemas/AiMode"
+                },
+                "requests": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Calls to the model, whatever their outcome; a cache answer isn't one (`cache_hits` counts those)."
+                },
+                "input_tokens": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "A language or embedding model's input, in the provider's tokens: a count, never a credential."
+                },
+                "output_tokens": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "A language model's output, in the provider's tokens: a count, never a credential."
+                },
+                "audio_seconds": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Speech transcribed."
+                },
+                "cache_hits": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Answers served from the validated cache, with no call: a language model's alone, since the cache answers neither an embedding nor a transcription (ai §15.1)."
+                },
+                "errors": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Calls that failed or timed out."
+                },
+                "policy_rejects": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Calls whose answer validation refused (ai §16.2): their de-identified records are Stage 8's."
+                },
+                "latency_median_ms": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "The calls' median, cache answers left out: a latency one of them took (the nearest rank, `percentile_disc`), worked out from the calls themselves. Absent when these figures count no call."
+                },
+                "latency_p95_ms": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "The calls' 95th percentile, cache answers left out, the same way. Absent when these figures count no call."
+                },
+                "cost_usd_micros": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "The period's cost. In whole micro-dollars (US$ 0.000001), never a float (FQ95)."
+                },
+                "cache_share_basis_points": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 10000,
+                  "description": "The cache's share of the answers it could give: cache hits over a language model's calls and the cache hits together, in hundredths of a percent, rounded down (2 364 is 23,64 %). Absent where there was neither a language model's call nor a cache hit to count (Studio shows it as not applying): the catalog's indexing, an embedding or speech model, a mode whose language calls all went to the test adapter."
+                }
+              }
+            },
+            "description": "One item per mode with at least one call or cache answer on a live provider, the test adapter's left out: in AiMode's order, then the catalog's indexing (no `mode`)."
+          },
+          "by_model": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "role",
+                "provider",
+                "model",
+                "requests",
+                "input_tokens",
+                "output_tokens",
+                "audio_seconds",
+                "cache_hits",
+                "errors",
+                "policy_rejects",
+                "cost_usd_micros"
+              ],
+              "properties": {
+                "role": {
+                  "$ref": "#/components/schemas/AiRole"
+                },
+                "provider": {
+                  "$ref": "#/components/schemas/AiProvider"
+                },
+                "model": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120,
+                  "description": "The provider's model name: \"@cf/ibm-granite/granite-4.0-h-micro\", or \"fake\"."
+                },
+                "requests": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Calls to the model, whatever their outcome; a cache answer isn't one (`cache_hits` counts those)."
+                },
+                "input_tokens": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "A language or embedding model's input, in the provider's tokens: a count, never a credential."
+                },
+                "output_tokens": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "A language model's output, in the provider's tokens: a count, never a credential."
+                },
+                "audio_seconds": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Speech transcribed."
+                },
+                "cache_hits": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Answers served from the validated cache, with no call: a language model's alone, since the cache answers neither an embedding nor a transcription (ai §15.1)."
+                },
+                "errors": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Calls that failed or timed out."
+                },
+                "policy_rejects": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Calls whose answer validation refused (ai §16.2): their de-identified records are Stage 8's."
+                },
+                "latency_median_ms": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "The calls' median, cache answers left out: a latency one of them took (the nearest rank, `percentile_disc`), worked out from the calls themselves. Absent when these figures count no call."
+                },
+                "latency_p95_ms": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "The calls' 95th percentile, cache answers left out, the same way. Absent when these figures count no call."
+                },
+                "cost_usd_micros": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "The period's cost. In whole micro-dollars (US$ 0.000001), never a float (FQ95)."
+                },
+                "cache_share_basis_points": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 10000,
+                  "description": "The cache's share of the answers it could give: cache hits over a language model's calls and the cache hits together, in hundredths of a percent, rounded down (2 364 is 23,64 %). Absent where there was neither a language model's call nor a cache hit to count (Studio shows it as not applying): the catalog's indexing, an embedding or speech model, a mode whose language calls all went to the test adapter."
+                }
+              }
+            },
+            "description": "One item per live model with at least one call or cache answer, every mode together, the test adapter left out: by role in AiRole's order, then provider and model in code-point order."
+          },
+          "test_adapter": {
+            "type": "object",
+            "required": [
+              "requests",
+              "input_tokens",
+              "output_tokens",
+              "audio_seconds",
+              "cache_hits",
+              "errors",
+              "policy_rejects",
+              "cost_usd_micros"
+            ],
+            "properties": {
+              "requests": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Calls to the model, whatever their outcome; a cache answer isn't one (`cache_hits` counts those)."
+              },
+              "input_tokens": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "A language or embedding model's input, in the provider's tokens: a count, never a credential."
+              },
+              "output_tokens": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "A language model's output, in the provider's tokens: a count, never a credential."
+              },
+              "audio_seconds": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Speech transcribed."
+              },
+              "cache_hits": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Answers served from the validated cache, with no call: a language model's alone, since the cache answers neither an embedding nor a transcription (ai §15.1)."
+              },
+              "errors": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Calls that failed or timed out."
+              },
+              "policy_rejects": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Calls whose answer validation refused (ai §16.2): their de-identified records are Stage 8's."
+              },
+              "latency_median_ms": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The calls' median, cache answers left out: a latency one of them took (the nearest rank, `percentile_disc`), worked out from the calls themselves. Absent when these figures count no call."
+              },
+              "latency_p95_ms": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The calls' 95th percentile, cache answers left out, the same way. Absent when these figures count no call."
+              },
+              "cost_usd_micros": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The period's cost. In whole micro-dollars (US$ 0.000001), never a float (FQ95)."
+              }
+            },
+            "description": "The test adapter's use, every mode and role together, kept out of `total`, `by_mode` and `by_model`; it costs nothing. Absent when it wasn't used in the period."
           },
           "rows": {
             "type": "array",
@@ -59840,12 +60325,15 @@
                   "$ref": "#/components/schemas/AiProvider"
                 },
                 "model": {
-                  "type": "string"
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120,
+                  "description": "The provider's model name: \"@cf/ibm-granite/granite-4.0-h-micro\", or \"fake\"."
                 },
                 "requests": {
                   "type": "integer",
                   "minimum": 0,
-                  "description": "Calls to the model."
+                  "description": "Calls to the model, whatever their outcome; a cache answer isn't one (`cache_hits` counts those)."
                 },
                 "input_tokens": {
                   "type": "integer",
@@ -59865,7 +60353,7 @@
                 "cache_hits": {
                   "type": "integer",
                   "minimum": 0,
-                  "description": "Answers served from the validated cache, with no call."
+                  "description": "Answers served from the validated cache, with no call: a language model's alone, since the cache answers neither an embedding nor a transcription (ai §15.1)."
                 },
                 "errors": {
                   "type": "integer",
@@ -59875,17 +60363,17 @@
                 "policy_rejects": {
                   "type": "integer",
                   "minimum": 0,
-                  "description": "Answers refused by validation (ai §16.2): their de-identified records are Stage 8's."
+                  "description": "Calls whose answer validation refused (ai §16.2): their de-identified records are Stage 8's."
                 },
                 "latency_median_ms": {
                   "type": "integer",
                   "minimum": 0,
-                  "description": "Median, over the calls."
+                  "description": "The calls' median, cache answers left out: a latency one of them took (the nearest rank, `percentile_disc`), worked out from the calls themselves. Absent when these figures count no call."
                 },
                 "latency_p95_ms": {
                   "type": "integer",
                   "minimum": 0,
-                  "description": "95th percentile, over the calls."
+                  "description": "The calls' 95th percentile, cache answers left out, the same way. Absent when these figures count no call."
                 },
                 "cost_usd_micros": {
                   "type": "integer",
@@ -59893,7 +60381,8 @@
                   "description": "The period's cost. In whole micro-dollars (US$ 0.000001), never a float (FQ95)."
                 }
               }
-            }
+            },
+            "description": "One per mode, role, provider and model used, the test adapter's included: by mode as `by_mode` orders modes, then by role, provider and model as `by_model` orders models."
           },
           "server_time": {
             "type": "string",
