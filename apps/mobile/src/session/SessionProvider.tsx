@@ -20,6 +20,7 @@ import { onSessionEnded, queryClient } from "../api/client.ts";
 import { forgetDrafts } from "../pro/drafts.ts";
 import { forgetOffers } from "../pro/offerDrafts.ts";
 import { purgePicked } from "../pro/picked.ts";
+import { purgeRecordings } from "../requests/recorder.ts";
 import { API_URL, revoke } from "./api.ts";
 import {
   clearAccount,
@@ -71,6 +72,7 @@ export function SessionProvider({ children, initial }: { children: ReactNode; in
   useEffect(() => {
     if (initial) return;
     purgePicked();
+    purgeRecordings();
     readPending().catch(() => undefined);
     finishSignOut().catch(() => undefined);
     let live = true;
@@ -99,6 +101,7 @@ export function SessionProvider({ children, initial }: { children: ReactNode; in
         forgetOffers();
         forgetDrafts();
         purgePicked();
+        purgeRecordings();
         await emptyCache(queryClient).catch(() => undefined);
         toGuest();
       }),
@@ -120,6 +123,7 @@ export function SessionProvider({ children, initial }: { children: ReactNode; in
     if (stored) await saveRevocation(stored).catch(() => undefined);
     forgetDrafts();
     purgePicked();
+    purgeRecordings();
     await clearAccount().catch(() => undefined);
     await emptyCache(queryClient).catch(() => undefined);
     toGuest();

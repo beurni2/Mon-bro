@@ -104,6 +104,7 @@ import {
 } from "../screens/Compose.tsx";
 import { FindFamily, FindResults, type FindResultsProps } from "../screens/Find.tsx";
 import { FindGuided, GuideNote, type GuidedView } from "../screens/Guided.tsx";
+import { FindVoice, VoiceConsentCard, type FindVoiceProps, type VoiceSlot } from "../screens/Voice.tsx";
 import {
   SuggestContact,
   SuggestForm,
@@ -348,6 +349,7 @@ const overview = (props: Partial<OverviewProps>) => (
       loading={false}
       busy={false}
       onSave={noop}
+      voice={consentCard()}
       {...props}
     />
   </WithTabs>
@@ -911,7 +913,7 @@ const findFamily = () => (
 );
 
 /** B05 guided by the buyer's words (Stage 2A slice 3), as src/requests/FindFlow.tsx draws it. */
-const guided = (view: GuidedView, more: { resumed?: boolean } = {}) => (
+const guided = (view: GuidedView, more: { resumed?: boolean; voice?: VoiceSlot } = {}) => (
   <FindGuided
     onBack={noop}
     words={labGuide.words}
@@ -932,6 +934,39 @@ const guided = (view: GuidedView, more: { resumed?: boolean } = {}) => (
   />
 );
 const guideReview: GuidedView = { kind: "review", rows: labGuide.rows, ready: false };
+/** B05's voice (Stage 2A slice 4), as src/requests/FindFlow.tsx draws it. */
+const voiceSlot = (mic: VoiceSlot["mic"], refused = false): VoiceSlot => ({
+  mic,
+  refused,
+  onMic: noop,
+  onSettings: noop,
+});
+const voiceStep = (view: FindVoiceProps["view"]) => (
+  <FindVoice
+    view={view}
+    words={labGuide.words}
+    onWords={noop}
+    onSearch={noop}
+    zones={fixtures.zones}
+    voice={voiceSlot({ kind: "ready" })}
+    onAccept={noop}
+    onStop={noop}
+    onWrite={noop}
+    onRetry={noop}
+    onAgain={noop}
+    onEdit={noop}
+    onGo={noop}
+  />
+);
+/** B29 / Transcription vocale, as Mes préférences draws it under Mes zones. */
+const consentCard = (offline = false) => (
+  <VoiceConsentCard
+    card={{ kind: "given", at: labGuide.consentedAt, earlier: false, busy: false, offline, failed: false }}
+    now={labServerTime}
+    onWithdraw={noop}
+    onRetry={noop}
+  />
+);
 
 /** Part 4d: Ben's draft as it waits on his suggestion (F11, F12, F26 to F28): the television, Neuf,
  * one. */
@@ -1739,6 +1774,16 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B05-session-expiree": () => guided({ kind: "expired", canContinue: true }),
   "B05-reprise": () => guided(guideReview, { resumed: true }),
   "B05-guidage-trop-d-essais": () => guided({ kind: "limited", wait: labGuide.wait }),
+  "B05-micro": () => findResults({ words: labGuide.words, voice: voiceSlot({ kind: "ready" }) }),
+  "B05-media-refuse": () => guided({ kind: "describe" }, { voice: voiceSlot({ kind: "ready" }, true) }),
+  "B05-consentement": () => voiceStep({ kind: "consent", version: 1, busy: false, failed: false }),
+  "B05-enregistrement": () => voiceStep({ kind: "recording", left: 18, starting: false }),
+  "B05-transcription-en-cours": () => voiceStep({ kind: "sending" }),
+  "B05-transcription": () => voiceStep({ kind: "transcript", text: labGuide.heard }),
+  "B05-parole-pas-claire": () => voiceStep({ kind: "unclear" }),
+  "B05-enregistrement-interrompu": () => voiceStep({ kind: "interrupted" }),
+  "B05-transcription-impossible": () => voiceStep({ kind: "failed", retry: true, why: "transcription" }),
+  "B05-voix-indisponible": () => guided({ kind: "describe" }, { voice: voiceSlot({ kind: "held", why: "offline" }) }),
   "B06-etape-1": () => compose({}),
   "B06-etape-1-bas": () => atEnd(compose({})),
   "B06-quantite-modifiee": () => atEnd(compose({ terms: { ...labCompose.terms, quantity: "2" } })),
@@ -2161,7 +2206,9 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       />
     </WithTabs>
   ),
-  "B29-hors-connexion": () => overview({ offline: true, stale: { refreshedAt: labServerTime, onRetry: noop } }),
+  "B29-hors-connexion": () =>
+    overview({ offline: true, stale: { refreshedAt: labServerTime, onRetry: noop }, voice: consentCard(true) }),
+  "B29-transcription-vocale": () => atEnd(overview({})),
   "B29-recuperation-necessaire": () => <Recovery onBack={noop} onSupport={noop} />,
   "B29-zones-invite": () => (
     <WithTabs active="moi">

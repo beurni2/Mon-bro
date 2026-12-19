@@ -56,7 +56,9 @@ import { failureOf } from "../prefs/save.ts";
 import { useBuyerScope } from "../prefs/scope.ts";
 import { FindFamily, FindResults, type FindStopped } from "../screens/Find.tsx";
 import { FindGuided, GuideNote, GuideTapStop, type GuidedView, type TapStop } from "../screens/Guided.tsx";
+import { FindVoice, type VoiceSlot } from "../screens/Voice.tsx";
 import { useSession } from "../session/SessionProvider.tsx";
+import { useVoice } from "./dictation.ts";
 import { MOST_WORDS, useFindDraft, type Chosen, type FindDraft } from "./draft.ts";
 import {
   categoryOf,
@@ -692,6 +694,11 @@ function useGuide({
       next();
       toCatalog(null, lastWords.current);
     },
+    /** The voice heard SESSION_EXPIRED: B05 / Session expirée, as a message's would. */
+    expired: (session: IntentGuidanceBody) => {
+      next();
+      expire(session);
+    },
     /** A step B05 can't draw: the catalog's search, with its line. */
     unusable: () => {
       next();
@@ -725,6 +732,7 @@ export function FindSearch() {
   const close = useClose();
   const choose = useChoose();
   const suggest = useChoose(SUGGEST);
+  const online = useOnline();
   // The words typed and the words searched both start from the draft once it's read; words typed
   // before it's read are the buyer's, and the draft's aren't searched under them.
   const [typed, setTyped] = useState<string | null>(null);
@@ -863,6 +871,25 @@ export function FindSearch() {
   // The guidance's step, drawn only through the app's components (T67): its schema's labels and
   // choices, or the catalog's categories, read first when it asks by them or holds requirements.
   const session = scope.signedIn && guide.view === "ready" ? guide.session : null;
+  // B05's voice (slice 4): beside the words while the guidance draws a step; its transcript, once
+  // the buyer continues, goes to the session as typed words do.
+  const voice = useVoice({
+    send,
+    online,
+    session,
+    onHeard: (text) => {
+      setTyped(text);
+      keepWords(text);
+      void guidance.say(text);
+    },
+    onExpired: guidance.expired,
+  });
+  const voiceSlot: VoiceSlot = {
+    mic: voice.mic,
+    refused: voice.view.kind === "refused",
+    onMic: voice.start,
+    onSettings: voice.openSettings,
+  };
   const needs = session ? needsOf(session) : null;
   const categoryId = session ? categoryOf(session) : null;
   const schema = useQuery({
@@ -971,7 +998,28 @@ export function FindSearch() {
       onConfirm: (row: Row) => void guidance.tap(confirmOf(row)),
       onClear: (row: Row) => void guidance.tap(clearOf(row)),
       onManual: guidance.manual,
+      voice: voiceSlot,
     };
+    // A voice step, over B05: the consent, the recording, its transcription and their stops.
+    if (voice.view.kind !== "idle" && voice.view.kind !== "refused") {
+      return (
+        <FindVoice
+          view={voice.view}
+          words={words}
+          onWords={setTyped}
+          onSearch={onSearch}
+          zones={scope.zones}
+          voice={voiceSlot}
+          onAccept={voice.accept}
+          onStop={voice.stop}
+          onWrite={voice.write}
+          onRetry={voice.retry}
+          onAgain={voice.start}
+          onEdit={voice.edit}
+          onGo={voice.go}
+        />
+      );
+    }
     // The phone known offline before the words went, or at the opening with the draft's words: B05 /
     // Brouillon hors ligne, with the time the draft kept them, and "Réessayer" opens or sends once.
     if (guide.view === "offline") {
@@ -1030,6 +1078,7 @@ export function FindSearch() {
               {tapStopped}
             </>
           }
+          voice={voiceSlot}
           now={new Date().toISOString()}
         />
       );

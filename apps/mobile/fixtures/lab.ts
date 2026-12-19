@@ -575,6 +575,10 @@ const guideResolution = {
 };
 export const labGuide = {
   words: "télé 43 pouces smart wifi, full hd si possible, 150 000 maximum",
+  /** B05 / Transcription: a synthetic transcript, as the speech provider might hear Ben's words. */
+  heard: "télé 43 pouces smart avec le wifi pas plus de 150 000",
+  /** B29 / Transcription vocale: when Ben consented. */
+  consentedAt: "2026-12-02T10:05:00Z",
   rows: [
     { field: "product" as const, entry: tvFamily, entryId: tvFamily.id, version: 1, pending: true },
     {

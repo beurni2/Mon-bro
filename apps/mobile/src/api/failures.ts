@@ -33,6 +33,11 @@ export const RULE_CODES = [
   // session 24 hours after its last change (FQ98).
   "AI_UNAVAILABLE",
   "SESSION_EXPIRED",
+  // Slice 4 (B05's voice; ai §11.1; FQ96): the account's consent withdrawn or not current, a recording
+  // past 30 seconds (FQ60), speech too unclear to transcribe.
+  "VOICE_CONSENT_REQUIRED",
+  "AUDIO_TOO_LONG",
+  "AUDIO_UNCLEAR",
 ] as const satisfies readonly ErrorCodeName[];
 export type RuleCode = (typeof RULE_CODES)[number];
 

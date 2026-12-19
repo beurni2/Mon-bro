@@ -279,6 +279,24 @@ export const world: {
    * server keeps it, the answers a test lines up for the next messages (`understoodTurn` when none),
    * and the steps for the next taps (the fake's own when none). */
   guidance: { on: boolean; session: FakeGuidance | null; next: GuidanceTurn[]; afterTaps: GuidanceStep[] };
+  /** Slice 4 (B05's voice): whether sessions offer voice, the account's consent and the disclosure
+   * in force, the recordings issued (their declared size, whether their bytes arrived), and what the
+   * next transcriptions answer: a transcript, or a refusal's code (`transcript` when none). */
+  voice: {
+    on: boolean;
+    disclosure: number;
+    consent: {
+      state: "none" | "given" | "withdrawn";
+      given_version?: number;
+      given_at?: string;
+      withdrawn_at?: string;
+    };
+    recordings: Map<string, { byte_size: number; stored: boolean; text?: string }>;
+    heard: string[];
+    /** Which recording each creation's key issued, for its replays; the last issued. */
+    issued: Map<string, string>;
+    last?: string;
+  };
 } = {
   profile: newAccount(),
   open: {},
@@ -327,6 +345,7 @@ export const world: {
   reviews: {},
   notReviewable: [],
   guidance: { on: false, session: null, next: [], afterTaps: [] },
+  voice: newVoice(),
 };
 
 const branchBody = (branch: Branch) => ({
@@ -970,6 +989,20 @@ export function published(more: Partial<FakeIntent> = {}): FakeIntent {
 
 /** Storage's signed URL: one `PUT` of the declared type and size, never over an earlier file. */
 function storageAnswer(method: string, path: string, headers: Record<string, string>, bytes: number): Response {
+  const voice = /^\/upload\/sign\/voice\/([^/]+)$/.exec(path)?.[1];
+  if (voice !== undefined) {
+    const recording = world.voice.recordings.get(voice);
+    if (method !== "PUT" || !recording) return new Response(null, { status: 404 });
+    if (recording.stored) return new Response(null, { status: 409 });
+    if (
+      headers["Content-Type"] !== "audio/mp4" ||
+      headers["Cache-Control"] !== "no-store" ||
+      bytes !== recording.byte_size
+    )
+      return new Response(null, { status: 400 });
+    recording.stored = true;
+    return new Response(null, { status: 200 });
+  }
   const upload = world.uploads.get(/^\/upload\/sign\/pending\/([^/]+)$/.exec(path)?.[1] ?? "");
   if (method !== "PUT" || !upload) return new Response(null, { status: 404 });
   if (upload.status !== "pending") return new Response(null, { status: 409 });
@@ -3302,6 +3335,79 @@ function guidanceTap(session: FakeGuidance, body: Record<string, unknown>): Resp
   }
 }
 
+/** What a transcription heard when a test lined nothing up: the contract example's words. */
+export const HEARD = "télé 43 pouces avec wifi";
+
+function newVoice(): (typeof world)["voice"] {
+  return { on: false, disclosure: 1, consent: { state: "none" }, recordings: new Map(), heard: [], issued: new Map() };
+}
+
+const consentBody = () => {
+  const { consent, disclosure } = world.voice;
+  return {
+    ...consent,
+    disclosure_version: disclosure,
+    current: consent.state === "given" && consent.given_version === disclosure,
+    server_time: SERVER_TIME,
+  };
+};
+
+/** The voice consent and a session's recordings, as the contract describes them (slice 4). */
+function voiceAnswer(method: string, path: string, body: unknown): Response | null {
+  if (path === "/v1/me/voice-consent" && method === "GET") return json(200, consentBody());
+  if (path === "/v1/me/voice-consent" && method === "POST") {
+    const shown = (body as { disclosure_version?: unknown } | undefined)?.disclosure_version;
+    if (shown !== world.voice.disclosure) return refusal(409, "STATE_CONFLICT");
+    world.voice.consent = { state: "given", given_version: world.voice.disclosure, given_at: SERVER_TIME };
+    return json(201, consentBody());
+  }
+  if (path === "/v1/me/voice-consent/withdrawal" && method === "POST") {
+    if (world.voice.consent.state === "given")
+      world.voice.consent = { ...world.voice.consent, state: "withdrawn", withdrawn_at: SERVER_TIME };
+    return json(201, consentBody());
+  }
+  const route = /^\/v1\/intent-guidance\/([^/]+)\/recordings(?:\/([^/]+)\/transcription)?$/.exec(path);
+  if (!route || method !== "POST") return null;
+  const [, id, recordingId] = route;
+  const session = world.guidance.session;
+  if (!session || session.id !== id) return refusal(404, "NOT_FOUND");
+  if (!world.voice.on) return refusal(409, "AI_UNAVAILABLE");
+  if (!consentBody().current) return refusal(409, "VOICE_CONSENT_REQUIRED");
+  if (session.status === "expired") return refusal(409, "SESSION_EXPIRED");
+  if (["completed", "discarded", "failed"].includes(session.status)) return refusal(409, "STATE_CONFLICT");
+  if (recordingId === undefined) {
+    const sent = body as { content_type?: string; byte_size?: number; duration_ms?: number };
+    if (sent.content_type !== "audio/mp4") return refusal(422, "INVALID_REQUEST", { param: "content_type" });
+    if (typeof sent.byte_size !== "number" || sent.byte_size < 1 || sent.byte_size > 1_000_000)
+      return refusal(422, "INVALID_REQUEST", { param: "byte_size" });
+    if (typeof sent.duration_ms !== "number" || sent.duration_ms < 1)
+      return refusal(422, "INVALID_REQUEST", { param: "duration_ms" });
+    if (sent.duration_ms > 30_000) return refusal(422, "AUDIO_TOO_LONG");
+    const recording = `rec_${String(world.voice.recordings.size + 1)}`;
+    world.voice.recordings.set(recording, { byte_size: sent.byte_size, stored: false });
+    world.voice.last = recording;
+    return json(201, {
+      recording_id: recording,
+      upload_url: `https://${STORAGE}/upload/sign/voice/${recording}?token=ticket-sentinel-${recording}`,
+      headers: [
+        { name: "Content-Type", value: "audio/mp4" },
+        { name: "Cache-Control", value: "no-store" },
+      ],
+      expires_at: "2026-12-09T08:15:00.000Z",
+      server_time: SERVER_TIME,
+    });
+  }
+  const recording = world.voice.recordings.get(recordingId);
+  if (!recording) return refusal(404, "NOT_FOUND");
+  if (recording.text !== undefined) return refusal(409, "STATE_CONFLICT");
+  if (!recording.stored) return refusal(409, "MEDIA_NOT_READY", { param: "recording_id" });
+  const heard = world.voice.heard.shift() ?? HEARD;
+  const status: Record<string, number> = { RATE_LIMITED: 429, AUDIO_TOO_LONG: 422, AUDIO_UNCLEAR: 422 };
+  if (/^[A-Z_]+$/.test(heard)) return refusal(status[heard] ?? 409, heard);
+  recording.text = heard;
+  return json(201, { recording_id: recordingId, text: heard, server_time: SERVER_TIME });
+}
+
 function guidanceAnswer(method: string, path: string, ifMatch: string | undefined, body: unknown): Response | null {
   if (method === "POST" && path === "/v1/intent-guidance") {
     if (!world.guidance.on) return refusal(409, "AI_UNAVAILABLE");
@@ -3317,7 +3423,7 @@ function guidanceAnswer(method: string, path: string, ifMatch: string | undefine
       step: guidanceStep("describe", "describe_need"),
       terms: { requirements: [], unknown_keys: [] },
       candidates: [],
-      voice_available: false,
+      voice_available: world.voice.on,
       messages_left: 30,
       created_at: now,
       expires_at: new Date(Date.parse(now) + GUIDANCE_DAY).toISOString(),
@@ -3395,6 +3501,7 @@ export function answer(
     reservationsAnswer(method, path, query, ifMatch, body) ??
     threadsAnswer(method, path, query, body) ??
     leadsAnswer(method, path, query) ??
+    voiceAnswer(method, path, body) ??
     guidanceAnswer(method, path, ifMatch, body) ??
     buyerAnswer(method, path, body);
   if (pro) return pro;
@@ -3504,6 +3611,7 @@ export async function installFakeApi(): Promise<void> {
   world.reviews = {};
   world.notReviewable = [];
   world.guidance = { on: false, session: null, next: [], afterTaps: [] };
+  world.voice = newVoice();
   sentCount = 0;
   resetFiles();
   backs.length = 0;
@@ -3554,10 +3662,19 @@ export async function installFakeApi(): Promise<void> {
       // The same key again: the first answer if the body is the same, else IDEMPOTENCY_MISMATCH.
       const id = `${method} ${url.pathname} ${key}`;
       const stored = world.receipts.get(id);
-      if (stored)
-        return stored.body === JSON.stringify(body) ? stored.response.clone() : refusal(409, "IDEMPOTENCY_MISMATCH");
+      if (stored) {
+        if (stored.body !== JSON.stringify(body)) return refusal(409, "IDEMPOTENCY_MISMATCH");
+        // createIntentGuidanceRecording's replay signs again until the file arrived, then answers
+        // STATE_CONFLICT (the contract).
+        const recording = world.voice.issued.get(id);
+        if (recording !== undefined && world.voice.recordings.get(recording)?.stored)
+          return refusal(409, "STATE_CONFLICT");
+        return stored.response.clone();
+      }
       const response = answer(method, url.pathname, url.searchParams, headers["If-Match"], body);
       if (response.ok) world.receipts.set(id, { body: JSON.stringify(body), response: response.clone() });
+      if (response.ok && /\/recordings$/u.test(url.pathname) && world.voice.last !== undefined)
+        world.voice.issued.set(id, world.voice.last);
       return response;
     };
     const reply = typeof queued === "function" ? queued(next) : (queued ?? next());

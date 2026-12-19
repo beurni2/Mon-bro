@@ -81,6 +81,9 @@ import type {
   VariantPage,
   Verification,
   ZoneList,
+  VoiceConsent,
+  VoiceRecordingTicket,
+  VoiceTranscript,
 } from "@monbro/contracts";
 
 export type MeBody = Static<typeof Me>;
@@ -192,6 +195,11 @@ export type IntentGuidanceBody = Static<typeof IntentGuidance>;
 export type IntentGuidanceCreateBody = Static<typeof IntentGuidanceCreate>;
 export type GuidanceMessageBody = Static<typeof GuidanceMessageCreate>;
 export type GuidanceAnswerBody = Static<typeof IntentGuidanceAnswer>;
+/** Slice 4 (B05's voice; B29): the account's consent to cloud transcription, a recording's upload
+ * URL, and its transcript, the buyer's own (T70). */
+export type VoiceConsentBody = Static<typeof VoiceConsent>;
+export type VoiceTicketBody = Static<typeof VoiceRecordingTicket>;
+export type VoiceTranscriptBody = Static<typeof VoiceTranscript>;
 /** An invitation waiting for the caller, with what it would give at its branch: the api lane adds
  * `capabilities` in its slice 7 (agreed 2026-12-10); until the contract has it, it may be absent. */
 export type InvitationBody = ProBody["invitations"][number];
@@ -1482,3 +1490,29 @@ export const isBranchPurchase = (value: unknown): value is BranchPurchaseBody =>
   (value.state === "collected" ? isReceipt(value.receipt) : isOptional(value.receipt, isReceipt)) &&
   isOptional(value.handed_over_by, oneOf("owner", "cashier")) &&
   isInstant(value.server_time);
+
+/** `getVoiceConsent`, `recordVoiceConsent`, `withdrawVoiceConsent`: the account's consent, with the
+ * disclosure in force, whose words the app holds by version (FQ96). */
+export const isVoiceConsent = (value: unknown): value is VoiceConsentBody =>
+  isObject(value) &&
+  oneOf("none", "given", "withdrawn")(value.state) &&
+  isWhole(value.disclosure_version, 1) &&
+  isOptional(value.given_version, (one) => isWhole(one, 1)) &&
+  typeof value.current === "boolean" &&
+  isOptional(value.given_at, isInstant) &&
+  isOptional(value.withdrawn_at, isInstant);
+
+/** `createIntentGuidanceRecording`: where to put one recording, an https URL only, as an upload's
+ * (isTicket); the screens never see it (src/api/voice.ts). */
+export const isVoiceTicket = (value: unknown): value is VoiceTicketBody =>
+  isObject(value) &&
+  isText(value.recording_id) &&
+  typeof value.upload_url === "string" &&
+  /^https:\/\/[^/?#@\s]+\/\S*$/.test(value.upload_url) &&
+  isListOf(value.headers, isHeader) &&
+  isInstant(value.expires_at);
+
+/** `transcribeIntentGuidanceRecording`: the transcript, for its owner alone (T70), at most a
+ * message's 500 characters, so it can be sent back unedited. */
+export const isVoiceTranscript = (value: unknown): value is VoiceTranscriptBody =>
+  isObject(value) && isText(value.recording_id) && isText(value.text) && value.text.length <= 500;
