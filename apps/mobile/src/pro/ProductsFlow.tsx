@@ -47,7 +47,12 @@ import {
 import { categoriesQuery } from "../api/profile.ts";
 import { branchProposalsQuery, isPending } from "../api/proposals.ts";
 import { FailureError, type Fetched } from "../api/query.ts";
+import { categorySchemaQuery } from "../api/requests.ts";
+import { selectionVoice } from "../api/selection.ts";
 import { tp } from "../copy/index.ts";
+import { MOST_WORDS } from "../requests/draft.ts";
+import { useVoice } from "../requests/dictation.ts";
+import { ProGuidedSearch, proVoiceFrame, type ProGuidedStatus } from "../screens/ProGuided.tsx";
 import { ProWaiting } from "../screens/Pro.tsx";
 import {
   ProductChanges,
@@ -67,8 +72,18 @@ import {
 } from "../screens/Products.tsx";
 import { waitText } from "../screens/failures.ts";
 import type { Stopped } from "../screens/Register.tsx";
+import { FindVoice, proVoice, type VoiceSlot } from "../screens/Voice.tsx";
 import { CATALOG_TASKS } from "./CatalogFlow.tsx";
 import { useProContext, type BranchAccess, type ProContextState } from "./context.tsx";
+import { useSelectionGuide } from "./guide.ts";
+import {
+  productsOf,
+  selectionCategoryOf,
+  selectionNeedsOf,
+  selectionStepOf,
+  type ProStep,
+  unconfirmedOf,
+} from "./guided.ts";
 import { useProHeader } from "./header.tsx";
 import { availabilityWord, cardLine, conditionWord, counted, exactLine } from "./productWords.ts";
 import { pendingOf } from "./proposalWords.ts";
@@ -113,10 +128,13 @@ export function stopOf(query: { error: unknown; fetchStatus: string }, retry: ()
   return null;
 }
 
-/** The value once it has stopped changing for `ms`. */
+/** The value once it has stopped changing for `ms`; at once when `ms` is 0. */
 export function useSettled(value: string, ms: number): string {
   const [settled, setSettled] = useState(value);
+  // No wait: the value as it is, kept as settled for when a wait starts.
+  if (ms === 0 && settled !== value) setSettled(value);
   useEffect(() => {
+    if (ms === 0) return undefined;
     const timer = setTimeout(() => {
       setSettled(value);
     }, ms);
@@ -124,7 +142,7 @@ export function useSettled(value: string, ms: number): string {
       clearTimeout(timer);
     };
   }, [value, ms]);
-  return settled;
+  return ms === 0 ? value : settled;
 }
 
 /** Whether the role at the branch holds a catalog task (FQ41; the server's `catalog.propose`). */
@@ -464,12 +482,18 @@ function registeredOf(items: readonly OwnProduct[] | undefined): Map<string, str
   return registered;
 }
 
-/** F05 · Recherche and F11 · Aucun résultat. */
+/** M07 / Recherche guidée's step and products, or null while it isn't drawn (Stage 2A slice 5). */
+const MANUAL: ProStep = { kind: "manual" };
+
+/** F05 · Recherche and F11 · Aucun résultat; guided by the shop's words and voice since Stage 2A
+ * (M07 / Recherche guidée, F21 to F25 of handoff 4's part 1), with today's search whenever the
+ * guidance can't serve (T69). */
 export function ProductsSearch() {
   const context = useProContext();
   const header = useProHeader(context);
   const router = useRouter();
   const send = useApi();
+  const online = useOnline();
   const branchId = context.active?.branch.id ?? "";
   const selection = useSelection(branchId || null);
   const products = useProducts(branchId);
@@ -481,7 +505,23 @@ export function ProductsSearch() {
   const [open, setOpen] = useState<string | null>(null);
   /** The cursors of the pages reached for the search's words and filters: the first page has none. */
   const [paging, setPaging] = useState<{ key: string; cursors: (string | null)[] }>({ key: "", cursors: [null] });
-  const settledWords = useSettled(words.trim(), SETTLE_MS);
+  const opened = useOpenedFor(branchId);
+  const allowed = context.active ? mayRegister(context.active) : false;
+  const guided = useSelectionGuide({ send, branchId, enabled: opened === branchId && allowed, online });
+  const guideView = guided.guide.view;
+  // Today's search: the guidance off for this person, offline at the opening, or unavailable (T69).
+  const catalog = opened !== branchId || !allowed || guideView.kind === "catalog";
+  // Words the guidance carried over are cut to what the catalog's search takes, and searched at once
+  // when the guidance stops: while it serves, they settle with no wait.
+  const settledWords = useSettled(words.trim().slice(0, MOST_WORDS).trim(), catalog ? SETTLE_MS : 0);
+  const held = catalog ? null : guided.guide.session;
+  const needs = held ? selectionNeedsOf(held) : null;
+  const categoryId = held ? selectionCategoryOf(held) : null;
+  const schema = useQuery({
+    queryKey: keys.categorySchema(categoryId ?? ""),
+    queryFn: categorySchemaQuery(send, categoryId ?? ""),
+    enabled: needs === "schema" && categoryId !== null,
+  });
 
   const chosenTypes = selection.types;
   const typeCategories = new Set(
@@ -514,7 +554,7 @@ export function ProductsSearch() {
   const brands = useQuery({
     queryKey: keys.brands(JSON.stringify(brandFilters)),
     queryFn: brandsQuery(send, brandFilters),
-    enabled: branchId !== "" && (open === "brand" || brand !== null),
+    enabled: branchId !== "" && catalog && (open === "brand" || brand !== null),
   });
   const listed = brands.data?.data;
   if (brand !== null && listed?.complete && !listed.items.some((one) => sameBrand(one, brand))) setBrand(null);
@@ -523,18 +563,159 @@ export function ProductsSearch() {
   const page = useQuery({
     queryKey: keys.entries(filterKey, cursor ?? ""),
     queryFn: entriesQuery(send, filters, cursor),
-    enabled: branchId !== "" && !checking,
+    enabled: branchId !== "" && !checking && catalog,
   });
 
-  const opened = useOpenedFor(branchId);
+  // The step, drawn only through the app's components (T67): its schema's labels and choices, or the
+  // catalog's categories, read first when it asks by them.
+  const unread = (query: { error: unknown; fetchStatus: string }) =>
+    query.error !== null && query.fetchStatus !== "fetching";
+  const readStopped =
+    needs === "schema" && categoryId !== null && unread(schema)
+      ? schema
+      : needs === "categories" && unread(categories)
+        ? categories
+        : null;
+  const step: ProStep | null =
+    held && guideView.kind === "ready"
+      ? needs === "schema" && categoryId === null
+        ? MANUAL
+        : selectionStepOf(held, { categories: categories.data?.data.items, schema: schema.data?.data })
+      : null;
+  const manual = step?.kind === "manual";
+  const toManual = guided.unusable;
+  useEffect(() => {
+    if (manual) toManual();
+  }, [manual, toManual]);
+
+  // M07's voice (slice 4's, in vous): beside the words while the guidance draws a step; its
+  // transcript, once the shop continues, goes to the session as typed words do.
+  const voice = useVoice({
+    send,
+    online,
+    session: guideView.kind === "ready" ? held : null,
+    place: selectionVoice(branchId),
+    say: (key) => tp(`voice.${key}`),
+    onHeard: (text, from) => {
+      setWords(text);
+      guided.say(text, from);
+    },
+    onExpired: guided.expired,
+  });
+  const voiceSlot: VoiceSlot = {
+    mic: voice.mic,
+    refused: voice.view.kind === "refused",
+    onMic: voice.start,
+    onSettings: voice.openSettings,
+  };
+
   const gate = useGate(context, "products-waiting");
   if (gate || !context.active) return gate;
   if (opened !== branchId || !mayRegister(context.active)) return <Redirect href={HOME} />;
   const picked = new Set(selection.items.map((one) => one.card.id));
   const registered = registeredOf(products.data?.data.items);
   const next = page.data?.data.next ?? null;
+  const place = placeOf(context, context.active);
+  const role = rolesLine(context.active.roles);
+  const onTick = (id: string) => {
+    if (picked.has(id)) void unpick(branchId, id).catch(() => undefined);
+    else router.push({ pathname: "/pro/boutique/produits/variante", params: { id } });
+  };
+  const onNotListed = () => {
+    // F12, with the search's words and subcategory carried in.
+    router.push({
+      pathname: PROPOSE,
+      params: { nom: words.trim().slice(0, MOST_WORDS).trim(), categorie: subcategory ?? "" },
+    });
+  };
+  const onReview = () => {
+    router.push("/pro/boutique/produits/verifier");
+  };
+  const resultOf = (card: OwnCard) => ({
+    ...cardOf(card),
+    picked: picked.has(card.id),
+    registered: registered.get(card.id) ?? [],
+  });
+
+  // A step M07 can't draw is the catalog's search from this render on, never one frame of its products.
+  if (!catalog && !manual) {
+    // A voice step, over M07: the consent, the recording, its transcription and their stops.
+    if (voice.view.kind !== "idle" && voice.view.kind !== "refused")
+      return (
+        <FindVoice
+          view={voice.view}
+          words={words}
+          onWords={setWords}
+          onSearch={() => {
+            guided.say(words);
+          }}
+          zones={[]}
+          voice={voiceSlot}
+          onAccept={voice.accept}
+          onStop={voice.stop}
+          onWrite={voice.write}
+          onRetry={voice.retry}
+          onAgain={voice.start}
+          onEdit={voice.edit}
+          onGo={voice.go}
+          w={proVoice}
+          frame={proVoiceFrame(header, place, role)}
+          label={tp("products.guide.field")}
+          backLabel={tp("voice.writeBack")}
+        />
+      );
+    const status: ProGuidedStatus = readStopped
+      ? { kind: "interrupted", offline: failureOf(readStopped.error).kind === "offline", tap: false }
+      : guideView.kind === "opening"
+        ? { kind: "opening" }
+        : guideView.kind === "waiting"
+          ? { kind: "waiting" }
+          : guideView.kind === "interrupted"
+            ? { kind: "interrupted", offline: guideView.offline, tap: guideView.tap }
+            : guideView.kind === "limited"
+              ? { kind: "limited", title: tooManyPro(guideView.wait) }
+              : step?.kind === "describe"
+                ? { kind: "describe" }
+                : { kind: "ready" };
+    const results = held ? productsOf(held).map(resultOf) : [];
+    return (
+      <ProGuidedSearch
+        header={header}
+        place={place}
+        role={role}
+        words={words}
+        onWords={setWords}
+        onSearch={() => {
+          guided.say(words);
+        }}
+        voice={voiceSlot}
+        status={status}
+        question={step?.kind === "question" ? step.question : null}
+        pending={held && step ? unconfirmedOf(held) : []}
+        turn={held?.version ?? 0}
+        results={results}
+        none={step?.kind === "none" || (step?.kind === "products" && results.length === 0)}
+        onCancel={guided.cancel}
+        onRetry={
+          readStopped
+            ? () => {
+                void readStopped.refetch();
+              }
+            : guided.retry
+        }
+        onAnswer={guided.answer}
+        onTick={onTick}
+        selected={selection.items.length}
+        full={selection.items.length >= MOST_SELECTED}
+        onReview={onReview}
+        onNotListed={onNotListed}
+        onBrowse={guided.browse}
+      />
+    );
+  }
   return (
     <ProductSearch
+      guideNote={guideView.kind === "catalog" ? guideView.note : manual}
       header={header}
       place={placeOf(context, context.active)}
       role={rolesLine(context.active.roles)}
@@ -564,20 +745,9 @@ export function ProductsSearch() {
       }}
       open={open}
       onOpen={setOpen}
-      results={
-        page.data
-          ? page.data.data.items.map((card) => ({
-              ...cardOf(card),
-              picked: picked.has(card.id),
-              registered: registered.get(card.id) ?? [],
-            }))
-          : null
-      }
+      results={page.data ? page.data.data.items.map(resultOf) : null}
       stopped={page.data ? null : stopOf(page, () => void page.refetch())}
-      onTick={(id) => {
-        if (picked.has(id)) void unpick(branchId, id).catch(() => undefined);
-        else router.push({ pathname: "/pro/boutique/produits/variante", params: { id } });
-      }}
+      onTick={onTick}
       page={cursors.length}
       pages={pagesOf(page.data?.data.total ?? 0, cursors.length, next !== null)}
       onPrevious={
@@ -596,13 +766,8 @@ export function ProductsSearch() {
       }
       selected={selection.items.length}
       full={selection.items.length >= MOST_SELECTED}
-      onReview={() => {
-        router.push("/pro/boutique/produits/verifier");
-      }}
-      onNotListed={() => {
-        // F12, with the search's words and subcategory carried in.
-        router.push({ pathname: PROPOSE, params: { nom: words.trim(), categorie: subcategory ?? "" } });
-      }}
+      onReview={onReview}
+      onNotListed={onNotListed}
       onChangeSearch={() => {
         setWords("");
         setBrand(null);
