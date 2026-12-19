@@ -20,7 +20,8 @@ const MOST = 6;
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const AMOUNT = /^[0-9 ]{0,13}$/;
 const MONTHS = /^(?:|[0-9]{1,2})$/;
-const VALIDITY = /^(?:|day|twoDays|threeDays|end)$/;
+// One of the four choices, or the exact instant the shop said and confirmed (slice 6's guidance).
+const VALIDITY = /^(?:|day|twoDays|threeDays|end|\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?Z)$/;
 
 /** The offer a revision's draft revises, at the version it was read: null for a new offer's draft. */
 export type DraftBase = { offer: string; version: number } | null;

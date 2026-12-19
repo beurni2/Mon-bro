@@ -283,6 +283,10 @@ export const world: {
    * turns it on (AI_UNAVAILABLE, so Stage 2's tests see M07's search as before), the shop's session,
    * the answers lined up for the next messages (`selectionFoundTurn` when none) and the next taps. */
   selection: { on: boolean; session: FakeSelection | null; next: SelectionTurn[]; afterTaps: SelectionTurn[] };
+  /** Stage 2A slice 6 (M06): a shop's guided offer on one lead, as `selection` is M07's: off unless a
+   * test turns it on (AI_UNAVAILABLE, so Stage 2's tests see M06's form as before), the shop's session,
+   * and the answers lined up for the next messages (`offerDraftedTurn` when none). */
+  offerGuide: { on: boolean; session: FakeOfferGuide | null; next: OfferGuideTurn[] };
   /** Slice 4 (B05's voice): whether sessions offer voice, the account's consent and the disclosure
    * in force, the recordings issued (their declared size, whether their bytes arrived), and what the
    * next transcriptions answer: a transcript, or a refusal's code (`transcript` when none). */
@@ -350,6 +354,7 @@ export const world: {
   notReviewable: [],
   guidance: { on: false, session: null, next: [], afterTaps: [] },
   selection: { on: false, session: null, next: [], afterTaps: [] },
+  offerGuide: { on: false, session: null, next: [] },
   voice: newVoice(),
 };
 
@@ -3632,6 +3637,133 @@ function selectionAnswer(method: string, path: string, ifMatch: string | undefin
   return json(201, session);
 }
 
+/** What a message answers on M06's session: its status, step and draft after it. */
+export type OfferGuideTurn = { status?: string; step: GuidanceStep; draft?: Record<string, unknown> };
+export type FakeOfferGuide = {
+  id: string;
+  mode: "merchant_private_offer";
+  branch: { id: string; merchant_id: string; name: string; zone: Place };
+  intent_id: string;
+  intent_revision: number;
+  version: number;
+  status: string;
+  step: GuidanceStep;
+  draft: Record<string, unknown>;
+  voice_available: boolean;
+  messages_left: number;
+  created_at: string;
+  expires_at: string;
+  server_time: string;
+};
+/** « 145 000 l'unité, garantie 6 mois, valable jusqu'au 11 décembre 18 h » on the lead's TCL: each
+ * value to confirm, never a fee or a note (the contract's `offerDrafted`). */
+export const offerDraftedTurn = (registrationId: string): OfferGuideTurn => ({
+  status: "ready_for_review",
+  step: guidanceStep("confirm_values", "confirm_values"),
+  draft: {
+    registration_id: { value: registrationId, source: "inferred", confirmation_required: true },
+    unit_price_xof: { value: 145_000, source: "explicit", confirmation_required: true },
+    warranty_months: { value: 6, source: "explicit", confirmation_required: false },
+    valid_until: { value: "2026-12-11T18:00:00Z", source: "explicit", confirmation_required: true },
+  },
+});
+/** The shop asks what the Wi-Fi requirement means: M06 / Explication, the values kept. */
+export const offerExplainTurn = (registrationId: string): OfferGuideTurn => ({
+  ...offerDraftedTurn(registrationId),
+  status: "awaiting_clarification",
+  step: guidanceStep("explain", "explain_requirement", { attribute_key: "wifi" }),
+});
+
+function offerGuideAnswer(method: string, path: string, ifMatch: string | undefined, body: unknown): Response | null {
+  const create = /^\/v1\/branches\/([^/]+)\/leads\/([^/]+)\/offer-guidance$/.exec(path);
+  const route = /^\/v1\/branches\/([^/]+)\/offer-guidance\/([^/]+)(?:\/(messages|answers|discard))?$/.exec(path);
+  if (!create && !route) return null;
+  const branchId = (create ?? route)?.[1] ?? "";
+  const access = accessAt(branchId);
+  if (!access) return refusal(404, "NOT_FOUND");
+  if (!access.capabilities.includes("answer_requests")) return refusal(403, "FORBIDDEN");
+  if (create) {
+    if (method !== "POST") return null;
+    const lead = (world.leads.get(branchId) ?? []).find((one) => one.id === create[2]);
+    if (!lead) return refusal(404, "NOT_FOUND");
+    if (lead.state !== "open") return refusal(409, "STATE_CONFLICT");
+    if (!world.offerGuide.on) return refusal(409, "AI_UNAVAILABLE");
+    const now = guidanceNow();
+    world.offerGuide.session = {
+      id: `aig_offer_${String(world.calls.filter((call) => call.method === "POST" && call.path === path).length)}`,
+      mode: "merchant_private_offer",
+      branch: access.branch,
+      intent_id: lead.id,
+      intent_revision: lead.revision,
+      version: 1,
+      status: "created",
+      step: guidanceStep("describe", "describe_offer"),
+      draft: {},
+      voice_available: false,
+      messages_left: 30,
+      created_at: now,
+      expires_at: new Date(Date.parse(now) + GUIDANCE_DAY).toISOString(),
+      server_time: now,
+    };
+    return json(201, world.offerGuide.session);
+  }
+  const [, , id, sub] = route ?? [];
+  const session = world.offerGuide.session;
+  if (!session || session.id !== id || session.branch.id !== branchId) return refusal(404, "NOT_FOUND");
+  if (method === "GET" && sub === undefined) return json(200, session);
+  if (method !== "POST" || sub === undefined) return null;
+  if (sub === "discard") {
+    if (session.status === "completed") return refusal(409, "STATE_CONFLICT");
+    Object.assign(session, { status: "discarded", version: session.version + 1 });
+    return json(201, session);
+  }
+  if (ifMatch !== `"${String(session.version)}"`)
+    return refusal(409, "VERSION_CONFLICT", { current_version: session.version });
+  if (session.status === "expired") return refusal(409, "SESSION_EXPIRED");
+  if (["completed", "discarded", "failed"].includes(session.status)) return refusal(409, "STATE_CONFLICT");
+  if (sub === "messages") {
+    if (!world.offerGuide.on) {
+      session.status = "failed";
+      return refusal(409, "AI_UNAVAILABLE");
+    }
+    if (session.messages_left === 0) return refusal(409, "STATE_CONFLICT");
+    const { text } = body as { text?: unknown };
+    if (typeof text !== "string" || text.trim() === "" || text.length > 500)
+      return refusal(422, "INVALID_REQUEST", { param: "text" });
+    const lead = (world.leads.get(branchId) ?? []).find((one) => one.id === session.intent_id);
+    const turn = world.offerGuide.next.shift() ?? offerDraftedTurn(lead?.matches[0]?.registration_id ?? "");
+    Object.assign(session, {
+      status: turn.status ?? "ready_for_review",
+      step: turn.step,
+      draft: structuredClone(turn.draft ?? session.draft),
+      version: session.version + 1,
+      messages_left: session.messages_left - 1,
+    });
+    return json(201, session);
+  }
+  // The form's values: the same as proposed confirms it, another replaces it as explicit.
+  const values = body as Record<string, unknown>;
+  const fields = ["registration_id", "unit_price_xof", "warranty_months", "valid_until"];
+  if (!fields.some((field) => values[field] !== undefined)) return refusal(422, "INVALID_REQUEST", { param: "body" });
+  const draft = { ...session.draft };
+  for (const field of fields) {
+    if (values[field] === undefined) continue;
+    const held = draft[field] as { value?: unknown } | undefined;
+    draft[field] = {
+      value: values[field],
+      source: held?.value === values[field] ? "confirmed" : "explicit",
+      confirmation_required: false,
+    };
+  }
+  Object.assign(session, {
+    draft,
+    status: "ready_for_review",
+    step: guidanceStep("review", "review_offer"),
+    version: session.version + 1,
+  });
+  return json(201, session);
+}
+
 export function answer(
   method: string,
   path: string,
@@ -3655,6 +3787,7 @@ export function answer(
     voiceAnswer(method, path, body) ??
     guidanceAnswer(method, path, ifMatch, body) ??
     selectionAnswer(method, path, ifMatch, body) ??
+    offerGuideAnswer(method, path, ifMatch, body) ??
     buyerAnswer(method, path, body);
   if (pro) return pro;
   const versioned = (method === "PATCH" || method === "PUT") && path.startsWith("/v1/me");
@@ -3764,6 +3897,7 @@ export async function installFakeApi(): Promise<void> {
   world.notReviewable = [];
   world.guidance = { on: false, session: null, next: [], afterTaps: [] };
   world.selection = { on: false, session: null, next: [], afterTaps: [] };
+  world.offerGuide = { on: false, session: null, next: [] };
   world.voice = newVoice();
   sentCount = 0;
   resetFiles();

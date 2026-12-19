@@ -32,6 +32,8 @@ export const MOST_PHOTOS = 6;
 export const MAX_TOTAL = 1_000_000_000;
 /** The warranties offered, in months (the contract takes 0 to 60). */
 export const WARRANTY_MONTHS = [0, 3, 6, 12, 24] as const;
+/** The longest warranty the contract takes, which the shop may have said (slice 6's guidance). */
+export const MOST_WARRANTY = 60;
 /** The validities offered, from the server's time (T1), never past the request's expiry. */
 export const VALIDITIES = ["day", "twoDays", "threeDays", "end"] as const;
 export type Validity = (typeof VALIDITIES)[number];
@@ -80,35 +82,70 @@ export function francsOf(text: string): number | null {
 export const serverNowOf = (serverTime: string, receivedAt: number, phoneNow: number) =>
   Date.parse(serverTime) + (phoneNow - receivedAt);
 
+const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?Z$/u;
+
+/** An exact validity, as the shop said it and confirmed it (slice 6's guidance: « valable jusqu'au
+ * 4 décembre 18 h »): an instant in UTC, beside the four `VALIDITIES`. */
+export const isExactValidity = (choice: string) => INSTANT.test(choice) && !Number.isNaN(Date.parse(choice));
+
 /** When a validity ends, from `now` (the server's time, in milliseconds): rounded up to the hour,
- * strictly before the request's expiry, or the expiry itself for "end"; null when it can't be. */
+ * strictly before the request's expiry, or the expiry itself for "end"; an exact one after `now` and
+ * at most the expiry; null when it can't be. */
 export function validityUntil(choice: string, now: number, expiresAt: string): string | null {
   const end = Date.parse(expiresAt);
+  if (isExactValidity(choice)) {
+    const until = Date.parse(choice);
+    return until > now && until <= end ? new Date(until).toISOString() : null;
+  }
   if (choice === "end") return end > now ? new Date(end).toISOString() : null;
   if (choice !== "day" && choice !== "twoDays" && choice !== "threeDays") return null;
   const until = Math.ceil((now + HOURS[choice] * HOUR) / HOUR) * HOUR;
   return until < end ? new Date(until).toISOString() : null;
 }
 
-/** The validities a lead allows now, each with its date in branch time. */
-export function validityChoices(now: number, expiresAt: string, serverTime: string) {
-  return VALIDITIES.flatMap((value) => {
+/** The validities a lead allows now, each with its date in branch time; first, the exact one the
+ * form holds, while it still can be. */
+export function validityChoices(now: number, expiresAt: string, serverTime: string, held = "") {
+  const exact = isExactValidity(held) ? validityUntil(held, now, expiresAt) : null;
+  const choices = VALIDITIES.flatMap((value) => {
     const until = validityUntil(value, now, expiresAt);
     if (until === null) return [];
     return [
       { value, label: tp(`offers.compose.validities.${value}`, { date: formatDateTime(until, { now: serverTime }) }) },
     ];
   });
+  return exact === null
+    ? choices
+    : [
+        {
+          value: held,
+          label: tp("offers.compose.validities.exact", { date: formatDateTime(exact, { now: serverTime }) }),
+        },
+        ...choices,
+      ];
 }
 
 const monthsWord = (months: number) => (months > 0 ? tp("leads.months", { count: months }) : tp("leads.noWarranty"));
 
-/** The warranties a lead allows: "Sans garantie" only when the request doesn't require one. */
-export const warrantyChoices = (required: boolean) =>
-  WARRANTY_MONTHS.filter((months) => !required || months > 0).map((months) => ({
-    value: String(months),
-    label: months > 0 ? tp("leads.months", { count: months }) : tp("offers.compose.warrantyNone"),
+/** Whether a warranty's months are one the form takes: whole, 0 to 60, more than 0 when the request
+ * requires one. */
+export const isWarranty = (months: number, required: boolean) =>
+  Number.isInteger(months) && months >= 0 && months <= MOST_WARRANTY && !(required && months === 0);
+
+/** The warranties a lead allows: "Sans garantie" only when the request doesn't require one; with the
+ * months the form holds, in their order, when they're none of the five (the shop said them). */
+export function warrantyChoices(required: boolean, held = "") {
+  const months = /^\d{1,2}$/u.test(held) ? Number(held) : null;
+  const list: number[] = WARRANTY_MONTHS.filter((one) => !required || one > 0);
+  if (months !== null && isWarranty(months, required) && !list.includes(months)) {
+    list.push(months);
+    list.sort((one, other) => one - other);
+  }
+  return list.map((one) => ({
+    value: String(one),
+    label: one > 0 ? tp("leads.months", { count: one }) : tp("offers.compose.warrantyNone"),
   }));
+}
 
 /** The total for the requested quantity, or null while the price or the fees don't read. */
 export function totalOf(fields: Pick<OfferFields, "unitPrice" | "fees">, quantity: number): number | null {
@@ -152,10 +189,7 @@ export function checkOffer(
   if (total !== null && total > MAX_TOTAL)
     errors.total = tp("offers.compose.errors.total", { amount: formatAmount(MAX_TOTAL) });
   const months = Number(fields.warranty);
-  const warrantyOk =
-    fields.warranty !== "" &&
-    (WARRANTY_MONTHS as readonly number[]).includes(months) &&
-    !(lead.warranty === "required" && months === 0);
+  const warrantyOk = /^\d{1,2}$/u.test(fields.warranty) && isWarranty(months, lead.warranty === "required");
   if (!warrantyOk) errors.warranty = tp("offers.compose.errors.warranty");
   const until = validityUntil(fields.validity, context.now, lead.expiresAt);
   if (until === null) errors.validity = tp("offers.compose.errors.validity");
@@ -234,9 +268,9 @@ export function composeOf(
     quantity: String(lead.quantity),
     condition: match ? conditionWord(match.condition) : "",
     total: total === null ? null : formatAmount(total),
-    warranties: warrantyChoices(lead.warranty === "required"),
+    warranties: warrantyChoices(lead.warranty === "required", fields.warranty),
     warrantyRequired: lead.warranty === "required",
-    validities: validityChoices(now, lead.expiresAt, lead.serverTime),
+    validities: validityChoices(now, lead.expiresAt, lead.serverTime, fields.validity),
     photos,
     photosFull: photos.length >= MOST_PHOTOS,
   };
