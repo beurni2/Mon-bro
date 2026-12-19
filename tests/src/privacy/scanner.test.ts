@@ -57,6 +57,17 @@ describe("the leak scanner", () => {
     expect(await findings((app) => app.get("/v1/health", (_request, reply) => json(reply, OK)))).toEqual([]);
   });
 
+  it("reads support's Studio answers as Studio's, less S01's AI spending line (FQ98)", () => {
+    const { studio, "studio.support": support } = SCANNER_WHITELISTS;
+    expect(Object.keys(support).sort()).toEqual(Object.keys(studio).sort());
+    for (const [schema, fields] of Object.entries(studio)) {
+      expect(support[schema], schema).toEqual(
+        schema === "StudioOverview" ? fields.filter((field) => field !== "ai_spending") : fields,
+      );
+    }
+    expect(studio["StudioOverview"]).toContain("ai_spending");
+  });
+
   it("catches a field the contract allows but the audience's whitelist doesn't list", async () => {
     const narrow = { ...SCANNER_WHITELISTS, everyone: { ...SCANNER_WHITELISTS.everyone, Health: ["status"] } };
     const found = await findings((app) => app.get("/v1/health", (_request, reply) => json(reply, OK)), narrow);

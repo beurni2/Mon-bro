@@ -56,3 +56,13 @@ export {
 } from "./catalog-entry-rules.ts";
 export { draftAllowed, fixedBy, type Attribute } from "./category-schema.ts";
 export { DUPLICATES_SHOWN } from "./studio-catalog.ts";
+export {
+  MONTHLY_LIMIT_USD_MICROS,
+  monthOf,
+  nextMonthStart,
+  recordUsage,
+  spendingAt,
+  type MonthSpending,
+  type Usage,
+} from "./ai/budget.ts";
+export type { ActiveModel } from "./ai/models.ts";

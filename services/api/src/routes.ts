@@ -100,6 +100,7 @@ import {
   previewFeatureSwitch,
 } from "./studio-switches.ts";
 import { getStudioOverview } from "./studio.ts";
+import { getStudioAiBudget, getStudioAiModels } from "./studio-ai.ts";
 import { createShopType, listStudioShopTypes, previewShopType, updateShopType } from "./shop-types.ts";
 import { acceptStaffGrant, inviteStaff, listStaffGrants, revokeStaffGrant } from "./staff.ts";
 import { listBranchStock, listStockMovements, recordStockMovement } from "./stock.ts";
@@ -204,6 +205,8 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   createUpload,
   getUpload,
   getStudioOverview,
+  getStudioAiModels,
+  getStudioAiBudget,
   listStudioLocalities,
   previewGeographyChange,
   applyGeographyChange,
@@ -381,8 +384,6 @@ export const PLANNED: Readonly<Record<string, string>> = {
   sendOfferGuidanceMessage: "Stage 2A slice 5, api/st2a-merchant-guidance",
   answerOfferGuidance: "Stage 2A slice 5, api/st2a-merchant-guidance",
   discardOfferGuidance: "Stage 2A slice 5, api/st2a-merchant-guidance",
-  getStudioAiModels: "Stage 2A slice 2, api/st2a-ai-module",
-  getStudioAiBudget: "Stage 2A slice 2, api/st2a-ai-module",
   getStudioAiUsage: "Stage 2A slice 6, api/st2a-studio-ai",
   listStudioUnmetSearches: "Stage 2A slice 6, api/st2a-studio-ai",
   getStudioCatalogMeasures: "Stage 2A slice 6, api/st2a-studio-ai",

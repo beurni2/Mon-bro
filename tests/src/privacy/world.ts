@@ -58,8 +58,11 @@
 // are the sales clerks of two more approved shops there registering the variant: one of unknown
 // availability, the other holding an offer on a request its buyer revised to a condition it doesn't
 // register (FQ69).
+// The month's AI spending (Stage 2A slice 2 part 2; docs/plans/stage-2a-budget.md): the server's month past
+// 80 % of its limit, for S14's budget and S01's line.
 import { randomInt, randomUUID } from "node:crypto";
 import { runStaffCommand, type Clock } from "@monbro/api";
+import { MONTHLY_LIMIT_USD_MICROS, monthOf } from "@monbro/api/testing";
 import {
   equivalenceKey,
   fold,
@@ -4069,6 +4072,26 @@ export async function plantWorld(
     return { digits: ownerPhone.e164.slice(-6), reference: ownerReference.reference, caseReference, accesses };
   }
 
+  // The month's AI spending (S01, S14; ai §15.3; FQ98): the server's month past 80 %, its 50 and 80 %
+  // crossings at the planting, so getStudioAiBudget answers both crossing times and getStudioOverview
+  // carries S01's line for admin and finance. One row for the whole database: the first world planting
+  // it removes it, after every part (`GATE`); a month that already had a row is left as it was.
+  const spending = await sql.begin(async (tx) => {
+    const now = await clock.sample(tx);
+    const at = new Date(Number(now.epochMicroseconds / 1000n)).toISOString();
+    const planted = await tx`
+      INSERT INTO app.ai_budget_month (month, limit_usd_micros, spent_usd_micros, crossed_50_at, crossed_80_at,
+                                       created_at, changed_at)
+      VALUES (${monthOf(now.epochMicroseconds)}, ${MONTHLY_LIMIT_USD_MICROS}, ${(MONTHLY_LIMIT_USD_MICROS / 5) * 4},
+              ${at}, ${at}, ${at}, ${at})
+      ON CONFLICT (month) DO NOTHING RETURNING month`;
+    const [held] = await tx<{ past: boolean }[]>`
+      SELECT spent_usd_micros * 5 >= limit_usd_micros * 4 AS past FROM app.ai_budget_month
+      WHERE month = ${monthOf(now.epochMicroseconds)}`;
+    if (held?.past !== true) throw new Error("privacy: the month's AI spending isn't past 80 %");
+    return planted.length === 1 ? monthOf(now.epochMicroseconds) : null;
+  });
+
   /** A person role's account. */
   function personId(role: PersonRole): string {
     if (role === "buyer.owner") return owner;
@@ -4321,6 +4344,13 @@ export async function plantWorld(
     images,
     async remove() {
       await removeAccounts(sql, phones, installations);
+      if (spending !== null) {
+        await sql.begin(async (tx) => {
+          await tx`ALTER TABLE app.ai_budget_month DISABLE TRIGGER ai_budget_month_kept`;
+          await tx`DELETE FROM app.ai_budget_month WHERE month = ${spending}`;
+          await tx`ALTER TABLE app.ai_budget_month ENABLE TRIGGER ai_budget_month_kept`;
+        });
+      }
       const localities = [locality, listed, closed, changes, requests.locality];
       await sql.begin(async (tx) => {
         // The world's categories (its own and those cells made under it), their schema versions, its

@@ -37,8 +37,12 @@ import { DOCUMENT, isObject, type DocOperation, type Json, type JsonObject } fro
 import type { Role } from "./matrix.ts";
 import type { Sentinel } from "./world.ts";
 
-/** The audiences the API answers for so far (T9). */
-export type ScannerAudience = "everyone" | "self" | "owner" | "branch" | "lead" | "storefront" | "studio";
+/**
+ * The audiences the API answers for so far (T9), and the scanner's narrower readings of one: `studio.support`
+ * is Studio's list less what only admin and finance may read, for a cell answering support.
+ */
+export type ScannerAudience =
+  "everyone" | "self" | "owner" | "branch" | "lead" | "storefront" | "studio" | "studio.support";
 
 export type Whitelists = Readonly<Record<string, Readonly<Record<string, readonly string[]>>>>;
 
@@ -138,7 +142,9 @@ const SCANNED_CARD = {
 } as const;
 
 /** The scanner's own copy of each audience's whitelist: schema name, then the fields it may carry. */
-export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Record<string, readonly string[]>>>> = {
+const AUDIENCES: Readonly<
+  Record<Exclude<ScannerAudience, "studio.support">, Readonly<Record<string, readonly string[]>>>
+> = {
   everyone: {
     Health: ["status", "server_time"],
     // What anyone chooses from (T19): the geography and the categories, about no one.
@@ -844,9 +850,19 @@ export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Recor
   },
   // Studio's staff, through a Studio session: counts, roles and the geography; no buyer, no number.
   studio: {
-    StudioOverview: ["viewer_roles", "localities", "active_branches", "queues", "environment", "server_time"],
+    StudioOverview: [
+      "viewer_roles",
+      "localities",
+      "active_branches",
+      "queues",
+      "environment",
+      "ai_spending",
+      "server_time",
+    ],
     "StudioOverview.localities": ["active", "inactive"],
     StudioQueue: ["queue", "open"],
+    // S01's AI spending line, admin and finance alone (FQ98): no amount.
+    StudioAiSpendingLine: ["month", "threshold", "stopped"],
     // The geography as Studio runs it (S01), and its history with each operator's id and name.
     StudioLocalityList: ["geography_version", "items"],
     StudioLocality: ["id", "name", "active", "zones"],
@@ -1002,6 +1018,23 @@ export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Recor
       "effective_at",
     ],
     FeatureSwitchChangePage: ["items", "next_cursor"],
+    // S14's AI pages: the models and prompt versions in use, never an account id, a token or an endpoint
+    // (T57); the month's spending in micro-dollars (FQ95).
+    StudioAiModels: ["models", "prompts", "server_time"],
+    "StudioAiModels.models": ["role", "provider", "model", "since"],
+    "StudioAiModels.prompts": ["mode", "prompt_version", "response_version", "since"],
+    StudioAiSpending: [
+      "month",
+      "limit_usd_micros",
+      "spent_usd_micros",
+      "used_basis_points",
+      "thresholds",
+      "stopped",
+      "stopped_at",
+      "resumes_at",
+      "server_time",
+    ],
+    "StudioAiSpending.thresholds": ["threshold", "crossed_at"],
     StudioMerchantPage: ["items", "next_cursor"],
     StudioMerchant: ["id", "business_name", "branches"],
     StudioStaffList: ["items"],
@@ -1282,6 +1315,19 @@ export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Recor
     ],
     StudioIntentRemovalPreview: ["preview_id", "intent_id", "buyer", "offers", "effect", "expires_at", "server_time"],
   },
+};
+
+/** Fields Studio answers only to admin and finance: S01's AI spending line (FQ98). */
+const NOT_FOR_SUPPORT: Readonly<Record<string, readonly string[]>> = { StudioOverview: ["ai_spending"] };
+
+export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Record<string, readonly string[]>>>> = {
+  ...AUDIENCES,
+  "studio.support": Object.fromEntries(
+    Object.entries(AUDIENCES.studio).map(([schema, fields]) => [
+      schema,
+      fields.filter((field) => !(NOT_FOR_SUPPORT[schema] ?? []).includes(field)),
+    ]),
+  ),
 };
 
 export type Check = "shape" | "whitelist" | "sentinel" | "log" | "storage" | "coverage" | "cell" | "t7";

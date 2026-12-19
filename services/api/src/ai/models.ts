@@ -1,0 +1,74 @@
+// The model each AI role uses and the prompt and response versions each guidance mode answers with
+// (ai §2.2, §12.1, §17; ADR-047; FQ59): code, not a setting, so a change of either is a PR the founder
+// approves after its evaluation, and each usage row keeps the versions its call used. Until slice 7c's
+// Cloudflare adapter, every role is the test adapter, `fake`, deterministic and free, everywhere.
+
+export type AiRole = "language" | "embedding" | "speech";
+export type AiProvider = "fake" | "cloudflare_workers_ai";
+export type AiMode = "individual_search" | "merchant_product_selection" | "merchant_private_offer";
+
+export interface ActiveModel {
+  readonly role: AiRole;
+  readonly provider: AiProvider;
+  readonly model: string;
+  /** When it became active: the PR that made it so. */
+  readonly since: string;
+  /** Its price in whole micro-dollars (FQ95): per thousand tokens in and out, per audio second; whole numbers. */
+  readonly prices: { readonly inputPer1k: number; readonly outputPer1k: number; readonly perAudioSecond: number };
+}
+
+export interface ActivePrompt {
+  readonly mode: AiMode;
+  readonly promptVersion: number;
+  readonly responseVersion: number;
+  readonly since: string;
+}
+
+const FREE = { inputPer1k: 0, outputPer1k: 0, perAudioSecond: 0 } as const;
+/** The most a usage row's count column holds (Postgres's `integer`). */
+const MAX_COUNT = 2_147_483_647;
+// api/st2a-ai-budget: the test adapter for every role.
+const SINCE = "2026-12-19T00:00:00Z";
+
+export const ACTIVE_MODELS: readonly ActiveModel[] = [
+  { role: "language", provider: "fake", model: "fake", since: SINCE, prices: FREE },
+  { role: "embedding", provider: "fake", model: "fake", since: SINCE, prices: FREE },
+  { role: "speech", provider: "fake", model: "fake", since: SINCE, prices: FREE },
+];
+
+export const ACTIVE_PROMPTS: readonly ActivePrompt[] = [
+  { mode: "individual_search", promptVersion: 1, responseVersion: 1, since: SINCE },
+  { mode: "merchant_product_selection", promptVersion: 1, responseVersion: 1, since: SINCE },
+  { mode: "merchant_private_offer", promptVersion: 1, responseVersion: 1, since: SINCE },
+];
+
+/** The active model for `role`. */
+export function modelFor(role: AiRole): ActiveModel {
+  const model = ACTIVE_MODELS.find((m) => m.role === role);
+  if (!model) throw new Error(`ai: no active model for ${role}`);
+  return model;
+}
+
+/**
+ * What a call costs at `model`'s prices, in whole micro-dollars, in integers throughout (FQ95), rounded up
+ * so the month's spending is never undercounted.
+ */
+export function costOf(
+  model: ActiveModel,
+  used: { readonly inputTokens: number; readonly outputTokens: number; readonly audioMs: number },
+): number {
+  const counts = [used.inputTokens, used.outputTokens, used.audioMs];
+  const prices = [model.prices.inputPer1k, model.prices.outputPer1k, model.prices.perAudioSecond];
+  // The counts as their columns hold them (integer), the prices as whole micro-dollars.
+  if (!counts.every((n) => Number.isInteger(n) && n >= 0 && n <= MAX_COUNT)) {
+    throw new Error("ai: a call's counts are whole numbers a usage row holds");
+  }
+  if (!prices.every((n) => Number.isSafeInteger(n) && n >= 0)) {
+    throw new Error("ai: a model's prices are whole numbers");
+  }
+  // Each count's price is per thousand of it (tokens; milliseconds for a price per second).
+  const thousandths = counts.reduce((sum, n, i) => sum + BigInt(n) * BigInt(prices[i] ?? 0), 0n);
+  const cost = (thousandths + 999n) / 1000n;
+  if (cost > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error("ai: a call's cost is past what is counted exactly");
+  return Number(cost);
+}
