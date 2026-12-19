@@ -60,8 +60,11 @@ export type ComposeProduct = {
 };
 
 /** The buyer's answer on one open attribute: a choice's value, "true" or "false" for a feature, a
- * number as typed; and whether it's required. An attribute with no answer is "Je ne sais pas". */
-export type Answer = { value: string; required: boolean };
+ * number as typed; and whether it's required. An attribute with no answer is "Je ne sais pas".
+ * Stage 2A's guidance (src/requests/guided.ts) marks a value it proposed and the buyer confirmed,
+ * or a default the buyer kept, so `createIntent` says where it came from (ai §5.1); an answer the
+ * buyer gives or changes in B06 has none: it's their own (`explicit`). */
+export type Answer = { value: string; required: boolean; source?: "confirmed" | "default" | undefined };
 
 /** The composer's fields, as the draft keeps them: amounts and counts as typed, so a half-typed
  * field comes back as it was. */
@@ -82,16 +85,11 @@ export type Terms = {
 };
 
 /** A requirement as `createIntent` and `previewIntent` take it (the contract's RequirementInput). */
+type Source = "explicit" | "confirmed" | "default";
 export type RequirementInput =
-  | { type: "choice"; key: string; importance: "required" | "preferred"; source: "explicit" | "default"; value: string }
-  | { type: "number"; key: string; importance: "required" | "preferred"; source: "explicit" | "default"; value: number }
-  | {
-      type: "boolean";
-      key: string;
-      importance: "required" | "preferred";
-      source: "explicit" | "default";
-      value: boolean;
-    };
+  | { type: "choice"; key: string; importance: "required" | "preferred"; source: Source; value: string }
+  | { type: "number"; key: string; importance: "required" | "preferred"; source: Source; value: number }
+  | { type: "boolean"; key: string; importance: "required" | "preferred"; source: Source; value: boolean };
 
 /** The contract's limits: a description (noteText 1000), a quantity, a budget (amountXof). */
 export const MOST_DESCRIPTION = 1000;
@@ -183,7 +181,7 @@ export function requirementsOf(
       ...typed(attribute.type, value),
       key: attribute.key,
       importance: needed.includes(attribute.key) || (answer.required && mayRequire(product)) ? "required" : "preferred",
-      source: "explicit",
+      source: answer.source ?? "explicit",
     });
   }
   return [...fixed, ...answered];
@@ -311,7 +309,11 @@ function fits(open: readonly SchemaAttribute[], product: ComposeProduct, answers
     const answer = answers[attribute.key];
     if (!answer) continue;
     if (attribute.type !== "number" && valueOf(attribute, answer) === null) continue;
-    fitted[attribute.key] = { value: answer.value, required: answer.required && mayRequire(product) };
+    fitted[attribute.key] = {
+      value: answer.value,
+      required: answer.required && mayRequire(product),
+      ...(answer.source ? { source: answer.source } : {}),
+    };
   }
   return fitted;
 }

@@ -29,6 +29,10 @@ export const RULE_CODES = [
   "PICKUP_CODE_REFUSED",
   "BALANCE_CHANGED",
   "PURCHASE_ON_HOLD",
+  // Stage 2A, slice 3 (B05): the guidance off, over budget or unreachable, with no reason (T69); a
+  // session 24 hours after its last change (FQ98).
+  "AI_UNAVAILABLE",
+  "SESSION_EXPIRED",
 ] as const satisfies readonly ErrorCodeName[];
 export type RuleCode = (typeof RULE_CODES)[number];
 

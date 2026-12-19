@@ -103,6 +103,7 @@ import {
   type ComposeStopped,
 } from "../screens/Compose.tsx";
 import { FindFamily, FindResults, type FindResultsProps } from "../screens/Find.tsx";
+import { FindGuided, GuideNote, type GuidedView } from "../screens/Guided.tsx";
 import {
   SuggestContact,
   SuggestForm,
@@ -186,6 +187,7 @@ import {
   labThread,
   labCompose,
   labFind,
+  labGuide,
   labLeads,
   labMerchant,
   labMine,
@@ -907,6 +909,29 @@ const findResults = (props: Partial<FindResultsProps>) => (
 const findFamily = () => (
   <FindFamily onBack={noop} family={labFind.family} onRetry={noop} onChoose={noop} onKeepAll={noop} />
 );
+
+/** B05 guided by the buyer's words (Stage 2A slice 3), as src/requests/FindFlow.tsx draws it. */
+const guided = (view: GuidedView, more: { resumed?: boolean } = {}) => (
+  <FindGuided
+    onBack={noop}
+    words={labGuide.words}
+    onWords={noop}
+    onSearch={noop}
+    zones={fixtures.zones}
+    view={view}
+    onCancel={noop}
+    onRetry={noop}
+    onTapRetry={noop}
+    onAnswer={noop}
+    onConfirm={noop}
+    onClear={noop}
+    onContinue={noop}
+    onManual={noop}
+    onContinueExpired={noop}
+    {...more}
+  />
+);
+const guideReview: GuidedView = { kind: "review", rows: labGuide.rows, ready: false };
 
 /** Part 4d: Ben's draft as it waits on his suggestion (F11, F12, F26 to F28): the television, Neuf,
  * one. */
@@ -1702,6 +1727,18 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B05-recherche-invite": () => findResults({ counts: null }),
   "B05-chargement": () => findResults({ results: null, counts: null, loading: true }),
   "B05-erreur": () => findResults({ results: null, counts: null, stopped: { kind: "failed" } }),
+  "B05-analyse-en-cours": () => guided({ kind: "waiting" }),
+  "B05-question": () => guided({ kind: "question", question: labGuide.question, turn: 3 }),
+  "B05-corriger-l-extraction": () => guided(guideReview),
+  "B05-corriger-l-extraction-bas": () => atEnd(guided(guideReview)),
+  "B05-analyse-interrompue": () => guided({ kind: "interrupted", offline: false }),
+  "B05-remplir-moi-meme": () =>
+    findResults({ words: labGuide.words.slice(0, 100), guide: <GuideNote kind="manual" />, onSuggest: noop }),
+  "B05-guidage-indisponible": () =>
+    findResults({ words: labGuide.words.slice(0, 100), guide: <GuideNote kind="unavailable" />, onSuggest: noop }),
+  "B05-session-expiree": () => guided({ kind: "expired", canContinue: true }),
+  "B05-reprise": () => guided(guideReview, { resumed: true }),
+  "B05-guidage-trop-d-essais": () => guided({ kind: "limited", wait: labGuide.wait }),
   "B06-etape-1": () => compose({}),
   "B06-etape-1-bas": () => atEnd(compose({})),
   "B06-quantite-modifiee": () => atEnd(compose({ terms: { ...labCompose.terms, quantity: "2" } })),

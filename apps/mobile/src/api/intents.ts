@@ -60,6 +60,9 @@ export function intentBody(
   schema: readonly SchemaAttribute[],
   terms: Terms,
   extraZones: readonly Zone[],
+  /** Stage 2A, slice 3: the buyer's Trouve-moi ça session the draft was guided in, which publishing
+   * completes (ai §4.3); the body states every term, and nothing is read from the session (T67). */
+  guidanceId?: string,
 ): IntentCreateBody {
   return {
     ...termsBody(product, schema, terms, extraZones),
@@ -68,6 +71,7 @@ export function intentBody(
     accepts_alternatives: terms.alternatives,
     warranty: terms.warranty,
     ...(terms.photoId ? { photo_upload_ids: [terms.photoId] } : {}),
+    ...(guidanceId ? { guidance_id: guidanceId } : {}),
   };
 }
 

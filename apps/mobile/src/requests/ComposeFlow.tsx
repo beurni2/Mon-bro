@@ -19,6 +19,8 @@ import { useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 
 import { useApi } from "../api/ApiContext.tsx";
+import { newCommand } from "../api/commands.ts";
+import { discardGuidance } from "../api/guidance.ts";
 import { keys } from "../api/keys.ts";
 import { categorySchemaQuery, composeEntryQuery } from "../api/requests.ts";
 import { myUploadState } from "../api/uploads.ts";
@@ -176,6 +178,9 @@ export function ComposeScreen() {
           setResumed(true);
         }}
         onDelete={() => {
+          // The draft's guided session goes with it (ai §13's discard), sent once, never retried: a
+          // session nobody discards expires 24 hours after its last change (FQ98).
+          if (draft.guidance) void discardGuidance(send, draft.guidance.id, newCommand().key).catch(() => undefined);
           void drop()
             .catch(() => undefined)
             .then(() => {

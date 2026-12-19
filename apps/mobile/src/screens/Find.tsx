@@ -18,7 +18,7 @@
 // entries alone, never a quote, a plan, a shop or a price (T66, FQ52). The flow
 // (src/requests/FindFlow.tsx) holds every piece of state; these screens only draw it.
 import { formatDateTime, formatFullDateTime } from "@monbro/domain/format";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Image, StyleSheet, useWindowDimensions, View } from "react-native";
 
 import type { BuyerAttribute, BuyerEntry, BuyerFamily } from "../api/requests.ts";
@@ -89,6 +89,18 @@ export function EntryPhoto({ entry, size }: { entry: BuyerEntry; size: "small" |
       </View>
       <Txt variant="fine" style={styles.centred}>
         {tb("find.photoNone")}
+      </Txt>
+    </View>
+  );
+}
+
+/** Mes zones under the words, as F02 draws them. */
+export function FindZones({ zones }: { zones: readonly string[] }) {
+  return (
+    <View style={styles.zones} testID="find-zones">
+      <Icon name="pin" color={color.forest} size={20} />
+      <Txt variant="strong" tone="forest" style={styles.grow}>
+        {zones.join(" · ")}
       </Txt>
     </View>
   );
@@ -202,6 +214,11 @@ export type FindResultsProps = {
   /** Part 4d: "Proposer ce produit" when nothing was found, for a signed-in buyer; none for a guest,
    * who reads that it needs an account. */
   onSuggest?: (() => void) | undefined;
+  /** Stage 2A, slice 3: the guidance's line or stop above the results (src/screens/Guided.tsx), when
+   * B05 draws its candidates, its no_match, or the catalog's search without it. */
+  guide?: ReactNode | undefined;
+  /** The most the words hold: `searchCatalog`'s, or a guided message's for a signed-in buyer. */
+  maxLength?: number | undefined;
 };
 
 /** B05 · Résultats, Aucun résultat and Brouillon hors ligne. */
@@ -248,18 +265,12 @@ export function FindResults(props: FindResultsProps) {
           value={props.words}
           onChange={props.onWords}
           onSubmit={props.onSearch}
-          maxLength={MOST_WORDS}
+          maxLength={props.maxLength ?? MOST_WORDS}
           testID="find-words"
         />
       </View>
-      {props.zones.length > 0 && !none ? (
-        <View style={styles.zones} testID="find-zones">
-          <Icon name="pin" color={color.forest} size={20} />
-          <Txt variant="strong" tone="forest" style={styles.grow}>
-            {props.zones.join(" · ")}
-          </Txt>
-        </View>
-      ) : null}
+      {props.zones.length > 0 && !none ? <FindZones zones={props.zones} /> : null}
+      {props.guide}
       {stopped?.kind === "offline" ? (
         <>
           <View accessibilityLiveRegion="polite">

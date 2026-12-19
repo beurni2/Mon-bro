@@ -25,11 +25,17 @@
 // mark of what it sent and the fields themselves, until the answer comes, so a try after a restart
 // opens B06 on what went and sends the same key while the suggestion is the same. A draft waits on a
 // suggestion only while it names no entry (`waitsOn`): a keep that names one, or changes the words,
-// drops the suggestion and its pending key unless it gives them.
+// drops the suggestion and its pending key unless it gives them. Stage 2A's slice 3 adds the
+// buyer's Trouve-moi ça session (`guidance`: its id and the version last read, never what it holds,
+// which stays in memory, T68; src/requests/FindFlow.tsx), and a signed-in buyer's words up to the
+// message's limit (`MOST_MESSAGE`, 500); a search sent to the catalog takes its first `MOST_WORDS`.
+// "Continuer" from the guidance keeps what the buyer confirmed as the composer's fields, each answer
+// with where it came from (`Answer.source`, src/requests/guided.ts `composedOf`).
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 
+import { MOST_MESSAGE } from "../api/guidance.ts";
 import { keys } from "../api/keys.ts";
 import { FIND_DRAFT, PENDING_MAX_MS } from "../session/storage.ts";
 import { GUEST_TAG } from "../session/SessionProvider.tsx";
@@ -71,7 +77,12 @@ export type FindDraft = {
   suggestion?: DraftSuggestion | undefined;
   /** Part 4d: a suggestion sent without an answer: its key, the mark of the body and what it sent. */
   suggesting?: PendingSuggestion | undefined;
+  /** Stage 2A, slice 3: the buyer's Trouve-moi ça session, by its id and the version last read. */
+  guidance?: DraftGuidance | undefined;
 };
+
+/** A session the draft was guided in (B05): what to read again, never what it holds. */
+export type DraftGuidance = { id: string; version: number };
 
 /** The suggestion a draft waits on (B06, B08): its id, and the product as the buyer named it. */
 export type DraftSuggestion = { id: string; name: string; brand?: string | undefined };
@@ -154,7 +165,12 @@ function answersOf(value: unknown): Record<string, Answer> | undefined {
       typeof answer.required !== "boolean"
     )
       return undefined;
-    answers[key] = { value: answer.value, required: answer.required };
+    if (answer.source !== undefined && answer.source !== "confirmed" && answer.source !== "default") return undefined;
+    answers[key] = {
+      value: answer.value,
+      required: answer.required,
+      ...(answer.source === undefined ? {} : { source: answer.source }),
+    };
   }
   return answers;
 }
@@ -277,6 +293,20 @@ function suggestionOf(value: unknown): DraftSuggestion | undefined {
   return { id: value.id, name: value.name, ...(typeof value.brand === "string" ? { brand: value.brand } : {}) };
 }
 
+/** A session as the app wrote it, or undefined for one it can't trust. */
+function guidanceOf(value: unknown): DraftGuidance | undefined {
+  if (
+    !isObject(value) ||
+    typeof value.id !== "string" ||
+    !ID.test(value.id) ||
+    typeof value.version !== "number" ||
+    !Number.isSafeInteger(value.version) ||
+    value.version < 1
+  )
+    return undefined;
+  return { id: value.id, version: value.version };
+}
+
 /** The draft as the app wrote it, field by field, or null for none, one kept too long ago or a note
  * it can't trust. */
 function draftOf(value: unknown): FindDraft | null {
@@ -292,6 +322,8 @@ function draftOf(value: unknown): FindDraft | null {
   if (value.suggestion !== undefined && suggestion === undefined) return null;
   const suggesting = value.suggesting === undefined ? undefined : pendingSuggestionOf(value.suggesting);
   if (value.suggesting !== undefined && suggesting === undefined) return null;
+  const guidance = value.guidance === undefined ? undefined : guidanceOf(value.guidance);
+  if (value.guidance !== undefined && guidance === undefined) return null;
   if (
     value.carryUntil !== undefined &&
     (typeof value.carryUntil !== "string" || Number.isNaN(Date.parse(value.carryUntil)))
@@ -299,7 +331,7 @@ function draftOf(value: unknown): FindDraft | null {
     return null;
   if (
     typeof value.words !== "string" ||
-    value.words.length > MOST_WORDS ||
+    value.words.length > MOST_MESSAGE ||
     chosen === undefined ||
     typeof value.keptAt !== "string" ||
     Number.isNaN(Date.parse(value.keptAt)) ||
@@ -316,6 +348,7 @@ function draftOf(value: unknown): FindDraft | null {
     ...(pending ? { pending } : {}),
     ...(suggestion && chosen === null ? { suggestion } : {}),
     ...(suggesting ? { suggesting } : {}),
+    ...(guidance ? { guidance } : {}),
   };
 }
 
@@ -390,7 +423,8 @@ export async function saveDraft(tag: string, draft: FindDraft): Promise<void> {
  * changes). Part 4d's suggestion and pending suggestion are kept unless given while the words stay
  * and no entry is named: a draft that names one, or other words, no longer waits on the suggestion,
  * and B06 no longer opens on what it sent. A guest's mark to carry is kept only when given: any
- * other keep means the guest went on without signing in. `now()` is the draft as last kept, ahead of the
+ * other keep means the guest went on without signing in. The guidance's session is kept unless given
+ * (`guidance: undefined` lets it go). `now()` is the draft as last kept, ahead of the
  * screen's render. Without a session read yet, nothing is read or kept. */
 export function useFindDraft(): {
   draft: FindDraft | null | undefined;
@@ -418,6 +452,7 @@ export function useFindDraft(): {
       const same = draft.words === now?.words && draft.chosen === null;
       const suggestion = "suggestion" in draft ? draft.suggestion : same ? now.suggestion : undefined;
       const suggesting = "suggesting" in draft ? draft.suggesting : same ? now.suggesting : undefined;
+      const guidance = "guidance" in draft ? draft.guidance : now?.guidance;
       const next: FindDraft = {
         ...draft,
         ...(terms ? { terms } : {}),
@@ -425,6 +460,7 @@ export function useFindDraft(): {
         ...(pending ? { pending } : {}),
         ...(suggestion && draft.chosen === null ? { suggestion } : {}),
         ...(suggesting ? { suggesting } : {}),
+        ...(guidance ? { guidance } : {}),
       };
       if (!terms) delete next.terms;
       if (!extraZones || extraZones.length === 0) delete next.extraZones;
@@ -432,6 +468,7 @@ export function useFindDraft(): {
       if (!pending) delete next.pending;
       if (!suggestion || draft.chosen !== null) delete next.suggestion;
       if (!suggesting) delete next.suggesting;
+      if (!guidance) delete next.guidance;
       // Shown first, then written: a keep that follows at once (B05's leaving under the composer)
       // builds on this one, not on the draft before it. One the phone couldn't write is taken back,
       // unless another came after it.

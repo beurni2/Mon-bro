@@ -324,7 +324,7 @@ export function PreviewScreen() {
       />
     );
   const zones = [...composed.defaults, ...composed.extra].map((zone) => zone.name);
-  const body = intentBody(product, schema, terms, composed.extra);
+  const body = intentBody(product, schema, terms, composed.extra, draft.guidance?.id);
 
   // A stop shows on the preview, whichever screen pressed: the warning's "Publier tel quel" too.
   const stop = (why: Stopped) => {

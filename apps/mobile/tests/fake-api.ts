@@ -274,6 +274,11 @@ export const world: {
    * not review (FQ87: someone who worked at the shop). */
   reviews: Record<string, Record<string, unknown>>;
   notReviewable: string[];
+  /** Stage 2A slice 3 (B05): whether the guidance serves (AI_UNAVAILABLE when off, as on `dev`
+   * before the api lane's slice 2, so Stage 2's tests see B05 as before), the buyer's session as the
+   * server keeps it, the answers a test lines up for the next messages (`understoodTurn` when none),
+   * and the steps for the next taps (the fake's own when none). */
+  guidance: { on: boolean; session: FakeGuidance | null; next: GuidanceTurn[]; afterTaps: GuidanceStep[] };
 } = {
   profile: newAccount(),
   open: {},
@@ -321,6 +326,7 @@ export const world: {
   reservedWarranty: {},
   reviews: {},
   notReviewable: [],
+  guidance: { on: false, session: null, next: [], afterTaps: [] },
 };
 
 const branchBody = (branch: Branch) => ({
@@ -855,6 +861,16 @@ function intentsAnswer(
       if (upload.status !== "ready") return refusal(409, "MEDIA_NOT_READY", { param: "photo_upload_ids" });
     }
     if (world.eligible === 0) return refusal(409, "NO_ELIGIBLE_BRANCH");
+    // The buyer's own session it was prepared in, which publishing completes (ai §4.3).
+    const guided = (sent as { guidance_id?: string }).guidance_id;
+    if (guided !== undefined && world.guidance.session?.id !== guided)
+      return refusal(404, "NOT_FOUND", { param: "guidance_id" });
+    if (
+      world.guidance.session &&
+      guided === world.guidance.session.id &&
+      ["created", "awaiting_clarification", "ready_for_review"].includes(world.guidance.session.status)
+    )
+      world.guidance.session.status = "completed";
     const entry =
       world.entries.find((one) => one.id === sent.product.entry_id) ??
       world.families.find((one) => one.id === sent.product.entry_id);
@@ -3121,6 +3137,244 @@ function suggestionsAnswer(
   return null;
 }
 
+// Stage 2A slice 3 (B05): the buyer's Trouve-moi ça session, as the contract describes it
+// (packages/contracts/src/schemas/ai.ts `IntentGuidance`), in this fake's catalog: one session at a
+// time, `If-Match` checked, a message answered by the turn a test lined up, a tap applied to the
+// terms as the server would (the same value confirms it, another replaces it as explicit).
+export type GuidanceStep = Record<string, unknown> & { component: string; question: string; skippable: boolean };
+type Sourced = { source: string; confirmation_required: boolean };
+export type GuidanceTerms = {
+  category?: { category: { id: string; name: string; parent_id?: string } } & Sourced;
+  product?: { entry: Record<string, unknown> & { id: string } } & Sourced;
+  requirements: ({ value: Record<string, unknown> & { key: string }; importance: string } & Sourced)[];
+  unknown_keys: string[];
+  condition?: { value: string } & Sourced;
+  quantity?: { value: number } & Sourced;
+  max_total_xof?: { value: number } & Sourced;
+};
+/** What a message answers: the session's terms, step and candidates after it. */
+export type GuidanceTurn = {
+  status?: string;
+  step: GuidanceStep;
+  terms: GuidanceTerms;
+  candidates?: { entry: Record<string, unknown>; registrations: number }[];
+};
+export type FakeGuidance = GuidanceTurn & {
+  id: string;
+  mode: "individual_search";
+  version: number;
+  status: string;
+  voice_available: boolean;
+  messages_left: number;
+  created_at: string;
+  expires_at: string;
+  server_time: string;
+  candidates: { entry: Record<string, unknown>; registrations: number }[];
+  extra_zones: Place[];
+};
+
+export const guidanceStep = (component: string, question: string, extra: object = {}): GuidanceStep => ({
+  component,
+  question,
+  skippable: false,
+  ...extra,
+});
+const inferred = { source: "inferred", confirmation_required: true };
+const explicit = { source: "explicit", confirmation_required: false };
+const TV_CATEGORY = { id: "cat_tv", name: "Téléviseurs", parent_id: "cat_electronique" };
+const fullHdValue = {
+  type: "choice",
+  key: "resolution",
+  label: "Résolution",
+  value: "full_hd",
+  display: "Full HD",
+  on_card: true,
+};
+/** « télé 43 pouces smart wifi, full hd si possible, 150 000 maximum »: the family inferred, a
+ * preference and the condition to confirm, the quantity by default, and the budget as read, which
+ * waits for a tap whatever its source (T8, T67). */
+export const understoodTurn = (): GuidanceTurn => ({
+  status: "awaiting_clarification",
+  step: guidanceStep("confirm_values", "confirm_values"),
+  terms: {
+    category: { category: TV_CATEGORY, ...explicit },
+    product: { entry: { ...TV_FAMILY }, ...inferred },
+    requirements: [{ value: fullHdValue, importance: "preferred", ...inferred }],
+    unknown_keys: [],
+    condition: { value: "new", ...inferred },
+    quantity: { value: 1, source: "default", confirmation_required: false },
+    max_total_xof: { value: 150_000, source: "explicit", confirmation_required: true },
+  },
+  candidates: [
+    { entry: { ...TV_FAMILY }, registrations: 3 },
+    { entry: { ...HISENSE }, registrations: 2 },
+    { entry: { ...TCL }, registrations: 0 },
+  ],
+});
+/** The question of a preference: the resolution, with the schema's choices and "Je ne sais pas". */
+export const resolutionTurn = (): GuidanceTurn => ({
+  status: "awaiting_clarification",
+  step: guidanceStep("choose_value", "choose_attribute", {
+    attribute_key: "resolution",
+    option_values: ["hd", "full_hd", "uhd_4k"],
+    skippable: true,
+  }),
+  terms: { category: { category: TV_CATEGORY, ...explicit }, requirements: [], unknown_keys: [] },
+  candidates: [],
+});
+
+const GUIDANCE_DAY = 24 * 60 * 60 * 1000;
+const guidanceNow = () => SERVER_TIME;
+const pendingIn = (terms: GuidanceTerms) =>
+  [terms.category, terms.product, terms.condition, terms.quantity, terms.max_total_xof, ...terms.requirements].some(
+    (one) => one?.confirmation_required === true,
+  );
+/** A value tapped: the same as one held confirms it; another replaces it as the buyer's own. */
+const tapped = (held: { value: unknown } | undefined, value: unknown) =>
+  held !== undefined && JSON.stringify(held.value) === JSON.stringify(value)
+    ? { source: "confirmed", confirmation_required: false }
+    : { source: "explicit", confirmation_required: false };
+
+function guidanceTap(session: FakeGuidance, body: Record<string, unknown>): Response | null {
+  const terms = session.terms;
+  switch (body.kind) {
+    case "category": {
+      const category = CATEGORIES.find((one) => one.id === body.category_id);
+      if (!category) return refusal(404, "NOT_FOUND", { param: "category_id" });
+      terms.category = { category, ...tapped(terms.category && { value: terms.category.category.id }, category.id) };
+      return null;
+    }
+    case "product": {
+      const entry =
+        world.families.find((one) => one.id === body.entry_id) ?? world.entries.find((one) => one.id === body.entry_id);
+      if (!entry || entry.status !== "published" || entry.version !== body.version)
+        return refusal(404, "NOT_FOUND", { param: "entry_id" });
+      terms.product = { entry: { ...entry }, ...tapped(terms.product && { value: terms.product.entry.id }, entry.id) };
+      return null;
+    }
+    case "requirement": {
+      const value = body.value as { type: string; key: string; value: unknown };
+      const schema = TV_SCHEMA.attributes.find((one) => one.key === value.key);
+      if (!schema || schema.type !== value.type) return refusal(422, "INVALID_REQUEST", { param: "value" });
+      const held = terms.requirements.find((one) => one.value.key === value.key);
+      const display =
+        value.type === "choice"
+          ? (schema.choices?.find((one) => one.value === value.value)?.label ?? String(value.value))
+          : value.type === "boolean"
+            ? value.value === true
+              ? "Oui"
+              : "Non"
+            : `${String(value.value)} ${schema.unit ?? ""}`.trim();
+      const next = {
+        value: { ...value, label: schema.label, display, on_card: schema.on_card },
+        importance: String(body.importance),
+        ...tapped(held && { value: held.value.value }, value.value),
+      };
+      terms.requirements = [...terms.requirements.filter((one) => one.value.key !== value.key), next];
+      terms.unknown_keys = terms.unknown_keys.filter((key) => key !== value.key);
+      return null;
+    }
+    case "unknown":
+      terms.requirements = terms.requirements.filter((one) => one.value.key !== body.key);
+      terms.unknown_keys = [...new Set([...terms.unknown_keys, String(body.key)])];
+      return null;
+    case "clear":
+      if (body.field === "requirement")
+        terms.requirements = terms.requirements.filter((one) => one.value.key !== body.key);
+      else if (body.field === "category") delete terms.category;
+      else if (body.field === "product") delete terms.product;
+      else if (body.field === "condition") delete terms.condition;
+      else if (body.field === "quantity") delete terms.quantity;
+      else if (body.field === "max_total_xof") delete terms.max_total_xof;
+      else return refusal(422, "INVALID_REQUEST", { param: "field" });
+      return null;
+    case "condition":
+      terms.condition = { value: String(body.condition), ...tapped(terms.condition, body.condition) };
+      return null;
+    case "quantity":
+      terms.quantity = { value: Number(body.quantity), ...tapped(terms.quantity, body.quantity) };
+      return null;
+    case "max_total_xof":
+      terms.max_total_xof = { value: Number(body.max_total_xof), ...tapped(terms.max_total_xof, body.max_total_xof) };
+      return null;
+    default:
+      return refusal(422, "INVALID_REQUEST", { param: "kind" });
+  }
+}
+
+function guidanceAnswer(method: string, path: string, ifMatch: string | undefined, body: unknown): Response | null {
+  if (method === "POST" && path === "/v1/intent-guidance") {
+    if (!world.guidance.on) return refusal(409, "AI_UNAVAILABLE");
+    const extra = ((body as { extra_zone_ids?: string[] } | undefined)?.extra_zone_ids ?? []).map(
+      (id) => world.openZones.find((zone) => zone.id === id) as Place,
+    );
+    const now = guidanceNow();
+    world.guidance.session = {
+      id: `aig_${String(world.calls.filter((call) => call.path === "/v1/intent-guidance").length)}`,
+      mode: "individual_search",
+      version: 1,
+      status: "created",
+      step: guidanceStep("describe", "describe_need"),
+      terms: { requirements: [], unknown_keys: [] },
+      candidates: [],
+      voice_available: false,
+      messages_left: 30,
+      created_at: now,
+      expires_at: new Date(Date.parse(now) + GUIDANCE_DAY).toISOString(),
+      server_time: now,
+      extra_zones: extra,
+    };
+    return json(201, world.guidance.session);
+  }
+  const route = /^\/v1\/intent-guidance\/([^/]+)(?:\/(messages|answers|discard))?$/.exec(path);
+  if (!route) return null;
+  const [, id, sub] = route;
+  const session = world.guidance.session;
+  if (!session || session.id !== id) return refusal(404, "NOT_FOUND");
+  if (method === "GET" && sub === undefined) return json(200, session);
+  if (method !== "POST" || sub === undefined) return null;
+  if (sub === "discard") {
+    if (session.status === "completed") return refusal(409, "STATE_CONFLICT");
+    Object.assign(session, { status: "discarded", version: session.version + 1 });
+    return json(201, session);
+  }
+  if (ifMatch !== `"${String(session.version)}"`)
+    return refusal(409, "VERSION_CONFLICT", { current_version: session.version });
+  if (session.status === "expired") return refusal(409, "SESSION_EXPIRED");
+  if (["completed", "discarded", "failed"].includes(session.status)) return refusal(409, "STATE_CONFLICT");
+  if (sub === "messages") {
+    if (!world.guidance.on) {
+      session.status = "failed";
+      return refusal(409, "AI_UNAVAILABLE");
+    }
+    if (session.messages_left === 0) return refusal(409, "STATE_CONFLICT");
+    const text = (body as { text?: unknown }).text;
+    if (typeof text !== "string" || text.trim() === "" || text.length > 500)
+      return refusal(422, "INVALID_REQUEST", { param: "text" });
+    const turn = world.guidance.next.shift() ?? understoodTurn();
+    Object.assign(session, {
+      status: turn.status ?? "awaiting_clarification",
+      step: turn.step,
+      terms: structuredClone(turn.terms),
+      candidates: turn.candidates ?? [],
+      version: session.version + 1,
+      messages_left: session.messages_left - 1,
+    });
+    return json(201, session);
+  }
+  const refused = guidanceTap(session, body as Record<string, unknown>);
+  if (refused) return refused;
+  const pending = pendingIn(session.terms);
+  Object.assign(session, {
+    status: pending ? "awaiting_clarification" : "ready_for_review",
+    step:
+      world.guidance.afterTaps.shift() ??
+      (pending ? guidanceStep("confirm_values", "confirm_values") : guidanceStep("review", "review_request")),
+    version: session.version + 1,
+  });
+  return json(201, session);
+}
+
 export function answer(
   method: string,
   path: string,
@@ -3141,6 +3395,7 @@ export function answer(
     reservationsAnswer(method, path, query, ifMatch, body) ??
     threadsAnswer(method, path, query, body) ??
     leadsAnswer(method, path, query) ??
+    guidanceAnswer(method, path, ifMatch, body) ??
     buyerAnswer(method, path, body);
   if (pro) return pro;
   const versioned = (method === "PATCH" || method === "PUT") && path.startsWith("/v1/me");
@@ -3248,6 +3503,7 @@ export async function installFakeApi(): Promise<void> {
   world.reservedWarranty = {};
   world.reviews = {};
   world.notReviewable = [];
+  world.guidance = { on: false, session: null, next: [], afterTaps: [] };
   sentCount = 0;
   resetFiles();
   backs.length = 0;

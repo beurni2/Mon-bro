@@ -62,6 +62,7 @@ import {
   isMyReview,
   isBranchPurchasePage,
   isBranchPurchase,
+  isIntentGuidance,
 } from "../src/api/shapes.ts";
 
 type Content = { examples?: Record<string, { value: unknown }> };
@@ -966,4 +967,62 @@ test("the branch's purchases, one at the counter and its handover are read as th
   expect(isBranchPurchase({ ...handed, handed_over_by: "manager" })).toBe(false);
   expect(isBranchPurchase({ ...handed, handed_over_by: undefined })).toBe(true);
   expect(isBranchPurchase({ ...handed, something_new: 1 })).toBe(true);
+});
+
+test("a guided session is read as the contract gives it, in Trouve-moi ça's mode alone; one missing what B05 shows is refused (app/st2a-guidance)", () => {
+  const sessions = [
+    "createIntentGuidance",
+    "getIntentGuidance",
+    "sendIntentGuidanceMessage",
+    "answerIntentGuidance",
+    "discardIntentGuidance",
+  ].flatMap((operation) => {
+    const found = examples(operation);
+    expect([operation, found.length > 0]).toEqual([operation, true]);
+    return found;
+  }) as Record<string, unknown>[];
+  for (const value of sessions) expect(isIntentGuidance(value)).toBe(true);
+  const understood = sessions.find((one) => (one.terms as { product?: unknown }).product !== undefined);
+  expect(understood).toBeDefined();
+  const session = understood as Record<string, unknown>;
+  const terms = session.terms as Record<string, unknown> & { requirements: Record<string, unknown>[] };
+  const step = session.step as Record<string, unknown>;
+  // What B05 draws and sends, each one required.
+  for (const field of ["id", "version", "status", "step", "messages_left", "expires_at", "server_time", "terms"])
+    expect([field, isIntentGuidance({ ...session, [field]: undefined })]).toEqual([field, false]);
+  // Another feature's session is never this one (T66).
+  expect(isIntentGuidance({ ...session, mode: "merchant_product_selection" })).toBe(false);
+  expect(isIntentGuidance({ ...session, status: "paused" })).toBe(false);
+  expect(isIntentGuidance({ ...session, step: { ...step, component: "chat" } })).toBe(false);
+  expect(isIntentGuidance({ ...session, step: { ...step, question: "free_text" } })).toBe(false);
+  expect(isIntentGuidance({ ...session, step: { ...step, skippable: undefined } })).toBe(false);
+  expect(isIntentGuidance({ ...session, step: { ...step, entry_ids: [] } })).toBe(false);
+  expect(isIntentGuidance({ ...session, messages_left: 31 })).toBe(false);
+  expect(isIntentGuidance({ ...session, messages_left: -1 })).toBe(false);
+  expect(isIntentGuidance({ ...session, expires_at: "demain" })).toBe(false);
+  // Every value says where it came from (ai §5.1).
+  const [requirement] = terms.requirements as [Record<string, unknown>];
+  expect(requirement).toBeDefined();
+  const withRequirement = (fields: Record<string, unknown>) =>
+    isIntentGuidance({ ...session, terms: { ...terms, requirements: [{ ...requirement, ...fields }] } });
+  expect(withRequirement({ importance: "maybe" })).toBe(false);
+  expect(withRequirement({ source: "guessed" })).toBe(false);
+  expect(withRequirement({ confirmation_required: undefined })).toBe(false);
+  expect(withRequirement({ value: { type: "number", key: "screen_size_in", value: "43" } })).toBe(false);
+  expect(isIntentGuidance({ ...session, terms: { ...terms, unknown_keys: undefined } })).toBe(false);
+  expect(
+    isIntentGuidance({
+      ...session,
+      terms: { ...terms, quantity: { value: 0, source: "explicit", confirmation_required: false } },
+    }),
+  ).toBe(false);
+  expect(
+    isIntentGuidance({
+      ...session,
+      terms: { ...terms, max_total_xof: { value: 1.5, source: "explicit", confirmation_required: false } },
+    }),
+  ).toBe(false);
+  expect(isIntentGuidance({ ...session, candidates: [{ entry: { id: "ent_1" }, registrations: 2 }] })).toBe(false);
+  expect(isIntentGuidance({ ...session, something_new: true })).toBe(true);
+  expect(isIntentGuidance({ ...session, step: { ...step, something_new: 1 } })).toBe(true);
 });
