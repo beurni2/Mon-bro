@@ -1,5 +1,6 @@
-// B05's voice (Stage 2A slice 4; ai §11.1; T51, T70; FQ96; docs/plans/stage-2a-app-voice.md), drawn
-// after handoff 4's part 1 frames (F10 to F19, arrived on 19 December, brought in by
+// B05's voice (Stage 2A slice 4; ai §11.1; T51, T70; FQ96; docs/plans/stage-2a-app-voice.md), and
+// M07's, in vous and in Espace Pro's frame (slice 5; docs/plans/stage-2a-app-pro-search.md), drawn
+// after handoff 4's part 1 frames (F10 to F19 and F22 to F24, arrived on 19 December, brought in by
 // `app/st2a-handoff-4-export`), from the brand's components meanwhile:
 // - the words' field with the microphone beside it (B05 / Micro), or held (B05 / Voix indisponible),
 //   and the one line under it each time: where a recording goes, the phone's refusal with its
@@ -11,11 +12,12 @@
 // - B05 / Parole pas claire, Enregistrement interrompu, Transcription impossible.
 // The flow (src/requests/dictation.ts) holds every piece of state; these screens only draw it.
 import { formatDateTime, formatFullDateTime } from "@monbro/domain/format";
+import type { ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { MOST_MESSAGE } from "../api/guidance.ts";
-import { disclosureOf } from "../api/voice.ts";
-import { tb } from "../copy/index.ts";
+import { disclosureOf, type VoiceKey } from "../api/voice.ts";
+import { tb, tp, type Vars } from "../copy/index.ts";
 import type { Mic, VoiceView } from "../requests/dictation.ts";
 import { Button } from "../ui/Button.tsx";
 import { Card } from "../ui/Card.tsx";
@@ -28,7 +30,30 @@ import { useAnnounce } from "../ui/a11y.ts";
 import { color, radius, touch } from "../ui/theme.ts";
 import { FindZones } from "./Find.tsx";
 
-/** What B05's field draws of the voice: the microphone, and its line. */
+/** The voice's words in the screen's address: `voice.<key>` from `buyer.json` on B05 (tu), from
+ * `pro.json` on M07 (vous). */
+export type VoiceWords = (key: VoiceKey, vars?: Vars) => string;
+export const buyerVoice: VoiceWords = (key, vars) => tb(`voice.${key}`, vars);
+export const proVoice: VoiceWords = (key, vars) => tp(`voice.${key}`, vars);
+
+/** The screen around a voice step: B05's own, or Espace Pro's on M07 (`src/screens/ProGuided.tsx`). */
+export type VoiceFrame = (parts: {
+  testID: string;
+  onBack: () => void;
+  backLabel: string;
+  /** The step's dock has no way back of its own (Enregistrement, Transcription): a frame with no
+   * back row of its own draws `backLabel` there. */
+  dockBack: boolean;
+  dock: ReactNode;
+  children: ReactNode;
+}) => ReactNode;
+const findFrame: VoiceFrame = ({ testID, onBack, backLabel, dock, children }) => (
+  <Screen title={tb("find.title")} onBack={onBack} backLabel={backLabel} dock={dock} testID={testID}>
+    {children}
+  </Screen>
+);
+
+/** What the field draws of the voice: the microphone, and its line. */
 export type VoiceSlot = {
   mic: Mic;
   refused: boolean;
@@ -38,14 +63,22 @@ export type VoiceSlot = {
 
 /** The microphone beside the words: 48 points, named for a screen reader (T51), held when voice
  * can't be used now. */
-export function MicButton({ mic, onPress }: { mic: NonNullable<Mic>; onPress: () => void }) {
+export function MicButton({
+  mic,
+  onPress,
+  w = buyerVoice,
+}: {
+  mic: NonNullable<Mic>;
+  onPress: () => void;
+  w?: VoiceWords | undefined;
+}) {
   const held = mic.kind === "held";
   return (
     <Pressable
       testID="voice-mic"
       onPress={held ? undefined : onPress}
       accessibilityRole="button"
-      accessibilityLabel={tb("voice.mic")}
+      accessibilityLabel={w("mic")}
       accessibilityState={{ disabled: held }}
       style={({ pressed }) => [styles.mic, held && styles.micHeld, pressed && !held ? styles.micPressed : null]}
     >
@@ -54,46 +87,63 @@ export function MicButton({ mic, onPress }: { mic: NonNullable<Mic>; onPress: ()
   );
 }
 
-/** "Ta recherche", its field and, when B05 is guided, the microphone and its line. */
+/** "Ta recherche" ("Votre recherche" on M07), its field and, when the screen is guided, the
+ * microphone and its line. */
 export function WordsField({
   words,
   onWords,
   onSearch,
   maxLength,
   voice,
+  label = tb("find.words"),
+  w = buyerVoice,
+  testID = "find-words",
 }: {
   words: string;
   onWords: (words: string) => void;
   onSearch: () => void;
   maxLength: number;
   voice?: VoiceSlot | null | undefined;
+  label?: string | undefined;
+  w?: VoiceWords | undefined;
+  testID?: string | undefined;
 }) {
   const mic = voice?.mic ?? null;
   return (
     <View style={styles.stack}>
-      <Txt variant="strong">{tb("find.words")}</Txt>
+      <Txt variant="strong">{label}</Txt>
       <View style={styles.row}>
         <View style={styles.grow}>
           <SearchField
-            label={tb("find.words")}
+            label={label}
             value={words}
             onChange={onWords}
             onSubmit={onSearch}
             maxLength={maxLength}
-            testID="find-words"
+            testID={testID}
           />
         </View>
-        {mic && voice ? <MicButton mic={mic} onPress={voice.onMic} /> : null}
+        {mic && voice ? <MicButton mic={mic} onPress={voice.onMic} w={w} /> : null}
       </View>
-      {mic && voice ? <VoiceLine mic={mic} refused={voice.refused} onSettings={voice.onSettings} /> : null}
+      {mic && voice ? <VoiceLine mic={mic} refused={voice.refused} onSettings={voice.onSettings} w={w} /> : null}
     </View>
   );
 }
 
 /** The one line under the field: where a recording goes, or why the microphone can't be used. */
-function VoiceLine({ mic, refused, onSettings }: { mic: NonNullable<Mic>; refused: boolean; onSettings: () => void }) {
+function VoiceLine({
+  mic,
+  refused,
+  onSettings,
+  w,
+}: {
+  mic: NonNullable<Mic>;
+  refused: boolean;
+  onSettings: () => void;
+  w: VoiceWords;
+}) {
   // The phone's refusal answers a press of the microphone: said once, on iOS too (T51).
-  useAnnounce(refused && mic.kind !== "held" ? "refused" : null, tb("voice.refused"));
+  useAnnounce(refused && mic.kind !== "held" ? "refused" : null, w("refused"));
   if (mic.kind === "held")
     return (
       <Txt
@@ -102,28 +152,28 @@ function VoiceLine({ mic, refused, onSettings }: { mic: NonNullable<Mic>; refuse
         {...(mic.why === "offline" ? { accessibilityLiveRegion: "polite" as const } : {})}
         testID={`voice-held-${mic.why}`}
       >
-        {tb(mic.why === "offline" ? "voice.heldOffline" : "voice.heldOff")}
+        {w(mic.why === "offline" ? "heldOffline" : "heldOff")}
       </Txt>
     );
   if (refused)
     return (
       <View style={styles.stack} testID="voice-refused">
-        <Txt>{tb("voice.refused")}</Txt>
-        <Link label={tb("voice.settings")} onPress={onSettings} testID="voice-settings" />
+        <Txt>{w("refused")}</Txt>
+        <Link label={w("settings")} onPress={onSettings} testID="voice-settings" />
       </View>
     );
   return (
     <Txt variant="sub" testID="voice-notice">
-      {tb("voice.notice")}
+      {w("notice")}
     </Txt>
   );
 }
 
 /** B05 / Voix indisponible's second line, offline: under the zones, nothing goes. */
-export function VoiceOfflineNote() {
+export function VoiceOfflineNote({ w = buyerVoice }: { w?: VoiceWords | undefined }) {
   return (
     <Txt variant="sub" testID="voice-offline-note">
-      {tb("voice.offlineNote")}
+      {w("offlineNote")}
     </Txt>
   );
 }
@@ -142,193 +192,207 @@ export type FindVoiceProps = {
   onAgain: () => void;
   onEdit: (text: string) => void;
   onGo: () => void;
+  /** The words, in the screen's address: B05's by default. */
+  w?: VoiceWords | undefined;
+  /** The screen around each step: B05's by default. */
+  frame?: VoiceFrame | undefined;
+  /** The field's label: "Ta recherche" by default. */
+  label?: string | undefined;
+  /** "Retour" from a stop: back to the search. */
+  backLabel?: string | undefined;
 };
 
-/** B05's voice steps, each over B05 as a screen of its own. */
+/** The voice's steps, each over the search as a screen of its own: B05's, or M07's in vous. */
 export function FindVoice(props: FindVoiceProps) {
   const { view } = props;
+  const w = props.w ?? buyerVoice;
+  const frame = props.frame ?? findFrame;
+  const label = props.label ?? tb("find.words");
   // Said once as it appears, on iOS too (a live region speaks only on Android, and only on a change):
   // the consent that didn't go, the transcription on its way, the transcript to check, and each
   // stop's line (T51). Never while recording.
   const said =
     view.kind === "consent"
       ? view.failed
-        ? tb("voice.consentFailed")
+        ? w("consentFailed")
         : null
       : view.kind === "sending"
-        ? tb("voice.sendingBody")
+        ? w("sendingBody")
         : view.kind === "transcript"
-          ? tb("voice.transcriptTitle")
-          : stopLine(view);
+          ? w("transcriptTitle")
+          : stopLine(view, w);
   useAnnounce(said === null ? null : `${view.kind}:${said}`, said ?? undefined);
   if (view.kind === "consent") {
-    const words = disclosureOf(view.version);
-    return (
-      <Screen
-        title={tb("find.title")}
-        onBack={props.onWrite}
-        backLabel={tb("voice.writeBack")}
-        dock={
-          <View style={styles.stack}>
-            {view.failed ? (
-              <Txt variant="sub" testID="voice-consent-failed">
-                {tb("voice.consentFailed")}
-              </Txt>
-            ) : null}
-            {words.length > 0 ? (
-              <Button
-                label={tb("voice.accept")}
-                busy={view.busy}
-                busyLabel={tb("voice.acceptBusy")}
-                onPress={props.onAccept}
-                testID="voice-accept"
-              />
-            ) : null}
-            <Button kind="text" label={tb("voice.write")} onPress={props.onWrite} testID="voice-write" />
-          </View>
-        }
-        testID="voice-consent"
-      >
-        <Txt variant="title" accessibilityRole="header">
-          {tb("voice.consentTitle")}
-        </Txt>
-        {words.map((key) => (
-          <Txt key={key}>{tb(key)}</Txt>
-        ))}
-      </Screen>
-    );
+    const paragraphs = disclosureOf(view.version);
+    return frame({
+      testID: "voice-consent",
+      onBack: props.onWrite,
+      backLabel: w("writeBack"),
+      dockBack: false,
+      dock: (
+        <View style={styles.stack}>
+          {view.failed ? (
+            <Txt variant="sub" testID="voice-consent-failed">
+              {w("consentFailed")}
+            </Txt>
+          ) : null}
+          {paragraphs.length > 0 ? (
+            <Button
+              label={w("accept")}
+              busy={view.busy}
+              busyLabel={w("acceptBusy")}
+              onPress={props.onAccept}
+              testID="voice-accept"
+            />
+          ) : null}
+          <Button kind="text" label={w("write")} onPress={props.onWrite} testID="voice-write" />
+        </View>
+      ),
+      children: (
+        <>
+          <Txt variant="title" accessibilityRole="header">
+            {w("consentTitle")}
+          </Txt>
+          {paragraphs.map((key) => (
+            <Txt key={key}>{w(key)}</Txt>
+          ))}
+        </>
+      ),
+    });
   }
   if (view.kind === "recording") {
-    return (
-      <Screen
-        title={tb("find.title")}
-        onBack={props.onWrite}
-        backLabel={tb("voice.abandonBack")}
-        dock={<Button label={tb("voice.stop")} onPress={props.onStop} testID="voice-stop" />}
-        testID="voice-recording"
-      >
-        <Txt variant="title" accessibilityRole="header">
-          {tb("voice.recordingTitle")}
-        </Txt>
-        <View style={styles.clock}>
-          <Icon name="mic" color={color.forest} size={40} />
-          <Txt variant="fine">{tb("voice.left")}</Txt>
-          {/* Silent while recording: the time is read on demand, never announced each second (T51). */}
-          <Txt
-            variant="amount"
-            tone="forest"
-            accessibilityLabel={
-              view.left === 1 ? tb("voice.leftSpokenOne") : tb("voice.leftSpoken", { seconds: String(view.left) })
-            }
-            testID="voice-left"
-          >
-            {`0:${String(view.left).padStart(2, "0")}`}
+    return frame({
+      testID: "voice-recording",
+      onBack: props.onWrite,
+      backLabel: w("abandonBack"),
+      dockBack: true,
+      dock: <Button label={w("stop")} onPress={props.onStop} testID="voice-stop" />,
+      children: (
+        <>
+          <Txt variant="title" accessibilityRole="header">
+            {w("recordingTitle")}
           </Txt>
-          <Txt variant="sub">{tb("voice.most")}</Txt>
-        </View>
-      </Screen>
-    );
+          <View style={styles.clock}>
+            <Icon name="mic" color={color.forest} size={40} />
+            <Txt variant="fine">{w("left")}</Txt>
+            {/* Silent while recording: the time is read on demand, never announced each second (T51). */}
+            <Txt
+              variant="amount"
+              tone="forest"
+              accessibilityLabel={
+                view.left === 1 ? w("leftSpokenOne") : w("leftSpoken", { seconds: String(view.left) })
+              }
+              testID="voice-left"
+            >
+              {`0:${String(view.left).padStart(2, "0")}`}
+            </Txt>
+            <Txt variant="sub">{w("most")}</Txt>
+          </View>
+        </>
+      ),
+    });
   }
   if (view.kind === "sending") {
-    return (
-      <Screen
-        title={tb("find.title")}
-        onBack={props.onWrite}
-        backLabel={tb("voice.cancelBack")}
-        dock={<Button kind="secondary" label={tb("voice.cancel")} onPress={props.onWrite} testID="voice-cancel" />}
-        testID="voice-sending"
-      >
+    return frame({
+      testID: "voice-sending",
+      onBack: props.onWrite,
+      backLabel: w("cancelBack"),
+      dockBack: false,
+      dock: <Button kind="secondary" label={w("cancel")} onPress={props.onWrite} testID="voice-cancel" />,
+      children: (
         <View style={styles.stack}>
           <Txt variant="title" accessibilityRole="header">
-            {tb("voice.sendingTitle")}
+            {w("sendingTitle")}
           </Txt>
-          <Txt>{tb("voice.sendingBody")}</Txt>
+          <Txt>{w("sendingBody")}</Txt>
         </View>
-      </Screen>
-    );
+      ),
+    });
   }
   if (view.kind === "transcript") {
     const empty = view.text.trim() === "";
-    return (
-      <Screen
-        title={tb("find.title")}
-        onBack={props.onWrite}
-        backLabel={tb("voice.transcriptBack")}
-        dock={
-          <View style={styles.stack}>
-            <Button label={tb("voice.go")} disabled={empty} onPress={props.onGo} testID="voice-go" />
-            <Button kind="secondary" label={tb("voice.again")} onPress={props.onAgain} testID="voice-again" />
-          </View>
-        }
-        testID="voice-transcript"
-      >
-        <Txt variant="title" accessibilityRole="header">
-          {tb("voice.transcriptTitle")}
-        </Txt>
-        <TextField
-          label={tb("find.words")}
-          value={view.text}
-          onChange={props.onEdit}
-          multiline
-          maxLength={MOST_MESSAGE}
-          autoCapitalize="none"
-          hint={tb("voice.transcriptHint")}
-          testID="voice-text"
-        />
-      </Screen>
-    );
-  }
-  // Parole pas claire, Enregistrement interrompu, Transcription impossible: B05's field, the line,
-  // and the way on or back to typing.
-  const line = stopLine(view) ?? "";
-  const retry = view.kind === "failed" && view.retry;
-  return (
-    <Screen
-      title={tb("find.title")}
-      onBack={props.onWrite}
-      backLabel={tb("find.back")}
-      dock={
+    return frame({
+      testID: "voice-transcript",
+      onBack: props.onWrite,
+      backLabel: w("transcriptBack"),
+      dockBack: true,
+      dock: (
         <View style={styles.stack}>
-          <Button
-            label={retry ? tb("voice.retry") : tb("voice.again")}
-            onPress={retry ? props.onRetry : props.onAgain}
-            testID={retry ? "voice-retry" : "voice-again"}
+          <Button label={w("go")} disabled={empty} onPress={props.onGo} testID="voice-go" />
+          <Button kind="secondary" label={w("again")} onPress={props.onAgain} testID="voice-again" />
+        </View>
+      ),
+      children: (
+        <>
+          <Txt variant="title" accessibilityRole="header">
+            {w("transcriptTitle")}
+          </Txt>
+          <TextField
+            label={label}
+            value={view.text}
+            onChange={props.onEdit}
+            multiline
+            maxLength={MOST_MESSAGE}
+            autoCapitalize="none"
+            hint={w("transcriptHint")}
+            testID="voice-text"
           />
-          <Button kind="text" label={tb("voice.write")} onPress={props.onWrite} testID="voice-write" />
-        </View>
-      }
-      testID={`voice-${view.kind}`}
-    >
+        </>
+      ),
+    });
+  }
+  // Parole pas claire, Enregistrement interrompu, Transcription impossible: the search's field, the
+  // line, and the way on or back to typing.
+  const line = stopLine(view, w) ?? "";
+  const retry = view.kind === "failed" && view.retry;
+  return frame({
+    testID: `voice-${view.kind}`,
+    onBack: props.onWrite,
+    backLabel: props.backLabel ?? tb("find.back"),
+    dockBack: false,
+    dock: (
       <View style={styles.stack}>
-        <Txt variant="strong">{tb("find.words")}</Txt>
-        <View style={styles.row}>
-          <View style={styles.grow}>
-            <SearchField
-              label={tb("find.words")}
-              value={props.words}
-              onChange={props.onWords}
-              onSubmit={props.onSearch}
-              maxLength={MOST_MESSAGE}
-              testID="find-words"
-            />
-          </View>
-          {props.voice.mic ? <MicButton mic={props.voice.mic} onPress={props.voice.onMic} /> : null}
-        </View>
-        <Txt testID="voice-line">{line}</Txt>
+        <Button
+          label={retry ? w("retry") : w("again")}
+          onPress={retry ? props.onRetry : props.onAgain}
+          testID={retry ? "voice-retry" : "voice-again"}
+        />
+        <Button kind="text" label={w("write")} onPress={props.onWrite} testID="voice-write" />
       </View>
-      {props.zones.length > 0 ? <FindZones zones={props.zones} /> : null}
-    </Screen>
-  );
+    ),
+    children: (
+      <>
+        <View style={styles.stack}>
+          <Txt variant="strong">{label}</Txt>
+          <View style={styles.row}>
+            <View style={styles.grow}>
+              <SearchField
+                label={label}
+                value={props.words}
+                onChange={props.onWords}
+                onSubmit={props.onSearch}
+                maxLength={MOST_MESSAGE}
+                testID="find-words"
+              />
+            </View>
+            {props.voice.mic ? <MicButton mic={props.voice.mic} onPress={props.voice.onMic} w={w} /> : null}
+          </View>
+          <Txt testID="voice-line">{line}</Txt>
+        </View>
+        {props.zones.length > 0 ? <FindZones zones={props.zones} /> : null}
+      </>
+    ),
+  });
 }
 
 /** The line of a stop (Parole pas claire, Enregistrement interrompu, Transcription impossible), or
  * null for the other steps. */
-function stopLine(view: FindVoiceProps["view"]): string | null {
-  if (view.kind === "unclear") return tb("voice.unclear");
-  if (view.kind === "interrupted") return tb("voice.interrupted");
+function stopLine(view: FindVoiceProps["view"], w: VoiceWords): string | null {
+  if (view.kind === "unclear") return w("unclear");
+  if (view.kind === "interrupted") return w("interrupted");
   if (view.kind !== "failed") return null;
-  if (view.why === "consent") return tb("voice.consentUnread");
-  return view.retry ? tb("voice.failed") : tb("voice.failedAgain");
+  if (view.why === "consent") return w("consentUnread");
+  return view.retry ? w("failed") : w("failedAgain");
 }
 
 const styles = StyleSheet.create({

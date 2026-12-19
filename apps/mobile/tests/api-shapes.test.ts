@@ -63,6 +63,7 @@ import {
   isBranchPurchasePage,
   isBranchPurchase,
   isIntentGuidance,
+  isProductSelectionGuidance,
   isVoiceConsent,
   isVoiceTicket,
   isVoiceTranscript,
@@ -1028,6 +1029,57 @@ test("a guided session is read as the contract gives it, in Trouve-moi ça's mod
   expect(isIntentGuidance({ ...session, candidates: [{ entry: { id: "ent_1" }, registrations: 2 }] })).toBe(false);
   expect(isIntentGuidance({ ...session, something_new: true })).toBe(true);
   expect(isIntentGuidance({ ...session, step: { ...step, something_new: 1 } })).toBe(true);
+});
+
+test("slice 5: a Mes produits session is read as the contract gives it, in its own mode and bound to its branch (M07; app/st2a-pro-search)", () => {
+  const sessions = [
+    "createProductSelectionGuidance",
+    "getProductSelectionGuidance",
+    "sendProductSelectionGuidanceMessage",
+    "answerProductSelectionGuidance",
+    "discardProductSelectionGuidance",
+  ].flatMap((operation) => {
+    const found = examples(operation);
+    expect([operation, found.length > 0]).toEqual([operation, true]);
+    return found;
+  }) as Record<string, unknown>[];
+  for (const value of sessions) expect(isProductSelectionGuidance(value)).toBe(true);
+  const found = sessions.find((one) => (one.candidates as unknown[]).length > 1);
+  expect(found).toBeDefined();
+  const session = found as Record<string, unknown>;
+  const filters = session.filters as Record<string, unknown> & { attributes: Record<string, unknown>[] };
+  const step = session.step as Record<string, unknown>;
+  const [candidate] = session.candidates as [Record<string, unknown>];
+  // What M07 draws and sends, each one required.
+  for (const field of ["id", "version", "status", "step", "messages_left", "branch", "filters", "candidates"])
+    expect([field, isProductSelectionGuidance({ ...session, [field]: undefined })]).toEqual([field, false]);
+  // Another feature's session is never this one (T66), nor this one another's.
+  expect(isProductSelectionGuidance({ ...session, mode: "individual_search" })).toBe(false);
+  expect(isIntentGuidance(session)).toBe(false);
+  expect(isProductSelectionGuidance({ ...session, status: "paused" })).toBe(false);
+  expect(isProductSelectionGuidance({ ...session, step: { ...step, question: "free_text" } })).toBe(false);
+  expect(isProductSelectionGuidance({ ...session, messages_left: 31 })).toBe(false);
+  expect(isProductSelectionGuidance({ ...session, branch: { id: "brn_1" } })).toBe(false);
+  // Every filter says where it came from (ai §5.1); the condition is new or used, never either.
+  expect(isProductSelectionGuidance({ ...session, filters: { ...filters, unknown_keys: undefined } })).toBe(false);
+  expect(
+    isProductSelectionGuidance({
+      ...session,
+      filters: { ...filters, condition: { value: "either", source: "explicit", confirmation_required: false } },
+    }),
+  ).toBe(false);
+  expect(
+    isProductSelectionGuidance({
+      ...session,
+      filters: { ...filters, attributes: [{ ...filters.attributes[0], source: "guessed" }] },
+    }),
+  ).toBe(false);
+  // A candidate is a catalog entry with whether the branch registered it.
+  expect(isProductSelectionGuidance({ ...session, candidates: [{ ...candidate, registered: "oui" }] })).toBe(false);
+  expect(isProductSelectionGuidance({ ...session, candidates: [{ entry: { id: "ent_1" }, registered: true }] })).toBe(
+    false,
+  );
+  expect(isProductSelectionGuidance({ ...session, something_new: true })).toBe(true);
 });
 
 test("slice 4: the consent, a recording's ticket and its transcript are read as the contract gives them (B05, B29; app/st2a-voice)", () => {

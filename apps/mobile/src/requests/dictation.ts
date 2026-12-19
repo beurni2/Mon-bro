@@ -20,7 +20,7 @@ import { newCommand } from "../api/commands.ts";
 import { keys } from "../api/keys.ts";
 import { FailureError, retryable } from "../api/query.ts";
 import type { Send } from "../api/session.ts";
-import type { IntentGuidanceBody, VoiceConsentBody } from "../api/shapes.ts";
+import type { VoiceConsentBody } from "../api/shapes.ts";
 import {
   Cancelled,
   defaultDeps,
@@ -33,6 +33,7 @@ import {
   type Deps,
   type Recording,
   type Sent,
+  type VoicePlace,
 } from "../api/voice.ts";
 import { tb } from "../copy/index.ts";
 import { forgetRecording, LONGEST_MS, micPermission, useRecorder, type Take } from "./recorder.ts";
@@ -50,8 +51,9 @@ export type VoiceView =
   | { kind: "recording"; left: number; starting: boolean }
   /** B05 / Transcription en cours. */
   | { kind: "sending" }
-  /** B05 / Transcription: the transcript, editable, sent only by "Continuer". */
-  | { kind: "transcript"; text: string }
+  /** B05 / Transcription: the transcript, editable, sent only by "Continuer", with the recording it
+   * came from (T70). */
+  | { kind: "transcript"; text: string; recordingId: string }
   /** B05 / Parole pas claire. */
   | { kind: "unclear" }
   /** B05 / Enregistrement interrompu: a call, the app sent away, the recorder failing. */
@@ -69,27 +71,45 @@ const SAY_LEFT_AT = 10;
 /** A screen reader's words before the recording starts, so its speech isn't recorded. */
 const SAY_FIRST_MS = 2_500;
 
+/** What the hook needs of a session: its id, and whether it offers voice now. B05's Trouve-moi ça
+ * session and M07's Mes produits search both have them. */
+export type VoiceSession = { id: string; voice_available: boolean };
+
+/** The words the hook says itself, from the screen's own strings: tu on B05, vous on M07. */
+export type VoiceSaid = "heldOff" | "a11y.stopped" | "a11y.starting" | "a11y.left";
+const buyerSaid = (key: VoiceSaid) => tb(`voice.${key}`);
+
+/** Where a transcript came from, sent with it as the person's words (`GuidanceMessageCreate`'s
+ * `recording_id`, T70): the session's own recording. */
+export type FromVoice = { recordingId: string; sessionId: string };
+
 const sleep = (ms: number) =>
   new Promise<void>((resolve) => {
     setTimeout(resolve, ms);
   });
 
-export function useVoice({
+export function useVoice<S extends VoiceSession>({
   send,
   online,
   session,
+  place,
+  say = buyerSaid,
   onHeard,
   onExpired,
   deps,
 }: {
   send: Send;
   online: boolean;
-  /** The session B05 draws, its last answer; null when B05 isn't guided. */
-  session: IntentGuidanceBody | null;
-  /** "Continuer": the transcript, as the buyer left it, goes to the session as their words. */
-  onHeard: (text: string) => void;
-  /** SESSION_EXPIRED meanwhile: B05 / Session expirée. */
-  onExpired: (session: IntentGuidanceBody) => void;
+  /** The session the screen draws, its last answer; null when the screen isn't guided. */
+  session: S | null;
+  /** The session's own recording paths (`intentVoice`, `selectionVoice`). */
+  place: VoicePlace;
+  /** The words the hook says, in the screen's address; the buyer's by default. */
+  say?: (key: VoiceSaid) => string;
+  /** "Continuer": the transcript, as the person left it, goes to the session as their words. */
+  onHeard: (text: string, from: FromVoice) => void;
+  /** SESSION_EXPIRED meanwhile: B05 / Session expirée; a shop's session starts again. */
+  onExpired: (session: S) => void;
   /** Tests' storage and clock; the phone's own otherwise. */
   deps?: Omit<Deps, "stored" | "cancel"> | undefined;
 }) {
@@ -102,7 +122,7 @@ export function useVoice({
   const viewRef = useRef(view);
   const sessionRef = useRef(session);
   /** The recording on its way, kept for "Réessayer" while B05 / Transcription impossible shows. */
-  const pending = useRef<{ recording: Recording; sent: Sent; session: IntentGuidanceBody } | null>(null);
+  const pending = useRef<{ recording: Recording; sent: Sent; session: S } | null>(null);
   const startedAt = useRef<number | null>(null);
   const saidLeft = useRef(false);
   const stopping = useRef(false);
@@ -119,10 +139,12 @@ export function useVoice({
     finish: () => Promise<void>;
     write: () => void;
     abandon: () => Promise<void>;
+    say: (key: VoiceSaid) => string;
   }>({
     interrupt: () => Promise.resolve(),
     finish: () => Promise.resolve(),
     write: () => undefined,
+    say,
     abandon: () => Promise.resolve(),
   });
 
@@ -152,7 +174,7 @@ export function useVoice({
   const holdOff = (id: string | null) => {
     setOffFor(id);
     show({ kind: "idle" });
-    AccessibilityInfo.announceForAccessibility(tb("voice.heldOff"));
+    AccessibilityInfo.announceForAccessibility(say("heldOff"));
   };
   const drop = () => {
     const held = pending.current;
@@ -183,7 +205,7 @@ export function useVoice({
     cancel.current = controller;
     let heard;
     try {
-      heard = await transcribe(send, held.session.id, held.recording, held.sent, {
+      heard = await transcribe(send, place, held.session.id, held.recording, held.sent, {
         ...(deps ?? defaultDeps()),
         stored: () => {
           forgetRecording(held.recording.uri);
@@ -201,7 +223,7 @@ export function useVoice({
     }
     if (at !== turn.current) return;
     drop();
-    if (heard.kind === "transcript") show({ kind: "transcript", text: heard.text });
+    if (heard.kind === "transcript") show({ kind: "transcript", text: heard.text, recordingId: heard.recordingId });
     else if (heard.kind === "unclear") show({ kind: "unclear" });
     else if (heard.kind === "off") holdOff(held.session.id);
     else if (heard.kind === "expired") {
@@ -220,7 +242,7 @@ export function useVoice({
     const take: Take | null = await recorder.stop().finally(() => {
       stopping.current = false;
     });
-    AccessibilityInfo.announceForAccessibility(tb("voice.a11y.stopped"));
+    AccessibilityInfo.announceForAccessibility(say("a11y.stopped"));
     if (at !== turn.current) {
       forgetRecording(take?.uri);
       return;
@@ -252,7 +274,7 @@ export function useVoice({
       // The recording's screen first, still and silent, then the words, then the microphone: the
       // screen reader has said everything before anything is recorded.
       show({ kind: "recording", left: SECONDS, starting: true });
-      AccessibilityInfo.announceForAccessibility(tb("voice.a11y.starting"));
+      AccessibilityInfo.announceForAccessibility(say("a11y.starting"));
       await sleep(SAY_FIRST_MS);
       if (at !== turn.current) return;
     }
@@ -305,7 +327,8 @@ export function useVoice({
     const at = next();
     drop();
     const target = sessionRef.current;
-    if (!online || !target) return;
+    // The microphone is held then, and a press does nothing; nor does any other way in.
+    if (!online || !target || !target.voice_available) return;
     stepFor.current = target.id;
     asking.current = true;
     try {
@@ -375,7 +398,7 @@ export function useVoice({
 
   useEffect(() => {
     sessionRef.current = session;
-    latest.current = { interrupt, finish, write, abandon: recorder.abandon };
+    latest.current = { interrupt, finish, write, abandon: recorder.abandon, say };
   });
 
   // The countdown, while recording: the screen's own clock, stopped at 29.5 seconds as "Arrêter".
@@ -393,7 +416,7 @@ export function useVoice({
       const left = Math.max(1, Math.ceil((LONGEST_MS - elapsed) / 1000));
       if (left <= SAY_LEFT_AT && !saidLeft.current) {
         saidLeft.current = true;
-        AccessibilityInfo.announceForAccessibility(tb("voice.a11y.left"));
+        AccessibilityInfo.announceForAccessibility(latest.current.say("a11y.left"));
       }
       const now = viewRef.current;
       if (now.kind === "recording" && now.left !== left) show({ ...now, left });
@@ -474,7 +497,8 @@ export function useVoice({
     write,
     retry,
     edit: (text: string) => {
-      if (viewRef.current.kind === "transcript") show({ kind: "transcript", text });
+      const shown = viewRef.current;
+      if (shown.kind === "transcript") show({ kind: "transcript", text, recordingId: shown.recordingId });
     },
     /** "Continuer" on B05 / Transcription. */
     go: () => {
@@ -482,9 +506,10 @@ export function useVoice({
       if (shown.kind !== "transcript") return;
       const text = shown.text.trim();
       if (text === "") return;
+      const from = { recordingId: shown.recordingId, sessionId: stepFor.current ?? "" };
       next();
       show({ kind: "idle" });
-      onHeard(text);
+      onHeard(text, from);
     },
     openSettings: () => {
       void Linking.openSettings().catch(() => undefined);

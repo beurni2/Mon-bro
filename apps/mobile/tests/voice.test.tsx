@@ -231,7 +231,9 @@ test("Arrêter sends the recording as an upload, and the editable transcript goe
   await fireEvent.changeText(screen.getByTestId("voice-text"), "télé 43 pouces wifi");
   await press("voice-go");
   expect(sent("POST", MESSAGES)).toHaveLength(1);
-  expect(sent("POST", MESSAGES)[0]?.body).toEqual({ text: "télé 43 pouces wifi" });
+  // The transcript names the recording it came from, even corrected: the buyer read it and kept it
+  // (GuidanceMessageCreate's `recording_id`, T70; sent since Stage 2A slice 5).
+  expect(sent("POST", MESSAGES)[0]?.body).toEqual({ text: "télé 43 pouces wifi", recording_id: "rec_1" });
   expect(screen.getByTestId("find-words").props.value).toBe("télé 43 pouces wifi");
 });
 
