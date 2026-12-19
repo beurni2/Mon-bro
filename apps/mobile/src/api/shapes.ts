@@ -87,6 +87,8 @@ import type {
   ProductSelectionAnswer,
   ProductSelectionGuidance,
   ProductSelectionGuidanceCreate,
+  OfferGuidance,
+  OfferGuidanceAnswer,
 } from "@monbro/contracts";
 
 export type MeBody = Static<typeof Me>;
@@ -201,6 +203,9 @@ export type GuidanceAnswerBody = Static<typeof IntentGuidanceAnswer>;
 export type ProductSelectionGuidanceBody = Static<typeof ProductSelectionGuidance>;
 export type ProductSelectionGuidanceCreateBody = Static<typeof ProductSelectionGuidanceCreate>;
 export type SelectionAnswerBody = Static<typeof ProductSelectionAnswer>;
+/** Slice 6 (M06): a shop's session on one lead's private offer, and the values its form confirms. */
+export type OfferGuidanceBody = Static<typeof OfferGuidance>;
+export type OfferGuidanceAnswerBody = Static<typeof OfferGuidanceAnswer>;
 /** Slice 4 (B05's voice; B29): the account's consent to cloud transcription, a recording's upload
  * URL, and its transcript, the buyer's own (T70). */
 export type VoiceConsentBody = Static<typeof VoiceConsent>;
@@ -888,6 +893,36 @@ export const isProductSelectionGuidance = (value: unknown): value is ProductSele
     value.candidates,
     (one) => isObject(one) && isCatalogEntry(one.entry) && typeof one.registered === "boolean",
   );
+
+const isOfferDraft = (value: unknown) =>
+  isObject(value) &&
+  isOptional(value.registration_id, (one) => isSourced(one, (fields) => isText(fields.value))) &&
+  isOptional(value.unit_price_xof, (one) => isSourced(one, (fields) => isWhole(fields.value, 1))) &&
+  isOptional(value.warranty_months, (one) =>
+    isSourced(one, (fields) => isWhole(fields.value, 0) && (fields.value as number) <= 60),
+  ) &&
+  isOptional(value.valid_until, (one) => isSourced(one, (fields) => isInstant(fields.value)));
+
+/** `createOfferGuidance`, a read, a message, an answer or a discard: a shop's session on one lead, in
+ * the private offer's mode alone (T66), bound to one branch and one lead (T20); its draft names no
+ * buyer, budget, note or fee (T8, T67). */
+export const isOfferGuidance = (value: unknown): value is OfferGuidanceBody =>
+  isObject(value) &&
+  isText(value.id) &&
+  isWhole(value.version, 1) &&
+  value.mode === "merchant_private_offer" &&
+  oneOf(...GUIDANCE_STATUSES)(value.status) &&
+  isGuidanceStep(value.step) &&
+  typeof value.voice_available === "boolean" &&
+  isWhole(value.messages_left, 0) &&
+  (value.messages_left as number) <= 30 &&
+  isInstant(value.created_at) &&
+  isInstant(value.expires_at) &&
+  isInstant(value.server_time) &&
+  isBranchRef(value.branch) &&
+  isText(value.intent_id) &&
+  isWhole(value.intent_revision, 1) &&
+  isOfferDraft(value.draft);
 
 /** `GET /v1/catalog/entries`, with how many entries match (F05's "Page 1 sur 2"). */
 export const isCatalogEntryPage = (value: unknown): value is CatalogEntryPageBody =>

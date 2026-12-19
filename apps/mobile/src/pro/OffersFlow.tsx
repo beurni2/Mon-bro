@@ -21,6 +21,7 @@
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { Redirect, useLocalSearchParams, usePathname, useRouter, type Href } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { BackHandler } from "react-native";
 
 import { useApi } from "../api/ApiContext.tsx";
 import { lineQuery } from "../api/catalog.ts";
@@ -33,11 +34,13 @@ import { productsQuery } from "../api/products.ts";
 import type { Fetched } from "../api/query.ts";
 import { sendUpload, useProgress, type LocalFile } from "../api/uploads.ts";
 import { tp } from "../copy/index.ts";
+import { OfferDescribe, OfferExplain } from "../screens/OfferGuide.tsx";
 import {
   OfferCompose,
   OfferPage,
   OfferPreview,
   OffersList,
+  type ComposeGuide,
   type OfferCardView,
   type OfferErrors,
   type OfferFields,
@@ -50,6 +53,15 @@ import { scopeOf, useProHeader } from "./header.tsx";
 import { currentOffer } from "./leadWords.ts";
 import { COMPOSE_FROM_LEAD, LEAD, LEADS, OFFER_FROM_LEAD, THREAD_FROM_LEAD } from "./LeadsFlow.tsx";
 import { dropOffer, keepOffer, keptOffer, type DraftBase } from "./offerDrafts.ts";
+import { useOfferGuide } from "./offerGuide.ts";
+import {
+  describeCardOf,
+  explainOf,
+  proposalsOf,
+  proposedViewOf,
+  waitingWords,
+  type GuidedField,
+} from "./offerGuided.ts";
 import {
   checkOffer,
   composeOf,
@@ -202,6 +214,8 @@ export function ComposeOfferFlow() {
     (kept.registration === null || matches.some((one) => one.registration === kept.registration))
       ? kept
       : fresh;
+  // Slice 6: a new offer with nothing kept for its lead may start from the shop's words.
+  const guided = !sent && initial === fresh;
   return (
     <ComposeForm
       key={`${branchId} ${demande} ${offre} ${String(sent?.version ?? "")}`}
@@ -212,6 +226,7 @@ export function ComposeOfferFlow() {
       offer={sent}
       base={base}
       initial={initial}
+      guided={guided}
       staleDraft={kept === "stale"}
       notice={notice}
       refreshLead={() => void lead.refetch()}
@@ -234,6 +249,7 @@ function ComposeForm({
   offer,
   base,
   initial,
+  guided,
   staleDraft,
   notice,
   refreshLead,
@@ -250,6 +266,8 @@ function ComposeForm({
   /** What the draft is kept for: the offer revised at that version, or null. */
   base: DraftBase;
   initial: OfferFields;
+  /** A new offer with no draft kept: the guidance opens (slice 6). */
+  guided: boolean;
   /** A draft kept for another version of the offer, or for a new one: dropped at once. */
   staleDraft: boolean;
   /** Why the form starts again (the offer moved on meanwhile), said until something is sent. */
@@ -305,7 +323,9 @@ function ComposeForm({
 
   // Each picked copy is deleted when the screen closes, sent or not (T14).
   const picked = useRef<FormPhoto[]>([]);
-  picked.current = photos;
+  useEffect(() => {
+    picked.current = photos;
+  });
   useEffect(
     () => () => {
       for (const photo of picked.current) forgetPicked(photo.file);
@@ -336,6 +356,35 @@ function ComposeForm({
       if (timer.current) clearTimeout(timer.current);
     };
   }, [first, draftBase, cacheTag, branchId, intentId, fields]);
+
+  // Slice 6: the shop's words, and the values the session proposes, each confirmed, changed or
+  // removed (docs/plans/stage-2a-app-offer-guidance.md).
+  const guide = useOfferGuide({
+    send,
+    at: { branchId, intentId: lead.id },
+    enabled: guided,
+    online,
+    lead,
+    now: () => serverNowOf(lead.serverTime, leadAt, Date.now()),
+    onLead: refreshLead,
+    onAccess: () => void client.invalidateQueries({ queryKey: keys.pro(), exact: true }),
+  });
+  const guideView = guide.guide.view;
+  const [words, setWords] = useState("");
+  const [decided, setDecided] = useState<Partial<Record<GuidedField, "confirmed" | "gone">>>({});
+  const proposals =
+    guideView.kind === "form" && guide.guide.session ? proposalsOf(guide.guide.session.draft, lead, clock) : [];
+  const proposed = (field: GuidedField) => proposals.find((one) => one.field === field)?.value ?? null;
+  useEffect(() => {
+    if (guideView.kind !== "explain") return undefined;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      guide.back();
+      return true;
+    });
+    return () => {
+      sub.remove();
+    };
+  });
 
   const place = active ? placeOf(context, active) : "";
   const items = photos.map((photo, index) => photoItem(photo.key, index, photo.kept !== null));
@@ -398,6 +447,22 @@ function ComposeForm({
       match: result.match,
       card: previewCardOf(result.match, result.terms, place, lead.serverTime),
     });
+    // The values the offer will carry, told to the session in the background (slice 6).
+    guide.tell({
+      registration_id: result.match.registration,
+      unit_price_xof: result.terms.unit_price_xof,
+      warranty_months: result.terms.warranty_months,
+      valid_until: result.terms.valid_until,
+    });
+  }
+
+  /** A proposal confirmed (its value into the form), changed (the field's own control, holding it, to
+   * type over or open) or removed (the field as a new form has it). */
+  function decide(field: GuidedField, how: "confirm" | "modify" | "remove") {
+    const value = how === "remove" ? newFields(lead.matches)[field] : proposed(field);
+    if (value === null && field !== "registration") return;
+    change(fieldPatch(field, value));
+    setDecided((now) => ({ ...now, [field]: how === "confirm" ? "confirmed" : "gone" }));
   }
 
   /** Sends each picked photo not sent yet (T14): its upload's id once accepted, else null with its
@@ -550,6 +615,70 @@ function ComposeForm({
   }
 
   if (!active) return null;
+  if (guideView.kind === "opening") return <ProWaiting header={header} testID="offer-guide-opening" />;
+  if (guideView.kind === "describe")
+    return (
+      <OfferDescribe
+        header={header}
+        role={rolesLine(active.roles)}
+        place={place}
+        card={describeCardOf(lead)}
+        words={words}
+        onWords={setWords}
+        busy={guideView.busy}
+        line={guideView.line}
+        limited={guideView.line?.kind === "limited" ? tooManyPro(guideView.line.wait) : undefined}
+        onPrefill={() => {
+          guide.describe(words);
+        }}
+        onManual={guide.manual}
+        offline={!online}
+      />
+    );
+  const explained =
+    guideView.kind === "explain" ? lead.requirements.find((one) => one.key === guideView.key) : undefined;
+  if (explained)
+    return (
+      <OfferExplain
+        header={header}
+        role={rolesLine(active.roles)}
+        place={place}
+        view={explainOf(explained, lead.reference)}
+        onBack={guide.back}
+        offline={!online}
+      />
+    );
+  const shownProposals = proposals
+    .filter((one) => decided[one.field] !== "gone")
+    .map((one) =>
+      proposedViewOf(one, decided[one.field] === "confirmed", {
+        matches: view.matches,
+        conditions: Object.fromEntries(lead.matches.map((match) => [match.registration, match.condition])),
+        serverTime: lead.serverTime,
+      }),
+    );
+  const waitingCount = shownProposals.filter((one) => !one.confirmed).length;
+  const note =
+    guideView.kind === "form" && guideView.note
+      ? tp(guideView.note === "manual" ? "offers.guide.manualNote" : "offers.guide.unavailable")
+      : undefined;
+  const composeGuide: ComposeGuide | undefined =
+    note !== undefined || shownProposals.length > 0
+      ? {
+          note,
+          proposals: shownProposals,
+          waiting: waitingCount > 0 ? waitingWords(waitingCount) : null,
+          onConfirm: (field) => {
+            decide(field, "confirm");
+          },
+          onModify: (field) => {
+            decide(field, "modify");
+          },
+          onRemove: (field) => {
+            decide(field, "remove");
+          },
+        }
+      : undefined;
   if (checked)
     return (
       <OfferPreview
@@ -590,8 +719,17 @@ function ComposeForm({
       onPreview={preview}
       refusal={refusal}
       offline={!online}
+      guide={composeGuide}
     />
   );
+}
+
+/** A proposal's value as the form's own field holds it. */
+function fieldPatch(field: GuidedField, value: string | null): Partial<OfferFields> {
+  if (field === "registration") return { registration: value };
+  if (field === "unitPrice") return { unitPrice: value ?? "" };
+  if (field === "warranty") return { warranty: value ?? "" };
+  return { validity: value ?? "" };
 }
 
 /** Whether two forms read the same, the stock's confirmation aside (it's never kept). */

@@ -16,6 +16,7 @@ import {
   serverNowOf,
   totalOf,
   stockRows,
+  validityChoices,
   validityUntil,
   warrantyChoices,
 } from "../src/pro/offerWords.ts";
@@ -239,4 +240,40 @@ test("F22's stock rows say the reserved units missing, only while there are any 
   expect(stockRows(line)[3]).toMatchObject({ label: tp("stock.uncovered"), value: "2" });
   const covered = { ...line, counts: { on_hand: 5, free: 0, reserved: 5, pooled: 0 } };
   expect(stockRows(covered).map((row) => row.testID)).not.toContain("offer-stock-uncovered");
+});
+
+test("slice 6: the exact validity the shop said is taken after the server's time and at most the request's expiry, and offered first", () => {
+  const expires = "2026-12-09T10:00:00.000Z";
+  expect(validityUntil("2026-12-04T18:00:00Z", NOW, expires)).toBe("2026-12-04T18:00:00.000Z");
+  expect(validityUntil("2026-12-04T18:00:00.000Z", NOW, expires)).toBe("2026-12-04T18:00:00.000Z");
+  expect(validityUntil(expires, NOW, expires)).toBe(expires);
+  expect(validityUntil("2026-12-09T10:00:01.000Z", NOW, expires)).toBeNull();
+  expect(validityUntil("2026-12-02T09:30:00.000Z", NOW, expires)).toBeNull();
+  for (const text of ["2026-12-04", "2026-12-04T18:00:00+01:00", "demain", "2026-13-40T18:00:00Z"])
+    expect(validityUntil(text, NOW, expires)).toBeNull();
+  const choices = validityChoices(NOW, expires, "2026-12-02T09:30:00.000Z", "2026-12-04T18:00:00.000Z");
+  expect(choices.map((one) => one.value)).toEqual(["2026-12-04T18:00:00.000Z", "day", "twoDays", "threeDays", "end"]);
+  expect(choices[0]?.label).toMatch(/ · date précise$/u);
+  expect(validityChoices(NOW, expires, "2026-12-02T09:30:00.000Z", "day").map((one) => one.value)).toEqual([
+    "day",
+    "twoDays",
+    "threeDays",
+    "end",
+  ]);
+  const check = (validity: string) => checkOffer(filled({ validity }), { lead: lead(), photos: 0, now: NOW });
+  expect(check("2026-12-04T18:00:00.000Z").terms?.valid_until).toBe("2026-12-04T18:00:00.000Z");
+  expect(Object.keys(check("2026-12-10T18:00:00.000Z").errors)).toEqual(["validity"]);
+});
+
+test("slice 6: a warranty the shop said beyond the five choices, whole months up to 60, is offered in order and checked", () => {
+  expect(warrantyChoices(false, "18").map((one) => one.value)).toEqual(["0", "3", "6", "12", "18", "24"]);
+  expect(warrantyChoices(true, "36").map((one) => one.value)).toEqual(["3", "6", "12", "24", "36"]);
+  expect(warrantyChoices(true, "0").map((one) => one.value)).toEqual(["3", "6", "12", "24"]);
+  expect(warrantyChoices(false, "61").map((one) => one.value)).toEqual(["0", "3", "6", "12", "24"]);
+  const check = (warranty: string, more: Partial<LeadDetail> = {}) =>
+    checkOffer(filled({ warranty }), { lead: lead(more), photos: 0, now: NOW });
+  expect(check("18").terms?.warranty_months).toBe(18);
+  expect(check("60").errors).toEqual({});
+  for (const warranty of ["61", "1.5", "-1", "abc", "100"])
+    expect(Object.keys(check(warranty).errors)).toEqual(["warranty"]);
 });

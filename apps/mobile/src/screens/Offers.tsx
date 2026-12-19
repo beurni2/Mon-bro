@@ -28,7 +28,9 @@ import { Screen } from "../ui/Screen.tsx";
 import { TextField } from "../ui/TextField.tsx";
 import { color, hairline, radius } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
+import type { GuidedField, ProposalView } from "../pro/offerGuided.ts";
 import { TimeLine, type MatchView, type Row, type Said, type When } from "./Leads.tsx";
+import { ProposalCard } from "./OfferGuide.tsx";
 import { ProStalePanel, type ProStale } from "./Pro.tsx";
 import { CardHead, Dock, RoleLine, type CardView } from "./Products.tsx";
 import { Offline, Problems, type Stopped } from "./Register.tsx";
@@ -91,6 +93,19 @@ export type ComposeView = {
   photosFull: boolean;
 };
 
+/** Slice 6's guidance on the form (M06 / Offre préremplie, Guidage indisponible): the line above it,
+ * and each value the session proposes, drawn in its field's place until the shop changes or removes
+ * it (docs/plans/stage-2a-app-offer-guidance.md). */
+export type ComposeGuide = {
+  note?: string | undefined;
+  proposals: ProposalView[];
+  /** « 2 valeurs à confirmer »: the preview waits while any does. */
+  waiting: string | null;
+  onConfirm: (field: GuidedField) => void;
+  onModify: (field: GuidedField) => void;
+  onRemove: (field: GuidedField) => void;
+};
+
 export type ComposeProps = {
   header: ReactNode;
   role?: string | undefined;
@@ -110,6 +125,7 @@ export type ComposeProps = {
   onPreview: () => void;
   refusal?: string | undefined;
   offline: boolean;
+  guide?: ComposeGuide | undefined;
 };
 
 /** A field the shop doesn't type: the request's quantity, the registration's condition (F22 draws
@@ -197,20 +213,49 @@ function MatchChoice({
 
 /** F22 · Rédaction. */
 export function OfferCompose(props: ComposeProps) {
-  const { view, fields, errors } = props;
+  const { view, fields, errors, guide } = props;
   const first = (Object.keys(errors) as OfferField[])[0];
+  const proposal = (field: GuidedField) => {
+    const found = guide?.proposals.find((one) => one.field === field);
+    if (!guide || !found) return null;
+    return (
+      <ProposalCard
+        view={found}
+        onConfirm={() => {
+          guide.onConfirm(field);
+        }}
+        onModify={() => {
+          guide.onModify(field);
+        }}
+        onRemove={() => {
+          guide.onRemove(field);
+        }}
+      />
+    );
+  };
+  const waiting = guide?.waiting ?? null;
   const dock = (
     <Dock place={props.place}>
+      {waiting ? (
+        <Txt variant="strong" style={styles.centred} testID="offer-guide-waiting">
+          {waiting}
+        </Txt>
+      ) : null}
       <Button
         label={tp("offers.compose.preview")}
         onPress={props.onPreview}
-        disabled={props.offline}
+        disabled={props.offline || waiting !== null}
         testID="offer-preview"
       />
     </Dock>
   );
+  const registrationCard = proposal("registration");
+  const priceCard = proposal("unitPrice");
+  const warrantyCard = proposal("warranty");
+  const validityCard = proposal("validity");
   return (
     <Screen testID="offer-compose" tabbed header={props.header} dock={dock}>
+      {guide?.note ? <Txt testID="offer-guide-note">{guide.note}</Txt> : null}
       <RoleLine role={props.role} />
       <Txt variant="title" accessibilityRole="header">
         {tp("offers.compose.title")}
@@ -218,14 +263,22 @@ export function OfferCompose(props: ComposeProps) {
       <Txt variant="sub" accessibilityLabel={view.reference.spoken} testID="offer-reference">
         {view.reference.text}
       </Txt>
-      <MatchChoice
-        matches={view.matches}
-        chosen={fields.registration}
-        onChoose={(registration) => {
-          props.onChange({ registration });
-        }}
-        error={errors.registration}
-      />
+      {guide && guide.proposals.length > 0 ? <Txt variant="sub">{tp("offers.guide.confirmEach")}</Txt> : null}
+      {registrationCard ?? (
+        <MatchChoice
+          matches={view.matches}
+          chosen={fields.registration}
+          onChoose={(registration) => {
+            props.onChange({ registration });
+          }}
+          error={errors.registration}
+        />
+      )}
+      {registrationCard && errors.registration ? (
+        <Txt variant="sub" tone="critical" testID="offer-error-registration">
+          {errors.registration}
+        </Txt>
+      ) : null}
       {view.stock !== null ? (
         <Card testID="offer-stock">
           <Txt variant="section" accessibilityRole="header">
@@ -263,20 +316,27 @@ export function OfferCompose(props: ComposeProps) {
         note={tp("offers.compose.quantityNote")}
         testID="offer-quantity"
       />
-      <TextField
-        label={tp("offers.compose.unitPrice")}
-        value={fields.unitPrice}
-        onChange={(unitPrice) => {
-          props.onChange({ unitPrice });
-        }}
-        keyboardType="number-pad"
-        suffix={CURRENCY}
-        maxLength={13}
-        error={errors.unitPrice ?? errors.total}
-        focusOnError={first === "unitPrice" || first === "total"}
-        attempt={props.attempt}
-        testID="offer-unit-price"
-      />
+      {priceCard ?? (
+        <TextField
+          label={tp("offers.compose.unitPrice")}
+          value={fields.unitPrice}
+          onChange={(unitPrice) => {
+            props.onChange({ unitPrice });
+          }}
+          keyboardType="number-pad"
+          suffix={CURRENCY}
+          maxLength={13}
+          error={errors.unitPrice ?? errors.total}
+          focusOnError={first === "unitPrice" || first === "total"}
+          attempt={props.attempt}
+          testID="offer-unit-price"
+        />
+      )}
+      {priceCard && (errors.unitPrice ?? errors.total) ? (
+        <Txt variant="sub" tone="critical" testID="offer-error-unitPrice">
+          {errors.unitPrice ?? errors.total}
+        </Txt>
+      ) : null}
       <TextField
         label={tp("offers.compose.fees")}
         value={fields.fees}
@@ -300,42 +360,46 @@ export function OfferCompose(props: ComposeProps) {
       {view.condition ? (
         <Fixed label={tp("offers.compose.condition")} value={view.condition} testID="offer-condition" />
       ) : null}
-      <Picker
-        label={tp("offers.compose.warranty")}
-        value={fields.warranty}
-        options={view.warranties}
-        open={props.open === "warranty"}
-        onOpen={() => {
-          props.onOpen(props.open === "warranty" ? null : "warranty");
-        }}
-        onChoose={(warranty) => {
-          props.onChange({ warranty });
-          props.onOpen(null);
-        }}
-        placeholder={tp("offers.compose.warrantyPick")}
-        id="offer-warranty"
-      />
+      {warrantyCard ?? (
+        <Picker
+          label={tp("offers.compose.warranty")}
+          value={fields.warranty}
+          options={view.warranties}
+          open={props.open === "warranty"}
+          onOpen={() => {
+            props.onOpen(props.open === "warranty" ? null : "warranty");
+          }}
+          onChoose={(warranty) => {
+            props.onChange({ warranty });
+            props.onOpen(null);
+          }}
+          placeholder={tp("offers.compose.warrantyPick")}
+          id="offer-warranty"
+        />
+      )}
       {view.warrantyRequired ? <Txt variant="sub">{tp("offers.compose.warrantyRequired")}</Txt> : null}
       {errors.warranty ? (
         <Txt variant="sub" tone="critical" testID="offer-error-warranty">
           {errors.warranty}
         </Txt>
       ) : null}
-      <Picker
-        label={tp("offers.compose.validity")}
-        value={fields.validity}
-        options={view.validities}
-        open={props.open === "validity"}
-        onOpen={() => {
-          props.onOpen(props.open === "validity" ? null : "validity");
-        }}
-        onChoose={(validity) => {
-          props.onChange({ validity });
-          props.onOpen(null);
-        }}
-        placeholder={tp("offers.compose.validityPick")}
-        id="offer-validity"
-      />
+      {validityCard ?? (
+        <Picker
+          label={tp("offers.compose.validity")}
+          value={fields.validity}
+          options={view.validities}
+          open={props.open === "validity"}
+          onOpen={() => {
+            props.onOpen(props.open === "validity" ? null : "validity");
+          }}
+          onChoose={(validity) => {
+            props.onChange({ validity });
+            props.onOpen(null);
+          }}
+          placeholder={tp("offers.compose.validityPick")}
+          id="offer-validity"
+        />
+      )}
       {errors.validity ? (
         <Txt variant="sub" tone="critical" testID="offer-error-validity">
           {errors.validity}

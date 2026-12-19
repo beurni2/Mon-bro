@@ -64,6 +64,7 @@ import {
   isBranchPurchase,
   isIntentGuidance,
   isProductSelectionGuidance,
+  isOfferGuidance,
   isVoiceConsent,
   isVoiceTicket,
   isVoiceTranscript,
@@ -1080,6 +1081,51 @@ test("slice 5: a Mes produits session is read as the contract gives it, in its o
     false,
   );
   expect(isProductSelectionGuidance({ ...session, something_new: true })).toBe(true);
+});
+
+test("slice 6: a shop's offer session is read as the contract gives it, in its own mode and bound to its branch and lead (M06; app/st2a-offer-guidance)", () => {
+  const sessions = [
+    "createOfferGuidance",
+    "getOfferGuidance",
+    "sendOfferGuidanceMessage",
+    "answerOfferGuidance",
+    "discardOfferGuidance",
+  ].flatMap((operation) => {
+    const found = examples(operation);
+    expect([operation, found.length > 0]).toEqual([operation, true]);
+    return found;
+  }) as Record<string, unknown>[];
+  for (const value of sessions) expect(isOfferGuidance(value)).toBe(true);
+  const found = sessions.find((one) => Object.keys(one.draft as object).length === 4);
+  expect(found).toBeDefined();
+  const session = found as Record<string, unknown>;
+  const draft = session.draft as Record<string, Record<string, unknown>>;
+  for (const field of [
+    "id",
+    "version",
+    "status",
+    "step",
+    "messages_left",
+    "branch",
+    "intent_id",
+    "intent_revision",
+    "draft",
+  ])
+    expect([field, isOfferGuidance({ ...session, [field]: undefined })]).toEqual([field, false]);
+  // Another feature's session is never this one (T66), nor this one another's.
+  expect(isOfferGuidance({ ...session, mode: "merchant_product_selection" })).toBe(false);
+  expect(isProductSelectionGuidance(session)).toBe(false);
+  expect(isIntentGuidance(session)).toBe(false);
+  // Each value says where it came from, in the contract's ranges.
+  const with_ = (field: string, value: unknown) => isOfferGuidance({ ...session, draft: { ...draft, [field]: value } });
+  expect(with_("unit_price_xof", { ...draft.unit_price_xof, value: 0 })).toBe(false);
+  expect(with_("unit_price_xof", { ...draft.unit_price_xof, value: 12.5 })).toBe(false);
+  expect(with_("warranty_months", { ...draft.warranty_months, value: 61 })).toBe(false);
+  expect(with_("valid_until", { ...draft.valid_until, value: "demain" })).toBe(false);
+  expect(with_("registration_id", { value: draft.registration_id?.value })).toBe(false);
+  expect(with_("registration_id", { ...draft.registration_id, source: "guessed" })).toBe(false);
+  expect(isOfferGuidance({ ...session, draft: {} })).toBe(true);
+  expect(isOfferGuidance({ ...session, something_new: true })).toBe(true);
 });
 
 test("slice 4: the consent, a recording's ticket and its transcript are read as the contract gives them (B05, B29; app/st2a-voice)", () => {

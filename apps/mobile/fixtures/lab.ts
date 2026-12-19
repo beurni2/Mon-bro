@@ -982,6 +982,20 @@ export const labOffers = {
   ],
 };
 
+/** M06's guided offer (Stage 2A slice 6), as handoff 4's part 1 F26 to F29 draw it at Maison Awa ·
+ * Gounghin: the shop's words for its TCL on Ben's lead, and the values the session proposes, each to
+ * confirm (the contract's `OfferGuidanceDraft`): 135 000 F CFA, 12 months, valid until 4 December at
+ * 18 h. No fee, no note: the session never proposes them (T67). */
+export const labOfferGuide = {
+  words: "TCL 43 pouces neuf à 135 000, garantie 12 mois, valable jusqu’au 4 décembre 18 h",
+  draft: {
+    registration_id: { value: leadTcl.id, source: "inferred" as const, confirmation_required: true },
+    unit_price_xof: { value: 135_000, source: "explicit" as const, confirmation_required: true },
+    warranty_months: { value: 12, source: "explicit" as const, confirmation_required: false },
+    valid_until: { value: "2026-12-04T18:00:00Z", source: "explicit" as const, confirmation_required: true },
+  },
+};
+
 /** B09's data (slice 6b), as handoff 0's F03 and handoff 3's part 1 F29 to F34 draw Ben's comparison
  * for his television: the Hisense at Wend Électronique · Pissy for 125 000 F CFA with 6 months, and
  * the TCL at Maison Awa · Gounghin for 135 000 F CFA with 12 months, both new, without fees and
