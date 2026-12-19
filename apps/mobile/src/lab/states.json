@@ -1077,6 +1077,21 @@
     "id": "M07-recherche-marques-erreur"
   },
   {
+    "id": "M07-recherche-guidee"
+  },
+  {
+    "id": "M07-consentement"
+  },
+  {
+    "id": "M07-enregistrement"
+  },
+  {
+    "id": "M07-transcription"
+  },
+  {
+    "id": "M07-guidage-indisponible"
+  },
+  {
     "id": "M07-aucun-resultat",
     "reference": "design/reference/screens/M07-aucun-resultat.png"
   },

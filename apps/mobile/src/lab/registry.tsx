@@ -104,7 +104,8 @@ import {
 } from "../screens/Compose.tsx";
 import { FindFamily, FindResults, type FindResultsProps } from "../screens/Find.tsx";
 import { FindGuided, GuideNote, type GuidedView } from "../screens/Guided.tsx";
-import { FindVoice, VoiceConsentCard, type FindVoiceProps, type VoiceSlot } from "../screens/Voice.tsx";
+import { FindVoice, proVoice, VoiceConsentCard, type FindVoiceProps, type VoiceSlot } from "../screens/Voice.tsx";
+import { ProGuidedSearch, proVoiceFrame } from "../screens/ProGuided.tsx";
 import {
   SuggestContact,
   SuggestForm,
@@ -560,13 +561,14 @@ const offersList = () =>
   );
 /** F05 as the Lab shows it: no result (F11), or "Marque" open with its list, or with a list
  * that couldn't be read (built from components). */
-const productSearch = (none: boolean, brands: "closed" | "open" | "failed" = "closed") =>
+const productSearch = (none: boolean, brands: "closed" | "open" | "failed" = "closed", unguided = false) =>
   shop(
     <ProductSearch
+      guideNote={unguided}
       header={awaHeader}
       place={awaPlace}
       role={awaManager}
-      words={none ? "Polo en coton · taille L" : ""}
+      words={none ? "Polo en coton · taille L" : unguided ? labGuide.proWords : ""}
       onWords={noop}
       subcategories={labProducts.subcategories}
       subcategory={null}
@@ -581,13 +583,15 @@ const productSearch = (none: boolean, brands: "closed" | "open" | "failed" = "cl
       results={
         none
           ? []
-          : [hisense, tcl, poloS, poloM].map((card) => ({ ...cardOf(card), picked: card === tcl, registered: [] }))
+          : unguided
+            ? [hisense, tcl].map((card) => ({ ...cardOf(card), picked: false, registered: [] }))
+            : [hisense, tcl, poloS, poloM].map((card) => ({ ...cardOf(card), picked: card === tcl, registered: [] }))
       }
       onTick={noop}
       page={1}
       pages={pagesOf(labProducts.total, 1, true)}
       onNext={noop}
-      selected={none ? 0 : 2}
+      selected={none || unguided ? 0 : 2}
       full={false}
       onReview={noop}
       onNotListed={noop}
@@ -958,6 +962,57 @@ const voiceStep = (view: FindVoiceProps["view"]) => (
     onGo={noop}
   />
 );
+/** M07 guided by the shop's words (Stage 2A slice 5), as src/pro/ProductsFlow.tsx draws it after
+ * handoff 4's part 1 F21: the question of a preference above the two televisions, nothing ticked. */
+const proGuided = () =>
+  shop(
+    <ProGuidedSearch
+      header={awaHeader}
+      place={awaPlace}
+      role={awaManager}
+      words={labGuide.proWords}
+      onWords={noop}
+      onSearch={noop}
+      voice={voiceSlot({ kind: "ready" })}
+      status={{ kind: "ready" }}
+      question={labGuide.question}
+      turn={2}
+      results={[hisense, tcl].map((card) => ({ ...cardOf(card), picked: false, registered: [] }))}
+      none={false}
+      onCancel={noop}
+      onRetry={noop}
+      onAnswer={noop}
+      onTick={noop}
+      selected={0}
+      full={false}
+      onReview={noop}
+      onNotListed={noop}
+    />,
+  );
+/** M07's voice steps (slice 5), in vous, as F22 to F24 draw them. */
+const proVoiceStep = (view: FindVoiceProps["view"]) =>
+  shop(
+    <FindVoice
+      view={view}
+      words={labGuide.proWords}
+      onWords={noop}
+      onSearch={noop}
+      zones={[]}
+      voice={voiceSlot({ kind: "ready" })}
+      onAccept={noop}
+      onStop={noop}
+      onWrite={noop}
+      onRetry={noop}
+      onAgain={noop}
+      onEdit={noop}
+      onGo={noop}
+      w={proVoice}
+      frame={proVoiceFrame(awaHeader, awaPlace, awaManager)}
+      label={tp("products.guide.field")}
+      backLabel={tp("voice.writeBack")}
+    />,
+  );
+
 /** B29 / Transcription vocale, as Mes préférences draws it under Mes zones. */
 const consentCard = (offline = false) => (
   <VoiceConsentCard
@@ -1779,7 +1834,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B05-consentement": () => voiceStep({ kind: "consent", version: 1, busy: false, failed: false }),
   "B05-enregistrement": () => voiceStep({ kind: "recording", left: 18, starting: false }),
   "B05-transcription-en-cours": () => voiceStep({ kind: "sending" }),
-  "B05-transcription": () => voiceStep({ kind: "transcript", text: labGuide.heard }),
+  "B05-transcription": () => voiceStep({ kind: "transcript", text: labGuide.heard, recordingId: "rec_lab" }),
   "B05-parole-pas-claire": () => voiceStep({ kind: "unclear" }),
   "B05-enregistrement-interrompu": () => voiceStep({ kind: "interrupted" }),
   "B05-transcription-impossible": () => voiceStep({ kind: "failed", retry: true, why: "transcription" }),
@@ -2293,6 +2348,11 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M07-recherche-bas": () => atEnd(productSearch(false)),
   "M07-recherche-marques": () => productSearch(false, "open"),
   "M07-recherche-marques-erreur": () => productSearch(false, "failed"),
+  "M07-recherche-guidee": proGuided,
+  "M07-consentement": () => proVoiceStep({ kind: "consent", version: 1, busy: false, failed: false }),
+  "M07-enregistrement": () => proVoiceStep({ kind: "recording", left: 18, starting: false }),
+  "M07-transcription": () => proVoiceStep({ kind: "transcript", text: labGuide.proHeard, recordingId: "rec_lab" }),
+  "M07-guidage-indisponible": () => productSearch(false, "closed", true),
   "M07-aucun-resultat": () => productSearch(true),
   "M07-variante-et-etat": () => variantCheck(false),
   // At its foot, where the held condition's line sits under the availability rows.

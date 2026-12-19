@@ -85,7 +85,11 @@ const settle = () =>
     await jest.advanceTimersByTimeAsync(400);
   });
 
-const writesSent = () => world.calls.filter((call) => call.method !== "GET");
+/** The writes that change the branch's products: M07's guided search opens a session of its own
+ * since Stage 2A (refused here, where the fake's guidance is off), which registers nothing, and
+ * tests/pro-guide.test.tsx checks its writes. */
+const writesSent = () =>
+  world.calls.filter((call) => call.method !== "GET" && !call.path.includes("/product-guidance"));
 
 /** The server does it, and its answer is lost on the way back. */
 const lostAfterDone = (next: () => Response) => {

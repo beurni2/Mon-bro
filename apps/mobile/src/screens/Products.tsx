@@ -538,6 +538,8 @@ export type ResultView = CardView & {
 };
 
 export type ProductSearchProps = {
+  /** M07 / Guidage indisponible (F25): the search by words as before, with its one line (T69). */
+  guideNote?: boolean | undefined;
   header: ReactNode;
   place: string;
   /** The person's roles at the branch ("Responsable"). */
@@ -633,6 +635,7 @@ export function ProductSearch(props: ProductSearchProps) {
         maxLength={100}
         testID="products-search-field"
       />
+      {props.guideNote ? <Txt testID="products-guide-unavailable">{tp("products.guide.unavailable")}</Txt> : null}
       {!none && props.subcategories.length > 0 ? (
         <Picker
           label={tp("products.search.subcategory")}

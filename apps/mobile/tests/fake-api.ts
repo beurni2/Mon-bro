@@ -279,6 +279,10 @@ export const world: {
    * server keeps it, the answers a test lines up for the next messages (`understoodTurn` when none),
    * and the steps for the next taps (the fake's own when none). */
   guidance: { on: boolean; session: FakeGuidance | null; next: GuidanceTurn[]; afterTaps: GuidanceStep[] };
+  /** Stage 2A slice 5 (M07): Mes produits' guided search, as `guidance` is B05's: off unless a test
+   * turns it on (AI_UNAVAILABLE, so Stage 2's tests see M07's search as before), the shop's session,
+   * the answers lined up for the next messages (`selectionFoundTurn` when none) and the next taps. */
+  selection: { on: boolean; session: FakeSelection | null; next: SelectionTurn[]; afterTaps: SelectionTurn[] };
   /** Slice 4 (B05's voice): whether sessions offer voice, the account's consent and the disclosure
    * in force, the recordings issued (their declared size, whether their bytes arrived), and what the
    * next transcriptions answer: a transcript, or a refusal's code (`transcript` when none). */
@@ -345,6 +349,7 @@ export const world: {
   reviews: {},
   notReviewable: [],
   guidance: { on: false, session: null, next: [], afterTaps: [] },
+  selection: { on: false, session: null, next: [], afterTaps: [] },
   voice: newVoice(),
 };
 
@@ -3366,10 +3371,19 @@ function voiceAnswer(method: string, path: string, body: unknown): Response | nu
       world.voice.consent = { ...world.voice.consent, state: "withdrawn", withdrawn_at: SERVER_TIME };
     return json(201, consentBody());
   }
-  const route = /^\/v1\/intent-guidance\/([^/]+)\/recordings(?:\/([^/]+)\/transcription)?$/.exec(path);
-  if (!route || method !== "POST") return null;
-  const [, id, recordingId] = route;
-  const session = world.guidance.session;
+  // B05's recordings, or M07's on the shop's session (slice 5): the same rules on each session's paths.
+  const intent = /^\/v1\/intent-guidance\/([^/]+)\/recordings(?:\/([^/]+)\/transcription)?$/.exec(path);
+  const shop = /^\/v1\/branches\/([^/]+)\/product-guidance\/([^/]+)\/recordings(?:\/([^/]+)\/transcription)?$/.exec(
+    path,
+  );
+  if ((!intent && !shop) || method !== "POST") return null;
+  const id = intent ? intent[1] : shop?.[2];
+  const recordingId = intent ? intent[2] : shop?.[3];
+  const session = intent
+    ? world.guidance.session
+    : world.selection.session?.branch.id === shop?.[1]
+      ? world.selection.session
+      : null;
   if (!session || session.id !== id) return refusal(404, "NOT_FOUND");
   if (!world.voice.on) return refusal(409, "AI_UNAVAILABLE");
   if (!consentBody().current) return refusal(409, "VOICE_CONSENT_REQUIRED");
@@ -3481,6 +3495,143 @@ function guidanceAnswer(method: string, path: string, ifMatch: string | undefine
   return json(201, session);
 }
 
+// Stage 2A slice 5 (M07): a shop's Mes produits session, as the contract describes it
+// (packages/contracts/src/schemas/ai.ts `ProductSelectionGuidance`), in this fake's catalog: one
+// session at a time, bound to its branch, for its staff holding a catalog task (T20), `If-Match`
+// checked, a message answered by the turn a test lined up, a tap applied to the filters.
+export type SelectionFilters = {
+  category?: { category: { id: string; name: string; parent_id?: string } } & Sourced;
+  brand?: { value: string } & Sourced;
+  attributes: ({ value: Record<string, unknown> & { key: string } } & Sourced)[];
+  unknown_keys: string[];
+  condition?: { value: string } & Sourced;
+};
+/** What a message or a tap answers: the session's filters, step and candidates after it. */
+export type SelectionTurn = {
+  status?: string;
+  step: GuidanceStep;
+  filters?: SelectionFilters;
+  candidates?: { entry: Record<string, unknown>; registered: boolean }[];
+};
+export type FakeSelection = {
+  id: string;
+  mode: "merchant_product_selection";
+  branch: { id: string; merchant_id: string; name: string; zone: Place };
+  version: number;
+  status: string;
+  step: GuidanceStep;
+  filters: SelectionFilters;
+  candidates: { entry: Record<string, unknown>; registered: boolean }[];
+  voice_available: boolean;
+  messages_left: number;
+  created_at: string;
+  expires_at: string;
+  server_time: string;
+};
+/** « télé hisense 43 smart »: the televisions understood, the screen said, the two models to tick
+ * and nothing ticked. */
+export const selectionFoundTurn = (): SelectionTurn => ({
+  status: "ready_for_review",
+  step: guidanceStep("choose_product", "choose_product", { entry_ids: [HISENSE.id, TCL.id] }),
+  filters: {
+    category: { category: TV_CATEGORY, ...inferred },
+    attributes: [{ value: screen43(43), ...explicit }],
+    unknown_keys: [],
+  },
+  candidates: [
+    { entry: { ...HISENSE }, registered: false },
+    { entry: { ...TCL }, registered: false },
+  ],
+});
+/** The question of a preference: the resolution, with the schema's choices and « Je ne sais pas »,
+ * the two televisions under it. */
+export const selectionResolutionTurn = (): SelectionTurn => ({
+  status: "awaiting_clarification",
+  step: guidanceStep("choose_value", "choose_attribute", {
+    attribute_key: "resolution",
+    option_values: ["hd", "full_hd", "uhd_4k"],
+    skippable: true,
+  }),
+  filters: { category: { category: TV_CATEGORY, ...inferred }, attributes: [], unknown_keys: [] },
+  candidates: [
+    { entry: { ...HISENSE }, registered: false },
+    { entry: { ...TCL }, registered: false },
+  ],
+});
+
+function selectionAnswer(method: string, path: string, ifMatch: string | undefined, body: unknown): Response | null {
+  const route = /^\/v1\/branches\/([^/]+)\/product-guidance(?:\/([^/]+)(?:\/(messages|answers|discard))?)?$/.exec(path);
+  if (!route) return null;
+  const [, branchId = "", id, sub] = route;
+  const access = accessAt(branchId);
+  if (!access) return refusal(404, "NOT_FOUND");
+  if (!access.capabilities.some((capability) => CATALOG_TASK_LIST.includes(capability)))
+    return refusal(403, "FORBIDDEN");
+  if (id === undefined) {
+    if (method !== "POST") return null;
+    if (!world.selection.on) return refusal(409, "AI_UNAVAILABLE");
+    const now = guidanceNow();
+    world.selection.session = {
+      id: `aig_sel_${String(world.calls.filter((call) => call.method === "POST" && call.path === path).length)}`,
+      mode: "merchant_product_selection",
+      branch: access.branch,
+      version: 1,
+      status: "created",
+      step: guidanceStep("describe", "describe_product"),
+      filters: { attributes: [], unknown_keys: [] },
+      candidates: [],
+      voice_available: world.voice.on,
+      messages_left: 30,
+      created_at: now,
+      expires_at: new Date(Date.parse(now) + GUIDANCE_DAY).toISOString(),
+      server_time: now,
+    };
+    return json(201, world.selection.session);
+  }
+  const session = world.selection.session;
+  if (!session || session.id !== id || session.branch.id !== branchId) return refusal(404, "NOT_FOUND");
+  if (method === "GET" && sub === undefined) return json(200, session);
+  if (method !== "POST" || sub === undefined) return null;
+  if (sub === "discard") {
+    if (session.status === "completed") return refusal(409, "STATE_CONFLICT");
+    Object.assign(session, { status: "discarded", version: session.version + 1 });
+    return json(201, session);
+  }
+  if (ifMatch !== `"${String(session.version)}"`)
+    return refusal(409, "VERSION_CONFLICT", { current_version: session.version });
+  if (session.status === "expired") return refusal(409, "SESSION_EXPIRED");
+  if (["completed", "discarded", "failed"].includes(session.status)) return refusal(409, "STATE_CONFLICT");
+  const turnOf = (turn: SelectionTurn) => ({
+    status: turn.status ?? "awaiting_clarification",
+    step: turn.step,
+    filters: structuredClone(turn.filters ?? session.filters),
+    candidates: turn.candidates ?? session.candidates,
+    version: session.version + 1,
+  });
+  if (sub === "messages") {
+    if (!world.selection.on) {
+      session.status = "failed";
+      return refusal(409, "AI_UNAVAILABLE");
+    }
+    if (session.messages_left === 0) return refusal(409, "STATE_CONFLICT");
+    const { text, recording_id: recording } = body as { text?: unknown; recording_id?: unknown };
+    if (typeof text !== "string" || text.trim() === "" || text.length > 500)
+      return refusal(422, "INVALID_REQUEST", { param: "text" });
+    // A transcript names the session's own recording, once (T70).
+    if (recording !== undefined && (typeof recording !== "string" || !world.voice.recordings.has(recording)))
+      return refusal(404, "NOT_FOUND", { param: "recording_id" });
+    Object.assign(session, turnOf(world.selection.next.shift() ?? selectionFoundTurn()), {
+      messages_left: session.messages_left - 1,
+    });
+    return json(201, session);
+  }
+  const tap = body as Record<string, unknown>;
+  if (!["category", "brand", "attribute", "unknown", "condition", "clear"].includes(String(tap.kind)))
+    return refusal(422, "INVALID_REQUEST", { param: "kind" });
+  Object.assign(session, turnOf(world.selection.afterTaps.shift() ?? selectionFoundTurn()));
+  return json(201, session);
+}
+
 export function answer(
   method: string,
   path: string,
@@ -3503,6 +3654,7 @@ export function answer(
     leadsAnswer(method, path, query) ??
     voiceAnswer(method, path, body) ??
     guidanceAnswer(method, path, ifMatch, body) ??
+    selectionAnswer(method, path, ifMatch, body) ??
     buyerAnswer(method, path, body);
   if (pro) return pro;
   const versioned = (method === "PATCH" || method === "PUT") && path.startsWith("/v1/me");
@@ -3611,6 +3763,7 @@ export async function installFakeApi(): Promise<void> {
   world.reviews = {};
   world.notReviewable = [];
   world.guidance = { on: false, session: null, next: [], afterTaps: [] };
+  world.selection = { on: false, session: null, next: [], afterTaps: [] };
   world.voice = newVoice();
   sentCount = 0;
   resetFiles();
