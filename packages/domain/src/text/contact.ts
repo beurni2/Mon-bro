@@ -47,9 +47,14 @@ export function holdsContactDetails(text: string): boolean {
 /** What stands where `withoutContactDetails` took something out. */
 export const REMOVED = "[retiré]";
 
-const EMAILS = new RegExp(EMAIL.source, "giu");
+// EMAIL and MESSAGING again, global, written out rather than made from their `source`: the app's Babel
+// rewrites a `u` literal for Hermes, and a source cut or reflagged there is no longer a valid pattern.
+// `contact.test.ts` "leaves nothing holdsContactDetails would find" keeps the two pairs in step.
+const EMAILS =
+  /(?<![\p{L}\p{N}._%+-])[\p{L}\p{N}._%+-]+\s*(?:@|\(at\)|\[at\]|\barobase\b)\s*[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}/giu;
 // A link is taken out to the end of what follows its host without a space.
-const LINKS = new RegExp(`${MESSAGING.source.slice(0, -2)}\\S+`, "giu");
+const LINKS =
+  /(?<![\p{L}\p{N}])(?:wa\.me|wa\.link|(?:api\.|chat\.|web\.)?whatsapp\.com|t\.me|telegram\.me|m\.me|messenger\.com|ig\.me|instagram\.com|facebook\.com|fb\.me|signal\.me|signal\.group|viber\.me|viber\.click|invite\.viber\.com)\/\S+/giu;
 const DIGIT = /^\p{N}$/u;
 const LETTER = /^\p{L}$/u;
 
