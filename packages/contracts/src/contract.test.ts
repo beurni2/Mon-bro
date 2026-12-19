@@ -412,8 +412,8 @@ describe("the errors", () => {
       applyGeographyChange: ["PREVIEW_STALE"],
       previewVariantMerge: ["UNITS_COMMITTED"],
       mergeVariants: ["PREVIEW_STALE", "UNITS_COMMITTED"],
-      previewFeatureSwitch: ["PAID_JOINS_LOCKED"],
-      applyFeatureSwitch: ["PREVIEW_STALE", "PAID_JOINS_LOCKED"],
+      previewFeatureSwitch: ["PAID_JOINS_LOCKED", "AI_LOCKED"],
+      applyFeatureSwitch: ["PREVIEW_STALE", "PAID_JOINS_LOCKED", "AI_LOCKED"],
       archiveCatalogEntry: ["PREVIEW_STALE"],
       removeStudioIntent: ["PREVIEW_STALE"],
     };
@@ -430,9 +430,11 @@ describe("the errors", () => {
       "resolveStudioSupportCase",
     ])
       expect(codes(id), id).toContain("STATE_CONFLICT");
-    // Only the seven above use the three codes.
+    // Only the seven above use the four codes.
     const users = OPERATIONS.filter((op) =>
-      errorsOf(op).some((code) => ["PREVIEW_STALE", "UNITS_COMMITTED", "PAID_JOINS_LOCKED"].includes(code)),
+      errorsOf(op).some((code) =>
+        ["PREVIEW_STALE", "UNITS_COMMITTED", "PAID_JOINS_LOCKED", "AI_LOCKED"].includes(code),
+      ),
     ).map((op) => op.id);
     expect(users.sort()).toEqual(Object.keys(previews).sort());
   });
@@ -2157,9 +2159,46 @@ describe("Stage 2A's guidance, voice and Studio's AI pages (ai §3, §11, §13, 
     for (const [id, granted] of Object.entries(roles)) expect(granted, id).toEqual(shared[id] ?? ["admin"]);
   });
 
+  it("switch the four AI workflows at the platform's own scope alone, as Mon Bro, counting nobody (ai §17; T69)", () => {
+    const enumOf = (name: string) => (schemas[name] as { enum?: string[] }).enum ?? [];
+    const ai = ["ai_request_guidance", "ai_merchant_guidance", "ai_voice", "ai_embeddings"];
+    expect(enumOf("FeatureKey").filter((key) => key.startsWith("ai_"))).toEqual(ai);
+    expect(enumOf("FeatureScope")[0]).toBe("platform");
+    // Every example of a switch: an AI feature at the platform and nowhere else, its id `platform`,
+    // named Mon Bro; a preview there counts nobody.
+    const switches = ["listFeatureSwitches", "previewFeatureSwitch", "applyFeatureSwitch", "listFeatureSwitchChanges"];
+    let seen = 0;
+    for (const id of switches)
+      for (const example of Object.values(SUCCESS_EXAMPLES[id] ?? {})) {
+        const value = example.value as JsonObject;
+        const items = (Array.isArray(value["items"]) ? value["items"] : [value]) as JsonObject[];
+        for (const item of items) {
+          const key = item["key"] as string;
+          const isAi = ai.includes(key);
+          expect(item["scope"] === "platform", `${id} ${key}`).toBe(isAi);
+          if (!isAi) continue;
+          seen += 1;
+          expect([item["scope_id"], item["scope_name"], item["scope_zone"]]).toEqual([
+            "platform",
+            "Mon Bro",
+            undefined,
+          ]);
+          if (item["impact"] !== undefined)
+            expect(item["impact"]).toEqual({ branches: 0, buyers: 0, open_requests: 0 });
+        }
+      }
+    expect(seen).toBeGreaterThanOrEqual(6);
+  });
+
   it("answer the AI's refusals with their own codes: the guidance off, a session expired, no consent, a recording too long or unclear (ai §13.1; T69)", () => {
-    for (const code of ["AI_UNAVAILABLE", "SESSION_EXPIRED", "VOICE_CONSENT_REQUIRED"] as const)
+    for (const code of ["AI_UNAVAILABLE", "SESSION_EXPIRED", "VOICE_CONSENT_REQUIRED", "AI_LOCKED"] as const)
       expect(statusOf(code), code).toBe(409);
+    // AI_LOCKED on S14's switches alone, as PAID_JOINS_LOCKED (FQ59).
+    expect(
+      OPERATIONS.filter((op) => errorsOf(op).includes("AI_LOCKED"))
+        .map((op) => op.id)
+        .sort(),
+    ).toEqual(["applyFeatureSwitch", "previewFeatureSwitch"]);
     for (const code of ["AUDIO_TOO_LONG", "AUDIO_UNCLEAR"] as const) expect(statusOf(code), code).toBe(422);
     // AI_UNAVAILABLE where a model would answer: at a session's start, a message, a recording, a
     // transcription; never on a tap, which calls none (ai §4.2), nor on Studio's reads.

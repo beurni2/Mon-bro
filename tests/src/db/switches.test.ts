@@ -4,9 +4,12 @@
 // each state with its history row by the commit; kept, with an append-only history. And the rules
 // later stages ask: a feature is available at a branch only when its locality's switch is on and no
 // switch on its zone, merchant or branch is off; a branch is suspended once every feature is off at
-// it or at its merchant. Each test writes its own rows, with random ids, in a transaction that is
-// rolled back.
-import { fold } from "@monbro/api/testing";
+// it or at its merchant. Since 0036, the four AI workflows' switches at the platform's own scope
+// (ai §17; T69): an AI feature there and nowhere else, available only while its switch is on. Each
+// test writes its own rows, with random ids, in a transaction that is rolled back; the platform's
+// rows are one per AI feature, so a test takes the switches' lock, as the API does, and starts from
+// whatever state the database holds.
+import { fold, lockSwitches } from "@monbro/api/testing";
 import type { TransactionSql } from "postgres";
 import { afterAll, describe, expect, it } from "vitest";
 import { appSql, rolledBack, sqlState } from "../database.ts";
@@ -21,9 +24,10 @@ const CHECK = "23514";
 const REFUSED = "23000";
 const FOREIGN = "23503";
 const KEYS = ["requests", "daily_prices", "buying_plans", "offer_plans", "paid_joins"] as const;
-type Key = (typeof KEYS)[number];
-type Scope = "locality" | "zone" | "merchant" | "branch";
-
+const AI_KEYS = ["ai_request_guidance", "ai_merchant_guidance", "ai_voice", "ai_embeddings"] as const;
+type Key = (typeof KEYS)[number] | (typeof AI_KEYS)[number];
+type AiKey = (typeof AI_KEYS)[number];
+type Scope = "locality" | "zone" | "merchant" | "branch" | "platform";
 const id = (prefix: string) => randomId(prefix);
 
 interface Shop {
@@ -51,9 +55,9 @@ async function shop(tx: TransactionSql, place?: { loc: string; zon: string }): P
   return { loc, zon, mer, brn };
 }
 
-/** The scope's id in `shop`. */
+/** The scope's id in `shop`; the platform's own. */
 function idOf(where: Shop, scope: Scope): string {
-  return { locality: where.loc, zone: where.zon, merchant: where.mer, branch: where.brn }[scope];
+  return { platform: "platform", locality: where.loc, zone: where.zon, merchant: where.mer, branch: where.brn }[scope];
 }
 
 /**
@@ -70,7 +74,7 @@ async function previewOf(
                                             impact_branches, impact_buyers, impact_open_requests, created_at,
                                             expires_at)
     VALUES (${previewId}, 'usr_admin', ${row.key}, ${row.scope}, ${row.scopeId}, ${row.enabled}, ${row.version - 1},
-            1, 0, 0, ${AT}, ${row.until ?? "2099-01-01T00:00:00Z"})`;
+            ${row.scope === "platform" ? 0 : 1}, 0, 0, ${AT}, ${row.until ?? "2099-01-01T00:00:00Z"})`;
   return previewId;
 }
 
@@ -87,7 +91,7 @@ async function history(
                                            impact_buyers, impact_open_requests, version, effective_at)
     VALUES (${id("fsc")}, ${previewId}, ${row.switchId}, ${row.key}, ${row.scope}, ${row.scopeId}, 'Gounghin',
             ${branch ? id("zon") : null}, ${branch ? "Gounghin" : null}, ${row.enabled}, 'Ouverture du pilote',
-            'usr_admin', 1, 0, 0, ${row.version}, ${row.at})`;
+            'usr_admin', ${row.scope === "platform" ? 0 : 1}, 0, 0, ${row.version}, ${row.at})`;
 }
 
 /** A switch made at a scope of `where`, with its history row; answers its id. */
@@ -364,6 +368,174 @@ describe("a feature at a branch (the contract's FeatureScope)", () => {
       for (const key of KEYS) await put(tx, sibling, key, "merchant", false);
       expect(await suspended(tx, sibling.brn)).toBe(true);
       expect(await suspended(tx, id("brn"))).toBe(false);
+    });
+  });
+});
+
+describe("an AI workflow's switch (0036; ai §17; T69)", () => {
+  /** The check that refused `write`, by its name, or "none": each case below breaks one check alone. */
+  const refusedBy = async (tx: TransactionSql, write: (sp: TransactionSql) => Promise<unknown>) => {
+    try {
+      await tx.savepoint(async (sp) => {
+        await write(sp);
+      });
+      return "none";
+    } catch (error) {
+      const { code, constraint_name: name } = error as { code?: unknown; constraint_name?: unknown };
+      return code === CHECK && typeof name === "string" ? name : `not a check: ${String(code)}`;
+    }
+  };
+  /** The platform's switch for `key` as the database holds it, under the switches' lock. */
+  const platformSwitch = async (tx: TransactionSql, key: AiKey) => {
+    await lockSwitches(tx, "whole");
+    const [row] = await tx<{ id: string; enabled: boolean }[]>`
+      SELECT id, enabled FROM app.feature_switch WHERE key = ${key} AND scope = 'platform'`;
+    return row ?? null;
+  };
+  /** The platform's switch for `key` set to `enabled`: made with its history if there's none, else flipped. */
+  const setPlatform = async (tx: TransactionSql, key: AiKey, enabled: boolean): Promise<void> => {
+    const row = await platformSwitch(tx, key);
+    if (row === null) {
+      const switchId = id("fsw");
+      await history(tx, { switchId, key, scope: "platform", scopeId: "platform", enabled, version: 1, at: AT });
+      await tx`
+        INSERT INTO app.feature_switch (id, key, scope, scope_id, enabled, version, created_at, changed_at)
+        VALUES (${switchId}, ${key}, 'platform', 'platform', ${enabled}, 1, ${AT}, ${AT})`;
+    } else if (row.enabled !== enabled) {
+      // Flipped a moment after its last change, whatever that was.
+      const [last] = await tx<{ at: string; version: number }[]>`
+        SELECT (changed_at + interval '1 second')::text AS at, version FROM app.feature_switch WHERE id = ${row.id}`;
+      if (!last) throw new Error("switches: no such switch");
+      await history(tx, {
+        switchId: row.id,
+        key,
+        scope: "platform",
+        scopeId: "platform",
+        enabled,
+        version: last.version + 1,
+        at: last.at,
+      });
+      await tx`UPDATE app.feature_switch SET enabled = ${enabled}, version = ${last.version + 1},
+                                             changed_at = ${last.at} WHERE id = ${row.id}`;
+    }
+  };
+  const aiAvailable = async (tx: TransactionSql, key: string) =>
+    (await tx<{ open: boolean }[]>`SELECT app.ai_available(${key}) AS open`)[0]?.open;
+
+  it("takes an AI feature at the platform alone: no market's row, `platform` as its scope's id, nobody counted", async () => {
+    await rolledBack(sql, async (tx) => {
+      const where = await shop(tx);
+      await tx`SET CONSTRAINTS ALL DEFERRED`;
+      const raw = (
+        sp: TransactionSql,
+        terms: { key?: string; scope?: string; scopeId?: string; loc?: string | null },
+      ) =>
+        sp`INSERT INTO app.feature_switch (id, key, scope, scope_id, locality_id, enabled, version, created_at,
+                                           changed_at)
+           VALUES (${id("fsw")}, ${terms.key ?? "ai_voice"}, ${terms.scope ?? "platform"},
+                   ${terms.scopeId ?? "platform"}, ${terms.loc ?? null}, true, 1, ${AT}, ${AT})`;
+      // An AI feature at a market's scope; a commerce feature at the platform's.
+      expect(await refusedBy(tx, (sp) => raw(sp, { scope: "locality", scopeId: where.loc, loc: where.loc }))).toBe(
+        "feature_switch_ai_platform",
+      );
+      expect(await refusedBy(tx, (sp) => raw(sp, { key: "requests" }))).toBe("feature_switch_ai_platform");
+      // The platform names no market and is its own id.
+      expect(await sqlState(tx, (sp) => raw(sp, { loc: where.loc }))).toBe(CHECK);
+      expect(await refusedBy(tx, (sp) => raw(sp, { scopeId: where.loc }))).toBe("feature_switch_scope_id");
+      // A key that names no feature, at a market's scope so the key's own list alone refuses it.
+      expect(
+        await refusedBy(tx, (sp) =>
+          raw(sp, { key: "ai_images", scope: "locality", scopeId: where.loc, loc: where.loc }),
+        ),
+      ).toBe("feature_switch_key_check");
+      const preview = (
+        sp: TransactionSql,
+        terms: { key?: string; scope?: string; scopeId?: string; branches?: number },
+      ) =>
+        sp`INSERT INTO app.feature_switch_preview (id, operator_id, key, scope, scope_id, enabled, switch_version,
+                                                   impact_branches, impact_buyers, impact_open_requests, created_at,
+                                                   expires_at)
+           VALUES (${id("fsp")}, 'usr_admin', ${terms.key ?? "ai_voice"}, ${terms.scope ?? "platform"},
+                   ${terms.scopeId ?? "platform"}, false, 0, ${terms.branches ?? 0}, 0, 0, ${AT}, ${LATER})`;
+      expect(await refusedBy(tx, (sp) => preview(sp, { scope: "zone", scopeId: where.zon }))).toBe(
+        "feature_switch_preview_ai_platform",
+      );
+      expect(await refusedBy(tx, (sp) => preview(sp, { key: "paid_joins" }))).toBe(
+        "feature_switch_preview_ai_platform",
+      );
+      expect(await refusedBy(tx, (sp) => preview(sp, { scopeId: where.loc }))).toBe(
+        "feature_switch_preview_platform_id",
+      );
+      expect(await refusedBy(tx, (sp) => preview(sp, { branches: 1 }))).toBe("feature_switch_preview_platform_impact");
+      expect(await sqlState(tx, (sp) => preview(sp, {}))).toBe("none");
+      // A change's own checks, with the trigger that first holds a change to its preview
+      // (`feature_switch_change_from_preview`) off for the while: the transaction rolls it back with the rest.
+      const previewId = await previewOf(tx, {
+        key: "requests",
+        scope: "zone",
+        scopeId: where.zon,
+        enabled: true,
+        version: 1,
+      });
+      await tx`LOCK TABLE app.feature_switch_change IN ACCESS EXCLUSIVE MODE`;
+      await tx`ALTER TABLE app.feature_switch_change DISABLE TRIGGER feature_switch_change_from_preview`;
+      const change = (
+        sp: TransactionSql,
+        terms: { key?: string; scope?: string; scopeId?: string; branches?: number },
+      ) =>
+        sp`INSERT INTO app.feature_switch_change (id, preview_id, switch_id, key, scope, scope_id, scope_name,
+                                                  enabled, reason, operator_id, impact_branches, impact_buyers,
+                                                  impact_open_requests, version, effective_at)
+           VALUES (${id("fsc")}, ${previewId}, ${id("fsw")}, ${terms.key ?? "ai_voice"}, ${terms.scope ?? "platform"},
+                   ${terms.scopeId ?? "platform"}, 'Mon Bro', true, 'Ouverture', 'usr_admin', ${terms.branches ?? 0},
+                   0, 0, 1, ${LATER})`;
+      expect(await refusedBy(tx, (sp) => change(sp, { scope: "zone", scopeId: where.zon }))).toBe(
+        "feature_switch_change_ai_platform",
+      );
+      expect(await refusedBy(tx, (sp) => change(sp, { key: "requests" }))).toBe("feature_switch_change_ai_platform");
+      expect(await refusedBy(tx, (sp) => change(sp, { scopeId: where.loc }))).toBe("feature_switch_change_platform_id");
+      expect(await refusedBy(tx, (sp) => change(sp, { branches: 1 }))).toBe("feature_switch_change_platform_impact");
+      expect(await sqlState(tx, (sp) => change(sp, {}))).toBe("none");
+      await tx`ALTER TABLE app.feature_switch_change ENABLE TRIGGER feature_switch_change_from_preview`;
+      // Each AI feature made and flipped at the platform, with its history, as the API writes it.
+      for (const key of AI_KEYS) {
+        const before = (await platformSwitch(tx, key))?.enabled ?? false;
+        await setPlatform(tx, key, !before);
+        await setPlatform(tx, key, before);
+      }
+      await tx`SET CONSTRAINTS ALL IMMEDIATE`;
+    });
+  });
+
+  it("is available only while its platform switch is on, and never opens, closes or suspends a branch", async () => {
+    await rolledBack(sql, async (tx) => {
+      await tx`SET CONSTRAINTS ALL DEFERRED`;
+      // With no switch, a workflow is off; with one, as it reads.
+      for (const key of AI_KEYS) {
+        const row = await platformSwitch(tx, key);
+        expect(await aiAvailable(tx, key), key).toBe(row?.enabled ?? false);
+      }
+      for (const key of AI_KEYS) {
+        await setPlatform(tx, key, true);
+        expect(await aiAvailable(tx, key), key).toBe(true);
+      }
+      await setPlatform(tx, "ai_voice", false);
+      expect(await aiAvailable(tx, "ai_voice")).toBe(false);
+      expect(await aiAvailable(tx, "ai_embeddings")).toBe(true);
+      // No commerce feature and no unknown key is an AI workflow.
+      expect(await aiAvailable(tx, "requests")).toBe(false);
+      expect(await aiAvailable(tx, "ai_images")).toBe(false);
+      // An AI switch opens no feature at a branch, and a branch's suspension stays its five features'.
+      const where = await shop(tx);
+      await put(tx, where, "requests", "locality", true);
+      for (const key of AI_KEYS) expect(await available(tx, key, where.brn), key).toBe(false);
+      expect(await available(tx, "requests", where.brn)).toBe(true);
+      for (const key of KEYS) await put(tx, where, key, "branch", false);
+      expect(await suspended(tx, where.brn)).toBe(true);
+      for (const key of AI_KEYS) await setPlatform(tx, key, false);
+      expect(await suspended(tx, where.brn)).toBe(true);
+      expect(await available(tx, "requests", where.brn)).toBe(false);
+      await tx`SET CONSTRAINTS ALL IMMEDIATE`;
     });
   });
 });

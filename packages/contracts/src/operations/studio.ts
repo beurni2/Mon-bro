@@ -183,11 +183,11 @@ export const STUDIO_OPERATIONS: Operation[] = [
     path: "/v1/studio/feature-switch-previews",
     summary: "Preview a feature switch",
     description:
-      "Counts who a switch would affect (S14; spec §19). Changes nothing. Turning paid joins on outside `dev` before a contracted partner's evidence is recorded answers PAID_JOINS_LOCKED here already, before any reason is typed (T44).",
+      "Counts who a switch would affect (S14; spec §19). Changes nothing. Turning paid joins on outside `dev` before a contracted partner's evidence is recorded answers PAID_JOINS_LOCKED here already, before any reason is typed (T44); an AI workflow, AI_LOCKED (FQ59). An AI feature at any scope but `platform`, or another feature there, answers INVALID_REQUEST naming `scope`.",
     studioRoles: ["admin"],
     body: st.FeatureSwitchPreviewRequest,
     ok: { status: 200, json: st.FeatureSwitchPreview },
-    errors: ["PAID_JOINS_LOCKED"],
+    errors: ["PAID_JOINS_LOCKED", "AI_LOCKED"],
   },
   {
     id: "applyFeatureSwitch",
@@ -195,12 +195,12 @@ export const STUDIO_OPERATIONS: Operation[] = [
     path: "/v1/studio/feature-switch-changes",
     summary: "Make a previewed feature switch",
     description:
-      "Applies the preview with the operator's reason: versioned, audited, and undone by switching back (S14). A preview that's expired, or whose switch changed since, answers PREVIEW_STALE. Paid joins stay off outside `dev` until the partner's evidence is recorded, checked again here: PAID_JOINS_LOCKED (T44).",
+      "Applies the preview with the operator's reason: versioned, audited, and undone by switching back (S14). A preview that's expired, or whose switch changed since, answers PREVIEW_STALE. Paid joins stay off outside `dev` until the partner's evidence is recorded, checked again here and on a replay: PAID_JOINS_LOCKED (T44); so do the AI workflows until the founder's own yes: AI_LOCKED (FQ59).",
     studioRoles: ["admin"],
     idempotent: true,
     body: st.PreviewApplication,
     ok: { status: 201, json: st.FeatureSwitchChange },
-    errors: ["PREVIEW_STALE", "PAID_JOINS_LOCKED"],
+    errors: ["PREVIEW_STALE", "PAID_JOINS_LOCKED", "AI_LOCKED"],
   },
   {
     id: "listFeatureSwitchChanges",

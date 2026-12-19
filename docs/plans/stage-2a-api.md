@@ -27,6 +27,8 @@ Written on 18 December 2026 by the api thread, after the founder passed Gate A a
 | 7b | `api/st2a-ops-jobs` | CI configuration under a freeze: their jobs in `.github/workflows/ops.yml`, `tools/ci/ops_steps.py`'s entries and tests | 7a merged |
 | 7c | `api/st2a-live` | The Cloudflare adapter per role; the evaluation harness's live run (section 10) | The founder's secrets; the web lane's S14 on `dev` |
 
+**Update, 18 December 2026 (after PR #211):** slice 2 is two PRs. Part 1, `api/st2a-ai-switches`, is migration 0036, the AI switches alone (`docs/plans/stage-2a-switches.md`), so S14 switches them on `dev` first; part 2, `api/st2a-ai-module`, is the rest of section 4 on migration 0037. Later migrations move on by one: 3b's is 0038, 4's 0039 and 6's 0040.
+
 Each slice is one PR, with the loop of `CLAUDE.md` ("How you work"): tests first, a fresh review, the DB and privacy suites on fresh databases, the journal in every commit, the founder's card.
 
 ## 3. Slice 1, the contract (`api/st2a-contract`)

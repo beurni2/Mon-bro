@@ -37876,7 +37876,7 @@
       "post": {
         "operationId": "applyFeatureSwitch",
         "summary": "Make a previewed feature switch",
-        "description": "Applies the preview with the operator's reason: versioned, audited, and undone by switching back (S14). A preview that's expired, or whose switch changed since, answers PREVIEW_STALE. Paid joins stay off outside `dev` until the partner's evidence is recorded, checked again here: PAID_JOINS_LOCKED (T44). Studio roles: admin.",
+        "description": "Applies the preview with the operator's reason: versioned, audited, and undone by switching back (S14). A preview that's expired, or whose switch changed since, answers PREVIEW_STALE. Paid joins stay off outside `dev` until the partner's evidence is recorded, checked again here and on a replay: PAID_JOINS_LOCKED (T44); so do the AI workflows until the founder's own yes: AI_LOCKED (FQ59). Studio roles: admin.",
         "x-studio-roles": [
           "admin"
         ],
@@ -37919,6 +37919,23 @@
                       "scope_name": "Ouagadougou",
                       "enabled": false,
                       "reason": "Pause pendant la mise à jour",
+                      "by": {
+                        "user_id": "usr_founder"
+                      },
+                      "version": 2,
+                      "effective_at": "2026-12-02T08:40:00Z"
+                    }
+                  },
+                  "ai_voice_off": {
+                    "summary": "The voice turned off for Mon Bro",
+                    "value": {
+                      "id": "fsc_ai_voice_off",
+                      "key": "ai_voice",
+                      "scope": "platform",
+                      "scope_id": "platform",
+                      "scope_name": "Mon Bro",
+                      "enabled": false,
+                      "reason": "Essai du formulaire sans la voix",
                       "by": {
                         "user_id": "usr_founder"
                       },
@@ -37991,7 +38008,7 @@
             }
           },
           "409": {
-            "description": "IDEMPOTENCY_MISMATCH, PREVIEW_STALE, PAID_JOINS_LOCKED",
+            "description": "IDEMPOTENCY_MISMATCH, PREVIEW_STALE, PAID_JOINS_LOCKED, AI_LOCKED",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControl"
@@ -38011,6 +38028,9 @@
                   },
                   "PAID_JOINS_LOCKED": {
                     "$ref": "#/components/examples/PAID_JOINS_LOCKED"
+                  },
+                  "AI_LOCKED": {
+                    "$ref": "#/components/examples/AI_LOCKED"
                   }
                 }
               }
@@ -38228,7 +38248,7 @@
       "post": {
         "operationId": "previewFeatureSwitch",
         "summary": "Preview a feature switch",
-        "description": "Counts who a switch would affect (S14; spec §19). Changes nothing. Turning paid joins on outside `dev` before a contracted partner's evidence is recorded answers PAID_JOINS_LOCKED here already, before any reason is typed (T44). Studio roles: admin.",
+        "description": "Counts who a switch would affect (S14; spec §19). Changes nothing. Turning paid joins on outside `dev` before a contracted partner's evidence is recorded answers PAID_JOINS_LOCKED here already, before any reason is typed (T44); an AI workflow, AI_LOCKED (FQ59). An AI feature at any scope but `platform`, or another feature there, answers INVALID_REQUEST naming `scope`. Studio roles: admin.",
         "x-studio-roles": [
           "admin"
         ],
@@ -38269,6 +38289,24 @@
                       "impact": {
                         "branches": 7,
                         "buyers": 2,
+                        "open_requests": 0
+                      },
+                      "expires_at": "2026-12-02T09:10:00Z",
+                      "server_time": "2026-12-02T08:40:00Z"
+                    }
+                  },
+                  "ai_voice_off": {
+                    "summary": "Turning the voice off for Mon Bro: nobody counted",
+                    "value": {
+                      "preview_id": "fsp_ai_voice_off",
+                      "key": "ai_voice",
+                      "scope": "platform",
+                      "scope_id": "platform",
+                      "scope_name": "Mon Bro",
+                      "enabled": false,
+                      "impact": {
+                        "branches": 0,
+                        "buyers": 0,
                         "open_requests": 0
                       },
                       "expires_at": "2026-12-02T09:10:00Z",
@@ -38340,7 +38378,7 @@
             }
           },
           "409": {
-            "description": "PAID_JOINS_LOCKED",
+            "description": "PAID_JOINS_LOCKED, AI_LOCKED",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControl"
@@ -38354,6 +38392,9 @@
                 "examples": {
                   "PAID_JOINS_LOCKED": {
                     "$ref": "#/components/examples/PAID_JOINS_LOCKED"
+                  },
+                  "AI_LOCKED": {
+                    "$ref": "#/components/examples/AI_LOCKED"
                   }
                 }
               }
@@ -38485,6 +38526,58 @@
                           "enabled": false,
                           "version": 1,
                           "changed_at": "2026-11-28T17:00:00Z"
+                        }
+                      ]
+                    }
+                  },
+                  "ai": {
+                    "summary": "On `dev`, the AI workflows on at the platform, but the voice",
+                    "value": {
+                      "items": [
+                        {
+                          "key": "requests",
+                          "scope": "locality",
+                          "scope_id": "loc_ouagadougou",
+                          "scope_name": "Ouagadougou",
+                          "enabled": true,
+                          "version": 1,
+                          "changed_at": "2026-11-15T09:00:00Z"
+                        },
+                        {
+                          "key": "ai_request_guidance",
+                          "scope": "platform",
+                          "scope_id": "platform",
+                          "scope_name": "Mon Bro",
+                          "enabled": true,
+                          "version": 1,
+                          "changed_at": "2026-12-01T10:00:00Z"
+                        },
+                        {
+                          "key": "ai_merchant_guidance",
+                          "scope": "platform",
+                          "scope_id": "platform",
+                          "scope_name": "Mon Bro",
+                          "enabled": true,
+                          "version": 1,
+                          "changed_at": "2026-12-01T10:00:00Z"
+                        },
+                        {
+                          "key": "ai_voice",
+                          "scope": "platform",
+                          "scope_id": "platform",
+                          "scope_name": "Mon Bro",
+                          "enabled": false,
+                          "version": 2,
+                          "changed_at": "2026-12-02T08:40:00Z"
+                        },
+                        {
+                          "key": "ai_embeddings",
+                          "scope": "platform",
+                          "scope_id": "platform",
+                          "scope_name": "Mon Bro",
+                          "enabled": true,
+                          "version": 1,
+                          "changed_at": "2026-12-01T10:00:00Z"
                         }
                       ]
                     }
@@ -52640,6 +52733,7 @@
           "PREVIEW_STALE",
           "UNITS_COMMITTED",
           "PAID_JOINS_LOCKED",
+          "AI_LOCKED",
           "MEDIA_NOT_READY",
           "CATALOG_CHECKS_FAILED",
           "MATERIAL_CHANGE",
@@ -52664,20 +52758,25 @@
         ]
       },
       "FeatureKey": {
-        "description": "A switchable feature (spec §2, §19): Trouve-moi ça's requests, Le Prix du Jour, buying plans, Plans d’offre, and paid joins. Paid joins stay off everywhere but `dev` until a contracted partner's evidence is in; even on, the switch is necessary but not sufficient: each campaign's payment model and each payment network is checked against the partner's evidence at publishing and at checkout (T44).",
+        "description": "A switchable feature (spec §2, §19): Trouve-moi ça's requests, Le Prix du Jour, buying plans, Plans d’offre, and paid joins. Paid joins stay off everywhere but `dev` until a contracted partner's evidence is in; even on, the switch is necessary but not sufficient: each campaign's payment model and each payment network is checked against the partner's evidence at publishing and at checkout (T44). Then the four AI workflows (ai §17; T69), each at the `platform` scope alone: `ai_request_guidance`, Trouve-moi ça's guided request; `ai_merchant_guidance`, Mes produits' search and the private offer's guidance; `ai_voice`, every transcription; `ai_embeddings`, the catalog's semantic index and search. Off, a workflow's manual path stays (T69); each is off until turned on, and stays off outside `dev` until the founder's own yes (FQ59: AI_LOCKED).",
         "type": "string",
         "enum": [
           "requests",
           "daily_prices",
           "buying_plans",
           "offer_plans",
-          "paid_joins"
+          "paid_joins",
+          "ai_request_guidance",
+          "ai_merchant_guidance",
+          "ai_voice",
+          "ai_embeddings"
         ]
       },
       "FeatureScope": {
-        "description": "Where a switch applies (docs/MILESTONES.md, Stage 1: by zone, branch and feature; spec §19: by market and merchant). A feature is available at a branch only when its locality's switch is on and no switch on its zone, merchant or branch is off: a narrower switch can only close what a wider one opened. Switches by payment network come with the partner (T44).",
+        "description": "Where a switch applies (docs/MILESTONES.md, Stage 1: by zone, branch and feature; spec §19: by market and merchant). A feature is available at a branch only when its locality's switch is on and no switch on its zone, merchant or branch is off: a narrower switch can only close what a wider one opened. Switches by payment network come with the partner (T44). `platform` is Mon Bro as a whole, its `scope_id` `platform`, and the AI workflows' alone: an AI feature anywhere else, or another feature there, answers INVALID_REQUEST naming `scope`; it reaches no branch, buyer or request, so its impact counts none.",
         "type": "string",
         "enum": [
+          "platform",
           "locality",
           "zone",
           "merchant",
@@ -52706,11 +52805,11 @@
           "scope_id": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
-            "description": "The locality, zone, merchant or branch."
+            "description": "The locality, zone, merchant or branch; `platform` for the platform's own scope."
           },
           "scope_name": {
             "type": "string",
-            "description": "The scope's own name now: the locality's or the zone's, the merchant's business name, or the branch's name, which Studio shows with its zone, `scope_zone`, present with a branch alone."
+            "description": "The scope's own name now: the locality's or the zone's, the merchant's business name, or the branch's name, which Studio shows with its zone, `scope_zone`, present with a branch alone; \"Mon Bro\" for the platform."
           },
           "scope_zone": {
             "$ref": "#/components/schemas/ZoneRef"
@@ -52732,7 +52831,7 @@
         }
       },
       "FeatureSwitchChange": {
-        "description": "A switch made: versioned, audited, and undone by another change (S14: rollback path). Turning paid joins on outside `dev` is refused with PAID_JOINS_LOCKED until the partner's evidence is recorded (T44).",
+        "description": "A switch made: versioned, audited, and undone by another change (S14: rollback path). Turning paid joins on outside `dev` is refused with PAID_JOINS_LOCKED until the partner's evidence is recorded (T44), and an AI workflow with AI_LOCKED until the founder's own yes (FQ59).",
         "type": "object",
         "required": [
           "id",
@@ -52765,7 +52864,7 @@
           },
           "scope_name": {
             "type": "string",
-            "description": "The scope's own name when the change was made, kept with the audit record (T59): the locality's or the zone's, the merchant's business name, or the branch's name, which Studio shows with its zone, `scope_zone`, present with a branch alone."
+            "description": "The scope's own name when the change was made, kept with the audit record (T59): the locality's or the zone's, the merchant's business name, or the branch's name, which Studio shows with its zone, `scope_zone`, present with a branch alone; \"Mon Bro\" for the platform."
           },
           "scope_zone": {
             "$ref": "#/components/schemas/ZoneRef"
@@ -52861,7 +52960,7 @@
           },
           "scope_name": {
             "type": "string",
-            "description": "The scope's own name now: the locality's or the zone's, the merchant's business name, or the branch's name, which Studio shows with its zone, `scope_zone`, present with a branch alone."
+            "description": "The scope's own name now: the locality's or the zone's, the merchant's business name, or the branch's name, which Studio shows with its zone, `scope_zone`, present with a branch alone; \"Mon Bro\" for the platform."
           },
           "scope_zone": {
             "$ref": "#/components/schemas/ZoneRef"
@@ -52905,7 +53004,7 @@
           "scope_id": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
-            "description": "The locality, zone, merchant or branch."
+            "description": "The locality, zone, merchant or branch; `platform` for the platform's own scope."
           },
           "enabled": {
             "type": "boolean"
@@ -65071,6 +65170,14 @@
         "value": {
           "code": "PAID_JOINS_LOCKED",
           "message": "Activation bloquée. Le partenaire et les preuves requises doivent être validés.",
+          "request_id": "req_mock_0001"
+        }
+      },
+      "AI_LOCKED": {
+        "summary": "The AI workflows stay off outside `dev` until the founder's own yes (FQ59): nothing was previewed or switched. Turning one off is never refused.",
+        "value": {
+          "code": "AI_LOCKED",
+          "message": "Activation bloquée. Les fonctions d’IA ne s’activent que sur dev pour l’instant.",
           "request_id": "req_mock_0001"
         }
       },

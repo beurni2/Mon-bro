@@ -266,6 +266,30 @@ const archivePissy = {
   effective_at: SERVER_TIME,
 };
 
+/** An AI workflow's switch at the platform, Mon Bro as a whole (ai §17; T69). */
+const platformSwitch = (key: string, enabled: boolean, version = 1) => ({
+  key,
+  scope: "platform",
+  scope_id: "platform",
+  scope_name: "Mon Bro",
+  enabled,
+  version,
+  changed_at: "2026-12-01T10:00:00Z",
+});
+
+const voiceOff = {
+  id: "fsc_ai_voice_off",
+  key: "ai_voice",
+  scope: "platform",
+  scope_id: "platform",
+  scope_name: "Mon Bro",
+  enabled: false,
+  reason: "Essai du formulaire sans la voix",
+  by: founderOperator,
+  version: 2,
+  effective_at: SERVER_TIME,
+};
+
 const buyingPlansOff = {
   id: "fsc_buying_plans_off",
   key: "buying_plans",
@@ -953,6 +977,18 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
         ],
       },
     },
+    ai: {
+      summary: "On `dev`, the AI workflows on at the platform, but the voice",
+      value: {
+        items: [
+          ouagaSwitch("requests", true),
+          platformSwitch("ai_request_guidance", true),
+          platformSwitch("ai_merchant_guidance", true),
+          { ...platformSwitch("ai_voice", false, 2), changed_at: SERVER_TIME },
+          platformSwitch("ai_embeddings", true),
+        ],
+      },
+    },
   },
   previewFeatureSwitch: {
     buying_plans_off: {
@@ -969,12 +1005,27 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
         server_time: SERVER_TIME,
       },
     },
+    ai_voice_off: {
+      summary: "Turning the voice off for Mon Bro: nobody counted",
+      value: {
+        preview_id: "fsp_ai_voice_off",
+        key: "ai_voice",
+        scope: "platform",
+        scope_id: "platform",
+        scope_name: "Mon Bro",
+        enabled: false,
+        impact: { branches: 0, buyers: 0, open_requests: 0 },
+        expires_at: "2026-12-02T09:10:00Z",
+        server_time: SERVER_TIME,
+      },
+    },
   },
   applyFeatureSwitch: {
     switched: {
       summary: "Buying plans turned off in Ouagadougou",
       value: buyingPlansOff,
     },
+    ai_voice_off: { summary: "The voice turned off for Mon Bro", value: voiceOff },
   },
   listFeatureSwitchChanges: {
     history: { summary: "The switches' history", value: { items: [buyingPlansOff] } },
