@@ -39,6 +39,9 @@ import type {
   StudioShopType,
   StudioShopTypeList,
   ShopTypePreview,
+  StudioVocabularyPage,
+  StudioVocabularyTerm,
+  StudioVocabularyTermDetail,
   StudioMerchantPage,
   StudioStaffList,
   StudioSupportCase,
@@ -103,6 +106,9 @@ export type StudioCategoryListBody = Answer<typeof StudioCategoryList>;
 export type StudioShopTypeBody = Answer<typeof StudioShopType>;
 export type StudioShopTypeListBody = Answer<typeof StudioShopTypeList>;
 export type ShopTypePreviewBody = Answer<typeof ShopTypePreview>;
+export type VocabularyPageBody = Answer<typeof StudioVocabularyPage>;
+export type VocabularyTermBody = Answer<typeof StudioVocabularyTerm>;
+export type VocabularyTermDetailBody = Answer<typeof StudioVocabularyTermDetail>;
 export type CatalogEntryBody = Answer<typeof StudioCatalogEntry>;
 export type CatalogPageBody = Answer<typeof StudioCatalogPage>;
 export type PublishPreviewBody = Answer<typeof CatalogPublishPreview>;
@@ -181,6 +187,9 @@ export type OperationId =
   | "createShopType"
   | "updateShopType"
   | "previewShopType"
+  | "listStudioVocabulary"
+  | "getStudioVocabularyTerm"
+  | "retireStudioVocabularyTerm"
   | "searchStudioAccounts"
   | "createStudioSupportCase"
   | "openStudioAccount"
