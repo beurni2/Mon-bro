@@ -1208,6 +1208,92 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   },
   // Dev before any switch is set: every feature stays closed (the api lane seeds none).
   "web-switches-none": { ...switches, body: { items: [] } },
+  // From Stage 2A, on `dev`: the four AI workflows on for Mon Bro as a whole (ai §17; T69).
+  "web-switches-ai-on": {
+    ...switches,
+    body: {
+      items: [
+        ...ouagaSwitches(true, false),
+        ...["ai_request_guidance", "ai_merchant_guidance", "ai_voice", "ai_embeddings"].map((key) =>
+          fswitch(key, "platform", "platform", "Mon Bro", true, 2, "2026-12-01T10:00:00Z"),
+        ),
+      ],
+    },
+  },
+  // On `dev`, the AI workflows switched on with no market feature's switch set yet.
+  "web-switches-ai-only": {
+    ...switches,
+    body: {
+      items: ["ai_request_guidance", "ai_merchant_guidance", "ai_voice", "ai_embeddings"].map((key) =>
+        fswitch(key, "platform", "platform", "Mon Bro", true, 2, "2026-12-01T10:00:00Z"),
+      ),
+    },
+  },
+  // The voice turned on again for Mon Bro: the API counts nobody at the platform.
+  "web-ai-voice-on": {
+    ...switchPreview,
+    body: {
+      preview_id: "fsp_ai_voice_on",
+      key: "ai_voice",
+      scope: "platform",
+      scope_id: "platform",
+      scope_name: "Mon Bro",
+      enabled: true,
+      impact: { branches: 0, buyers: 0, open_requests: 0 },
+      expires_at: "2026-12-02T09:10:00Z",
+      server_time: SERVER_TIME,
+    },
+  },
+  // The history after the voice was turned off for Mon Bro, the catalog's index turned on before.
+  "web-switch-history-ai": {
+    ...switchChanges,
+    body: {
+      items: [
+        {
+          id: "fsc_ai_voice_off",
+          key: "ai_voice",
+          scope: "platform",
+          scope_id: "platform",
+          scope_name: "Mon Bro",
+          enabled: false,
+          reason: "Essai du formulaire sans la voix.",
+          by: ben,
+          version: 2,
+          effective_at: "2026-12-02T09:05:00Z",
+        },
+        {
+          id: "fsc_ai_embeddings_on",
+          key: "ai_embeddings",
+          scope: "platform",
+          scope_id: "platform",
+          scope_name: "Mon Bro",
+          enabled: true,
+          reason: "Indexation du catalogue de démonstration.",
+          by: ben,
+          version: 1,
+          effective_at: "2026-12-01T10:00:00Z",
+        },
+      ],
+    },
+  },
+  "web-ai-voice-switched-on": {
+    operation: "applyFeatureSwitch",
+    method: "POST",
+    path: "/v1/studio/feature-switch-changes",
+    status: 201,
+    body: {
+      id: "fsc_ai_voice_on",
+      key: "ai_voice",
+      scope: "platform",
+      scope_id: "platform",
+      scope_name: "Mon Bro",
+      enabled: true,
+      reason: "Essai de la transcription avec des enregistrements synthétiques.",
+      by: ben,
+      version: 3,
+      effective_at: "2026-12-02T09:05:00Z",
+    },
+  },
   // Trouve-moi ça turned off at Boutique Awa (Pissy), a branch found by its merchant's name.
   "web-awa-branch-off": {
     ...switchPreview,

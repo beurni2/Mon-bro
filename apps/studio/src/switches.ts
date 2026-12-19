@@ -4,25 +4,43 @@
 // state, and the words a merchant is searched by. The pages and the server action use these; src/switches.test.ts tests them.
 // A feature is open at a branch only when its locality's switch is on and no switch on its zone,
 // merchant or branch is off: a narrower switch can only close what a wider one opened (the
-// contract's FeatureScope).
+// contract's FeatureScope). From Stage 2A, each AI workflow has one switch, at the `platform` scope
+// (Mon Bro as a whole), and is off until it turns it on (ai §17; T69; the api lane's PR #212).
 import type { FeatureSwitchChangeBody, FeatureSwitchListBody, FeatureSwitchPreviewBody } from "./api.ts";
 
 export type FeatureKey = FeatureSwitchPreviewBody["key"];
 export type FeatureScope = FeatureSwitchPreviewBody["scope"];
 export type FeatureSwitch = FeatureSwitchListBody["items"][number];
 
-/** The contract's features, in the order Studio lists them: the three ways to shop, then the shops'
- * campaigns, then paid joins, which stay off outside `dev` until the partner's evidence is in. */
-export const FEATURES: readonly FeatureKey[] = [
-  "requests",
-  "daily_prices",
-  "buying_plans",
-  "offer_plans",
-  "paid_joins",
-];
+/** The marketplace's features, in the order Studio lists them: the three ways to shop, then the
+ * shops' campaigns, then paid joins, which stay off outside `dev` until the partner's evidence is
+ * in. Each is switched at a locality, a zone, a merchant or a branch. */
+export const FEATURES = ["requests", "daily_prices", "buying_plans", "offer_plans", "paid_joins"] as const;
 
-/** The scopes, widest first. */
-export const SCOPES: readonly FeatureScope[] = ["locality", "zone", "merchant", "branch"];
+/** The AI workflows (ai §3, §11, §14), each switched for Mon Bro as a whole, at the `platform`
+ * scope alone: Trouve-moi ça's guidance, the shops' guidance, voice transcription and the
+ * catalog's semantic indexing. Turning one on outside `dev` is refused (AI_LOCKED, FQ59). */
+export const AI_FEATURES = ["ai_request_guidance", "ai_merchant_guidance", "ai_voice", "ai_embeddings"] as const;
+
+export type MarketFeature = (typeof FEATURES)[number];
+export type AiFeature = (typeof AI_FEATURES)[number];
+
+type Assert<T extends true> = T;
+/** Every key the contract names is a market feature or an AI workflow: one it adds fails typecheck. */
+export type EveryFeatureListed = Assert<[FeatureKey] extends [MarketFeature | AiFeature] ? true : false>;
+
+/** The market features' scopes, widest first. */
+export const SCOPES = ["locality", "zone", "merchant", "branch"] as const;
+
+/** The AI workflows' one scope, and its one id: Mon Bro as a whole. */
+export const PLATFORM = "platform";
+
+/** True for an AI workflow's key. */
+export const isAi = (key: FeatureKey): key is AiFeature => (AI_FEATURES as readonly string[]).includes(key);
+
+/** True for the widest scope a feature has, where having no switch means closed: a locality for a
+ * market feature, the platform for an AI workflow. A narrower scope with none closes nothing. */
+export const isWidest = (scope: FeatureScope): boolean => scope === "locality" || scope === PLATFORM;
 
 /** A switch asked for: turn a feature on or off at one scope. */
 export interface Pick {
@@ -34,14 +52,29 @@ export interface Pick {
 
 const PICK = /^([a-z_]{1,32}):([a-z]{1,16}):([A-Za-z0-9_-]{1,64}):(on|off)$/u;
 
-/** "daily_prices:locality:loc_ouagadougou:off", as the page's buttons and links send it, or null. */
+/** "daily_prices:locality:loc_ouagadougou:off" or "ai_voice:platform:platform:off", as the page's
+ * buttons and links send it, or null: a market feature at one of its scopes, an AI workflow at the
+ * platform alone. */
 export function pickOf(value: string | null | undefined): Pick | null {
   const match = PICK.exec(value ?? "");
   if (match === null) return null;
   const [, key = "", scope = "", scopeId = "", state = ""] = match;
-  if (!(FEATURES as readonly string[]).includes(key) || !(SCOPES as readonly string[]).includes(scope)) return null;
-  return { key: key as FeatureKey, scope: scope as FeatureScope, scopeId, enabled: state === "on" };
+  const enabled = state === "on";
+  const market = FEATURES.find((feature) => feature === key);
+  const where = SCOPES.find((one) => one === scope);
+  if (market !== undefined && where !== undefined) return { key: market, scope: where, scopeId, enabled };
+  const ai = AI_FEATURES.find((feature) => feature === key);
+  if (ai !== undefined && scope === PLATFORM && scopeId === PLATFORM) return aiPick(ai, enabled);
+  return null;
 }
+
+/** An AI workflow turned on or off for Mon Bro as a whole. */
+export const aiPick = (key: AiFeature, enabled: boolean): Pick => ({
+  key,
+  scope: PLATFORM,
+  scopeId: PLATFORM,
+  enabled,
+});
 
 /** A pick as a button's or a link's value: pickOf's inverse. */
 export function pickValue(pick: Pick): string {
@@ -54,16 +87,26 @@ export function pickFrom(preview: Pick | Omit<FeatureSwitchPreviewBody, "impact"
   return { key: preview.key, scope: preview.scope, scopeId: preview.scope_id, enabled: preview.enabled };
 }
 
-/** Each feature with its switches, from the widest scope to the narrowest; within a scope, in the
- * API's order. Every feature is listed, with none when no switch is set for it. */
+/** Each market feature with its switches, from the widest scope to the narrowest; within a scope,
+ * in the API's order. Every market feature is listed, with none when no switch is set for it. */
 export function byFeature(list: FeatureSwitchListBody): { key: FeatureKey; switches: FeatureSwitch[] }[] {
   return FEATURES.map((key) => ({
     key,
     switches: list.items
       .filter((item) => item.key === key)
       .map((item, index) => ({ item, index }))
-      .sort((a, b) => SCOPES.indexOf(a.item.scope) - SCOPES.indexOf(b.item.scope) || a.index - b.index)
+      .sort((a, b) => scopeRank(a.item.scope) - scopeRank(b.item.scope) || a.index - b.index)
       .map(({ item }) => item),
+  }));
+}
+
+const scopeRank = (scope: FeatureScope): number => (SCOPES as readonly string[]).indexOf(scope);
+
+/** Each AI workflow with its switch for Mon Bro, or null where none is set: then it's off. */
+export function aiSwitches(list: FeatureSwitchListBody): { key: AiFeature; item: FeatureSwitch | null }[] {
+  return AI_FEATURES.map((key) => ({
+    key,
+    item: list.items.find((item) => item.key === key && item.scope === PLATFORM && item.scope_id === PLATFORM) ?? null,
   }));
 }
 
@@ -92,12 +135,12 @@ export function flip(item: FeatureSwitch): Pick {
 }
 
 /** A change's way back: the opposite of what it set, at the same scope (S14: rollback path); or
- * null when no switch can undo it. With no switch at a scope, the wider ones decide: a locality
- * with none is closed, and a narrower scope with none closes nothing. So a switch's first version
- * (version 1) that set its scope to what having none already meant changed nothing, and its
- * opposite would be a new change, not a way back. */
+ * null when no switch can undo it. With no switch at a scope, the wider ones decide: a locality, or
+ * the platform for an AI workflow, with none is closed, and a narrower scope with none closes
+ * nothing. So a switch's first version (version 1) that set its scope to what having none already
+ * meant changed nothing, and its opposite would be a new change, not a way back. */
 export function inverseOf(change: FeatureSwitchChangeBody): Pick | null {
-  if (change.version === 1 && change.enabled === (change.scope !== "locality")) return null;
+  if (change.version === 1 && change.enabled === !isWidest(change.scope)) return null;
   return { key: change.key, scope: change.scope, scopeId: change.scope_id, enabled: !change.enabled };
 }
 
