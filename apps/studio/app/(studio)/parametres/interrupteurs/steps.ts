@@ -1,5 +1,6 @@
 // S14's switch steps on Studio's server (spec §19; ux §19, §27; T1, T44, T54): preview turning a
-// feature on or off at a scope, and apply it with the operator's reason. The server action
+// feature on or off at a scope, or an AI workflow for Mon Bro as a whole (ai §17; AI_LOCKED outside
+// `dev`, FQ59), and apply it with the operator's reason. The server action
 // (./actions.ts) runs them for the page's forms; the page (./page.tsx) runs the preview for a link
 // from the history (F46's "Prévisualiser le retour en arrière"), since a preview changes nothing
 // (the contract's previewFeatureSwitch).
@@ -21,8 +22,8 @@
 //   read again: if the switch asked for is already in place (another operator's change, or a first
 //   attempt whose answer was lost), the page says so rather than offering it again.
 // - Paid joins turned on outside `dev` are refused at the preview, before any reason is typed, and
-//   again at the change (PAID_JOINS_LOCKED, T44): "Activation bloquée". FORBIDDEN shows the
-//   refused state (F47) without signing out.
+//   again at the change (PAID_JOINS_LOCKED, T44): "Activation bloquée"; so is an AI workflow turned
+//   on outside `dev` (AI_LOCKED, FQ59). FORBIDDEN shows the refused state (F47) without signing out.
 // Each step says when the list must be read again (`reread`), and when the session ended (401),
 // which only the caller can act on: an action forgets the session, a page goes through /deconnexion.
 import { randomUUID } from "node:crypto";
@@ -50,7 +51,7 @@ import {
   type CommandKey,
 } from "../../../../src/command.ts";
 import type { StudioRole } from "../../../../src/roles.ts";
-import { before, FEATURES, pickFrom, pickOf, SCOPES, type Pick } from "../../../../src/switches.ts";
+import { before, pickFrom, pickOf, type Pick } from "../../../../src/switches.ts";
 import { viewerRoles } from "../../../../src/viewer.ts";
 
 /** Why a step didn't go through, when the page stays where it was. */
@@ -137,15 +138,15 @@ function previewedOf(value: unknown): Previewed | null {
   const impact = isRecord(body["impact"]) ? body["impact"] : {};
   const previewId = idOf(body["preview_id"]);
   const scopeId = idOf(body["scope_id"]);
-  const key = (FEATURES as readonly unknown[]).includes(body["key"]) ? (body["key"] as Pick["key"]) : null;
-  const scope = (SCOPES as readonly unknown[]).includes(body["scope"]) ? (body["scope"] as Pick["scope"]) : null;
   const branches = count(impact["branches"]);
   const buyers = count(impact["buyers"]);
   const requests = count(impact["open_requests"]);
   const { scope_name: name, enabled, expires_at: expiresAt, server_time: serverTime } = body;
-  if (previewId === null || scopeId === null || key === null || scope === null || typeof enabled !== "boolean") {
-    return null;
-  }
+  if (previewId === null || scopeId === null || typeof enabled !== "boolean") return null;
+  // A market feature at one of its scopes, or an AI workflow at the platform alone (pickOf).
+  const pick = pickOf(`${String(body["key"])}:${String(body["scope"])}:${scopeId}:${enabled ? "on" : "off"}`);
+  if (pick === null) return null;
+  const { key, scope } = pick;
   if (branches === null || buyers === null || requests === null || !isText(name, 512)) return null;
   if (!isText(expiresAt, 64) || !isText(serverTime, 64)) return null;
   const zone = isRecord(body["scope_zone"]) ? body["scope_zone"] : null;
@@ -250,7 +251,7 @@ export async function previewSwitch(
     const code: string = result.error.code;
     if (code === "UNAUTHENTICATED") return { ended: true };
     if (code === "FORBIDDEN") return refused(pick, "previewFeatureSwitch", result.error.request_id);
-    if (code === "PAID_JOINS_LOCKED") return next({ view: "locked", pick });
+    if (code === "PAID_JOINS_LOCKED" || code === "AI_LOCKED") return next({ view: "locked", pick });
     // The switch already has the state asked for at that scope.
     if (code === "INVALID_REQUEST" && result.error.param === "enabled") return next({ view: "unchanged", pick }, true);
     // The scope isn't there any more: the list is read again.
@@ -299,7 +300,7 @@ export async function applySwitch(
     const code: string = result.error.code;
     if (code === "UNAUTHENTICATED") return { ended: true };
     if (code === "FORBIDDEN") return refused(pick, "applyFeatureSwitch", result.error.request_id);
-    if (code === "PAID_JOINS_LOCKED") return next({ view: "locked", pick });
+    if (code === "PAID_JOINS_LOCKED" || code === "AI_LOCKED") return next({ view: "locked", pick });
     // The switches may have moved: the list is read again behind "Aperçu périmé", which says when
     // the switch asked for is already in place.
     if (code === "PREVIEW_STALE" || code === "NOT_FOUND") {

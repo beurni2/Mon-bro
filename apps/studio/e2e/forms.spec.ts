@@ -131,7 +131,8 @@ const PAGES: readonly Shown[] = [
   {
     path: "/parametres/interrupteurs?commerce=awa",
     heading: "Interrupteurs de fonctionnalités",
-    forms: 3,
+    // The switches' changes, the merchant search, the new switch, and from Stage 2A the AI workflows'.
+    forms: 4,
     choices: { listFeatureSwitches: "example=web-switches", listStudioMerchants: "example=awa" },
   },
   { path: "/parametres/droits", heading: "Accès de l’équipe", forms: 0 },

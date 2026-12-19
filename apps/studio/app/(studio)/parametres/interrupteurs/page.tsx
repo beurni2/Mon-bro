@@ -1,8 +1,10 @@
 // S14 / Interrupteurs (handoff 1's F56; spec §19, §40; ux §19, §27; T44): every feature switch,
 // by feature, then from the widest scope to the narrowest, with the change each offers and a new
-// switch at a locality, a zone, a merchant or a branch (./flow.tsx). Paid joins say what the environment allows: on
-// `dev`, simulated only; elsewhere, locked until the partner's evidence is in. The time shown is
-// the API's answer's (its Date header: the list carries no server_time; T52).
+// switch at a locality, a zone, a merchant or a branch (./flow.tsx); from Stage 2A, the four AI
+// workflows' switches for Mon Bro as a whole, at the `platform` scope alone (ai §17; T69). Paid
+// joins say what the environment allows: on `dev`, simulated only; elsewhere, locked until the
+// partner's evidence is in. The time shown is the API's answer's (its Date header: the list
+// carries no server_time; T52).
 // `?apercu=<key>:<scope>:<id>:<on|off>` opens that switch's preview: the history's "Prévisualiser
 // le retour en arrière" (F46) links here. A preview changes nothing (the contract's
 // previewFeatureSwitch), so a link may open one.
@@ -21,7 +23,7 @@ import { mockCookie, sessionState } from "../../../../src/cookies.ts";
 import { allows } from "../../../../src/roles.ts";
 import { t } from "../../../../src/strings.ts";
 import { merchantQueryOf, pickOf } from "../../../../src/switches.ts";
-import { environmentBadge, environmentOf, viewerRoles } from "../../../../src/viewer.ts";
+import { aiStoppedOf, environmentBadge, environmentOf, viewerRoles } from "../../../../src/viewer.ts";
 import { PageHead } from "../../head.tsx";
 import { Refused } from "../../refused.tsx";
 import { StatusPanel } from "../../status.tsx";
@@ -57,7 +59,7 @@ export default async function SwitchesPage({
   const q = merchantQueryOf(params["commerce"]);
   const token = session.access_token;
   const mock = await mockCookie();
-  const [result, places, roles, environment, found] = await Promise.all([
+  const [result, places, roles, environment, aiStopped, found] = await Promise.all([
     call<FeatureSwitchListBody>("listFeatureSwitches", {
       method: "get",
       path: "/v1/studio/feature-switches",
@@ -67,6 +69,7 @@ export default async function SwitchesPage({
     call<LocalityListBody>("listStudioLocalities", { method: "get", path: "/v1/studio/localities", token, mock }),
     viewerRoles(),
     environmentOf(),
+    aiStoppedOf(),
     q === null
       ? null
       : call<MerchantPageBody>("listStudioMerchants", {
@@ -137,6 +140,7 @@ export default async function SwitchesPage({
       merchants={merchants}
       badge={badge}
       environment={environment}
+      aiStopped={aiStopped}
       refreshed={answeredAt === undefined ? null : formatDateTime(answeredAt, { now: answeredAt })}
       now={answeredAt ?? null}
       canChange={canChange}

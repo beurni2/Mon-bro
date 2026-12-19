@@ -1944,6 +1944,7 @@
       "branches": "Boutiques concernées",
       "buyers": "Acheteurs concernés",
       "requests": "Demandes ouvertes concernées",
+      "platformImpact": "Portée : tout Mon Bro. Ce changement ne se compte ni en boutiques, ni en acheteurs, ni en demandes.",
       "off": {
         "requests": "Les nouvelles demandes seront suspendues.",
         "daily_prices": "Les nouvelles publications seront suspendues.",
@@ -1958,6 +1959,7 @@
       "offKept": "Les enregistrements historiques restent consultables.",
       "offKeptPaid": "Les suivis, retours et obligations existantes restent accessibles.",
       "on": "La fonctionnalité sera ouverte à cette portée, sauf là où une portée plus étroite la ferme.",
+      "onAi": "Ce traitement sera activé pour tout Mon Bro. Sur dev, seuls les cas synthétiques de l’évaluation atteignent le modèle ; les essais faits dans l’app reçoivent des réponses simulées. Une fois le budget IA du mois atteint, aucun modèle n’est appelé avant le mois suivant.",
       "narrowOn": "Une portée plus étroite ne peut que fermer : rien ne s’ouvrira si une portée plus large reste fermée.",
       "simulated": "Sur dev, seules des participations simulées sont possibles, avec le partenaire simulé.",
       "review": "Étape suivante",
@@ -1997,7 +1999,8 @@
       "change": "{before} → {after}",
       "scope": "Portée à vérifier",
       "reason": "Motif",
-      "reasonKept": "Votre motif est conservé pour le nouvel aperçu."
+      "reasonKept": "Votre motif est conservé pour le nouvel aperçu.",
+      "aiNoneOff": "Aucun interrupteur n’active ce traitement : il est déjà désactivé pour tout Mon Bro. Rien n’a été modifié."
     },
     "locked": {
       "title": "Activation refusée",
@@ -2007,12 +2010,16 @@
       "envProd": "Production",
       "card": "Activation bloquée hors dev",
       "body": "Les participations payantes restent désactivées. Aucun interrupteur n’a été créé ou modifié.",
+      "aiBody": "Ce traitement d’IA reste tel qu’il était. Aucun interrupteur n’a été créé ou modifié.",
       "asked": "État demandé",
       "effective": "État effectif",
       "simulatedOnly": "Les participations simulées restent limitées à l’environnement dev.",
+      "aiDevOnly": "Hors dev, l’IA reste désactivée jusqu’à l’accord pour la production.",
       "checks": "Contrôles requis",
       "checksBody": "Partenaire contractuel et preuves du parcours financier à valider.",
-      "turnOn": "Activer les participations payantes"
+      "aiChecksBody": "Évaluation des modèles, avis juridique et accord pour la production à valider.",
+      "turnOn": "Activer les participations payantes",
+      "aiTurnOn": "Activer ce traitement"
     },
     "applied": {
       "title": "Interrupteur modifié",
@@ -2021,6 +2028,8 @@
       "off": "{feature} · désactivé",
       "bodyOn": "Activé à cette portée : {scope}.",
       "bodyOff": "Fermé à cette portée : {scope}. Les nouvelles activités y sont suspendues.",
+      "aiOn": "Activé pour tout Mon Bro.",
+      "aiOff": "Désactivé pour tout Mon Bro. Le formulaire, la recherche par mots-clés et toutes les transactions continuent sans ce traitement.",
       "recorded": "Action enregistrée",
       "reason": "Motif · {reason}",
       "what": "Ce qui a changé",
@@ -2064,6 +2073,21 @@
       "effective": "État effectif",
       "create": "Créer un interrupteur",
       "note": "Toute ouverture demande une portée, un aperçu des effets et un motif. Les contrôles des participations payantes restent applicables."
+    },
+    "ai": {
+      "title": "Intelligence artificielle",
+      "rule": "Chaque traitement d’IA reste désactivé pour tout Mon Bro tant qu’un interrupteur ne l’active pas. Quand il est désactivé, le formulaire, la recherche par mots-clés et toutes les transactions continuent.",
+      "caption": "Les traitements d’IA, pour tout Mon Bro",
+      "feature": "Traitement",
+      "offNone": "Désactivé · aucun interrupteur",
+      "never": "Aucun changement",
+      "which": "{feature} pour tout Mon Bro",
+      "platform": "Mon Bro",
+      "prodNote": "Hors dev, activer un traitement est refusé jusqu’à l’accord pour la production ; le désactiver reste possible.",
+      "stoppedTitle": "Budget IA du mois atteint",
+      "stoppedBody": "Aucun modèle n’est appelé avant le mois suivant, même pour un traitement activé ici. Le formulaire, la recherche par mots-clés et toutes les transactions continuent.",
+      "stoppedState": "Activé · arrêté par le budget",
+      "budgetLink": "Voir le budget IA"
     }
   },
   "team": {

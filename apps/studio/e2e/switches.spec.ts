@@ -402,7 +402,9 @@ test("with no switch set anywhere, each feature says it stays closed, and a new 
   for (const cell of await table.getByRole("cell").all()) {
     await expect(cell).toHaveText("Aucun interrupteur pour cette fonctionnalité : elle reste fermée partout.");
   }
-  await expect(page.getByRole("table")).toHaveCount(1);
+  // No market feature's own table; from Stage 2A, the AI workflows' table beside it (ai-switches.spec.ts).
+  await expect(page.getByRole("table")).toHaveCount(2);
+  await expect(page.getByRole("table").nth(1)).toHaveAccessibleName("Les traitements d’IA, pour tout Mon Bro");
   await expect(page.getByRole("link", { name: "Créer un interrupteur" })).toHaveAttribute("href", "#new-switch");
   await expect(
     page.getByText(

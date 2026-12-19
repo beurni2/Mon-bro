@@ -5,7 +5,7 @@
 // change's card links to that preview (../page.tsx, `?apercu=`), unless no switch can undo it
 // (src/switches.ts inverseOf). Pages follow the API's cursor (`?curseur=`), opaque to Studio.
 // Each change names its scope as it was named when the change was made (`scope_name`, kept with
-// the audit record), and a branch with its zone.
+// the audit record), and a branch with its zone; an AI workflow's, Mon Bro as a whole (ai §17).
 import { formatDateTime } from "@monbro/domain/format";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -35,7 +35,7 @@ function changeWords(change: FeatureSwitchChangeBody): string {
   const words = scopeWords(null, change.scope, change.scope_id, change.scope_name, change.scope_zone);
   return t("switches.history.change", {
     subject: subject(change.key, change.scope, words),
-    before: stateWord(change.version === 1 ? "none" : !change.enabled),
+    before: stateWord(change.version === 1 ? "none" : !change.enabled, change.key),
     after: stateWord(change.enabled),
   });
 }

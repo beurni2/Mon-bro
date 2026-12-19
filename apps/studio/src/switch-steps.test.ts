@@ -1,8 +1,9 @@
 // S14's switch steps on Studio's server (app/(studio)/parametres/interrupteurs/steps.ts), with the
 // API client and the viewer's roles replaced: what each answer the contract allows does to the
 // page's state, the switch's state before a change read beside its preview (never inferred), paid
-// joins refused outside `dev` at the preview and at the change (T44), the change's Idempotency-Key
-// across retries (T54), and the state the browser sends back, checked before it's used.
+// joins refused outside `dev` at the preview and at the change (T44), and an AI workflow likewise
+// (AI_LOCKED, FQ59), the change's Idempotency-Key across retries (T54), and the state the browser
+// sends back, checked before it's used.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -40,6 +41,18 @@ const PREVIEW: FeatureSwitchPreviewBody = {
   impact: { branches: 7, buyers: 2, open_requests: 0 },
   expires_at: "2026-12-02T09:10:00Z",
   server_time: "2026-12-02T09:05:00Z",
+};
+
+/** The voice turned on again for Mon Bro: an AI workflow's preview counts nobody. */
+const AI_PREVIEW: FeatureSwitchPreviewBody = {
+  ...PREVIEW,
+  preview_id: "fsp_ai_voice_on",
+  key: "ai_voice",
+  scope: "platform",
+  scope_id: "platform",
+  scope_name: "Mon Bro",
+  enabled: true,
+  impact: { branches: 0, buyers: 0, open_requests: 0 },
 };
 
 const CHANGE: FeatureSwitchChangeBody = {
@@ -162,6 +175,13 @@ describe("a preview", () => {
   it("of paid joins outside dev is locked before any reason is typed, nothing changed (T44)", async () => {
     answer(refusal(409, "PAID_JOINS_LOCKED"));
     const pick = { ...PICK, key: "paid_joins", enabled: true } as const;
+    const outcome = await previewSwitch(LIST, pick, "", "tok", undefined);
+    expect(outcome).toEqual({ ended: false, reread: false, state: { view: "locked", pick } });
+  });
+
+  it("of an AI workflow turned on outside dev is locked the same way, nothing changed (AI_LOCKED; FQ59)", async () => {
+    answer(refusal(409, "AI_LOCKED"));
+    const pick = { key: "ai_voice", scope: "platform", scopeId: "platform", enabled: true } as const;
     const outcome = await previewSwitch(LIST, pick, "", "tok", undefined);
     expect(outcome).toEqual({ ended: false, reread: false, state: { view: "locked", pick } });
   });
@@ -300,6 +320,15 @@ describe("a change", () => {
     });
   });
 
+  it("of an AI workflow outside dev is locked again at the change (AI_LOCKED; FQ59)", async () => {
+    called.mockResolvedValueOnce(refusal(409, "AI_LOCKED"));
+    const voice = { ...previewing, preview: { ...previewing.preview, body: AI_PREVIEW } };
+    expect(stateIn(await applySwitch(voice, "Essai", "tok", undefined))).toEqual({
+      view: "locked",
+      pick: { key: "ai_voice", scope: "platform", scopeId: "platform", enabled: true },
+    });
+  });
+
   it("refused as IDEMPOTENCY_MISMATCH gets a new key, and shows the reference", async () => {
     called.mockResolvedValueOnce(refusal(409, "IDEMPOTENCY_MISMATCH"));
     const state = stateIn(await applySwitch(previewing, "Pause", "tok", undefined));
@@ -348,6 +377,16 @@ describe("the state the browser sends back", () => {
     expect(stateOf(zoned)).toEqual(zoned);
     const stale = { view: "stale", pick: PICK, preview: null, reason: "x" };
     expect(stateOf(stale)).toEqual(stale);
+    // An AI workflow's preview, for Mon Bro as a whole (ai §17).
+    const voice = { ...previewing, preview: { ...previewing.preview, body: AI_PREVIEW } };
+    expect(stateOf(voice)).toEqual(voice);
+    const aiPick = { key: "ai_voice", scope: "platform", scopeId: "platform", enabled: true };
+    expect(stateOf({ view: "stale", pick: aiPick, preview: voice.preview, reason: "x" })).toEqual({
+      view: "stale",
+      pick: aiPick,
+      preview: voice.preview,
+      reason: "x",
+    });
   });
 
   it("keeps only the fields it checked", () => {
@@ -374,6 +413,10 @@ describe("the state the browser sends back", () => {
     expect(stateOf(body({ enabled: "false" }))).toEqual(LIST);
     expect(stateOf(body({ impact: { branches: -1, buyers: 0, open_requests: 0 } }))).toEqual(LIST);
     expect(stateOf(body({ preview_id: "<script>" }))).toEqual(LIST);
+    // An AI workflow anywhere but the platform, or a market feature there, is no switch.
+    expect(stateOf(body({ key: "ai_voice" }))).toEqual(LIST);
+    expect(stateOf(body({ scope: "platform", scope_id: "platform" }))).toEqual(LIST);
+    expect(stateOf(body({ ...AI_PREVIEW, scope_id: "loc_ouagadougou" }))).toEqual(LIST);
     expect(stateOf({ view: "stale", pick: { ...PICK, key: "refunds" }, preview: null, reason: "" })).toEqual(LIST);
     expect(stateOf({ view: "stale", pick: { ...PICK, enabled: "on" }, preview: null, reason: "" })).toEqual(LIST);
   });

@@ -1,10 +1,14 @@
 // S14's switch rules (src/switches.ts): a pick as a button or a link sends it, the switches of a
 // feature from the widest scope to the narrowest, what was in place before a change, a change's
-// way back, where paid joins are on (T44), and the words a merchant is searched by.
+// way back, where paid joins are on (T44), the words a merchant is searched by, and from Stage 2A
+// the AI workflows, each switched for Mon Bro as a whole and off until turned on (ai §17; T69).
 import { describe, expect, it } from "vitest";
 
 import type { FeatureSwitchChangeBody, FeatureSwitchListBody } from "./api.ts";
 import {
+  AI_FEATURES,
+  aiPick,
+  aiSwitches,
   before,
   byFeature,
   FEATURES,
@@ -12,6 +16,8 @@ import {
   flip,
   inPlace,
   inverseOf,
+  isAi,
+  isWidest,
   merchantQueryOf,
   paidJoinsOpen,
   pickFrom,
@@ -86,6 +92,20 @@ describe("a pick", () => {
     expect(pickOf(undefined)).toBeNull();
   });
 
+  it("takes an AI workflow at the platform alone, and a market feature never there", () => {
+    expect(pickOf("ai_voice:platform:platform:off")).toEqual({
+      key: "ai_voice",
+      scope: "platform",
+      scopeId: "platform",
+      enabled: false,
+    });
+    expect(pickOf(pickValue(aiPick("ai_embeddings", true)))).toEqual(aiPick("ai_embeddings", true));
+    expect(pickOf("ai_voice:locality:loc_ouagadougou:off")).toBeNull();
+    expect(pickOf("ai_voice:platform:loc_ouagadougou:off")).toBeNull();
+    expect(pickOf("requests:platform:platform:on")).toBeNull();
+    expect(pickOf("ai_chat:platform:platform:on")).toBeNull();
+  });
+
   it("comes from a preview as from a pick", () => {
     const pick = { key: "requests", scope: "zone", scopeId: "zone_pissy", enabled: false } as const;
     expect(pickFrom(pick)).toBe(pick);
@@ -119,6 +139,37 @@ describe("the switches by feature", () => {
     const list = { items: [set("requests", "zone", "zone_b", true), set("requests", "zone", "zone_a", true)] };
     const zones = byFeature(list).find((feature) => feature.key === "requests")?.switches ?? [];
     expect(zones.map((item) => item.scope_id)).toEqual(["zone_b", "zone_a"]);
+  });
+});
+
+describe("the AI workflows", () => {
+  it("are listed in Studio's order, each with its switch for Mon Bro, or none: then it's off", () => {
+    const voice = { ...set("ai_voice", "platform", "platform", false, "Mon Bro"), version: 3 };
+    const list = { items: [...LIST.items, voice, set("ai_request_guidance", "platform", "platform", true, "Mon Bro")] };
+    const rows = aiSwitches(list);
+    expect(rows.map((row) => row.key)).toEqual([
+      "ai_request_guidance",
+      "ai_merchant_guidance",
+      "ai_voice",
+      "ai_embeddings",
+    ]);
+    expect(rows.map((row) => row.item?.enabled ?? "none")).toEqual([true, "none", false, "none"]);
+    expect(rows[2]?.item).toBe(voice);
+    expect(aiSwitches({ items: [] }).every((row) => row.item === null)).toBe(true);
+  });
+
+  it("are told from the market's features, and never listed among them", () => {
+    for (const key of AI_FEATURES) expect(isAi(key)).toBe(true);
+    for (const key of FEATURES) expect(isAi(key)).toBe(false);
+    const list = { items: [set("ai_voice", "platform", "platform", true, "Mon Bro")] };
+    expect(byFeature(list).flatMap((feature) => feature.switches)).toEqual([]);
+  });
+
+  it("are closed at the platform where no switch is set, as a market feature at a locality", () => {
+    expect(isWidest("platform")).toBe(true);
+    expect(isWidest("locality")).toBe(true);
+    expect(isWidest("zone")).toBe(false);
+    expect(isWidest("branch")).toBe(false);
   });
 });
 
@@ -166,6 +217,15 @@ describe("a change's way back", () => {
   it("is none for a first version that left its scope as having none did", () => {
     expect(inverseOf(change({ version: 1, enabled: false }))).toBeNull();
     expect(inverseOf(change({ version: 1, enabled: true, scope: "branch", scope_id: "br_wend" }))).toBeNull();
+  });
+
+  it("for an AI workflow, is the opposite at the platform, but for a first version left off", () => {
+    const ai = (over: Partial<FeatureSwitchChangeBody>) =>
+      change({ key: "ai_voice", scope: "platform", scope_id: "platform", scope_name: "Mon Bro", ...over });
+    expect(inverseOf(ai({ version: 1, enabled: true }))).toEqual(aiPick("ai_voice", false));
+    expect(inverseOf(ai({ version: 2, enabled: false }))).toEqual(aiPick("ai_voice", true));
+    // Off where none is set: a first version that turned it off changed nothing.
+    expect(inverseOf(ai({ version: 1, enabled: false }))).toBeNull();
   });
 });
 
