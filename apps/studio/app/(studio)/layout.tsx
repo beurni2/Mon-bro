@@ -3,10 +3,11 @@
 // with its pictogram, then the page. Stage 0 builds only the overview, under Marchés; the others
 // are listed under a visible "Pas encore disponibles", in words rather than a dimmer colour, and
 // never as dead links (T49). "Se déconnecter" stays at the rail's foot, which F47 leaves out.
-// Stage 1 adds Géographie under Marchés, Catalogue, Boutiques and Paramètres (./rail.tsx), and
-// Stage 2 Demandes et offres (S05's reported requests) and Litiges (S04), for the roles that may read
-// them: the roles come from the overview (src/viewer.ts), which the rail waits for on its own, so the
-// page and its skeleton never wait for the rail.
+// Stage 1 adds Géographie under Marchés, Catalogue, Boutiques and Paramètres (./rail.tsx), Stage 2
+// Demandes et offres (S05's reported requests) and Litiges (S04), and Stage 2A S13's pages under
+// Marchés and S14's AI pages under Paramètres, for the roles that may read them: the roles come from
+// the overview (src/viewer.ts), which the rail waits for on its own, so the page and its skeleton
+// never wait for the rail.
 import { Suspense, type ReactNode } from "react";
 
 import { allows, settingsPage } from "../../src/roles.ts";
@@ -28,6 +29,9 @@ async function KnownRailLinks() {
   return (
     <RailLinks
       geography={roles === null || allows(roles, "listStudioLocalities")}
+      aiUsage={roles === null || allows(roles, "getStudioAiUsage")}
+      unmet={roles === null || allows(roles, "listStudioUnmetSearches")}
+      measures={roles === null || allows(roles, "getStudioCatalogMeasures")}
       catalog={roles === null || allows(roles, "listStudioCatalogSubmissions")}
       shops={roles === null || allows(roles, "listStudioVerifications")}
       requests={roles === null || allows(roles, "listStudioIntentReports")}
@@ -55,6 +59,9 @@ export default function StudioLayout({ children }: { readonly children: ReactNod
               fallback={
                 <RailLinks
                   geography={false}
+                  aiUsage={false}
+                  unmet={false}
+                  measures={false}
                   catalog={false}
                   shops={false}
                   requests={false}
