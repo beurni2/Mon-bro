@@ -363,7 +363,10 @@ function useGuide({
       if (extra.length > 0 && failure.kind === "rule" && failure.code === "ZONE_NOT_ACTIVE") return opened(mine, false);
       if (stale(mine.at)) return null;
       if (failure.kind === "offline") {
-        setGuide({ view: "pending", session: null });
+        // With the draft's words in the field, B05 / Brouillon hors ligne; decided here, so typing
+        // doesn't swap the screen under the keyboard.
+        const held = known.current.draft?.words.trim() ?? "";
+        setGuide({ view: held === "" ? "pending" : "offline", session: null });
         again.current = () => void open();
       }
       // Off, over budget, unreachable, or a route the server doesn't serve yet: B05 as today (T69).
@@ -385,7 +388,8 @@ function useGuide({
     } catch (error) {
       const failure = failureOf(error);
       if (failure.kind === "missing") {
-        // The server no longer has it: a new session.
+        // The server no longer has it: a new session, unless it was let go or nobody waits on it.
+        if (stale(mine.at) || id === cleared.current) return null;
         keepGuidance(null);
         fresh.current = null;
         return opened(mine);
@@ -407,7 +411,12 @@ function useGuide({
     starting.current = { promise, mine };
     return promise;
   };
-  const open = (mine: Mine = own(next())) => starting.current?.promise ?? track(mine, opened(mine));
+  const open = (mine?: Mine) => {
+    // The opening or read under way, or a new opening, which alone is a new turn.
+    if (starting.current) return starting.current.promise;
+    const ours = mine ?? own(next());
+    return track(ours, opened(ours));
+  };
   const read = (id: string, resumed: boolean, mine: Mine = own(next())) => track(mine, reading(id, mine, resumed));
 
   // B05 opens: the draft's session read again, or a new one, once the draft is read.
@@ -433,23 +442,25 @@ function useGuide({
       return under.promise;
     }
     const mine = { at, waited: true };
-    const held = fresh.current ?? latest.current.session;
-    if (held && !ENDED.includes(held.status) && latest.current.view !== "expired") return held;
+    // The newest session answered (every session drawn is one), by its status.
+    const held = fresh.current;
+    if (held && !ENDED.includes(held.status)) return held;
     const kept = known.current.draft?.guidance;
-    if (held === null && kept) return read(kept.id, false, mine);
+    if (held === null && kept && kept.id !== cleared.current) return read(kept.id, false, mine);
     return open(mine);
   };
 
-  /** The words sent as one message, under one key for these words at this version (T54); after a
-   * conflict, the session read again and the same key sent once more (the contract's). */
+  /** The words sent as one message, under one key for these words to this session until it's
+   * answered (T54); after a conflict, the session read again and the same key sent once more (the
+   * contract's). "again" when the server no longer has the session: the words go to a new one. */
   const deliver = async (
     session: IntentGuidanceBody,
     words: string,
     mine: Mine,
     depth: number,
     retryKey?: string,
-  ): Promise<void> => {
-    const key = retryKey ?? message.key(`${session.id}\n${String(session.version)}\n${words}`);
+  ): Promise<"again" | undefined> => {
+    const key = retryKey ?? message.key(`${session.id}\n${words}`);
     try {
       const answer = await sendGuidanceMessage(send, session.id, key, session.version, words);
       message.settle();
@@ -473,22 +484,23 @@ function useGuide({
         // Still processed, or the session moved on: read again, then the same key once more.
         const now = await settledRead(session.id, mine);
         if (stale(mine.at)) return;
+        // The key stays held until the retry's own answer: a retry that gets none sends it again.
         if (!now) {
           setGuide({ view: "interrupted", session: latest.current.session, offline: false });
           again.current = () => void say(words);
           return;
         }
-        message.settle(error);
         if (ENDED.includes(now.status)) {
+          message.settle(error);
           await apply(now, mine);
           return;
         }
         if (now.messages_left === 0) {
+          message.settle(error);
           toCatalog("spent", words);
           return;
         }
-        await deliver(now, words, mine, depth, key);
-        return;
+        return deliver(now, words, mine, depth, key);
       }
       message.settle(error);
       if (stale(mine.at)) return;
@@ -497,19 +509,27 @@ function useGuide({
         again.current = () => void say(words);
       } else if (failure.kind === "rateLimited") setGuide({ view: "limited", session, wait: failure.waitSeconds });
       else if (failure.kind === "rule" && failure.code === "AI_UNAVAILABLE") toCatalog("unavailable", words);
-      else if (failure.kind === "rule" && failure.code === "SESSION_EXPIRED")
-        setGuide({ view: "expired", session: { ...session, status: "expired" } });
+      else if (failure.kind === "rule" && failure.code === "SESSION_EXPIRED") expire(session);
       else if (failure.kind === "stateConflict" || failure.kind === "versionConflict") {
         setGuide({ view: "interrupted", session, offline: false });
         again.current = () => void say(words);
       } else if (failure.kind === "missing") {
-        // The server no longer has it: the words go to a new session, once.
+        // The server no longer has it: let go, and the words go to a new session, once.
         keepGuidance(null);
+        cleared.current = session.id;
         fresh.current = null;
-        if (depth === 0) void say(words, 1);
-        else toCatalog("manual", words);
+        if (depth === 0) return "again";
+        toCatalog("manual", words);
       } else if (failure.kind !== "signedOut") toCatalog("manual", words);
     }
+    return undefined;
+  };
+
+  /** Session expirée, the session held as expired: the next words open a new one. */
+  const expire = (session: IntentGuidanceBody) => {
+    const expired = { ...session, status: "expired" as const };
+    if (fresh.current?.id === session.id) fresh.current = expired;
+    setGuide({ view: "expired", session: expired });
   };
 
   /** The words, as one message (ai §4.2). */
@@ -545,11 +565,11 @@ function useGuide({
     if (!session) {
       // The opening or the read stopped: "Réessayer" sends these words once they can go.
       const { view } = latest.current;
-      if (view === "pending" || view === "interrupted" || view === "waiting") {
+      if (view === "pending" || view === "offline" || view === "interrupted" || view === "waiting") {
         setGuide({
           view: "interrupted",
           session: latest.current.session,
-          offline: view === "pending" || latest.current.offline === true,
+          offline: view === "pending" || view === "offline" || latest.current.offline === true,
         });
         again.current = () => void say(words);
       }
@@ -559,13 +579,20 @@ function useGuide({
       toCatalog("spent", words);
       return;
     }
+    // Taking words, the session is the draft's: a Reprise reads it, whatever became of the answer.
+    keepGuidance(session);
     const mine = own(at);
     const mineGoing = { words, mine };
     flight.current = mineGoing;
+    let then: "again" | undefined;
     try {
-      await deliver(session, words, mine, depth);
+      then = await deliver(session, words, mine, depth);
     } finally {
       if (flight.current === mineGoing) flight.current = null;
+    }
+    if (then === "again" && !stale(mine.at)) {
+      void say(words, depth + 1);
+      return;
     }
     const waiting = takeQueued();
     if (waiting && !stale(waiting.at)) void say(waiting.words);
@@ -598,8 +625,7 @@ function useGuide({
       const failure = failureOf(error);
       if (failure.kind === "offline" || failure.kind === "unavailable")
         setTapStop({ offline: failure.kind === "offline" });
-      else if (failure.kind === "rule" && failure.code === "SESSION_EXPIRED")
-        setGuide({ view: "expired", session: { ...session, status: "expired" } });
+      else if (failure.kind === "rule" && failure.code === "SESSION_EXPIRED") expire(session);
       // A stale version, a session ended, an entry no longer published or a value the schema no longer
       // takes: the session as it now stands.
       else if (failure.kind !== "signedOut") void read(session.id, false, own(at));
@@ -628,7 +654,7 @@ function useGuide({
 
   /** The search key on an emptied field: the session cleared, and a new one (ai §13's discard). */
   const clear = () => {
-    const session = fresh.current ?? latest.current.session;
+    const session = fresh.current;
     if (!session || ENDED.includes(session.status) || !holds(session)) return;
     void discardGuidance(send, session.id, newCommand().key).catch(() => undefined);
     keepGuidance(null);
@@ -637,7 +663,11 @@ function useGuide({
     heard.current = null;
     queued.current = null;
     lastWords.current = null;
-    void open();
+    // Anything under way was the cleared session's (a read after a tap): let go, and a new opening.
+    starting.current = null;
+    const at = next();
+    setGuide({ view: "starting", session: null });
+    void open(own(at));
   };
 
   return {
@@ -676,16 +706,11 @@ function useKeepGuidance() {
   const { keep, now } = useFindDraft();
   return (session: IntentGuidanceBody | null) => {
     const kept = now();
-    if (kept?.pending) return;
+    // No draft (deleted, or published): a late answer doesn't make one. A publish waiting: unchanged.
+    if (!kept || kept.pending) return;
     const guidance = session ? { id: session.id, version: session.version } : undefined;
-    if (kept?.guidance?.id === guidance?.id && kept?.guidance?.version === guidance?.version) return;
-    void keep({
-      words: kept?.words ?? "",
-      chosen: kept?.chosen ?? null,
-      ...(kept ?? {}),
-      keptAt: new Date().toISOString(),
-      guidance,
-    }).catch(() => undefined);
+    if (kept.guidance?.id === guidance?.id && kept.guidance?.version === guidance?.version) return;
+    void keep({ ...kept, keptAt: new Date().toISOString(), guidance }).catch(() => undefined);
   };
 }
 
@@ -852,10 +877,20 @@ export function FindSearch() {
   });
   const unread = (query: { error: unknown; fetchStatus: string }) =>
     query.error !== null && query.fetchStatus !== "fetching";
+  // A read that stopped is Analyse interrompue, whose "Réessayer" reads it again: the guidance goes
+  // on once it's read. A step naming no category to read by is the manual form.
+  const readStopped =
+    needs === "schema" && categoryId !== null && unread(schema)
+      ? schema
+      : needs === "categories" && unread(categories)
+        ? categories
+        : null;
   const step: Step | null = session
-    ? (needs === "schema" && (categoryId === null || unread(schema))) || (needs === "categories" && unread(categories))
+    ? needs === "schema" && categoryId === null
       ? { kind: "manual" }
-      : stepOf(session, { categories: categories.data?.data.items, schema: schema.data?.data })
+      : readStopped
+        ? null
+        : stepOf(session, { categories: categories.data?.data.items, schema: schema.data?.data })
     : null;
   // The manual form: B05 as today, its search by the words (B05 / Remplir moi-même).
   const manual = step?.kind === "manual";
@@ -926,16 +961,20 @@ export function FindSearch() {
       busy: guidance.busy,
       tapStop: guidance.tapStop,
       onCancel: guidance.cancel,
-      onRetry: guidance.retry,
+      onRetry: readStopped
+        ? () => {
+            void readStopped.refetch();
+          }
+        : guidance.retry,
       onTapRetry: guidance.retryTap,
       onAnswer: (body: GuidanceAnswerBody) => void guidance.tap(body),
       onConfirm: (row: Row) => void guidance.tap(confirmOf(row)),
       onClear: (row: Row) => void guidance.tap(clearOf(row)),
       onManual: guidance.manual,
     };
-    // The phone known offline before the words went, or at the opening with words in the field: B05 /
-    // Brouillon hors ligne, with the time the draft kept them, and "Réessayer" sends them once.
-    if (guide.view === "offline" || (guide.view === "pending" && words.trim() !== "")) {
+    // The phone known offline before the words went, or at the opening with the draft's words: B05 /
+    // Brouillon hors ligne, with the time the draft kept them, and "Réessayer" opens or sends once.
+    if (guide.view === "offline") {
       const held = words.trim();
       return (
         <FindResults
@@ -998,8 +1037,8 @@ export function FindSearch() {
     const view: GuidedView =
       guide.view === "waiting"
         ? { kind: "waiting" }
-        : guide.view === "interrupted"
-          ? { kind: "interrupted", offline: guide.offline === true }
+        : guide.view === "interrupted" || readStopped
+          ? { kind: "interrupted", offline: readStopped ? offline(readStopped) : guide.offline === true }
           : guide.view === "limited"
             ? { kind: "limited", wait: guide.wait ?? null }
             : guide.view === "expired"

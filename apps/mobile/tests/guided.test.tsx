@@ -495,13 +495,59 @@ test("a try still processed after five reads stops with « Réessayer », which 
   expect(screen.getByText(tb("guide.reviewTitle"))).toBeTruthy();
 });
 
-test("a message refused as expired shows Session expirée", async () => {
+test("a message refused as expired shows Session expirée, and the next words open a new session", async () => {
   signIn();
   await open();
   reply(`POST ${MESSAGES}`, refusal(409, "SESSION_EXPIRED"));
   await search("télé 43 pouces");
   expect(screen.getByTestId("guide-expired")).toBeTruthy();
   expect(screen.getByTestId("find-words").props.value).toBe("télé 43 pouces");
+  await search("télé 43 pouces smart");
+  expect(sent("POST", CREATE)).toHaveLength(2);
+  expect(sent("POST", MESSAGES)).toHaveLength(1);
+  expect(sent("POST", "/v1/intent-guidance/aig_2/messages")).toHaveLength(1);
+  expect(screen.getByText(tb("guide.reviewTitle"))).toBeTruthy();
+});
+
+test("a message answered NOT_FOUND (the session gone) goes once to a new session", async () => {
+  signIn();
+  await open();
+  reply(`POST ${MESSAGES}`, refusal(404, "NOT_FOUND"));
+  await search("télé 43 pouces");
+  expect(sent("POST", CREATE)).toHaveLength(2);
+  expect(sent("POST", "/v1/intent-guidance/aig_2/messages")).toHaveLength(1);
+  expect(screen.getByText(tb("guide.reviewTitle"))).toBeTruthy();
+  expect((await kept())?.draft.guidance?.id).toBe("aig_2");
+});
+
+test("a retry after a conflict that gets no answer keeps its key: « Réessayer » sends it again (T54)", async () => {
+  signIn();
+  await open();
+  reply(`POST ${MESSAGES}`, refusal(409, "STATE_CONFLICT"), network());
+  await search("télé 43 pouces");
+  expect(screen.getByTestId("guide-interrupted")).toBeTruthy();
+  await press("guide-retry");
+  const messages = sent("POST", MESSAGES);
+  expect(messages).toHaveLength(3);
+  expect(new Set(messages.map((call) => call.key)).size).toBe(1);
+  expect(screen.getByText(tb("guide.reviewTitle"))).toBeTruthy();
+});
+
+test("what was understood waits for the category's schema; a read that stops is Analyse interrompue, and « Réessayer » reads it again", async () => {
+  signIn();
+  await open();
+  // The read and its retries all lost.
+  reply("GET /v1/categories/cat_tv/schema", network(), network(), network());
+  await search("télé 43 pouces");
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(10_000);
+  });
+  expect(screen.getByTestId("guide-interrupted")).toBeTruthy();
+  expect(screen.queryByTestId("guide-note-manual")).toBeNull();
+  await press("guide-retry");
+  expect(screen.getByText(tb("guide.reviewTitle"))).toBeTruthy();
+  expect(sent("GET", "/v1/categories/cat_tv/schema")).toHaveLength(4);
+  expect(sent("POST", MESSAGES)).toHaveLength(1);
 });
 
 test("a lost answer is sent again under the same key and version; a double tap sends once (T54)", async () => {
@@ -511,6 +557,8 @@ test("a lost answer is sent again under the same key and version; a double tap s
   await search("télé 43 pouces");
   expect(screen.getByTestId("guide-interrupted")).toBeTruthy();
   expect(screen.getByTestId("find-words").props.value).toBe("télé 43 pouces");
+  // The session took the words: the draft names it, so a Reprise reads it, whatever became of them.
+  expect((await kept())?.draft.guidance).toEqual({ id: "aig_1", version: 1 });
   await press("guide-retry");
   const messages = sent("POST", MESSAGES);
   expect(messages).toHaveLength(2);
@@ -594,9 +642,18 @@ test("a session out of messages goes to the catalog with one line: refused, read
   expect(sent("GET", "/v1/intent-guidance/aig_1")).toHaveLength(1);
   expect(screen.getByTestId("guide-note-spent")).toBeTruthy();
   expect(sent("GET", "/v1/catalog/entries")).toHaveLength(1);
-  // Read spent: no message at all.
+});
+
+test("a session read with no message left sends none: the words go to the catalog with one line", async () => {
+  signIn();
+  world.guidance.session = { ...keptSession("awaiting_clarification"), messages_left: 0 };
+  await keepDraftOf("aig_kept");
+  await open();
+  expect(screen.getByText(tb("guide.reviewTitle"))).toBeTruthy();
   await search("télé 43 pouces smart");
-  expect(sent("POST", MESSAGES)).toHaveLength(1);
+  expect(sent("POST", "/v1/intent-guidance/aig_kept/messages")).toHaveLength(0);
+  expect(screen.getByTestId("guide-note-spent")).toBeTruthy();
+  expect(sent("GET", "/v1/catalog/entries")).toHaveLength(1);
 });
 
 const keptSession = (status: string): FakeGuidance => {
@@ -677,6 +734,31 @@ test("emptying the field clears a session that holds values, once, and opens a n
   expect(sent("POST", "/v1/intent-guidance/aig_2/discard")).toHaveLength(0);
 });
 
+test("emptying the field while a read is under way lets that read go and opens a new session", async () => {
+  signIn();
+  await open();
+  await search("télé 43 pouces");
+  const reading = held();
+  reply("GET /v1/intent-guidance/aig_1", reading.reply);
+  // A tap refused because the session moved on (another phone's) reads the session again.
+  (world.guidance.session as FakeGuidance).version += 1;
+  await press("guide-confirm-product");
+  expect(sent("GET", "/v1/intent-guidance/aig_1")).toHaveLength(1);
+  await fireEvent.changeText(screen.getByTestId("find-words"), "");
+  await fireEvent(screen.getByTestId("find-words"), "submitEditing");
+  await settle();
+  expect(sent("POST", "/v1/intent-guidance/aig_1/discard")).toHaveLength(1);
+  expect(sent("POST", CREATE)).toHaveLength(2);
+  await reading.release();
+  await settle();
+  expect(sent("POST", CREATE)).toHaveLength(2);
+  expect(screen.getByTestId("guide-describe")).toBeTruthy();
+  await search("télé 50 pouces");
+  expect(sent("POST", "/v1/intent-guidance/aig_2/messages")).toHaveLength(1);
+  expect(sent("POST", MESSAGES)).toHaveLength(1);
+  expect(screen.getByText(tb("guide.reviewTitle"))).toBeTruthy();
+});
+
 test("offline, the words stay in the field and nothing is sent; back online they go as one message", async () => {
   signIn();
   await open();
@@ -705,6 +787,10 @@ test("offline when B05 opens with the draft's words: Brouillon hors ligne, and �
   expect(screen.getByTestId("find-offline")).toBeTruthy();
   expect(screen.getByTestId("find-kept-at")).toBeTruthy();
   expect(screen.getByTestId("find-words").props.value).toBe("télé 43 pouces");
+  // Typing keeps the screen (and its field) as it is.
+  await fireEvent.changeText(screen.getByTestId("find-words"), "");
+  expect(screen.getByTestId("find-offline")).toBeTruthy();
+  await fireEvent.changeText(screen.getByTestId("find-words"), "télé 43 pouces");
   await press("find-retry");
   const opens = sent("POST", CREATE);
   expect(opens).toHaveLength(2);
