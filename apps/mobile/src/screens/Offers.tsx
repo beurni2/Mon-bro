@@ -255,7 +255,11 @@ export function OfferCompose(props: ComposeProps) {
   const validityCard = proposal("validity");
   return (
     <Screen testID="offer-compose" tabbed header={props.header} dock={dock}>
-      {guide?.note ? <Txt testID="offer-guide-note">{guide.note}</Txt> : null}
+      {guide?.note ? (
+        <Txt accessibilityLiveRegion="polite" testID="offer-guide-note">
+          {guide.note}
+        </Txt>
+      ) : null}
       <RoleLine role={props.role} />
       <Txt variant="title" accessibilityRole="header">
         {tp("offers.compose.title")}

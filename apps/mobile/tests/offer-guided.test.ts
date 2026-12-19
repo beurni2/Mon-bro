@@ -72,7 +72,10 @@ test("each answer's route: only the private offer's keys, an explanation of the 
   expect(route({})).toEqual({ kind: "form" });
   expect(route({ step: step("review", "review_offer") })).toEqual({ kind: "form" });
   expect(route({ draft: {} })).toEqual({ kind: "manual" });
-  expect(route({ step: step("manual", "manual_form") })).toEqual({ kind: "manual" });
+  // A manual step with nothing the form takes is the manual form; values it still holds are proposed.
+  expect(route({ step: step("manual", "manual_form"), draft: {} })).toEqual({ kind: "manual" });
+  expect(route({ step: step("manual", "describe_offer"), draft: {} })).toEqual({ kind: "manual" });
+  expect(route({ step: step("manual", "manual_form") })).toEqual({ kind: "form" });
   expect(route({ step: step("no_match", "no_match") })).toEqual({ kind: "unavailable" });
   expect(route({ status: "failed" })).toEqual({ kind: "unavailable" });
   for (const status of ["expired", "discarded", "completed"] as const)

@@ -460,7 +460,9 @@ function ComposeForm({
    * type over or open) or removed (the field as a new form has it). */
   function decide(field: GuidedField, how: "confirm" | "modify" | "remove") {
     const value = how === "remove" ? newFields(lead.matches)[field] : proposed(field);
-    if (value === null && field !== "registration") return;
+    // Only « Retirer » may leave a field empty (a registration to choose); a proposal gone meanwhile
+    // (the lead read again) changes nothing.
+    if (value === null && !(how === "remove" && field === "registration")) return;
     change(fieldPatch(field, value));
     setDecided((now) => ({ ...now, [field]: how === "confirm" ? "confirmed" : "gone" }));
   }
@@ -615,7 +617,6 @@ function ComposeForm({
   }
 
   if (!active) return null;
-  if (guideView.kind === "opening") return <ProWaiting header={header} testID="offer-guide-opening" />;
   if (guideView.kind === "describe")
     return (
       <OfferDescribe

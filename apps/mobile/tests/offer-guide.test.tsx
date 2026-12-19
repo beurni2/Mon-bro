@@ -12,6 +12,7 @@ import { dehydrate, onlineManager } from "@tanstack/react-query";
 import { formatAmount, formatDateTime } from "@monbro/domain/format";
 import { router as navigation } from "expo-router";
 import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
+import { BackHandler } from "react-native";
 
 import { asAnswered, persistOptions } from "../src/api/cache.ts";
 import { queryClient } from "../src/api/client.ts";
@@ -31,6 +32,7 @@ import {
   json,
   LEAD_SENTINELS,
   LEAD_TIME,
+  offerDraftedTurn,
   offerExplainTurn,
   pissy,
   refusal,
@@ -123,6 +125,17 @@ async function prefill(words = "TCL neuf à 145 000, garantie 6 mois, valable ju
 }
 
 const registrationOf = (lead: FakeLead) => lead.matches[0]?.registration_id ?? "";
+
+/** Android's Back as the newest screen listening hears it (React Native's preset mocks
+ * `BackHandler.addEventListener`, so its calls name the handlers). */
+function pressAndroidBack() {
+  const { calls } = jest.spyOn(BackHandler, "addEventListener").mock;
+  const handler = calls.filter(([name]) => name === "hardwareBackPress").at(-1)?.[1];
+  return handler?.({ type: "hardwareBackPress", timeStamp: 0 });
+}
+
+/** The lead read again (its detail's GETs). */
+const leadReads = (lead: { id: string }) => sent("GET", `/v1/branches/${BRANCH}/leads/${lead.id}`).length;
 
 test("a new offer's composer opens one session for the branch and the lead, and draws M06 / Décrire l'offre with nothing of the buyer (T8, T20)", async () => {
   const lead = await compose();
@@ -298,7 +311,7 @@ test("« Remplir le formulaire » opens the form as built, discards the session 
   expect(screen.queryByTestId("offer-guide-note")).toBeNull();
 });
 
-test("the step `explain` draws the lead's own requirement in the app's words; « Revenir au formulaire » and Android's back return to the values (T67)", async () => {
+test("the step `explain` draws the lead's own requirement in the app's words; Android's back returns to the values (T67)", async () => {
   const lead = await compose();
   world.offerGuide.next.push(offerExplainTurn(registrationOf(lead)));
   await prefill("que veut dire wifi obligatoire ?");
@@ -308,6 +321,20 @@ test("the step `explain` draws the lead's own requirement in the app's words; «
   expect(screen.getByText(tp("offers.guide.meansRequired"))).toBeTruthy();
   expect(screen.getByTestId("offer-explain-of")).toHaveTextContent(/Exigence de la recherche P3VN\W*-\W*8JRC/u);
   expectNonePlanted();
+  let handled: boolean | null | undefined;
+  await act(() => {
+    handled = pressAndroidBack();
+  });
+  await settle();
+  expect(handled).toBe(true);
+  expect(screen.getByTestId("offer-compose")).toBeTruthy();
+  expect(screen.getByTestId("offer-proposal-unitPrice")).toBeTruthy();
+});
+
+test("« Revenir au formulaire » returns from M06 / Explication to the values the session holds", async () => {
+  const lead = await compose();
+  world.offerGuide.next.push(offerExplainTurn(registrationOf(lead)));
+  await prefill("que veut dire wifi obligatoire ?");
   await press("offer-explain-back");
   expect(screen.getByTestId("offer-compose")).toBeTruthy();
   expect(screen.getByTestId("offer-proposal-unitPrice")).toBeTruthy();
@@ -352,11 +379,73 @@ test("a session naming another lead is no answer: Guidage indisponible (T20)", a
   expect(screen.queryByTestId("offer-proposal-unitPrice")).toBeNull();
 });
 
+test("a session of another branch at a message is no answer (T20)", async () => {
+  const lead = await compose();
+  const other = (one: object) => {
+    const held = world.offerGuide.session;
+    return json(201, { ...held, ...one, branch: { ...held?.branch, id: "brn_mer_9_1" } });
+  };
+  reply(`POST ${MESSAGES}`, () => Promise.resolve(other({ version: 2 })));
+  await prefill();
+  expect(screen.getByTestId("offer-guide-note")).toHaveTextContent(tp("offers.guide.unavailable"));
+  expect(screen.queryByTestId("offer-proposal-unitPrice")).toBeNull();
+  expect(sent("POST", createPath(lead))).toHaveLength(1);
+});
+
+test("a session read `failed` is Guidage indisponible", async () => {
+  await compose();
+  world.offerGuide.next.push({ status: "failed", step: guidanceStep("describe", "describe_offer") });
+  await prefill();
+  expect(screen.getByTestId("offer-guide-note")).toHaveTextContent(tp("offers.guide.unavailable"));
+  expect(screen.getByTestId("offer-unit-price")).toBeTruthy();
+});
+
+test("FORBIDDEN at a message: Espace Pro's access read again, and the form with Guidage indisponible's line", async () => {
+  await compose();
+  reply(`POST ${MESSAGES}`, refusal(403, "FORBIDDEN"));
+  await prefill();
+  expect(screen.getByTestId("offer-guide-note")).toHaveTextContent(tp("offers.guide.unavailable"));
+  expect(screen.queryByTestId("offer-proposal-unitPrice")).toBeNull();
+});
+
+test("a session on another revision than the lead read: the lead read again, and the form with nothing proposed", async () => {
+  const lead = await compose();
+  const reads = leadReads(lead);
+  reply(`POST ${MESSAGES}`, () =>
+    Promise.resolve(
+      json(201, {
+        ...world.offerGuide.session,
+        ...offerDraftedTurn(registrationOf(lead)),
+        status: "ready_for_review",
+        version: 2,
+        intent_revision: 2,
+      }),
+    ),
+  );
+  await prefill();
+  expect(screen.getByTestId("offer-compose")).toBeTruthy();
+  expect(screen.queryByTestId("offer-proposal-unitPrice")).toBeNull();
+  expect(leadReads(lead)).toBeGreaterThan(reads);
+});
+
 test("nothing the form can take, or a manual step: the form with the manual line", async () => {
   await compose();
   world.offerGuide.next.push({ status: "awaiting_clarification", step: guidanceStep("manual", "manual_form") });
   await prefill("bonjour");
   expect(screen.getByTestId("offer-guide-note")).toHaveTextContent(tp("offers.guide.manualNote"));
+  expect(screen.queryByTestId("offer-proposal-unitPrice")).toBeNull();
+});
+
+test("a manual step that still holds values the form takes proposes them, without the manual line", async () => {
+  const lead = await compose();
+  world.offerGuide.next.push({
+    ...offerDraftedTurn(registrationOf(lead)),
+    status: "awaiting_clarification",
+    step: guidanceStep("no_match", "manual_form"),
+  });
+  await prefill();
+  expect(screen.getByTestId("offer-proposal-unitPrice")).toBeTruthy();
+  expect(screen.queryByTestId("offer-guide-note")).toBeNull();
 });
 
 test("SESSION_EXPIRED: a new session, and the same words sent to it once", async () => {
@@ -366,6 +455,82 @@ test("SESSION_EXPIRED: a new session, and the same words sent to it once", async
   expect(sent("POST", createPath(lead))).toHaveLength(2);
   expect(sent("POST", `${sessionPath(2)}/messages`)[0]?.body).toEqual({ text: "TCL à 145 000" });
   expect(screen.getByTestId("offer-proposal-unitPrice")).toBeTruthy();
+});
+
+test("SESSION_EXPIRED again at the new session: no third, Guidage indisponible", async () => {
+  const lead = await compose();
+  if (world.offerGuide.session) world.offerGuide.session.status = "expired";
+  reply(`POST ${sessionPath(2)}/messages`, refusal(409, "SESSION_EXPIRED"));
+  await prefill();
+  expect(sent("POST", createPath(lead))).toHaveLength(2);
+  expect(screen.getByTestId("offer-guide-note")).toHaveTextContent(tp("offers.guide.unavailable"));
+});
+
+test("SESSION_EXPIRED, then the new session's opening lost: the words kept, and « Préremplir mon offre » opens one again", async () => {
+  const lead = await compose();
+  if (world.offerGuide.session) world.offerGuide.session.status = "expired";
+  reply(`POST ${createPath(lead)}`, network());
+  await prefill("TCL à 145 000");
+  expect(screen.getByTestId("offer-describe")).toBeTruthy();
+  expect(screen.getByTestId("offer-guide-line")).toHaveTextContent(tp("offers.guide.lostOffline"));
+  expect(screen.getByTestId("offer-guide-words").props.value).toBe("TCL à 145 000");
+  await press("offer-guide-prefill");
+  expect(sent("POST", createPath(lead))).toHaveLength(3);
+  expect(sent("POST", `${sessionPath(3)}/messages`)[0]?.body).toEqual({ text: "TCL à 145 000" });
+  expect(screen.getByTestId("offer-proposal-unitPrice")).toBeTruthy();
+});
+
+test("« Remplir le formulaire » while a new session opens: that session is discarded as it comes, never used", async () => {
+  const lead = await compose();
+  if (world.offerGuide.session) world.offerGuide.session.status = "expired";
+  const opening = held();
+  reply(`POST ${createPath(lead)}`, opening.reply);
+  await prefill();
+  await press("offer-guide-manual");
+  expect(screen.getByTestId("offer-compose")).toBeTruthy();
+  await opening.release();
+  await settle();
+  expect(sent("POST", `${sessionPath(2)}/discard`)).toHaveLength(1);
+  expect(sent("POST", `${sessionPath(2)}/messages`)).toHaveLength(0);
+  expect(screen.queryByTestId("offer-proposal-unitPrice")).toBeNull();
+  expect(screen.queryByTestId("offer-guide-note")).toBeNull();
+});
+
+test("Décrire is drawn while the session opens: words sent meanwhile go once it opens", async () => {
+  const opening = held();
+  reply(`POST /v1/branches/${BRANCH}/leads/int_slow/offer-guidance`, opening.reply);
+  await compose({ more: { id: "int_slow" } });
+  expect(screen.getByTestId("offer-describe")).toBeTruthy();
+  await prefill();
+  expect(screen.getByTestId("offer-guide-prefill").props.accessibilityState).toMatchObject({ busy: true });
+  expect(sent("POST", MESSAGES)).toHaveLength(0);
+  await opening.release();
+  await settle();
+  expect(sent("POST", MESSAGES)).toHaveLength(1);
+  expect(screen.getByTestId("offer-proposal-unitPrice")).toBeTruthy();
+});
+
+test("the form is a tap away while the session opens; the session opened afterwards is discarded", async () => {
+  const opening = held();
+  reply(`POST /v1/branches/${BRANCH}/leads/int_slow/offer-guidance`, opening.reply);
+  await compose({ more: { id: "int_slow" } });
+  await press("offer-guide-manual");
+  expect(screen.getByTestId("offer-compose")).toBeTruthy();
+  await opening.release();
+  await settle();
+  expect(sent("POST", DISCARD)).toHaveLength(1);
+  expect(screen.getByTestId("offer-compose")).toBeTruthy();
+  expect(screen.queryByTestId("offer-guide-note")).toBeNull();
+});
+
+test("a guidance the opening can't serve: Décrire gives way to the form with Guidage indisponible's line", async () => {
+  const opening = held();
+  reply(`POST /v1/branches/${BRANCH}/leads/int_slow/offer-guidance`, opening.reply);
+  await compose({ on: false, more: { id: "int_slow" } });
+  expect(screen.getByTestId("offer-describe")).toBeTruthy();
+  await opening.release();
+  await settle();
+  expect(screen.getByTestId("offer-guide-note")).toHaveTextContent(tp("offers.guide.unavailable"));
 });
 
 test("VERSION_CONFLICT: the session read again, and the same key sent once more at its version", async () => {
@@ -400,6 +565,19 @@ test("a lost answer keeps the words; « Préremplir mon offre » sends them agai
   expect(messages).toHaveLength(2);
   expect(messages[1]?.key).toBe(messages[0]?.key);
   expect(screen.getByTestId("offer-proposal-unitPrice")).toBeTruthy();
+});
+
+test("STATE_CONFLICT again once the session is read open: the lead ended, read again, and the form (FQ69)", async () => {
+  const lead = await compose();
+  const reads = leadReads(lead);
+  reply(`POST ${MESSAGES}`, refusal(409, "STATE_CONFLICT"), refusal(409, "STATE_CONFLICT"));
+  await prefill();
+  const messages = sent("POST", MESSAGES);
+  expect(messages).toHaveLength(2);
+  expect(messages[1]?.key).toBe(messages[0]?.key);
+  expect(sent("GET", sessionPath())).toHaveLength(1);
+  expect(leadReads(lead)).toBeGreaterThan(reads);
+  expect(screen.getByTestId("offer-guide-note")).toHaveTextContent(tp("offers.guide.unavailable"));
 });
 
 test("OFFER_STALE reads the lead again and opens the form", async () => {
@@ -466,6 +644,17 @@ test("a revision, a kept draft and an opening offline open the form as built, wi
   expect(screen.queryByTestId("offer-guide-note")).toBeNull();
   onlineManager.setOnline(true);
   expect(guidanceCalls()).toHaveLength(0);
+});
+
+test("the composer closed: the session is discarded once", async () => {
+  await compose();
+  await prefill();
+  await act(() => {
+    navigation.back();
+  });
+  await settle();
+  expect(screen.queryByTestId("offer-compose")).toBeNull();
+  expect(sent("POST", DISCARD)).toHaveLength(1);
 });
 
 test("another branch chosen discards the session once (T20); nothing of it is in the persisted cache", async () => {

@@ -3,8 +3,9 @@
 // with the composer of a new offer; the shop's words sent as one message on « Préremplir mon offre »,
 // under one key across its retries (T54); each answer drawn only if it answers the last thing the
 // shop did (T67); the form as built whenever the guidance can't serve (T69). The session lives in this
-// hook's memory alone (T13, T14, T68), and is discarded once when the composer closes, a branch
-// switch, a lead gone and a sign-out included (T20).
+// hook's memory alone (T13, T14, T68), and is discarded once when the composer closes, a branch switch
+// and a lead gone included (T20), or when the shop chooses the form. At a sign-out the account is gone
+// before the composer closes, so the discard is refused and the session expires on its own (FQ98).
 import { useEffect, useRef, useState } from "react";
 
 import { newCommand, useCommand } from "../api/commands.ts";
@@ -20,7 +21,7 @@ import type { LeadDetail } from "../api/leads.ts";
 import { FailureError } from "../api/query.ts";
 import type { Send } from "../api/session.ts";
 import type { OfferGuidanceAnswerBody, OfferGuidanceBody } from "../api/shapes.ts";
-import { offerRouteOf } from "./offerGuided.ts";
+import { offerRouteOf, proposalsOf } from "./offerGuided.ts";
 
 type Session = OfferGuidanceBody;
 
@@ -32,9 +33,8 @@ export type DescribeLine = { kind: "lost"; offline: boolean } | { kind: "limited
 export type FormNote = "unavailable" | "manual" | null;
 
 export type OfferGuideView =
-  /** The session opening: the composer's wait. */
-  | { kind: "opening" }
-  /** M06 / Décrire l'offre; `busy` while the words are on their way. */
+  /** M06 / Décrire l'offre, from the composer's opening while the session opens; `busy` while the
+   * words are on their way (or wait for the opening). */
   | { kind: "describe"; busy: boolean; line: DescribeLine | null }
   /** M06 / Explication of the lead's requirement `key`. */
   | { kind: "explain"; key: string }
@@ -44,8 +44,8 @@ export type OfferGuideView =
 /** The view, and the session whose draft the form proposes (null: nothing proposed). */
 export type OfferGuide = { view: OfferGuideView; session: Session | null };
 
-/** How an opening ended: its session, or the form (with Guidage indisponible's line or none); null
- * when the composer closed meanwhile. */
+/** How an opening ended: its session, or the form (with Guidage indisponible's line, or none when
+ * offline); null when the composer closed or the shop chose the form meanwhile. */
 type Opened = { session: Session } | { note: FormNote } | null;
 
 const ENDED = ["completed", "discarded", "expired", "failed"];
@@ -87,7 +87,7 @@ export function useOfferGuide({
   onAccess: () => void;
 }) {
   const [guide, setShown] = useState<OfferGuide>(() => ({
-    view: enabled && online ? { kind: "opening" } : { kind: "form", note: null },
+    view: enabled && online ? { kind: "describe", busy: false, line: null } : { kind: "form", note: null },
     session: null,
   }));
   const latest = useRef(guide);
@@ -106,6 +106,10 @@ export function useOfferGuide({
   const mounted = useRef(true);
   // The newest session the server answered: the one the words, the answer and the discard go to.
   const fresh = useRef<Session | null>(null);
+  // The opening under way, which words wait on, and the guidance's life: « Remplir le formulaire » and
+  // the composer's closing end it, so a session opened for it afterwards is discarded, never adopted.
+  const opening = useRef<Promise<Opened> | null>(null);
+  const epoch = useRef(0);
   const flying = useRef(false);
   // The form's values told to the session, once each body.
   const told = useRef<string | null>(null);
@@ -134,37 +138,68 @@ export function useOfferGuide({
     setGuide({ view: { kind: "form", note }, session });
   };
 
+  /** The form with the values the session holds; the manual line when it holds none the form takes. */
+  const formOf = (session: Session) => {
+    const { lead, now } = known.current;
+    if (proposalsOf(session.draft, lead, now()).length > 0) toForm(null, session);
+    else toForm("manual", null);
+  };
+
   const describing = (line: DescribeLine | null) => {
     setGuide({ view: { kind: "describe", busy: false, line }, session: latest.current.session });
   };
 
-  /** A session for the branch and the lead, under its own key. */
-  const start = async (): Promise<Opened> => {
-    try {
-      const answer = await createOfferGuide(send, at, newCommand().key);
-      if (!mounted.current) {
-        if (answer.kind === "session") discard(answer.session);
-        return null;
-      }
-      if (answer.kind === "unusable" || ENDED.includes(answer.session.status)) {
-        if (answer.kind === "session") discard(answer.session);
+  /** A session for the branch and the lead, under its own key, one at a time: the opening under way
+   * if there is one. */
+  const start = (): Promise<Opened> => {
+    if (opening.current) return opening.current;
+    const life = epoch.current;
+    const gone = () => !mounted.current || life !== epoch.current;
+    const going = (async (): Promise<Opened> => {
+      try {
+        const answer = await createOfferGuide(send, at, newCommand().key);
+        if (gone()) {
+          if (answer.kind === "session") discard(answer.session);
+          return null;
+        }
+        if (answer.kind === "unusable" || ENDED.includes(answer.session.status)) {
+          if (answer.kind === "session") discard(answer.session);
+          return { note: "unavailable" };
+        }
+        fresh.current = answer.session;
+        return { session: answer.session };
+      } catch (error) {
+        if (gone()) return null;
+        const failure = failureOf(error);
+        if (failure?.kind === "offline" || failure?.kind === "signedOut") return { note: null };
+        if (
+          failure?.kind === "missing" ||
+          failure?.kind === "stateConflict" ||
+          (failure?.kind === "rule" && failure.code === "OFFER_STALE")
+        )
+          known.current.onLead();
+        if (failure?.kind === "forbidden") known.current.onAccess();
         return { note: "unavailable" };
       }
-      fresh.current = answer.session;
-      return { session: answer.session };
-    } catch (error) {
-      if (!mounted.current) return null;
-      const failure = failureOf(error);
-      if (failure?.kind === "offline" || failure?.kind === "signedOut") return { note: null };
-      if (
-        failure?.kind === "missing" ||
-        failure?.kind === "stateConflict" ||
-        (failure?.kind === "rule" && failure.code === "OFFER_STALE")
-      )
-        known.current.onLead();
-      if (failure?.kind === "forbidden") known.current.onAccess();
-      return { note: "unavailable" };
-    }
+    })();
+    opening.current = going;
+    void going.finally(() => {
+      if (opening.current === going) opening.current = null;
+    });
+    return going;
+  };
+
+  /** The session the words go to: the newest answered, else the opening under way, else a new one. */
+  const usable = (): Promise<Opened> => {
+    const held = fresh.current;
+    return held && !ENDED.includes(held.status) ? Promise.resolve({ session: held }) : start();
+  };
+
+  /** Where an opening that can't take the words leaves them: Décrire with the offline line (« Préremplir
+   * mon offre » opens one again), or the form with Guidage indisponible's line (T69). */
+  const unopened = (note: FormNote) => {
+    if (note === null) describing({ kind: "lost", offline: true });
+    else toForm(note, null);
   };
 
   /** The session read again until none of its messages is processed, a few times at most: null when
@@ -185,7 +220,7 @@ export function useOfferGuide({
       if (stale(mine)) return null;
       read = await quiet();
     }
-    return read && current(read) ? read : null;
+    return read && !stale(mine) && current(read) ? read : null;
   };
 
   /** The words to a new session, once: the old one ended or was gone. */
@@ -197,22 +232,27 @@ export function useOfferGuide({
     }
     const opened = await start();
     if (stale(mine) || !opened) return;
-    if ("note" in opened) {
-      // Offline meanwhile: the words stay, and « Préremplir mon offre » tries again.
-      if (opened.note === null) describing({ kind: "lost", offline: true });
-      else toForm(opened.note, null);
-    } else await deliver(opened.session, words, mine, depth + 1);
+    // Offline meanwhile: the words stay, and « Préremplir mon offre » opens a session again.
+    if ("note" in opened) unopened(opened.note);
+    else await deliver(opened.session, words, mine, depth + 1);
   };
 
   /** The session's answer, drawn when it answers the shop's last action (T67). */
   const route = async (session: Session, words: string, mine: number, depth: number) => {
-    if (!current(session) || stale(mine)) return;
+    if (stale(mine) || !current(session)) return;
     const { lead, now } = known.current;
+    if (session.intent_revision !== lead.revision) {
+      // The session holds another revision than the lead read: the lead read again, and the form.
+      known.current.onLead();
+      toForm(null, null);
+      return;
+    }
     const routed = offerRouteOf(session, lead, now());
     if (routed.kind === "again") await again(words, mine, depth);
     else if (routed.kind === "explain") setGuide({ view: { kind: "explain", key: routed.key }, session });
     else if (routed.kind === "form") toForm(null, session);
-    else toForm(routed.kind, session);
+    else if (routed.kind === "manual") toForm("manual", null);
+    else toForm("unavailable", session);
   };
 
   /** The words as one message, under one key for these words to this session until it's answered
@@ -225,7 +265,7 @@ export function useOfferGuide({
     retryKey?: string,
   ): Promise<void> => {
     if (session.messages_left === 0) {
-      toForm("manual", session);
+      formOf(session);
       return;
     }
     const key = retryKey ?? message.key(`${session.id}\n${words}`);
@@ -247,8 +287,7 @@ export function useOfferGuide({
         }
         if (ENDED.includes(read.status) || read.messages_left === 0) {
           message.settle(error);
-          if (read.messages_left === 0 && !ENDED.includes(read.status)) toForm("manual", read);
-          else await route(read, words, mine, depth);
+          await route(read, words, mine, depth);
           return;
         }
         await deliver(read, words, mine, depth, key);
@@ -259,8 +298,11 @@ export function useOfferGuide({
       if (failure?.kind === "offline" || failure?.kind === "unavailable")
         describing({ kind: "lost", offline: failure.kind === "offline" });
       else if (failure?.kind === "rateLimited") describing({ kind: "limited", wait: failure.waitSeconds });
-      else if (failure?.kind === "stateConflict" || failure?.kind === "versionConflict")
-        describing({ kind: "lost", offline: false });
+      else if (failure?.kind === "stateConflict") {
+        // Still refused once the session is read settled and open: the lead ended (FQ69).
+        known.current.onLead();
+        toForm("unavailable", null);
+      } else if (failure?.kind === "versionConflict") describing({ kind: "lost", offline: false });
       else if ((failure?.kind === "rule" && failure.code === "SESSION_EXPIRED") || failure?.kind === "missing") {
         // The session is gone (or the lead: read it again): the words go to a new one, once.
         if (failure.kind === "missing") known.current.onLead();
@@ -279,11 +321,6 @@ export function useOfferGuide({
   const describe = async (words: string) => {
     const view = latest.current.view;
     if (view.kind !== "describe" || flying.current) return;
-    const session = fresh.current;
-    if (!session) {
-      toForm("unavailable", null);
-      return;
-    }
     const mine = next();
     if (!known.current.online) {
       describing({ kind: "lost", offline: true });
@@ -292,7 +329,12 @@ export function useOfferGuide({
     setGuide({ view: { kind: "describe", busy: true, line: null }, session: latest.current.session });
     flying.current = true;
     try {
-      await deliver(session, words, mine, 0);
+      // The session opened with the composer, the opening still under way, or a new one when the
+      // last was lost or gone (SESSION_EXPIRED, then offline).
+      const opened = await usable();
+      if (stale(mine) || !opened) return;
+      if ("note" in opened) unopened(opened.note);
+      else await deliver(opened.session, words, mine, 0);
     } finally {
       flying.current = false;
     }
@@ -317,19 +359,22 @@ export function useOfferGuide({
     }
   };
 
-  // The session opens with the composer; it's discarded as the composer closes (T20).
+  // The session opens with the composer, Décrire drawn at once (the form a tap away, T69); it's
+  // discarded as the composer closes (T20).
   useEffect(() => {
     mounted.current = true;
-    if (latest.current.view.kind === "opening") {
-      const mine = next();
+    if (latest.current.view.kind === "describe") {
       void start().then((opened) => {
-        if (!opened || stale(mine)) return;
-        if ("session" in opened) setGuide({ view: { kind: "describe", busy: false, line: null }, session: null });
-        else toForm(opened.note, null);
+        // An opening that can't serve: the form with Guidage indisponible's line, unless the shop's
+        // words wait on it (they say so themselves) or the shop left Décrire. Offline: Décrire stays.
+        if (!opened || !("note" in opened) || opened.note === null || flying.current) return;
+        if (latest.current.view.kind === "describe") toForm(opened.note, null);
       });
     }
     return () => {
       mounted.current = false;
+      epoch.current += 1;
+      opening.current = null;
       turn.current += 1;
       const held = fresh.current;
       fresh.current = null;
@@ -349,6 +394,8 @@ export function useOfferGuide({
      * dropped. */
     manual: () => {
       next();
+      epoch.current += 1;
+      opening.current = null;
       const held = fresh.current;
       fresh.current = null;
       discard(held);

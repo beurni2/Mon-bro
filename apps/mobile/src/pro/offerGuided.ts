@@ -96,8 +96,8 @@ export function offerRouteOf(
       lead.requirements.some((one) => one.key === key);
     return known ? { kind: "explain", key } : { kind: "unavailable" };
   }
-  if (step.component === "manual" || step.component === "no_match" || step.question === "manual_form")
-    return { kind: "manual" };
+  // The step `manual` or `no_match` (ai §12.2), or nothing the form can take: the form with the manual
+  // line. Values the session still holds that the form takes are proposed, without that line.
   return proposalsOf(session.draft, lead, now).length > 0 ? { kind: "form" } : { kind: "manual" };
 }
 

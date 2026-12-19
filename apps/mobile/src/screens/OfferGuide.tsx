@@ -68,7 +68,6 @@ export function OfferDescribe(props: DescribeProps) {
           <Button
             label={tp("offers.guide.prefill")}
             busy={props.busy}
-            busyLabel={tp("offers.guide.reading")}
             disabled={props.words.trim() === "" || props.offline}
             onPress={props.onPrefill}
             testID="offer-guide-prefill"
