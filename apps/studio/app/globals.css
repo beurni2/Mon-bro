@@ -2310,3 +2310,8 @@ td > .hold-tag {
   width: 100%;
   margin-top: 6px;
 }
+
+/* S13's usage cards: a provider's model name breaks anywhere rather than push the card sideways. */
+.model-name {
+  overflow-wrap: anywhere;
+}

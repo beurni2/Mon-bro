@@ -1,8 +1,11 @@
-// Stage 2A, S14's AI answers for Studio's smoke tests that the contract's examples don't give
-// (e2e/fixtures.ts says how the test front serves them, and e2e/geography.spec.ts checks each against
-// the contract): the contract's own models and spending (packages/contracts src/fixtures/ai.ts), with
-// a provider's account id, token, endpoint and a prompt's text planted at their top and on every row,
-// fields no Studio answer carries (T57), to show none of them ever reaches a page (T9).
+// Stage 2A, S14's and S13's AI answers for Studio's smoke tests that the contract's examples don't
+// give (e2e/fixtures.ts says how the test front serves them, and e2e/geography.spec.ts checks each
+// against the contract): the contract's own models and spending (packages/contracts
+// src/fixtures/ai.ts), with a provider's account id, token, endpoint and a prompt's text planted at
+// their top and on every row, fields no Studio answer carries (T57), to show none of them ever
+// reaches a page (T9); and S13's usage over the periods the contract's examples leave out, unmet
+// searches over two pages, and the catalog's measures with nothing waiting, with a search's words, a
+// transcript, a budget, a phone and an account planted (T68).
 import type { WebFixture } from "./fixtures.ts";
 
 /** What the answers plant: none of it may reach a page's HTML or its server components' payload. */
@@ -21,6 +24,35 @@ const models = [
   ["embedding", "@cf/google/embeddinggemma-2"],
   ["speech", "@cf/openai/whisper-large-v3-turbo"],
 ].map(([role, model]) => ({ role, provider: "cloudflare_workers_ai", model, since: SINCE, ...PLANTED_AI }));
+
+const GRANITE = "@cf/ibm-granite/granite-4.0-h-micro";
+const GEMMA = "@cf/google/embeddinggemma-2";
+const WHISPER = "@cf/openai/whisper-large-v3-turbo";
+
+/** What S13's answers must never carry, planted to show none of it reaches a page (T68; FQ94): a
+ * search's words, a transcript, a budget, a phone and an account. */
+export const PLANTED_USE = {
+  query: "PLANTED frigo pas cher",
+  transcript: "PLANTED je cherche un frigo",
+  budget_fcfa: 987_654,
+  phone: "+22670PLANTED",
+  account_id: "acc_PLANTED_9f2",
+} as const;
+
+/** A usage row, counting nothing unless told, as the contract's examples build theirs. */
+const usage = (fields: object) => ({
+  provider: "cloudflare_workers_ai",
+  requests: 0,
+  input_tokens: 0,
+  output_tokens: 0,
+  audio_seconds: 0,
+  cache_hits: 0,
+  errors: 0,
+  policy_rejects: 0,
+  cost_usd_micros: 0,
+  ...fields,
+  ...PLANTED_USE,
+});
 
 const prompts = ["individual_search", "merchant_product_selection", "merchant_private_offer"].map((mode) => ({
   mode,
@@ -59,6 +91,215 @@ export const AI_FIXTURES: Readonly<Record<string, WebFixture>> = {
       resumes_at: "2027-01-01T00:00:00Z",
       server_time: SERVER_TIME,
       ...PLANTED_AI,
+    },
+  },
+  // S13 / IA / Vue d'ensemble, last month: every Stage 2A mode, the indexing, and the test adapter,
+  // with what a usage answer must never carry planted on every row and at its top (T68).
+  "web-ai-usage-last-month": {
+    operation: "getStudioAiUsage",
+    method: "GET",
+    path: "/v1/studio/ai/usage",
+    status: 200,
+    body: {
+      period: "last_month",
+      from: "2026-11-01T00:00:00Z",
+      to: "2026-12-01T00:00:00Z",
+      rows: [
+        usage({
+          mode: "merchant_private_offer",
+          role: "language",
+          model: GRANITE,
+          requests: 140,
+          input_tokens: 28_000,
+          output_tokens: 5_600,
+          errors: 1,
+          latency_median_ms: 800,
+          latency_p95_ms: 2100,
+          cost_usd_micros: 60_400,
+        }),
+        usage({
+          mode: "individual_search",
+          role: "speech",
+          model: WHISPER,
+          requests: 246,
+          audio_seconds: 2475,
+          errors: 1,
+          latency_median_ms: 1800,
+          latency_p95_ms: 4000,
+          cost_usd_micros: 30_120,
+        }),
+        usage({
+          mode: "individual_search",
+          role: "language",
+          model: GRANITE,
+          requests: 800,
+          input_tokens: 160_000,
+          output_tokens: 32_000,
+          cache_hits: 250,
+          errors: 3,
+          policy_rejects: 2,
+          latency_median_ms: 900,
+          latency_p95_ms: 2400,
+          cost_usd_micros: 300_250,
+        }),
+        usage({
+          role: "embedding",
+          model: GEMMA,
+          requests: 194,
+          input_tokens: 8_000,
+          errors: 1,
+          latency_median_ms: 120,
+          latency_p95_ms: 800,
+          cost_usd_micros: 9_000,
+        }),
+        usage({
+          mode: "merchant_product_selection",
+          role: "language",
+          provider: "fake",
+          model: "fake",
+          requests: 40,
+          input_tokens: 8_000,
+          output_tokens: 1_600,
+          latency_median_ms: 100,
+          latency_p95_ms: 200,
+        }),
+        usage({
+          mode: "merchant_product_selection",
+          role: "language",
+          model: GRANITE,
+          requests: 300,
+          input_tokens: 60_000,
+          output_tokens: 12_000,
+          cache_hits: 90,
+          errors: 2,
+          latency_median_ms: 1200,
+          latency_p95_ms: 2800,
+          cost_usd_micros: 110_000,
+        }),
+      ],
+      server_time: SERVER_TIME,
+      ...PLANTED_USE,
+    },
+  },
+  // S13 / IA / Vue d'ensemble / Vide: nothing used today.
+  "web-ai-usage-today-none": {
+    operation: "getStudioAiUsage",
+    method: "GET",
+    path: "/v1/studio/ai/usage",
+    status: 200,
+    body: { period: "today", from: "2026-12-02T00:00:00Z", to: SERVER_TIME, rows: [], server_time: SERVER_TIME },
+  },
+  // The last 7 days with only the test adapter's answers: no provider called, nothing spent.
+  "web-ai-usage-7-days-test": {
+    operation: "getStudioAiUsage",
+    method: "GET",
+    path: "/v1/studio/ai/usage",
+    status: 200,
+    body: {
+      period: "last_7_days",
+      from: "2026-11-25T08:40:00Z",
+      to: SERVER_TIME,
+      rows: [
+        usage({ mode: "individual_search", role: "language", provider: "fake", model: "fake", requests: 12 }),
+        usage({
+          mode: "individual_search",
+          role: "speech",
+          provider: "fake",
+          model: "fake",
+          requests: 3,
+          audio_seconds: 45,
+        }),
+      ],
+      server_time: SERVER_TIME,
+    },
+  },
+  // S13 / Recherches sans résultat, a first page with a next one, a search with no category, and
+  // the accounts, zone, time and words a search had planted (FQ94; T68).
+  "web-unmet-first-page": {
+    operation: "listStudioUnmetSearches",
+    method: "GET",
+    path: "/v1/studio/ai/unmet-searches",
+    status: 200,
+    body: {
+      items: [
+        {
+          category: { id: "cat_ventilateurs", name: "Ventilateurs" },
+          term: "ventilateur sur pied",
+          searches: 1_204,
+          last_searched_on: "2026-12-02",
+          ...PLANTED_USE,
+        },
+        { term: "pagne wax hollandais", searches: 3, last_searched_on: "2026-12-01", ...PLANTED_USE },
+      ],
+      next_cursor: "page-2/after+wax",
+      server_time: SERVER_TIME,
+      ...PLANTED_USE,
+    },
+  },
+  // A term with what looks like a phone number, which FQ94 says the API takes out: Studio refuses the
+  // answer rather than show it (T13, T68).
+  "web-unmet-term-digits": {
+    operation: "listStudioUnmetSearches",
+    method: "GET",
+    path: "/v1/studio/ai/unmet-searches",
+    status: 200,
+    body: {
+      items: [{ term: "frigo 70 12 34 56", searches: 4, last_searched_on: "2026-12-02" }],
+      server_time: SERVER_TIME,
+    },
+  },
+  // A page's cursor the API no longer takes (an old link): INVALID_REQUEST naming `cursor`.
+  "web-unmet-bad-cursor": {
+    operation: "listStudioUnmetSearches",
+    method: "GET",
+    path: "/v1/studio/ai/unmet-searches",
+    status: 422,
+    body: {
+      code: "INVALID_REQUEST",
+      message: "La demande est incomplète ou mal formée.",
+      request_id: "req_web_unmet_cursor",
+      param: "cursor",
+    },
+  },
+  // S13 / Catalogue et demande today: submissions waiting, the oldest left out (the contract allows it).
+  "web-catalog-measures-today": {
+    operation: "getStudioCatalogMeasures",
+    method: "GET",
+    path: "/v1/studio/catalog-measures",
+    status: 200,
+    body: {
+      period: "today",
+      published_entries: 33,
+      registered_entries: 21,
+      selection_sessions: 4,
+      selection_completed: 1,
+      unmet_searches: 2,
+      submissions_open: 3,
+      duplicates_merged: 0,
+      irrelevant_reports: 0,
+      eligibility_denials: 0,
+      server_time: SERVER_TIME,
+    },
+  },
+  // S13 / Catalogue et demande, last month, with nothing waiting and no oldest submission.
+  "web-catalog-measures-last-month": {
+    operation: "getStudioCatalogMeasures",
+    method: "GET",
+    path: "/v1/studio/catalog-measures",
+    status: 200,
+    body: {
+      period: "last_month",
+      published_entries: 1_250,
+      registered_entries: 980,
+      selection_sessions: 0,
+      selection_completed: 0,
+      unmet_searches: 0,
+      submissions_open: 0,
+      duplicates_merged: 0,
+      irrelevant_reports: 0,
+      eligibility_denials: 0,
+      server_time: SERVER_TIME,
+      ...PLANTED_USE,
     },
   },
 };
