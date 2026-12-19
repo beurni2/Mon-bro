@@ -2,7 +2,8 @@
 // The rail's built destinations: Marchés, the section F47 and F48 mark, and under it the pages
 // Stage 1 builds there: Géographie; then Catalogue, S02's proposals and merges (handoff 2's F32 to
 // F37, F50 and F51); then Boutiques, S03's verification queue (F38 to F44); then Paramètres, with
-// S14's Interrupteurs (F45, F46, F56) and Accès de l'équipe (F55) under it; Demandes et offres, S05's
+// S14's Interrupteurs (F45, F46, F56) and Accès de l'équipe (F55) under it, and from Stage 2A S14's
+// Modèles et consignes and Budget IA between them (the web lane's Stage 2A plan, slice 2); Demandes et offres, S05's
 // reported requests (handoff 3's F09 to F11), after Boutiques; and Litiges, S04's buyer support
 // (handoff 3's F01 to F06), before Paramètres, in ux §01's order. Each is shown only to
 // the roles that may read it (src/roles.ts; ux §01: "Hide actions outside the operator's role").
@@ -26,6 +27,8 @@ export function RailLinks({
   requests,
   support,
   switches,
+  aiModels,
+  aiBudget,
   team,
 }: {
   readonly geography: boolean;
@@ -34,9 +37,19 @@ export function RailLinks({
   readonly requests: boolean;
   readonly support: boolean;
   readonly switches: boolean;
+  readonly aiModels: boolean;
+  readonly aiBudget: boolean;
   readonly team: boolean;
 }) {
   const pathname = usePathname();
+  // Paramètres opens the first of its pages the viewer may read (finance reads the budget alone).
+  const settings = switches
+    ? "/parametres/interrupteurs"
+    : aiModels
+      ? "/parametres/ia/modeles"
+      : aiBudget
+        ? "/parametres/ia/budget"
+        : "/parametres/droits";
   const inGeography = pathname === "/geographie" || pathname.startsWith("/geographie/");
   return (
     <ul>
@@ -122,10 +135,10 @@ export function RailLinks({
           </Link>
         </li>
       ) : null}
-      {switches || team ? (
+      {switches || aiModels || aiBudget || team ? (
         <li>
           <Link
-            href="/parametres"
+            href={settings}
             prefetch={false}
             aria-current={current(pathname, "/parametres")}
             data-section={pathname === "/parametres" || pathname.startsWith("/parametres/")}
@@ -144,6 +157,30 @@ export function RailLinks({
                   className="rail-subitem"
                 >
                   {t("nav.switches")}
+                </Link>
+              </li>
+            ) : null}
+            {aiModels ? (
+              <li>
+                <Link
+                  href="/parametres/ia/modeles"
+                  prefetch={false}
+                  aria-current={current(pathname, "/parametres/ia/modeles")}
+                  className="rail-subitem"
+                >
+                  {t("nav.aiModels")}
+                </Link>
+              </li>
+            ) : null}
+            {aiBudget ? (
+              <li>
+                <Link
+                  href="/parametres/ia/budget"
+                  prefetch={false}
+                  aria-current={current(pathname, "/parametres/ia/budget")}
+                  className="rail-subitem"
+                >
+                  {t("nav.aiBudget")}
                 </Link>
               </li>
             ) : null}

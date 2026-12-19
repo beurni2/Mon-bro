@@ -135,6 +135,8 @@ const PAGES: readonly Shown[] = [
     choices: { listFeatureSwitches: "example=web-switches", listStudioMerchants: "example=awa" },
   },
   { path: "/parametres/droits", heading: "Accès de l’équipe", forms: 0 },
+  { path: "/parametres/ia/modeles", heading: "Modèles et consignes", forms: 0 },
+  { path: "/parametres/ia/budget", heading: "Budget IA", forms: 0 },
   { path: "/litiges", heading: "Assistance acheteurs", forms: 1 },
   {
     path: "/litiges/comptes/acs_ben_1/recuperation",

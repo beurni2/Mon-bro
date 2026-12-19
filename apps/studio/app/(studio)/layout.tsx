@@ -33,6 +33,8 @@ async function KnownRailLinks() {
       requests={roles === null || allows(roles, "listStudioIntentReports")}
       support={roles === null || allows(roles, "searchStudioAccounts")}
       switches={roles === null || allows(roles, "listFeatureSwitches")}
+      aiModels={roles === null || allows(roles, "getStudioAiModels")}
+      aiBudget={roles === null || allows(roles, "getStudioAiBudget")}
       team={roles === null || allows(roles, "listStudioStaff")}
     />
   );
@@ -57,6 +59,8 @@ export default function StudioLayout({ children }: { readonly children: ReactNod
                   requests={false}
                   support={false}
                   switches={false}
+                  aiModels={false}
+                  aiBudget={false}
                   team={false}
                 />
               }

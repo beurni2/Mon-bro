@@ -78,6 +78,8 @@ export const OPERATION_ROLES = {
   createCatalogImageReadUrl: ["admin"],
   decideCatalogImage: ["admin"],
   revokeCatalogImage: ["admin"],
+  getStudioAiModels: ["admin"],
+  getStudioAiBudget: ["admin", "finance"],
 } as const satisfies Readonly<Record<string, readonly StudioRole[]>>;
 
 export type StudioOperation = keyof typeof OPERATION_ROLES;

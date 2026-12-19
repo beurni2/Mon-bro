@@ -9,6 +9,10 @@
 // only; elsewhere, closed until the partner's evidence is in (T44); nothing when the switches can't
 // be read. The panel streams in after the rest (Suspense), so the overview never waits for the
 // switches. F47's case table waits for the queues' later stages (docs/plans/stage-1-web.md).
+// From Stage 2A, once the month's AI spending crossed a threshold, one line says which, or that
+// inference stopped, and leads to S14's budget (FQ98: the alerts reach the founder in Studio alone;
+// S01 / Bureau / budget IA, built from components while handoff 4 has no frame). The API sends it
+// to admin and finance only; the link shows to the roles that may read the budget.
 import { formatDateTime } from "@monbro/domain/format";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -17,6 +21,7 @@ import { Suspense } from "react";
 
 import { call, type FeatureSwitchListBody, type OverviewBody } from "../../src/api.ts";
 import { mockCookie, sessionState } from "../../src/cookies.ts";
+import { spendingLine } from "../../src/ai.ts";
 import { queueTiles } from "../../src/overview.ts";
 import { allows } from "../../src/roles.ts";
 import { t } from "../../src/strings.ts";
@@ -107,6 +112,7 @@ export default async function OverviewPage() {
 
   const overview = result.data;
   const tiles = queueTiles(overview.queues, overview.viewer_roles);
+  const spending = spendingLine(overview.ai_spending);
   return (
     <>
       <PageHead {...head}>
@@ -119,6 +125,16 @@ export default async function OverviewPage() {
           })}
         </p>
       </PageHead>
+      {spending === null ? null : (
+        <CircleCard id="ai-spending" icon={spending.icon} tone="warn" title={spending.title}>
+          <p>{t(spending.body)}</p>
+          {allows(overview.viewer_roles, "getStudioAiBudget") ? (
+            <Link className="link-button" href="/parametres/ia/budget" prefetch={false}>
+              {t("ai.line.link")}
+            </Link>
+          ) : null}
+        </CircleCard>
+      )}
       <section aria-labelledby="queues">
         <h2 id="queues" className="visually-hidden">
           {t("overview.queues")}
