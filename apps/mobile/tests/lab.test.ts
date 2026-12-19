@@ -309,3 +309,21 @@ test("B23 sits beside its frames; before the check it's F44's HTML as it opens, 
   );
   expect(STATES.find((s) => s.id === "B23-avant-verification")?.reference).toBeUndefined();
 });
+
+test("B05's guided states are built from components until handoff 4's part 1 brings their frames (app/st2a-guidance)", () => {
+  for (const id of [
+    "B05-analyse-en-cours",
+    "B05-question",
+    "B05-corriger-l-extraction",
+    "B05-corriger-l-extraction-bas",
+    "B05-analyse-interrompue",
+    "B05-remplir-moi-meme",
+    "B05-guidage-indisponible",
+    "B05-session-expiree",
+    "B05-reprise",
+    "B05-guidage-trop-d-essais",
+  ]) {
+    expect([id, STATES.some((s) => s.id === id)]).toEqual([id, true]);
+    expect(STATES.find((s) => s.id === id)?.reference).toBeUndefined();
+  }
+});

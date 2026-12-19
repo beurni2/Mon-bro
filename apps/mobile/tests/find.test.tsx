@@ -19,6 +19,7 @@ import { router as navigation } from "expo-router";
 import { act, fireEvent, renderRouter, screen, within } from "expo-router/testing-library";
 
 import { queryClient } from "../src/api/client.ts";
+import { MOST_MESSAGE } from "../src/api/guidance.ts";
 import { keys } from "../src/api/keys.ts";
 import { tb } from "../src/copy/index.ts";
 import { KEPT_DAYS, readDraft, saveDraft } from "../src/requests/draft.ts";
@@ -672,16 +673,19 @@ test("the draft is read only by the session that wrote it, never trusted when al
   expect(await readDraft("tag-b")).toBeNull();
   expect(await AsyncStorage.getItem(FIND_DRAFT)).toBeNull();
 
-  // A note the app didn't write: a chosen entry with an odd id, a title too long, words too long, a
-  // version under 1; and one kept more than 7 days ago.
+  // A note the app didn't write: a chosen entry with an odd id, a title too long, words longer than a
+  // guided message takes (Stage 2A: MOST_MESSAGE), a version under 1, a session with an odd id or
+  // version; and one kept more than 7 days ago.
   const now = Date.now();
   const longAgo = new Date(now - (KEPT_DAYS * 24 + 1) * 60 * 60 * 1000).toISOString();
   const recent = new Date(now - 60 * 60 * 1000).toISOString();
   for (const draft of [
     { words: "tv", chosen: { kind: "variant", id: "../x", title: "TV" }, keptAt: recent },
     { words: "tv", chosen: { kind: "variant", id: "v1", title: "T".repeat(201) }, keptAt: recent },
-    { words: "x".repeat(101), chosen: null, keptAt: recent },
+    { words: "x".repeat(MOST_MESSAGE + 1), chosen: null, keptAt: recent },
     { words: "tv", chosen: { kind: "variant", id: "v1", title: "TV", version: 0 }, keptAt: recent },
+    { words: "tv", chosen: null, keptAt: recent, guidance: { id: "../x", version: 1 } },
+    { words: "tv", chosen: null, keptAt: recent, guidance: { id: "aig_1", version: 0 } },
     { words: "tv", chosen: null, keptAt: longAgo },
   ]) {
     await AsyncStorage.setItem(FIND_DRAFT, JSON.stringify({ tag: "tag-a", draft }));

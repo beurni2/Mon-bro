@@ -310,8 +310,13 @@ test("Home's search field and Trouve-moi ça open B05; a composed draft kept ope
   expect(await screen.findByTestId("find")).toBeTruthy();
   // Home's search starts Trouve-moi ça and nothing else (T66): no price, plan or count read. Home
   // reads only the account and, since slice 7b, the buyer's own reservations, for a pickup due
-  // today (ux §05).
-  expect(world.calls.filter((call) => call.path !== "/v1/me" && call.path !== "/v1/me/reservations")).toEqual([]);
+  // today (ux §05); B05, since Stage 2A slice 3, opens Trouve-moi ça's own guided session, which the
+  // fake refuses as AI_UNAVAILABLE unless a test turns it on (tests/guided.test.tsx).
+  const others = world.calls.filter((call) => call.path !== "/v1/me" && call.path !== "/v1/me/reservations");
+  expect(others.map((call) => `${call.method} ${call.path}`)).toEqual([
+    "POST /v1/intent-guidance",
+    "POST /v1/intent-guidance",
+  ]);
 
   queryClient.clear();
   await saveDraft(TAG, {

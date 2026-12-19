@@ -324,7 +324,7 @@ export function PreviewScreen() {
       />
     );
   const zones = [...composed.defaults, ...composed.extra].map((zone) => zone.name);
-  const body = intentBody(product, schema, terms, composed.extra);
+  const body = intentBody(product, schema, terms, composed.extra, draft.guidance?.id);
 
   // A stop shows on the preview, whichever screen pressed: the warning's "Publier tel quel" too.
   const stop = (why: Stopped) => {
@@ -388,7 +388,13 @@ export function PreviewScreen() {
       // A photo the buyer may no longer attach (its upload lapsed): NOT_FOUND naming it (the api
       // lane's PR #148), where any other NOT_FOUND is the product's.
       else if (failure?.kind === "missing" && failure.param === "photo_upload_ids") stop({ kind: "photoLapsed" });
-      else if (failure?.kind === "invalid" && failure.param === "version") {
+      // A session that isn't the buyer's (another account's, on this phone before): the draft goes on
+      // without it, and the next try is a new body (the contract's IntentCreate.guidance_id).
+      else if (failure?.kind === "missing" && failure.param === "guidance_id") {
+        const kept = composed.now();
+        if (kept) await composed.keep({ ...kept, guidance: undefined }).catch(() => undefined);
+        stop({ kind: "failed" });
+      } else if (failure?.kind === "invalid" && failure.param === "version") {
         // The catalog moved on (T64): read the product again, and check the terms before publishing.
         stop({ kind: "productMoved" });
         void client.invalidateQueries({ queryKey: keys.composeEntry(product.id) });

@@ -32,9 +32,13 @@ import type {
   CatalogSuggestionPage,
   CategoryList,
   CategorySchema,
+  GuidanceMessageCreate,
   Intent,
   IntentChange,
   IntentCreate,
+  IntentGuidance,
+  IntentGuidanceAnswer,
+  IntentGuidanceCreate,
   IntentMatchPage,
   IntentPage,
   IntentPreview,
@@ -182,6 +186,12 @@ export type ReviewCreateBody = Static<typeof ReviewCreate>;
 export type BranchPurchasePageBody = Static<typeof BranchPurchasePage>;
 export type BranchPurchaseBody = Static<typeof BranchPurchase>;
 export type RedemptionBody = Static<typeof Redemption>;
+/** Stage 2A, slice 3 (B05): a buyer's Trouve-moi ça session, and what its calls send (requests:
+ * checked at compile time, not by a guard). */
+export type IntentGuidanceBody = Static<typeof IntentGuidance>;
+export type IntentGuidanceCreateBody = Static<typeof IntentGuidanceCreate>;
+export type GuidanceMessageBody = Static<typeof GuidanceMessageCreate>;
+export type GuidanceAnswerBody = Static<typeof IntentGuidanceAnswer>;
 /** An invitation waiting for the caller, with what it would give at its branch: the api lane adds
  * `capabilities` in its slice 7 (agreed 2026-12-10); until the contract has it, it may be absent. */
 export type InvitationBody = ProBody["invitations"][number];
@@ -726,6 +736,113 @@ export function isCatalogEntry(value: unknown): value is CatalogEntryBody {
     isOptional(value.variants, (variants) => isListOf(variants, isVariantSummary))
   );
 }
+
+// Stage 2A, slice 3 (B05; ai §4, §5.1, §12.2, §13.1; T8, T67): the buyer's Trouve-moi ça session.
+// The guard checks its shape and the contract's words for each enum; what the buyer's mode may draw
+// is checked again where it's drawn (src/requests/guided.ts `stepOf`), so a component, a question key
+// or an id the session can't back is drawn as the manual form, never as text (T67).
+const GUIDANCE_STATUSES = [
+  "created",
+  "understanding",
+  "awaiting_clarification",
+  "ready_for_review",
+  "retrieving_matches",
+  "completed",
+  "discarded",
+  "expired",
+  "failed",
+];
+const GUIDANCE_COMPONENTS = [
+  "describe",
+  "choose_category",
+  "choose_product",
+  "choose_value",
+  "enter_value",
+  "confirm_values",
+  "explain",
+  "review",
+  "no_match",
+  "manual",
+];
+const GUIDANCE_QUESTIONS = [
+  "describe_need",
+  "choose_category",
+  "choose_product",
+  "choose_attribute",
+  "enter_attribute",
+  "choose_condition",
+  "enter_quantity",
+  "confirm_values",
+  "review_request",
+  "describe_product",
+  "review_selection",
+  "describe_offer",
+  "choose_registration",
+  "explain_requirement",
+  "review_offer",
+  "no_match",
+  "manual_form",
+];
+const GUIDANCE_REASONS = [
+  "ambiguous_term",
+  "conflicting_values",
+  "negation",
+  "unknown_specification",
+  "unclear_speech",
+  "required_missing",
+  "model_invalid",
+];
+const isKey = (value: unknown) => typeof value === "string" && ATTRIBUTE_KEY.test(value);
+const isIdList = (value: unknown) => Array.isArray(value) && value.length > 0 && isListOf(value, isText);
+const isGuidanceStep = (value: unknown) =>
+  isObject(value) &&
+  oneOf(...GUIDANCE_COMPONENTS)(value.component) &&
+  oneOf(...GUIDANCE_QUESTIONS)(value.question) &&
+  isOptional(value.reason, oneOf(...GUIDANCE_REASONS)) &&
+  isOptional(value.attribute_key, isKey) &&
+  isOptional(value.option_values, (values) => Array.isArray(values) && isListOf(values, isKey)) &&
+  isOptional(value.category_ids, isIdList) &&
+  isOptional(value.entry_ids, isIdList) &&
+  isOptional(value.registration_ids, isIdList) &&
+  typeof value.skippable === "boolean";
+/** A value with where it came from (ai §5.1): its own field checked by `field`. */
+const isSourced = (value: unknown, field: (fields: Fields) => boolean) =>
+  isObject(value) &&
+  oneOf("explicit", "confirmed", "default", "inferred")(value.source) &&
+  typeof value.confirmation_required === "boolean" &&
+  field(value);
+const isGuidanceTerms = (value: unknown) =>
+  isObject(value) &&
+  isOptional(value.category, (one) => isSourced(one, (fields) => isCategory(fields.category))) &&
+  isOptional(value.product, (one) => isSourced(one, (fields) => isCatalogEntry(fields.entry))) &&
+  isListOf(value.requirements, (one) =>
+    isSourced(one, (fields) => isAttributeValue(fields.value) && oneOf("required", "preferred")(fields.importance)),
+  ) &&
+  isListOf(value.unknown_keys, isKey) &&
+  isOptional(value.condition, (one) => isSourced(one, (fields) => oneOf("new", "used", "either")(fields.value))) &&
+  isOptional(value.quantity, (one) =>
+    isSourced(one, (fields) => isWhole(fields.value, 1) && (fields.value as number) <= 1000),
+  ) &&
+  isOptional(value.max_total_xof, (one) => isSourced(one, (fields) => isWhole(fields.value, 1)));
+
+/** `createIntentGuidance`, `getIntentGuidance`, a message, a tap or a discard: the buyer's own
+ * session, in Trouve-moi ça's mode alone (T66), with its budget only here (T8). */
+export const isIntentGuidance = (value: unknown): value is IntentGuidanceBody =>
+  isObject(value) &&
+  isText(value.id) &&
+  isWhole(value.version, 1) &&
+  value.mode === "individual_search" &&
+  oneOf(...GUIDANCE_STATUSES)(value.status) &&
+  isGuidanceStep(value.step) &&
+  typeof value.voice_available === "boolean" &&
+  isWhole(value.messages_left, 0) &&
+  (value.messages_left as number) <= 30 &&
+  isInstant(value.created_at) &&
+  isInstant(value.expires_at) &&
+  isInstant(value.server_time) &&
+  isGuidanceTerms(value.terms) &&
+  isListOf(value.candidates, (one) => isObject(one) && isCatalogEntry(one.entry) && isWhole(one.registrations, 0)) &&
+  isListOf(value.extra_zones, isRef);
 
 /** `GET /v1/catalog/entries`, with how many entries match (F05's "Page 1 sur 2"). */
 export const isCatalogEntryPage = (value: unknown): value is CatalogEntryPageBody =>

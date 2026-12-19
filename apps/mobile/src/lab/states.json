@@ -150,6 +150,36 @@
     "id": "B05-erreur"
   },
   {
+    "id": "B05-analyse-en-cours"
+  },
+  {
+    "id": "B05-question"
+  },
+  {
+    "id": "B05-corriger-l-extraction"
+  },
+  {
+    "id": "B05-corriger-l-extraction-bas"
+  },
+  {
+    "id": "B05-analyse-interrompue"
+  },
+  {
+    "id": "B05-remplir-moi-meme"
+  },
+  {
+    "id": "B05-guidage-indisponible"
+  },
+  {
+    "id": "B05-session-expiree"
+  },
+  {
+    "id": "B05-reprise"
+  },
+  {
+    "id": "B05-guidage-trop-d-essais"
+  },
+  {
     "id": "B06-etape-1",
     "reference": "design/reference/screens/B06-etape-1.png"
   },

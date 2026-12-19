@@ -175,7 +175,9 @@ export function SuggestScreen() {
 
   if (session.status === "guest") return <Redirect href={SEARCH} />;
   const sent = draft?.suggesting?.sent;
-  const name = typed ?? sent?.name ?? cut(draft?.words ?? "", MOST_NAME);
+  // The name starts from the words searched, but not from a guided search's: a sentence to Mon Bro
+  // isn't a product's name.
+  const name = typed ?? sent?.name ?? cut(draft?.guidance ? "" : (draft?.words ?? ""), MOST_NAME);
   const brandText = brand ?? sent?.brand ?? "";
   const detailsText = details ?? sent?.details ?? "";
   const body: SuggestionCreateBody = {

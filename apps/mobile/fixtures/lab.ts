@@ -561,6 +561,51 @@ export const labFind = {
   now: "2026-12-02T10:20:00.000Z",
 };
 
+/** B05 guided by Ben's words (Stage 2A slice 3), built from components until handoff 4's part 1
+ * brings the frames: his words, and what Mon Bro understood of them, the family inferred, Full HD a
+ * preference and Neuf each « À confirmer », one by default, and his 150 000 F CFA, private, to
+ * confirm (T8, T67). */
+const guideResolution = {
+  type: "choice" as const,
+  key: "resolution",
+  label: "Résolution",
+  value: "full_hd",
+  display: "Full HD",
+  on_card: true,
+};
+export const labGuide = {
+  words: "télé 43 pouces smart wifi, full hd si possible, 150 000 maximum",
+  rows: [
+    { field: "product" as const, entry: tvFamily, entryId: tvFamily.id, version: 1, pending: true },
+    {
+      field: "requirement" as const,
+      key: "resolution",
+      label: "Résolution",
+      display: "Full HD",
+      importance: "preferred" as const,
+      value: guideResolution,
+      pending: true,
+    },
+    { field: "condition" as const, value: "new" as const, pending: true },
+    { field: "quantity" as const, value: 1, pending: false },
+    { field: "max_total_xof" as const, value: 150_000, pending: true },
+  ],
+  /** The question of a preference: the schema's choices, and "Je ne sais pas". */
+  question: {
+    kind: "choice" as const,
+    key: "resolution",
+    label: "Résolution",
+    options: [
+      { value: "hd", label: "HD" },
+      { value: "full_hd", label: "Full HD" },
+      { value: "uhd_4k", label: "4K" },
+    ],
+    skippable: true,
+  },
+  /** The server's wait after too many messages, in seconds. */
+  wait: 60,
+};
+
 /** B06's data (slice 4b), as handoff 3's part 1 F06 to F10 draw the composer for Ben: the family
  * "Téléviseur 43 pouces", its screen size, Smart TV and Wi-Fi fixed; the resolution a preference
  * answered "Je ne sais pas"; Neuf, 1, no warranty asked, alternatives welcome, his own words and a
