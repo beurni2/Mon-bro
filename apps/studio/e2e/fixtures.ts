@@ -21,6 +21,7 @@ import { REVIEW_FIXTURES } from "./review-fixtures.ts";
 import { SHOP_TYPE_FIXTURES } from "./shop-type-fixtures.ts";
 import { SUBMISSION_FIXTURES } from "./submission-fixtures.ts";
 import { SUPPORT_FIXTURES } from "./support-fixtures.ts";
+import { VOCABULARY_FIXTURES } from "./vocabulary-fixtures.ts";
 
 export interface WebFixture {
   readonly operation: string;
@@ -1807,6 +1808,8 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   ...PHOTO_FIXTURES,
   // S02's submissions v2 (e2e/submission-fixtures.ts).
   ...SUBMISSION_FIXTURES,
+  // Stage 2A, S02's vocabulary (e2e/vocabulary-fixtures.ts).
+  ...VOCABULARY_FIXTURES,
   // Stage 2A, S14's AI pages (e2e/ai-fixtures.ts).
   ...AI_FIXTURES,
   // The variant an exact photograph shows, by "télésahel": the published 43TS with its draft, the
