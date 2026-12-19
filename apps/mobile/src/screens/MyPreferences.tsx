@@ -110,6 +110,8 @@ export type OverviewProps = FrameProps & {
   stale?: Stale | null | undefined;
   busy: boolean;
   onSave: () => void;
+  /** Stage 2A slice 4: B29 / Transcription vocale (src/screens/Voice.tsx `VoiceConsentCard`). */
+  voice?: ReactNode | undefined;
 };
 
 /** F16 · Mes zones. */
@@ -205,6 +207,7 @@ export function Overview(props: OverviewProps) {
             )}
           </Card>
           <Notice>{tb("settings.zonesInfo")}</Notice>
+          {props.voice}
           {saved ? (
             <Txt variant="strong" tone="forest" testID="settings-saved">
               {tb("settings.saved")}

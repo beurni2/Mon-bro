@@ -112,6 +112,86 @@ jest.mock("expo-document-picker", () => {
     getDocumentAsync: jest.fn(() => Promise.resolve(queue.shift() ?? { canceled: true, assets: null })),
   };
 });
+// The phone's microphone (src/requests/recorder.ts): a permission a test sets, and one recorder per
+// screen whose recording, once stopped, is a file of `size` bytes in the cache's `Audio/` folder,
+// `duration` milliseconds long. `failStart` makes the phone refuse to record; `finish` and `fail`
+// tell the screen the recorder stopped on its own, or failed.
+jest.mock("expo-audio", () => {
+  const { useRef } = jest.requireActual<typeof import("react")>("react");
+  const state = {
+    permission: { granted: true, canAskAgain: true },
+    answer: true,
+    asked: 0,
+    size: 4_000,
+    duration: 5_000,
+    failStart: false,
+    started: 0,
+    made: 0,
+    listeners: [] as ((mockStatus: unknown) => void)[],
+    finish: () => {
+      for (const listener of state.listeners)
+        listener({ id: "1", isFinished: true, hasError: false, error: null, url: null });
+    },
+    fail: () => {
+      for (const listener of state.listeners)
+        listener({ id: "1", isFinished: false, hasError: true, error: "interrupted", url: null });
+    },
+  };
+  class Recorder {
+    uri: string | null = null;
+    recording = false;
+    stopped = false;
+    async prepareToRecordAsync() {
+      if (state.failStart) throw new Error("no microphone");
+      state.made += 1;
+      this.uri = `file:///data/app/cache/Audio/recording-${String(state.made)}.m4a`;
+      this.stopped = false;
+      return Promise.resolve();
+    }
+    record() {
+      this.recording = true;
+      state.started += 1;
+    }
+    async stop() {
+      if (!this.recording) throw new Error("not recording");
+      this.recording = false;
+      this.stopped = true;
+      const files = jest.requireMock<{ __files: Map<string, { size: number; head: number[] }> }>(
+        "expo-file-system",
+      ).__files;
+      if (this.uri) files.set(this.uri, { size: state.size, head: [] });
+      return Promise.resolve();
+    }
+    getStatus() {
+      return {
+        canRecord: true,
+        isRecording: this.recording,
+        durationMillis: this.recording || this.stopped ? state.duration : 0,
+        mediaServicesDidReset: false,
+        url: this.uri,
+      };
+    }
+  }
+  return {
+    __audio: state,
+    AudioQuality: { MEDIUM: 64 },
+    IOSOutputFormat: { MPEG4AAC: "aac " },
+    getRecordingPermissionsAsync: () =>
+      Promise.resolve({ ...state.permission, status: "undetermined", expires: "never" }),
+    requestRecordingPermissionsAsync: () => {
+      state.asked += 1;
+      state.permission = { granted: state.answer, canAskAgain: state.answer };
+      return Promise.resolve({ ...state.permission, status: state.answer ? "granted" : "denied", expires: "never" });
+    },
+    setAudioModeAsync: () => Promise.resolve(),
+    useAudioRecorder: (_options: unknown, listener?: (mockStatus: unknown) => void) => {
+      const held = useRef<Recorder | null>(null);
+      held.current ??= new Recorder();
+      if (listener && !state.listeners.includes(listener)) state.listeners.push(listener);
+      return held.current;
+    },
+  };
+});
 jest.mock("expo/fetch", () => ({
   fetch: (url: string, init: RequestInit) => globalThis.fetch(url, init),
 }));

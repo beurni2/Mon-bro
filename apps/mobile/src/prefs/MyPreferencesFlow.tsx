@@ -23,11 +23,13 @@ import type { MeBody } from "../api/shapes.ts";
 import { tb } from "../copy/index.ts";
 import { useFocusOnClose } from "../ui/a11y.ts";
 import { LeaveQuestion, Overview, type ZonesEditor } from "../screens/MyPreferences.tsx";
+import { VoiceConsentCard } from "../screens/Voice.tsx";
 import type { Stopped } from "../screens/Preferences.tsx";
 import { useLeaveGuard } from "./leave.ts";
 import { usePlaces } from "./places.ts";
 import { failureOf, latestMe, saveProfile, stoppedKind, type Saved } from "./save.ts";
 import { refreshMe } from "./scope.ts";
+import { useConsentCard } from "./voice.ts";
 import { archivedLine, changeLines, type Choices } from "./words.ts";
 
 const sameIds = (a: readonly { id: string }[], b: readonly { id: string }[]) =>
@@ -53,6 +55,8 @@ export function MyPreferencesFlow({ me, phoneSuffix }: { me: MeBody; phoneSuffix
   const [failed, setFailed] = useState<Stopped["kind"] | null>(null);
   const [refusal, setRefusal] = useState<string>();
   const [justSaved, setJustSaved] = useState(false);
+  // B29 / Transcription vocale (slice 4; FQ96): the account's consent, read here, withdrawn here.
+  const consent = useConsentCard();
 
   const before: Choices = { name: saved.display_name ?? "", city: saved.locality ?? null, zones: saved.zones };
   const now: Choices = {
@@ -190,6 +194,14 @@ export function MyPreferencesFlow({ me, phoneSuffix }: { me: MeBody; phoneSuffix
 
   const overview = (
     <Overview
+      voice={
+        <VoiceConsentCard
+          card={consent.card}
+          now={new Date().toISOString()}
+          onWithdraw={consent.withdraw}
+          onRetry={consent.retry}
+        />
+      }
       onBack={() => {
         // Through the router, so the leave guard holds it while there are changes or a save.
         router.back();

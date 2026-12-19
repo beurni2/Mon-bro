@@ -25,10 +25,11 @@ import { Button } from "../ui/Button.tsx";
 import { Badge, Card, FailurePanel, Notice, StatusCard } from "../ui/Card.tsx";
 import { RadioRow } from "../ui/Choice.tsx";
 import { Screen } from "../ui/Screen.tsx";
-import { SearchField, TextField } from "../ui/TextField.tsx";
+import { TextField } from "../ui/TextField.tsx";
 import { Txt } from "../ui/Txt.tsx";
 import { EntryPhoto, FindZones } from "./Find.tsx";
 import { tooManyTitle } from "./failures.ts";
+import { VoiceOfflineNote, WordsField, type VoiceSlot } from "./Voice.tsx";
 import { PrivateBudget } from "./Publish.tsx";
 
 /** A question B05 asks. */
@@ -72,6 +73,8 @@ export type FindGuidedProps = {
   onContinue: () => void;
   onManual: () => void;
   onContinueExpired?: (() => void) | undefined;
+  /** Slice 4: the microphone beside the words, and its line (src/screens/Voice.tsx). */
+  voice?: VoiceSlot | null | undefined;
 };
 
 /** The guidance's one line above B05 as today: unavailable, manual, out of messages, or resumed. */
@@ -370,18 +373,15 @@ export function FindGuided(props: FindGuidedProps) {
     ) : undefined;
   return (
     <Screen title={tb("find.title")} onBack={props.onBack} backLabel={tb("find.back")} dock={dock} testID="find">
-      <View style={styles.stack}>
-        <Txt variant="strong">{tb("find.words")}</Txt>
-        <SearchField
-          label={tb("find.words")}
-          value={props.words}
-          onChange={props.onWords}
-          onSubmit={props.onSearch}
-          maxLength={MOST_MESSAGE}
-          testID="find-words"
-        />
-      </View>
+      <WordsField
+        words={props.words}
+        onWords={props.onWords}
+        onSearch={props.onSearch}
+        maxLength={MOST_MESSAGE}
+        voice={props.voice}
+      />
       {props.zones.length > 0 ? <FindZones zones={props.zones} /> : null}
+      {props.voice?.mic?.kind === "held" && props.voice.mic.why === "offline" ? <VoiceOfflineNote /> : null}
       {props.resumed && view.kind !== "starting" && view.kind !== "waiting" ? <GuideNote kind="resumed" /> : null}
       {props.tapStop ? <GuideTapStop stop={props.tapStop} onRetry={props.onTapRetry} /> : null}
       {view.kind === "describe" ? (

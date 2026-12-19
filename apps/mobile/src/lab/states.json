@@ -180,6 +180,36 @@
     "id": "B05-guidage-trop-d-essais"
   },
   {
+    "id": "B05-micro"
+  },
+  {
+    "id": "B05-media-refuse"
+  },
+  {
+    "id": "B05-consentement"
+  },
+  {
+    "id": "B05-enregistrement"
+  },
+  {
+    "id": "B05-transcription-en-cours"
+  },
+  {
+    "id": "B05-transcription"
+  },
+  {
+    "id": "B05-parole-pas-claire"
+  },
+  {
+    "id": "B05-enregistrement-interrompu"
+  },
+  {
+    "id": "B05-transcription-impossible"
+  },
+  {
+    "id": "B05-voix-indisponible"
+  },
+  {
     "id": "B06-etape-1",
     "reference": "design/reference/screens/B06-etape-1.png"
   },
@@ -782,6 +812,9 @@
   },
   {
     "id": "B29-hors-connexion"
+  },
+  {
+    "id": "B29-transcription-vocale"
   },
   {
     "id": "M01-entreprise",
