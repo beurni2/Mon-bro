@@ -61,10 +61,14 @@ export function Button({
           {pressed && !inactive && kind !== "text" ? <View style={[styles.ring, styles.ringColor[kind]]} /> : null}
           {busy ? <ActivityIndicator color={kind === "primary" ? color.cream : color.forest} /> : null}
           {icon && !busy ? <Icon name={icon} size={20} color={labelColor(kind, disabled)} /> : null}
+          {/* A label alone takes the button's whole row, its words centred in it: a full-width
+              button's label laid out only as wide as its words still lost its last word on Android
+              with HANG ("Accepter et" for "Accepter et enregistrer", B05's consent at 390 and 320).
+              Beside an icon or the spinner it keeps its own width, so the pair stays centred. */}
           <Txt
             variant="strong"
             style={[
-              { color: labelColor(kind, disabled), textAlign: "center", flexShrink: 1 },
+              { color: labelColor(kind, disabled), textAlign: "center", flexShrink: 1, flexGrow: icon || busy ? 0 : 1 },
               kind === "text" ? styles.textLabel : null,
               pressed && !inactive ? styles.underline : null,
               disabled && kind === "text" ? styles.strike : null,
