@@ -2171,13 +2171,14 @@ describe("Stage 2A's guidance, voice and Studio's AI pages (ai §3, §11, §13, 
       "cost_usd_micros",
     ];
     const sum = (rows: JsonObject[], field: string) => rows.reduce((total, row) => total + (row[field] as number), 0);
+    // Cache hits over a language model's calls and the hits together, rounded down; absent with neither.
     const share = (rows: JsonObject[]) => {
       const hits = sum(rows, "cache_hits");
-      const answers = sum(
+      const calls = sum(
         rows.filter((row) => row["role"] === "language"),
         "requests",
       );
-      return answers + hits === 0 ? 0 : Math.floor((hits * 10_000) / (answers + hits));
+      return calls + hits === 0 ? undefined : Math.floor((hits * 10_000) / (calls + hits));
     };
     const modes = (schemas["AiMode"] as { enum: string[] }).enum;
     const roles = (schemas["AiRole"] as { enum: string[] }).enum;
@@ -2192,41 +2193,55 @@ describe("Stage 2A's guidance, voice and Studio's AI pages (ai §3, §11, §13, 
     const inOrder = (keys: string[]) => [...keys].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
     const examples = Object.values(SUCCESS_EXAMPLES["getStudioAiUsage"] ?? {});
     expect(examples.length).toBeGreaterThanOrEqual(3);
+    // So no check below passes for want of a case: some example has a live row of each role, the
+    // indexing's (no mode), the test adapter's, and one with none at all.
+    const every = examples.flatMap((example) => (example.value as JsonObject)["rows"] as JsonObject[]);
+    const live = (row: JsonObject) => row["provider"] !== "fake";
+    for (const role of roles)
+      expect(
+        every.some((row) => live(row) && row["role"] === role),
+        role,
+      ).toBe(true);
+    expect(every.some((row) => live(row) && row["mode"] === undefined)).toBe(true);
+    expect(every.some((row) => !live(row))).toBe(true);
+    expect(examples.some((example) => ((example.value as JsonObject)["rows"] as JsonObject[]).length === 0)).toBe(true);
+    // The cache answers a language model alone (ai §15.1).
+    for (const row of every) if (row["role"] !== "language") expect(row["cache_hits"], modelKey(row)).toBe(0);
     for (const example of examples) {
       const value = example.value as JsonObject;
       const rows = value["rows"] as JsonObject[];
-      const live = rows.filter((row) => row["provider"] !== "fake");
-      const fake = rows.filter((row) => row["provider"] === "fake");
+      const lives = rows.filter(live);
+      const fake = rows.filter((row) => !live(row));
       const total = value["total"] as JsonObject;
-      for (const field of summed) expect(total[field], `${example.summary} total ${field}`).toBe(sum(live, field));
-      expect(total["cache_share_basis_points"], example.summary).toBe(share(live));
+      for (const field of summed) expect(total[field], `${example.summary} total ${field}`).toBe(sum(lives, field));
+      expect(total["cache_share_basis_points"], example.summary).toBe(share(lives));
       // The test adapter's figures apart, there only when it was used.
       const adapter = value["test_adapter"] as JsonObject | undefined;
       expect(adapter === undefined, example.summary).toBe(fake.length === 0);
       for (const field of adapter === undefined ? [] : summed)
         expect(adapter?.[field], `${example.summary} test_adapter ${field}`).toBe(sum(fake, field));
-      for (const [field, keyOf, shared] of [
-        ["by_mode", modeKey, (item: JsonObject) => item["mode"] !== undefined],
-        ["by_model", modelKey, (item: JsonObject) => item["role"] === "language"],
+      for (const [field, keyOf] of [
+        ["by_mode", modeKey],
+        ["by_model", modelKey],
       ] as const) {
         const items = value[field] as JsonObject[];
-        expect(items.map(keyOf), `${example.summary} ${field}`).toEqual(inOrder([...new Set(live.map(keyOf))]));
+        expect(items.map(keyOf), `${example.summary} ${field}`).toEqual(inOrder([...new Set(lives.map(keyOf))]));
         for (const item of items) {
-          const own = live.filter((row) => keyOf(row) === keyOf(item));
+          const own = lives.filter((row) => keyOf(row) === keyOf(item));
           for (const each of summed) expect(item[each], `${example.summary} ${field} ${each}`).toBe(sum(own, each));
-          // A share where the cache could answer: a mode's, a language model's; never the indexing's or another role's.
-          expect(item["cache_share_basis_points"], `${example.summary} ${field}`).toBe(
-            shared(item) ? share(own) : undefined,
-          );
+          // A share where there were a language model's calls or cache hits to count: never the
+          // indexing's, an embedding or speech model's.
+          expect(item["cache_share_basis_points"], `${example.summary} ${field}`).toBe(share(own));
         }
       }
       const rowKeys = rows.map((row) => `${modeKey(row)}|${modelKey(row)}`);
       expect(rowKeys, `${example.summary} rows`).toEqual(inOrder(rowKeys));
+      expect(new Set(rowKeys).size, `${example.summary} rows`).toBe(rowKeys.length);
     }
     // A period is [from, to): the descriptions say so, and last month ends at this month's first instant.
     const usage = schemas["StudioAiUsage"] as { properties: Record<string, { description?: string }> };
-    expect(usage.properties["from"]?.description).toMatch(/included/u);
-    expect(usage.properties["to"]?.description).toMatch(/excluded/u);
+    expect(usage.properties["from"]?.description).toMatch(/^The period's start, included\./u);
+    expect(usage.properties["to"]?.description).toMatch(/^The period's end, excluded:/u);
     const last = SUCCESS_EXAMPLES["getStudioAiUsage"]?.["last_month"]?.value as JsonObject;
     expect([last["from"], last["to"]]).toEqual(["2026-11-01T00:00:00Z", "2026-12-01T00:00:00Z"]);
   });
