@@ -63,6 +63,9 @@ import {
   isBranchPurchasePage,
   isBranchPurchase,
   isIntentGuidance,
+  isVoiceConsent,
+  isVoiceTicket,
+  isVoiceTranscript,
 } from "../src/api/shapes.ts";
 
 type Content = { examples?: Record<string, { value: unknown }> };
@@ -1025,4 +1028,38 @@ test("a guided session is read as the contract gives it, in Trouve-moi ça's mod
   expect(isIntentGuidance({ ...session, candidates: [{ entry: { id: "ent_1" }, registrations: 2 }] })).toBe(false);
   expect(isIntentGuidance({ ...session, something_new: true })).toBe(true);
   expect(isIntentGuidance({ ...session, step: { ...step, something_new: 1 } })).toBe(true);
+});
+
+test("slice 4: the consent, a recording's ticket and its transcript are read as the contract gives them (B05, B29; app/st2a-voice)", () => {
+  const consents = ["getVoiceConsent", "recordVoiceConsent", "withdrawVoiceConsent"].flatMap((operation) => {
+    const found = examples(operation);
+    expect([operation, found.length > 0]).toEqual([operation, true]);
+    return found;
+  }) as Record<string, unknown>[];
+  for (const value of consents) expect(isVoiceConsent(value)).toBe(true);
+  const [consent] = consents as [Record<string, unknown>];
+  for (const field of ["state", "disclosure_version", "current"])
+    expect([field, isVoiceConsent({ ...consent, [field]: undefined })]).toEqual([field, false]);
+  expect(isVoiceConsent({ ...consent, state: "maybe" })).toBe(false);
+  expect(isVoiceConsent({ ...consent, disclosure_version: 0 })).toBe(false);
+  expect(isVoiceConsent({ ...consent, something_new: true })).toBe(true);
+
+  const tickets = examples("createIntentGuidanceRecording") as Record<string, unknown>[];
+  expect(tickets.length).toBeGreaterThan(0);
+  for (const value of tickets) expect(isVoiceTicket(value)).toBe(true);
+  const [ticket] = tickets as [Record<string, unknown>];
+  for (const field of ["recording_id", "upload_url", "headers", "expires_at"])
+    expect([field, isVoiceTicket({ ...ticket, [field]: undefined })]).toEqual([field, false]);
+  // Only an https address, with no one's name in it (T15).
+  expect(isVoiceTicket({ ...ticket, upload_url: "http://storage.example/voice/rec_1" })).toBe(false);
+  expect(isVoiceTicket({ ...ticket, upload_url: "https://user@storage.example/voice/rec_1" })).toBe(false);
+
+  const heard = examples("transcribeIntentGuidanceRecording") as Record<string, unknown>[];
+  expect(heard.length).toBeGreaterThan(0);
+  for (const value of heard) expect(isVoiceTranscript(value)).toBe(true);
+  const [transcript] = heard as [Record<string, unknown>];
+  expect(isVoiceTranscript({ ...transcript, text: undefined })).toBe(false);
+  expect(isVoiceTranscript({ ...transcript, recording_id: undefined })).toBe(false);
+  // A message's 500 characters at most, so it can go back unedited.
+  expect(isVoiceTranscript({ ...transcript, text: "a".repeat(501) })).toBe(false);
 });
