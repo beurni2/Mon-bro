@@ -1,13 +1,14 @@
 // S02 / Indexation / Job (handoff 4's F25; ai §17; cat §3.2, §11.2; ADR-048; T7, T9, T13, T57): one
 // indexing job, built while handoff 4's part 2 waits for its check, following F25: what its state means
 // for the entry (exact and keyword search find it whatever the job says), a failure named from the
-// contract's closed list in Studio's words (never the provider's text), the entry, the catalog
-// version, the calls made, when it was published and when it ended, and the embedding model now
-// configured (getStudioAiModels; the row left out when it can't be read). A failed job offers
-// "Relancer" to an administrator (./flow.tsx, ./steps.ts; T54). An id Studio wouldn't send, or a job
-// the API doesn't show, is missing either way (T7); another role gets the refused state; a session the
-// API no longer takes (401) is signed out at /deconnexion. Each field is picked (src/indexing.ts
-// pickJob; T9).
+// contract's closed list in Studio's words (never the provider's text), the entry, the catalog version,
+// the calls made, when it was queued and when it ended, and its embedding model: the job's own, as the
+// API gives it (the model a done job's vector was made with), else, for a job still to index, the one
+// now configured (getStudioAiModels); the row left out when neither can be read. A failed job offers
+// "Relancer" with a reason to an administrator (./flow.tsx, ./steps.ts; T54). An id Studio wouldn't
+// send, or a job the API doesn't show, is missing either way (T7); another role gets the refused state;
+// a session the API no longer takes (401) is signed out at /deconnexion. Each field is picked
+// (src/indexing.ts pickJob; T9).
 import { formatDateTime } from "@monbro/domain/format";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -21,6 +22,7 @@ import {
   jobHref,
   jobIdOf,
   jobPath,
+  modelWords,
   pickJob,
   stateWords,
   versionWords,
@@ -107,16 +109,25 @@ export default async function IndexingJobPage({ params }: { readonly params: Pro
   const answeredAt = result.ok ? result.answeredAt : undefined;
   const now = answeredAt ?? job.finishedAt ?? job.queuedAt;
   const when = (at: string) => formatDateTime(at, { now });
-  // The embedding model configured now, by the name the API gives it; the test adapter by its words.
-  // Only for a job still to index: a done or stale job's row would read as the model that indexed it,
-  // which the contract doesn't say.
+  // The job's model as the API gives it; without it, the embedding model configured now, only for a
+  // job still to index (a done or stale job's row would read as the model that indexed it). The test
+  // adapter by its words, when the model named is the one it answers for.
   const embedding = (models.ok ? pickModels(models.data) : null)?.models.find((row) => row.role === "embedding");
+  const named = job.model ?? (job.state === "done" || job.state === "stale" ? null : (embedding?.model ?? null));
   const model =
-    embedding === undefined || job.state === "done" || job.state === "stale"
+    named === null
       ? null
-      : embedding.provider === "fake"
+      : embedding !== undefined && embedding.provider === "fake" && embedding.model === named
         ? t("indexing.job.modelTest")
-        : embedding.model;
+        : modelWords(named);
+  // "Modèle configuré" only for the one configured now; the job's own is its model, the one a done
+  // job's vector was made with.
+  const modelLabel =
+    job.model === null
+      ? "indexing.job.model"
+      : job.state === "done"
+        ? "indexing.job.modelDone"
+        : "indexing.job.modelOfJob";
   const failed = job.state === "failed";
   // The retry's step stays on the page once the job is back in the queue, to say how it ended.
   const retrier = roles === null || allows(roles, "retryStudioIndexingJob");
@@ -174,7 +185,7 @@ export default async function IndexingJobPage({ params }: { readonly params: Pro
               )}
               {model === null ? null : (
                 <div className="row">
-                  <dt>{t("indexing.job.model")}</dt>
+                  <dt>{t(modelLabel)}</dt>
                   <dd className="code">{model}</dd>
                 </div>
               )}
@@ -192,7 +203,12 @@ export default async function IndexingJobPage({ params }: { readonly params: Pro
           </section>
         </div>
         {retrier ? (
-          <RetryFlow key={job.id} job={{ id: job.id, version: job.version, failed }} initial={unsent(job.id)} />
+          <RetryFlow
+            key={job.id}
+            job={{ id: job.id, version: job.version, failed }}
+            roles={roles}
+            initial={unsent(job.id)}
+          />
         ) : null}
       </div>
       <p>

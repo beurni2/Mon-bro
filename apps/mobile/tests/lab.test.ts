@@ -296,6 +296,27 @@ test("M12's list and release sit beside their frames; a case, a stock exception,
     expect(STATES.find((s) => s.id === id)?.reference).toBeUndefined();
 });
 
+test("M07's guided search and voice and M06's guided offer are rebuilt from handoff 4's part 1, each beside its own frame (app/st2a-frames-pro)", () => {
+  for (const id of [
+    "M07-recherche-guidee",
+    "M07-consentement",
+    "M07-enregistrement",
+    "M07-transcription",
+    "M07-guidage-indisponible",
+    "M06-decrire-l-offre",
+    "M06-offre-preremplie",
+    "M06-offre-preremplie-bas",
+    "M06-explication",
+    "M06-guidage-indisponible",
+    "M06-guidage-indisponible-bas",
+  ]) {
+    const frame = `design/reference/screens/${id.replace(/-bas$/u, "")}.png`;
+    expect([id, STATES.find((s) => s.id === id)?.reference]).toEqual([id, frame]);
+  }
+  // M07's « Ce que Mon Bro a compris » has no frame of its own: built from components, its tag as F03's.
+  expect(STATES.find((s) => s.id === "M07-a-confirmer")?.reference).toBeUndefined();
+});
+
 test("lab:states prints the list", () => {
   const printed = execFileSync(process.execPath, [join(__dirname, "../scripts/lab-states.mts")], { encoding: "utf8" });
   expect(JSON.parse(printed)).toEqual(STATES);

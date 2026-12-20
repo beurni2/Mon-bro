@@ -1062,22 +1062,28 @@
     "id": "M06-conversation-signalement-non-confirme"
   },
   {
-    "id": "M06-decrire-l-offre"
+    "id": "M06-decrire-l-offre",
+    "reference": "design/reference/screens/M06-decrire-l-offre.png"
   },
   {
-    "id": "M06-offre-preremplie"
+    "id": "M06-offre-preremplie",
+    "reference": "design/reference/screens/M06-offre-preremplie.png"
   },
   {
-    "id": "M06-offre-preremplie-bas"
+    "id": "M06-offre-preremplie-bas",
+    "reference": "design/reference/screens/M06-offre-preremplie.png"
   },
   {
-    "id": "M06-explication"
+    "id": "M06-explication",
+    "reference": "design/reference/screens/M06-explication.png"
   },
   {
-    "id": "M06-guidage-indisponible"
+    "id": "M06-guidage-indisponible",
+    "reference": "design/reference/screens/M06-guidage-indisponible.png"
   },
   {
-    "id": "M06-guidage-indisponible-bas"
+    "id": "M06-guidage-indisponible-bas",
+    "reference": "design/reference/screens/M06-guidage-indisponible.png"
   },
   {
     "id": "M07-catalogue-partage"
@@ -1116,22 +1122,27 @@
     "id": "M07-recherche-marques-erreur"
   },
   {
-    "id": "M07-recherche-guidee"
+    "id": "M07-recherche-guidee",
+    "reference": "design/reference/screens/M07-recherche-guidee.png"
   },
   {
     "id": "M07-a-confirmer"
   },
   {
-    "id": "M07-consentement"
+    "id": "M07-consentement",
+    "reference": "design/reference/screens/M07-consentement.png"
   },
   {
-    "id": "M07-enregistrement"
+    "id": "M07-enregistrement",
+    "reference": "design/reference/screens/M07-enregistrement.png"
   },
   {
-    "id": "M07-transcription"
+    "id": "M07-transcription",
+    "reference": "design/reference/screens/M07-transcription.png"
   },
   {
-    "id": "M07-guidage-indisponible"
+    "id": "M07-guidage-indisponible",
+    "reference": "design/reference/screens/M07-guidage-indisponible.png"
   },
   {
     "id": "M07-aucun-resultat",

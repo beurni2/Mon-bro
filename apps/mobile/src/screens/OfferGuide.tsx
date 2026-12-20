@@ -1,11 +1,11 @@
 // M06's guided offer (Stage 2A slice 6; ai §3, §7.2, §12.2; T8, T22, T67, T69;
-// docs/plans/stage-2a-app-offer-guidance.md), built from components after handoff 4's part 1 (F26 to
-// F29, F34) until `app/st2a-handoff-4-export` brings its frames in:
+// docs/plans/stage-2a-app-offer-guidance.md), from handoff 4's part 1 (F26 to F29, F34; checked
+// against them by `app/st2a-frames-pro`):
 // - M06 / Décrire l'offre (`OfferDescribe`, F26): the request's card, « Votre description de
 //   l'offre », « Préremplir mon offre » and « Remplir le formulaire »;
 // - each value the session proposes, in its field's place on the form (`ProposalCard`, F27): its
-//   field, its value, where it came from, « À confirmer » or « Confirmé », « Confirmer », « Modifier »
-//   and « Retirer »;
+//   field, its value, where it came from, « À confirmer » dashed or « Confirmé » solid, « Confirmer »
+//   (« Confirmé », held, once it is), « Modifier » and « Retirer »;
 // - M06 / Explication (`OfferExplain`, F28): one of the lead's requirements, in the app's words.
 // Nothing here draws a word the session wrote: only values the form takes and the lead's own terms,
 // through the app's strings (T67). The flow (src/pro/OffersFlow.tsx) holds every piece of state.
@@ -139,13 +139,23 @@ export function ProposalCard({
       <Txt variant="sub">{view.origin}</Txt>
       <View style={styles.mark} testID={`offer-proposal-mark-${id}`}>
         {view.confirmed ? <Icon name="check" color={color.forest} size={18} /> : null}
-        <Badge label={view.confirmed ? tp("offers.guide.confirmed") : tp("offers.guide.pending")} />
+        {/* Dashed while it waits, solid once confirmed (part 1's F27, as B05's F03). */}
+        <Badge
+          label={view.confirmed ? tp("offers.guide.confirmed") : tp("offers.guide.pending")}
+          dashed={!view.confirmed}
+          testID={`offer-proposal-tag-${id}`}
+        />
       </View>
+      {/* Once confirmed, the button says so where the press left the focus (F27's « ✓ Confirmé »). */}
       <Button
         kind="secondary"
         icon="check"
-        label={tp("offers.guide.confirm")}
-        spoken={tp("offers.guide.confirmSpoken", { value: named })}
+        label={view.confirmed ? tp("offers.guide.confirmed") : tp("offers.guide.confirm")}
+        spoken={
+          view.confirmed
+            ? `${tp("offers.guide.confirmed")}, ${named}`
+            : tp("offers.guide.confirmSpoken", { value: named })
+        }
         disabled={view.confirmed}
         onPress={onConfirm}
         testID={`offer-proposal-confirm-${id}`}

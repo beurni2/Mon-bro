@@ -1,7 +1,8 @@
 // S02 / Indexation's pickers and words (ai §17, §17.1; cat §3.2, §11.2; ADR-048; T9, T13, T57, T69): the
 // contract's examples picked field by field, an answer the contract doesn't allow refused rather than
 // guessed, a failure named in Studio's words, the state filter and cursor as the address carries them,
-// a job's age and line, and why indexing is suspended, from the budget and `ai_embeddings`'s switch.
+// a job's age and line, why indexing is suspended, from the budget and `ai_embeddings`'s switch, the
+// reindex's progress, and the retry's reason.
 import { describe, expect, it } from "vitest";
 
 import { pickSpending } from "./ai.ts";
@@ -22,6 +23,13 @@ import {
   jobPath,
   pickJob,
   pickJobPage,
+  modelWords,
+  pickReindex,
+  progressLabel,
+  progressOf,
+  progressWords,
+  retryBody,
+  retryTypedOf,
   stateFilterOf,
   STATES,
   statusHref,
@@ -39,6 +47,8 @@ const present = <T>(value: T | null | undefined): T => {
 const health = () => contractExample("listStudioIndexingJobs", "health");
 const suspendedPage = () => contractExample("listStudioIndexingJobs", "suspended");
 const failed = () => contractExample("getStudioIndexingJob", "failed");
+const reindex = (example: "running" | "suspended" | "done" | "none") => contractExample("getStudioReindex", example);
+const GEMMA = "@cf/google/embeddinggemma-2";
 const with_ = (base: Record<string, unknown>, fields: Record<string, unknown>) => ({ ...base, ...fields });
 const without = (base: Record<string, unknown>, field: string) =>
   Object.fromEntries(Object.entries(base).filter(([key]) => key !== field));
@@ -50,6 +60,7 @@ describe("a job", () => {
       version: 1,
       entry: { id: "var_telesahel_43ts", kind: "variant", title: "Télésahel 43TS · 43 pouces" },
       catalogVersion: 2,
+      model: GEMMA,
       state: "failed",
       failure: "provider_unavailable",
       attempts: 3,
@@ -74,9 +85,17 @@ describe("a job", () => {
     expect(present(pickJob(without(with_(failed(), { state: "done" }), "finished_at"))).finishedAt).toBeNull();
   });
 
+  it("reads a job without its model as not given", () => {
+    expect(present(pickJob(without(failed(), "model"))).model).toBeNull();
+  });
+
   it("refuses every field the contract wouldn't write", () => {
     const base = failed();
     for (const changed of [
+      with_(base, { model: "" }),
+      with_(base, { model: "embedding gemma" }),
+      with_(base, { model: "m".repeat(121) }),
+      with_(base, { model: 2 }),
       with_(base, { state: "queued" }),
       with_(base, { id: "idx 1" }),
       with_(base, { version: 0 }),
@@ -107,13 +126,25 @@ describe("a page of jobs", () => {
     expect(page).toMatchObject({
       next: null,
       pending: 0,
+      running: 0,
       suspended: 0,
       failed: 1,
+      stale: 0,
       oldestPendingAt: null,
       latencyP95Ms: 21_000,
       serverTime: "2026-12-02T08:40:00Z",
     });
     expect(present(pickJobPage(suspendedPage(), "suspended")).latencyP95Ms).toBeNull();
+  });
+
+  it("reads the running and stale counts as not given when the API leaves them out, never as 0", () => {
+    const page = present(pickJobPage(without(without(health(), "running"), "stale"), null));
+    expect(page.running).toBeNull();
+    expect(page.stale).toBeNull();
+    expect(present(pickJobPage(with_(health(), { running: 4, stale: 3 }), null))).toMatchObject({
+      running: 4,
+      stale: 3,
+    });
   });
 
   it("keeps the oldest pending job's publication only while one is pending", () => {
@@ -138,6 +169,9 @@ describe("a page of jobs", () => {
       with_(base, { items: Array.from({ length: 101 }, () => items[0]) }),
       with_(base, { pending: -1 }),
       with_(base, { failed: "1" }),
+      with_(base, { running: -1 }),
+      with_(base, { running: null }),
+      with_(base, { stale: 1.5 }),
       with_(base, { latency_p95_ms: 2.5 }),
       with_(base, { oldest_pending_at: "demain" }),
       with_(base, { next_cursor: "" }),
@@ -151,6 +185,90 @@ describe("a page of jobs", () => {
 
   it("follows the API's cursor", () => {
     expect(present(pickJobPage(with_(health(), { next_cursor: "c_2" }), null)).next).toBe("c_2");
+  });
+});
+
+describe("the reindex", () => {
+  it("picks the contract's reindex in each state, with its model, its progress and its start", () => {
+    expect(pickReindex(reindex("running"))).toEqual({
+      state: "running",
+      model: GEMMA,
+      done: 18,
+      total: 24,
+      startedAt: "2026-12-02T08:00:00Z",
+    });
+    expect(present(pickReindex(reindex("suspended"))).state).toBe("suspended");
+    expect(pickReindex(reindex("done"))).toMatchObject({ state: "done", done: 24, total: 24 });
+    expect(pickReindex(reindex("none"))).toMatchObject({ state: "none", startedAt: null });
+    expect(present(pickReindex(without(reindex("running"), "model"))).model).toBeNull();
+    // Versions published since a reindex was done: read, whatever the card makes of it.
+    expect(present(pickReindex(with_(reindex("done"), { total: 25 }))).total).toBe(25);
+  });
+
+  it("keeps a start only on a reindex", () => {
+    expect(present(pickReindex(with_(reindex("none"), { started_at: "2026-12-02T08:00:00Z" }))).startedAt).toBeNull();
+  });
+
+  it("refuses a reindex the contract wouldn't write, or whose figures don't hold together", () => {
+    const base = reindex("running");
+    for (const changed of [
+      with_(base, { state: "paused" }),
+      with_(base, { done: 25 }),
+      with_(base, { done: -1 }),
+      with_(base, { total: 2.5 }),
+      with_(base, { model: "a model" }),
+      with_(base, { model: "m".repeat(121) }),
+      with_(base, { started_at: "hier" }),
+      with_(base, { finished_at: "demain" }),
+      without(base, "server_time"),
+      without(base, "total"),
+      null,
+      [],
+    ]) {
+      expect(pickReindex(changed)).toBeNull();
+    }
+  });
+
+  it("shows only a reindex under way, never none, one done or an empty one", () => {
+    expect(progressOf(pickReindex(reindex("running")))).toBe("running");
+    expect(progressOf(pickReindex(reindex("suspended")))).toBe("suspended");
+    expect(progressOf(pickReindex(reindex("done")))).toBeNull();
+    expect(progressOf(pickReindex(reindex("none")))).toBeNull();
+    // `none` with versions left may be the first indexing or a version published since: not told apart.
+    expect(progressOf(pickReindex(with_(reindex("none"), { done: 3 })))).toBeNull();
+    expect(progressOf(pickReindex(with_(reindex("running"), { done: 0, total: 0 })))).toBeNull();
+    expect(progressOf(null)).toBeNull();
+  });
+
+  it("says the progress unbroken, and in words for the bar, one version or several", () => {
+    const running = present(pickReindex(reindex("running")));
+    expect(progressWords(running)).toBe(`18${NBSP}/${NBSP}24`);
+    expect(progressLabel(running)).toBe("18 versions indexées sur 24");
+    expect(progressLabel({ ...running, done: 1 })).toBe("1 version indexée sur 24");
+    expect(progressLabel({ ...running, done: 0 })).toBe("0 version indexée sur 24");
+  });
+
+  it("names the test adapter's model by its words, any other by its name", () => {
+    expect(modelWords("fake")).toBe("Adaptateur de test");
+    expect(modelWords(GEMMA)).toBe(GEMMA);
+  });
+});
+
+describe("the retry's reason", () => {
+  it("sends the reason trimmed, and nothing without one or with one too long", () => {
+    expect(retryBody({ reason: "  Le service répond de nouveau.\n" })).toEqual({
+      reason: "Le service répond de nouveau.",
+    });
+    expect(retryBody({ reason: "" })).toBeNull();
+    expect(retryBody({ reason: " \n " })).toBeNull();
+    expect(retryBody({ reason: "a".repeat(501) })).toBeNull();
+    expect(retryBody({ reason: "a".repeat(500) })).toEqual({ reason: "a".repeat(500) });
+  });
+
+  it("reads anything the browser sends that isn't text as empty", () => {
+    expect(retryTypedOf({ reason: "Motif" })).toEqual({ reason: "Motif" });
+    expect(retryTypedOf({ reason: null })).toEqual({ reason: "" });
+    expect(retryTypedOf({})).toEqual({ reason: "" });
   });
 });
 
@@ -238,7 +356,7 @@ describe("words", () => {
     expect(detailWords({ ...job, state: "pending", finishedAt: null }, now)).toBe(
       `Depuis le 2${NBSP}décembre à 8${NBSP}h`,
     );
-    expect(detailWords({ ...job, state: "stale" }, now)).toBe("Version remplacée · exclue de la recherche");
+    expect(detailWords({ ...job, state: "stale" }, now)).toBe("Version périmée · exclue de la recherche");
     expect(detailWords({ ...job, state: "done", finishedAt: "2026-12-01T16:00:00Z" }, now)).toBe(
       `Indexé le 1er${NBSP}décembre à 16${NBSP}h`,
     );

@@ -30,6 +30,7 @@ import type {
   StudioAiUsage,
   StudioIndexingJob,
   StudioIndexingJobPage,
+  StudioReindex,
   StudioCatalogMeasures,
   StudioUnmetSearchPage,
   StudioLocalityList,
@@ -143,6 +144,7 @@ export type AiUsageBody = Answer<typeof StudioAiUsage>;
 export type UnmetSearchPageBody = Answer<typeof StudioUnmetSearchPage>;
 export type IndexingJobBody = Answer<typeof StudioIndexingJob>;
 export type IndexingJobPageBody = Answer<typeof StudioIndexingJobPage>;
+export type ReindexBody = Answer<typeof StudioReindex>;
 export type CatalogMeasuresBody = Answer<typeof StudioCatalogMeasures>;
 
 /** The operations Studio calls so far, by the contract's operation id. */
@@ -236,6 +238,7 @@ export type OperationId =
   | "listStudioIndexingJobs"
   | "getStudioIndexingJob"
   | "retryStudioIndexingJob"
+  | "getStudioReindex"
   | "getStudioCatalogMeasures";
 
 export type ApiResult<T> =

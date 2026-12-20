@@ -39,14 +39,31 @@ Handoff 4 brought 195 app states `received 4` (parts 1, 3, 4, 5 and 6). One revi
 
 Not changed, already as drawn: F12 (B05 / Consentement), and the counts, photos and words of the results under F05, F06 and F10.
 
+## 8.2: what changes
+
+Branch `app/st2a-frames-pro`, from `main` at `6f89cf1` (PR #230, part 8.1). M07's and M06's guided states were built in slices 5 and 6 following part 1's frames before the export arrived, and part 8.1 changed the parts they share with B05 (`WordsField`, `FindVoice`). Side by side with F21 to F29 and F34, what's left is small:
+
+| Frame | State | What changes |
+|---|---|---|
+| F21 | M07 / Recherche guidée | Nothing of its own: the words' field on several lines with no magnifier, and the question's choices answering at once, came with 8.1. M07's « Ce que Mon Bro a compris » (`M07-a-confirmer`, no frame of its own) draws « À confirmer » dashed and « Confirmer » with a tick, as F03 and F27 draw the same element. |
+| F22 to F24 | M07 / Consentement, Enregistrement, Transcription | Nothing of its own: the recording's time in the middle of the space, 48 points high, and « Recommencer » a link came with 8.1. The tab bar stays under them, as under every Espace Pro screen, where F22 to F24 draw none. |
+| F25 | M07 / Guidage indisponible | Nothing: the search stays as M07 / Recherche draws it (handoff 3: the title first, the field on one line with the magnifier, « Sous-catégorie » and « Marque »), with F25's line under the field; F25's growing field is a difference on its row. |
+| F26, F28, F29 | M06 / Décrire l'offre, Explication, Guidage indisponible | Nothing: as built; the form keeps handoff 3's M06 / Rédaction. |
+| F27, F34 | M06 / Offre préremplie, 200 % | « À confirmer » as a dashed tag, solid once « Confirmé » (F27's tag); « Confirmer » then reads « Confirmé », held, where the press left the focus (F27's « ✓ Confirmé »). F27's struck-through « Retiré » with a way back and its edit in place marked « Saisi par vous » use D6's proposed words and a flow the form doesn't have: differences on the row. |
+
+Each state then sits beside its frame in the Lab (`src/lab/states.json`), and its inventory row is `built`, with what differs. The tab bar marks Demandes on M06, where the offer is written from the request, where F26 to F29 mark Offres: the app's navigation stays.
+
+The `app` run 50663253165's shots of `8c52d24` beside the frames added four differences to the rows, none to fix: F21 draws the words' field three lines high where the app's grows from one (8.1's field); F23 and F24 leave the way back to Android's Back where the app keeps it in the dock as a link, as B05 does, since an iPhone has no Back; F27 and F29 draw the catalog photo's « exacte » chip, which the app's missing-photo box leaves out on M05 and M07 too; F29 also draws « Envoyer mon offre », held, where the app's form sends from its preview. At 200 % the shot follows F34 but for the dock and tab bar, already on the row.
+
 ## Tests, written first (`apps/mobile/tests/`)
 
 - `guided.test.tsx`: a choice answers at once with its value (no "Valider"); "Je ne sais pas" sends `unknown`; a number still waits for "Valider", one that isn't is refused on its field; the keyboard's key sends nothing while the wait runs; B05 / Reprise draws what it reads with no line; Analyse interrompue's "Réessayer" sends the same message once (existing tests); Guidage · trop d'essais counts down from the server's wait with "Réessayer" disabled, then enabled at zero, sending the same message; Session expirée lists the confirmed values without actions and "Continuer avec mes choix"; Corriger l'extraction's budget keeps its tag and actions in its private card, the zones under the values.
 - `voice.test.tsx`: Enregistrement and Transcription en cours have no chevron; Enregistrement's one way back is the dock's link, and Android's Back drops the recording too; the stops draw no zones; "Ouvrir les réglages" is a button and the hint gives way to it. Where a control sits (the dock, a link or a button) is checked in the shots.
 - The words' field is multiline and the keyboard's key sends without a new line (in `guided.test.tsx`, where B05's guided field is drawn); `find.test.tsx`'s tests of the guest's and the catalog's B05 still pass on it.
 - `lab.test.ts`: each of the 20 states' references is its own frame in `design/reference/screens/`.
+- 8.2: `offer-guide.test.tsx` (a proposed value's tag dashed until confirmed), `pro-guide.test.tsx` (M07's waiting values dashed), `lab.test.ts` (the 11 states' references are their frames; `M07-a-confirmer` has none).
 - `screens.test.tsx`: at large text the product row's photo goes under its words, as F31 draws it (added after the first shots, where « Famille du catalogue » broke letter by letter beside the photo at 200 %).
 
 ## Snapshots
 
-The 20 states at 390 and 320 points and 200 % text, each beside its frame in the `app` workflow's `beside-*.jpg`; F30 to F33 compared by hand with the 320 and 200 % shots.
+The 20 states at 390 and 320 points and 200 % text, each beside its frame in the `app` workflow's `beside-*.jpg`; F30 to F33 compared by hand with the 320 and 200 % shots. 8.2: the 9 states (11 with the forms' feet) the same way, F34 by hand against `M06-offre-preremplie`'s 200 % shot.

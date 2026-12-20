@@ -13,6 +13,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { dehydrate, onlineManager } from "@tanstack/react-query";
 import { router as navigation } from "expo-router";
 import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
+import { StyleSheet } from "react-native";
 
 import { asAnswered, persistOptions } from "../src/api/cache.ts";
 import { queryClient } from "../src/api/client.ts";
@@ -591,6 +592,10 @@ test("each value understood that waits for the shop is drawn « À confirmer »,
   expect(screen.getByText(tp("products.guide.understoodTitle"))).toBeTruthy();
   expect(screen.getByTestId("products-guide-pending-category")).toHaveTextContent(/Téléviseurs/u);
   expect(screen.getByTestId("products-guide-pending-brand")).toHaveTextContent(/Hisense/u);
+  // Each waits with a dashed tag, as B05's F03 and M06's F27 draw it.
+  expect(StyleSheet.flatten(screen.getByTestId("products-guide-tag-brand").props.style)).toMatchObject({
+    borderStyle: "dashed",
+  });
   // A value the shop typed and nothing waits on isn't asked again.
   expect(screen.queryByTestId("products-guide-pending-attribute-ecran_pouces")).toBeNull();
   // The products stay listed under them, nothing ticked (FQ99's default).
