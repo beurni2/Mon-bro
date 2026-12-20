@@ -1,0 +1,159 @@
+{
+  "artboards": [
+    {
+      "key": "R01",
+      "title": "S02 / File / suggestion par référence",
+      "slug": "S02-file-suggestion-reference",
+      "width": 1280,
+      "height": 812,
+      "png": "png/references/R01-S02-file-suggestion-reference.png",
+      "html": "editable/references/R01-S02-file-suggestion-reference.html",
+      "svg": "svg/references/R01-S02-file-suggestion-reference.svg",
+      "page": 1
+    },
+    {
+      "key": "R02",
+      "title": "S02 / File / suggestion par référence / 390",
+      "slug": "S02-file-suggestion-reference-390",
+      "width": 390,
+      "height": 1268,
+      "png": "png/references/R02-S02-file-suggestion-reference-390.png",
+      "html": "editable/references/R02-S02-file-suggestion-reference-390.html",
+      "svg": "svg/references/R02-S02-file-suggestion-reference-390.svg",
+      "page": 2
+    },
+    {
+      "key": "R03",
+      "title": "S02 / Proposition / échanges / 390",
+      "slug": "S02-proposition-echanges-390",
+      "width": 390,
+      "height": 2297,
+      "png": "png/references/R03-S02-proposition-echanges-390.png",
+      "html": "editable/references/R03-S02-proposition-echanges-390.html",
+      "svg": "svg/references/R03-S02-proposition-echanges-390.svg",
+      "page": 3
+    },
+    {
+      "key": "R04",
+      "title": "S02 / Approbation d'une photo / recherche",
+      "slug": "S02-photo-recherche-1280",
+      "width": 1280,
+      "height": 1681,
+      "png": "png/references/R04-S02-photo-recherche-1280.png",
+      "html": "editable/references/R04-S02-photo-recherche-1280.html",
+      "svg": "svg/references/R04-S02-photo-recherche-1280.svg",
+      "page": 4
+    },
+    {
+      "key": "R05",
+      "title": "S02 / Approbation d'une photo / recherche / 390",
+      "slug": "S02-photo-recherche-390",
+      "width": 390,
+      "height": 2405,
+      "png": "png/references/R05-S02-photo-recherche-390.png",
+      "html": "editable/references/R05-S02-photo-recherche-390.html",
+      "svg": "svg/references/R05-S02-photo-recherche-390.svg",
+      "page": 5
+    },
+    {
+      "key": "R06",
+      "title": "S02 / Retirer une image / liste longue",
+      "slug": "S02-remplacements-liste-1280",
+      "width": 1280,
+      "height": 1511,
+      "png": "png/references/R06-S02-remplacements-liste-1280.png",
+      "html": "editable/references/R06-S02-remplacements-liste-1280.html",
+      "svg": "svg/references/R06-S02-remplacements-liste-1280.svg",
+      "page": 6
+    },
+    {
+      "key": "R07",
+      "title": "S02 / Retirer une image / liste longue / 390",
+      "slug": "S02-remplacements-liste-390",
+      "width": 390,
+      "height": 2527,
+      "png": "png/references/R07-S02-remplacements-liste-390.png",
+      "html": "editable/references/R07-S02-remplacements-liste-390.html",
+      "svg": "svg/references/R07-S02-remplacements-liste-390.svg",
+      "page": 7
+    },
+    {
+      "key": "R08",
+      "title": "S02 / Photo retirée / plusieurs entrées",
+      "slug": "S02-photo-retiree-plusieurs-1280",
+      "width": 1280,
+      "height": 1019,
+      "png": "png/references/R08-S02-photo-retiree-plusieurs-1280.png",
+      "html": "editable/references/R08-S02-photo-retiree-plusieurs-1280.html",
+      "svg": "svg/references/R08-S02-photo-retiree-plusieurs-1280.svg",
+      "page": 8
+    },
+    {
+      "key": "R09",
+      "title": "S02 / Photo retirée / plusieurs entrées / 390",
+      "slug": "S02-photo-retiree-plusieurs-390",
+      "width": 390,
+      "height": 1505,
+      "png": "png/references/R09-S02-photo-retiree-plusieurs-390.png",
+      "html": "editable/references/R09-S02-photo-retiree-plusieurs-390.html",
+      "svg": "svg/references/R09-S02-photo-retiree-plusieurs-390.svg",
+      "page": 9
+    },
+    {
+      "key": "R10",
+      "title": "S02 / Approbation / variante non publiée",
+      "slug": "S02-approbation-non-publiee",
+      "width": 1280,
+      "height": 1097,
+      "png": "png/references/R10-S02-approbation-non-publiee.png",
+      "html": "editable/references/R10-S02-approbation-non-publiee.html",
+      "svg": "svg/references/R10-S02-approbation-non-publiee.svg",
+      "page": 10
+    },
+    {
+      "key": "R11",
+      "title": "S02 / Nouvelle famille / brouillon créé",
+      "slug": "S02-famille-brouillon-cree",
+      "width": 1280,
+      "height": 1151,
+      "png": "png/references/R11-S02-famille-brouillon-cree.png",
+      "html": "editable/references/R11-S02-famille-brouillon-cree.html",
+      "svg": "svg/references/R11-S02-famille-brouillon-cree.svg",
+      "page": 11
+    },
+    {
+      "key": "R12",
+      "title": "S02 / Nouveau type / créé",
+      "slug": "S02-type-cree",
+      "width": 1280,
+      "height": 800,
+      "png": "png/references/R12-S02-type-cree.png",
+      "html": "editable/references/R12-S02-type-cree.html",
+      "svg": "svg/references/R12-S02-type-cree.svg",
+      "page": 12
+    },
+    {
+      "key": "R13",
+      "title": "S02 / Archivage / jamais publiée",
+      "slug": "S02-archivage-jamais-publiee",
+      "width": 1280,
+      "height": 800,
+      "png": "png/references/R13-S02-archivage-jamais-publiee.png",
+      "html": "editable/references/R13-S02-archivage-jamais-publiee.html",
+      "svg": "svg/references/R13-S02-archivage-jamais-publiee.svg",
+      "page": 13
+    },
+    {
+      "key": "R14",
+      "title": "S02 / Photo approuvée / 390",
+      "slug": "S02-photo-approuvee-390",
+      "width": 390,
+      "height": 1507,
+      "png": "png/references/R14-S02-photo-approuvee-390.png",
+      "html": "editable/references/R14-S02-photo-approuvee-390.html",
+      "svg": "svg/references/R14-S02-photo-approuvee-390.svg",
+      "page": 14
+    }
+  ],
+  "purpose": "Reference compositions answering the three questions and showing secondary outcomes, separate from the 59 required states"
+}

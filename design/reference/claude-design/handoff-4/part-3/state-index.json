@@ -1,0 +1,158 @@
+[
+  {
+    "title": "B05 / Recherche invité",
+    "slug": "B05-recherche-invite"
+  },
+  {
+    "title": "B05 / Aucun résultat invité",
+    "slug": "B05-aucun-resultat-invite"
+  },
+  {
+    "title": "B05 / Chargement",
+    "slug": "B05-chargement"
+  },
+  {
+    "title": "B05 / Erreur",
+    "slug": "B05-erreur"
+  },
+  {
+    "title": "B06 / Modèle",
+    "slug": "B06-modele"
+  },
+  {
+    "title": "B06 / Taille à choisir",
+    "slug": "B06-taille-a-choisir"
+  },
+  {
+    "title": "B06 / Photo envoyée",
+    "slug": "B06-photo-envoyee"
+  },
+  {
+    "title": "B06 / Photo en vérification",
+    "slug": "B06-photo-en-verification"
+  },
+  {
+    "title": "B06 / Invité",
+    "slug": "B06-invite"
+  },
+  {
+    "title": "B06 / Chargement",
+    "slug": "B06-chargement"
+  },
+  {
+    "title": "B06 / Erreur",
+    "slug": "B06-erreur"
+  },
+  {
+    "title": "B06 / Produit retiré",
+    "slug": "B06-produit-retire"
+  },
+  {
+    "title": "B06 / Coordonnées dans une suggestion",
+    "slug": "B06-coordonnees-suggestion"
+  },
+  {
+    "title": "B06 / Suggestion à corriger",
+    "slug": "B06-suggestion-a-corriger"
+  },
+  {
+    "title": "B06 / Suggestion non confirmée",
+    "slug": "B06-suggestion-non-confirmee"
+  },
+  {
+    "title": "B06 / Suggestion hors ligne",
+    "slug": "B06-suggestion-hors-ligne"
+  },
+  {
+    "title": "B06 / Suggestion · trop d’essais",
+    "slug": "B06-suggestion-trop-d-essais"
+  },
+  {
+    "title": "B07 / Ajouter des zones",
+    "slug": "B07-ajouter-des-zones"
+  },
+  {
+    "title": "B07 / Comptage",
+    "slug": "B07-comptage"
+  },
+  {
+    "title": "B07 / Comptage · trop d’essais",
+    "slug": "B07-comptage-trop-d-essais"
+  },
+  {
+    "title": "B07 / Zone fermée",
+    "slug": "B07-zone-fermee"
+  },
+  {
+    "title": "B07 / Publication impossible",
+    "slug": "B07-publication-impossible"
+  },
+  {
+    "title": "B07 / Publication non confirmée",
+    "slug": "B07-publication-non-confirmee"
+  },
+  {
+    "title": "B07 / Trop d’essais",
+    "slug": "B07-trop-d-essais"
+  },
+  {
+    "title": "B09 / Trier",
+    "slug": "B09-trier"
+  },
+  {
+    "title": "B09 / Comparer hors ligne",
+    "slug": "B09-comparer-hors-ligne"
+  },
+  {
+    "title": "B09 / Décliner",
+    "slug": "B09-decliner"
+  },
+  {
+    "title": "B09 / Offre déclinée",
+    "slug": "B09-offre-declinee"
+  },
+  {
+    "title": "B09 / Offre introuvable",
+    "slug": "B09-offre-introuvable"
+  },
+  {
+    "title": "B09 / Recherche réservée",
+    "slug": "B09-recherche-reservee"
+  },
+  {
+    "title": "B09 / Conversation fermée",
+    "slug": "B09-conversation-fermee"
+  },
+  {
+    "title": "B09 / Message masqué",
+    "slug": "B09-conversation-message-masque"
+  },
+  {
+    "title": "B09 / Coordonnées dans un message",
+    "slug": "B09-conversation-coordonnees"
+  },
+  {
+    "title": "B09 / Message non confirmé",
+    "slug": "B09-conversation-non-confirmee"
+  },
+  {
+    "title": "B09 / Conversation introuvable",
+    "slug": "B09-conversation-introuvable"
+  },
+  {
+    "title": "B09 / Signaler un message",
+    "slug": "B09-conversation-signaler"
+  },
+  {
+    "title": "B09 / Message signalé",
+    "slug": "B09-conversation-signale"
+  },
+  {
+    "title": "B09 / Signalement non confirmé",
+    "slug": "B09-conversation-signalement-non-confirme"
+  },
+  {
+    "title": "B09 / Conversation sans offre",
+    "slug": "B09-conversation-sans-offre"
+  }
+]

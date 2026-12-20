@@ -1,0 +1,29 @@
+{
+  "handoff": "4.8",
+  "questions": {
+    "1": {
+      "desktop": "record left, actions right; ratio 1.35:1; gap 20 pt",
+      "mobile": "record then actions; divider; gap 24 pt",
+      "history": "oldest first; internal note has cream, dashed edge, lock and explicit label; buyer message has visible-to-buyer label"
+    },
+    "2": {
+      "reported_text": "quoted evidence block inside Le message",
+      "scope_notice": "same card, immediately after author and timestamp",
+      "privacy": "one message only; no account record, buyer name, phone, budget or full conversation"
+    },
+    "3": {
+      "remove": "primary prepare, separate consequential preview then Confirmer le retrait",
+      "dismiss": "secondary own row with La demande reste telle quelle.",
+      "past_decisions": "after reports and before reference photos"
+    },
+    "4": {
+      "photos": "three vertically stacked native placeholders preserving individual aspect ratios, at 390, 320 and 200 percent text",
+      "review_summary": "above review cards, below section heading; five averages only",
+      "retry": "native same-page link, tested with JavaScript disabled"
+    }
+  },
+  "new_tokens": [],
+  "new_icons": [],
+  "brand_masters": "unchanged",
+  "prototype_scope": "local review only"
+}

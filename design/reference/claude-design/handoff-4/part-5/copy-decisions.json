@@ -1,0 +1,27 @@
+{
+  "status": "French application copy proposed for founder review; not model-written runtime output",
+  "fee_inclusion": {
+    "placement": "Below Payé au comptoir total, before the breakdown, inside the forest card",
+    "copy": "Frais déjà inclus dans ce montant."
+  },
+  "public_review": {
+    "placement": "After the comment and immediately before Publier mon avis",
+    "title": "Ton avis sera public",
+    "body": "Tes cinq notes, ton commentaire et le badge « Achat vérifié », avec le mois de ton achat, seront visibles sur la fiche de cette boutique. Ton nom ne sera pas affiché. La boutique pourra ajouter une seule réponse.",
+    "public_fields": [
+      "five ratings",
+      "comment",
+      "Achat vérifié badge with purchase month",
+      "one branch response"
+    ],
+    "excluded_identity": "buyer account name"
+  },
+  "source_overrides": {
+    "fee_fixture": "130000 XOF total, one Installation fee of 5000 XOF, 12-month warranty",
+    "uncertain_code": "No old code in B23 uncertain replacement state",
+    "archived_zone": "Pissy",
+    "onboarding_offline_reason": "Tu es hors ligne. Reconnecte-toi pour enregistrer."
+  },
+  "new_tokens": [],
+  "new_icons": []
+}

@@ -1,0 +1,73 @@
+{
+  "repository": "beurni2/Mon-bro",
+  "ref": "main",
+  "retrieved": "2026-12-18",
+  "precedence": "Current handoff 4 part 2 brief, Stage 2A web plan, December AI and catalogue addenda, V1 masters and handoffs 0–3.",
+  "files": [
+    {
+      "path": "docs/plans/stage-2a-web.md",
+      "sha": "ff30969e2e379682d2ef08730a3fb575c5840eab",
+      "url": "https://github.com/beurni2/Mon-bro/blob/main/docs/plans/stage-2a-web.md"
+    },
+    {
+      "path": "docs/mon-bro-uiux-spec-v1.md",
+      "sha": "f6dfdab7d5e1d3f959c704394c717da02238b87d",
+      "url": "https://github.com/beurni2/Mon-bro/blob/main/docs/mon-bro-uiux-spec-v1.md"
+    },
+    {
+      "path": "docs/mon-bro-build-spec-v1.md",
+      "sha": "7cd40a5a31bcef410b22b6e0c23b03c548408412",
+      "url": "https://github.com/beurni2/Mon-bro/blob/main/docs/mon-bro-build-spec-v1.md"
+    },
+    {
+      "path": "docs/mon-bro-brand-guide-v1.md",
+      "sha": "19f5222296ceea5d14dbce805eccb8c5542bb6f2",
+      "url": "https://github.com/beurni2/Mon-bro/blob/main/docs/mon-bro-brand-guide-v1.md"
+    },
+    {
+      "path": "docs/mon-bro-catalog-ai-spec-v1.md",
+      "sha": "b034a132a64901d493a36efc0469b037f56919c2",
+      "url": "https://github.com/beurni2/Mon-bro/blob/main/docs/mon-bro-catalog-ai-spec-v1.md"
+    },
+    {
+      "path": "docs/mon-bro-ai-shopping-spec-v1.1.md",
+      "sha": "d817434ebd0b42262b59b41f175c78e3d75ab2f0",
+      "url": "https://github.com/beurni2/Mon-bro/blob/main/docs/mon-bro-ai-shopping-spec-v1.1.md"
+    },
+    {
+      "path": "docs/INVARIANTS.md",
+      "sha": "05db12f26e7cc273a48b858031ae2007dc342256",
+      "url": "https://github.com/beurni2/Mon-bro/blob/main/docs/INVARIANTS.md"
+    },
+    {
+      "path": "docs/QUESTIONS.md",
+      "sha": "c540d3f2760cf40e7fc0cdef9f1498c923078c6f",
+      "url": "https://github.com/beurni2/Mon-bro/blob/main/docs/QUESTIONS.md"
+    },
+    {
+      "path": "design/reference/brand/tokens/mon_bro.json",
+      "sha": "df3442b84f42df567455c94628dc80db15514f4c",
+      "url": "https://github.com/beurni2/Mon-bro/blob/main/design/reference/brand/tokens/mon_bro.json"
+    },
+    {
+      "path": "Mon_Bro_Wordmark_Forest.svg",
+      "sha": "f54d97f9e9f470bb1b4393ff00cacbc3e6f9dabf",
+      "source": "Unchanged supplied brand masters"
+    },
+    {
+      "path": "Mon_Bro_Wordmark_Cream.svg",
+      "sha": "add6d93a8f2987b4ef352b52a8a9dba8c6790658",
+      "source": "Unchanged supplied brand masters"
+    },
+    {
+      "path": "Mon_Bro_Symbol_Forest.svg",
+      "sha": "2f1baa409c8c0807941485a45febe866ffe7d278",
+      "source": "Unchanged supplied brand masters"
+    }
+  ],
+  "design_references": [
+    "Handoffs 0–3 in this project",
+    "Handoff 1 S01 F47",
+    "Replacement handoff 3 part 3 S14 F36–F41 and S02 F16–F27"
+  ]
+}

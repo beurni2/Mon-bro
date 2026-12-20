@@ -1,0 +1,15 @@
+{
+  "new_tokens": [],
+  "new_icons": [],
+  "required_frames": 27,
+  "reference_variants": 4,
+  "main_pdf_pages": 27,
+  "fee_label": "Wrap label on left; amount right and unbroken; no ellipsis",
+  "fee_label_prefix": "Do not duplicate a leading Frais",
+  "fee_already_in_total": true,
+  "review_disclosure_before_publish": true,
+  "review_selected_edge_points": 3,
+  "score_target_points_min": 48,
+  "pickup_code_after_unknown_result": "Hide until authoritative validated result",
+  "stage1_unimplemented_cards": "Notifications and Confidentialité remain omitted per current INVENTORY"
+}

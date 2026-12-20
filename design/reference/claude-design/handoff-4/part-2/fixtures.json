@@ -1,0 +1,230 @@
+{
+  "synthetic": true,
+  "server_time": "2026-12-18T10:15:00Z",
+  "operator_name": "Ben · Administration",
+  "usage_period": {
+    "from": "2026-11-01",
+    "through": "2026-11-30"
+  },
+  "budget": {
+    "month": "Décembre 2026",
+    "limit_micro_usd": 25000000,
+    "spent_micro_usd": 25000000,
+    "share_percent": 100,
+    "crossings": [
+      [
+        50,
+        12500000,
+        "14 décembre à 10 h"
+      ],
+      [
+        80,
+        20000000,
+        "16 décembre à 10 h"
+      ],
+      [
+        100,
+        25000000,
+        "17 décembre à 18 h"
+      ]
+    ],
+    "resume": "1 janvier 2027 à 0 h · UTC"
+  },
+  "model_configuration": [
+    [
+      "Langage",
+      "Granite 4.0 H Micro"
+    ],
+    [
+      "Embedding",
+      "EmbeddingGemma 2"
+    ],
+    [
+      "Transcription cloud",
+      "Whisper Large V3 Turbo"
+    ]
+  ],
+  "prompt_versions": [
+    [
+      "Trouve-moi ça",
+      "individual_search v3",
+      "Schéma v1"
+    ],
+    [
+      "Recherche Mes produits",
+      "merchant_product_selection v2",
+      "Schéma v1"
+    ],
+    [
+      "Offre privée",
+      "merchant_private_offer v2",
+      "Schéma v1"
+    ]
+  ],
+  "workflows": [
+    [
+      "Trouve-moi ça · guidage",
+      "Activé",
+      "Arrêt par budget"
+    ],
+    [
+      "Mes produits et offre privée · guidage",
+      "Activé",
+      "Arrêt par budget"
+    ],
+    [
+      "Transcription vocale",
+      "Désactivé",
+      "Désactivé · budget atteint"
+    ],
+    [
+      "Indexation du catalogue",
+      "Activé",
+      "Arrêt par budget"
+    ]
+  ],
+  "by_mode": [
+    {
+      "label": "Trouve-moi ça",
+      "key": "individual_search",
+      "requests": 800,
+      "input": 160000,
+      "output": 32000,
+      "minutes": 25,
+      "cache": "31 %",
+      "median": "0,9 s",
+      "p95": "2,4 s",
+      "errors": 3,
+      "rejects": 2,
+      "micro": 300000
+    },
+    {
+      "label": "Mes produits",
+      "key": "merchant_product_selection",
+      "requests": 300,
+      "input": 60000,
+      "output": 12000,
+      "minutes": 16,
+      "cache": "31 %",
+      "median": "1,2 s",
+      "p95": "2,8 s",
+      "errors": 2,
+      "rejects": 0,
+      "micro": 110000
+    },
+    {
+      "label": "Offre privée",
+      "key": "merchant_private_offer",
+      "requests": 140,
+      "input": 28000,
+      "output": 5600,
+      "minutes": 0,
+      "cache": "31 %",
+      "median": "0,8 s",
+      "p95": "2,1 s",
+      "errors": 1,
+      "rejects": 0,
+      "micro": 60000
+    }
+  ],
+  "by_model": [
+    {
+      "label": "Granite 4.0 H Micro",
+      "key": "Langage",
+      "requests": 800,
+      "input": 240000,
+      "output": 49600,
+      "minutes": 0,
+      "cache": "48 %",
+      "median": "0,9 s",
+      "p95": "2,4 s",
+      "errors": 4,
+      "rejects": 2,
+      "micro": 440000
+    },
+    {
+      "label": "EmbeddingGemma 2",
+      "key": "Embedding",
+      "requests": 194,
+      "input": 8000,
+      "output": 0,
+      "minutes": 0,
+      "cache": "0 %",
+      "median": "0,3 s",
+      "p95": "0,8 s",
+      "errors": 1,
+      "rejects": 0,
+      "micro": 5000
+    },
+    {
+      "label": "Whisper Large V3 Turbo",
+      "key": "Transcription cloud",
+      "requests": 246,
+      "input": 0,
+      "output": 0,
+      "minutes": 41,
+      "cache": "Sans objet",
+      "median": "1,8 s",
+      "p95": "4,0 s",
+      "errors": 1,
+      "rejects": 0,
+      "micro": 25000
+    }
+  ],
+  "usage_total": {
+    "requests": 1240,
+    "input": 248000,
+    "output": 49600,
+    "minutes": 41,
+    "cache": "31 %",
+    "median": "0,9 s",
+    "p95": "2,4 s",
+    "errors": 6,
+    "rejects": 2,
+    "micro": 470000
+  },
+  "test_adapter_excluded_from_total": {
+    "label": "Adaptateur de test",
+    "key": "Hors total fournisseur",
+    "requests": 40,
+    "input": 8000,
+    "output": 1600,
+    "minutes": 0,
+    "cache": "0 %",
+    "median": "0,1 s",
+    "p95": "0,2 s",
+    "errors": 0,
+    "rejects": 0,
+    "micro": 0
+  },
+  "unmet_calendar_month": "2026-12",
+  "unmet_minimum_distinct_accounts": 3,
+  "unmet_rows": [
+    [
+      "Électroménager",
+      "ventilateur sur pied",
+      7,
+      "16 décembre 2026"
+    ],
+    [
+      "Téléphonie",
+      "chargeur rapide",
+      4,
+      "15 décembre 2026"
+    ]
+  ],
+  "indexing": {
+    "pending": 12,
+    "running": 0,
+    "failed": 2,
+    "stale": 3,
+    "oldest_pending_since": "2026-12-17T18:00:00Z",
+    "oldest_age": "16 h 15 min",
+    "completed_p95_seconds": 42,
+    "target_p95_seconds": 60,
+    "reindex_completed": 18,
+    "reindex_total": 24,
+    "reindex_percent": 75
+  },
+  "note": "Synthetic server fixtures, not live provider bills or model benchmarks; no personal shopper data."
+}

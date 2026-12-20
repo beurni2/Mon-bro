@@ -1,0 +1,138 @@
+[
+  {
+    "title": "B05 / Analyse en cours",
+    "state_id": "B05-analyse-en-cours"
+  },
+  {
+    "title": "B05 / Question",
+    "state_id": "B05-question"
+  },
+  {
+    "title": "B05 / Corriger l'extraction",
+    "state_id": "B05-corriger-l-extraction"
+  },
+  {
+    "title": "B05 / Analyse interrompue",
+    "state_id": "B05-analyse-interrompue"
+  },
+  {
+    "title": "B05 / Remplir moi-même",
+    "state_id": "B05-remplir-moi-meme"
+  },
+  {
+    "title": "B05 / Guidage indisponible",
+    "state_id": "B05-guidage-indisponible"
+  },
+  {
+    "title": "B05 / Session expirée",
+    "state_id": "B05-session-expiree"
+  },
+  {
+    "title": "B05 / Reprise",
+    "state_id": "B05-reprise"
+  },
+  {
+    "title": "B05 / Guidage · trop d’essais",
+    "state_id": "B05-guidage-trop-d-essais"
+  },
+  {
+    "title": "B05 / Micro",
+    "state_id": "B05-micro"
+  },
+  {
+    "title": "B05 / Média refusé",
+    "state_id": "B05-media-refuse"
+  },
+  {
+    "title": "B05 / Consentement",
+    "state_id": "B05-consentement"
+  },
+  {
+    "title": "B05 / Enregistrement",
+    "state_id": "B05-enregistrement"
+  },
+  {
+    "title": "B05 / Transcription en cours",
+    "state_id": "B05-transcription-en-cours"
+  },
+  {
+    "title": "B05 / Transcription",
+    "state_id": "B05-transcription"
+  },
+  {
+    "title": "B05 / Parole pas claire",
+    "state_id": "B05-parole-pas-claire"
+  },
+  {
+    "title": "B05 / Enregistrement interrompu",
+    "state_id": "B05-enregistrement-interrompu"
+  },
+  {
+    "title": "B05 / Transcription impossible",
+    "state_id": "B05-transcription-impossible"
+  },
+  {
+    "title": "B05 / Voix indisponible",
+    "state_id": "B05-voix-indisponible"
+  },
+  {
+    "title": "B29 / Transcription vocale",
+    "state_id": "B29-transcription-vocale"
+  },
+  {
+    "title": "M07 / Recherche guidée",
+    "state_id": "M07-recherche-guidee"
+  },
+  {
+    "title": "M07 / Consentement",
+    "state_id": "M07-consentement"
+  },
+  {
+    "title": "M07 / Enregistrement",
+    "state_id": "M07-enregistrement"
+  },
+  {
+    "title": "M07 / Transcription",
+    "state_id": "M07-transcription"
+  },
+  {
+    "title": "M07 / Guidage indisponible",
+    "state_id": "M07-guidage-indisponible"
+  },
+  {
+    "title": "M06 / Décrire l'offre",
+    "state_id": "M06-decrire-l-offre"
+  },
+  {
+    "title": "M06 / Offre préremplie",
+    "state_id": "M06-offre-preremplie"
+  },
+  {
+    "title": "M06 / Explication",
+    "state_id": "M06-explication"
+  },
+  {
+    "title": "M06 / Guidage indisponible",
+    "state_id": "M06-guidage-indisponible"
+  },
+  {
+    "title": "B05 / Corriger l'extraction / 320",
+    "state_id": "B05-corriger-l-extraction-320"
+  },
+  {
+    "title": "B05 / Corriger l'extraction / 200 %",
+    "state_id": "B05-corriger-l-extraction-200"
+  },
+  {
+    "title": "B05 / Question / 200 %",
+    "state_id": "B05-question-200"
+  },
+  {
+    "title": "B05 / Transcription / 200 %",
+    "state_id": "B05-transcription-200"
+  },
+  {
+    "title": "M06 / Offre préremplie / 200 %",
+    "state_id": "M06-offre-preremplie-200"
+  }
+]

@@ -1,0 +1,49 @@
+{
+  "artboards": [
+    {
+      "key": "R01",
+      "title": "S01 / Bureau / files de Litiges / droits et zéro",
+      "slug": "S01-bureau-files-droits-zero",
+      "width": 1280,
+      "height": 800,
+      "png": "png/references/R01-S01-bureau-files-droits-zero.png",
+      "html": "editable/references/R01-S01-bureau-files-droits-zero.html",
+      "svg": "svg/references/R01-S01-bureau-files-droits-zero.svg",
+      "page": 1
+    },
+    {
+      "key": "R02",
+      "title": "S04 / Accès introuvable",
+      "slug": "S04-acces-introuvable",
+      "width": 1280,
+      "height": 800,
+      "png": "png/references/R02-S04-acces-introuvable.png",
+      "html": "editable/references/R02-S04-acces-introuvable.html",
+      "svg": "svg/references/R02-S04-acces-introuvable.svg",
+      "page": 2
+    },
+    {
+      "key": "R03",
+      "title": "S04 / Dossier / décision préparée",
+      "slug": "S04-dossier-decision-preparee",
+      "width": 1280,
+      "height": 2336,
+      "png": "png/references/R03-S04-dossier-decision-preparee.png",
+      "html": "editable/references/R03-S04-dossier-decision-preparee.html",
+      "svg": "svg/references/R03-S04-dossier-decision-preparee.svg",
+      "page": 3
+    },
+    {
+      "key": "R04",
+      "title": "S05 / Demande / aperçu du retrait",
+      "slug": "S05-demande-apercu-retrait",
+      "width": 1280,
+      "height": 1090,
+      "png": "png/references/R04-S05-demande-apercu-retrait.png",
+      "html": "editable/references/R04-S05-demande-apercu-retrait.html",
+      "svg": "svg/references/R04-S05-demande-apercu-retrait.svg",
+      "page": 4
+    }
+  ],
+  "purpose": "Reference compositions answering the four questions and showing secondary outcomes, separate from the 49 required states"
+}

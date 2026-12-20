@@ -1,0 +1,19 @@
+{
+  "status": "Native French labels, from the brief and studio.json; one short placeholder proposed for founder review",
+  "source_strings": "sources/apps__studio__strings__studio.json",
+  "proposed_placeholder": {
+    "label": "Rechercher",
+    "placeholder": "Identifiant ou produit",
+    "scope": "Local replacement list filter in R06/R07 only"
+  },
+  "file_selector": {
+    "button": "Choisir un fichier",
+    "empty": "Aucun fichier choisi",
+    "scope": "French visible label for the native file picker"
+  },
+  "no_version_read_action": {
+    "label": "Actualiser",
+    "scope": "Read-only proposal reload; no decision action"
+  },
+  "new_tokens": []
+}

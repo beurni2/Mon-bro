@@ -1,0 +1,49 @@
+{
+  "operator": {
+    "name": "Ben",
+    "roles": [
+      "Administration",
+      "Support"
+    ]
+  },
+  "cases": {
+    "held": {
+      "reference": "C2XL-9PDF",
+      "account": "A8HV-2NZE",
+      "suffix": "02",
+      "reservation": "W4RT-6MHC",
+      "product": "Écranor 43EX1 · 43 pouces",
+      "branch": "Wend Électronique · Pissy",
+      "total_xof": 160000,
+      "deadline": "3 décembre à 17 h"
+    },
+    "team_recovery": {
+      "reference": "R5JB-7TQS",
+      "account": "B3KD-5RWU",
+      "suffix": "01"
+    },
+    "deletion": {
+      "reference": "D9PL-2KXM",
+      "account": "W2HN-6PLC",
+      "suffix": "48"
+    }
+  },
+  "request": "int_tv43_r",
+  "review": "rev_awa_b",
+  "messages": [
+    "msg_tv43_r_awa_2",
+    "msg_tv51_w_wend_3"
+  ],
+  "private_offers": [
+    {
+      "branch": "Maison Awa · Gounghin",
+      "total_xof": 135000
+    }
+  ],
+  "public_branch": {
+    "name": "Maison Awa",
+    "place": "Gounghin · Ouagadougou",
+    "business_name": "Awa Commerce"
+  },
+  "photo_placeholders_only": true
+}

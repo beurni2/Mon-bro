@@ -1,0 +1,11 @@
+{
+  "status": "Synthetic fixture data proposed for the fan scene; not new catalog acceptance policy",
+  "product_name": "Ventilateur sur pied",
+  "brand": "Non précisée",
+  "description": "Ventilateur sur pied. Référence à identifier.",
+  "catalog_team_question": "Connais-tu la référence exacte de ce ventilateur ?",
+  "buyer_answer": "Je ne connais pas la référence exacte.",
+  "catalog_team_rejection_reason": "Référence exacte non précisée.",
+  "contact_in_description": "Contactez-moi au 70 00 00 00.",
+  "source_difference": "The build captures use a TCL television suggestion. The current brief requires an earlier fan suggestion."
+}

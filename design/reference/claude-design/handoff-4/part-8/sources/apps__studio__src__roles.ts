@@ -1,0 +1,116 @@
+// Which Studio roles may call each Studio operation Studio uses (spec §32; the contract's
+// `studioRoles`). Studio shows a destination or an action only to the roles that may use it
+// (ux §01: "Hide actions outside the operator's role"). Hiding isn't the guard: the API answers
+// FORBIDDEN to anyone else (T6), and the page shows the refused state.
+// The map is Studio's own, so the contract's fixtures stay out of Studio's server; src/roles.test.ts
+// checks it against the contract's operations, so a role changed there fails Studio's tests.
+import type { OverviewBody } from "./api.ts";
+import { t } from "./strings.ts";
+
+export type StudioRole = OverviewBody["viewer_roles"][number];
+
+export const OPERATION_ROLES = {
+  getStudioOverview: ["admin", "support", "finance"],
+  listStudioLocalities: ["admin", "support"],
+  previewGeographyChange: ["admin"],
+  applyGeographyChange: ["admin"],
+  listGeographyChanges: ["admin", "support"],
+  listStudioVerifications: ["admin", "support"],
+  getStudioVerification: ["admin", "support"],
+  createDocumentReadUrl: ["admin"],
+  decideVerification: ["admin"],
+  getStudioCatalogProposal: ["admin"],
+  decideCatalogSubmission: ["admin"],
+  listStudioCatalogSubmissions: ["admin"],
+  getStudioCatalogSuggestion: ["admin"],
+  decideCatalogSuggestion: ["admin"],
+  previewVariantMerge: ["admin"],
+  mergeVariants: ["admin"],
+  listFeatureSwitches: ["admin"],
+  previewFeatureSwitch: ["admin"],
+  applyFeatureSwitch: ["admin"],
+  listFeatureSwitchChanges: ["admin"],
+  listStudioMerchants: ["admin"],
+  listStudioStaff: ["admin"],
+  listStudioCategories: ["admin"],
+  listStudioCatalog: ["admin"],
+  getStudioCatalogEntry: ["admin"],
+  previewCatalogPublish: ["admin"],
+  publishCatalogEntry: ["admin"],
+  discardCatalogDraft: ["admin"],
+  saveCatalogVersion: ["admin"],
+  createCatalogFamily: ["admin"],
+  createCatalogVariant: ["admin"],
+  previewCatalogArchive: ["admin"],
+  archiveCatalogEntry: ["admin"],
+  createStudioCategory: ["admin"],
+  getStudioCategory: ["admin"],
+  saveCategorySchemaDraft: ["admin"],
+  publishCategorySchema: ["admin"],
+  listStudioShopTypes: ["admin"],
+  createShopType: ["admin"],
+  updateShopType: ["admin"],
+  previewShopType: ["admin"],
+  searchStudioAccounts: ["support", "admin"],
+  createStudioSupportCase: ["support", "admin"],
+  openStudioAccount: ["support", "admin"],
+  getStudioAccount: ["support", "admin"],
+  revokeStudioAccountSessions: ["support", "admin"],
+  recordStudioAccountRequest: ["support", "admin"],
+  listStudioSupportCases: ["support", "admin"],
+  getStudioSupportCase: ["support", "admin"],
+  updateStudioSupportCase: ["support", "admin"],
+  resolveStudioSupportCase: ["admin"],
+  listStudioReviewReports: ["support", "admin"],
+  getStudioReviewReport: ["support", "admin"],
+  decideStudioReviewReport: ["admin"],
+  listStudioIntentReports: ["support", "admin"],
+  getStudioIntent: ["support", "admin"],
+  previewStudioIntentRemoval: ["support", "admin"],
+  dismissStudioIntentReports: ["admin"],
+  removeStudioIntent: ["admin"],
+  listStudioMessageReports: ["support", "admin"],
+  getStudioMessageReport: ["support", "admin"],
+  decideStudioMessageReport: ["admin"],
+  createStudioCatalogUpload: ["admin"],
+  listStudioCatalogImages: ["admin"],
+  getStudioCatalogImage: ["admin"],
+  createCatalogImageReadUrl: ["admin"],
+  decideCatalogImage: ["admin"],
+  revokeCatalogImage: ["admin"],
+  getStudioAiModels: ["admin"],
+  getStudioAiBudget: ["admin", "finance"],
+  getStudioAiUsage: ["admin", "finance"],
+  listStudioUnmetSearches: ["admin", "support"],
+  getStudioCatalogMeasures: ["admin"],
+} as const satisfies Readonly<Record<string, readonly StudioRole[]>>;
+
+export type StudioOperation = keyof typeof OPERATION_ROLES;
+
+/** True when one of the viewer's roles may call the operation. Unknown roles (null) allow
+ * nothing: Studio then shows no action, and the API decides what the page can read. */
+export function allows(roles: readonly StudioRole[] | null, operation: StudioOperation): boolean {
+  if (roles === null) return false;
+  const permitted: readonly StudioRole[] = OPERATION_ROLES[operation];
+  return roles.some((role) => permitted.includes(role));
+}
+
+/** Paramètres' first page the viewer may read, in the rail's order (ux §01): S14's switches, then
+ * Modèles et consignes, then Budget IA (finance reads the budget alone); Accès de l'équipe, admin's
+ * as the switches are, is never first. Unknown roles, and roles with none of these pages, open the
+ * switches, whose page answers for its own roles (T6). */
+export function settingsPage(roles: readonly StudioRole[] | null): string {
+  if (allows(roles, "listFeatureSwitches")) return "/parametres/interrupteurs";
+  if (allows(roles, "getStudioAiModels")) return "/parametres/ia/modeles";
+  if (allows(roles, "getStudioAiBudget")) return "/parametres/ia/budget";
+  return "/parametres/interrupteurs";
+}
+
+const ALL = new Intl.ListFormat("fr-FR", { style: "long", type: "conjunction" });
+const EITHER = new Intl.ListFormat("fr-FR", { style: "long", type: "disjunction" });
+
+/** The roles' names, "Administration et Finances" (`all`) or "Administration ou Support" (`either`). */
+export function roleNames(roles: readonly StudioRole[], join: "all" | "either" = "all"): string {
+  const names = roles.map((role) => t(`overview.role.${role}`));
+  return (join === "all" ? ALL : EITHER).format(names);
+}

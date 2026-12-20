@@ -1,0 +1,1 @@
+Propositions pour décision du fondateur. Grille 24 × 24 ; trait 1,8 ; extrémités et angles arrondis ; forest #14533C existant. SVG vectoriels et PNG transparents 48 × 48 (2×). Aucun master de marque remplacé. Les noms de fichiers et le dossier portent explicitement le statut proposé.

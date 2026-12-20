@@ -1,0 +1,4295 @@
+{
+  "required_frames": 55,
+  "reference_compositions": 7,
+  "checks_passed": 844,
+  "checks": [
+    {
+      "label": "Exact 55 titles and order",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "No initial layout findings",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "55 main PDF pages",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Exact bookmark order",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F01 PNG 2x, title and size",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F01 logical PDF points",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F01 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F01 embedded Source Sans 3",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F01 editable SVG text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F02 PNG 2x, title and size",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F02 logical PDF points",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F02 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F02 embedded Source Sans 3",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F02 editable SVG text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F03 PNG 2x, title and size",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F03 logical PDF points",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F03 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F03 embedded Source Sans 3",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F03 editable SVG text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F04 PNG 2x, title and size",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F04 logical PDF points",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F04 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F04 embedded Source Sans 3",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F04 editable SVG text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F05 PNG 2x, title and size",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F05 logical PDF points",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F05 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F05 embedded Source Sans 3",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F05 editable SVG text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F06 PNG 2x, title and size",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F06 logical PDF points",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F06 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F06 embedded Source Sans 3",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F06 editable SVG text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F07 PNG 2x, title and size",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F07 logical PDF points",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F07 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F07 embedded Source Sans 3",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F07 editable SVG text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F08 PNG 2x, title and size",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F08 logical PDF points",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F08 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F08 embedded Source Sans 3",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F08 editable SVG text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F09 PNG 2x, title and size",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F09 logical PDF points",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F09 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F09 embedded Source Sans 3",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F09 editable SVG text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F10 PNG 2x, title and size",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F10 logical PDF points",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F10 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F10 embedded Source Sans 3",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F10 editable SVG text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F11 PNG 2x, title and size",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F11 logical PDF points",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F11 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F11 embedded Source Sans 3",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F11 editable SVG text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F12 PNG 2x, title and size",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F12 logical PDF points",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F12 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F12 embedded Source Sans 3",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F12 editable SVG text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F13 PNG 2x, title and size",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F13 logical PDF points",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F13 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F13 embedded Source Sans 3",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F13 editable SVG text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F14 PNG 2x, title and size",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F14 logical PDF points",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F14 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F14 embedded Source Sans 3",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F14 editable SVG text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F15 PNG 2x, title and size",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F15 logical PDF points",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F15 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F15 embedded Source Sans 3",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F15 editable SVG text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F16 PNG 2x, title and size",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F16 logical PDF points",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F16 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F16 embedded Source Sans 3",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F16 editable SVG text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F17 PNG 2x, title and size",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F17 logical PDF points",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F17 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F17 embedded Source Sans 3",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F17 editable SVG text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F18 PNG 2x, title and size",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F18 logical PDF points",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F18 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F18 embedded Source Sans 3",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F18 editable SVG text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F19 PNG 2x, title and size",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F19 logical PDF points",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F19 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F19 embedded Source Sans 3",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F19 editable SVG text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F20 PNG 2x, title and size",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F20 logical PDF points",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F20 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F20 embedded Source Sans 3",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F20 editable SVG text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F21 PNG 2x, title and size",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F21 logical PDF points",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F21 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F21 embedded Source Sans 3",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F21 editable SVG text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F22 PNG 2x, title and size",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F22 logical PDF points",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F22 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F22 embedded Source Sans 3",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F22 editable SVG text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F23 PNG 2x, title and size",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F23 logical PDF points",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F23 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F23 embedded Source Sans 3",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F23 editable SVG text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F24 PNG 2x, title and size",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F24 logical PDF points",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F24 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F24 embedded Source Sans 3",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F24 editable SVG text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F25 PNG 2x, title and size",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F25 logical PDF points",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F25 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F25 embedded Source Sans 3",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F25 editable SVG text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F26 PNG 2x, title and size",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F26 logical PDF points",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F26 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F26 embedded Source Sans 3",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F26 editable SVG text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F27 PNG 2x, title and size",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F27 logical PDF points",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F27 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F27 embedded Source Sans 3",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F27 editable SVG text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F28 PNG 2x, title and size",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F28 logical PDF points",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F28 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F28 embedded Source Sans 3",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F28 editable SVG text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F29 PNG 2x, title and size",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F29 logical PDF points",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F29 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F29 embedded Source Sans 3",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F29 editable SVG text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F30 PNG 2x, title and size",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F30 logical PDF points",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F30 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F30 embedded Source Sans 3",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F30 editable SVG text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F31 PNG 2x, title and size",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F31 logical PDF points",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F31 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F31 embedded Source Sans 3",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F31 editable SVG text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F32 PNG 2x, title and size",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F32 logical PDF points",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F32 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F32 embedded Source Sans 3",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F32 editable SVG text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F33 PNG 2x, title and size",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F33 logical PDF points",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F33 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F33 embedded Source Sans 3",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F33 editable SVG text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F34 PNG 2x, title and size",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F34 logical PDF points",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F34 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F34 embedded Source Sans 3",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F34 editable SVG text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F35 PNG 2x, title and size",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F35 logical PDF points",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F35 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F35 embedded Source Sans 3",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F35 editable SVG text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F36 PNG 2x, title and size",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F36 logical PDF points",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F36 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F36 embedded Source Sans 3",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F36 editable SVG text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F37 PNG 2x, title and size",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F37 logical PDF points",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F37 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F37 embedded Source Sans 3",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F37 editable SVG text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F38 PNG 2x, title and size",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F38 logical PDF points",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F38 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F38 embedded Source Sans 3",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F38 editable SVG text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F39 PNG 2x, title and size",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F39 logical PDF points",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F39 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F39 embedded Source Sans 3",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F39 editable SVG text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F40 PNG 2x, title and size",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F40 logical PDF points",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F40 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F40 embedded Source Sans 3",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F40 editable SVG text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F41 PNG 2x, title and size",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F41 logical PDF points",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F41 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F41 embedded Source Sans 3",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F41 editable SVG text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F42 PNG 2x, title and size",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F42 logical PDF points",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F42 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F42 embedded Source Sans 3",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F42 editable SVG text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F43 PNG 2x, title and size",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F43 logical PDF points",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F43 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F43 embedded Source Sans 3",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F43 editable SVG text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F44 PNG 2x, title and size",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F44 logical PDF points",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F44 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F44 embedded Source Sans 3",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F44 editable SVG text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F45 PNG 2x, title and size",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F45 logical PDF points",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F45 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F45 embedded Source Sans 3",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F45 editable SVG text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F46 PNG 2x, title and size",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F46 logical PDF points",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F46 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F46 embedded Source Sans 3",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F46 editable SVG text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F47 PNG 2x, title and size",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F47 logical PDF points",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F47 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F47 embedded Source Sans 3",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F47 editable SVG text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F48 PNG 2x, title and size",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F48 logical PDF points",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F48 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F48 embedded Source Sans 3",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F48 editable SVG text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F49 PNG 2x, title and size",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F49 logical PDF points",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F49 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F49 embedded Source Sans 3",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F49 editable SVG text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F50 PNG 2x, title and size",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F50 logical PDF points",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F50 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F50 embedded Source Sans 3",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F50 editable SVG text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F51 PNG 2x, title and size",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F51 logical PDF points",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F51 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F51 embedded Source Sans 3",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F51 editable SVG text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F52 PNG 2x, title and size",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F52 logical PDF points",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F52 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F52 embedded Source Sans 3",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F52 editable SVG text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F53 PNG 2x, title and size",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F53 logical PDF points",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F53 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F53 embedded Source Sans 3",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F53 editable SVG text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F54 PNG 2x, title and size",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F54 logical PDF points",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F54 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F54 embedded Source Sans 3",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F54 editable SVG text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F55 PNG 2x, title and size",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F55 logical PDF points",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F55 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F55 embedded Source Sans 3",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F55 editable SVG text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "SourceSans3-Semibold.ttf tabular default figures",
+      "passed": true,
+      "detail": [
+        513,
+        513,
+        513,
+        513,
+        513,
+        513,
+        513,
+        513,
+        513,
+        513
+      ]
+    },
+    {
+      "label": "SourceSans3-Regular.ttf tabular default figures",
+      "passed": true,
+      "detail": [
+        497,
+        497,
+        497,
+        497,
+        497,
+        497,
+        497,
+        497,
+        497,
+        497
+      ]
+    },
+    {
+      "label": "SourceSans3-Bold.ttf tabular default figures",
+      "passed": true,
+      "detail": [
+        528,
+        528,
+        528,
+        528,
+        528,
+        528,
+        528,
+        528,
+        528,
+        528
+      ]
+    },
+    {
+      "label": "source hash design/reference/INVENTORY.md",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash apps/mobile/strings/pro.json",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash docs/mon-bro-uiux-spec-v1.md",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash docs/mon-bro-build-spec-v1.md",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash docs/mon-bro-brand-guide-v1.md",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash docs/mon-bro-catalog-ai-spec-v1.md",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash docs/mon-bro-ai-shopping-spec-v1.1.md",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash docs/INVARIANTS.md",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash docs/QUESTIONS.md",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash design/reference/brand/tokens/mon_bro.json",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash main/47e05e3/app/shots/M01-photo-refusee-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash main/47e05e3/app/shots/M01-pieces-demandees-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash main/47e05e3/app/shots/M01-dossier-incomplet-pieces-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash main/47e05e3/app/shots/M02-informations-demandees-envoi-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash main/47e05e3/app/shots/M03-garder-les-brouillons-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash main/47e05e3/app/shots/M03-acces-refuse-demandes-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash main/47e05e3/app/shots/M03-acces-refuse-equipe-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash main/47e05e3/app/shots/M03-acces-refuse-ventes-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash main/47e05e3/app/shots/M05-liste-etats-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash main/47e05e3/app/shots/M05-liste-hors-ligne-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash main/47e05e3/app/shots/M05-en-pause-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash main/47e05e3/app/shots/M05-demande-introuvable-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash main/47e05e3/app/shots/M06-redaction-erreurs-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash main/47e05e3/app/shots/M06-offre-envoyee-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash main/47e05e3/app/shots/M06-retrait-a-confirmer-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash main/47e05e3/app/shots/M06-offre-retiree-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash main/47e05e3/app/shots/M06-offre-expiree-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash main/47e05e3/app/shots/M06-offres-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash main/47e05e3/app/shots/M06-conversation-fermee-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash main/47e05e3/app/shots/M06-conversation-signaler-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash main/47e05e3/app/shots/M06-conversation-signalement-non-confirme-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash main/47e05e3/app/shots/M06-conversation-sans-offre-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash main/47e05e3/app/shots/M07-catalogue-partage-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash main/47e05e3/app/shots/M07-ma-proposition-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash main/47e05e3/app/shots/M07-proposition-non-enregistree-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash main/47e05e3/app/shots/M07-proposition-rejetee-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash main/47e05e3/app/shots/M07-proposition-retiree-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash main/47e05e3/app/shots/M07-retirer-proposition-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash main/47e05e3/app/shots/M11-stock-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash main/47e05e3/app/shots/M11-hors-connexion-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash main/47e05e3/app/shots/M11-reference-fusionnee-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash main/47e05e3/app/shots/M11-comptage-etat-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash main/47e05e3/app/shots/M11-stock-manquant-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash main/47e05e3/app/shots/M11-historique-manquant-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash main/47e05e3/app/shots/M12-dossier-et-ecart-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash main/47e05e3/app/shots/M12-hors-ligne-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash main/47e05e3/app/shots/M12-echec-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash main/47e05e3/app/shots/M12-introuvable-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash main/47e05e3/app/shots/M17-comptoir-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash main/47e05e3/app/shots/M17-retrait-remise-confirmee-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash main/47e05e3/app/shots/M17-retrait-montant-modifie-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash main/47e05e3/app/shots/M17-retrait-remise-suspendue-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash main/47e05e3/app/shots/M17-retrait-trop-d-essais-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash main/47e05e3/app/shots/M17-retrait-introuvable-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash main/47e05e3/app/shots/M20-aucune-entreprise-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash main/47e05e3/app/shots/M20-entreprise-sur-ce-telephone-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash main/47e05e3/app/shots/M20-fiche-hors-connexion-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash main/47e05e3/app/shots/M20-apercu-restreint-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash main/47e05e3/app/shots/M20-ajouter-une-boutique-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash main/47e05e3/app/shots/M20-invitation-en-attente-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash main/47e05e3/app/shots/M21-equipe-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash main/47e05e3/app/shots/M21-invitation-enregistree-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash main/47e05e3/app/shots/M21-retirer-l-acces-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash main/47e05e3/app/shots/M21-droits-acces-retire-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "source hash main/47e05e3/app/shots/M21-invitation-retiree-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "text contrast #172D25 / #FFFEFA",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "text contrast #4C6255 / #FFFEFA",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "text contrast #4C6255 / #FAF8F2",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "text contrast #FAF8F2 / #14533C",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "text contrast #14533C / #FFFEFA",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "text contrast #9D3024 / #FFFEFA",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M01-photo-refusee privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M01-photo-refusee no real photograph",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M01-photo-refusee Android Back",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M01-pieces-demandees privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M01-pieces-demandees no real photograph",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M01-pieces-demandees Android Back",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M01-dossier-incomplet-pieces privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M01-dossier-incomplet-pieces no real photograph",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M01-dossier-incomplet-pieces Android Back",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M02-informations-demandees-envoi privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M02-informations-demandees-envoi no real photograph",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M02-informations-demandees-envoi Android Back",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M03-garder-les-brouillons privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M03-garder-les-brouillons no real photograph",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M03-garder-les-brouillons Android Back",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M03-acces-refuse-demandes privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M03-acces-refuse-demandes no real photograph",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M03-acces-refuse-demandes Android Back",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M03-acces-refuse-equipe privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M03-acces-refuse-equipe no real photograph",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M03-acces-refuse-equipe Android Back",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M03-acces-refuse-ventes privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M03-acces-refuse-ventes no real photograph",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M03-acces-refuse-ventes Android Back",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M05-liste-etats privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M05-liste-etats no real photograph",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M05-liste-etats Android Back",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M05-liste-hors-ligne privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M05-liste-hors-ligne no real photograph",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M05-liste-hors-ligne Android Back",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M05-en-pause privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M05-en-pause no real photograph",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M05-en-pause Android Back",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M05-demande-introuvable privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M05-demande-introuvable no real photograph",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M05-demande-introuvable Android Back",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M06-redaction-erreurs privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M06-redaction-erreurs no real photograph",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M06-redaction-erreurs Android Back",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M06-offre-envoyee privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M06-offre-envoyee no real photograph",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M06-offre-envoyee Android Back",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M06-retrait-a-confirmer privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M06-retrait-a-confirmer no real photograph",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M06-retrait-a-confirmer Android Back",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M06-offre-retiree privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M06-offre-retiree no real photograph",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M06-offre-retiree Android Back",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M06-offre-expiree privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M06-offre-expiree no real photograph",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M06-offre-expiree Android Back",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M06-offres privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M06-offres no real photograph",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M06-offres Android Back",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M06-conversation-fermee privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M06-conversation-fermee no real photograph",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M06-conversation-fermee Android Back",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M06-conversation-signaler privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M06-conversation-signaler no real photograph",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M06-conversation-signaler Android Back",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M06-conversation-signalement-non-confirme privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M06-conversation-signalement-non-confirme no real photograph",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M06-conversation-signalement-non-confirme Android Back",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M06-conversation-sans-offre privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M06-conversation-sans-offre no real photograph",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M06-conversation-sans-offre Android Back",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M07-catalogue-partage privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M07-catalogue-partage no real photograph",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M07-catalogue-partage Android Back",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M07-ma-proposition privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M07-ma-proposition no real photograph",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M07-ma-proposition Android Back",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M07-proposition-non-enregistree privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M07-proposition-non-enregistree no real photograph",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M07-proposition-non-enregistree Android Back",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M07-proposition-rejetee privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M07-proposition-rejetee no real photograph",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M07-proposition-rejetee Android Back",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M07-proposition-retiree privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M07-proposition-retiree no real photograph",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M07-proposition-retiree Android Back",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M07-retirer-proposition privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M07-retirer-proposition no real photograph",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M07-retirer-proposition Android Back",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M11-stock privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M11-stock no real photograph",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M11-stock Android Back",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M11-hors-connexion privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M11-hors-connexion no real photograph",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M11-hors-connexion Android Back",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M11-reference-fusionnee privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M11-reference-fusionnee no real photograph",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M11-reference-fusionnee Android Back",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M11-comptage-etat privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M11-comptage-etat no real photograph",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M11-comptage-etat Android Back",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M11-stock-manquant privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M11-stock-manquant no real photograph",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M11-stock-manquant Android Back",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M11-historique-manquant privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M11-historique-manquant no real photograph",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M11-historique-manquant Android Back",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M12-dossier-et-ecart privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M12-dossier-et-ecart no real photograph",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M12-dossier-et-ecart Android Back",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M12-hors-ligne privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M12-hors-ligne no real photograph",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M12-hors-ligne Android Back",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M12-echec privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M12-echec no real photograph",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M12-echec Android Back",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M12-introuvable privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M12-introuvable no real photograph",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M12-introuvable Android Back",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M17-comptoir privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M17-comptoir no real photograph",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M17-comptoir Android Back",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M17-retrait-remise-confirmee privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M17-retrait-remise-confirmee no real photograph",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M17-retrait-remise-confirmee Android Back",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M17-retrait-montant-modifie privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M17-retrait-montant-modifie no real photograph",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M17-retrait-montant-modifie Android Back",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M17-retrait-remise-suspendue privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M17-retrait-remise-suspendue no real photograph",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M17-retrait-remise-suspendue Android Back",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M17-retrait-trop-d-essais privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M17-retrait-trop-d-essais no real photograph",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M17-retrait-trop-d-essais Android Back",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M17-retrait-introuvable privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M17-retrait-introuvable no real photograph",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M17-retrait-introuvable Android Back",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M20-aucune-entreprise privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M20-aucune-entreprise no real photograph",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M20-aucune-entreprise Android Back",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M20-entreprise-sur-ce-telephone privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M20-entreprise-sur-ce-telephone no real photograph",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M20-entreprise-sur-ce-telephone Android Back",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M20-fiche-hors-connexion privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M20-fiche-hors-connexion no real photograph",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M20-fiche-hors-connexion Android Back",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M20-apercu-restreint privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M20-apercu-restreint no real photograph",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M20-apercu-restreint Android Back",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M20-ajouter-une-boutique privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M20-ajouter-une-boutique no real photograph",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M20-ajouter-une-boutique Android Back",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M20-invitation-en-attente privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M20-invitation-en-attente no real photograph",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M20-invitation-en-attente Android Back",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M21-equipe privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M21-equipe no real photograph",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M21-equipe Android Back",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M21-invitation-enregistree privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M21-invitation-enregistree no real photograph",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M21-invitation-enregistree Android Back",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M21-retirer-l-acces privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M21-retirer-l-acces no real photograph",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M21-retirer-l-acces Android Back",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M21-droits-acces-retire privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M21-droits-acces-retire no real photograph",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M21-droits-acces-retire Android Back",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M21-invitation-retiree privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M21-invitation-retiree no real photograph",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M21-invitation-retiree Android Back",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M03-acces-refuse-demandes no subject details",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M03-acces-refuse-equipe no subject details",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M03-acces-refuse-ventes no subject details",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M05-demande-introuvable no subject details",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M12-introuvable no subject details",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M17-retrait-introuvable no subject details",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Owner-only team denial excludes rights request",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "No code input in handover receipt",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "No action to revoke already revoked access",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Pending proposal distinct slug annotation",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Merged reference offers successor, no save",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Stock shortage conservation",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M01-photo-refusee exact copy Ce fichier n’a pas pu être lu : choisissez-en un autre.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M01-photo-refusee exact copy Ajouter une photo",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M01-photo-refusee exact copy Prendre une photo",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F01 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F01 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F01 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F01 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M01-pieces-demandees exact copy Pièce d’identité",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M01-pieces-demandees exact copy Justificatif de la boutique",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M01-pieces-demandees exact copy Document choisi, envoyé avec le dossier.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M01-pieces-demandees exact copy Ajoutez ce document pour soumettre le dossier.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F02 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F02 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F02 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F02 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Documents have no filename or preview",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F03 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F03 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F03 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F03 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M02-informations-demandees-envoi exact copy Envoi…",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M02-informations-demandees-envoi exact copy Photo choisie, envoyée avec les éléments demandés.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F04 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F04 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F04 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F04 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Sending holds all upload actions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M03-garder-les-brouillons exact copy Garder les brouillons pour Pissy ?",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M03-garder-les-brouillons exact copy Vous avez 2 brouillons en cours pour Wend Électronique à Pissy.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M03-garder-les-brouillons exact copy Garder les brouillons",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M03-garder-les-brouillons exact copy Supprimer et changer",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F05 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F05 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F05 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F05 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F06 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F06 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F06 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F06 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F07 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F07 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F07 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F07 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F08 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F08 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F08 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F08 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M05-liste-etats exact copy Offre envoyée",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M05-liste-etats exact copy À reconfirmer",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M05-liste-etats exact copy En pause",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M05-liste-etats exact copy Demande indisponible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F09 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F09 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F09 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F09 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F10 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F10 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F10 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F10 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M05-en-pause exact copy La recherche ne reçoit pas de nouvelle offre pour le moment.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F11 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F11 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F11 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F11 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F12 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F12 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F12 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F12 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F13 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F13 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F13 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F13 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F14 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F14 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F14 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F14 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M06-retrait-a-confirmer exact copy L’acheteur ne pourra plus la réserver. Ce retrait est définitif.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F15 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F15 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F15 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F15 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F16 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F16 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F16 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F16 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M06-offre-expiree exact copy Votre offre a expiré le 4 décembre à 18 h",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M06-offre-expiree exact copy Réviser mon offre",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F17 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F17 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F17 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F17 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F18 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F18 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F18 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F18 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M06-conversation-fermee exact copy Cette demande n’est plus ouverte à votre boutique. Vous pouvez encore relire la conversation.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F19 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F19 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F19 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F19 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Closed thread has no composer",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M06-conversation-signaler exact copy Pourquoi signalez-vous ce message ?",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M06-conversation-signaler exact copy Contenu interdit",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M06-conversation-signaler exact copy Coordonnées personnelles",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M06-conversation-signaler exact copy Propos abusifs",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M06-conversation-signaler exact copy Publicité ou spam",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M06-conversation-signaler exact copy Autre motif",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M06-conversation-signaler exact copy L’acheteur ne saura pas que vous avez signalé ce message.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F20 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F20 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F20 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F20 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M06-conversation-signalement-non-confirme exact copy Vos saisies sont conservées sur cet écran. Réessayez plus tard.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F21 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F21 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F21 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F21 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Uncertain report retries same body once in fixture",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F22 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F22 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F22 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F22 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Pre-offer thread has no commercial rows",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Pre-offer message keeps one command and branch",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F23 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F23 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F23 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F23 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F24 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F24 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F24 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F24 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M07-proposition-non-enregistree exact copy Produit non enregistré dans votre boutique",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M07-proposition-non-enregistree exact copy Choisir ce produit pour ma boutique",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F25 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F25 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F25 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F25 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F26 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F26 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F26 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F26 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F27 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F27 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F27 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F27 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F28 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F28 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F28 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F28 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F29 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F29 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F29 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F29 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F30 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F30 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F30 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F30 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M11-reference-fusionnee exact copy Rien n’a été enregistré.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M11-reference-fusionnee exact copy Ouvrir la référence qui la remplace",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F31 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F31 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F31 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F31 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M11-comptage-etat exact copy Choisissez l’état de l’article.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F32 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F32 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F32 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F32 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Unchosen condition hides counts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Unchosen condition blocks count",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Condition selection reveals counts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Valid explicit count enables action",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M11-stock-manquant exact copy Stock libre · 0 · Manquant · 2",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F33 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F33 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F33 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F33 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M11-historique-manquant exact copy Manquant pour les réservations",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M11-historique-manquant exact copy Vérification nécessaire",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F34 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F34 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F34 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F34 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M12-dossier-et-ecart exact copy Un dossier d’assistance est ouvert : cette réservation ne peut pas être remise avant sa décision.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M12-dossier-et-ecart exact copy Écart de stock : le stock compté ne couvre pas cette réservation.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M12-dossier-et-ecart exact copy Annulées",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M12-dossier-et-ecart exact copy Retirées",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M12-dossier-et-ecart exact copy Clôturées",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F35 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F35 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F35 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F35 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F36 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F36 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F36 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F36 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F37 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F37 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F37 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F37 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F38 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F38 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F38 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F38 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F39 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F39 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F39 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F39 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F40 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F40 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F40 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F40 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Confirmed handover no credential control",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M17-retrait-montant-modifie exact copy Le montant à encaisser a changé. Vérifiez-le avec le client avant de confirmer.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F41 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F41 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F41 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F41 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Amount refresh clears acknowledgement",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "New code alone cannot confirm changed amount",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Explicit new amount acknowledgement enables",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Fixture handover one operation and amount version",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F42 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F42 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F42 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F42 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Held handover no confirmation input",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M17-retrait-trop-d-essais exact copy Trop d’essais pour cette remise. Réessayez dans 00:42.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F43 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F43 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F43 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F43 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Throttle forgets code, keeps receipt and tick",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F44 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F44 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F44 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F44 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F45 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F45 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F45 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F45 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F46 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F46 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F46 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F46 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F47 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F47 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F47 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F47 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Storefront offline cannot save",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F48 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F48 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F48 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F48 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F49 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F49 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F49 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F49 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F50 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F50 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F50 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F50 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F51 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F51 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F51 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F51 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M21-invitation-enregistree exact copy Aucun message n’est envoyé à ce numéro.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F52 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F52 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F52 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F52 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F53 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F53 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F53 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F53 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "M21-droits-acces-retire exact copy Retrait · 2 décembre à 16:20",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F54 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F54 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F54 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F54 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F55 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F55 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F55 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F55 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R01 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R01 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R01 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R01 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R02 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R02 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R02 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R02 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R03 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R03 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R03 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R03 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R04 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R04 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R04 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R04 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R05 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R05 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R05 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R05 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R06 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R06 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R06 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R06 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R07 48-point targets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R07 coral is not body text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R07 French no-break spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R07 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "No JavaScript errors",
+      "passed": true,
+      "detail": []
+    }
+  ],
+  "layout_findings": [],
+  "javascript_errors": [],
+  "text_contrast": [
+    {
+      "foreground": "#172D25",
+      "background": "#FFFEFA",
+      "ratio": 14.47
+    },
+    {
+      "foreground": "#4C6255",
+      "background": "#FFFEFA",
+      "ratio": 6.53
+    },
+    {
+      "foreground": "#4C6255",
+      "background": "#FAF8F2",
+      "ratio": 6.21
+    },
+    {
+      "foreground": "#FAF8F2",
+      "background": "#14533C",
+      "ratio": 8.48
+    },
+    {
+      "foreground": "#14533C",
+      "background": "#FFFEFA",
+      "ratio": 8.92
+    },
+    {
+      "foreground": "#9D3024",
+      "background": "#FFFEFA",
+      "ratio": 7.22
+    }
+  ],
+  "scope": "Export and local design fixture checks; no production payment, permission or idempotency verification"
+}

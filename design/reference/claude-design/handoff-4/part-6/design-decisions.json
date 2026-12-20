@@ -1,0 +1,34 @@
+{
+  "required_states": 55,
+  "reference_compositions": 7,
+  "new_tokens": [],
+  "proposed_icons": [
+    {
+      "file": "proposed-icons/Mon_Bro_Proposed_Refresh.svg",
+      "purpose": "Actualiser",
+      "status": "founder decision pending; main frames retain existing warning triangle"
+    },
+    {
+      "file": "proposed-icons/Mon_Bro_Proposed_Cycle.svg",
+      "purpose": "Reconfirmer",
+      "status": "founder decision pending; main frames retain existing warning triangle"
+    }
+  ],
+  "conversation_entry": {
+    "placement": "M05 detail dock, secondary full width immediately above primary Préparer une offre",
+    "reference": "R01",
+    "available_before_first_offer": true
+  },
+  "merged_reference_next_action": {
+    "dock": true,
+    "frame": "F31",
+    "no_save_on_old_reference": true
+  },
+  "component_extensions": {
+    "reservation_movements": "Existing movement rows, source Mon Bro, preserve physical versus reserved ledger meaning",
+    "other_condition_count": "Secondary explicit condition-specific action, never an inferred quantity",
+    "no_requests_link": "Mes produits below empty panel, no category-only access",
+    "brands_failure": "Inline brand-area notice, retain results and selections",
+    "existing_product_condition": "Information panel, manage availability in Mes produits, block duplicate registration"
+  }
+}

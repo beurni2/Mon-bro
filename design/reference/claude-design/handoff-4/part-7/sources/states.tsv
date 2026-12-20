@@ -1,0 +1,59 @@
+S02 / Proposition / échanges	S02-proposition-echanges
+S02 / Proposition / sans consentement	S02-proposition-sans-consentement
+S02 / Proposition / en attente de la boutique	S02-proposition-en-attente-de-la-boutique
+S02 / Proposition retirée	S02-proposition-retiree
+S02 / Proposition approuvée / non inscrite	S02-proposition-non-inscrite
+S02 / Proposition / sans version	S02-proposition-sans-version
+S02 / Approbation	S02-approbation
+S02 / Approbation / variante préparée	S02-approbation-preparee
+S02 / Demande envoyée	S02-demande-envoyee
+S02 / Version modifiée	S02-version-modifiee
+S02 / Variante refusée	S02-variante-refusee
+S02 / Nouvelle variante / Famille	S02-nouvelle-variante-famille
+S02 / Nouvelle variante / Proposition	S02-nouvelle-variante-proposition
+S02 / Variante / Proposition	S02-variante-proposition
+S02 / Suggestion	S02-suggestion
+S02 / Suggestion résolue	S02-suggestion-resolue
+S02 / Suggestion / Résolution	S02-suggestion-resolution
+S02 / Suggestion / Précision	S02-suggestion-precision
+S02 / Suggestion / Refus	S02-suggestion-refus
+S02 / Suggestion / Décision enregistrée	S02-suggestion-decision-enregistree
+S02 / Suggestion modifiée	S02-suggestion-modifiee
+S02 / Suggestion déjà décidée	S02-suggestion-deja-decidee
+S02 / Nouvelle famille	S02-nouvelle-famille
+S02 / Nouvelle variante	S02-nouvelle-variante
+S02 / Brouillon enregistré	S02-brouillon-enregistre
+S02 / Champ refusé	S02-champ-refuse
+S02 / Modifiée entre-temps	S02-modifiee-entre-temps
+S02 / Publication / déjà au catalogue	S02-publication-deja-au-catalogue
+S02 / Publication / nom refusé	S02-publication-nom-refuse
+S02 / Vérifications changées	S02-verifications-changees
+S02 / Archivage périmé	S02-archivage-perime
+S02 / Entrée archivée	S02-entree-archivee
+S02 / Archivage sans réponse	S02-archivage-sans-reponse
+S02 / Archivage aperçu indisponible	S02-archivage-apercu-indisponible
+S02 / Archivage impossible	S02-archivage-impossible
+S02 / Brouillon du schéma	S02-schema-brouillon
+S02 / Schéma champ refusé	S02-schema-champ-refuse
+S02 / Schéma modifié entre-temps	S02-schema-modifie-entre-temps
+S02 / Schéma sans réponse	S02-schema-sans-reponse
+S02 / Schéma déjà publié	S02-schema-deja-publie
+S02 / Nouvelle catégorie	S02-nouvelle-categorie
+S02 / Arbre vide	S02-schemas-vide
+S02 / Nouveau type de boutique	S02-nouveau-type
+S02 / Photothèque / vide	S02-phototheque-vide
+S02 / Photothèque / aucun résultat	S02-phototheque-aucun-resultat
+S02 / Ajouter une photo	S02-ajouter-une-photo
+S02 / Ajouter une photo / interrompue	S02-ajouter-une-photo-interrompue
+S02 / Photo / vérification	S02-photo-verification
+S02 / Photo / fichier refusé	S02-photo-fichier-refuse
+S02 / Photo approuvée	S02-photo-approuvee
+S02 / Photo refusée	S02-photo-refusee
+S02 / Photo retirée / fiche	S02-photo-retiree-fiche
+S02 / Approbation d'une photo / conflit	S02-approbation-d-une-photo-conflit
+S02 / Approbation d'une photo / original indisponible	S02-photo-original-indisponible
+S02 / Retirer une image	S02-retirer-une-image
+S02 / Retirer une image / sans réponse	S02-retrait-sans-reponse
+S02 / Retirer une image / remplacement refusé	S02-retrait-remplacement-refuse
+S02 / Image déjà retirée	S02-image-deja-retiree
+S02 / Variante / image	S02-variante-image

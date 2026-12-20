@@ -1,0 +1,53 @@
+{
+  "purpose": "Reference variants of the 27 required states; not extra numbered frames",
+  "artboards": [
+    {
+      "key": "V01",
+      "title": "B23 / Nouveau code / Confirmé",
+      "slug": "B23-nouveau-code-confirme",
+      "width": 390,
+      "height": 1238,
+      "png": "png/variants/V01-B23-nouveau-code-confirme.png",
+      "html": "editable/variants/V01-B23-nouveau-code-confirme.html",
+      "pdf": "variants/V01-B23-nouveau-code-confirme.pdf",
+      "fee_label_lines": null,
+      "kind": "state_variant"
+    },
+    {
+      "key": "V02",
+      "title": "B24 / Frais / Libellé long",
+      "slug": "B24-frais-libelle-long",
+      "width": 390,
+      "height": 458,
+      "png": "png/variants/V02-B24-frais-libelle-long.png",
+      "html": "editable/variants/V02-B24-frais-libelle-long.html",
+      "pdf": "variants/V02-B24-frais-libelle-long.pdf",
+      "fee_label_lines": 2,
+      "kind": "component"
+    },
+    {
+      "key": "V03",
+      "title": "B22 / Réservations hors ligne / Aucune lecture",
+      "slug": "B22-reservations-hors-ligne-aucune-lecture",
+      "width": 390,
+      "height": 844,
+      "png": "png/variants/V03-B22-reservations-hors-ligne-aucune-lecture.png",
+      "html": "editable/variants/V03-B22-reservations-hors-ligne-aucune-lecture.html",
+      "pdf": "variants/V03-B22-reservations-hors-ligne-aucune-lecture.pdf",
+      "fee_label_lines": null,
+      "kind": "state_variant"
+    },
+    {
+      "key": "V04",
+      "title": "B03 / Service indisponible",
+      "slug": "B03-service-indisponible",
+      "width": 390,
+      "height": 844,
+      "png": "png/variants/V04-B03-service-indisponible.png",
+      "html": "editable/variants/V04-B03-service-indisponible.html",
+      "pdf": "variants/V04-B03-service-indisponible.pdf",
+      "fee_label_lines": null,
+      "kind": "state_variant"
+    }
+  ]
+}

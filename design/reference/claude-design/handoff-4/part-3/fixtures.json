@@ -1,0 +1,39 @@
+{
+  "date": "2026-12-02",
+  "timezone": "Africa/Ouagadougou",
+  "request_reference": "RCH7-K4TX",
+  "words": "téléviseur 43",
+  "family": "Téléviseur 43 pouces",
+  "family_without_size_for_required_attribute_state": "Téléviseur Smart TV Wi-Fi",
+  "required": [
+    "Smart TV",
+    "Wi-Fi"
+  ],
+  "condition": "new",
+  "quantity": 1,
+  "private_budget_total_xof": 150000,
+  "default_zones": [
+    "Gounghin",
+    "Pissy",
+    "Patte d’Oie"
+  ],
+  "temporary_zone": "Ouaga 2000",
+  "offers": [
+    {
+      "product": "Hisense 43″ Smart TV Wi-Fi",
+      "branch": "Wend Électronique · Pissy",
+      "total_xof": 125000,
+      "warranty_months": 6
+    },
+    {
+      "product": "TCL 43″ Smart TV Wi-Fi",
+      "branch": "Maison Awa · Gounghin",
+      "total_xof": 135000,
+      "warranty_months": 12
+    }
+  ],
+  "offer_fees_xof": 0,
+  "offer_validity": "2026-12-04T18:00:00",
+  "rate_wait_seconds": 42,
+  "photo_policy": "labelled placeholders only; no private preview URL"
+}
