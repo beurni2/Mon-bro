@@ -405,7 +405,8 @@ class CiFitsTheWaitTest(unittest.TestCase):
     most its longest job's limit and then the `ci` job's, which runs after every other job, the
     others side by side (ci_job_limits refuses what would run them in turn). Queueing for a runner
     and the hand-offs between jobs come on top, which no limit bounds: at 30 and 5 minutes they
-    have 4 minutes 40 seconds, and a main ci run took about 3 minutes in all on 2026-12-08."""
+    have 4 minutes 40 seconds. A main ci run took about 3 minutes in all on 2026-12-08, and 13 to
+    20 minutes on 2026-12-20, its node job the longest."""
 
     def ci_yml_lines(self):
         with open(os.path.join(ROOT, ".github", "workflows", "ci.yml"), encoding="utf-8") as f:
