@@ -1,0 +1,182 @@
+[
+  {
+    "title": "B08 / Liste",
+    "slug": "B08-liste"
+  },
+  {
+    "title": "B08 / Historique",
+    "slug": "B08-historique"
+  },
+  {
+    "title": "B08 / Chargement",
+    "slug": "B08-chargement"
+  },
+  {
+    "title": "B08 / Hors connexion",
+    "slug": "B08-hors-connexion"
+  },
+  {
+    "title": "B08 / Détail hors connexion",
+    "slug": "B08-detail-hors-connexion"
+  },
+  {
+    "title": "B08 / Introuvable",
+    "slug": "B08-introuvable"
+  },
+  {
+    "title": "B08 / Offres reçues",
+    "slug": "B08-offres-recues"
+  },
+  {
+    "title": "B08 / Conversations",
+    "slug": "B08-conversations"
+  },
+  {
+    "title": "B08 / Terminée",
+    "slug": "B08-terminee"
+  },
+  {
+    "title": "B08 / Retirée",
+    "slug": "B08-retiree"
+  },
+  {
+    "title": "B08 / Produit plus proposé",
+    "slug": "B08-produit-plus-propose"
+  },
+  {
+    "title": "B08 / Fermer",
+    "slug": "B08-fermer"
+  },
+  {
+    "title": "B08 / Rouvrir une recherche terminée",
+    "slug": "B08-rouvrir-terminee"
+  },
+  {
+    "title": "B08 / Rouverte après expiration",
+    "slug": "B08-rouverte-apres-expiration"
+  },
+  {
+    "title": "B08 / Prolongée",
+    "slug": "B08-prolongee"
+  },
+  {
+    "title": "B08 / Ajouter des zones",
+    "slug": "B08-ajouter-des-zones"
+  },
+  {
+    "title": "B08 / Zones ajoutées",
+    "slug": "B08-zones-ajoutees"
+  },
+  {
+    "title": "B08 / Aucune boutique maintenant",
+    "slug": "B08-aucune-boutique-maintenant"
+  },
+  {
+    "title": "B08 / Recherche changée",
+    "slug": "B08-recherche-changee"
+  },
+  {
+    "title": "B08 / Action non confirmée",
+    "slug": "B08-action-non-confirmee"
+  },
+  {
+    "title": "B08 / Modifier",
+    "slug": "B08-modifier"
+  },
+  {
+    "title": "B08 / Abandonner les modifications",
+    "slug": "B08-abandonner-modifications"
+  },
+  {
+    "title": "B08 / Modification avec coordonnées",
+    "slug": "B08-modification-coordonnees"
+  },
+  {
+    "title": "B08 / Vérifier les modifications",
+    "slug": "B08-verifier-modifications"
+  },
+  {
+    "title": "B08 / Vérifier le budget",
+    "slug": "B08-verifier-budget"
+  },
+  {
+    "title": "B08 / Recherche modifiée",
+    "slug": "B08-recherche-modifiee"
+  },
+  {
+    "title": "B08 / Modification non confirmée",
+    "slug": "B08-modification-non-confirmee"
+  },
+  {
+    "title": "B08 / Modification, recherche changée",
+    "slug": "B08-modification-recherche-changee"
+  },
+  {
+    "title": "B08 / Modification, recherche expirée",
+    "slug": "B08-modification-recherche-expiree"
+  },
+  {
+    "title": "B08 / Modification impossible",
+    "slug": "B08-modification-impossible"
+  },
+  {
+    "title": "B08 / Modification sans boutique",
+    "slug": "B08-modification-sans-boutique"
+  },
+  {
+    "title": "B08 / Modification · photo indisponible",
+    "slug": "B08-modification-photo-indisponible"
+  },
+  {
+    "title": "B08 / Modification, produit retiré",
+    "slug": "B08-modification-produit-retire"
+  },
+  {
+    "title": "B08 / Modifier, choisir le produit",
+    "slug": "B08-modifier-choisir-produit"
+  },
+  {
+    "title": "B08 / Modifier, choisir le modèle",
+    "slug": "B08-modifier-choisir-modele"
+  },
+  {
+    "title": "B08 / Vérifier le nouveau produit",
+    "slug": "B08-verifier-nouveau-produit"
+  },
+  {
+    "title": "B08 / Modification, nouveau produit retiré",
+    "slug": "B08-modification-nouveau-produit-retire"
+  },
+  {
+    "title": "B08 / Ma suggestion",
+    "slug": "B08-ma-suggestion"
+  },
+  {
+    "title": "B08 / Suggestion refusée",
+    "slug": "B08-suggestion-refusee"
+  },
+  {
+    "title": "B08 / Réponse non confirmée",
+    "slug": "B08-reponse-non-confirmee"
+  },
+  {
+    "title": "B08 / Réponse · trop d’essais",
+    "slug": "B08-reponse-trop-d-essais"
+  },
+  {
+    "title": "B08 / Suggestion changée",
+    "slug": "B08-suggestion-changee"
+  },
+  {
+    "title": "B08 / Suggestion introuvable",
+    "slug": "B08-suggestion-introuvable"
+  },
+  {
+    "title": "B08 / Suggestion hors ligne",
+    "slug": "B08-suggestion-hors-ligne"
+  },
+  {
+    "title": "B08 / Suggestions non lues",
+    "slug": "B08-suggestions-non-lues"
+  }
+]

@@ -1,0 +1,13 @@
+#### 2026-12-20 04:07 UTC · app · app/st2a-handoff-4-export · PR none
+
+**Did:** Fixed the independent review's findings on `200b306`. Part 8's F44 (titled « W03 / Fiche / Résumé des avis ») now replaces handoff 3's F12 as `design/reference/screens/W03-fiche.png`, as `docs/DESIGN-HANDOFF.md`'s naming rule says for a later frame of a state that already has one; F12 stays as it arrived in `claude-design/handoff-3/part-3/`; W03 / Fiche is `received 4`. The web lane's rows say "for the web lane to rebuild from" for the 112 handoff 4 states it built (and on S04 / Avis signalé's and S05 / Demande's 390 frames), "to build from" only on S02 / Vocabulaire's four and S02 / Indexation's four. `docs/design/handoff-4/check.md`: the replaced frame, the `-390` suffix the brief's slugs add, each frame's `interaction.js`, the fixture text's frames (part 6's F01, F02, F47, F48), part 7's tu frames (F15, F16, F18, F21), Android's Back sentence, the file list (`state-index.json` not in part 8; `export-checks.md`, `icon-review.html`, `gallery.css`; the generators' `requirements.txt`), its naming script with the one rename.
+
+**Why:** A fresh subagent reviewed `200b306`: no must-fix, 2 should-fix (the web rows' wording against the check's own sentence; F44 beside W03 / Fiche under a name no row has), 8 nits.
+
+**Verified:** The check's naming script, run again in an empty tree, made the same 335 files as `screens/` holds, and every row of its tables matches them (a script). `screens/W03-fiche.png` is byte for byte part 8's F44; the file it replaced is byte for byte handoff 3's part 3 F12. `python3 tools/ci/inventory_counts.py`: 701 states, 315 `received 4` (195 app, 120 web), 217 built. The 112 web rows of handoff 4 that the web lane built say "rebuild", the 8 unbuilt "build" (grep).
+
+**Not verified:** As in the first entry: each frame against its row's Notes word by word, targets and contrast pixel by pixel.
+
+**Decisions and questions:** Answered, not changed: D2's question (does a role's tab bar leave out what it can't open?) still goes into `docs/QUESTIONS.md` with the slice that builds M04 / Caissier (Stage 2 slice 8d), as handoff 3's check planned: the build already follows the rule (five tabs) and nothing changes before then. The `-390` suffix is written in the check; `docs/DESIGN-HANDOFF.md`'s list of suffixes is left for a docs change of its own. The generators' `requirements.txt` files stay, since deliveries stay as they arrived (ADR-021); nothing installs them.
+
+**Next:** `ci` green, the PR (assign the founder, watch it), a journal-only commit with its number, the `app` run's result, `mergeable_state` and a trial merge, the founder's card; the coordinator's go before merging. Then slice 8, `app/st2a-frames`.

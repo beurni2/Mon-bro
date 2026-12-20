@@ -1,0 +1,258 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mon Bro · Notes du handoff 4, partie 5</title><style>@font-face{font-family:SS3;src:url(fonts/SourceSans3-Regular.ttf);font-weight:400}@font-face{font-family:SS3;src:url(fonts/SourceSans3-Semibold.ttf);font-weight:600}@font-face{font-family:SS3;src:url(fonts/SourceSans3-Bold.ttf);font-weight:700}*{box-sizing:border-box}body{font:16px/1.5 SS3,sans-serif;margin:0;background:#FAF8F2;color:#172D25;font-variant-numeric:tabular-nums}main{max-width:1180px;margin:auto;padding:40px 24px}header{border-bottom:1px solid #718577;padding-bottom:28px;margin-bottom:28px}header svg{width:144px;height:auto}h1{font-size:36px;line-height:1.15;letter-spacing:-.025em;margin:24px 0 12px}h2{font-size:24px;line-height:1.3;margin:32px 0 16px}h3{font-size:18px;line-height:1.4;margin:0 0 8px}p{margin:8px 0 16px}a{color:#14533C;text-underline-offset:3px}nav,.files{display:flex;flex-wrap:wrap;gap:12px}nav a,.files a{display:inline-flex;align-items:center;min-height:48px;border:1px solid #718577;border-radius:10px;padding:8px 14px;text-decoration:none;font-weight:600;background:#FFFEFA}nav a:first-child{background:#14533C;color:#FAF8F2}article{max-width:860px}article code{overflow-wrap:anywhere}article li{margin:8px 0}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}.board{background:#FFFEFA;border:1px solid #14533C38;border-radius:16px;overflow:hidden}.board img{display:block;width:100%;height:320px;object-fit:cover;object-position:top;border-bottom:1px solid #14533C38}.cardbody{padding:16px}.dim{font-size:14px;color:#4C6255}.tag{font-size:14px;font-weight:600;color:#14533C}.files{gap:6px;margin-top:12px}.files a{font-size:14px;flex:1;justify-content:center;padding:6px 8px}footer{border-top:1px solid #718577;margin-top:36px;padding-top:20px}@media(max-width:850px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:540px){.grid{grid-template-columns:1fr}main{padding:24px 16px}h1{font-size:30px}}</style></head><body><main><header><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 505 101" width="505" height="101" role="img"><title>Mon Bro wordmark</title><g fill="#14533C" fill-rule="evenodd" transform=""><path d="M38.64 100 20.5 27.98H19.96Q21.23 46.37 21.23 56.57V100H0V0H31.91L50.41 71H50.89L69.03 0H101V100H78.98V56.16Q78.98 52.74 79.07 48.56Q79.16 44.39 79.89 28.11H79.34L61.45 100Z"/><path d="M146 29.5C169 29.5 182 44.3 182 65C182 86 167.7 101 146 101C124.5 101 110 86.8 110 66C110 44.7 124 29.5 146 29.5ZM146 47C136.5 47 131.5 54.3 131.5 65.5C131.5 77.4 136.6 84 146 84C155.6 84 161 77 161 65.5C161 54.6 155.4 47 146 47Z"/><path d="M233.02 100V62.21Q233.02 55.3 231.11 51.79Q229.2 48.27 224.97 48.27Q219.15 48.27 216.57 53.1Q213.98 57.93 213.98 69.67V100H191V30.72H208.34L211.22 39.28H212.57Q215.51 34.39 220.71 31.95Q225.91 29.5 232.67 29.5Q243.72 29.5 249.86 36.16Q256 42.83 256 54.94V100Z"/><path d="M292 0H345Q348 0 350 2L364 16Q366 18 366 21V27Q366 29 364 31L349 46H354Q358 46 361 49L377 65Q379 67 379 70V78Q379 81 377 83L362 98Q360 100 356 100H292Q285 100 285 93V7Q285 0 292 0ZM312 14H338Q343.5 14 343.5 19.5V32Q343.5 38 338 38H312Q307 38 307 32V19.5Q307 14 312 14ZM313 56H343Q351 56 351 64V79Q351 87.5 343 87.5H313Q305.5 87.5 305.5 80V64Q305.5 56 313 56Z"/><path d="M386 31H403Q405 31 405 33V42Q411 30.5 425 30.5H432L429 49H424Q407 49 407 69V100H386V31Z"/><path d="M469 29.5C492 29.5 505 44.3 505 65C505 86 490.7 101 469 101C447.5 101 433 86.8 433 66C433 44.7 447 29.5 469 29.5ZM469 47C459.5 47 454.5 54.3 454.5 65.5C454.5 77.4 459.6 84 469 84C478.6 84 484 77 484 65.5C484 54.6 478.4 47 469 47Z"/></g></svg><nav><a href="index.html">Revenir aux cadres</a></nav></header><article><h1 id="mon-bro-design-handoff-4-partie-5">Mon Bro — Design handoff 4,
+partie 5</h1>
+<p>27 états acheteur : réservations, retrait, reçu, avis et préférences
+Stage 1. Contenu de référence : mercredi 2 décembre 2026 à Ouagadougou ;
+jeudi 3 décembre pour la remise, le reçu et les états qui suivent cette
+remise.</p>
+<h2 id="lire-la-livraison">Lire la livraison</h2>
+<p>Ouvrir <code>index.html</code> après extraction du ZIP. Les 27 cadres
+sont dans l’ordre exact du brief et portent ses titres. Chaque cadre a
+son PNG à 2×, son HTML modifiable et sa page dans le PDF principal. Les
+titres complets figurent aussi dans les métadonnées PNG, les titres
+HTML, les signets PDF et le manifeste. Les fichiers portent le numéro
+F01–F27 et le slug du brief.</p>
+<p>La largeur est de 390 points et la hauteur d’au moins 844 points. Les
+cadres longs rendent le contenu défilant en entier, sans réduire les
+caractères. Le dock est placé après ce contenu pour rendre le dernier
+champ visible dans l’export ; dans le build, le contenu garde le
+dégagement nécessaire au-dessus du dock. La ligne Retour Android est une
+annotation de handoff, à laisser hors du produit. Il n’y a pas de barre
+d’état du téléphone.</p>
+<p>Quatre références complètent les cadres, sans ajouter de page à leur
+PDF principal :</p>
+<table>
+<colgroup>
+<col style="width: 50%" />
+<col style="width: 50%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Référence</th>
+<th>Ce qu’elle montre</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>V01 · B23 / Nouveau code / Confirmé</td>
+<td>La réponse après la confirmation de F07, avec le seul nouveau code
+et le message qui invalide l’ancien.</td>
+</tr>
+<tr class="even">
+<td>V02 · B24 / Frais / Libellé long</td>
+<td>La même unique charge de 5 000 F CFA, avec un libellé de test sur
+deux lignes. Le total reste 130 000 F CFA.</td>
+</tr>
+<tr class="odd">
+<td>V03 · B22 / Réservations hors ligne / Aucune lecture</td>
+<td>Le cas sans liste conservée, avec l’erreur et Réessayer, sans date
+de fraîcheur inventée.</td>
+</tr>
+<tr class="even">
+<td>V04 · B03 / Service indisponible</td>
+<td>L’échec de service alors que le téléphone n’est pas nécessairement
+hors ligne.</td>
+</tr>
+</tbody>
+</table>
+<p>Ces références ont chacune un PNG 2×, un HTML et un PDF d’une page
+dans leurs dossiers séparés. V02 est un composant, pas un écran de 844
+points. V01 permet de vérifier le résultat demandé « puis, une fois
+répondu » sans afficher simultanément deux codes dans une même
+interface.</p>
+<h2 id="question-1-frais-déjà-compris-dans-le-total">Question 1 — Frais
+déjà compris dans le total</h2>
+<p><strong>Le montant principal reste Payé au comptoir · 130 000 F CFA.
+Juste dessous : « Frais déjà inclus dans ce montant. »</strong> Le
+détail vient ensuite, dans la même carte forest : Payé en ligne ·
+0 F CFA, Frais · Installation · 5 000 F CFA, Reste à payer ·
+0 F CFA.</p>
+<p>La phrase d’inclusion est une proposition de texte d’application pour
+le fondateur, séparée des chaînes existantes dans
+<code>copy-decisions.json</code>. Elle évite de faire passer la ligne de
+frais pour une somme encore à ajouter ou encore due. Le total de la
+fixture est 125 000 F CFA de produit plus 5 000 F CFA d’installation,
+déjà payé au comptoir. Il n’existe aucune deuxième charge dans cet
+exemple.</p>
+<p>La ligne de frais est une grille à deux colonnes : le libellé à
+gauche, le montant aligné à droite et insécable. Le texte de gauche peut
+continuer sur plusieurs lignes ; jamais de points de suspension ni de
+hauteur fixe qui coupe une condition commerciale. V02 montre « Frais ·
+Installation et réglage du téléviseur » sur deux lignes mesurées, en
+conservant la colonne des montants. Il s’agit d’une variante du même
+unique frais, pas d’une nouvelle charge cumulée. Si le libellé de
+l’offre commence déjà par Frais, son préfixe n’est pas doublé.</p>
+<p>Les termes proviennent de la version de l’offre réservée. F11 a la
+garantie de 12 mois demandée dans le brief, immédiatement après
+Quantité. Les autres reçus reprennent la garantie de 6 mois de la
+fixture sans frais. Le libellé long n’est pas utilisé pour changer le
+montant ou la garantie. La mention Full HD est reprise de la capture du
+reçu comme caractéristique du contrat marchand, pas ajoutée au catalogue
+par supposition.</p>
+<p>La capture de build source indique un autre exemple à 132 000 F CFA
+avec deux charges. Le présent brief prévaut : F11 utilise 130 000 F CFA
+et une seule installation à 5 000 F CFA.</p>
+<h2 id="question-2-dire-où-lavis-sera-public">Question 2 — Dire où
+l’avis sera public</h2>
+<p><strong>Dans le formulaire, après le commentaire et immédiatement
+avant Publier mon avis, une carte d’information dit :</strong></p>
+<blockquote>
+<p><strong>Ton avis sera public</strong></p>
+<p>Tes cinq notes, ton commentaire et le badge « Achat vérifié », avec
+le mois de ton achat, seront visibles sur la fiche de cette boutique.
+Ton nom ne sera pas affiché. La boutique pourra ajouter une seule
+réponse.</p>
+</blockquote>
+<p>Ce texte est proposé pour validation du fondateur ; il est un
+template de l’application, jamais une phrase d’un modèle. Il reste
+présent aussi quand un champ est refusé ou que le téléphone est hors
+connexion. Il n’est pas caché derrière une case ou un lien. Le bouton
+Publier demande toujours un appui explicite.</p>
+<p>Le formulaire ne demande aucun nom public. Le corps d’envoi contient
+les cinq notes et le commentaire, pas le prénom du compte. Le badge
+public porte le mois de l’achat, ici Décembre 2026. Dans les vues
+privées F15 et F16, la date exacte de l’avis est une information de
+l’auteur, en dehors de la carte de contenu public. Une seule réponse de
+la boutique peut suivre ; sa date du 3 décembre à 17:30 est celle
+demandée.</p>
+<p>Le numéro dans un commentaire public est refusé par le serveur. F13
+conserve le texte et les cinq notes, associe l’erreur au champ et lui
+donne le focus. Le nom de l’auteur n’est pas exposé pour aider à
+corriger. Cette règle diffère volontairement des avertissements souples
+sur les coordonnées dans les conversations privées des parties
+précédentes.</p>
+<h2 id="réservations-b22">Réservations B22</h2>
+<p>F01 est lu après la création : À retirer, produit exact, montant dû
+uniquement au retrait, carte de la boutique, échéance et référence
+R-4102. Le code ne figure nulle part dans cet écran. Voir mon retrait
+ouvre B23, sans lire ou afficher un code dans la carte B22. Annuler ma
+réservation ouvre la confirmation F02 ; cet appui seul n’annule rien.
+F02 nomme le retour de l’article à la disponibilité de la boutique, avec
+deux décisions explicites. Après envoi, les décisions concurrentes
+attendent la réponse.</p>
+<p>F03 représente une réponse de réservation perdue. Réessayer conserve
+le corps, la clé et la version d’origine ; il ne déclenche pas une
+deuxième réservation. Aucun numéro de réservation n’est présenté comme
+reçu du serveur tant que cette création n’est pas confirmée. F04 est
+identique pour une réservation absente ou appartenant à quelqu’un
+d’autre : aucune donnée du produit ou du montant n’est divulguée.</p>
+<p>F05 se place après la remise du 3 décembre. La liste ne contient plus
+rien à retirer ; l’historique montre l’expirée R-3105 du 28 novembre,
+une ancienne annulée R-3218 et la retirée R-4102. R-3218 et son
+annulation reprennent la fixture antérieure de handoff 3. Les trois
+cartes n’affichent aucun montant. Leurs photos sont des placeholders
+exacts, jamais un code ou une image réelle.</p>
+<p>F06 affiche les cartes de résumé conservées avec leur date de
+dernière lecture. Le code de retrait ne fait pas partie de ce résumé ni
+du stockage de liste. Sans carte conservée, V03 affiche seulement la
+lecture impossible et Réessayer. L’ouverture du retrait depuis une liste
+hors connexion ne dispense pas B23 de vérifier l’autorisation, la
+fraîcheur et la validité du code.</p>
+<h2 id="code-de-retrait-b23">Code de retrait B23</h2>
+<p>F07 part du moment où l’acheteur a déjà vérifié le produit et le
+montant. La mention Produit et montant vérifiés remplace la demande
+initiale de vérification ; elle ne montre pas une case décochée à côté
+d’un code déjà visible. Le code est six chiffres synthétiques, dans sa
+propre zone B23, avec l’échéance inchangée du 3 décembre à 14 h.</p>
+<p>Obtenir un nouveau code est demandé sous le code actuellement
+valable. Garder mon code ferme cette confirmation sans mutation.
+Remplacer mon code envoie une seule opération, masque immédiatement
+l’ancienne valeur et tient les décisions concurrentes. La réponse
+confirmée V01 affiche uniquement la nouvelle valeur et « Ton nouveau
+code est affiché. L’ancien ne fonctionne plus. ». Le remplacement ne
+prolonge pas la réservation.</p>
+<p>F08 ne contient aucun ancien code, y compris dans un élément caché ou
+un attribut de valeur. Il ne fabrique pas une nouvelle valeur après un
+délai. Le résultat doit être relu et validé ; la reprise du remplacement
+conserve sa clé originale. Une simple lecture du code courant ne doit
+pas lancer une rotation supplémentaire. L’ancienne capture qui laissait
+la valeur visible n’a pas été reproduite.</p>
+<p>F09 et F10 n’ont pas de code ni de contrôle pour en obtenir un. Une
+réservation annulée n’autorise pas l’interface à réafficher une valeur
+détenue précédemment en mémoire. Le message de F10 reste neutre pour une
+réservation absente ou étrangère à l’acheteur.</p>
+<p>Les valeurs du paquet sont fictives et servent à dessiner B23. Dans
+le build, le code réel reste en mémoire pendant cette vue, sans stockage
+de liste, de reçu, de notification, de logs ou de presse-papiers. Les
+protections natives de la vue de code et de son aperçu dans le sélecteur
+d’apps restent celles du build existant ; exporter une maquette ne les
+implémente pas. Les événements du prototype ne journalisent pas les
+chiffres.</p>
+<h2 id="reçu-et-avis-b24">Reçu et avis B24</h2>
+<p>Le reçu est lu depuis la remise confirmée. Payé au comptoir, Payé en
+ligne et Reste à payer sont distincts. Les cinq critères sont Respect du
+prix, Conformité du produit, Disponibilité, Service et Retrait. F12
+reprend la fixture existante : 5, 5, 4, 5, 4. Chaque choix a une case
+forest remplie, un bord de 3 points et la phrase Ta note : N sur 5. Les
+autres cases restent lisibles ; la couleur n’est jamais le seul
+indicateur. Chaque case a une emprise d’au moins 48 points et un
+contrôle radio natif nommé.</p>
+<p>F14 conserve exactement les notes et le commentaire de l’envoi non
+confirmé. Le bouton Publier mon avis renvoie la même commande ; les
+champs attendent la résolution pour éviter de changer le corps tout en
+réutilisant sa clé. F15 reste lisible par son auteur mais dit
+explicitement qu’il n’est plus public. F16 montre la réponse unique de
+la boutique. F17 remplace complètement le formulaire par Aucun avis ne
+peut être donné pour cet achat, sans révéler l’ancienne affiliation
+professionnelle qui explique l’inéligibilité de cette fixture.</p>
+<p>F18–F22 distinguent chargement, absence de première lecture hors
+connexion, reçu lu puis connexion perdue, échec de lecture et reçu
+indisponible. Un reçu non encore lu n’est pas reconstruit à partir d’un
+ancien panier ou d’une liste. F20 conserve le reçu en mémoire et les
+choix de formulaire, mais aucune publication ne part hors connexion ; le
+motif apparaît auprès du bouton tenu. La date de fraîcheur est le 3
+décembre à 12:05.</p>
+<h2 id="préférences-stage-1">Préférences Stage 1</h2>
+<p>F23 garde les choix déjà faits mais n’invente pas une liste de zones
+ouvertes quand sa lecture échoue. Enregistrer mes zones attend la
+reconnexion. V04 dit Service indisponible sans affirmer que le téléphone
+est hors ligne.</p>
+<p>F24 ouvre l’éditeur dans la carte Mes zones, avec Ouagadougou, la
+recherche, les cases, le compte et Modification en cours. La fixture
+ajoute Ouaga 2000 aux trois zones enregistrées : quatre choix sont en
+préparation, mais les préférences sauvées restent trois tant que la
+sauvegarde n’est pas confirmée. Revenir aux trois choix d’origine retire
+l’indicateur de changement. Les nouvelles préférences s’appliquent aux
+prochaines recherches, sans modifier celles déjà publiées.</p>
+<p>F25 utilise Pissy, conformément au brief, plutôt qu’Ouaga 2000 dans
+l’ancienne capture. Les deux autres zones restent actives. Le prochain
+enregistrement transmet les zones actives et retire la référence
+archivée, même sans autre édition ; aucune fausse modification manuelle
+n’est annoncée si le changement vient du catalogue. La sauvegarde
+conserve le contrôle de version. Si aucune zone ouverte ne restait, le
+build suivrait son parcours de profil incomplet ; ce n’est pas la
+fixture de ce cadre.</p>
+<p>F26 est une vue d’invité : aucune fiche de compte, aucun prénom ni
+numéro, aucune requête serveur. Enregistrer mes zones garde les choix
+sur le téléphone pour la découverte et revient à Moi. F27 est la vue de
+compte hors connexion : date de dernière lecture, Réessayer et
+enregistrement tenu avec le motif demandé. Si une liste de zones n’a
+jamais été lue, l’éditeur ouvert hors connexion affiche l’échec de
+lecture plutôt que des options fabriquées.</p>
+<p>Les cartes Notifications et Confidentialité du tout premier handoff
+ne sont pas réintroduites ici : l’INVENTORY courant les laisse de côté
+en Stage 1 tant que leurs routes n’existent pas. La livraison conserve
+les composants et la marque, en suivant les comportements construits
+actuels.</p>
+<h2 id="validation-et-limites">Validation et limites</h2>
+<p>Source Sans 3 Regular, Semibold et Bold, avec leur licence OFL, sont
+incluses. Les chiffres sont tabulaires ; les espaces demandées U+00A0 et
+U+202 F sont appliquées. Les masters et les tokens de marque sont
+inchangés. Aucun nouveau token, pictogramme ou photographie n’a été
+ajouté.</p>
+<p>Le rapport <code>qa-summary.json</code> couvre les dimensions PNG 2×,
+les titres et l’ordre, le texte PDF et les fontes incorporées, les
+débordements et cibles, les messages exacts, les trois familles de
+reprise sans double action, les notes publiques, le code masqué et les
+zones. Le libellé long de V02 est contrôlé à deux lignes. Les documents
+sources et les 27 captures ont leurs SHA de blob Git dans le
+registre.</p>
+<p>Les contrôles HTML sont une maquette locale : ils enregistrent des
+intentions en mémoire, sans appel réseau, stockage persistant, paiement,
+réservation, publication ou changement de compte réel. Le callback de
+code n’accepte qu’un résultat de fixture explicitement confirmé et
+autorisé pour B23 ; il n’est jamais lancé automatiquement. Le backend
+reste responsable de l’identité, des autorisations, de l’idempotence,
+des versions, du temps serveur et des calculs du reçu. Aucun code du
+dépôt n’a été modifié ni aucun test d’intégration mobile/API exécuté
+dans cette livraison.</p>
+</article></main></body></html>

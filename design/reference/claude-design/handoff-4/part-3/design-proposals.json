@@ -1,0 +1,20 @@
+{
+  "status": "Proposed for founder review; existing brand tokens unchanged",
+  "new_tokens": [],
+  "search": {
+    "button": "Rechercher",
+    "current_cap_copy": "20 résultats affichés. Précise ta recherche pour affiner.",
+    "future_cursor_button": "Charger plus de résultats",
+    "api_change_required": true
+  },
+  "icons": {
+    "refresh": "proposed-icons/Mon_Bro_Proposed_Refresh.svg",
+    "message": "proposed-icons/Mon_Bro_Proposed_Message.svg",
+    "grid": 24,
+    "stroke_width": 1.8,
+    "linecap": "round",
+    "linejoin": "round",
+    "color_reference": "existing forest #14533C",
+    "status": "proposed"
+  }
+}

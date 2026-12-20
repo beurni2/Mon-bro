@@ -1,0 +1,62 @@
+{
+  "reference_date": "2026-12-02",
+  "timezone": "Africa/Ouagadougou",
+  "request_reference": "RCH7-K4TX",
+  "product": "Téléviseur 43 pouces",
+  "brand": "any",
+  "required": [
+    "Smart TV",
+    "Wi-Fi"
+  ],
+  "condition": "new",
+  "quantity": 1,
+  "private_budget_total_xof": 150000,
+  "request_published": "2026-12-02T10:00:00",
+  "initial_expiry": "2026-12-09T10:00:00",
+  "zones": [
+    "Gounghin",
+    "Pissy",
+    "Patte d’Oie"
+  ],
+  "added_zone": "Ouaga 2000",
+  "offers": [
+    {
+      "branch": "Wend Électronique · Pissy",
+      "product": "Hisense 43″ Smart TV Wi-Fi",
+      "total_xof": 125000
+    },
+    {
+      "branch": "Maison Awa · Gounghin",
+      "product": "TCL 43″ Smart TV Wi-Fi",
+      "total_xof": 135000
+    }
+  ],
+  "visible_offer_count": 2,
+  "material_edit": {
+    "quantity": 2,
+    "budget_total_xof": 150000,
+    "result_version": 2,
+    "awaiting_confirmation": 2
+  },
+  "minor_budget_edit_xof": 120000,
+  "renewed_after_expiry": {
+    "requested": "2026-12-09T10:05:00",
+    "expiry": "2026-12-16T10:05:00",
+    "fresh_offer_count": 0,
+    "historical_offer_count": 2
+  },
+  "extended": {
+    "requested": "2026-12-02T14:00:00",
+    "expiry": "2026-12-09T14:00:00"
+  },
+  "no_eligible_edit": {
+    "resolution_required": "4K"
+  },
+  "suggestion": {
+    "product": "Ventilateur sur pied",
+    "submitted": "2026-12-01T10:10:00",
+    "brand": null,
+    "public_request_created": false
+  },
+  "rate_wait_seconds": 42
+}

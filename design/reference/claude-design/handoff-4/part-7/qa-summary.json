@@ -1,0 +1,7615 @@
+{
+  "required_frames": 59,
+  "reference_frames": 14,
+  "checks_passed": 1366,
+  "checks": [
+    {
+      "label": "59 required states",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Exact title order",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Main layout findings absent",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Reference layout findings absent",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "14 separate reference compositions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Mon_Bro_Handoff_4_Part_7_Studio_Catalogue.pdf page count",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Mon_Bro_Handoff_4_Part_7_Studio_Catalogue.pdf exact bookmarks",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F01 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F01 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F01 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F01 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F01 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F02 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F02 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F02 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F02 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F02 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F03 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F03 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F03 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F03 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F03 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F04 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F04 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F04 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F04 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F04 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F05 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F05 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F05 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F05 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F05 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F06 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F06 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F06 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F06 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F06 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F07 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F07 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F07 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold"
+      ]
+    },
+    {
+      "label": "F07 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F07 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F08 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F08 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F08 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "BAAAAA+SourceSans3-Bold"
+      ]
+    },
+    {
+      "label": "F08 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F08 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F09 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F09 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F09 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F09 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F09 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F10 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F10 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F10 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold"
+      ]
+    },
+    {
+      "label": "F10 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F10 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F11 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F11 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F11 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold"
+      ]
+    },
+    {
+      "label": "F11 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F11 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F12 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F12 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F12 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F12 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F12 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F13 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F13 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F13 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F13 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F13 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F14 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F14 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F14 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold"
+      ]
+    },
+    {
+      "label": "F14 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F14 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F15 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F15 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F15 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold"
+      ]
+    },
+    {
+      "label": "F15 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F15 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F16 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F16 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F16 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F16 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F16 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F17 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F17 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F17 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold"
+      ]
+    },
+    {
+      "label": "F17 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F17 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F18 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F18 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F18 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold"
+      ]
+    },
+    {
+      "label": "F18 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F18 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F19 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F19 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F19 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F19 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F19 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F20 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F20 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F20 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F20 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F20 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F21 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F21 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F21 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold"
+      ]
+    },
+    {
+      "label": "F21 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F21 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F22 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F22 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F22 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F22 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F22 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F23 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F23 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F23 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F23 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F23 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F24 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F24 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F24 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold"
+      ]
+    },
+    {
+      "label": "F24 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F24 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F25 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F25 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F25 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold"
+      ]
+    },
+    {
+      "label": "F25 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F25 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F26 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F26 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F26 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "BAAAAA+SourceSans3-Bold"
+      ]
+    },
+    {
+      "label": "F26 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F26 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F27 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F27 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F27 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold"
+      ]
+    },
+    {
+      "label": "F27 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F27 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F28 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F28 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F28 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold"
+      ]
+    },
+    {
+      "label": "F28 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F28 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F29 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F29 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F29 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F29 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F29 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F30 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F30 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F30 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold"
+      ]
+    },
+    {
+      "label": "F30 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F30 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F31 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F31 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F31 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold"
+      ]
+    },
+    {
+      "label": "F31 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F31 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F32 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F32 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F32 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F32 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F32 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F33 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F33 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F33 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold"
+      ]
+    },
+    {
+      "label": "F33 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F33 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F34 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F34 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F34 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F34 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F34 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F35 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F35 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F35 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F35 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F35 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F36 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F36 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F36 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold"
+      ]
+    },
+    {
+      "label": "F36 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F36 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F37 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F37 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F37 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold"
+      ]
+    },
+    {
+      "label": "F37 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F37 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F38 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F38 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F38 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "BAAAAA+SourceSans3-Bold"
+      ]
+    },
+    {
+      "label": "F38 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F38 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F39 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F39 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F39 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold"
+      ]
+    },
+    {
+      "label": "F39 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F39 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F40 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F40 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F40 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F40 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F40 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F41 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F41 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F41 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F41 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F41 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F42 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F42 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F42 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F42 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F42 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F43 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F43 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F43 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F43 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F43 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F44 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F44 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F44 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F44 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F44 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F45 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F45 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F45 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F45 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F45 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F46 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F46 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F46 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F46 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F46 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F47 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F47 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F47 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F47 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F47 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F48 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F48 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F48 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F48 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F48 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F49 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F49 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F49 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F49 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F49 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F50 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F50 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F50 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular"
+      ]
+    },
+    {
+      "label": "F50 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F50 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F51 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F51 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F51 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular"
+      ]
+    },
+    {
+      "label": "F51 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F51 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F52 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F52 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F52 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular"
+      ]
+    },
+    {
+      "label": "F52 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F52 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F53 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F53 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F53 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F53 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F53 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F54 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F54 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F54 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F54 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F54 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F55 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F55 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F55 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "BAAAAA+SourceSans3-Bold"
+      ]
+    },
+    {
+      "label": "F55 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F55 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F56 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F56 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F56 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold"
+      ]
+    },
+    {
+      "label": "F56 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F56 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F57 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F57 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F57 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold"
+      ]
+    },
+    {
+      "label": "F57 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F57 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F58 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F58 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F58 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F58 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F58 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F59 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F59 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F59 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular"
+      ]
+    },
+    {
+      "label": "F59 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F59 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Mon_Bro_Handoff_4_Part_7_References.pdf page count",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Mon_Bro_Handoff_4_Part_7_References.pdf exact bookmarks",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R01 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R01 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R01 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "R01 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R01 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R02 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R02 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R02 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Bold",
+        "BAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Bold",
+        "BAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "R02 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R02 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R03 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R03 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R03 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Bold",
+        "BAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Bold",
+        "BAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "R03 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R03 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R04 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R04 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R04 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "BAAAAA+SourceSans3-Bold"
+      ]
+    },
+    {
+      "label": "R04 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R04 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R05 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R05 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R05 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Bold",
+        "BAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Bold",
+        "BAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Bold"
+      ]
+    },
+    {
+      "label": "R05 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R05 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R06 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R06 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R06 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "BAAAAA+SourceSans3-Bold"
+      ]
+    },
+    {
+      "label": "R06 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R06 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R07 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R07 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R07 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Bold",
+        "BAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Bold",
+        "BAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Regular",
+        "AAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "R07 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R07 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R08 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R08 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R08 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "R08 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R08 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R09 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R09 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R09 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Bold",
+        "BAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Bold",
+        "BAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "R09 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R09 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R10 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R10 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R10 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "R10 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R10 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R11 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R11 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R11 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "R11 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R11 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R12 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R12 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R12 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "R12 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R12 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R13 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R13 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R13 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "R13 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R13 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R14 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R14 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R14 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Bold",
+        "BAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Bold",
+        "BAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "R14 PNG at 2x with title",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R14 editable SVG with source fonts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "SourceSans3-Semibold.ttf tabular figures",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "SourceSans3-Regular.ttf tabular figures",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "SourceSans3-Bold.ttf tabular figures",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA design/reference/INVENTORY.md",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA apps/studio/strings/studio.json",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA docs/mon-bro-uiux-spec-v1.md",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA docs/mon-bro-build-spec-v1.md",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA docs/mon-bro-brand-guide-v1.md",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA docs/mon-bro-catalog-ai-spec-v1.md",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA design/reference/brand/tokens/mon_bro.json",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-proposition-v2-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-proposition-en-attente-de-la-boutique-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-proposition-retiree-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-proposition-non-inscrite-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-proposition-sans-version-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-approbation-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-approbation-preparee-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-demande-envoyee-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-version-modifiee-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-variante-refusee-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-nouvelle-variante-famille-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-nouvelle-variante-proposition-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-variante-proposition-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-suggestion-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-suggestion-resolue-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-suggestion-resolution-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-suggestion-precision-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-suggestion-refus-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-suggestion-decision-enregistree-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-suggestion-modifiee-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-suggestion-deja-decidee-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-nouvelle-famille-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-nouvelle-variante-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-brouillon-enregistre-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-champ-refuse-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-modifiee-entre-temps-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-publication-deja-au-catalogue-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-publication-nom-refuse-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-verifications-changees-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-archivage-perime-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-entree-archivee-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-archivage-sans-reponse-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-archivage-apercu-indisponible-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-archivage-deja-archivee-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-schema-brouillon-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-schema-champ-refuse-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-schema-modifie-entre-temps-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-schema-sans-reponse-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-schema-deja-publie-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-nouvelle-categorie-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-schemas-vide-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-nouveau-type-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-phototheque-vide-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-phototheque-aucun-resultat-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-ajouter-une-photo-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-ajouter-une-photo-interrompue-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-photo-verification-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-photo-fichier-refuse-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-photo-approuvee-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-photo-refusee-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-photo-retiree-fiche-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-approbation-d-une-photo-conflit-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-photo-original-indisponible-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-retirer-une-image-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-retrait-sans-reponse-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-retrait-remplacement-refuse-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-image-deja-retiree-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-variante-image-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-proposition-v2-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-suggestion-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-approbation-d-une-photo-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-retirer-une-image-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-photo-approuvee-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-schema-brouillon-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-nouvelle-variante-proposition-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-variante-image-refusee-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-photo-retiree-remplacement-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-approbation-non-publiee-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-nouvelle-famille-categorie-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-modifiee-entre-temps-meme-champ-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S02-archivage-jamais-publiee-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA apps/studio/e2e/submission-fixtures.ts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA packages/contracts/src/fixtures/submissions.ts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA apps/studio/e2e/forms.spec.ts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA apps/studio/e2e/photo-fixtures.ts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA packages/contracts/src/fixtures/catalog-v2.ts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA apps/studio/e2e/fixtures.ts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F01 exact copy: Telle qu’envoyée · Smart TV 43 pouces · Écran 43 pouces",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F01 exact copy: Demande de Ben · 1er décembre à 17 h",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F01 exact copy: Réponse de la boutique · 1er décembre à 18:30",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F01 exact copy: Dossiers regroupés",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F01 exact copy: Suggestion acheteur · csg_telesahel_43ts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F01 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F01 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F01 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F01 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F01 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F01 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F01 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F01 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F01 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F01 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F02 exact copy: Aucun consentement : la boutique choisira dans Mes produits.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F02 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F02 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F02 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F02 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F02 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F02 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F02 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F02 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F02 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F02 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F03 exact copy: Informations demandées",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F03 exact copy: En attente de la réponse de la boutique",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F03 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F03 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F03 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F03 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F03 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F03 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F03 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F03 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F03 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F03 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F03 no decision offered",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F04 exact copy: Retirée par la boutique",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F04 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F04 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F04 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F04 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F04 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F04 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F04 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F04 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F04 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F04 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F04 no decision offered",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F05 exact copy: Aucune inscription : Studio ne l’a pas trouvée telle que décrite. La boutique choisira dans Mes produits.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F05 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F05 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F05 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F05 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F05 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F05 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F05 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F05 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F05 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F05 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F06 exact copy: Poursuivre la revue",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F06 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F06 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F06 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F06 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F06 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F06 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F06 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F06 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F06 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F06 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F06 no decision offered",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F07 exact copy: Préparer la variante",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F07 exact copy: Variante préparée pour cette proposition",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F07 exact copy: Note d’approbation",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F07 exact copy: Confirmer l’approbation",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F07 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F07 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F07 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F07 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F07 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F07 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F07 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F07 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F07 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F07 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F08 exact copy: Variante préparée dans l’éditeur",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F08 exact copy: Identifiant stable",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F08 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F08 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F08 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F08 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F08 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F08 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F08 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F08 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F08 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F08 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Prepared variant not automatically identity-confirmed",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F09 exact copy: Demande de précision envoyée",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F09 exact copy: La boutique lit votre message dans le suivi de sa proposition et peut y répondre.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F09 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F09 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F09 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F09 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F09 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F09 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F09 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F09 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F09 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F09 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F10 exact copy: Décision non enregistrée",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F10 exact copy: a été décoché",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F10 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F10 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F10 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F10 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F10 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F10 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F10 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F10 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F10 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F10 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Refreshed version clears old identity affirmation",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "One explicit approval, fresh version and false identity",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F11 exact copy: Cette variante ne peut pas être choisie",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F11 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F11 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F11 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F11 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F11 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F11 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F11 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F11 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F11 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F11 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Refused variant dropped, confirmation held",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F12 exact copy: Choisir la famille de la variante",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F12 exact copy: La proposition indique",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F12 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F12 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F12 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F12 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F12 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F12 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F12 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F12 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F12 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F12 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F13 exact copy: Prérempli à partir de la proposition cpr_telesahel_43ts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F13 exact copy: Non repris dans le formulaire",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F13 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F13 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F13 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F13 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F13 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F13 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F13 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F13 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F13 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F13 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Proposal prefill has no alias",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Proposal prefill no catalog image choice",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F14 exact copy: Proposition d’une boutique",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F14 exact copy: Revenir à la proposition",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F14 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F14 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F14 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F14 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F14 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F14 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F14 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F14 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F14 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F14 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F15 exact copy: Description de l’acheteur",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F15 exact copy: Avec le Wi-Fi, vue chez un voisin.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F15 exact copy: L’acheteur n’est jamais nommé",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F15 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F15 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F15 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F15 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F15 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F15 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F15 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F15 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F15 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F15 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F16 exact copy: Décision de Ben le 2 décembre à 08:40",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F16 exact copy: L’acheteur vérifie l’entrée avant de publier sa demande.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F16 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F16 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F16 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F16 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F16 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F16 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F16 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F16 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F16 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F16 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F17 exact copy: Résoudre la suggestion",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F17 exact copy: Chercher une entrée publiée",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F17 exact copy: Confirmer la résolution",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F17 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F17 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F17 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F17 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F17 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F17 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F17 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F17 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F17 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F17 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Resolution starts without chosen entry or note",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Explicit entry and note enable resolution",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F18 exact copy: Message adressé à l’acheteur",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F18 exact copy: Mon Bro tutoie les acheteurs.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F18 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F18 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F18 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F18 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F18 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F18 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F18 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F18 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F18 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F18 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F19 exact copy: Motif visible par l’acheteur",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F19 exact copy: Confirmer le refus",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F19 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F19 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F19 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F19 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F19 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F19 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F19 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F19 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F19 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F19 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F20 exact copy: Suggestion résolue",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F20 exact copy: Son brouillon reste privé. Rien n’est envoyé aux boutiques.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F20 exact copy: Action enregistrée",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F20 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F20 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F20 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F20 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F20 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F20 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F20 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F20 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F20 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F20 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F21 exact copy: Décision non enregistrée",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F21 exact copy: La suggestion a changé depuis votre lecture",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F21 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F21 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F21 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F21 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F21 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F21 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F21 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F21 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F21 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F21 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F22 exact copy: Une décision existe déjà",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F22 exact copy: Décision enregistrée en premier",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F22 exact copy: Votre note conservée",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F22 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F22 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F22 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F22 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F22 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F22 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F22 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F22 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F22 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F22 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F23 exact copy: Choisir la catégorie",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F23 exact copy: Créer le brouillon",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F23 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F23 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F23 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F23 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F23 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F23 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F23 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F23 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F23 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F23 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F24 exact copy: Variante exacte : une marque et une référence fabricant",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F24 exact copy: Variante générique : sans marque ni référence",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F24 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F24 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F24 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F24 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F24 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F24 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F24 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F24 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F24 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F24 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F25 exact copy: Brouillon enregistré",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F25 exact copy: Vérifier avant publication",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F25 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F25 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F25 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F25 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F25 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F25 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F25 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F25 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F25 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F25 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F26 exact copy: Brouillon non enregistré",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F26 exact copy: Corrigez les champs signalés.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F26 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F26 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F26 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F26 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F26 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F26 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F26 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F26 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F26 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F26 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F27 exact copy: Entrée modifiée entre-temps",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F27 exact copy: Enregistré entre-temps",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F27 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F27 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F27 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F27 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F27 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F27 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F27 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F27 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F27 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F27 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F28 exact copy: Déjà au catalogue",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F28 exact copy: Nom ou identité déjà au catalogue",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F28 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F28 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F28 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F28 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F28 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F28 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F28 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F28 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F28 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F28 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F28 publication held",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F29 exact copy: Nom ou identité refusés",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F29 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F29 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F29 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F29 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F29 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F29 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F29 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F29 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F29 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F29 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F29 publication held",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F30 exact copy: Les vérifications ont changé depuis l’aperçu : rien n’a été publié.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F30 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F30 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F30 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F30 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F30 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F30 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F30 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F30 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F30 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F30 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F30 publication held",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F31 exact copy: L’aperçu n’est plus valable",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F31 exact copy: Rien n’a été archivé.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F31 exact copy: Prévisualiser à nouveau",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F31 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F31 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F31 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F31 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F31 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F31 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F31 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F31 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F31 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F31 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Stale archive cannot send",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F32 exact copy: Entrée archivée",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F32 exact copy: Motif",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F32 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F32 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F32 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F32 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F32 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F32 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F32 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F32 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F32 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F32 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F33 exact copy: Réponse non reçue",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F33 exact copy: l’entrée a peut-être été archivée",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F33 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F33 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F33 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F33 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F33 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F33 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F33 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F33 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F33 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F33 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Archive uncertainty keeps one operation",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F34 exact copy: Aperçu indisponible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F34 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F34 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F34 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F34 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F34 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F34 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F34 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F34 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F34 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F34 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "No invented counts in unavailable preview",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F35 exact copy: Archivage impossible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F35 exact copy: Entrée déjà archivée",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F35 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F35 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F35 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F35 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F35 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F35 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F35 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F35 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F35 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F35 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F36 exact copy: Clé",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F36 exact copy: Type",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F36 exact copy: Unité (facultative)",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F36 exact copy: Comparaison",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F36 exact copy: Affiché sur les cartes du catalogue",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F36 exact copy: Retirer l’attribut",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F36 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F36 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F36 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F36 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F36 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F36 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F36 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F36 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F36 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F36 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Published schema keys read only",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Published types disabled",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F37 exact copy: Brouillon non enregistré",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F37 exact copy: Cette clé est déjà prise dans ce schéma.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F37 exact copy: Cette valeur est déjà prise dans cette liste.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F37 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F37 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F37 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F37 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F37 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F37 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F37 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F37 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F37 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F37 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F38 exact copy: Schéma modifié entre-temps",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F38 exact copy: Ce que vos modifications changent au brouillon enregistré",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F38 exact copy: Reprendre le brouillon enregistré",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F38 exact copy: Garder mes modifications",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F38 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F38 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F38 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F38 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F38 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F38 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F38 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F38 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F38 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F38 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Schema conflict waits for explicit choice",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Explicit keep permits next manual save",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F39 exact copy: Réponse non reçue",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F39 exact copy: la page relira d’abord le schéma.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F39 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F39 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F39 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F39 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F39 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F39 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F39 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F39 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F39 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F39 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Unknown schema save reads before any write",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F40 exact copy: Plus de brouillon à publier",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F40 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F40 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F40 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F40 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F40 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F40 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F40 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F40 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F40 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F40 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F41 exact copy: Créer une catégorie",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F41 exact copy: Catégorie parente",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F41 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F41 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F41 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F41 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F41 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F41 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F41 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F41 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F41 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F41 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F42 exact copy: Aucune catégorie",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F42 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F42 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F42 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F42 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F42 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F42 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F42 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F42 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F42 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F42 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F43 exact copy: Nom du type",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F43 exact copy: Catégories présentées",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F43 exact copy: Motif",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F43 exact copy: Créer le type",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F43 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F43 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F43 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F43 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F43 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F43 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F43 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F43 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F43 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F43 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F44 exact copy: Aucune image dans la photothèque",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F44 exact copy: Ajoutez une première photo : elle reste privée jusqu’à son approbation.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F44 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F44 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F44 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F44 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F44 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F44 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F44 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F44 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F44 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F44 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F45 exact copy: À vérifier",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F45 exact copy: Aucun résultat pour ces filtres",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F45 exact copy: Voir tous les états",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F45 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F45 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F45 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F45 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F45 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F45 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F45 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F45 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F45 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F45 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Correct empty filter selected",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F46 exact copy: Ce fichier dépasse 10 Mo.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F46 exact copy: N’envoyez qu’une photo que Mon Bro a le droit de montrer",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F46 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F46 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F46 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F46 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F46 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F46 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F46 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F46 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F46 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F46 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "One photo file input",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F47 exact copy: Fichier non envoyé",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F47 exact copy: la même image sera reprise.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F47 exact copy: Voir l’image img_web_new",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F47 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F47 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F47 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F47 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F47 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F47 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F47 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F47 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F47 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F47 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F48 exact copy: Vérification du fichier en cours",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F48 exact copy: Envoyée par Ben le 2 décembre à 08:10",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F48 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F48 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F48 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F48 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F48 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F48 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F48 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F48 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F48 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F48 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F49 exact copy: Le fichier n’est pas une image JPEG, PNG ou WebP.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F49 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F49 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F49 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F49 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F49 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F49 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F49 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F49 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F49 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F49 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F50 exact copy: Image approuvée",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F50 exact copy: Fiche de l’image",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F50 exact copy: Photo prise par Mon Bro",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F50 exact copy: Téléviseur Télésahel 43TS, vu de face",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F50 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F50 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F50 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F50 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F50 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F50 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F50 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F50 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F50 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F50 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Approved derivative 320 point square",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F51 exact copy: Un numéro de téléphone est visible sur le carton.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F51 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F51 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F51 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F51 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F51 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F51 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F51 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F51 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F51 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F51 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F52 exact copy: Retirée",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F52 exact copy: Aucune entrée ne la montre pour l’instant.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F52 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F52 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F52 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F52 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F52 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F52 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F52 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F52 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F52 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F52 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F53 exact copy: L’image a changé",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F53 exact copy: Votre motif, non enregistré",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F53 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F53 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F53 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F53 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F53 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F53 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F53 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F53 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F53 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F53 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F54 exact copy: Original indisponible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F54 exact copy: L’original n’a pas pu être affiché",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F54 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F54 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F54 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F54 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F54 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F54 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F54 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F54 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F54 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F54 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "No photo decision without original",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F55 exact copy: Un retrait ne s’annule pas",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F55 exact copy: Je confirme le retrait de cette image.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F55 exact copy: img_smart_tv_43",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F55 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F55 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F55 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F55 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F55 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F55 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F55 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F55 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F55 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F55 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Withdrawal needs explicit confirmation",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Explicit confirmation enables withdrawal",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Replacement change clears withdrawal confirmation",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F56 exact copy: Retrait sans réponse",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F56 exact copy: jamais un deuxième retrait.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F56 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F56 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F56 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F56 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F56 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F56 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F56 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F56 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F56 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F56 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Unknown withdrawal sends one identical attempt",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F57 exact copy: Ce remplacement ne convient plus à chaque entrée qui montre l’image",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F57 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F57 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F57 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F57 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F57 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F57 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F57 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F57 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F57 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F57 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Refused replacement is not changed to None silently",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F58 exact copy: Image déjà retirée",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F58 exact copy: Voir la fiche de l’image",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F58 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F58 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F58 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F58 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F58 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F58 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F58 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F58 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F58 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F58 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Already withdrawn has no new withdrawal action",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F59 exact copy: Image actuelle · retirée",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F59 exact copy: sur dev seulement.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F59 exact copy: Seules les images approuvées de la photothèque sont proposées.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F59 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F59 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F59 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F59 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F59 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F59 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F59 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F59 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F59 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F59 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R01 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R01 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R01 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R01 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R01 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R01 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R01 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R01 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R01 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R01 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R02 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R02 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R02 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R02 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R02 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R02 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R02 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R02 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R02 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R02 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R03 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R03 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R03 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R03 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R03 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R03 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R03 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R03 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R03 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R03 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R04 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R04 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R04 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R04 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R04 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R04 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R04 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R04 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R04 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R04 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R04 search above decision",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R04 three square previews",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R04 required alt text holds approval",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R05 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R05 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R05 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R05 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R05 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R05 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R05 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R05 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R05 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R05 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R05 search above decision",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R05 three square previews",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R05 required alt text holds approval",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R06 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R06 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R06 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R06 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R06 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R06 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R06 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R06 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R06 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R06 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R06 native bounded replacement list",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R06 image filter retains compatible Ecranor",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R07 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R07 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R07 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R07 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R07 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R07 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R07 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R07 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R07 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R07 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R07 native bounded replacement list",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R07 image filter retains compatible Ecranor",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R08 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R08 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R08 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R08 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R08 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R08 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R08 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R08 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R08 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R08 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R08 per-entry choose action",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R09 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R09 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R09 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R09 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R09 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R09 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R09 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R09 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R09 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R09 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R09 per-entry choose action",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R10 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R10 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R10 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R10 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R10 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R10 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R10 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R10 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R10 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R10 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R11 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R11 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R11 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R11 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R11 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R11 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R11 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R11 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R11 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R11 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R12 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R12 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R12 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R12 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R12 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R12 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R12 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R12 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R12 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R12 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R13 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R13 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R13 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R13 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R13 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R13 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R13 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R13 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R13 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R13 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R14 no text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R14 targets at least 48 pt",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R14 no body coral",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R14 French spacing",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R14 unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R14 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R14 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R14 no photographs or external media",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R14 no buyer account or phone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R14 operator name visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "No JavaScript errors",
+      "passed": true,
+      "detail": []
+    }
+  ],
+  "javascript_errors": [],
+  "layout_findings": [],
+  "scope": "Design export and local fixture checks; no production write, access control or idempotency guarantee"
+}

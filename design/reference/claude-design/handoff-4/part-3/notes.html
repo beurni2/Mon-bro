@@ -1,0 +1,208 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mon Bro · Décisions du handoff 4, partie 3</title><style>@font-face{font-family:SS3;src:url(fonts/SourceSans3-Regular.ttf);font-weight:400}@font-face{font-family:SS3;src:url(fonts/SourceSans3-Semibold.ttf);font-weight:600}@font-face{font-family:SS3;src:url(fonts/SourceSans3-Bold.ttf);font-weight:700}*{box-sizing:border-box}body{font:16px/1.5 SS3,sans-serif;margin:0;background:#FAF8F2;color:#172D25;font-variant-numeric:tabular-nums}main{max-width:1180px;margin:auto;padding:40px 24px}header{border-bottom:1px solid #718577;padding-bottom:28px;margin-bottom:28px}header svg{width:144px;height:auto}h1{font-size:36px;line-height:1.15;letter-spacing:-.025em;margin:24px 0 12px}h2{font-size:24px;line-height:1.3;margin:32px 0 16px}h3{font-size:18px;line-height:1.4;margin:0 0 8px}p{margin:8px 0 16px}a{color:#14533C;text-underline-offset:3px}nav,.files{display:flex;flex-wrap:wrap;gap:12px}nav a,.files a{display:inline-flex;align-items:center;min-height:48px;border:1px solid #718577;border-radius:10px;padding:8px 14px;text-decoration:none;font-weight:600;background:#FFFEFA}nav a:first-child{background:#14533C;color:#FAF8F2}article{max-width:860px}article code{overflow-wrap:anywhere}article li{margin:8px 0}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}.board{background:#FFFEFA;border:1px solid #14533C38;border-radius:16px;overflow:hidden}.board img{display:block;width:100%;height:320px;object-fit:cover;object-position:top;border-bottom:1px solid #14533C38}.cardbody{padding:16px}.dim{font-size:14px;color:#4C6255}.tag{font-size:14px;font-weight:600;color:#14533C}.files{gap:6px;margin-top:12px}.files a{font-size:14px;flex:1;justify-content:center;padding:6px 8px}footer{border-top:1px solid #718577;margin-top:36px;padding-top:20px}@media(max-width:850px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:540px){.grid{grid-template-columns:1fr}main{padding:24px 16px}h1{font-size:30px}}</style></head><body><main><header><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 505 101" width="505" height="101" role="img"><title>Mon Bro wordmark</title><g fill="#14533C" fill-rule="evenodd" transform=""><path d="M38.64 100 20.5 27.98H19.96Q21.23 46.37 21.23 56.57V100H0V0H31.91L50.41 71H50.89L69.03 0H101V100H78.98V56.16Q78.98 52.74 79.07 48.56Q79.16 44.39 79.89 28.11H79.34L61.45 100Z"/><path d="M146 29.5C169 29.5 182 44.3 182 65C182 86 167.7 101 146 101C124.5 101 110 86.8 110 66C110 44.7 124 29.5 146 29.5ZM146 47C136.5 47 131.5 54.3 131.5 65.5C131.5 77.4 136.6 84 146 84C155.6 84 161 77 161 65.5C161 54.6 155.4 47 146 47Z"/><path d="M233.02 100V62.21Q233.02 55.3 231.11 51.79Q229.2 48.27 224.97 48.27Q219.15 48.27 216.57 53.1Q213.98 57.93 213.98 69.67V100H191V30.72H208.34L211.22 39.28H212.57Q215.51 34.39 220.71 31.95Q225.91 29.5 232.67 29.5Q243.72 29.5 249.86 36.16Q256 42.83 256 54.94V100Z"/><path d="M292 0H345Q348 0 350 2L364 16Q366 18 366 21V27Q366 29 364 31L349 46H354Q358 46 361 49L377 65Q379 67 379 70V78Q379 81 377 83L362 98Q360 100 356 100H292Q285 100 285 93V7Q285 0 292 0ZM312 14H338Q343.5 14 343.5 19.5V32Q343.5 38 338 38H312Q307 38 307 32V19.5Q307 14 312 14ZM313 56H343Q351 56 351 64V79Q351 87.5 343 87.5H313Q305.5 87.5 305.5 80V64Q305.5 56 313 56Z"/><path d="M386 31H403Q405 31 405 33V42Q411 30.5 425 30.5H432L429 49H424Q407 49 407 69V100H386V31Z"/><path d="M469 29.5C492 29.5 505 44.3 505 65C505 86 490.7 101 469 101C447.5 101 433 86.8 433 66C433 44.7 447 29.5 469 29.5ZM469 47C459.5 47 454.5 54.3 454.5 65.5C454.5 77.4 459.6 84 469 84C478.6 84 484 77 484 65.5C484 54.6 478.4 47 469 47Z"/></g></svg><nav><a href="index.html">Revenir aux cadres</a><a href="review-patterns.html">Composants proposés</a></nav></header><article><h1 id="mon-bro-design-handoff-4-partie-3">Mon Bro — Design handoff 4,
+partie 3</h1>
+<p>39 états de Trouve-moi ça pour l’acheteur. Référence de contenu :
+mercredi 2 décembre 2026, Ouagadougou. Les heures de conversation et de
+dernière actualisation appartiennent aux scènes ultérieures de cette
+même journée.</p>
+<h2 id="ouvrir-la-livraison">Ouvrir la livraison</h2>
+<p>Ouvrir <code>index.html</code> après extraction du ZIP. Chaque état
+donne accès à son HTML modifiable, à son PNG 2× et à sa page PDF. Le PDF
+conserve le texte et incorpore les polices. Les fichiers HTML conservent
+les champs, les choix et quelques comportements locaux pour examiner les
+états.</p>
+<p>Les 39 cadres suivent exactement l’ordre et les titres du brief. Leur
+largeur est de 390 points et leur hauteur minimale de 844 points. Les
+formulaires longs sont exportés entièrement : leur hauteur dans le
+manifeste représente le contenu défilant, pas un agrandissement de la
+typographie. Les PNG font exactement deux fois les dimensions du
+manifeste. Les titres complets sont dans les métadonnées PNG, les titres
+HTML, les signets PDF et le manifeste. Les fichiers portent le numéro de
+cadre et le slug du brief.</p>
+<p>Le pied « Retour Android » est une annotation de handoff, à laisser
+hors du produit. Dans l’application, le dock reste au bord inférieur du
+viewport ; le contenu a le dégagement nécessaire pour ne pas passer
+dessous. Le rendu complet place le dock après le dernier champ pour que
+tout soit vérifiable. Aucun cadre ne dessine de barre d’état du
+téléphone.</p>
+<h2 id="décision-proposée-1-recherche-visible-et-limite-de-20">Décision
+proposée 1 — Recherche visible et limite de 20</h2>
+<p><strong>Afficher « Rechercher »</strong>, à droite du champ B05. Le
+bouton et la touche de recherche du clavier lancent le même envoi ; ils
+sont neutralisés ensemble pendant la lecture. Écrire ne lance rien. Le
+champ garde les mots, y compris après une erreur. À texte long, le champ
+conserve le texte complet et se parcourt horizontalement ; il ne réduit
+pas la taille des caractères.</p>
+<p>Le code actuel <code>buyerSearchQuery</code> appelle
+<code>GET /v1/catalog/entries</code> avec <code>q</code> et
+<code>limit : 20</code>, puis ne retourne que <code>items</code>. Il ne
+transmet pas de curseur au prochain appel. Ne pas dessiner un bouton qui
+prétend charger une suite déjà disponible.</p>
+<p><strong>Avec la lecture actuelle, à 20 entrées afficher : « 20
+résultats affichés. Précise ta recherche pour affiner. »</strong> Ce
+texte ne prétend ni qu’il existe d’autres résultats, ni que le catalogue
+n’en contient que 20. En dessous de 20, aucune alerte de limite. Les
+fixtures de F01 n’ont que la famille et ses deux modèles : ne pas
+inventer 17 produits pour illustrer le cas.</p>
+<p>Pour la suite, le composant proposé « Charger plus de résultats »
+apparaît seulement avec un <code>next_cursor</code> ou
+<code>has_more</code> fiable. Une requête par appui, déduplication,
+entrées ajoutées sans doublon, position conservée. Pas de défilement
+infini. Un échec de la page suivante conserve les résultats déjà lus et
+propose de réessayer cette page. L’absence de suite retire le bouton. Le
+contrat API et l’adaptateur mobile doivent exposer cette information
+avant activation.</p>
+<p><code>review-patterns.html</code> montre la limite actuelle et cette
+extension. « Rechercher », le texte de limite et « Charger plus de
+résultats » sont des propositions de copie pour le fondateur, pas des
+chaînes déjà présentes dans <code>buyer.json</code>.</p>
+<h2 id="décision-proposée-2-deux-icônes">Décision proposée 2 — Deux
+icônes</h2>
+<p>Les propositions sont dans <code>proposed-icons/</code> :
+<code>Mon_Bro_Proposed_Refresh.svg</code> et
+<code>Mon_Bro_Proposed_Message.svg</code>, avec leurs PNG 48 × 48. Leur
+statut reste <strong>proposé, à valider par le fondateur</strong>. Elles
+ne remplacent pas un master.</p>
+<p>Elles reprennent la construction des composants précédents : grille
+24 × 24, trait 1,8, extrémités et angles arrondis, sans remplissage,
+couleur forest existante. Le trait suit les autres pictogrammes ; le
+fichier SVG reste vectoriel. Un emplacement tactile est toujours d’au
+moins 48 × 48, même si le pictogramme n’en occupe que 22 à 24.</p>
+<p>La flèche circulaire sert à « Réessayer » et à « Renvoyer cette photo
+». La bulle sert à « Poser une question privée ». Les libellés restent
+visibles ; les icônes sont décoratives quand elles les accompagnent. Ne
+pas utiliser la flèche de retour pour signifier un renvoi réseau, ni la
+cloche pour une conversation. Aucun jeton n’a été ajouté ; les masters
+et les tokens de marque sont inchangés.</p>
+<h2 id="b05-catalogue-et-invités">B05 — Catalogue et invités</h2>
+<p>F01 conserve les zones de visite du scénario et les mêmes identités
+de catalogue. Il n’affiche aucun nombre de boutiques et ne déclenche
+aucune lecture de comptage pour un invité. F02 propose seulement de
+garder le brouillon ; la suggestion demande un compte. Aucun des quatre
+états B05 ne porte de microphone, de guidage ou de résultat commercial.
+Les photos sont les placeholders du catalogue ; le type « exacte » ou «
+représentative » reste toujours écrit.</p>
+<h2 id="b06-composer-et-suggérer">B06 — Composer et suggérer</h2>
+<p>F05 place la marque en premier. Les quatre informations connues du
+modèle sont des valeurs en lecture seule, avec un cadenas et « Fixée par
+le produit ». Les attributs non énoncés restent des préférences ; aucune
+résolution n’est déduite. Les conditions de la fixture sont Neuf,
+D’occasion et Peu importe ; un vrai modèle affiche seulement les
+conditions permises par sa version publiée.</p>
+<p>F06 emploie la famille de la preuve de build, « Téléviseur Smart TV
+Wi-Fi », qui ne précise pas la taille. Ce cas distinct évite de poser
+une taille manquante pour une identité qui s’appellerait déjà «
+Téléviseur 43 pouces ». La taille obligatoire est demandée avant les
+autres attributs. Pas de « Je ne sais pas » dans ce champ. L’erreur est
+associée au champ et le focus lui revient. Le choix obligatoire utilise
+le même principe et la copie « Choisis une réponse pour continuer. »,
+montrée dans les variantes de composants.</p>
+<p>F07 et F08 n’ont aucune image distante, URL ou prévisualisation de la
+photo privée de l’acheteur : seulement le placeholder identifié. La
+photo de référence est séparée du catalogue et réservée aux boutiques
+autorisées. La vérification de cette photo ne ferme pas le passage aux
+zones. F09 ne propose pas d’envoi de photo à un invité.</p>
+<p>F13 souligne uniquement le champ contenant le numéro synthétique de
+la preuve. C’est un avertissement et « Envoyer tel quel » reste
+disponible. La suggestion est lue par l’équipe catalogue, pas envoyée
+aux boutiques. F14 associe l’erreur au champ de marque refusé, qui
+reçoit le focus.</p>
+<p>F15 conserve le corps et la clé de la suggestion dont le résultat est
+inconnu. Les champs sont provisoirement en lecture seule et « Réessayer
+» réutilise cet envoi ; la correction redevient possible après
+résolution ou comme nouveau brouillon distinct. F16 dit que rien n’est
+parti hors connexion. F17 ne propose aucun bouton de renvoi
+supplémentaire : le dock est indisponible pendant le délai, puis un
+nouvel appui explicite est requis.</p>
+<h2 id="b07-zones-comptage-et-publication">B07 — Zones, comptage et
+publication</h2>
+<p>F18 n’offre que les zones ouvertes de la ville, hors Mes zones. Les
+zones par défaut sont lisibles, incluses, et ne se modifient pas ici.
+Ouaga 2000 s’ajoute à cette seule recherche. La variante de liste vide
+reprend la chaîne exacte du brief. Tout changement invalide l’ancien
+comptage et tient l’aperçu jusqu’à une nouvelle lecture.</p>
+<p>F19 garde l’aperçu fermé pendant le comptage. F20 compte le délai du
+serveur ; à zéro, il relit le nombre <strong>une fois</strong>. Cette
+relance ne publie rien et n’ouvre pas l’aperçu avant une réponse valide.
+F21 conserve la zone fermée pour permettre de la retirer, puis relit le
+comptage. Aucune préférence permanente ne change.</p>
+<p>F22 dessine le cas hors connexion : le draft est conservé et la
+publication n’a pas eu lieu. Le cas d’un refus connu, « La publication
+n’a pas abouti », figure dans les variantes. F23 dit explicitement que
+le résultat de l’envoi est inconnu : seul le renvoi du même corps avec
+la même clé est proposé. Ne pas relancer une création avec une autre
+clé. F24 n’effectue aucun envoi à la fin du délai ; il réactive
+seulement le dock pour un appui volontaire.</p>
+<p>Les champs que verront les boutiques sont dans leur bloc propre. Le
+budget total privé est dessiné en dehors de ce bloc, avec « Visible
+uniquement par toi » et « Ton budget reste privé. ». Il n’appartient
+jamais au payload de prévisualisation boutique.</p>
+<h2 id="b09-offres-privées-et-conversations">B09 — Offres privées et
+conversations</h2>
+<p>Le tri est une feuille native au-dessus de la comparaison. Ordre
+d’arrivée est choisi initialement ; un seul tri à la fois. La fermeture
+et Retour Android reviennent à la comparaison sans déplacement. Le fond
+est inerte pendant le dialogue ; le build enferme le focus dans la
+feuille et le rend au bouton d’ouverture à la fermeture.</p>
+<p>F26 marque explicitement les données de dernière visite et leur
+heure. Les boutons d’ouverture sont provisoirement tenus hors
+connexion : la réservation exige une lecture fraîche. La fraîcheur est
+indiquée par des mots, pas seulement par une teinte.</p>
+<p>F27 exige la confirmation de la déclinaison. F28 reste consultable
+mais n’a qu’un bouton de retour, aucune réservation ou question privée.
+F29 et F35 ne révèlent ni produit, ni boutique, ni montant quand le
+détail manque, appartient à quelqu’un d’autre ou n’est pas éligible. Le
+texte ne dépend pas de la cause. F30 remplace la réservation par la
+ligne qui dit qu’une autre offre de cette recherche est déjà
+réservée.</p>
+<p>F31 garde l’historique humain et le signalement, mais aucun champ de
+message. F32 ne contient nulle part le texte original du message masqué,
+même dans le HTML ; seul le remplacement est rendu. F33 avertit sans
+empêcher un envoi volontaire de coordonnées. Le numéro de la fixture est
+celui du texte synthétique de la preuve, pas une donnée d’identité
+injectée depuis le compte.</p>
+<p>F34 garde le message et la clé dont le résultat est inconnu. Les
+messages du serveur et le message encore en attente ne sont pas
+confondus ; aucune coche de livraison n’est inventée. Le renvoi ne crée
+pas de deuxième message.</p>
+<p>F36 offre les cinq motifs exacts de <code>buyer.json</code>, sans
+présélection. Autre motif demande un commentaire ; les quatre autres
+l’autorisent vide. Le message reste lisible au-dessus du formulaire qui
+lui est rattaché. F37 remplace son action par « Message signalé » et
+confirme sous ce message, sans annoncer une sanction. F38 garde le motif
+et le commentaire ; les champs et l’annulation attendent la résolution,
+et « Réessayer » conserve la même clé.</p>
+<p>F39 suit le brief courant : Maison Awa · Gounghin et Recherche
+RCH7-K4TX. Il corrige ici la preuve plus ancienne qui dit « Boutique Awa
+· Pissy ». Aucune ligne d’offre, aucun prix, aucun lien vers une offre
+dans ce fil. « Comparer les 2 offres » concerne la recherche, pas une
+offre de ce fil. Le champ écrit dans la conversation déjà ouverte ; il
+ne crée pas une autre conversation.</p>
+<h2 id="contrôles-et-limites-de-validation">Contrôles et limites de
+validation</h2>
+<p>Source Sans 3 Regular, Semibold et Bold, avec licence OFL, sont
+incluses. Les chiffres sont tabulaires. Les règles U+00A0 et U+202 F
+sont appliquées dans les HTML et dans les valeurs affichées ; aucune
+couleur ne porte seule un sens. Coral n’est pas utilisé pour le texte.
+Tous les placeholders sont construits en composants, sans photo réelle,
+stock ou générée.</p>
+<p>Le rapport <code>qa-summary.json</code> porte sur les exports et les
+contrôles locaux : titres et ordre, dimensions, texte PDF et
+incorporation des polices, débordement, cibles, invités, valeurs fixes,
+photos privées, délais, clés de renvoi, zones et formulaires de
+signalement. Le dossier <code>src/</code> permet de reconstruire les
+cadres avec Python et Chromium ; les assets de marque ont une copie
+intacte dans <code>assets/brand/</code>.</p>
+<p>Les contrôles HTML sont une maquette locale, sans appel réseau, sans
+persistance, sans compte, sans paiement et sans publication. Ils
+enregistrent des événements de revue en mémoire pour examiner les
+blocages et les intentions. Les garanties de déduplication,
+d’autorisation, de confidentialité et de délai doivent être raccordées
+au backend existant. Aucun code du dépôt n’a été modifié, aucune
+création réelle n’a été envoyée et aucun test d’intégration mobile/API
+n’a été exécuté dans cette livraison.</p>
+<p>Les sources du dépôt ont été lues via le connecteur GitHub. Le
+registre conserve leurs chemins, leurs SHA et ceux des 39 captures du
+build de référence. Les spécifications de décembre, le brief présent et
+les chaînes actuelles priment sur les anciens cadres quand ils
+diffèrent.</p>
+</article></main></body></html>

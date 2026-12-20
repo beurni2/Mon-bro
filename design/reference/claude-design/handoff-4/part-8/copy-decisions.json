@@ -1,0 +1,37 @@
+{
+  "priority": [
+    "current user brief",
+    "current INVENTORY and strings",
+    "earlier handoff frames and product specs"
+  ],
+  "queue_dates": {
+    "last_refresh": "3 décembre à 11:30",
+    "source_recovery_opened": "4 décembre à 9 h",
+    "design_recovery_opened": "3 décembre à 9 h",
+    "source_deletion_opened": "3 décembre à 15 h",
+    "design_deletion_opened": "2 décembre à 15 h",
+    "reason": "Current brief fixes the queue clock and case story to 3 December; avoid future openings."
+  },
+  "third_decided_message": {
+    "source_gap": "Only two distinct message ids; decided fixture reuses the first.",
+    "design": "Third state card identified by branch and decision, no invented id, no simultaneous open/decided duplicate id.",
+    "question_asked": true
+  },
+  "storefront": {
+    "name": "Maison Awa",
+    "business_name": "Awa Commerce",
+    "averages": [
+      4.6,
+      5,
+      4,
+      4.5,
+      4
+    ],
+    "photo_count": 3,
+    "rendered_review_examples": 2,
+    "real_page_limit": 20,
+    "source_override": "Explicit current brief"
+  },
+  "kept_review_decision": "2 décembre à 10 h as brief, rather than fixture 10:15",
+  "punctuation": "U+00A0 before French punctuation, F and h; U+202F only digit groups"
+}

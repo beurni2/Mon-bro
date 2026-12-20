@@ -1,0 +1,222 @@
+[
+  {
+    "title": "M01 / Photo refusée",
+    "slug": "M01-photo-refusee"
+  },
+  {
+    "title": "M01 / Pièces demandées",
+    "slug": "M01-pieces-demandees"
+  },
+  {
+    "title": "M01 / Dossier incomplet · pièces",
+    "slug": "M01-dossier-incomplet-pieces"
+  },
+  {
+    "title": "M02 / Informations demandées · envoi",
+    "slug": "M02-informations-demandees-envoi"
+  },
+  {
+    "title": "M03 / Garder les brouillons",
+    "slug": "M03-garder-les-brouillons"
+  },
+  {
+    "title": "M03 / Accès refusé (demandes)",
+    "slug": "M03-acces-refuse-demandes"
+  },
+  {
+    "title": "M03 / Accès refusé (équipe)",
+    "slug": "M03-acces-refuse-equipe"
+  },
+  {
+    "title": "M03 / Accès refusé (ventes)",
+    "slug": "M03-acces-refuse-ventes"
+  },
+  {
+    "title": "M05 / Liste · états",
+    "slug": "M05-liste-etats"
+  },
+  {
+    "title": "M05 / Liste hors ligne",
+    "slug": "M05-liste-hors-ligne"
+  },
+  {
+    "title": "M05 / En pause",
+    "slug": "M05-en-pause"
+  },
+  {
+    "title": "M05 / Demande introuvable",
+    "slug": "M05-demande-introuvable"
+  },
+  {
+    "title": "M06 / Rédaction · erreurs",
+    "slug": "M06-redaction-erreurs"
+  },
+  {
+    "title": "M06 / Offre envoyée",
+    "slug": "M06-offre-envoyee"
+  },
+  {
+    "title": "M06 / Retrait à confirmer",
+    "slug": "M06-retrait-a-confirmer"
+  },
+  {
+    "title": "M06 / Offre retirée",
+    "slug": "M06-offre-retiree"
+  },
+  {
+    "title": "M06 / Offre expirée",
+    "slug": "M06-offre-expiree"
+  },
+  {
+    "title": "M06 / Offres",
+    "slug": "M06-offres"
+  },
+  {
+    "title": "M06 / Conversation fermée",
+    "slug": "M06-conversation-fermee"
+  },
+  {
+    "title": "M06 / Signaler un message",
+    "slug": "M06-conversation-signaler"
+  },
+  {
+    "title": "M06 / Signalement non confirmé",
+    "slug": "M06-conversation-signalement-non-confirme"
+  },
+  {
+    "title": "M06 / Conversation sans offre",
+    "slug": "M06-conversation-sans-offre"
+  },
+  {
+    "title": "M07 / Catalogue partagé",
+    "slug": "M07-catalogue-partage"
+  },
+  {
+    "title": "M07 / Ma proposition",
+    "slug": "M07-ma-proposition"
+  },
+  {
+    "title": "M07 / Proposition non enregistrée",
+    "slug": "M07-proposition-non-enregistree"
+  },
+  {
+    "title": "M07 / Proposition rejetée",
+    "slug": "M07-proposition-rejetee"
+  },
+  {
+    "title": "M07 / Proposition retirée",
+    "slug": "M07-proposition-retiree"
+  },
+  {
+    "title": "M07 / Retirer la proposition",
+    "slug": "M07-retirer-proposition"
+  },
+  {
+    "title": "M11 / Stock",
+    "slug": "M11-stock"
+  },
+  {
+    "title": "M11 / Hors connexion",
+    "slug": "M11-hors-connexion"
+  },
+  {
+    "title": "M11 / Référence fusionnée",
+    "slug": "M11-reference-fusionnee"
+  },
+  {
+    "title": "M11 / Comptage · état",
+    "slug": "M11-comptage-etat"
+  },
+  {
+    "title": "M11 / Stock · manquant",
+    "slug": "M11-stock-manquant"
+  },
+  {
+    "title": "M11 / Historique · manquant",
+    "slug": "M11-historique-manquant"
+  },
+  {
+    "title": "M12 / Dossier et écart",
+    "slug": "M12-dossier-et-ecart"
+  },
+  {
+    "title": "M12 / Hors ligne",
+    "slug": "M12-hors-ligne"
+  },
+  {
+    "title": "M12 / Échec",
+    "slug": "M12-echec"
+  },
+  {
+    "title": "M12 / Introuvable",
+    "slug": "M12-introuvable"
+  },
+  {
+    "title": "M17 / Comptoir",
+    "slug": "M17-comptoir"
+  },
+  {
+    "title": "M17 / Retrait / Remise confirmée",
+    "slug": "M17-retrait-remise-confirmee"
+  },
+  {
+    "title": "M17 / Retrait / Montant modifié",
+    "slug": "M17-retrait-montant-modifie"
+  },
+  {
+    "title": "M17 / Retrait / Remise suspendue",
+    "slug": "M17-retrait-remise-suspendue"
+  },
+  {
+    "title": "M17 / Retrait / Trop d’essais",
+    "slug": "M17-retrait-trop-d-essais"
+  },
+  {
+    "title": "M17 / Retrait / Introuvable",
+    "slug": "M17-retrait-introuvable"
+  },
+  {
+    "title": "M20 / Aucune entreprise",
+    "slug": "M20-aucune-entreprise"
+  },
+  {
+    "title": "M20 / Entreprise sur ce téléphone",
+    "slug": "M20-entreprise-sur-ce-telephone"
+  },
+  {
+    "title": "M20 / Fiche hors connexion",
+    "slug": "M20-fiche-hors-connexion"
+  },
+  {
+    "title": "M20 / Aperçu restreint",
+    "slug": "M20-apercu-restreint"
+  },
+  {
+    "title": "M20 / Ajouter une boutique",
+    "slug": "M20-ajouter-une-boutique"
+  },
+  {
+    "title": "M20 / Invitation en attente",
+    "slug": "M20-invitation-en-attente"
+  },
+  {
+    "title": "M21 / Équipe",
+    "slug": "M21-equipe"
+  },
+  {
+    "title": "M21 / Invitation enregistrée",
+    "slug": "M21-invitation-enregistree"
+  },
+  {
+    "title": "M21 / Retirer l’accès",
+    "slug": "M21-retirer-l-acces"
+  },
+  {
+    "title": "M21 / Droits · accès retiré",
+    "slug": "M21-droits-acces-retire"
+  },
+  {
+    "title": "M21 / Invitation retirée",
+    "slug": "M21-invitation-retiree"
+  }
+]

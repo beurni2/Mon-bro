@@ -1,0 +1,12 @@
+from parts import *
+frame(1,heading('Recherches'),tabs(),request_card(),button('Créer une recherche','secondary'),head=None,back='quitter l’application')
+frame(2,heading('Recherches'),tabs(True),request_card(FAN,'closed',count=1,date='Fermée le 30 novembre à 16:45'),request_card(FAMILY,'expired',count=0,date='Expirée le 28 novembre à 11 h'),request_card('Hisense 43″ Smart TV Wi-Fi','fulfilled',date='Mise à jour le 1er décembre à 15 h'),request_card('TCL 43″ Smart TV Wi-Fi','removed',date='Mise à jour le 1er décembre à 16:10'),head=None,back='quitter l’application')
+frame(3,heading('Recherches'),'<p class="sub" role="status">Chargement de tes recherches…</p>',head=None,back='quitter l’application')
+frame(4,heading('Recherches'),offline(c('mine','offlineBody'),kind='request-list'),tabs(),request_card(),head=None,back='quitter l’application')
+frame(5,offline(),*detail_body(disabled=True))
+frame(6,notice(c('mine','goneTitle'),c('mine','goneBody')),action=button('Revenir à Recherches'))
+frame(7,*detail_body())
+frame(8,*detail_body(with_conversations=True))
+frame(9,request_head('fulfilled'),notice(c('mine','fulfilledTitle'),c('mine','fulfilledBody'),'check'),card(hh('Historique'),h3('2 offres reçues'),button('Voir les offres reçues','secondary')),action=button('Rouvrir pour un autre article','','data-request-action="reopen-another"'))
+frame(10,request_head('removed'),notice(c('mine','removedTitle'),c('mine','removedBody'),'alert'),button('Contacter l’aide','secondary'))
+frame(11,*detail_body(archived=True))

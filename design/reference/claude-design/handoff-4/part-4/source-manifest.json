@@ -1,0 +1,353 @@
+{
+  "repository": "beurni2/Mon-bro",
+  "ref": "main",
+  "files": [
+    {
+      "path": "design/reference/INVENTORY.md",
+      "sha": "a129a6423aebb2d173687282076b330a58d85d33",
+      "url": "https://github.com/beurni2/Mon-bro/blob/main/design/reference/INVENTORY.md"
+    },
+    {
+      "path": "apps/mobile/strings/buyer.json",
+      "sha": "6da731d0f2351f946b0fd552c9a591bfaf4ff570",
+      "url": "https://github.com/beurni2/Mon-bro/blob/main/apps/mobile/strings/buyer.json"
+    },
+    {
+      "path": "docs/mon-bro-uiux-spec-v1.md",
+      "sha": "f6dfdab7d5e1d3f959c704394c717da02238b87d",
+      "url": "https://github.com/beurni2/Mon-bro/blob/main/docs/mon-bro-uiux-spec-v1.md"
+    },
+    {
+      "path": "docs/mon-bro-build-spec-v1.md",
+      "sha": "7cd40a5a31bcef410b22b6e0c23b03c548408412",
+      "url": "https://github.com/beurni2/Mon-bro/blob/main/docs/mon-bro-build-spec-v1.md"
+    },
+    {
+      "path": "docs/mon-bro-brand-guide-v1.md",
+      "sha": "19f5222296ceea5d14dbce805eccb8c5542bb6f2",
+      "url": "https://github.com/beurni2/Mon-bro/blob/main/docs/mon-bro-brand-guide-v1.md"
+    },
+    {
+      "path": "docs/mon-bro-catalog-ai-spec-v1.md",
+      "sha": "b034a132a64901d493a36efc0469b037f56919c2",
+      "url": "https://github.com/beurni2/Mon-bro/blob/main/docs/mon-bro-catalog-ai-spec-v1.md"
+    },
+    {
+      "path": "docs/mon-bro-ai-shopping-spec-v1.1.md",
+      "sha": "d817434ebd0b42262b59b41f175c78e3d75ab2f0",
+      "url": "https://github.com/beurni2/Mon-bro/blob/main/docs/mon-bro-ai-shopping-spec-v1.1.md"
+    },
+    {
+      "path": "docs/INVARIANTS.md",
+      "sha": "05db12f26e7cc273a48b858031ae2007dc342256",
+      "url": "https://github.com/beurni2/Mon-bro/blob/main/docs/INVARIANTS.md"
+    },
+    {
+      "path": "docs/QUESTIONS.md",
+      "sha": "3da1394a3256452e50206d2779d977ef48d9598a",
+      "url": "https://github.com/beurni2/Mon-bro/blob/main/docs/QUESTIONS.md"
+    },
+    {
+      "path": "design/reference/brand/tokens/mon_bro.json",
+      "sha": "df3442b84f42df567455c94628dc80db15514f4c",
+      "url": "https://github.com/beurni2/Mon-bro/blob/main/design/reference/brand/tokens/mon_bro.json"
+    }
+  ],
+  "evidence_ref": "evidence",
+  "evidence": [
+    {
+      "path": "main/47e05e3/app/shots/B08-liste-390.png",
+      "slug": "B08-liste",
+      "sha": "487c5230b40e8d20ab737b262f2f4560151ca859",
+      "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B08-liste-390.png"
+    },
+    {
+      "path": "main/47e05e3/app/shots/B08-historique-390.png",
+      "slug": "B08-historique",
+      "sha": "96f75cb0eaac9e9e74505b01ce9ec7481f0471ac",
+      "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B08-historique-390.png"
+    },
+    {
+      "path": "main/47e05e3/app/shots/B08-chargement-390.png",
+      "slug": "B08-chargement",
+      "sha": "2ce328acaf55c7a57321ce25095418f6a683cd65",
+      "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B08-chargement-390.png"
+    },
+    {
+      "path": "main/47e05e3/app/shots/B08-hors-connexion-390.png",
+      "slug": "B08-hors-connexion",
+      "sha": "ba8b731ca16c33207525c2f9101d9c04bd056b79",
+      "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B08-hors-connexion-390.png"
+    },
+    {
+      "path": "main/47e05e3/app/shots/B08-detail-hors-connexion-390.png",
+      "slug": "B08-detail-hors-connexion",
+      "sha": "9ae53150c553871c547df048e1aa53958b3f5cad",
+      "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B08-detail-hors-connexion-390.png"
+    },
+    {
+      "path": "main/47e05e3/app/shots/B08-introuvable-390.png",
+      "slug": "B08-introuvable",
+      "sha": "11eddb05772e0d40ba5e8fddd0468a1cda1470ad",
+      "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B08-introuvable-390.png"
+    },
+    {
+      "path": "main/47e05e3/app/shots/B08-offres-recues-390.png",
+      "slug": "B08-offres-recues",
+      "sha": "a9b5727e4929bdf195094c61ecb895273f263dcb",
+      "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B08-offres-recues-390.png"
+    },
+    {
+      "path": "main/47e05e3/app/shots/B08-conversations-390.png",
+      "slug": "B08-conversations",
+      "sha": "613f0e6022bcc59982ab93691b62f21fadc3e1ff",
+      "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B08-conversations-390.png"
+    },
+    {
+      "path": "main/47e05e3/app/shots/B08-terminee-390.png",
+      "slug": "B08-terminee",
+      "sha": "df8e46a04236223ab570d2fe7496c6e92bfcab22",
+      "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B08-terminee-390.png"
+    },
+    {
+      "path": "main/47e05e3/app/shots/B08-retiree-390.png",
+      "slug": "B08-retiree",
+      "sha": "569079e8fb65e217683736b57131efceb88af0dd",
+      "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B08-retiree-390.png"
+    },
+    {
+      "path": "main/47e05e3/app/shots/B08-produit-plus-propose-390.png",
+      "slug": "B08-produit-plus-propose",
+      "sha": "7f883aae29f5b4724c631ea9da259c9082864c50",
+      "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B08-produit-plus-propose-390.png"
+    },
+    {
+      "path": "main/47e05e3/app/shots/B08-fermer-390.png",
+      "slug": "B08-fermer",
+      "sha": "9aa470c1876357ccf88455c0767a22952bf63a93",
+      "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B08-fermer-390.png"
+    },
+    {
+      "path": "main/47e05e3/app/shots/B08-rouvrir-terminee-390.png",
+      "slug": "B08-rouvrir-terminee",
+      "sha": "68ac0fb9da65a044e7b23501db084ba7a4107673",
+      "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B08-rouvrir-terminee-390.png"
+    },
+    {
+      "path": "main/47e05e3/app/shots/B08-rouverte-apres-expiration-390.png",
+      "slug": "B08-rouverte-apres-expiration",
+      "sha": "f201a9adbf7d8d1fa5c3f3c15ed00f279dec7082",
+      "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B08-rouverte-apres-expiration-390.png"
+    },
+    {
+      "path": "main/47e05e3/app/shots/B08-prolongee-390.png",
+      "slug": "B08-prolongee",
+      "sha": "2c9442c81d713cc9a12f0178410e74dd61f4983f",
+      "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B08-prolongee-390.png"
+    },
+    {
+      "path": "main/47e05e3/app/shots/B08-ajouter-des-zones-390.png",
+      "slug": "B08-ajouter-des-zones",
+      "sha": "bee70384a264453e0695b9f32a6a06a326a89abc",
+      "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B08-ajouter-des-zones-390.png"
+    },
+    {
+      "path": "main/47e05e3/app/shots/B08-zones-ajoutees-390.png",
+      "slug": "B08-zones-ajoutees",
+      "sha": "212707c55a3a2ba77c7824275af25da901209931",
+      "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B08-zones-ajoutees-390.png"
+    },
+    {
+      "path": "main/47e05e3/app/shots/B08-aucune-boutique-maintenant-390.png",
+      "slug": "B08-aucune-boutique-maintenant",
+      "sha": "eb8c3516bc6e984edb8c922198adea2291e1535e",
+      "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B08-aucune-boutique-maintenant-390.png"
+    },
+    {
+      "path": "main/47e05e3/app/shots/B08-recherche-changee-390.png",
+      "slug": "B08-recherche-changee",
+      "sha": "3542ac8025802d80f51ef403f6401233cfcd2b84",
+      "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B08-recherche-changee-390.png"
+    },
+    {
+      "path": "main/47e05e3/app/shots/B08-action-non-confirmee-390.png",
+      "slug": "B08-action-non-confirmee",
+      "sha": "43556cea8d3ac05d1b1734830222d0150050d3e4",
+      "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B08-action-non-confirmee-390.png"
+    },
+    {
+      "path": "main/47e05e3/app/shots/B08-modifier-390.png",
+      "slug": "B08-modifier",
+      "sha": "2f727bd793cb6f8766f4150fd7e5d077d5d88c56",
+      "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B08-modifier-390.png"
+    },
+    {
+      "path": "main/47e05e3/app/shots/B08-abandonner-modifications-390.png",
+      "slug": "B08-abandonner-modifications",
+      "sha": "635aae1e7a35f515b33ba9c15bfeaab361e5fe0f",
+      "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B08-abandonner-modifications-390.png"
+    },
+    {
+      "path": "main/47e05e3/app/shots/B08-modification-coordonnees-390.png",
+      "slug": "B08-modification-coordonnees",
+      "sha": "ad8bdac72c34e8f8e55e90457d32d37ec28f51fc",
+      "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B08-modification-coordonnees-390.png"
+    },
+    {
+      "path": "main/47e05e3/app/shots/B08-verifier-modifications-390.png",
+      "slug": "B08-verifier-modifications",
+      "sha": "0c298d4bce9873c584a852f976da995b9efb89f8",
+      "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B08-verifier-modifications-390.png"
+    },
+    {
+      "path": "main/47e05e3/app/shots/B08-verifier-budget-390.png",
+      "slug": "B08-verifier-budget",
+      "sha": "c5fe12fad9fac345959b60df710eed6868fc8087",
+      "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B08-verifier-budget-390.png"
+    },
+    {
+      "path": "main/47e05e3/app/shots/B08-recherche-modifiee-390.png",
+      "slug": "B08-recherche-modifiee",
+      "sha": "f73a9e069813b86a036b6ff41e7c5ac928b57cd3",
+      "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B08-recherche-modifiee-390.png"
+    },
+    {
+      "path": "main/47e05e3/app/shots/B08-modification-non-confirmee-390.png",
+      "slug": "B08-modification-non-confirmee",
+      "sha": "f0714ca724e4080accb13a663e2eaeeafa017804",
+      "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B08-modification-non-confirmee-390.png"
+    },
+    {
+      "path": "main/47e05e3/app/shots/B08-modification-recherche-changee-390.png",
+      "slug": "B08-modification-recherche-changee",
+      "sha": "234d9a5dcbd87b3e433df93d6882af8185550f7e",
+      "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B08-modification-recherche-changee-390.png"
+    },
+    {
+      "path": "main/47e05e3/app/shots/B08-modification-recherche-expiree-390.png",
+      "slug": "B08-modification-recherche-expiree",
+      "sha": "1235c932b9b447c8096efd3691a2f436b937c2f8",
+      "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B08-modification-recherche-expiree-390.png"
+    },
+    {
+      "path": "main/47e05e3/app/shots/B08-modification-impossible-390.png",
+      "slug": "B08-modification-impossible",
+      "sha": "d12ae546229acc635031a20abdecf7280291f894",
+      "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B08-modification-impossible-390.png"
+    },
+    {
+      "path": "main/47e05e3/app/shots/B08-modification-sans-boutique-390.png",
+      "slug": "B08-modification-sans-boutique",
+      "sha": "990aaccf55a7cc158be26abf3a845be17e199cd8",
+      "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B08-modification-sans-boutique-390.png"
+    },
+    {
+      "path": "main/47e05e3/app/shots/B08-modification-photo-indisponible-390.png",
+      "slug": "B08-modification-photo-indisponible",
+      "sha": "c0ff84d11d98540b174fe1198221e24ab9ddf84f",
+      "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B08-modification-photo-indisponible-390.png"
+    },
+    {
+      "path": "main/47e05e3/app/shots/B08-modification-produit-retire-390.png",
+      "slug": "B08-modification-produit-retire",
+      "sha": "42234fa8113abc545e68b312a62b9a5b16c4a70d",
+      "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B08-modification-produit-retire-390.png"
+    },
+    {
+      "path": "main/47e05e3/app/shots/B08-modifier-choisir-produit-390.png",
+      "slug": "B08-modifier-choisir-produit",
+      "sha": "5e8ccbbd9a6c1dc34e76d26c8ab687faa147b000",
+      "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B08-modifier-choisir-produit-390.png"
+    },
+    {
+      "path": "main/47e05e3/app/shots/B08-modifier-choisir-modele-390.png",
+      "slug": "B08-modifier-choisir-modele",
+      "sha": "391ef2a9d908fef5dcaff8f189eb7c29999dbeee",
+      "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B08-modifier-choisir-modele-390.png"
+    },
+    {
+      "path": "main/47e05e3/app/shots/B08-verifier-nouveau-produit-390.png",
+      "slug": "B08-verifier-nouveau-produit",
+      "sha": "a5eadff351e80e04825be080d495fa9cdd4cc547",
+      "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B08-verifier-nouveau-produit-390.png"
+    },
+    {
+      "path": "main/47e05e3/app/shots/B08-modification-nouveau-produit-retire-390.png",
+      "slug": "B08-modification-nouveau-produit-retire",
+      "sha": "2b8c904109588a60f9bce9c92d3a63693aee6dc7",
+      "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B08-modification-nouveau-produit-retire-390.png"
+    },
+    {
+      "path": "main/47e05e3/app/shots/B08-ma-suggestion-390.png",
+      "slug": "B08-ma-suggestion",
+      "sha": "29cd017fe98ab056c93594a4bce43f72e3bfb2f6",
+      "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B08-ma-suggestion-390.png"
+    },
+    {
+      "path": "main/47e05e3/app/shots/B08-suggestion-refusee-390.png",
+      "slug": "B08-suggestion-refusee",
+      "sha": "bb57f9a9681eb7db88d4cc3f7396057b12a7735d",
+      "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B08-suggestion-refusee-390.png"
+    },
+    {
+      "path": "main/47e05e3/app/shots/B08-reponse-non-confirmee-390.png",
+      "slug": "B08-reponse-non-confirmee",
+      "sha": "60d2020c270d80853ec1137e88a96ea601ef24f3",
+      "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B08-reponse-non-confirmee-390.png"
+    },
+    {
+      "path": "main/47e05e3/app/shots/B08-reponse-trop-d-essais-390.png",
+      "slug": "B08-reponse-trop-d-essais",
+      "sha": "92068dfdaaaede8937b4db41913acee505ede2b8",
+      "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B08-reponse-trop-d-essais-390.png"
+    },
+    {
+      "path": "main/47e05e3/app/shots/B08-suggestion-changee-390.png",
+      "slug": "B08-suggestion-changee",
+      "sha": "949cb57a9b9cdaee291d7ae1ad5c1579f854ba40",
+      "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B08-suggestion-changee-390.png"
+    },
+    {
+      "path": "main/47e05e3/app/shots/B08-suggestion-introuvable-390.png",
+      "slug": "B08-suggestion-introuvable",
+      "sha": "0e74e322e139e6e44879b5f102340f2945ea5dc4",
+      "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B08-suggestion-introuvable-390.png"
+    },
+    {
+      "path": "main/47e05e3/app/shots/B08-suggestion-hors-ligne-390.png",
+      "slug": "B08-suggestion-hors-ligne",
+      "sha": "f05b8b731d80c580d9a23f61ac07e6c736350e09",
+      "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B08-suggestion-hors-ligne-390.png"
+    },
+    {
+      "path": "main/47e05e3/app/shots/B08-suggestions-non-lues-390.png",
+      "slug": "B08-suggestions-non-lues",
+      "sha": "813c1fcc1cff82f43972bd6fb6cff004a1536934",
+      "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B08-suggestions-non-lues-390.png"
+    }
+  ],
+  "brand_masters": [
+    {
+      "name": "Mon_Bro_Wordmark_Forest.svg",
+      "sha": "f54d97f9e9f470bb1b4393ff00cacbc3e6f9dabf",
+      "status": "unchanged master"
+    },
+    {
+      "name": "Mon_Bro_Wordmark_Cream.svg",
+      "sha": "add6d93a8f2987b4ef352b52a8a9dba8c6790658",
+      "status": "unchanged master"
+    },
+    {
+      "name": "Mon_Bro_Symbol_Forest.svg",
+      "sha": "2f1baa409c8c0807941485a45febe866ffe7d278",
+      "status": "unchanged master"
+    }
+  ],
+  "precedence": "Current part 4 brief and buyer.json; December specs over earlier specs.",
+  "design_references": [
+    "Handoff 0 component sheet in this project",
+    "Handoff 3 part 1 replacement catalog frames",
+    "Handoff 4 part 3 native form patterns",
+    "45 current build screenshots at evidence/main/47e05e3/app/shots"
+  ]
+}

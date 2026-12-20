@@ -1,0 +1,51 @@
+{
+  "required_frames": 59,
+  "reference_frames": 14,
+  "new_tokens": [],
+  "new_icons": [],
+  "questions": {
+    "exchanges": {
+      "placement": "Chronological, oldest first, below submitted description; disclosure header per request and response",
+      "internal_notes": "Separate cream block, lock icon, explicit private label",
+      "buyer_queue": "Suggestion acheteur plus csg_telesahel_43ts; never an account identifier, name or phone",
+      "references": [
+        "F01",
+        "R01",
+        "R02",
+        "R03"
+      ]
+    },
+    "photo_review": {
+      "search": "Sibling form in the right column, before identity and rights form",
+      "nested_forms": false,
+      "desktop_previews": "320 point original beside 80 and 48 point previews",
+      "mobile_previews": "320 point original on its own row, 80 and 48 below",
+      "references": [
+        "R04",
+        "R05",
+        "F53",
+        "F54"
+      ]
+    },
+    "replacements": {
+      "desktop_max_height": 360,
+      "mobile_max_height": 420,
+      "none_choice": "Pinned before scroll region",
+      "filter": "Local over already-loaded compatible approved candidates; selected candidate remains visible",
+      "per_entry_action": "Choisir une image approuvée under each affected entry after withdrawal",
+      "references": [
+        "R06",
+        "R07",
+        "R08",
+        "R09"
+      ]
+    }
+  },
+  "brief_priority": {
+    "editor_window": "New window per current brief, despite INVENTORY same-window implementation note",
+    "photo_file_refusal": "Type refusal text required by current brief",
+    "proposal_fixture": "Télésahel story used for no-consent and withdrawn states, rather than old fan capture"
+  },
+  "photo_revocation": "Immediate app stop, then public derivative deletion; no promise to recall cached copies",
+  "approval_identity_flag": "Never automatic. False identity blocks automatic branch registration, not every possible catalog decision."
+}
