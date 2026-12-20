@@ -99,6 +99,9 @@ export function ProductHead({
  * row's end, the value under it with the lock. Heard as one: "Taille d'écran, 43 pouces · fixée par
  * le produit". */
 function FixedValue({ label, value, testID }: { label: string; value: string; testID: string }) {
+  // At large text for the screen the tag goes under its label, as `Rows` stacks a value: beside the
+  // tag a catalog's one-word label would break mid-word (T51).
+  const stacked = useStacked();
   return (
     <View
       style={styles.fixed}
@@ -106,8 +109,8 @@ function FixedValue({ label, value, testID }: { label: string; value: string; te
       accessibilityLabel={`${label}, ${tb("compose.fixed", { value })}`}
       testID={testID}
     >
-      <View style={styles.fixedHead}>
-        <Txt variant="strong" style={styles.grow}>
+      <View style={stacked ? styles.fixedHeadStacked : styles.fixedHead} testID={`${testID}-head`}>
+        <Txt variant="strong" style={stacked ? undefined : styles.grow}>
           {label}
         </Txt>
         <Badge label={tb("compose.fixedTag")} />
@@ -889,6 +892,7 @@ const styles = StyleSheet.create({
   },
   fixed: { gap: 4, paddingVertical: 8, borderTopWidth: 1, borderTopColor: hairline.row },
   fixedHead: { flexDirection: "row", alignItems: "center", gap: 8 },
+  fixedHeadStacked: { flexDirection: "column", alignItems: "flex-start", gap: 4 },
   photoBox: { minHeight: 200, alignItems: "center", justifyContent: "center", gap: 8, padding: 16 },
   dashed: {
     borderWidth: 1.5,

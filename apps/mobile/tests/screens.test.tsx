@@ -1274,6 +1274,21 @@ describe("M07 and M11 (slice 6)", () => {
       expect(style?.flexDirection ?? "column").toBe(row ? "row" : "column");
     });
 
+    // B06 / Modèle (part 3's F05): beside « Fixée par le produit » at 200 %, a catalog's one-word
+    // label had a third of the card's width; the tag goes under it (app/st2a-frames-buyer).
+    test.each([
+      [390, 2, "stacks", false],
+      [320, 1.3, "stacks", false],
+      [390, 1.3, "keeps the tag beside the label", true],
+      [320, 1, "keeps the tag beside the label", true],
+    ])("%i points at text ×%d, a fixed value's head %s", async (width, fontScale, _what, row) => {
+      Dimensions.set({ window: { ...window, width, fontScale } });
+      await show("B06-modele");
+      const head = screen.getByTestId("compose-brand-head");
+      const style = StyleSheet.flatten(head.props.style as StyleProp<ViewStyle>);
+      expect(style?.flexDirection ?? "column").toBe(row ? "row" : "column");
+    });
+
     // B09 / Offre modifiée (F33): at 200 % « Nouveau total » broke onto two lines beside the earlier
     // total; the two totals stack instead.
     test.each([
