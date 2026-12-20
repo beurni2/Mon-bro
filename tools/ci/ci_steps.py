@@ -53,7 +53,8 @@ their targets:
                 failed on
   lint, typecheck, format, copy-lint   the root scripts `lint`, `typecheck`, `format:check` and
                                       `lint:copy` (docs/plans/stage-0.md, slice 3)
-  db-check      the Postgres service answers, at toolchain.POSTGRES_MAJOR
+  db-check      the Postgres service answers, at toolchain.POSTGRES_MAJOR, and offers the
+                `vector` extension at toolchain.VECTOR_VERSION (ADR-048)
   tools-tests   every tools/ci/*_test.py, each through `python3 -I -m unittest discover` with
                 only tools/ci on the path, which fails when a file runs no test
   guards        guard 1 (ci_config_guard.py), guard 2 (journal_check.py --branch), the ratchet
@@ -146,6 +147,24 @@ GRANT anon, authenticated, service_role, pg_monitor, pg_read_all_data, pg_signal
   TO postgres WITH ADMIN OPTION;
 """
 NOT_SUPERUSER_SQL = "SELECT rolsuper FROM pg_roles WHERE rolname = current_user"
+# The server's version and the `vector` extension's version it offers, as one line for db-check.
+VERSIONS_SQL = ("SELECT current_setting('server_version_num') || ' ' || coalesce("
+                "(SELECT default_version FROM pg_available_extensions WHERE name = 'vector'), "
+                "'none')")
+# Run as supabase_admin, in one transaction, after SUPABASE_SQL (ADR-048). Supabase's `extensions`
+# schema, as its initial schema makes it (init-scripts/00000000000000-initial-schema.sql), run by
+# migrate.sh as `postgres`, which so owns it, and pgvector in it. `vector` isn't a trusted
+# extension, so only a superuser creates it: the admin here, as Supabase does for its `postgres`
+# (supautils' privileged extensions).
+VECTOR_SQL = f"""
+CREATE SCHEMA extensions AUTHORIZATION postgres;
+GRANT USAGE ON SCHEMA extensions TO postgres, anon, authenticated, service_role;
+CREATE EXTENSION vector WITH SCHEMA extensions VERSION '{toolchain.VECTOR_VERSION}';
+"""
+# Run as `postgres`, the schema's owner, once db/bootstrap.sql has made `monbro_app`, as `dev`'s
+# own grant will run: the migrations, which run as `monbro_app`, name `extensions.vector` and its
+# operators in full, and need USAGE alone. Slice 3b moves this into db/bootstrap.sql.
+APP_VECTOR_SQL = "GRANT USAGE ON SCHEMA extensions TO monbro_app"
 # Each step's target: (step, kind, target, the slice that brought it). Every step needs its own
 # (REQUIRE_TARGETS).
 TARGETS = [
@@ -747,16 +766,20 @@ class Steps:
 
     def db_check(self):
         code, out = self.shell.output(
-            ["psql", ADMIN_URL, "-v", "ON_ERROR_STOP=1", "-tAc", "SHOW server_version_num"])
+            ["psql", ADMIN_URL, "-v", "ON_ERROR_STOP=1", "-tAc", VERSIONS_SQL])
         if code != 0:
             print(f"ci: db-check: the Postgres service didn't answer: {out.strip()}")
             return 1
-        version = out.strip()
+        version, _, vector = out.strip().partition(" ")
         if not version.isdigit() or int(version) // 10000 != toolchain.POSTGRES_MAJOR:
             print(f"ci: db-check: the service runs Postgres {version}, not "
                   f"{toolchain.POSTGRES_MAJOR} (tools/ci/toolchain.py and ci.yml disagree)")
             return 1
-        print(f"ci: db-check: Postgres {version}")
+        if vector != toolchain.VECTOR_VERSION:
+            print(f"ci: db-check: the service offers vector {vector or 'none'}, not "
+                  f"{toolchain.VECTOR_VERSION} (tools/ci/toolchain.py and ci.yml disagree)")
+            return 1
+        print(f"ci: db-check: Postgres {version}, vector {vector}")
         return 0
 
     def db_bootstrap(self):
@@ -772,11 +795,18 @@ class Steps:
                   f"(ADR-020); it answered: {out.strip()!r}")
             return 1
         print("ci: db-bootstrap: `postgres` is made as Supabase makes it, not a superuser")
+        code = self.shell.run(["psql", ADMIN_URL, "-v", "ON_ERROR_STOP=1", "-c", VECTOR_SQL])
+        if code != 0:
+            return code
+        print(f"ci: db-bootstrap: vector {toolchain.VECTOR_VERSION} in the schema `extensions`")
         (_, bootstrap, slice_name), = targets_of("db-bootstrap")
         if not os.path.isfile(self.path(*bootstrap.split("/"))):
             return self.absent("db-bootstrap", bootstrap, slice_name)
-        return self.shell.run(["psql", BOOTSTRAP_URL, "-v", "ON_ERROR_STOP=1",
+        code = self.shell.run(["psql", BOOTSTRAP_URL, "-v", "ON_ERROR_STOP=1",
                                "-v", f"app_password={APP_PASSWORD}", "-f", bootstrap])
+        if code != 0:
+            return code
+        return self.shell.run(["psql", BOOTSTRAP_URL, "-v", "ON_ERROR_STOP=1", "-c", APP_VECTOR_SQL])
 
     def db_tests(self):
         return self.package_step("db-tests", env=self.database_env(), one_at_a_time=True)
