@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { holdsContactAddress, holdsContactDetails } from "./contact.ts";
+import { holdsContactAddress, holdsContactDetails, REMOVED, withoutContactDetails } from "./contact.ts";
 
 describe("contact details in text a buyer writes (T14, T68)", () => {
   it("finds a phone number, as holdsPhoneNumber does; an address alone never does", () => {
@@ -102,5 +102,47 @@ describe("contact details in text a buyer writes (T14, T68)", () => {
       expect(holdsContactAddress(text)).toBe(false);
     }
     expect(performance.now() - started).toBeLessThan(500);
+  });
+});
+
+describe("the words a model may read (T68)", () => {
+  it("takes out each phone number, email address and messaging link, and nothing else", () => {
+    const cases: [string, string][] = [
+      ["télé 43 pouces, appelle 70 12 34 56 vite", `télé 43 pouces, appelle ${REMOVED} vite`],
+      ["+226 70.12.34.56", `+${REMOVED}`],
+      ["écris à awa.traore@exemple.bf merci", `écris à ${REMOVED} merci`],
+      ["awa arobase example.com", REMOVED],
+      ["sur wa.me/22670123456 ou t.me/awa_boutique.", `sur ${REMOVED} ou ${REMOVED}`],
+      ["７０１２３４５６", REMOVED],
+      ["né le 12/03/2024 à Ouaga", `né le ${REMOVED} à Ouaga`],
+    ];
+    for (const [text, kept] of cases) {
+      expect(withoutContactDetails(text), text).toBe(kept);
+      expect(holdsContactDetails(withoutContactDetails(text)), text).toBe(false);
+    }
+  });
+
+  it("keeps sizes, amounts and words, read as NFKC with what shows nothing dropped", () => {
+    for (const text of ["télé 43 pouces wifi, 185 000 maximum", "frigo 250 L, 2 portes", "Ouaga 2000, secteur 15"]) {
+      expect(withoutContactDetails(text), text).toBe(text);
+    }
+    expect(withoutContactDetails("frigo\u200b 250 L")).toBe("frigo 250 L");
+    expect(withoutContactDetails("ｔｅｌｅ")).toBe("tele");
+  });
+
+  it("leaves nothing holdsContactDetails would find, whatever the text", () => {
+    const pieces = ["70", " ", "12", ".", "a", "@", "x.bf", "wa.me/", "b", "-", "3", "4", "56", "７", "\u200b", ", "];
+    let seed = 7;
+    for (let n = 0; n < 2000; n += 1) {
+      let text = "";
+      for (let k = 0; k < 12; k += 1) {
+        seed = (seed * 1103515245 + 12345) % 2147483648;
+        text += pieces[seed % pieces.length] ?? "";
+      }
+      const cleaned = withoutContactDetails(text);
+      expect(holdsContactDetails(cleaned), JSON.stringify(text)).toBe(false);
+      // Cleaning again changes nothing: the API cleans before the catalog's search, and again in the context.
+      expect(withoutContactDetails(cleaned), JSON.stringify(text)).toBe(cleaned);
+    }
   });
 });

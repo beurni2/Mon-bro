@@ -13,7 +13,7 @@
 // a Studio queue listing another world's photo signs it as Storage would; and no world is removed while
 // another part plays (`GATE`).
 import { buildApp, connect, prepareClock, type Clock } from "@monbro/api";
-import { fakeStorage, recordingSms, testAuth } from "@monbro/api/testing";
+import { fakeLanguage, fakeStorage, recordingSms, testAuth } from "@monbro/api/testing";
 import type { ReservedSql, Sql } from "postgres";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { appSql } from "../database.ts";
@@ -114,11 +114,13 @@ export function matrixPart(
     // Unreachable: a real connection refused, on a loopback port nothing listens on.
     const pool = database === "answers" ? sql : connect("postgresql://monbro_app:unused@127.0.0.1:1/postgres");
     if (pool !== sql) pools.push(pool);
+    const language = fakeLanguage({ keep: true });
     const app = buildApp(
-      { sql: pool, clock, auth, sms, environment: "dev", storage },
+      { sql: pool, clock, auth, sms, environment: "dev", storage, language },
       { logStream: { write: (line) => void logs.push(line.trimEnd()) } },
     );
-    return Promise.resolve({ app, logs });
+    const calls = () => language.received.map((call) => `${call.instructions}\n${call.context}`);
+    return Promise.resolve({ app, logs, calls });
   }
 
   const rows = rowsOf(part);

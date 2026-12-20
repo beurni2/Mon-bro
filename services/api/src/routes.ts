@@ -119,6 +119,7 @@ import {
   createIntentGuidance,
   discardIntentGuidance,
   getIntentGuidance,
+  sendIntentGuidanceMessage,
 } from "./intent-guidance.ts";
 import { getLead, listLeads, reportIntent } from "./leads.ts";
 import {
@@ -297,6 +298,7 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   closeIntent,
   createIntentGuidance,
   getIntentGuidance,
+  sendIntentGuidanceMessage,
   answerIntentGuidance,
   discardIntentGuidance,
   createMyUpload,
@@ -372,7 +374,6 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
  * section 3's). Until built, each answers as a path the API doesn't serve.
  */
 export const PLANNED: Readonly<Record<string, string>> = {
-  sendIntentGuidanceMessage: "Stage 2A slice 2 part 4, api/st2a-ai-messages",
   getVoiceConsent: "Stage 2A slice 4, api/st2a-voice",
   recordVoiceConsent: "Stage 2A slice 4, api/st2a-voice",
   withdrawVoiceConsent: "Stage 2A slice 4, api/st2a-voice",
