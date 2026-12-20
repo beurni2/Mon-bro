@@ -25,7 +25,10 @@ jobs:
   node:
     name: node
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # 30, like postgres: by 20 December 2026 the job took 13 to 20 minutes (Studio's smoke tests
+    # alone 8 to 11), and one run was cancelled at the old 20 as it finished. deploy-dev's wait-ci
+    # still covers it (tools/ci/deploy_dev_steps_test.py, CiFitsTheWaitTest).
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:
