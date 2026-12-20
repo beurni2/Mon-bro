@@ -207,6 +207,7 @@ export default async function EntryPage({
       canDiscard={roles === null || allows(roles, "discardCatalogDraft")}
       canArchive={roles === null || allows(roles, "archiveCatalogEntry")}
       canEdit={canEdit}
+      canIndex={roles === null || allows(roles, "listStudioIndexingJobs")}
       editor={known === null || family === null ? null : { schema: schemaOf(known, entry.category_id), family, images }}
       created={cree === "1"}
       proposal={idOf(proposition)}
