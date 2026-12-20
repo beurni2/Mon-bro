@@ -2,15 +2,18 @@
 // T9, T69): the catalog's indexing jobs, built while handoff 4's part 2 waits for its check, following
 // its frames where the contract allows:
 // - the jobs by state, as chips that filter the list (`?etat=`, the page's address, so Back keeps it),
-//   the counts the API gives beside "Suspendus" and "En échec";
-// - the queue's oldest job and its age, counted on the API's clock (T1), and the latency of the jobs
-//   done (P95 over 7 days) beside ai §17.1's 60 s target;
+//   the counts the API gives beside their states (running and stale only when it gives them);
+// - the queue's oldest job and its age, counted on the API's clock (T1), the latency of the jobs
+//   done (P95 over 7 days) beside ai §17.1's 60 s target, and F23's third card, the reindex's
+//   progress (getStudioReindex, read apart; left out when it can't be read, or when there's none to
+//   show);
 // - each job with its entry, its catalog version, its state and its line, "Ouvrir" to its page (./[id]);
 //   pages follow the API's cursor (`?curseur=`), and one the API refuses (INVALID_REQUEST naming
 //   `cursor`) reads the first page;
 // - while inference is stopped, F26's "Indexation suspendue": why (the month's budget, read with
 //   getStudioAiBudget, or `ai_embeddings` off, read with listFeatureSwitches; both when both), the jobs
-//   kept, and what stays available (T69); the jobs' list under it.
+//   kept, those running and the reindex's progress kept, and what stays available (T69); the jobs'
+//   list under it.
 // Each field is picked (src/indexing.ts; T9). The jobs are the administration's (the contract's
 // roles): another role gets the refused state; a session the API no longer takes (401) is signed out
 // at /deconnexion.
@@ -25,6 +28,7 @@ import {
   type AiSpendingBody,
   type FeatureSwitchListBody,
   type IndexingJobPageBody,
+  type ReindexBody,
 } from "../../../../src/api.ts";
 import { mockCookie, sessionState } from "../../../../src/cookies.ts";
 import {
@@ -37,6 +41,11 @@ import {
   indexingPath,
   jobHref,
   pickJobPage,
+  modelWords,
+  pickReindex,
+  progressLabel,
+  progressOf,
+  progressWords,
   stateFilterOf,
   STATES,
   stateWords,
@@ -45,6 +54,7 @@ import {
   versionWords,
   type JobState,
   type PickedJobPage,
+  type PickedReindex,
   type Suspension,
 } from "../../../../src/indexing.ts";
 import { allows, type StudioRole } from "../../../../src/roles.ts";
@@ -60,10 +70,14 @@ import { CatalogSections } from "../sections.tsx";
 
 export const metadata: Metadata = { title: t("indexing.title") };
 
-/** The states whose jobs the API counts exactly, shown on their chips. */
-const COUNTED: Partial<Record<JobState, (page: PickedJobPage) => number>> = {
+/** The states whose jobs the API counts exactly, shown on their chips: running and stale only when
+ * it gives their counts (null otherwise, never read as 0). */
+const COUNTED: Partial<Record<JobState, (page: PickedJobPage) => number | null>> = {
+  pending: (page) => page.pending,
+  running: (page) => page.running,
   suspended: (page) => page.suspended,
   failed: (page) => page.failed,
+  stale: (page) => page.stale,
 };
 
 export default async function IndexingPage({
@@ -78,7 +92,7 @@ export default async function IndexingPage({
   const cursor = cursorOf(params["curseur"]);
   const mock = await mockCookie();
   const token = session.access_token;
-  const [result, budget, switches, roles, badge] = await Promise.all([
+  const [result, budget, switches, reindexed, roles, badge] = await Promise.all([
     call<IndexingJobPageBody>("listStudioIndexingJobs", {
       method: "get",
       path: indexingPath(state, cursor),
@@ -92,6 +106,7 @@ export default async function IndexingPage({
       token,
       mock,
     }),
+    call<ReindexBody>("getStudioReindex", { method: "get", path: "/v1/studio/ai/reindex", token, mock }),
     viewerRoles(),
     environmentBadge(),
   ]);
@@ -149,6 +164,8 @@ export default async function IndexingPage({
     budget.ok ? pickSpending(budget.data) : null,
     switches.ok ? embeddingsSwitch(switches.data) : null,
   );
+  // The reindex's progress, read apart: one Studio can't read is left out, never guessed.
+  const reindex = reindexed.ok ? pickReindex(reindexed.data) : null;
   const now = page.serverTime;
   const when = (at: string) => formatDateTime(at, { now });
   return (
@@ -157,9 +174,11 @@ export default async function IndexingPage({
         <p className="secondary">{t("common.refreshed", { time: when(now) })}</p>
       </PageHead>
       <CatalogSections current="indexing" />
-      {suspension === null ? null : <Suspended suspension={suspension} page={page} when={when} roles={roles} />}
+      {suspension === null ? null : (
+        <Suspended suspension={suspension} page={page} reindex={reindex} when={when} roles={roles} />
+      )}
       <StateFilters state={state} page={page} />
-      {suspension === null ? <Health page={page} when={when} /> : null}
+      {suspension === null ? <Health page={page} reindex={reindex} when={when} /> : null}
       {page.items.length === 0 ? (
         <Empty state={state} later={cursor !== null} />
       ) : (
@@ -237,7 +256,7 @@ function StateFilters({ state, page }: { readonly state: JobState | null; readon
       <ul className="chips">
         {[null, ...STATES].map((choice) => {
           const on = choice === state;
-          const count = choice === null ? undefined : COUNTED[choice]?.(page);
+          const count = choice === null ? null : (COUNTED[choice]?.(page) ?? null);
           const label = filterWords(choice);
           return (
             <li key={choice ?? "all"}>
@@ -248,7 +267,7 @@ function StateFilters({ state, page }: { readonly state: JobState | null; readon
                 aria-current={on ? "page" : undefined}
               >
                 {on ? <Icon name="check" /> : null}
-                {count === undefined ? label : t("indexing.filterCount", { label, count: String(count) })}
+                {count === null ? label : t("indexing.filterCount", { label, count: String(count) })}
               </Link>
             </li>
           );
@@ -258,8 +277,17 @@ function StateFilters({ state, page }: { readonly state: JobState | null; readon
   );
 }
 
-/** F23's cards: the queue's oldest job and its age, and the latency of the jobs done. */
-function Health({ page, when }: { readonly page: PickedJobPage; readonly when: (at: string) => string }) {
+/** F23's cards: the queue's oldest job and its age, the latency of the jobs done, and the reindex's
+ * progress when there's one to show. */
+function Health({
+  page,
+  reindex,
+  when,
+}: {
+  readonly page: PickedJobPage;
+  readonly reindex: PickedReindex | null;
+  readonly when: (at: string) => string;
+}) {
   const latency = page.latencyP95Ms;
   return (
     <ul className="tiles">
@@ -270,13 +298,14 @@ function Health({ page, when }: { readonly page: PickedJobPage; readonly when: (
         {page.pending === 0 ? (
           <>
             <p className="strong">{t("indexing.queueNone")}</p>
-            <p className="secondary">{t("indexing.queueNoneLine")}</p>
+            {/* Every version indexed or ended only when the API says none runs either. */}
+            {page.running === 0 ? <p className="secondary">{t("indexing.queueNoneLine")}</p> : null}
+            {page.running !== null && page.running > 0 ? (
+              <p className="secondary">{t("indexing.queueRunningCount", { count: String(page.running) })}</p>
+            ) : null}
           </>
         ) : page.oldestPendingAt === null ? (
-          <>
-            <p className="strong">{t("indexing.queueCount", { count: String(page.pending) })}</p>
-            <p className="secondary">{t("indexing.queueRunning")}</p>
-          </>
+          <p className="strong">{t("indexing.queueCount", { count: String(page.pending) })}</p>
         ) : (
           <>
             <p className="strong">{ageWords(page.oldestPendingAt, page.serverTime)}</p>
@@ -304,7 +333,38 @@ function Health({ page, when }: { readonly page: PickedJobPage; readonly when: (
         )}
         <p className="secondary">{t("indexing.latencyTarget", { latency: latencyWords(TARGET_P95_MS) })}</p>
       </li>
+      {reindex === null ? null : <Progress reindex={reindex} when={when} />}
     </ul>
+  );
+}
+
+/** F23's third card: a reindex under way (running, or suspended with its progress kept), versions
+ * indexed for the new model of those to index, since when, and that search keeps the old model until
+ * the end. Nothing for no reindex under way (progressOf). */
+function Progress({ reindex, when }: { readonly reindex: PickedReindex; readonly when: (at: string) => string }) {
+  const kind = progressOf(reindex);
+  if (kind === null) return null;
+  return (
+    <li className="card stack">
+      <h2 id="reindex" className="card-lead">
+        {t(`indexing.reindex.title.${kind}`)}
+      </h2>
+      <progress
+        className="progress"
+        max={reindex.total}
+        value={reindex.done}
+        aria-labelledby="reindex"
+        aria-valuetext={progressLabel(reindex)}
+      />
+      <p className="strong figure">{progressWords(reindex)}</p>
+      {reindex.model === null ? null : (
+        <p className="secondary">{t("indexing.reindex.model", { model: modelWords(reindex.model) })}</p>
+      )}
+      {reindex.startedAt === null ? null : (
+        <p className="secondary">{t("indexing.reindex.since", { when: when(reindex.startedAt) })}</p>
+      )}
+      <p className="secondary">{t("indexing.reindex.oldModel")}</p>
+    </li>
   );
 }
 
@@ -312,15 +372,19 @@ function Health({ page, when }: { readonly page: PickedJobPage; readonly when: (
 function Suspended({
   suspension,
   page,
+  reindex,
   when,
   roles,
 }: {
   readonly suspension: Suspension;
   readonly page: PickedJobPage;
+  readonly reindex: PickedReindex | null;
   readonly when: (at: string) => string;
   readonly roles: readonly StudioRole[] | null;
 }) {
   const { budget, switchOff } = suspension;
+  // A reindex under way, or suspended with the jobs, keeps its progress (F26).
+  const progress = progressOf(reindex);
   return (
     <div className="recordgrid">
       <div className="stack">
@@ -360,14 +424,30 @@ function Suspended({
               <dt>{t("indexing.suspended.kept")}</dt>
               <dd>{String(suspension.kept)}</dd>
             </div>
-            <div className="row">
-              <dt>{t("indexing.suspended.pending")}</dt>
-              <dd>{String(page.pending)}</dd>
-            </div>
-            <div className="row">
-              <dt>{t("indexing.suspended.failed")}</dt>
-              <dd>{String(page.failed)}</dd>
-            </div>
+            {page.pending === 0 ? null : (
+              // Jobs queued before the stop and not yet suspended: F26 draws none; said, so the card
+              // and the chips agree.
+              <div className="row">
+                <dt>{t("indexing.suspended.waiting")}</dt>
+                <dd>{String(page.pending)}</dd>
+              </div>
+            )}
+            {page.running === null ? null : (
+              <div className="row">
+                <dt>{t("indexing.suspended.running")}</dt>
+                <dd>{String(page.running)}</dd>
+              </div>
+            )}
+            {reindex === null || progress === null ? null : (
+              <div className="row">
+                <dt>{t("indexing.suspended.reindex")}</dt>
+                <dd className="figure">
+                  {progress === "suspended"
+                    ? t("indexing.suspended.reindexKept", { count: progressWords(reindex) })
+                    : progressWords(reindex)}
+                </dd>
+              </div>
+            )}
           </dl>
         </section>
       </div>

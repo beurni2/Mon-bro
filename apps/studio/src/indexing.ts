@@ -7,12 +7,15 @@
 // from the contract's closed list, in Studio's own words, never the provider's text (T13, T57).
 // Indexing is suspended while inference is stopped: by the month's budget (getStudioAiBudget, picked
 // by src/ai.ts pickSpending) or by `ai_embeddings`'s switch (listFeatureSwitches); the jobs are kept
-// until it resumes. The list's state filter and its cursor are the page's address. src/indexing.test.ts
-// tests this.
+// until it resumes. The list's state filter and its cursor are the page's address. A reindex (when the
+// embedding model changes, every entry's published version indexed again for the new one) is read
+// apart (getStudioReindex, picked by pickReindex). A retry carries the operator's reason (F25's
+// "Motif"), kept in the job's history (retryBody). src/indexing.test.ts tests this.
 import { formatDateTime } from "@monbro/domain/format";
 
-import type { SpendingView } from "./ai.ts";
-import type { CatalogEntryBody, IndexingJobBody } from "./api.ts";
+import { MODEL_NAME, type SpendingView } from "./ai.ts";
+import type { CatalogEntryBody, IndexingJobBody, ReindexBody } from "./api.ts";
+import { cleanReason } from "./command.ts";
 import { isInstant } from "./instant.ts";
 import { t, type StringKey } from "./strings.ts";
 
@@ -20,12 +23,14 @@ export type JobState = IndexingJobBody["state"];
 export type JobFailure = NonNullable<IndexingJobBody["failure"]>;
 export type EntryKind = IndexingJobBody["entry"]["kind"];
 export type IndexStatus = NonNullable<CatalogEntryBody["index_status"]>;
+export type ReindexState = ReindexBody["state"];
 
 /** The states, in the order a job goes through them, then the two it ends in apart from done. */
 export const STATES = ["pending", "running", "suspended", "failed", "stale", "done"] as const;
 const FAILURES = ["provider_unavailable", "provider_refused", "invalid_output", "timed_out"] as const;
 const KINDS = ["family", "variant"] as const;
 export const INDEX_STATUSES = ["current", "pending", "failed", "suspended"] as const;
+const REINDEX_STATES = ["none", "running", "suspended", "done"] as const;
 
 type Assert<T extends true> = T;
 /** A state, a failure or an index status the contract adds fails typecheck until Studio names it. */
@@ -33,6 +38,7 @@ export type EveryStateNamed = Assert<[JobState] extends [(typeof STATES)[number]
 export type EveryFailureNamed = Assert<[JobFailure] extends [(typeof FAILURES)[number]] ? true : false>;
 export type EveryKindNamed = Assert<[EntryKind] extends [(typeof KINDS)[number]] ? true : false>;
 export type EveryStatusNamed = Assert<[IndexStatus] extends [(typeof INDEX_STATUSES)[number]] ? true : false>;
+export type EveryReindexStateNamed = Assert<[ReindexState] extends [(typeof REINDEX_STATES)[number]] ? true : false>;
 
 /** ai §17.1's target: a published version indexed within 60 s at P95. */
 export const TARGET_P95_MS = 60_000;
@@ -58,6 +64,7 @@ const isLine = (value: unknown): value is string =>
 const isWhole = (value: unknown): value is number =>
   typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 const isVersion = (value: unknown): value is number => isWhole(value) && value >= 1;
+const isModel = (value: unknown): value is string => typeof value === "string" && MODEL_NAME.test(value);
 const oneOf = <T extends string>(choices: readonly T[], value: unknown): T | null =>
   choices.find((choice) => choice === value) ?? null;
 /** An optional instant: absent is null; present, it must be one, else the answer is refused. */
@@ -79,11 +86,14 @@ export interface PickedJob {
   readonly entry: JobEntry;
   /** The catalog version it indexes. */
   readonly catalogVersion: number;
+  /** The embedding model the job is for, whose vector a done job made; null when the API doesn't
+   * give it. */
+  readonly model: string | null;
   readonly state: JobState;
   /** Why it failed: only on a failed job, which always has one. */
   readonly failure: JobFailure | null;
   readonly attempts: number;
-  /** When the version was published, and the job queued. */
+  /** When the job was queued: its version's publication, or a reindex's start. */
   readonly queuedAt: string;
   /** When it was done, failed or went stale: only in those states. */
   readonly finishedAt: string | null;
@@ -92,13 +102,17 @@ export interface PickedJob {
 export interface PickedJobPage {
   readonly items: readonly PickedJob[];
   readonly next: string | null;
-  /** Jobs pending or running, as the API counts them. */
+  /** Jobs waiting their turn, not yet running, as the API counts them. */
   readonly pending: number;
+  /** Jobs running; null when the API doesn't give the count, which is never read as 0. */
+  readonly running: number | null;
   readonly suspended: number;
   readonly failed: number;
-  /** The oldest pending job's publication, while one is pending. */
+  /** Jobs gone stale; null when the API doesn't give the count, which is never read as 0. */
+  readonly stale: number | null;
+  /** When the oldest pending job was queued, while one is pending. */
   readonly oldestPendingAt: string | null;
-  /** Publication to done, 95th percentile over the last 7 days; null with nothing done. */
+  /** Queued to done, 95th percentile over the last 7 days; null with nothing done. */
   readonly latencyP95Ms: number | null;
   readonly serverTime: string;
 }
@@ -120,7 +134,9 @@ export function pickJob(value: unknown): PickedJob | null {
   const entry = pickEntry(value["entry"]);
   const failure = value["failure"] === undefined ? null : oneOf(FAILURES, value["failure"]);
   const finishedAt = optionalInstant(value["finished_at"]);
+  const model = value["model"];
   if (
+    (model !== undefined && !isModel(model)) ||
     state === null ||
     entry === null ||
     finishedAt === undefined ||
@@ -139,6 +155,7 @@ export function pickJob(value: unknown): PickedJob | null {
     version: value["version"],
     entry,
     catalogVersion: value["catalog_version"],
+    model: model === undefined ? null : model,
     state,
     failure: state === "failed" ? failure : null,
     attempts: value["attempts"],
@@ -156,10 +173,12 @@ export function pickJobPage(value: unknown, asked: JobState | null): PickedJobPa
   if (!items.every((item) => item !== null)) return null;
   if (new Set(items.map((item) => item.id)).size !== items.length) return null;
   if (asked !== null && items.some((item) => item.state !== asked)) return null;
-  const { pending, suspended, failed, next_cursor: next, server_time: serverTime } = value;
+  const { pending, running, suspended, failed, stale, next_cursor: next, server_time: serverTime } = value;
   const oldest = optionalInstant(value["oldest_pending_at"]);
   const latency = value["latency_p95_ms"];
   if (!isWhole(pending) || !isWhole(suspended) || !isWhole(failed) || oldest === undefined) return null;
+  // Two counts the API may leave out until it serves them: absent is "not given", never 0.
+  if ((running !== undefined && !isWhole(running)) || (stale !== undefined && !isWhole(stale))) return null;
   if (latency !== undefined && !isWhole(latency)) return null;
   if (next !== undefined && cursorOf(next) === null) return null;
   if (!isInstant(serverTime)) return null;
@@ -167,13 +186,101 @@ export function pickJobPage(value: unknown, asked: JobState | null): PickedJobPa
     items,
     next: next === undefined ? null : (next as string),
     pending,
+    running: running === undefined ? null : running,
     suspended,
     failed,
+    stale: stale === undefined ? null : stale,
     // The oldest pending job's age, only while one is pending.
     oldestPendingAt: pending === 0 ? null : oldest,
     latencyP95Ms: latency === undefined ? null : latency,
     serverTime,
   };
+}
+
+/** The catalog's reindex as a page shows it (T9): the model indexed for, `done` of `total` versions
+ * indexed for it, and since when. */
+export interface PickedReindex {
+  readonly state: ReindexState;
+  /** The model indexed for; null when the API doesn't give it. */
+  readonly model: string | null;
+  readonly done: number;
+  readonly total: number;
+  /** When the model changed: only for a reindex, never for `none`. */
+  readonly startedAt: string | null;
+}
+
+/** The reindex the contract allows, picked; null for anything else, which the page leaves out: more
+ * versions indexed than to index, or a field Studio wouldn't show as the contract writes it. */
+export function pickReindex(value: unknown): PickedReindex | null {
+  if (!isRecord(value)) return null;
+  const state = oneOf(REINDEX_STATES, value["state"]);
+  const { model, done, total } = value;
+  const startedAt = optionalInstant(value["started_at"]);
+  const finishedAt = optionalInstant(value["finished_at"]);
+  if (
+    state === null ||
+    (model !== undefined && !isModel(model)) ||
+    !isWhole(done) ||
+    !isWhole(total) ||
+    done > total ||
+    startedAt === undefined ||
+    finishedAt === undefined ||
+    !isInstant(value["server_time"])
+  ) {
+    return null;
+  }
+  return {
+    state,
+    model: model === undefined ? null : model,
+    done,
+    total,
+    startedAt: state === "none" ? null : startedAt,
+  };
+}
+
+/** A reindex under way, as F23 and F26 show it: running, or suspended with its progress kept; null
+ * for none (`done` below `total` there may be the first indexing or any version published since,
+ * which the contract doesn't tell apart), for one done (after which `done` and `total` follow new
+ * publications), and for one with no version to index. */
+export type ProgressKind = "running" | "suspended";
+
+export function progressOf(reindex: PickedReindex | null): ProgressKind | null {
+  if (reindex === null || reindex.total === 0) return null;
+  return reindex.state === "running" || reindex.state === "suspended" ? reindex.state : null;
+}
+
+/** "18 / 24": versions indexed for the model, of those to index (F23), never broken. */
+export const progressWords = (reindex: PickedReindex): string =>
+  t("indexing.reindex.count", { done: String(reindex.done), total: String(reindex.total) });
+
+/** The same, as the progress bar says it: "18 versions indexées sur 24", "1 version indexée sur 24". */
+export const progressLabel = (reindex: PickedReindex): string =>
+  t(reindex.done <= 1 ? "indexing.reindex.progressLabelOne" : "indexing.reindex.progressLabel", {
+    done: String(reindex.done),
+    total: String(reindex.total),
+  });
+
+/** A model by its name, the test adapter's by its words (src/ai.ts: its model is "fake"). */
+export const modelWords = (model: string): string => (model === "fake" ? t("indexing.job.modelTest") : model);
+
+// ─── A retry's reason ───────────────────────────────────────────────────────────────────────────────
+
+/** What the retry's form held. */
+export interface RetryTyped {
+  readonly reason: string;
+}
+
+/** The form's fields, as the browser sent them: anything that isn't text is empty. */
+export function retryTypedOf(form: Readonly<Record<string, unknown>>): RetryTyped {
+  const reason = form["reason"];
+  return { reason: typeof reason === "string" ? reason : "" };
+}
+
+/** The contract's StudioIndexingRetry from what was typed, or null when it lacks a reason
+ * (src/command.ts cleanReason: trimmed, 1 to 500 characters). */
+export function retryBody(typed: RetryTyped): { readonly reason: string } | null {
+  const reason = cleanReason(typed.reason);
+  return reason === null ? null : { reason };
 }
 
 /** An entry's index status, as getStudioCatalogEntry gives it; null when it gives none (an entry
@@ -248,7 +355,7 @@ export const failureWords = (failure: JobFailure): string => t(`indexing.failure
 /** An entry's status in its line: "à jour", "à indexer", "en échec", "suspendue". */
 export const indexStatusWords = (status: IndexStatus): string => t(`indexing.status.${status}`);
 
-/** How long a job has waited, from its publication to the server's now, in whole units, the larger
+/** How long a job has waited, from when it was queued to the server's now, in whole units, the larger
  * two: "45 s", "12 min", "16 h 15 min", "2 j 4 h". A publication after now (clocks apart) is "0 s". */
 export function ageWords(from: string, now: string): string {
   const seconds = Math.max(0, Math.floor((Date.parse(now) - Date.parse(from)) / 1000));

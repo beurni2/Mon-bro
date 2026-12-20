@@ -91,6 +91,7 @@ export const OPERATION_ROLES = {
   listStudioIndexingJobs: ["admin"],
   getStudioIndexingJob: ["admin"],
   retryStudioIndexingJob: ["admin"],
+  getStudioReindex: ["admin"],
 } as const satisfies Readonly<Record<string, readonly StudioRole[]>>;
 
 export type StudioOperation = keyof typeof OPERATION_ROLES;
