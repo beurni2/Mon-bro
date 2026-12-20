@@ -7,7 +7,8 @@
 //   publication" and "Abandonner le brouillon" for a draft saved; for anyone else, or once archived,
 //   the same fields read. Beside them, its photograph's label, the versions kept, its use, and for a
 //   family its variants with "Ajouter une variante"; with a draft, what it changes from the
-//   published version;
+//   published version; and its index status, "Recherche sémantique : …" (Stage 2A, handoff 4's F27),
+//   leading to S02 / Indexation for an administrator;
 // - "Vérifier avant de publier" (F19), while a check other than the duplicates fails: each check, a
 //   card per failure saying what to do, the probable duplicates, and "Publication indisponible";
 // - "Aperçu mobile avant publication" (F20), once only the duplicates may remain: each probable
@@ -82,6 +83,7 @@ import {
   type Invalid,
   type SchemaAttribute,
 } from "../../../../../src/entry-form.ts";
+import { indexStatusOf, indexStatusWords, STATUS_BODY, statusHref } from "../../../../../src/indexing.ts";
 import { kindWords as imageKindWords, type PhotoChoice } from "../../../../../src/photos.ts";
 import { t } from "../../../../../src/strings.ts";
 import { Icon } from "../../../../icons.tsx";
@@ -163,6 +165,8 @@ interface Shared {
   readonly canArchive: boolean;
   /** The shop's proposal the entry is prepared for (slice 4c, `?proposition=`), or null. */
   readonly proposal: string | null;
+  /** The viewer may read the indexing jobs (an administrator, or roles unknown: the API decides). */
+  readonly canIndex: boolean;
 }
 
 const START: EntryState = { view: "entry" };
@@ -180,6 +184,7 @@ export function EntryFlow({
   canDiscard,
   canArchive,
   canEdit,
+  canIndex = false,
   editor,
   created,
   proposal = null,
@@ -194,6 +199,8 @@ export function EntryFlow({
   readonly canDiscard: boolean;
   readonly canArchive: boolean;
   readonly canEdit: boolean;
+  /** The viewer may read the indexing jobs, where the entry's status line leads (S02 / Indexation). */
+  readonly canIndex?: boolean;
   /** The editor's schema and family values; null when they couldn't be read. */
   readonly editor: Editor | null;
   /** The entry was just created (a new family or variant opens here). */
@@ -235,6 +242,7 @@ export function EntryFlow({
     titleRef: title,
     canArchive,
     proposal,
+    canIndex,
   };
   switch (state.view) {
     case "entry":
@@ -433,6 +441,7 @@ function EntryView({
   canDiscard,
   canArchive,
   proposal,
+  canIndex,
   unread = false,
 }: Shared & {
   readonly state: Extract<EntryState, { view: "entry" }>;
@@ -510,6 +519,7 @@ function EntryView({
         <div className="stack">
           <ProposalCard entry={entry} proposal={proposal} />
           {version === undefined ? null : <PhotoCard entry={entry} version={version} />}
+          <IndexCard entry={entry} canIndex={canIndex} />
           <VersionsCard entry={entry} when={when} />
           <UsageCard entry={entry} when={when} />
           <ArchiveLink entry={entry} canArchive={canArchive} />
@@ -705,6 +715,29 @@ function VersionsCard({ entry, when }: { readonly entry: CatalogEntryBody; reado
           </div>
         </dl>
       )}
+    </section>
+  );
+}
+
+/** F27's status line (Stage 2A; ADR-048; cat §3.2): whether search finds the published version by its
+ * meaning, that exact and keyword search find it meanwhile, and the way to its jobs for whoever may read
+ * them. Nothing for an entry the API gives no status (one never published). */
+function IndexCard({ entry, canIndex }: { readonly entry: CatalogEntryBody; readonly canIndex: boolean }) {
+  const status = indexStatusOf(entry.index_status);
+  const number = entry.published?.number;
+  if (status === null || number === undefined) return null;
+  return (
+    <section className="card stack" aria-labelledby="index-status">
+      <h2 id="index-status" className="card-lead">
+        {t("indexing.entry.title", { status: indexStatusWords(status) })}
+      </h2>
+      <p>{t(STATUS_BODY[status], { number: String(number) })}</p>
+      {status === "current" ? null : <p className="secondary">{t("indexing.entry.keyword")}</p>}
+      {canIndex ? (
+        <Link className="secondary-button" href={statusHref(status)} prefetch={false}>
+          {t("indexing.entry.open")}
+        </Link>
+      ) : null}
     </section>
   );
 }
@@ -935,6 +968,7 @@ function EditorView({
   editor,
   created,
   proposal,
+  canIndex,
 }: Shared & {
   readonly state: Extract<EntryState, { view: "entry" }>;
   readonly variants: Variants;
@@ -1084,6 +1118,7 @@ function EditorView({
               invalid: invalid?.["image"],
             }}
           />
+          <IndexCard entry={entry} canIndex={canIndex} />
           {variants === null ? (
             <VersionsCard entry={entry} when={when} />
           ) : (

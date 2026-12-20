@@ -403,6 +403,7 @@ test("S02 / Vocabulaire from the keyboard alone: the search, a term and its reti
     "Types de boutique",
     "Photothèque",
     "Vocabulaire",
+    "Indexation",
   ]) {
     await page.keyboard.press("Tab");
     await expect(

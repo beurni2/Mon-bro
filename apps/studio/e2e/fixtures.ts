@@ -14,6 +14,7 @@ import { messageOf } from "@monbro/contracts";
 
 import { AI_FIXTURES, PLANTED_AI } from "./ai-fixtures.ts";
 import { CASE_FIXTURES } from "./case-fixtures.ts";
+import { INDEXING_FIXTURES } from "./indexing-fixtures.ts";
 import { INTENT_FIXTURES } from "./intent-fixtures.ts";
 import { PHOTO_FIXTURES } from "./photo-fixtures.ts";
 import { MESSAGE_FIXTURES } from "./message-fixtures.ts";
@@ -1452,6 +1453,22 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   },
   // S02 / Variante (F18): Télésahel 43TS, version 1 published, its draft of version 2 ready for review.
   "web-entry-telesahel": { ...entry, body: telesahelDraft, bodies: families },
+  // Stage 2A, its published version's index status (slice 5; handoff 4's F27): to index, failed, suspended.
+  "web-entry-telesahel-index-pending": {
+    ...entry,
+    body: { ...telesahelDraft, index_status: "pending" },
+    bodies: families,
+  },
+  "web-entry-telesahel-index-failed": {
+    ...entry,
+    body: { ...telesahelDraft, index_status: "failed" },
+    bodies: families,
+  },
+  "web-entry-telesahel-index-suspended": {
+    ...entry,
+    body: { ...telesahelDraft, index_status: "suspended" },
+    bodies: families,
+  },
   // Its draft naming its own exact photograph, withdrawn since (slice 3b; cat §4.3): a version keeps it.
   "web-entry-telesahel-withdrawn-image": {
     ...entry,
@@ -1812,6 +1829,8 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   ...VOCABULARY_FIXTURES,
   // Stage 2A, S14's AI pages (e2e/ai-fixtures.ts).
   ...AI_FIXTURES,
+  // Stage 2A, S02's index (e2e/indexing-fixtures.ts).
+  ...INDEXING_FIXTURES,
   // The variant an exact photograph shows, by "télésahel": the published 43TS with its draft, the
   // 32TS never published, and an archived one the page doesn't offer.
   "web-photo-variants": {

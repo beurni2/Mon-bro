@@ -12,9 +12,15 @@ at 9e4fda0, ADR-018), keeping only what Mon Bro uses.
   .github/workflows/ci.yml, where the service is declared; `ci_steps.py db-check` fails when that
   server's major version isn't this one. `monbro-dev`'s own version is read back once it exists
   (docs/plans/stage-0.md, section 1); a difference is fixed in a CI-configuration PR.
+- VECTOR_VERSION: the `vector` extension's version (pgvector, ADR-048) that Supabase's `dev`
+  project offers, 0.8.2 on Postgres 17 (the Supabase probe's reading in `deploy-dev` run
+  50591779090 on 2026-12-20, after PR #228). ci.yml's Postgres image is pgvector's for this
+  version; `ci_steps.py db-check` fails when the server offers another, and `db-bootstrap`
+  creates the extension at this version.
 
 Changing a version is a CI-configuration change (docs/INVARIANTS.md T58): it goes in its own PR.
 """
 
 NODE_MAJOR = 26
 POSTGRES_MAJOR = 17
+VECTOR_VERSION = "0.8.2"
