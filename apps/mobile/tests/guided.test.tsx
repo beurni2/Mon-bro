@@ -646,6 +646,8 @@ test("without AI every flow works (T69): unavailable at the opening, B05 searche
   expect(sent("POST", MESSAGES)).toHaveLength(0);
   expect(sent("GET", "/v1/catalog/entries")).toHaveLength(1);
   expect(screen.getByTestId(`find-family-${TV_FAMILY.id}`)).toBeTruthy();
+  // Part 1's F06 draws the guidance's fallback without part 3's « Rechercher »: its own frame governs.
+  expect(screen.queryByTestId("find-words-search")).toBeNull();
 });
 
 test("turned off between the opening and the words, B05 searches the catalog with the words and one line (T69)", async () => {

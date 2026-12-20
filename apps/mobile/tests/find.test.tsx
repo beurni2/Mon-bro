@@ -451,6 +451,43 @@ test("a guest's search sends no count and shows none", async () => {
   expect(await kept()).toMatchObject({ tag: "guest", draft: { words: "smart tv" } });
 });
 
+test("« Rechercher » sends the words as the keyboard's key does, held while the search is read (handoff 4's part 3, F01 to F03)", async () => {
+  await open();
+  await fireEvent.changeText(await screen.findByTestId("find-words"), "smart tv");
+  const read = held();
+  reply("GET /v1/catalog/entries", read.reply);
+  await fireEvent.press(screen.getByTestId("find-words-search"));
+  await settle();
+  expect(sent("GET", "/v1/catalog/entries")).toHaveLength(1);
+  expect(screen.getByTestId("find-words-search").props.accessibilityState).toMatchObject({ disabled: true });
+  // The keyboard's key is held with it (part 3's decision 1): other words wait for the answer.
+  await fireEvent.changeText(screen.getByTestId("find-words"), "tcl");
+  await fireEvent(screen.getByTestId("find-words"), "submitEditing");
+  await settle();
+  expect(sent("GET", "/v1/catalog/entries")).toHaveLength(1);
+  await read.release();
+  await settle();
+  expect(screen.getByTestId(`find-family-${TV_FAMILY.id}`)).toBeTruthy();
+  expect(screen.getByTestId("find-words-search").props.accessibilityState).toMatchObject({ disabled: false });
+});
+
+test("a full page of 20 results asks for more words; fewer ask nothing (handoff 4's part 3)", async () => {
+  world.entries = [
+    ...world.entries,
+    ...Array.from({ length: 20 }, (_, index) => ({ ...HISENSE, id: `${HISENSE.id}_${String(index)}` })),
+  ];
+  await open();
+  await search("smart tv");
+  expect(sent("GET", "/v1/catalog/entries")).toHaveLength(1);
+  expect(screen.getByTestId("find-capped")).toBeTruthy();
+  const capped = within(screen.getByTestId("find-capped"));
+  expect(capped.getByText(tb("find.cappedTitle", { count: 20 }))).toBeTruthy();
+  expect(capped.getByText(tb("find.cappedBody"))).toBeTruthy();
+  await search("tcl");
+  expect(screen.getByTestId(`find-model-${TCL.id}`)).toBeTruthy();
+  expect(screen.queryByTestId("find-capped")).toBeNull();
+});
+
 test("a model chosen from the results is kept in the draft with its version, and the composer opens", async () => {
   signIn();
   await open();

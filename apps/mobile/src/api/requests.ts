@@ -129,18 +129,24 @@ export const buyerEntry = (entry: CatalogEntryBody): BuyerEntry =>
   entry.kind === "family" ? entryOf("family", entry, entry.required_attribute_keys) : entryOf("variant", entry);
 
 /** `GET /v1/catalog/entries`: families and models together, best match first; an archived entry
- * takes no new request, so it isn't offered (cat §2.3). */
-export const buyerSearchQuery = (send: Send, words: string) => async (): Promise<Fetched<{ items: BuyerEntry[] }>> => {
-  const answer: Fetched<CatalogEntryPageBody> = await fetched(
-    send,
-    { method: "GET", path: "/v1/catalog/entries", query: { q: words, limit: FOUND_AT_MOST } },
-    isCatalogEntryPage,
-  );
-  return {
-    data: { items: answer.data.items.filter((entry) => entry.status === "published").map(buyerEntry) },
-    at: answer.at,
+ * takes no new request, so it isn't offered (cat §2.3). `capped` once the page holds as many entries
+ * as asked: more may match, and B05 says so without claiming either way (handoff 4's part 3, its
+ * decision 1). No next page is asked: the app reads one. */
+export const buyerSearchQuery =
+  (send: Send, words: string) => async (): Promise<Fetched<{ items: BuyerEntry[]; capped: boolean }>> => {
+    const answer: Fetched<CatalogEntryPageBody> = await fetched(
+      send,
+      { method: "GET", path: "/v1/catalog/entries", query: { q: words, limit: FOUND_AT_MOST } },
+      isCatalogEntryPage,
+    );
+    return {
+      data: {
+        items: answer.data.items.filter((entry) => entry.status === "published").map(buyerEntry),
+        capped: answer.data.items.length >= FOUND_AT_MOST,
+      },
+      at: answer.at,
+    };
   };
-};
 
 /** `GET /v1/catalog/entries/{id}`: a family with its models. A model, or an archived family, reads
  * as unavailable here: B05 / Modèle à préciser asks between a family's models and the family. */

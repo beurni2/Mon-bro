@@ -27,7 +27,7 @@ import { Icon } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { TextField } from "../ui/TextField.tsx";
-import { color, radius } from "../ui/theme.ts";
+import { color, radius, touch } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 import { tooManyTitle } from "./failures.ts";
 import { EntryPhoto } from "./Find.tsx";
@@ -80,7 +80,9 @@ export type SuggestStopped =
 type SendWords = Record<"offline" | "lost" | "failed", { title: string; body: string }>;
 
 /** The send's problem, under the fields: offline, an answer that never came (the next try sends
- * the same key: never twice), or the service. */
+ * the same key: never twice), or the service. Since `app/st2a-frames-buyer`, handoff 4's part 3
+ * (F15 to F17): the neutral edge whatever went wrong, the clock for an answer that never came, and
+ * « Réessayer » as a button. */
 function SendProblem({
   stopped,
   onRetry,
@@ -97,7 +99,13 @@ function SendProblem({
   if (stopped.kind === "rateLimited")
     // Nothing to press here: the send button sends again once the wait is over.
     return (
-      <FailurePanel tone="wait" icon="clock" title={tooManyTitle(stopped.wait)} testID={`${id}-rateLimited`}>
+      <FailurePanel
+        tone="wait"
+        look="notice"
+        icon="clock"
+        title={tooManyTitle(stopped.wait)}
+        testID={`${id}-rateLimited`}
+      >
         {stopped.held ? words.lost.body : tb("suggest.rateLimitedBody")}
       </FailurePanel>
     );
@@ -105,7 +113,8 @@ function SendProblem({
   return (
     <FailurePanel
       tone="stopped"
-      icon={stopped.kind === "offline" ? "offline" : "warning"}
+      look="notice"
+      icon={stopped.kind === "offline" ? "offline" : stopped.kind === "lost" ? "clock" : "warning"}
       title={said.title}
       retry={{ label: tb("suggest.retry"), onPress: onRetry, testID: `${id}-retry` }}
       testID={`${id}-${stopped.kind}`}
@@ -145,13 +154,23 @@ export type SuggestFormProps = {
   draft: DraftShown | null;
   onSend: () => void;
   busy?: boolean | undefined;
+  /** A rate limit's `wait` is the seconds still left, counted down by the flow: the send button is
+   * held while any are (F17). */
   stopped?: SuggestStopped | null | undefined;
 };
 
-/** F11 · Produit à suggérer. */
+/** Whether a send that may have gone holds the form: its fields keep the words it sent, so the
+ * next try sends the same key (F15). */
+const sentHeld = (stopped: SuggestStopped | null | undefined) =>
+  stopped?.kind === "lost" || (stopped?.kind === "rateLimited" && stopped.held);
+
+/** F11 · Produit à suggérer; F15 to F17 under it, from handoff 4's part 3: an answer that never came
+ * holds the send button too (« Réessayer » sends again), and a wait holds it until its end. */
 export function SuggestForm(props: SuggestFormProps) {
   const { errors } = props;
   const busy = Boolean(props.busy);
+  const held = sentHeld(props.stopped);
+  const waiting = props.stopped?.kind === "rateLimited" && (props.stopped.wait ?? 0) > 0;
   return (
     <Screen
       title={tb("find.title")}
@@ -163,6 +182,7 @@ export function SuggestForm(props: SuggestFormProps) {
           onPress={props.onSend}
           busy={busy}
           busyLabel={tb("suggest.busy")}
+          disabled={props.stopped?.kind === "lost" || waiting}
           testID="suggest-send"
         />
       }
@@ -179,6 +199,7 @@ export function SuggestForm(props: SuggestFormProps) {
         error={errors.name}
         attempt={props.attempt}
         editable={!busy}
+        held={held}
         maxLength={80}
         autoCapitalize="sentences"
         testID="suggest-name"
@@ -191,6 +212,7 @@ export function SuggestForm(props: SuggestFormProps) {
         focusOnError={!errors.name}
         attempt={props.attempt}
         editable={!busy}
+        held={held}
         maxLength={60}
         testID="suggest-brand"
       />
@@ -202,6 +224,7 @@ export function SuggestForm(props: SuggestFormProps) {
         focusOnError={!errors.name && !errors.brand}
         attempt={props.attempt}
         editable={!busy}
+        held={held}
         multiline
         maxLength={500}
         autoCapitalize="sentences"
@@ -216,8 +239,11 @@ export function SuggestForm(props: SuggestFormProps) {
 
 export type SuggestContactProps = {
   onBack: () => void;
-  /** The texts that seem to hold a number, each with its field's label. */
-  texts: readonly { label: string; text: string }[];
+  /** The texts going to the catalog team, each with its field's label; `flagged` when it seems to
+   * hold a number; `multiline` for the details and an answer, drawn three lines high (F13). */
+  fields: readonly { label: string; text: string; flagged: boolean; multiline?: boolean | undefined }[];
+  /** The draft this suggestion is for; none for an answer, or when the phone keeps none. */
+  draft?: DraftShown | null | undefined;
   /** "Modifier ma suggestion" or "Modifier ma réponse". */
   editLabel: string;
   onEdit: () => void;
@@ -226,8 +252,10 @@ export type SuggestContactProps = {
   testID?: string | undefined;
 };
 
-/** Built from components: a number in what goes to the catalog team, said first (T14, FQ80). The
- * buyer may send it as written ("Envoyer tel quel"): sizes and references read as numbers too. */
+/** A number in what goes to the catalog team, said first (T14, FQ80). The buyer may send it as
+ * written ("Envoyer tel quel"): sizes and references read as numbers too. Since
+ * `app/st2a-frames-buyer`, F13 of handoff 4's part 3: the warning with the neutral edge, every text
+ * as it will go with the ones holding a number edged in red, and the draft card. */
 export function SuggestContact(props: SuggestContactProps) {
   const id = props.testID ?? "suggest-contact";
   return (
@@ -250,20 +278,32 @@ export function SuggestContact(props: SuggestContactProps) {
       }
       testID={id}
     >
-      <Txt variant="title" accessibilityRole="header">
-        {tb("suggest.title")}
-      </Txt>
-      <StatusCard icon="warning" edge="warn" title={tb("suggest.contactTitle")} testID={`${id}-warning`}>
+      <View style={styles.tight}>
+        <Txt variant="title" accessibilityRole="header">
+          {tb("suggest.title")}
+        </Txt>
+        <Txt variant="sub">{tb("suggest.to")}</Txt>
+      </View>
+      <StatusCard icon="warning" title={tb("suggest.contactTitle")} testID={`${id}-warning`}>
         <Txt>{tb("suggest.contactBody")}</Txt>
       </StatusCard>
-      {props.texts.map((one) => (
-        <View key={one.label} style={styles.tight}>
+      {props.fields.map((one, index) => (
+        <View key={one.label} style={styles.stack} testID={`${id}-field-${String(index)}`}>
           <Txt variant="strong">{one.label}</Txt>
-          <View style={styles.flagged}>
+          {/* The red edge isn't alone: a screen reader hears the warning with the text (T49). */}
+          <View
+            style={[styles.shown, one.multiline && styles.tall, one.flagged && styles.flagged]}
+            accessible
+            accessibilityLabel={
+              one.flagged ? `${one.label}, ${one.text}, ${tb("suggest.contactTitle")}` : `${one.label}, ${one.text}`
+            }
+            testID={one.flagged ? `${id}-flagged-${String(index)}` : undefined}
+          >
             <Txt>{one.text}</Txt>
           </View>
         </View>
       ))}
+      {props.draft ? <DraftCard draft={props.draft} /> : null}
     </Screen>
   );
 }
@@ -683,11 +723,17 @@ const styles = StyleSheet.create({
   tight: { gap: 4 },
   inline: { flexDirection: "row", alignItems: "center", gap: 8 },
   grow: { flex: 1 },
-  flagged: {
-    borderWidth: 2,
-    borderColor: color.critical,
+  // A text as it will go, in a field's box: F13 draws every text so, the one with a number edged
+  // in red.
+  shown: {
+    minHeight: touch,
+    borderWidth: 1,
+    borderColor: color.control,
     borderRadius: radius.control,
     backgroundColor: color.surface,
-    padding: 14,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
   },
+  tall: { minHeight: 96 },
+  flagged: { borderWidth: 2, borderColor: color.critical },
 });

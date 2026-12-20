@@ -4,6 +4,7 @@
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, useWindowDimensions, View, type ViewStyle } from "react-native";
 
+import { Button } from "./Button.tsx";
 import { Icon, type IconName } from "./Icon.tsx";
 import { Link } from "./Link.tsx";
 import { color, hairline, radius, touch } from "./theme.ts";
@@ -73,10 +74,19 @@ export function StatusCard({
   );
 }
 
-/** An inline notice: an icon beside body text, on the neutral panel (handoff 1's F08). */
-export function Notice({ icon = "info", children }: { icon?: IconName; children: string }) {
+/** An inline notice: an icon beside body text, on the neutral panel (handoff 1's F08; handoff 4's
+ * part 3 F08 with the clock). */
+export function Notice({
+  icon = "info",
+  children,
+  testID,
+}: {
+  icon?: IconName;
+  children: string;
+  testID?: string | undefined;
+}) {
   return (
-    <Card tone="neutral">
+    <Card tone="neutral" testID={testID}>
       <View style={styles.inline}>
         <Icon name={icon} color={color.forest} />
         <Txt style={styles.headText}>{children}</Txt>
@@ -90,7 +100,12 @@ export function Notice({ icon = "info", children }: { icon?: IconName; children:
  * with a critical edge, the warning triangle (or the offline one) in its circle, the title in ink,
  * what was kept, the time of the last try, and "Réessayer" inside it. `wait` (a rate limit, F03) is
  * the neutral panel with the clock. The state never rides on colour alone (ux §22, T49); an alert
- * for assistive tech. */
+ * for assistive tech.
+ *
+ * `look="notice"` is how handoff 4's buyer frames draw the same panel (part 3's F04, F11, F15, F16,
+ * F17, F22 to F24, F26, F34, F38): the neutral edge whatever went wrong, the title saying what it was,
+ * "Réessayer" an outlined button across the panel with the refresh icon, and a wait's clock beside its
+ * title without the circle. */
 export function FailurePanel({
   tone,
   icon,
@@ -98,6 +113,7 @@ export function FailurePanel({
   children,
   when,
   retry,
+  look = "panel",
   testID,
 }: {
   tone: "stopped" | "wait";
@@ -108,16 +124,19 @@ export function FailurePanel({
    * date (T4: "… mercredi 2 décembre 2026 à 08:40"). */
   when?: { text: string; spoken: string } | undefined;
   retry?: { label: string; onPress: () => void; testID?: string } | undefined;
+  /** "panel" (handoff 2's B02, the default) or "notice" (handoff 4's buyer frames). */
+  look?: "panel" | "notice" | undefined;
   testID?: string | undefined;
 }) {
+  const notice = look === "notice";
   return (
     <View
       testID={testID}
       accessibilityRole="alert"
-      style={[styles.card, styles.neutral, tone === "stopped" && styles.failure]}
+      style={[styles.card, styles.neutral, tone === "stopped" && !notice && styles.failure]}
     >
       <View style={styles.head}>
-        <View style={styles.circle}>
+        <View style={notice && tone === "wait" ? styles.bare : styles.circle}>
           <Icon name={icon} color={color.forest} />
         </View>
         <Txt variant="strong" style={styles.headText}>
@@ -130,7 +149,19 @@ export function FailurePanel({
           {when.text}
         </Txt>
       ) : null}
-      {retry ? <Link label={retry.label} onPress={retry.onPress} testID={retry.testID} chevron role="button" /> : null}
+      {retry ? (
+        notice ? (
+          <Button
+            kind="secondary"
+            icon="refresh"
+            label={retry.label}
+            onPress={retry.onPress}
+            {...(retry.testID ? { testID: retry.testID } : {})}
+          />
+        ) : (
+          <Link label={retry.label} onPress={retry.onPress} testID={retry.testID} chevron role="button" />
+        )
+      ) : null}
     </View>
   );
 }
@@ -355,4 +386,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  // A wait's clock in handoff 4's notices: beside the title, no circle (part 3's F17, F20, F24).
+  bare: { alignItems: "center", justifyContent: "center" },
 });

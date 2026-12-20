@@ -136,9 +136,8 @@ test("B05's states each sit beside their own frame of handoff 3 (app/st2-request
   ];
   for (const [id, frame] of framed)
     expect(STATES.find((s) => s.id === id)?.reference).toBe(`design/reference/screens/${frame}.png`);
-  // Built from components: a guest's results, the search being read and a search that failed.
-  for (const id of ["B05-recherche-invite", "B05-chargement", "B05-erreur"])
-    expect(STATES.find((s) => s.id === id)?.reference).toBeUndefined();
+  // A guest's results, the search being read and a search that failed were built from components
+  // here; handoff 4's part 3 drew them (app/st2a-frames-buyer, below).
 });
 
 test("part 4d's states each sit beside their own frame of handoff 3 (app/st2-requests-suggestions)", () => {
@@ -155,14 +154,9 @@ test("part 4d's states each sit beside their own frame of handoff 3 (app/st2-req
   ];
   for (const [id, frame] of framed)
     expect(STATES.find((s) => s.id === id)?.reference).toBe(`design/reference/screens/${frame}.png`);
-  // Built from components: a guest with nothing found, a number said first, a suggestion in review
-  // and one refused.
-  for (const id of [
-    "B05-aucun-resultat-invite",
-    "B06-coordonnees-suggestion",
-    "B08-ma-suggestion",
-    "B08-suggestion-refusee",
-  ]) {
+  // Built from components: a suggestion in review and one refused. A guest with nothing found and a
+  // number said first were too, until handoff 4's part 3 drew them (app/st2a-frames-buyer, below).
+  for (const id of ["B08-ma-suggestion", "B08-suggestion-refusee"]) {
     expect(STATES.some((s) => s.id === id)).toBe(true);
     expect(STATES.find((s) => s.id === id)?.reference).toBeUndefined();
   }
@@ -315,6 +309,29 @@ test("M07's guided search and voice and M06's guided offer are rebuilt from hand
   }
   // M07's « Ce que Mon Bro a compris » has no frame of its own: built from components, its tag as F03's.
   expect(STATES.find((s) => s.id === "M07-a-confirmer")?.reference).toBeUndefined();
+});
+
+test("B05's catalog search and B06's form and suggestion states are rebuilt from handoff 4's part 3, each beside its own frame (app/st2a-frames-buyer)", () => {
+  for (const id of [
+    "B05-aucun-resultat-invite",
+    "B05-recherche-invite",
+    "B05-chargement",
+    "B05-erreur",
+    "B06-coordonnees-suggestion",
+    "B06-suggestion-a-corriger",
+    "B06-suggestion-non-confirmee",
+    "B06-suggestion-hors-ligne",
+    "B06-suggestion-trop-d-essais",
+    "B06-modele",
+    "B06-photo-envoyee",
+    "B06-invite",
+    "B06-chargement",
+    "B06-erreur",
+    "B06-produit-retire",
+    "B06-photo-en-verification",
+    "B06-taille-a-choisir",
+  ])
+    expect([id, STATES.find((s) => s.id === id)?.reference]).toEqual([id, `design/reference/screens/${id}.png`]);
 });
 
 test("lab:states prints the list", () => {

@@ -134,20 +134,24 @@
     "reference": "design/reference/screens/B05-aucun-resultat.png"
   },
   {
-    "id": "B05-aucun-resultat-invite"
+    "id": "B05-aucun-resultat-invite",
+    "reference": "design/reference/screens/B05-aucun-resultat-invite.png"
   },
   {
     "id": "B05-brouillon-hors-ligne",
     "reference": "design/reference/screens/B05-brouillon-hors-ligne.png"
   },
   {
-    "id": "B05-recherche-invite"
+    "id": "B05-recherche-invite",
+    "reference": "design/reference/screens/B05-recherche-invite.png"
   },
   {
-    "id": "B05-chargement"
+    "id": "B05-chargement",
+    "reference": "design/reference/screens/B05-chargement.png"
   },
   {
-    "id": "B05-erreur"
+    "id": "B05-erreur",
+    "reference": "design/reference/screens/B05-erreur.png"
   },
   {
     "id": "B05-analyse-en-cours",
@@ -254,28 +258,36 @@
     "reference": "design/reference/screens/B06-brouillon-enregistre.png"
   },
   {
-    "id": "B06-modele"
+    "id": "B06-modele",
+    "reference": "design/reference/screens/B06-modele.png"
   },
   {
-    "id": "B06-photo-envoyee"
+    "id": "B06-photo-envoyee",
+    "reference": "design/reference/screens/B06-photo-envoyee.png"
   },
   {
-    "id": "B06-invite"
+    "id": "B06-invite",
+    "reference": "design/reference/screens/B06-invite.png"
   },
   {
-    "id": "B06-chargement"
+    "id": "B06-chargement",
+    "reference": "design/reference/screens/B06-chargement.png"
   },
   {
-    "id": "B06-erreur"
+    "id": "B06-erreur",
+    "reference": "design/reference/screens/B06-erreur.png"
   },
   {
-    "id": "B06-produit-retire"
+    "id": "B06-produit-retire",
+    "reference": "design/reference/screens/B06-produit-retire.png"
   },
   {
-    "id": "B06-photo-en-verification"
+    "id": "B06-photo-en-verification",
+    "reference": "design/reference/screens/B06-photo-en-verification.png"
   },
   {
-    "id": "B06-taille-a-choisir"
+    "id": "B06-taille-a-choisir",
+    "reference": "design/reference/screens/B06-taille-a-choisir.png"
   },
   {
     "id": "B06-produit-a-suggerer",
@@ -286,23 +298,28 @@
     "reference": "design/reference/screens/B06-produit-a-suggerer.png"
   },
   {
-    "id": "B06-coordonnees-suggestion"
+    "id": "B06-coordonnees-suggestion",
+    "reference": "design/reference/screens/B06-coordonnees-suggestion.png"
   },
   {
     "id": "B06-suggestion-envoyee",
     "reference": "design/reference/screens/B06-suggestion-envoyee.png"
   },
   {
-    "id": "B06-suggestion-a-corriger"
+    "id": "B06-suggestion-a-corriger",
+    "reference": "design/reference/screens/B06-suggestion-a-corriger.png"
   },
   {
-    "id": "B06-suggestion-non-confirmee"
+    "id": "B06-suggestion-non-confirmee",
+    "reference": "design/reference/screens/B06-suggestion-non-confirmee.png"
   },
   {
-    "id": "B06-suggestion-hors-ligne"
+    "id": "B06-suggestion-hors-ligne",
+    "reference": "design/reference/screens/B06-suggestion-hors-ligne.png"
   },
   {
-    "id": "B06-suggestion-trop-d-essais"
+    "id": "B06-suggestion-trop-d-essais",
+    "reference": "design/reference/screens/B06-suggestion-trop-d-essais.png"
   },
   {
     "id": "B07-zones-par-defaut",
