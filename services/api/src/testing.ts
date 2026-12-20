@@ -6,6 +6,8 @@
 // (a test writes a platform switch as the API does).
 export { lockSwitches, requestHash } from "./command.ts";
 export { fakeClock, type FakeClock } from "./time/testing.ts";
+export { fakeAnswer, fakeLanguage, ModelFailure, type FakeLanguage, type Scripted } from "./ai/language.ts";
+export { ensureAiPurge, purgeAi, PURGE_SUBJECT } from "./ai/purge.ts";
 export { newSecret, plantSession, recordingSms, seal, testAuth, totpAt, type RecordingSms } from "./auth/testing.ts";
 export type { AuthConfig } from "./auth/config.ts";
 export type { Client, IssuedSession } from "./auth/sessions.ts";

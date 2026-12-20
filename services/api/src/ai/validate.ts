@@ -1,0 +1,323 @@
+// A language model's answer, validated before anything reads it (ai §4.2, §12.2; CAT-09; T47, T67, T68;
+// docs/plans/stage-2a-messages.md section 4). The answer is a proposal: one JSON object of the response's
+// keys alone, every id among those the context gave, every key and value of the context's schema for its
+// category, every number said explicitly among the numbers the words hold, and the next action among the
+// mode's own. Nothing in it is text the app shows: ids, keys, values and enums only, so no sentence, link,
+// price, plan, campaign or commentary can pass (T47, T67). Anything else is a problem, named by a code that
+// carries none of the model's text, for the one repair (ai §12.2); a second failure is the manual form.
+
+import { attributesFit, type ValueInput } from "../catalog-entry-rules.ts";
+import type { Attribute } from "../category-schema.ts";
+import { folded } from "./language.ts";
+import type { Importance, Wanted } from "./sessions.ts";
+
+export type SaidSource = "explicit" | "inferred";
+export type Next = "clarify" | "review_requirements" | "retrieve_matches" | "manual_input_required";
+export type Reason = "ambiguous_term" | "conflicting_values" | "negation" | "unknown_specification";
+export type Field = "condition" | "quantity" | "max_total_xof";
+
+/** What the model may ask about (ai §5.2): its reason, with categories, an attribute's key, or a field. */
+export interface Clarification {
+  readonly reason: Reason;
+  readonly category_ids?: readonly string[];
+  readonly key?: string;
+  readonly field?: Field;
+}
+
+/** A validated answer (response version 1): what the words said, by ids, keys and values. */
+export interface Interpretation {
+  readonly category?: { readonly id: string; readonly source: SaidSource };
+  readonly product?: { readonly entry_id: string; readonly version: number; readonly source: SaidSource };
+  readonly requirements: readonly (ValueInput & { readonly importance: Importance; readonly source: SaidSource })[];
+  readonly unknown_keys: readonly string[];
+  readonly condition?: { readonly value: Wanted; readonly source: SaidSource };
+  readonly quantity?: { readonly value: number; readonly source: SaidSource };
+  readonly max_total_xof?: { readonly value: number; readonly source: "explicit" };
+  readonly next: Next;
+  readonly clarification?: Clarification;
+}
+
+/** The individual search's next actions (ai §12.2): no `explain_field`, which only the offer's mode has. */
+export const INDIVIDUAL_SEARCH_NEXT: readonly Next[] = [
+  "clarify",
+  "review_requirements",
+  "retrieve_matches",
+  "manual_input_required",
+];
+
+const KEYS = new Set([
+  "category",
+  "product",
+  "requirements",
+  "unknown_keys",
+  "condition",
+  "quantity",
+  "max_total_xof",
+  "next",
+  "clarification",
+]);
+const REASONS: readonly Reason[] = ["ambiguous_term", "conflicting_values", "negation", "unknown_specification"];
+const FIELDS: readonly Field[] = ["condition", "quantity", "max_total_xof"];
+const SOURCES: readonly SaidSource[] = ["explicit", "inferred"];
+const CONDITIONS: readonly Wanted[] = ["new", "used", "either"];
+/** The contract's amountXof's ceiling (an attribute's number's too), and IntentGuidanceTerms' quantity's. */
+const MAX_AMOUNT = 1_000_000_000;
+const MAX_QUANTITY = 1000;
+const MAX_REQUIREMENTS = 40;
+
+/** The context as the model was given it (./prompts.ts `contextOf`), the fields validation reads. */
+interface Given {
+  readonly categories: readonly { readonly id: string; readonly parent_id?: string }[];
+  readonly products: readonly { readonly entry_id: string; readonly version: number; readonly category_id: string }[];
+  readonly schemas: readonly { readonly category_id: string; readonly attributes: readonly Attribute[] }[];
+  readonly terms: { readonly category_id?: string; readonly entry_id?: string };
+  readonly words: string;
+}
+
+export type Validated = { readonly ok: Interpretation } | { readonly problems: readonly string[] };
+
+type Json = Record<string, unknown>;
+const isObject = (value: unknown): value is Json =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+const only = (value: Json, keys: readonly string[]) => Object.keys(value).every((key) => keys.includes(key));
+
+/**
+ * The numbers the words hold, as the buyer may write them: each run of digits, each in groups of three
+ * ("185 000", "185.000"), and each with a decimal comma or point ("1,5").
+ */
+export function numbersIn(words: string): Set<number> {
+  const found = new Set<number>();
+  const text = folded(words);
+  for (const match of text.matchAll(/\d{1,3}(?: \d{3})+|\d+/gu)) found.add(Number(match[0].replaceAll(" ", "")));
+  for (const match of text.matchAll(/\d+/gu)) found.add(Number(match[0]));
+  for (const match of words.normalize("NFKC").matchAll(/(\d+)[.,](\d+)/gu)) {
+    found.add(Number(`${match[1] ?? ""}.${match[2] ?? ""}`));
+  }
+  return found;
+}
+
+/** `text`, the model's raw answer, against `context`, the JSON text it was given. */
+export function validated(text: string, context: string): Validated {
+  const given = JSON.parse(context) as Given;
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return { problems: ["not_json"] };
+  }
+  if (!isObject(raw)) return { problems: ["not_object"] };
+  const problems: string[] = [];
+  if (!only(raw, [...KEYS])) problems.push("unknown_key");
+  const said = numbersIn(given.words);
+
+  const next = raw["next"];
+  if (typeof next !== "string" || !(INDIVIDUAL_SEARCH_NEXT as readonly string[]).includes(next)) problems.push("next");
+
+  const source = (value: unknown): value is SaidSource =>
+    typeof value === "string" && (SOURCES as readonly string[]).includes(value);
+
+  // The category, among the offered ones the context named.
+  let category: Interpretation["category"];
+  if (raw["category"] !== undefined) {
+    const value = raw["category"];
+    if (
+      isObject(value) &&
+      only(value, ["id", "source"]) &&
+      typeof value["id"] === "string" &&
+      given.categories.some((each) => each.id === value["id"]) &&
+      source(value["source"])
+    ) {
+      category = { id: value["id"], source: value["source"] };
+    } else problems.push("category");
+  }
+
+  // The product, among the entries the context named, in the category given or held.
+  let product: Interpretation["product"];
+  let productCategory: string | undefined;
+  if (raw["product"] !== undefined) {
+    const value = raw["product"];
+    const known = isObject(value)
+      ? given.products.find((each) => each.entry_id === value["entry_id"] && each.version === value["version"])
+      : undefined;
+    if (
+      isObject(value) &&
+      only(value, ["entry_id", "version", "source"]) &&
+      known !== undefined &&
+      source(value["source"])
+    ) {
+      product = { entry_id: known.entry_id, version: known.version, source: value["source"] };
+      productCategory = known.category_id;
+      // In the category said, else the one the terms hold: a model moving the terms to another category
+      // says so, and the merge then decides whether the buyer's choices let it (./sessions.ts `interpreted`).
+      const within = category?.id ?? given.terms.category_id;
+      if (within !== undefined && within !== productCategory) problems.push("product_category");
+    } else problems.push("product");
+  }
+
+  // The values, of the schema of the category the terms will hold.
+  const categoryAfter = productCategory ?? category?.id ?? given.terms.category_id;
+  const schema = given.schemas.find((each) => each.category_id === categoryAfter)?.attributes;
+  const requirements: (ValueInput & { importance: Importance; source: SaidSource })[] = [];
+  if (raw["requirements"] !== undefined) {
+    const list = raw["requirements"];
+    if (!Array.isArray(list) || list.length > MAX_REQUIREMENTS || (list.length > 0 && schema === undefined)) {
+      problems.push("requirements");
+    } else {
+      for (const item of list as unknown[]) {
+        const attribute = isObject(item) ? schema?.find((each) => each.key === item["key"]) : undefined;
+        if (
+          !isObject(item) ||
+          !only(item, ["key", "value", "importance", "source"]) ||
+          attribute === undefined ||
+          (item["importance"] !== "required" && item["importance"] !== "preferred") ||
+          !source(item["source"])
+        ) {
+          problems.push("requirement");
+          continue;
+        }
+        const value = { type: attribute.type, key: attribute.key, value: item["value"] } as ValueInput;
+        if (typeof value.value !== { choice: "string", number: "number", boolean: "boolean" }[attribute.type]) {
+          problems.push("requirement_value");
+          continue;
+        }
+        if (
+          !attributesFit([value], schema ?? []) ||
+          requirements.some((each) => each.key === value.key) ||
+          (value.type === "number" && (value.value < 0 || value.value > MAX_AMOUNT))
+        ) {
+          problems.push("requirement_value");
+          continue;
+        }
+        if (value.type === "number" && item["source"] === "explicit" && !said.has(value.value)) {
+          problems.push("number_not_said");
+          continue;
+        }
+        requirements.push({ ...value, importance: item["importance"], source: item["source"] });
+      }
+    }
+  }
+
+  const unknownKeys: string[] = [];
+  if (raw["unknown_keys"] !== undefined) {
+    const list = raw["unknown_keys"];
+    if (
+      !Array.isArray(list) ||
+      !list.every(
+        (key) =>
+          typeof key === "string" &&
+          schema?.some((each) => each.key === key) === true &&
+          !requirements.some((each) => each.key === key),
+      )
+    ) {
+      problems.push("unknown_keys");
+    } else unknownKeys.push(...new Set(list as string[]));
+  }
+
+  let condition: Interpretation["condition"];
+  if (raw["condition"] !== undefined) {
+    const value = raw["condition"];
+    if (
+      isObject(value) &&
+      only(value, ["value", "source"]) &&
+      typeof value["value"] === "string" &&
+      (CONDITIONS as readonly string[]).includes(value["value"]) &&
+      source(value["source"])
+    ) {
+      condition = { value: value["value"] as Wanted, source: value["source"] };
+    } else problems.push("condition");
+  }
+
+  let quantity: Interpretation["quantity"];
+  if (raw["quantity"] !== undefined) {
+    const value = raw["quantity"];
+    if (
+      isObject(value) &&
+      only(value, ["value", "source"]) &&
+      Number.isInteger(value["value"]) &&
+      (value["value"] as number) >= 1 &&
+      (value["value"] as number) <= MAX_QUANTITY &&
+      source(value["source"])
+    ) {
+      if (value["source"] === "explicit" && !said.has(value["value"] as number)) problems.push("number_not_said");
+      else quantity = { value: value["value"] as number, source: value["source"] };
+    } else problems.push("quantity");
+  }
+
+  // A budget is only ever said (T8): never inferred, and always among the words' numbers.
+  let budget: Interpretation["max_total_xof"];
+  if (raw["max_total_xof"] !== undefined) {
+    const value = raw["max_total_xof"];
+    if (
+      isObject(value) &&
+      only(value, ["value", "source"]) &&
+      Number.isInteger(value["value"]) &&
+      (value["value"] as number) >= 1 &&
+      (value["value"] as number) <= MAX_AMOUNT &&
+      value["source"] === "explicit"
+    ) {
+      if (!said.has(value["value"] as number)) problems.push("number_not_said");
+      else budget = { value: value["value"] as number, source: "explicit" };
+    } else problems.push("max_total_xof");
+  }
+
+  let clarification: Clarification | undefined;
+  if (raw["clarification"] !== undefined) {
+    const value = raw["clarification"];
+    clarification = isObject(value) ? clarificationOf(value, given, schema) : undefined;
+    if (clarification === undefined) problems.push("clarification");
+  }
+  if ((next === "clarify") !== (raw["clarification"] !== undefined)) problems.push("clarification_missing");
+
+  if (problems.length > 0) return { problems: [...new Set(problems)].sort() };
+  return {
+    ok: {
+      ...(category === undefined ? {} : { category }),
+      ...(product === undefined ? {} : { product }),
+      requirements,
+      unknown_keys: unknownKeys,
+      ...(condition === undefined ? {} : { condition }),
+      ...(quantity === undefined ? {} : { quantity }),
+      ...(budget === undefined ? {} : { max_total_xof: budget }),
+      next: next as Next,
+      ...(clarification === undefined ? {} : { clarification }),
+    },
+  };
+}
+
+/**
+ * A clarification the mode allows (ai §5.2): `ambiguous_term` between 2 and 5 of the context's
+ * categories, or on a key; `conflicting_values` and `negation` on a key or a field; `unknown_specification`
+ * alone. Undefined when it's anything else.
+ */
+function clarificationOf(
+  value: Json,
+  given: Given,
+  schema: readonly Attribute[] | undefined,
+): Clarification | undefined {
+  const reason = value["reason"];
+  if (typeof reason !== "string" || !(REASONS as readonly string[]).includes(reason)) return undefined;
+  if (!only(value, ["reason", "category_ids", "key", "field"])) return undefined;
+  const ids = value["category_ids"];
+  const key = value["key"];
+  const field = value["field"];
+  const named = [ids, key, field].filter((each) => each !== undefined).length;
+  if (reason === "unknown_specification") return named === 0 ? { reason } : undefined;
+  if (named !== 1) return undefined;
+  if (ids !== undefined) {
+    if (reason !== "ambiguous_term" || !Array.isArray(ids) || ids.length < 2 || ids.length > 5) return undefined;
+    const unique = new Set(ids);
+    if (unique.size !== ids.length || !ids.every((id) => given.categories.some((each) => each.id === id))) {
+      return undefined;
+    }
+    return { reason, category_ids: ids as string[] };
+  }
+  if (key !== undefined) {
+    return typeof key === "string" && schema?.some((each) => each.key === key) === true
+      ? { reason: reason as Reason, key }
+      : undefined;
+  }
+  if (reason === "ambiguous_term" || typeof field !== "string" || !(FIELDS as readonly string[]).includes(field)) {
+    return undefined;
+  }
+  return { reason: reason as Reason, field: field as Field };
+}

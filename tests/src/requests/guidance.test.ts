@@ -755,7 +755,10 @@ describe("the session's own rules: at creation, at publication, in a race and in
       /stays as it is/u,
     );
     await refused(kit.sql`DELETE FROM app.ai_session WHERE id = ${id}`, /a guidance session is kept/u);
-    await refused(kit.sql`TRUNCATE app.ai_session`, /guidance sessions are kept/u);
+    // 0039's leases and cached answers name their session, so a plain TRUNCATE is refused before the
+    // trigger is asked; with CASCADE, the trigger refuses it, and nothing is truncated.
+    await refused(kit.sql`TRUNCATE app.ai_session`, /referenced in a foreign key constraint/u);
+    await refused(kit.sql`TRUNCATE app.ai_session CASCADE`, /guidance sessions are kept/u);
     expect((await read(me, idOf(session))).json<Json>()).toMatchObject({ status: "discarded", version: 3 });
   });
 });

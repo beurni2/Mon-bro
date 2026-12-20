@@ -20,7 +20,8 @@ export type JobKind =
   | "catalog_image.withdraw"
   | "reservation.lapse"
   | "branch_photo.derive"
-  | "branch_photo.withdraw";
+  | "branch_photo.withdraw"
+  | "ai.purge";
 
 /** What the worker's handlers use: the database, the clock and Storage. */
 export type WorkerDeps = Pick<Deps, "sql" | "clock" | "storage">;
