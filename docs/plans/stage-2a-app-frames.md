@@ -53,6 +53,8 @@ Branch `app/st2a-frames-pro`, from `main` at `6f89cf1` (PR #230, part 8.1). M07'
 
 Each state then sits beside its frame in the Lab (`src/lab/states.json`), and its inventory row is `built`, with what differs. The tab bar marks Demandes on M06, where the offer is written from the request, where F26 to F29 mark Offres: the app's navigation stays.
 
+The `app` run 50663253165's shots of `8c52d24` beside the frames added four differences to the rows, none to fix: F21 draws the words' field three lines high where the app's grows from one (8.1's field); F23 and F24 leave the way back to Android's Back where the app keeps it in the dock as a link, as B05 does, since an iPhone has no Back; F27 and F29 draw the catalog photo's « exacte » chip, which the app's missing-photo box leaves out on M05 and M07 too; F29 also draws « Envoyer mon offre », held, where the app's form sends from its preview. At 200 % the shot follows F34 but for the dock and tab bar, already on the row.
+
 ## Tests, written first (`apps/mobile/tests/`)
 
 - `guided.test.tsx`: a choice answers at once with its value (no "Valider"); "Je ne sais pas" sends `unknown`; a number still waits for "Valider", one that isn't is refused on its field; the keyboard's key sends nothing while the wait runs; B05 / Reprise draws what it reads with no line; Analyse interrompue's "Réessayer" sends the same message once (existing tests); Guidage · trop d'essais counts down from the server's wait with "Réessayer" disabled, then enabled at zero, sending the same message; Session expirée lists the confirmed values without actions and "Continuer avec mes choix"; Corriger l'extraction's budget keeps its tag and actions in its private card, the zones under the values.
