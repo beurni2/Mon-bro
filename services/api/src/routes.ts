@@ -101,6 +101,12 @@ import {
 } from "./studio-switches.ts";
 import { getStudioOverview } from "./studio.ts";
 import { getStudioAiBudget, getStudioAiModels } from "./studio-ai.ts";
+import {
+  getStudioIndexingJob,
+  getStudioReindex,
+  listStudioIndexingJobs,
+  retryStudioIndexingJob,
+} from "./studio-indexing.ts";
 import { createShopType, listStudioShopTypes, previewShopType, updateShopType } from "./shop-types.ts";
 import { acceptStaffGrant, inviteStaff, listStaffGrants, revokeStaffGrant } from "./staff.ts";
 import { listBranchStock, listStockMovements, recordStockMovement } from "./stock.ts";
@@ -214,6 +220,10 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   getStudioOverview,
   getStudioAiModels,
   getStudioAiBudget,
+  listStudioIndexingJobs,
+  getStudioIndexingJob,
+  retryStudioIndexingJob,
+  getStudioReindex,
   listStudioLocalities,
   previewGeographyChange,
   applyGeographyChange,
@@ -399,10 +409,6 @@ export const PLANNED: Readonly<Record<string, string>> = {
   createStudioVocabularyTerm: "Stage 2A slice 6, api/st2a-studio-ai",
   updateStudioVocabularyTerm: "Stage 2A slice 6, api/st2a-studio-ai",
   retireStudioVocabularyTerm: "Stage 2A slice 6, api/st2a-studio-ai",
-  listStudioIndexingJobs: "Stage 2A slice 3b part 2, api/st2a-retrieval",
-  getStudioIndexingJob: "Stage 2A slice 3b part 2, api/st2a-retrieval",
-  retryStudioIndexingJob: "Stage 2A slice 3b part 2, api/st2a-retrieval",
-  getStudioReindex: "Stage 2A slice 3b part 2, api/st2a-retrieval",
 };
 
 /** Fastify's form of a contract path: `{name}` becomes `:name`. */

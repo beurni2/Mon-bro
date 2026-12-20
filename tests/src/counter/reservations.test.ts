@@ -8,7 +8,7 @@
 // count that leaves promised units uncovered keeps every reservation, flags it, and stops new ones from the
 // line until a receipt, a release or a count covers them.
 import { randomUUID } from "node:crypto";
-import { lapseReservation, pickupCodeMatches, pickupKeys, type ClaimedJob } from "@monbro/api/testing";
+import { fakeEmbedding, lapseReservation, pickupCodeMatches, pickupKeys, type ClaimedJob } from "@monbro/api/testing";
 import type { LightMyRequestResponse } from "fastify";
 import type { TransactionSql } from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -254,7 +254,7 @@ async function lapseNow(reservationId: string): Promise<string> {
     attempt: row.attempts,
     crashes: 0,
   };
-  return lapseReservation({ sql: kit.sql, clock: kit.clock, storage: kit.storage }, job);
+  return lapseReservation({ sql: kit.sql, clock: kit.clock, storage: kit.storage, embedding: fakeEmbedding() }, job);
 }
 
 /** The backends waiting on `pid`'s locks. */

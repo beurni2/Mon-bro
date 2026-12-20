@@ -2569,6 +2569,42 @@ function switchApplyRequest(kind: "fresh" | "replay" | "mismatch" | "moved" | "f
 }
 
 /**
+ * Studio's retry of an indexing job (retryStudioIndexingJob; F25), with its reason (kept in the history, which
+ * no answer reads), after the steps `kind` names: fresh; the same key and body sent just before by the world's
+ * admin (a replay), or with another reason first (a mismatch); at a version the job hasn't reached; without
+ * `If-Match` or a key. A retry without its reason is refused by the body's schema before any lookup, the same
+ * for every id, so tests/src/catalog/indexing.test.ts holds it. `job` names the world's job, whose version the request reads now.
+ */
+function retryRequest(
+  job: "retry" | "replay" | "mismatch" | "refused" | "pending",
+  kind: "fresh" | "replay" | "mismatch" | "stale" | "unmatched" | "keyless",
+) {
+  return async (context: CellContext): Promise<Prepared> => {
+    const w = planted(context.world);
+    const id = job === "pending" ? w.indexing.pending : w.indexing.failed[job];
+    const version = await w.indexJobVersion(id);
+    const reason = nameSentinel(`a retry's reason (${job}, ${kind})`, []);
+    const sentinels: Sentinel[] = [reason];
+    const ifMatch = kind === "unmatched" ? {} : { "if-match": kind === "stale" ? another(version) : current(version) };
+    const { key, headers } = keyed(kind === "keyless");
+    const body = { reason: reason.name };
+    if ((kind === "replay" || kind === "mismatch") && context.role === "studio.admin" && context.credentials) {
+      const first = kind === "replay" ? reason : nameSentinel(`the first retry's reason under the key (${job})`, []);
+      if (first !== reason) sentinels.push(first);
+      const answer = await context.inject({
+        method: "POST",
+        url: `/v1/studio/indexing-jobs/${id}/retry`,
+        headers: { authorization: `Bearer ${context.credentials.access}`, "idempotency-key": key, ...ifMatch },
+        payload: { reason: first.name },
+        as: AS_ADMIN,
+      });
+      if (answer.statusCode !== 201) throw new Error(`privacy: the admin's first retry answered ${answer.body}`);
+    }
+    return { body, headers: { ...headers, ...ifMatch }, sentinels };
+  };
+}
+
+/**
  * A switch's preview: closing requests at a fresh zone; opening requests at the suspended branch (its
  * name and zone in the answer); at a zone that isn't there; or opening a zone none closed (already
  * as asked).
@@ -6192,6 +6228,103 @@ export const MATRIX: readonly Row[] = [
         cells: studioCells({ admin: studio(200), finance: studio(200), support: FORBIDDEN_STUDIO }),
       },
     ],
+  },
+  {
+    // S02 / Indexation (ai §11.2, §17; F25): every model's jobs, newest first, with the index's health, to the
+    // admin alone: an entry's title and kind, never its text, a vector, a provider's words or a reason.
+    operationId: "listStudioIndexingJobs",
+    states: [
+      { name: "the jobs", database: "answers", cells: ADMIN_ONLY(studio(200)) },
+      {
+        name: "the failed jobs",
+        database: "answers",
+        request: () => Promise.resolve({ query: { state: "failed" } }),
+        cells: ADMIN_ONLY(studio(200)),
+      },
+      {
+        name: "a cursor that isn't one of the jobs'",
+        database: "answers",
+        request: () => Promise.resolve({ query: { cursor: random("idx") } }),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    operationId: "getStudioIndexingJob",
+    states: [
+      {
+        name: "the world's variant's job, pending",
+        database: "answers",
+        params: (world) => ({ job_id: planted(world).indexing.pending }),
+        cells: ADMIN_ONLY(studio(200)),
+      },
+      {
+        name: "a job failed after its three tries",
+        database: "answers",
+        params: (world) => ({ job_id: planted(world).indexing.failed.refused }),
+        cells: ADMIN_ONLY(studio(200)),
+      },
+    ],
+  },
+  {
+    // The admin's retry (T54; F25): its receipt, the job pending again; the reason kept in the history alone.
+    operationId: "retryStudioIndexingJob",
+    states: [
+      {
+        name: "a failed job at its version",
+        database: "answers",
+        params: (world) => ({ job_id: planted(world).indexing.failed.retry }),
+        request: retryRequest("retry", "fresh"),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+      {
+        name: "the same key and body again",
+        database: "answers",
+        params: (world) => ({ job_id: planted(world).indexing.failed.replay }),
+        request: retryRequest("replay", "replay"),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+      {
+        name: "the same key with another reason",
+        database: "answers",
+        params: (world) => ({ job_id: planted(world).indexing.failed.mismatch }),
+        request: retryRequest("mismatch", "mismatch"),
+        cells: ADMIN_ONLY(studio(409, "IDEMPOTENCY_MISMATCH")),
+      },
+      {
+        name: "a job that isn't failed",
+        database: "answers",
+        params: (world) => ({ job_id: planted(world).indexing.pending }),
+        request: retryRequest("pending", "fresh"),
+        cells: ADMIN_ONLY(studio(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "a retry at another version",
+        database: "answers",
+        params: (world) => ({ job_id: planted(world).indexing.failed.refused }),
+        request: retryRequest("refused", "stale"),
+        cells: ADMIN_ONLY(studio(409, "VERSION_CONFLICT")),
+      },
+      {
+        name: "a retry without If-Match",
+        database: "answers",
+        params: (world) => ({ job_id: planted(world).indexing.failed.refused }),
+        request: retryRequest("refused", "unmatched"),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: (world) => ({ job_id: planted(world).indexing.failed.refused }),
+        request: retryRequest("refused", "keyless"),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    // The reindex's progress (ai §17; F26): none in the world, the serving model's counts, to the admin alone.
+    operationId: "getStudioReindex",
+    states: [{ name: "the serving model's progress", database: "answers", cells: ADMIN_ONLY(studio(200)) }],
   },
   {
     // S02's categories (cat §3.1): each with its published schema, its draft and their operators, to

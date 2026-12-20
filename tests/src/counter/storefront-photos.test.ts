@@ -13,6 +13,7 @@
 // URL.
 import { createHash, randomUUID } from "node:crypto";
 import {
+  fakeEmbedding,
   branchPhotoPath,
   ensureBranchPhotoCopies,
   FITTED_SIDE,
@@ -37,7 +38,7 @@ const places = new Places(kit);
 const counter = new Counter(kit, places);
 const logs: string[] = [];
 const log = { write: (line: string) => void logs.push(line) };
-const deps: WorkerDeps = { sql: kit.sql, clock: kit.clock, storage: kit.storage };
+const deps: WorkerDeps = { sql: kit.sql, clock: kit.clock, storage: kit.storage, embedding: fakeEmbedding() };
 
 const PRIVATE = "monbro-private";
 const PUBLIC = "monbro-public";

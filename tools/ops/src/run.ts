@@ -127,26 +127,56 @@ function connectionFailure(error: unknown): string {
   return `${named}. Has ops bootstrap run, and does DATABASE_APP_PASSWORD hold the password it set?`;
 }
 
-/** Runs `body` on a connection as `monbro_app`, after one query that shows the connection itself works. */
+/** Real time's wait, unless a test passes its own. */
+const sleepOf = (ctx: OpsContext) =>
+  ctx.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+
+/**
+ * Bootstrap's waits before it asks again when the pooler refuses `monbro_app`'s password (SQLSTATE 28P01).
+ * Supavisor, Supabase's pooler, keeps a role's SCRAM verifier for a while, and bootstrap sets the password
+ * again with a new salt even when it's the same password, so the first sign-ins after it can be refused
+ * (docs/LIMITATIONS.md). A few spaced tries, never a burst: the pooler's circuit breaker counts failures.
+ */
+export const SIGN_IN_WAITS_MS: readonly number[] = [20_000, 40_000, 80_000];
+
+const refusedPassword = (error: unknown) => (error as { code?: unknown } | null)?.code === "28P01";
+
+/**
+ * Runs `body` on a connection as `monbro_app`, after one query that shows the connection itself works. A
+ * refused password, and that alone, is asked again after each of `waits`, on a new connection each time.
+ */
 async function asApp<T>(
   ctx: OpsContext,
   script: string,
   url: string,
   body: (sql: postgres.Sql) => Promise<T>,
   onnotice?: (message: string) => void,
+  waits: readonly number[] = [],
 ): Promise<T> {
-  const sql = ctx.connect(url, onnotice);
-  try {
-    let me: string | undefined;
+  for (let attempt = 0; ; attempt += 1) {
+    const sql = ctx.connect(url, onnotice);
+    let wait: number | undefined;
     try {
-      me = (await sql<{ me: string }[]>`SELECT current_user AS me`)[0]?.me;
-    } catch (error) {
-      throw new OpsError(`${script}: couldn't connect as monbro_app: ${connectionFailure(error)}`);
+      let me: string | undefined;
+      try {
+        me = (await sql<{ me: string }[]>`SELECT current_user AS me`)[0]?.me;
+      } catch (error) {
+        wait = refusedPassword(error) ? waits[attempt] : undefined;
+        if (wait === undefined) {
+          throw new OpsError(`${script}: couldn't connect as monbro_app: ${connectionFailure(error)}`);
+        }
+      }
+      if (wait === undefined) {
+        if (me !== "monbro_app") throw new OpsError(`${script}: the connection is not monbro_app's`);
+        return await body(sql);
+      }
+    } finally {
+      await sql.end({ timeout: 5 });
     }
-    if (me !== "monbro_app") throw new OpsError(`${script}: the connection is not monbro_app's`);
-    return await body(sql);
-  } finally {
-    await sql.end({ timeout: 5 });
+    ctx.say(
+      `${script}: the pooler refused monbro_app's password (SQLSTATE 28P01), as it can until it drops the one it kept; asking again in ${String(wait / 1000)} s`,
+    );
+    await sleepOf(ctx)(wait);
   }
 }
 
@@ -197,7 +227,7 @@ const bootstrapScript: Script = {
       spawn: ctx.spawn,
     });
     ctx.say("bootstrap: db/bootstrap.sql ran: monbro_app has the password, and owns the schema app");
-    await asApp(ctx, "bootstrap", db.appUrl, () => Promise.resolve());
+    await asApp(ctx, "bootstrap", db.appUrl, () => Promise.resolve(), undefined, SIGN_IN_WAITS_MS);
     ctx.say("bootstrap: monbro_app logs in through the session pooler, under the pinned root");
     const staged = await stageSecrets(fly, { DATABASE_URL: db.appUrl });
     ctx.say(`bootstrap: staged ${staged.join(", ")} on ${DEV_APPS.api.name}, for its next deploy`);
@@ -423,7 +453,7 @@ const supabaseProbeScript: Script = {
       },
       {
         random: ctx.random,
-        sleep: ctx.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms))),
+        sleep: sleepOf(ctx),
         hold: ctx.hold,
       },
       () => asApp(ctx, "supabase-probe", db.appUrl, (sql) => databaseChecks(sql)),

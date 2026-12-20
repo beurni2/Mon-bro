@@ -1,0 +1,154 @@
+// The embedding role's adapter (ai §6.3, §17; ADR-047, ADR-048; T57, T68, T69): one interface the
+// catalog's indexing calls (../catalog-index.ts), so a provider is reached only through its adapter and its
+// keys stay on the server. Until slice 7c's Cloudflare adapter (`@cf/google/embeddinggemma-2`, 768
+// dimensions), every environment runs the test adapter, `fake` (./models.ts): deterministic and free, its
+// vector the text's folded words hashed into 768 dimensions and normalised, so texts sharing words are
+// near (it says nothing of a real model's quality, ADR-048). It reads nothing but the text it's given: a
+// version's title, aliases, brand, model and grade (cat §11.2). Under test it keeps every text it received,
+// for the leak scanner (T68), and plays a script first: a vector, a failure, or a wait until the test
+// releases it.
+
+import { createHash } from "node:crypto";
+import { folded } from "./language.ts";
+import { modelFor, type ActiveModel } from "./models.ts";
+
+/** The vector's length: `app.catalog_embedding.embedding`'s (db/migrations/0040), embeddinggemma's. */
+export const DIMENSIONS = 768;
+
+/** How long the worker waits for one call: then it's `timed_out`, counted as one of the job's tries. */
+export const EMBEDDING_TIMEOUT_MS = 30_000;
+
+/** Why a call didn't answer a vector, in Studio's words (the contract's IndexingFailure; T13, T57). */
+export type EmbeddingFailureKind = "provider_unavailable" | "provider_refused" | "invalid_output" | "timed_out";
+
+/** A call that didn't answer a valid vector, by its kind alone: never the provider's text (T13, T57). */
+export class EmbeddingFailure extends Error {
+  readonly kind: EmbeddingFailureKind;
+  constructor(kind: EmbeddingFailureKind) {
+    super(`ai: the embedding call ended in ${kind}`);
+    this.kind = kind;
+  }
+}
+
+/** What the model answered, unchecked, and what it counted. */
+export interface EmbeddingAnswer {
+  readonly vector: unknown;
+  readonly inputTokens: number;
+}
+
+export interface EmbeddingAdapter {
+  readonly model: ActiveModel;
+  /** Embeds one text, or throws EmbeddingFailure; `signal` aborts once the worker stops waiting. */
+  embed(text: string, signal?: AbortSignal): Promise<EmbeddingAnswer>;
+}
+
+/** The largest magnitude pgvector stores: its elements are single-precision floats. */
+const FLOAT4_MAX = 3.4028234663852886e38;
+
+/**
+ * `vector` if it's DIMENSIONS finite numbers within a single-precision float's range, not all zero (a vector
+ * pgvector stores and cosine distance can read); else null.
+ */
+export function validVector(vector: unknown): number[] | null {
+  if (!Array.isArray(vector) || vector.length !== DIMENSIONS) return null;
+  const numbers: number[] = [];
+  let zero = true;
+  for (const value of vector) {
+    if (typeof value !== "number" || !Number.isFinite(value) || Math.abs(value) > FLOAT4_MAX) return null;
+    if (value !== 0) zero = false;
+    numbers.push(value);
+  }
+  return zero ? null : numbers;
+}
+
+/** A checked vector as pgvector's text input, `[0.1,0.2,…]`. */
+export function vectorText(vector: readonly number[]): string {
+  return `[${vector.join(",")}]`;
+}
+
+/**
+ * `adapter`'s checked vector for `text` and its tokens, or EmbeddingFailure: `timed_out` after `ms`, whatever
+ * the adapter does meanwhile, `invalid_output` for an answer that isn't a vector cosine distance can read.
+ */
+export async function embedWithin(
+  adapter: EmbeddingAdapter,
+  text: string,
+  ms: number = EMBEDDING_TIMEOUT_MS,
+): Promise<{ readonly vector: number[]; readonly inputTokens: number }> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      reject(new EmbeddingFailure("timed_out"));
+    }, ms);
+  });
+  try {
+    const answer = await Promise.race([adapter.embed(text, controller.signal), timeout]);
+    const vector = validVector(answer.vector);
+    // A count the month's usage can't hold is no answer either (ai_usage keeps whole tokens).
+    const counted = Number.isSafeInteger(answer.inputTokens) && answer.inputTokens >= 0;
+    if (vector === null || !counted) throw new EmbeddingFailure("invalid_output");
+    return { vector, inputTokens: answer.inputTokens };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** The fake's vector of `text`: each folded word hashed to a dimension and a sign, then normalised. */
+export function fakeVector(text: string): number[] {
+  const vector = new Array<number>(DIMENSIONS).fill(0);
+  const words = folded(text)
+    .split(" ")
+    .filter((word) => word !== "");
+  for (const word of words.length === 0 ? [""] : words) {
+    const hash = createHash("sha256").update(word).digest();
+    const dimension = hash.readUInt16BE(0) % DIMENSIONS;
+    vector[dimension] = (vector[dimension] ?? 0) + ((hash[2] ?? 0) % 2 === 0 ? 1 : -1);
+  }
+  let norm = Math.hypot(...vector);
+  // Words that cancel out still make a vector: the empty word's dimension.
+  if (norm === 0) {
+    vector[0] = 1;
+    norm = 1;
+  }
+  return vector.map((value) => value / norm);
+}
+
+/** A step of a test's script: a vector's raw answer, a failure, or a wait for the test, then a step. */
+export type ScriptedEmbedding =
+  | { readonly vector: unknown }
+  | { readonly fail: EmbeddingFailureKind }
+  | { readonly wait: Promise<void>; readonly then?: ScriptedEmbedding };
+
+export interface FakeEmbedding extends EmbeddingAdapter {
+  /** Every text received, in order (only when made with `keep`). */
+  readonly received: string[];
+  /** Answers the next calls from `steps`, in order, before the rule. */
+  script(...steps: ScriptedEmbedding[]): void;
+}
+
+/** The test adapter: the rule above, and under test a script and the texts received. */
+export function fakeEmbedding(options: { readonly keep?: boolean } = {}): FakeEmbedding {
+  const received: string[] = [];
+  const steps: ScriptedEmbedding[] = [];
+  const play = async (step: ScriptedEmbedding, text: string): Promise<unknown> => {
+    if ("vector" in step) return step.vector;
+    if ("fail" in step) throw new EmbeddingFailure(step.fail);
+    await step.wait;
+    return step.then === undefined ? fakeVector(text) : play(step.then, text);
+  };
+  return {
+    model: modelFor("embedding"),
+    received,
+    script(...more) {
+      steps.push(...more);
+    },
+    async embed(text) {
+      if (options.keep === true) received.push(text);
+      const step = steps.shift();
+      const vector = step === undefined ? fakeVector(text) : await play(step, text);
+      return { vector, inputTokens: Math.ceil(text.length / 4) };
+    },
+  };
+}

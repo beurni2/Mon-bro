@@ -8,9 +8,10 @@
 //   `anon`, `authenticated`, `service_role` or PUBLIC (the migrations' own `closedProblems`); none of
 //   Supabase's API roles belongs to `monbro_app`; Storage's tables have row-level security on and no
 //   policy; and the role the Data API connects as has no setting of its own that names a schema
-//   (it would win over the project's list, which `dataApiChecks` reads). Beside them, one reading
-//   (`vectorReading`): the Postgres major and the `vector` extension's versions the project offers and
-//   holds, printed for ci's image (ADR-048) and never counted as a check.
+//   (it would win over the project's list, which `dataApiChecks` reads); and `vector` is installed in
+//   `extensions` at ci's version, its owner a superuser, `monbro_app` using it alone (`vectorProblems`).
+//   Beside them, one reading (`vectorReading`): the Postgres major and the `vector` extension's versions
+//   the project offers and holds, printed for ci's image (ADR-048) and never counted as a check.
 // - `doorChecks`: Supabase's three public doors, REST, GraphQL and Storage, asked with the
 //   publishable key. REST refuses (a 4xx) the root and every table of `app`, since any answer at all
 //   means the schema is served; GraphQL refuses or answers with no data; Storage refuses or lists
@@ -218,18 +219,69 @@ export async function databaseChecks(sql: postgres.Sql | postgres.TransactionSql
         ),
   );
 
+  // Migration 0040's vectors need `vector`, which `ops bootstrap` installs as the admin (ADR-048): at the
+  // version ci's image holds (tools/ci/toolchain.py's VECTOR_VERSION), in `extensions`, its owner a
+  // superuser, so `monbro_app` uses its type and functions and can neither create nor own anything there
+  // (T15; docs/plans/stage-2a-retrieval.md section 4).
+  const [held] = await sql<VectorFacts[]>`
+    SELECT e.extversion AS installed, n.nspname::text AS schema, r.rolsuper AS superuser,
+           pg_catalog.has_schema_privilege(n.oid, 'USAGE') AS usage,
+           pg_catalog.has_schema_privilege(n.oid, 'CREATE') AS creates,
+           ((SELECT pg_catalog.count(*) FROM pg_catalog.pg_class c
+              WHERE c.relnamespace = n.oid AND c.relowner = (SELECT u.oid FROM pg_catalog.pg_roles u WHERE u.rolname = CURRENT_USER))
+            + (SELECT pg_catalog.count(*) FROM pg_catalog.pg_proc p
+                WHERE p.pronamespace = n.oid AND p.proowner = (SELECT u.oid FROM pg_catalog.pg_roles u WHERE u.rolname = CURRENT_USER))
+            + (SELECT pg_catalog.count(*) FROM pg_catalog.pg_type t
+                WHERE t.typnamespace = n.oid AND t.typowner = (SELECT u.oid FROM pg_catalog.pg_roles u WHERE u.rolname = CURRENT_USER)))::int AS owned
+      FROM pg_catalog.pg_extension e
+      JOIN pg_catalog.pg_namespace n ON n.oid = e.extnamespace
+      JOIN pg_catalog.pg_roles r ON r.oid = e.extowner
+     WHERE e.extname = 'vector'`;
+  const vectorFound = vectorProblems(held);
+  checks.push(vectorFound.length === 0 ? pass(VECTOR_CHECK) : fail(VECTOR_CHECK, vectorFound.join("; ")));
+
   // A reading, not a check: the Postgres major and the `vector` versions the project offers and holds,
   // so that `ci`'s and the sessions' image matches them (ADR-048; docs/plans/stage-2a-api.md section 5,
-  // slice 3a), and once installed, where and whose it is, which `ops bootstrap` makes it on `dev`
-  // (slice 3b's part 1). Nothing here installs anything. Slice 3b's part 2, whose migration needs the
-  // extension, adds its check: installed in `extensions`, owned by the admin, `monbro_app` holding
-  // USAGE alone (T15; docs/plans/stage-2a-retrieval.md section 4).
+  // slice 3a), and once installed, where and whose it is. Nothing here installs anything.
   checks.push(read(VECTOR, await vectorReading(sql)));
 
   return { checks, tables };
 }
 
 export const VECTOR = "reading: the Postgres and vector versions the project offers, for ci's image (ADR-048)";
+
+/** The `vector` version ci's image holds and the probe asks of a project: tools/ci/toolchain.py's VECTOR_VERSION. */
+export const VECTOR_VERSION = "0.8.2";
+
+export const VECTOR_CHECK = `database: vector ${VECTOR_VERSION} is installed in extensions, a superuser's, monbro_app using it alone`;
+
+/** What the vector check reads of the extension, as the probe's role; none when it isn't installed. */
+export interface VectorFacts {
+  readonly installed: string;
+  readonly schema: string;
+  readonly superuser: boolean;
+  /** The probe's role's privileges on the extension's schema, and the objects it owns there. */
+  readonly usage: boolean;
+  readonly creates: boolean;
+  readonly owned: number;
+}
+
+/** Why `vector` isn't as migration 0040 needs it: nothing when it is. Versions and names as read alone (T57). */
+export function vectorProblems(facts: VectorFacts | undefined): string[] {
+  if (facts === undefined) return ["vector isn't installed: has ops bootstrap run?"];
+  const found: string[] = [];
+  if (facts.installed !== VECTOR_VERSION) {
+    const held = VERSION.test(facts.installed) ? `at ${facts.installed}` : "at a version not read as one";
+    found.push(`vector is ${held}, not ${VECTOR_VERSION}`);
+  }
+  if (facts.schema !== "extensions") found.push(`vector is in ${nameOf(facts.schema)}, not extensions`);
+  if (!facts.superuser) found.push("vector's owner isn't a superuser");
+  if (!facts.usage) found.push("monbro_app has no USAGE on its schema");
+  if (facts.creates) found.push("monbro_app may create in its schema");
+  if (facts.owned > 0)
+    found.push(`monbro_app owns ${String(facts.owned)} ${facts.owned === 1 ? "object" : "objects"} in its schema`);
+  return found;
+}
 
 /**
  * What `vectorNote` reads: the server's major, and `vector`'s default and installed versions, if any;

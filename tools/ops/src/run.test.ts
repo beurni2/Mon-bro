@@ -5,7 +5,7 @@ import { join } from "node:path";
 import type postgres from "postgres";
 import { describe, expect, it } from "vitest";
 import { failed, ok, recordingFetch, recordingSpawn, type SpawnCall } from "./fakes.ts";
-import { nthTestNumber, runScript, SCRIPTS, type OpsContext } from "./run.ts";
+import { nthTestNumber, runScript, SCRIPTS, SIGN_IN_WAITS_MS, type OpsContext } from "./run.ts";
 import type { Spawn } from "./spawn.ts";
 
 const REF = "abcdefghijklmnopqrst";
@@ -59,6 +59,7 @@ async function run(
     connect?: (onnotice?: (message: string) => void) => postgres.Sql;
     random?: (bytes: number) => Buffer;
     fetch?: typeof fetch;
+    sleep?: (ms: number) => Promise<void>;
   } = {},
 ): Promise<Run & { error: Error | undefined }> {
   const recording = recordingSpawn(options.spawn);
@@ -79,6 +80,7 @@ async function run(
     random: options.random ?? ((bytes) => fakeKey((counter += 1), bytes)),
     say: (line) => said.push(line),
     hold: (value) => held.push(value),
+    ...(options.sleep === undefined ? {} : { sleep: options.sleep }),
   };
   let error: Error | undefined;
   try {
@@ -258,11 +260,75 @@ describe("bootstrap", () => {
     const refusal = Object.assign(new Error("self-signed certificate in certificate chain"), {
       code: "SELF_SIGNED_CERT_IN_CHAIN",
     });
-    const result = await run("bootstrap", [], { connect: () => fakeSql(() => refusal) });
+    const slept: number[] = [];
+    const result = await run("bootstrap", [], {
+      connect: () => fakeSql(() => refusal),
+      sleep: (ms) => {
+        slept.push(ms);
+        return Promise.resolve();
+      },
+    });
     expect(result.error?.message).toBe(
       "bootstrap: couldn't connect as monbro_app: the pooler's certificate didn't check out against Supabase's root (Error:SELF_SIGNED_CERT_IN_CHAIN), so no password was sent",
     );
     expect(result.calls.map((call) => call.command)).toEqual(["psql"]);
+    // Only a refused password is asked again.
+    expect(result.connected).toEqual([APP_URL]);
+    expect(slept).toEqual([]);
+  });
+
+  const refusedPassword = () =>
+    Object.assign(new Error(`password authentication failed for user "monbro_app.${REF}"`), { code: "28P01" });
+  const asking = (refusals: number) => {
+    let asked = 0;
+    return () => {
+      asked += 1;
+      return asked <= refusals ? fakeSql(() => refusedPassword()) : asMonbroApp();
+    };
+  };
+  const retried = (wait: number) =>
+    `bootstrap: the pooler refused monbro_app's password (SQLSTATE 28P01), as it can until it drops the one it kept; asking again in ${String(wait / 1000)} s`;
+
+  it("asks again, spaced out, while the pooler still refuses the password it set, then stages DATABASE_URL", async () => {
+    expect(SIGN_IN_WAITS_MS).toEqual([20_000, 40_000, 80_000]);
+    const slept: number[] = [];
+    const result = await run("bootstrap", [], {
+      connect: asking(2),
+      sleep: (ms) => {
+        slept.push(ms);
+        return Promise.resolve();
+      },
+    });
+    expect(result.error).toBeUndefined();
+    expect(slept).toEqual([20_000, 40_000]);
+    expect(result.connected).toEqual([APP_URL, APP_URL, APP_URL]);
+    expect(result.said).toEqual([
+      "bootstrap: db/bootstrap.sql ran: monbro_app has the password, and owns the schema app",
+      retried(20_000),
+      retried(40_000),
+      "bootstrap: monbro_app logs in through the session pooler, under the pinned root",
+      "bootstrap: staged DATABASE_URL on monbro-api-dev, for its next deploy",
+    ]);
+    expect(result.calls.map((call) => call.command)).toEqual(["psql", "flyctl"]);
+    expectNoSecret(result);
+  });
+
+  it("stops before staging once its last wait still ends in a refused password, saying so as any script does", async () => {
+    const slept: number[] = [];
+    const result = await run("bootstrap", [], {
+      connect: asking(Number.POSITIVE_INFINITY),
+      sleep: (ms) => {
+        slept.push(ms);
+        return Promise.resolve();
+      },
+    });
+    expect(result.error?.message).toBe(
+      "bootstrap: couldn't connect as monbro_app: SQLSTATE 28P01. Has ops bootstrap run, and does DATABASE_APP_PASSWORD hold the password it set?",
+    );
+    expect(slept).toEqual([20_000, 40_000, 80_000]);
+    expect(result.connected).toHaveLength(4);
+    expect(result.calls.map((call) => call.command)).toEqual(["psql"]);
+    expectNoSecret(result);
   });
 });
 

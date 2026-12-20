@@ -9,6 +9,7 @@
 // changes no version, and every read shows the replacement or the placeholder from its commit.
 import { createHash, randomUUID } from "node:crypto";
 import {
+  fakeEmbedding,
   derivativePath,
   FAKE_STORAGE_BASE,
   plantedPhoto,
@@ -25,7 +26,7 @@ import { Catalog, word } from "./published.ts";
 const kit = makeKit();
 const places = new Places(kit);
 const logs: string[] = [];
-const deps: WorkerDeps = { sql: kit.sql, clock: kit.clock, storage: kit.storage };
+const deps: WorkerDeps = { sql: kit.sql, clock: kit.clock, storage: kit.storage, embedding: fakeEmbedding() };
 let admin: { access: string; id: string };
 let support: { access: string; id: string };
 let shopper: { access: string };

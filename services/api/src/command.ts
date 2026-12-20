@@ -415,6 +415,7 @@ export interface AuditEvent {
     | "review_report"
     | "thread_message_report"
     | "intent"
+    | "indexing_job"
     /** None only for a search of accounts, which records who and when, never what (0033; T13). */
     | null;
   readonly targetId: string | null;

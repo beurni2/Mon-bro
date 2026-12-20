@@ -7,5 +7,5 @@ export { OpsError } from "./ops-error.ts";
 export { scramVerifier } from "./scram.ts";
 export { applySeed, readSeeds, seed } from "./seed.ts";
 export { spawnProcess } from "./spawn.ts";
-export { databaseChecks, type Check, type DatabaseReport } from "./supabase-probe.ts";
+export { databaseChecks, VECTOR_VERSION, type Check, type DatabaseReport } from "./supabase-probe.ts";
 export { runScript, SCRIPTS, type OpsContext } from "./run.ts";

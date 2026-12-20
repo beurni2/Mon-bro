@@ -8,6 +8,7 @@
 // names a URL, a token, a path or an upload.
 import { createHash, randomUUID } from "node:crypto";
 import {
+  fakeEmbedding,
   ARRIVAL_GRACE_MS,
   backoffMs,
   claimJob,
@@ -36,7 +37,7 @@ const kit = makeKit();
 const places = new Places(kit);
 const logs: string[] = [];
 const log = { write: (line: string) => void logs.push(line) };
-const deps: WorkerDeps = { sql: kit.sql, clock: kit.clock, storage: kit.storage };
+const deps: WorkerDeps = { sql: kit.sql, clock: kit.clock, storage: kit.storage, embedding: fakeEmbedding() };
 let boutique: Shop;
 let ownerAccess = "";
 let signedAt = 0n;

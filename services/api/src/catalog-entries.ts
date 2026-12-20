@@ -99,7 +99,33 @@ export interface EntryRow {
   readonly merged_title: string | null;
   /** The branches' active registrations of it, or of a family's variants. */
   readonly registrations: number;
+  /** Whether retrieval finds its published version by meaning (`indexStatusSql`); null with none. */
+  readonly index_status: "current" | "pending" | "failed" | "suspended" | null;
 }
+
+/**
+ * Whether retrieval by meaning finds entry `e`'s current published version (the contract's StudioIndexStatus;
+ * ADR-048; db/migrations/0040): `current` once the serving model has its text's vector; else its job's state
+ * for the model that indexes (the serving model's, or while a reindex runs the reindex's, whose vectors the
+ * serving model takes over at its end): pending or running `pending`, `failed`, `suspended`, and done for a
+ * reindex not yet ended, or no job yet (the upkeep queues one), `pending`. Null with no published version or
+ * once archived: no `catalog_search` row.
+ */
+const indexStatusSql = (sql: Sql) => sql`
+  (SELECT CASE
+            WHEN EXISTS (SELECT 1 FROM app.catalog_embedding x
+                         WHERE x.entry_id = s.entry_id AND x.model = r.serving_model
+                           AND x.text_sha256 = s.text_sha256) THEN 'current'
+            ELSE COALESCE((SELECT CASE j.state WHEN 'failed' THEN 'failed' WHEN 'suspended' THEN 'suspended'
+                                               ELSE 'pending' END
+                           FROM app.catalog_index_job j
+                           WHERE j.entry_id = s.entry_id AND j.number = s.number AND j.state <> 'stale'
+                             AND j.model = CASE WHEN r.reindex_model IS NOT NULL AND r.finished_at IS NULL
+                                                THEN r.reindex_model ELSE r.serving_model END),
+                          'pending')
+          END
+   FROM app.catalog_search s CROSS JOIN app.catalog_reindex r
+   WHERE s.entry_id = e.id AND r.id = 'catalog')`;
 
 /** A version's columns (`v`, its schema version `s`, its operators now `su`, `pu`) as one JSON object. */
 const versionJson = (sql: Sql) => sql`
@@ -164,7 +190,8 @@ export async function entriesById(sql: Sql, ids: readonly string[]): Promise<Map
            (SELECT count(*)::int FROM app.branch_product p
             WHERE p.state = 'active'
               AND (p.variant_id = e.id
-                   OR p.variant_id IN (SELECT c.id FROM app.catalog_entry c WHERE c.family_id = e.id))) AS registrations
+                   OR p.variant_id IN (SELECT c.id FROM app.catalog_entry c WHERE c.family_id = e.id))) AS registrations,
+           ${indexStatusSql(sql)} AS index_status
     FROM app.catalog_entry e
     LEFT JOIN LATERAL (${versionOf(sql, sql`e.id`, "published")}) published ON true
     LEFT JOIN LATERAL (${versionOf(sql, sql`e.id`, "draft")}) draft ON true
@@ -301,6 +328,7 @@ function studioEntryOf(row: EntryRow): Record<string, unknown> {
     created_at: instant(row.created_us),
     updated_at: instant(row.updated_us),
     ...(row.archived_us === null ? {} : { archived_at: instant(row.archived_us) }),
+    ...(row.index_status === null ? {} : { index_status: row.index_status }),
   };
 }
 
