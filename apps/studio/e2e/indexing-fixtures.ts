@@ -2,15 +2,14 @@
 // (e2e/indexing.spec.ts; ai §17, §17.1; cat §3.2, §11.2; ADR-048; T9, T13, T54, T57): a page of jobs in
 // every state but suspended, with the next one's cursor, the queue's oldest job 16 h 15 min before the
 // API's clock and a P95 of 42 s, every count the contract gives, a provider's text and a field Studio
-// doesn't read planted in it; the next page; the failed jobs alone, without the running and stale
-// counts (the API may leave them out until it serves them); the jobs while inference is stopped; a
-// queue whose one job runs, none waiting, and a P95 over ai §17.1's target; no job at all; an answer
-// for another state than the one asked; a title carrying a mark that turns text around, which Studio
-// refuses; a cursor the API no longer takes; one job in each state as its page reads it, its model
-// given or not, read again after a retry and after a version changed meanwhile; the retry's answers;
+// doesn't read planted in it; the next page; the failed jobs alone; the jobs while inference is
+// stopped; a queue whose one job runs, none waiting, and a P95 over ai §17.1's target; no job at all;
+// an answer for another state than the one asked; a title carrying a mark that turns text around, which
+// Studio refuses; a cursor the API no longer takes; one job in each state as its page reads it, each
+// with its model, read again after a retry and after a version changed meanwhile; the retry's answers;
 // `ai_embeddings` switched off; a reindex with versions left but none under way, and one whose figures
-// don't hold together; a page without the running and stale counts; a reason the API refuses; and the
-// entry's index statuses. Each is checked against the contract by e2e/geography.spec.ts.
+// don't hold together; a reason the API refuses; and the entry's index statuses. Each is checked
+// against the contract by e2e/geography.spec.ts.
 import type { WebFixture } from "./fixtures.ts";
 
 const SERVER_TIME = "2026-12-02T08:40:00Z";
@@ -29,10 +28,12 @@ const ecranor = { id: "var_ecranor_43ex1", kind: "variant", title: "Écranor 43E
 const televiseurs = { id: "fam_televiseur_43", kind: "family", title: "Téléviseur 43 pouces" };
 const telesahel40 = { id: "var_telesahel_40ts", kind: "variant", title: "Télésahel 40TS · 40 pouces" };
 
+// Every job carries the model it's indexed with (the api lane's part 2 makes it required).
 const job = <T extends object>(fields: T) => ({
   version: 1,
   entry: telesahel,
   catalog_version: 1,
+  model: GEMMA,
   state: "pending",
   attempts: 0,
   queued_at: "2026-12-01T16:25:00Z",
@@ -117,9 +118,6 @@ const retriedRead = {
   ...job({ id: failed.id, catalog_version: 2, model: GEMMA, attempts: 3, queued_at: failed.queued_at }),
   version: 2,
 };
-/** `fields` without `left`: a field the API may leave out, left out. */
-const omit = (fields: object, ...left: readonly string[]) =>
-  Object.fromEntries(Object.entries(fields).filter(([key]) => !left.includes(key)));
 
 export const INDEXING_FIXTURES: Readonly<Record<string, WebFixture>> = {
   // F23: a job in each state but suspended, newest first as the API orders them, and a next page.
@@ -148,8 +146,8 @@ export const INDEXING_FIXTURES: Readonly<Record<string, WebFixture>> = {
       ...health,
     },
   },
-  // `?etat=en-echec`: the failed jobs alone, without the running and stale counts.
-  "web-indexing-failed": { ...listed, body: { items: [failed, refused], ...omit(health, "running", "stale") } },
+  // `?etat=en-echec`: the failed jobs alone.
+  "web-indexing-failed": { ...listed, body: { items: [failed, refused], ...health } },
   // F26: inference stopped; the jobs wait, kept.
   "web-indexing-suspended": {
     ...listed,
@@ -180,11 +178,6 @@ export const INDEXING_FIXTURES: Readonly<Record<string, WebFixture>> = {
       server_time: SERVER_TIME,
     },
   },
-  // Nothing waiting, and the running and stale counts left out: none is read as 0.
-  "web-indexing-uncounted": {
-    ...listed,
-    body: { items: [], pending: 0, suspended: 0, failed: 0, server_time: SERVER_TIME },
-  },
   // No job yet: nothing published since indexing began.
   "web-indexing-empty": {
     ...listed,
@@ -209,9 +202,6 @@ export const INDEXING_FIXTURES: Readonly<Record<string, WebFixture>> = {
     },
   },
   "web-indexing-job-failed": { ...read, body: failedRead },
-  // F25's job without its model, as the API may give it until it serves it: the model configured
-  // stands in.
-  "web-indexing-job-failed-unmodelled": { ...read, body: omit(failedRead, "model") },
   // F25's job for the test adapter's model.
   "web-indexing-job-failed-fake": { ...read, body: { ...failedRead, model: "fake" } },
   // F25's job read, then read again after the form retried it.

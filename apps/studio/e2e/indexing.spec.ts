@@ -2,13 +2,13 @@
 // ADR-048; T1, T6, T7, T9, T13, T54, T57, T69; the web lane's Stage 2A plan, slices 5 and 5b), built
 // while handoff 4's part 2 waits for its check, following its F23 to F27: the jobs by state as the
 // page's address, the queue's oldest job and its age on the API's clock, the latency beside its 60 s
-// target, each job with its line, the counts the API gives (and not those it leaves out), a
-// reindex's progress while it's under way; indexing suspended by the budget, by `ai_embeddings` or
-// by both, the jobs and the reindex's progress kept; a job's page in each state with its model, a
-// failure in Studio's words, and its retry with a reason under If-Match and one key, nothing sent
-// without the reason, retried with the same key after no answer, with each refusal the contract
-// allows; an entry's status line; who may read them (the administration), the loading, the API not
-// answering, and a provider's text or a field Studio doesn't read never reaching a page (T9, T57).
+// target, each job with its line, every count the API gives, a reindex's progress while it's under way;
+// indexing suspended by the budget, by `ai_embeddings` or by both, the jobs and the reindex's progress
+// kept; a job's page in each state with its model, a failure in Studio's words, and its retry with a
+// reason under If-Match and one key, nothing sent without the reason, retried with the same key after
+// no answer, with each refusal the contract allows; an entry's status line; who may read them (the
+// administration), the loading, the API not answering, and a provider's text or a field Studio doesn't
+// read never reaching a page (T9, T57).
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
 import { accessible, BASE, mock, plant, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
@@ -164,14 +164,13 @@ test("S02 / Indexation: a state as the page's address, an empty state, the API's
   });
   expect(await asked("/v1/studio/indexing-jobs")).toEqual(["/v1/studio/indexing-jobs?state=failed"]);
   await expect(page.getByRole("link", { name: "En échec · 2" })).toHaveAttribute("aria-current", "page");
-  // The running and stale counts left out: their chips say no figure, never 0.
   await expect(chips(page)).toHaveText([
     "Tous les jobs",
     "À indexer · 12",
-    "En cours",
+    "En cours · 1",
     "Suspendus · 0",
     "En échec · 2",
-    "Périmés",
+    "Périmés · 3",
     "Terminés",
   ]);
   await expect(rows(page)).toHaveCount(2);
@@ -262,28 +261,6 @@ test("S02 / Indexation: no reindex under way, and a reindex Studio can't read: n
   }
 });
 
-test("S02 / Indexation: a page that leaves out the running and stale counts says no figure for them", async ({
-  page,
-  context,
-}) => {
-  await open(page, context, LIST, { ...RUNNING, listStudioIndexingJobs: "example=web-indexing-uncounted" });
-  await expect(chips(page)).toHaveText([
-    "Tous les jobs",
-    "À indexer · 0",
-    "En cours",
-    "Suspendus · 0",
-    "En échec · 0",
-    "Périmés",
-    "Terminés",
-  ]);
-  // None waiting, and running not counted: neither that every version is indexed nor that none runs.
-  const queue = tile(page, "Plus ancien à indexer");
-  await expect(queue).toContainText("Aucun job à indexer");
-  await expect(queue).not.toContainText("Chaque version publiée");
-  await expect(queue).not.toContainText("Jobs en cours");
-  await accessible(page);
-});
-
 test("S02 / Indexation suspendue: by the budget, by the switch, by both, and for a reason Studio can't read (F26; T69)", async ({
   page,
   context,
@@ -372,15 +349,6 @@ test("S02 / Indexation suspendue: by the budget, by the switch, by both, and for
     /^Jobs en cours\s*1$/u,
     /^Réindexation\s*18\s\/\s24$/u,
   ]);
-
-  // Inference stopped with no job waiting and the running count left out: only the jobs kept.
-  await open(page, context, LIST, {
-    ...RUNNING,
-    listStudioIndexingJobs: "example=web-indexing-uncounted",
-    getStudioAiBudget: "example=stopped",
-  });
-  await expect(title(page)).toHaveText("Indexation suspendue");
-  await expect(page.locator(".rows .row")).toHaveText([/^Jobs à indexer conservés\s*0$/u]);
 });
 
 test("S02 / Indexation / Job: a failed job, its reason in Studio's words, and nothing planted (F25; T13, T57)", async ({
@@ -433,13 +401,6 @@ test("S02 / Indexation / Job: a failed job, its reason in Studio's words, and no
     getStudioAiModels: "example=fake",
   });
   await expect(row).toHaveText(/^Modèle\s*Adaptateur de test$/u);
-  // A job without its model: the one configured now stands in; unread, the row is left out.
-  const unmodelled = { getStudioIndexingJob: "example=web-indexing-job-failed-unmodelled" } as const;
-  await open(page, context, FAILED, { ...unmodelled, getStudioAiModels: "example=live" });
-  await expect(row).toHaveText(/^Modèle configuré\s*@cf\/google\/embeddinggemma-2$/u);
-  await open(page, context, FAILED, { ...unmodelled, getStudioAiModels: "code=502" });
-  await expect(title(page)).toHaveText("Job d’indexation en échec");
-  await expect(row).toHaveCount(0);
 });
 
 test("S02 / Indexation / Job: retried with its reason under If-Match and one key, and read again (T54)", async ({
