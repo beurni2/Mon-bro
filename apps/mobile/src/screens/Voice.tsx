@@ -5,7 +5,8 @@
 //   (B05 / Voix indisponible), and the one line under it each time: where a recording goes, the
 //   phone's refusal with "Ouvrir les réglages" (B05 / Média refusé), or why the microphone is held;
 // - B05 / Consentement: the disclosure of the version in force, from the app's own strings (FQ96);
-// - B05 / Enregistrement: the time left, counted from 30, and "Arrêter", with no back arrow (F13);
+// - B05 / Enregistrement: the time left, counted from 30, "Arrêter" and, under it, the way to drop
+//   the recording, with no back arrow (F13; an iPhone has no back button, T51);
 // - B05 / Transcription en cours, its line with the clock and "Annuler", with no back arrow (F14);
 // - B05 / Transcription: the transcript in an editable field, "Continuer" and "Recommencer";
 // - B05 / Parole pas claire, Enregistrement interrompu, Transcription impossible: the field, its line
@@ -44,13 +45,28 @@ export type VoiceFrame = (parts: {
    * back row of its own draws `backLabel` there. */
   dockBack: boolean;
   /** No back arrow on screen while recording or waiting for the transcript (F13, F14): the dock's
-   * button is the only thing to press, and Android's Back still leaves the step. */
+   * buttons are the way on and back, and Android's Back still leaves the step. A step whose dock has
+   * no way back of its own draws `backLabel` there, since an iPhone has no back button (T51). */
   noBack?: boolean | undefined;
   dock: ReactNode;
   children: ReactNode;
 }) => ReactNode;
-const findFrame: VoiceFrame = ({ testID, onBack, backLabel, noBack, dock, children }) => (
-  <Screen title={tb("find.title")} {...(noBack ? {} : { onBack, backLabel })} dock={dock} testID={testID}>
+const findFrame: VoiceFrame = ({ testID, onBack, backLabel, dockBack, noBack, dock, children }) => (
+  <Screen
+    title={tb("find.title")}
+    {...(noBack ? {} : { onBack, backLabel })}
+    dock={
+      noBack && dockBack ? (
+        <View style={styles.stack}>
+          {dock}
+          <Button kind="text" label={backLabel} onPress={onBack} testID="voice-back" />
+        </View>
+      ) : (
+        dock
+      )
+    }
+    testID={testID}
+  >
     {children}
   </Screen>
 );
@@ -185,7 +201,6 @@ export type FindVoiceProps = {
   words: string;
   onWords: (words: string) => void;
   onSearch: () => void;
-  zones: readonly string[];
   voice: VoiceSlot;
   onAccept: () => void;
   onStop: () => void;
@@ -276,7 +291,7 @@ export function FindVoice(props: FindVoiceProps) {
             {w("recordingTitle")}
           </Txt>
           <View style={styles.clock}>
-            <Icon name="mic" color={color.forest} size={40} />
+            <Icon name="mic" color={color.forest} size={44} />
             <Txt variant="fine">{w("left")}</Txt>
             {/* Silent while recording: the time is read on demand, never announced each second (T51). */}
             <Txt
@@ -285,6 +300,8 @@ export function FindVoice(props: FindVoiceProps) {
               accessibilityLabel={
                 view.left === 1 ? w("leftSpokenOne") : w("leftSpoken", { seconds: String(view.left) })
               }
+              accessibilityRole="timer"
+              style={styles.left}
               testID="voice-left"
             >
               {`0:${String(view.left).padStart(2, "0")}`}
@@ -365,25 +382,23 @@ export function FindVoice(props: FindVoiceProps) {
       </View>
     ),
     children: (
-      <>
-        <View style={styles.stack}>
-          <Txt variant="strong">{label}</Txt>
-          <View style={styles.row}>
-            <View style={styles.grow}>
-              <WordsBox
-                label={label}
-                value={props.words}
-                onChange={props.onWords}
-                onSubmit={props.onSearch}
-                maxLength={MOST_MESSAGE}
-                testID="find-words"
-              />
-            </View>
-            {props.voice.mic ? <MicButton mic={props.voice.mic} onPress={props.voice.onMic} w={w} /> : null}
+      <View style={styles.stack}>
+        <Txt variant="strong">{label}</Txt>
+        <View style={styles.row}>
+          <View style={styles.grow}>
+            <WordsBox
+              label={label}
+              value={props.words}
+              onChange={props.onWords}
+              onSubmit={props.onSearch}
+              maxLength={MOST_MESSAGE}
+              testID="find-words"
+            />
           </View>
-          <Txt testID="voice-line">{line}</Txt>
+          {props.voice.mic ? <MicButton mic={props.voice.mic} onPress={props.voice.onMic} w={w} /> : null}
         </View>
-      </>
+        <Txt testID="voice-line">{line}</Txt>
+      </View>
     ),
   });
 }
@@ -426,7 +441,9 @@ const styles = StyleSheet.create({
   },
   micHeld: { borderStyle: "dashed", borderColor: color.control },
   micPressed: { backgroundColor: color.cream },
-  clock: { alignItems: "center", gap: 8, paddingVertical: 48 },
+  // Part 1's F13: the time in the middle of the space the dock leaves, 48 points high.
+  clock: { flexGrow: 1, minHeight: 340, alignItems: "center", justifyContent: "center", gap: 16, paddingVertical: 24 },
+  left: { fontSize: 48, lineHeight: 58 },
   clockLine: { flexDirection: "row", gap: 8, alignItems: "center" },
 });
 

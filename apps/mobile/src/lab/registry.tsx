@@ -1021,7 +1021,6 @@ const voiceStep = (view: FindVoiceProps["view"]) => (
     words={labGuide.words}
     onWords={noop}
     onSearch={noop}
-    zones={fixtures.zones}
     voice={voiceSlot({ kind: "ready" })}
     onAccept={noop}
     onStop={noop}
@@ -1074,7 +1073,6 @@ const proVoiceStep = (view: FindVoiceProps["view"]) =>
       words={labGuide.proWords}
       onWords={noop}
       onSearch={noop}
-      zones={[]}
       voice={voiceSlot({ kind: "ready" })}
       onAccept={noop}
       onStop={noop}

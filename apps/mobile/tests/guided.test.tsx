@@ -298,6 +298,36 @@ test("a question is drawn from the schema's own labels; a choice answers at once
   expect(sent("POST", ANSWERS)[1]?.body).toEqual({ kind: "unknown", key: "resolution" });
 });
 
+test("a number waits for « Valider »: one that isn't is refused on its field, and « Je ne sais pas » sends unknown at once (part 1's F02)", async () => {
+  signIn();
+  const screenSize = guidanceStep("enter_value", "enter_attribute", { attribute_key: "ecran_pouces", skippable: true });
+  world.guidance.next = [{ ...resolutionTurn(), step: screenSize }];
+  world.guidance.afterTaps = [screenSize];
+  await open();
+  await search("une télé");
+  expect(
+    within(screen.getByTestId("guide-question")).getByText(tb("guide.attribute", { label: "Écran" })),
+  ).toBeTruthy();
+  expect(disabled("guide-send")).toBe(true);
+  await fireEvent.changeText(screen.getByTestId("guide-number"), "quarante");
+  await press("guide-send");
+  expect(sent("POST", ANSWERS)).toHaveLength(0);
+  expect(screen.getByText(tb("guide.numberInvalid"))).toBeTruthy();
+  await fireEvent.changeText(screen.getByTestId("guide-number"), "43");
+  expect(sent("POST", ANSWERS)).toHaveLength(0);
+  await press("guide-send");
+  expect(sent("POST", ANSWERS)).toHaveLength(1);
+  expect(sent("POST", ANSWERS)[0]?.body).toEqual({
+    kind: "requirement",
+    value: { type: "number", key: "ecran_pouces", value: 43 },
+    importance: "preferred",
+  });
+  // The same question again: « Je ne sais pas » answers it at once, with nothing typed.
+  await press("guide-option-unknown");
+  expect(sent("POST", ANSWERS)).toHaveLength(2);
+  expect(sent("POST", ANSWERS)[1]?.body).toEqual({ kind: "unknown", key: "ecran_pouces" });
+});
+
 test.each([
   ["a component the app doesn't have", guidanceStep("chat", "free_text")],
   [
@@ -648,8 +678,11 @@ test("too many messages counts the server's wait down with « Réessayer » held
   expect(screen.getByTestId("find-words").props.value).toBe("télé 43 pouces");
   expect(sent("POST", MESSAGES)).toHaveLength(1);
   expect(sent("GET", "/v1/catalog/entries")).toHaveLength(0);
-  // « Réessayer » is held while the wait runs.
+  // « Réessayer » is held while the wait runs, and the keyboard's key sends nothing either.
   expect(disabled("guide-retry")).toBe(true);
+  await search("télé 43 pouces");
+  expect(sent("POST", MESSAGES)).toHaveLength(1);
+  expect(screen.getByTestId("guide-limited")).toBeTruthy();
   await act(async () => {
     await jest.advanceTimersByTimeAsync(12_000);
   });

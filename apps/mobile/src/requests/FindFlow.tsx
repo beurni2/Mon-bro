@@ -704,6 +704,13 @@ function useGuide({
     retryTap: () => {
       if (lastTap.current) void tap(lastTap.current);
     },
+    /** Words searched while the server's wait runs (Guidage · trop d'essais): nothing goes, and
+     * « Réessayer » sends these once the wait ends. */
+    hold: (words: string) => {
+      lastWords.current = words;
+      lastFrom.current = undefined;
+      again.current = () => void say(words);
+    },
     /** The buyer's own "Remplir moi-même": the catalog's search, with no line. */
     manual: () => {
       next();
@@ -988,7 +995,9 @@ export function FindSearch() {
       }
       setTyped(next);
       keepWords(next);
-      void guidance.say(next);
+      // Nothing is sent while the server's wait runs, the search key included (F09).
+      if (waitLeft !== null && waitLeft > 0) guidance.hold(next);
+      else void guidance.say(next);
       return;
     }
     const searchable = next.slice(0, MOST_WORDS);
@@ -1040,7 +1049,6 @@ export function FindSearch() {
           words={words}
           onWords={setTyped}
           onSearch={onSearch}
-          zones={scope.zones}
           voice={voiceSlot}
           onAccept={voice.accept}
           onStop={voice.stop}
