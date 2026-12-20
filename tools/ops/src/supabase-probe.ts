@@ -8,7 +8,9 @@
 //   `anon`, `authenticated`, `service_role` or PUBLIC (the migrations' own `closedProblems`); none of
 //   Supabase's API roles belongs to `monbro_app`; Storage's tables have row-level security on and no
 //   policy; and the role the Data API connects as has no setting of its own that names a schema
-//   (it would win over the project's list, which `dataApiChecks` reads).
+//   (it would win over the project's list, which `dataApiChecks` reads). Beside them, one reading
+//   (`vectorReading`): the Postgres major and the `vector` extension's versions the project offers and
+//   holds, printed for ci's image (ADR-048) and never counted as a check.
 // - `doorChecks`: Supabase's three public doors, REST, GraphQL and Storage, asked with the
 //   publishable key. REST refuses (a 4xx) the root and every table of `app`, since any answer at all
 //   means the schema is served; GraphQL refuses or answers with no data; Storage refuses or lists
@@ -39,10 +41,13 @@ export interface Check {
   readonly ok: boolean;
   /** What the project answered, in words that carry no key, token or body. */
   readonly note?: string;
+  /** A reading: what the project holds, printed, asserting nothing, never counted as a check. */
+  readonly reading?: true;
 }
 
 /** One line of the report for a check: what it was, and what was seen (why it failed, or how it passed). */
 export function reportLine(check: Check): string {
+  if (check.reading === true) return `read  ${check.name}: ${check.note ?? "nothing"}`;
   if (check.ok) return `ok    ${check.name}${check.note === undefined ? "" : ` (${check.note})`}`;
   return `FAIL  ${check.name}${check.note === undefined ? "" : `: ${check.note}`}`;
 }
@@ -50,6 +55,17 @@ export function reportLine(check: Check): string {
 const pass = (name: string, note?: string): Check =>
   note === undefined ? { name, ok: true } : { name, ok: true, note };
 const fail = (name: string, note: string): Check => ({ name, ok: false, note });
+const read = (name: string, note: string): Check => ({ name, ok: true, note, reading: true });
+
+/** How a run ended: the checks counted and failed, and the readings beside them, which count for nothing. */
+export function probeOutcome(checks: readonly Check[]): { checks: number; failed: number; readings: number } {
+  const counted = checks.filter((check) => check.reading !== true);
+  return {
+    checks: counted.length,
+    failed: counted.filter((check) => !check.ok).length,
+    readings: checks.length - counted.length,
+  };
+}
 
 interface Reply {
   readonly status: number;
@@ -202,7 +218,47 @@ export async function databaseChecks(sql: postgres.Sql | postgres.TransactionSql
         ),
   );
 
+  // A reading, not a check: the Postgres major and the `vector` versions the project offers and holds,
+  // so that `ci`'s and the sessions' image matches them (ADR-048; docs/plans/stage-2a-api.md section 5,
+  // slice 3a). Nothing here installs anything. Slice 3b, whose migration needs the extension, adds its
+  // check: installed in `extensions`, owned by the admin, `monbro_app` holding USAGE alone (T15).
+  checks.push(read(VECTOR, await vectorReading(sql)));
+
   return { checks, tables };
+}
+
+export const VECTOR = "reading: the Postgres and vector versions the project offers, for ci's image (ADR-048)";
+
+/** What `vectorNote` reads: the server's major, and `vector`'s default and installed versions, if any. */
+export interface VectorVersions {
+  readonly major: string | null;
+  readonly offered: string | null;
+  readonly installed: string | null;
+}
+
+/** The reading, or "not read" when the catalog can't be read: it never stops the probe. */
+async function vectorReading(sql: postgres.Sql | postgres.TransactionSql): Promise<string> {
+  try {
+    const [row] = await sql<{ major: string | null; offered: string | null; installed: string | null }[]>`
+      SELECT (pg_catalog.current_setting('server_version_num')::int / 10000)::text AS major,
+             (SELECT e.default_version FROM pg_catalog.pg_available_extensions e WHERE e.name = 'vector') AS offered,
+             (SELECT e.installed_version FROM pg_catalog.pg_available_extensions e WHERE e.name = 'vector') AS installed`;
+    return vectorNote(row ?? { major: null, offered: null, installed: null });
+  } catch {
+    // No word of the error: it could quote the catalog (T57).
+    return "not read";
+  }
+}
+
+const VERSION = /^\d{1,3}(?:\.\d{1,3}){0,3}$/u;
+const versionOf = (value: string) => (VERSION.test(value) ? value : "at a version not read as one");
+
+/** The reading's note: versions as digits and dots alone, never anything else the catalog holds (T57). */
+export function vectorNote(versions: VectorVersions): string {
+  const server = versions.major === null ? "Postgres unread" : `Postgres ${versionOf(versions.major)}`;
+  if (versions.offered === null) return `${server}; vector not offered`;
+  const held = versions.installed === null ? "not installed" : `${versionOf(versions.installed)} installed`;
+  return `${server}; vector ${versionOf(versions.offered)} offered, ${held}`;
 }
 
 // ---- The public doors, with the publishable key.

@@ -9,10 +9,13 @@ import {
   doorChecks,
   PAST_EXPIRY_MS,
   probeChecks,
+  probeOutcome,
   reportLine,
   SIGNED_SECONDS,
   signUpCheck,
   storageChecks,
+  vectorNote,
+  type Check,
   type DatabaseReport,
 } from "./supabase-probe.ts";
 
@@ -90,6 +93,39 @@ const postgrestWithoutCache = (call: FetchCall) => {
   return path.startsWith("/rest/v1/") || path === "/graphql/v1" ? noCache : undefined;
 };
 const withoutCache = "HTTP 503, PGRST002: PostgREST holds no schema cache, and no list exposes a schema";
+
+describe("the Postgres and vector versions, a reading for ci's image (ADR-048)", () => {
+  it("says the versions' digits and dots, what is offered and what is installed, and nothing else the catalog holds", () => {
+    expect(vectorNote({ major: "17", offered: "0.8.0", installed: null })).toBe(
+      "Postgres 17; vector 0.8.0 offered, not installed",
+    );
+    expect(vectorNote({ major: "17", offered: "0.8.2", installed: "0.8.0" })).toBe(
+      "Postgres 17; vector 0.8.2 offered, 0.8.0 installed",
+    );
+    expect(vectorNote({ major: "17", offered: "1", installed: null })).toBe(
+      "Postgres 17; vector 1 offered, not installed",
+    );
+    expect(vectorNote({ major: "16", offered: null, installed: null })).toBe("Postgres 16; vector not offered");
+    expect(vectorNote({ major: null, offered: null, installed: null })).toBe("Postgres unread; vector not offered");
+    expect(vectorNote({ major: "17", offered: "0.8.0'; a note", installed: "" })).toBe(
+      "Postgres 17; vector at a version not read as one offered, at a version not read as one installed",
+    );
+  });
+
+  it("prints a reading as one, and counts it neither as a check passed nor failed", () => {
+    const reading: Check = {
+      name: "reading: a version",
+      ok: true,
+      note: "Postgres 17; vector not offered",
+      reading: true,
+    };
+    expect(reportLine(reading)).toBe("read  reading: a version: Postgres 17; vector not offered");
+    expect(
+      probeOutcome([reading, { name: "a check", ok: true }, { name: "another", ok: false, note: "it failed" }]),
+    ).toEqual({ checks: 2, failed: 1, readings: 1 });
+    expect(probeOutcome([{ name: "a check", ok: true }])).toEqual({ checks: 1, failed: 0, readings: 0 });
+  });
+});
 
 describe("the public doors", () => {
   it("pass when REST and GraphQL refuse and Storage lists nothing, asked with the publishable key alone", async () => {
