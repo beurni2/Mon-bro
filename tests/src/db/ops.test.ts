@@ -240,7 +240,7 @@ describe("the probe's database layer, as monbro_app reads Supabase's catalog", (
   it("passes on the closed schema, and lists app's tables for REST", async () => {
     const report = await onSupabase(() => Promise.resolve());
     expect(failures(report)).toEqual([]);
-    expect(report.checks).toHaveLength(5);
+    expect(report.checks).toHaveLength(6);
     expect(report.tables).toEqual(expect.arrayContaining(["app_user", "session", "sign_in_limit", "user_phone"]));
   });
 
@@ -285,6 +285,28 @@ describe("the probe's database layer, as monbro_app reads Supabase's catalog", (
     expect(named?.[1]).toMatch(note);
     // monbro_app given to a role hands it every privilege on app, which the closed check sees too.
     expect(failed.length).toBe(check.startsWith("none of") ? 2 : 1);
+  });
+
+  it("reads the Postgres and vector versions as a reading, in the probe's own transaction, installing nothing (ADR-048)", async () => {
+    const extensions = (tx: TransactionSql) =>
+      tx<{ name: string }[]>`SELECT extname AS name FROM pg_catalog.pg_extension ORDER BY extname`;
+    const { report, before, after } = await rolledBack(admin, async (tx) => {
+      const held = await extensions(tx);
+      await tx`SET LOCAL ROLE monbro_app`;
+      const read = await databaseChecks(tx);
+      await tx`RESET ROLE`;
+      return { report: read, before: held, after: await extensions(tx) };
+    });
+    expect(after).toEqual(before);
+    const reading = report.checks.find((check) => check.reading === true);
+    expect(reading?.name).toBe(
+      "reading: the Postgres and vector versions the project offers, for ci's image (ADR-048)",
+    );
+    expect(reading?.ok).toBe(true);
+    // ci's Postgres says which: not offered on `postgres:17.11`, offered (and installed by db-bootstrap) from slice 3a.
+    expect(reading?.note).toMatch(
+      /^Postgres 1\d; vector (?:not offered|\d+(?:\.\d+)* offered, (?:not installed|\d+(?:\.\d+)* installed))$/u,
+    );
   });
 
   it("fails where Storage isn't there, which no Supabase project is without", async () => {

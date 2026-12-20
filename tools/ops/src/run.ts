@@ -41,7 +41,7 @@ import { OpsError } from "./ops-error.ts";
 import { seed } from "./seed.ts";
 import { putBuckets, secretKey } from "./storage.ts";
 import type { Spawn } from "./spawn.ts";
-import { databaseChecks, probeChecks, reportLine } from "./supabase-probe.ts";
+import { databaseChecks, probeChecks, probeOutcome, reportLine } from "./supabase-probe.ts";
 
 export interface OpsContext {
   readonly env: Readonly<Record<string, string | undefined>>;
@@ -429,9 +429,15 @@ const supabaseProbeScript: Script = {
       () => asApp(ctx, "supabase-probe", db.appUrl, (sql) => databaseChecks(sql)),
     );
     for (const check of checks) ctx.say(`supabase-probe: ${reportLine(check)}`);
-    const failed = checks.filter((check) => !check.ok).length;
-    if (failed > 0) throw new OpsError(`supabase-probe: ${String(failed)} of ${String(checks.length)} checks failed`);
-    ctx.say(`supabase-probe: all ${String(checks.length)} checks passed`);
+    // Readings are printed and assert nothing, so they are counted neither way.
+    const outcome = probeOutcome(checks);
+    if (outcome.failed > 0)
+      throw new OpsError(`supabase-probe: ${String(outcome.failed)} of ${String(outcome.checks)} checks failed`);
+    const readings =
+      outcome.readings === 0
+        ? ""
+        : `, beside ${String(outcome.readings)} ${outcome.readings === 1 ? "reading" : "readings"}`;
+    ctx.say(`supabase-probe: all ${String(outcome.checks)} checks passed${readings}`);
   },
 };
 
