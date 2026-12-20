@@ -1,0 +1,82 @@
+{
+  "purpose": "Reference compositions answering the four design questions and the empty counter search; the required PDF keeps exactly 55 states",
+  "artboards": [
+    {
+      "key": "R01",
+      "title": "M05 / Détail / Actions",
+      "slug": "M05-detail-actions",
+      "width": 390,
+      "height": 1299,
+      "png": "png/references/R01-M05-detail-actions.png",
+      "html": "editable/references/R01-M05-detail-actions.html",
+      "svg": "svg/references/R01-M05-detail-actions.svg",
+      "page": 1
+    },
+    {
+      "key": "R02",
+      "title": "M11 / Historique / Mouvements et autre état",
+      "slug": "M11-historique-mouvements",
+      "width": 390,
+      "height": 1315,
+      "png": "png/references/R02-M11-historique-mouvements.png",
+      "html": "editable/references/R02-M11-historique-mouvements.html",
+      "svg": "svg/references/R02-M11-historique-mouvements.svg",
+      "page": 2
+    },
+    {
+      "key": "R03",
+      "title": "M05 / Aucune demande / Mes produits",
+      "slug": "M05-aucune-demande-mes-produits",
+      "width": 390,
+      "height": 844,
+      "png": "png/references/R03-M05-aucune-demande-mes-produits.png",
+      "html": "editable/references/R03-M05-aucune-demande-mes-produits.html",
+      "svg": "svg/references/R03-M05-aucune-demande-mes-produits.svg",
+      "page": 3
+    },
+    {
+      "key": "R04",
+      "title": "M07 / Recherche / Marques",
+      "slug": "M07-recherche-marques",
+      "width": 390,
+      "height": 1280,
+      "png": "png/references/R04-M07-recherche-marques.png",
+      "html": "editable/references/R04-M07-recherche-marques.html",
+      "svg": "svg/references/R04-M07-recherche-marques.svg",
+      "page": 4
+    },
+    {
+      "key": "R05",
+      "title": "M07 / Recherche / Marques indisponibles",
+      "slug": "M07-recherche-marques-erreur",
+      "width": 390,
+      "height": 1282,
+      "png": "png/references/R05-M07-recherche-marques-erreur.png",
+      "html": "editable/references/R05-M07-recherche-marques-erreur.html",
+      "svg": "svg/references/R05-M07-recherche-marques-erreur.svg",
+      "page": 5
+    },
+    {
+      "key": "R06",
+      "title": "M07 / Variante et état / Déjà enregistré",
+      "slug": "M07-variante-etat-deja-enregistre",
+      "width": 390,
+      "height": 926,
+      "png": "png/references/R06-M07-variante-etat-deja-enregistre.png",
+      "html": "editable/references/R06-M07-variante-etat-deja-enregistre.html",
+      "svg": "svg/references/R06-M07-variante-etat-deja-enregistre.svg",
+      "page": 6
+    },
+    {
+      "key": "R07",
+      "title": "M17 / Comptoir / Aucun résultat",
+      "slug": "M17-comptoir-aucun-resultat",
+      "width": 390,
+      "height": 844,
+      "png": "png/references/R07-M17-comptoir-aucun-resultat.png",
+      "html": "editable/references/R07-M17-comptoir-aucun-resultat.html",
+      "svg": "svg/references/R07-M17-comptoir-aucun-resultat.svg",
+      "page": 7
+    }
+  ]
+}

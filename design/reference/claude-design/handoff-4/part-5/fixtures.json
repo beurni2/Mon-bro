@@ -1,0 +1,71 @@
+{
+  "reference_date": "2026-12-02",
+  "pickup_and_receipt_date": "2026-12-03",
+  "timezone": "Africa/Ouagadougou",
+  "product": "Hisense 43″ Smart TV Wi-Fi",
+  "branch": "Wend Électronique · Pissy",
+  "reservation_reference": "R-4102",
+  "receipt_reference": "A-3218",
+  "created_at": "2026-12-02T14:00:00",
+  "pickup_deadline": "2026-12-03T14:00:00",
+  "handed_over": "2026-12-03T12:00:00",
+  "base_due_xof": 125000,
+  "paid_online_xof": 0,
+  "fee_case": {
+    "total_counter_xof": 130000,
+    "fees": [
+      {
+        "label": "Installation",
+        "amount_xof": 5000
+      }
+    ],
+    "warranty_months": 12,
+    "outstanding_xof": 0
+  },
+  "base_warranty_months": 6,
+  "long_fee_label_reference": {
+    "same_single_fee_xof": 5000,
+    "label": "Installation et réglage du téléviseur",
+    "display_lines": 2
+  },
+  "pickup_code": {
+    "surface": "B23 only",
+    "fictional": true,
+    "current_fixture": "000027",
+    "confirmed_replacement_fixture": "000028",
+    "retained_in_lists_receipts_notifications_or_logs": false
+  },
+  "review": {
+    "ratings": {
+      "priceCompliance": 5,
+      "accuracy": 5,
+      "availability": 4,
+      "service": 5,
+      "collection": 4
+    },
+    "comment": "Produit conforme, retrait bien organisé.",
+    "verified_month": "Décembre 2026",
+    "branch_response": "Merci pour votre avis. Toute l’équipe de Wend Électronique vous attend pour vos prochains achats.",
+    "branch_response_at": "2026-12-03T17:30:00",
+    "no_public_account_name": true
+  },
+  "preferences": {
+    "saved_zones": [
+      "Gounghin",
+      "Pissy",
+      "Patte d’Oie"
+    ],
+    "draft_zones": [
+      "Gounghin",
+      "Pissy",
+      "Patte d’Oie",
+      "Ouaga 2000"
+    ],
+    "archived_zone": "Pissy",
+    "remaining_after_archival": [
+      "Gounghin",
+      "Patte d’Oie"
+    ],
+    "guest_scope": "device only"
+  }
+}

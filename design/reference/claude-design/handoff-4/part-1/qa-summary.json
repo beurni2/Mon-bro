@@ -1,0 +1,32 @@
+{
+  "frames": 34,
+  "order": "Exact handoff 4 part 1 brief order",
+  "png_scale": 2,
+  "editable_pdf_text": true,
+  "fonts": [
+    "SourceSans3-Bold",
+    "SourceSans3-Regular",
+    "SourceSans3-Semibold"
+  ],
+  "horizontal_overflow": false,
+  "minimum_touch_target_pt": 48,
+  "individual_confirm_edit_remove_gate": true,
+  "required_product_preserved": true,
+  "private_budget_excluded_from_pro": true,
+  "merchant_note_and_fees_not_proposed": true,
+  "stock_confirmed_afresh": true,
+  "optional_unknown_stays_optional": true,
+  "retry_identity_and_deduplication_demo_checked": true,
+  "rate_wait_blocks_demo_send": true,
+  "recording_stop_and_announcements_demo_checked": true,
+  "transcript_submission_explicit": true,
+  "account_voice_consent_withdrawal_demo_checked": true,
+  "no_auto_merchant_product_selection": true,
+  "family_does_not_register_product": true,
+  "no_outbound_requests_or_real_recording": true,
+  "no_persisted_browser_data": true,
+  "source_hashes_checked": true,
+  "new_tokens": [],
+  "javascript_errors": [],
+  "scope": "Design exports and local fixture interactions only. No native recording, backend, provider or repository changes."
+}

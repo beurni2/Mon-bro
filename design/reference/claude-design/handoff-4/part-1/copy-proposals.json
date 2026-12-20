@@ -1,0 +1,29 @@
+{
+  "status": "Proposed app templates for founder review ; disclosure requires counsel review before launch",
+  "buyer": {
+    "resolution_question": "La résolution compte pour toi ?",
+    "category_question": "Quel type de portable cherches-tu ?",
+    "settings_action": "Ouvrir les réglages",
+    "consent_accept": "Accepter et enregistrer",
+    "consent_decline": "Écrire plutôt",
+    "withdraw_consent": "Retirer mon accord"
+  },
+  "merchant": {
+    "catalog_question": "Voulez-vous choisir cette référence ou parcourir la famille ?",
+    "manual_offer": "Remplir le formulaire"
+  },
+  "confirmation": {
+    "pending": "à confirmer",
+    "confirmed": "✓ Confirmé",
+    "typed_buyer": "Saisi par toi",
+    "typed_merchant": "Saisi par vous",
+    "removed": "Retiré"
+  },
+  "disclosure": {
+    "recording_only": "Seul ton enregistrement est envoyé au serveur Mon Bro, puis à son prestataire de transcription. Le traitement de ce prestataire se fait hors de Paris.",
+    "purpose_and_transcript": "Il sert à produire un texte que tu pourras corriger. La transcription reste avec ta session de recherche, pas au-delà.",
+    "platform_deletion": "Mon Bro supprime sa copie de l’enregistrement après traitement, et au plus tard dans les 24 heures après un échec.",
+    "provider_copy": "Cette suppression ne garantit pas celle d’une éventuelle copie conservée par le prestataire.",
+    "choice_and_scope": "Tu peux écrire sans accepter. Tu pourras retirer cet accord dans Moi ; il vaut pour ton compte, côté acheteur et dans Espace Pro."
+  }
+}

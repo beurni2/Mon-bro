@@ -1,0 +1,110 @@
+[
+  {
+    "title": "B22 / Ma réservation",
+    "slug": "B22-ma-reservation"
+  },
+  {
+    "title": "B22 / Annuler",
+    "slug": "B22-annuler"
+  },
+  {
+    "title": "B22 / Non confirmée",
+    "slug": "B22-non-confirmee"
+  },
+  {
+    "title": "B22 / Introuvable",
+    "slug": "B22-introuvable"
+  },
+  {
+    "title": "B22 / Historique des réservations",
+    "slug": "B22-mes-reservations-historique"
+  },
+  {
+    "title": "B22 / Réservations hors ligne",
+    "slug": "B22-mes-reservations-hors-ligne"
+  },
+  {
+    "title": "B23 / Nouveau code",
+    "slug": "B23-nouveau-code"
+  },
+  {
+    "title": "B23 / Nouveau code non confirmé",
+    "slug": "B23-nouveau-code-non-confirme"
+  },
+  {
+    "title": "B23 / Annulée",
+    "slug": "B23-annulee"
+  },
+  {
+    "title": "B23 / Introuvable",
+    "slug": "B23-introuvable"
+  },
+  {
+    "title": "B24 / Payé avec frais",
+    "slug": "B24-paye-avec-frais"
+  },
+  {
+    "title": "B24 / Avis à publier",
+    "slug": "B24-avis-a-publier"
+  },
+  {
+    "title": "B24 / Avis refusé",
+    "slug": "B24-avis-refuse"
+  },
+  {
+    "title": "B24 / Avis non confirmé",
+    "slug": "B24-avis-non-confirme"
+  },
+  {
+    "title": "B24 / Avis masqué",
+    "slug": "B24-avis-masque"
+  },
+  {
+    "title": "B24 / Avis avec réponse",
+    "slug": "B24-avis-reponse"
+  },
+  {
+    "title": "B24 / Sans avis",
+    "slug": "B24-sans-avis"
+  },
+  {
+    "title": "B24 / Chargement",
+    "slug": "B24-chargement"
+  },
+  {
+    "title": "B24 / Hors connexion",
+    "slug": "B24-hors-connexion"
+  },
+  {
+    "title": "B24 / Hors connexion, lu",
+    "slug": "B24-hors-connexion-lu"
+  },
+  {
+    "title": "B24 / Erreur",
+    "slug": "B24-erreur"
+  },
+  {
+    "title": "B24 / Introuvable",
+    "slug": "B24-introuvable"
+  },
+  {
+    "title": "B03 / Hors ligne",
+    "slug": "B03-hors-ligne"
+  },
+  {
+    "title": "B29 / Modifier mes zones",
+    "slug": "B29-modifier-mes-zones"
+  },
+  {
+    "title": "B29 / Zone archivée",
+    "slug": "B29-zone-archivee"
+  },
+  {
+    "title": "B29 / Zones d'invité",
+    "slug": "B29-zones-invite"
+  },
+  {
+    "title": "B29 / Hors connexion",
+    "slug": "B29-hors-connexion"
+  }
+]

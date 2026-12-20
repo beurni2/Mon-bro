@@ -1,0 +1,5807 @@
+{
+  "required_frames": 49,
+  "reference_frames": 4,
+  "checks_passed": 1054,
+  "checks": [
+    {
+      "label": "49 required states",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Exact title and slug order",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Main layout findings absent",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Reference layout findings absent",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Four separate reference layouts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Mon_Bro_Handoff_4_Part_8_Studio_Assistance.pdf page count",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Mon_Bro_Handoff_4_Part_8_Studio_Assistance.pdf exact bookmarks",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F01 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F01 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F01 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F01 titled PNG at 2x",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F01 editable native SVG",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F02 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F02 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F02 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Bold",
+        "BAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F02 titled PNG at 2x",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F02 editable native SVG",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F03 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F03 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F03 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Bold",
+        "BAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F03 titled PNG at 2x",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F03 editable native SVG",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F04 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F04 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F04 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F04 titled PNG at 2x",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F04 editable native SVG",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F05 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F05 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F05 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F05 titled PNG at 2x",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F05 editable native SVG",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F06 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F06 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F06 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F06 titled PNG at 2x",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F06 editable native SVG",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F07 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F07 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F07 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F07 titled PNG at 2x",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F07 editable native SVG",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F08 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F08 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F08 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F08 titled PNG at 2x",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F08 editable native SVG",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F09 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F09 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F09 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F09 titled PNG at 2x",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F09 editable native SVG",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F10 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F10 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F10 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F10 titled PNG at 2x",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F10 editable native SVG",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F11 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F11 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F11 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F11 titled PNG at 2x",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F11 editable native SVG",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F12 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F12 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F12 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold"
+      ]
+    },
+    {
+      "label": "F12 titled PNG at 2x",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F12 editable native SVG",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F13 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F13 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F13 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Bold",
+        "BAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Bold",
+        "BAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Bold"
+      ]
+    },
+    {
+      "label": "F13 titled PNG at 2x",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F13 editable native SVG",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F14 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F14 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F14 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F14 titled PNG at 2x",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F14 editable native SVG",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F15 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F15 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F15 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "BAAAAA+SourceSans3-Bold"
+      ]
+    },
+    {
+      "label": "F15 titled PNG at 2x",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F15 editable native SVG",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F16 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F16 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F16 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F16 titled PNG at 2x",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F16 editable native SVG",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F17 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F17 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F17 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold"
+      ]
+    },
+    {
+      "label": "F17 titled PNG at 2x",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F17 editable native SVG",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F18 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F18 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F18 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold"
+      ]
+    },
+    {
+      "label": "F18 titled PNG at 2x",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F18 editable native SVG",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F19 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F19 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F19 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold"
+      ]
+    },
+    {
+      "label": "F19 titled PNG at 2x",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F19 editable native SVG",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F20 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F20 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F20 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F20 titled PNG at 2x",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F20 editable native SVG",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F21 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F21 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F21 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F21 titled PNG at 2x",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F21 editable native SVG",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F22 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F22 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F22 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F22 titled PNG at 2x",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F22 editable native SVG",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F23 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F23 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F23 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F23 titled PNG at 2x",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F23 editable native SVG",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F24 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F24 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F24 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F24 titled PNG at 2x",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F24 editable native SVG",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F25 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F25 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F25 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F25 titled PNG at 2x",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F25 editable native SVG",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F26 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F26 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F26 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Bold",
+        "BAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Bold",
+        "BAAAAA+SourceSans3-Regular",
+        "AAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F26 titled PNG at 2x",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F26 editable native SVG",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F27 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F27 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F27 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F27 titled PNG at 2x",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F27 editable native SVG",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F28 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F28 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F28 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F28 titled PNG at 2x",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F28 editable native SVG",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F29 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F29 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F29 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F29 titled PNG at 2x",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F29 editable native SVG",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F30 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F30 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F30 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Bold",
+        "BAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Bold",
+        "BAAAAA+SourceSans3-Regular",
+        "AAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F30 titled PNG at 2x",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F30 editable native SVG",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F31 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F31 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F31 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F31 titled PNG at 2x",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F31 editable native SVG",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F32 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F32 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F32 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F32 titled PNG at 2x",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F32 editable native SVG",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F33 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F33 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F33 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F33 titled PNG at 2x",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F33 editable native SVG",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F34 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F34 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F34 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold"
+      ]
+    },
+    {
+      "label": "F34 titled PNG at 2x",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F34 editable native SVG",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F35 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F35 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F35 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Bold",
+        "BAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Regular",
+        "AAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F35 titled PNG at 2x",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F35 editable native SVG",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F36 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F36 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F36 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F36 titled PNG at 2x",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F36 editable native SVG",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F37 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F37 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F37 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F37 titled PNG at 2x",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F37 editable native SVG",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F38 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F38 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F38 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F38 titled PNG at 2x",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F38 editable native SVG",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F39 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F39 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F39 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F39 titled PNG at 2x",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F39 editable native SVG",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F40 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F40 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F40 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F40 titled PNG at 2x",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F40 editable native SVG",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F41 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F41 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F41 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F41 titled PNG at 2x",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F41 editable native SVG",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F42 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F42 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F42 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F42 titled PNG at 2x",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F42 editable native SVG",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F43 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F43 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F43 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F43 titled PNG at 2x",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F43 editable native SVG",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F44 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F44 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F44 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F44 titled PNG at 2x",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F44 editable native SVG",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F45 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F45 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F45 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F45 titled PNG at 2x",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F45 editable native SVG",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F46 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F46 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F46 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F46 titled PNG at 2x",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F46 editable native SVG",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F47 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F47 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F47 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F47 titled PNG at 2x",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F47 editable native SVG",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F48 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F48 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F48 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F48 titled PNG at 2x",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F48 editable native SVG",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F49 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F49 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F49 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "F49 titled PNG at 2x",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F49 editable native SVG",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Mon_Bro_Handoff_4_Part_8_References.pdf page count",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Mon_Bro_Handoff_4_Part_8_References.pdf exact bookmarks",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R01 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R01 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R01 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "R01 titled PNG at 2x",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R01 editable native SVG",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R02 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R02 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R02 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "R02 titled PNG at 2x",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R02 editable native SVG",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R03 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R03 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R03 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold"
+      ]
+    },
+    {
+      "label": "R03 titled PNG at 2x",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R03 editable native SVG",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R04 logical PDF dimensions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R04 native PDF text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R04 embedded Source Sans 3",
+      "passed": true,
+      "detail": [
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "CAAAAA+SourceSans3-Semibold",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold",
+        "AAAAAA+SourceSans3-Regular",
+        "BAAAAA+SourceSans3-Bold",
+        "CAAAAA+SourceSans3-Semibold"
+      ]
+    },
+    {
+      "label": "R04 titled PNG at 2x",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R04 editable native SVG",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "SourceSans3-Semibold.ttf tabular figures",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "SourceSans3-Regular.ttf tabular figures",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "SourceSans3-Bold.ttf tabular figures",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA design/reference/INVENTORY.md",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA apps/studio/strings/studio.json",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA apps/site/strings/buyer.json",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA docs/mon-bro-uiux-spec-v1.md",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA docs/mon-bro-build-spec-v1.md",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA docs/mon-bro-brand-guide-v1.md",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA design/reference/brand/tokens/mon_bro.json",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA apps/studio/src/cases.ts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA apps/studio/e2e/fixtures.ts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA apps/site/e2e/fake-api.ts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA apps/studio/src/overview.ts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA docs/plans/stage-2-web.md",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S01-bureau-files-litiges-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S04-dossier-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S04-dossier-resolu-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S04-dossier-recours-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S04-dossier-ouvert-par-l-equipe-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S04-avis-signale-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S04-message-signale-support-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S05-demande-dossier-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S04-suppression-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/site/W03-fiche-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/site/W03-photos-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA apps/studio/e2e/case-fixtures.ts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA apps/studio/e2e/message-fixtures.ts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA apps/site/e2e/fixtures.ts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S04-dossier-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S01-bureau-files-litiges-320.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S01-bureau-files-litiges-390-200.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S04-recherche-limitee-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S04-motif-propre-compte-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S04-motif-propre-compte-dossier-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S04-dossiers-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S04-dossier-a-change-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S04-dossier-action-peut-etre-faite-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S04-dossier-action-refusee-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S04-dossier-introuvable-action-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S04-avis-signale-deja-decide-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S04-avis-signale-decision-peut-etre-enregistree-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S04-message-signale-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S04-messages-signales-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S05-demande-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S05-demande-classement-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S05-decision-enregistree-classement-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S05-demande-retrait-sans-reponse-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S05-demande-apercu-perime-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S05-demande-changee-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S05-demande-retiree-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/studio/S05-demande-rien-a-decider-1280.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/site/W03-photos-320.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/site/W03-photos-390-200.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA main/7017ac6/web/site/W03-indisponible-390.png",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA apps/studio/e2e/intent-fixtures.ts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA apps/studio/e2e/support-fixtures.ts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA apps/studio/e2e/review-fixtures.ts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA packages/contracts/src/fixtures/support.ts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Source SHA apps/studio/src/roles.ts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F01 exact copy: Boutiques à examiner",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F01 exact copy: Catalogue à compléter",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F01 exact copy: Dossiers à résoudre",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F01 exact copy: Demandes signalées",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F01 exact copy: Avis signalés",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F01 exact copy: Messages signalés",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F01 No text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F01 48 point controls",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F01 No body coral",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F01 French nonbreaking spaces",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F01 Unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F01 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F01 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F01 placeholders only",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F01 no buyer name, raw identity or sentinel",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F02 exact copy: Traiter les dossiers d’assistance",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F02 No text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F02 48 point controls",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F02 No body coral",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F02 French nonbreaking spaces",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F02 Unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F02 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F02 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F02 placeholders only",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F02 no buyer name, raw identity or sentinel",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F03 exact copy: Examiner les messages",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F03 No text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F03 48 point controls",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F03 No body coral",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F03 French nonbreaking spaces",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F03 Unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F03 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F03 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F03 placeholders only",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F03 no buyer name, raw identity or sentinel",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F03 actual 200 percent text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F04 exact copy: Accès terminé",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F04 exact copy: Revenir à la recherche",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F04 No text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F04 48 point controls",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F04 No body coral",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F04 French nonbreaking spaces",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F04 Unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F04 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F04 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F04 placeholders only",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F04 no buyer name, raw identity or sentinel",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F04 unavailable forms absent",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F05 exact copy: Échéance de conservation non établie.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F05 exact copy: Finaliser la suppression",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F05 exact copy: Enregistrer la demande",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F05 No text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F05 48 point controls",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F05 No body coral",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F05 French nonbreaking spaces",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F05 Unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F05 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F05 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F05 placeholders only",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F05 no buyer name, raw identity or sentinel",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Final deletion focusable but unavailable",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "No local deletion finalization",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F06 exact copy: Recherche non aboutie",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F06 exact copy: Trop de recherches en peu de temps. Réessayez dans 2 min 05 s.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F06 No text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F06 48 point controls",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F06 No body coral",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F06 French nonbreaking spaces",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F06 Unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F06 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F06 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F06 placeholders only",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F06 no buyer name, raw identity or sentinel",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F07 exact copy: Vous ne pouvez pas ouvrir votre propre compte. Un autre membre de l’équipe peut l’ouvrir pour ce dossier.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F07 No text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F07 48 point controls",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F07 No body coral",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F07 French nonbreaking spaces",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F07 Unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F07 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F07 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F07 placeholders only",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F07 no buyer name, raw identity or sentinel",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F07 unavailable forms absent",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F08 exact copy: Vous ne pouvez pas ouvrir de dossier sur votre propre compte. Un autre membre de l’équipe peut s’en charger.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F08 No text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F08 48 point controls",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F08 No body coral",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F08 French nonbreaking spaces",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F08 Unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F08 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F08 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F08 placeholders only",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F08 no buyer name, raw identity or sentinel",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F08 unavailable forms absent",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F09 exact copy: C2XL-9PDF",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F09 exact copy: R5JB-7TQS",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F09 exact copy: D9PL-2KXM",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F09 exact copy: A8HV-2NZE",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F09 exact copy: +226 •• •• •• 02",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F09 exact copy: Dernière actualisation · 3 décembre à 11:30",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F09 No text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F09 48 point controls",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F09 No body coral",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F09 French nonbreaking spaces",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F09 Unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F09 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F09 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F09 placeholders only",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F09 no buyer name, raw identity or sentinel",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Queue has three requested cases",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F10 exact copy: Aucun dossier à traiter",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F10 No text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F10 48 point controls",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F10 No body coral",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F10 French nonbreaking spaces",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F10 Unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F10 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F10 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F10 placeholders only",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F10 no buyer name, raw identity or sentinel",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F11 exact copy: Aucun résultat pour ces filtres",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F11 exact copy: Effacer les filtres",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F11 No text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F11 48 point controls",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F11 No body coral",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F11 French nonbreaking spaces",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F11 Unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F11 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F11 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F11 placeholders only",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F11 no buyer name, raw identity or sentinel",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F12 exact copy: Retrait suspendu",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F12 exact copy: Écranor 43EX1 · 43 pouces",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F12 exact copy: 160 000 F CFA",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F12 exact copy: Photo 1",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F12 exact copy: Lien valable jusqu’au 3 décembre à 12:30",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F12 exact copy: Jamais lue par l’acheteur",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F12 exact copy: Visible par l’acheteur",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F12 exact copy: Lever le blocage",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F12 exact copy: Annuler la réservation",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F12 No text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F12 48 point controls",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F12 No body coral",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F12 French nonbreaking spaces",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F12 Unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F12 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F12 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F12 placeholders only",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F12 no buyer name, raw identity or sentinel",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F12 correct record/action placement",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F12 resolution starts without choice",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F12 internal note has visible label and icon",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F13 exact copy: Résoudre le dossier",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F13 exact copy: Note interne",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F13 No text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F13 48 point controls",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F13 No body coral",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F13 French nonbreaking spaces",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F13 Unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F13 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F13 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F13 placeholders only",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F13 no buyer name, raw identity or sentinel",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F13 correct record/action placement",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F13 resolution starts without choice",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F13 internal note has visible label and icon",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F14 exact copy: Seul un administrateur peut décider de ce dossier.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F14 No text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F14 48 point controls",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F14 No body coral",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F14 French nonbreaking spaces",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F14 Unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F14 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F14 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F14 placeholders only",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F14 no buyer name, raw identity or sentinel",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F14 Support rail hides unauthorized destinations",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Support has no resolution form",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F15 exact copy: Conclusion du dossier",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F15 exact copy: Clore le dossier",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F15 No text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F15 48 point controls",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F15 No body coral",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F15 French nonbreaking spaces",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F15 Unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F15 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F15 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F15 placeholders only",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F15 no buyer name, raw identity or sentinel",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Team case has no message form",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Team case history has no buyer",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Team case has only close outcome",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F16 exact copy: Réservation annulée",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F16 exact copy: Payé en ligne",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F16 exact copy: Payé au retrait",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F16 exact copy: À rembourser",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F16 exact copy: 0 F CFA",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F16 No text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F16 48 point controls",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F16 No body coral",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F16 French nonbreaking spaces",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F16 Unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F16 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F16 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F16 placeholders only",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F16 no buyer name, raw identity or sentinel",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Resolved case only note editable",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F17 exact copy: Recours",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F17 exact copy: Envoyé le 3 décembre à 13 h",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F17 exact copy: Répondre au recours",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F17 No text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F17 48 point controls",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F17 No body coral",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F17 French nonbreaking spaces",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F17 Unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F17 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F17 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F17 placeholders only",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F17 no buyer name, raw identity or sentinel",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Appeal preserves outcome and amounts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F18 exact copy: Le dossier a changé",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F18 exact copy: Votre texte est conservé.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F18 No text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F18 48 point controls",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F18 No body coral",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F18 French nonbreaking spaces",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F18 Unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F18 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F18 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F18 placeholders only",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F18 no buyer name, raw identity or sentinel",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F19 exact copy: Action peut-être faite",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F19 exact copy: sans la refaire.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F19 No text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F19 48 point controls",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F19 No body coral",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F19 French nonbreaking spaces",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F19 Unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F19 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F19 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F19 placeholders only",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F19 no buyer name, raw identity or sentinel",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Uncertain note retry keeps one local attempt",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Uncertain note text preserved",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F20 exact copy: Le service a refusé cette action.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F20 exact copy: Rôle actif · Support",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F20 exact copy: Revenir à la file",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F20 No text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F20 48 point controls",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F20 No body coral",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F20 French nonbreaking spaces",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F20 Unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F20 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F20 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F20 placeholders only",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F20 no buyer name, raw identity or sentinel",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F20 unavailable forms absent",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F20 Support rail hides unauthorized destinations",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F21 exact copy: Dossier introuvable",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F21 exact copy: Ce dossier est introuvable. Revenez à la file des dossiers.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F21 No text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F21 48 point controls",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F21 No body coral",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F21 French nonbreaking spaces",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F21 Unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F21 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F21 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F21 placeholders only",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F21 no buyer name, raw identity or sentinel",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F21 unavailable forms absent",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Missing case does not expose prior account or purchase",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F22 exact copy: Décision enregistrée",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F22 exact copy: Avis conservé",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F22 exact copy: L’avis décrit une expérience d’achat sans contenu interdit.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F22 exact copy: Ben · 2 décembre à 10 h",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F22 No text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F22 48 point controls",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F22 No body coral",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F22 French nonbreaking spaces",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F22 Unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F22 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F22 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F22 placeholders only",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F22 no buyer name, raw identity or sentinel",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F22 no account record, phone or budget",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F23 exact copy: Seul un administrateur peut décider de ce signalement.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F23 No text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F23 48 point controls",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F23 No body coral",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F23 French nonbreaking spaces",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F23 Unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F23 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F23 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F23 placeholders only",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F23 no buyer name, raw identity or sentinel",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F23 no account record, phone or budget",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F23 unavailable forms absent",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F23 Support rail hides unauthorized destinations",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F24 exact copy: Signalement déjà décidé",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F24 exact copy: Votre motif, non enregistré",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F24 No text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F24 48 point controls",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F24 No body coral",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F24 French nonbreaking spaces",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F24 Unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F24 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F24 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F24 placeholders only",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F24 no buyer name, raw identity or sentinel",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F24 no account record, phone or budget",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F24 unavailable forms absent",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F25 exact copy: Décision peut-être enregistrée",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F25 exact copy: Enregistrer la décision",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F25 No text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F25 48 point controls",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F25 No body coral",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F25 French nonbreaking spaces",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F25 Unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F25 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F25 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F25 placeholders only",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F25 no buyer name, raw identity or sentinel",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F25 no account record, phone or budget",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F26 exact copy: Décision de modération",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F26 No text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F26 48 point controls",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F26 No body coral",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F26 French nonbreaking spaces",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F26 Unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F26 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F26 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F26 placeholders only",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F26 no buyer name, raw identity or sentinel",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F26 no account record, phone or budget",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F27 exact copy: msg_tv43_r_awa_2",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F27 exact copy: Écrit par l’acheteur",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F27 exact copy: Signalé par la boutique",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F27 exact copy: Coordonnées personnelles",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F27 exact copy: Message masqué",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F27 exact copy: Voir la décision",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F27 No text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F27 48 point controls",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F27 No body coral",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F27 French nonbreaking spaces",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F27 Unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F27 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F27 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F27 placeholders only",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F27 no buyer name, raw identity or sentinel",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F27 no account record, phone or budget",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F28 exact copy: Aucun dossier à traiter",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F28 exact copy: Les nouveaux dossiers apparaîtront ici.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F28 No text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F28 48 point controls",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F28 No body coral",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F28 French nonbreaking spaces",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F28 Unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F28 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F28 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F28 placeholders only",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F28 no buyer name, raw identity or sentinel",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F28 no account record, phone or budget",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F29 exact copy: Le message",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F29 exact copy: Vos prix sont du vol, vous êtes des escrocs.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F29 exact copy: Le reste de la conversation n’est pas visible dans Studio.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F29 exact copy: Cette décision vaut pour tous les signalements encore ouverts de ce message.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F29 No text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F29 48 point controls",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F29 No body coral",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F29 French nonbreaking spaces",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F29 Unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F29 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F29 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F29 placeholders only",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F29 no buyer name, raw identity or sentinel",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F29 no account record, phone or budget",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F29 message decision unselected",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F29 single isolated message snapshot",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F30 exact copy: Masquer le message",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F30 exact copy: Conserver le message",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F30 No text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F30 48 point controls",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F30 No body coral",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F30 French nonbreaking spaces",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F30 Unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F30 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F30 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F30 placeholders only",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F30 no buyer name, raw identity or sentinel",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F30 no account record, phone or budget",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F30 message decision unselected",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F30 single isolated message snapshot",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F31 exact copy: Message masqué",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F31 exact copy: Propos injurieux envers la boutique.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F31 exact copy: Ben · 2 décembre à 10:20",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F31 No text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F31 48 point controls",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F31 No body coral",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F31 French nonbreaking spaces",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F31 Unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F31 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F31 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F31 placeholders only",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F31 no buyer name, raw identity or sentinel",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F31 no account record, phone or budget",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F31 unavailable forms absent",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F31 single isolated message snapshot",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F32 exact copy: Décision peut-être enregistrée",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F32 exact copy: Propos injurieux envers la boutique.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F32 No text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F32 48 point controls",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F32 No body coral",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F32 French nonbreaking spaces",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F32 Unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F32 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F32 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F32 placeholders only",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F32 no buyer name, raw identity or sentinel",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F32 no account record, phone or budget",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F32 single isolated message snapshot",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Uncertain message decision preserves hide choice",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F33 exact copy: Écrit par la boutique",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F33 exact copy: Signalé par l’acheteur",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F33 exact copy: Seul un administrateur peut décider de ce signalement.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F33 No text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F33 48 point controls",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F33 No body coral",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F33 French nonbreaking spaces",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F33 Unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F33 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F33 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F33 placeholders only",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F33 no buyer name, raw identity or sentinel",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F33 no account record, phone or budget",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F33 unavailable forms absent",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F33 Support rail hides unauthorized destinations",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F33 single isolated message snapshot",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F34 exact copy: Offres et suivi",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F34 exact copy: 135 000 F CFA",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F34 exact copy: Conversations liées",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F34 exact copy: Réservations déjà faites",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F34 exact copy: Préparer le retrait",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F34 exact copy: Classer les signalements",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F34 exact copy: Lien valable jusqu’au 2 décembre à 11 h",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F34 No text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F34 48 point controls",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F34 No body coral",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F34 French nonbreaking spaces",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F34 Unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F34 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F34 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F34 placeholders only",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F34 no buyer name, raw identity or sentinel",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F34 no account record, phone or budget",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Removal preparation primary, dismissal secondary",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F35 exact copy: Conséquences par élément",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F35 exact copy: Confirmer le retrait",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F35 No text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F35 48 point controls",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F35 No body coral",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F35 French nonbreaking spaces",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F35 Unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F35 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F35 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F35 placeholders only",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F35 no buyer name, raw identity or sentinel",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F35 no account record, phone or budget",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F36 exact copy: Résultat · Classer les signalements",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F36 exact copy: La demande reste telle quelle.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F36 exact copy: Signalements classés",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F36 exact copy: Confirmer le classement",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F36 No text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F36 48 point controls",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F36 No body coral",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F36 French nonbreaking spaces",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F36 Unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F36 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F36 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F36 placeholders only",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F36 no buyer name, raw identity or sentinel",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F36 no account record, phone or budget",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F37 exact copy: Signalements classés",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F37 exact copy: Action enregistrée",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F37 No text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F37 48 point controls",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F37 No body coral",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F37 French nonbreaking spaces",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F37 Unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F37 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F37 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F37 placeholders only",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F37 no buyer name, raw identity or sentinel",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F37 no account record, phone or budget",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F38 exact copy: Réponse non reçue",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F38 exact copy: le retrait ne sera fait qu’une fois.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F38 No text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F38 48 point controls",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F38 No body coral",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F38 French nonbreaking spaces",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F38 Unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F38 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F38 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F38 placeholders only",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F38 no buyer name, raw identity or sentinel",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F38 no account record, phone or budget",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Uncertain removal retry one local operation",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F39 exact copy: Aperçu périmé",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F39 exact copy: L’aperçu n’est plus valable",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F39 exact copy: Prévisualiser à nouveau",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F39 No text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F39 48 point controls",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F39 No body coral",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F39 French nonbreaking spaces",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F39 Unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F39 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F39 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F39 placeholders only",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F39 no buyer name, raw identity or sentinel",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F39 no account record, phone or budget",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Expired preview has no removal action",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F40 exact copy: La demande a changé",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F40 exact copy: Un signalement est arrivé ou a été décidé entre-temps : rien n’a été classé.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F40 exact copy: Relire la demande",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F40 No text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F40 48 point controls",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F40 No body coral",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F40 French nonbreaking spaces",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F40 Unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F40 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F40 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F40 placeholders only",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F40 no buyer name, raw identity or sentinel",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F40 no account record, phone or budget",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F40 unavailable forms absent",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F41 exact copy: Décision réservée à l’Administration",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F41 No text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F41 48 point controls",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F41 No body coral",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F41 French nonbreaking spaces",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F41 Unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F41 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F41 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F41 placeholders only",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F41 no buyer name, raw identity or sentinel",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F41 no account record, phone or budget",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F41 unavailable forms absent",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F41 Support rail hides unauthorized destinations",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F42 exact copy: int_tv43_r · Retirée par Mon Bro",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F42 exact copy: Demande retirée · Ben · 2 décembre à 10:15",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F42 No text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F42 48 point controls",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F42 No body coral",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F42 French nonbreaking spaces",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F42 Unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F42 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F42 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F42 placeholders only",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F42 no buyer name, raw identity or sentinel",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F42 no account record, phone or budget",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F42 unavailable forms absent",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Past decision after reports",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F43 exact copy: Rien à décider",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F43 No text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F43 48 point controls",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F43 No body coral",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F43 French nonbreaking spaces",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F43 Unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F43 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F43 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F43 placeholders only",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F43 no buyer name, raw identity or sentinel",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F43 no account record, phone or budget",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F43 unavailable forms absent",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F44 exact copy: Maison Awa",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F44 exact copy: Awa Commerce",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F44 exact copy: 24 avis",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F44 exact copy: Moyenne de chaque note",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F44 exact copy: 4,6 / 5",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F44 exact copy: 4,5 / 5",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F44 exact copy: Les 20 avis les plus récents sont affichés.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F44 No text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F44 48 point controls",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F44 No body coral",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F44 French nonbreaking spaces",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F44 Unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F44 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F44 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F44 placeholders only",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F44 no buyer name, raw identity or sentinel",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F44 public web has no app chrome",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F44 public privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F44 legal footer",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F44 review summary before cards",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F45 exact copy: Photo 1 sur 3 de Maison Awa",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F45 exact copy: Photo 2 sur 3 de Maison Awa",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F45 exact copy: Photo 3 sur 3 de Maison Awa",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F45 No text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F45 48 point controls",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F45 No body coral",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F45 French nonbreaking spaces",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F45 Unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F45 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F45 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F45 placeholders only",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F45 no buyer name, raw identity or sentinel",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F45 public web has no app chrome",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F45 public privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F45 legal footer",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F45 review summary before cards",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F45 three labelled branch photo placeholders",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F45 photos vertically stacked",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F45 wide and portrait preserved",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F46 exact copy: Adresse et repère",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F46 No text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F46 48 point controls",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F46 No body coral",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F46 French nonbreaking spaces",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F46 Unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F46 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F46 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F46 placeholders only",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F46 no buyer name, raw identity or sentinel",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F46 public web has no app chrome",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F46 public privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F46 legal footer",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F46 review summary before cards",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F46 three labelled branch photo placeholders",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F46 photos vertically stacked",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F46 wide and portrait preserved",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F47 exact copy: Lundi–vendredi · 08:30–12 h, 15 h–19 h",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F47 No text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F47 48 point controls",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F47 No body coral",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F47 French nonbreaking spaces",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F47 Unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F47 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F47 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F47 placeholders only",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F47 no buyer name, raw identity or sentinel",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F47 actual 200 percent text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F47 public web has no app chrome",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F47 public privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F47 legal footer",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F47 review summary before cards",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F47 three labelled branch photo placeholders",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F47 photos vertically stacked",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F47 wide and portrait preserved",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F48 exact copy: Avis indisponibles",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F48 exact copy: Réessaie plus tard.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F48 No text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F48 48 point controls",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F48 No body coral",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F48 French nonbreaking spaces",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F48 Unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F48 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F48 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F48 placeholders only",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F48 no buyer name, raw identity or sentinel",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F48 public web has no app chrome",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F48 public privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F48 legal footer",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Reviews unavailable leaves branch visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F49 exact copy: Service indisponible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F49 exact copy: Réessaie plus tard.",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F49 exact copy: Réessayer",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F49 No text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F49 48 point controls",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F49 No body coral",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F49 French nonbreaking spaces",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F49 Unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "F49 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F49 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F49 placeholders only",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F49 no buyer name, raw identity or sentinel",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F49 public web has no app chrome",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F49 public privacy",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "F49 legal footer",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Unavailable storefront reveals no branch",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R01 No text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R01 48 point controls",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R01 No body coral",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R01 French nonbreaking spaces",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R01 Unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R01 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R01 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R01 placeholders only",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R01 no buyer name, raw identity or sentinel",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R01 Support rail hides unauthorized destinations",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Zero queue has no link",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R02 No text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R02 48 point controls",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R02 No body coral",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R02 French nonbreaking spaces",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R02 Unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R02 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R02 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R02 placeholders only",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R02 no buyer name, raw identity or sentinel",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R03 No text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R03 48 point controls",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R03 No body coral",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R03 French nonbreaking spaces",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R03 Unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R03 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R03 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R03 placeholders only",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R03 no buyer name, raw identity or sentinel",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Prepared resolution explicit and reviewable",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R04 No text overflow",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R04 48 point controls",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R04 No body coral",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R04 French nonbreaking spaces",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R04 Unique control IDs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "label": "R04 viewport fits",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R04 no nested forms",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R04 placeholders only",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "R04 no buyer name, raw identity or sentinel",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "Public retry works without JavaScript",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "label": "No JavaScript errors",
+      "passed": true,
+      "detail": []
+    }
+  ],
+  "javascript_errors": [],
+  "layout_findings": [],
+  "scope": "Design exports and local interactions only, not production authorization or idempotency validation."
+}

@@ -1,0 +1,51 @@
+{
+  "date": "2026-12-02",
+  "timezone": "Africa/Ouagadougou",
+  "last_refresh": "2 décembre à 11 h",
+  "operator": {
+    "name": "Ben",
+    "role": "Administration"
+  },
+  "proposal": {
+    "id": "cpr_telesahel_43ts",
+    "branch": "Maison Awa · Gounghin",
+    "product": "Télésahel 43TS",
+    "category": "Téléviseurs",
+    "attributes": {
+      "screen_inches": 43,
+      "wifi_integrated": true
+    },
+    "condition": "Neuf",
+    "question_at": "2026-12-01T17:00:00",
+    "answer_at": "2026-12-01T18:30:00"
+  },
+  "buyer_suggestion": {
+    "id": "csg_telesahel_43ts",
+    "name_brand_category_only": "Product information; never author identity",
+    "author_account_not_rendered": true,
+    "author_phone_not_rendered": true
+  },
+  "catalog": {
+    "family": "prd_smart_tv_43",
+    "variants": [
+      "var_telesahel_43ts",
+      "var_ecranor_43ex1"
+    ],
+    "published_variant_version": 1,
+    "draft_version": 2,
+    "generic_reference": "var_smart_tv_43_generique"
+  },
+  "images": {
+    "current": "img_telesahel_43ts",
+    "representative": "img_smart_tv_43",
+    "ecranor_revoked": "img_ecranor_43ex1",
+    "ecranor_other_approved": "img_ecranor_43ex1_v2",
+    "new_upload": "img_web_new",
+    "placeholder_only": true,
+    "real_stock_or_generated_photographs": false
+  },
+  "reference_scenarios": {
+    "R06_R07": "Long list for Écranor: only its own exact image and the common representative fit",
+    "R08_R09": "Layout reference for a representative image used by multiple known entries; not a claim of multiple uses in the single-entry source capture"
+  }
+}

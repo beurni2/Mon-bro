@@ -1,0 +1,24 @@
+{
+  "new_tokens": [],
+  "new_icons": [],
+  "conversations": {
+    "placement": "Immediately after offers and Compare button; before expiry, zones and management actions",
+    "per_branch": true,
+    "may_precede_offer": true,
+    "order": "last message descending, empty threads last",
+    "unread_badges": "Not inferred; server read state required"
+  },
+  "edit": {
+    "published_request_unchanged_until_explicit_save": true,
+    "material_example": "quantity 1 to 2",
+    "budget_only_example_xof": 120000,
+    "quantity_does_not_multiply_budget": true,
+    "merchant_preview_excludes_budget": true
+  },
+  "pending_requests": {
+    "retry_retains_body_key_revision": true,
+    "confirmed_version_conflict_requires_new_review": true,
+    "timer_expiry_never_sends": true
+  },
+  "b05_visible_search_button": "Part 3 proposal remains pending; F34 retains keyboard submission"
+}

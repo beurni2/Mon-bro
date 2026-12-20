@@ -1,0 +1,1579 @@
+// The Lab's data: the specs' fixtures only (Ben, his zones, Boutique A · Gounghin's fan, Maison
+// Awa · Gounghin), and a synthetic number ending in 27 as handoff 1's frames show it (T60: no real
+// person's number).
+/** The release check's mark for this file (scripts/release-check.mts): a production build, which
+ * leaves the fixtures out (metro.config.js), must hold no copy of it. Never shown. */
+export const LAB_FIXTURES_MARK = "monbro-lab-fixtures-5d1e";
+
+export const fixtures = {
+  name: "Ben",
+  zones: ["Gounghin", "Pissy", "Patte d’Oie"],
+  guestChoices: "Ouagadougou · Gounghin, Pissy et Patte d’Oie",
+  link: { product: "Ventilateur sur pied", branch: "Boutique A · Gounghin" },
+  /** Espace Pro's header on the components sheet: one of the specs' shops and its branch. */
+  pro: { business: "Maison Awa", branch: "Gounghin" },
+  /** M01 / Première boutique's address, as handoff 1's F22 writes it. */
+  address: "Adresse de démonstration · Gounghin",
+  phone: "00000027",
+  phoneSuffix: "27",
+  code: "482916",
+  /** B03's lists, as the contract's examples give them (packages/contracts/src/fixtures): the two
+   * cities, Ouagadougou open and Bobo-Dioulasso not yet; Ouagadougou's four zones; the catalog's
+   * five categories. */
+  cities: [
+    { id: "loc_ouagadougou", name: "Ouagadougou", active: true },
+    { id: "loc_bobo_dioulasso", name: "Bobo-Dioulasso", active: false },
+  ],
+  cityZones: [
+    { id: "zone_gounghin", name: "Gounghin" },
+    { id: "zone_ouaga_2000", name: "Ouaga 2000" },
+    { id: "zone_patte_doie", name: "Patte d’Oie" },
+    { id: "zone_pissy", name: "Pissy" },
+  ],
+  categories: [
+    { id: "cat_alimentation", name: "Alimentation" },
+    { id: "cat_electromenager", name: "Électroménager" },
+    { id: "cat_electronique", name: "Électronique" },
+    { id: "cat_energie", name: "Énergie solaire" },
+    { id: "cat_vetements", name: "Vêtements" },
+  ],
+} as const;
+
+/** The answers the Lab's queries start with (src/lab/LabData.tsx), in the contract's shapes and with
+ * the mock's ids (packages/contracts/src/fixtures/world.ts): Ben's profile, and Maison Awa's owner
+ * in Espace Pro with its two branches. The server's time is the specs' "now". */
+export const labServerTime = "2026-12-02T08:40:00.000Z";
+
+const gounghin = { id: "zone_gounghin", name: "Gounghin" };
+const pissy = { id: "zone_pissy", name: "Pissy" };
+const patteDoie = { id: "zone_patte_doie", name: "Patte d’Oie" };
+const maisonAwa = { id: "mer_maison_awa", business_name: "Maison Awa" };
+const ownerCapabilities = [
+  "answer_requests",
+  "confirm_prices",
+  "publish_offers",
+  "adjust_stock",
+  "confirm_pickups",
+  "view_settlements",
+  "manage_branches",
+  "manage_staff",
+] as const;
+
+export const labAnswers = {
+  me: {
+    id: "usr_ben",
+    phone_suffix: "27",
+    display_name: "Ben",
+    locality: { id: "loc_ouagadougou", name: "Ouagadougou" },
+    zones: [gounghin, pissy, patteDoie],
+    archived_zones: [],
+    interest_category_ids: [],
+    profile_complete: true,
+    version: 3,
+    created_at: "2026-11-20T10:00:00.000Z",
+  },
+  pro: {
+    merchants: [maisonAwa],
+    branches: [
+      {
+        branch: { id: "br_maison_awa_gounghin", merchant_id: maisonAwa.id, name: "Maison Awa", zone: gounghin },
+        roles: ["owner" as const],
+        capabilities: [...ownerCapabilities],
+      },
+      {
+        branch: { id: "br_boutique_awa_pissy", merchant_id: maisonAwa.id, name: "Boutique Awa", zone: pissy },
+        roles: ["owner" as const],
+        capabilities: [...ownerCapabilities],
+      },
+    ],
+    invitations: [],
+  },
+};
+
+/** Maison Awa as its owner reads it (M02), in each of handoff 1's F24 to F29 states: the times are
+ * F24's "2 décembre à 09:05", the reasons Studio's words in F25, F27 and F28. */
+type Status = "submitted" | "needs_information" | "approved" | "restricted" | "rejected" | "draft";
+const at = "2026-12-02T09:05:00.000Z";
+export function labMerchant(
+  status: Status,
+  more: {
+    reason?: string;
+    requested_items?: ("branch_photo" | "branch_address")[];
+    permitted_activities?: ("answer_requests" | "confirm_daily_prices" | "offer_plans")[];
+    eligibility?: "not_started" | "pending" | "eligible" | "suspended";
+  } = {},
+) {
+  const decided = status !== "submitted" && status !== "draft";
+  return {
+    id: maisonAwa.id,
+    business_name: maisonAwa.business_name,
+    business_phone_suffix: "27",
+    category_ids: ["cat_electronique"],
+    branches: [{ id: "br_maison_awa_gounghin", merchant_id: maisonAwa.id, name: "Maison Awa", zone: gounghin }],
+    verification: {
+      id: "ver_maison_awa",
+      status,
+      permitted_activities: more.permitted_activities ?? [],
+      requested_items: more.requested_items ?? [],
+      ...(more.reason ? { reason: more.reason } : {}),
+      ...(status !== "draft" ? { submitted_at: at } : {}),
+      ...(decided ? { decided_at: at } : {}),
+      version: 2,
+    },
+    campaign_eligibility: {
+      status: more.eligibility ?? "not_started",
+      missing:
+        more.eligibility === "eligible"
+          ? []
+          : (["settlement_identity", "operational_readiness", "paid_feature"] as const),
+    },
+    version: 2,
+    created_at: at,
+  };
+}
+
+/** M07's and M11's data (slice 6), as handoff 1's F33 to F39 draw it: the specs' rice and television,
+ * in the contract's shapes, at Maison Awa · Gounghin, with F37's counts (50 on hand, 5 reserved, 30
+ * in a Plan d'offre, 15 free) and F36's "Inventaire de contrôle". */
+const riz = {
+  id: "var_riz_parfume_marque_du_marche_25kg",
+  label: "Riz parfumé · Marque du Marché · sac de 25 kg",
+  product_id: "prd_riz_parfume",
+  product_name: "Riz parfumé",
+  category_id: "cat_alimentation",
+  brand: "Marque du Marché",
+  pack: { count: 1, container: "sac", size: { value: 25, unit: "kg" as const } },
+  specs: [],
+  status: "active" as const,
+  version: 1,
+};
+const tvLine = { id: "var_smart_tv_43", label: "Smart TV 43 pouces" };
+export const labCatalog = {
+  riz,
+  tv: tvLine,
+  counts: { on_hand: 50, free: 15, reserved: 5, pooled: 30 },
+  movements: [
+    {
+      id: "mvt_2",
+      reason: "discrepancy" as const,
+      on_hand_delta: -2,
+      reserved_delta: 0,
+      counts_after: { on_hand: 50, free: 15, reserved: 5, pooled: 30 },
+      version_after: 6,
+      note: "Casse au déchargement",
+      recorded_by: { source: "branch" as const, display_name: "Awa" },
+      recorded_at: at,
+    },
+    // A buyer's reservation held two and its hold lapsed (the api lane's slice 5): named by no one (FQ48).
+    {
+      id: "mvt_release",
+      reason: "release" as const,
+      on_hand_delta: 0,
+      reserved_delta: -2,
+      counts_after: { on_hand: 52, free: 17, reserved: 5, pooled: 30 },
+      version_after: 5,
+      recorded_by: { source: "reservation" as const },
+      recorded_at: "2026-12-02T07:50:00.000Z",
+    },
+    {
+      id: "mvt_reserve",
+      reason: "reserve" as const,
+      on_hand_delta: 0,
+      reserved_delta: 2,
+      counts_after: { on_hand: 52, free: 15, reserved: 7, pooled: 30 },
+      version_after: 4,
+      recorded_by: { source: "reservation" as const },
+      recorded_at: "2026-12-01T18:20:00.000Z",
+    },
+    {
+      id: "mvt_1",
+      reason: "count" as const,
+      on_hand_delta: 2,
+      reserved_delta: 0,
+      counts_after: { on_hand: 52, free: 17, reserved: 5, pooled: 30 },
+      version_after: 3,
+      note: "Inventaire de contrôle",
+      recorded_by: { source: "branch" as const, display_name: "Awa" },
+      recorded_at: "2026-12-01T17:30:00.000Z",
+    },
+    // A reservation handed over at the counter (the api lane's slice 6): its two units left the shelf
+    // with their buyer, recorded by the person who confirmed it, the buyer named nowhere (FQ48).
+    {
+      id: "mvt_handover",
+      reason: "handover" as const,
+      on_hand_delta: -2,
+      reserved_delta: -2,
+      counts_after: { on_hand: 50, free: 15, reserved: 5, pooled: 30 },
+      version_after: 2,
+      recorded_by: { source: "branch" as const, display_name: "Awa" },
+      recorded_at: "2026-12-01T16:45:00.000Z",
+    },
+  ],
+  /** The branch's lines in the server's order (by label, then new before used, ADR-052): the fan held
+   * new and used, each its own line. */
+  lines: [
+    {
+      id: "var_riz_parfume_marque_du_marche_25kg",
+      condition: "new" as const,
+      label: "Riz parfumé · Marque du Marché · sac de 25 kg",
+      onHand: 40,
+      free: 40,
+      uncovered: 0,
+    },
+    {
+      id: "var_smart_tv_43",
+      condition: "new" as const,
+      label: "Smart TV 43 pouces",
+      onHand: 50,
+      free: 15,
+      uncovered: 0,
+    },
+    {
+      id: "var_ventilateur_sur_pied",
+      condition: "new" as const,
+      label: "Ventilateur sur pied 16 pouces",
+      onHand: 12,
+      free: 12,
+      uncovered: 0,
+    },
+    {
+      id: "var_ventilateur_sur_pied",
+      condition: "used" as const,
+      label: "Ventilateur sur pied 16 pouces",
+      onHand: 2,
+      free: 2,
+      uncovered: 0,
+    },
+  ],
+  /** M11-comptage-etat: an article held in neither condition, which the catalog allows new and used. */
+  unheld: { label: "Hisense 43″ Smart TV Wi-Fi" },
+  /** F34's proposal, its variant still to say; Mes propositions' three. */
+  proposed: {
+    category_id: "cat_alimentation",
+    product_name: "Riz parfumé",
+    brand: "Marque du Marché",
+    pack: { count: 1, container: "sac", size: { value: 25, unit: "kg" as const } },
+    specs: [{ key: "variante", label: "Variante", value: "Grain long" }],
+  },
+  sentAt: at,
+  rejection: "Cette référence existe déjà\u00A0: Riz parfumé · Marque du Marché · sac de 25 kg.",
+  mine: [
+    {
+      id: "prp_3",
+      product: "Riz parfumé · Marque du Marché · Grain long · sac de 25 kg",
+      status: "submitted" as const,
+    },
+    { id: "prp_2", product: "Savon de Marseille · Le Chat · carton de 1\u00A0kg", status: "rejected" as const },
+    { id: "prp_1", product: "Huile de palme · bidon de 5 l", status: "accepted" as const },
+  ],
+};
+
+/** M11 once a discrepancy found fewer units than reservations hold (the api lane's slice 5 part 2):
+ * the TV's line counted 7, five reserved by buyers, then 4 broken; 2 reserved units are missing, so
+ * free stock is 0 (on hand + uncovered = free + reserved + pooled). */
+export const labUncovered = {
+  counts: { on_hand: 3, free: 0, reserved: 5, pooled: 0, uncovered: 2 },
+  movements: [
+    {
+      id: "mvt_gap",
+      reason: "discrepancy" as const,
+      on_hand_delta: -4,
+      reserved_delta: 0,
+      counts_after: { on_hand: 3, free: 0, reserved: 5, pooled: 0, uncovered: 2 },
+      version_after: 3,
+      note: "Casse au déchargement",
+      recorded_by: { source: "branch" as const, display_name: "Awa" },
+      recorded_at: at,
+    },
+    {
+      id: "mvt_held",
+      reason: "reserve" as const,
+      on_hand_delta: 0,
+      reserved_delta: 5,
+      counts_after: { on_hand: 7, free: 2, reserved: 5, pooled: 0 },
+      version_after: 2,
+      recorded_by: { source: "reservation" as const },
+      recorded_at: "2026-12-01T18:20:00.000Z",
+    },
+    {
+      id: "mvt_first",
+      reason: "count" as const,
+      on_hand_delta: 7,
+      reserved_delta: 0,
+      counts_after: { on_hand: 7, free: 7, reserved: 0, pooled: 0 },
+      version_after: 1,
+      note: "Inventaire de départ",
+      recorded_by: { source: "branch" as const, display_name: "Awa" },
+      recorded_at: "2026-12-01T17:30:00.000Z",
+    },
+  ],
+};
+
+/** Mes produits' data (slice 3a), as handoff 3's part 2 F02 to F10 draw it at Maison Awa ·
+ * Gounghin: the TCL and Hisense 43″ televisions and the cotton polo in sizes M and S, each with no
+ * approved photograph yet (the labelled placeholder, FQ56), in the shapes src/api/products.ts keeps. */
+const screen43 = { type: "number" as const, label: "Écran", display: "43 pouces", on_card: true };
+const smartTv = { type: "boolean" as const, label: "Smart TV", display: "Oui", on_card: true, yes: true };
+const wifiYes = { type: "boolean" as const, label: "Wi-Fi", display: "Oui", on_card: true, yes: true };
+const poloSize = (size: string) => ({
+  type: "choice" as const,
+  label: "Taille",
+  display: `Taille ${size}`,
+  on_card: true,
+});
+const cotton = { type: "choice" as const, label: "Matière", display: "coton", on_card: true };
+const tcl = { id: "var_tcl_43", title: "TCL 43″ Smart TV Wi-Fi", attributes: [screen43, smartTv, wifiYes] };
+const hisense = { id: "var_hisense_43", title: "Hisense 43″ Smart TV Wi-Fi", attributes: [screen43, smartTv, wifiYes] };
+const poloM = { id: "var_polo_m", title: "Polo en coton", attributes: [poloSize("M"), cotton] };
+const poloS = { id: "var_polo_s", title: "Polo en coton", attributes: [poloSize("S"), cotton] };
+const registration = (
+  id: string,
+  variant: typeof tcl | typeof poloM,
+  state: "active" | "paused",
+  availability: "available" | "unknown" | "unavailable",
+) => ({
+  id,
+  variant,
+  archived: false,
+  condition: "new" as const,
+  state,
+  availability,
+  confirmed_at: "2026-12-02T09:10:00.000Z",
+  version: 1,
+});
+
+export const labProducts = {
+  cards: { tcl, hisense, poloM, poloS },
+  /** F02's four, in its order. */
+  registered: [
+    registration("bpr_tcl", tcl, "active", "available"),
+    registration("bpr_hisense", hisense, "paused", "unknown"),
+    registration("bpr_polo_m", poloM, "active", "available"),
+    registration("bpr_polo_s", poloS, "active", "unavailable"),
+  ],
+  types: [
+    { id: "sht_electronique", name: "Électronique" },
+    { id: "sht_vetements", name: "Vêtements" },
+    { id: "sht_maison", name: "Maison" },
+    { id: "sht_alimentation", name: "Alimentation" },
+  ],
+  subcategories: [
+    { id: "cat_tv", name: "Téléviseurs" },
+    { id: "cat_vetements", name: "Vêtements" },
+  ],
+  /** F05's "Marque": the brands among the results (the polos name none). */
+  brands: ["Hisense", "TCL"],
+  /** F05's count: two pages of ten. */
+  total: 14,
+  /** F08's last try and F09's answer, as the frames write them. */
+  triedAt: "2026-12-02T09:05:00.000Z",
+  doneAt: "2026-12-02T09:10:00.000Z",
+};
+
+/** A missing product's proposal (slice 3b), as handoff 3's part 2 F12 to F15 draw it at Maison Awa ·
+ * Gounghin: the cotton polo in size L, which the catalog lacks beside S and M; proposed new with the
+ * shop's consent, Studio's question about its label, the shop's answer, then its approval and its
+ * registration, once. In the shapes src/api/proposals.ts keeps; the reference photo by id alone. */
+const poloSchema = [
+  {
+    type: "choice" as const,
+    key: "taille",
+    label: "Taille",
+    choices: [
+      { value: "s", label: "S" },
+      { value: "m", label: "M" },
+      { value: "l", label: "L" },
+    ],
+  },
+  {
+    type: "choice" as const,
+    key: "matiere",
+    label: "Matière",
+    choices: [
+      { value: "coton", label: "Coton" },
+      { value: "polyester", label: "Polyester" },
+    ],
+  },
+];
+const poloL = {
+  category_id: "cat_polos",
+  product_name: "Polo en coton",
+  pack: { count: 1 },
+  specs: [],
+  attributes: [
+    { type: "choice" as const, key: "taille", label: "Taille", display: "L", value: "l" },
+    { type: "choice" as const, key: "matiere", label: "Matière", display: "Coton", value: "coton" },
+  ],
+};
+const awaGounghin = { id: "br_maison_awa_gounghin", merchant_id: maisonAwa.id, name: "Maison Awa", zone: gounghin };
+const asked = {
+  kind: "request" as const,
+  message: "La taille L est-elle lisible sur l’étiquette\u00A0? Vous pouvez joindre une photo de cette étiquette.",
+  at: "2026-12-02T10:00:00.000Z",
+};
+const answered = {
+  kind: "answer" as const,
+  message: "L’étiquette indique L et coton.",
+  at: "2026-12-02T10:20:00.000Z",
+};
+const proposal = {
+  id: "cpr_polo_l",
+  branch: awaGounghin,
+  proposed: poloL,
+  photos: [{ id: "upl_etiquette" }],
+  status: "submitted" as const,
+  created_at: "2026-12-02T09:05:00.000Z",
+  version: 1,
+  condition: "new" as const,
+  consented_at: "2026-12-02T09:05:00.000Z",
+  exchanges: [] as { kind: "request" | "answer"; message: string; at: string }[],
+};
+const decided = {
+  ...proposal,
+  version: 4,
+  decided_at: "2026-12-02T11:00:00.000Z",
+  exchanges: [asked, answered],
+};
+
+export const labProposals = {
+  /** F12's categories as it names them, and the polos' published attributes. */
+  categories: [
+    { id: "cat_tv", name: "Électronique · Téléviseurs" },
+    { id: "cat_polos", name: "Vêtements · Polos" },
+  ],
+  polos: "Vêtements · Polos",
+  schema: poloSchema,
+  /** F14's question. */
+  request: asked,
+  /** F12 as drawn: the name, the category, size L, cotton, Neuf, the consent ticked. */
+  fields: {
+    category: "cat_polos",
+    product: "Polo en coton",
+    brand: "",
+    model: "",
+    container: "",
+    size: "",
+    unit: null,
+    count: "1",
+    condition: "new" as const,
+    consent: true,
+    attributes: { taille: "l", matiere: "coton" },
+  },
+  submitted: proposal,
+  /** F14: Studio's question, waiting for the answer. */
+  asked: { ...proposal, status: "needs_information" as const, version: 2, exchanges: [asked] },
+  /** The proposal waiting again after the shop's answer (built from components). */
+  answered: { ...proposal, version: 3, exchanges: [asked, answered] },
+  /** F15: approved and registered once, active, its availability unknown. */
+  approved: {
+    ...decided,
+    status: "accepted" as const,
+    variant: { id: "var_polo_l", label: "Polo en coton · Taille L · coton" },
+    registration: { outcome: "registered" as const, branch_product_id: "bpr_polo_l" },
+  },
+  registered: {
+    id: "bpr_polo_l",
+    variant: { id: "var_polo_l", title: "Polo en coton", attributes: [poloSize("L"), cotton] },
+    archived: false,
+    condition: "new" as const,
+    state: "active" as const,
+    availability: "unknown" as const,
+    confirmed_at: "2026-12-02T11:00:00.000Z",
+    version: 1,
+  },
+  /** Merged into an existing variant that differs from the description: not registered (cat §6.1). */
+  unregistered: {
+    ...decided,
+    status: "matched" as const,
+    variant: { id: "var_polo_l", label: "Polo en coton · Taille L · coton" },
+    registration: { outcome: "not_registered" as const, reason: "not_as_described" as const },
+  },
+  rejected: {
+    ...decided,
+    status: "rejected" as const,
+    reason: "Cette référence existe déjà\u00A0: Polo en coton · Taille L · coton.",
+  },
+  withdrawn: { ...proposal, status: "withdrawn" as const, version: 2 },
+  /** The screens' now: after Studio decided. */
+  now: "2026-12-02T11:30:00.000Z",
+};
+
+/** Trouve-moi ça's data (slice 4a), as handoff 3's part 1 F02 to F05 draw B05 for Ben: the family
+ * "Téléviseur 43 pouces" and its Hisense and TCL models, none with an approved photograph yet (the
+ * labelled placeholder, FQ56), counted in his zones (3 for the family, 2 for each model), in the
+ * shapes src/api/requests.ts keeps. A model's card states its resolution; what the family fixes
+ * stays off its card. */
+const screenSize = { key: "taille_ecran", label: "Taille d’écran", display: "43 pouces", onCard: false };
+const smart = { key: "smart_tv", label: "Smart TV", display: "Oui", onCard: false, yes: true };
+const wifi = { key: "wifi", label: "Wi-Fi", display: "Oui", onCard: false, yes: true };
+const fullHd = { key: "resolution", label: "Résolution", display: "Full HD", onCard: true };
+const model = (id: string, title: string, brand: string) => ({
+  kind: "variant" as const,
+  id,
+  title,
+  brand,
+  attributes: [screenSize, smart, wifi, fullHd],
+  required: [],
+  version: 1,
+});
+const hisenseModel = model("var_hisense_43", "Hisense 43″ Smart TV Wi-Fi", "Hisense");
+const tclModel = model("var_tcl_43", "TCL 43″ Smart TV Wi-Fi", "TCL");
+const tvFamily = {
+  kind: "family" as const,
+  id: "fam_tv_43",
+  title: "Téléviseur 43 pouces",
+  attributes: [screenSize, smart, wifi],
+  required: ["taille_ecran", "smart_tv", "wifi"],
+  version: 1,
+};
+
+/** A suggestion of a missing product (part 4d), as handoff 3's part 1 F11, F12 and F26 to F28 draw it
+ * for Ben: the television the catalog lacks, sent on 2 December at 10:10, Studio's question at
+ * 11:00, his answer, and the product added at 12:00 as the TCL model, which has no approved
+ * photograph yet (the labelled placeholder, FQ56). A refusal's reason is built from components. */
+export const labSuggest = {
+  id: "csg_tcl_43",
+  name: "Téléviseur 43 pouces",
+  brand: "TCL",
+  details: "Smart TV de 43 pouces. Modèle à identifier.",
+  /** Built from components: details with a seller's number, said before they go (T14). */
+  withNumber: "Smart TV de 43 pouces, vue chez un vendeur au 70 12 34 56.",
+  sentAt: "2026-12-02T10:10:00.000Z",
+  question: "Ce téléviseur propose-t-il une connexion Wi-Fi\u00A0?",
+  askedAt: "2026-12-02T11:00:00.000Z",
+  answer: "Oui, le Wi-Fi est indiqué.",
+  decidedAt: "2026-12-02T12:00:00.000Z",
+  entry: tclModel,
+  reason: "Ce modèle n’est pas vendu au Burkina Faso pour le moment.",
+  /** The screens' now: after Studio decided. */
+  now: "2026-12-02T12:10:00.000Z",
+};
+
+export const labFind = {
+  words: "téléviseur 43",
+  /** F04's words: a product the catalog doesn't hold yet. */
+  noneWords: "TCL 43″ Smart TV Wi-Fi",
+  results: [tvFamily, hisenseModel, tclModel],
+  family: { ...tvFamily, variants: [hisenseModel, tclModel] },
+  counts: { fam_tv_43: 3, var_hisense_43: 2, var_tcl_43: 2 },
+  /** F05's kept time, and the phone's time a little later the same day. */
+  keptAt: "2026-12-02T10:05:00.000Z",
+  now: "2026-12-02T10:20:00.000Z",
+};
+
+/** B05 guided by Ben's words (Stage 2A slice 3), built from components until handoff 4's part 1
+ * brings the frames: his words, and what Mon Bro understood of them, the family inferred, Full HD a
+ * preference and Neuf each « À confirmer », one by default, and his 150 000 F CFA, private, to
+ * confirm (T8, T67). */
+const guideResolution = {
+  type: "choice" as const,
+  key: "resolution",
+  label: "Résolution",
+  value: "full_hd",
+  display: "Full HD",
+  on_card: true,
+};
+export const labGuide = {
+  words: "télé 43 pouces smart wifi, full hd si possible, 150 000 maximum",
+  /** B05 / Transcription: a synthetic transcript, as the speech provider might hear Ben's words. */
+  heard: "télé 43 pouces smart avec le wifi pas plus de 150 000",
+  /** B29 / Transcription vocale: when Ben consented. */
+  consentedAt: "2026-12-02T10:05:00Z",
+  rows: [
+    { field: "product" as const, entry: tvFamily, entryId: tvFamily.id, version: 1, pending: true },
+    {
+      field: "requirement" as const,
+      key: "resolution",
+      label: "Résolution",
+      display: "Full HD",
+      importance: "preferred" as const,
+      value: guideResolution,
+      pending: true,
+    },
+    { field: "condition" as const, value: "new" as const, pending: true },
+    { field: "quantity" as const, value: 1, pending: false },
+    { field: "max_total_xof" as const, value: 150_000, pending: true },
+  ],
+  /** The question of a preference: the schema's choices, and "Je ne sais pas". */
+  question: {
+    kind: "choice" as const,
+    key: "resolution",
+    label: "Résolution",
+    options: [
+      { value: "hd", label: "HD" },
+      { value: "full_hd", label: "Full HD" },
+      { value: "uhd_4k", label: "4K" },
+    ],
+    skippable: true,
+  },
+  /** The server's wait after too many messages, in seconds. */
+  wait: 60,
+};
+
+/** B06's data (slice 4b), as handoff 3's part 1 F06 to F10 draw the composer for Ben: the family
+ * "Téléviseur 43 pouces", its screen size, Smart TV and Wi-Fi fixed; the resolution a preference
+ * answered "Je ne sais pas"; Neuf, 1, no warranty asked, alternatives welcome, his own words and a
+ * private 150 000 F CFA. A model chosen instead (built from components) is the Hisense, which
+ * states no resolution (F03's "Non renseignée"). */
+const composeScreen = {
+  type: "number" as const,
+  key: "taille_ecran",
+  label: "Taille d’écran",
+  display: "43 pouces",
+  value: 43,
+};
+const composeSmart = { type: "boolean" as const, key: "smart_tv", label: "Smart TV", display: "Oui", value: true };
+const composeWifi = { type: "boolean" as const, key: "wifi", label: "Wi-Fi", display: "Oui", value: true };
+const resolution = {
+  type: "choice" as const,
+  key: "resolution",
+  label: "Résolution",
+  choices: [
+    { value: "hd", label: "HD" },
+    { value: "full_hd", label: "Full HD" },
+    { value: "uhd_4k", label: "4K" },
+  ],
+};
+/** The screen size as the category's schema asks it, for a family that requires it without
+ * stating it (built from components). */
+const composeSize = {
+  type: "number" as const,
+  key: "taille_ecran",
+  label: "Taille d’écran",
+  unit: "pouces",
+  comparison: "equal" as const,
+};
+export const labCompose = {
+  family: {
+    kind: "family" as const,
+    id: "fam_tv_43",
+    title: "Téléviseur 43 pouces",
+    version: 1,
+    categoryId: "cat_tv",
+    stated: [composeScreen, composeSmart, composeWifi],
+    required: ["taille_ecran", "smart_tv", "wifi"],
+    conditions: ["new" as const, "used" as const],
+  },
+  model: {
+    kind: "variant" as const,
+    id: "var_hisense_43",
+    title: "Hisense 43″ Smart TV Wi-Fi",
+    version: 1,
+    categoryId: "cat_tv",
+    brand: "Hisense",
+    stated: [composeScreen, composeSmart, composeWifi],
+    required: [],
+    conditions: ["new" as const, "used" as const],
+  },
+  open: [resolution],
+  /** The family that requires a screen size it doesn't state: the buyer answers it. */
+  sizeAsked: {
+    kind: "family" as const,
+    id: "fam_tv_smart",
+    title: "Téléviseur Smart TV Wi-Fi",
+    version: 1,
+    categoryId: "cat_tv",
+    stated: [composeSmart, composeWifi],
+    required: ["taille_ecran", "smart_tv", "wifi"],
+    conditions: ["new" as const, "used" as const],
+  },
+  sizeOpen: [composeSize, resolution],
+  terms: {
+    entryId: "fam_tv_43",
+    answers: {},
+    condition: "new" as const,
+    quantity: "1",
+    warranty: "not_needed" as const,
+    alternatives: true,
+    description: "Je cherche un téléviseur neuf de 43 pouces, Smart TV avec Wi-Fi.",
+    budget: "150000",
+    budgetFor: "1",
+    photoId: null,
+  },
+  /** F07's kept time, and the phone's time a little later the same day. */
+  keptAt: "2026-12-02T10:05:00.000Z",
+  now: "2026-12-02T10:20:00.000Z",
+};
+
+/** B07 and B08's data (slice 4c), as handoff 3's part 1 F13 to F25 draw them for Ben: his request
+ * for "Téléviseur 43 pouces" (`labCompose`), in Mes zones Gounghin, Pissy and Patte d’Oie, which 3
+ * branches can answer; Ouaga 2000 added for this request alone (F14, then 4); published on
+ * 2 December at 10 h, so it expires on the 9th at 10 h; 150 000 F CFA private. F17's description
+ * holds the fixtures' own phone number. Closed on the 2nd at 14:10 with 2 offers (F23); read again
+ * past its expiry on the 9th at 10:05 (F24). */
+const ouaga2000 = { id: "zone_ouaga_2000", name: "Ouaga 2000" };
+const published = "2026-12-02T10:00:00.000Z";
+const expires = "2026-12-09T10:00:00.000Z";
+export const labPublish = {
+  city: "Ouagadougou",
+  defaults: [gounghin, pissy, patteDoie],
+  added: [ouaga2000],
+  others: [ouaga2000],
+  serverTime: published,
+  contact: "Smart TV 43 pouces avec Wi-Fi. Contactez-moi au +226 00 00 00 27.",
+};
+export const labMine = {
+  intent: {
+    id: "int_tv43_a",
+    // The request's short reference (FQ48); the frames draw the illustrative « RCH-4827 ».
+    reference: "RCH7-K4TX",
+    state: "active" as const,
+    revision: 1,
+    product: {
+      kind: "family" as const,
+      entry_id: "fam_tv_43",
+      version: 1,
+      title: "Téléviseur 43 pouces",
+      archived: false,
+    },
+    requirements: [],
+    condition: "new" as const,
+    quantity: 1,
+    max_total_xof: 150_000,
+    zones: [gounghin, pissy, patteDoie],
+    description: "Je cherche un téléviseur neuf de 43 pouces, Smart TV avec Wi-Fi.",
+    accepts_alternatives: true,
+    warranty: "not_needed" as const,
+    photos: [],
+    eligible_branches: 3,
+    offers_received: 0,
+    version: 1,
+    expires_at: expires,
+    created_at: published,
+    updated_at: published,
+    server_time: "2026-12-02T10:20:00.000Z",
+  },
+  closedAt: "2026-12-02T14:10:00.000Z",
+  expiredRead: "2026-12-09T10:05:00.000Z",
+  /** Part 4e: F25's reopening on the 9th at 10:05, for seven days; and an extension read on the 8th
+   * at 10:05, for seven days from then. */
+  reopenedAt: "2026-12-09T10:05:00.000Z",
+  reopenedUntil: "2026-12-16T10:05:00.000Z",
+  extendedRead: "2026-12-08T10:05:00.000Z",
+  extendedUntil: "2026-12-15T10:05:00.000Z",
+  /** B08's list (built from components): the television in progress with 2 offers, a rice sack
+   * reserved, and, in its history, a fan closed and a phone expired. */
+  items: [
+    {
+      id: "int_tv43_a",
+      state: "active" as const,
+      title: "Téléviseur 43 pouces",
+      quantity: 1,
+      offersReceived: 2,
+      expiresAt: expires,
+      updatedAt: published,
+    },
+    {
+      id: "int_riz_25",
+      state: "reserved" as const,
+      title: "Riz parfumé 25 kg",
+      quantity: 2,
+      offersReceived: 3,
+      expiresAt: "2026-12-07T09:00:00.000Z",
+      updatedAt: "2026-12-02T09:30:00.000Z",
+    },
+    {
+      id: "int_ventilo",
+      state: "closed" as const,
+      title: "Ventilateur sur pied",
+      quantity: 1,
+      offersReceived: 1,
+      expiresAt: "2026-12-05T08:00:00.000Z",
+      updatedAt: "2026-11-30T16:45:00.000Z",
+    },
+    {
+      id: "int_tel",
+      state: "expired" as const,
+      title: "Téléphone Android 128 Go",
+      quantity: 1,
+      offersReceived: 0,
+      expiresAt: "2026-11-28T11:00:00.000Z",
+      updatedAt: "2026-11-21T11:00:00.000Z",
+    },
+  ],
+  listTime: "2026-12-02T10:20:00.000Z",
+};
+
+/** Demandes' data (slice 5), as handoff 3's part 2 F16 to F21 draw it at Maison Awa · Gounghin: Ben's
+ * request for a 43-inch television, any brand, Smart TV and Wi-Fi required, new, quantity 1, which
+ * reached the branch through its registered TCL (new, active, available); its offer at 135 000 F CFA
+ * with 12 months' warranty, valid until 4 décembre à 18 h; the request expiring on 9 décembre à 10 h.
+ * No budget, name or phone exists here (T8); the buyer's reference photo is shown by its labelled
+ * private placeholder (no image is invented, FQ19). In the shapes src/api/leads.ts keeps. */
+const leadTcl = labProducts.registered[0] ?? registration("bpr_tcl", tcl, "active", "available");
+const leadMatch = { registration: leadTcl.id, variant: tcl, condition: "new" as const, alternative: false };
+const leadRequirements = [
+  { key: "ecran_pouces", label: "Écran", display: "43 pouces", importance: "required" as const },
+  { key: "smart_tv", label: "Smart TV", display: "Oui", importance: "required" as const, yes: true },
+  { key: "wifi", label: "Wi-Fi", display: "Oui", importance: "required" as const, yes: true },
+  // F17's preference row ("Résolution · préférence"), with a value: a lead never carries "Je ne sais pas".
+  { key: "resolution", label: "Résolution", display: "4K", importance: "preferred" as const },
+];
+const leadBase = {
+  id: "int_tv43",
+  // The request's short reference (FQ48), as the server draws one; the frames' « RCH-4827 » is an
+  // illustration that the contract's pattern doesn't allow.
+  reference: "RCH7-K4TX",
+  state: "open" as const,
+  quantity: 1,
+  condition: "new" as const,
+  zone: "Gounghin",
+  expiresAt: "2026-12-09T10:00:00.000Z",
+  receivedAt: "2026-12-02T08:40:00.000Z",
+  requirements: leadRequirements,
+  matches: [leadMatch],
+};
+const leadDetail = {
+  ...leadBase,
+  revision: 1,
+  product: { kind: "family" as const, title: "Téléviseur 43 pouces" },
+  description: "Je cherche un téléviseur neuf de 43 pouces, Smart TV avec Wi-Fi.",
+  acceptsAlternatives: true,
+  warranty: "not_needed" as const,
+  photos: [{ id: "upl_tv43_reference", url: "" }],
+  offers: [] as { id: string; version: number; state: "sent" | "to_reconfirm" | "ended" }[],
+  threadId: null as string | null,
+  serverTime: "2026-12-02T09:30:00.000Z",
+};
+const leadOffer = {
+  id: "off_tv43",
+  version: 1,
+  state: "sent" as const,
+  intentId: "int_tv43",
+  intentRevision: 1,
+  variant: tcl,
+  condition: "new" as const,
+  alternative: false,
+  quantity: 1,
+  unitPrice: 135_000,
+  fees: 0,
+  total: 135_000,
+  validUntil: "2026-12-04T18:00:00.000Z",
+  warrantyMonths: 12,
+  feeLines: [] as { label: string; amount: number }[],
+  note: null,
+  photoIds: [] as string[],
+  sentAt: "2026-12-02T09:20:00.000Z",
+  threadId: null as string | null,
+  serverTime: "2026-12-02T09:30:00.000Z",
+};
+export const labLeads = {
+  registrations: labProducts.registered,
+  serverTime: "2026-12-02T09:30:00.000Z",
+  /** F16's card, and the list's other cards in their states (built from components). */
+  list: [{ ...leadBase, title: "Téléviseur 43 pouces" }],
+  states: [
+    { ...leadBase, title: "Téléviseur 43 pouces" },
+    { ...leadBase, id: "int_tv50", reference: "M4QA-7WZE", title: "Téléviseur 50 pouces", offerState: "sent" as const },
+    {
+      ...leadBase,
+      id: "int_tv32",
+      reference: "B9DK-3TSN",
+      title: "Téléviseur 32 pouces",
+      offerState: "to_reconfirm" as const,
+      quantity: 2,
+    },
+    { ...leadBase, id: "int_tv55", reference: "H6PX-2CRV", title: "Téléviseur 55 pouces", state: "paused" as const },
+    {
+      ...leadBase,
+      id: "int_tv40",
+      reference: "Z8LF-5GUY",
+      title: "Téléviseur 40 pouces",
+      state: "ended" as const,
+      offerState: "ended" as const,
+    },
+  ],
+  /** F17: open, nothing sent yet. */
+  open: leadDetail,
+  /** F18: the request's version 2, for 2, after the offer for version 1. */
+  reconfirm: {
+    ...leadDetail,
+    revision: 2,
+    quantity: 2,
+    offers: [{ id: "off_tv43", version: 1, state: "to_reconfirm" as const }],
+  },
+  /** F19: seen a minute after its expiry, by the server's time. */
+  expired: { ...leadDetail, serverTime: "2026-12-09T10:01:00.000Z" },
+  /** F20: answered. */
+  answered: { ...leadDetail, offers: [{ id: "off_tv43", version: 1, state: "sent" as const }] },
+  /** F21: ended, its offer readable. */
+  closed: { ...leadDetail, state: "ended" as const, offers: [{ id: "off_tv43", version: 1, state: "ended" as const }] },
+  /** "Demande en pause" (built from components). */
+  paused: { ...leadDetail, state: "paused" as const },
+  offer: leadOffer,
+  offerToReconfirm: { ...leadOffer, state: "to_reconfirm" as const },
+  offerEnded: { ...leadOffer, state: "ended" as const },
+};
+
+/** M06's data (slice 6a): F22's form as handoff 3's part 2 draws it (the stock confirmed,
+ * 135 000 F CFA, 12 months, 24 hours), F37's counts for the TCL, the offer in the states drawn from
+ * components, and Offres' list, newest sent first. */
+const offerCard = (id: string, state: OfferStateWord, sentAt: string, more: object = {}) => ({
+  id,
+  version: 1,
+  intentId: "int_tv43",
+  state,
+  variant: tcl,
+  condition: "new" as const,
+  alternative: false,
+  quantity: 1,
+  total: 135_000,
+  validUntil: "2026-12-04T18:00:00.000Z",
+  sentAt,
+  ...more,
+});
+type OfferStateWord = "sent" | "to_reconfirm" | "declined" | "withdrawn" | "expired" | "ended" | "reserved";
+export const labOffers = {
+  fields: {
+    registration: leadTcl.id,
+    confirmed: true,
+    unitPrice: "135000",
+    fees: "0",
+    warranty: "12",
+    validity: "day",
+  },
+  stock: {
+    variant: { id: tcl.id, label: tcl.title },
+    condition: "new" as const,
+    counts: { on_hand: 50, free: 15, reserved: 5, pooled: 30 },
+    version: 3,
+    updated_at: "2026-12-02T08:00:00.000Z",
+  },
+  declined: { ...leadOffer, state: "declined" as const },
+  withdrawn: { ...leadOffer, state: "withdrawn" as const },
+  expired: {
+    ...leadOffer,
+    state: "expired" as const,
+    validUntil: "2026-12-02T09:00:00.000Z",
+  },
+  list: [
+    offerCard("off_tv43", "sent", "2026-12-02T09:20:00.000Z"),
+    offerCard("off_tv32", "to_reconfirm", "2026-12-02T08:55:00.000Z", {
+      intentId: "int_tv32",
+      variant: hisense,
+      total: 249_000,
+    }),
+    offerCard("off_tv50", "declined", "2026-12-01T17:10:00.000Z", { intentId: "int_tv50" }),
+    offerCard("off_tv40", "withdrawn", "2026-12-01T11:00:00.000Z", { intentId: "int_tv40" }),
+    offerCard("off_tv55", "expired", "2026-11-30T15:30:00.000Z", {
+      intentId: "int_tv55",
+      validUntil: "2026-12-01T15:00:00.000Z",
+    }),
+  ],
+};
+
+/** B09's data (slice 6b), as handoff 0's F03 and handoff 3's part 1 F29 to F34 draw Ben's comparison
+ * for his television: the Hisense at Wend Électronique · Pissy for 125 000 F CFA with 6 months, and
+ * the TCL at Maison Awa · Gounghin for 135 000 F CFA with 12 months, both new, without fees and
+ * valid until 4 December at 18 h, read on 2 December at 10:20, in the shapes src/api/matches.ts
+ * keeps. F30 offers the TCL in place of the Hisense; F31's request asks for 2 since 13:30; F33's
+ * Hisense went to 135 000 F CFA at 13:40; F34 reads it after its validity. No photo of the actual
+ * item: the labelled missing-photo state (FQ19, FQ56). */
+const wendPissy = { id: "br_wend_pissy", name: "Wend Électronique", zone: "Pissy" };
+const awaBranch = { id: "br_maison_awa_gounghin", name: "Maison Awa", zone: "Gounghin" };
+/** Maison Awa's other branch (part 6d, part 2): it writes from its lead, before any offer. */
+const boutiquePissy = { id: "br_boutique_awa_pissy", name: "Boutique Awa", zone: "Pissy" };
+const theirTerms = (variant: typeof hisenseModel, total: number, warrantyMonths: number) => ({
+  variant,
+  condition: "new" as const,
+  alternative: false,
+  unitPrice: total,
+  fees: [] as { label: string; amount: number }[],
+  total,
+  validUntil: "2026-12-04T18:00:00.000Z",
+  warrantyMonths,
+});
+type TheirState = "active" | "to_reconfirm" | "withdrawn" | "expired" | "declined" | "reserved" | "suspended";
+const theirOffer = (
+  id: string,
+  branch: typeof wendPissy,
+  terms: ReturnType<typeof theirTerms>,
+  receivedAt: string,
+) => ({
+  ...terms,
+  id,
+  version: 1,
+  intentId: "int_tv43_a",
+  intentRevision: 1,
+  branch,
+  quantity: 1,
+  photos: [] as { id: string; url: string }[],
+  state: "active" as TheirState,
+  receivedAt,
+  revisedAt: null as string | null,
+  previous: null as (ReturnType<typeof theirTerms> & { version: number; quantity: number | null }) | null,
+  threadId: null as string | null,
+});
+const hisenseOffer = theirOffer(
+  "off_tv43_wend",
+  wendPissy,
+  theirTerms(hisenseModel, 125_000, 6),
+  "2026-12-02T09:10:00.000Z",
+);
+const tclOffer = theirOffer("off_tv43_awa", awaBranch, theirTerms(tclModel, 135_000, 12), "2026-12-02T09:40:00.000Z");
+const compareRequest = {
+  reference: "RCH7-K4TX",
+  title: "Téléviseur 43 pouces",
+  revision: 1,
+  quantity: 1,
+  acceptsAlternatives: true,
+};
+export const labCompare = {
+  now: "2026-12-02T10:20:00.000Z",
+  budget: { amount: 150_000, quantity: 1 },
+  request: compareRequest,
+  offers: [hisenseOffer, tclOffer],
+  /** F30: the TCL, for a request that named the Hisense and welcomes alternatives. */
+  alternativeRequest: { ...compareRequest, title: hisenseModel.title },
+  alternative: { ...tclOffer, alternative: true },
+  /** F31: the request edited to 2 articles; both offers wait for their shop. */
+  edited: { ...compareRequest, revision: 2, quantity: 2 },
+  editedBudget: { amount: 150_000, quantity: 2 },
+  waiting: [hisenseOffer, tclOffer].map((one) => ({ ...one, state: "to_reconfirm" as const })),
+  /** F32: the Hisense withdrawn after the edit; built from components, declined by Ben. */
+  withdrawn: { ...hisenseOffer, state: "withdrawn" as TheirState },
+  declined: { ...hisenseOffer, state: "declined" as TheirState },
+  /** F33: the Hisense revised at 13:40, read at 13:45. */
+  revised: {
+    ...hisenseOffer,
+    ...theirTerms(hisenseModel, 135_000, 6),
+    version: 2,
+    revisedAt: "2026-12-02T13:40:00.000Z",
+    previous: { ...theirTerms(hisenseModel, 125_000, 6), version: 1, quantity: 1 },
+  },
+  revisedNow: "2026-12-02T13:45:00.000Z",
+  /** F34: read on 4 December at 18:05, five minutes after its validity. */
+  expiredNow: "2026-12-04T18:05:00.000Z",
+};
+
+/** B22's data (slice 7a), as handoff 3's part 1 F37 to F43 draw Ben's reservation of the Hisense at
+ * Wend Électronique · Pissy: reviewed and reserved on 2 December at 14 h, to collect before 3 December
+ * at 14 h, 125 000 F CFA paid at the counter and nothing before; read at 14:05. F40: the Hisense went
+ * to 135 000 F CFA before he reserved; F42: its last unit went first. F39 reads it at 14:01 on
+ * 3 December; F41 after Ben cancelled it; F43 after Wend Électronique was suspended. The request,
+ * valid until 9 December at 10 h, may resume. In the shapes src/api/reservations.ts keeps; the
+ * reference is the contract's pattern, not F39's « R-3218 ». */
+const wendPickup = {
+  address: "Pissy · rue du marché · Ouagadougou",
+  landmark: "rue du marché",
+  hours: (["monday", "tuesday", "wednesday", "thursday", "friday", "saturday"] as const).map((day) => ({
+    day,
+    opens: "08:00",
+    closes: "18:00",
+  })),
+};
+const reservedProduct = { variant: hisenseModel, condition: "new" as const, alternative: false };
+const reservePreview = {
+  branch: wendPissy,
+  product: reservedProduct,
+  quantity: 1,
+  total: 125_000,
+  amountDue: 125_000,
+  deadline: "2026-12-03T14:00:00.000Z",
+  pickup: wendPickup,
+  serverTime: "2026-12-02T14:00:00.000Z",
+};
+const benReservation = {
+  id: "res_tv43_wend",
+  reference: "R3K8-4TXD",
+  state: "reserved" as "reserved" | "cancelled" | "expired" | "collected" | "resolved",
+  branch: wendPissy,
+  product: reservedProduct,
+  quantity: 1,
+  total: 125_000,
+  amountDue: 125_000,
+  deadline: "2026-12-03T14:00:00.000Z",
+  onHold: false,
+  createdAt: "2026-12-02T14:00:00.000Z",
+  version: 1,
+  intentId: "int_tv43_a",
+  offerId: hisenseOffer.id,
+  offerVersion: 1,
+  unitPrice: 125_000,
+  fees: [] as { label: string; amount: number }[],
+  pickup: wendPickup,
+  standing: "active" as "active" | "suspended",
+  threadId: "thr_tv43_wend" as string | null,
+  purchaseId: "pur_tv43_wend",
+  serverTime: "2026-12-02T14:05:00.000Z",
+};
+export const labReserve = {
+  now: "2026-12-02T14:00:00.000Z",
+  offer: hisenseOffer,
+  preview: reservePreview,
+  /** F40: the Hisense at 135 000 F CFA since 13:55, Ben having seen 125 000 F CFA on B09. */
+  revised: {
+    ...hisenseOffer,
+    ...theirTerms(hisenseModel, 135_000, 6),
+    version: 2,
+    revisedAt: "2026-12-02T13:55:00.000Z",
+    previous: { ...theirTerms(hisenseModel, 125_000, 6), version: 1, quantity: 1 },
+  },
+  revisedPreview: { ...reservePreview, total: 135_000, amountDue: 135_000 },
+  seenTotal: 125_000,
+  reservation: benReservation,
+  readAt: "2026-12-02T14:05:00.000Z",
+  /** F39: read a minute after its deadline. */
+  expiredAt: "2026-12-03T14:01:00.000Z",
+  /** F41: cancelled by Ben at 15 h, read then. */
+  cancelled: { ...benReservation, state: "cancelled" as const, version: 2, serverTime: "2026-12-02T15:00:00.000Z" },
+  cancelledAt: "2026-12-02T15:00:00.000Z",
+  /** F43: Wend Électronique suspended since; still to collect until its deadline (FQ46). */
+  suspended: { ...benReservation, standing: "suspended" as const },
+  request: { state: "active" as const, expiresAt: "2026-12-09T10:00:00.000Z", title: "Téléviseur 43 pouces" },
+};
+
+/** A variant as the list keeps its photo (src/api/reservations.ts `ownReservation`): the fixtures'
+ * have none, so the card shows the labelled placeholder (FQ19, FQ56). */
+const listPhoto = (variant: { id: string; title: string }) => ({
+  kind: "variant" as const,
+  id: variant.id,
+  title: variant.title,
+  attributes: [],
+  required: [],
+});
+
+/** B23 / Mon retrait (slice 8a), as handoff 3's part 1 F44 to F48 draw it: Ben's Hisense at Wend
+ * Électronique · Pissy, to collect before 3 December at 14 h. Read at 11 h (F44, the code shown after
+ * the check, and before it: D5), a minute after its deadline (F45), handed over at 12 h (F46), held
+ * by a case (F47), and opened offline at 11 h after a refresh at 10:55 (F48). The code is visibly
+ * fictional, as handoff 3 drew it (T13). */
+export const labPickup = {
+  reservation: benReservation,
+  readyAt: "2026-12-03T11:00:00.000Z",
+  code: "000027",
+  expiredAt: "2026-12-03T14:01:00.000Z",
+  collected: { ...benReservation, state: "collected" as const, version: 2, serverTime: "2026-12-03T12:05:00.000Z" },
+  handedOverAt: "2026-12-03T12:00:00.000Z",
+  collectedAt: "2026-12-03T12:05:00.000Z",
+  held: { ...benReservation, onHold: true, version: 2, serverTime: "2026-12-03T11:15:00.000Z" },
+  cancelled: { ...benReservation, state: "cancelled" as const, version: 2 },
+  heldAt: "2026-12-03T11:15:00.000Z",
+  refreshedAt: "2026-12-03T10:55:00.000Z",
+  offlineAt: "2026-12-03T11:00:00.000Z",
+};
+
+/** B24 / Mon reçu (slice 8c), as handoff 3's part 1 F49 and F50 draw it: Ben's Hisense handed over at
+ * Wend Électronique · Pissy on 3 December at 12 h, 125 000 F CFA paid at the counter against the shop's
+ * receipt A-3218 and nothing online; read at 12:05 (F49), and with Ben's review of 12:10 read at 12:15
+ * (F50). Built from components: the same review hidden by Studio (FQ91), answered by the shop that
+ * evening, and a purchase that can't be reviewed (FQ87). In the shape src/api/receipt.ts keeps. */
+const benPurchase = {
+  id: "pur_tv43_wend",
+  reference: "R3K8-4TXD",
+  state: "collected" as "ready" | "collected" | "cancelled",
+  onHold: false,
+  reservationId: "res_tv43_wend",
+  receipt: {
+    product: { variant: hisenseModel, condition: "new" as const },
+    quantity: 1,
+    branch: { name: wendPissy.name, zone: wendPissy.zone },
+    warrantyMonths: 6,
+    fees: [] as { label: string; amount: number }[],
+    total: 125_000,
+    paidAtCounter: 125_000,
+    paidOnline: 0,
+    outstanding: 0,
+    counterReference: "A-3218" as string | null,
+    handedOverAt: "2026-12-03T12:00:00.000Z",
+  },
+  review: null as {
+    ratings: { priceCompliance: number; accuracy: number; availability: number; service: number; collection: number };
+    text: string | null;
+    createdAt: string;
+    hidden: boolean;
+    response: { text: string; respondedAt: string } | null;
+  } | null,
+  reviewable: true,
+  serverTime: "2026-12-03T12:05:00.000Z",
+};
+const benReview = {
+  ratings: { priceCompliance: 5, accuracy: 5, availability: 4, service: 5, collection: 4 },
+  text: "Produit conforme, retrait bien organisé." as string | null,
+  createdAt: "2026-12-03T12:10:00.000Z",
+  hidden: false,
+  response: null as { text: string; respondedAt: string } | null,
+};
+const reviewedPurchase = {
+  ...benPurchase,
+  review: benReview,
+  reviewable: false,
+  serverTime: "2026-12-03T12:15:00.000Z",
+};
+export const labReceipt = {
+  purchase: benPurchase,
+  readAt: "2026-12-03T12:05:00.000Z",
+  /** F49 filled in: Ben's five scores and his words, before « Publier mon avis ». */
+  ratings: benReview.ratings,
+  text: "Produit conforme, retrait bien organisé.",
+  /** The same words with a number in them, which the server refuses (T13): synthetic, as T60 asks. */
+  refusedText: "Produit conforme. Appelez-moi au 00 00 00 27.",
+  reviewed: reviewedPurchase,
+  reviewedAt: "2026-12-03T12:15:00.000Z",
+  hidden: { ...reviewedPurchase, review: { ...benReview, hidden: true }, serverTime: "2026-12-04T09:00:00.000Z" },
+  hiddenAt: "2026-12-04T09:00:00.000Z",
+  answered: {
+    ...reviewedPurchase,
+    review: {
+      ...benReview,
+      response: {
+        text: "Merci pour votre avis. Toute l’équipe de Wend Électronique vous attend pour vos prochains achats.",
+        respondedAt: "2026-12-03T17:30:00.000Z",
+      },
+    },
+    serverTime: "2026-12-03T18:00:00.000Z",
+  },
+  answeredAt: "2026-12-03T18:00:00.000Z",
+  notReviewable: { ...benPurchase, reviewable: false },
+  /** Built from components: the same Hisense with the offer's two fees, « Installation » and a long
+   * label as a shop may write one (ux §27's realistic lengths), in the 132 000 F CFA paid at the
+   * counter, and a year's warranty. */
+  withFees: {
+    ...benPurchase,
+    receipt: {
+      ...benPurchase.receipt,
+      warrantyMonths: 12,
+      fees: [
+        { label: "Installation", amount: 5_000 },
+        { label: "Livraison et mise en service à domicile dans Ouagadougou", amount: 2_000 },
+      ],
+      total: 132_000,
+      paidAtCounter: 132_000,
+    },
+  },
+};
+
+/** B22 / Mes réservations and B04 / Retrait du jour (slice 7b), as handoff 3's part 1 F38 and F01 draw
+ * them: Ben's Hisense at Wend Électronique · Pissy, to collect before 3 December at 14 h, read that
+ * morning at 9 h. Built from components: the history (a reservation that lapsed, one cancelled, one
+ * collected) with nothing to collect, and the list kept offline. */
+const ownOf = (one: typeof benReservation) => ({
+  id: one.id,
+  reference: one.reference,
+  state: one.state,
+  branch: one.branch,
+  title: one.product.variant.title,
+  photo: listPhoto(one.product.variant),
+  condition: one.product.condition as "new" | "used",
+  quantity: one.quantity,
+  amountDue: one.amountDue,
+  deadline: one.deadline,
+  onHold: one.onHold,
+});
+const benDue = ownOf(benReservation);
+export const labMyReservations = {
+  /** F01 and F38: the morning of the pickup. */
+  now: "2026-12-03T09:00:00.000Z",
+  due: [benDue],
+  /** The history, newest first: the Hisense that lapsed on 3 December at 14 h, read at 15 h; a TCL at
+   * Maison Awa cancelled on 1 December; a rice sack collected at Boutique Awa · Pissy on 28 November. */
+  historyNow: "2026-12-03T15:00:00.000Z",
+  history: [
+    benDue,
+    {
+      ...benDue,
+      id: "res_tv43_awa",
+      reference: "M4PX-7KQD",
+      state: "cancelled" as const,
+      branch: awaBranch,
+      title: tclModel.title,
+      photo: listPhoto(tclModel),
+      amountDue: 119_000,
+      deadline: "2026-12-02T10:00:00.000Z",
+    },
+    {
+      ...benDue,
+      id: "res_riz_awa_pissy",
+      reference: "T2NV-9HRC",
+      state: "collected" as const,
+      branch: boutiquePissy,
+      title: "Riz parfumé · sac de 25 kg",
+      photo: listPhoto({ id: "var_riz_25", title: "Riz parfumé · sac de 25 kg" }),
+      quantity: 2,
+      amountDue: 0,
+      deadline: "2026-11-29T18:00:00.000Z",
+    },
+  ],
+  /** Kept offline: the list read on 3 December at 8 h, shown at 9 h with no connection. */
+  keptAt: "2026-12-03T08:00:00.000Z",
+};
+
+/** M12 · Réservations (slice 7c), as handoff 3's part 2 F28 and F29 draw them at Maison Awa ·
+ * Gounghin, read on 2 December at 11 h: a cotton polo in size M reserved until 3 December at 14 h, and
+ * another whose hold passed on 2 December at 10 h, its unit back in free stock. Built from components:
+ * a reservation a support case holds, one whose line's stock falls short (spec §9), one the buyer
+ * cancelled, one handed over, one a case closed; the list kept offline, or not read with nothing
+ * kept; a link to a reservation the list doesn't hold. In the shape src/api/reservations.ts keeps. */
+const shopPolo = {
+  id: "res_polo_m_1",
+  reference: "R3K8-4TXD",
+  state: "reserved" as const,
+  variantId: poloM.id,
+  title: poloM.title,
+  attributes: poloM.attributes,
+  condition: "new" as const,
+  quantity: 1,
+  amountDue: 2_500,
+  deadline: "2026-12-03T14:00:00.000Z",
+  onHold: false,
+  stockException: false,
+  purchaseId: "pur_polo_m_1",
+};
+const shopPoloExpired = {
+  ...shopPolo,
+  id: "res_polo_m_2",
+  purchaseId: "pur_polo_m_2",
+  reference: "R3K7-9MWA",
+  state: "expired" as const,
+  deadline: "2026-12-02T10:00:00.000Z",
+};
+const shopHeld = {
+  ...shopPolo,
+  id: "res_polo_s_1",
+  purchaseId: "pur_polo_s_1",
+  reference: "H6PD-2QNC",
+  attributes: poloS.attributes,
+  onHold: true,
+  deadline: "2026-12-02T09:00:00.000Z",
+};
+const shopShort = {
+  ...shopPolo,
+  id: "res_tcl_1",
+  purchaseId: "pur_tcl_1",
+  reference: "T9WX-3LBM",
+  variantId: tcl.id,
+  title: tcl.title,
+  attributes: tcl.attributes,
+  amountDue: 119_000,
+  deadline: "2026-12-03T18:00:00.000Z",
+  stockException: true,
+};
+export const labShopReservations = {
+  now: "2026-12-02T11:00:00.000Z",
+  /** F28: one to collect, one expired. */
+  list: [shopPolo, shopPoloExpired],
+  /** F29: the expired one. */
+  released: shopPoloExpired,
+  /** Alone, each at its foot: the one a case holds, the TCL whose line's count fell short. */
+  held: shopHeld,
+  short: shopShort,
+  /** Held by a case past its deadline (the case decides it), a TCL whose line's count fell short, one
+   * cancelled by its buyer, two polos handed over, one a case closed. */
+  exceptions: [
+    shopHeld,
+    shopShort,
+    { ...shopPoloExpired, id: "res_polo_m_3", reference: "C4ZN-8RTK", state: "cancelled" as const },
+    {
+      ...shopPolo,
+      id: "res_polo_m_4",
+      reference: "P2LQ-6VHD",
+      state: "collected" as const,
+      quantity: 2,
+      amountDue: 0,
+      deadline: "2026-12-01T18:00:00.000Z",
+    },
+    {
+      ...shopPolo,
+      id: "res_polo_s_2",
+      reference: "K5RD-7WTB",
+      attributes: poloS.attributes,
+      state: "resolved" as const,
+      deadline: "2026-11-30T18:00:00.000Z",
+    },
+  ],
+  /** Kept offline: the list read at 10 h 30, shown at 11 h with no connection. */
+  keptAt: "2026-12-02T10:30:00.000Z",
+};
+
+/** M16 and M17 · the counter (slice 8b) at Maison Awa · Gounghin on 2 December at 15 h, as handoff 3's
+ * part 2 F30 to F36 and handoff 0's F21 draw it: the polo in size M to hand over before 3 December at
+ * 14 h, 2 500 F CFA to collect; one handed over at 14 h 10 by the cashier, the shop's receipt A-3218;
+ * the polo in size S a case holds. Board items in src/api/purchases.ts `ShopPurchase`'s shape, the
+ * counter's in `CounterPurchase`'s. No code anywhere (T13): the cashier types it. */
+const counterReady = {
+  id: "pur_polo_m_1",
+  reference: "R3K8-4TXD",
+  state: "ready" as const,
+  title: poloM.title,
+  quantity: 1,
+  amountDue: 2_500,
+  onHold: false,
+  deadline: "2026-12-03T14:00:00.000Z",
+  handedOverAt: null,
+};
+const counterCollected = {
+  ...counterReady,
+  id: "pur_polo_m_0",
+  reference: "A3K2-8QXF",
+  state: "collected" as const,
+  amountDue: 0,
+  deadline: "2026-12-02T18:00:00.000Z",
+  handedOverAt: "2026-12-02T14:10:00.000Z",
+};
+const counterHeld = {
+  ...counterReady,
+  id: "pur_polo_s_1",
+  reference: "H6PD-2QNC",
+  title: poloS.title,
+  onHold: true,
+  deadline: "2026-12-02T09:00:00.000Z",
+};
+const atCounter = {
+  id: "pur_polo_m_1",
+  reference: "R3K8-4TXD",
+  state: "ready" as const,
+  branch: { id: "br_awa_gounghin", name: "Maison Awa", zone: "Gounghin" },
+  title: poloM.title,
+  attributes: poloM.attributes,
+  condition: "new" as const,
+  quantity: 1,
+  amountDue: 2_500,
+  onHold: false,
+  reservationId: "res_polo_m_1",
+  deadline: "2026-12-03T14:00:00.000Z",
+  receipt: null,
+  handedOverBy: null,
+  serverTime: "2026-12-02T15:00:00.000Z",
+};
+export const labCounter = {
+  now: "2026-12-02T15:00:00.000Z",
+  /** M16: one to hand over, one handed over, one a case holds. */
+  board: [counterReady, counterCollected, counterHeld],
+  /** The counter's search: the one to hand over, found by its reference. */
+  found: counterReady,
+  /** M17: the polo in size M before its handover. */
+  ready: atCounter,
+  /** F35: handed over at 14 h 10 by the cashier, the shop's receipt A-3218. */
+  collected: {
+    ...atCounter,
+    id: "pur_polo_m_0",
+    reference: "A3K2-8QXF",
+    state: "collected" as const,
+    amountDue: 0,
+    receipt: {
+      paidAtCounter: 2_500,
+      paidOnline: 0,
+      handedOverAt: "2026-12-02T14:10:00.000Z",
+      counterReceiptReference: "A-3218",
+    },
+    handedOverBy: "cashier" as const,
+  },
+  /** Remise suspendue: the polo in size S, a case holding it. */
+  held: {
+    ...atCounter,
+    id: "pur_polo_s_1",
+    reference: "H6PD-2QNC",
+    title: poloS.title,
+    attributes: poloS.attributes,
+    onHold: true,
+    reservationId: "res_polo_s_1",
+    deadline: "2026-12-02T09:00:00.000Z",
+  },
+  /** F21: a code as the cashier typed it, and the shop's receipt number. Made up, nobody's (T13). */
+  enteredCode: "123456",
+  receiptNumber: "A-3218",
+  /** F33: a code that doesn't match, as the cashier typed it. Made up, nobody's (T13). */
+  typedCode: "000027",
+  /** F36: the last try, at 14 h 10. */
+  lastTry: "2026-12-02T14:10:00.000Z",
+  /** Trop d’essais: the seconds the server gives to wait. */
+  waitSeconds: 540,
+};
+
+/** B09 / Conversation and M06 / Conversation (slice 6c), as handoff 3's part 1 F35 and F36 and part 2
+ * F27 draw them: Ben asks Maison Awa · Gounghin about its TCL at 12:40 on 2 December, the branch
+ * answers at 12:45, read at 12:50; F36 the question alone. Built from components: the thread read
+ * only, a message Mon Bro hid, words that look like contact details, a send not confirmed. */
+const threadLine = (id: string, author: "buyer" | "branch", body: string, sentAt: string, hidden = false) => ({
+  id,
+  author,
+  // A hidden message comes without its words, on both sides (spec §19).
+  body: hidden ? "" : body,
+  hidden,
+  sentAt,
+});
+const threadQuestion = threadLine(
+  "msg_tv43_1",
+  "buyer",
+  "La garantie de 12 mois figure-t-elle sur le reçu ?",
+  "2026-12-02T12:40:00.000Z",
+);
+const threadAnswer = threadLine(
+  "msg_tv43_2",
+  "branch",
+  "Oui, la garantie de 12 mois sera indiquée sur votre reçu.",
+  "2026-12-02T12:45:00.000Z",
+);
+export const labThread = {
+  now: "2026-12-02T12:50:00.000Z",
+  offer: { ...tclOffer, threadId: "thr_tv43_awa" },
+  request: compareRequest,
+  offersReceived: 2,
+  answered: [threadQuestion, threadAnswer],
+  waiting: [threadQuestion],
+  hidden: [threadQuestion, threadLine("msg_tv43_2", "branch", "", "2026-12-02T12:45:00.000Z", true)],
+  /** A number written out: said, never refused (the api lane's rule). */
+  contact: "Vous pouvez m’appeler au 70 00 00 00 ?",
+  /** M06's side: Maison Awa's own offer on the lead, as F27 draws it. */
+  lead: leadDetail,
+  leadOffer: { ...leadOffer, threadId: "thr_tv43_awa" },
+  /** Part 6d (built from components): Ben reports Maison Awa's answer, « Coordonnées personnelles »
+   * chosen; then reported and thanked. Maison Awa reports Ben's question, « Autre motif » with its
+   * note. */
+  reporting: { open: threadAnswer.id, reason: "contact_details" as const },
+  reported: { reported: [threadAnswer.id], thanked: threadAnswer.id },
+  proReporting: {
+    open: threadQuestion.id,
+    reason: "other" as const,
+    note: "L’acheteur demande à payer en dehors de l’application.",
+  },
+  /** Part 6d, part 2 (built from components): B08, read at 12:50, lists the request's three
+   * conversations, the newest message first: Maison Awa's on its offer (12:45); Boutique Awa · Pissy's,
+   * opened from its lead before any offer (11:05); Kiosque Ténin · Patte d’Oie's, opened from its lead,
+   * with no offer and no message, closed since the request ended for it. */
+  conversations: [
+    {
+      id: "thr_tv43_awa",
+      intentId: "int_tv43_a",
+      branch: awaBranch,
+      state: "open" as const,
+      lastMessageAt: threadAnswer.sentAt,
+    },
+    {
+      id: "thr_tv43_boutique",
+      intentId: "int_tv43_a",
+      branch: boutiquePissy,
+      state: "open" as const,
+      lastMessageAt: "2026-12-02T11:05:00.000Z",
+    },
+    {
+      id: "thr_tv43_tenin",
+      intentId: "int_tv43_a",
+      branch: { id: "br_kiosque_tenin_patte_doie", name: "Kiosque Ténin", zone: "Patte d’Oie" },
+      state: "read_only" as const,
+      lastMessageAt: null,
+    },
+  ],
+  /** Boutique Awa's message from its lead, with no offer (B09-conversation-sans-offre). */
+  boutique: boutiquePissy,
+  fromLead: [
+    threadLine(
+      "msg_tv43_3",
+      "branch",
+      "Bonjour, nous avons aussi ce téléviseur à Pissy. Souhaitez-vous une offre ?",
+      "2026-12-02T11:05:00.000Z",
+    ),
+  ],
+  /** Part 6d, part 3 (built from components; M06-conversation-sans-offre): Maison Awa · Gounghin
+   * writes from its open lead before any offer (11:05), and Ben answers (11:20). */
+  leadOpened: { ...leadDetail, threadId: "thr_tv43_awa" },
+  proFromLead: [
+    threadLine(
+      "msg_tv43_4",
+      "branch",
+      "Bonjour, nous avons ce téléviseur en stock à Gounghin. Souhaitez-vous une offre ?",
+      "2026-12-02T11:05:00.000Z",
+    ),
+    threadLine("msg_tv43_5", "buyer", "Oui, avec une garantie si possible.", "2026-12-02T11:20:00.000Z"),
+  ],
+};

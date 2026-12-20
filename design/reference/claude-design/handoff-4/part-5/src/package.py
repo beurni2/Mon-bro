@@ -1,0 +1,45 @@
+from parts import *
+from typography import french_text,french_markup
+from pathlib import Path
+from zipfile import ZipFile,ZIP_DEFLATED
+import json,shutil,subprocess,hashlib,importlib.metadata
+out=root/'export';book='Mon_Bro_Handoff_4_Part_5_Reservations.pdf';bundle='Mon_Bro_Design_Handoff_4_Part_5_Reservations.zip'
+pages=json.loads((out/'manifest.json').read_text())['artboards'];variants=json.loads((out/'variant-manifest.json').read_text())['artboards'];qa=json.loads((out/'qa-summary.json').read_text());assert qa['frames']==27 and not qa['javascript_errors'] and not qa['layout_findings']
+for n in ['assets/brand','src','sources']:(out/n).mkdir(parents=True,exist_ok=True)
+brand=[]
+for name,sha in [('Wordmark_Forest','f54d97f9e9f470bb1b4393ff00cacbc3e6f9dabf'),('Wordmark_Cream','add6d93a8f2987b4ef352b52a8a9dba8c6790658'),('Symbol_Forest','2f1baa409c8c0807941485a45febe866ffe7d278')]:
+ name='Mon_Bro_'+name+'.svg';data=(root/'assets/brand'/name).read_bytes();assert hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()==sha;(out/'assets/brand'/name).write_bytes(data);brand.append({'name':name,'sha':sha,'status':'unchanged supplied master'})
+css=(root/'src/gallery.css').read_text();wordmark=(root/'assets/brand/Mon_Bro_Wordmark_Forest.svg').read_text()
+def page(title,body):return '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+escape(title)+'</title><style>'+css+'</style></head><body><main>'+french_markup(body)+'</main></body></html>'
+def tile(p,variant=False):
+ return '<section class="board"><a href="'+p['html']+'" aria-label="'+escape(p['title'])+' — HTML"><img loading="lazy" src="'+p['png']+'" alt="'+escape(p['title'])+'"></a><div class="cardbody"><span class="tag">'+p['key']+'</span><h3>'+escape(p['title'])+'</h3><p class="dim">390 × '+str(p['height'])+' pt · PNG 2×'+(' · référence complémentaire' if variant else ' · contenu défilant' if p['height']>844 else '')+'</p><div class="files"><a href="'+p['html']+'">HTML</a><a href="'+p['png']+'">PNG</a><a href="'+(p['pdf'] if variant else book+'#page='+str(p['page']))+'">'+('PDF' if variant else 'PDF p. '+str(p['page']))+'</a></div></div></section>'
+sections=[]
+for a,b,title in [(0,6,'B22 · Réservations'),(6,10,'B23 · Retrait et code'),(10,22,'B24 · Reçu et avis'),(22,27,'B03 et B29 · Préférences Stage 1')]:sections.append('<h2>'+title+'</h2><div class="grid">'+''.join(tile(p) for p in pages[a:b])+'</div>')
+sections.append('<h2>Références complémentaires</h2><p>Les 27 cadres requis restent seuls dans le PDF principal. Ces quatre variantes complètent le résultat confirmé de B23, le libellé de frais et les lectures impossibles.</p><div class="grid">'+''.join(tile(p,True) for p in variants)+'</div>')
+head='<header>'+wordmark+'<h1>Design handoff 4, partie 5</h1><p>27 états acheteur · Réservations, retrait, reçu, avis et préférences</p><nav><a href="'+book+'">PDF · 27 cadres</a><a href="notes.html">Décisions et notes</a><a href="copy-decisions.json">Textes proposés</a></nav></header>'
+(out/'index.html').write_text(page('Mon Bro · Handoff 4, partie 5',head+''.join(sections)+'<footer><p>Texte PDF sélectionnable · HTML modifiable · Source Sans 3 et licence OFL incluses · Aucun nouveau token.</p></footer>'))
+notes=french_text((root/'notes.md').read_text());(out/'LIRE-MOI.md').write_text(notes)
+content=subprocess.check_output(['pandoc',str(out/'LIRE-MOI.md'),'-t','html5'],text=True)
+(out/'notes.html').write_text(page('Mon Bro · Notes du handoff 4, partie 5','<header>'+wordmark+'<nav><a href="index.html">Revenir aux cadres</a></nav></header><article>'+content+'</article>'))
+(out/'copy-decisions.json').write_text(json.dumps({'status':'French application copy proposed for founder review; not model-written runtime output','fee_inclusion':{'placement':'Below Payé au comptoir total, before the breakdown, inside the forest card','copy':'Frais déjà inclus dans ce montant.'},'public_review':{'placement':'After the comment and immediately before Publier mon avis','title':'Ton avis sera public','body':french_text(PUBLIC_COPY),'public_fields':['five ratings','comment','Achat vérifié badge with purchase month','one branch response'],'excluded_identity':'buyer account name'},'source_overrides':{'fee_fixture':'130000 XOF total, one Installation fee of 5000 XOF, 12-month warranty','uncertain_code':'No old code in B23 uncertain replacement state','archived_zone':'Pissy','onboarding_offline_reason':'Tu es hors ligne. Reconnecte-toi pour enregistrer.'},'new_tokens':[],'new_icons':[]},ensure_ascii=False,indent=2))
+shutil.copytree(root/'sources',out/'sources',dirs_exist_ok=True)
+for p in (root/'src').iterdir():
+ if p.is_file():shutil.copyfile(p,out/'src'/p.name)
+shutil.copyfile(root/'sources/expected-states.json',out/'state-index.json');shutil.copyfile(root/'brief-scope.md',out/'brief-scope.md');shutil.copyfile(root/'notes.md',out/'notes.md')
+sources=json.loads((root/'sources/source-register.json').read_text());sources['brand_masters']=brand;sources['precedence']='Current part 5 brief, current INVENTORY notes and buyer.json; December specs over earlier specs.';sources['design_references']=['Handoff 0 components','Handoff 1 B03 and B29','Handoff 3 part 1 replacement catalog B22–B24','Handoff 4 parts 3 and 4 native controls','27 build captures at evidence/main/47e05e3/app/shots'];(out/'source-manifest.json').write_text(json.dumps(sources,ensure_ascii=False,indent=2))
+(out/'fixtures.json').write_text(json.dumps({'reference_date':'2026-12-02','pickup_and_receipt_date':'2026-12-03','timezone':'Africa/Ouagadougou','product':PRODUCT,'branch':WEND,'reservation_reference':RES,'receipt_reference':RECEIPT,'created_at':'2026-12-02T14:00:00','pickup_deadline':'2026-12-03T14:00:00','handed_over':'2026-12-03T12:00:00','base_due_xof':125000,'paid_online_xof':0,'fee_case':{'total_counter_xof':130000,'fees':[{'label':'Installation','amount_xof':5000}],'warranty_months':12,'outstanding_xof':0},'base_warranty_months':6,'long_fee_label_reference':{'same_single_fee_xof':5000,'label':'Installation et réglage du téléviseur','display_lines':2},'pickup_code':{'surface':'B23 only','fictional':True,'current_fixture':'000027','confirmed_replacement_fixture':'000028','retained_in_lists_receipts_notifications_or_logs':False},'review':{'ratings':SCORES,'comment':COMMENT,'verified_month':'Décembre 2026','branch_response':RESPONSE,'branch_response_at':'2026-12-03T17:30:00','no_public_account_name':True},'preferences':{'saved_zones':ZONES,'draft_zones':OPEN_ZONES,'archived_zone':'Pissy','remaining_after_archival':['Gounghin','Patte d’Oie'],'guest_scope':'device only'}},ensure_ascii=False,indent=2))
+(out/'design-decisions.json').write_text(json.dumps({'new_tokens':[],'new_icons':[],'required_frames':27,'reference_variants':4,'main_pdf_pages':27,'fee_label':'Wrap label on left; amount right and unbroken; no ellipsis','fee_label_prefix':'Do not duplicate a leading Frais','fee_already_in_total':True,'review_disclosure_before_publish':True,'review_selected_edge_points':3,'score_target_points_min':48,'pickup_code_after_unknown_result':'Hide until authoritative validated result','stage1_unimplemented_cards':'Notifications and Confidentialité remain omitted per current INVENTORY'},ensure_ascii=False,indent=2))
+(out/'src/requirements.txt').write_text('\n'.join(n+'=='+importlib.metadata.version(n) for n in ['playwright','Pillow','fonttools','pypdf','PyMuPDF'])+'\n')
+(out/'src/REBUILD.md').write_text('The HTML files open locally with the included fonts. To rebuild, install requirements.txt; set MON_BRO_CHROMIUM to a Chromium executable (default /tmp/chromium); run render.py, then variants.py and verify.py from src/. The renderer creates export/ beside src/. The exact reference screenshots can be fetched from source-manifest.json into reference-shots/ for hash checks, or use verify.py --skip-evidence. Fonts, source snapshots and unchanged brand assets are included. package.py also uses Pandoc for notes.html. This is an editable design package and local fixture review, not a production app implementation.\n')
+target=root.parent/'deliverables';target.mkdir(exist_ok=True);shutil.copyfile(out/book,target/book)
+with ZipFile(target/bundle,'w',ZIP_DEFLATED,compresslevel=9) as z:
+ for p in sorted(out.rglob('*')):
+  if p.is_file() and 'qa-private' not in p.parts:z.write(p,p.relative_to(out))
+with ZipFile(target/bundle) as z:
+ assert z.testzip() is None
+ assert sum(n.startswith('png/frames/') and n.endswith('.png') for n in z.namelist())==27
+ assert sum(n.startswith('png/variants/') and n.endswith('.png') for n in z.namelist())==4
+ assert sum(n.startswith('editable/F') and n.endswith('.html') for n in z.namelist())==27
+ assert z.read(book)==(target/book).read_bytes()
+ assert all('fonts/'+name in z.namelist() for name in ['SourceSans3-Regular.ttf','SourceSans3-Semibold.ttf','SourceSans3-Bold.ttf','OFL.txt'])
+print(json.dumps({'zip':str(target/bundle),'zip_bytes':(target/bundle).stat().st_size,'pdf':str(target/book),'pdf_bytes':(target/book).stat().st_size},ensure_ascii=False))

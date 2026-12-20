@@ -1,0 +1,50 @@
+{
+  "reference_date": "2026-12-02",
+  "timezone": "Africa/Ouagadougou",
+  "buyer_words": "une télé 43 pouces smart avec le wifi, pas plus de 150 000",
+  "buyer_transcript": "une télé 43 pouces smart avec le wifi pas plus de 150 000",
+  "buyer_zones": [
+    "Gounghin",
+    "Pissy",
+    "Patte d’Oie"
+  ],
+  "buyer_proposals": {
+    "product": "Téléviseur 43 pouces",
+    "size_inches": 43,
+    "brand": "any",
+    "smart_tv_required": true,
+    "wifi_required": true,
+    "quantity": 1,
+    "budget_total_xof": 150000,
+    "all_pending_confirmation": true,
+    "condition": null
+  },
+  "merchant_search": {
+    "branch": "Wend Électronique · Pissy",
+    "words": "télé hisense 43 smart",
+    "selected_products": [],
+    "condition": null,
+    "availability": null
+  },
+  "merchant_offer": {
+    "branch": "Maison Awa · Gounghin",
+    "words": "TCL 43 pouces neuf à 135 000, garantie 12 mois, valable jusqu’au 4 décembre 18 h",
+    "product": "TCL 43″ Smart TV Wi-Fi",
+    "condition": "new",
+    "unit_price_xof": 135000,
+    "warranty_months": 12,
+    "valid_until_local": "2026-12-04T18:00:00",
+    "note": "",
+    "mandatory_fees": null,
+    "stock_confirmation": false
+  },
+  "voice": {
+    "cloud_only_in_stage_2a": true,
+    "duration_cap_seconds": 30,
+    "recording_remaining_fixture_seconds": 18,
+    "rate_retry_fixture_seconds": 42,
+    "consent_scope": "account_buyer_and_pro",
+    "consent_fixture_local": "2026-12-02T10:05:00",
+    "no_real_audio": true
+  }
+}

@@ -1,0 +1,381 @@
+[
+  {
+    "path": "design/reference/INVENTORY.md",
+    "sha": "f93fd2cb572e5ca125fda926c89f5200fadb131a",
+    "url": "https://github.com/beurni2/Mon-bro/blob/main/design/reference/INVENTORY.md",
+    "local": "/workspace/scratch/71352b59e68a/handoff4p8_studio_support/sources/design__reference__INVENTORY.md"
+  },
+  {
+    "path": "apps/studio/strings/studio.json",
+    "sha": "849752b97215fae486d6caea6ebc27a36b8a4e83",
+    "url": "https://github.com/beurni2/Mon-bro/blob/main/apps/studio/strings/studio.json",
+    "local": "/workspace/scratch/71352b59e68a/handoff4p8_studio_support/sources/apps__studio__strings__studio.json"
+  },
+  {
+    "path": "apps/site/strings/buyer.json",
+    "sha": "a4e118e47a166dc8e45d0009fbf38345046b3067",
+    "url": "https://github.com/beurni2/Mon-bro/blob/main/apps/site/strings/buyer.json",
+    "local": "/workspace/scratch/71352b59e68a/handoff4p8_studio_support/sources/apps__site__strings__buyer.json"
+  },
+  {
+    "path": "docs/mon-bro-uiux-spec-v1.md",
+    "sha": "f6dfdab7d5e1d3f959c704394c717da02238b87d",
+    "url": "https://github.com/beurni2/Mon-bro/blob/main/docs/mon-bro-uiux-spec-v1.md",
+    "local": "/workspace/scratch/71352b59e68a/handoff4p8_studio_support/sources/docs__mon-bro-uiux-spec-v1.md"
+  },
+  {
+    "path": "docs/mon-bro-build-spec-v1.md",
+    "sha": "7cd40a5a31bcef410b22b6e0c23b03c548408412",
+    "url": "https://github.com/beurni2/Mon-bro/blob/main/docs/mon-bro-build-spec-v1.md",
+    "local": "/workspace/scratch/71352b59e68a/handoff4p8_studio_support/sources/docs__mon-bro-build-spec-v1.md"
+  },
+  {
+    "path": "docs/mon-bro-brand-guide-v1.md",
+    "sha": "19f5222296ceea5d14dbce805eccb8c5542bb6f2",
+    "url": "https://github.com/beurni2/Mon-bro/blob/main/docs/mon-bro-brand-guide-v1.md",
+    "local": "/workspace/scratch/71352b59e68a/handoff4p8_studio_support/sources/docs__mon-bro-brand-guide-v1.md"
+  },
+  {
+    "path": "design/reference/brand/tokens/mon_bro.json",
+    "sha": "df3442b84f42df567455c94628dc80db15514f4c",
+    "url": "https://github.com/beurni2/Mon-bro/blob/main/design/reference/brand/tokens/mon_bro.json",
+    "local": "/workspace/scratch/71352b59e68a/handoff4p8_studio_support/sources/design__reference__brand__tokens__mon_bro.json"
+  },
+  {
+    "path": "apps/studio/src/cases.ts",
+    "sha": "d5dc0f888ab4e16f79f9f0c182d877386edcc946",
+    "url": "https://github.com/beurni2/Mon-bro/blob/main/apps/studio/src/cases.ts",
+    "local": "/workspace/scratch/71352b59e68a/handoff4p8_studio_support/sources/apps__studio__src__cases.ts"
+  },
+  {
+    "path": "apps/studio/e2e/fixtures.ts",
+    "sha": "0acb1a8a6a8c378c55390b1356591deb5ab15974",
+    "url": "https://github.com/beurni2/Mon-bro/blob/main/apps/studio/e2e/fixtures.ts",
+    "local": "/workspace/scratch/71352b59e68a/handoff4p8_studio_support/sources/apps__studio__e2e__fixtures.ts"
+  },
+  {
+    "path": "apps/site/e2e/fake-api.ts",
+    "sha": "46370355591138c3b07f8adb2debb33e9b4422f2",
+    "url": "https://github.com/beurni2/Mon-bro/blob/main/apps/site/e2e/fake-api.ts",
+    "local": "/workspace/scratch/71352b59e68a/handoff4p8_studio_support/sources/apps__site__e2e__fake-api.ts"
+  },
+  {
+    "path": "apps/studio/src/overview.ts",
+    "sha": "1e7082f2f2b95ab34c0e520448f56b33be292e84",
+    "url": "https://github.com/beurni2/Mon-bro/blob/main/apps/studio/src/overview.ts",
+    "local": "/workspace/scratch/71352b59e68a/handoff4p8_studio_support/sources/apps__studio__src__overview.ts"
+  },
+  {
+    "path": "docs/plans/stage-2-web.md",
+    "sha": "dfe1d82f9cc12d59d6aa0cf02750aa95c6732794",
+    "url": "https://github.com/beurni2/Mon-bro/blob/main/docs/plans/stage-2-web.md",
+    "local": "/workspace/scratch/71352b59e68a/handoff4p8_studio_support/sources/docs__plans__stage-2-web.md"
+  },
+  {
+    "path": "main/7017ac6/web/studio/S01-bureau-files-litiges-1280.png",
+    "sha": "19cf12d5e6edadabada1cf2ab1b627bec337f140",
+    "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/7017ac6/web/studio/S01-bureau-files-litiges-1280.png",
+    "local": "/workspace/scratch/71352b59e68a/handoff4p8_studio_support/reference-shots/S01-bureau-files-litiges-1280.png",
+    "evidence": true
+  },
+  {
+    "path": "main/7017ac6/web/studio/S04-dossier-1280.png",
+    "sha": "0e82976d302705b268ea6fa5b64fe2a63463ac31",
+    "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/7017ac6/web/studio/S04-dossier-1280.png",
+    "local": "/workspace/scratch/71352b59e68a/handoff4p8_studio_support/reference-shots/S04-dossier-1280.png",
+    "evidence": true
+  },
+  {
+    "path": "main/7017ac6/web/studio/S04-dossier-resolu-1280.png",
+    "sha": "9e6a45ef57ded76af7186c1e3d3d53033ae2c445",
+    "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/7017ac6/web/studio/S04-dossier-resolu-1280.png",
+    "local": "/workspace/scratch/71352b59e68a/handoff4p8_studio_support/reference-shots/S04-dossier-resolu-1280.png",
+    "evidence": true
+  },
+  {
+    "path": "main/7017ac6/web/studio/S04-dossier-recours-1280.png",
+    "sha": "2604653d68f184dc7b60dccff275bca106a546e4",
+    "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/7017ac6/web/studio/S04-dossier-recours-1280.png",
+    "local": "/workspace/scratch/71352b59e68a/handoff4p8_studio_support/reference-shots/S04-dossier-recours-1280.png",
+    "evidence": true
+  },
+  {
+    "path": "main/7017ac6/web/studio/S04-dossier-ouvert-par-l-equipe-1280.png",
+    "sha": "92eda11bc3e54b361615e0ffdeb207f879e04218",
+    "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/7017ac6/web/studio/S04-dossier-ouvert-par-l-equipe-1280.png",
+    "local": "/workspace/scratch/71352b59e68a/handoff4p8_studio_support/reference-shots/S04-dossier-ouvert-par-l-equipe-1280.png",
+    "evidence": true
+  },
+  {
+    "path": "main/7017ac6/web/studio/S04-avis-signale-1280.png",
+    "sha": "b1ae48c6f82079a4c1892227a4d9c3a19c79cd36",
+    "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/7017ac6/web/studio/S04-avis-signale-1280.png",
+    "local": "/workspace/scratch/71352b59e68a/handoff4p8_studio_support/reference-shots/S04-avis-signale-1280.png",
+    "evidence": true
+  },
+  {
+    "path": "main/7017ac6/web/studio/S04-message-signale-support-1280.png",
+    "sha": "435fcd81a871e802c66be6eb9da2e703a6b6a6e1",
+    "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/7017ac6/web/studio/S04-message-signale-support-1280.png",
+    "local": "/workspace/scratch/71352b59e68a/handoff4p8_studio_support/reference-shots/S04-message-signale-support-1280.png",
+    "evidence": true
+  },
+  {
+    "path": "main/7017ac6/web/studio/S05-demande-dossier-1280.png",
+    "sha": "d452ea6fda754df54561552bca76fe87eef052bc",
+    "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/7017ac6/web/studio/S05-demande-dossier-1280.png",
+    "local": "/workspace/scratch/71352b59e68a/handoff4p8_studio_support/reference-shots/S05-demande-dossier-1280.png",
+    "evidence": true
+  },
+  {
+    "path": "main/7017ac6/web/studio/S04-suppression-1280.png",
+    "sha": "88c937e982b471b1a48796fe5b0f2b94fb08024d",
+    "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/7017ac6/web/studio/S04-suppression-1280.png",
+    "local": "/workspace/scratch/71352b59e68a/handoff4p8_studio_support/reference-shots/S04-suppression-1280.png",
+    "evidence": true
+  },
+  {
+    "path": "main/7017ac6/web/site/W03-fiche-390.png",
+    "sha": "13254128655a4eb7fe94b382de35ea3dcaef96ab",
+    "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/7017ac6/web/site/W03-fiche-390.png",
+    "local": "/workspace/scratch/71352b59e68a/handoff4p8_studio_support/reference-shots/W03-fiche-390.png",
+    "evidence": true
+  },
+  {
+    "path": "main/7017ac6/web/site/W03-photos-390.png",
+    "sha": "f781bd09ab8a42933bd50466b904cb4799083587",
+    "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/7017ac6/web/site/W03-photos-390.png",
+    "local": "/workspace/scratch/71352b59e68a/handoff4p8_studio_support/reference-shots/W03-photos-390.png",
+    "evidence": true
+  },
+  {
+    "path": "apps/studio/e2e/case-fixtures.ts",
+    "sha": "746df5112e55a9abcfc63c867f61eb58c50e72d8",
+    "url": "https://github.com/beurni2/Mon-bro/blob/main/apps/studio/e2e/case-fixtures.ts",
+    "local": "/workspace/scratch/71352b59e68a/handoff4p8_studio_support/sources/apps__studio__e2e__case-fixtures.ts"
+  },
+  {
+    "path": "apps/studio/e2e/message-fixtures.ts",
+    "sha": "70704af695b7d54c46538a70f92f5a82313485fb",
+    "url": "https://github.com/beurni2/Mon-bro/blob/main/apps/studio/e2e/message-fixtures.ts",
+    "local": "/workspace/scratch/71352b59e68a/handoff4p8_studio_support/sources/apps__studio__e2e__message-fixtures.ts"
+  },
+  {
+    "path": "apps/site/e2e/fixtures.ts",
+    "sha": "31e10bd89a0e0a2652e3943fbc5686552a1865ae",
+    "url": "https://github.com/beurni2/Mon-bro/blob/main/apps/site/e2e/fixtures.ts",
+    "local": "/workspace/scratch/71352b59e68a/handoff4p8_studio_support/sources/apps__site__e2e__fixtures.ts"
+  },
+  {
+    "path": "main/7017ac6/web/studio/S04-dossier-390.png",
+    "sha": "0567ca1ea071ca5408f4d4bb1f9986e34855aaa5",
+    "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/7017ac6/web/studio/S04-dossier-390.png",
+    "local": "/workspace/scratch/71352b59e68a/handoff4p8_studio_support/reference-shots/S04-dossier-390.png",
+    "evidence": true
+  },
+  {
+    "path": "main/7017ac6/web/studio/S01-bureau-files-litiges-320.png",
+    "sha": "7eb6d38a794bfbebcd19a9212328c8a392629df5",
+    "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/7017ac6/web/studio/S01-bureau-files-litiges-320.png",
+    "local": "/workspace/scratch/71352b59e68a/handoff4p8_studio_support/reference-shots/S01-bureau-files-litiges-320.png",
+    "evidence": true
+  },
+  {
+    "path": "main/7017ac6/web/studio/S01-bureau-files-litiges-390-200.png",
+    "sha": "a30312d42e21d18b3c7479d26f9eb771ad192c48",
+    "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/7017ac6/web/studio/S01-bureau-files-litiges-390-200.png",
+    "local": "/workspace/scratch/71352b59e68a/handoff4p8_studio_support/reference-shots/S01-bureau-files-litiges-390-200.png",
+    "evidence": true
+  },
+  {
+    "path": "main/7017ac6/web/studio/S04-recherche-limitee-1280.png",
+    "sha": "0e1d00ba5da0ed6b4bd5a45f0b2bf3d764c94340",
+    "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/7017ac6/web/studio/S04-recherche-limitee-1280.png",
+    "local": "/workspace/scratch/71352b59e68a/handoff4p8_studio_support/reference-shots/S04-recherche-limitee-1280.png",
+    "evidence": true
+  },
+  {
+    "path": "main/7017ac6/web/studio/S04-motif-propre-compte-1280.png",
+    "sha": "0b5df9cfa6c6f444ea07c7bea76fd8bfcbd3ae14",
+    "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/7017ac6/web/studio/S04-motif-propre-compte-1280.png",
+    "local": "/workspace/scratch/71352b59e68a/handoff4p8_studio_support/reference-shots/S04-motif-propre-compte-1280.png",
+    "evidence": true
+  },
+  {
+    "path": "main/7017ac6/web/studio/S04-motif-propre-compte-dossier-1280.png",
+    "sha": "39d44bf18800fc257fe89175b8f2a8e83a3389f0",
+    "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/7017ac6/web/studio/S04-motif-propre-compte-dossier-1280.png",
+    "local": "/workspace/scratch/71352b59e68a/handoff4p8_studio_support/reference-shots/S04-motif-propre-compte-dossier-1280.png",
+    "evidence": true
+  },
+  {
+    "path": "main/7017ac6/web/studio/S04-dossiers-1280.png",
+    "sha": "053ac724c76403c2ef96266c268f90602842b1d0",
+    "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/7017ac6/web/studio/S04-dossiers-1280.png",
+    "local": "/workspace/scratch/71352b59e68a/handoff4p8_studio_support/reference-shots/S04-dossiers-1280.png",
+    "evidence": true
+  },
+  {
+    "path": "main/7017ac6/web/studio/S04-dossier-a-change-1280.png",
+    "sha": "88f8462f58028bfec739fc23bdfed68d05ab9457",
+    "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/7017ac6/web/studio/S04-dossier-a-change-1280.png",
+    "local": "/workspace/scratch/71352b59e68a/handoff4p8_studio_support/reference-shots/S04-dossier-a-change-1280.png",
+    "evidence": true
+  },
+  {
+    "path": "main/7017ac6/web/studio/S04-dossier-action-peut-etre-faite-1280.png",
+    "sha": "9f419c57bb64f38563ec504e5775b927b557a6fb",
+    "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/7017ac6/web/studio/S04-dossier-action-peut-etre-faite-1280.png",
+    "local": "/workspace/scratch/71352b59e68a/handoff4p8_studio_support/reference-shots/S04-dossier-action-peut-etre-faite-1280.png",
+    "evidence": true
+  },
+  {
+    "path": "main/7017ac6/web/studio/S04-dossier-action-refusee-1280.png",
+    "sha": "1607d90b5e7f1c998635681af71e6dae4155a53d",
+    "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/7017ac6/web/studio/S04-dossier-action-refusee-1280.png",
+    "local": "/workspace/scratch/71352b59e68a/handoff4p8_studio_support/reference-shots/S04-dossier-action-refusee-1280.png",
+    "evidence": true
+  },
+  {
+    "path": "main/7017ac6/web/studio/S04-dossier-introuvable-action-1280.png",
+    "sha": "69785284d298f8a1ac014fcff6ed982d0bdc0ba0",
+    "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/7017ac6/web/studio/S04-dossier-introuvable-action-1280.png",
+    "local": "/workspace/scratch/71352b59e68a/handoff4p8_studio_support/reference-shots/S04-dossier-introuvable-action-1280.png",
+    "evidence": true
+  },
+  {
+    "path": "main/7017ac6/web/studio/S04-avis-signale-deja-decide-1280.png",
+    "sha": "684c0a589088cf0c28e76a9f397553ce7eb27256",
+    "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/7017ac6/web/studio/S04-avis-signale-deja-decide-1280.png",
+    "local": "/workspace/scratch/71352b59e68a/handoff4p8_studio_support/reference-shots/S04-avis-signale-deja-decide-1280.png",
+    "evidence": true
+  },
+  {
+    "path": "main/7017ac6/web/studio/S04-avis-signale-decision-peut-etre-enregistree-1280.png",
+    "sha": "b4474c2ec309db6bd06232eff779ac807c7f0ed0",
+    "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/7017ac6/web/studio/S04-avis-signale-decision-peut-etre-enregistree-1280.png",
+    "local": "/workspace/scratch/71352b59e68a/handoff4p8_studio_support/reference-shots/S04-avis-signale-decision-peut-etre-enregistree-1280.png",
+    "evidence": true
+  },
+  {
+    "path": "main/7017ac6/web/studio/S04-message-signale-1280.png",
+    "sha": "c024d4551917fbd51e868c77088dff53a9d63dc4",
+    "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/7017ac6/web/studio/S04-message-signale-1280.png",
+    "local": "/workspace/scratch/71352b59e68a/handoff4p8_studio_support/reference-shots/S04-message-signale-1280.png",
+    "evidence": true
+  },
+  {
+    "path": "main/7017ac6/web/studio/S04-messages-signales-1280.png",
+    "sha": "61c6d1bbd02b2e5db6e317a5263824d869617fee",
+    "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/7017ac6/web/studio/S04-messages-signales-1280.png",
+    "local": "/workspace/scratch/71352b59e68a/handoff4p8_studio_support/reference-shots/S04-messages-signales-1280.png",
+    "evidence": true
+  },
+  {
+    "path": "main/7017ac6/web/studio/S05-demande-390.png",
+    "sha": "7e68664c33538cb0bfa3b5a59226292f6c4ef1e0",
+    "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/7017ac6/web/studio/S05-demande-390.png",
+    "local": "/workspace/scratch/71352b59e68a/handoff4p8_studio_support/reference-shots/S05-demande-390.png",
+    "evidence": true
+  },
+  {
+    "path": "main/7017ac6/web/studio/S05-demande-classement-1280.png",
+    "sha": "a0081f2794a9ee9d5dfa27504bd539393212d4d1",
+    "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/7017ac6/web/studio/S05-demande-classement-1280.png",
+    "local": "/workspace/scratch/71352b59e68a/handoff4p8_studio_support/reference-shots/S05-demande-classement-1280.png",
+    "evidence": true
+  },
+  {
+    "path": "main/7017ac6/web/studio/S05-decision-enregistree-classement-1280.png",
+    "sha": "6aa0a3b1545836134ab25161e6edead243380757",
+    "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/7017ac6/web/studio/S05-decision-enregistree-classement-1280.png",
+    "local": "/workspace/scratch/71352b59e68a/handoff4p8_studio_support/reference-shots/S05-decision-enregistree-classement-1280.png",
+    "evidence": true
+  },
+  {
+    "path": "main/7017ac6/web/studio/S05-demande-retrait-sans-reponse-1280.png",
+    "sha": "26ab5f9bc5681036300d100095946eb2e06b02f7",
+    "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/7017ac6/web/studio/S05-demande-retrait-sans-reponse-1280.png",
+    "local": "/workspace/scratch/71352b59e68a/handoff4p8_studio_support/reference-shots/S05-demande-retrait-sans-reponse-1280.png",
+    "evidence": true
+  },
+  {
+    "path": "main/7017ac6/web/studio/S05-demande-apercu-perime-1280.png",
+    "sha": "4b484a5a36f1f01cfc6c9c7799c4b1a7ab058f2a",
+    "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/7017ac6/web/studio/S05-demande-apercu-perime-1280.png",
+    "local": "/workspace/scratch/71352b59e68a/handoff4p8_studio_support/reference-shots/S05-demande-apercu-perime-1280.png",
+    "evidence": true
+  },
+  {
+    "path": "main/7017ac6/web/studio/S05-demande-changee-1280.png",
+    "sha": "e7ead270073519f87818b83032f11b016066b4c3",
+    "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/7017ac6/web/studio/S05-demande-changee-1280.png",
+    "local": "/workspace/scratch/71352b59e68a/handoff4p8_studio_support/reference-shots/S05-demande-changee-1280.png",
+    "evidence": true
+  },
+  {
+    "path": "main/7017ac6/web/studio/S05-demande-retiree-1280.png",
+    "sha": "5e0a081833614f4c60ba835950de4015b74c88d9",
+    "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/7017ac6/web/studio/S05-demande-retiree-1280.png",
+    "local": "/workspace/scratch/71352b59e68a/handoff4p8_studio_support/reference-shots/S05-demande-retiree-1280.png",
+    "evidence": true
+  },
+  {
+    "path": "main/7017ac6/web/studio/S05-demande-rien-a-decider-1280.png",
+    "sha": "f1d0c71ffd8b534110e5eeabc04357391603db60",
+    "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/7017ac6/web/studio/S05-demande-rien-a-decider-1280.png",
+    "local": "/workspace/scratch/71352b59e68a/handoff4p8_studio_support/reference-shots/S05-demande-rien-a-decider-1280.png",
+    "evidence": true
+  },
+  {
+    "path": "main/7017ac6/web/site/W03-photos-320.png",
+    "sha": "580af1456bec40024d23239bd34828bf99b8ea4b",
+    "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/7017ac6/web/site/W03-photos-320.png",
+    "local": "/workspace/scratch/71352b59e68a/handoff4p8_studio_support/reference-shots/W03-photos-320.png",
+    "evidence": true
+  },
+  {
+    "path": "main/7017ac6/web/site/W03-photos-390-200.png",
+    "sha": "7c254215081552f787717bea7b9451c734971f2c",
+    "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/7017ac6/web/site/W03-photos-390-200.png",
+    "local": "/workspace/scratch/71352b59e68a/handoff4p8_studio_support/reference-shots/W03-photos-390-200.png",
+    "evidence": true
+  },
+  {
+    "path": "main/7017ac6/web/site/W03-indisponible-390.png",
+    "sha": "0feba85cece23971296e91d1868e91e9c752ee88",
+    "url": "https://github.com/beurni2/Mon-bro/blob/evidence/main/7017ac6/web/site/W03-indisponible-390.png",
+    "local": "/workspace/scratch/71352b59e68a/handoff4p8_studio_support/reference-shots/W03-indisponible-390.png",
+    "evidence": true
+  },
+  {
+    "path": "apps/studio/e2e/intent-fixtures.ts",
+    "sha": "9e0f67f8aee59c634b297e77b7b8479b7712bc48",
+    "url": "https://github.com/beurni2/Mon-bro/blob/main/apps/studio/e2e/intent-fixtures.ts",
+    "local": "/workspace/scratch/71352b59e68a/handoff4p8_studio_support/sources/apps__studio__e2e__intent-fixtures.ts"
+  },
+  {
+    "path": "apps/studio/e2e/support-fixtures.ts",
+    "sha": "9d62ac21dd5cee2bfa5d3806d5791c1a247696db",
+    "url": "https://github.com/beurni2/Mon-bro/blob/main/apps/studio/e2e/support-fixtures.ts",
+    "local": "/workspace/scratch/71352b59e68a/handoff4p8_studio_support/sources/apps__studio__e2e__support-fixtures.ts"
+  },
+  {
+    "path": "apps/studio/e2e/review-fixtures.ts",
+    "sha": "46df375fb9e9d4c31577d9ab8dc7ec4c77d61f1f",
+    "url": "https://github.com/beurni2/Mon-bro/blob/main/apps/studio/e2e/review-fixtures.ts",
+    "local": "/workspace/scratch/71352b59e68a/handoff4p8_studio_support/sources/apps__studio__e2e__review-fixtures.ts"
+  },
+  {
+    "path": "packages/contracts/src/fixtures/support.ts",
+    "sha": "c5e5885254c11f16f8caf858095f952032929c4e",
+    "url": "https://github.com/beurni2/Mon-bro/blob/main/packages/contracts/src/fixtures/support.ts",
+    "local": "/workspace/scratch/71352b59e68a/handoff4p8_studio_support/sources/packages__contracts__src__fixtures__support.ts"
+  },
+  {
+    "path": "apps/studio/src/roles.ts",
+    "local": "/workspace/scratch/71352b59e68a/handoff4p8_studio_support/sources/apps__studio__src__roles.ts",
+    "sha": "1f9bb1848e8466221c4665e331f9381c1a43cceb",
+    "url": "https://github.com/beurni2/Mon-bro/blob/main/apps/studio/src/roles.ts"
+  }
+]

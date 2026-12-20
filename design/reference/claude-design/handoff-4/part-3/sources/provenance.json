@@ -1,0 +1,254 @@
+{
+  "repository": "beurni2/Mon-bro",
+  "ref": "main",
+  "files": [
+    {
+      "path": "design/reference/INVENTORY.md",
+      "sha": "76f927742cbcbf1b3e667e6b3fe48156c6a4049f",
+      "url": "https://github.com/beurni2/Mon-bro/blob/main/design/reference/INVENTORY.md"
+    },
+    {
+      "path": "apps/mobile/strings/buyer.json",
+      "sha": "6da731d0f2351f946b0fd552c9a591bfaf4ff570",
+      "url": "https://github.com/beurni2/Mon-bro/blob/main/apps/mobile/strings/buyer.json"
+    },
+    {
+      "path": "docs/mon-bro-uiux-spec-v1.md",
+      "sha": "f6dfdab7d5e1d3f959c704394c717da02238b87d",
+      "url": "https://github.com/beurni2/Mon-bro/blob/main/docs/mon-bro-uiux-spec-v1.md"
+    },
+    {
+      "path": "docs/mon-bro-build-spec-v1.md",
+      "sha": "7cd40a5a31bcef410b22b6e0c23b03c548408412",
+      "url": "https://github.com/beurni2/Mon-bro/blob/main/docs/mon-bro-build-spec-v1.md"
+    },
+    {
+      "path": "docs/mon-bro-brand-guide-v1.md",
+      "sha": "19f5222296ceea5d14dbce805eccb8c5542bb6f2",
+      "url": "https://github.com/beurni2/Mon-bro/blob/main/docs/mon-bro-brand-guide-v1.md"
+    },
+    {
+      "path": "docs/mon-bro-catalog-ai-spec-v1.md",
+      "sha": "b034a132a64901d493a36efc0469b037f56919c2",
+      "url": "https://github.com/beurni2/Mon-bro/blob/main/docs/mon-bro-catalog-ai-spec-v1.md"
+    },
+    {
+      "path": "docs/mon-bro-ai-shopping-spec-v1.1.md",
+      "sha": "d817434ebd0b42262b59b41f175c78e3d75ab2f0",
+      "url": "https://github.com/beurni2/Mon-bro/blob/main/docs/mon-bro-ai-shopping-spec-v1.1.md"
+    },
+    {
+      "path": "docs/QUESTIONS.md",
+      "sha": "3da1394a3256452e50206d2779d977ef48d9598a",
+      "url": "https://github.com/beurni2/Mon-bro/blob/main/docs/QUESTIONS.md"
+    },
+    {
+      "path": "docs/INVARIANTS.md",
+      "sha": "05db12f26e7cc273a48b858031ae2007dc342256",
+      "url": "https://github.com/beurni2/Mon-bro/blob/main/docs/INVARIANTS.md"
+    },
+    {
+      "path": "design/reference/brand/tokens/mon_bro.json",
+      "sha": "df3442b84f42df567455c94628dc80db15514f4c",
+      "url": "https://github.com/beurni2/Mon-bro/blob/main/design/reference/brand/tokens/mon_bro.json"
+    }
+  ],
+  "evidence": [
+    {
+      "slug": "B05-recherche-invite",
+      "sha": "c2606695c07eccafebd1f82de67c7e1eadf7b1a4",
+      "path": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B05-recherche-invite-390.png"
+    },
+    {
+      "slug": "B05-aucun-resultat-invite",
+      "sha": "d9b30261b77aa6b989e60ebf4c43d6ee12fea533",
+      "path": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B05-aucun-resultat-invite-390.png"
+    },
+    {
+      "slug": "B05-chargement",
+      "sha": "d314b6001d68f074f007c3d3c497b3b05e52bbdd",
+      "path": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B05-chargement-390.png"
+    },
+    {
+      "slug": "B05-erreur",
+      "sha": "48b408a68f2c6bc508a3ed8466289c954d085cca",
+      "path": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B05-erreur-390.png"
+    },
+    {
+      "slug": "B06-modele",
+      "sha": "ca0b0293cdda0164a14ede66b9e5a8202710204f",
+      "path": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B06-modele-390.png"
+    },
+    {
+      "slug": "B06-photo-envoyee",
+      "sha": "7a7233f21400ac8f24ba06b9b5c74cb68238ad2b",
+      "path": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B06-photo-envoyee-390.png"
+    },
+    {
+      "slug": "B06-photo-en-verification",
+      "sha": "4109ea8684cac1c2cdf5fe8b7116588eedf407b8",
+      "path": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B06-photo-en-verification-390.png"
+    },
+    {
+      "slug": "B06-invite",
+      "sha": "c65c1e40dd333bfc6ff9b8808e6478bfdba5092d",
+      "path": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B06-invite-390.png"
+    },
+    {
+      "slug": "B06-chargement",
+      "sha": "b315d37b64db4b7f3d3a3ccb313339a9852a9f84",
+      "path": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B06-chargement-390.png"
+    },
+    {
+      "slug": "B06-erreur",
+      "sha": "0b5db5d6c2992d85b626715b3a872a2e622b1f0e",
+      "path": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B06-erreur-390.png"
+    },
+    {
+      "slug": "B06-produit-retire",
+      "sha": "ff5d3ed917405c584781e55d8a17334d3e2eca5a",
+      "path": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B06-produit-retire-390.png"
+    },
+    {
+      "slug": "B06-coordonnees-suggestion",
+      "sha": "7c54adda3c78c71d68dcabd5bc95646ec7ed3859",
+      "path": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B06-coordonnees-suggestion-390.png"
+    },
+    {
+      "slug": "B06-suggestion-a-corriger",
+      "sha": "d7d644fce5b50342063f06e79f16c771aa26a106",
+      "path": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B06-suggestion-a-corriger-390.png"
+    },
+    {
+      "slug": "B06-suggestion-non-confirmee",
+      "sha": "d15198da1168e5ca6744bc25de55049f15315415",
+      "path": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B06-suggestion-non-confirmee-390.png"
+    },
+    {
+      "slug": "B06-suggestion-hors-ligne",
+      "sha": "4841966ff250f13a976f7d5841ca072937546e29",
+      "path": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B06-suggestion-hors-ligne-390.png"
+    },
+    {
+      "slug": "B06-suggestion-trop-d-essais",
+      "sha": "2cd54846daf2e6fea8228a8f50aa3deaacb85ec7",
+      "path": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B06-suggestion-trop-d-essais-390.png"
+    },
+    {
+      "slug": "B07-ajouter-des-zones",
+      "sha": "27abaf11d4cd828899e9cf855ac28c2507e87b71",
+      "path": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B07-ajouter-des-zones-390.png"
+    },
+    {
+      "slug": "B07-comptage",
+      "sha": "28ed729d542108f3b8d3fd6a0a19e06fc99bb10a",
+      "path": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B07-comptage-390.png"
+    },
+    {
+      "slug": "B07-comptage-trop-d-essais",
+      "sha": "0859f04576dd6a56c3004107c6e11be5735d8876",
+      "path": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B07-comptage-trop-d-essais-390.png"
+    },
+    {
+      "slug": "B07-zone-fermee",
+      "sha": "6c583dddb9e16c1d4d34dbd0ddbcdb15d31bc369",
+      "path": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B07-zone-fermee-390.png"
+    },
+    {
+      "slug": "B07-publication-impossible",
+      "sha": "7590d654e9c7185ae4dc9c59d34c34b651e1312e",
+      "path": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B07-publication-impossible-390.png"
+    },
+    {
+      "slug": "B07-publication-non-confirmee",
+      "sha": "2473e2778ef535ebc5459028a946673359061e3a",
+      "path": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B07-publication-non-confirmee-390.png"
+    },
+    {
+      "slug": "B07-trop-d-essais",
+      "sha": "7c8bfe997c23bfe1017fce8374288721e6bc0bd1",
+      "path": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B07-trop-d-essais-390.png"
+    },
+    {
+      "slug": "B09-trier",
+      "sha": "3f7a136850785a8c8a277663b0dfb6e61bae0d11",
+      "path": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B09-trier-390.png"
+    },
+    {
+      "slug": "B09-comparer-hors-ligne",
+      "sha": "93cd835a255150cd9a43045103e88e6b5cd3ed76",
+      "path": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B09-comparer-hors-ligne-390.png"
+    },
+    {
+      "slug": "B09-decliner",
+      "sha": "ff97435bfa6de985dcc365a114f05fba6dc96f4f",
+      "path": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B09-decliner-390.png"
+    },
+    {
+      "slug": "B09-offre-declinee",
+      "sha": "572695d63309ae7853b614b92559ea6c93dbf538",
+      "path": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B09-offre-declinee-390.png"
+    },
+    {
+      "slug": "B09-offre-introuvable",
+      "sha": "3bd95ee826ec46b76e55fdf854f8f6a54d6fd4cf",
+      "path": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B09-offre-introuvable-390.png"
+    },
+    {
+      "slug": "B09-recherche-reservee",
+      "sha": "441164c93c64acd211037acd5edb3eecb4877025",
+      "path": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B09-recherche-reservee-390.png"
+    },
+    {
+      "slug": "B09-conversation-fermee",
+      "sha": "be70008f14689bd11f07e6a5a8d381324fb17bba",
+      "path": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B09-conversation-fermee-390.png"
+    },
+    {
+      "slug": "B09-conversation-message-masque",
+      "sha": "bf9a6ceed22b6081e6b7e1f32c784eb4ff585e37",
+      "path": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B09-conversation-message-masque-390.png"
+    },
+    {
+      "slug": "B09-conversation-coordonnees",
+      "sha": "a0fca97b92faf5a5abca2ec42e86253c437196cb",
+      "path": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B09-conversation-coordonnees-390.png"
+    },
+    {
+      "slug": "B09-conversation-non-confirmee",
+      "sha": "074ba6e6f359c995c8f3b834b703f9e8b09e4e31",
+      "path": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B09-conversation-non-confirmee-390.png"
+    },
+    {
+      "slug": "B09-conversation-introuvable",
+      "sha": "e719392469866aa3f22a881a2a3d08b5c750c3bd",
+      "path": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B09-conversation-introuvable-390.png"
+    },
+    {
+      "slug": "B09-conversation-signaler",
+      "sha": "35354b8a4118d97c48727afd7f750ed54b18b53d",
+      "path": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B09-conversation-signaler-390.png"
+    },
+    {
+      "slug": "B09-conversation-signale",
+      "sha": "7c2fdfa4b86e8c91362430a457b903f636acaf7c",
+      "path": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B09-conversation-signale-390.png"
+    },
+    {
+      "slug": "B09-conversation-signalement-non-confirme",
+      "sha": "3ac6ad209e59f98b82877c5b151d38034230fc96",
+      "path": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B09-conversation-signalement-non-confirme-390.png"
+    },
+    {
+      "slug": "B09-conversation-sans-offre",
+      "sha": "93db0159a1cd4900c8954f73a9cefe645aabe861",
+      "path": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B09-conversation-sans-offre-390.png"
+    },
+    {
+      "slug": "B06-taille-a-choisir",
+      "sha": "6fe7b7cbf18e3ec84f00b8684d6cd0a6fbda54c3",
+      "path": "https://github.com/beurni2/Mon-bro/blob/evidence/main/47e05e3/app/shots/B06-taille-a-choisir-390.png"
+    }
+  ],
+  "precedence": "Current part 3 brief and app strings; December specifications over earlier specifications."
+}

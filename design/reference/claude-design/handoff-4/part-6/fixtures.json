@@ -1,0 +1,55 @@
+{
+  "reference_date": "2026-12-02",
+  "timezone": "Africa/Ouagadougou",
+  "main_request": {
+    "reference": "RCH7-K4TX",
+    "product": "Téléviseur 43 pouces",
+    "condition": "Neuf",
+    "quantity": 1,
+    "required": [
+      "Smart TV",
+      "Wi-Fi"
+    ],
+    "private_budget_rendered": false,
+    "buyer_identity_rendered": false
+  },
+  "main_offer": {
+    "branch": "Maison Awa · Gounghin",
+    "product": "TCL 43″ Smart TV Wi-Fi",
+    "quantity": 1,
+    "unit_xof": 135000,
+    "fees_xof": 0,
+    "warranty_months": 12,
+    "valid_until": "2026-12-04T18:00:00"
+  },
+  "counter": {
+    "reservation": "R-3218",
+    "product": "Polo en coton",
+    "size": "M",
+    "quantity": 1,
+    "due_xof": 2500,
+    "paid_online_xof": 0,
+    "receipt": "A-3218",
+    "handed_over_at": "2026-12-02T14:10:00",
+    "operator": "Salif · Caisse",
+    "credential": "buyer-entered only; empty in all supplied counter frames; removed after confirmation and while throttled",
+    "throttle_seconds": 42
+  },
+  "stock_shortage": {
+    "on_hand": 3,
+    "reserved": 5,
+    "pooled": 0,
+    "uncovered": 2,
+    "free": 0,
+    "initial_count": 7,
+    "discrepancy_units": -4
+  },
+  "staff": {
+    "owner": "Vous · Propriétaire",
+    "member": "Salif · Caisse",
+    "invitation_mask": "+226 •• •• •• 27",
+    "withdrawn_invitation_mask": "+226 •• •• •• 05",
+    "revoked_at": "2026-12-02T16:20:00"
+  },
+  "secondary_cases": "Additional request sizes, references and amounts come from the repository Lab fixtures; see sources/lab.ts. The brief overrides older main-story references and timestamps."
+}

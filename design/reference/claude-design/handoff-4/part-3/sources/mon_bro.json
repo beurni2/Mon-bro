@@ -1,0 +1,58 @@
+{
+  "name": "Mon Bro",
+  "edition": "V1",
+  "color": {
+    "forest": "#14533C",
+    "sunshine": "#FFD447",
+    "cream": "#FAF8F2",
+    "surface": "#FFFEFA",
+    "ink": "#172D25",
+    "secondary": "#4C6255",
+    "sunshine-soft": "#FFF0BD",
+    "coral": "#E05C48",
+    "coral-soft": "#FBE0D6",
+    "critical": "#9D3024",
+    "control": "#718577"
+  },
+  "font": {
+    "ui": "Source Sans 3, system-ui, sans-serif",
+    "prices": "tabular-nums"
+  },
+  "type_px": {
+    "amount": [
+      32,
+      38
+    ],
+    "title": [
+      28,
+      34
+    ],
+    "section": [
+      20,
+      26
+    ],
+    "body": [
+      16,
+      24
+    ],
+    "secondary": [
+      14,
+      20
+    ]
+  },
+  "space_px": [
+    4,
+    8,
+    12,
+    16,
+    20,
+    24,
+    32,
+    48
+  ],
+  "radius_px": {
+    "control": 12,
+    "card": 16
+  },
+  "touch_target_px": 48
+}
