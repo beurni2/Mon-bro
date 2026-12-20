@@ -199,6 +199,8 @@ export type OperationId =
   | "previewShopType"
   | "listStudioVocabulary"
   | "getStudioVocabularyTerm"
+  | "createStudioVocabularyTerm"
+  | "updateStudioVocabularyTerm"
   | "retireStudioVocabularyTerm"
   | "searchStudioAccounts"
   | "createStudioSupportCase"

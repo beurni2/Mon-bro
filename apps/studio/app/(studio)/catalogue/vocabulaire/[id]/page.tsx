@@ -2,11 +2,14 @@
 // 4's part 2 waits for its check, following its frame: "Terme · ventilo", its state and version; its
 // kind and what it stands for in the catalog (or the categories a phrase is clarified between), with
 // who saved it last and when; its history, newest first, each change with who, when and why (ai §16.2);
-// and beside them the retirement (./flow.tsx), for the roles that may retire, or the term retired. A
-// term changed or added comes with the slice's part b. The vocabulary is the administration's: another
-// role gets the refused state; a session the API no longer takes (401) is signed out at /deconnexion; a
-// term the API doesn't find, or this account can't see, is "Terme introuvable" (T7). Each field is
-// picked (src/vocabulary.ts pickTermDetail; T9): no operator's id reaches the page.
+// and beside them the retirement (./flow.tsx), for the roles that may retire, or the term retired.
+// F22's "Modifier" leads to the term's change (./modifier), for the roles that may change it, while the
+// term is in use; a term just created or changed (`?cree=1`, `?enregistre=1`, from ../term-actions.ts)
+// says so once, with its version, who saved it and when, as the API reads it now. The vocabulary is
+// the administration's: another role gets the refused state; a session the API no longer takes (401)
+// is signed out at /deconnexion; a term the API doesn't find, or this account can't see, is "Terme
+// introuvable" (T7). Each field is picked (src/vocabulary.ts pickTermDetail; T9): no operator's id
+// reaches the page.
 import { formatDateTime } from "@monbro/domain/format";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -32,6 +35,7 @@ import { CircleCard } from "../../../circle-card.tsx";
 import { PageHead } from "../../../head.tsx";
 import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
+import { ForgetDone } from "../../schemas/[id]/forget-done.tsx";
 import { CatalogSections } from "../../sections.tsx";
 import { RetireFlow } from "./flow.tsx";
 import { unsent } from "./steps.ts";
@@ -40,7 +44,13 @@ export const metadata: Metadata = { title: t("vocabulary.term.pageTitle") };
 
 const LIST = "/catalogue/vocabulaire";
 
-export default async function VocabularyTermPage({ params }: { readonly params: Promise<{ readonly id: string }> }) {
+export default async function VocabularyTermPage({
+  params,
+  searchParams,
+}: {
+  readonly params: Promise<{ readonly id: string }>;
+  readonly searchParams: Promise<Readonly<Record<string, string | string[] | undefined>>>;
+}) {
   const session = await sessionState();
   if (session === null) redirect("/connexion");
   const id = termIdOf((await params).id);
@@ -101,6 +111,16 @@ export default async function VocabularyTermPage({ params }: { readonly params: 
   const when = (at: string) => formatDateTime(at, { now });
   const who = (name: string | null) => name ?? t("vocabulary.unnamed");
   const retirer = roles === null || allows(roles, "retireStudioVocabularyTerm");
+  const changer = term.status === "active" && (roles === null || allows(roles, "updateStudioVocabularyTerm"));
+  // A term just created or saved, as ../term-actions.ts leads here: said once (ForgetDone takes the
+  // address back), and only when the term reads so: a new term is at version 1, a saved one past it.
+  const asked = await searchParams;
+  const saved =
+    asked["cree"] === "1" && term.version === 1
+      ? "created"
+      : asked["enregistre"] === "1" && term.version > 1
+        ? "saved"
+        : null;
   return (
     <>
       <PageHead {...head} title={t("vocabulary.term.title", { phrase: term.phrase })}>
@@ -112,6 +132,23 @@ export default async function VocabularyTermPage({ params }: { readonly params: 
         )}
       </PageHead>
       <CatalogSections current="vocabulary" />
+      {saved === null ? null : (
+        <StatusPanel
+          tone="neutral"
+          role="status"
+          titleId="saved-title"
+          title={t(saved === "created" ? "vocabulary.term.createdTitle" : "vocabulary.term.savedTitle")}
+        >
+          <p>
+            {t("vocabulary.term.savedLine", {
+              version: String(term.version),
+              who: who(term.savedBy),
+              when: when(term.savedAt),
+            })}
+          </p>
+          <ForgetDone href={termHref(term.id)} />
+        </StatusPanel>
+      )}
       <div className="recordgrid">
         <div className="stack">
           <section className="card" aria-labelledby="term-details">
@@ -132,6 +169,12 @@ export default async function VocabularyTermPage({ params }: { readonly params: 
                 <dd>{t("vocabulary.term.savedBy", { who: who(term.savedBy), when: when(term.savedAt) })}</dd>
               </div>
             </dl>
+            {changer ? (
+              <Link className="secondary-button wide-button" href={`${termHref(term.id)}/modifier`} prefetch={false}>
+                {t("vocabulary.term.edit")}
+                <span className="visually-hidden">{t("vocabulary.openFor", { phrase: term.phrase })}</span>
+              </Link>
+            ) : null}
           </section>
           <section className="card" aria-labelledby="term-history">
             <h2 id="term-history" className="card-lead">

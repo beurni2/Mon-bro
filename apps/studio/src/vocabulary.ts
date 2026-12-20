@@ -33,11 +33,14 @@ const TEXT_MAX = 500;
 const PAGE_MAX = 100;
 const CHANGES_MAX = 1000;
 
-const ID = /^[A-Za-z0-9_-]{1,64}$/u;
+/** An id as the contract's paths and bodies take one. */
+export const ID = /^[A-Za-z0-9_-]{1,64}$/u;
+/** The contract's attribute keys and choices' values (ATTRIBUTE_KEY). */
+export const ATTRIBUTE_KEY = /^[a-z][a-z0-9_]{0,39}$/u;
 // The contract's lines refuse these: control characters, and the marks that turn text around. A term,
 // a name or a reason carrying one is refused rather than shown.
 // eslint-disable-next-line no-control-regex -- the control characters are what this refuses.
-const NOT_IN_A_LINE = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]/u;
+export const NOT_IN_A_LINE = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]/u;
 // A reason may run over several lines (the contract's noteText): the same, but tabs and line breaks.
 const NOT_IN_A_NOTE =
   // eslint-disable-next-line no-control-regex -- the control characters are what this refuses.
@@ -73,9 +76,17 @@ export interface PickedTerm {
   readonly savedBy: string | null;
   /** The category a word stands for, or the categories a phrase is clarified between (2 to 5). */
   readonly categories: readonly TermCategory[];
-  /** For a value's word, the attribute's label and the value as shown ("Résolution", "Full HD"). */
-  readonly value: { readonly label: string; readonly display: string } | null;
+  /** For a value's word, the attribute and its value: as shown ("Résolution", "Full HD"), and as the
+   * schema holds them, for the term's form (src/term-form.ts). */
+  readonly value: TermValue | null;
 }
+
+/** A value's word's value, told apart by its type as the contract's AttributeValue is. */
+export type TermValue = { readonly key: string; readonly label: string; readonly display: string } & (
+  | { readonly type: "choice"; readonly value: string }
+  | { readonly type: "number"; readonly value: number }
+  | { readonly type: "boolean"; readonly value: boolean }
+);
 
 /** One change of a term, for its history (ai §16.2): who, when, why. */
 export interface PickedChange {
@@ -110,11 +121,23 @@ function pickCategory(value: unknown): TermCategory | null {
   return { id: value["id"], name: value["name"] };
 }
 
-/** A value's label and words, as the contract's AttributeValue gives them. */
-function pickValue(value: unknown): PickedTerm["value"] {
-  if (!isRecord(value) || oneOf(["choice", "number", "boolean"], value["type"]) === null) return null;
-  if (!isLine(value["label"]) || !isLine(value["display"])) return null;
-  return { label: value["label"], display: value["display"] };
+/** A value's attribute, label, words and value, as the contract's AttributeValue gives them. */
+function pickValue(value: unknown): TermValue | null {
+  if (!isRecord(value) || !isLine(value["label"]) || !isLine(value["display"])) return null;
+  const key = value["key"];
+  if (typeof key !== "string" || !ATTRIBUTE_KEY.test(key)) return null;
+  const shown = { key, label: value["label"], display: value["display"] };
+  const held = value["value"];
+  switch (value["type"]) {
+    case "choice":
+      return typeof held === "string" && ATTRIBUTE_KEY.test(held) ? { ...shown, type: "choice", value: held } : null;
+    case "number":
+      return typeof held === "number" && Number.isFinite(held) ? { ...shown, type: "number", value: held } : null;
+    case "boolean":
+      return typeof held === "boolean" ? { ...shown, type: "boolean", value: held } : null;
+    default:
+      return null;
+  }
 }
 
 /** A term the contract allows, picked; null for anything else, which shows the page unavailable. */
