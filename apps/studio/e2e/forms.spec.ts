@@ -121,6 +121,18 @@ const PAGES: readonly Shown[] = [
     forms: 1,
     choices: { listStudioCategories: "example=web-categories" },
   },
+  {
+    path: "/catalogue/vocabulaire",
+    heading: "Vocabulaire local",
+    forms: 1,
+    choices: { listStudioVocabulary: "example=web-vocabulary-first-page" },
+  },
+  {
+    path: "/catalogue/vocabulaire/voc_ventilo",
+    heading: "Terme · ventilo",
+    forms: 1,
+    choices: { getStudioVocabularyTerm: "example=web-vocabulary-term-ventilo" },
+  },
   { path: "/boutiques", heading: "Vérification des boutiques", forms: 0 },
   {
     path: "/boutiques/ver_maison_awa",

@@ -48,7 +48,8 @@ function requiredWord(requirement: OwnRequirement): string {
   return valueWord(requirement);
 }
 
-function valueWord(requirement: OwnRequirement): string {
+/** A requirement's value alone ("Oui", "au moins 43 pouces"), as M06 / Explication shows it. */
+export function valueWord(requirement: OwnRequirement): string {
   if (requirement.comparison === "at_least") return tp("leads.atLeast", { value: requirement.display });
   if (requirement.comparison === "at_most") return tp("leads.atMost", { value: requirement.display });
   return requirement.display;

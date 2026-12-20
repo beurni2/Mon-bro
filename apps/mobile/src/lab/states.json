@@ -1041,6 +1041,24 @@
     "id": "M06-conversation-signalement-non-confirme"
   },
   {
+    "id": "M06-decrire-l-offre"
+  },
+  {
+    "id": "M06-offre-preremplie"
+  },
+  {
+    "id": "M06-offre-preremplie-bas"
+  },
+  {
+    "id": "M06-explication"
+  },
+  {
+    "id": "M06-guidage-indisponible"
+  },
+  {
+    "id": "M06-guidage-indisponible-bas"
+  },
+  {
     "id": "M07-catalogue-partage"
   },
   {
