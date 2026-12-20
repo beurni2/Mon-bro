@@ -217,6 +217,73 @@ export async function runCommand(
   }
 }
 
+/** A command's answer, before it's sent: the stored text, or a refusal that wrote nothing. */
+export type Answered =
+  { readonly status: number; readonly text: string } | { readonly refusal: ErrorCodeName; readonly facts: ErrorFacts };
+
+/** Sends what a command answered (`storedReceipt`, `commandWithin`). */
+export function sendAnswered(reply: FastifyReply, answered: Answered): FastifyReply {
+  if ("refusal" in answered) return problem(reply, answered.refusal, answered.facts);
+  return sendText(reply, answered.status, answered.text);
+}
+
+/**
+ * The answer committed under `receipt`'s key, read without reserving it, for a command that must know
+ * before its own work starts (a model call's lease, ./intent-guidance.ts): replayed, or
+ * IDEMPOTENCY_MISMATCH, once `mayReplay` lets it; null when the key holds no committed answer. A
+ * receipt reserved by a command still running reads as none.
+ */
+export async function storedReceipt(tx: postgres.TransactionSql, receipt: Receipt): Promise<Answered | null> {
+  const [stored] = await tx<{ request_sha256: Buffer; status: number; answer: string }[]>`
+    SELECT request_sha256, status, answer FROM app.idempotency_record
+    WHERE caller_id = ${receipt.callerId} AND operation_id = ${receipt.operationId}
+      AND idempotency_key = ${receipt.key} AND status IS NOT NULL
+  `;
+  if (stored === undefined) return null;
+  const refused = await receipt.mayReplay(tx, stored.answer);
+  if (refused) return { refusal: refused.refusal, facts: refused.facts ?? {} };
+  if (!stored.request_sha256.equals(receipt.hash)) return { refusal: "IDEMPOTENCY_MISMATCH", facts: {} };
+  return { status: stored.status, text: stored.answer };
+}
+
+/**
+ * Steps 1 to 7 as `runCommand` runs them, in a savepoint of a transaction the caller holds, so that what
+ * the caller writes after it commits whatever the command answered: a model call's lease ended and its
+ * cost charged, after the command's own locks (./intent-guidance.ts; ADR-061). A refusal rolls the
+ * savepoint back, its receipt and its locks included, and is answered.
+ */
+export async function commandWithin(
+  tx: postgres.TransactionSql,
+  receipt: Receipt,
+  body: (tx: postgres.TransactionSql) => Promise<Outcome>,
+): Promise<Answered> {
+  try {
+    return await tx.savepoint(async (sp) => {
+      const reserved = await reserve(sp, receipt);
+      if (reserved.kind !== "reserved") {
+        const refused = await receipt.mayReplay(sp, reserved.answer);
+        if (refused) throw new Refused(refused.refusal, refused.facts ?? {});
+        if (reserved.kind === "mismatch") throw new Refused("IDEMPOTENCY_MISMATCH", {});
+        return { status: reserved.status, text: reserved.answer };
+      }
+      const outcome = await body(sp);
+      if ("refusal" in outcome) throw new Refused(outcome.refusal, outcome.facts ?? {});
+      const { status, audience, schema, value, now } = outcome.ok;
+      const text = JSON.stringify(project(audience, schema, value));
+      await sp`
+        UPDATE app.idempotency_record
+        SET status = ${status}, answer = ${text}, stored_at = ${pgInstant(now.epochMicroseconds)}
+        WHERE caller_id = ${receipt.callerId} AND operation_id = ${receipt.operationId}
+          AND idempotency_key = ${receipt.key}
+      `;
+      return { status, text };
+    });
+  } catch (error) {
+    if (error instanceof Refused) return { refusal: error.refusal, facts: error.facts };
+    throw error;
+  }
+}
+
 /**
  * What a prepared command's body ends with: the value to answer from once the transaction commits,
  * and what its receipt keeps instead of an answer; or a refusal that writes nothing.

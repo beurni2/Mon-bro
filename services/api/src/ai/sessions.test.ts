@@ -5,17 +5,22 @@ import { describe, expect, it } from "vitest";
 import type { Attribute } from "../category-schema.ts";
 import {
   applied,
+  chosen,
   ENDED,
   firstTerms,
+  interpreted,
   nextStep,
   retrievalChanged,
   statusOf,
+  stepAfterWords,
   type CandidateFacts,
   type Catalog,
   type Found,
   type ProductFacts,
   type Terms,
+  type WordsCatalog,
 } from "./sessions.ts";
+import type { Interpretation } from "./validate.ts";
 
 const screen: Attribute = {
   type: "choice",
@@ -525,5 +530,369 @@ describe("a session's next step", () => {
     expect(statusOf(describe, false)).toBe("awaiting_clarification");
     expect(statusOf(review, true)).toBe("ready_for_review");
     expect(ENDED).toEqual(["completed", "discarded", "expired", "failed"]);
+  });
+});
+
+// ---- The buyer's words (part 4; docs/plans/stage-2a-messages.md section 4; ai §4.2, §5.1, §5.2; T8, T67).
+
+describe("the words merged into the terms", () => {
+  const schemas = new Map([
+    ["cat_tv", SCHEMA],
+    ["cat_phone", [wifi]],
+  ]);
+  const atNothing: WordsCatalog = { current: null, proposed: null, schemas };
+  const words = (said: Partial<Interpretation>): Interpretation => ({
+    requirements: [],
+    unknown_keys: [],
+    next: "retrieve_matches",
+    ...said,
+  });
+  const tv = { id: "cat_tv", source: "explicit" as const };
+  const none: Found = { ids: [], matches: [] };
+  const two: Found = {
+    ids: ["ent_a", "ent_b"],
+    matches: [
+      { entryId: "ent_a", attributes: [{ type: "choice", key: "screen_size", value: "43" }] },
+      { entryId: "ent_b", attributes: [{ type: "choice", key: "screen_size", value: "55" }] },
+    ],
+  };
+
+  it("takes what was said as explicit, what was guessed as inferred, and a budget or a quantity as waiting for a tap", () => {
+    const merged = interpreted(
+      firstTerms(null),
+      words({
+        category: tv,
+        requirements: [{ type: "boolean", key: "wifi", value: true, importance: "required", source: "explicit" }],
+        condition: { value: "used", source: "inferred" },
+        quantity: { value: 2, source: "explicit" },
+        max_total_xof: { value: 185_000, source: "explicit" },
+      }),
+      atNothing,
+    );
+    expect(merged.conflict).toBeUndefined();
+    expect(merged.terms).toEqual({
+      category: { id: "cat_tv", source: "explicit", confirmation_required: false, said: true },
+      requirements: [
+        {
+          type: "boolean",
+          key: "wifi",
+          value: true,
+          importance: "required",
+          source: "explicit",
+          confirmation_required: false,
+          said: true,
+        },
+      ],
+      unknown_keys: [],
+      condition: { value: "used", source: "inferred", confirmation_required: true, said: true },
+      quantity: { value: 2, source: "explicit", confirmation_required: true, said: true },
+      max_total_xof: { value: 185_000, source: "explicit", confirmation_required: true, said: true },
+    });
+    // Nothing said is the buyer's choice: later words replace it, and a tap confirms it.
+    expect(chosen(merged.terms.category)).toBe(false);
+    expect(chosen(merged.terms.requirements[0])).toBe(false);
+    expect(chosen({ source: "confirmed", confirmation_required: false })).toBe(true);
+    expect(chosen(firstTerms(null).quantity)).toBe(false);
+    expect(stepAfterWords(merged, words({}), true, SCHEMA, two)).toEqual({
+      component: "confirm_values",
+      question: "confirm_values",
+      skippable: false,
+    });
+  });
+
+  it("never replaces what the buyer chose: a different value said becomes the question, merging nothing of it", () => {
+    let terms = ok(
+      applied(
+        withFamily(),
+        { kind: "requirement", value: { type: "boolean", key: "wifi", value: true }, importance: "required" },
+        atFamily,
+      ),
+    );
+    terms = ok(applied(terms, { kind: "condition", condition: "new" }, atFamily));
+    terms = ok(applied(terms, { kind: "max_total_xof", max_total_xof: 150_000 }, atFamily));
+    const catalog: WordsCatalog = { current: family, proposed: null, schemas };
+    const merged = interpreted(
+      terms,
+      words({
+        requirements: [
+          { type: "boolean", key: "wifi", value: false, importance: "required", source: "explicit" },
+          { type: "number", key: "hdmi_ports", value: 2, importance: "preferred", source: "explicit" },
+        ],
+        condition: { value: "used", source: "explicit" },
+        max_total_xof: { value: 200_000, source: "explicit" },
+      }),
+      catalog,
+    );
+    expect(merged.conflict).toEqual({ field: "requirement", key: "wifi" });
+    expect(merged.terms.requirements.find((each) => each.key === "wifi")?.value).toBe(true);
+    expect(merged.terms.requirements.find((each) => each.key === "hdmi_ports")?.value).toBe(2);
+    expect(merged.terms.condition?.value).toBe("new");
+    // The budget chosen stays, and nothing asks about it (T8).
+    expect(merged.terms.max_total_xof).toEqual(terms.max_total_xof);
+    expect(stepAfterWords(merged, words({}), true, SCHEMA, two)).toEqual({
+      component: "choose_value",
+      question: "choose_attribute",
+      attribute_key: "wifi",
+      reason: "conflicting_values",
+      skippable: true,
+    });
+    const onCondition = interpreted(terms, words({ condition: { value: "used", source: "explicit" } }), catalog);
+    expect(stepAfterWords(onCondition, words({}), true, SCHEMA, two)).toEqual({
+      component: "choose_value",
+      question: "choose_condition",
+      reason: "conflicting_values",
+      skippable: false,
+    });
+  });
+
+  it("replaces what earlier words said, and takes « Je ne sais pas » for an optional key the buyer didn't choose", () => {
+    const first = interpreted(
+      withFamily(),
+      words({
+        requirements: [{ type: "boolean", key: "wifi", value: true, importance: "required", source: "explicit" }],
+      }),
+      { current: family, proposed: null, schemas },
+    ).terms;
+    const second = interpreted(
+      first,
+      words({
+        requirements: [{ type: "boolean", key: "wifi", value: false, importance: "preferred", source: "explicit" }],
+      }),
+      { current: family, proposed: null, schemas },
+    );
+    expect(second.conflict).toBeUndefined();
+    expect(second.terms.requirements).toEqual([
+      {
+        type: "boolean",
+        key: "wifi",
+        value: false,
+        importance: "preferred",
+        source: "explicit",
+        confirmation_required: false,
+        said: true,
+      },
+    ]);
+    const unknown = interpreted(second.terms, words({ unknown_keys: ["wifi", "screen_size"] }), {
+      current: family,
+      proposed: null,
+      schemas,
+    });
+    // The family's required key is never « Je ne sais pas ».
+    expect(unknown.terms.unknown_keys).toEqual(["wifi"]);
+    expect(unknown.terms.requirements).toEqual([]);
+  });
+
+  it("asks between a category chosen and one said, and forgets the product and the other schema's values with a new one", () => {
+    const tapped = ok(applied(firstTerms(null), { kind: "category", category_id: "cat_tv" }, inCategory));
+    const against = interpreted(tapped, words({ category: { id: "cat_phone", source: "explicit" } }), atNothing);
+    expect(against.terms).toEqual(tapped);
+    expect(stepAfterWords(against, words({}), true, SCHEMA, two)).toEqual({
+      component: "choose_category",
+      question: "choose_category",
+      reason: "conflicting_values",
+      category_ids: ["cat_tv", "cat_phone"],
+      skippable: false,
+    });
+    const heard = interpreted(
+      firstTerms(null),
+      words({
+        category: tv,
+        requirements: [{ type: "choice", key: "screen_size", value: "43", importance: "required", source: "explicit" }],
+      }),
+      atNothing,
+    ).terms;
+    const moved = interpreted(heard, words({ category: { id: "cat_phone", source: "inferred" } }), atNothing);
+    expect(moved.terms.category).toEqual({
+      id: "cat_phone",
+      source: "inferred",
+      confirmation_required: true,
+      said: true,
+    });
+    expect(moved.terms.requirements).toEqual([]);
+    expect(moved.product).toBeNull();
+  });
+
+  it("never moves the terms away from a category or a value the buyer chose: the question instead, merging nothing (T67)", () => {
+    const tapped = ok(applied(firstTerms(null), { kind: "category", category_id: "cat_tv" }, inCategory));
+    const phone: ProductFacts = { ...variant, categoryId: "cat_phone", schema: [wifi] };
+    const moved = interpreted(tapped, words({ product: { entry_id: "ent_phone", version: 1, source: "inferred" } }), {
+      current: null,
+      proposed: phone,
+      schemas,
+    });
+    expect(moved).toEqual({
+      terms: tapped,
+      product: null,
+      conflict: { field: "category", category_ids: ["cat_tv", "cat_phone"] },
+    });
+    // The category only heard, but a value the buyer tapped that the other schema hasn't: kept, and asked.
+    const heard = interpreted(
+      firstTerms(null),
+      words({ category: { id: "cat_tv", source: "inferred" } }),
+      atNothing,
+    ).terms;
+    const withSize = ok(
+      applied(
+        heard,
+        { kind: "requirement", value: { type: "choice", key: "screen_size", value: "55" }, importance: "required" },
+        inCategory,
+      ),
+    );
+    const away = interpreted(withSize, words({ category: { id: "cat_phone", source: "inferred" } }), atNothing);
+    expect(away.terms).toEqual(withSize);
+    expect(away.conflict).toEqual({ field: "category", category_ids: ["cat_tv", "cat_phone"] });
+    // Nothing chosen that the other schema lacks: the words move the category.
+    const tappedWifi = ok(
+      applied(
+        heard,
+        { kind: "requirement", value: { type: "boolean", key: "wifi", value: true }, importance: "required" },
+        inCategory,
+      ),
+    );
+    const along = interpreted(tappedWifi, words({ category: { id: "cat_phone", source: "inferred" } }), atNothing);
+    expect(along.conflict).toBeUndefined();
+    expect(along.terms.category?.id).toBe("cat_phone");
+    expect(along.terms.requirements.map((each) => each.key)).toEqual(["wifi"]);
+    // The same value said with another importance: nothing asked, the buyer's kept.
+    const same = interpreted(
+      tappedWifi,
+      words({
+        requirements: [{ type: "boolean", key: "wifi", value: true, importance: "preferred", source: "explicit" }],
+      }),
+      atNothing,
+    );
+    expect(same.conflict).toBeUndefined();
+    expect(same.terms.requirements).toEqual(tappedWifi.requirements);
+  });
+
+  it("finds the candidates again once a value that waited is confirmed: until then it filters nothing (ai §5.2)", () => {
+    const waiting = interpreted(
+      withFamily(),
+      words({
+        requirements: [{ type: "boolean", key: "wifi", value: true, importance: "required", source: "inferred" }],
+      }),
+      { current: family, proposed: null, schemas },
+    ).terms;
+    const confirmed = ok(
+      applied(
+        waiting,
+        { kind: "requirement", value: { type: "boolean", key: "wifi", value: true }, importance: "required" },
+        atFamily,
+      ),
+    );
+    expect(confirmed.requirements[0]?.source).toBe("confirmed");
+    expect(retrievalChanged(waiting, confirmed)).toBe(true);
+  });
+
+  it("names the product proposed unless the buyer chose one, and leaves out one no longer published", () => {
+    const heard = interpreted(
+      firstTerms(null),
+      words({ product: { entry_id: "ent_variant", version: 4, source: "inferred" } }),
+      { current: null, proposed: variant, schemas },
+    );
+    expect(heard.terms.product).toEqual({
+      entry_id: "ent_variant",
+      version: 4,
+      source: "inferred",
+      confirmation_required: true,
+      said: true,
+    });
+    expect(heard.terms.category?.id).toBe("cat_tv");
+    expect(heard.product).toBe(variant);
+    const kept = interpreted(
+      withFamily(),
+      words({ product: { entry_id: "ent_variant", version: 4, source: "explicit" } }),
+      {
+        current: family,
+        proposed: variant,
+        schemas,
+      },
+    );
+    expect(kept.terms.product?.entry_id).toBe("ent_family");
+    const gone = interpreted(
+      firstTerms(null),
+      words({ product: { entry_id: "ent_variant", version: 4, source: "explicit" } }),
+      atNothing,
+    );
+    expect(gone.terms).toEqual(firstTerms(null));
+  });
+
+  it("draws the model's question when the terms still have what it names, the manual form when asked or when nothing was understood", () => {
+    const inTv = interpreted(firstTerms(null), words({ category: tv }), atNothing);
+    const negation = words({ next: "clarify", clarification: { reason: "negation", key: "wifi" } });
+    expect(stepAfterWords(inTv, negation, true, SCHEMA, two)).toEqual({
+      component: "choose_value",
+      question: "choose_attribute",
+      attribute_key: "wifi",
+      reason: "negation",
+      skippable: true,
+    });
+    const unknownKey = words({ next: "clarify", clarification: { reason: "negation", key: "garantie" } });
+    // A key the schema doesn't have asks nothing: the step is the one after a tap.
+    expect(stepAfterWords(inTv, unknownKey, true, SCHEMA, two).component).toBe("choose_product");
+    expect(
+      stepAfterWords(
+        inTv,
+        words({ next: "clarify", clarification: { reason: "unknown_specification" } }),
+        true,
+        SCHEMA,
+        two,
+      ),
+    ).toEqual({
+      component: "describe",
+      question: "describe_need",
+      reason: "unknown_specification",
+      skippable: false,
+    });
+    const between = words({
+      next: "clarify",
+      clarification: { reason: "ambiguous_term", category_ids: ["cat_tv", "cat_phone"] },
+    });
+    expect(stepAfterWords({ terms: firstTerms(null), product: null }, between, false, null, none)).toMatchObject({
+      component: "choose_category",
+      reason: "ambiguous_term",
+      category_ids: ["cat_tv", "cat_phone"],
+    });
+    expect(
+      stepAfterWords(
+        { terms: firstTerms(null), product: null },
+        words({ next: "clarify", clarification: { reason: "conflicting_values", field: "quantity" } }),
+        true,
+        null,
+        none,
+      ),
+    ).toEqual({
+      component: "enter_value",
+      question: "enter_quantity",
+      reason: "conflicting_values",
+      skippable: false,
+    });
+    // A budget's question is no step: the buyer's own field shows it (T8).
+    const budget = words({ next: "clarify", clarification: { reason: "conflicting_values", field: "max_total_xof" } });
+    expect(stepAfterWords({ terms: firstTerms(null), product: null }, budget, false, null, none)).toEqual({
+      component: "manual",
+      question: "manual_form",
+      skippable: false,
+    });
+    expect(
+      stepAfterWords(
+        { terms: firstTerms(null), product: null },
+        words({ next: "manual_input_required" }),
+        false,
+        null,
+        none,
+      ),
+    ).toEqual({
+      component: "manual",
+      question: "manual_form",
+      skippable: false,
+    });
+    const confirmed = ok(applied(firstTerms(null), { kind: "category", category_id: "cat_tv" }, inCategory));
+    expect(stepAfterWords({ terms: confirmed, product: null }, words({}), false, SCHEMA, two)).toEqual({
+      component: "choose_product",
+      question: "choose_product",
+      entry_ids: ["ent_a", "ent_b"],
+      skippable: false,
+    });
   });
 });

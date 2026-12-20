@@ -1494,7 +1494,9 @@ type SessionOf = keyof Guidance;
 
 /** The buyer each guidance session of the world's belongs to. */
 const sessionBuyer = (which: SessionOf): Role =>
-  ["other", "otherAnswering", "otherDiscarding", "publishing"].includes(which) ? "buyer.other" : "buyer.owner";
+  ["other", "otherAnswering", "otherDiscarding", "publishing", "otherMessaging"].includes(which)
+    ? "buyer.other"
+    : "buyer.owner";
 
 /** A guidance session of the world's, for the path. */
 function sessionAt(which: SessionOf) {
@@ -1546,6 +1548,36 @@ function sessionTap(which: SessionOf, kind: "fresh" | "replay" | "stale" | "unma
       if (first.statusCode !== 201) throw new Error(`privacy: the buyer's first tap answered ${first.body}`);
     }
     return { body, headers: { ...headers, ...ifMatch }, sentinels: [budget] };
+  };
+}
+
+/**
+ * The buyer's words on a guidance session of the world's (sendIntentGuidanceMessage; B05; part 4), at the
+ * version it has now, as `kind` names it, holding a number that is the caller's own sentinel: taken out
+ * before the model reads the words, and in no answer or log (T68); under a key its buyer sent just before
+ * (a replay, the buyer's own cell alone); at a version it hasn't reached; without `If-Match`; or without
+ * a key.
+ */
+function sessionWords(which: SessionOf, kind: "fresh" | "replay" | "stale" | "unmatched" | "keyless") {
+  return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const id = w.guidance[which];
+    const version = await w.guidanceVersion(id);
+    const phone = phoneSentinel(`the number in ${role}'s words to a guidance session (${which}, ${kind})`);
+    const body = { text: `Un téléviseur 43 pouces, appelle-moi au ${phone.e164}` };
+    const ifMatch = kind === "unmatched" ? {} : { "if-match": kind === "stale" ? another(version) : current(version) };
+    const { key, headers } = keyed(kind === "keyless");
+    if (kind === "replay" && credentials && role === sessionBuyer(which)) {
+      const first = await inject({
+        method: "POST",
+        url: `/v1/intent-guidance/${id}/messages`,
+        headers: { authorization: `Bearer ${credentials.access}`, "idempotency-key": key, ...ifMatch },
+        payload: body,
+        as: { role, audience: "self" },
+      });
+      if (first.statusCode !== 201) throw new Error(`privacy: the buyer's first message answered ${first.body}`);
+    }
+    return { body, headers: { ...headers, ...ifMatch }, sentinels: [phone] };
   };
 }
 
@@ -7581,6 +7613,76 @@ export const MATRIX: readonly Row[] = [
         name: "an unknown session",
         database: "answers",
         params: () => ({ guidance_id: unknownId("aig") }),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+    ],
+  },
+  {
+    // The buyer's words (B05; ai §4.2; T54, T68): its buyer alone, with a key and If-Match; anyone else
+    // NOT_FOUND before either is read (T7). The number in the words reaches no model, answer or log.
+    operationId: "sendIntentGuidanceMessage",
+    states: [
+      {
+        name: "words on the owning buyer's session",
+        database: "answers",
+        params: sessionAt("messaging"),
+        request: sessionWords("messaging", "fresh"),
+        cells: buyerCells(self(201)),
+      },
+      {
+        name: "the same key again",
+        database: "answers",
+        params: sessionAt("messageReplay"),
+        request: sessionWords("messageReplay", "replay"),
+        cells: buyerCells(self(201)),
+      },
+      {
+        name: "a version the session hasn't reached",
+        database: "answers",
+        params: sessionAt("read"),
+        request: sessionWords("read", "stale"),
+        cells: buyerCells(self(409, "VERSION_CONFLICT")),
+      },
+      {
+        name: "no If-Match",
+        database: "answers",
+        params: sessionAt("read"),
+        request: sessionWords("read", "unmatched"),
+        cells: buyerCells(self(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: sessionAt("read"),
+        request: sessionWords("read", "keyless"),
+        cells: buyerCells(self(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "a session past its expiry",
+        database: "answers",
+        params: sessionAt("expired"),
+        request: sessionWords("expired", "fresh"),
+        cells: buyerCells(self(409, "SESSION_EXPIRED")),
+      },
+      {
+        name: "a discarded session",
+        database: "answers",
+        params: sessionAt("discarded"),
+        request: sessionWords("discarded", "fresh"),
+        cells: buyerCells(self(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "the other buyer's session",
+        database: "answers",
+        params: sessionAt("otherMessaging"),
+        request: sessionWords("otherMessaging", "fresh"),
+        cells: buyerCells(NOT_FOUND_SELF, self(201)),
+      },
+      {
+        name: "an unknown session",
+        database: "answers",
+        params: () => ({ guidance_id: unknownId("aig") }),
+        request: sessionWords("read", "fresh"),
         cells: buyerCells(NOT_FOUND_SELF),
       },
     ],

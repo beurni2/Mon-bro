@@ -6,6 +6,7 @@
 // Storage's SUPABASE_URL and SUPABASE_SECRET_KEY (./storage/config.ts; ADR-038), and PORT. The image runs it (infra/api/Dockerfile), and slice 8b gives it `dev`'s configuration. `prod` has no SMS provider until FQ11, so it
 // refuses to start: it would answer every code request and send nothing.
 
+import { fakeLanguage } from "./ai/language.ts";
 import { buildApp } from "./app.ts";
 import { readAuthConfig } from "./auth/config.ts";
 import { devTestNumbers } from "./auth/sms.ts";
@@ -23,7 +24,9 @@ const auth = readAuthConfig(environment, process.env);
 const storage = supabaseStorage(readStorageConfig(process.env));
 const sql = connect(url);
 const clock = await prepareClock(environment, sql);
-const app = buildApp({ sql, clock, auth, sms: devTestNumbers(auth), environment, storage });
+// Every role is the test adapter until slice 7c's Cloudflare adapter (./ai/models.ts; FQ93).
+const language = fakeLanguage();
+const app = buildApp({ sql, clock, auth, sms: devTestNumbers(auth), environment, storage, language });
 const port = Number(process.env["PORT"] ?? "8080");
 await app.listen({ host: "0.0.0.0", port });
 

@@ -615,7 +615,8 @@ export type Suggestions = Readonly<
  * `replayed` (taps), `discarding` and `discardReplay` (discards), `discarded`, `expired` (its last change two
  * days ago) and `completed` (by the owning buyer's closed request); the other buyer's `other` (read),
  * `otherAnswering`, `otherDiscarding` and `publishing` (which a request names, so its buyer's publication
- * completes it and anyone else's is refused).
+ * completes it and anyone else's is refused); the owning buyer's `messaging` and `messageReplay`, and the
+ * other buyer's `otherMessaging`, for the buyer's words (part 4).
  */
 export type Guidance = Readonly<
   Record<
@@ -630,7 +631,10 @@ export type Guidance = Readonly<
     | "other"
     | "otherAnswering"
     | "otherDiscarding"
-    | "publishing",
+    | "publishing"
+    | "messaging"
+    | "messageReplay"
+    | "otherMessaging",
     string
   >
 >;
@@ -3310,8 +3314,17 @@ export async function plantWorld(
       otherAnswering: random("aig"),
       otherDiscarding: random("aig"),
       publishing: random("aig"),
+      messaging: random("aig"),
+      messageReplay: random("aig"),
+      otherMessaging: random("aig"),
     };
-    const ofOther: readonly (keyof Guidance)[] = ["other", "otherAnswering", "otherDiscarding", "publishing"];
+    const ofOther: readonly (keyof Guidance)[] = [
+      "other",
+      "otherAnswering",
+      "otherDiscarding",
+      "publishing",
+      "otherMessaging",
+    ];
     await sql.begin(async (tx) => {
       const [entry] = await tx<{ category_id: string }[]>`
         SELECT category_id FROM app.catalog_entry WHERE id = ${catalog.variant}`;
