@@ -221,6 +221,13 @@ export type FindResultsProps = {
   maxLength?: number | undefined;
   /** Slice 4: the microphone beside the words, when B05 draws the guidance's candidates. */
   voice?: VoiceSlot | null | undefined;
+  /** The catalog's search (handoff 4's part 3, F01 to F04): « Rechercher » beside the words, held
+   * while a search is read. None in the edit or the guidance, whose frames draw none, nor under a
+   * guidance note (part 1's F05 and F06: the guidance's own fallback). */
+  search?: { held: boolean } | undefined;
+  /** The search's page was full: « 20 résultats affichés. » and « Précise ta recherche pour
+   * affiner. » in a notice under the results (part 3's decision 1, its `review-patterns.html`). */
+  capped?: boolean | undefined;
 };
 
 /** B05 · Résultats, Aucun résultat and Brouillon hors ligne. */
@@ -229,6 +236,8 @@ export function FindResults(props: FindResultsProps) {
   const families = results?.filter((one) => one.kind === "family") ?? [];
   const models = results?.filter((one) => one.kind === "variant") ?? [];
   const none = results !== null && results.length === 0;
+  // Under the guidance's note, its own frames govern: no « Rechercher » (part 1's F05, F06).
+  const search = props.guide ? undefined : props.search;
   const countOf = (id: string) => (counts ? counts[id] : undefined);
   // "Les nombres ne s'additionnent pas" once two counts sit on the screen.
   const shownCounts = results?.filter((one) => countOf(one.id) !== undefined).length ?? 0;
@@ -238,7 +247,13 @@ export function FindResults(props: FindResultsProps) {
     ) : none && !props.edit ? (
       <View style={styles.stack}>
         {props.onSuggest ? <Button label={tb("find.suggest")} onPress={props.onSuggest} testID="find-suggest" /> : null}
-        <Button kind="text" label={tb("find.keepDraft")} onPress={props.onKeepDraft} testID="find-keep-draft" />
+        {/* A guest's one way on is to keep the draft: the dock's button (part 3's F02). */}
+        <Button
+          kind={props.onSuggest ? "text" : "primary"}
+          label={tb("find.keepDraft")}
+          onPress={props.onKeepDraft}
+          testID="find-keep-draft"
+        />
       </View>
     ) : undefined;
   return (
@@ -266,6 +281,7 @@ export function FindResults(props: FindResultsProps) {
         onSearch={props.onSearch}
         maxLength={props.maxLength ?? MOST_WORDS}
         voice={props.voice}
+        search={search}
       />
       {props.zones.length > 0 && !none ? <FindZones zones={props.zones} /> : null}
       {props.voice?.mic?.kind === "held" && props.voice.mic.why === "offline" ? <VoiceOfflineNote /> : null}
@@ -300,6 +316,7 @@ export function FindResults(props: FindResultsProps) {
           icon="warning"
           title={tb("find.failedTitle")}
           retry={{ label: tb("find.retry"), onPress: props.onRetry, testID: "find-retry" }}
+          look={search ? "notice" : "panel"}
           testID="find-failed"
         >
           {tb("find.failedBody")}
@@ -354,6 +371,11 @@ export function FindResults(props: FindResultsProps) {
             <ModelCard key={model.id} model={model} count={countOf(model.id)} onChoose={props.onChoose} />
           ))}
           {shownCounts > 1 ? <Txt variant="sub">{tb("find.notAdded")}</Txt> : null}
+          {props.capped && results.length > 1 ? (
+            <StatusCard icon="info" title={tb("find.cappedTitle", { count: results.length })} testID="find-capped">
+              <Txt>{tb("find.cappedBody")}</Txt>
+            </StatusCard>
+          ) : null}
         </>
       ) : null}
     </Screen>

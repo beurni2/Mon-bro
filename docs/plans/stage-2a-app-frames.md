@@ -10,7 +10,9 @@ Handoff 4 brought 195 app states `received 4` (parts 1, 3, 4, 5 and 6). One revi
 |---|---|---|---|
 | 8.1 | `app/st2a-frames` (this plan) | Stage 2A's buyer states: B05's guidance and voice, B29's consent | part 1's F01 to F20, F30 to F33 |
 | 8.2 | `app/st2a-frames-pro` | Stage 2A's Espace Pro states: M07's guided search and voice, M06's guided offer | part 1's F21 to F29, F34 |
-| 8.3 to 8.6 | named when each starts | Stage 2's states built from components: parts 3 (B05 to B09), 4 (B08), 5 (B22 to B24, B03, B29) and 6 (Espace Pro) | |
+| 8.3a | `app/st2a-frames-buyer` | part 3's B05 and B06 states (17): the catalog's search, the composer and the suggestion | part 3's F01 to F17 |
+| 8.3b | named when it starts | part 3's B07 and B09 states (22): publishing, the offers, sorting, declining and the conversation | part 3's F18 to F39 |
+| 8.4 to 8.6 | named when each starts | Stage 2's states built from components: parts 4 (B08), 5 (B22 to B24, B03, B29) and 6 (Espace Pro) | |
 
 ## Rules for every part
 
@@ -55,6 +57,37 @@ Each state then sits beside its frame in the Lab (`src/lab/states.json`), and it
 
 The `app` run 50663253165's shots of `8c52d24` beside the frames added four differences to the rows, none to fix: F21 draws the words' field three lines high where the app's grows from one (8.1's field); F23 and F24 leave the way back to Android's Back where the app keeps it in the dock as a link, as B05 does, since an iPhone has no Back; F27 and F29 draw the catalog photo's « exacte » chip, which the app's missing-photo box leaves out on M05 and M07 too; F29 also draws « Envoyer mon offre », held, where the app's form sends from its preview. At 200 % the shot follows F34 but for the dock and tab bar, already on the row.
 
+## 8.3a: what changes
+
+Branch `app/st2a-frames-buyer`, from `main` at `a437d28` (PR #233, part 8.2). Part 3 holds 39 states: too many for one review, so 8.3 goes in two. 8.3a takes B05's and B06's 17 (F01 to F17); 8.3b, from `main` once 8.3a merges, takes B07's and B09's 22. Each of the 39 was read beside `main`'s shot at `697d851` (`app` run on PR #232's merge) before any change.
+
+Two things run across part 3's frames. Every notice has the neutral edge, where the app drew handoff 2's critical edge for a failure, and « Réessayer » is an outlined button across the notice with the refresh icon, where the app drew a link with a chevron: `src/ui/Card.tsx` `FailurePanel` gains `look="notice"` for these states (B02's states keep handoff 2's panel, their own frames). And where a try may have gone (« non confirmée »), the fields are held, dashed and read-only, and the send button with them, so the next try can only send the same words under the same key (T54).
+
+The founder approved part 3's three proposed icons by decision card at 20:20 UTC on 2026-12-20: refresh (« Réessayer »), message (« Poser une question privée », F30) and sort (the offers' order, F25 and F26), in `src/ui/Icon.tsx`; refresh is used here, the other two in 8.3b. « Renvoyer cette photo » (B06 / Photo à renvoyer, handoff 3's F10) takes refresh too, the difference its row noted.
+
+| Frame | State | What changes |
+|---|---|---|
+| F01 | B05 / Recherche invité | « Rechercher » as an outlined button with the magnifier beside the words, the same search as the keyboard's key (`src/screens/Voice.tsx` `WordsField` `search`). At 200 % it goes under the field. The catalog's search only: not in the edit (part 4's F34), the guidance or the microphone's field, nor under the guidance's line (part 1's F05 and F06, whose frames govern their states: `src/screens/Find.tsx` `FindResults`). |
+| F01 (decision 1) | B05 / Résultats with 20 results | Part 3's proposed notice under the results (its `review-patterns.html`): the info icon in its circle, « 20 résultats affichés. » and « Précise ta recherche pour affiner. », only when the search's page is full (`src/api/requests.ts` `buyerSearchQuery` `capped`). Part 3 assumed the contract gives no cursor; `searchCatalog`'s page has `next_cursor`, so part 3's « Charger plus de résultats » could come later with no contract change. |
+| F02 | B05 / Aucun résultat invité | « Garder mon brouillon » the dock's primary button: a guest's one way on. |
+| F03 | B05 / Chargement | « Rechercher » held while the search is read, and the keyboard's key with it (part 3's decision 1: « neutralisés ensemble pendant la lecture »). |
+| F04 | B05 / Erreur | The notice, its « Réessayer » a button with refresh. |
+| F05, F06, F07, F09 | B06 / Modèle, Taille à choisir, Photo envoyée, Invité | The form in cards, as part 3 draws it and part 4's F21 draws B08's edit of it: « Tes caractéristiques » with each fixed value under its label, a lock and « Fixée par le produit »; a family's brand as « Marque · Toutes marques » and its features ticked; each preference, État, Garantie minimale and the alternatives in a card, État and Garantie minimale as radio rows (no chips, no picker); the budget in a private card (« Visible uniquement par toi », the field, what it covers, « Ton budget reste privé. »); « Changer de produit » centred without a chevron. A family's « Marque · Toutes marques » comes first in « Tes caractéristiques » (F06 to F09). A value the family requires and doesn't state is asked first, above « Tes caractéristiques » (F06), and takes the focus first when refused. « Prendre une photo » stays under « Ajouter une photo privée » (a difference: the frames draw the gallery's button alone). The photo's box says « Photo de référence · privée » and « Visuel non disponible »; « Photo ajoutée à ta recherche. » in body text. |
+| F08 | B06 / Photo en vérification | The notice with the clock beside its words, then « Réessayer » with refresh, then « Retirer la photo ». |
+| F10, F12 | B06 / Chargement, Produit retiré | Already as drawn. |
+| F11 | B06 / Erreur | The notice, « Réessayer » with refresh. |
+| F13 | B06 / Coordonnées dans une suggestion | « À l’équipe catalogue Mon Bro » under the title, the warning with the neutral edge, every text as it will go (the details three lines high), the one with a number edged in red and named so to a screen reader, then the draft card. B08's answer to « Informations demandées » uses the same screen with its one text. |
+| F14 | B06 / Suggestion à corriger | Already as drawn. |
+| F15 | B06 / Suggestion non confirmée | The fields held, the notice with the clock, « Réessayer » with refresh, « Envoyer ma suggestion » held, as F15 draws it: « Réessayer » is the one way to send, the same words under the same key. |
+| F16 | B06 / Suggestion hors ligne | The notice, « Réessayer » with refresh; nothing went, so the fields and the send button stay open. |
+| F17 | B06 / Suggestion · trop d'essais | The clock beside the title without its circle; the wait counted down on the screen from the server's (`src/requests/SuggestFlow.tsx`, as B05's guidance counts its own), « Envoyer ma suggestion » held until it ends. Then the panel goes, since nothing went; after a try with no answer, Suggestion non confirmée comes back instead, its fields still held. |
+
+**The form's frames disagree.** Handoff 3's F06 to F10 (B06 / Étape 1, Quantité modifiée, Montant invalide, Photo à renvoyer) draw the form without cards, État as chips and Garantie minimale as a picker; part 3's F05 to F09 and part 4's F21 redraw the same form in cards. One form serves all these states, so it follows the newer frames, which hold more of its states; handoff 3's four rows note it as a difference.
+
+**New words (handoff 4's D6), for the founder:** « Rechercher », « {count} résultats affichés. » with « Précise ta recherche pour affiner. », and « Fixée par le produit ». Part 3 proposes them for elements its frames add. 8.1 left out the words its frames proposed for what the app already says (« Confirmé », « Saisi par toi »); these name what has no words yet, so they ship, listed in the PR for the founder. Every other word is the app's.
+
+**Not changed:** B05's guided states (8.1), handoff 2's B02 panels, B07 and B09 (8.3b), B08's answer screen beyond the shared pieces (part 4, 8.4).
+
 ## Tests, written first (`apps/mobile/tests/`)
 
 - `guided.test.tsx`: a choice answers at once with its value (no "Valider"); "Je ne sais pas" sends `unknown`; a number still waits for "Valider", one that isn't is refused on its field; the keyboard's key sends nothing while the wait runs; B05 / Reprise draws what it reads with no line; Analyse interrompue's "Réessayer" sends the same message once (existing tests); Guidage · trop d'essais counts down from the server's wait with "Réessayer" disabled, then enabled at zero, sending the same message; Session expirée lists the confirmed values without actions and "Continuer avec mes choix"; Corriger l'extraction's budget keeps its tag and actions in its private card, the zones under the values.
@@ -62,8 +95,9 @@ The `app` run 50663253165's shots of `8c52d24` beside the frames added four diff
 - The words' field is multiline and the keyboard's key sends without a new line (in `guided.test.tsx`, where B05's guided field is drawn); `find.test.tsx`'s tests of the guest's and the catalog's B05 still pass on it.
 - `lab.test.ts`: each of the 20 states' references is its own frame in `design/reference/screens/`.
 - 8.2: `offer-guide.test.tsx` (a proposed value's tag dashed until confirmed), `pro-guide.test.tsx` (M07's waiting values dashed), `lab.test.ts` (the 11 states' references are their frames; `M07-a-confirmer` has none).
+- 8.3a: `find.test.tsx` (« Rechercher » sends as the keyboard's key, held while the search is read; the line under a full page of 20, none under fewer), `guided.test.tsx` (no « Rechercher » under the guidance's line), `compose.test.tsx` (a model's values with « Fixée par le produit »; Garantie minimale's radio rows and its hint; the budget's private card; a required value asked before « Tes caractéristiques »), `suggest.test.tsx` (the number's screen with every text and the draft; the wait counted down with the send button held, then sending; a try with no answer holding the fields and the send button), `lab.test.ts` (the 17 references).
 - `screens.test.tsx`: at large text the product row's photo goes under its words, as F31 draws it (added after the first shots, where « Famille du catalogue » broke letter by letter beside the photo at 200 %).
 
 ## Snapshots
 
-The 20 states at 390 and 320 points and 200 % text, each beside its frame in the `app` workflow's `beside-*.jpg`; F30 to F33 compared by hand with the 320 and 200 % shots. 8.2: the 9 states (11 with the forms' feet) the same way, F34 by hand against `M06-offre-preremplie`'s 200 % shot.
+The 20 states at 390 and 320 points and 200 % text, each beside its frame in the `app` workflow's `beside-*.jpg`; F30 to F33 compared by hand with the 320 and 200 % shots. 8.2: the 9 states (11 with the forms' feet) the same way, F34 by hand against `M06-offre-preremplie`'s 200 % shot. 8.3a: the 17 states the same way; the form's long frames (F05, F06) against the shots' first screen and the states' feet.

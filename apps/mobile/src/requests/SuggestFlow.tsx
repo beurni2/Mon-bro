@@ -43,6 +43,7 @@ import {
 import { tb } from "../copy/index.ts";
 import { failureOf } from "../prefs/save.ts";
 import { useSession } from "../session/SessionProvider.tsx";
+import { secondsLeft } from "../signin/clock.ts";
 import {
   productLine,
   SuggestContact,
@@ -172,6 +173,27 @@ export function SuggestScreen() {
   const options = useCloseOnBack(contact, () => {
     setContact(false);
   });
+  // Trop d'essais counts the server's wait down (handoff 4's part 3 F17), from when it's drawn,
+  // ticking only while it runs; the send button waits for its end. Then the panel goes: nothing
+  // went, so the form is as before; or, after a try with no answer, that try may have gone, and the
+  // form says so with « Réessayer » (F15), the same words under the same key.
+  const tooMany = stopped?.kind === "rateLimited" && stopped.wait != null ? stopped : null;
+  const [countdown, setCountdown] = useState<{ of: SuggestStopped; left: number } | null>(null);
+  useEffect(() => {
+    if (tooMany?.wait == null) return;
+    const ends = Date.now() + tooMany.wait * 1000;
+    const timer = setInterval(() => {
+      const left = secondsLeft(ends, Date.now());
+      setCountdown({ of: tooMany, left });
+      if (left > 0) return;
+      clearInterval(timer);
+      setStopped(tooMany.held ? { kind: "lost" } : null);
+    }, 1000);
+    return () => {
+      clearInterval(timer);
+    };
+  }, [tooMany]);
+  const waitLeft = tooMany ? (countdown?.of === tooMany ? countdown.left : tooMany.wait) : null;
 
   if (session.status === "guest") return <Redirect href={SEARCH} />;
   const sent = draft?.suggesting?.sent;
@@ -191,6 +213,7 @@ export function SuggestScreen() {
     { field: "details" as const, label: tb("suggest.details"), text: body.details ?? "" },
   ];
   const mark = bodyMark(JSON.stringify(body));
+  const shownDraft = draft ? draftShown(draft, productLine(body.product_name || draft.words, body.brand)) : null;
   const back = () => {
     if (router.canGoBack()) router.back();
     else router.dismissTo(SEARCH);
@@ -316,7 +339,15 @@ export function SuggestScreen() {
           onBack={() => {
             setContact(false);
           }}
-          texts={fields.filter((one) => holdsContactDetails(one.text))}
+          fields={fields
+            .filter((one) => one.text !== "")
+            .map((one) => ({
+              label: one.label,
+              text: one.text,
+              flagged: holdsContactDetails(one.text),
+              multiline: one.field === "details",
+            }))}
+          draft={shownDraft}
           editLabel={tb("suggest.contactEdit")}
           onEdit={() => {
             setContact(false);
@@ -342,10 +373,10 @@ export function SuggestScreen() {
         onDetails={setDetails}
         errors={errors}
         attempt={attempt}
-        draft={draft ? draftShown(draft, productLine(body.product_name || draft.words, body.brand)) : null}
+        draft={shownDraft}
         onSend={check}
         busy={busy}
-        stopped={stopped}
+        stopped={tooMany && waitLeft !== null ? { ...tooMany, wait: waitLeft } : stopped}
       />
     </>
   );
@@ -611,7 +642,7 @@ export function SuggestionScreen() {
           onBack={() => {
             setContact(false);
           }}
-          texts={[{ label: tb("suggest.view.answerLabel"), text: message }]}
+          fields={[{ label: tb("suggest.view.answerLabel"), text: message, flagged: true, multiline: true }]}
           editLabel={tb("suggest.view.contactEdit")}
           onEdit={() => {
             setContact(false);

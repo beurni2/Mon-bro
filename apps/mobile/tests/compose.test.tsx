@@ -39,6 +39,7 @@ import {
   session,
   STORAGE,
   TV_FAMILY,
+  TV_SCHEMA,
   world,
 } from "./fake-api.ts";
 import { filesLeft, nextPhoto } from "./files.ts";
@@ -137,6 +138,11 @@ test("a family's composer: what it fixes, each other attribute a preference, the
   const smart = screen.getByTestId("compose-fixed-smart_tv");
   expect(smart.props.accessibilityState).toEqual({ checked: true, disabled: true });
   expect(within(smart).getByText(tb("compose.required", { label: "Smart TV" }))).toBeTruthy();
+  // « Marque · Toutes marques » first, then the values the family fixes, then its features (F07).
+  const order = JSON.stringify(screen.toJSON());
+  expect(order.indexOf('"compose-brand"')).toBeGreaterThan(-1);
+  expect(order.indexOf('"compose-brand"')).toBeLessThan(order.indexOf('"compose-fixed-ecran_pouces"'));
+  expect(order.indexOf('"compose-fixed-ecran_pouces"')).toBeLessThan(order.indexOf('"compose-fixed-smart_tv"'));
   // The schema's other attributes: "Je ne sais pas" first and chosen; no feature the family fixes.
   expect(screen.queryByTestId("compose-open-smart_tv")).toBeNull();
   expect(screen.getByText(tb("compose.preference", { label: "Résolution" }))).toBeTruthy();
@@ -149,6 +155,18 @@ test("a family's composer: what it fixes, each other attribute a preference, the
   expect(checked("compose-alternatives-yes")).toBe(true);
   expect(screen.getByText(tb("compose.budgetPrivate"))).toBeTruthy();
   expect(screen.getByTestId("compose-photo-add")).toBeTruthy();
+  // Each question in its card, as handoff 4's part 3 draws them (F05): Garantie minimale as radio
+  // rows, and the budget in its private card.
+  expect(checked("compose-warranty-not_needed")).toBe(true);
+  expect(within(screen.getByTestId("compose-warranty")).getByText(tb("compose.warrantyHint"))).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("compose-warranty-required"));
+  expect(checked("compose-warranty-required")).toBe(true);
+  expect(checked("compose-warranty-not_needed")).toBe(false);
+  expect(within(screen.getByTestId("compose-warranty")).getByText(tb("compose.warrantyRequired"))).toBeTruthy();
+  const budget = within(screen.getByTestId("compose-budget-private"));
+  expect(budget.getByText(tb("publish.onlyYou"))).toBeTruthy();
+  expect(budget.getByTestId("compose-budget")).toBeTruthy();
+  expect(budget.getByText(tb("compose.budgetPrivate"))).toBeTruthy();
   expect(shopFacing()).toEqual([]);
 });
 
@@ -179,8 +197,10 @@ test("a model: its brand and what it states fixed, preferences only, the conditi
   await openWith({ chosen: { kind: "variant", id: HISENSE.id, title: HISENSE.title } });
   expect(await screen.findByTestId("compose")).toBeTruthy();
   const features = within(screen.getByTestId("compose-features"));
-  expect(features.getByLabelText(`${tb("compose.brand")}, Hisense`)).toBeTruthy();
-  expect(features.getByLabelText("Smart TV, Oui")).toBeTruthy();
+  // Each value the model states under its label, with « Fixée par le produit » (handoff 4's part 3 F07).
+  expect(features.getByLabelText(`${tb("compose.brand")}, ${tb("compose.fixed", { value: "Hisense" })}`)).toBeTruthy();
+  expect(features.getByLabelText(`Smart TV, ${tb("compose.fixed", { value: "Oui" })}`)).toBeTruthy();
+  expect(features.getAllByText(tb("compose.fixedTag")).length).toBeGreaterThanOrEqual(2);
   await fireEvent.press(screen.getByTestId("compose-open-resolution-full_hd"));
   expect(screen.queryByTestId("compose-open-resolution-required")).toBeNull();
   expect(screen.getByTestId("compose-condition-new")).toBeTruthy();
@@ -263,6 +283,11 @@ test("a family's required attribute it doesn't state is asked, with no Je ne sai
   expect(screen.queryByTestId("compose-fixed-ecran_pouces")).toBeNull();
   expect(screen.queryByTestId("compose-open-ecran_pouces-required")).toBeNull();
   expect(within(screen.getByTestId("compose-open-ecran_pouces")).getByText(/· obligatoire$/u)).toBeTruthy();
+  // Asked first, before Tes caractéristiques (handoff 4's part 3 F06).
+  const tree = JSON.stringify(screen.toJSON());
+  expect(tree.indexOf('"compose-open-ecran_pouces"')).toBeGreaterThan(-1);
+  expect(tree.indexOf('"compose-open-ecran_pouces"')).toBeLessThan(tree.indexOf('"compose-features"'));
+  expect(tree.indexOf('"compose-open-resolution"')).toBeGreaterThan(tree.indexOf('"compose-features"'));
   focus.mockClear();
   await fireEvent.press(screen.getByTestId("compose-next"));
   await settle();
@@ -274,6 +299,24 @@ test("a family's required attribute it doesn't state is asked, with no Je ne sai
   await settle();
   expect(await screen.findByTestId("publish-zones")).toBeTruthy();
   expect((await kept())?.draft.terms?.answers).toEqual({ ecran_pouces: { value: "50", required: false } });
+});
+
+test("the first refused takes the focus in the screen's order: a required value asked first, before a preference's number", async () => {
+  signIn();
+  world.families = world.families.map((one) => ({
+    ...one,
+    attributes: one.attributes.filter((attribute) => attribute.key !== "ecran_pouces"),
+  }));
+  // The schema lists the weight before the size, which the screen asks first.
+  world.schemas = { cat_tv: { ...TV_SCHEMA, attributes: [...TV_SCHEMA.attributes].reverse() } };
+  await openWith({ terms: terms() });
+  await fireEvent.changeText(await screen.findByTestId("compose-open-poids-value"), "lourd");
+  focus.mockClear();
+  await fireEvent.press(screen.getByTestId("compose-next"));
+  await settle();
+  expect(screen.getByText(tb("compose.numberInvalid"))).toBeTruthy();
+  expect(screen.getByText(tb("compose.numberNeeded"))).toBeTruthy();
+  expect(focused()).toEqual(["compose-open-ecran_pouces-value"]);
 });
 
 test("an answer the category's schema no longer takes is Je ne sais pas again", async () => {

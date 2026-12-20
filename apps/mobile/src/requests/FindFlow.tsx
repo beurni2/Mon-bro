@@ -1188,6 +1188,8 @@ export function FindSearch() {
       zones={scope.zones}
       results={current !== "" && search.data ? items : null}
       loading={loading}
+      search={{ held: loading }}
+      capped={current !== "" && Boolean(search.data?.data.capped)}
       stopped={stopped}
       onRetry={() => void search.refetch()}
       counts={countsShown}

@@ -45,6 +45,9 @@ export function Button({
       ref={ref}
       testID={testID}
       onPress={inactive ? undefined : onPress}
+      // React Native's own `disabled` too, not only no handler: a held button doesn't answer a touch
+      // as a button at all (and the testing library, like the phone, presses nothing through it).
+      disabled={inactive}
       accessibilityRole="button"
       accessibilityLabel={busy && busyLabel ? busyLabel : (spoken ?? label)}
       accessibilityHint={hint}

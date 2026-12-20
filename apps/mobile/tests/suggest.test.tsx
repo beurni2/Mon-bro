@@ -25,6 +25,7 @@ import { act, fireEvent, renderRouter, screen, within } from "expo-router/testin
 import { queryClient } from "../src/api/client.ts";
 import { tb } from "../src/copy/index.ts";
 import { saveDraft, type FindDraft } from "../src/requests/draft.ts";
+import { tooManyTitle } from "../src/screens/failures.ts";
 import type { Terms } from "../src/requests/terms.ts";
 import { FIND_DRAFT } from "../src/session/storage.ts";
 import {
@@ -262,7 +263,17 @@ test("a lost answer keeps its key with the draft: a try after a restart opens on
   expect(posts()[1]?.key).toBe(first);
   expect(posts()[1]?.body).toEqual(posts()[0]?.body);
 
-  // Another suggestion is another command.
+  // Until an answer comes, the form holds what went (handoff 4's part 3 F15): « Réessayer » sends it
+  // again, and the send button waits.
+  expect(await screen.findByTestId("suggest-lost")).toBeTruthy();
+  expect(screen.getByTestId("suggest-retry")).toBeTruthy();
+  expect(screen.getByTestId("suggest-brand").props.editable).toBe(false);
+  expect(screen.getByTestId("suggest-send").props.accessibilityState).toMatchObject({ disabled: true });
+
+  // Another suggestion, once the form is opened again, is another command.
+  queryClient.clear();
+  await renderRouter(app, { initialUrl: "/trouve-moi-ca/suggerer" });
+  await settle();
   await type("suggest-brand", "Tefal");
   await press("suggest-send");
   expect(posts()).toHaveLength(3);
@@ -318,6 +329,11 @@ test("too many tries judge nothing: the server's wait said; after a try with no 
   expect(screen.getByText(tb("suggest.rateLimitedBody"))).toBeTruthy();
   expect(screen.queryByTestId("suggest-retry")).toBeNull();
   expect((await kept())?.suggesting).toBeUndefined();
+  // The send button waits for the wait's end (handoff 4's part 3 F17).
+  expect(screen.getByTestId("suggest-send").props.accessibilityState).toMatchObject({ disabled: true });
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(30_000);
+  });
   await offline(true);
   await press("suggest-send");
   expect(screen.getByTestId("suggest-offline")).toBeTruthy();
@@ -331,6 +347,9 @@ test("too many tries judge nothing: the server's wait said; after a try with no 
   expect(await screen.findByTestId("suggest-rateLimited")).toBeTruthy();
   expect(screen.getByText(tb("suggest.lostBody"))).toBeTruthy();
   expect((await kept())?.suggesting?.key).toBe(posts()[1]?.key);
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(30_000);
+  });
   await offline(true);
   await press("suggest-send");
   expect(screen.getByTestId("suggest-lost")).toBeTruthy();
@@ -356,7 +375,11 @@ test("a try of other words refused for too many tries gives back the try with no
   expect(await screen.findByTestId("suggest-lost")).toBeTruthy();
   const first = (await kept())?.suggesting;
   expect(first?.key).toBe(posts()[0]?.key);
-  // Other words: another command, refused without being judged; the lost try stays held.
+  // Other words, once the form is opened again (it holds what went until then): another command,
+  // refused without being judged; the lost try stays held.
+  queryClient.clear();
+  await renderRouter(app, { initialUrl: "/trouve-moi-ca/suggerer" });
+  await settle();
   await type("suggest-brand", "Hisense");
   reply("POST /v1/catalog/suggestions", refusal(429, "RATE_LIMITED", { retry_after_seconds: 30 }));
   await press("suggest-send");
@@ -364,6 +387,84 @@ test("a try of other words refused for too many tries gives back the try with no
   expect(screen.getByText(tb("suggest.rateLimitedBody"))).toBeTruthy();
   expect(posts()[1]?.key).not.toBe(first?.key);
   expect((await kept())?.suggesting).toEqual(first);
+});
+
+test("a number in the details: every text shown as it will go, the one with the number marked, and the draft (handoff 4's part 3 F13)", async () => {
+  signIn();
+  await open("/trouve-moi-ca/suggerer", {});
+  await type("suggest-name", "Téléviseur 43 pouces");
+  await type("suggest-brand", "TCL");
+  await type("suggest-details", "Vue chez un vendeur au 70 12 34 56.");
+  await press("suggest-send");
+  const contact = within(await screen.findByTestId("suggest-contact"));
+  expect(contact.getByText(tb("suggest.to"))).toBeTruthy();
+  expect(contact.getByText(tb("suggest.contactTitle"))).toBeTruthy();
+  expect(within(contact.getByTestId("suggest-contact-field-0")).getByText("Téléviseur 43 pouces")).toBeTruthy();
+  expect(within(contact.getByTestId("suggest-contact-field-1")).getByText("TCL")).toBeTruthy();
+  expect(contact.queryByTestId("suggest-contact-flagged-0")).toBeNull();
+  expect(contact.queryByTestId("suggest-contact-flagged-1")).toBeNull();
+  expect(
+    within(contact.getByTestId("suggest-contact-flagged-2")).getByText("Vue chez un vendeur au 70 12 34 56."),
+  ).toBeTruthy();
+  expect(contact.getByTestId("suggest-draft")).toBeTruthy();
+  // Not by its red edge alone: a screen reader hears the warning with the text (T49).
+  expect(
+    contact.getByLabelText(
+      `${tb("suggest.details")}, Vue chez un vendeur au 70 12 34 56., ${tb("suggest.contactTitle")}`,
+    ),
+  ).toBeTruthy();
+  expect(posts()).toHaveLength(0);
+});
+
+test("too many tries hold the send button while the server's wait runs down, then it sends (handoff 4's part 3 F17)", async () => {
+  signIn();
+  await open("/trouve-moi-ca/suggerer", {});
+  await type("suggest-name", "Ventilateur Binatone");
+  reply("POST /v1/catalog/suggestions", refusal(429, "RATE_LIMITED", { retry_after_seconds: 3 }));
+  await press("suggest-send");
+  expect(await screen.findByTestId("suggest-rateLimited")).toBeTruthy();
+  expect(screen.getByText(tooManyTitle(3))).toBeTruthy();
+  expect(screen.getByTestId("suggest-send").props.accessibilityState).toMatchObject({ disabled: true });
+  // Nothing went: the words may still change.
+  expect(screen.getByTestId("suggest-name").props.editable).not.toBe(false);
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(1_000);
+  });
+  expect(screen.getByText(tooManyTitle(2))).toBeTruthy();
+  await press("suggest-send");
+  expect(posts()).toHaveLength(1);
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(2_000);
+  });
+  expect(screen.getByTestId("suggest-send").props.accessibilityState).toMatchObject({ disabled: false });
+  // Nothing went, so once the wait is over the panel goes.
+  expect(screen.queryByTestId("suggest-rateLimited")).toBeNull();
+  await press("suggest-send");
+  expect(posts()).toHaveLength(2);
+  expect(await screen.findByTestId("suggest-sent")).toBeTruthy();
+});
+
+test("after a try with no answer, too many tries hold the fields with the send button; at the wait's end « Réessayer » sends that try's key (F15, F17)", async () => {
+  signIn();
+  await open("/trouve-moi-ca/suggerer", {});
+  await type("suggest-name", "Ventilateur Binatone");
+  reply("POST /v1/catalog/suggestions", lost, refusal(429, "RATE_LIMITED", { retry_after_seconds: 2 }));
+  await press("suggest-send");
+  expect(await screen.findByTestId("suggest-lost")).toBeTruthy();
+  await press("suggest-retry");
+  expect(await screen.findByTestId("suggest-rateLimited")).toBeTruthy();
+  expect(screen.getByTestId("suggest-name").props.editable).toBe(false);
+  expect(screen.getByTestId("suggest-send").props.accessibilityState).toMatchObject({ disabled: true });
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(2_000);
+  });
+  // The try may have gone: Suggestion non confirmée again, the fields still held.
+  expect(screen.getByTestId("suggest-lost")).toBeTruthy();
+  expect(screen.getByTestId("suggest-name").props.editable).toBe(false);
+  await press("suggest-retry");
+  expect(await screen.findByTestId("suggest-sent")).toBeTruthy();
+  expect(posts()).toHaveLength(3);
+  expect(new Set(posts().map((one) => one.key)).size).toBe(1);
 });
 
 test("Android's Back closes the number's warning, not the form", async () => {

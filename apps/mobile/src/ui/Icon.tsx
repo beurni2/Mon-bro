@@ -5,8 +5,10 @@
 // and F23 (the document), and handoff-1/editable/F33 (the product's missing photo), and
 // handoff-3/part-1/editable/F13 (the plus of "Ajouter des zones à cette recherche"), and handoff 4's
 // part 1 F10 (the microphone, B05 / Micro; the export the founder uploaded on 19 December, brought
-// into design/reference/claude-design/ by `app/st2a-handoff-4-export`) (ux §02: "a consistent
-// outline").
+// into design/reference/claude-design/ by `app/st2a-handoff-4-export`), and handoff 4's part 3's
+// three proposals, which the founder approved on 20 December 2026: refresh and message from its
+// proposed-icons/ (design/reference/claude-design/handoff-4/part-3/proposed-icons/), sort from its
+// F25 and F26 (ux §02: "a consistent outline").
 // Decorative: the words beside each icon carry the meaning (T49).
 import Svg, { Path } from "react-native-svg";
 
@@ -32,6 +34,12 @@ export const ICONS = {
   plus: "M12 4v16 M4 12h16",
   mic: "M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0Z M5 11v1a7 7 0 0 0 14 0v-1 M12 19v3 M8 22h8",
   offline: "m3 3 18 18 M2 9c2-2 4-3 7-3 M12 6c4 0 7 1 10 3 M5 13c2-2 6-3 9-2 M9 17c2-2 5-2 7 0 M12 20h.1",
+  // « Réessayer » (part 3's F04, F08, F11, F15, F16, F22, F23, F26, F34, F38).
+  refresh: "M20 8a8 8 0 1 0 .1 8 M20 3v5h-5",
+  // « Poser une question privée » (part 3's F30).
+  message: "M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H9l-6 4V5a1 1 0 0 1 1-1Z",
+  // The order of the offers (part 3's F25, F26).
+  sort: "M8 4v16l-3-3 M16 20V4l3 3",
 } as const;
 
 export type IconName = keyof typeof ICONS;

@@ -21,7 +21,7 @@ import { disclosureOf, type VoiceKey } from "../api/voice.ts";
 import { tb, tp, type Vars } from "../copy/index.ts";
 import type { Mic, VoiceView } from "../requests/dictation.ts";
 import { Button } from "../ui/Button.tsx";
-import { Badge, Card } from "../ui/Card.tsx";
+import { Badge, Card, useStacked } from "../ui/Card.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
@@ -106,13 +106,16 @@ export function MicButton({
 }
 
 /** "Ta recherche" ("Votre recherche" on M07), its field and, when the screen is guided, the
- * microphone and its line. */
+ * microphone and its line. Without the microphone, B05's catalog search draws « Rechercher » beside
+ * the field (handoff 4's part 3, F01 to F04): the same send as the keyboard's key, both held while a
+ * search is read (F03; part 3's decision 1: « neutralisés ensemble pendant la lecture »). */
 export function WordsField({
   words,
   onWords,
   onSearch,
   maxLength,
   voice,
+  search,
   label = tb("find.words"),
   w = buyerVoice,
   testID = "find-words",
@@ -122,26 +125,44 @@ export function WordsField({
   onSearch: () => void;
   maxLength: number;
   voice?: VoiceSlot | null | undefined;
+  /** « Rechercher », and whether a search is being read: the button and the keyboard's key are
+   * held then. */
+  search?: { held: boolean } | undefined;
   label?: string | undefined;
   w?: VoiceWords | undefined;
   testID?: string | undefined;
 }) {
   const mic = voice?.mic ?? null;
+  // At large text « Rechercher » goes under the field, across it: beside it, it left the words no room.
+  const stacked = useStacked() && !mic && Boolean(search);
   return (
     <View style={styles.stack}>
       <Txt variant="strong">{label}</Txt>
-      <View style={styles.row}>
+      <View style={stacked ? styles.stack : styles.row}>
         <View style={styles.grow}>
           <WordsBox
             label={label}
             value={words}
             onChange={onWords}
-            onSubmit={onSearch}
+            onSubmit={search?.held ? undefined : onSearch}
             maxLength={maxLength}
             testID={testID}
           />
         </View>
-        {mic && voice ? <MicButton mic={mic} onPress={voice.onMic} w={w} /> : null}
+        {mic && voice ? (
+          <MicButton mic={mic} onPress={voice.onMic} w={w} />
+        ) : search ? (
+          <View style={stacked ? undefined : styles.searchButton}>
+            <Button
+              kind="secondary"
+              icon="search"
+              label={tb("find.search")}
+              onPress={onSearch}
+              disabled={search.held}
+              testID={`${testID}-search`}
+            />
+          </View>
+        ) : null}
       </View>
       {mic && voice ? <VoiceLine mic={mic} refused={voice.refused} onSettings={voice.onSettings} w={w} /> : null}
     </View>
@@ -429,6 +450,8 @@ const styles = StyleSheet.create({
   stack: { gap: 8 },
   row: { flexDirection: "row", gap: 8, alignItems: "flex-start" },
   grow: { flex: 1 },
+  // « Rechercher » keeps its words whole beside the field (F01).
+  searchButton: { flexShrink: 0 },
   mic: {
     width: touch,
     minHeight: touch,

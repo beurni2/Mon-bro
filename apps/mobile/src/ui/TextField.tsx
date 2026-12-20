@@ -47,6 +47,9 @@ type Props = {
   hintWithError?: boolean | undefined;
   /** A line between the label and the field (F06: "Ton budget reste privé." beside the budget). */
   note?: ReactNode;
+  /** Held as sent while a send's answer is unknown (handoff 4's part 3, F15, F34, F38): the words
+   * stay readable in a dashed field that takes no typing, so a retry sends the same thing. */
+  held?: boolean | undefined;
   testID?: string;
 };
 
@@ -72,6 +75,7 @@ export function TextField({
   suffix,
   hintWithError,
   note,
+  held,
   testID,
 }: Props) {
   const [focused, setFocused] = useState(false);
@@ -106,7 +110,7 @@ export function TextField({
             onBlur={() => {
               setFocused(false);
             }}
-            editable={editable}
+            editable={editable && !held}
             maxLength={maxLength}
             autoComplete={autoComplete}
             textContentType={textContentType}
@@ -123,7 +127,13 @@ export function TextField({
             style={
               suffix
                 ? [styles.input, styles.figures]
-                : [styles.field, styles.input, multiline && styles.multiline, error ? styles.invalid : null]
+                : [
+                    styles.field,
+                    styles.input,
+                    multiline && styles.multiline,
+                    held ? styles.held : null,
+                    error ? styles.invalid : null,
+                  ]
             }
           />
           {/* The unit right after the figures, as F06 writes "150 000 F CFA". */}
@@ -254,6 +264,7 @@ const styles = StyleSheet.create({
   },
   row: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 12 },
   invalid: { borderWidth: 2, borderColor: color.critical },
+  held: { borderStyle: "dashed", backgroundColor: color.cream },
   multiline: { minHeight: 96 },
   // A field with its unit: the figures as wide as they are, the unit after them, the whole box
   // focusing the field.

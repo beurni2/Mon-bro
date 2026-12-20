@@ -978,6 +978,9 @@ const findResults = (props: Partial<FindResultsProps>) => (
     onChoose={noop}
     onKeepDraft={noop}
     now={labFind.now}
+    // The catalog's search draws « Rechercher » beside the words, held while it's read (handoff 4's
+    // part 3, F01 to F04), as src/requests/FindFlow.tsx passes it; the edit draws none (part 4's F34).
+    search={props.edit ? undefined : { held: Boolean(props.loading) }}
     {...props}
   />
 );
@@ -1989,7 +1992,12 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B06-coordonnees-suggestion": () => (
     <SuggestContact
       onBack={noop}
-      texts={[{ label: tb("suggest.details"), text: labSuggest.withNumber }]}
+      fields={[
+        { label: tb("suggest.name"), text: labSuggest.name, flagged: false },
+        { label: tb("suggest.brand"), text: labSuggest.brand, flagged: false },
+        { label: tb("suggest.details"), text: labSuggest.withNumber, flagged: true, multiline: true },
+      ]}
+      draft={suggestDraft}
       editLabel={tb("suggest.contactEdit")}
       onEdit={noop}
       onSend={noop}
