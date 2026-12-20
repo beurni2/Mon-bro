@@ -792,6 +792,29 @@ h3 {
   gap: var(--mon_bro-space-4);
 }
 
+/* F23's reindex bar: forest on cream inside the card's hairline, the count beside it in words. */
+.progress {
+  appearance: none;
+  inline-size: 100%;
+  block-size: 8px;
+  border: 1px solid var(--hairline);
+  border-radius: 99px;
+  background: var(--mon_bro-cream);
+  overflow: hidden;
+}
+
+.progress::-webkit-progress-bar {
+  background: var(--mon_bro-cream);
+}
+
+.progress::-webkit-progress-value {
+  background: var(--mon_bro-forest);
+}
+
+.progress::-moz-progress-bar {
+  background: var(--mon_bro-forest);
+}
+
 .amount {
   font-size: var(--type-amount-size);
   line-height: var(--type-amount-line-height);

@@ -1,22 +1,25 @@
 "use client";
-// S02 / Indexation / Échec's retry and its steps (handoff 4's F25; ai §17; T6, T51, T54), beside the
-// failed job, on the page's own step (./steps.ts, through ./actions.ts):
-// - the form: what a retry does and "Relancer", with F25's note that a stopped inference keeps the
-//   job queued without calling the model. F25's "Motif" isn't drawn: the contract's retry takes no
-//   body, so a reason typed there would be kept nowhere;
+// S02 / Indexation / Échec's retry and its steps (handoff 4's F25; ai §16.2, §17; T6, T51, T54),
+// beside the failed job, on the page's own step (./steps.ts, through ./actions.ts):
+// - the form: what a retry does, F25's "Motif" (kept in the job's history), "Relancer", and F25's
+//   note that a stopped inference keeps the job queued without calling the model; the access card
+//   ("Accès à la décision") under it, as beside every command that keeps a reason;
 // - the retry made: "Job remis dans la file", pending or suspended as the retry's answer said; the
 //   page, read again, shows the job as it is now;
 // - a job no longer failed (meanwhile, perhaps by the operator's own attempt that got no answer),
 //   whether the API said so (STATE_CONFLICT) or the page, read again after a send, shows it; and the
 //   refused state (F47): built from components.
-// Focus moves to the panel's title when the step changes, or to how the last send ended when the form
-// stays. The decision panel other commands show ("Accès à la décision") isn't: it says every decision
-// keeps its reason, and a retry has none.
+// What was typed is the form's own state, kept on every failure (`sendWith`). Focus moves to the
+// panel's title when the step changes, to how the last send ended when the form stays, or to the
+// reason when a send lacked it. Enter in the reason makes a new line: only the button retries.
 import Link from "next/link";
-import { useActionState, useEffect, useRef } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 
+import type { StudioRole } from "../../../../../src/roles.ts";
 import { t } from "../../../../../src/strings.ts";
 import { Icon } from "../../../../icons.tsx";
+import { AccessCard } from "../../../access.tsx";
+import { ReasonField } from "../../../reason-field.tsx";
 import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
 import { sendWith } from "../../produits/[id]/flow.tsx";
@@ -41,7 +44,15 @@ const DONE = {
   unknown: "indexing.retry.done",
 } as const;
 
-export function RetryFlow({ job, initial }: { readonly job: RetryJob; readonly initial: RetryState }) {
+export function RetryFlow({
+  job,
+  roles,
+  initial,
+}: {
+  readonly job: RetryJob;
+  readonly roles: readonly StudioRole[] | null;
+  readonly initial: RetryState;
+}) {
   const [state, act, pending] = useActionState(retryStep, initial);
   const shown = useRef<string | null>(null);
   useEffect(() => {
@@ -53,7 +64,8 @@ export function RetryFlow({ job, initial }: { readonly job: RetryJob; readonly i
       document.getElementById("retry-title")?.focus();
       return;
     }
-    if (state.view === "form" && state.last !== undefined) document.getElementById("result-title")?.focus();
+    if (state.view !== "form" || state.last === undefined) return;
+    document.getElementById(state.last.result.kind === "missing" ? "field-reason" : "result-title")?.focus();
   }, [state]);
 
   if (state.view === "refused") {
@@ -107,19 +119,55 @@ export function RetryFlow({ job, initial }: { readonly job: RetryJob; readonly i
       </div>
     );
   }
-  const result = state.last;
+  return <FormView key={job.id} state={state} job={job} roles={roles} act={act} pending={pending} />;
+}
+
+function FormView({
+  state,
+  job,
+  roles,
+  act,
+  pending,
+}: {
+  readonly state: Extract<RetryState, { view: "form" }>;
+  readonly job: RetryJob;
+  readonly roles: readonly StudioRole[] | null;
+  readonly act: (form: FormData) => void;
+  readonly pending: boolean;
+}) {
+  const [reason, setReason] = useState(() => state.last?.typed.reason ?? "");
+  const [touched, setTouched] = useState(false);
+  const result = state.last?.result;
   // A job gone ends the form: nothing more is sent until the page is read again.
   const ended = result?.kind === "gone";
+  // A reason missing stays said until one is typed; a reason the API refused, until it's changed.
+  const refusedReason = result?.kind === "refusedReason" && reason === state.last?.typed.reason;
+  const invalid = refusedReason || (reason.trim() === "" && (touched || result?.kind === "missing"));
   return (
     <div className="stack">
       {result === undefined ? null : <ResultPanel result={result} doubt={state.unanswered !== undefined} />}
-      <form action={act} onSubmit={sendWith(act)} className="card stack" aria-labelledby="retry-title">
+      <form action={act} onSubmit={sendWith(act)} className="card stack" aria-labelledby="retry-title" noValidate>
         <input type="hidden" name="job" value={job.id} />
         <input type="hidden" name="version" value={String(job.version)} />
         <h2 id="retry-title" tabIndex={-1}>
           {t("indexing.retry.title")}
         </h2>
         <p>{t("indexing.retry.intro")}</p>
+        <div className="decision">
+          <ReasonField
+            label={t("indexing.retry.reason")}
+            help={t("indexing.retry.reasonHelp")}
+            missing={t(refusedReason ? "indexing.retry.refusedReason" : "indexing.retry.missingReason")}
+            placeholder={t("indexing.retry.reasonPlaceholder")}
+            value={reason}
+            required
+            invalid={invalid}
+            onChange={setReason}
+            onBlur={() => {
+              setTouched(true);
+            }}
+          />
+        </div>
         {state.unanswered !== undefined && result?.kind !== "unknown" ? (
           <p className="strong" role="status">
             {t("indexing.retry.maybeDone")}
@@ -130,13 +178,16 @@ export function RetryFlow({ job, initial }: { readonly job: RetryJob; readonly i
         </button>
         <p className="secondary">{t("indexing.retry.note")}</p>
       </form>
+      <AccessCard operation="retryStudioIndexingJob" roles={roles} />
     </div>
   );
 }
 
-/** How the last send ended, above the form. */
+/** How the last send ended, above the form: nothing for a reason it lacked, which is said at its field. */
 function ResultPanel({ result, doubt }: { readonly result: Result; readonly doubt: boolean }) {
   switch (result.kind) {
+    case "missing":
+      return null;
     case "unknown":
       return (
         <StatusPanel tone="critical" role="alert" titleId="result-title" title={t("indexing.retry.unknownTitle")}>
@@ -159,6 +210,7 @@ function ResultPanel({ result, doubt }: { readonly result: Result; readonly doub
         </StatusPanel>
       );
     case "refused":
+    case "refusedReason":
       return (
         <StatusPanel tone="critical" role="alert" titleId="result-title" title={t("indexing.retry.failedTitle")}>
           {/* With an attempt still in doubt, nothing says it wasn't made: the line by the button says it may have been. */}
