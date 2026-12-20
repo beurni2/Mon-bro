@@ -12,7 +12,7 @@ import { dehydrate, onlineManager } from "@tanstack/react-query";
 import { formatAmount, formatDateTime } from "@monbro/domain/format";
 import { router as navigation } from "expo-router";
 import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
-import { BackHandler } from "react-native";
+import { BackHandler, StyleSheet } from "react-native";
 
 import { asAnswered, persistOptions } from "../src/api/cache.ts";
 import { queryClient } from "../src/api/client.ts";
@@ -163,8 +163,13 @@ test("« Préremplir mon offre » sends the words as one message at the version;
   expect(messages[0]?.body).toEqual({ text: "TCL neuf à 145 000" });
   expect(screen.getByTestId("offer-compose")).toBeTruthy();
   expect(screen.getByText(tp("offers.guide.confirmEach"))).toBeTruthy();
-  for (const field of ["registration", "unitPrice", "warranty", "validity"])
+  for (const field of ["registration", "unitPrice", "warranty", "validity"]) {
     expect(screen.getByTestId(`offer-proposal-mark-${field}`)).toHaveTextContent(/À confirmer/u);
+    // A value still to confirm has a dashed tag, never colour alone (part 1's F27).
+    expect(StyleSheet.flatten(screen.getByTestId(`offer-proposal-tag-${field}`).props.style)).toMatchObject({
+      borderStyle: "dashed",
+    });
+  }
   expect(screen.getByTestId("offer-proposal-value-unitPrice")).toHaveTextContent(formatAmount(PRICE));
   expect(screen.getByTestId("offer-proposal-value-warranty")).toHaveTextContent("6 mois");
   expect(screen.getByTestId("offer-proposal-value-validity")).toHaveTextContent(
@@ -192,9 +197,15 @@ test("each value confirmed goes into the form; the preview then tells the sessio
   for (const field of ["registration", "unitPrice", "warranty", "validity"]) {
     await press(`offer-proposal-confirm-${field}`);
     expect(screen.getByTestId(`offer-proposal-mark-${field}`)).toHaveTextContent(/Confirmé/u);
+    expect(StyleSheet.flatten(screen.getByTestId(`offer-proposal-tag-${field}`).props.style)).not.toMatchObject({
+      borderStyle: "dashed",
+    });
     expect(screen.getByTestId(`offer-proposal-confirm-${field}`).props.accessibilityState).toMatchObject({
       disabled: true,
     });
+    // The button says « Confirmé » where the press left the focus, the value named (T51).
+    expect(screen.getByTestId(`offer-proposal-confirm-${field}`)).toHaveTextContent(/Confirmé/u);
+    expect(screen.getByTestId(`offer-proposal-confirm-${field}`).props.accessibilityLabel).toMatch(/^Confirmé, /u);
   }
   expect(screen.queryByTestId("offer-guide-waiting")).toBeNull();
   // A confirmed value is the shop's: kept in the draft like typing (T52).
