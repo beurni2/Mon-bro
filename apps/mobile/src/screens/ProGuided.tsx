@@ -1,11 +1,12 @@
 // M07 / Recherche guidée (Stage 2A slice 5; ai §3, §4.2, §12.2, §19; cat §5.2;
-// docs/plans/stage-2a-app-pro-search.md), built from components after handoff 4's part 1 (F21 to
-// F24) until `app/st2a-handoff-4-export` brings its frames in:
+// docs/plans/stage-2a-app-pro-search.md), from handoff 4's part 1 (F21 to F25; checked against them
+// by `app/st2a-frames-pro`):
 // - « Votre recherche », the shop's words with the microphone, sent on the keyboard's search key;
 // - one question card from the app's own words with the catalog's labels (T47, T67), each choice
 //   answering the session at once with no model call, « Je ne sais pas » for a preference;
 // - « Ce que Mon Bro a compris », each value the session understood that waits for the shop, with
-//   « Confirmer » and « Retirer » (FQ99's default; ai §11.2; T67, T70), built from B05's rows;
+//   « À confirmer » dashed, « Confirmer » with its tick and « Retirer » (FQ99's default; ai §11.2;
+//   T67, T70), as B05's rows (F03) and M06's (F27) draw them; no frame of its own;
 // - « Quels produits vendez-vous ? », the session's products as today's result cards, nothing
 //   ticked (T65, T67): « Je vends ce produit » opens F06 as a search's result does;
 // - the waiting line with « Annuler », the lost answer's « Réessayer », the server's wait;
@@ -244,10 +245,11 @@ function PendingCard({
             <Txt variant="strong">{label}</Txt>
             <Txt>{value}</Txt>
             <View style={styles.badge}>
-              <Badge label={tp("products.guide.pending")} />
+              <Badge label={tp("products.guide.pending")} dashed testID={`products-guide-tag-${id}`} />
             </View>
             <Button
               kind="secondary"
+              icon="check"
               label={tp("products.guide.confirm")}
               spoken={tp("products.guide.confirmSpoken", { value })}
               onPress={() => {

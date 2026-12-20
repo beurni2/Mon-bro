@@ -1,0 +1,13 @@
+#### 2026-12-20 18:26 UTC · app · app/st2a-frames-pro · PR none
+
+**Did:** Started Stage 2A slice 8, part 8.2 (`docs/plans/stage-2a-app-frames.md`, "8.2: what changes"): M07's guided search and voice and M06's guided offer checked against handoff 4's part 1, F21 to F29 and F34. They were built in slices 5 and 6 following those frames, and part 8.1 changed what they share with B05 (the words' field, the recording's time, « Recommencer » a link). What was left: « À confirmer » a dashed tag while a value waits, solid once « Confirmé », on M06 / Offre préremplie, whose « Confirmer » then reads « Confirmé », held (`apps/mobile/src/screens/OfferGuide.tsx` `ProposalCard`, F27) and on M07's « Ce que Mon Bro a compris », whose « Confirmer » gains its tick (`src/screens/ProGuided.tsx` `PendingCard`). The Lab's 9 states and the two forms' feet reference their frames; the inventory's 9 rows are `built` with their differences. Records PR #230 merged as `6f89cf1` (17:39 UTC) and `main`'s runs on it; 8.1's three audit rows done. A fresh subagent reviewed the change before this commit: 1 must-fix (M07 / Guidage indisponible's row and the plan said its field had come with 8.1, where it is M07 / Recherche's one-line field with its magnifier: both corrected, a difference on the row), 4 should-fix (differences F27, F28 and F29 draw that their rows left out, and `M07-a-confirmer`'s row: written; « Confirmé » on the held button), 5 nits (the two files' headers updated; the rest answered in the PR).
+
+**Why:** Slice 8 rebuilds the app's states from handoff 4's frames (`docs/plans/stage-2a-app.md`, T50); part 8.2 is Stage 2A's Espace Pro states, after 8.1's buyer states.
+
+**Verified:** `pnpm jest` in `apps/mobile`: 2 269 tests in 76 suites pass, among them the new assertions in `tests/offer-guide.test.tsx`, `tests/pro-guide.test.tsx` and `tests/lab.test.ts`; with the dashes taken off or inverted, those tests fail; the held button's « Confirmé » and its spoken label are tested. `tsc --noEmit`, ESLint on `src`, `tests` and `fixtures`, and Prettier pass. `main`'s `ci` 50657933888, `deploy-dev` 50657933912 and `app` 50657933895 passed on `6f89cf1`. The side-by-sides of `main`'s shots (at `d0152dd`, before 8.1) with F21 to F29 and F34, read one by one.
+
+**Not verified:** This commit's shots beside the frames come with its `app` run.
+
+**Decisions and questions:** The tab bar stays under M07's voice steps (F22 to F24 draw none) and marks Demandes on M06 (F26 to F29 mark Offres): the app's navigation, as under every Espace Pro screen. M07's list and M06's form keep their handoff 3 frames, as the plan's rule says. Each is a note on its row.
+
+**Next:** The shots beside the frames, a fresh review, the PR and the founder's card. Then parts 8.3 to 8.6.
