@@ -23,6 +23,7 @@ import {
   held,
   HEARD,
   installFakeApi,
+  pressBack,
   removeFakeApi,
   reply,
   sent,
@@ -118,9 +119,12 @@ async function record() {
 }
 /** A screen reader's announcement before a recording, with time to spare. */
 const SAY = 3_000;
-/** The chevron of a voice step, as Android's Back. */
+/** The one way back a voice step draws: its chevron, or while recording the dock's button under
+ * « Arrêter », with no chevron (handoff 4's part 1 F13; an iPhone has no back button). */
 async function back(label: "voice.abandonBack" | "voice.transcriptBack" | "voice.writeBack") {
-  await fireEvent.press(screen.getByLabelText(tb(label)));
+  const ways = screen.getAllByLabelText(tb(label));
+  expect(ways).toHaveLength(1);
+  for (const way of ways) await fireEvent.press(way);
   await settle();
 }
 
@@ -179,7 +183,13 @@ test("accepting gives the consent for the words shown, then records; a later rec
   expect(sent("POST", CONSENT)[0]?.key).toMatch(/^[0-9a-f-]{36}$/u);
   expect(screen.getByTestId("voice-recording")).toBeTruthy();
   expect(audio.started).toBe(1);
-  await back("voice.abandonBack");
+  // No chevron while recording: « Abandonner et supprimer cet enregistrement » sits under « Arrêter »,
+  // and Android's Back does the same (F13).
+  expect(screen.getByTestId("voice-back")).toBeTruthy();
+  expect(await pressBack()).toBe(true);
+  await settle();
+  expect(screen.queryByTestId("voice-recording")).toBeNull();
+  expect(recordings()).toEqual([]);
   await press("voice-mic");
   expect(screen.queryByTestId("voice-consent")).toBeNull();
   expect(screen.getByTestId("voice-recording")).toBeTruthy();
@@ -194,6 +204,9 @@ test("the phone's refusal keeps typing, with its settings; nothing is recorded",
   await press("voice-mic");
   expect(audio.asked).toBe(0);
   expect(screen.getByTestId("voice-refused")).toHaveTextContent(tb("voice.refused"), { exact: false });
+  // « Ouvrir les réglages » is a button under the line, and the hint gives way to it (F11).
+  expect(screen.getByTestId("voice-settings").props.accessibilityRole).toBe("button");
+  expect(screen.queryByTestId("guide-describe")).toBeNull();
   await press("voice-settings");
   expect(settings).toHaveBeenCalledTimes(1);
   expect(audio.started).toBe(0);
@@ -206,6 +219,8 @@ test("Arrêter sends the recording as an upload, and the editable transcript goe
   await open();
   await record();
   expect(screen.getByTestId("voice-left")).toHaveTextContent("0:30");
+  // A timer, as part 1's F13 marks it, never a heading; read on demand, never announced each second.
+  expect(screen.getByTestId("voice-left").props.accessibilityRole).toBe("timer");
   await settle(5_000);
   expect(screen.getByTestId("voice-left")).toHaveTextContent("0:25");
   await press("voice-stop");
@@ -425,6 +440,8 @@ test("a recording the server finds too long offers another, with nothing transcr
   await press("voice-stop");
   expect(screen.getByTestId("voice-line")).toHaveTextContent(tb("voice.failedAgain"));
   expect(screen.getByTestId("voice-again")).toBeTruthy();
+  // The stop draws the field, its line and the way on, with no zones (F18).
+  expect(screen.queryByTestId("find-zones")).toBeNull();
   expect(puts()).toHaveLength(0);
   expect(sent("POST", TRANSCRIBE)).toHaveLength(0);
   expect(recordings()).toEqual([]);
@@ -494,6 +511,9 @@ test("Annuler drops a transcription that comes late, and its copy goes", async (
   await record();
   await press("voice-stop");
   expect(screen.getByTestId("voice-sending")).toBeTruthy();
+  // No chevron while the transcript is awaited: « Annuler » is the way back (F14).
+  expect(screen.queryByLabelText(tb("voice.cancelBack"))).toBeNull();
+  expect(screen.queryByLabelText(tb("find.back"))).toBeNull();
   await press("voice-cancel");
   await late.release();
   await settle();

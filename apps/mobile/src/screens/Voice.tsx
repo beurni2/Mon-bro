@@ -1,15 +1,16 @@
 // B05's voice (Stage 2A slice 4; ai §11.1; T51, T70; FQ96; docs/plans/stage-2a-app-voice.md), and
-// M07's, in vous and in Espace Pro's frame (slice 5; docs/plans/stage-2a-app-pro-search.md), drawn
-// after handoff 4's part 1 frames (F10 to F19 and F22 to F24, arrived on 19 December, brought in by
-// `app/st2a-handoff-4-export`), from the brand's components meanwhile:
-// - the words' field with the microphone beside it (B05 / Micro), or held (B05 / Voix indisponible),
-//   and the one line under it each time: where a recording goes, the phone's refusal with its
-//   settings (B05 / Média refusé), or why the microphone is held;
+// M07's, in vous and in Espace Pro's frame (slice 5; docs/plans/stage-2a-app-pro-search.md), rebuilt
+// from handoff 4's part 1 frames (F10 to F19 and F22 to F24; docs/plans/stage-2a-app-frames.md):
+// - the words' field, growing with the words, with the microphone beside it (B05 / Micro), or held
+//   (B05 / Voix indisponible), and the one line under it each time: where a recording goes, the
+//   phone's refusal with "Ouvrir les réglages" (B05 / Média refusé), or why the microphone is held;
 // - B05 / Consentement: the disclosure of the version in force, from the app's own strings (FQ96);
-// - B05 / Enregistrement: the time left, counted from 30, and "Arrêter";
-// - B05 / Transcription en cours, with "Annuler";
+// - B05 / Enregistrement: the time left, counted from 30, "Arrêter" and, under it, the way to drop
+//   the recording, with no back arrow (F13; an iPhone has no back button, T51);
+// - B05 / Transcription en cours, its line with the clock and "Annuler", with no back arrow (F14);
 // - B05 / Transcription: the transcript in an editable field, "Continuer" and "Recommencer";
-// - B05 / Parole pas claire, Enregistrement interrompu, Transcription impossible.
+// - B05 / Parole pas claire, Enregistrement interrompu, Transcription impossible: the field, its line
+//   and the way on, with no zones (F16 to F18).
 // The flow (src/requests/dictation.ts) holds every piece of state; these screens only draw it.
 import { formatDateTime, formatFullDateTime } from "@monbro/domain/format";
 import type { ReactNode } from "react";
@@ -20,15 +21,14 @@ import { disclosureOf, type VoiceKey } from "../api/voice.ts";
 import { tb, tp, type Vars } from "../copy/index.ts";
 import type { Mic, VoiceView } from "../requests/dictation.ts";
 import { Button } from "../ui/Button.tsx";
-import { Card } from "../ui/Card.tsx";
+import { Badge, Card } from "../ui/Card.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
-import { SearchField, TextField } from "../ui/TextField.tsx";
+import { TextField, WordsBox } from "../ui/TextField.tsx";
 import { Txt } from "../ui/Txt.tsx";
 import { useAnnounce } from "../ui/a11y.ts";
 import { color, radius, touch } from "../ui/theme.ts";
-import { FindZones } from "./Find.tsx";
 
 /** The voice's words in the screen's address: `voice.<key>` from `buyer.json` on B05 (tu), from
  * `pro.json` on M07 (vous). */
@@ -44,11 +44,29 @@ export type VoiceFrame = (parts: {
   /** The step's dock has no way back of its own (Enregistrement, Transcription): a frame with no
    * back row of its own draws `backLabel` there. */
   dockBack: boolean;
+  /** No back arrow on screen while recording or waiting for the transcript (F13, F14): the dock's
+   * buttons are the way on and back, and Android's Back still leaves the step. A step whose dock has
+   * no way back of its own draws `backLabel` there, since an iPhone has no back button (T51). */
+  noBack?: boolean | undefined;
   dock: ReactNode;
   children: ReactNode;
 }) => ReactNode;
-const findFrame: VoiceFrame = ({ testID, onBack, backLabel, dock, children }) => (
-  <Screen title={tb("find.title")} onBack={onBack} backLabel={backLabel} dock={dock} testID={testID}>
+const findFrame: VoiceFrame = ({ testID, onBack, backLabel, dockBack, noBack, dock, children }) => (
+  <Screen
+    title={tb("find.title")}
+    {...(noBack ? {} : { onBack, backLabel })}
+    dock={
+      noBack && dockBack ? (
+        <View style={styles.stack}>
+          {dock}
+          <Button kind="text" label={backLabel} onPress={onBack} testID="voice-back" />
+        </View>
+      ) : (
+        dock
+      )
+    }
+    testID={testID}
+  >
     {children}
   </Screen>
 );
@@ -114,7 +132,7 @@ export function WordsField({
       <Txt variant="strong">{label}</Txt>
       <View style={styles.row}>
         <View style={styles.grow}>
-          <SearchField
+          <WordsBox
             label={label}
             value={words}
             onChange={onWords}
@@ -159,7 +177,7 @@ function VoiceLine({
     return (
       <View style={styles.stack} testID="voice-refused">
         <Txt>{w("refused")}</Txt>
-        <Link label={w("settings")} onPress={onSettings} testID="voice-settings" />
+        <Button kind="secondary" label={w("settings")} onPress={onSettings} testID="voice-settings" />
       </View>
     );
   return (
@@ -183,7 +201,6 @@ export type FindVoiceProps = {
   words: string;
   onWords: (words: string) => void;
   onSearch: () => void;
-  zones: readonly string[];
   voice: VoiceSlot;
   onAccept: () => void;
   onStop: () => void;
@@ -266,6 +283,7 @@ export function FindVoice(props: FindVoiceProps) {
       onBack: props.onWrite,
       backLabel: w("abandonBack"),
       dockBack: true,
+      noBack: true,
       dock: <Button label={w("stop")} onPress={props.onStop} testID="voice-stop" />,
       children: (
         <>
@@ -273,7 +291,7 @@ export function FindVoice(props: FindVoiceProps) {
             {w("recordingTitle")}
           </Txt>
           <View style={styles.clock}>
-            <Icon name="mic" color={color.forest} size={40} />
+            <Icon name="mic" color={color.forest} size={44} />
             <Txt variant="fine">{w("left")}</Txt>
             {/* Silent while recording: the time is read on demand, never announced each second (T51). */}
             <Txt
@@ -282,6 +300,8 @@ export function FindVoice(props: FindVoiceProps) {
               accessibilityLabel={
                 view.left === 1 ? w("leftSpokenOne") : w("leftSpoken", { seconds: String(view.left) })
               }
+              accessibilityRole="timer"
+              style={styles.left}
               testID="voice-left"
             >
               {`0:${String(view.left).padStart(2, "0")}`}
@@ -298,13 +318,14 @@ export function FindVoice(props: FindVoiceProps) {
       onBack: props.onWrite,
       backLabel: w("cancelBack"),
       dockBack: false,
+      noBack: true,
       dock: <Button kind="secondary" label={w("cancel")} onPress={props.onWrite} testID="voice-cancel" />,
       children: (
         <View style={styles.stack}>
           <Txt variant="title" accessibilityRole="header">
             {w("sendingTitle")}
           </Txt>
-          <Txt>{w("sendingBody")}</Txt>
+          <ClockLine>{w("sendingBody")}</ClockLine>
         </View>
       ),
     });
@@ -319,7 +340,7 @@ export function FindVoice(props: FindVoiceProps) {
       dock: (
         <View style={styles.stack}>
           <Button label={w("go")} disabled={empty} onPress={props.onGo} testID="voice-go" />
-          <Button kind="secondary" label={w("again")} onPress={props.onAgain} testID="voice-again" />
+          <Button kind="text" label={w("again")} onPress={props.onAgain} testID="voice-again" />
         </View>
       ),
       children: (
@@ -342,7 +363,7 @@ export function FindVoice(props: FindVoiceProps) {
     });
   }
   // Parole pas claire, Enregistrement interrompu, Transcription impossible: the search's field, the
-  // line, and the way on or back to typing.
+  // line, and the way on or back to typing; no zones (F16 to F18).
   const line = stopLine(view, w) ?? "";
   const retry = view.kind === "failed" && view.retry;
   return frame({
@@ -361,28 +382,37 @@ export function FindVoice(props: FindVoiceProps) {
       </View>
     ),
     children: (
-      <>
-        <View style={styles.stack}>
-          <Txt variant="strong">{label}</Txt>
-          <View style={styles.row}>
-            <View style={styles.grow}>
-              <SearchField
-                label={label}
-                value={props.words}
-                onChange={props.onWords}
-                onSubmit={props.onSearch}
-                maxLength={MOST_MESSAGE}
-                testID="find-words"
-              />
-            </View>
-            {props.voice.mic ? <MicButton mic={props.voice.mic} onPress={props.voice.onMic} w={w} /> : null}
+      <View style={styles.stack}>
+        <Txt variant="strong">{label}</Txt>
+        <View style={styles.row}>
+          <View style={styles.grow}>
+            <WordsBox
+              label={label}
+              value={props.words}
+              onChange={props.onWords}
+              onSubmit={props.onSearch}
+              maxLength={MOST_MESSAGE}
+              testID="find-words"
+            />
           </View>
-          <Txt testID="voice-line">{line}</Txt>
+          {props.voice.mic ? <MicButton mic={props.voice.mic} onPress={props.voice.onMic} w={w} /> : null}
         </View>
-        {props.zones.length > 0 ? <FindZones zones={props.zones} /> : null}
-      </>
+        <Txt testID="voice-line">{line}</Txt>
+      </View>
     ),
   });
+}
+
+/** A wait's one line, after the clock (F01, F14). */
+export function ClockLine({ children, testID }: { children: string; testID?: string | undefined }) {
+  return (
+    <View style={styles.clockLine} testID={testID}>
+      <Icon name="clock" color={color.secondary} />
+      <Txt variant="sub" style={styles.grow}>
+        {children}
+      </Txt>
+    </View>
+  );
 }
 
 /** The line of a stop (Parole pas claire, Enregistrement interrompu, Transcription impossible), or
@@ -411,10 +441,14 @@ const styles = StyleSheet.create({
   },
   micHeld: { borderStyle: "dashed", borderColor: color.control },
   micPressed: { backgroundColor: color.cream },
-  clock: { alignItems: "center", gap: 8, paddingVertical: 48 },
+  // Part 1's F13: the time in the middle of the space the dock leaves, 48 points high.
+  clock: { flexGrow: 1, minHeight: 340, alignItems: "center", justifyContent: "center", gap: 16, paddingVertical: 24 },
+  left: { fontSize: 48, lineHeight: 58 },
+  clockLine: { flexDirection: "row", gap: 8, alignItems: "center" },
 });
 
-/** B29 / Transcription vocale: the account's consent, read from the server (FQ96). */
+/** B29 / Transcription vocale: the account's consent, read from the server (FQ96), « Accord donné » as a
+ * tag with its date under it (handoff 4's part 1 F20). */
 export type ConsentCard =
   | { kind: "loading" }
   /** Couldn't be read: offline, or the service down. */
@@ -449,12 +483,9 @@ export function VoiceConsentCard({
         </View>
       ) : card.kind === "given" ? (
         <View style={styles.stack} testID="settings-voice-given">
-          <Txt variant="strong">{tb("voice.given")}</Txt>
+          <Badge label={tb("voice.given")} testID="settings-voice-given-tag" />
           {card.at ? (
-            <Txt
-              variant="sub"
-              accessibilityLabel={tb("voice.givenAt", { date: formatFullDateTime(new Date(card.at)) })}
-            >
+            <Txt accessibilityLabel={tb("voice.givenAt", { date: formatFullDateTime(new Date(card.at)) })}>
               {tb("voice.givenAt", { date: formatDateTime(new Date(card.at), { now: new Date(now) }) })}
             </Txt>
           ) : null}

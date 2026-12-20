@@ -987,7 +987,7 @@ const findFamily = () => (
 );
 
 /** B05 guided by the buyer's words (Stage 2A slice 3), as src/requests/FindFlow.tsx draws it. */
-const guided = (view: GuidedView, more: { resumed?: boolean; voice?: VoiceSlot } = {}) => (
+const guided = (view: GuidedView, more: { voice?: VoiceSlot } = {}) => (
   <FindGuided
     onBack={noop}
     words={labGuide.words}
@@ -1021,7 +1021,6 @@ const voiceStep = (view: FindVoiceProps["view"]) => (
     words={labGuide.words}
     onWords={noop}
     onSearch={noop}
-    zones={fixtures.zones}
     voice={voiceSlot({ kind: "ready" })}
     onAccept={noop}
     onStop={noop}
@@ -1074,7 +1073,6 @@ const proVoiceStep = (view: FindVoiceProps["view"]) =>
       words={labGuide.proWords}
       onWords={noop}
       onSearch={noop}
-      zones={[]}
       voice={voiceSlot({ kind: "ready" })}
       onAccept={noop}
       onStop={noop}
@@ -1903,8 +1901,10 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     findResults({ words: labGuide.words.slice(0, 100), guide: <GuideNote kind="manual" />, onSuggest: noop }),
   "B05-guidage-indisponible": () =>
     findResults({ words: labGuide.words.slice(0, 100), guide: <GuideNote kind="unavailable" />, onSuggest: noop }),
-  "B05-session-expiree": () => guided({ kind: "expired", canContinue: true }),
-  "B05-reprise": () => guided(guideReview, { resumed: true }),
+  "B05-session-expiree": () =>
+    guided({ kind: "expired", canContinue: true, rows: labGuide.rows.map((row) => ({ ...row, pending: false })) }),
+  // Reprise draws the question where Ben left it, as part 1's F08 draws it (the same as F02).
+  "B05-reprise": () => guided({ kind: "question", question: labGuide.question, turn: 3 }),
   "B05-guidage-trop-d-essais": () => guided({ kind: "limited", wait: labGuide.wait }),
   "B05-micro": () => findResults({ words: labGuide.words, voice: voiceSlot({ kind: "ready" }) }),
   "B05-media-refuse": () => guided({ kind: "describe" }, { voice: voiceSlot({ kind: "ready" }, true) }),

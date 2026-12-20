@@ -270,10 +270,22 @@ export function keepShortWords(label: string): string {
 export const BADGE_ROOM = " ";
 
 /** A label on a pill (handoff 1's F30 "Boutique active", F32's role): words, never colour alone. */
-export function Badge({ label, spoken, testID }: { label: string; spoken?: string; testID?: string }) {
+export function Badge({
+  label,
+  spoken,
+  dashed = false,
+  testID,
+}: {
+  label: string;
+  spoken?: string;
+  /** A value still to confirm (handoff 4's « À confirmer », part 1's F03): a dashed edge, never
+   * colour alone. */
+  dashed?: boolean;
+  testID?: string;
+}) {
   return (
     <View
-      style={styles.badge}
+      style={[styles.badge, dashed && styles.badgeDashed]}
       {...(spoken === undefined ? {} : { accessible: true, accessibilityLabel: spoken })}
       testID={testID}
     >
@@ -313,6 +325,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 3,
   },
+  badgeDashed: { borderStyle: "dashed", borderColor: color.control },
   badgeText: { textAlign: "center" },
   card: {
     backgroundColor: color.surface,

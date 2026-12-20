@@ -1259,6 +1259,21 @@ describe("M07 and M11 (slice 6)", () => {
       expect(style?.flexDirection ?? "column").toBe(row ? "row" : "column");
     });
 
+    // B05 / Corriger l'extraction: beside the photo, « Famille du catalogue » broke letter by letter at
+    // 200 %; part 1's F31 puts the photo under the product's words (app/st2a-frames).
+    test.each([
+      [390, 2, "stacks", false],
+      [320, 1.3, "stacks", false],
+      [390, 1.3, "keeps the photo beside the words", true],
+      [320, 1, "keeps the photo beside the words", true],
+    ])("%i points at text ×%d, the guidance's product row %s", async (width, fontScale, _what, row) => {
+      Dimensions.set({ window: { ...window, width, fontScale } });
+      await show("B05-corriger-l-extraction");
+      const head = screen.getByTestId("guide-head-product");
+      const style = StyleSheet.flatten(head.props.style as StyleProp<ViewStyle>);
+      expect(style?.flexDirection ?? "column").toBe(row ? "row" : "column");
+    });
+
     // B09 / Offre modifiée (F33): at 200 % « Nouveau total » broke onto two lines beside the earlier
     // total; the two totals stack instead.
     test.each([

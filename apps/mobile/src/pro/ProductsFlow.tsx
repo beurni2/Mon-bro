@@ -649,7 +649,6 @@ export function ProductsSearch() {
           onSearch={() => {
             guided.say(words);
           }}
-          zones={[]}
           voice={voiceSlot}
           onAccept={voice.accept}
           onStop={voice.stop}
