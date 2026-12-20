@@ -22,7 +22,16 @@ import {
 } from "@monbro/ops";
 import postgres, { type TransactionSql } from "postgres";
 import { afterAll, describe, expect, it } from "vitest";
-import { adminUrl, appSql, BOOTSTRAP_SQL, databaseUrl, DEV_CLOCK_SQL, rolledBack, ROOT } from "../database.ts";
+import {
+  adminUrl,
+  appSql,
+  BOOTSTRAP_SQL,
+  databaseUrl,
+  DEV_CLOCK_SQL,
+  rolledBack,
+  ROOT,
+  toolchain,
+} from "../database.ts";
 
 const sql = appSql(2);
 const admin = postgres(adminUrl(), { max: 1, onnotice: () => undefined });
@@ -303,9 +312,11 @@ describe("the probe's database layer, as monbro_app reads Supabase's catalog", (
       "reading: the Postgres and vector versions the project offers, for ci's image (ADR-048)",
     );
     expect(reading?.ok).toBe(true);
-    // ci's Postgres says which: not offered on `postgres:17.11`, offered (and installed by db-bootstrap) from slice 3a.
-    expect(reading?.note).toMatch(
-      /^Postgres 1\d; vector (?:not offered|\d+(?:\.\d+)* offered, (?:not installed|\d+(?:\.\d+)* installed))$/u,
+    // ci's Postgres offers vector since slice 3a, at tools/ci/toolchain.py's version, which db-bootstrap
+    // installs in `extensions` as the admin, a superuser, as supautils makes it on Supabase.
+    const { postgresMajor, vectorVersion } = toolchain();
+    expect(reading?.note).toBe(
+      `Postgres ${String(postgresMajor)}; vector ${vectorVersion} offered, ${vectorVersion} installed in extensions, owned by supabase_admin, a superuser`,
     );
   });
 

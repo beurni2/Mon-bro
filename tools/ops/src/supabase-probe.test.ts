@@ -102,6 +102,37 @@ describe("the Postgres and vector versions, a reading for ci's image (ADR-048)",
     expect(vectorNote({ major: "17", offered: "0.8.2", installed: "0.8.0" })).toBe(
       "Postgres 17; vector 0.8.2 offered, 0.8.0 installed",
     );
+    // Once installed, where and whose (slice 3b's part 1: what `ops bootstrap` made on `dev`).
+    expect(
+      vectorNote({
+        major: "17",
+        offered: "0.8.2",
+        installed: "0.8.2",
+        schema: "extensions",
+        owner: "supabase_admin",
+        superuser: true,
+      }),
+    ).toBe("Postgres 17; vector 0.8.2 offered, 0.8.2 installed in extensions, owned by supabase_admin, a superuser");
+    expect(
+      vectorNote({
+        major: "17",
+        offered: "0.8.2",
+        installed: "0.8.2",
+        schema: "public",
+        owner: "postgres",
+        superuser: false,
+      }),
+    ).toBe("Postgres 17; vector 0.8.2 offered, 0.8.2 installed in public, owned by postgres, not a superuser");
+    expect(
+      vectorNote({
+        major: "17",
+        offered: "0.8.2",
+        installed: "0.8.2",
+        schema: "Ext'; a note",
+        owner: null,
+        superuser: null,
+      }),
+    ).toBe("Postgres 17; vector 0.8.2 offered, 0.8.2 installed in a name not read as one");
     expect(vectorNote({ major: "17", offered: "1", installed: null })).toBe(
       "Postgres 17; vector 1 offered, not installed",
     );

@@ -23,6 +23,7 @@ import {
   GuidanceMessageCreate,
   IntentGuidanceAnswer,
   OfferGuidanceAnswer,
+  StudioIndexingRetry,
   VoiceRecordingCreate,
 } from "./schemas/ai.ts";
 import { CatalogCountsRequest } from "./schemas/catalog.ts";
@@ -119,7 +120,7 @@ describe("the document", () => {
     expect(new Set(ids).size).toBe(ids.length);
     const routes = OPERATIONS.map((op) => `${op.method} ${op.path}`);
     expect(new Set(routes).size).toBe(routes.length);
-    expect(OPERATIONS.length).toBe(207);
+    expect(OPERATIONS.length).toBe(208);
   });
 
   it("names every schema it lists from some operation, so none is left over", () => {
@@ -2128,7 +2129,7 @@ describe("Stage 2A's guidance, voice and Studio's AI pages (ai §3, §11, §13, 
     const studio = OPERATIONS.filter(
       (op) => "json" in op.ok && /^\/v1\/studio\/(?:ai\/|indexing-jobs|catalog-measures)/u.test(op.path),
     );
-    expect(studio.length).toBe(13);
+    expect(studio.length).toBe(14);
     const banned =
       /^(?:text|transcript|prompt|query|q|words|message|account|account_id|endpoint|api_key|phone|phone_suffix|buyer|intent_id|branch|branch_id)$|url$|uri$|secret|password|token(?!s$)|max_total|budget/iu;
     for (const op of studio) {
@@ -2157,6 +2158,36 @@ describe("Stage 2A's guidance, voice and Studio's AI pages (ai §3, §11, §13, 
       listStudioUnmetSearches: ["admin", "support"],
     };
     for (const [id, granted] of Object.entries(roles)) expect(granted, id).toEqual(shared[id] ?? ["admin"]);
+  });
+
+  it("give S02 / Indexation a retry with its reason, the jobs' counts apart and the reindex's progress (ai §17; F23 to F26)", () => {
+    // Relancer takes a reason of 1 to 500 characters, kept in the job's history; its body is optional only
+    // while Studio doesn't send it yet, and no other operation leaves its body out (slice 3b's part 2).
+    expect(OPERATIONS.filter((op) => op.bodyOptional).map((op) => op.id)).toEqual(["retryStudioIndexingJob"]);
+    const retry = operationOf("/v1/studio/indexing-jobs/{job_id}/retry", "post");
+    expect((retry.requestBody as JsonObject).required).toBe(false);
+    expect(operationOf("/v1/studio/ai/vocabulary/{term_id}/retirement", "post").requestBody).toMatchObject({
+      required: true,
+    });
+    const reason = Schema.Compile(StudioIndexingRetry);
+    expect(reason.Check({ reason: "Le fournisseur répond de nouveau" })).toBe(true);
+    expect(reason.Check({ reason: "" })).toBe(false);
+    expect(reason.Check({ reason: "x".repeat(501) })).toBe(false);
+    expect(reason.Check({})).toBe(false);
+    // Waiting, running, suspended, failed and stale jobs are counted apart; each job names its model.
+    expect(properties({ $ref: "#/components/schemas/StudioIndexingJobPage" })).toEqual(
+      expect.arrayContaining(
+        ["pending", "running", "suspended", "failed", "stale"].map((p) => `StudioIndexingJobPage.${p}`),
+      ),
+    );
+    expect(properties({ $ref: "#/components/schemas/StudioIndexingJob" })).toContain("StudioIndexingJob.model");
+    // The reindex is its own read: done of total, whether it runs or is suspended (F23's « 18 / 24 », F26).
+    const reindex = SUCCESS_EXAMPLES.getStudioReindex;
+    expect(Object.keys(reindex ?? {}).sort()).toEqual(["done", "none", "running", "suspended"]);
+    for (const [name, example] of Object.entries(reindex ?? {})) {
+      const value = example.value as { done: number; total: number };
+      expect(value.done, name).toBeLessThanOrEqual(value.total);
+    }
   });
 
   it("give Studio's usage counted by the API, the test adapter apart, so S13 adds nothing up (the examples are their rows' sums)", () => {

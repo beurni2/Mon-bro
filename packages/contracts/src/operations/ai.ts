@@ -437,11 +437,23 @@ export const AI_OPERATIONS: Operation[] = [
     path: "/v1/studio/indexing-jobs/{job_id}/retry",
     summary: "Retry a failed indexing job",
     description:
-      "S02 / Indexation's \"Relancer\": a failed job back to pending, suspended while inference is stopped. A retry with the same key answers the retry it made; a job that isn't failed, STATE_CONFLICT.",
+      "S02 / Indexation's \"Relancer\": a failed job back to pending, suspended while inference is stopped, with its reason kept in the job's history (F25's « Motif »). A retry with the same key answers the retry it made; a job that isn't failed, STATE_CONFLICT. The body is optional only until Studio sends the reason (slice 3b's part 2 makes it required).",
     studioRoles: ["admin"],
     idempotent: true,
     versioned: true,
+    body: a.StudioIndexingRetry,
+    bodyOptional: true,
     ok: { status: 201, json: a.StudioIndexingJob },
     errors: ["STATE_CONFLICT"],
+  },
+  {
+    id: "getStudioReindex",
+    method: "get",
+    path: "/v1/studio/ai/reindex",
+    summary: "Read the catalog's reindex",
+    description:
+      "For S02 / Indexation (ai §17; F23, F26): when the embedding model changes, how many published searchable versions have the new model's vector, of how many, and whether the reindex runs, is suspended or is done.",
+    studioRoles: ["admin"],
+    ok: { status: 200, json: a.StudioReindex },
   },
 ];

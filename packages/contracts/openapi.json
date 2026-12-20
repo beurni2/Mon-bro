@@ -29051,6 +29051,163 @@
         }
       }
     },
+    "/v1/studio/ai/reindex": {
+      "get": {
+        "operationId": "getStudioReindex",
+        "summary": "Read the catalog's reindex",
+        "description": "For S02 / Indexation (ai §17; F23, F26): when the embedding model changes, how many published searchable versions have the new model's vector, of how many, and whether the reindex runs, is suspended or is done. Studio roles: admin.",
+        "x-studio-roles": [
+          "admin"
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Read the catalog's reindex",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioReindex"
+                },
+                "examples": {
+                  "running": {
+                    "summary": "A new embedding model: 18 of 24 versions indexed for it (F23)",
+                    "value": {
+                      "state": "running",
+                      "model": "@cf/google/embeddinggemma-2",
+                      "done": 18,
+                      "total": 24,
+                      "started_at": "2026-12-02T08:00:00Z",
+                      "server_time": "2026-12-02T08:40:00Z"
+                    }
+                  },
+                  "suspended": {
+                    "summary": "Inference stopped mid-way: the progress is kept (F26)",
+                    "value": {
+                      "state": "suspended",
+                      "model": "@cf/google/embeddinggemma-2",
+                      "done": 18,
+                      "total": 24,
+                      "started_at": "2026-12-02T08:00:00Z",
+                      "server_time": "2026-12-02T08:40:00Z"
+                    }
+                  },
+                  "done": {
+                    "summary": "Every version indexed for the new model, which retrieval reads from then on",
+                    "value": {
+                      "state": "done",
+                      "model": "@cf/google/embeddinggemma-2",
+                      "done": 24,
+                      "total": 24,
+                      "started_at": "2026-12-02T08:00:00Z",
+                      "finished_at": "2026-12-02T08:30:00Z",
+                      "server_time": "2026-12-02T08:40:00Z"
+                    }
+                  },
+                  "none": {
+                    "summary": "No reindex since the first indexing",
+                    "value": {
+                      "state": "none",
+                      "model": "@cf/google/embeddinggemma-2",
+                      "done": 24,
+                      "total": 24,
+                      "server_time": "2026-12-02T08:40:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/studio/ai/unmet-searches": {
       "get": {
         "operationId": "listStudioUnmetSearches",
@@ -39450,6 +39607,7 @@
                           "attempts": 3,
                           "queued_at": "2026-12-02T08:00:00Z",
                           "id": "idx_telesahel_43ts_2",
+                          "model": "@cf/google/embeddinggemma-2",
                           "state": "failed",
                           "failure": "provider_unavailable",
                           "finished_at": "2026-12-02T08:03:00Z"
@@ -39465,13 +39623,16 @@
                           "attempts": 1,
                           "queued_at": "2026-12-01T16:00:00Z",
                           "id": "idx_ecranor_43ex1_1",
+                          "model": "@cf/google/embeddinggemma-2",
                           "state": "done",
                           "finished_at": "2026-12-01T16:00:20Z"
                         }
                       ],
                       "pending": 0,
+                      "running": 0,
                       "suspended": 0,
                       "failed": 1,
+                      "stale": 0,
                       "latency_p95_ms": 21000,
                       "server_time": "2026-12-02T08:40:00Z"
                     }
@@ -39483,20 +39644,23 @@
                         {
                           "version": 1,
                           "entry": {
-                            "id": "var_ecranor_43ex1",
+                            "id": "var_telesahel_43ts",
                             "kind": "variant",
-                            "title": "Écranor 43EX1 · 43 pouces"
+                            "title": "Télésahel 43TS · 43 pouces"
                           },
-                          "catalog_version": 1,
+                          "catalog_version": 3,
                           "attempts": 0,
                           "queued_at": "2026-12-02T08:35:00Z",
-                          "id": "idx_telesahel_43ts_2",
+                          "id": "idx_telesahel_43ts_3",
+                          "model": "@cf/google/embeddinggemma-2",
                           "state": "suspended"
                         }
                       ],
                       "pending": 0,
+                      "running": 0,
                       "suspended": 1,
                       "failed": 0,
+                      "stale": 0,
                       "server_time": "2026-12-02T08:40:00Z"
                     }
                   }
@@ -39636,6 +39800,7 @@
                       "attempts": 3,
                       "queued_at": "2026-12-02T08:00:00Z",
                       "id": "idx_telesahel_43ts_2",
+                      "model": "@cf/google/embeddinggemma-2",
                       "state": "failed",
                       "failure": "provider_unavailable",
                       "finished_at": "2026-12-02T08:03:00Z"
@@ -39755,7 +39920,7 @@
       "post": {
         "operationId": "retryStudioIndexingJob",
         "summary": "Retry a failed indexing job",
-        "description": "S02 / Indexation's \"Relancer\": a failed job back to pending, suspended while inference is stopped. A retry with the same key answers the retry it made; a job that isn't failed, STATE_CONFLICT. Studio roles: admin.",
+        "description": "S02 / Indexation's \"Relancer\": a failed job back to pending, suspended while inference is stopped, with its reason kept in the job's history (F25's « Motif »). A retry with the same key answers the retry it made; a job that isn't failed, STATE_CONFLICT. The body is optional only until Studio sends the reason (slice 3b's part 2 makes it required). Studio roles: admin.",
         "x-studio-roles": [
           "admin"
         ],
@@ -39776,6 +39941,16 @@
             "$ref": "#/components/parameters/IfMatch"
           }
         ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioIndexingRetry"
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "description": "Retry a failed indexing job",
@@ -39803,6 +39978,7 @@
                       "attempts": 3,
                       "queued_at": "2026-12-02T08:00:00Z",
                       "id": "idx_telesahel_43ts_2",
+                      "model": "@cf/google/embeddinggemma-2",
                       "state": "pending"
                     }
                   }
@@ -53866,7 +54042,7 @@
         ]
       },
       "IndexingJobState": {
-        "description": "pending, waiting its turn; running; suspended while inference is stopped, by the spending limit or `ai_embeddings`'s switch, kept until it resumes; failed, with its reason, until retried; stale, its catalog version superseded before it was indexed, so it's taken out of retrieval and never retried; done.",
+        "description": "pending, waiting its turn; running; suspended while inference is stopped, by the spending limit or `ai_embeddings`'s switch, kept until it resumes; failed, with its reason, until retried; stale, its catalog version superseded, or its entry archived or merged, before it was indexed, so it's never retried and retrieval never reads its version; done.",
         "type": "string",
         "enum": [
           "pending",
@@ -61453,7 +61629,7 @@
         ]
       },
       "StudioIndexingJob": {
-        "description": "One catalog version's embedding job (ADR-048): one embedding per searchable version (cat §13.2).",
+        "description": "One catalog version's embedding job for one model (ADR-048): one embedding per searchable version and model (cat §13.2). `model`, the embedding model the job is for, whose vector a done job made: the model retrieval reads, or a reindex's (optional until slice 3b's part 2 serves the job; absent means not given).",
         "type": "object",
         "required": [
           "id",
@@ -61482,6 +61658,13 @@
             "type": "integer",
             "minimum": 1
           },
+          "model": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "pattern": "^[\\x21-\\x7E]{1,120}$",
+            "description": "The provider's model name, printable ASCII without a space: \"@cf/ibm-granite/granite-4.0-h-micro\", or \"fake\"."
+          },
           "state": {
             "$ref": "#/components/schemas/IndexingJobState"
           },
@@ -61497,7 +61680,7 @@
             "type": "string",
             "format": "date-time",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
-            "description": "When the version was published."
+            "description": "When the job was queued: its version's publication, or a reindex's start."
           },
           "finished_at": {
             "type": "string",
@@ -61533,7 +61716,12 @@
           "pending": {
             "type": "integer",
             "minimum": 0,
-            "description": "Jobs pending or running."
+            "description": "Jobs pending: waiting their turn, not yet running."
+          },
+          "running": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Jobs running (optional until slice 3b's part 2 serves the page; absent means not given, never 0)."
           },
           "suspended": {
             "type": "integer",
@@ -61545,16 +61733,21 @@
             "minimum": 0,
             "description": "Jobs failed."
           },
+          "stale": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Jobs gone stale, never retried (optional until slice 3b's part 2 serves the page; absent means not given, never 0)."
+          },
           "oldest_pending_at": {
             "type": "string",
             "format": "date-time",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
-            "description": "The oldest pending job's publication."
+            "description": "When the oldest pending job was queued."
           },
           "latency_p95_ms": {
             "type": "integer",
             "minimum": 0,
-            "description": "From publication to done, 95th percentile over the last 7 days (ai §17.1's target: 60 s)."
+            "description": "From queued to done, 95th percentile over the jobs publications queued and finished in the last 7 days, a reindex's left out (ai §17.1's target: 60 s)."
           },
           "server_time": {
             "type": "string",
@@ -61563,6 +61756,23 @@
             "description": "The server's clock when it answered. Countdowns and expiries run from it, never from the device's clock (T1)."
           }
         }
+      },
+      "StudioIndexingRetry": {
+        "description": "Relancer's reason, kept in the job's history (S02 / Indexation, F25's « Motif »).",
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
+            "description": "Why the job is retried, kept in its history (spec §19)."
+          }
+        },
+        "additionalProperties": false
       },
       "StudioIntent": {
         "description": "A reported request as Studio reads it (S05 / Demande): the product, requirements, condition, quantity, zones, description and photos (short-lived URLs, T14), the buyer by a masked reference, its reports, its offers, threads and reservations counted, and its decisions. Never the budget (T8), and no phone: a request carries none.",
@@ -62351,6 +62561,63 @@
             "type": "integer",
             "minimum": 0,
             "description": "Cases waiting."
+          }
+        }
+      },
+      "StudioReindex": {
+        "description": "The catalog's reindex (ai §17): when the embedding model changes, each entry's current published version is indexed again for it, and retrieval by meaning keeps reading the old model's vectors until the new one has them all. `model` is the model indexed for; `done` of `total` versions have its vector (F23's « 18 / 24 »), counted alike whether the reindex runs or is suspended, which keeps its progress (F26). A failed job keeps it running, `done` below `total`, until it's retried and done.",
+        "type": "object",
+        "required": [
+          "state",
+          "done",
+          "total",
+          "server_time"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "none",
+              "running",
+              "suspended",
+              "done"
+            ],
+            "description": "none, no reindex since the first indexing, `model` the one retrieval reads and `done` below `total` while the first indexing runs; running; suspended while inference is stopped, by the spending limit or `ai_embeddings`'s switch, its progress kept; done, every version indexed for `model`, which retrieval reads from then on."
+          },
+          "model": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "pattern": "^[\\x21-\\x7E]{1,120}$",
+            "description": "The provider's model name, printable ASCII without a space: \"@cf/ibm-granite/granite-4.0-h-micro\", or \"fake\"."
+          },
+          "done": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Versions indexed for the model."
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Versions to index for the model."
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When the model changed."
+          },
+          "finished_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When its last version was indexed."
+          },
+          "server_time": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "The server's clock when it answered. Countdowns and expiries run from it, never from the device's clock (T1)."
           }
         }
       },

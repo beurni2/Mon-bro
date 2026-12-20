@@ -6,6 +6,7 @@
 // runner's check to find (closed.test.ts). Both take on `postgres`, which isn't a superuser, so no
 // test proves a rule with a superuser's power.
 
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import postgres, { type Sql, type TransactionSql } from "postgres";
 
@@ -13,6 +14,28 @@ export const ROOT = join(import.meta.dirname, "..", "..");
 export const MIGRATIONS = join(ROOT, "db", "migrations");
 export const DEV_CLOCK_SQL = join(ROOT, "db", "dev", "dev_clock.sql");
 export const BOOTSTRAP_SQL = join(ROOT, "db", "bootstrap.sql");
+
+/** tools/ci/toolchain.py's pins, read from the file, so the tests and ci's image never disagree. */
+export function toolchain(): { readonly postgresMajor: number; readonly vectorVersion: string } {
+  const file = readFileSync(join(ROOT, "tools", "ci", "toolchain.py"), "utf8");
+  const major = /^POSTGRES_MAJOR = (\d+)$/mu.exec(file)?.[1];
+  const vector = /^VECTOR_VERSION = "(\d+\.\d+\.\d+)"$/mu.exec(file)?.[1];
+  if (major === undefined || vector === undefined) throw new Error("tests: tools/ci/toolchain.py's pins aren't read");
+  return { postgresMajor: Number(major), vectorVersion: vector };
+}
+
+/**
+ * What a Supabase database holds before db/bootstrap.sql runs, as tools/ci/ci_steps.py's `VECTOR_SQL`
+ * makes it as the admin for the test database: the schema `extensions`, `postgres`'s, and `vector` in
+ * it. For a database a test makes of its own (upgrade.test.ts).
+ */
+export function supabaseExtensionsSql(): string {
+  return [
+    "CREATE SCHEMA extensions AUTHORIZATION postgres;",
+    "GRANT USAGE ON SCHEMA extensions TO postgres, anon, authenticated, service_role;",
+    `CREATE EXTENSION vector WITH SCHEMA extensions VERSION '${toolchain().vectorVersion}';`,
+  ].join("\n");
+}
 
 export function databaseUrl(): string {
   const url = process.env["DATABASE_URL"];

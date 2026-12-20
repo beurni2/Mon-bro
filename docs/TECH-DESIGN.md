@@ -234,7 +234,7 @@ Workflows (GitHub Actions), one file each in `.github/workflows/`:
 **What `ci` runs.** On Linux, with a full checkout (`fetch-depth: 0`), so that the guards can compare with `origin/main`:
 - install, lint and typecheck across the workspace;
 - the contract's generation, with a check that nothing changed;
-- the domain and integration tests, against a Postgres service at Supabase's major version, bootstrapped as a role made like Supabase's `postgres` (ADR-020);
+- the domain and integration tests, against a Postgres service at Supabase's major version with pgvector at the version `dev`'s project offers (`tools/ci/toolchain.py`, ADR-048), bootstrapped as a role made like Supabase's `postgres` (ADR-020);
 - the privacy matrix and the leak scanner;
 - the app's Jest tests, `expo export` for both platforms, and the Expo Go check (T61);
 - both web apps' builds and their Playwright smoke tests;

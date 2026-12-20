@@ -9,7 +9,9 @@
 --
 -- It makes what the migrations, which run as `monbro_app`, can't make for themselves:
 --   - the role `monbro_app`, which the API and the worker connect as, with the password given;
---   - the schema `app`, owned by `monbro_app`, which owns every table the migrations make in it.
+--   - the schema `app`, owned by `monbro_app`, which owns every table the migrations make in it;
+--   - pgvector, the extension `vector`, in Supabase's schema `extensions`, which `monbro_app` may
+--     use and not create in (ADR-048).
 -- Supabase's `anon`, `authenticated` and `service_role` get nothing here, and migration 0001
 -- takes from them anything a default might give (T15).
 --
@@ -43,6 +45,16 @@ SELECT pg_catalog.format('GRANT CONNECT ON DATABASE %I TO monbro_app', pg_catalo
 
 -- A new schema grants nothing to anyone but its owner; migration 0001 says so explicitly.
 CREATE SCHEMA IF NOT EXISTS app AUTHORIZATION monbro_app;
+
+-- pgvector for the catalog's embeddings (ADR-048), in the schema `extensions` that Supabase makes
+-- and `postgres` owns. `vector` isn't a trusted extension: on Supabase `postgres` may create it
+-- all the same (supautils' privileged extensions), and on `ci` db-bootstrap has created it as the
+-- admin before this file runs. Its version is ci's (tools/ci/toolchain.py's VECTOR_VERSION, which
+-- tests/src/db/bootstrap.test.ts compares with this file). The migrations, run as `monbro_app` with
+-- an empty search_path, name `extensions.vector` and its operators in full, and need USAGE on the
+-- schema alone.
+CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA extensions VERSION '0.8.2';
+GRANT USAGE ON SCHEMA extensions TO monbro_app;
 
 -- The checks. Each fails the file, and so rolls all of it back, unless what it names holds.
 DO $checks$
@@ -81,6 +93,18 @@ BEGIN
      WHERE n.nspname = 'app' AND a.grantee = 0
   ) THEN
     RAISE EXCEPTION 'bootstrap: anon, authenticated, service_role and PUBLIC may not use the schema app (T15)';
+  END IF;
+  -- pgvector where the migrations look for it, and `monbro_app` using the schema without making
+  -- anything in it (ADR-048, T15).
+  IF NOT EXISTS (
+    SELECT FROM pg_catalog.pg_extension e JOIN pg_catalog.pg_namespace n ON n.oid = e.extnamespace
+     WHERE e.extname = 'vector' AND n.nspname = 'extensions' AND e.extversion = '0.8.2'
+  ) THEN
+    RAISE EXCEPTION 'bootstrap: the extension vector must be at 0.8.2 in the schema extensions (ADR-048)';
+  END IF;
+  IF NOT pg_catalog.has_schema_privilege('monbro_app', 'extensions', 'USAGE')
+     OR pg_catalog.has_schema_privilege('monbro_app', 'extensions', 'CREATE') THEN
+    RAISE EXCEPTION 'bootstrap: monbro_app must use the schema extensions and not create in it (ADR-048, T15)';
   END IF;
 END
 $checks$;

@@ -220,8 +220,10 @@ export async function databaseChecks(sql: postgres.Sql | postgres.TransactionSql
 
   // A reading, not a check: the Postgres major and the `vector` versions the project offers and holds,
   // so that `ci`'s and the sessions' image matches them (ADR-048; docs/plans/stage-2a-api.md section 5,
-  // slice 3a). Nothing here installs anything. Slice 3b, whose migration needs the extension, adds its
-  // check: installed in `extensions`, owned by the admin, `monbro_app` holding USAGE alone (T15).
+  // slice 3a), and once installed, where and whose it is, which `ops bootstrap` makes it on `dev`
+  // (slice 3b's part 1). Nothing here installs anything. Slice 3b's part 2, whose migration needs the
+  // extension, adds its check: installed in `extensions`, owned by the admin, `monbro_app` holding
+  // USAGE alone (T15; docs/plans/stage-2a-retrieval.md section 4).
   checks.push(read(VECTOR, await vectorReading(sql)));
 
   return { checks, tables };
@@ -229,20 +231,41 @@ export async function databaseChecks(sql: postgres.Sql | postgres.TransactionSql
 
 export const VECTOR = "reading: the Postgres and vector versions the project offers, for ci's image (ADR-048)";
 
-/** What `vectorNote` reads: the server's major, and `vector`'s default and installed versions, if any. */
+/**
+ * What `vectorNote` reads: the server's major, and `vector`'s default and installed versions, if any;
+ * once installed, its schema, its owner and whether that owner is a superuser.
+ */
 export interface VectorVersions {
   readonly major: string | null;
   readonly offered: string | null;
   readonly installed: string | null;
+  readonly schema?: string | null;
+  readonly owner?: string | null;
+  readonly superuser?: boolean | null;
 }
 
 /** The reading, or "not read" when the catalog can't be read: it never stops the probe. */
 async function vectorReading(sql: postgres.Sql | postgres.TransactionSql): Promise<string> {
   try {
-    const [row] = await sql<{ major: string | null; offered: string | null; installed: string | null }[]>`
+    const [row] = await sql<
+      {
+        major: string | null;
+        offered: string | null;
+        installed: string | null;
+        schema: string | null;
+        owner: string | null;
+        superuser: boolean | null;
+      }[]
+    >`
       SELECT (pg_catalog.current_setting('server_version_num')::int / 10000)::text AS major,
              (SELECT e.default_version FROM pg_catalog.pg_available_extensions e WHERE e.name = 'vector') AS offered,
-             (SELECT e.installed_version FROM pg_catalog.pg_available_extensions e WHERE e.name = 'vector') AS installed`;
+             (SELECT e.installed_version FROM pg_catalog.pg_available_extensions e WHERE e.name = 'vector') AS installed,
+             (SELECT n.nspname::text FROM pg_catalog.pg_extension e
+                JOIN pg_catalog.pg_namespace n ON n.oid = e.extnamespace WHERE e.extname = 'vector') AS schema,
+             (SELECT r.rolname::text FROM pg_catalog.pg_extension e
+                JOIN pg_catalog.pg_roles r ON r.oid = e.extowner WHERE e.extname = 'vector') AS owner,
+             (SELECT r.rolsuper FROM pg_catalog.pg_extension e
+                JOIN pg_catalog.pg_roles r ON r.oid = e.extowner WHERE e.extname = 'vector') AS superuser`;
     return vectorNote(row ?? { major: null, offered: null, installed: null });
   } catch {
     // No word of the error: it could quote the catalog (T57).
@@ -252,12 +275,23 @@ async function vectorReading(sql: postgres.Sql | postgres.TransactionSql): Promi
 
 const VERSION = /^\d{1,3}(?:\.\d{1,3}){0,3}$/u;
 const versionOf = (value: string) => (VERSION.test(value) ? value : "at a version not read as one");
+const NAME = /^[a-z_][a-z0-9_]{0,62}$/u;
+const nameOf = (value: string) => (NAME.test(value) ? value : "a name not read as one");
+
+/** Where an installed `vector` is and whose it is, as far as it was read. */
+function placeOf(versions: VectorVersions): string {
+  const schema = versions.schema == null ? "" : ` in ${nameOf(versions.schema)}`;
+  if (versions.owner == null) return schema;
+  const kind = versions.superuser === true ? ", a superuser" : versions.superuser === false ? ", not a superuser" : "";
+  return `${schema}, owned by ${nameOf(versions.owner)}${kind}`;
+}
 
 /** The reading's note: versions as digits and dots alone, never anything else the catalog holds (T57). */
 export function vectorNote(versions: VectorVersions): string {
   const server = versions.major === null ? "Postgres unread" : `Postgres ${versionOf(versions.major)}`;
   if (versions.offered === null) return `${server}; vector not offered`;
-  const held = versions.installed === null ? "not installed" : `${versionOf(versions.installed)} installed`;
+  const held =
+    versions.installed === null ? "not installed" : `${versionOf(versions.installed)} installed${placeOf(versions)}`;
   return `${server}; vector ${versionOf(versions.offered)} offered, ${held}`;
 }
 

@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { migrate } from "@monbro/api";
 import postgres, { type Sql } from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { adminUrl, BOOTSTRAP_SQL, databaseUrl, MIGRATIONS, sqlState } from "../database.ts";
+import { adminUrl, BOOTSTRAP_SQL, databaseUrl, MIGRATIONS, sqlState, supabaseExtensionsSql } from "../database.ts";
 import { letters, randomId } from "../random.ts";
 
 const NAME = `monbro_upgrade_${letters(8)}`;
@@ -42,6 +42,14 @@ beforeAll(async () => {
   // As `postgres`, which isn't a superuser but may make databases (ADR-020), as on Supabase.
   await admin.unsafe("SET ROLE postgres");
   await admin.unsafe(`CREATE DATABASE ${NAME}`);
+  // Supabase's schema `extensions` with `vector` in it, made by the admin as ci's db-bootstrap makes
+  // them, before db/bootstrap.sql uses them.
+  const extensions = postgres(inScratch(adminUrl()), { max: 1, onnotice: () => undefined });
+  try {
+    await extensions.unsafe(supabaseExtensionsSql());
+  } finally {
+    await extensions.end({ timeout: 5 });
+  }
   execFileSync(
     "psql",
     [
