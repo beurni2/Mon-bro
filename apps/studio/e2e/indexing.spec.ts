@@ -602,6 +602,7 @@ test("S02 / Indexation from the keyboard alone: a state, a job and its retry", a
     "Schémas de catégorie",
     "Types de boutique",
     "Photothèque",
+    "Vocabulaire",
     "Indexation",
   ]) {
     await page.keyboard.press("Tab");
