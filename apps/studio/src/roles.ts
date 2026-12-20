@@ -53,6 +53,8 @@ export const OPERATION_ROLES = {
   previewShopType: ["admin"],
   listStudioVocabulary: ["admin"],
   getStudioVocabularyTerm: ["admin"],
+  createStudioVocabularyTerm: ["admin"],
+  updateStudioVocabularyTerm: ["admin"],
   retireStudioVocabularyTerm: ["admin"],
   searchStudioAccounts: ["support", "admin"],
   createStudioSupportCase: ["support", "admin"],

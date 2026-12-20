@@ -126,11 +126,31 @@ describe("a page of terms", () => {
     ).toBeNull();
   });
 
-  it("refuses a value's word without its value, or with a value of another type", () => {
+  it("keeps a value's attribute and value, for the term's form, and refuses one of another type", () => {
     const fullHd = present(listed().items.find((term) => term["id"] === "voc_full_hd"));
+    expect(pickTerm(fullHd)?.value).toEqual({
+      type: "choice",
+      key: "resolution",
+      value: "full_hd",
+      label: "Résolution",
+      display: "Full HD",
+    });
+    const value = fullHd["value"] as object;
+    expect(pickTerm({ ...fullHd, value: { ...value, type: "number", value: 43 } })?.value).toMatchObject({
+      type: "number",
+      value: 43,
+    });
+    expect(pickTerm({ ...fullHd, value: { ...value, type: "boolean", value: false } })?.value).toMatchObject({
+      type: "boolean",
+      value: false,
+    });
     expect(pickTerm({ ...fullHd, value: undefined })).toBeNull();
-    expect(pickTerm({ ...fullHd, value: { ...(fullHd["value"] as object), type: "text" } })).toBeNull();
-    expect(pickTerm({ ...fullHd, value: { ...(fullHd["value"] as object), display: "" } })).toBeNull();
+    expect(pickTerm({ ...fullHd, value: { ...value, type: "text" } })).toBeNull();
+    expect(pickTerm({ ...fullHd, value: { ...value, display: "" } })).toBeNull();
+    expect(pickTerm({ ...fullHd, value: { ...value, key: "Résolution" } })).toBeNull();
+    expect(pickTerm({ ...fullHd, value: { ...value, value: 43 } })).toBeNull();
+    expect(pickTerm({ ...fullHd, value: { ...value, type: "number" } })).toBeNull();
+    expect(pickTerm({ ...fullHd, value: { ...value, type: "boolean", value: "oui" } })).toBeNull();
   });
 
   it("names an operator with no name as having none", () => {

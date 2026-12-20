@@ -3,7 +3,11 @@
 // operator's id and fields Studio doesn't read planted in it; a term retired; a term with its
 // history (F22's "ventilo", twice saved); a term retired, as its page reads it; a term whose phrase
 // carries a mark that turns text around, which Studio refuses; and the answers for a cursor the API
-// no longer takes. Each is checked against the contract by e2e/geography.spec.ts.
+// no longer takes. For the slice's part b: the categories a term's form offers (F20's "Ventilateur",
+// and "Téléviseur" with its published schema), a term created ("brasseur") and as its page reads it,
+// the API refusing a phrase another term holds or a category no longer active (F21), and "ventilo"
+// saved, or changed by someone else, as its pages read it. Each is checked against the contract by
+// e2e/geography.spec.ts.
 import type { WebFixture } from "./fixtures.ts";
 
 const SERVER_TIME = "2026-12-02T08:40:00Z";
@@ -104,6 +108,104 @@ const ventiloChangedRead = {
     ...ventiloRead.changes,
   ],
 };
+// "ventilo" renamed "ventilos" by someone else while the change form was open: version 3.
+const ventiloRenamedRead = {
+  term: { ...ventilo, version: 3, phrase: "ventilos", saved_at: "2026-12-02T08:30:00Z" },
+  changes: [
+    {
+      version: 3,
+      action: "changed",
+      reason: "Le mot au pluriel, comme au marché.",
+      by: ben,
+      at: "2026-12-02T08:30:00Z",
+    },
+    ...ventiloRead.changes,
+  ],
+};
+// "ventilo" saved by the change form: Réfrigérateur, version 3.
+const ventiloSaved = {
+  ...ventilo,
+  version: 3,
+  category: refrigerateurs,
+  saved_at: SERVER_TIME,
+};
+const ventiloSavedRead = {
+  term: ventiloSaved,
+  changes: [
+    { version: 3, action: "changed", reason: "Rattacher aux réfrigérateurs.", by: ben, at: SERVER_TIME },
+    ...ventiloRead.changes,
+  ],
+};
+
+// The categories a term's form offers: F20's "Ventilateur", and "Téléviseur" with its published
+// schema, one attribute of each type; Électroménager has none.
+const category = (id: string, name: string, depth: number, parent?: string, schema?: object) => ({
+  id,
+  name,
+  ...(parent === undefined ? {} : { parent_id: parent }),
+  depth,
+  ...(schema === undefined ? {} : { schema }),
+  entries: 3,
+  version: 1,
+  updated_at: "2026-11-20T09:05:00Z",
+});
+const televiseurSchema = {
+  number: 1,
+  state: "published",
+  attributes: [
+    {
+      type: "number",
+      key: "ecran_pouces",
+      label: "Écran",
+      required: true,
+      on_card: true,
+      comparison: "at_least",
+      unit: "pouces",
+    },
+    { type: "boolean", key: "smart_tv", label: "Smart TV", required: false, on_card: true, comparison: "equal" },
+    {
+      type: "choice",
+      key: "resolution",
+      label: "Résolution",
+      required: false,
+      on_card: false,
+      comparison: "equal",
+      choices: [
+        { value: "hd", label: "HD" },
+        { value: "full_hd", label: "Full HD" },
+        { value: "uhd_4k", label: "4K" },
+      ],
+    },
+  ],
+  saved_at: "2026-11-20T09:00:00Z",
+  saved_by: ben,
+  published_at: "2026-11-20T09:05:00Z",
+  published_by: ben,
+};
+const formCategories = [
+  category("cat_electromenager", "Électroménager", 1),
+  category("cat_electronique", "Électronique", 1),
+  category("cat_ordinateurs", "Ordinateur portable", 2, "cat_electronique"),
+  category("cat_refrigerateurs", "Réfrigérateur", 2, electromenager),
+  category("cat_telephones", "Téléphone", 2, "cat_electronique"),
+  category("cat_televiseurs", "Téléviseur", 2, "cat_electronique", televiseurSchema),
+  category("cat_ventilateurs", "Ventilateur", 2, electromenager),
+];
+
+// "brasseur", a new synonym of Ventilateur, created by the form.
+const brasseur = term({
+  kind: "category",
+  id: "voc_brasseur",
+  phrase: "brasseur",
+  category: ventilateurs,
+  saved_at: SERVER_TIME,
+});
+
+const vocabularyError = (status: number, code: string, message: string, request_id: string, param?: string) => ({
+  status,
+  body: { code, message, request_id, ...(param === undefined ? {} : { param }) },
+});
+
 const termRead = {
   operation: "getStudioVocabularyTerm",
   method: "GET",
@@ -197,6 +299,62 @@ export const VOCABULARY_FIXTURES: Readonly<Record<string, WebFixture>> = {
         { version: 1, action: "created", reason: "Mot courant au marché.", by: ben, at: "2026-11-02T09:00:00Z" },
       ],
     },
+  },
+  // The categories a term's form offers.
+  "web-vocabulary-categories": {
+    operation: "listStudioCategories",
+    method: "GET",
+    path: "/v1/studio/categories",
+    status: 200,
+    body: { items: formCategories },
+  },
+  // "brasseur" created, and as its page reads it once created.
+  "web-vocabulary-brasseur-created": {
+    operation: "createStudioVocabularyTerm",
+    method: "POST",
+    path: LIST,
+    status: 201,
+    body: brasseur,
+  },
+  "web-vocabulary-term-brasseur": {
+    ...termRead,
+    body: {
+      term: brasseur,
+      changes: [{ version: 1, action: "created", reason: "Mot courant au marché.", by: ben, at: SERVER_TIME }],
+    },
+  },
+  // F21: a phrase another active term holds, and a category that isn't active.
+  "web-vocabulary-phrase-taken": {
+    operation: "createStudioVocabularyTerm",
+    method: "POST",
+    path: LIST,
+    ...vocabularyError(422, "INVALID_REQUEST", "La demande est incomplète ou mal formée.", "req_web_phrase", "phrase"),
+  },
+  "web-vocabulary-category-inactive": {
+    operation: "createStudioVocabularyTerm",
+    method: "POST",
+    path: LIST,
+    ...vocabularyError(404, "NOT_FOUND", "Cet élément est introuvable.", "req_web_category", "category_id"),
+  },
+  // "ventilo" saved by the change form, and its pages' reads: the form's, the step's, then the term's
+  // page once saved.
+  "web-vocabulary-ventilo-saved": {
+    operation: "updateStudioVocabularyTerm",
+    method: "PUT",
+    path: `${LIST}/{term_id}`,
+    status: 200,
+    body: ventiloSaved,
+  },
+  "web-vocabulary-term-ventilo-then-saved": {
+    ...termRead,
+    body: ventiloRead,
+    inTurn: [ventiloRead, ventiloRead, ventiloSavedRead],
+  },
+  // "ventilo" as the change form read it, then renamed by someone else when its step reads it.
+  "web-vocabulary-term-ventilo-changed-meanwhile": {
+    ...termRead,
+    body: ventiloRead,
+    inTurn: [ventiloRead, ventiloRenamedRead],
   },
   // "ventilo" retired by this page's form, at version 3.
   "web-vocabulary-ventilo-retired": {

@@ -3,7 +3,8 @@
 // each term with its kind ("Synonyme", "Synonyme de valeur", "Phrase à clarifier"), what it stands for
 // in the catalog or the categories a phrase is clarified between, its state, and "Ouvrir" to its page
 // (./[id]). A search by the start of a phrase (`?recherche=`) and a filter by kind (`?type=`), sent as
-// the page's address with no script, so Back keeps them; pages follow the API's cursor (`?curseur=`),
+// the page's address with no script, so Back keeps them; F18's "Nouveau terme" leads to ./nouveau, for
+// the roles that may add one; pages follow the API's cursor (`?curseur=`),
 // and one the API refuses (INVALID_REQUEST naming `cursor`) reads the first page. F18's note says a
 // term makes no catalog version and no index, and that a product's own alias is its entry's. The
 // vocabulary is the administration's (the contract's roles): another role gets the refused state; a
@@ -16,6 +17,7 @@ import { redirect } from "next/navigation";
 
 import { call, type VocabularyPageBody } from "../../../../src/api.ts";
 import { mockCookie, sessionState } from "../../../../src/cookies.ts";
+import { allows } from "../../../../src/roles.ts";
 import { t } from "../../../../src/strings.ts";
 import {
   catalogWords,
@@ -125,6 +127,11 @@ export default async function VocabularyPage({
       </PageHead>
       <CatalogSections current="vocabulary" />
       <Filters filters={filters} any={any} />
+      {roles === null || allows(roles, "createStudioVocabularyTerm") ? (
+        <Link className="secondary-button wide-button" href="/catalogue/vocabulaire/nouveau" prefetch={false}>
+          {t("vocabulary.newTerm")}
+        </Link>
+      ) : null}
       {page.items.length === 0 ? (
         <Empty any={any} later={cursor !== null} />
       ) : (
