@@ -1059,15 +1059,35 @@ class AuditStepTest(StepsTest):
 
 
 class DatabaseStepsTest(StepsTest):
-    def test_db_check_accepts_the_pinned_major(self):
-        version = f"{toolchain.POSTGRES_MAJOR}0011\n"
-        code, out = self.step("db-check", shell=FakeShell(outputs={"psql": (0, version)}))
+    def check(self, answer):
+        shell = FakeShell(outputs={"psql": (0, answer)})
+        code, out = self.step("db-check", shell=shell)
+        return code, out, shell.commands
+
+    def test_db_check_accepts_the_pinned_major_and_vector(self):
+        code, out, commands = self.check(f"{toolchain.POSTGRES_MAJOR}0010 {toolchain.VECTOR_VERSION}\n")
         self.assertEqual(code, 0, out)
+        self.assertIn(f"vector {toolchain.VECTOR_VERSION}", out)
+        self.assertEqual(commands, [["psql", ci_steps.ADMIN_URL, "-v", "ON_ERROR_STOP=1", "-tAc",
+                                     ci_steps.VERSIONS_SQL]])
+        # One line: the server's version and what pg_available_extensions offers for `vector`.
+        self.assertIn("server_version_num", ci_steps.VERSIONS_SQL)
+        self.assertIn("pg_available_extensions WHERE name = 'vector'", ci_steps.VERSIONS_SQL)
 
     def test_db_check_refuses_another_major(self):
-        code, out = self.step("db-check", shell=FakeShell(outputs={"psql": (0, "160004\n")}))
+        code, out, _ = self.check(f"160004 {toolchain.VECTOR_VERSION}\n")
         self.assertEqual(code, 1)
         self.assertIn("disagree", out)
+
+    def test_db_check_refuses_another_vector_or_none(self):
+        # ADR-048: ci's image offers the version dev's Supabase project offers, or the step fails.
+        for answer, said in [("0.8.1", "vector 0.8.1"), ("1.0.0", "vector 1.0.0"),
+                             ("none", "vector none"), ("", "vector none")]:
+            with self.subTest(answer=answer):
+                code, out, _ = self.check(f"{toolchain.POSTGRES_MAJOR}0010 {answer}\n")
+                self.assertEqual(code, 1)
+                self.assertIn(said, out)
+                self.assertIn("disagree", out)
 
     def test_db_check_fails_without_a_server(self):
         code, _ = self.step("db-check", shell=FakeShell(outputs={"psql": (2, "refused")}))
@@ -1110,7 +1130,24 @@ class DatabaseStepsTest(StepsTest):
         self.assertEqual(commands, [
             ["psql", ci_steps.ADMIN_URL, "-v", "ON_ERROR_STOP=1", "-c", ci_steps.SUPABASE_SQL],
             ["psql", ci_steps.BOOTSTRAP_URL, "-v", "ON_ERROR_STOP=1", "-tAc",
-             ci_steps.NOT_SUPERUSER_SQL]])
+             ci_steps.NOT_SUPERUSER_SQL],
+            ["psql", ci_steps.ADMIN_URL, "-v", "ON_ERROR_STOP=1", "-c", ci_steps.VECTOR_SQL]])
+
+    def test_vector_sql_makes_supabase_s_extensions_schema_and_pgvector_in_it(self):
+        # ADR-048: as Supabase's initial schema makes `extensions`, and at the pinned version.
+        sql = " ".join(ci_steps.VECTOR_SQL.split())
+        self.assertEqual(sql, " ".join([
+            "CREATE SCHEMA extensions AUTHORIZATION postgres;",
+            "GRANT USAGE ON SCHEMA extensions TO postgres, anon, authenticated, service_role;",
+            f"CREATE EXTENSION vector WITH SCHEMA extensions VERSION '{toolchain.VECTOR_VERSION}';"]))
+        # monbro_app gets USAGE alone, and only once db/bootstrap.sql has made it.
+        self.assertEqual(ci_steps.APP_VECTOR_SQL, "GRANT USAGE ON SCHEMA extensions TO monbro_app")
+
+    def test_bootstrap_fails_when_the_extension_fails(self):
+        self.repo.write("db/bootstrap.sql", "select 1;")
+        code, _, commands = self.bootstrap(codes={ci_steps.VECTOR_SQL: 4})
+        self.assertEqual(code, 4)
+        self.assertEqual(commands[-1][-1], ci_steps.VECTOR_SQL)
 
     def test_bootstrap_fails_when_the_roles_fail(self):
         for present in [False, True]:
@@ -1138,14 +1175,24 @@ class DatabaseStepsTest(StepsTest):
         self.repo.write("db/bootstrap.sql", "select 1;")
         code, _, commands = self.bootstrap()
         self.assertEqual(code, 0)
-        self.assertEqual(commands[-1], ["psql", ci_steps.BOOTSTRAP_URL, "-v", "ON_ERROR_STOP=1",
+        self.assertEqual(commands[-2], ["psql", ci_steps.BOOTSTRAP_URL, "-v", "ON_ERROR_STOP=1",
                                         "-v", f"app_password={ci_steps.APP_PASSWORD}", "-f",
                                         "db/bootstrap.sql"])
-        self.assertEqual(len(commands), 3)
+        # Then monbro_app's USAGE on `extensions`, as `postgres`, its owner, once the file has made
+        # the role.
+        self.assertEqual(commands[-1], ["psql", ci_steps.BOOTSTRAP_URL, "-v", "ON_ERROR_STOP=1", "-c",
+                                        ci_steps.APP_VECTOR_SQL])
+        self.assertEqual(len(commands), 5)
 
     def test_a_failing_file_fails_the_step(self):
         self.repo.write("db/bootstrap.sql", "select 1;")
-        self.assertEqual(self.bootstrap(codes={"db/bootstrap.sql": 1})[0], 1)
+        code, _, commands = self.bootstrap(codes={"db/bootstrap.sql": 1})
+        self.assertEqual(code, 1)
+        self.assertEqual(commands[-1][-1], "db/bootstrap.sql")
+
+    def test_a_failing_grant_fails_the_step(self):
+        self.repo.write("db/bootstrap.sql", "select 1;")
+        self.assertEqual(self.bootstrap(codes={ci_steps.APP_VECTOR_SQL: 5})[0], 5)
 
 
 LIVE = os.environ.get("CI_STEPS_LIVE_POSTGRES") == "1" and shutil.which("psql")
@@ -1183,6 +1230,26 @@ SELECT 'admin of', r.rolname, m.admin_option FROM pg_auth_members m
             "admin of anon t", "admin of authenticated t", "admin of pg_monitor t",
             "admin of pg_read_all_data t", "admin of pg_signal_backend t",
             "admin of service_role t"]).split())
+
+    def test_vector_sql_puts_pgvector_in_extensions_for_the_admin_and_postgres_uses_it(self):
+        # ADR-048: the image offers the pinned version and the admin owns the extension, in a
+        # schema `postgres` owns, as on Supabase; `postgres` reaches its type and operators by their
+        # full names, and VERSIONS_SQL reads the server as db-check expects.
+        result = self.psql(
+            "BEGIN;\n" + ci_steps.SUPABASE_SQL + ci_steps.VECTOR_SQL
+            + "SELECT e.extversion, n.nspname, pg_get_userbyid(e.extowner), pg_get_userbyid(n.nspowner)"
+              " FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace"
+              " WHERE e.extname = 'vector';\n"
+            + ci_steps.VERSIONS_SQL + ";\n"
+            + "SET ROLE postgres;\n"
+              "SELECT '[1,0]'::extensions.vector OPERATOR(extensions.<=>) '[0,1]'::extensions.vector;\n"
+              "ROLLBACK;\n")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        words = result.stdout.split()
+        self.assertEqual(words[:4], [toolchain.VECTOR_VERSION, "extensions", "supabase_admin",
+                                     "postgres"])
+        self.assertEqual(int(words[4]) // 10000, toolchain.POSTGRES_MAJOR)
+        self.assertEqual(words[5:], [toolchain.VECTOR_VERSION, "1"])
 
     def test_postgres_can_t_give_a_new_role_a_schema_without_a_grant(self):
         # Why ADR-020 exists: on 16 and later, Supabase's `postgres` can't run this as written,
