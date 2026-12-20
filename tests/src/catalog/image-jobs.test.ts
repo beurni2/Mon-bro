@@ -8,6 +8,7 @@
 // names an image, a path or a URL.
 import { createHash } from "node:crypto";
 import {
+  fakeEmbedding,
   derivativePath,
   imageFacts,
   jobDue,
@@ -26,7 +27,7 @@ import { randomId } from "../random.ts";
 const kit = makeKit();
 const logs: string[] = [];
 const log = { write: (line: string) => void logs.push(line) };
-const deps: WorkerDeps = { sql: kit.sql, clock: kit.clock, storage: kit.storage };
+const deps: WorkerDeps = { sql: kit.sql, clock: kit.clock, storage: kit.storage, embedding: fakeEmbedding() };
 let operator = "";
 
 beforeAll(async () => {

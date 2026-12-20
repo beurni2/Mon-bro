@@ -54,13 +54,6 @@ describe("the API's routes", () => {
     expect(Object.keys(PLANNED).filter((id) => !ids.includes(id))).toEqual([]);
   });
 
-  it("serve no operation whose body the contract leaves optional, since a route refuses a body it lacks", () => {
-    // `bodyOptional` is a step while a client is changed to send the body (packages/contracts
-    // operation.ts); the server takes the body as required, so the step ends before the route is built.
-    const optional = OPERATIONS.filter((op) => op.bodyOptional === true).map((op) => op.id);
-    expect(optional.filter((id) => Object.hasOwn(HANDLERS, id))).toEqual([]);
-  });
-
   it("are registered exactly as openapi.json declares the built operations, and nothing else", async () => {
     const instance = buildApp(
       {

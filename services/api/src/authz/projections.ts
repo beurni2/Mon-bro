@@ -1238,6 +1238,33 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "server_time",
     ],
     "StudioAiSpending.thresholds": ["threshold", "crossed_at"],
+    // S02 / Indexation (ai §17; ADR-048, ADR-062): an entry's version, a model and its state, a failure in
+    // Studio's words, the counts; never a text, a vector, a buyer's query or an account (T13, T57, T68).
+    StudioIndexingJob: [
+      "id",
+      "version",
+      "entry:StudioCatalogEntryRef",
+      "catalog_version",
+      "model",
+      "state",
+      "failure",
+      "attempts",
+      "queued_at",
+      "finished_at",
+    ],
+    StudioIndexingJobPage: [
+      "items:StudioIndexingJob[]",
+      "next_cursor",
+      "pending",
+      "running",
+      "suspended",
+      "failed",
+      "stale",
+      "oldest_pending_at",
+      "latency_p95_ms",
+      "server_time",
+    ],
+    StudioReindex: ["state", "model", "done", "total", "started_at", "finished_at", "server_time"],
     StudioMerchantPage: ["items:StudioMerchant[]", "next_cursor"],
     StudioMerchant: ["id", "business_name", "branches:BranchRef[]"],
     StudioStaffList: ["items:StudioStaffMember[]"],
@@ -1290,6 +1317,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "created_at",
       "updated_at",
       "archived_at",
+      "index_status",
     ],
     StudioCatalogVersion: [
       "number",
@@ -1600,7 +1628,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
   },
 };
 
-const ENTRY = /^([a-z_]+)(?::([A-Za-z._]+))?(\[\])?$/u;
+const ENTRY = /^([a-z_][a-z0-9_]*)(?::([A-Za-z._]+))?(\[\])?$/u;
 
 function plain(value: unknown): boolean {
   return value === null || typeof value !== "object";

@@ -437,12 +437,11 @@ export const AI_OPERATIONS: Operation[] = [
     path: "/v1/studio/indexing-jobs/{job_id}/retry",
     summary: "Retry a failed indexing job",
     description:
-      "S02 / Indexation's \"Relancer\": a failed job back to pending, suspended while inference is stopped, with its reason kept in the job's history (F25's « Motif »). A retry with the same key answers the retry it made; a job that isn't failed, STATE_CONFLICT. The body is optional only until Studio sends the reason (slice 3b's part 2 makes it required).",
+      "S02 / Indexation's \"Relancer\": a failed job back to pending with three more tries, suspended while inference is stopped, with its reason kept in the job's history (F25's « Motif »). A retry with the same key answers the retry it made; a job that isn't failed (a stale one is never retried), STATE_CONFLICT.",
     studioRoles: ["admin"],
     idempotent: true,
     versioned: true,
     body: a.StudioIndexingRetry,
-    bodyOptional: true,
     ok: { status: 201, json: a.StudioIndexingJob },
     errors: ["STATE_CONFLICT"],
   },

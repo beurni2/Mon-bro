@@ -8,6 +8,23 @@ export { lockSwitches, requestHash } from "./command.ts";
 export { fakeClock, type FakeClock } from "./time/testing.ts";
 export { fakeAnswer, fakeLanguage, ModelFailure, type FakeLanguage, type Scripted } from "./ai/language.ts";
 export { ensureAiPurge, purgeAi, PURGE_SUBJECT } from "./ai/purge.ts";
+export {
+  DIMENSIONS,
+  EmbeddingFailure,
+  fakeEmbedding,
+  fakeVector,
+  validVector,
+  type EmbeddingAdapter,
+  type FakeEmbedding,
+  type ScriptedEmbedding,
+} from "./ai/embedding.ts";
+export {
+  embedCatalogVersion,
+  ensureCatalogUpkeep,
+  keepCatalogIndex,
+  MAX_TRIES,
+  UPKEEP_SUBJECT,
+} from "./catalog-index.ts";
 export { newSecret, plantSession, recordingSms, seal, testAuth, totpAt, type RecordingSms } from "./auth/testing.ts";
 export type { AuthConfig } from "./auth/config.ts";
 export type { Client, IssuedSession } from "./auth/sessions.ts";

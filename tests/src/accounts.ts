@@ -192,6 +192,12 @@ async function removeImages(tx: TransactionSql, images: PendingQuery<Row[]>): Pr
     SELECT id FROM gone`
   ).map((row) => row.id);
   if (ids.length === 0) return;
+  // What 0040 keeps of those versions: their indexing jobs (a vector is its entry's, removed with it).
+  await tx`ALTER TABLE app.catalog_index_job DISABLE TRIGGER catalog_index_job_not_deleted`;
+  await tx`
+    DELETE FROM app.catalog_index_job j USING app.catalog_version v
+    WHERE v.image_id = ANY(${ids}) AND j.entry_id = v.entry_id AND j.number = v.number`;
+  await tx`ALTER TABLE app.catalog_index_job ENABLE TRIGGER catalog_index_job_not_deleted`;
   await tx`ALTER TABLE app.catalog_version DISABLE TRIGGER catalog_version_not_deleted`;
   await tx`DELETE FROM app.catalog_version WHERE image_id = ANY(${ids})`;
   await tx`ALTER TABLE app.catalog_version ENABLE TRIGGER catalog_version_not_deleted`;
@@ -258,7 +264,8 @@ export async function removeCatalog(tx: TransactionSql, categoryIds: readonly st
   // previews of them. One statement for the entries: a family and its variants go together, the
   // foreign key checked at its end.
   await tx`
-    LOCK TABLE app.catalog_entry, app.catalog_version, app.catalog_archive, app.catalog_archive_preview
+    LOCK TABLE app.catalog_entry, app.catalog_version, app.catalog_archive, app.catalog_archive_preview,
+               app.catalog_index_job, app.catalog_embedding
     IN ACCESS EXCLUSIVE MODE`;
   const entries = tx`SELECT id FROM app.catalog_entry WHERE category_id = ANY(${categories})`;
   // Buyers' suggestions naming one of these categories, in what they wrote or corrected, or resolved
@@ -275,6 +282,12 @@ export async function removeCatalog(tx: TransactionSql, categoryIds: readonly st
   await tx`DELETE FROM app.catalog_archive WHERE entry_id IN (${entries})`;
   await tx`ALTER TABLE app.catalog_archive ENABLE TRIGGER catalog_archive_kept`;
   await tx`DELETE FROM app.catalog_archive_preview WHERE entry_id IN (${entries})`;
+  // Their indexing jobs and vectors (0040), which the jobs' own trigger keeps; the worker's `catalog.embed`
+  // finds a job gone and finishes.
+  await tx`ALTER TABLE app.catalog_index_job DISABLE TRIGGER catalog_index_job_not_deleted`;
+  await tx`DELETE FROM app.catalog_index_job WHERE entry_id IN (${entries})`;
+  await tx`ALTER TABLE app.catalog_index_job ENABLE TRIGGER catalog_index_job_not_deleted`;
+  await tx`DELETE FROM app.catalog_embedding WHERE entry_id IN (${entries})`;
   await tx`ALTER TABLE app.catalog_version DISABLE TRIGGER catalog_version_not_deleted`;
   await tx`DELETE FROM app.catalog_version WHERE category_id = ANY(${categories})`;
   await tx`ALTER TABLE app.catalog_version ENABLE TRIGGER catalog_version_not_deleted`;

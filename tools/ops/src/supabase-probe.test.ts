@@ -14,7 +14,9 @@ import {
   SIGNED_SECONDS,
   signUpCheck,
   storageChecks,
+  VECTOR_CHECK,
   vectorNote,
+  vectorProblems,
   type Check,
   type DatabaseReport,
 } from "./supabase-probe.ts";
@@ -93,6 +95,52 @@ const postgrestWithoutCache = (call: FetchCall) => {
   return path.startsWith("/rest/v1/") || path === "/graphql/v1" ? noCache : undefined;
 };
 const withoutCache = "HTTP 503, PGRST002: PostgREST holds no schema cache, and no list exposes a schema";
+
+describe("vector as migration 0040 needs it (ADR-048; T15)", () => {
+  const asBootstrapMakesIt = {
+    installed: "0.8.2",
+    schema: "extensions",
+    superuser: true,
+    usage: true,
+    creates: false,
+    owned: 0,
+  };
+
+  it("passes on what ops bootstrap makes: ci's version, in extensions, a superuser's, monbro_app using it alone", () => {
+    expect(VECTOR_CHECK).toBe(
+      "database: vector 0.8.2 is installed in extensions, a superuser's, monbro_app using it alone",
+    );
+    expect(vectorProblems(asBootstrapMakesIt)).toEqual([]);
+  });
+
+  it("says each way it isn't, with versions and names as read alone", () => {
+    expect(vectorProblems(undefined)).toEqual(["vector isn't installed: has ops bootstrap run?"]);
+    expect(vectorProblems({ ...asBootstrapMakesIt, installed: "0.8.0" })).toEqual(["vector is at 0.8.0, not 0.8.2"]);
+    expect(vectorProblems({ ...asBootstrapMakesIt, installed: "0.8'; a note" })).toEqual([
+      "vector is at a version not read as one, not 0.8.2",
+    ]);
+    expect(
+      vectorProblems({
+        installed: "0.8.2",
+        schema: "public",
+        superuser: false,
+        usage: false,
+        creates: true,
+        owned: 2,
+      }),
+    ).toEqual([
+      "vector is in public, not extensions",
+      "vector's owner isn't a superuser",
+      "monbro_app has no USAGE on its schema",
+      "monbro_app may create in its schema",
+      "monbro_app owns 2 objects in its schema",
+    ]);
+    expect(vectorProblems({ ...asBootstrapMakesIt, schema: "Ext'; a note", owned: 1 })).toEqual([
+      "vector is in a name not read as one, not extensions",
+      "monbro_app owns 1 object in its schema",
+    ]);
+  });
+});
 
 describe("the Postgres and vector versions, a reading for ci's image (ADR-048)", () => {
   it("says the versions' digits and dots, what is offered and what is installed, and nothing else the catalog holds", () => {

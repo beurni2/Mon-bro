@@ -4,7 +4,7 @@
 // masked, a document read only through an audited short-lived attachment URL, and each decision
 // with its history, audit and outbox events.
 import { randomUUID } from "node:crypto";
-import { branchPhotoPath, plantedPhoto, workOnce, type WorkerDeps } from "@monbro/api/testing";
+import { fakeEmbedding, branchPhotoPath, plantedPhoto, workOnce, type WorkerDeps } from "@monbro/api/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { makeKit, type Json } from "../identity/kit.ts";
 import { call, label, operator, Places, uid } from "../geography/places.ts";
@@ -462,7 +462,7 @@ describe("a decision (decideVerification; spec §19)", () => {
       contentType: "image/jpeg",
       cacheControl: "no-store",
     });
-    const deps: WorkerDeps = { sql: kit.sql, clock: kit.clock, storage: kit.storage };
+    const deps: WorkerDeps = { sql: kit.sql, clock: kit.clock, storage: kit.storage, embedding: fakeEmbedding() };
     const work = async () => {
       // Other files' jobs share the database: the worker here meets only this photo's.
       await kit.sql`UPDATE app.job SET state = 'done', lease_until = NULL

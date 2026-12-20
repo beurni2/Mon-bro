@@ -228,7 +228,7 @@ export function buildDocument(): JsonObject {
     };
     if (op.body) {
       operation.requestBody = {
-        required: op.bodyOptional !== true,
+        required: true,
         content: { "application/json": { schema: schemaRef(op.body, op.id) } },
       };
     }

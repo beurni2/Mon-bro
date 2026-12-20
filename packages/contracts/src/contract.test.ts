@@ -2161,26 +2161,24 @@ describe("Stage 2A's guidance, voice and Studio's AI pages (ai §3, §11, §13, 
   });
 
   it("give S02 / Indexation a retry with its reason, the jobs' counts apart and the reindex's progress (ai §17; F23 to F26)", () => {
-    // Relancer takes a reason of 1 to 500 characters, kept in the job's history; its body is optional only
-    // while Studio doesn't send it yet, and no other operation leaves its body out (slice 3b's part 2).
-    expect(OPERATIONS.filter((op) => op.bodyOptional).map((op) => op.id)).toEqual(["retryStudioIndexingJob"]);
+    // Relancer takes a reason of 1 to 500 characters, kept in the job's history; like every operation's
+    // body, it's required (slice 3b's part 2: Studio sends it).
     const retry = operationOf("/v1/studio/indexing-jobs/{job_id}/retry", "post");
-    expect((retry.requestBody as JsonObject).required).toBe(false);
-    expect(operationOf("/v1/studio/ai/vocabulary/{term_id}/retirement", "post").requestBody).toMatchObject({
-      required: true,
-    });
+    expect((retry.requestBody as JsonObject).required).toBe(true);
+    for (const op of OPERATIONS.filter((o) => o.body !== undefined)) {
+      expect((operationOf(op.path, op.method).requestBody as JsonObject).required, op.id).toBe(true);
+    }
     const reason = Schema.Compile(StudioIndexingRetry);
     expect(reason.Check({ reason: "Le fournisseur répond de nouveau" })).toBe(true);
     expect(reason.Check({ reason: "" })).toBe(false);
     expect(reason.Check({ reason: "x".repeat(501) })).toBe(false);
     expect(reason.Check({})).toBe(false);
-    // Waiting, running, suspended, failed and stale jobs are counted apart; each job names its model.
-    expect(properties({ $ref: "#/components/schemas/StudioIndexingJobPage" })).toEqual(
-      expect.arrayContaining(
-        ["pending", "running", "suspended", "failed", "stale"].map((p) => `StudioIndexingJobPage.${p}`),
-      ),
-    );
-    expect(properties({ $ref: "#/components/schemas/StudioIndexingJob" })).toContain("StudioIndexingJob.model");
+    // Waiting, running, suspended, failed and stale jobs are counted apart, each count given; each job names
+    // its model.
+    const page = schemas["StudioIndexingJobPage"] as { required: string[] };
+    expect(page.required).toEqual(expect.arrayContaining(["pending", "running", "suspended", "failed", "stale"]));
+    const indexingJob = schemas["StudioIndexingJob"] as { required: string[] };
+    expect(indexingJob.required).toContain("model");
     // The reindex is its own read: done of total, whether it runs or is suspended (F23's « 18 / 24 », F26).
     const reindex = SUCCESS_EXAMPLES.getStudioReindex;
     expect(Object.keys(reindex ?? {}).sort()).toEqual(["done", "none", "running", "suspended"]);

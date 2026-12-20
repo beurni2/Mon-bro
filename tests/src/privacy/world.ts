@@ -534,6 +534,18 @@ export interface PlantedWorld extends World {
   };
   /** A new published family in the world's category, at version 1, for an archive (S02; part 3). */
   archivable(): Promise<string>;
+  /**
+   * The catalog's indexing (S02 / Indexation; ADR-048): the job the world's active variant's adoption queued,
+   * pending (no worker runs here), and jobs of new variants, each failed after its three tries (F25), for
+   * Studio's retry: one to retry, one retried twice under one key, one under a key first sent with another
+   * reason, and one that each other refusal leaves failed.
+   */
+  readonly indexing: {
+    readonly pending: string;
+    readonly failed: Readonly<Record<"retry" | "replay" | "mismatch" | "refused", string>>;
+  };
+  /** An indexing job's version now. */
+  indexJobVersion(jobId: string): Promise<number>;
   /** A live archive preview of a new published family, made by an operator who isn't one of the world's. */
   foreignArchivePreview(): Promise<string>;
 }
@@ -1864,6 +1876,7 @@ export async function plantWorld(
   });
 
   const catalog = await plantCatalog();
+  const indexing = await plantIndexing(catalog.variant);
   const entries = await plantEntries();
   const shopTypes = await plantShopTypes();
   const images = await plantImages();
@@ -3617,6 +3630,59 @@ export async function plantWorld(
   }
 
   /**
+   * The world's variant's indexing job, which its adoption queued (0040), and four new variants' jobs, failed
+   * after their three tries as the worker leaves one (`PlantedWorld["indexing"]`).
+   */
+  async function plantIndexing(variant: string): Promise<PlantedWorld["indexing"]> {
+    const [pending] = await sql<{ id: string }[]>`
+      SELECT id FROM app.catalog_index_job WHERE entry_id = ${variant} AND state = 'pending'`;
+    if (pending === undefined) throw new Error("privacy: the world's variant's adoption queued no indexing job");
+    const failedJob = async (): Promise<string> => {
+      const productName = `Indexé ${letters(8)}`;
+      const product = random("prd");
+      const id = random("var");
+      const facts: VariantFacts = {
+        productName,
+        pack: { count: 1, container: "sac", size: { value: 5, unit: "kg" } },
+        specs: [],
+      };
+      const label = variantLabel(facts);
+      return sql.begin(async (tx) => {
+        await tx`INSERT INTO app.product (id, category_id, name, name_key, created_at)
+                 VALUES (${product}, ${category}, ${productName}, ${fold(productName)}, ${AT})`;
+        await tx`
+          INSERT INTO app.variant (id, product_id, label, brand, grade, pack_count, pack_container, size_value, size_unit,
+                                   specs, equivalence_key, search_text, status, merged_into, version, created_at,
+                                   updated_at)
+          VALUES (${id}, ${product}, ${label}, NULL, NULL, 1, 'sac', 5, 'kg', '[]'::jsonb, ${equivalenceKey(facts)},
+                  ${searchText(facts, label)}, 'active', NULL, 1, ${AT}, ${AT})`;
+        await tx`SELECT app.adopt_catalog_variant(${id}, ${AT}::timestamptz, NULL)`;
+        const [job] = await tx<{ id: string }[]>`
+          UPDATE app.catalog_index_job
+          SET state = 'failed', failure = 'provider_unavailable', attempts = 3, tries = 3, version = version + 1,
+              finished_at = ${AT}
+          WHERE entry_id = ${id} AND state = 'pending'
+          RETURNING id`;
+        if (job === undefined) throw new Error("privacy: a new variant's adoption queued no indexing job");
+        // Its `catalog.embed` done, as the worker leaves it once its third try fails.
+        await tx`
+          UPDATE app.job SET state = 'done', lease_until = NULL
+          WHERE kind = 'catalog.embed' AND subject_id = ${job.id} AND state IN ('queued', 'running')`;
+        return job.id;
+      });
+    };
+    return {
+      pending: pending.id,
+      failed: {
+        retry: await failedJob(),
+        replay: await failedJob(),
+        mismatch: await failedJob(),
+        refused: await failedJob(),
+      },
+    };
+  }
+
+  /**
    * The catalog in the world's category: a product with an active variant and one merged into it,
    * whose names are public (searchVariants, getVariant), and the proposals (`Proposals`).
    */
@@ -4373,6 +4439,11 @@ export async function plantWorld(
     },
     mergeable: plantPair,
     archivable: plantArchivable,
+    indexing,
+    async indexJobVersion(jobId) {
+      const [row] = await sql<{ version: number }[]>`SELECT version FROM app.catalog_index_job WHERE id = ${jobId}`;
+      return row?.version ?? 0;
+    },
     async foreignArchivePreview() {
       const entry = await plantArchivable();
       const id = random("cap");

@@ -18,6 +18,7 @@ import {
   runScript,
   seed,
   spawnProcess,
+  VECTOR_VERSION,
   type DatabaseReport,
 } from "@monbro/ops";
 import postgres, { type TransactionSql } from "postgres";
@@ -249,7 +250,7 @@ describe("the probe's database layer, as monbro_app reads Supabase's catalog", (
   it("passes on the closed schema, and lists app's tables for REST", async () => {
     const report = await onSupabase(() => Promise.resolve());
     expect(failures(report)).toEqual([]);
-    expect(report.checks).toHaveLength(6);
+    expect(report.checks).toHaveLength(7);
     expect(report.tables).toEqual(expect.arrayContaining(["app_user", "session", "sign_in_limit", "user_phone"]));
   });
 
@@ -287,13 +288,34 @@ describe("the probe's database layer, as monbro_app reads Supabase's catalog", (
       "Storage's buckets and objects have row-level security and no policy",
       /^storage\.buckets has no row-level security$/u,
     ],
-  ])("fails on %s, and says which", async (_, plant, check, note) => {
+    [
+      "vector's schema open to monbro_app",
+      (tx: TransactionSql) => tx`GRANT CREATE ON SCHEMA extensions TO monbro_app`.then(() => undefined),
+      `vector ${VECTOR_VERSION} is installed in extensions, a superuser's, monbro_app using it alone`,
+      /^monbro_app may create in its schema$/u,
+    ],
+    [
+      "something of monbro_app's in vector's schema",
+      (tx: TransactionSql) =>
+        tx
+          .unsafe(
+            `GRANT CREATE ON SCHEMA extensions TO monbro_app; SET LOCAL ROLE monbro_app;
+             CREATE FUNCTION extensions.left_here() RETURNS int LANGUAGE sql AS 'SELECT 1';
+             RESET ROLE; REVOKE CREATE ON SCHEMA extensions FROM monbro_app`,
+          )
+          .then(() => undefined),
+      `vector ${VECTOR_VERSION} is installed in extensions, a superuser's, monbro_app using it alone`,
+      /^monbro_app owns 1 object in its schema$/u,
+    ],
+  ])("fails on %s, and says which", async (label, plant, check, note) => {
     const report = await onSupabase(plant);
     const failed = failures(report);
     const named = failed.find(([name]) => name === check);
     expect(named?.[1]).toMatch(note);
-    // monbro_app given to a role hands it every privilege on app, which the closed check sees too.
-    expect(failed.length).toBe(check.startsWith("none of") ? 2 : 1);
+    // monbro_app given to a role hands it every privilege on app, and a routine of monbro_app's outside app is
+    // held by app's owner there: the closed check sees both too.
+    const alsoClosed = check.startsWith("none of") || label === "something of monbro_app's in vector's schema";
+    expect(failed.length).toBe(alsoClosed ? 2 : 1);
   });
 
   it("reads the Postgres and vector versions as a reading, in the probe's own transaction, installing nothing (ADR-048)", async () => {
@@ -315,6 +337,8 @@ describe("the probe's database layer, as monbro_app reads Supabase's catalog", (
     // ci's Postgres offers vector since slice 3a, at tools/ci/toolchain.py's version, which db-bootstrap
     // installs in `extensions` as the admin, a superuser, as supautils makes it on Supabase.
     const { postgresMajor, vectorVersion } = toolchain();
+    // The version the probe's check asks of a project is the one ci's image holds.
+    expect(VECTOR_VERSION).toBe(vectorVersion);
     expect(reading?.note).toBe(
       `Postgres ${String(postgresMajor)}; vector ${vectorVersion} offered, ${vectorVersion} installed in extensions, owned by supabase_admin, a superuser`,
     );

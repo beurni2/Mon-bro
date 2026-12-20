@@ -9,6 +9,7 @@
 // made due again, finds its finish refused, whatever the job's other counts did meanwhile.
 
 import type postgres from "postgres";
+import type { EmbeddingAdapter } from "./ai/embedding.ts";
 import type { Deps } from "./deps.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { pgInstant } from "./time/instants.ts";
@@ -21,10 +22,15 @@ export type JobKind =
   | "reservation.lapse"
   | "branch_photo.derive"
   | "branch_photo.withdraw"
-  | "ai.purge";
+  | "ai.purge"
+  | "catalog.embed"
+  | "catalog.reindex";
 
-/** What the worker's handlers use: the database, the clock and Storage. */
-export type WorkerDeps = Pick<Deps, "sql" | "clock" | "storage">;
+/** What the worker's handlers use: the database, the clock, Storage and the embedding model's adapter. */
+export type WorkerDeps = Pick<Deps, "sql" | "clock" | "storage"> & {
+  /** The active embedding model's adapter (./ai/embedding.ts): the test adapter, `fake`, until slice 7c. */
+  readonly embedding: EmbeddingAdapter;
+};
 
 export interface ClaimedJob {
   readonly id: string;
