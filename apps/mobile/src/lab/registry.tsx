@@ -194,6 +194,7 @@ import {
   labMerchant,
   labMine,
   labOffers,
+  labOfferGuide,
   labProducts,
   labProposals,
   labPublish,
@@ -211,9 +212,12 @@ import {
   OfferPage,
   OfferPreview,
   OffersList,
+  type ComposeGuide,
   type OfferErrors,
   type OfferFields,
 } from "../screens/Offers.tsx";
+import { OfferDescribe, OfferExplain } from "../screens/OfferGuide.tsx";
+import { describeCardOf, explainOf, proposalsOf, proposedViewOf, waitingWords } from "../pro/offerGuided.ts";
 import { checkOffer, composeOf, newFields, offerListCardOf, offerPageOf, previewCardOf } from "../pro/offerWords.ts";
 import { availabilityWord, conditionWord, exactLine } from "../pro/productWords.ts";
 import { pagesOf } from "../api/products.ts";
@@ -484,7 +488,7 @@ const offersTab = (children: ReactNode) => (
   </WithTabs>
 );
 const labNow = Date.parse(labLeads.open.serverTime);
-const offerCompose = (fields: OfferFields, errors: OfferErrors = {}) =>
+const offerCompose = (fields: OfferFields, errors: OfferErrors = {}, guide?: ComposeGuide) =>
   requests(
     <OfferCompose
       header={awaHeader}
@@ -502,6 +506,7 @@ const offerCompose = (fields: OfferFields, errors: OfferErrors = {}) =>
       onRemovePhoto={noop}
       onPreview={noop}
       offline={false}
+      guide={guide}
     />,
   );
 /** F22 sent as typed, its fields left empty: each says what it needs. */
@@ -521,6 +526,71 @@ function offerPreview() {
       locked={false}
       onSend={noop}
       onEdit={noop}
+      offline={false}
+    />,
+  );
+}
+/** M06's guided offer (Stage 2A slice 6), as handoff 4's part 1 F26 to F29 draw it: the shop's words,
+ * the form with each proposed value to confirm, a requirement explained, the form as built when the
+ * guidance can't serve. */
+const offerDescribe = () =>
+  requests(
+    <OfferDescribe
+      header={awaHeader}
+      role={vente}
+      place={awaPlace}
+      card={describeCardOf(labLeads.open)}
+      words={labOfferGuide.words}
+      onWords={noop}
+      busy={false}
+      line={null}
+      onPrefill={noop}
+      onManual={noop}
+      offline={false}
+    />,
+  );
+const guidedViews = proposalsOf(labOfferGuide.draft, labLeads.open, labNow).map((one) =>
+  proposedViewOf(one, false, {
+    matches: composeOf(labLeads.open, labLeads.registrations, labOffers.stock, unfilled, [], labNow).matches,
+    conditions: Object.fromEntries(labLeads.open.matches.map((one) => [one.registration, one.condition])),
+    serverTime: labLeads.open.serverTime,
+  }),
+);
+const offerGuided = () =>
+  offerCompose(
+    unfilled,
+    {},
+    {
+      proposals: guidedViews,
+      waiting: waitingWords(guidedViews.length),
+      onConfirm: noop,
+      onModify: noop,
+      onRemove: noop,
+    },
+  );
+const offerUnguided = () =>
+  offerCompose(
+    unfilled,
+    {},
+    {
+      note: tp("offers.guide.unavailable"),
+      proposals: [],
+      waiting: null,
+      onConfirm: noop,
+      onModify: noop,
+      onRemove: noop,
+    },
+  );
+function offerExplain() {
+  const wifi = labLeads.open.requirements.find((one) => one.key === "wifi");
+  if (!wifi) throw new Error("The Lab's lead states no Wi-Fi.");
+  return requests(
+    <OfferExplain
+      header={awaHeader}
+      role={vente}
+      place={awaPlace}
+      view={explainOf(wifi, labLeads.open.reference)}
+      onBack={noop}
       offline={false}
     />,
   );
@@ -2324,6 +2394,12 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M06-conversation-sans-offre": () => atEnd(proThread(labThread.proFromLead, false, undefined, true)),
   "M06-conversation-signaler": () => atAnchor(proThread(labThread.answered, false, labThread.proReporting)),
   "M06-conversation-signaler-bas": () => atEnd(proThread(labThread.answered, false, labThread.proReporting)),
+  "M06-decrire-l-offre": () => offerDescribe(),
+  "M06-offre-preremplie": () => offerGuided(),
+  "M06-offre-preremplie-bas": () => atEnd(offerGuided()),
+  "M06-explication": () => offerExplain(),
+  "M06-guidage-indisponible": () => offerUnguided(),
+  "M06-guidage-indisponible-bas": () => atEnd(offerUnguided()),
   "M06-conversation-signalement-non-confirme": () =>
     atEnd(
       proThread(labThread.answered, false, {
