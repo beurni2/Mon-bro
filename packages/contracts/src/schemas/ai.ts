@@ -905,7 +905,7 @@ export const StudioVocabularyRetirement = named(
 
 export const IndexingJobState = named(
   "IndexingJobState",
-  "pending, waiting its turn; running; suspended while inference is stopped, by the spending limit or `ai_embeddings`'s switch, kept until it resumes; failed, with its reason, until retried; stale, its catalog version superseded before it was indexed, so it's taken out of retrieval and never retried; done.",
+  "pending, waiting its turn; running; suspended while inference is stopped, by the spending limit or `ai_embeddings`'s switch, kept until it resumes; failed, with its reason, until retried; stale, its catalog version superseded, or its entry archived or merged, before it was indexed, so it's never retried and retrieval never reads its version; done.",
   Type.Enum(["pending", "running", "suspended", "failed", "stale", "done"]),
 );
 
@@ -917,17 +917,41 @@ export const IndexingFailure = named(
 
 export const StudioIndexingJob = named(
   "StudioIndexingJob",
-  "One catalog version's embedding job (ADR-048): one embedding per searchable version (cat §13.2).",
+  "One catalog version's embedding job for one model (ADR-048): one embedding per searchable version and model (cat §13.2). `model`, the embedding model the job is for, whose vector a done job made: the model retrieval reads, or a reindex's (optional until slice 3b's part 2 serves the job; absent means not given).",
   Type.Object({
     id: id(),
     version: version(),
     entry: StudioCatalogEntryRef,
     catalog_version: Type.Integer({ minimum: 1 }),
+    model: opt(modelName()),
     state: IndexingJobState,
     failure: opt(IndexingFailure),
     attempts: count("Calls made."),
-    queued_at: instant("When the version was published."),
+    queued_at: instant("When the job was queued: its version's publication, or a reindex's start."),
     finished_at: opt(instant("When it was done, failed or went stale.")),
+  }),
+);
+
+export const StudioIndexingRetry = named(
+  "StudioIndexingRetry",
+  "Relancer's reason, kept in the job's history (S02 / Indexation, F25's « Motif »).",
+  input({ reason: reason("Why the job is retried, kept in its history (spec §19).") }),
+);
+
+export const StudioReindex = named(
+  "StudioReindex",
+  "The catalog's reindex (ai §17): when the embedding model changes, each entry's current published version is indexed again for it, and retrieval by meaning keeps reading the old model's vectors until the new one has them all. `model` is the model indexed for; `done` of `total` versions have its vector (F23's « 18 / 24 »), counted alike whether the reindex runs or is suspended, which keeps its progress (F26). A failed job keeps it running, `done` below `total`, until it's retried and done.",
+  Type.Object({
+    state: Type.Enum(["none", "running", "suspended", "done"], {
+      description:
+        "none, no reindex since the first indexing, `model` the one retrieval reads and `done` below `total` while the first indexing runs; running; suspended while inference is stopped, by the spending limit or `ai_embeddings`'s switch, its progress kept; done, every version indexed for `model`, which retrieval reads from then on.",
+    }),
+    model: opt(modelName()),
+    done: count("Versions indexed for the model."),
+    total: count("Versions to index for the model."),
+    started_at: opt(instant("When the model changed.")),
+    finished_at: opt(instant("When its last version was indexed.")),
+    server_time: serverTime(),
   }),
 );
 
@@ -937,12 +961,22 @@ export const StudioIndexingJobPage = named(
   Type.Object({
     items: Type.Array(StudioIndexingJob),
     next_cursor: opt(cursor("The next page's cursor; absent on the last page.")),
-    pending: count("Jobs pending or running."),
+    pending: count("Jobs pending: waiting their turn, not yet running."),
+    running: opt(
+      count("Jobs running (optional until slice 3b's part 2 serves the page; absent means not given, never 0)."),
+    ),
     suspended: count("Jobs suspended."),
     failed: count("Jobs failed."),
-    oldest_pending_at: opt(instant("The oldest pending job's publication.")),
+    stale: opt(
+      count(
+        "Jobs gone stale, never retried (optional until slice 3b's part 2 serves the page; absent means not given, never 0).",
+      ),
+    ),
+    oldest_pending_at: opt(instant("When the oldest pending job was queued.")),
     latency_p95_ms: opt(
-      count("From publication to done, 95th percentile over the last 7 days (ai §17.1's target: 60 s)."),
+      count(
+        "From queued to done, 95th percentile over the jobs publications queued and finished in the last 7 days, a reindex's left out (ai §17.1's target: 60 s).",
+      ),
     ),
     server_time: serverTime(),
   }),

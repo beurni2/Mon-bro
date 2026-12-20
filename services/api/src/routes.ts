@@ -399,9 +399,10 @@ export const PLANNED: Readonly<Record<string, string>> = {
   createStudioVocabularyTerm: "Stage 2A slice 6, api/st2a-studio-ai",
   updateStudioVocabularyTerm: "Stage 2A slice 6, api/st2a-studio-ai",
   retireStudioVocabularyTerm: "Stage 2A slice 6, api/st2a-studio-ai",
-  listStudioIndexingJobs: "Stage 2A slice 6, api/st2a-studio-ai",
-  getStudioIndexingJob: "Stage 2A slice 6, api/st2a-studio-ai",
-  retryStudioIndexingJob: "Stage 2A slice 6, api/st2a-studio-ai",
+  listStudioIndexingJobs: "Stage 2A slice 3b part 2, api/st2a-retrieval",
+  getStudioIndexingJob: "Stage 2A slice 3b part 2, api/st2a-retrieval",
+  retryStudioIndexingJob: "Stage 2A slice 3b part 2, api/st2a-retrieval",
+  getStudioReindex: "Stage 2A slice 3b part 2, api/st2a-retrieval",
 };
 
 /** Fastify's form of a contract path: `{name}` becomes `:name`. */
