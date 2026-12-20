@@ -120,7 +120,17 @@ function CountCard({ count, onRetry, onZones }: { count: Count; onRetry: () => v
 }
 
 /** "Visible uniquement par toi": the budget for the quantity, which no shop reads (T8). */
-export function PrivateBudget({ budget, quantity }: { budget: number; quantity: number }) {
+export function PrivateBudget({
+  budget,
+  quantity,
+  children,
+}: {
+  budget: number;
+  quantity: number;
+  /** What a screen adds about the value before « Ton budget reste privé. » (B05's tag and actions,
+   * handoff 4's part 1 F03). */
+  children?: ReactNode;
+}) {
   return (
     <View style={styles.private} testID="private-budget">
       <View style={styles.inline}>
@@ -138,6 +148,7 @@ export function PrivateBudget({ budget, quantity }: { budget: number; quantity: 
       <Txt variant="sub">
         {quantity === 1 ? tb("compose.budgetForOne") : tb("compose.budgetFor", { count: countText(quantity) })}
       </Txt>
+      {children}
       <Txt variant="sub">{tb("compose.budgetPrivate")}</Txt>
     </View>
   );

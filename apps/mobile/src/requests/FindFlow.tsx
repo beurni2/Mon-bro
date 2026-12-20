@@ -59,6 +59,7 @@ import { FindFamily, FindResults, type FindStopped } from "../screens/Find.tsx";
 import { FindGuided, GuideNote, GuideTapStop, type GuidedView, type TapStop } from "../screens/Guided.tsx";
 import { FindVoice, type VoiceSlot } from "../screens/Voice.tsx";
 import { useSession } from "../session/SessionProvider.tsx";
+import { secondsLeft } from "../signin/clock.ts";
 import { useVoice, type FromVoice } from "./dictation.ts";
 import { MOST_WORDS, useFindDraft, type Chosen, type FindDraft } from "./draft.ts";
 import {
@@ -140,6 +141,8 @@ type Guide = {
   note?: "unavailable" | "manual" | "spent" | null | undefined;
   resumed?: boolean | undefined;
   offline?: boolean | undefined;
+  /** Guidage · trop d'essais: the server's wait in seconds, counted down from when it's drawn; null
+   * when it gave none. */
   wait?: number | null | undefined;
 };
 
@@ -515,8 +518,12 @@ function useGuide({
       if (failure.kind === "offline" || failure.kind === "unavailable") {
         setGuide({ view: "interrupted", session, offline: failure.kind === "offline" });
         again.current = () => void say(words, 0, from);
-      } else if (failure.kind === "rateLimited") setGuide({ view: "limited", session, wait: failure.waitSeconds });
-      else if (failure.kind === "rule" && failure.code === "AI_UNAVAILABLE") toCatalog("unavailable", words);
+      } else if (failure.kind === "rateLimited") {
+        // Refused before the server's transaction (the api lane's promise): "Réessayer", once the
+        // wait ends, sends the same words under the same key.
+        setGuide({ view: "limited", session, wait: failure.waitSeconds });
+        again.current = () => void say(words, 0, from);
+      } else if (failure.kind === "rule" && failure.code === "AI_UNAVAILABLE") toCatalog("unavailable", words);
       else if (failure.kind === "rule" && failure.code === "SESSION_EXPIRED") expire(session);
       else if (failure.kind === "stateConflict" || failure.kind === "versionConflict") {
         setGuide({ view: "interrupted", session, offline: false });
@@ -759,6 +766,23 @@ export function FindSearch() {
     },
   });
   const { guide } = guidance;
+  // Guidage · trop d'essais counts the server's wait down on the screen (handoff 4's part 1 F09),
+  // from when it's drawn, ticking only while it runs; each refusal is counted on its own.
+  const tooMany = guide.view === "limited" && guide.wait != null ? guide : null;
+  const [countdown, setCountdown] = useState<{ of: Guide; left: number } | null>(null);
+  useEffect(() => {
+    if (tooMany?.wait == null) return;
+    const ends = Date.now() + tooMany.wait * 1000;
+    const timer = setInterval(() => {
+      const left = secondsLeft(ends, Date.now());
+      setCountdown({ of: tooMany, left });
+      if (left === 0) clearInterval(timer);
+    }, 1000);
+    return () => {
+      clearInterval(timer);
+    };
+  }, [tooMany]);
+  const waitLeft = tooMany ? (countdown?.of === tooMany ? countdown.left : (tooMany.wait ?? null)) : null;
   // The catalog's search, as before the guidance: a guest's, or the guidance's fallback (T69).
   const catalog = !scope.signedIn || guide.view === "catalog";
   const current = catalog ? (searched ?? (typed === null ? (draft?.words ?? "").slice(0, MOST_WORDS) : "")) : "";
@@ -993,7 +1017,6 @@ export function FindSearch() {
       onWords: setTyped,
       onSearch,
       zones: scope.zones,
-      resumed: guide.resumed,
       busy: guidance.busy,
       tapStop: guidance.tapStop,
       onCancel: guidance.cancel,
@@ -1092,15 +1115,20 @@ export function FindSearch() {
         />
       );
     }
+    const expiredReady = guide.view === "expired" && guide.session ? readyToGo(guide.session.terms) : false;
     const view: GuidedView =
       guide.view === "waiting"
         ? { kind: "waiting" }
         : guide.view === "interrupted" || readStopped
           ? { kind: "interrupted", offline: readStopped ? offline(readStopped) : guide.offline === true }
           : guide.view === "limited"
-            ? { kind: "limited", wait: guide.wait ?? null }
+            ? { kind: "limited", wait: waitLeft }
             : guide.view === "expired"
-              ? { kind: "expired", canContinue: guide.session ? readyToGo(guide.session.terms) : false }
+              ? {
+                  kind: "expired",
+                  canContinue: expiredReady,
+                  rows: expiredReady && guide.session ? rowsOf(guide.session.terms, schema.data?.data) : [],
+                }
               : guide.view === "pending"
                 ? { kind: "describe" }
                 : !session || step === null || step.kind === "manual"

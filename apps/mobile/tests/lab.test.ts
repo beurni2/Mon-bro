@@ -310,7 +310,7 @@ test("B23 sits beside its frames; before the check it's F44's HTML as it opens, 
   expect(STATES.find((s) => s.id === "B23-avant-verification")?.reference).toBeUndefined();
 });
 
-test("B05's guided states are built from components until handoff 4's part 1 brings their frames (app/st2a-guidance)", () => {
+test("B05's guidance and voice states and B29's consent are rebuilt from handoff 4's part 1, each beside its own frame (app/st2a-frames)", () => {
   for (const id of [
     "B05-analyse-en-cours",
     "B05-question",
@@ -322,8 +322,19 @@ test("B05's guided states are built from components until handoff 4's part 1 bri
     "B05-session-expiree",
     "B05-reprise",
     "B05-guidage-trop-d-essais",
+    "B05-micro",
+    "B05-media-refuse",
+    "B05-consentement",
+    "B05-enregistrement",
+    "B05-transcription-en-cours",
+    "B05-transcription",
+    "B05-parole-pas-claire",
+    "B05-enregistrement-interrompu",
+    "B05-transcription-impossible",
+    "B05-voix-indisponible",
+    "B29-transcription-vocale",
   ]) {
-    expect([id, STATES.some((s) => s.id === id)]).toEqual([id, true]);
-    expect(STATES.find((s) => s.id === id)?.reference).toBeUndefined();
+    const frame = `design/reference/screens/${id.replace(/-bas$/u, "")}.png`;
+    expect([id, STATES.find((s) => s.id === id)?.reference]).toEqual([id, frame]);
   }
 });

@@ -118,6 +118,11 @@ test("the session is created once when B05 opens, and the search key sends one m
   expect(sent("POST", CREATE)[0]?.body).toEqual({});
   expect(sent("POST", CREATE)[0]?.key).toMatch(/^[0-9a-f-]{36}$/u);
   expect(screen.getByTestId("guide-describe")).toBeTruthy();
+  // The words' field grows with them, and the keyboard's search key sends them, never a new line
+  // (part 1's F01 to F11).
+  const field = screen.getByTestId("find-words").props as { multiline?: boolean; submitBehavior?: string };
+  expect(field.multiline).toBe(true);
+  expect(field.submitBehavior).toBe("submit");
 
   await search("  télé 43 pouces smart wifi, full hd si possible, 150 000 maximum ");
   const messages = sent("POST", MESSAGES);
@@ -161,6 +166,16 @@ test("Confirmer sends the same value back, Retirer clears it, and Continuer wait
   signIn();
   await open();
   await search("télé 43 pouces full hd 150 000");
+  // Each value in its card with its tag, the budget's tag and actions in its private card, and the
+  // zones under the values (part 1's F03).
+  const budget = within(screen.getByTestId("guide-row-max_total_xof")).getByTestId("private-budget");
+  expect(within(budget).getByTestId("guide-pending-max_total_xof")).toBeTruthy();
+  expect(within(budget).getByTestId("guide-confirm-max_total_xof")).toBeTruthy();
+  const order = screen
+    .getAllByTestId(/^(find-words|find-zones|guide-row-.*)$/u)
+    .map((one) => (one.props as { testID: string }).testID);
+  expect(order[0]).toBe("find-words");
+  expect(order.at(-1)).toBe("find-zones");
   await press("guide-confirm-requirement-resolution");
   const taps = sent("POST", ANSWERS);
   expect(taps).toHaveLength(1);
@@ -250,7 +265,7 @@ test("Continuer opens the composer with what was confirmed, and the request goes
   expect(world.calls.filter((call) => call.path.startsWith("/v1/me") && call.method !== "GET")).toEqual([]);
 });
 
-test("a question is drawn from the schema's own labels, and « Je ne sais pas » sends unknown, never a filter (ai §5.2)", async () => {
+test("a question is drawn from the schema's own labels; a choice answers at once, and « Je ne sais pas », last, sends unknown, never a filter (ai §5.2; part 1's F02)", async () => {
   signIn();
   world.guidance.next = [resolutionTurn()];
   world.guidance.afterTaps = [
@@ -264,20 +279,22 @@ test("a question is drawn from the schema's own labels, and « Je ne sais pas »
   await search("une télé");
   const question = screen.getByTestId("guide-question");
   expect(within(question).getByText(tb("guide.attribute", { label: "Résolution" }))).toBeTruthy();
-  for (const label of ["HD", "Full HD", "4K"]) expect(within(question).getByText(label)).toBeTruthy();
-  expect(screen.getByTestId("guide-option-unknown")).toBeTruthy();
-  expect(disabled("guide-send")).toBe(true);
+  // Each choice is a button, « Je ne sais pas » the last, and none waits for « Valider ».
+  const choices = within(question)
+    .getAllByRole("button")
+    .map((one) => (one.props as { accessibilityLabel?: string }).accessibilityLabel);
+  expect(choices).toEqual(["HD", "Full HD", "4K", tb("compose.dontKnow")]);
+  expect(screen.queryByTestId("guide-send")).toBeNull();
   await press("guide-option-full_hd");
-  await press("guide-send");
+  expect(sent("POST", ANSWERS)).toHaveLength(1);
   expect(sent("POST", ANSWERS)[0]?.body).toEqual({
     kind: "requirement",
     value: { type: "choice", key: "resolution", value: "full_hd" },
     importance: "preferred",
   });
-  // The next question starts with nothing chosen.
-  expect(disabled("guide-send")).toBe(true);
+  // The next question: « Je ne sais pas » answers at once.
   await press("guide-option-unknown");
-  await press("guide-send");
+  expect(sent("POST", ANSWERS)).toHaveLength(2);
   expect(sent("POST", ANSWERS)[1]?.body).toEqual({ kind: "unknown", key: "resolution" });
 });
 
@@ -621,15 +638,35 @@ test("a route the server doesn't serve yet is unavailable too, as on dev before 
   expect(sent("GET", "/v1/catalog/entries")).toHaveLength(1);
 });
 
-test("too many messages shows the wait and sends nothing more", async () => {
+test("too many messages counts the server's wait down with « Réessayer » held, then sends the same words under the same key (part 1's F09)", async () => {
   signIn();
   await open();
-  reply(`POST ${MESSAGES}`, refusal(429, "RATE_LIMITED", { retry_after_seconds: 60 }));
+  reply(`POST ${MESSAGES}`, refusal(429, "RATE_LIMITED", { retry_after_seconds: 42 }));
   await search("télé 43 pouces");
   expect(screen.getByTestId("guide-limited")).toBeTruthy();
+  expect(screen.getByTestId("guide-limited-wait").props.children).toBe(tb("manage.rateLimited", { time: "00:42" }));
   expect(screen.getByTestId("find-words").props.value).toBe("télé 43 pouces");
   expect(sent("POST", MESSAGES)).toHaveLength(1);
   expect(sent("GET", "/v1/catalog/entries")).toHaveLength(0);
+  // « Réessayer » is held while the wait runs.
+  expect(disabled("guide-retry")).toBe(true);
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(12_000);
+  });
+  expect(screen.getByTestId("guide-limited-wait").props.children).toBe(tb("manage.rateLimited", { time: "00:30" }));
+  expect(disabled("guide-retry")).toBe(true);
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(30_000);
+  });
+  expect(screen.queryByTestId("guide-limited-wait")).toBeNull();
+  expect(screen.getByText(tb("guide.limitedBody"))).toBeTruthy();
+  expect(disabled("guide-retry")).toBe(false);
+  await press("guide-retry");
+  const tries = sent("POST", MESSAGES);
+  expect(tries).toHaveLength(2);
+  expect(tries[1]?.key).toBe(tries[0]?.key);
+  expect(tries[1]?.body).toEqual(tries[0]?.body);
+  expect(screen.queryByTestId("guide-limited")).toBeNull();
 });
 
 test("a session out of messages goes to the catalog with one line: refused, read again, or as read", async () => {
@@ -688,8 +725,9 @@ test("Reprise reads the draft's session and sends nothing", async () => {
   await open();
   expect(sent("GET", "/v1/intent-guidance/aig_kept")).toHaveLength(1);
   expect(world.calls.filter((call) => call.method === "POST" && call.path.startsWith(CREATE))).toEqual([]);
-  expect(screen.getByTestId("guide-note-resumed")).toBeTruthy();
+  // Drawn where Ben left it, with no line (part 1's F08).
   expect(screen.getByText(tb("guide.reviewTitle"))).toBeTruthy();
+  expect(screen.queryByTestId("guide-note-resumed")).toBeNull();
   expect(screen.getByTestId("find-words").props.value).toBe("télé 43 pouces");
 });
 
@@ -700,6 +738,8 @@ test("an expired session says so, offers nothing unconfirmed, and the next words
   await open();
   expect(screen.getByTestId("guide-expired")).toBeTruthy();
   expect(screen.queryByTestId("guide-expired-continue")).toBeNull();
+  expect(screen.queryByTestId("guide-row-product")).toBeNull();
+  expect(screen.getByTestId("guide-manual")).toBeTruthy();
   await search("télé 43 pouces");
   expect(sent("POST", CREATE)).toHaveLength(1);
   expect(sent("POST", "/v1/intent-guidance/aig_1/messages")).toHaveLength(1);
@@ -807,12 +847,12 @@ test("Reprise that couldn't read the session stops, and « Réessayer » reads i
   expect(screen.getByTestId("guide-interrupted")).toBeTruthy();
   await press("guide-retry");
   expect(sent("GET", "/v1/intent-guidance/aig_kept")).toHaveLength(2);
-  expect(screen.getByTestId("guide-note-resumed")).toBeTruthy();
   expect(screen.getByText(tb("guide.reviewTitle"))).toBeTruthy();
+  expect(screen.queryByTestId("guide-note-resumed")).toBeNull();
   expect(world.calls.filter((call) => call.method === "POST" && call.path.startsWith(CREATE))).toEqual([]);
 });
 
-test("an expired session with every value confirmed goes on with them (« Continuer avec mes choix »)", async () => {
+test("an expired session with every value confirmed lists them without actions and goes on with them (« Continuer avec mes choix »; part 1's F07)", async () => {
   signIn();
   const done = keptSession("expired");
   const confirm = (one?: { source: string; confirmation_required: boolean }) => {
@@ -827,6 +867,14 @@ test("an expired session with every value confirmed goes on with them (« Contin
   await keepDraftOf("aig_kept");
   await open();
   expect(screen.getByTestId("guide-expired")).toBeTruthy();
+  // What it had, each value in its card, the budget in its own, with nothing to confirm or remove.
+  for (const id of ["product", "requirement-resolution", "condition", "quantity", "max_total_xof"])
+    expect(screen.getByTestId(`guide-row-${id}`)).toBeTruthy();
+  expect(within(screen.getByTestId("guide-row-max_total_xof")).getByTestId("private-budget")).toBeTruthy();
+  expect(screen.queryByText(tb("guide.pending"))).toBeNull();
+  expect(screen.queryByText(tb("guide.confirm"))).toBeNull();
+  expect(screen.queryByText(tb("guide.remove"))).toBeNull();
+  expect(screen.queryByTestId("guide-manual")).toBeNull();
   await press("guide-expired-continue");
   expect(await screen.findByTestId("compose")).toBeTruthy();
   expect((await kept())?.draft).toMatchObject({

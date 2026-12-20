@@ -606,8 +606,8 @@ export const labGuide = {
     ],
     skippable: true,
   },
-  /** The server's wait after too many messages, in seconds. */
-  wait: 60,
+  /** The server's wait after too many messages, in seconds, as handoff 4's part 1 F09 shows it. */
+  wait: 42,
   /** M07 / Recherche guidée and its voice (Stage 2A slice 5), as F21 to F24 draw Wend Électronique's
    * words: the shop's search, and what the speech provider might hear. */
   proWords: "télé hisense 43 smart",

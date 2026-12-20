@@ -23,6 +23,7 @@ import {
   held,
   HEARD,
   installFakeApi,
+  pressBack,
   removeFakeApi,
   reply,
   sent,
@@ -118,9 +119,13 @@ async function record() {
 }
 /** A screen reader's announcement before a recording, with time to spare. */
 const SAY = 3_000;
-/** The chevron of a voice step, as Android's Back. */
+/** The way back from a voice step: its chevron, or Android's Back while recording, whose screen
+ * draws none (handoff 4's part 1 F13). */
 async function back(label: "voice.abandonBack" | "voice.transcriptBack" | "voice.writeBack") {
-  await fireEvent.press(screen.getByLabelText(tb(label)));
+  if (label === "voice.abandonBack") {
+    expect(screen.queryByLabelText(tb(label))).toBeNull();
+    expect(await pressBack()).toBe(true);
+  } else await fireEvent.press(screen.getByLabelText(tb(label)));
   await settle();
 }
 
@@ -194,6 +199,9 @@ test("the phone's refusal keeps typing, with its settings; nothing is recorded",
   await press("voice-mic");
   expect(audio.asked).toBe(0);
   expect(screen.getByTestId("voice-refused")).toHaveTextContent(tb("voice.refused"), { exact: false });
+  // « Ouvrir les réglages » is a button under the line, and the hint gives way to it (F11).
+  expect(screen.getByTestId("voice-settings").props.accessibilityRole).toBe("button");
+  expect(screen.queryByTestId("guide-describe")).toBeNull();
   await press("voice-settings");
   expect(settings).toHaveBeenCalledTimes(1);
   expect(audio.started).toBe(0);
@@ -425,6 +433,8 @@ test("a recording the server finds too long offers another, with nothing transcr
   await press("voice-stop");
   expect(screen.getByTestId("voice-line")).toHaveTextContent(tb("voice.failedAgain"));
   expect(screen.getByTestId("voice-again")).toBeTruthy();
+  // The stop draws the field, its line and the way on, with no zones (F18).
+  expect(screen.queryByTestId("find-zones")).toBeNull();
   expect(puts()).toHaveLength(0);
   expect(sent("POST", TRANSCRIBE)).toHaveLength(0);
   expect(recordings()).toEqual([]);
@@ -494,6 +504,9 @@ test("Annuler drops a transcription that comes late, and its copy goes", async (
   await record();
   await press("voice-stop");
   expect(screen.getByTestId("voice-sending")).toBeTruthy();
+  // No chevron while the transcript is awaited: « Annuler » is the way back (F14).
+  expect(screen.queryByLabelText(tb("voice.cancelBack"))).toBeNull();
+  expect(screen.queryByLabelText(tb("find.back"))).toBeNull();
   await press("voice-cancel");
   await late.release();
   await settle();

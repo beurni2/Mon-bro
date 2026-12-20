@@ -144,6 +144,55 @@ export function TextField({
   );
 }
 
+/** The words a person searches with in their own words (B05, M07's guided search; handoff 4's part 1,
+ * F01 to F11 and F21): the field grows to show all of them, with no magnifier, and the keyboard's
+ * search key sends them, never a new line. Its label is its placeholder's words. */
+export function WordsBox({
+  label,
+  value,
+  onChange,
+  onSubmit,
+  maxLength,
+  testID,
+}: {
+  label: string;
+  value: string;
+  onChange: (text: string) => void;
+  /** The keyboard's search key: the words go when asked, never as they change. */
+  onSubmit?: (() => void) | undefined;
+  maxLength?: number;
+  testID?: string;
+}) {
+  const [focused, setFocused] = useState(false);
+  return (
+    <View style={[styles.ring, focused && styles.ringOn]}>
+      <TextInput
+        testID={testID}
+        value={value}
+        onChangeText={onChange}
+        onFocus={() => {
+          setFocused(true);
+        }}
+        onBlur={() => {
+          setFocused(false);
+        }}
+        placeholder={label}
+        placeholderTextColor={color.ink}
+        maxLength={maxLength}
+        accessibilityLabel={label}
+        autoCorrect={false}
+        returnKeyType="search"
+        multiline
+        submitBehavior="submit"
+        onSubmitEditing={onSubmit}
+        textAlignVertical="top"
+        scrollEnabled={false}
+        style={[styles.field, styles.input]}
+      />
+    </View>
+  );
+}
+
 /** The search field: the magnifier, then what's typed; its label is its placeholder's words. */
 export function SearchField({
   label,
