@@ -3033,7 +3033,7 @@
         "unread": "Le terme n’a pas pu être relu avant l’enregistrement : rien n’a été envoyé. Réessayez.",
         "changedTitle": "Le terme a changé",
         "changed": "Le terme a été modifié depuis l’ouverture du formulaire. Il dit maintenant « {phrase} » · {catalog}, en version {version}.",
-        "changedNext": "Vos champs sont gardés. Enregistrez à nouveau pour le remplacer par ce formulaire, ou annulez.",
+        "changedNext": "Les champs que vous avez modifiés sont gardés, les autres reprennent le terme tel qu’il est maintenant. Enregistrez à nouveau pour le remplacer par ce formulaire, ou annulez.",
         "seeTerm": "Voir le terme",
         "backToTerm": "Retour au terme",
         "retired": "Ce terme est retiré : il ne se modifie plus. Son historique dit qui l’a retiré et quand."

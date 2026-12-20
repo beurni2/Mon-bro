@@ -365,6 +365,9 @@ test("S02 / Vocabulaire / Modifier: a term changed meanwhile sends nothing, is l
   await expect(page.getByRole("alert").filter({ hasText: "Le terme a changé" })).toContainText(
     `Il dit maintenant «${NBSP}ventilos${NBSP}» · Ventilateur, en version 3.`,
   );
+  await expect(page.getByRole("alert").filter({ hasText: "Le terme a changé" })).toContainText(
+    "Les champs que vous avez modifiés sont gardés, les autres reprennent le terme tel qu’il est maintenant.",
+  );
   await expect(page.getByText("ventilos · version 3")).toBeVisible();
   // The phrase, left alone, is the one now read; the category the operator chose stays, with the reason.
   await expect(phrase(page)).toHaveValue("ventilos");
