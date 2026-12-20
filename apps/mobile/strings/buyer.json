@@ -918,6 +918,8 @@
     "openHistory": "Voir les offres reçues",
     "previousHistory": "Consulter l’historique précédent",
     "sort": "Trier les offres",
+    "sortClose": "Fermer",
+    "staleBadge": "Données du dernier affichage",
     "sorts": {
       "received": "Ordre d’arrivée",
       "total": "Total le plus bas",

@@ -1320,7 +1320,7 @@ const compare = (
       view={compareOf(data.offers ?? labCompare.offers, data.request ?? labCompare.request, compareNow)}
       budget={labCompare.budget}
       onRetry={noop}
-      sort={{ value: "received", open: false, onOpen: noop, onChoose: noop }}
+      sort={{ value: "received", open: false, onOpen: noop, onClose: noop, onChoose: noop }}
       onOpen={noop}
       {...props}
     />
@@ -1956,7 +1956,10 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B07-ajouter-des-zones": () => zonesForm({ adding: true, others: labPublish.others }),
   "B07-comptage": () => zonesForm({ count: { kind: "loading" } }),
   "B07-comptage-trop-d-essais": () => zonesForm({ count: { kind: "rateLimited", wait: 42 } }),
-  "B07-zone-fermee": () => zonesForm({ count: { kind: "zoneClosed" } }),
+  // Handoff 4's part 3 (F21): the zone added that closed, still ticked so the buyer can take it off;
+  // the server doesn't say which zone closed (ZONE_NOT_ACTIVE names only `zone_ids`), so none is
+  // marked « plus desservie ».
+  "B07-zone-fermee": () => zonesForm({ extra: labPublish.added, count: { kind: "zoneClosed" } }),
   "B07-aucune-boutique": () =>
     zonesForm({
       count: { kind: "read", eligible: 0 },
@@ -2149,7 +2152,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   ),
   "B09-comparer": () => compare(),
   "B09-comparer-bas": () => atEnd(compare()),
-  "B09-trier": () => compare({ sort: { value: "received", open: true, onOpen: noop, onChoose: noop } }),
+  "B09-trier": () => compare({ sort: { value: "received", open: true, onOpen: noop, onClose: noop, onChoose: noop } }),
   "B09-comparer-hors-ligne": () =>
     compare({ stale: { kind: "offline", stale: { refreshedAt: labCompare.now, onRetry: noop } } }),
   "B09-a-reconfirmer": () =>
@@ -2160,12 +2163,11 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B09-offre-retiree": () => theirOfferPage(labCompare.withdrawn, { request: labCompare.edited }),
   "B09-offre-modifiee": () => theirOfferPage(labCompare.revised, { now: Date.parse(labCompare.revisedNow) }),
   "B09-offre-expiree": () => theirOfferPage(hisenseOffer ?? null, { now: Date.parse(labCompare.expiredNow) }),
+  // Handoff 4's part 3 (F27): the question in a sheet over the offer's head.
   "B09-decliner": () =>
-    atEnd(
-      theirOfferPage(hisenseOffer ?? null, {
-        decline: { asking: true, busy: false, onAsk: noop, onConfirm: noop, onCancel: noop },
-      }),
-    ),
+    theirOfferPage(hisenseOffer ?? null, {
+      decline: { asking: true, busy: false, onAsk: noop, onConfirm: noop, onCancel: noop },
+    }),
   "B09-offre-declinee": () => theirOfferPage(labCompare.declined),
   "B09-offre-introuvable": () => theirOfferPage(null, { request: null, reference: null, stopped: { kind: "gone" } }),
   // Slice 7a: another offer of the request reserved; this one, active, gives way to a note.

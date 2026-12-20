@@ -230,15 +230,8 @@ test("B09's states each sit beside their own frame (app/st2-offers-compare)", ()
   ];
   for (const [id, frame] of framed)
     expect(STATES.find((s) => s.id === id)?.reference).toBe(`design/reference/screens/${frame}.png`);
-  // Built from the components: no frame yet, for the next handoff.
-  for (const id of [
-    "B09-trier",
-    "B09-comparer-hors-ligne",
-    "B09-decliner",
-    "B09-offre-declinee",
-    "B09-offre-introuvable",
-  ])
-    expect(STATES.find((s) => s.id === id)?.reference).toBeUndefined();
+  // The sort, the comparison offline, the decline asked, declined and not there were built from
+  // components here; handoff 4's part 3 drew them (app/st2a-frames-offers, below).
 });
 
 test("B09's and M06's conversations sit beside their frames; their other states are built from components (app/st2-offers-threads)", () => {
@@ -330,6 +323,25 @@ test("B05's catalog search and B06's form and suggestion states are rebuilt from
     "B06-produit-retire",
     "B06-photo-en-verification",
     "B06-taille-a-choisir",
+  ])
+    expect([id, STATES.find((s) => s.id === id)?.reference]).toEqual([id, `design/reference/screens/${id}.png`]);
+});
+
+test("B07's zones, count and publishing stops and B09's offer states are rebuilt from handoff 4's part 3, each beside its own frame (app/st2a-frames-offers)", () => {
+  for (const id of [
+    "B07-ajouter-des-zones",
+    "B07-comptage",
+    "B07-comptage-trop-d-essais",
+    "B07-zone-fermee",
+    "B07-publication-impossible",
+    "B07-publication-non-confirmee",
+    "B07-trop-d-essais",
+    "B09-trier",
+    "B09-comparer-hors-ligne",
+    "B09-decliner",
+    "B09-offre-declinee",
+    "B09-offre-introuvable",
+    "B09-recherche-reservee",
   ])
     expect([id, STATES.find((s) => s.id === id)?.reference]).toEqual([id, `design/reference/screens/${id}.png`]);
 });

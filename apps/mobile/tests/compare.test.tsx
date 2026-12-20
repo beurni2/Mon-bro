@@ -12,10 +12,15 @@
 // - the decline is asked first, sent under one key for its retries with the version read (T54), and
 //   each refusal is said;
 // - nothing of an offer (prices, photos' signed URLs) reaches the phone's storage (T14), and an answer
-//   about another request is no answer.
+//   about another request is no answer;
+// - as handoff 4's part 3 draws them (slice 8.3b): the order on its button and « Trier les offres » in
+//   a sheet (F25), offline over the last answer each card marked and its offer held (F26), the
+//   decline asked in a sheet (F27), a declined offer's total as it was (F28), and the way back to the
+//   request from an offer not there (F29).
 import { formatAmount, formatFullDateTime } from "@monbro/domain/format";
 import { onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
+import { AccessibilityInfo } from "react-native";
 
 import { queryClient } from "../src/api/client.ts";
 import { keys } from "../src/api/keys.ts";
@@ -94,6 +99,12 @@ function words(testID: string): string {
   walk(screen.getByTestId(testID));
   return out.join("").trim();
 }
+
+/** The testID of what the last focus event went to: the element a sheet gave the focus back to. */
+const focusedOn = (focus: jest.SpiedFunction<typeof AccessibilityInfo.sendAccessibilityEvent>) => {
+  const [target, event] = focus.mock.calls.at(-1) ?? [];
+  return event === "focus" ? (target as { props?: { testID?: string } } | undefined)?.props?.testID : undefined;
+};
 
 /** A badge's words as the pill sets them: a short word kept to the next (src/ui/Card.tsx). */
 const badge = (path: BuyerKey) => keepShortWords(tb(path));
@@ -555,4 +566,155 @@ test("a request Mon Bro removed still opens its offers, each read suspended (FQ7
   expect(screen).toHavePathname(`/recherches/${intent.id}/offres`);
   expect(screen.queryByTestId("private-budget")).toBeNull();
   expect(words(`compare-card-${offer.id}-state`)).toBe(badge("compare.badges.suspended"));
+});
+
+test("the order shows on its button and opens « Trier les offres » in a sheet: one order, chosen at once; « Fermer » or Back leave it, focus back on the button (F25)", async () => {
+  signIn();
+  const intent = published({ offers_received: 2, max_total_xof: 200_000 });
+  const dear = theirOffer(intent, { total_xof: 140_000 });
+  const cheap = theirOffer(intent, { total_xof: 120_000 });
+  const focus = jest.spyOn(AccessibilityInfo, "sendAccessibilityEvent");
+  await open(`/recherches/${intent.id}/offres`);
+  const said = (order: "received" | "total") => `${tb("compare.sort")}, ${tb(`compare.sorts.${order}`)}`;
+  expect(screen.getByTestId("compare-sort").props.accessibilityLabel).toBe(said("received"));
+  expect(screen.getByText(tb("compare.sorts.received"))).toBeTruthy();
+  expect(screen.queryByTestId("compare-sort-sheet")).toBeNull();
+  const reads = () => sent("GET", `/v1/intents/${intent.id}/matches`).length;
+  const before = reads();
+  await press("compare-sort");
+  expect(screen.getByTestId("compare-sort-sheet")).toBeTruthy();
+  expect(screen.getByText(tb("compare.sort"))).toBeTruthy();
+  expect(screen.getByTestId("compare-sort-received").props.accessibilityState).toMatchObject({ checked: true });
+  expect(screen.getByTestId("compare-sort-total").props.accessibilityState).toMatchObject({ checked: false });
+  // « Fermer »: the order stays, nothing is read, and the reader is back on the button.
+  focus.mockClear();
+  await press("compare-sort-close");
+  expect(screen.queryByTestId("compare-sort-sheet")).toBeNull();
+  expect(reads()).toBe(before);
+  expect(focusedOn(focus)).toBe("compare-sort");
+  // Android's Back closes it the same way.
+  await press("compare-sort");
+  await fireEvent(screen.getByTestId("compare-sort-sheet-window"), "requestClose");
+  await settle();
+  expect(screen.queryByTestId("compare-sort-sheet")).toBeNull();
+  expect(reads()).toBe(before);
+  // An order chosen closes it and asks the server; the button shows it.
+  await press("compare-sort");
+  await press("compare-sort-total");
+  expect(screen.queryByTestId("compare-sort-sheet")).toBeNull();
+  expect(sent("GET", `/v1/intents/${intent.id}/matches`).at(-1)?.query).toContain("sort=total");
+  expect(cards()).toEqual([cheap.id, dear.id].map((id) => `compare-card-${id}`));
+  expect(screen.getByTestId("compare-sort").props.accessibilityLabel).toBe(said("total"));
+});
+
+test("offline over the last answer, each card says so in words and « Voir cette offre » waits for a fresh read (F26)", async () => {
+  signIn();
+  const intent = published({ offers_received: 2, max_total_xof: 200_000 });
+  const first = theirOffer(intent, { total_xof: 140_000 });
+  const second = theirOffer(intent, { total_xof: 120_000 });
+  await open(`/recherches/${intent.id}/offres`);
+  const held = (id: string) =>
+    (screen.getByTestId(`compare-open-${id}`).props.accessibilityState as { disabled?: boolean } | undefined)
+      ?.disabled === true;
+  expect(screen.queryByTestId(`compare-stale-${first.id}`)).toBeNull();
+  expect(held(first.id)).toBe(false);
+  await act(() => {
+    onlineManager.setOnline(false);
+  });
+  await press("compare-sort");
+  await press("compare-sort-total");
+  expect(screen.getByTestId("compare-stale")).toBeTruthy();
+  for (const one of [first, second]) {
+    expect(words(`compare-stale-${one.id}`)).toBe(badge("compare.staleBadge"));
+    expect(held(one.id)).toBe(true);
+  }
+  await fireEvent.press(screen.getByTestId(`compare-open-${first.id}`));
+  await settle();
+  expect(screen).toHavePathname(`/recherches/${intent.id}/offres`);
+  await act(() => {
+    onlineManager.setOnline(true);
+  });
+  await settle();
+  expect(screen.queryByTestId("compare-stale")).toBeNull();
+  expect(screen.queryByTestId(`compare-stale-${first.id}`)).toBeNull();
+  expect(held(first.id)).toBe(false);
+  // A screen reader hears which branch's offer it opens.
+  expect(String(screen.getByTestId(`compare-open-${first.id}`).props.accessibilityLabel)).toMatch(
+    new RegExp(`^${tb("compare.seeOf", { branch: "" })}.+`),
+  );
+});
+
+test("the decline is asked in a sheet over the offer: « Garder cette offre » or Back keep it, focus back on « Décliner cette offre » (F27)", async () => {
+  signIn();
+  const intent = published({ offers_received: 1 });
+  const offer = theirOffer(intent);
+  const focus = jest.spyOn(AccessibilityInfo, "sendAccessibilityEvent");
+  await open(`/recherches/${intent.id}/offre?offre=${offer.id}`);
+  expect(screen.queryByTestId("offer-decline-ask")).toBeNull();
+  await press("offer-decline");
+  expect(screen.getByTestId("offer-decline-ask")).toBeTruthy();
+  expect(screen.getByText(tb("compare.declineTitle"))).toBeTruthy();
+  // The question opens over the offer: its opener stays under it, for the focus to come back to.
+  expect(screen.getByTestId("offer-decline")).toBeTruthy();
+  focus.mockClear();
+  await press("offer-decline-cancel");
+  expect(screen.queryByTestId("offer-decline-ask")).toBeNull();
+  expect(focusedOn(focus)).toBe("offer-decline");
+  await press("offer-decline");
+  await fireEvent(screen.getByTestId("offer-decline-ask-window"), "requestClose");
+  await settle();
+  expect(screen.queryByTestId("offer-decline-ask")).toBeNull();
+  expect(sent("POST", `/v1/offers/${offer.id}/decline`)).toHaveLength(0);
+  // While a try is out, Back leaves the sheet as it is.
+  let answer: (value: Response) => void = () => undefined;
+  reply(
+    `POST /v1/offers/${offer.id}/decline`,
+    () =>
+      new Promise<Response>((resolve) => {
+        answer = resolve;
+      }),
+  );
+  await press("offer-decline");
+  await press("offer-decline-confirm");
+  await fireEvent(screen.getByTestId("offer-decline-ask-window"), "requestClose");
+  await settle();
+  expect(screen.getByTestId("offer-decline-ask")).toBeTruthy();
+  // No answer came: what became of the try shows in the sheet, once, with its « Réessayer », held
+  // offline as « Décliner définitivement » is.
+  await act(async () => {
+    answer(Response.error());
+    await jest.advanceTimersByTimeAsync(400);
+  });
+  expect(screen.getByTestId("offer-decline-ask")).toBeTruthy();
+  expect(screen.getByTestId("offer-decline-notice")).toBeTruthy();
+  expect(screen.getAllByText(tb("manage.lostTitle"))).toHaveLength(1);
+  const held = (id: string) => (screen.getByTestId(id).props.accessibilityState as { disabled?: boolean }).disabled;
+  expect(held("offer-decline-retry")).toBe(false);
+  await act(() => {
+    onlineManager.setOnline(false);
+  });
+  expect(held("offer-decline-retry")).toBe(true);
+  expect(held("offer-decline-confirm")).toBe(true);
+  await fireEvent.press(screen.getByTestId("offer-decline-retry"));
+  await settle();
+  expect(sent("POST", `/v1/offers/${offer.id}/decline`)).toHaveLength(1);
+  await act(() => {
+    onlineManager.setOnline(true);
+  });
+});
+
+test("a declined offer keeps its total as it was, and an offer not there leads back to its request (F28, F29)", async () => {
+  signIn();
+  const intent = published({ offers_received: 2 });
+  const declined = theirOffer(intent, { state: "declined" });
+  await open(`/recherches/${intent.id}/offre?offre=${declined.id}`);
+  expect(screen.getByText(tb("compare.declinedBody"))).toBeTruthy();
+  expect(screen.getByText(tb("compare.totalForOne"))).toBeTruthy();
+  expect(screen.queryByText(tb("compare.oldTotalForOne"))).toBeNull();
+  expect(screen.getByTestId("offer-request")).toBeTruthy();
+  await screen.unmount();
+  await open(`/recherches/${intent.id}/offre?offre=off_nobody`);
+  expect(screen.getByTestId("compare-gone")).toBeTruthy();
+  await press("offer-request");
+  expect(screen).toHavePathname(`/recherches/${intent.id}`);
 });

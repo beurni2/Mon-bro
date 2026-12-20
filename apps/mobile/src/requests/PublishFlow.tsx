@@ -37,6 +37,7 @@ import {
   type PreviewStopped,
 } from "../screens/Publish.tsx";
 import { useSession } from "../session/SessionProvider.tsx";
+import { secondsLeft } from "../signin/clock.ts";
 import { Button } from "../ui/Button.tsx";
 import { seemsToHoldContact } from "./contact.ts";
 import { bodyMark, MOST_EXTRA_ZONES, useFindDraft, type Pending } from "./draft.ts";
@@ -135,26 +136,15 @@ function useCount(composed: Composed): { count: Count; serverTime: string | null
   });
   const refused = preview.error ? failureOf(preview.error) : null;
   const limited = refused?.kind === "rateLimited" ? refused : null;
-  const count: Count = preview.data
-    ? { kind: "read", eligible: preview.data.data.eligible_branches }
-    : offline(preview)
-      ? { kind: "offline" }
-      : preview.error && preview.fetchStatus !== "fetching"
-        ? // A zone added that closed since: the buyer takes it off (B07), and the count reads again.
-          refused?.kind === "rule" && refused.code === "ZONE_NOT_ACTIVE"
-          ? { kind: "zoneClosed" }
-          : // Too many reads (previewIntent shares a limit with publishing and edits, the api lane's
-            // PR #148): the server's wait, then the count reads again on its own.
-            limited
-            ? { kind: "rateLimited", wait: limited.waitSeconds }
-            : { kind: "failed" }
-        : { kind: "loading" };
   // Read again once the server's wait ends, while this screen is shown and no read is under way,
   // and only then; with no wait given, with the next change of terms or zones, or the next visit.
+  // Meanwhile the wait counts down on the screen (handoff 4's part 3, F20), ticking only while it
+  // runs.
   const focused = useIsFocused();
   const waiting = counted && preview.fetchStatus === "idle" && limited?.waitSeconds;
   const waitEnds = waiting ? preview.errorUpdatedAt + waiting * 1000 : null;
   const readAgain = preview.refetch;
+  const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (waitEnds === null || !focused) return;
     const timer = setTimeout(
@@ -167,6 +157,38 @@ function useCount(composed: Composed): { count: Count; serverTime: string | null
       clearTimeout(timer);
     };
   }, [waitEnds, focused, readAgain]);
+  // The wait shows only while no count does: an earlier answer for the same terms stays shown.
+  const counting = waitEnds !== null && focused && !preview.data;
+  useEffect(() => {
+    if (!counting) return;
+    const tick = setInterval(() => {
+      setNow(Date.now());
+    }, 1000);
+    return () => {
+      clearInterval(tick);
+    };
+  }, [counting]);
+  const count: Count = preview.data
+    ? { kind: "read", eligible: preview.data.data.eligible_branches }
+    : offline(preview)
+      ? { kind: "offline" }
+      : preview.error && preview.fetchStatus !== "fetching"
+        ? // A zone added that closed since: the buyer takes it off (B07), and the count reads again.
+          refused?.kind === "rule" && refused.code === "ZONE_NOT_ACTIVE"
+          ? { kind: "zoneClosed" }
+          : // Too many reads (previewIntent shares a limit with publishing and edits, the api lane's
+            // PR #148): the server's wait, then the count reads again on its own.
+            limited
+            ? {
+                kind: "rateLimited",
+                // The phone's clock only counts down: never more than the server's wait.
+                wait:
+                  waitEnds === null || limited.waitSeconds === null
+                    ? limited.waitSeconds
+                    : Math.min(limited.waitSeconds, secondsLeft(waitEnds, now)),
+              }
+            : { kind: "failed" }
+        : { kind: "loading" };
   return {
     count,
     serverTime: preview.data?.data.server_time ?? null,
@@ -308,6 +330,27 @@ export function PreviewScreen() {
     },
     [],
   );
+  // Trop d'essais counts the server's wait down (handoff 4's part 3, F24), from when it's drawn,
+  // ticking only while it runs; « Publier ma recherche » waits for its end and then sends only when
+  // pressed. Then the panel goes: nothing was published; or, after a try with no answer, that try
+  // may have published, and the preview says so with « Réessayer » (F23), under the same key.
+  const tooMany = stopped?.kind === "rateLimited" && stopped.wait != null ? stopped : null;
+  const [countdown, setCountdown] = useState<{ of: Stopped; left: number } | null>(null);
+  useEffect(() => {
+    if (tooMany?.wait == null) return;
+    const ends = Date.now() + tooMany.wait * 1000;
+    const timer = setInterval(() => {
+      const left = secondsLeft(ends, Date.now());
+      setCountdown({ of: tooMany, left });
+      if (left > 0) return;
+      clearInterval(timer);
+      setStopped(tooMany.held ? { kind: "lost" } : null);
+    }, 1000);
+    return () => {
+      clearInterval(timer);
+    };
+  }, [tooMany]);
+  const waitLeft = tooMany ? (countdown?.of === tooMany ? countdown.left : tooMany.wait) : null;
 
   const away = elsewhere(composed);
   if (away) return <Redirect href={away} />;
@@ -493,7 +536,7 @@ export function PreviewScreen() {
         else void publish();
       }}
       busy={busy}
-      stopped={stopped}
+      stopped={tooMany && waitLeft !== null ? { ...tooMany, wait: waitLeft } : stopped}
       onRetry={() => void publish()}
     />
   );

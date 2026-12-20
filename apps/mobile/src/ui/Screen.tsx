@@ -54,6 +54,9 @@ export function useLabAnchor(): RefCallback<Host> | undefined {
  * it. */
 export type LabHold = () => () => void;
 export const InLab = createContext<LabHold | null>(null);
+/** The Lab state's ready mark (`lab-ready-<id>`) once it shows, for a window of its own over the
+ * screen to carry too (src/ui/Sheet.tsx); undefined anywhere else. */
+export const LabMark = createContext<string | undefined>(undefined);
 export const STILL_MS = 600;
 export const SETTLED_MS = 200;
 export const MOST_HELD_MS = 5000;

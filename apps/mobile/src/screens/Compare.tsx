@@ -6,18 +6,21 @@
 //   active, the product as the offer names it with its catalog photo labelled (T71, T72), the branch,
 //   the total for the requested quantity, État, Garantie, Frais, Disponibilité, the validity, and
 //   "Voir cette offre". F31: the offers for an earlier version apart, after "Ta recherche a changé".
-//   The sort is built from components (F03 draws none).
+//   F03 draws no sort: handoff 4's part 3 draws it (F25), the order shown on an outlined button that
+//   opens « Trier les offres » in a sheet, and "Voir cette offre" as an outlined button, held while
+//   offline over the last answer, each card marked « Données du dernier affichage » (F26).
 // - F29 · Offre, F30 · Alternative, F33 · Offre modifiée, F34 · Offre expirée, F32 · Offre retirée
-//   (`TheirOfferPage`), and, built from components, declined, reserved, suspended and the decline
-//   asked first.
+//   (`TheirOfferPage`); reserved and suspended built from components; from handoff 4's part 3, the
+//   decline asked first in a sheet (F27), declined (F28), not there with the way back to the
+//   request (F29), and another offer reserved (F30).
 // "Réserver" (slice 7a) is the dock of an active offer once its newer version was checked, while its
 // request is open; while another offer of the request is reserved it gives way to a note, built from
 // components (the server refuses it then). "Poser une question privée" (6c) opens B09 / Conversation
-// (src/screens/Thread.tsx), drawn without F29's speech-bubble icon, which the app's icons don't have
-// (T50). Every word comes from src/requests/matchWords.ts; these screens only draw it.
+// (src/screens/Thread.tsx), with F29's speech bubble (the message icon the founder approved with
+// handoff 4's part 3). Every word comes from src/requests/matchWords.ts; these screens only draw it.
 import { formatAmount } from "@monbro/domain/format";
 import { Image } from "expo-image";
-import type { ComponentRef, ReactNode, Ref } from "react";
+import { useRef, type ComponentRef, type ReactNode, type RefObject } from "react";
 import { StyleSheet, View, type Pressable } from "react-native";
 
 import type { TheirOffer } from "../api/matches.ts";
@@ -48,9 +51,9 @@ import {
 import { Button } from "../ui/Button.tsx";
 import { Badge, Card, FailurePanel, Rows, StatusCard, useStacked } from "../ui/Card.tsx";
 import { Icon } from "../ui/Icon.tsx";
-import { Link } from "../ui/Link.tsx";
-import { Picker } from "../ui/Picker.tsx";
+import { RadioRow } from "../ui/Choice.tsx";
 import { Screen } from "../ui/Screen.tsx";
+import { Sheet } from "../ui/Sheet.tsx";
 import { color, hairline, radius } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 import { EntryPhoto } from "./Find.tsx";
@@ -103,12 +106,19 @@ function ProductHead({
   );
 }
 
-/** One of B09 / Comparer's cards (F03): the same fields, in the same order, on every card (T73). */
-function MatchCard({ view, onOpen }: { view: MatchCardView; onOpen: (id: string) => void }) {
+/** One of B09 / Comparer's cards (F03): the same fields, in the same order, on every card (T73).
+ * `stale`: offline over the last answer, the card says so in words and its offer waits for a fresh
+ * read (F26). */
+function MatchCard({ view, onOpen, stale }: { view: MatchCardView; onOpen: (id: string) => void; stale: boolean }) {
   return (
     <Card testID={`compare-card-${view.id}`}>
       <Badges badge={view.badge} state={view.state} testID={`compare-card-${view.id}`} />
       <ProductHead title={view.title} photo={view.photo} lines={[view.place]} testID={`compare-head-${view.id}`} />
+      {stale ? (
+        <View style={styles.badges}>
+          <Badge label={tb("compare.staleBadge")} testID={`compare-stale-${view.id}`} />
+        </View>
+      ) : null}
       <View accessible accessibilityLabel={view.totalSpoken}>
         <Txt variant="sub" style={styles.semibold}>
           {view.totalLabel}
@@ -119,10 +129,11 @@ function MatchCard({ view, onOpen }: { view: MatchCardView; onOpen: (id: string)
       </View>
       <Rows bare rows={view.rows} testID={`compare-rows-${view.id}`} />
       <DateLine text={view.expires.text} spoken={view.expires.spoken} testID={`compare-expires-${view.id}`} />
-      <Link
+      <Button
+        kind="secondary"
         label={tb("compare.see")}
-        accessibilityLabel={view.see}
-        chevron
+        spoken={view.see}
+        disabled={stale}
         onPress={() => {
           onOpen(view.id);
         }}
@@ -145,6 +156,8 @@ export type CompareProps = {
     value: "received" | "total" | "recent";
     open: boolean;
     onOpen: () => void;
+    /** « Fermer », Back or the shade: the order stays. */
+    onClose: () => void;
     onChoose: (value: "received" | "total" | "recent") => void;
   };
   onOpen: (offerId: string) => void;
@@ -152,10 +165,54 @@ export type CompareProps = {
 
 const SORT_OPTIONS = ["received", "total", "recent"] as const;
 
-/** B09 / Comparer (F03, F31). */
+/** The order shown on an outlined button, and « Trier les offres » in a sheet over the comparison
+ * (handoff 4's part 3, F25): one order at a time, chosen at once; « Fermer », Back or the shade leave
+ * it; focus comes back to the button. */
+function SortChoice({ sort }: { sort: CompareProps["sort"] }) {
+  const opener = useRef<ComponentRef<typeof Pressable>>(null);
+  const shown = tb(`compare.sorts.${sort.value}`);
+  return (
+    <>
+      <Button
+        kind="secondary"
+        icon="sort"
+        label={shown}
+        spoken={`${tb("compare.sort")}, ${shown}`}
+        onPress={sort.onOpen}
+        ref={opener}
+        testID="compare-sort"
+      />
+      <Sheet
+        open={sort.open}
+        title={tb("compare.sort")}
+        onClose={sort.onClose}
+        returnTo={opener}
+        testID="compare-sort-sheet"
+      >
+        <View accessibilityRole="radiogroup" accessibilityLabel={tb("compare.sort")} testID="compare-sort-options">
+          {SORT_OPTIONS.map((value) => (
+            <RadioRow
+              key={value}
+              label={tb(`compare.sorts.${value}`)}
+              checked={value === sort.value}
+              onPress={() => {
+                sort.onChoose(value);
+              }}
+              testID={`compare-sort-${value}`}
+            />
+          ))}
+        </View>
+        <Button kind="text" label={tb("compare.sortClose")} onPress={sort.onClose} testID="compare-sort-close" />
+      </Sheet>
+    </>
+  );
+}
+
+/** B09 / Comparer (F03, F31; F25, F26). */
 export function CompareOffers(props: CompareProps) {
   const { view } = props;
   const none = view !== null && view.current.length === 0 && view.older.length === 0;
+  const stale = props.stale?.kind === "offline";
   return (
     <Screen
       title={tb("mine.detailTitle")}
@@ -164,10 +221,11 @@ export function CompareOffers(props: CompareProps) {
       tabbed
       testID={view ? "compare" : "compare-waiting"}
     >
-      {props.stale?.kind === "offline" ? <StalePanel stale={props.stale.stale} id="compare" /> : null}
+      {props.stale?.kind === "offline" ? <StalePanel stale={props.stale.stale} id="compare" look="notice" /> : null}
       {props.stale?.kind === "failed" ? (
         <FailurePanel
           tone="stopped"
+          look="notice"
           icon="warning"
           title={tb("compare.failedTitle")}
           retry={{ label: tb("compare.retry"), onPress: props.stale.onRetry, testID: "compare-retry" }}
@@ -191,24 +249,14 @@ export function CompareOffers(props: CompareProps) {
         </StatusCard>
       ) : null}
       {view && props.budget ? <PrivateBudget budget={props.budget.amount} quantity={props.budget.quantity} /> : null}
-      {view && !none ? (
-        <Picker
-          label={tb("compare.sort")}
-          value={props.sort.value}
-          options={SORT_OPTIONS.map((value) => ({ value, label: tb(`compare.sorts.${value}`) }))}
-          open={props.sort.open}
-          onOpen={props.sort.onOpen}
-          onChoose={props.sort.onChoose}
-          id="compare-sort"
-        />
-      ) : null}
+      {view && !none ? <SortChoice sort={props.sort} /> : null}
       {none ? (
         <StatusCard icon="clock" title={tb("compare.noneTitle")} testID="compare-none">
           <Txt>{tb("compare.noneBody")}</Txt>
         </StatusCard>
       ) : null}
       {view?.current.map((card) => (
-        <MatchCard key={card.id} view={card} onOpen={props.onOpen} />
+        <MatchCard key={card.id} view={card} onOpen={props.onOpen} stale={stale} />
       ))}
       {view?.older.map((group) => (
         <View key={group.revision} style={styles.group}>
@@ -216,7 +264,7 @@ export function CompareOffers(props: CompareProps) {
             {group.heading}
           </Txt>
           {group.cards.map((card) => (
-            <MatchCard key={card.id} view={card} onOpen={props.onOpen} />
+            <MatchCard key={card.id} view={card} onOpen={props.onOpen} stale={stale} />
           ))}
         </View>
       ))}
@@ -340,7 +388,7 @@ export type TheirOfferProps = {
   onRetry: () => void;
   decline: DeclineProps;
   /** « Décliner cette offre », for the reader's focus to come back to it when the question closes. */
-  openerRef?: Ref<ComponentRef<typeof Pressable> | null> | undefined;
+  openerRef?: RefObject<ComponentRef<typeof Pressable> | null> | undefined;
   /** F34's "Revenir aux autres offres", F32's "Revenir à ma recherche". */
   onOthers: () => void;
   onRequest: () => void;
@@ -414,6 +462,9 @@ export function TheirOfferPage(props: TheirOfferProps) {
     <Button label={tb("compare.back")} onPress={props.onRequest} testID="offer-request" />
   ) : props.onReserve && state === "active" && !props.decline.asking ? (
     <Button label={tb("reserve.action")} onPress={props.onReserve} disabled={props.offline} testID="offer-reserve" />
+  ) : props.stopped?.kind === "gone" ? (
+    // Handoff 4's part 3, F29: an offer not there, whatever the reason (T7), leads back to its request.
+    <Button label={tb("compare.back")} onPress={props.onRequest} testID="offer-request" />
   ) : undefined;
   const title = revised ? tb("compare.offerTitle") : history ? tb("compare.historyTitle") : tb("compare.offerTitle");
   return (
@@ -445,21 +496,27 @@ export function TheirOfferPage(props: TheirOfferProps) {
           <OfferBody {...props} offer={offer} request={request} state={state} history={history} />
         )
       ) : null}
-      {offer && props.decline.notice ? <DeclineNotice notice={props.decline.notice} /> : null}
+      {offer && props.decline.notice && !props.decline.asking ? (
+        <DeclineNotice notice={props.decline.notice} offline={props.offline} />
+      ) : null}
     </Screen>
   );
 }
 
-/** What became of the last decline: shown on the page the offer reads as now, F33's included (a
- * decline refused for a newer version opens it). */
-function DeclineNotice({ notice }: { notice: NonNullable<DeclineProps["notice"]> }) {
+/** What became of the last decline: in the question's sheet while it's open, or on the page the offer
+ * reads as now, F33's included (a decline refused for a newer version opens it). Its « Réessayer »
+ * waits for the connection, as « Décliner définitivement » does. */
+function DeclineNotice({ notice, offline }: { notice: NonNullable<DeclineProps["notice"]>; offline: boolean }) {
   return (
     <FailurePanel
       tone="stopped"
+      look="notice"
       icon="warning"
       title={notice.title}
       retry={
-        notice.retry ? { label: tb("compare.retry"), onPress: notice.retry, testID: "offer-decline-retry" } : undefined
+        notice.retry
+          ? { label: tb("compare.retry"), onPress: notice.retry, disabled: offline, testID: "offer-decline-retry" }
+          : undefined
       }
       testID="offer-decline-notice"
     >
@@ -506,11 +563,14 @@ function OfferBody(
       ) : null}
     </StatusCard>
   ) : null;
+  // F32's « Ancien total » for an offer out of the comparison by the shop's doing or Studio's; one the
+  // buyer declined keeps its total as it was (handoff 4's part 3, F28).
+  const total = totalLabel(offer.quantity, history && state !== "declined");
   const priced: ReactNode = (
     <Card testID="offer-total">
-      <View accessible accessibilityLabel={totalSpoken(totalLabel(offer.quantity, history), offer.total)}>
+      <View accessible accessibilityLabel={totalSpoken(total, offer.total)}>
         <Txt variant="sub" style={styles.semibold}>
-          {totalLabel(offer.quantity, history)}
+          {total}
         </Txt>
         <Txt variant="amount" testID="offer-total-amount">
           {formatAmount(offer.total)}
@@ -594,9 +654,9 @@ function OfferBody(
         </View>
       </Card>
       {props.onAsk ? (
-        <Button kind="secondary" label={tb("thread.ask")} onPress={props.onAsk} testID="offer-ask" />
+        <Button kind="secondary" icon="message" label={tb("thread.ask")} onPress={props.onAsk} testID="offer-ask" />
       ) : null}
-      {mayDecline(state) && !declining.asking ? (
+      {mayDecline(state) ? (
         <Button
           kind="text"
           label={tb("compare.decline")}
@@ -606,26 +666,34 @@ function OfferBody(
           testID="offer-decline"
         />
       ) : null}
-      {mayDecline(state) && declining.asking ? (
-        <StatusCard icon="warning" title={tb("compare.declineTitle")} edge="warn" testID="offer-decline-ask">
-          <Txt>{tb("compare.declineBody")}</Txt>
-          <Button
-            label={tb("compare.declineConfirm")}
-            onPress={declining.onConfirm}
-            busy={declining.busy}
-            busyLabel={tb("compare.declining")}
-            disabled={offline}
-            testID="offer-decline-confirm"
-          />
-          <Button
-            kind="text"
-            label={tb("compare.declineCancel")}
-            onPress={declining.onCancel}
-            disabled={declining.busy}
-            testID="offer-decline-cancel"
-          />
-        </StatusCard>
-      ) : null}
+      {/* F27: the decline asked first, in a sheet over the offer; what became of a try shows in it
+          while it's open. Back, the shade and « Garder cette offre » close it, except while a try is
+          out. */}
+      <Sheet
+        open={mayDecline(state) && declining.asking}
+        title={tb("compare.declineTitle")}
+        onClose={declining.busy ? () => undefined : declining.onCancel}
+        returnTo={openerRef}
+        testID="offer-decline-ask"
+      >
+        <Txt>{tb("compare.declineBody")}</Txt>
+        {declining.notice ? <DeclineNotice notice={declining.notice} offline={offline} /> : null}
+        <Button
+          label={tb("compare.declineConfirm")}
+          onPress={declining.onConfirm}
+          busy={declining.busy}
+          busyLabel={tb("compare.declining")}
+          disabled={offline}
+          testID="offer-decline-confirm"
+        />
+        <Button
+          kind="secondary"
+          label={tb("compare.declineCancel")}
+          onPress={declining.onCancel}
+          disabled={declining.busy}
+          testID="offer-decline-cancel"
+        />
+      </Sheet>
     </>
   );
 }
