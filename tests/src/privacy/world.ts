@@ -62,7 +62,9 @@
 // 80 % of its limit, for S14's budget and S01's line.
 // Trouve-moi ça's guidance sessions (Stage 2A slice 2 part 3; docs/plans/stage-2a-sessions.md): the
 // buyers' sessions naming the catalog's variant, each budget for its buyer alone (T8), in each state a
-// command meets (`Guidance`), with the platform's `ai_request_guidance` on, so every person may start one.
+// command meets (`Guidance`), with the platform's `ai_request_guidance` on, so every person may start one,
+// and its `ai_embeddings` on, so the buyer's words are embedded too and the scanner reads each text embedded
+// (Stage 2A slice 3b, part 3; T68).
 import { randomInt, randomUUID } from "node:crypto";
 import { runStaffCommand, type Clock } from "@monbro/api";
 import { MONTHLY_LIMIT_USD_MICROS, monthOf } from "@monbro/api/testing";
@@ -1884,7 +1886,8 @@ export async function plantWorld(
   const registrations = await plantRegistrations();
   const suggestions = await plantSuggestions();
   const requests = await plantRequests();
-  const guidanceSwitched = await sql.begin((tx) => platformGuidance(tx, true));
+  const guidanceSwitched = await sql.begin((tx) => platformSwitch(tx, "ai_request_guidance", true));
+  const embeddingsSwitched = await sql.begin((tx) => platformSwitch(tx, "ai_embeddings", true));
   const guidance = await plantGuidance();
   const cases = await plantCases();
   const accounts = await plantAccesses();
@@ -3270,15 +3273,19 @@ export async function plantWorld(
   }
 
   /**
-   * Sets the platform's `ai_request_guidance` to `enabled` as Studio's commands do (0013, 0036): a preview
-   * and its change, one version up, at the database's clock, under a lock of the worlds' own so two parts
-   * planting side by side take turns. Answers whether it changed anything: only the world that switched it
-   * on switches it off, once every part has played (`GATE`). One row for the whole database.
+   * Sets the platform's `key` to `enabled` as Studio's commands do (0013, 0036): a preview and its change,
+   * one version up, at the database's clock, under a lock of the worlds' own so two parts planting side by
+   * side take turns. Answers whether it changed anything: only the world that switched it on switches it
+   * off, once every part has played (`GATE`). One row for the whole database.
    */
-  async function platformGuidance(tx: TransactionSql, enabled: boolean): Promise<boolean> {
+  async function platformSwitch(
+    tx: TransactionSql,
+    key: "ai_request_guidance" | "ai_embeddings",
+    enabled: boolean,
+  ): Promise<boolean> {
     await tx`SELECT pg_catalog.pg_advisory_xact_lock(4026002)`;
     const [row] = await tx<{ id: string; version: number; enabled: boolean }[]>`
-      SELECT id, version, enabled FROM app.feature_switch WHERE key = 'ai_request_guidance' AND scope = 'platform'`;
+      SELECT id, version, enabled FROM app.feature_switch WHERE key = ${key} AND scope = 'platform'`;
     if ((row?.enabled ?? false) === enabled) return false;
     const switcher = random("usr");
     const previewId = random("fsp");
@@ -3291,18 +3298,18 @@ export async function plantWorld(
       INSERT INTO app.feature_switch_preview (id, operator_id, key, scope, scope_id, enabled, switch_version,
                                               impact_branches, impact_buyers, impact_open_requests, created_at,
                                               expires_at)
-      VALUES (${previewId}, ${switcher}, 'ai_request_guidance', 'platform', 'platform', ${enabled}, ${version - 1},
+      VALUES (${previewId}, ${switcher}, ${key}, 'platform', 'platform', ${enabled}, ${version - 1},
               0, 0, 0, ${at}::timestamptz, ${at}::timestamptz + interval '10 minutes')`;
     await tx`
       INSERT INTO app.feature_switch_change (id, preview_id, switch_id, key, scope, scope_id, scope_name, enabled,
                                              reason, operator_id, impact_branches, impact_buyers,
                                              impact_open_requests, version, effective_at)
-      VALUES (${random("fsc")}, ${previewId}, ${switchId}, 'ai_request_guidance', 'platform', 'platform', 'Mon Bro',
+      VALUES (${random("fsc")}, ${previewId}, ${switchId}, ${key}, 'platform', 'platform', 'Mon Bro',
               ${enabled}, 'Essai du guidage', ${switcher}, 0, 0, 0, ${version}, ${at}::timestamptz)`;
     if (row === undefined) {
       await tx`
         INSERT INTO app.feature_switch (id, key, scope, scope_id, enabled, version, created_at, changed_at)
-        VALUES (${switchId}, 'ai_request_guidance', 'platform', 'platform', ${enabled}, 1, ${at}::timestamptz,
+        VALUES (${switchId}, ${key}, 'platform', 'platform', ${enabled}, 1, ${at}::timestamptz,
                 ${at}::timestamptz)`;
     } else {
       await tx`
@@ -4565,7 +4572,8 @@ export async function plantWorld(
     images,
     async remove() {
       await removeAccounts(sql, phones, installations);
-      if (guidanceSwitched) await sql.begin((tx) => platformGuidance(tx, false));
+      if (guidanceSwitched) await sql.begin((tx) => platformSwitch(tx, "ai_request_guidance", false));
+      if (embeddingsSwitched) await sql.begin((tx) => platformSwitch(tx, "ai_embeddings", false));
       if (spending !== null) {
         await sql.begin(async (tx) => {
           await tx`ALTER TABLE app.ai_budget_month DISABLE TRIGGER ai_budget_month_kept`;

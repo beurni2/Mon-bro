@@ -2,6 +2,7 @@
 
 import type { Sql } from "postgres";
 import type { AuthConfig } from "./auth/config.ts";
+import type { EmbeddingAdapter } from "./ai/embedding.ts";
 import type { LanguageAdapter } from "./ai/language.ts";
 import type { SmsAdapter } from "./auth/sms.ts";
 import type { StorageAdapter } from "./storage/supabase.ts";
@@ -22,4 +23,9 @@ export interface Deps {
   readonly storage: StorageAdapter;
   /** The language model's adapter (./ai/language.ts; ADR-047): the test adapter, `fake`, until slice 7c. */
   readonly language: LanguageAdapter;
+  /**
+   * The embedding model's adapter (./ai/embedding.ts; ADR-048), for a guidance message's query by meaning:
+   * the test adapter, `fake`, until slice 7c, as the worker's.
+   */
+  readonly embedding: EmbeddingAdapter;
 }

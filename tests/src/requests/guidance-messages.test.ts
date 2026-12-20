@@ -4,13 +4,19 @@
 // rules; its key, its version and its counted read; one model call at a time per account, and
 // `understanding` meanwhile; a tap or a discard overtaking a call; the repair and the manual form; a
 // failure, a timeout, the workflow off and the month stopped; the session's own limits; a chosen value
-// kept against the words; the cache; what the model never reads; and the `ai.purge` job. The platform's
-// AI switch is one row for the whole database: this file turns `ai_request_guidance` on, and leaves it as
+// kept against the words; the cache; what the model never reads; and the `ai.purge` job. Then the words'
+// search by meaning (Stage 2A slice 3b, part 3; docs/plans/stage-2a-retrieval.md section 4; ai §6.2, §6.3,
+// §15.1, §17; T8, T24, T55, T68, T69): the entries nearest the words join the model's context after those
+// the words name; the words' vector kept for the account's session alone; nothing embedded with
+// `ai_embeddings` off or another model serving; a failure leaving the words' own matches; no amount or
+// contact detail embedded. The platform's AI switches are one row each for the whole database: this file
+// turns `ai_request_guidance` on, and `ai_embeddings` for the search by meaning alone, and leaves each as
 // it found it.
 import { randomUUID } from "node:crypto";
 import type { LightMyRequestResponse } from "fastify";
 import {
   fakeEmbedding,
+  fakeVector,
   ensureAiPurge,
   MONTHLY_LIMIT_USD_MICROS,
   monthOf,
@@ -154,11 +160,15 @@ const readsOf = async (userId: string, scope: string) =>
     await kit.sql<{ reads: number }[]>`
       SELECT reads FROM app.read_limit WHERE user_id = ${userId} AND scope = ${scope}`
   )[0]?.reads ?? 0;
-/** The usage rows of Trouve-moi ça's mode with `outcome`, for counting before and after (one file at a time). */
-const usage = async (outcome: string) =>
+/**
+ * The usage rows of Trouve-moi ça's mode and `role` with `outcome`, for counting before and after (one file
+ * at a time): the language model's by default, as the words' embedding is charged to the mode too.
+ */
+const usage = async (outcome: string, role: "language" | "embedding" = "language") =>
   (
     await kit.sql<{ n: number }[]>`
-      SELECT count(*)::int AS n FROM app.ai_usage WHERE mode = 'individual_search' AND outcome = ${outcome}`
+      SELECT count(*)::int AS n FROM app.ai_usage
+      WHERE mode = 'individual_search' AND role = ${role} AND outcome = ${outcome}`
   )[0]?.n ?? 0;
 const leases = async (userId: string) =>
   (await kit.sql<{ n: number }[]>`SELECT count(*)::int AS n FROM app.ai_call WHERE user_id = ${userId}`)[0]?.n ?? 0;
@@ -188,6 +198,11 @@ async function entered(count: number): Promise<void> {
 
 /** The words of the fake's last call, as the context gave them. */
 const lastWords = () => (JSON.parse(kit.language.received.at(-1)?.context ?? "{}") as { words?: string }).words;
+/** The entries the fake's last call was given, in the context's order. */
+const contextIds = () =>
+  (
+    (JSON.parse(kit.language.received.at(-1)?.context ?? "{}") as { products?: { entry_id: string }[] }).products ?? []
+  ).map((product) => product.entry_id);
 
 beforeAll(async () => {
   tag = label();
@@ -609,6 +624,262 @@ describe("sendIntentGuidanceMessage (B05; ai §4.2, §13.1)", () => {
     expect(context).not.toContain(me.phone.slice(1));
     expect(context).not.toContain(me.phone.slice(4));
     expect(logText(kit.logs)).not.toMatch(/70 12 34 56|76543210|awa\.k/u);
+  });
+});
+
+describe("the words' search by meaning (part 3 of docs/plans/stage-2a-retrieval.md; ai §6.2, §6.3)", () => {
+  /** Words that name `lexical` alone, by a word of its title, and no other entry. */
+  let near: string;
+  /** Words that name ten entries, `crowd`, by a word their titles share. */
+  let crowded: string;
+  let lexical: Json;
+  let crowd: Json[];
+  /** An entry only the search by meaning finds for `crowded`, while the words fill the places. */
+  let unseen: Json;
+  let bigVersion: number;
+  let embeddingsWere: boolean;
+
+  /** The current version and text hash of `entry`'s search row (0040). */
+  const searched = async (entry: Json) => {
+    const [row] = await kit.sql<{ number: number; text_sha256: Buffer }[]>`
+      SELECT number, text_sha256 FROM app.catalog_search WHERE entry_id = ${idOf(entry)}`;
+    if (row === undefined) throw new Error("messages: the entry has no search row");
+    return row;
+  };
+
+  /** The serving model's vector of `entry`'s current text, as the index job writes it (part 2): `vector`. */
+  async function indexed(entry: Json, vector: readonly number[]): Promise<void> {
+    const row = await searched(entry);
+    await kit.sql`
+      INSERT INTO app.catalog_embedding (entry_id, model, text_sha256, embedding, created_at)
+      SELECT ${idOf(entry)}, serving_model, ${row.text_sha256}, ${`[${vector.join(",")}]`}::extensions.vector,
+             pg_catalog.now()
+      FROM app.catalog_reindex WHERE id = 'catalog'`;
+  }
+
+  /** A unit vector at cosine `cosine` from the unit vector `query`, so at cosine distance 1 − `cosine`. */
+  function at(query: readonly number[], cosine: number): number[] {
+    const other = fakeVector(word("o"));
+    const along = other.reduce((sum, value, i) => sum + value * (query[i] ?? 0), 0);
+    const apart = other.map((value, i) => value - along * (query[i] ?? 0));
+    const norm = Math.hypot(...apart);
+    const sine = Math.sqrt(1 - cosine * cosine);
+    return query.map((value, i) => cosine * value + (sine * (apart[i] ?? 0)) / norm);
+  }
+
+  const embeddingsOn = async () =>
+    (
+      await kit.sql<{ enabled: boolean }[]>`
+        SELECT enabled FROM app.feature_switch WHERE key = 'ai_embeddings' AND scope = 'platform'`
+    )[0]?.enabled ?? false;
+
+  /** The words' vectors kept for `sessionId` (`app.ai_cache` rows holding one). */
+  const vectorsKept = (sessionId: string) =>
+    kit.sql<{ answer: Json }[]>`
+      SELECT answer FROM app.ai_cache WHERE session_id = ${sessionId} AND answer -> 'vector' IS NOT NULL`;
+
+  /** Every embedding row of Trouve-moi ça's, whatever its outcome. */
+  const embeddingRows = async () =>
+    (
+      await kit.sql<{ n: number }[]>`
+        SELECT count(*)::int AS n FROM app.ai_usage WHERE mode = 'individual_search' AND role = 'embedding'`
+    )[0]?.n ?? 0;
+
+  beforeAll(async () => {
+    const family = await catalog.family(screens, `Gamme ${word("f")} ${tag}`, { attributes: [] });
+    const variant = (title: string) =>
+      catalog.variant(idOf(family), `${title} ${word("v")} ${tag}`, {
+        attributes: [size(43), wifi(true)],
+        conditions: ["new"],
+      });
+    const own = word("x");
+    lexical = await variant(`${own} 43`);
+    near = `${own} ${word("q")} 55`;
+    const shared = word("n");
+    crowd = [];
+    for (let i = 0; i < 10; i += 1) crowd.push(await variant(`${shared} ${String(i)}`));
+    unseen = await variant("Autre");
+    crowded = `${shared} ${word("q")}`;
+    bigVersion = (await searched(big)).number;
+    // The fake's vector of the words is the query's, as ./ai/query.ts leaves words with no amount or
+    // contact detail as they are. `lexical` as near as can be; `big` at 0.7 of MEANING_DISTANCE's 0.75,
+    // `small` at 0.8; `unseen` as near as can be to the crowded words.
+    const query = fakeVector(near);
+    await indexed(lexical, query);
+    await indexed(big, at(query, 0.3));
+    await indexed(small, at(query, 0.2));
+    await indexed(unseen, fakeVector(crowded));
+    embeddingsWere = await embeddingsOn();
+    if (!embeddingsWere) await switched("ai_embeddings", "platform", "platform", true);
+  });
+  afterAll(async () => {
+    if (!embeddingsWere) await switched("ai_embeddings", "platform", "platform", false);
+  });
+
+  it("gives the model the entries near the words after those they name, none past the distance, and hears its proposal of one as inferred until the buyer confirms it (ai §6.2, §5.2, §15.1; T67)", async () => {
+    const me = await shopper();
+    const open = await started(me);
+    const sent = kit.embedding.received.length;
+    const ok = await usage("ok", "embedding");
+    // The model proposes `big`, which only the search by meaning put in its context, and says the words
+    // named it and its category: the server hears both as inferred, as the words named neither.
+    kit.language.script(
+      JSON.stringify({
+        category: { id: screens, source: "explicit" },
+        product: { entry_id: idOf(big), version: bigVersion, source: "explicit" },
+        requirements: [],
+        next: "retrieve_matches",
+      }),
+    );
+    const after = await said(me, open, near);
+    expect(kit.embedding.received.slice(sent)).toEqual([near]);
+    expect(await usage("ok", "embedding")).toBe(ok + 1);
+    const ids = contextIds();
+    expect(ids).toContain(idOf(big));
+    expect(ids).not.toContain(idOf(small));
+    // `lexical` is named by a word of its title, so it comes first, and once.
+    expect(ids.filter((id) => id === idOf(lexical))).toHaveLength(1);
+    expect(ids.indexOf(idOf(lexical))).toBeLessThan(ids.indexOf(idOf(big)));
+    expect(terms(after)["product"]).toMatchObject({
+      entry: { id: idOf(big), version: bigVersion },
+      source: "inferred",
+      confirmation_required: true,
+    });
+    expect(terms(after)["category"]).toMatchObject({
+      category: { id: screens },
+      source: "inferred",
+      confirmation_required: true,
+    });
+    const confirmed = await tapped(me, after, { kind: "product", entry_id: idOf(big), version: bigVersion });
+    expect(terms(confirmed)["product"]).toMatchObject({
+      entry: { id: idOf(big) },
+      source: "confirmed",
+      confirmation_required: false,
+    });
+    expect(await leases(me.id)).toBe(0);
+  });
+
+  it("fills only the places the words leave: ten entries named, none found by meaning joins (cat §13.3)", async () => {
+    const me = await shopper();
+    const sent = kit.embedding.received.length;
+    await said(me, await started(me), crowded);
+    expect(kit.embedding.received.slice(sent)).toEqual([crowded]);
+    const ids = contextIds();
+    expect(ids).toEqual(expect.arrayContaining(crowd.map(idOf)));
+    expect(ids).not.toContain(idOf(unseen));
+  });
+
+  it("keeps the words' vector for the account's session alone, 24 hours: the same words again embed nothing (ai §15.1; T68)", async () => {
+    const me = await shopper();
+    const open = await started(me);
+    const marker = word("m");
+    const words = `${marker} 55`;
+    const sent = kit.embedding.received.length;
+    const hits = await usage("cache_hit", "embedding");
+    const once = await said(me, open, words);
+    kit.clock.advance(60_000);
+    const twice = await said(me, once, words);
+    expect(kit.embedding.received.length).toBe(sent + 1);
+    expect(await usage("cache_hit", "embedding")).toBe(hits + 1);
+    // The vector alone is kept, never the words (T68).
+    const kept = await vectorsKept(idOf(open));
+    expect(kept).toHaveLength(1);
+    expect(Object.keys(kept[0]?.answer ?? {})).toEqual(["vector"]);
+    expect(JSON.stringify(kept)).not.toContain(marker);
+    // The account's other session and another account embed the words afresh.
+    await said(me, await started(me), words);
+    expect(kit.embedding.received.length).toBe(sent + 2);
+    const other = await shopper();
+    await said(other, await started(other), words);
+    expect(kit.embedding.received.length).toBe(sent + 3);
+    // Past its 24 hours the vector is read no more, while the session, changed a minute later, is still
+    // open: its buyer signs in again, the access past its 15 minutes.
+    kit.clock.advance(24 * HOUR_MS - 59_000);
+    const again = { ...me, access: (await kit.signIn(me.phone, kit.installation())).access };
+    await said(again, twice, words);
+    expect(kit.embedding.received.length).toBe(sent + 4);
+    expect(await vectorsKept(idOf(open))).toHaveLength(1);
+  });
+
+  it("embeds nothing with ai_embeddings off or another model than the API's serving: the words' own matches alone, nothing charged (T69; ai §17)", async () => {
+    const sent = kit.embedding.received.length;
+    const rows = await embeddingRows();
+    await switched("ai_embeddings", "platform", "platform", false);
+    try {
+      const me = await shopper();
+      const calls = kit.language.received.length;
+      await said(me, await started(me), near);
+      expect(kit.language.received.length).toBe(calls + 1);
+      expect(contextIds()).toContain(idOf(lexical));
+      expect(contextIds()).not.toContain(idOf(big));
+    } finally {
+      await switched("ai_embeddings", "platform", "platform", true);
+    }
+    const [was] = await kit.sql<
+      { serving_model: string; reindex_model: string | null; started_at: string | null; finished_at: string | null }[]
+    >`SELECT serving_model, reindex_model, started_at::text, finished_at::text FROM app.catalog_reindex`;
+    if (was === undefined) throw new Error("messages: no serving model");
+    await kit.sql`
+      UPDATE app.catalog_reindex SET serving_model = 'another-model', reindex_model = NULL, started_at = NULL,
+                                     finished_at = NULL`;
+    try {
+      const me = await shopper();
+      const calls = kit.language.received.length;
+      await said(me, await started(me), near);
+      expect(kit.language.received.length).toBe(calls + 1);
+      expect(contextIds()).toContain(idOf(lexical));
+      expect(contextIds()).not.toContain(idOf(big));
+    } finally {
+      await kit.sql`
+        UPDATE app.catalog_reindex
+        SET serving_model = ${was.serving_model}, reindex_model = ${was.reindex_model},
+            started_at = ${was.started_at}::timestamptz, finished_at = ${was.finished_at}::timestamptz`;
+    }
+    expect(kit.embedding.received.length).toBe(sent);
+    expect(await embeddingRows()).toBe(rows);
+  });
+
+  it("answers from the words' own matches when the embedding fails, answers no vector or takes past its 5 seconds, its call charged as such (ai §15.3; ADR-061)", async () => {
+    // A wait the test never ends: the message stops waiting at QUERY_EMBEDDING_TIMEOUT_MS.
+    const never = new Promise<void>(() => {});
+    for (const [step, outcome] of [
+      [{ fail: "provider_unavailable" }, "error"],
+      [{ vector: [1, 2, 3] }, "error"],
+      [{ wait: never }, "timeout"],
+    ] as const) {
+      const me = await shopper();
+      const open = await started(me);
+      const before = await usage(outcome, "embedding");
+      const sent = kit.embedding.received.length;
+      const calls = kit.language.received.length;
+      kit.embedding.script(step);
+      const after = await said(me, open, near);
+      expect(after["messages_left"]).toBe(29);
+      expect(kit.embedding.received.length).toBe(sent + 1);
+      expect(kit.language.received.length).toBe(calls + 1);
+      expect(contextIds()).toContain(idOf(lexical));
+      expect(contextIds()).not.toContain(idOf(big));
+      expect(await usage(outcome, "embedding")).toBe(before + 1);
+      expect(await vectorsKept(idOf(open))).toHaveLength(0);
+      expect(await leases(me.id)).toBe(0);
+    }
+  });
+
+  it("embeds the words without their amounts and contact details, never the budget (T8, T68)", async () => {
+    const me = await shopper();
+    let session = await started(me);
+    session = await tapped(me, session, { kind: "max_total_xof", max_total_xof: BUDGET });
+    await said(
+      me,
+      session,
+      `${named} 43 pouces à 185 000 F CFA maximum, appelle-moi au 70 12 34 56 ou au ${me.phone}, awa.k@example.com`,
+    );
+    const text = kit.embedding.received.at(-1) ?? "";
+    expect(text).toContain(`${named} 43 pouces`);
+    expect(text).not.toMatch(/185|70 12 34 56|awa\.k|example\.com|retiré/u);
+    expect(text).not.toContain(String(BUDGET));
+    expect(text).not.toContain(me.phone.slice(4));
+    expect(text).not.toContain(me.id);
   });
 });
 

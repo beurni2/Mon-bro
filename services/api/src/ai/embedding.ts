@@ -1,10 +1,11 @@
 // The embedding role's adapter (ai §6.3, §17; ADR-047, ADR-048; T57, T68, T69): one interface the
-// catalog's indexing calls (../catalog-index.ts), so a provider is reached only through its adapter and its
-// keys stay on the server. Until slice 7c's Cloudflare adapter (`@cf/google/embeddinggemma-2`, 768
+// catalog's indexing (../catalog-index.ts) and a guidance message's query (../intent-guidance.ts) call, so
+// a provider is reached only through its adapter and its keys stay on the server. Until slice 7c's Cloudflare adapter (`@cf/google/embeddinggemma-2`, 768
 // dimensions), every environment runs the test adapter, `fake` (./models.ts): deterministic and free, its
 // vector the text's folded words hashed into 768 dimensions and normalised, so texts sharing words are
 // near (it says nothing of a real model's quality, ADR-048). It reads nothing but the text it's given: a
-// version's title, aliases, brand, model and grade (cat §11.2). Under test it keeps every text it received,
+// version's title, aliases, brand, model and grade (cat §11.2), or the buyer's words without contact
+// details or amounts (./query.ts `queryText`). Under test it keeps every text it received,
 // for the leak scanner (T68), and plays a script first: a vector, a failure, or a wait until the test
 // releases it.
 

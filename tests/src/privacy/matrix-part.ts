@@ -13,7 +13,7 @@
 // a Studio queue listing another world's photo signs it as Storage would; and no world is removed while
 // another part plays (`GATE`).
 import { buildApp, connect, prepareClock, type Clock } from "@monbro/api";
-import { fakeLanguage, fakeStorage, recordingSms, testAuth } from "@monbro/api/testing";
+import { fakeEmbedding, fakeLanguage, fakeStorage, recordingSms, testAuth } from "@monbro/api/testing";
 import type { ReservedSql, Sql } from "postgres";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { appSql } from "../database.ts";
@@ -109,17 +109,26 @@ export function matrixPart(
     return world;
   };
 
+  // Every embedding adapter's texts, so a part playing the buyer's words proves the scanner had some to read.
+  const embedded: (readonly string[])[] = [];
+
   function build(database: "answers" | "unreachable"): Promise<Target> {
     const logs: string[] = [];
     // Unreachable: a real connection refused, on a loopback port nothing listens on.
     const pool = database === "answers" ? sql : connect("postgresql://monbro_app:unused@127.0.0.1:1/postgres");
     if (pool !== sql) pools.push(pool);
     const language = fakeLanguage({ keep: true });
+    const embedding = fakeEmbedding({ keep: true });
+    embedded.push(embedding.received);
     const app = buildApp(
-      { sql: pool, clock, auth, sms, environment: "dev", storage, language },
+      { sql: pool, clock, auth, sms, environment: "dev", storage, language, embedding },
       { logStream: { write: (line) => void logs.push(line.trimEnd()) } },
     );
-    const calls = () => language.received.map((call) => `${call.instructions}\n${call.context}`);
+    // Every model call: the language model's instructions and context, and each text embedded (T68).
+    const calls = () => [
+      ...language.received.map((call) => `${call.instructions}\n${call.context}`),
+      ...embedding.received,
+    ];
     return Promise.resolve({ app, logs, calls });
   }
 
@@ -135,6 +144,11 @@ export function matrixPart(
       // Each row, each state, each role at least once.
       const cells = rows.reduce((sum, row) => sum + row.states.length * ACTIVE_ROLES.length, 0);
       expect(report.answers).toBeGreaterThanOrEqual(cells);
+      // The buyer's words were embedded (the world turns `ai_embeddings` on), so the scanner read texts
+      // embedded and found nothing in them.
+      if (rows.some((row) => row.operationId === "sendIntentGuidanceMessage")) {
+        expect(embedded.flat().length).toBeGreaterThan(0);
+      }
     });
   });
 }

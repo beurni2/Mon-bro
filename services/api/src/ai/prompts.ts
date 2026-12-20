@@ -126,8 +126,9 @@ export function callOf(prompt: ActivePrompt, context: string, problems?: readonl
 }
 
 /**
- * The cache's key (`app.ai_cache.key`): the SHA-256 of the account, the session, the mode, the model and
- * the versions, and the whole context, each field length-prefixed so no two inputs meet.
+ * A validated answer's key in the cache (`app.ai_cache.key`): the SHA-256 of the account, the session, the
+ * mode, the model and the versions, and the whole context, each field length-prefixed so no two inputs
+ * meet. The words' vector has a key of its own there (./query.ts `queryKey`), which never meets this one.
  */
 export function cacheKey(
   owner: { readonly userId: string; readonly sessionId: string },
