@@ -31,10 +31,11 @@ import { SignInNumber, type SignInNumberProps } from "../src/screens/SignInNumbe
 import { pairs } from "../src/ui/fields.ts";
 import { fitScale, roomOf, tabColumns, TabBarView, type TabItem } from "../src/ui/TabBar.tsx";
 import { buyerTabs, proTabs } from "../src/nav/tabs.ts";
-import { BADGE_ROOM, nested } from "../src/ui/Card.tsx";
+import { nested } from "../src/ui/Card.tsx";
 import { ICONS } from "../src/ui/Icon.tsx";
 import { color, font, touch, type } from "../src/ui/theme.ts";
 import { LabMark } from "../src/ui/Screen.tsx";
+import { ROOM, ROOM_MARGIN } from "../src/ui/Txt.tsx";
 
 const noop = () => undefined;
 const code = (props: Partial<SignInCodeProps>) => (
@@ -2283,7 +2284,7 @@ describe("B24 as handoff 4's part 5 draws it (F11 to F22)", () => {
     expect(included && texts(included)).toEqual(["Frais déjà inclus dans ce montant."]);
     expect(included && flat(included)).toMatchObject({ color: color.cream, fontSize: type.secondary.fontSize });
     const [feeLabel, feeAmount] = textNodes(screen.getByTestId("receipt-fee-0"));
-    expect(feeLabel && texts(feeLabel)).toEqual(["Frais · Installation"]);
+    expect(feeLabel && texts(feeLabel)).toEqual([`Frais · Installation${ROOM}`]);
     expect(feeLabel && flat(feeLabel)).toMatchObject({ fontSize: type.secondary.fontSize, flex: 1 });
     // The amount never breaks: the label takes more lines (part 5's V02).
     expect(feeAmount && flat(feeAmount)).toMatchObject({ fontFamily: font.bold, flexShrink: 0 });
@@ -2292,20 +2293,22 @@ describe("B24 as handoff 4's part 5 draws it (F11 to F22)", () => {
     const [variantLabel, variantValue] = textNodes(screen.getByTestId("receipt-variant"));
     expect(variantLabel && flat(variantLabel).flexShrink).toBe(0);
     expect(variantValue && flat(variantValue)).toMatchObject({ flex: 1, textAlign: "right" });
-    // Each value with the room a badge's words get: measured as one line within a pixel of its box,
-    // the variant lost « neuf » on Android. The row's gap leaves that room on one line at 390.
+    // Each value with its room (`ROOM`), given back at the right edge: within a pixel of its box the
+    // variant lost « neuf » on Android. The row's gap keeps both on one line at 390.
     expect(texts(screen.getByTestId("receipt-warranty"))).toEqual([
       `${tb("receipt.warranty")}\u200A`,
-      `12 mois${BADGE_ROOM}`,
+      `12 mois${ROOM}`,
     ]);
-    expect(variantValue && texts(variantValue).join("").endsWith(`neuf${BADGE_ROOM}`)).toBe(true);
+    expect(variantValue && texts(variantValue).join("").endsWith(`neuf${ROOM}`)).toBe(true);
     expect(style("receipt-variant").gap).toBe(8);
+    expect(variantValue && flat(variantValue).marginRight).toBe(ROOM_MARGIN);
+    expect(ROOM).toBe("\u202F");
   });
 
   test("V02: a fee's long label whole, its amount never broken", async () => {
     await show("B24-frais-libelle-long");
     const [label, amount] = textNodes(screen.getByTestId("receipt-fee-0"));
-    expect(label && texts(label)).toEqual(["Frais · Installation et réglage du téléviseur"]);
+    expect(label && texts(label)).toEqual([`Frais · Installation et réglage du téléviseur${ROOM}`]);
     expect(label?.props.numberOfLines).toBeUndefined();
     expect(label && flat(label).flex).toBe(1);
     expect(amount && flat(amount).flexShrink).toBe(0);
