@@ -14,7 +14,7 @@ import {
 } from "react-native";
 import type { TestInstance } from "test-renderer";
 
-import { fixtures, labCatalog, labProducts, labSuggest } from "../fixtures/lab.ts";
+import { fixtures, labCatalog, labProducts, labReceipt, labSuggest } from "../fixtures/lab.ts";
 import { tb, tp } from "../src/copy/index.ts";
 import { REGISTRY, STATES } from "../src/lab/registry.tsx";
 import { Me } from "../src/screens/Me.tsx";
@@ -24,13 +24,16 @@ import { ProEmpty, ProHeader, ProNoShop } from "../src/screens/Pro.tsx";
 import { StockGap } from "../src/screens/Stock.tsx";
 import { SuggestionView } from "../src/screens/Suggest.tsx";
 import { packWord, unitsWord } from "../src/pro/catalogWords.ts";
+import { receiptViewOf } from "../src/requests/receiptWords.ts";
+import { ReceiptPage, type ReceiptPageProps } from "../src/screens/Receipt.tsx";
 import { SignInCode, type SignInCodeProps } from "../src/screens/SignInCode.tsx";
 import { SignInNumber, type SignInNumberProps } from "../src/screens/SignInNumber.tsx";
 import { pairs } from "../src/ui/fields.ts";
 import { fitScale, roomOf, tabColumns, TabBarView, type TabItem } from "../src/ui/TabBar.tsx";
 import { buyerTabs, proTabs } from "../src/nav/tabs.ts";
+import { nested } from "../src/ui/Card.tsx";
 import { ICONS } from "../src/ui/Icon.tsx";
-import { color, font, type } from "../src/ui/theme.ts";
+import { color, font, touch, type } from "../src/ui/theme.ts";
 import { LabMark } from "../src/ui/Screen.tsx";
 
 const noop = () => undefined;
@@ -2219,5 +2222,226 @@ describe("B22 and B23 as handoff 4's part 5 draws them (F01 to F10)", () => {
     expect(style("pickup-reissue-retry")).toMatchObject(outlined);
     expect(screen.queryByTestId("pickup-reissue")).toBeNull();
     expect(screen.queryByTestId("pickup-reissue-ask")).toBeNull();
+  });
+});
+
+describe("B24 as handoff 4's part 5 draws it (F11 to F22)", () => {
+  const window = Dimensions.get("window");
+  afterEach(async () => {
+    await act(() => {
+      Dimensions.set({ window });
+    });
+  });
+
+  // A 390-point phone at its own text size, as the frames are drawn.
+  beforeEach(() => {
+    Dimensions.set({ window: { ...window, width: 390, fontScale: 1 } });
+  });
+
+  const flat = (node: TestInstance): ViewStyle & TextStyle =>
+    StyleSheet.flatten(node.props.style as StyleProp<ViewStyle & TextStyle>) ?? {};
+  const style = (id: string) => flat(screen.getByTestId(id));
+  /** Whether a node or one under it is an icon (an SVG). */
+  const holdsIcon = (node: TestInstance): boolean =>
+    node.type === "RNSVGSvgView" || node.children.some((child) => typeof child !== "string" && holdsIcon(child));
+  /** The Text nodes under a node, in order. */
+  function textNodes(node: TestInstance): TestInstance[] {
+    const own = node.type === "Text" ? [node] : [];
+    return [...own, ...node.children.flatMap((child) => (typeof child === "string" ? [] : textNodes(child)))];
+  }
+  /** The testIDs under a node, in the order they're drawn. */
+  function ids(node: TestInstance): string[] {
+    const own = typeof node.props.testID === "string" ? [node.props.testID] : [];
+    return [...own, ...node.children.flatMap((child) => (typeof child === "string" ? [] : ids(child)))];
+  }
+  const inside = (outer: string, inner: string) => ids(screen.getByTestId(outer)).includes(inner);
+  const held = (id: string) =>
+    (screen.getByTestId(id).props.accessibilityState as { disabled?: boolean } | undefined)?.disabled === true;
+  const outlined = { borderColor: color.forest, backgroundColor: color.surface };
+  /** Whether a node or one under it draws this icon's path. */
+  const draws = (node: TestInstance, path: string): boolean =>
+    (node.props as { d?: unknown }).d === path ||
+    node.children.some((child) => typeof child !== "string" && draws(child, path));
+  /** Part 3's notice: the neutral edge, the words in the body's regular type beside the sign. */
+  function plainNotice(id: string, words: string) {
+    const notice = screen.getByTestId(id);
+    expect(flat(notice).borderLeftColor).toBe(color.control);
+    expect(holdsIcon(notice)).toBe(true);
+    const [line, ...more] = textNodes(notice);
+    expect(more).toEqual([]);
+    expect(line && texts(line)).toEqual([words]);
+    expect(line && flat(line).fontFamily).toBe(font.regular);
+  }
+
+  test("F11: « Payé au comptoir » small, « Frais déjà inclus dans ce montant. » under the amount, the rows' labels small, the fee beside its amount", async () => {
+    await show("B24-paye-avec-frais");
+    const paid = screen.getByTestId("receipt-paid");
+    const [label, amount, included] = textNodes(paid);
+    expect(label && texts(label)).toEqual([tb("receipt.paidAtCounter")]);
+    expect(label && flat(label)).toMatchObject({ fontFamily: font.semibold, fontSize: type.secondary.fontSize });
+    expect(amount && texts(amount)).toEqual(["130\u202F000\u00A0F\u00A0CFA"]);
+    expect(included && texts(included)).toEqual(["Frais déjà inclus dans ce montant."]);
+    expect(included && flat(included)).toMatchObject({ color: color.cream, fontSize: type.secondary.fontSize });
+    const [feeLabel, feeAmount] = textNodes(screen.getByTestId("receipt-fee-0"));
+    expect(feeLabel && texts(feeLabel)).toEqual(["Frais · Installation"]);
+    expect(feeLabel && flat(feeLabel)).toMatchObject({ fontSize: type.secondary.fontSize, flex: 1 });
+    // The amount never breaks: the label takes more lines (part 5's V02).
+    expect(feeAmount && flat(feeAmount)).toMatchObject({ fontFamily: font.bold, flexShrink: 0 });
+    expect(style("receipt-fee-0").alignItems).toBe("baseline");
+    // The receipt's rows: the label as wide as its word, the value the rest of the row.
+    const [variantLabel, variantValue] = textNodes(screen.getByTestId("receipt-variant"));
+    expect(variantLabel && flat(variantLabel).flexShrink).toBe(0);
+    expect(variantValue && flat(variantValue)).toMatchObject({ flex: 1, textAlign: "right" });
+    expect(texts(screen.getByTestId("receipt-warranty"))).toEqual([`${tb("receipt.warranty")}\u200A`, "12 mois"]);
+  });
+
+  test("V02: a fee's long label whole, its amount never broken", async () => {
+    await show("B24-frais-libelle-long");
+    const [label, amount] = textNodes(screen.getByTestId("receipt-fee-0"));
+    expect(label && texts(label)).toEqual(["Frais · Installation et réglage du téléviseur"]);
+    expect(label?.props.numberOfLines).toBeUndefined();
+    expect(label && flat(label).flex).toBe(1);
+    expect(amount && flat(amount).flexShrink).toBe(0);
+  });
+
+  test("F12: each score chosen in forest with an ink edge, said under it in the fine type, « Ton avis sera public » before « Publier mon avis »", async () => {
+    await show("B24-avis-a-publier");
+    expect(style("receipt-rate-priceCompliance-5")).toMatchObject({
+      backgroundColor: color.forest,
+      borderColor: color.ink,
+      borderWidth: 3,
+      minHeight: touch,
+    });
+    expect(style("receipt-rate-priceCompliance-4")).toMatchObject({ backgroundColor: color.surface, minHeight: touch });
+    expect(style("receipt-chosen-priceCompliance").fontFamily).toBe(font.semibold);
+    const digit = (score: number) => textNodes(screen.getByTestId(`receipt-rate-priceCompliance-${String(score)}`))[0];
+    expect([digit(5), digit(4)].map((one) => one && flat(one).fontFamily)).toEqual([font.bold, font.semibold]);
+    expect(style("receipt-review-text").minHeight).toBe(112);
+    const form = ids(screen.getByTestId("receipt-review-form"));
+    expect(form.indexOf("receipt-review-text")).toBeLessThan(form.indexOf("receipt-review-public"));
+    expect(form.indexOf("receipt-review-public")).toBeLessThan(form.indexOf("receipt-review-publish"));
+    expect(texts(screen.getByTestId("receipt-review-public"))).toEqual([
+      tb("receipt.review.publicTitle"),
+      tb("receipt.review.publicBody"),
+    ]);
+    // A card inside the form's: the smaller corners and padding of the frames' `.card .card`.
+    expect(style("receipt-review-public")).toMatchObject({ backgroundColor: color.cream, ...nested });
+    expect(held("receipt-review-publish")).toBe(false);
+  });
+
+  test("F13: the refused words under their field, « Publier mon avis » held until they change, what is public still said", async () => {
+    await show("B24-avis-refuse");
+    expect(screen.getByText(tb("receipt.review.phoneRefused"))).toBeTruthy();
+    expect(held("receipt-review-publish")).toBe(true);
+    expect(screen.getByTestId("receipt-review-public")).toBeTruthy();
+  });
+
+  test("F14: the review held as sent, the notice with the clock on the neutral edge, « Publier mon avis » free", async () => {
+    await show("B24-avis-non-confirme");
+    plainNotice("receipt-review-notice", tb("receipt.review.unconfirmed"));
+    expect(draws(screen.getByTestId("receipt-review-notice"), ICONS.clock)).toBe(true);
+    expect(style("receipt-review-notice")).toMatchObject(nested);
+    const words = screen.getByTestId("receipt-review-text");
+    expect(words.props.editable).toBe(false);
+    expect(flat(words)).toMatchObject({ borderStyle: "dashed", backgroundColor: color.cream });
+    expect(held("receipt-rate-service-5")).toBe(true);
+    expect(held("receipt-review-publish")).toBe(false);
+    const form = ids(screen.getByTestId("receipt-review-form"));
+    expect(form.indexOf("receipt-review-public")).toBeLessThan(form.indexOf("receipt-review-notice"));
+  });
+
+  test("F15: the author's date outside what is public; the badge's month in it; hidden, said under it in plain words", async () => {
+    await show("B24-avis-masque");
+    expect(inside("receipt-review-stored", "receipt-review-meta")).toBe(false);
+    expect(inside("receipt-review-given", "receipt-review-meta")).toBe(true);
+    expect(texts(screen.getByTestId("receipt-review-month"))).toEqual(["Décembre 2026"]);
+    expect(inside("receipt-review-stored", "receipt-review-month")).toBe(true);
+    expect(style("receipt-review-stored")).toMatchObject({ backgroundColor: color.cream, ...nested });
+    // A rule under the last score, before the words.
+    expect(style("receipt-review-collection").borderBottomWidth).toBe(1);
+    expect(style("receipt-review-service").borderBottomWidth).toBeUndefined();
+    expect(inside("receipt-review-stored", "receipt-review-hidden")).toBe(false);
+    expect(style("receipt-review-hidden")).toMatchObject(nested);
+    plainNotice("receipt-review-hidden", tb("receipt.review.hidden"));
+  });
+
+  test("F16: the branch's response in a card of its own inside what is public, its title in bold", async () => {
+    await show("B24-avis-reponse");
+    expect(inside("receipt-review-stored", "receipt-review-response")).toBe(true);
+    expect(style("receipt-review-response")).toMatchObject({ backgroundColor: color.surface, ...nested });
+    const [title] = textNodes(screen.getByTestId("receipt-review-response"));
+    expect(title && flat(title).fontFamily).toBe(font.bold);
+  });
+
+  test.each([
+    ["B24-sans-avis", "receipt-review-none", "receipt.review.none"],
+    ["B24-introuvable", "receipt-gone", "receipt.gone"],
+  ] as const)("F17, F22: %s says it in plain words beside the sign, on the neutral edge", async (id, testID, key) => {
+    await show(id);
+    plainNotice(testID, tb(key));
+  });
+
+  test("F18: the read under way is said to a screen reader", async () => {
+    await show("B24-chargement");
+    expect(texts(screen.getByTestId("receipt-loading"))).toEqual([tb("receipt.loading")]);
+    expect(screen.getByTestId("receipt-loading").props.accessibilityLiveRegion).toBe("polite");
+  });
+
+  test("F19: nothing read and offline, the stop on the neutral edge with « Réessayer » outlined", async () => {
+    await show("B24-hors-connexion");
+    expect(style("receipt-offline").borderLeftColor).toBe(color.control);
+    expect(texts(screen.getByTestId("receipt-offline")).map((one) => one.trim())).toEqual(
+      expect.arrayContaining([tb("receipt.failed"), tb("receipt.failedBody"), tb("receipt.retry")]),
+    );
+    expect(style("receipt-offline-retry")).toMatchObject(outlined);
+  });
+
+  test("F20: read, then offline: « Hors connexion » with « Réessayer », the form kept with what is public, publishing held", async () => {
+    await show("B24-hors-connexion-lu");
+    expect(style("receipt-stale").borderLeftColor).toBe(color.control);
+    expect(texts(screen.getByTestId("receipt-stale")).map((one) => one.trim())).toEqual(
+      expect.arrayContaining([tb("home.offlineTitle"), tb("receipt.staleBody"), tb("receipt.retry")]),
+    );
+    expect(style("receipt-stale-retry")).toMatchObject(outlined);
+    const form = ids(screen.getByTestId("receipt-review-form"));
+    expect(form.indexOf("receipt-review-public")).toBeLessThan(form.indexOf("receipt-review-offline"));
+    expect(held("receipt-review-publish")).toBe(true);
+  });
+
+  test("F19 to F21: « Réessayer » asks for the read again at once, once a press, on each stop", async () => {
+    const onRetry = jest.fn();
+    const form = {
+      ratings: {},
+      onRate: noop,
+      text: "",
+      onText: noop,
+      textError: null,
+      attempt: 0,
+      notice: null,
+      held: false,
+      busy: false,
+      offline: true,
+      onPublish: noop,
+    };
+    const page = (props: Pick<ReceiptPageProps, "view" | "stopped" | "stale">) => (
+      <ReceiptPage onBack={noop} form={form} {...props} />
+    );
+    const read = await render(page({ view: null, stopped: { kind: "offline", onRetry }, stale: null }));
+    await fireEvent.press(screen.getByTestId("receipt-offline-retry"));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+    await read.rerender(page({ view: null, stopped: { kind: "failed", onRetry }, stale: null }));
+    await fireEvent.press(screen.getByTestId("receipt-failed-retry"));
+    expect(onRetry).toHaveBeenCalledTimes(2);
+    const view = receiptViewOf(labReceipt.purchase, Date.parse(labReceipt.readAt));
+    await read.rerender(page({ view, stopped: null, stale: { reason: "offline", refreshedAt: null, onRetry } }));
+    await fireEvent.press(screen.getByTestId("receipt-stale-retry"));
+    expect(onRetry).toHaveBeenCalledTimes(3);
+  });
+
+  test("F21: online, a failed read says only that, with « Réessayer » outlined, on the neutral edge", async () => {
+    await show("B24-erreur");
+    expect(style("receipt-failed").borderLeftColor).toBe(color.control);
+    expect(texts(screen.getByTestId("receipt-failed"))).not.toContain(tb("receipt.failedBody"));
+    expect(style("receipt-failed-retry")).toMatchObject(outlined);
   });
 });

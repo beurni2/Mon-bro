@@ -41,6 +41,8 @@ type Props = {
   spoken?: string | undefined;
   /** Several lines, for a note (B06's description). */
   multiline?: boolean | undefined;
+  /** 112 points before it grows, where a note has 96 (part 5's F11 to F14: B24's comment). */
+  tall?: boolean | undefined;
   /** The unit written after what's typed, inside the field ("F CFA", "pouces"). */
   suffix?: string | undefined;
   /** The hint stays under the error, as F09 draws it. */
@@ -72,6 +74,7 @@ export function TextField({
   autoCapitalize = "words",
   spoken,
   multiline,
+  tall,
   suffix,
   hintWithError,
   note,
@@ -131,6 +134,7 @@ export function TextField({
                     styles.field,
                     styles.input,
                     multiline && styles.multiline,
+                    tall && styles.tall,
                     held ? styles.held : null,
                     error ? styles.invalid : null,
                   ]
@@ -266,6 +270,7 @@ const styles = StyleSheet.create({
   invalid: { borderWidth: 2, borderColor: color.critical },
   held: { borderStyle: "dashed", backgroundColor: color.cream },
   multiline: { minHeight: 96 },
+  tall: { minHeight: 112 },
   // A field with its unit: the figures as wide as they are, the unit after them, the whole box
   // focusing the field.
   unitRow: { gap: 4, paddingHorizontal: 16 },

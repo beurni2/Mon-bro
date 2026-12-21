@@ -25,6 +25,8 @@ export type Ratings = Record<Aspect, number>;
 export type OwnReview = {
   ratings: Ratings;
   text: string | null;
+  /** The purchase's month (« 2026-12 »), as the public badge « Achat vérifié » carries it (FQ44). */
+  month: string;
   createdAt: string;
   /** Hidden by Studio: no longer public; its author still reads it, marked (FQ91). */
   hidden: boolean;
@@ -75,6 +77,7 @@ export const ownReview = (body: MyReviewBody): OwnReview => ({
     collection: body.collection,
   },
   text: body.text ?? null,
+  month: body.purchase_month,
   createdAt: body.created_at,
   hidden: body.hidden,
   response: body.response ? { text: body.response.text, respondedAt: body.response.responded_at } : null,
