@@ -92,7 +92,7 @@ test("S02 / Indexation: the jobs by state, the queue's oldest, the latency and e
   await expect(page.getByText("Founder Studio · Catalogue")).toBeVisible();
   expect(await asked("/v1/studio/indexing-jobs")).toEqual(["/v1/studio/indexing-jobs"]);
   await expect(
-    page.getByRole("navigation", { name: "Pages du catalogue" }).getByRole("link", { name: "Indexation" }),
+    page.getByRole("navigation", { name: "Rubriques de Catalogue" }).getByRole("link", { name: "Indexation" }),
   ).toHaveAttribute("aria-current", "page");
   // Every state, the API's exact counts beside each it counts (F23).
   await expect(chips(page)).toHaveText([
@@ -702,7 +702,7 @@ test("S02 / Indexation: a job not found, an answer Studio can't read, the API no
   // Support: no indexing among the catalog's pages, and the API's refusal if asked anyway.
   await open(page, context, "/catalogue", { getStudioOverview: "example=web-support" });
   await expect(
-    page.getByRole("navigation", { name: "Pages du catalogue" }).getByRole("link", { name: "Indexation" }),
+    page.getByRole("navigation", { name: "Rubriques de Catalogue" }).getByRole("link", { name: "Indexation" }),
   ).toHaveCount(0);
   await mock(context, {
     getStudioOverview: "example=web-support",
@@ -752,7 +752,7 @@ test("S02 / Indexation from the keyboard alone: a state, a job and its retry", a
   ]) {
     await page.keyboard.press("Tab");
     await expect(
-      page.getByRole("navigation", { name: "Pages du catalogue" }).getByRole("link", { name, exact: true }),
+      page.getByRole("navigation", { name: "Rubriques de Catalogue" }).getByRole("link", { name, exact: true }),
     ).toBeFocused();
   }
   for (const name of ["Tous les jobs", "À indexer · 12", "En cours · 1", "Suspendus · 0", "En échec · 2"]) {

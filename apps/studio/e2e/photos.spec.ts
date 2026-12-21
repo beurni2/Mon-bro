@@ -124,7 +124,7 @@ test("S02 / Photothèque: every image, newest first, as F25 draws it, by state a
   expect(csp).toContain(`img-src 'self' ${STORAGE}/storage/v1/object/public/ ${STORAGE}/storage/v1/object/sign/;`);
   expect(csp).toContain(`connect-src 'self' ${STORAGE}/storage/v1/object/upload/sign/;`);
   expect(csp).toContain("default-src 'self';");
-  const sections = page.getByRole("navigation", { name: "Pages du catalogue" }).first();
+  const sections = page.getByRole("navigation", { name: "Rubriques de Catalogue" }).first();
   await expect(sections.getByRole("link", { name: "Photothèque" })).toHaveAttribute("aria-current", "page");
   await expect(byState(page).getByRole("link", { name: "Tous les états" })).toHaveAttribute("aria-current", "page");
   const [listed] = await sent(LIBRARY);

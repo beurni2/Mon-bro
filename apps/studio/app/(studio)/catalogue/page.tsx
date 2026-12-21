@@ -42,7 +42,6 @@ import { Icon } from "../../icons.tsx";
 import { PageHead } from "../head.tsx";
 import { Refused } from "../refused.tsx";
 import { StatusPanel } from "../status.tsx";
-import { CatalogSections } from "./sections.tsx";
 
 export const metadata: Metadata = { title: t("catalog.queue.title") };
 
@@ -154,7 +153,6 @@ export default async function SubmissionQueuePage({
         <p className="secondary">{t("catalog.queue.lead")}</p>
         {refreshed === null || items.length === 0 ? null : <p className="secondary">{refreshed}</p>}
       </PageHead>
-      <CatalogSections current="proposals" />
       <nav aria-labelledby="by-state" className="filter-set">
         <p id="by-state" className="secondary">
           {t("catalog.queue.filters")}

@@ -66,8 +66,8 @@ test("S02 / Vocabulaire / Nouveau terme: F20's form, a synonym created under one
   await expect(title(page)).toHaveText("Nouveau terme");
   await expect(page.getByText("Founder Studio · Catalogue")).toBeVisible();
   await expect(
-    page.getByRole("navigation", { name: "Pages du catalogue" }).getByRole("link", { name: "Vocabulaire" }),
-  ).toHaveAttribute("aria-current", "page");
+    page.getByRole("navigation", { name: "Rubriques de Catalogue" }).getByRole("link", { name: "Vocabulaire" }),
+  ).toHaveAttribute("aria-current", "true");
   await expect(phrase(page)).toHaveAttribute("placeholder", "Saisir le terme");
   await expect(kind(page)).toHaveValue("category");
   expect(await optionsOf(page, "Type")).toEqual(["Synonyme", "Synonyme de valeur", "Phrase à clarifier"]);

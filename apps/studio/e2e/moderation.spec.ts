@@ -73,14 +73,9 @@ const UNSHOWN = [
   "dec_int_tv43_d",
 ];
 
-/** From Stage 2A, the rail names Studio's own page for the month's AI spending (S14 / Budget IA):
- * its name, its address and the rail's flag for it. That is no buyer's budget, so it alone is set
- * aside before the word is looked for; any other "budget" fails, a field's name or a label (T8). */
-const RAIL_AI_BUDGET = /Budget IA|\/parametres\/ia\/budget|aiBudget/gu;
-
 function noneOf(text: string, zones: readonly string[]): void {
   for (const id of [...UNSHOWN, ...zones]) expect(text).not.toContain(id);
-  expect(text.replace(RAIL_AI_BUDGET, "")).not.toMatch(/budget/iu);
+  expect(text).not.toMatch(/budget/iu);
 }
 
 /** Nothing of the answer the page doesn't show reaches its HTML or its server components' payload,

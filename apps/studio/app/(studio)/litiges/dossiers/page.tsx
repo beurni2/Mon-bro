@@ -32,7 +32,6 @@ import { PageHead } from "../../head.tsx";
 import { Refused } from "../../refused.tsx";
 import { StatusPanel } from "../../status.tsx";
 import { MaskedPhone } from "../masked.tsx";
-import { SupportSections } from "../sections.tsx";
 import { fileQuery, filterOf, type QueueFilter } from "./filter.ts";
 
 export const metadata: Metadata = { title: t("cases.queue.title") };
@@ -102,7 +101,6 @@ export default async function CaseQueuePage({
     return (
       <>
         <PageHead section={section} badge={badge} title={title} />
-        <SupportSections current="cases" />
         <StatusPanel tone="critical" title={t("cases.queue.unavailableTitle")} role="alert">
           {!result.ok && result.kind === "error" ? (
             <>
@@ -139,7 +137,6 @@ export default async function CaseQueuePage({
         <p className="secondary">{t("cases.queue.sub")}</p>
         {page.items.length === 0 ? null : <p className="secondary">{refreshed}</p>}
       </PageHead>
-      <SupportSections current="cases" />
       <nav aria-labelledby="by-state" className="filter-set">
         <p id="by-state" className="secondary">
           {t("cases.queue.byState")}

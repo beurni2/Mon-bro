@@ -611,7 +611,6 @@ function ProblemPanel({
 function TermFields({
   mode,
   head,
-  sections,
   title,
   categories,
   edited,
@@ -622,7 +621,6 @@ function TermFields({
 }: {
   readonly mode: "create" | "save";
   readonly head: Head;
-  readonly sections: ReactNode;
   readonly title: string;
   readonly categories: readonly FormCategory[];
   readonly edited: EditedTerm | null;
@@ -672,7 +670,6 @@ function TermFields({
           <p className="secondary">{sub}</p>
         )}
       </PageHead>
-      {sections}
       <form
         action={act}
         onSubmit={(event) => {
@@ -855,13 +852,11 @@ function TermFields({
 /** F20: a new term. */
 export function NewTermForm({
   head,
-  sections,
   categories,
   roles,
   initial,
 }: {
   readonly head: Head;
-  readonly sections: ReactNode;
   readonly categories: readonly FormCategory[];
   readonly roles: readonly StudioRole[] | null;
   readonly initial: CreateState;
@@ -894,7 +889,6 @@ export function NewTermForm({
     <TermFields
       mode="create"
       head={head}
-      sections={sections}
       title={t("vocabulary.form.create.title")}
       categories={categories}
       edited={null}
@@ -909,14 +903,12 @@ export function NewTermForm({
 /** A term changed: the same fields, its kind kept. */
 export function EditTermForm({
   head,
-  sections,
   term,
   categories,
   roles,
   initial,
 }: {
   readonly head: Head;
-  readonly sections: ReactNode;
   readonly term: EditedTerm;
   readonly categories: readonly FormCategory[];
   readonly roles: readonly StudioRole[] | null;
@@ -952,7 +944,6 @@ export function EditTermForm({
     return (
       <>
         <PageHead {...head} title={t("vocabulary.form.save.title")} />
-        {sections}
         <StatusPanel tone="neutral" role="status" titleId="problem-title" title={t("vocabulary.term.retiredTitle")}>
           <p>{t("vocabulary.form.save.retired")}</p>
           <Link className="link-button" href={termHref(term.id)} prefetch={false}>
@@ -967,7 +958,6 @@ export function EditTermForm({
     <TermFields
       mode="save"
       head={head}
-      sections={sections}
       title={t("vocabulary.form.save.title")}
       categories={categories}
       edited={term}

@@ -1,6 +1,7 @@
 // While the page loads: a skeleton of its head and its period's choice and its cards that nothing can be pressed in
 // (ux §22; handoff 0's "12 / Retours d'état" sheet), and the state in words for assistive technology.
 import { t } from "../../../../src/strings.ts";
+import { TabsBone } from "../../tabs-bone.tsx";
 
 export default function Loading() {
   return (
@@ -8,6 +9,7 @@ export default function Loading() {
       <p className="visually-hidden">{t("usage.ai.loading")}</p>
       <div className="page-head" aria-hidden="true">
         <span className="bone short" />
+        <TabsBone />
         <span className="bone title" />
         <span className="bone half" />
       </div>

@@ -83,7 +83,7 @@ test("the list shows each locality and its zones, with their state, branches and
   await expect(bobo.getByText("0 zone · 0 boutique")).toBeVisible();
   await expect(bobo.locator(".place-state")).toHaveText("Inactive");
   await expect(bobo.getByText("Aucune zone dans cette localité.")).toBeVisible();
-  // The rail marks the page under Marchés.
+  // Marchés' tabs mark the page; the rail, Marchés.
   await expect(page.getByRole("link", { name: "Géographie" })).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("link", { name: "Marchés" })).toHaveAttribute("data-section", "true");
   await expect(page.getByRole("link", { name: "Consulter l’historique" })).toHaveAttribute(
@@ -491,7 +491,7 @@ test("a role the page lacks shows the refusal and keeps the session (F47)", asyn
   await plant(context, "__Host-mb_session", studioSession());
   await mock(context, { getStudioOverview: "example=web-finance" });
   await page.goto("/");
-  // Finance doesn't see the geography: no rail link, no "Gérer les zones".
+  // Finance doesn't see the geography: no tab, no "Gérer les zones".
   await expect(page.getByRole("heading", { name: "Vue d’ensemble" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Géographie" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Gérer les zones" })).toHaveCount(0);

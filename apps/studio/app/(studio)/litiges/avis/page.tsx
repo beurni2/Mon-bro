@@ -40,7 +40,6 @@ import { Icon } from "../../../icons.tsx";
 import { PageHead } from "../../head.tsx";
 import { Refused } from "../../refused.tsx";
 import { StatusPanel } from "../../status.tsx";
-import { SupportSections } from "../sections.tsx";
 
 export const metadata: Metadata = { title: t("reviews.queue.title") };
 
@@ -112,7 +111,6 @@ export default async function ReviewReportQueuePage({
     return (
       <>
         <PageHead section={section} badge={badge} title={title} />
-        <SupportSections current="reviews" />
         <StatusPanel tone="critical" title={t("reviews.queue.unavailableTitle")} role="alert">
           {!result.ok && result.kind === "error" ? (
             <>
@@ -153,7 +151,6 @@ export default async function ReviewReportQueuePage({
       <PageHead section={section} badge={badge} title={title}>
         {page.items.length === 0 ? null : <p className="secondary">{refreshed}</p>}
       </PageHead>
-      <SupportSections current="reviews" />
       <nav aria-labelledby="by-state" className="filter-set">
         <p id="by-state" className="secondary">
           {t("reviews.queue.byState")}

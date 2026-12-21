@@ -23,7 +23,8 @@ interface Shown {
   /** A page as one of Studio's operators may open it, with the mock's fixtures it needs. */
   readonly path: string;
   readonly heading: string;
-  /** The page's own forms (the rail's sign-out form apart), so a page that lost its content fails. */
+  /** The page's own forms (the rail's sign-out form and the page selector apart), so a page that lost
+   * its content fails. */
   readonly forms: number;
   readonly choices?: Readonly<Record<string, string>>;
   readonly signedOut?: true;
@@ -266,8 +267,10 @@ const PAGES: readonly Shown[] = [
   },
 ];
 
-/** The rail's sign-out form, on every signed-in page (app/(studio)/layout.tsx). */
-const SIGN_OUT = "rail-foot";
+/** The rail's sign-out form, on every signed-in page (app/(studio)/layout.tsx), and the page selector,
+ * on every page of a destination with several pages (app/(studio)/destination-tabs.tsx): a GET to
+ * /rubrique, checked below with the page's other forms. */
+const SHELL = new Set(["rail-foot", "page-picker-form"]);
 
 interface Form {
   readonly name: string;
@@ -329,7 +332,7 @@ test.describe("before the page's scripts run", () => {
       await expect(title(page)).toHaveText(shown.heading);
       expect(refused).toBeGreaterThan(0);
       const forms = await formsOf(page);
-      expect(forms.filter((form) => form.name !== SIGN_OUT).map((form) => form.name)).toHaveLength(shown.forms);
+      expect(forms.filter((form) => !SHELL.has(form.name)).map((form) => form.name)).toHaveLength(shown.forms);
       for (const form of forms) {
         if (!form.sendable) continue;
         if (form.declaredGet) {

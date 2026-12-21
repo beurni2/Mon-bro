@@ -17,7 +17,6 @@ import { environmentBadge, viewerRoles } from "../../../../src/viewer.ts";
 import { PageHead } from "../../head.tsx";
 import { Refused } from "../../refused.tsx";
 import { StatusPanel } from "../../status.tsx";
-import { CatalogSections } from "../sections.tsx";
 import { CategoryTree } from "./tree.tsx";
 
 export const metadata: Metadata = { title: t("catalog.schemas.pageTitle") };
@@ -54,7 +53,6 @@ export default async function SchemasPage() {
       <PageHead section={section} badge={badge} title={title}>
         <p className="secondary">{t("catalog.schemas.sub")}</p>
       </PageHead>
-      <CatalogSections current="schemas" />
     </>
   );
   if (!result.ok) {

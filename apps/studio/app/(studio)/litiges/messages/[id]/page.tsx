@@ -34,7 +34,6 @@ import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
 import { ReportDecision } from "../../report-decision.tsx";
 import { UNSENT } from "../../report-steps.ts";
-import { SupportSections } from "../../sections.tsx";
 import { decisionStep } from "./actions.ts";
 
 export const metadata: Metadata = { title: t("messages.report.pageTitle") };
@@ -134,7 +133,6 @@ export default async function MessageReportPage({
           <p className="secondary">{t("common.refreshed", { time: when(answeredAt) })}</p>
         )}
       </PageHead>
-      <SupportSections current="messages" />
       <div className="recordgrid">
         <div className="stack">
           <section className="card stack" aria-labelledby="message-title">

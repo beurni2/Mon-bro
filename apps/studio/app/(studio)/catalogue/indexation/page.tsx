@@ -66,7 +66,6 @@ import { CircleCard } from "../../circle-card.tsx";
 import { PageHead } from "../../head.tsx";
 import { Refused } from "../../refused.tsx";
 import { StatusPanel } from "../../status.tsx";
-import { CatalogSections } from "../sections.tsx";
 
 export const metadata: Metadata = { title: t("indexing.title") };
 
@@ -132,7 +131,6 @@ export default async function IndexingPage({
     return (
       <>
         <PageHead {...head} title={t("indexing.title")} />
-        <CatalogSections current="indexing" />
         <StatusPanel tone="critical" title={t("indexing.unavailableTitle")} role="alert">
           {!result.ok && result.kind === "error" ? (
             <>
@@ -173,7 +171,6 @@ export default async function IndexingPage({
       <PageHead {...head} title={t(suspension === null ? "indexing.title" : "indexing.suspendedTitle")}>
         <p className="secondary">{t("common.refreshed", { time: when(now) })}</p>
       </PageHead>
-      <CatalogSections current="indexing" />
       {suspension === null ? null : (
         <Suspended suspension={suspension} page={page} reindex={reindex} when={when} roles={roles} />
       )}

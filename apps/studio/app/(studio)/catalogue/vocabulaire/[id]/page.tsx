@@ -36,7 +36,6 @@ import { PageHead } from "../../../head.tsx";
 import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
 import { ForgetDone } from "../../schemas/[id]/forget-done.tsx";
-import { CatalogSections } from "../../sections.tsx";
 import { RetireFlow } from "./flow.tsx";
 import { unsent } from "./steps.ts";
 
@@ -86,7 +85,6 @@ export default async function VocabularyTermPage({
     return (
       <>
         <PageHead {...head} title={t("vocabulary.term.pageTitle")} />
-        <CatalogSections current="vocabulary" />
         <StatusPanel tone="critical" title={t("vocabulary.term.unavailableTitle")} role="alert">
           {!result.ok && result.kind === "error" ? (
             <>
@@ -131,7 +129,6 @@ export default async function VocabularyTermPage({
           <p className="secondary">{t("common.refreshed", { time: when(answeredAt) })}</p>
         )}
       </PageHead>
-      <CatalogSections current="vocabulary" />
       {saved === null ? null : (
         <StatusPanel
           tone="neutral"
@@ -236,7 +233,6 @@ function TermNotFound({ head }: { readonly head: { readonly section: string; rea
   return (
     <>
       <PageHead {...head} title={t("vocabulary.term.notFoundTitle")} />
-      <CatalogSections current="vocabulary" />
       <CircleCard id="not-found" icon="info" tone="neutral" title={t("vocabulary.term.notFoundTitle")}>
         <p>{t("vocabulary.term.notFound")}</p>
         <Link className="link-button" href={LIST} prefetch={false}>

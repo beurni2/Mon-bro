@@ -39,7 +39,6 @@ import { PageHead } from "../../head.tsx";
 import { Refused } from "../../refused.tsx";
 import { StatusPanel } from "../../status.tsx";
 import { ForgetDone } from "../schemas/[id]/forget-done.tsx";
-import { CatalogSections } from "../sections.tsx";
 import { EditTypeForm, type FoundFamilies } from "./type-form.tsx";
 
 export const metadata: Metadata = { title: t("catalog.shopTypes.title") };
@@ -239,7 +238,6 @@ export default async function ShopTypesPage({ searchParams }: { readonly searchP
       <PageHead section={section} badge={badge} title={t("catalog.shopTypes.title")}>
         <p className="secondary">{t("catalog.shopTypes.sub")}</p>
       </PageHead>
-      <CatalogSections current="types" />
     </>
   );
   const types = listed.ok ? pickedShopTypes(listed.data) : null;

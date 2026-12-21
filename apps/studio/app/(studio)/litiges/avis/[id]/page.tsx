@@ -33,7 +33,6 @@ import { Icon } from "../../../../icons.tsx";
 import { PageHead } from "../../../head.tsx";
 import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
-import { SupportSections } from "../../sections.tsx";
 import { ReportDecision } from "../../report-decision.tsx";
 import { UNSENT } from "../../report-steps.ts";
 import { decisionStep } from "./actions.ts";
@@ -137,7 +136,6 @@ export default async function ReviewReportPage({
           <p className="secondary">{t("common.refreshed", { time: when(answeredAt) })}</p>
         )}
       </PageHead>
-      <SupportSections current="reviews" />
       <div className="recordgrid">
         <div className="stack">
           <ReviewCard report={report} />

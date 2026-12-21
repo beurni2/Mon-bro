@@ -18,7 +18,6 @@ import { environmentBadge, viewerRoles } from "../../../../../src/viewer.ts";
 import { PageHead } from "../../../head.tsx";
 import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
-import { CatalogSections } from "../../sections.tsx";
 import { NewTermForm } from "../term-form.tsx";
 import { createStateOf } from "../term-steps.ts";
 
@@ -61,7 +60,6 @@ export default async function NewTermPage() {
     return (
       <>
         <PageHead {...head} title={t("vocabulary.form.create.title")} />
-        <CatalogSections current="vocabulary" />
         <StatusPanel tone="critical" title={t("vocabulary.form.unavailableTitle")} role="alert">
           {result.kind === "error" ? (
             <>
@@ -82,7 +80,6 @@ export default async function NewTermPage() {
   return (
     <NewTermForm
       head={head}
-      sections={<CatalogSections current="vocabulary" />}
       categories={formCategories(result.data.items)}
       roles={roles}
       initial={createStateOf(null)}

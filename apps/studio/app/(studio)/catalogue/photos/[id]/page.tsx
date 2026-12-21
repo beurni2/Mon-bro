@@ -48,7 +48,6 @@ import { Icon } from "../../../../icons.tsx";
 import { PageHead } from "../../../head.tsx";
 import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
-import { CatalogSections } from "../../sections.tsx";
 import { PhotoSquare } from "../photo-square.tsx";
 import { PhotoDecision, type Found } from "./decision.tsx";
 import { OriginalSquares, OriginalWatch } from "./original.tsx";
@@ -202,7 +201,6 @@ export default async function PhotoPage({
           <p className="secondary">{t("common.refreshed", { time: when(answeredAt) })}</p>
         )}
       </PageHead>
-      <CatalogSections current="photos" />
       <OriginalWatch>
         <div className="recordgrid">
           <div className="stack">

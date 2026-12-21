@@ -25,7 +25,9 @@
     "aiBudget": "Budget IA",
     "aiUsage": "Usage IA",
     "unmet": "Recherches sans résultat",
-    "measures": "Catalogue et demande"
+    "measures": "Catalogue et demande",
+    "pages": "Rubriques de {destination}",
+    "show": "Afficher"
   },
   "signin": {
     "title": "Connexion à Founder Studio",
@@ -927,7 +929,6 @@
       "reasonKept": "Motif conservé"
     },
     "entries": {
-      "sections": "Pages du catalogue",
       "proposals": "Propositions",
       "references": "Familles et variantes",
       "schemasLink": "Schémas de catégorie",
@@ -2310,7 +2311,6 @@
     }
   },
   "cases": {
-    "sections": "Rubriques de Litiges",
     "accounts": "Comptes acheteurs",
     "cases": "Dossiers",
     "queue": {

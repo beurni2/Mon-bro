@@ -74,7 +74,7 @@ test("S02 / Vocabulaire: each term with its kind, what it stands for and its sta
   await expect(page.getByRole("region", { name: "Ni version produit ni index" })).toContainText(
     "Un alias propre à un produit se modifie dans son entrée.",
   );
-  const sections = page.getByRole("navigation", { name: "Pages du catalogue" });
+  const sections = page.getByRole("navigation", { name: "Rubriques de Catalogue" });
   await expect(sections.getByRole("link", { name: "Vocabulaire" })).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("navigation", { name: "Pages du vocabulaire" })).toHaveCount(0);
   await expect(page.getByRole("searchbox", { name: "Rechercher un terme" })).toHaveValue("");
@@ -357,7 +357,7 @@ test("S02 / Vocabulaire: a term not found, the API not answering or refusing, an
   // Support: no vocabulary among the catalog's pages, and the API's refusal if asked anyway.
   await open(page, context, "/catalogue", { getStudioOverview: "example=web-support" });
   await expect(
-    page.getByRole("navigation", { name: "Pages du catalogue" }).getByRole("link", { name: "Vocabulaire" }),
+    page.getByRole("navigation", { name: "Rubriques de Catalogue" }).getByRole("link", { name: "Vocabulaire" }),
   ).toHaveCount(0);
   await mock(context, {
     getStudioOverview: "example=web-support",
@@ -407,7 +407,7 @@ test("S02 / Vocabulaire from the keyboard alone: the search, a term and its reti
   ]) {
     await page.keyboard.press("Tab");
     await expect(
-      page.getByRole("navigation", { name: "Pages du catalogue" }).getByRole("link", { name, exact: true }),
+      page.getByRole("navigation", { name: "Rubriques de Catalogue" }).getByRole("link", { name, exact: true }),
     ).toBeFocused();
   }
   await page.keyboard.press("Tab");

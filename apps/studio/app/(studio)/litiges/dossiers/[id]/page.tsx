@@ -38,7 +38,6 @@ import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
 import { CopyButton } from "../../copy-button.tsx";
 import { MaskedPhone } from "../../masked.tsx";
-import { SupportSections } from "../../sections.tsx";
 import { fileQuery, filterOf } from "../filter.ts";
 import { CaseActions } from "./case-actions.tsx";
 import { caseIdOf, UNSENT } from "./steps.ts";
@@ -142,7 +141,6 @@ export default async function CasePage({
         ) : null}
         <p className="secondary">{t("common.refreshed", { time: when(now) })}</p>
       </PageHead>
-      <SupportSections current="cases" />
       <div className="recordgrid">
         <div className="stack">
           <AccountCard c={c} />

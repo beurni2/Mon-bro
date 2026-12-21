@@ -1,8 +1,11 @@
-// The head of a Studio page, as handoff 1's F48 and handoff 2's frames draw it: where it is
-// ("Founder Studio · Marchés"), the environment's badge on `dev` (handoff 2's check, D2: from the
-// overview's `environment`, src/viewer.ts), then the title and what follows it. The title can take
-// focus, so a step that changes the page moves focus there.
-import type { ReactNode, Ref } from "react";
+// The head of a Studio page, as handoff 1's F48, handoff 2's and handoff 4's frames draw it: where
+// it is ("Founder Studio · Marchés"), the environment's badge on `dev` (handoff 2's check, D2: from
+// the overview's `environment`, src/viewer.ts), the destination's pages when it has several
+// (./destination-tabs.tsx; handoff 4's parts 2, 7 and 8), then the title and what follows it. The
+// title can take focus, so a step that changes the page moves focus there.
+import { Suspense, type ReactNode, type Ref } from "react";
+
+import { DestinationTabs } from "./destination-tabs.tsx";
 
 export function PageHead({
   section,
@@ -25,6 +28,9 @@ export function PageHead({
         <p className="crumb">{section}</p>
         {badge === null ? null : <p className="badge">{badge}</p>}
       </div>
+      <Suspense fallback={null}>
+        <DestinationTabs />
+      </Suspense>
       <h1 ref={titleRef} tabIndex={-1}>
         {title}
       </h1>
