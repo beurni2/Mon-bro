@@ -12,6 +12,7 @@
 // - Déjà remis says when from the purchase; an unknown reservation reads introuvable (T7).
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { onlineManager } from "@tanstack/react-query";
+import { AccessibilityInfo, StyleSheet, type StyleProp, type ViewStyle } from "react-native";
 import { act, fireEvent, renderRouter, screen, testRouter } from "expo-router/testing-library";
 
 import { queryClient } from "../src/api/client.ts";
@@ -19,6 +20,7 @@ import { keys } from "../src/api/keys.ts";
 import { tb } from "../src/copy/index.ts";
 import { codeSpoken } from "../src/requests/pickupWords.ts";
 import { tooManyTitle } from "../src/screens/failures.ts";
+import { color } from "../src/ui/theme.ts";
 import {
   app,
   ben,
@@ -84,6 +86,24 @@ const text = (testID: string) => {
 
 const disabled = (testID: string) =>
   (screen.getByTestId(testID).props.accessibilityState as { disabled?: boolean } | undefined)?.disabled === true;
+
+/** The testID of what the last focus event went to. */
+const focusedOn = (focus: jest.SpiedFunction<typeof AccessibilityInfo.sendAccessibilityEvent>) => {
+  const [target, event] = focus.mock.calls.at(-1) ?? [];
+  return event === "focus" ? (target as { props?: { testID?: string } } | undefined)?.props?.testID : undefined;
+};
+
+const edge = (testID: string) =>
+  StyleSheet.flatten(screen.getByTestId(testID).props.style as StyleProp<ViewStyle>)?.borderLeftColor;
+
+/** A replacement whose answer never arrives; `made`: though the server made the new code. */
+function lostAnswer(made: boolean) {
+  reply("POST /v1/reservations/res_1/pickup-code-reissues", async (next) => {
+    if (made) next();
+    await Promise.resolve();
+    throw new TypeError("Network request failed");
+  });
+}
 
 /** Every code read, by the route the code has. */
 const codeReads = (id = "res_1") => sent("GET", `/v1/reservations/${id}/pickup-code`).length;
@@ -154,16 +174,42 @@ test("Mes réservations' « Voir mon retrait » opens B23; the code is read only
   expect(codeSpoken(PICKUP_CODE)).toContain("5, 8, 3, 1, 0, 4");
   expect(text("pickup-valid")).toBe(tb("pickup.valid", { date: "10\u00A0décembre à 8\u00A0h" }));
 
-  // Unticked, the code is hidden and its query removed; ticked again, it waits for the choice.
+  // Once the code shows, the check is said done, with no box beside the code (part 5's F07).
+  expect(screen.queryByTestId("pickup-check")).toBeNull();
+  expect(screen.getByTestId("pickup-checked")).toBeTruthy();
+  expect(screen.getByText(tb("pickup.checked"))).toBeTruthy();
+  expect(screen.getByTestId("pickup-code")).toBeTruthy();
+});
+
+test("unticked while its read is under way, the code isn't shown; ticked again, it waits for « Afficher mon code »", async () => {
+  signIn();
+  reserved();
+  await open("/retrait/res_1");
+  expect(await screen.findByTestId("pickup-ready")).toBeTruthy();
+  const slow = held();
+  reply("GET /v1/reservations/res_1/pickup-code", slow.reply);
+  await showCode();
+  expect(screen.getByText(tb("pickup.codeLoading"))).toBeTruthy();
+  // The box stays while nothing shows: unticked, the read under way is dropped and its query removed.
+  expect(checked("pickup-check")).toBe(true);
   await press("pickup-check");
+  await slow.release();
+  await settle();
+  expect(codeReads()).toBe(1);
   expect(screen.queryByTestId("pickup-digits")).toBeNull();
   expect(codeQuery()).toBeUndefined();
+  expect(inMemory()).not.toContain(PICKUP_CODE);
+  expect(checked("pickup-check")).toBe(false);
   await press("pickup-check");
   expect(screen.queryByTestId("pickup-digits")).toBeNull();
   expect(codeReads()).toBe(1);
   await press("pickup-show");
   expect(codeReads()).toBe(2);
   expect(text("pickup-digits")).toBe(PICKUP_CODE);
+  // Past the saved cache's throttle, so no save is left waiting on this test's clock for the next.
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(2_000);
+  });
 });
 
 test("the code is never kept on the phone, and once B23 closes nothing in memory holds it (T13, FQ50)", async () => {
@@ -344,32 +390,59 @@ test("« Obtenir un nouveau code » asks first, then sends once under one key an
   expect(sent("POST", "/v1/reservations/res_1/pickup-code-reissues")).toHaveLength(0);
   expect(text("pickup-digits")).toBe(PICKUP_CODE);
 
-  // The first answer is lost, though the server made a new code: the old one, void now, is hidden and
-  // the code read again, so the one shown is the one that works; the retry sends the same key.
-  reply("POST /v1/reservations/res_1/pickup-code-reissues", async (next) => {
-    next();
-    await Promise.resolve();
-    throw new TypeError("Network request failed");
-  });
+  // The first answer is lost, though the server made a new code: the code shown may no longer work, so
+  // it stays hidden and unread (part 5's F08); « Réessayer » sends the same key, then reads the code.
+  lostAnswer(true);
+  const focus = jest.spyOn(AccessibilityInfo, "sendAccessibilityEvent");
+  const said = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
+  focus.mockClear();
+  said.mockClear();
   await press("pickup-reissue");
   await press("pickup-reissue-confirm");
-  expect(screen.getByText(tb("pickup.reissueUnconfirmed"))).toBeTruthy();
+  // For a screen reader: said, and the focus on « Réessayer », the question's opener gone.
+  expect(said).toHaveBeenCalledWith(tb("pickup.reissueUnconfirmed"));
+  expect(focusedOn(focus)).toBe("pickup-reissue-retry");
   expect(world.pickupCodes.res_1).toBe(REISSUED_CODE);
-  expect(text("pickup-digits")).toBe(REISSUED_CODE);
-  expect(screen.getByTestId("pickup-reissue-ask")).toBeTruthy();
-  await press("pickup-reissue-confirm");
+  expect(screen.queryByTestId("pickup-digits")).toBeNull();
+  // The query holds no code: neither the old one nor the new.
+  expect(codeQuery()?.state.data).toBeUndefined();
+  expect(inMemory()).not.toContain(PICKUP_CODE);
+  expect(inMemory()).not.toContain(REISSUED_CODE);
+  expect(codeReads()).toBe(1);
+  expect(screen.getByTestId("pickup-code-masked")).toBeTruthy();
+  expect(screen.getByText(tb("pickup.maskedTitle"))).toBeTruthy();
+  expect(screen.getByText(tb("pickup.maskedRetryBody"))).toBeTruthy();
+  expect(screen.getByTestId("pickup-reissue-unconfirmed")).toBeTruthy();
+  expect(screen.getByText(tb("pickup.reissueUnconfirmed"))).toBeTruthy();
+  expect(screen.queryByTestId("pickup-reissue-ask")).toBeNull();
+  expect(screen.queryByTestId("pickup-reissue")).toBeNull();
+  // Nothing reads the code meanwhile, however long the buyer waits.
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(60_000);
+  });
+  expect(codeReads()).toBe(1);
+  await press("pickup-reissue-retry");
   const tries = sent("POST", "/v1/reservations/res_1/pickup-code-reissues");
   expect(tries).toHaveLength(2);
   expect(tries[1]?.key).toBe(tries[0]?.key);
   expect(world.reissues).toEqual(["res_1"]);
   expect(REISSUED_CODE).toMatch(/^[0-9]{6}$/u);
   expect(REISSUED_CODE).not.toBe(PICKUP_CODE);
+  expect(codeReads()).toBe(2);
+  // V01: the new code alone, and that the old one no longer works, on the forest edge with the check;
+  // the new code takes the focus.
   expect(text("pickup-digits")).toBe(REISSUED_CODE);
   expect(screen.getByText(tb("pickup.reissued"))).toBeTruthy();
+  expect(edge("pickup-reissue-notice")).toBe(color.forest);
+  expect(focusedOn(focus)).toBe("pickup-digits");
+  expect(screen.queryByTestId("pickup-code-masked")).toBeNull();
+  expect(screen.queryByTestId("pickup-reissue-unconfirmed")).toBeNull();
+  expect(screen.queryByTestId("pickup-reissue-retry")).toBeNull();
+  expect(screen.queryByTestId("pickup-reissue")).toBeNull();
   expect(persisted()).not.toContain(REISSUED_CODE);
 });
 
-test("a new code made while the box was unticked isn't read, and says so", async () => {
+test("while « Remplacer mon code » is sent, the code is hidden at once and the check stays done (part 5's F07, F08)", async () => {
   signIn();
   reserved();
   await open("/retrait/res_1");
@@ -379,15 +452,136 @@ test("a new code made while the box was unticked isn't read, and says so", async
   reply("POST /v1/reservations/res_1/pickup-code-reissues", slow.reply);
   await press("pickup-reissue");
   await press("pickup-reissue-confirm");
-  await press("pickup-check");
+  expect(screen.queryByTestId("pickup-digits")).toBeNull();
+  expect(screen.getByTestId("pickup-code-masked")).toBeTruthy();
+  expect(screen.queryByText(tb("pickup.maskedRetryBody"))).toBeNull();
+  expect(screen.queryByTestId("pickup-check")).toBeNull();
+  expect(screen.getByTestId("pickup-checked")).toBeTruthy();
+  await slow.release();
+  await settle();
+  expect(world.reissues).toEqual(["res_1"]);
+  expect(codeReads()).toBe(2);
+  expect(text("pickup-digits")).toBe(REISSUED_CODE);
+  expect(screen.getByText(tb("pickup.reissued"))).toBeTruthy();
+  expect(screen.queryByTestId("pickup-code-masked")).toBeNull();
+});
+
+test("a new code answered past the deadline reads no code and keeps none", async () => {
+  signIn();
+  // The server's time is 08:00: thirty seconds left.
+  reserved({ deadline: "2026-12-09T08:00:30.000Z" });
+  await open("/retrait/res_1");
+  expect(await screen.findByTestId("pickup-ready")).toBeTruthy();
+  await showCode();
+  const slow = held();
+  reply("POST /v1/reservations/res_1/pickup-code-reissues", slow.reply);
+  await press("pickup-reissue");
+  await press("pickup-reissue-confirm");
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(31_000);
+  });
   await slow.release();
   await settle();
   expect(world.reissues).toEqual(["res_1"]);
   expect(codeReads()).toBe(1);
+  expect(screen.getByTestId("pickup-expired")).toBeTruthy();
   expect(screen.queryByTestId("pickup-digits")).toBeNull();
+  expect(codeQuery()?.state.data).toBeUndefined();
+  expect(inMemory()).not.toContain(PICKUP_CODE);
+  expect(inMemory()).not.toContain(REISSUED_CODE);
+});
+
+test("a new code whose read fails says it was made, and the old one no longer works", async () => {
+  signIn();
+  reserved();
+  await open("/retrait/res_1");
+  expect(await screen.findByTestId("pickup-ready")).toBeTruthy();
+  await showCode();
+  reply("GET /v1/reservations/res_1/pickup-code", refusal(429, "RATE_LIMITED", { retry_after_seconds: 42 }));
+  await press("pickup-reissue");
+  await press("pickup-reissue-confirm");
+  expect(world.reissues).toEqual(["res_1"]);
+  expect(codeReads()).toBe(2);
+  expect(screen.queryByTestId("pickup-digits")).toBeNull();
+  expect(inMemory()).not.toContain(PICKUP_CODE);
   expect(screen.getByText(tb("pickup.reissuedHidden"))).toBeTruthy();
   expect(screen.queryByText(tb("pickup.reissued"))).toBeNull();
+  // The read's own failure, with its wait, and its « Réessayer ».
+  expect(screen.getByTestId("pickup-code-failed")).toBeTruthy();
+  expect(screen.getByText(tooManyTitle(42))).toBeTruthy();
 });
+
+test("with no answer to « Réessayer » either, the code stays hidden and unread, said again, and the same key goes (T54)", async () => {
+  signIn();
+  reserved();
+  await open("/retrait/res_1");
+  expect(await screen.findByTestId("pickup-ready")).toBeTruthy();
+  await showCode();
+  lostAnswer(false);
+  lostAnswer(false);
+  // Already a mock in jest's setup: its calls from earlier tests cleared.
+  const said = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
+  said.mockClear();
+  await press("pickup-reissue");
+  await press("pickup-reissue-confirm");
+  await press("pickup-reissue-retry");
+  const tries = sent("POST", "/v1/reservations/res_1/pickup-code-reissues");
+  expect(tries).toHaveLength(2);
+  expect(tries[1]?.key).toBe(tries[0]?.key);
+  expect(said.mock.calls.filter(([words]) => words === tb("pickup.reissueUnconfirmed"))).toHaveLength(2);
+  expect(screen.getByTestId("pickup-code-masked")).toBeTruthy();
+  expect(screen.queryByTestId("pickup-digits")).toBeNull();
+  expect(codeReads()).toBe(1);
+
+  // Offline, B23 shows what it kept, its code masked (F48), nothing sent or read; back online, the
+  // replacement still waits for « Réessayer ».
+  await act(() => {
+    onlineManager.setOnline(false);
+  });
+  await settle();
+  expect(screen.getByTestId("pickup-masked")).toBeTruthy();
+  expect(screen.queryByTestId("pickup-reissue-retry")).toBeNull();
+  await act(() => {
+    onlineManager.setOnline(true);
+  });
+  await settle();
+  expect(screen.getByTestId("pickup-code-masked")).toBeTruthy();
+  expect(screen.getByTestId("pickup-reissue-retry")).toBeTruthy();
+  expect(codeReads()).toBe(1);
+  await press("pickup-reissue-retry");
+  expect(world.reissues).toEqual(["res_1"]);
+  expect(text("pickup-digits")).toBe(REISSUED_CODE);
+  expect(sent("POST", "/v1/reservations/res_1/pickup-code-reissues").every((one) => one.key === tries[0]?.key)).toBe(
+    true,
+  );
+});
+
+test.each([
+  ["refused on its merits", refusal(422, "INVALID_REQUEST"), tb("pickup.reissueFailed")],
+  ["limited", refusal(429, "RATE_LIMITED", { retry_after_seconds: 42 }), tooManyTitle(42)],
+])(
+  "after a try with no answer, « Réessayer » %s made no code: the code there is read again and shown",
+  async (_how, answer, words) => {
+    signIn();
+    reserved();
+    await open("/retrait/res_1");
+    expect(await screen.findByTestId("pickup-ready")).toBeTruthy();
+    await showCode();
+    lostAnswer(false);
+    reply("POST /v1/reservations/res_1/pickup-code-reissues", answer);
+    await press("pickup-reissue");
+    await press("pickup-reissue-confirm");
+    expect(screen.getByTestId("pickup-code-masked")).toBeTruthy();
+    await press("pickup-reissue-retry");
+    expect(world.reissues).toHaveLength(0);
+    expect(screen.queryByTestId("pickup-code-masked")).toBeNull();
+    expect(screen.queryByTestId("pickup-reissue-unconfirmed")).toBeNull();
+    expect(codeReads()).toBe(2);
+    expect(text("pickup-digits")).toBe(PICKUP_CODE);
+    expect(screen.getByText(words)).toBeTruthy();
+    expect(screen.getByTestId("pickup-reissue")).toBeTruthy();
+  },
+);
 
 test("a new code answered after B23 closed reads no code: the code is read on B23 alone", async () => {
   signIn();

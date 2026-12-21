@@ -14,6 +14,10 @@
 //   suspendue, and, built from components, the reservation to collect (F43 without its notice), with
 //   "Annuler ma réservation" asked first, collected, resolved and held by a case. "Voir mon retrait"
 //   (B23, slice 8a) opens Mon retrait; F43's "Ouvrir un dossier d’assistance" is B30's (slice 10).
+// Part 5 of handoff 4 (docs/plans/stage-2a-app-frames.md, 8.5a) draws the reservation again (F01 to
+// F04): the product's condition in semibold, a second line of hours in the small type, « Voir la
+// conversation » outlined and « Annuler ma réservation » a text button, the question on the neutral
+// edge with « Garder ma réservation » outlined, a try with no answer in part 3's notice look.
 // Every word comes from src/requests/reservationWords.ts or matchWords.ts; these screens only draw it.
 import type { ComponentRef, ReactNode, Ref } from "react";
 import { StyleSheet, useWindowDimensions, View, type Pressable } from "react-native";
@@ -22,12 +26,11 @@ import type { BuyerEntry } from "../api/requests.ts";
 import { tb } from "../copy/index.ts";
 import type { Said } from "../requests/matchWords.ts";
 import { Button } from "../ui/Button.tsx";
-import { Badge, Card, FailurePanel, Rows, StatusCard } from "../ui/Card.tsx";
+import { Badge, Card, FailurePanel, Notice, Rows, StatusCard } from "../ui/Card.tsx";
 import { CheckRow } from "../ui/Choice.tsx";
 import { Icon } from "../ui/Icon.tsx";
-import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
-import { color, radius } from "../ui/theme.ts";
+import { color, font, radius } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 import { MediaHead } from "./Find.tsx";
 import { DateLine } from "./Publish.tsx";
@@ -74,8 +77,9 @@ export type ChangedView = {
 export type StockView = { title: string; rows: readonly RowView[]; badge: string };
 
 /** A notice under the review: a reservation sent and not answered (the same key is sent again), or
- * too many tries. */
-export type ReviewNotice = { title: string; body: string } | null;
+ * too many tries (`wait`, its title saying the wait, with no body). Part 3's notice look either way
+ * (part 5's F03): the clock, the neutral edge; a try with no answer keeps its clock in the circle. */
+export type ReviewNotice = { title: string; body: string | null; wait: boolean } | null;
 
 type ReviewProps = {
   onBack: () => void;
@@ -96,13 +100,14 @@ type ReviewProps = {
   onOthers: () => void;
 };
 
-/** The reserved product's head (part 5's F01 to F03): its title and lines beside its photo. */
+/** The reserved product's head (part 5's F01 to F03): its title and lines beside its photo, the
+ * condition and quantity in semibold (`.mediahead .fine`). */
 function ProductHead({ product, testID }: { product: ProductView; testID: string }) {
   return (
     <MediaHead photo={product.photo} testID={testID}>
       <Txt variant="section">{product.title}</Txt>
-      {product.lines.map((line) => (
-        <Txt key={line} variant="sub">
+      {product.lines.map((line, index) => (
+        <Txt key={line} variant="sub" style={index === 1 ? styles.semibold : undefined}>
           {line}
         </Txt>
       ))}
@@ -110,20 +115,22 @@ function ProductHead({ product, testID }: { product: ProductView; testID: string
   );
 }
 
-/** F37's forest card: « À payer au retrait », the amount, « Rien à payer maintenant. ». */
-export function PayCard({ pay }: { pay: Said }) {
+/** F37's forest card: « À payer au retrait », the amount, « Rien à payer maintenant. »; at the counter
+ * (B23, part 5's F07) without the last line (`atCounter`; its `pay` heard without it too: `dueOf`). */
+export function PayCard({ pay, atCounter = false }: { pay: Said; atCounter?: boolean }) {
   return (
     <View style={styles.pay} accessible accessibilityLabel={pay.spoken} testID="reserve-pay">
       <Txt tone="cream">{tb("reserve.payTitle")}</Txt>
       <Txt variant="amount" tone="cream" testID="reserve-pay-amount">
         {pay.text}
       </Txt>
-      <Txt tone="cream">{tb("reserve.payNothing")}</Txt>
+      {atCounter ? null : <Txt tone="cream">{tb("reserve.payNothing")}</Txt>}
     </View>
   );
 }
 
-/** The branch's card: its name and zone, the address with its pin, the landmark, the week. */
+/** The branch's card: its name and zone, the address with its pin, the landmark, the week: its first
+ * line beside the clock, the others in the small type under it (part 5's F01, F03, F07). */
 export function PickupCard({ pickup }: { pickup: PickupView }) {
   return (
     <Card testID="reserve-pickup">
@@ -135,12 +142,18 @@ export function PickupCard({ pickup }: { pickup: PickupView }) {
         <Txt style={styles.grow}>{pickup.address}</Txt>
       </View>
       {pickup.landmark ? <Txt variant="sub">{pickup.landmark}</Txt> : null}
-      {pickup.hours.map((line, index) => (
-        <View key={line} style={styles.inline}>
-          {index === 0 ? <Icon name="clock" color={color.forest} /> : <View style={styles.iconRoom} />}
-          <Txt style={styles.grow}>{line}</Txt>
-        </View>
-      ))}
+      {pickup.hours.map((line, index) =>
+        index === 0 ? (
+          <View key={line} style={styles.inline}>
+            <Icon name="clock" color={color.forest} />
+            <Txt style={styles.grow}>{line}</Txt>
+          </View>
+        ) : (
+          <Txt key={line} variant="sub">
+            {line}
+          </Txt>
+        ),
+      )}
     </Card>
   );
 }
@@ -210,6 +223,7 @@ export function ReservationReview(props: ReviewProps) {
   ) : review ? (
     <>
       <Button
+        kind={props.unconfirmed ? "secondary" : "primary"}
         label={props.unconfirmed ? tb("reserve.retry") : tb("reserve.action")}
         onPress={props.onReserve}
         busy={props.busy}
@@ -303,14 +317,23 @@ export function ReservationReview(props: ReviewProps) {
             </>
           )}
           <PickupCard pickup={review.pickup} />
+          {/* How long the hold lasts isn't said while nobody knows if it was made (part 5's F03). */}
           <Deadline
             deadline={review.deadline}
-            lines={changed ? [tb("reserve.deadlineEnds")] : [tb("reserve.deadlineEnds"), review.hold]}
+            lines={
+              changed || props.unconfirmed ? [tb("reserve.deadlineEnds")] : [tb("reserve.deadlineEnds"), review.hold]
+            }
           />
           {notice ? (
-            <StatusCard icon="warning" title={notice.title} edge="warn" testID="reserve-notice">
-              <Txt>{notice.body}</Txt>
-            </StatusCard>
+            <FailurePanel
+              look="notice"
+              tone={notice.wait ? "wait" : "stopped"}
+              icon="clock"
+              title={notice.title}
+              testID="reserve-notice"
+            >
+              {notice.body ?? undefined}
+            </FailurePanel>
           ) : null}
           {changed ? (
             <CheckRow
@@ -403,7 +426,9 @@ export function ReservationPage(props: PageProps) {
       {stale}
       {stopped?.kind === "loading" ? <Txt variant="sub">{tb("reserve.pageLoading")}</Txt> : null}
       {stopped?.kind === "gone" ? (
-        <StatusCard icon="info" title={tb("reserve.gone")} testID="reservation-gone" />
+        <Notice icon="info" testID="reservation-gone">
+          {tb("reserve.gone")}
+        </Notice>
       ) : null}
       {stopped?.kind === "offline" ? (
         <FailurePanel tone="stopped" icon="offline" title={tb("reserve.pageFailed")} testID="reservation-offline">
@@ -479,11 +504,12 @@ export function ReservationPage(props: PageProps) {
               />
             </Card>
           ) : null}
-          {onConversation ? (
-            <Link
+          {/* Not while the cancellation is asked: one question at a time (part 5's F02). */}
+          {onConversation && !cancel.asking ? (
+            <Button
+              kind="secondary"
               label={tb("reserve.conversation")}
               onPress={onConversation}
-              chevron
               testID="reservation-conversation"
             />
           ) : null}
@@ -492,7 +518,7 @@ export function ReservationPage(props: PageProps) {
           ) : null}
           {cancel.offered && !cancel.asking ? (
             <Button
-              kind="secondary"
+              kind="text"
               label={tb("reserve.cancel")}
               onPress={cancel.onAsk}
               disabled={offline || cancel.busy}
@@ -501,7 +527,7 @@ export function ReservationPage(props: PageProps) {
             />
           ) : null}
           {cancel.offered && cancel.asking ? (
-            <StatusCard icon="warning" title={tb("reserve.cancelTitle")} edge="warn" testID="reservation-cancel-ask">
+            <StatusCard icon="warning" title={tb("reserve.cancelTitle")} testID="reservation-cancel-ask">
               <Txt>{tb("reserve.cancelBody")}</Txt>
               <Button
                 label={tb("reserve.cancelConfirm")}
@@ -512,7 +538,7 @@ export function ReservationPage(props: PageProps) {
                 testID="reservation-cancel-confirm"
               />
               <Button
-                kind="text"
+                kind="secondary"
                 label={tb("reserve.cancelKeep")}
                 onPress={cancel.onKeep}
                 disabled={cancel.busy}
@@ -531,8 +557,7 @@ const styles = StyleSheet.create({
   stack: { gap: 4 },
   grow: { flex: 1 },
   inline: { flexDirection: "row", alignItems: "center", gap: 8 },
-  iconRoom: { width: 22 },
-  semibold: { fontWeight: "600" },
+  semibold: { fontFamily: font.semibold },
   struck: { textDecorationLine: "line-through" },
   beforeAfter: { flexDirection: "row", flexWrap: "wrap", gap: 12, alignItems: "flex-end" },
   pay: { backgroundColor: color.forest, borderRadius: radius.card, padding: 16, gap: 4 },
