@@ -36,11 +36,12 @@ export async function environmentBadge(): Promise<string | null> {
 }
 
 /** True when the API says the month's AI budget is reached, so no model is called until the next
- * month whatever the AI switches say (ai §15.3; FQ98); false otherwise, or when the overview didn't
- * answer. */
-export async function aiStoppedOf(): Promise<boolean> {
+ * month whatever the AI switches say (ai §15.3; FQ98); false when it says otherwise; null when the
+ * overview didn't answer, so a page claims neither. */
+export async function aiStoppedOf(): Promise<boolean | null> {
   const result = await overview();
-  return result?.ok === true && result.data.ai_spending?.stopped === true;
+  if (result?.ok !== true) return null;
+  return result.data.ai_spending?.stopped === true;
 }
 
 /** The API's environment, or null when the overview didn't answer: on `dev`, paid joins run only

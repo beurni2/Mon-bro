@@ -8,7 +8,7 @@
 // here; that the test adapter answers is read from the providers.
 import type { AiModelsBody, AiSpendingBody } from "./api.ts";
 import { isInstant } from "./instant.ts";
-import { t, type StringKey } from "./strings.ts";
+import { t } from "./strings.ts";
 
 const NNBSP = "\u202F";
 const NBSP = "\u00A0";
@@ -214,25 +214,16 @@ export function lastCrossed(
   return crossed.at(-1) ?? null;
 }
 
-/** S01's line once a threshold is crossed (FQ98): its words, and whether inference stopped; null
- * with no line, and for a line the contract doesn't allow, so the overview shows without it. */
-export function spendingLine(value: unknown): {
-  readonly title: string;
-  readonly body: StringKey;
-  readonly stopped: boolean;
-} | null {
+/** S01's line once a threshold is crossed (FQ98; handoff 4's part 2, F01: one line, not a card): its
+ * words, and whether inference stopped; null with no line, and for a line the contract doesn't
+ * allow, so the overview shows without it. What a threshold means is the budget's to say. */
+export function spendingLine(value: unknown): { readonly title: string; readonly stopped: boolean } | null {
   if (!isRecord(value) || !isMonth(value["month"]) || typeof value["stopped"] !== "boolean") return null;
   const threshold = oneOf(AI_THRESHOLDS, value["threshold"]);
   if (threshold === null) return null;
   const month = monthWords(value["month"]);
-  if (value["stopped"])
-    return { title: t("ai.line.stoppedTitle", { month }), body: "ai.line.stoppedBody", stopped: true };
-  return {
-    title: t("ai.line.crossedTitle", { month, threshold: thresholdWords(threshold) }),
-    // At 100 %, the line doesn't say again what happens at 100 %.
-    body: threshold === 100 ? "ai.line.reachedBody" : "ai.line.crossedBody",
-    stopped: false,
-  };
+  if (value["stopped"]) return { title: t("ai.line.stoppedTitle", { month }), stopped: true };
+  return { title: t("ai.line.crossedTitle", { month, threshold: thresholdWords(threshold) }), stopped: false };
 }
 
 export const roleWords = (role: AiRole): string => t(`ai.role.${role}`);

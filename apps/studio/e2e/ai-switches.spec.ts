@@ -3,8 +3,10 @@
 // off where no switch is set; a preview that counts nobody and says what goes on without it; the
 // change made with a reason, and its way back; turning one on outside `dev` refused before any
 // reason (AI_LOCKED), as F38 refuses paid joins; and the history naming each AI change for Mon
-// Bro. Built from components while handoff 4's part 2 has no frame for it (T50).
-import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+// Bro. The table and the preview as handoff 4's part 2 draws them (F02 to F04; slice 6.2a of
+// docs/plans/stage-2a-web-frames.md): each workflow's switch apart from what it does now, the budget's
+// stop above them, and a preview of what stops, what stays and how to go back.
+import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
 
 import { accessible, mock, plant, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
 
@@ -36,8 +38,12 @@ const title = (page: Page) => page.getByRole("heading", { level: 1 });
 const reasonField = (page: Page) => page.getByRole("textbox", { name: "Motif de la décision" });
 const sent = async (path: string) => (await seenByApi()).filter((r) => r.path.split("?")[0] === path);
 const aiTable = (page: Page) => page.getByRole("table", { name: "Les traitements d’IA, pour tout Mon Bro" });
+/** A workflow's "Prévisualiser", named by the change it previews. */
 const change = (page: Page, verb: "Activer" | "Désactiver", feature: string) =>
-  page.getByRole("button", { name: `${verb} ${feature} pour tout Mon Bro`, exact: true });
+  page.getByRole("button", {
+    name: `Prévisualiser ${verb === "Activer" ? "l’activation" : "la désactivation"} de ${feature} pour tout Mon Bro`,
+    exact: true,
+  });
 
 const AI = [
   "Guidage de Trouve-moi ça",
@@ -46,22 +52,27 @@ const AI = [
   "Indexation sémantique du catalogue",
 ];
 
+/** A shown element's box; the test fails where it has none. */
+async function box(locator: Locator): Promise<{ x: number; y: number; width: number; height: number }> {
+  const found = await locator.boundingBox();
+  if (found === null) throw new Error("The element has no box: it isn't shown.");
+  return found;
+}
+
 test("the AI workflows have a table of their own, each off where no switch is set, and none is a market feature (ai §17; T69)", async ({
   page,
   context,
 }) => {
   await open(page, context, "/parametres/interrupteurs", { listFeatureSwitches: "example=web-switches" });
   const region = page.getByRole("region", { name: "Intelligence artificielle", exact: true });
-  await expect(region).toContainText(
-    /Chaque\straitement\sd’IA\sreste\sdésactivé\spour\stout\sMon\sBro\stant\squ’un\sinterrupteur\sne\sl’active\spas\.\sQuand\sil\sest\sdésactivé,\sle\sformulaire,\sla\srecherche\spar\smots-clés\set\stoutes\sles\stransactions\scontinuent\./u,
-  );
+  // F02: the scope, Mon Bro as a whole on this environment, then each workflow's switch ("Aucun"
+  // where none is set), what it does now, and its preview.
+  await expect(region).toContainText("Portée IA · tout Mon Bro · environnement dev");
   const rows = aiTable(page).getByRole("row");
   await expect(rows).toHaveCount(5);
-  await expect(rows.nth(0)).toContainText(/Traitement\s*État\s*Depuis\s*Changement/u);
+  await expect(rows.nth(0)).toHaveText(/^Traitement\s*Interrupteur\s*État\seffectif\s*Changement$/u);
   for (const [index, feature] of AI.entries()) {
-    await expect(rows.nth(index + 1)).toContainText(
-      new RegExp(`${feature}\\s*Désactivé\\s·\\saucun\\sinterrupteur\\s*Aucun\\schangement\\s*Activer`, "u"),
-    );
+    await expect(rows.nth(index + 1)).toHaveText(new RegExp(`^${feature}\\s*Aucun\\s*Désactivé\\s*Prévisualiser`, "u"));
     await expect(change(page, "Activer", feature)).toBeVisible();
   }
   // The market features keep their own tables, and a new switch offers none of the AI workflows: each
@@ -81,11 +92,10 @@ test("the AI workflows have a table of their own, each off where no switch is se
   // The contract's own list: three on since 1 December, the voice turned off at 08:40.
   await mock(context, { listFeatureSwitches: "example=ai" });
   await page.goto("/parametres/interrupteurs");
-  await expect(rows.nth(1)).toContainText(
-    /Guidage\sde\sTrouve-moi\sça\s*Activé\s*1er\sdécembre\sà\s10\s+h\s*Désactiver/u,
-  );
-  await expect(rows.nth(3)).toContainText(/Transcription\svocale\s*Désactivé\s*2\sdécembre\sà\s08:40\s*Activer/u);
-  await expect(rows.nth(4)).toContainText(/Indexation\ssémantique\sdu\scatalogue\s*Activé\s*1er\sdécembre\sà\s10\s+h/u);
+  await expect(rows.nth(1)).toHaveText(/^Guidage\sde\sTrouve-moi\sça\s*Activé\s*En\sservice\s*Prévisualiser/u);
+  await expect(rows.nth(3)).toHaveText(/^Transcription\svocale\s*Désactivé\s*Désactivé\s*Prévisualiser/u);
+  await expect(rows.nth(4)).toHaveText(/^Indexation\ssémantique\sdu\scatalogue\s*Activé\s*En\sservice/u);
+  await expect(change(page, "Activer", "Transcription vocale")).toBeVisible();
   await expect(change(page, "Désactiver", "Guidage des boutiques")).toBeVisible();
   await accessible(page);
   await shoot(page, "S14-interrupteurs-ia");
@@ -93,9 +103,7 @@ test("the AI workflows have a table of their own, each off where no switch is se
   await mock(context, { listFeatureSwitches: "example=web-switches-none" });
   await page.goto("/parametres/interrupteurs");
   await expect(aiTable(page).getByRole("row")).toHaveCount(5);
-  await expect(aiTable(page).getByRole("row").nth(3)).toContainText(
-    /Transcription\svocale\s*Désactivé\s·\saucun\sinterrupteur/u,
-  );
+  await expect(aiTable(page).getByRole("row").nth(3)).toHaveText(/^Transcription\svocale\s*Aucun\s*Désactivé/u);
 });
 
 test("turning an AI workflow off previews what goes on without it, counting nobody; the change is made with a reason and leads back (T69)", async ({
@@ -107,16 +115,42 @@ test("turning an AI workflow off previews what goes on without it, counting nobo
   await expect(title(page)).toHaveText("Prévisualiser un interrupteur");
   await expect(title(page)).toBeFocused();
   await expect(page.getByText("Transcription vocale · Mon Bro", { exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Changement envisagé" })).toContainText(
-    /Avant\s*Activé\s*Après\s*Désactivé\s*Prise\sd’effet\s*À\sla\sconfirmation/u,
+  // F04: the change and its reason in one card, the way back under it; beside them what stops, what
+  // stays and what the budget and the environment still decide.
+  const asked = page.getByRole("region", { name: "Changement envisagé" });
+  await expect(asked).toContainText(
+    /^Changement\senvisagé\s*Environnement\s*dev\s*Avant\s*Activé\s*Après\s*Désactivé\s*Prise\sd’effet\s*À\sla\sconfirmation/u,
   );
-  const impact = page.getByRole("region", { name: "Impact prévu" });
-  await expect(impact).toHaveText(
-    /^Impact\sprévu\s*Portée\s:\stout\sMon\sBro\.\sCe\schangement\sne\sse\scompte\sni\sen\sboutiques,\sni\sen\sacheteurs,\sni\sen\sdemandes\.\s*La\stranscription\svocale\ssera\ssuspendue\.\sLes\senregistrements\svocaux\sen\sattente\sseront\ssupprimés\ssans\sêtre\stranscrits,\set\sla\ssaisie\sau\sclavier\sreste\sdisponible\.$/u,
+  await expect(asked.getByRole("textbox", { name: "Motif de la décision" })).toBeVisible();
+  await expect(asked.getByRole("button", { name: "Enregistrer la modification" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Pour le réactiver" })).toHaveText(
+    /^Pour\sle\sréactiver\s*Revenez\saux\sinterrupteurs,\sprévisualisez\sle\schangement\sinverse,\spuis\sconfirmez-le\savec\sun\smotif\.$/u,
   );
+  await expect(page.getByRole("region", { name: "Ce qui s’arrête" })).toHaveText(
+    /^Ce\squi\ss’arrête\s*La\stranscription\svocale\ssera\ssuspendue\.\sLes\senregistrements\svocaux\sen\sattente\sseront\ssupprimés\ssans\sêtre\stranscrits\.$/u,
+  );
+  await expect(page.getByRole("region", { name: "Ce qui reste disponible" })).toHaveText(
+    /^Ce\squi\sreste\sdisponible\s*La\ssaisie\sau\sclavier\sreste\sdisponible\.$/u,
+  );
+  // What it stops comes first in the page's order, read before the reason and the confirmation; from
+  // 960 points it stands at the right of the change, as F04 draws it.
+  const headings = await page.locator("main h2").allTextContents();
+  expect(headings.indexOf("Ce qui s’arrête")).toBeGreaterThanOrEqual(0);
+  expect(headings.indexOf("Ce qui s’arrête")).toBeLessThan(headings.indexOf("Changement envisagé"));
+  const stops = await box(page.getByRole("region", { name: "Ce qui s’arrête" }));
+  const card = await box(asked);
+  expect(stops.x).toBeGreaterThan(card.x + card.width);
+  expect(stops.y).toBeLessThanOrEqual(card.y + 1);
+  await expect(
+    page.getByText(
+      "Une activation reste sans effet sur les appels tant que le budget IA du mois est atteint. Hors dev, une activation est refusée.",
+    ),
+  ).toBeVisible();
   // No count, and none of the market features' words: nothing is kept "historique" by an AI switch.
-  await expect(impact).not.toContainText("Boutiques concernées");
-  await expect(impact).not.toContainText("Les enregistrements historiques restent consultables.");
+  await expect(page.getByRole("region", { name: "Impact prévu" })).toHaveCount(0);
+  await expect(page.locator("main")).not.toContainText("Boutiques concernées");
+  await expect(page.locator("main")).not.toContainText("Les enregistrements historiques restent consultables.");
+  await expect(page.getByRole("region", { name: "Étape suivante" })).toHaveCount(0);
   await expect(page.getByText(/^Aperçu\svalable\sencore\s\d+\s+min/u)).toBeVisible();
   await accessible(page);
   await shoot(page, "S14-interrupteurs-ia-apercu");
@@ -170,10 +204,14 @@ test("turning an AI workflow on says what reaches the model on dev and that the 
   await expect(page.getByRole("region", { name: "Changement envisagé" })).toContainText(
     /Avant\s*Désactivé\s*Après\s*Activé/u,
   );
-  const impact = page.getByRole("region", { name: "Impact prévu" });
+  await expect(page.getByRole("region", { name: "Pour le désactiver" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Ce qui s’arrête" })).toHaveCount(0);
+  const impact = page.getByRole("region", { name: "Ce qui s’active" });
   await expect(impact).toContainText(
     /Ce\straitement\ssera\sactivé\spour\stout\sMon\sBro\.\sSur\sdev,\sseuls\sles\scas\ssynthétiques\sde\sl’évaluation\satteignent\sle\smodèle\s;\sles\sessais\sfaits\sdans\sl’app\sreçoivent\sdes\sréponses\ssimulées\.\sUne\sfois\sle\sbudget\sIA\sdu\smois\satteint,\saucun\smodèle\sn’est\sappelé\savant\sle\smois\ssuivant\./u,
   );
+  // Its own words already say the budget stops it: F04's note is the turning off's alone.
+  await expect(page.getByText(/^Une\sactivation\sreste\ssans\seffet/u)).toHaveCount(0);
   // The platform is the widest scope there is: nothing narrower to say about it.
   await expect(page.getByText(/^Une\sportée\splus\sétroite\sne\speut\sque\sfermer/u)).toHaveCount(0);
   await accessible(page);
@@ -201,7 +239,11 @@ test("outside dev, turning an AI workflow on is refused before any reason, and t
     listFeatureSwitches: "example=web-switches",
     previewFeatureSwitch: "code=409, example=AI_LOCKED",
   });
-  // The list already says turning one on is refused outside dev, and turning one off is not.
+  // The list already says turning one on is refused outside dev, and turning one off is not; its
+  // scope names production in words, as the preview does.
+  await expect(page.getByRole("region", { name: "Intelligence artificielle", exact: true })).toContainText(
+    "Portée IA · tout Mon Bro · production",
+  );
   await expect(page.getByRole("region", { name: "Intelligence artificielle", exact: true })).toContainText(
     /Hors\sdev,\sactiver\sun\straitement\sest\srefusé\sjusqu’à\sl’accord\spour\sla\sproduction\s;\sle\sdésactiver\sreste\spossible\./u,
   );
@@ -397,6 +439,7 @@ test("the month's AI budget reached stops every workflow whatever its switch say
 }) => {
   await open(page, context, "/parametres/interrupteurs", { getStudioOverview: "example=web-overview-ai-stopped" });
   const region = page.getByRole("region", { name: "Intelligence artificielle", exact: true });
+  // F02: the stop above the table, with the way to the budget.
   await expect(region.getByRole("region", { name: "Budget IA du mois atteint" })).toHaveText(
     /^Budget\sIA\sdu\smois\satteint\s*Aucun\smodèle\sn’est\sappelé\savant\sle\smois\ssuivant,\smême\spour\sun\straitement\sactivé\sici\.\sLe\sformulaire,\sla\srecherche\spar\smots-clés\set\stoutes\sles\stransactions\scontinuent\.\s*Voir\sle\sbudget\sIA$/u,
   );
@@ -404,18 +447,30 @@ test("the month's AI budget reached stops every workflow whatever its switch say
     "href",
     "/parametres/ia/budget",
   );
-  // Each workflow on says the budget stopped it; the change it offers is still its switch's.
+  // Each workflow's switch stays as it is; what it does now says the budget stopped it, and the
+  // change it offers is still its switch's.
   const rows = aiTable(page).getByRole("row");
-  for (const index of [1, 2, 3, 4]) {
-    await expect(rows.nth(index)).toContainText(
-      /Activé\s·\sarrêté\spar\sle\sbudget\s*1er\sdécembre\sà\s10\s+h\s*Désactiver/u,
+  for (const [index, feature] of AI.entries()) {
+    await expect(rows.nth(index + 1)).toHaveText(
+      new RegExp(`^${feature}\\s*Activé\\s*Arrêté\\spar\\sle\\sbudget\\s*Prévisualiser`, "u"),
     );
   }
+  await expect(change(page, "Désactiver", "Transcription vocale")).toBeVisible();
+  // A workflow off says the budget is reached too.
+  await mock(context, { getStudioOverview: "example=web-overview-ai-stopped", listFeatureSwitches: "example=ai" });
+  await page.goto("/parametres/interrupteurs");
+  await expect(rows.nth(3)).toHaveText(/^Transcription\svocale\s*Désactivé\s*Désactivé\s·\sbudget\satteint/u);
   await accessible(page);
   await shoot(page, "S14-interrupteurs-ia-budget-atteint", ["390", "1280"]);
   // Under the budget, no such card.
   await mock(context, SWITCHES);
   await page.goto("/parametres/interrupteurs");
   await expect(page.getByRole("region", { name: "Budget IA du mois atteint" })).toHaveCount(0);
-  await expect(rows.nth(1)).toContainText(/Guidage\sde\sTrouve-moi\sça\s*Activé\s*1er/u);
+  await expect(rows.nth(1)).toHaveText(/^Guidage\sde\sTrouve-moi\sça\s*Activé\s*En\sservice/u);
+  // Not knowing whether the budget stopped them (the overview didn't answer), each row says only
+  // what its switch says, and there's no band.
+  await mock(context, { ...SWITCHES, getStudioOverview: "code=502" });
+  await page.goto("/parametres/interrupteurs");
+  await expect(page.getByRole("region", { name: "Budget IA du mois atteint" })).toHaveCount(0);
+  await expect(rows.nth(1)).toHaveText(/^Guidage\sde\sTrouve-moi\sça\s*Activé\s*Activé\s*Prévisualiser/u);
 });

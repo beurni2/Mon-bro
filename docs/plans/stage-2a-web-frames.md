@@ -9,7 +9,9 @@ Handoff 4 brought 120 web states `received 4`: part 2's 20 (Stage 2A: S01's budg
 | Part | Branch | What | Frames |
 |---|---|---|---|
 | 6.1 | `web/st2a-frames` (this plan) | Studio's navigation: each destination's pages as tabs above the title, a page selector on a narrow screen, the rail's seven destinations alone | part 2's notes ("Place des nouvelles pages") and every frame of parts 2, 7 and 8 |
-| 6.2 | `web/st2a-frames-ai` | Part 2's 20 Stage 2A states | part 2's F01 to F27 |
+| 6.2a | `web/st2a-frames-ai` | Part 2's S01 budget line and S14's AI pages: 7 states | part 2's F01 to F10 |
+| 6.2b | named when it starts | Part 2's S13: 6 states | part 2's F11 to F17 |
+| 6.2c | named when it starts | Part 2's S02 vocabulary and indexing: 7 states | part 2's F18 to F27 |
 | 6.3a, 6.3b | named when each starts | Part 7's 59 S02 states, in two halves | part 7 |
 | 6.4 | named when it starts | Part 8's 41 states: S01, S04, S05 and W03 | part 8 |
 
@@ -38,3 +40,21 @@ Boutiques and Demandes et offres have one page each: no tabs, as part 8's S05 fr
 - **The rail** loses its sub-pages; Marchés opens the overview and Paramètres the first page the roles may read, as now.
 - **Tests:** a unit test of the model (every page Studio has placed, so a new page fails until it is; each page's roles; Paramètres' link); `e2e/navigation.spec.ts` (the tabs, their marks, the roles, the switch at 960 points, the narrow selector at 390 with and without scripts, `/rubrique`'s answers, the skeleton), the specs that named "Pages du catalogue" or tabbed past the chips, axe; the whole suite (the rail changes).
 - **Inventory:** the shell isn't a state; the rows that named the rail's sub-pages or the chips say the tabs.
+
+## 6.2a: S01's budget line and S14's AI pages
+
+Written on 21 December 2026, from `main` at `47c2b7e` (this lane's PR #239). Part 2 is three pages' worth of different screens, so 6.2 goes in three PRs, smallest review first. 6.2a takes F01 to F10, seven inventory states; each page's own skeleton, refusal and failure states keep their place.
+
+| Frame | State | What changes |
+|---|---|---|
+| F01 | S01 / Bureau / budget IA | The warning card becomes F01's line under the title: the icon, in ink as F01 draws it at 100 %, its words, "Voir le budget IA" at the right, a rule below. No amounts: the overview's line carries the month, the threshold and the stop, nothing more. |
+| F02, F03 | S14 / Interrupteurs / IA | The AI table becomes F02's (where the overview didn't answer, the effect is the switch's own word, never "En service"): Traitement, Interrupteur (a badge, "Aucun" where none is set), État effectif ("En service", "Désactivé", "Arrêté par le budget", "Désactivé · budget atteint"), Changement ("Prévisualiser", its hidden words naming the change). The scope line above it; at the stop, F02's band (lock, Studio's words, "Voir le budget IA"). Below 960 points, F03's cards of pairs. "Depuis" and the rule line go, as F02 draws. The table stays in the switches page: F02's chips stand for the market features, which keep their own frame (handoff 3's F41). |
+| F04 | S14 / Interrupteurs / IA / Aperçu | F04's columns for an AI workflow: "Changement envisagé" with Environnement, Avant, Après, Prise d’effet, and the reason and the confirmation in the same card; the way back below it; at the right what stops (or starts), what stays, the budget's note (turning off only: turning on, its own words say it), the access card. What it does comes first in the page's order, read before the confirmation, and placed at the right from 960 points. The market features' preview keeps its own frame (handoff 2's F45). No "État demandé" select: Studio previews the one change chosen in the table. |
+| F05, F06 | S14 / IA / Modèles et consignes | F05's tables (Rôle, Modèle, Fournisseur with its date under it; Mode, Consigne, Schéma de réponse), F06's cards, "Lecture seule" as a line, and a line while the budget stopped every call. Models as the API names them; "Version n", since the contract has no prompt ids. |
+| F07 | … / Adaptateur de test | F07's strip above the tables. No cost figure: the page shows none. |
+| F08, F09 | S14 / IA / Budget | F08's month card (limit at the left, spent at the right, "Part utilisée" and its bar, the setting and the new month as lines), the thresholds as a table and F09's cards, the alerts line, the highest threshold crossed after them. No threshold amounts: Studio adds and divides nothing the API doesn't give. |
+| F10 | S14 / IA / Budget atteint | F10's page: the month's figures in the subtitle, the stop card, "Traitements concernés" (the four, all stopped whatever their switch), what stays, the resumption; then the thresholds' table and the alerts, which F10 drops but FQ98 keeps on S14; F08's "Voir les traitements arrêtés" at the title's right for admin (the switches' AI table). The title stays "Budget IA", the page's tab. |
+
+- **Words:** Studio's stay (T47; "traitement" for the frames' "workflow"). The new ones, listed in the PR for the founder (D6): the table's headings and effects, the scope line, the preview's "Ce qui s’active", "Ce qui s’arrête", "Ce qui reste disponible", each workflow's stop and stay, the way back, "Environnement"; the budget's "Part utilisée · …", "État", "Franchi le", its stop's subtitle, "Voir les traitements arrêtés", "Traitements concernés", "Reprise des appels" and its note; the models' "Depuis le …" and stop line.
+- **Tests:** `src/ai.test.ts` (`spendingLine` without a body); `e2e/ai.spec.ts` and `e2e/ai-switches.spec.ts` rewritten for the frames' regions, rows and links, with a new state, Modèles et consignes at the stop; the whole suite (the switches page and shared CSS change).
+- **Inventory:** the seven rows `built`, with their differences.

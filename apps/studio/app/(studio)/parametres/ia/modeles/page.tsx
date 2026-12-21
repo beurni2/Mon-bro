@@ -1,8 +1,9 @@
 // S14 / IA / Modèles et consignes (ai §12.1, §17; FQ59: Studio shows the model in use), built from
-// the brand's components while handoff 4's part 2 has no frame (T50): the one active model per role
-// (language, embedding, speech) with its provider and since when, then each mode's prompt and
-// response-schema versions; the test adapter said as such, with no provider called and nothing
-// spent. Read only: a change of model or prompt is a PR the founder approves, evaluated first
+// handoff 4's part 2 (F05 to F07): the one active model per role (language, embedding, speech) with
+// its provider and since when, then each mode's prompt and response-schema versions; a line when the
+// month's budget stopped every call (the overview's word, read for the rail already); the test
+// adapter said as such, with no provider called and nothing spent. Below 960 points each row is a
+// card (F06). Read only: a change of model or prompt is a PR the founder approves, evaluated first
 // (ADR-047). The answer is picked field by field (src/ai.ts `pickModels`, T9), and the contract
 // carries no account id, token or endpoint (T57).
 // A session the API no longer takes (401) is signed out at /deconnexion; a role the page lacks
@@ -16,7 +17,7 @@ import { modeWords, pickModels, providerWords, roleWords } from "../../../../../
 import { call, type AiModelsBody } from "../../../../../src/api.ts";
 import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
 import { t } from "../../../../../src/strings.ts";
-import { environmentBadge, viewerRoles } from "../../../../../src/viewer.ts";
+import { aiStoppedOf, environmentBadge, viewerRoles } from "../../../../../src/viewer.ts";
 import { PageHead } from "../../../head.tsx";
 import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
@@ -27,7 +28,7 @@ export default async function ModelsPage() {
   const session = await sessionState();
   if (session === null) redirect("/connexion");
   const mock = await mockCookie();
-  const [result, roles, badge] = await Promise.all([
+  const [result, roles, badge, stopped] = await Promise.all([
     call<AiModelsBody>("getStudioAiModels", {
       method: "get",
       path: "/v1/studio/ai/models",
@@ -36,6 +37,7 @@ export default async function ModelsPage() {
     }),
     viewerRoles(),
     environmentBadge(),
+    aiStoppedOf(),
   ]);
   const head = { section: t("ai.models.section"), badge };
 
@@ -80,30 +82,29 @@ export default async function ModelsPage() {
         <p className="secondary">{t("ai.models.subtitle")}</p>
         <p className="secondary">{t("common.refreshed", { time: formatDateTime(now, { now }) })}</p>
       </PageHead>
+      {stopped === true ? <p className="secondary strong">{t("ai.models.stopped")}</p> : null}
       {view.testAdapter ? (
-        <StatusPanel tone="neutral" title={t("ai.models.testTitle")} role="status" titleId="test-adapter">
-          <p>{t("ai.models.testBody")}</p>
-        </StatusPanel>
+        <section className="adapter-notice" aria-labelledby="test-adapter">
+          <h2 id="test-adapter">{t("ai.models.testTitle")}</h2>
+          <p className="secondary">{t("ai.models.testBody")}</p>
+        </section>
       ) : null}
       <section aria-labelledby="models">
         <h2 id="models">{t("ai.models.modelsTitle")}</h2>
         {view.models.length === 0 ? (
           <p className="card">{t("ai.models.noModels")}</p>
         ) : (
-          <table className="datatable" role="table" aria-labelledby="models">
+          <table className="datatable cards" role="table" aria-labelledby="models">
             <thead role="rowgroup">
               <tr role="row">
                 <th scope="col" role="columnheader">
                   {t("ai.models.role")}
                 </th>
                 <th scope="col" role="columnheader">
-                  {t("ai.models.provider")}
-                </th>
-                <th scope="col" role="columnheader">
                   {t("ai.models.model")}
                 </th>
                 <th scope="col" role="columnheader">
-                  {t("ai.models.since")}
+                  {t("ai.models.provider")}
                 </th>
               </tr>
             </thead>
@@ -113,16 +114,16 @@ export default async function ModelsPage() {
                   <th scope="row" role="rowheader">
                     {roleWords(row.role)}
                   </th>
-                  <td role="cell" data-label={t("ai.models.provider")}>
-                    {providerWords(row.provider)}
-                  </td>
-                  <td role="cell" data-label={t("ai.models.model")}>
+                  <td role="cell" className="strong-cell">
                     <span className="code" translate="no">
                       {row.model}
                     </span>
                   </td>
-                  <td role="cell" data-label={t("ai.models.since")}>
-                    {formatDateTime(row.since, { now })}
+                  <td role="cell">
+                    {providerWords(row.provider)}
+                    <span className="cell-line secondary">
+                      {t("ai.models.sinceLine", { time: formatDateTime(row.since, { now }) })}
+                    </span>
                   </td>
                 </tr>
               ))}
@@ -135,7 +136,7 @@ export default async function ModelsPage() {
         {view.prompts.length === 0 ? (
           <p className="card">{t("ai.models.noPrompts")}</p>
         ) : (
-          <table className="datatable" role="table" aria-labelledby="prompts">
+          <table className="datatable cards pairs" role="table" aria-labelledby="prompts">
             <thead role="rowgroup">
               <tr role="row">
                 <th scope="col" role="columnheader">
@@ -146,9 +147,6 @@ export default async function ModelsPage() {
                 </th>
                 <th scope="col" role="columnheader">
                   {t("ai.models.response")}
-                </th>
-                <th scope="col" role="columnheader">
-                  {t("ai.models.since")}
                 </th>
               </tr>
             </thead>
@@ -164,19 +162,13 @@ export default async function ModelsPage() {
                   <td role="cell" data-label={t("ai.models.response")}>
                     {t("ai.models.version", { version: String(row.responseVersion) })}
                   </td>
-                  <td role="cell" data-label={t("ai.models.since")}>
-                    {formatDateTime(row.since, { now })}
-                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         )}
       </section>
-      <section className="card" aria-labelledby="read-only">
-        <h2 id="read-only">{t("ai.models.readOnlyTitle")}</h2>
-        <p>{t("ai.models.readOnly")}</p>
-      </section>
+      <p className="secondary">{t("ai.models.readOnly")}</p>
     </>
   );
 }
