@@ -761,16 +761,20 @@
     "reference": "design/reference/screens/B22-rupture-de-stock.png"
   },
   {
-    "id": "B22-non-confirmee"
+    "id": "B22-non-confirmee",
+    "reference": "design/reference/screens/B22-non-confirmee.png"
   },
   {
-    "id": "B22-ma-reservation"
+    "id": "B22-ma-reservation",
+    "reference": "design/reference/screens/B22-ma-reservation.png"
   },
   {
-    "id": "B22-ma-reservation-bas"
+    "id": "B22-ma-reservation-bas",
+    "reference": "design/reference/screens/B22-ma-reservation.png"
   },
   {
-    "id": "B22-annuler"
+    "id": "B22-annuler",
+    "reference": "design/reference/screens/B22-annuler.png"
   },
   {
     "id": "B22-reservation-expiree",
@@ -789,7 +793,8 @@
     "reference": "design/reference/screens/B22-boutique-suspendue.png"
   },
   {
-    "id": "B22-introuvable"
+    "id": "B22-introuvable",
+    "reference": "design/reference/screens/B22-introuvable.png"
   },
   {
     "id": "B23-pret-a-retirer",
@@ -819,16 +824,20 @@
     "reference": "design/reference/screens/B23-hors-connexion.png"
   },
   {
-    "id": "B23-nouveau-code"
+    "id": "B23-nouveau-code",
+    "reference": "design/reference/screens/B23-nouveau-code.png"
   },
   {
-    "id": "B23-nouveau-code-non-confirme"
+    "id": "B23-nouveau-code-non-confirme",
+    "reference": "design/reference/screens/B23-nouveau-code-non-confirme.png"
   },
   {
-    "id": "B23-annulee"
+    "id": "B23-annulee",
+    "reference": "design/reference/screens/B23-annulee.png"
   },
   {
-    "id": "B23-introuvable"
+    "id": "B23-introuvable",
+    "reference": "design/reference/screens/B23-introuvable.png"
   },
   {
     "id": "B24-paye-en-boutique",
@@ -887,10 +896,12 @@
     "reference": "design/reference/screens/B22-mes-reservations.png"
   },
   {
-    "id": "B22-mes-reservations-historique"
+    "id": "B22-mes-reservations-historique",
+    "reference": "design/reference/screens/B22-mes-reservations-historique.png"
   },
   {
-    "id": "B22-mes-reservations-hors-ligne"
+    "id": "B22-mes-reservations-hors-ligne",
+    "reference": "design/reference/screens/B22-mes-reservations-hors-ligne.png"
   },
   {
     "id": "B15-aucun-plan-dans-tes-zones",

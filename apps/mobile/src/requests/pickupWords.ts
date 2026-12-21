@@ -1,5 +1,8 @@
 // B23's words (slice 8a; docs/plans/stage-2-app-pickup.md), in the buyer's words (tu), as handoff 3's
 // part 1 draws them: F44 Prêt à retirer, F45 Expiré, F46 Déjà remis, F47 Contesté, F48 Hors connexion.
+// The ready state as handoff 4's part 5 draws the same screen later (F07, 8.5a): the product's head
+// in place of the time now and the one-line product, and the amount without « Rien à payer
+// maintenant. ».
 // The state is the reservation's as of now by the server's clock (T1): reserved past its deadline
 // reads expired at once, unless a case holds it, which reads Contesté. The code's own words (its card,
 // the check, the digits heard one by one) are here too; the screens only draw what these give.
@@ -9,7 +12,7 @@ import type { OwnReservation, TheirReservation } from "../api/reservations.ts";
 import type { BuyerEntry } from "../api/requests.ts";
 import { tb } from "../copy/index.ts";
 import { place, productLine, type Said } from "./matchWords.ts";
-import { badgeOf, deadlineOf, payOf, pickupLines, referenceLine, stateAt } from "./reservationWords.ts";
+import { badgeOf, deadlineOf, dueOf, payOf, pickupLines, referenceLine, stateAt } from "./reservationWords.ts";
 
 /** What B23 shows, by the reservation's state as of now. */
 export type PickupKind = "ready" | "expired" | "collected" | "held" | "cancelled" | "resolved";
@@ -28,14 +31,15 @@ export type PickupStatus = {
 
 export type PickupView = {
   kind: PickupKind;
-  /** The time now by the server's clock (F44, F45), heard in full. */
+  /** The time now by the server's clock (F45), heard in full. */
   now: Said | null;
   badge: string | null;
   heading: string;
-  /** F44 names the product in one line under its heading; the other states draw its head. */
-  inline: string | null;
   product: PickupProduct | null;
   pay: Said | null;
+  /** At the counter (part 5's F07): the amount without « Rien à payer maintenant. », drawn and heard
+   * (`dueOf`). */
+  atCounter: boolean;
   pickup: { title: string; address: string; landmark: string | null; hours: readonly string[] } | null;
   deadline: Said | null;
   /** F46's « Remis le 3 décembre à 12 h », once the purchase's handover is read. */
@@ -86,9 +90,6 @@ const productOf = (reservation: TheirReservation | OwnReservation): PickupProduc
         lines: [place(reservation), productLine({ condition: reservation.condition, quantity: reservation.quantity })],
       };
 
-const titleOf = (reservation: TheirReservation | OwnReservation) =>
-  isFull(reservation) ? reservation.product.variant.title : reservation.title;
-
 /** « J’ai vérifié le produit et le montant de 125 000 F CFA. », heard with the amount in words. */
 export const checkOf = (amount: number): Said => ({
   text: tb("pickup.check", { amount: formatAmount(amount) }),
@@ -117,9 +118,9 @@ export function pickupViewOf(
   const base = {
     kind,
     now: null,
-    inline: null,
     product: productOf(reservation),
     pay: null,
+    atCounter: false,
     pickup: null,
     deadline: null,
     collectedOn: null,
@@ -147,15 +148,10 @@ export function pickupViewOf(
     case "ready":
       return {
         ...base,
-        now: nowOf(now),
         badge: tb("pickup.badges.ready"),
         heading: tb("pickup.readyTitle"),
-        inline: tb("pickup.productLine", {
-          title: titleOf(reservation),
-          line: base.product.lines[1] ?? "",
-        }),
-        product: null,
-        pay: payOf(reservation.amountDue),
+        pay: dueOf(reservation.amountDue),
+        atCounter: true,
         pickup: isFull(reservation) ? { title: place(reservation), ...pickupLines(reservation.pickup) } : null,
         deadline: deadlineOf(reservation.deadline, now),
         code: "offer",

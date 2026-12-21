@@ -257,12 +257,16 @@ export function ReserveScreen() {
   const stock: StockView | null = mine && refusal?.kind === "stock" ? stockOf(mine, refusal.available) : null;
   const waiting =
     lastSent?.kind === "rateLimited" ? lastSent : previewRefusal?.kind === "rateLimited" ? previewRefusal : null;
+  // Too many tries say the wait alone: a limit isn't the connection, so nothing says to check it.
   const notice = held
-    ? { title: tb("reserve.unconfirmedTitle"), body: tb("reserve.unconfirmedBody") }
+    ? { title: tb("reserve.unconfirmedTitle"), body: tb("reserve.unconfirmedBody"), wait: false }
     : waiting
-      ? { title: tooManyTitle(waiting.waitSeconds), body: tb("reserve.failedBody") }
+      ? { title: tooManyTitle(waiting.waitSeconds), body: null, wait: true }
       : null;
-  useAnnounce(notice ? `notice:${notice.title}` : null, notice ? `${notice.title}. ${notice.body}` : "");
+  useAnnounce(
+    notice ? `notice:${notice.title}` : null,
+    notice ? (notice.body === null ? notice.title : `${notice.title}. ${notice.body}`) : "",
+  );
   useAnnounce(ended ? `ended:${ended}` : null, ended ? refusalBody(ended) : "");
 
   function back() {

@@ -2072,3 +2072,152 @@ describe("B08's suggestion as handoff 4's part 4 draws it (F38 to F45)", () => {
     expect(screen.getByTestId("searches-create")).toBeTruthy();
   });
 });
+
+describe("B22 and B23 as handoff 4's part 5 draws them (F01 to F10)", () => {
+  const window = Dimensions.get("window");
+  afterEach(async () => {
+    await act(() => {
+      Dimensions.set({ window });
+    });
+  });
+
+  // A 390-point phone at its own text size, as the frames are drawn.
+  beforeEach(() => {
+    Dimensions.set({ window: { ...window, width: 390, fontScale: 1 } });
+  });
+
+  const flat = (node: TestInstance): ViewStyle & TextStyle =>
+    StyleSheet.flatten(node.props.style as StyleProp<ViewStyle & TextStyle>) ?? {};
+  const style = (id: string) => flat(screen.getByTestId(id));
+  /** Whether a node or one under it is an icon (an SVG). */
+  const holdsIcon = (node: TestInstance): boolean =>
+    node.type === "RNSVGSvgView" || node.children.some((child) => typeof child !== "string" && holdsIcon(child));
+  /** The nearest ancestor laid out as a row, or null. */
+  function rowOf(node: TestInstance): TestInstance | null {
+    for (let up = node.parent; up; up = up.parent) if (flat(up).flexDirection === "row") return up;
+    return null;
+  }
+  /** The Text nodes under a node, in order. */
+  function textNodes(node: TestInstance): TestInstance[] {
+    const own = node.type === "Text" ? [node] : [];
+    return [...own, ...node.children.flatMap((child) => (typeof child === "string" ? [] : textNodes(child)))];
+  }
+  /** An outlined button (handoff 0's secondary), a text button (no border), a filled one. */
+  const outlined = { borderColor: color.forest, backgroundColor: color.surface };
+  const bare = { borderColor: "transparent", backgroundColor: "transparent" };
+
+  test("F01: the condition in semibold, the week's second line in the small type, the conversation outlined and the cancellation a text button", async () => {
+    await show("B22-ma-reservation");
+    const [, first, second] = textNodes(screen.getByTestId("reservation-head"));
+    expect(first && flat(first).fontFamily).not.toBe(font.semibold);
+    expect(second && flat(second).fontFamily).toBe(font.semibold);
+
+    const pickup = textNodes(screen.getByTestId("reserve-pickup"));
+    const hours = pickup.slice(-2);
+    expect(hours).toHaveLength(2);
+    const [opening, closed] = hours;
+    // The first beside its clock; the second under it, alone, in the small type.
+    expect(opening && holdsIcon(rowOf(opening) ?? opening)).toBe(true);
+    expect(closed && rowOf(closed)).toBeNull();
+    expect(closed && flat(closed).fontSize).toBe(type.secondary.fontSize);
+
+    expect(style("reservation-conversation")).toMatchObject(outlined);
+    expect(style("reservation-cancel")).toMatchObject(bare);
+  });
+
+  test("F02: the question on the neutral edge, « Garder ma réservation » outlined, no conversation while it stands", async () => {
+    await show("B22-annuler");
+    expect(style("reservation-cancel-ask").borderLeftColor).toBe(color.control);
+    expect(style("reservation-cancel-keep")).toMatchObject(outlined);
+    expect(screen.queryByTestId("reservation-conversation")).toBeNull();
+    expect(screen.queryByTestId("reservation-cancel")).toBeNull();
+  });
+
+  test("F03: part 3's notice with the clock, « Réessayer » outlined, the hold's length not said", async () => {
+    await show("B22-a-retirer");
+    const said = texts(screen.getByTestId("reserve-deadline"));
+    expect(style("reserve-confirm")).not.toMatchObject(outlined);
+    await show("B22-non-confirmee");
+    const notice = screen.getByTestId("reserve-notice");
+    expect(flat(notice).borderLeftColor).toBe(color.control);
+    expect(holdsIcon(notice)).toBe(true);
+    expect(texts(notice)).toEqual([tb("reserve.unconfirmedTitle"), tb("reserve.unconfirmedBody")]);
+    expect(style("reserve-confirm")).toMatchObject(outlined);
+    expect(texts(screen.getByTestId("reserve-deadline"))).toEqual(said.slice(0, -1));
+  });
+
+  test.each([
+    ["B22-introuvable", "reservation-gone"],
+    ["B23-introuvable", "pickup-gone"],
+  ])("F04, F10: %s says it in plain words beside the sign, on the neutral edge", async (id, testID) => {
+    await show(id);
+    const gone = screen.getByTestId(testID);
+    expect(flat(gone).borderLeftColor).toBe(color.control);
+    expect(holdsIcon(gone)).toBe(true);
+    const [words] = textNodes(gone);
+    expect(words && texts(words)).toEqual([tb("reserve.gone")]);
+    expect(words?.props.accessibilityRole).toBeUndefined();
+    expect(words && flat(words).fontFamily).not.toBe(font.semibold);
+  });
+
+  test("F05: each card's « Voir ma réservation » a text button", async () => {
+    await show("B22-mes-reservations-historique");
+    const opens = screen.getAllByTestId(/^reservation-card-[^-]+-open$/u);
+    expect(opens.length).toBeGreaterThan(1);
+    for (const open of opens) {
+      expect(flat(open)).toMatchObject(bare);
+      expect(texts(open).map((one) => one.trim())).toEqual([tb("reserve.open")]);
+    }
+  });
+
+  test("F06: the notice with the last visit's words, the deadline beside its clock, « Voir mon retrait » outlined", async () => {
+    await show("B22-mes-reservations-hors-ligne");
+    const stale = screen.getByTestId("my-reservations-stale");
+    expect(flat(stale).borderLeftColor).toBe(color.control);
+    expect(within(stale).getByText(tb("pickup.offlineBody"))).toBeTruthy();
+    expect(within(stale).getByTestId("my-reservations-retry")).toBeTruthy();
+    const [deadline] = screen.getAllByTestId(/^reservation-card-[^-]+-deadline$/u);
+    expect(deadline && holdsIcon(rowOf(deadline) ?? deadline)).toBe(true);
+    const [open] = screen.getAllByTestId(/^reservation-card-[^-]+-open$/u);
+    expect(open && flat(open)).toMatchObject(outlined);
+    expect(open && texts(open).map((one) => one.trim())).toEqual([tb("pickup.open")]);
+  });
+
+  test("F07: no time line, nothing said of « maintenant », the check said done, the code in its own area, the question a plain card", async () => {
+    await show("B23-nouveau-code");
+    expect(screen.queryByTestId("pickup-now")).toBeNull();
+    expect(texts(screen.getByTestId("reserve-pay"))).not.toContain(tb("reserve.payNothing"));
+    expect(String(screen.getByTestId("reserve-pay").props.accessibilityLabel)).not.toContain(tb("reserve.payNothing"));
+    expect(screen.queryByTestId("pickup-check")).toBeNull();
+    const done = screen.getByTestId("pickup-checked");
+    expect(holdsIcon(done)).toBe(true);
+    expect(texts(done)).toEqual([tb("pickup.checked")]);
+    const area = screen.getByTestId("pickup-code");
+    expect(flat(area)).toMatchObject({ backgroundColor: color.cream, borderWidth: 1 });
+    expect(within(area).getByTestId("pickup-digits")).toBeTruthy();
+    expect(within(area).getByTestId("pickup-valid")).toBeTruthy();
+    const ask = screen.getByTestId("pickup-reissue-ask");
+    expect(flat(ask).borderLeftWidth).toBeUndefined();
+    expect(style("pickup-reissue-keep")).toMatchObject(outlined);
+    expect(screen.queryByTestId("pickup-reissue")).toBeNull();
+    // Asked from a text button under the code.
+    await show("B23-pret-a-retirer");
+    expect(style("pickup-reissue")).toMatchObject(bare);
+    expect(screen.queryByTestId("pickup-reissue-ask")).toBeNull();
+  });
+
+  test("F08: the code masked in a dashed area, the notice with the clock, « Réessayer » outlined", async () => {
+    await show("B23-nouveau-code-non-confirme");
+    expect(screen.queryByTestId("pickup-digits")).toBeNull();
+    const masked = screen.getByTestId("pickup-code-masked");
+    expect(flat(masked).borderStyle).toBe("dashed");
+    expect(texts(masked)).toEqual([tb("pickup.maskedTitle"), tb("pickup.maskedRetryBody")]);
+    const notice = screen.getByTestId("pickup-reissue-unconfirmed");
+    expect(flat(notice).borderLeftColor).toBe(color.control);
+    expect(holdsIcon(notice)).toBe(true);
+    expect(texts(notice)).toEqual([tb("pickup.reissueUnconfirmed")]);
+    expect(style("pickup-reissue-retry")).toMatchObject(outlined);
+    expect(screen.queryByTestId("pickup-reissue")).toBeNull();
+    expect(screen.queryByTestId("pickup-reissue-ask")).toBeNull();
+  });
+});

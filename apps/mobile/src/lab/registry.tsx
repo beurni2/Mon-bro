@@ -1551,8 +1551,13 @@ const reservationPage = (
 );
 /** B23 · Mon retrait (slice 8a), as handoff 3's part 1 F44 to F48 draw it: the code shown after the
  * check (F44's PNG) or before it (F44's HTML, D5). */
-const pickupCode = (at: string, shown: boolean, reissue: Partial<CodeProps["reissue"]> = {}): CodeProps => ({
-  checked: shown,
+const pickupCode = (
+  at: string,
+  shown: boolean,
+  reissue: Partial<CodeProps["reissue"]> = {},
+  checked = shown,
+): CodeProps => ({
+  checked,
   onCheck: noop,
   onShow: noop,
   shown: shown
@@ -1565,13 +1570,25 @@ const pickupCode = (at: string, shown: boolean, reissue: Partial<CodeProps["reis
   loading: false,
   failed: null,
   offline: false,
-  reissue: { asking: false, busy: false, notice: null, onAsk: noop, onConfirm: noop, onKeep: noop, ...reissue },
+  reissue: {
+    asking: false,
+    busy: false,
+    unconfirmed: false,
+    notice: null,
+    onAsk: noop,
+    onConfirm: noop,
+    onKeep: noop,
+    onRetry: noop,
+    ...reissue,
+  },
 });
 const pickupPage = (
   reservation: Reserved | null,
   at: string,
   options: {
     shown?: boolean;
+    /** Ticked with no code at hand (part 5's F08: nothing of the old code, even hidden). */
+    checked?: boolean;
     offline?: boolean;
     handedOverAt?: string;
     reissue?: Partial<CodeProps["reissue"]>;
@@ -1589,7 +1606,7 @@ const pickupPage = (
     }
     stopped={reservation ? null : { kind: "gone" }}
     stale={options.offline ? { reason: "offline", refreshedAt: refreshedOf(labPickup.refreshedAt) } : null}
-    code={pickupCode(at, options.shown ?? false, options.reissue)}
+    code={pickupCode(at, options.shown ?? false, options.reissue, options.checked ?? options.shown ?? false)}
     onReservation={noop}
     onReceipt={noop}
     onRetry={noop}
@@ -2226,7 +2243,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B22-non-confirmee": () =>
     atEnd(
       reserveReview({
-        notice: { title: tb("reserve.unconfirmedTitle"), body: tb("reserve.unconfirmedBody") },
+        notice: { title: tb("reserve.unconfirmedTitle"), body: tb("reserve.unconfirmedBody"), wait: false },
         unconfirmed: true,
       }),
     ),
@@ -2256,8 +2273,8 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B23-nouveau-code-non-confirme": () =>
     atEnd(
       pickupPage(labPickup.reservation, labPickup.readyAt, {
-        shown: true,
-        reissue: { asking: true, notice: tb("pickup.reissueUnconfirmed") },
+        checked: true,
+        reissue: { unconfirmed: true },
       }),
     ),
   "B23-annulee": () => pickupPage(labPickup.cancelled, labPickup.readyAt),
