@@ -37,6 +37,8 @@ Written on 18 December 2026 by the api thread, after the founder passed Gate A a
 
 **Update, 21 December 2026 (after PR #238):** slice 4 is migration 0041, planned in `docs/plans/stage-2a-voice.md`, with ADR-064 (the voice consent, its recordings and the account's model call in T24's lock order). It builds the buyer's operations alone; Mes produits' recordings come with slice 5, which serves their sessions. Where it departs from section 6: the transcription is the contract's `transcribeIntentGuidanceRecording`; a withdrawal fails the account's recordings not yet transcribed (`withdrawn`); and the sweep, not the purge, clears a transcript once its session ends.
 
+**Update, 21 December 2026 (after PR #245):** slice 5 is two PRs, planned in `docs/plans/stage-2a-merchant.md`. Part 1, `api/st2a-merchant-guidance`, is migration 0042: the session table's columns and checks for both of the shops' modes, Mes produits' search with its recordings, and the buyer's message pipeline shared by every mode; part 2, `api/st2a-offer-guidance`, is the private offer's guidance on a lead, with no migration. Slice 6's migration is 0043. Where it departs from section 7: the private offer's draft is the contract's OfferGuidanceDraft (slice 1), so it never proposes `fees` or `note`, which the buyer reads and the shop types.
+
 Each slice is one PR, with the loop of `CLAUDE.md` ("How you work"): tests first, a fresh review, the DB and privacy suites on fresh databases, the journal in every commit, the founder's card.
 
 ## 3. Slice 1, the contract (`api/st2a-contract`)

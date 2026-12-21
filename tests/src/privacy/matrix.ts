@@ -38,6 +38,8 @@ import {
   type PersonRole,
   type Proposals,
   type Requests,
+  type ShopGuidance,
+  type ShopVoice,
   type ReservationOf,
   type Sentinel,
   type Suggestions,
@@ -1376,7 +1378,9 @@ function requestTerms(world: World, extra: Readonly<Record<string, unknown>> = {
  * branch is admitted (NO_ELIGIBLE_BRANCH); with an archived zone added; with a photo of an account
  * that isn't a role; or without a key. Its budget, description and photo are the caller's alone (T8).
  */
-function publication(kind: "fresh" | "replay" | "mismatch" | "nobody" | "archived" | "foreign" | "keyless" | "guided") {
+function publication(
+  kind: "fresh" | "replay" | "mismatch" | "nobody" | "archived" | "foreign" | "keyless" | "guided" | "shopGuided",
+) {
   return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
     const w = planted(world);
     const readers: Role[] = [role];
@@ -1404,6 +1408,7 @@ function publication(kind: "fresh" | "replay" | "mismatch" | "nobody" | "archive
       warranty: "preferred",
       ...(photos.length === 0 ? {} : { photo_upload_ids: photos }),
       ...(kind === "guided" ? { guidance_id: w.guidance.publishing } : {}),
+      ...(kind === "shopGuided" ? { guidance_id: w.shopGuidance.read } : {}),
     });
     const { key, headers } = keyed(kind === "keyless");
     if ((kind === "replay" || kind === "mismatch") && credentials && isPerson(role)) {
@@ -1655,6 +1660,189 @@ function sessionDiscard(which: SessionOf, kind: "fresh" | "replay") {
         as: { role, audience: "self" },
       });
       if (first.statusCode !== 201) throw new Error(`privacy: the buyer's first discard answered ${first.body}`);
+    }
+    return { body: {}, headers };
+  };
+}
+
+/** A Mes produits search session of the world's (`ShopGuidance`; Stage 2A slice 5). */
+type ShopSessionOf = keyof ShopGuidance;
+
+/** Whether the session is the competitor's sales clerk's, at its own branch, or the first branch's clerk's. */
+const isCompetitors = (which: ShopSessionOf): boolean => which.startsWith("competitor");
+
+/** The staff member who made the session: the only one who may use it (T7, T66). */
+const shopMaker = (which: ShopSessionOf): ActiveRole =>
+  isCompetitors(which) ? "seller.competing_branch" : "seller.eligible_branch";
+
+/** The branch of the session, for its path. */
+const shopBranch = (w: ReturnType<typeof planted>, which: ShopSessionOf): string =>
+  isCompetitors(which) ? w.shops.competitorBranch : w.shops.branch;
+
+/** A Mes produits session of the world's at its own branch, for the path. */
+function shopSessionAt(which: ShopSessionOf) {
+  return (world: World) => {
+    const w = planted(world);
+    return { branch_id: shopBranch(w, which), guidance_id: w.shopGuidance[which] };
+  };
+}
+
+/**
+ * The cells of an operation on a Mes produits session of the world's (M07; T7, T20, T66): its maker
+ * `allowed`; at the first branch, its cashier and finance, who hold no catalog task (decide.ts
+ * `guidance.branch`), FORBIDDEN; anyone else NOT_FOUND, as for a missing session, the branch's owner and
+ * manager too, who hold the task but didn't make the session; the guest and Studio's sessions
+ * UNAUTHENTICATED.
+ */
+function shopSessionCells(which: ShopSessionOf, allowed: Cell): Record<ActiveRole, Cell> {
+  if (isCompetitors(which)) return shopCells({ "seller.competing_branch": allowed });
+  return shopCells({
+    "seller.eligible_branch": allowed,
+    "staff.finance": FORBIDDEN_PRO,
+    "cashier.branch": FORBIDDEN_PRO,
+  });
+}
+
+/**
+ * A first request, under the cell's own key, sent by the session's maker just before the cell's (whose is
+ * then a replay): nothing for anyone else, whose cell is refused before the key is read.
+ */
+async function sentFirst(
+  context: CellContext,
+  maker: ActiveRole,
+  branchId: string,
+  rest: string,
+  key: string,
+  extra: Record<string, string>,
+  payload: Readonly<Record<string, unknown>>,
+  audience: ScannerAudience,
+): Promise<void> {
+  const { role, credentials, inject } = context;
+  if (role !== maker || !credentials) return;
+  const first = await inject({
+    method: "POST",
+    url: `/v1/branches/${branchId}/product-guidance${rest}`,
+    headers: { authorization: `Bearer ${credentials.access}`, "idempotency-key": key, ...extra },
+    payload,
+    as: { role, audience },
+  });
+  if (first.statusCode !== 201) throw new Error(`privacy: the shop's first request to ${rest} answered ${first.body}`);
+}
+
+/**
+ * A new Mes produits session at the first branch (createProductSelectionGuidance; M07), as `kind` names it:
+ * nothing chosen, within an offered category of the world's (`categories.leaf`), the same key and body the
+ * cell's caller sent just before (a replay), or without a key.
+ */
+function shopStart(kind: "fresh" | "category" | "replay" | "keyless") {
+  return async (context: CellContext): Promise<Prepared> => {
+    const w = planted(context.world);
+    const body = kind === "category" ? { category_id: w.categories.leaf } : {};
+    const { key, headers } = keyed(kind === "keyless");
+    if (kind === "replay" && FIRST_PROPOSERS.includes(context.role)) {
+      await sentFirst(context, context.role, w.shops.branch, "", key, {}, body, "branch");
+    }
+    return { body, headers };
+  };
+}
+
+/**
+ * A tap on a Mes produits session of the world's (answerProductSelectionGuidance; M07), at the version it has
+ * now, as `kind` names it: the new condition; under a key its maker sent just before (a replay, its maker's
+ * cell alone); at a version it hasn't reached; without `If-Match`; or without a key.
+ */
+function shopTap(which: ShopSessionOf, kind: "fresh" | "replay" | "stale" | "unmatched" | "keyless") {
+  return async (context: CellContext): Promise<Prepared> => {
+    const w = planted(context.world);
+    const version = await w.guidanceVersion(w.shopGuidance[which]);
+    const body = { kind: "condition", condition: "new" };
+    const ifMatch = kind === "unmatched" ? {} : { "if-match": kind === "stale" ? another(version) : current(version) };
+    const { key, headers } = keyed(kind === "keyless");
+    if (kind === "replay") {
+      const rest = `/${w.shopGuidance[which]}/answers`;
+      await sentFirst(context, shopMaker(which), shopBranch(w, which), rest, key, ifMatch, body, "branch");
+    }
+    return { body, headers: { ...headers, ...ifMatch } };
+  };
+}
+
+/**
+ * The shop's words on a Mes produits session of the world's (sendProductSelectionGuidanceMessage; M07), at the
+ * version it has now, as `kind` names it, holding a number that is the caller's own sentinel: taken out
+ * before the model reads the words, and in no answer or log (T68); under a key its maker sent just before (a
+ * replay, its maker's cell alone); at a version it hasn't reached; without `If-Match`; or without a key.
+ */
+function shopWords(which: ShopSessionOf, kind: "fresh" | "replay" | "stale" | "unmatched" | "keyless") {
+  return async (context: CellContext): Promise<Prepared> => {
+    const w = planted(context.world);
+    const version = await w.guidanceVersion(w.shopGuidance[which]);
+    const phone = phoneSentinel(`the number in ${context.role}'s words to a Mes produits session (${which}, ${kind})`);
+    const body = { text: `Un téléviseur 43 pouces neuf, appelez-nous au ${phone.e164}` };
+    const ifMatch = kind === "unmatched" ? {} : { "if-match": kind === "stale" ? another(version) : current(version) };
+    const { key, headers } = keyed(kind === "keyless");
+    if (kind === "replay") {
+      const rest = `/${w.shopGuidance[which]}/messages`;
+      await sentFirst(context, shopMaker(which), shopBranch(w, which), rest, key, ifMatch, body, "branch");
+    }
+    return { body, headers: { ...headers, ...ifMatch }, sentinels: [phone] };
+  };
+}
+
+/** A discard of a Mes produits session of the world's (discardProductSelectionGuidance), fresh or a replay. */
+function shopDiscard(which: ShopSessionOf, kind: "fresh" | "replay") {
+  return async (context: CellContext): Promise<Prepared> => {
+    const w = planted(context.world);
+    const { key, headers } = keyed(false);
+    if (kind === "replay") {
+      const rest = `/${w.shopGuidance[which]}/discard`;
+      await sentFirst(context, shopMaker(which), shopBranch(w, which), rest, key, {}, {}, "branch");
+    }
+    return { body: {}, headers };
+  };
+}
+
+/** A recording of a Mes produits session of the world's (`ShopVoice`), in the session `session` names. */
+function shopRecordingAt(session: ShopSessionOf, which: keyof ShopVoice) {
+  return (world: World) => {
+    const w = planted(world);
+    return {
+      branch_id: shopBranch(w, session),
+      guidance_id: w.shopGuidance[session],
+      recording_id: w.shopVoice[which],
+    };
+  };
+}
+
+/**
+ * A recording's signed URL asked for in a Mes produits session of the world's
+ * (createProductSelectionRecording; M07 / Enregistrement), as `kind` names it: three seconds, under a key
+ * its maker sent just before (a replay, its maker's cell alone), longer than 30 seconds, or without a key.
+ */
+function shopRecordingAsk(which: ShopSessionOf, kind: "fresh" | "replay" | "long" | "keyless") {
+  return async (context: CellContext): Promise<Prepared> => {
+    const w = planted(context.world);
+    const body = { content_type: "audio/mp4", byte_size: 4096, duration_ms: kind === "long" ? 30_001 : 3000 };
+    const { key, headers } = keyed(kind === "keyless");
+    if (kind === "replay") {
+      const rest = `/${w.shopGuidance[which]}/recordings`;
+      await sentFirst(context, shopMaker(which), shopBranch(w, which), rest, key, {}, body, "self");
+    }
+    return { body, headers };
+  };
+}
+
+/**
+ * A transcription of a recording of a Mes produits session of the world's (transcribeProductSelectionRecording;
+ * M07 / Transcription), fresh, under a key its maker sent just before (a replay, its maker's cell alone), or
+ * without a key.
+ */
+function shopTranscription(session: ShopSessionOf, which: keyof ShopVoice, kind: "fresh" | "replay" | "keyless") {
+  return async (context: CellContext): Promise<Prepared> => {
+    const w = planted(context.world);
+    const { key, headers } = keyed(kind === "keyless");
+    if (kind === "replay") {
+      const rest = `/${w.shopGuidance[session]}/recordings/${w.shopVoice[which]}/transcription`;
+      await sentFirst(context, shopMaker(session), shopBranch(w, session), rest, key, {}, {}, "self");
     }
     return { body: {}, headers };
   };
@@ -2675,9 +2863,9 @@ function switchPreviewRequest(
   return async ({ world }: CellContext): Promise<Prepared> => {
     const w = planted(world);
     // An AI workflow switches at the platform's own scope alone (0036; T69): there, under another id, at a zone.
-    // `ai_merchant_guidance`, the one the world leaves off (it turns the other three on).
+    // `ai_merchant_guidance`, which the world turns on with the other three, so the preview turns it off.
     if (target === "platform")
-      return { body: { key: "ai_merchant_guidance", scope: "platform", scope_id: "platform", enabled: true } };
+      return { body: { key: "ai_merchant_guidance", scope: "platform", scope_id: "platform", enabled: false } };
     if (target === "otherPlatform") {
       return { body: { key: "ai_merchant_guidance", scope: "platform", scope_id: random("plt"), enabled: true } };
     }
@@ -6172,7 +6360,7 @@ export const MATRIX: readonly Row[] = [
         cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
       },
       {
-        name: "turning an AI workflow on at the platform, counting nobody",
+        name: "turning an AI workflow off at the platform, counting nobody",
         database: "answers",
         request: switchPreviewRequest("platform"),
         cells: ADMIN_ONLY(studio(200)),
@@ -7469,6 +7657,13 @@ export const MATRIX: readonly Row[] = [
         request: publication("guided"),
         cells: { ...byKind(UNAUTHENTICATED, self(404, "NOT_FOUND"), UNAUTHENTICATED), "buyer.other": self(201) },
       },
+      {
+        // A shop's Mes produits session completes no request (T66): NOT_FOUND, its maker's too.
+        name: "naming a shop's Mes produits session",
+        database: "answers",
+        request: publication("shopGuided"),
+        cells: byKind(UNAUTHENTICATED, self(404, "NOT_FOUND"), UNAUTHENTICATED),
+      },
     ],
   },
   {
@@ -7804,6 +7999,12 @@ export const MATRIX: readonly Row[] = [
         cells: buyerCells(NOT_FOUND_SELF, self(200)),
       },
       {
+        name: "a shop's Mes produits session, its maker's too (T66)",
+        database: "answers",
+        params: (world) => ({ guidance_id: planted(world).shopGuidance.read }),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+      {
         name: "an unknown session",
         database: "answers",
         params: () => ({ guidance_id: unknownId("aig") }),
@@ -7871,6 +8072,13 @@ export const MATRIX: readonly Row[] = [
         params: sessionAt("otherMessaging"),
         request: sessionWords("otherMessaging", "fresh"),
         cells: buyerCells(NOT_FOUND_SELF, self(201)),
+      },
+      {
+        name: "a shop's Mes produits session, its maker's too (T66)",
+        database: "answers",
+        params: (world) => ({ guidance_id: planted(world).shopGuidance.read }),
+        request: sessionWords("read", "fresh"),
+        cells: buyerCells(NOT_FOUND_SELF),
       },
       {
         name: "an unknown session",
@@ -7943,6 +8151,13 @@ export const MATRIX: readonly Row[] = [
         cells: buyerCells(NOT_FOUND_SELF, self(201)),
       },
       {
+        name: "a shop's Mes produits session, its maker's too (T66)",
+        database: "answers",
+        params: (world) => ({ guidance_id: planted(world).shopGuidance.read }),
+        request: sessionTap("read", "fresh"),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+      {
         name: "an unknown session",
         database: "answers",
         params: () => ({ guidance_id: unknownId("aig") }),
@@ -7989,6 +8204,13 @@ export const MATRIX: readonly Row[] = [
         params: sessionAt("otherDiscarding"),
         request: sessionDiscard("otherDiscarding", "fresh"),
         cells: buyerCells(NOT_FOUND_SELF, self(201)),
+      },
+      {
+        name: "a shop's Mes produits session, its maker's too (T66)",
+        database: "answers",
+        params: (world) => ({ guidance_id: planted(world).shopGuidance.read }),
+        request: sessionDiscard("read", "fresh"),
+        cells: buyerCells(NOT_FOUND_SELF),
       },
       {
         name: "an unknown session",
@@ -8091,6 +8313,13 @@ export const MATRIX: readonly Row[] = [
         cells: buyerCells(NOT_FOUND_SELF, self(201)),
       },
       {
+        name: "a shop's Mes produits session, its maker's too (T66)",
+        database: "answers",
+        params: (world) => ({ guidance_id: planted(world).shopGuidance.read }),
+        request: recordingAsk("read", "fresh"),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+      {
         name: "an unknown session",
         database: "answers",
         params: () => ({ guidance_id: unknownId("aig") }),
@@ -8183,11 +8412,383 @@ export const MATRIX: readonly Row[] = [
         cells: buyerCells(self(422, "INVALID_REQUEST")),
       },
       {
+        name: "a shop's Mes produits recording, its maker's too (T66)",
+        database: "answers",
+        params: (world) => ({
+          guidance_id: planted(world).shopGuidance.read,
+          recording_id: planted(world).shopVoice.ready,
+        }),
+        request: transcription("read", "unsent", "fresh"),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+      {
         name: "an unknown recording",
         database: "answers",
         params: (world) => ({ guidance_id: planted(world).guidance.read, recording_id: unknownId("rec") }),
         request: transcription("read", "unsent", "fresh"),
         cells: buyerCells(NOT_FOUND_SELF),
+      },
+    ],
+  },
+  {
+    // A shop's Mes produits search session (M07; ai §3, §19; cat §5.2; T65 to T67): whoever holds a catalog
+    // task at the branch (the owner, a manager, a sales clerk), with the platform's workflow on (the world
+    // switches it on); its cashier and finance FORBIDDEN; anyone else NOT_FOUND, as for a missing branch.
+    operationId: "createProductSelectionGuidance",
+    states: [
+      {
+        name: "nothing chosen, at the first branch",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch }),
+        request: shopStart("fresh"),
+        cells: proposerCells(ofBranch(201)),
+      },
+      {
+        name: "within an offered category",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch }),
+        request: shopStart("category"),
+        cells: proposerCells(ofBranch(201)),
+      },
+      {
+        name: "the same key and body again",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch }),
+        request: shopStart("replay"),
+        cells: proposerCells(ofBranch(201)),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch }),
+        request: shopStart("keyless"),
+        cells: proposerCells(ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "an unknown branch",
+        database: "answers",
+        params: () => ({ branch_id: unknownId("brn") }),
+        request: shopStart("fresh"),
+        cells: shopCells({}),
+      },
+    ],
+  },
+  {
+    // A session (M07 / Reprise; T7, T66): its maker alone, at its own branch; the branch's staff without a
+    // catalog task FORBIDDEN; anyone else, a colleague who holds one too, NOT_FOUND, as for a missing one.
+    operationId: "getProductSelectionGuidance",
+    states: [
+      {
+        name: "the first branch's clerk's open session",
+        database: "answers",
+        params: shopSessionAt("read"),
+        cells: shopSessionCells("read", ofBranch(200)),
+      },
+      {
+        name: "its session past its expiry",
+        database: "answers",
+        params: shopSessionAt("expired"),
+        cells: shopSessionCells("expired", ofBranch(200)),
+      },
+      {
+        name: "its discarded session",
+        database: "answers",
+        params: shopSessionAt("discarded"),
+        cells: shopSessionCells("discarded", ofBranch(200)),
+      },
+      {
+        name: "the competitor's clerk's session",
+        database: "answers",
+        params: shopSessionAt("competitor"),
+        cells: shopSessionCells("competitor", ofBranch(200)),
+      },
+      {
+        name: "the competitor's session read at the first branch",
+        database: "answers",
+        params: (world) => ({
+          branch_id: planted(world).shops.branch,
+          guidance_id: planted(world).shopGuidance.competitor,
+        }),
+        cells: shopSessionCells("read", NOT_FOUND_PRO),
+      },
+      {
+        name: "a buyer's Trouve-moi ça session read at the first branch",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch, guidance_id: planted(world).guidance.read }),
+        cells: shopSessionCells("read", NOT_FOUND_PRO),
+      },
+      {
+        name: "an unknown session",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch, guidance_id: unknownId("aig") }),
+        cells: shopSessionCells("read", NOT_FOUND_PRO),
+      },
+    ],
+  },
+  {
+    // The shop's words (M07; ai §4.2; T54, T67, T68): its maker alone, with a key and If-Match; anyone else
+    // refused before either is read (T7). The number in the words reaches no model, answer or log.
+    operationId: "sendProductSelectionGuidanceMessage",
+    states: [
+      {
+        name: "words on the first branch's clerk's session",
+        database: "answers",
+        params: shopSessionAt("messaging"),
+        request: shopWords("messaging", "fresh"),
+        cells: shopSessionCells("messaging", ofBranch(201)),
+      },
+      {
+        name: "the same key again",
+        database: "answers",
+        params: shopSessionAt("messageReplay"),
+        request: shopWords("messageReplay", "replay"),
+        cells: shopSessionCells("messageReplay", ofBranch(201)),
+      },
+      {
+        name: "a version the session hasn't reached",
+        database: "answers",
+        params: shopSessionAt("read"),
+        request: shopWords("read", "stale"),
+        cells: shopSessionCells("read", ofBranch(409, "VERSION_CONFLICT")),
+      },
+      {
+        name: "no If-Match",
+        database: "answers",
+        params: shopSessionAt("read"),
+        request: shopWords("read", "unmatched"),
+        cells: shopSessionCells("read", ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: shopSessionAt("read"),
+        request: shopWords("read", "keyless"),
+        cells: shopSessionCells("read", ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "a session past its expiry",
+        database: "answers",
+        params: shopSessionAt("expired"),
+        request: shopWords("expired", "fresh"),
+        cells: shopSessionCells("expired", ofBranch(409, "SESSION_EXPIRED")),
+      },
+      {
+        name: "a discarded session",
+        database: "answers",
+        params: shopSessionAt("discarded"),
+        request: shopWords("discarded", "fresh"),
+        cells: shopSessionCells("discarded", ofBranch(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "the competitor's clerk's session",
+        database: "answers",
+        params: shopSessionAt("competitorMessaging"),
+        request: shopWords("competitorMessaging", "fresh"),
+        cells: shopSessionCells("competitorMessaging", ofBranch(201)),
+      },
+    ],
+  },
+  {
+    // A tap (M07; ai §4.2; T54, T67): its maker alone, with a key and If-Match; anyone else refused before
+    // either is read (T7). Registering stays registerBranchProducts's.
+    operationId: "answerProductSelectionGuidance",
+    states: [
+      {
+        name: "a condition on the first branch's clerk's session",
+        database: "answers",
+        params: shopSessionAt("answering"),
+        request: shopTap("answering", "fresh"),
+        cells: shopSessionCells("answering", ofBranch(201)),
+      },
+      {
+        name: "the same key again",
+        database: "answers",
+        params: shopSessionAt("replayed"),
+        request: shopTap("replayed", "replay"),
+        cells: shopSessionCells("replayed", ofBranch(201)),
+      },
+      {
+        name: "a version the session hasn't reached",
+        database: "answers",
+        params: shopSessionAt("read"),
+        request: shopTap("read", "stale"),
+        cells: shopSessionCells("read", ofBranch(409, "VERSION_CONFLICT")),
+      },
+      {
+        name: "no If-Match",
+        database: "answers",
+        params: shopSessionAt("read"),
+        request: shopTap("read", "unmatched"),
+        cells: shopSessionCells("read", ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: shopSessionAt("read"),
+        request: shopTap("read", "keyless"),
+        cells: shopSessionCells("read", ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "a session past its expiry",
+        database: "answers",
+        params: shopSessionAt("expired"),
+        request: shopTap("expired", "fresh"),
+        cells: shopSessionCells("expired", ofBranch(409, "SESSION_EXPIRED")),
+      },
+      {
+        name: "a discarded session",
+        database: "answers",
+        params: shopSessionAt("discarded"),
+        request: shopTap("discarded", "fresh"),
+        cells: shopSessionCells("discarded", ofBranch(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "the competitor's clerk's session",
+        database: "answers",
+        params: shopSessionAt("competitorAnswering"),
+        request: shopTap("competitorAnswering", "fresh"),
+        cells: shopSessionCells("competitorAnswering", ofBranch(201)),
+      },
+    ],
+  },
+  {
+    // A recording's signed upload URL (M07 / Enregistrement; ai §11.1; T14, T15, T54): its session's maker
+    // alone, with a key; anyone else refused before the key is read (T7). The URL is the maker's own, of the
+    // recording's own place in the private bucket.
+    operationId: "createProductSelectionRecording",
+    states: [
+      {
+        name: "the first branch's clerk's open session",
+        database: "answers",
+        params: shopSessionAt("read"),
+        request: shopRecordingAsk("read", "fresh"),
+        cells: shopSessionCells("read", self(201)),
+      },
+      {
+        name: "the same key again",
+        database: "answers",
+        params: shopSessionAt("read"),
+        request: shopRecordingAsk("read", "replay"),
+        cells: shopSessionCells("read", self(201)),
+      },
+      {
+        name: "longer than 30 seconds",
+        database: "answers",
+        params: shopSessionAt("read"),
+        request: shopRecordingAsk("read", "long"),
+        cells: shopSessionCells("read", self(422, "AUDIO_TOO_LONG")),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: shopSessionAt("read"),
+        request: shopRecordingAsk("read", "keyless"),
+        cells: shopSessionCells("read", self(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "a session past its expiry",
+        database: "answers",
+        params: shopSessionAt("expired"),
+        request: shopRecordingAsk("expired", "fresh"),
+        cells: shopSessionCells("expired", self(409, "SESSION_EXPIRED")),
+      },
+      {
+        name: "the competitor's clerk's session",
+        database: "answers",
+        params: shopSessionAt("competitor"),
+        request: shopRecordingAsk("competitor", "fresh"),
+        cells: shopSessionCells("competitor", self(201)),
+      },
+    ],
+  },
+  {
+    // A recording's transcription (M07 / Transcription; ai §11.1, §11.2; T13, T54, T68, T70): its session's
+    // maker alone, with a key; anyone else, another session's recording or a guessed one refused or
+    // NOT_FOUND (T7). The transcript is the maker's alone, and the file goes as the transcription ends.
+    operationId: "transcribeProductSelectionRecording",
+    states: [
+      {
+        name: "the first branch's clerk's recording, its file there",
+        database: "answers",
+        params: shopRecordingAt("read", "ready"),
+        request: shopTranscription("read", "ready", "fresh"),
+        cells: shopSessionCells("read", self(201)),
+      },
+      {
+        name: "the same key again",
+        database: "answers",
+        params: shopRecordingAt("read", "replay"),
+        request: shopTranscription("read", "replay", "replay"),
+        cells: shopSessionCells("read", self(201)),
+      },
+      {
+        name: "no file yet",
+        database: "answers",
+        params: shopRecordingAt("read", "unsent"),
+        request: shopTranscription("read", "unsent", "fresh"),
+        cells: shopSessionCells("read", self(409, "MEDIA_NOT_READY")),
+      },
+      {
+        name: "a recording already transcribed",
+        database: "answers",
+        params: shopRecordingAt("read", "transcribed"),
+        request: shopTranscription("read", "transcribed", "fresh"),
+        cells: shopSessionCells("read", self(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "a recording of another of the clerk's sessions",
+        database: "answers",
+        params: shopRecordingAt("read", "elsewhere"),
+        request: shopTranscription("read", "elsewhere", "fresh"),
+        cells: shopSessionCells("read", NOT_FOUND_SELF),
+      },
+      {
+        name: "the competitor's clerk's recording",
+        database: "answers",
+        params: shopRecordingAt("competitor", "competitor"),
+        request: shopTranscription("competitor", "competitor", "fresh"),
+        cells: shopSessionCells("competitor", self(201)),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: shopRecordingAt("read", "unsent"),
+        request: shopTranscription("read", "unsent", "keyless"),
+        cells: shopSessionCells("read", self(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    // A discard (ai §4.1; T54): its maker alone, with a key; anyone else refused (T7).
+    operationId: "discardProductSelectionGuidance",
+    states: [
+      {
+        name: "the first branch's clerk's open session",
+        database: "answers",
+        params: shopSessionAt("discarding"),
+        request: shopDiscard("discarding", "fresh"),
+        cells: shopSessionCells("discarding", ofBranch(201)),
+      },
+      {
+        name: "the same key again",
+        database: "answers",
+        params: shopSessionAt("discardReplay"),
+        request: shopDiscard("discardReplay", "replay"),
+        cells: shopSessionCells("discardReplay", ofBranch(201)),
+      },
+      {
+        name: "a session already discarded",
+        database: "answers",
+        params: shopSessionAt("discarded"),
+        request: shopDiscard("discarded", "fresh"),
+        cells: shopSessionCells("discarded", ofBranch(201)),
+      },
+      {
+        name: "the competitor's clerk's session",
+        database: "answers",
+        params: shopSessionAt("competitorDiscarding"),
+        request: shopDiscard("competitorDiscarding", "fresh"),
+        cells: shopSessionCells("competitorDiscarding", ofBranch(201)),
       },
     ],
   },

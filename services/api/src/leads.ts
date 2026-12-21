@@ -84,7 +84,8 @@ export interface Asked {
   readonly branch: BranchRef;
 }
 
-async function branchRef(tx: postgres.TransactionSql, branchId: string): Promise<BranchRef | undefined> {
+/** A branch as answers name it (the contract's BranchRef), with its own zone; none when it isn't there. */
+export async function branchRef(tx: postgres.TransactionSql, branchId: string): Promise<BranchRef | undefined> {
   const [row] = await tx<{ merchant_id: string; name: string; zone_id: string; zone_name: string }[]>`
     SELECT b.merchant_id, b.name, z.id AS zone_id, z.name AS zone_name
     FROM app.branch b JOIN app.zone z ON z.id = b.zone_id

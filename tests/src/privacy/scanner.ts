@@ -18,9 +18,10 @@
 //   (`pending/upl…`, `checked/upl…`, `voice/rec…`) or the private bucket's name, appears only where a
 //   signed URL belongs, as that kind of URL, of its own object (`SIGNED_URL_AT`): createUpload's
 //   `upload_url` for its caller, a signed upload URL of the pending object it names (`upload_id`), and
-//   createIntentGuidanceRecording's, of the recording it names (`recording_id`, at `voice/`); a branch
-//   photo's `url` for those who read the branch or its dossier, a signed read URL of that photo's
-//   checked copy (its `id`), and for the storefront, of a checked copy (the storefront shows no id);
+//   createIntentGuidanceRecording's and createProductSelectionRecording's, of the recording it names
+//   (`recording_id`, at `voice/`); a branch photo's `url` for those who read the branch or its dossier, a
+//   signed read URL of that photo's checked copy (its `id`), and for the storefront, of a checked copy (the
+//   storefront shows no id);
 //   a catalog proposal's photo's `url` for the branch's staff or Studio's admin, the same way;
 //   a document's read URL for Studio, of the document the path names, with its download name;
 //   createStudioCatalogUpload's `upload.upload_url` for the admin, of the pending object it names, and
@@ -762,8 +763,43 @@ const AUDIENCES: Readonly<
       "server_time",
     ],
     OfferProduct: ["variant", "catalog_version", "condition", "alternative"],
-    ...SCANNED_VARIANT_CARD,
-    ...SCANNED_STATED,
+    // A staff member's own Mes produits search session at the branch (M07; ai §3, §19; T65 to T68): its step,
+    // the filters by the catalog's words, the candidates' public cards and whether this branch registered
+    // each. Never a transcript, a prompt, a model's output, another branch's registrations or a count.
+    ProductSelectionGuidance: [
+      "id",
+      "version",
+      "status",
+      "step",
+      "voice_available",
+      "messages_left",
+      "created_at",
+      "expires_at",
+      "server_time",
+      "mode",
+      "branch",
+      "filters",
+      "candidates",
+    ],
+    GuidanceStep: [
+      "component",
+      "question",
+      "reason",
+      "attribute_key",
+      "option_values",
+      "category_ids",
+      "entry_ids",
+      "skippable",
+    ],
+    ProductSelectionFilters: ["category", "brand", "attributes", "unknown_keys", "condition"],
+    "ProductSelectionFilters.category": ["category", "source", "confirmation_required"],
+    "ProductSelectionFilters.brand": ["value", "source", "confirmation_required"],
+    "ProductSelectionFilters.attributes": ["value", "source", "confirmation_required"],
+    "ProductSelectionFilters.condition": ["value", "source", "confirmation_required"],
+    ProductSelectionCandidate: ["entry", "registered"],
+    Category: ["id", "name", "parent_id"],
+    ...SCANNED_CARD,
+    ...SCANNED_VALUES,
     Error: ERROR_FIELDS,
   },
   // The public storefront as a guest will see it (W03, T16), previewed by the owner or a manager.
@@ -1586,6 +1622,10 @@ const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   createMyUpload: [{ audience: "self", path: ["upload_url"], kind: "upload", object: { sibling: "upload_id" } }],
   // Slice 4: a recording's URL, for its buyer, of the recording its sibling names.
   createIntentGuidanceRecording: [
+    { audience: "self", path: ["upload_url"], kind: "voice", object: { sibling: "recording_id" } },
+  ],
+  // Stage 2A slice 5: a shop's recording's URL in its Mes produits search session, for its maker alone.
+  createProductSelectionRecording: [
     { audience: "self", path: ["upload_url"], kind: "voice", object: { sibling: "recording_id" } },
   ],
   createIntent: intentUrls(),
