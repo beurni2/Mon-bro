@@ -247,15 +247,13 @@ describe("S01's line (FQ98)", () => {
   it("names the month and the threshold crossed", () => {
     expect(spendingLine({ month: "2026-12", threshold: 80, stopped: false })).toEqual({
       title: `Dépenses d’IA de décembre 2026${NBSP}: seuil de 80${NNBSP}% franchi`,
-      body: "ai.line.crossedBody",
       stopped: false,
     });
   });
 
-  it("at 100 % before the stop, doesn't say again what happens at 100 %", () => {
+  it("names 100 % crossed before the stop as any other threshold", () => {
     expect(spendingLine({ month: "2026-12", threshold: 100, stopped: false })).toEqual({
       title: `Dépenses d’IA de décembre 2026${NBSP}: seuil de 100${NNBSP}% franchi`,
-      body: "ai.line.reachedBody",
       stopped: false,
     });
   });
@@ -263,7 +261,6 @@ describe("S01's line (FQ98)", () => {
   it("says inference stopped at 100 %", () => {
     expect(spendingLine({ month: "2026-12", threshold: 100, stopped: true })).toEqual({
       title: `Budget IA de décembre 2026 atteint${NBSP}: l’IA est arrêtée`,
-      body: "ai.line.stoppedBody",
       stopped: true,
     });
   });

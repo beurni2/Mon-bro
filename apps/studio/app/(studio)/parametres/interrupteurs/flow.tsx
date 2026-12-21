@@ -10,9 +10,10 @@
 //   refusée" (F38), "Interrupteur modifié" (F39), the new switch's merchant search (F40), the list
 //   with no switch anywhere (F41), and the refused state (F47);
 // - from Stage 2A, the AI workflows (ai §17; T69; FQ59): each one's switch for Mon Bro as a whole,
-//   off until turned on, through the same preview, reason, history and doubt; a preview that says
-//   what stays without it; turning one on outside `dev` refused as F38 refuses paid joins
-//   (AI_LOCKED). Built from components while handoff 4's part 2 has no frame (T50).
+//   off until turned on, through the same preview, reason, history and doubt; turning one on
+//   outside `dev` refused as F38 refuses paid joins (AI_LOCKED). Their table and their preview are
+//   handoff 4's part 2 (F02 to F04): the budget's stop above them, each workflow's switch apart from
+//   what it does now, and a preview that says what stops, what stays and how to go back.
 // Each step posts to one server action (./actions.ts) and shows what comes back; focus moves to
 // the title when the step changes, and to what went wrong when a step fails and stays.
 // The preview counts down from the time the API gave it (T1): the seconds left when it answered,
@@ -106,8 +107,9 @@ export function SwitchFlow({
   readonly merchants?: MerchantSearch | null;
   readonly badge: string | null;
   readonly environment: Environment;
-  /** True when the month's AI budget is reached: no model is called whatever the switches say. */
-  readonly aiStopped?: boolean;
+  /** True when the month's AI budget is reached: no model is called whatever the switches say;
+   * null when the overview didn't answer, so the page doesn't know. */
+  readonly aiStopped?: boolean | null;
   /** "2 décembre à 08:40": when the API answered the list. */
   readonly refreshed: string | null;
   /** When the API answered the list: the dates drop their year when it's the same. */
@@ -459,18 +461,27 @@ function NewSwitch({ places, merchants, act, pending }: Shared) {
   );
 }
 
-/** The AI workflows' switches (ai §17; T69): each one for Mon Bro as a whole, off where none is set,
- * with the change it offers. Without one, the manual paths go on: the form, the catalog's keyword
- * search and every transaction. */
+/** What an AI workflow does now: its switch, unless the month's budget stopped every model call,
+ * which changes no switch (ai §15.3; FQ98). */
+function effectWord(enabled: boolean, stopped: boolean | null): string {
+  // Not knowing whether the budget stopped the calls, the page says only what the switch says.
+  if (stopped === null) return t(enabled ? "switches.state.on" : "switches.state.off");
+  if (stopped) return t(enabled ? "switches.ai.stoppedState" : "switches.ai.offStopped");
+  return enabled ? t("switches.ai.running") : t("switches.state.off");
+}
+
+/** The AI workflows' switches (ai §17; T69), as handoff 4's part 2 draws them (F02, F03): the month's
+ * budget reached first, when it is, with the way to it; the scope, Mon Bro as a whole on this
+ * environment; then each workflow with its switch ("Aucun" where none is set: then it's off), what it
+ * does now, and its preview. Without one, the manual paths go on: its preview says which. */
 function AiSwitches({
   list,
   environment,
-  now,
   act,
   pending,
   canChange,
   aiStopped,
-}: Shared & { readonly canChange: boolean; readonly aiStopped: boolean }) {
+}: Shared & { readonly canChange: boolean; readonly aiStopped: boolean | null }) {
   const rows = aiSwitches(list).map(({ key, item }) => {
     const enabled = item?.enabled ?? false;
     return (
@@ -478,11 +489,11 @@ function AiSwitches({
         <th scope="row" role="rowheader">
           {featureName(key)}
         </th>
-        <td role="cell" data-label={t("switches.table.state")}>
-          {aiStopped && enabled ? t("switches.ai.stoppedState") : stateWord(item?.enabled ?? "none", key)}
+        <td role="cell" data-label={t("switches.ai.switch")}>
+          <span className="badge">{item === null ? t("switches.ai.noSwitch") : stateWord(item.enabled)}</span>
         </td>
-        <td role="cell" data-label={t("switches.table.since")}>
-          {item === null ? t("switches.ai.never") : formatDateTime(item.changed_at, { now: now ?? item.changed_at })}
+        <td role="cell" data-label={t("switches.ai.effect")}>
+          {effectWord(enabled, aiStopped)}
         </td>
         {canChange ? (
           <td role="cell" className="change">
@@ -490,11 +501,14 @@ function AiSwitches({
               type="submit"
               name="pick"
               value={pickValue(aiPick(key, !enabled))}
-              className="text-button"
+              className="secondary-button"
               disabled={pending}
             >
-              {t(enabled ? "switches.do.off" : "switches.do.on")}
-              <span className="visually-hidden"> {t("switches.ai.which", { feature: featureName(key) })}</span>
+              {t("switches.ai.preview")}
+              <span className="visually-hidden">
+                {" "}
+                {t(enabled ? "switches.ai.previewOff" : "switches.ai.previewOn", { feature: featureName(key) })}
+              </span>
             </button>
           </td>
         ) : null}
@@ -502,7 +516,7 @@ function AiSwitches({
     );
   });
   const table = (
-    <table className="datatable" role="table">
+    <table className="datatable cards pairs" role="table">
       <caption className="visually-hidden">{t("switches.ai.caption")}</caption>
       <thead role="rowgroup">
         <tr role="row">
@@ -510,10 +524,10 @@ function AiSwitches({
             {t("switches.ai.feature")}
           </th>
           <th scope="col" role="columnheader">
-            {t("switches.table.state")}
+            {t("switches.ai.switch")}
           </th>
           <th scope="col" role="columnheader">
-            {t("switches.table.since")}
+            {t("switches.ai.effect")}
           </th>
           {canChange ? (
             <th scope="col" role="columnheader">
@@ -528,23 +542,28 @@ function AiSwitches({
   return (
     <section className="feature" aria-labelledby="feature-ai">
       <h2 id="feature-ai">{t("switches.ai.title")}</h2>
-      <p className="notice">{t("switches.ai.rule")}</p>
+      {/* The month's budget reached stops every model call, which is no switch (ai §15.3; FQ98). */}
+      {aiStopped === true ? (
+        <section className="budget-stop" aria-labelledby="ai-stopped">
+          <Icon name="lock" />
+          <div className="budget-stop-words">
+            <h3 id="ai-stopped">{t("switches.ai.stoppedTitle")}</h3>
+            <p className="secondary">{t("switches.ai.stoppedBody")}</p>
+          </div>
+          <Link className="secondary-button" href="/parametres/ia/budget" prefetch={false}>
+            {t("switches.ai.budgetLink")}
+          </Link>
+        </section>
+      ) : null}
+      <p className="secondary">
+        {environment === null
+          ? t("switches.ai.scope")
+          : t(environment === "dev" ? "switches.ai.scopeDev" : "switches.ai.scopeProd")}
+      </p>
       {/* Outside `dev`, turning one on is refused until the founder's yes for production (AI_LOCKED,
           FQ59); turning one off never is. */}
       {canChange && environment !== null && environment !== "dev" ? (
         <p className="secondary">{t("switches.ai.prodNote")}</p>
-      ) : null}
-      {/* The month's budget reached stops every model call, which is no switch (ai §15.3; FQ98). */}
-      {aiStopped ? (
-        <section className="card warn" aria-labelledby="ai-stopped">
-          <h3 id="ai-stopped" className="card-lead">
-            {t("switches.ai.stoppedTitle")}
-          </h3>
-          <p>{t("switches.ai.stoppedBody")}</p>
-          <Link href="/parametres/ia/budget" prefetch={false}>
-            {t("switches.ai.budgetLink")}
-          </Link>
-        </section>
       ) : null}
       {canChange ? (
         <form action={act}>
@@ -576,7 +595,7 @@ function ListView({
 }: Shared & {
   readonly refreshed: string | null;
   readonly canChange: boolean;
-  readonly aiStopped: boolean;
+  readonly aiStopped: boolean | null;
   readonly problem: Problem | undefined;
 }) {
   // F41: with no switch anywhere, one table says each feature is closed everywhere. The AI
@@ -765,17 +784,8 @@ function ListView({
 /** "Impact prévu" (F45): who the switch affects, as counts, never a buyer's name; then, in the
  * preview, what the switch does. */
 function ImpactCard({ preview, children }: { readonly preview: Previewed; readonly children?: ReactNode }) {
-  const { impact, scope } = preview.body;
-  // An AI workflow is switched for Mon Bro as a whole: the API counts nobody, so no count is shown.
-  if (scope === PLATFORM) {
-    return (
-      <section className="card" aria-labelledby="impact">
-        <h2 id="impact">{t("switches.preview.impact")}</h2>
-        <p>{t("switches.preview.platformImpact")}</p>
-        {children}
-      </section>
-    );
-  }
+  // A market feature's preview alone: an AI workflow's counts nobody (F04 has no impact card).
+  const { impact } = preview.body;
   return (
     <section className="card" aria-labelledby="impact">
       <h2 id="impact">{t("switches.preview.impact")}</h2>
@@ -832,10 +842,8 @@ function useSecondsLeft(preview: Previewed): number {
  * new activity and keeps what exists; opening opens only where no narrower switch closes it, and
  * a narrower switch only where a wider one opened it. Paid joins on `dev` are simulated (T44). */
 function Effect({ pick, environment }: { readonly pick: Pick; readonly environment: Environment }) {
-  // An AI workflow's words say what it stops and what goes on without it (T69).
-  if (isAi(pick.key)) {
-    return <p>{t(pick.enabled ? "switches.preview.onAi" : `switches.preview.off.${pick.key}`)}</p>;
-  }
+  // An AI workflow's preview says it in cards of its own (AiEffect).
+  if (isAi(pick.key)) return null;
   if (!pick.enabled) {
     return (
       <p>
@@ -899,29 +907,132 @@ function PreviewView({ state, ...shared }: Shared & { readonly state: Extract<Sw
   const words = scopeWords(places, body.scope, body.scope_id, body.scope_name, body.scope_zone);
   const empty = cleanReason(reason) === null;
   const invalid = empty && (touched || state.reasonMissing === true);
+  const form = (
+    <form
+      action={act}
+      onSubmit={() => {
+        setSending("apply");
+      }}
+      className="decision"
+      noValidate
+    >
+      <label htmlFor="reason" className="card-lead">
+        {t("switches.preview.reason")}
+      </label>
+      <textarea
+        ref={field}
+        id="reason"
+        name="reason"
+        rows={2}
+        maxLength={REASON_MAX}
+        required
+        className={invalid ? "reason-field invalid" : "reason-field"}
+        placeholder={t("switches.preview.reasonPlaceholder")}
+        aria-invalid={invalid}
+        aria-describedby="reason-help reason-error"
+        value={reason}
+        onChange={(event) => {
+          setReason(event.target.value);
+        }}
+        onBlur={() => {
+          setTouched(true);
+        }}
+      />
+      <p id="reason-help" className="secondary">
+        {t("switches.preview.reasonHelp")}
+      </p>
+      <p id="reason-error" className="field-error" role="alert">
+        {invalid ? t("switches.preview.reasonMissing") : null}
+      </p>
+      {state.problem === undefined ? null : (
+        <ProblemPanel problem={state.problem} step="apply" level={3} doubt={state.unanswered !== undefined} />
+      )}
+      <p className="secondary with-icon">
+        <Icon name="clock" />
+        {expired ? t("switches.preview.expired") : t("switches.preview.validFor", { time: duration(left) })}
+      </p>
+      <button type="submit" name="intent" value="apply" className="primary" disabled={pending || (hydrated && empty)}>
+        {pending ? t("switches.preview.saving") : t("switches.preview.confirm")}
+      </button>
+      <button type="submit" name="intent" value="cancel" className="text-button centred" disabled={pending}>
+        {t("switches.preview.cancel")}
+      </button>
+    </form>
+  );
+  const rows = (
+    <dl className="rows">
+      {/* An AI workflow's preview names the environment it's switched on, as F04 draws it. */}
+      {isAi(pick.key) && shared.environment !== null ? (
+        <div className="row">
+          <dt>{t("switches.locked.environment")}</dt>
+          <dd>{t(shared.environment === "dev" ? "switches.locked.envDev" : "switches.locked.envProd")}</dd>
+        </div>
+      ) : null}
+      {state.before === null ? null : (
+        <div className="row">
+          <dt>{t("switches.preview.before")}</dt>
+          <dd>{stateWord(state.before, pick.key)}</dd>
+        </div>
+      )}
+      <div className="row">
+        <dt>{t("switches.preview.after")}</dt>
+        <dd>{stateWord(pick.enabled)}</dd>
+      </div>
+      <div className="row">
+        <dt>{t("switches.preview.takesEffect")}</dt>
+        <dd>{t("switches.preview.atConfirmation")}</dd>
+      </div>
+    </dl>
+  );
+  const head = (
+    <SwitchHead {...shared} title={t("switches.preview.title")} line={subject(body.key, body.scope, words)} />
+  );
+  // An AI workflow's preview (handoff 4's part 2, F04): the change and its reason in one card, the way
+  // back; beside them what stops or starts, what stays, and what the budget and the environment
+  // still decide. It counts nobody: the workflow is switched for Mon Bro as a whole.
+  // What it does comes first, so it's read (and heard) before the reason and the confirmation; from
+  // 960 points it stands at the right, as F04 draws it (`.ai-preview`'s areas).
+  if (isAi(pick.key)) {
+    return (
+      <>
+        {head}
+        <div className="recordgrid ai-preview">
+          <div className="stack effects">
+            <AiEffect pick={pick} />
+            {/* Turning one on, its own words already say the budget stops it. */}
+            {pick.enabled ? null : (
+              <p className="notice inline-icon">
+                <Icon name="info" />
+                <span>{t("switches.preview.aiNote")}</span>
+              </p>
+            )}
+          </div>
+          <div className="stack decision">
+            <section className="card" aria-labelledby="change">
+              <h2 id="change">{t("switches.preview.change")}</h2>
+              {rows}
+              {form}
+            </section>
+            <section className="card" aria-labelledby="way-back">
+              <h2 id="way-back">{t(pick.enabled ? "switches.preview.backOff" : "switches.preview.backOn")}</h2>
+              <p>{t("switches.preview.backBody")}</p>
+            </section>
+          </div>
+          <div className="stack access">
+            <AccessCard operation="applyFeatureSwitch" roles={shared.roles} />
+          </div>
+        </div>
+      </>
+    );
+  }
   return (
     <>
-      <SwitchHead {...shared} title={t("switches.preview.title")} line={subject(body.key, body.scope, words)} />
+      {head}
       <div className="recordgrid">
         <div className="stack">
           <section className="card" aria-labelledby="change">
             <h2 id="change">{t("switches.preview.change")}</h2>
-            <dl className="rows">
-              {state.before === null ? null : (
-                <div className="row">
-                  <dt>{t("switches.preview.before")}</dt>
-                  <dd>{stateWord(state.before, pick.key)}</dd>
-                </div>
-              )}
-              <div className="row">
-                <dt>{t("switches.preview.after")}</dt>
-                <dd>{stateWord(pick.enabled)}</dd>
-              </div>
-              <div className="row">
-                <dt>{t("switches.preview.takesEffect")}</dt>
-                <dd>{t("switches.preview.atConfirmation")}</dd>
-              </div>
-            </dl>
+            {rows}
           </section>
           <ImpactCard preview={preview}>
             <Effect pick={pick} environment={shared.environment} />
@@ -931,66 +1042,37 @@ function PreviewView({ state, ...shared }: Shared & { readonly state: Extract<Sw
           <section className="card" aria-labelledby="review">
             <h2 id="review">{t("switches.preview.review")}</h2>
             <p>{t("switches.preview.reviewBody")}</p>
-            <form
-              action={act}
-              onSubmit={() => {
-                setSending("apply");
-              }}
-              className="decision"
-              noValidate
-            >
-              <label htmlFor="reason" className="card-lead">
-                {t("switches.preview.reason")}
-              </label>
-              <textarea
-                ref={field}
-                id="reason"
-                name="reason"
-                rows={2}
-                maxLength={REASON_MAX}
-                required
-                className={invalid ? "reason-field invalid" : "reason-field"}
-                placeholder={t("switches.preview.reasonPlaceholder")}
-                aria-invalid={invalid}
-                aria-describedby="reason-help reason-error"
-                value={reason}
-                onChange={(event) => {
-                  setReason(event.target.value);
-                }}
-                onBlur={() => {
-                  setTouched(true);
-                }}
-              />
-              <p id="reason-help" className="secondary">
-                {t("switches.preview.reasonHelp")}
-              </p>
-              <p id="reason-error" className="field-error" role="alert">
-                {invalid ? t("switches.preview.reasonMissing") : null}
-              </p>
-              {state.problem === undefined ? null : (
-                <ProblemPanel problem={state.problem} step="apply" level={3} doubt={state.unanswered !== undefined} />
-              )}
-              <p className="secondary with-icon">
-                <Icon name="clock" />
-                {expired ? t("switches.preview.expired") : t("switches.preview.validFor", { time: duration(left) })}
-              </p>
-              <button
-                type="submit"
-                name="intent"
-                value="apply"
-                className="primary"
-                disabled={pending || (hydrated && empty)}
-              >
-                {pending ? t("switches.preview.saving") : t("switches.preview.confirm")}
-              </button>
-              <button type="submit" name="intent" value="cancel" className="text-button centred" disabled={pending}>
-                {t("switches.preview.cancel")}
-              </button>
-            </form>
+            {form}
           </section>
           <AccessCard operation="applyFeatureSwitch" roles={shared.roles} />
         </div>
       </div>
+    </>
+  );
+}
+
+/** What turning an AI workflow off stops and what stays without it, or what turning it on starts
+ * (handoff 4's part 2, F04; T69): each in its own card. */
+function AiEffect({ pick }: { readonly pick: Pick }) {
+  if (!isAi(pick.key)) return null;
+  if (pick.enabled) {
+    return (
+      <section className="card" aria-labelledby="starts">
+        <h2 id="starts">{t("switches.preview.startsTitle")}</h2>
+        <p>{t("switches.preview.onAi")}</p>
+      </section>
+    );
+  }
+  return (
+    <>
+      <section className="card" aria-labelledby="stops">
+        <h2 id="stops">{t("switches.preview.stopsTitle")}</h2>
+        <p>{t(`switches.preview.stops.${pick.key}`)}</p>
+      </section>
+      <section className="card" aria-labelledby="stays">
+        <h2 id="stays">{t("switches.preview.staysTitle")}</h2>
+        <p>{t(`switches.preview.stays.${pick.key}`)}</p>
+      </section>
     </>
   );
 }

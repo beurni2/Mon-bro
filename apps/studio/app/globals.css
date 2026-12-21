@@ -2462,3 +2462,216 @@ td > .hold-tag {
 .usage-tables .datatable tbody th {
   font-weight: 700;
 }
+
+/* Handoff 4's part 2 (S01 / Bureau / budget IA, S14's AI pages). F01's line under the overview's
+   title: the warning, its words and the way to the budget on one line, a control-grey rule under it;
+   never a queue's tile. */
+.threshold-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 10px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--mon_bro-control);
+}
+
+.threshold-line > p {
+  flex: 1 1 0;
+  min-width: min(100%, 14ch);
+}
+
+/* F02's stop above the AI workflows: the lock, its words, and the way to the budget, a critical left
+   edge on a surface; the button the whole width below 960 points (F03). */
+.budget-stop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: var(--mon_bro-space-2) var(--mon_bro-space-3);
+  border: 1px solid var(--mon_bro-control);
+  border-left: 3px solid var(--mon_bro-critical);
+  border-radius: var(--mon_bro-radius-card);
+  background: var(--mon_bro-surface);
+}
+
+.budget-stop-words {
+  display: grid;
+  flex: 1 1 16rem;
+  gap: 2px;
+  min-width: 0;
+}
+
+.budget-stop h3 {
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line-height);
+}
+
+/* F07's strip: the test adapter named, what it means beside it, a forest left edge. */
+.adapter-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: var(--mon_bro-space-3);
+  min-height: var(--mon_bro-touch-target);
+  padding: 10px var(--mon_bro-space-3);
+  border-left: 3px solid var(--mon_bro-forest);
+  background: var(--mon_bro-surface);
+}
+
+.adapter-notice h2 {
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line-height);
+}
+
+/* F08's month: the limit at the left and what is spent at the right, each its label above it. */
+.budget-figures {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--mon_bro-space-3);
+}
+
+.budget-figures div {
+  display: grid;
+  gap: var(--mon_bro-space-1);
+}
+
+.budget-figures div:last-child {
+  margin-left: auto;
+  text-align: right;
+}
+
+.budget-figures dt {
+  color: var(--mon_bro-secondary);
+  font-size: var(--type-secondary-size);
+  line-height: var(--type-secondary-line-height);
+}
+
+/* F10's "Voir les traitements arrêtés": under the title at its own width; from 960 points at the
+   title's right, as drawn. Dense placement puts it in the title's row, which the rows above leave free
+   in the second column; it stays after the title's lines for the keyboard and screen readers. */
+.page-head .head-action {
+  justify-self: start;
+  margin-top: var(--mon_bro-space-2);
+}
+
+@media (min-width: 960px) {
+  /* F04: what the change does at the right, beside the change and its reason, the access below it;
+     first in the page's order, so it's read before the confirmation. */
+  .recordgrid.ai-preview {
+    grid-template-rows: auto 1fr;
+    grid-template-areas:
+      "decision effects"
+      "decision access";
+  }
+
+  .ai-preview > .effects {
+    grid-area: effects;
+  }
+
+  .ai-preview > .decision {
+    grid-area: decision;
+  }
+
+  .ai-preview > .access {
+    grid-area: access;
+  }
+
+  .page-head:has(> .head-action) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-auto-flow: row dense;
+    column-gap: var(--mon_bro-space-3);
+  }
+
+  .page-head:has(> .head-action) > * {
+    grid-column: 1 / -1;
+  }
+
+  .page-head:has(> .head-action) > h1 {
+    grid-column: 1;
+  }
+
+  .page-head:has(> .head-action) > .head-action {
+    grid-column: 2;
+    align-self: center;
+    margin-top: 0;
+  }
+}
+
+@media (max-width: 959px) {
+  .budget-stop > .secondary-button {
+    width: 100%;
+  }
+
+  /* F03's, F06's and F09's cards: each row of a table its own card, its name a heading's size. */
+  .datatable.cards {
+    border: 0;
+    border-radius: 0;
+    overflow: visible;
+  }
+
+  .datatable.cards tbody {
+    display: grid;
+    gap: var(--mon_bro-space-3);
+  }
+
+  .datatable.cards tbody tr,
+  .datatable.cards tbody tr:first-child {
+    padding: var(--mon_bro-space-4);
+    border: 1px solid var(--hairline);
+    border-radius: var(--mon_bro-radius-card);
+    background: var(--mon_bro-surface);
+  }
+
+  .datatable.cards tbody th {
+    font-size: var(--type-section-size);
+    line-height: var(--type-section-line-height);
+  }
+
+  .datatable.cards td:empty {
+    display: none;
+  }
+
+  .datatable.cards .strong-cell {
+    font-weight: 700;
+  }
+
+  .datatable.cards td.change .secondary-button {
+    width: 100%;
+  }
+
+  /* F03's and F06's rows: the column's word at the left in secondary text, the value bold at the
+     right, a rule between. */
+  .datatable.pairs td[data-label] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    column-gap: var(--mon_bro-space-3);
+    padding: 5px 0;
+    border-bottom: 1px solid var(--row-rule);
+    font-weight: 700;
+    text-align: right;
+  }
+
+  /* F03 writes a switch's own state plainly in its pair, bold like the others. */
+  .datatable.pairs td[data-label] .badge {
+    padding: 0;
+    border: 0;
+    background: none;
+    font-size: inherit;
+    line-height: inherit;
+    font-weight: inherit;
+  }
+
+  .datatable.pairs td[data-label]::before {
+    content: attr(data-label);
+    content: attr(data-label) / "";
+    color: var(--mon_bro-secondary);
+    font-size: var(--type-secondary-size);
+    line-height: var(--type-secondary-line-height);
+    font-weight: 400;
+    text-align: left;
+  }
+}

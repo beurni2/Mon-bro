@@ -9,11 +9,11 @@
 // only; elsewhere, closed until the partner's evidence is in (T44); nothing when the switches can't
 // be read. The panel streams in after the rest (Suspense), so the overview never waits for the
 // switches. F47's case table waits for the queues' later stages (docs/plans/stage-1-web.md).
-// From Stage 2A, once the month's AI spending crossed a threshold, one line says which, or, as S14's
-// budget does, that inference stopped, and leads to S14's budget (FQ98: the alerts reach the founder
-// in Studio alone; S01 / Bureau / budget IA, built from components while handoff 4 has no frame).
-// It shows only to the roles that may read the budget, admin and finance (FQ95), as the API sends
-// it, and a line the contract doesn't allow is left out rather than guessed (src/ai.ts).
+// From Stage 2A, once the month's AI spending crossed a threshold, one line under the title says
+// which, or that inference stopped, and leads to S14's budget, as handoff 4's part 2 draws S01 /
+// Bureau / budget IA (F01: a line, not a queue's tile; FQ98: the alerts reach the founder in Studio
+// alone). It shows only to the roles that may read the budget, admin and finance (FQ95), as the API
+// sends it, and a line the contract doesn't allow is left out rather than guessed (src/ai.ts).
 import { formatDateTime } from "@monbro/domain/format";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -114,11 +114,6 @@ export default async function OverviewPage() {
   const overview = result.data;
   const tiles = queueTiles(overview.queues, overview.viewer_roles);
   const spending = allows(overview.viewer_roles, "getStudioAiBudget") ? spendingLine(overview.ai_spending) : null;
-  const budgetLink = (
-    <Link className="link-button" href="/parametres/ia/budget" prefetch={false}>
-      {t("ai.line.link")}
-    </Link>
-  );
   return (
     <>
       <PageHead {...head}>
@@ -131,16 +126,14 @@ export default async function OverviewPage() {
           })}
         </p>
       </PageHead>
-      {spending === null ? null : spending.stopped ? (
-        <StatusPanel tone="critical" title={spending.title} role="status" titleId="ai-spending">
-          <p>{t(spending.body)}</p>
-          {budgetLink}
-        </StatusPanel>
-      ) : (
-        <CircleCard id="ai-spending" icon="warning" tone="warn" title={spending.title}>
-          <p>{t(spending.body)}</p>
-          {budgetLink}
-        </CircleCard>
+      {spending === null ? null : (
+        <section className="threshold-line" aria-labelledby="ai-spending">
+          <Icon name="warning" />
+          <p id="ai-spending">{spending.title}</p>
+          <Link className="link-button" href="/parametres/ia/budget" prefetch={false}>
+            {t("ai.line.link")}
+          </Link>
+        </section>
       )}
       <section aria-labelledby="queues">
         <h2 id="queues" className="visually-hidden">
