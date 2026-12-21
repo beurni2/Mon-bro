@@ -21,8 +21,19 @@ function lastRefresh(at: string): { text: string; spoken: string } {
 
 /** The panel, with testIDs `<id>-stale` and `<id>-retry`; `look="notice"` as handoff 4's buyer
  * frames draw it (part 3's F26: the time of the last refresh beside its clock, « Réessayer » an
- * outlined button). */
-export function StalePanel({ stale, id, look }: { stale: Stale; id: string; look?: "notice" | undefined }) {
+ * outlined button); `body` a screen's own words for what it shows (part 4's F04: « Tes recherches
+ * ci-dessous… »). */
+export function StalePanel({
+  stale,
+  id,
+  look,
+  body,
+}: {
+  stale: Stale;
+  id: string;
+  look?: "notice" | undefined;
+  body?: string | undefined;
+}) {
   return (
     <FailurePanel
       tone="wait"
@@ -33,7 +44,7 @@ export function StalePanel({ stale, id, look }: { stale: Stale; id: string; look
       retry={{ label: tb("home.retry"), onPress: stale.onRetry, testID: `${id}-retry` }}
       testID={`${id}-stale`}
     >
-      {tb("home.offlineBody")}
+      {body ?? tb("home.offlineBody")}
     </FailurePanel>
   );
 }

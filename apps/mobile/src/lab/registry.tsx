@@ -83,6 +83,7 @@ import {
   buyerLine,
   buyerMessages,
   buyerReportWords,
+  byLastMessage,
   compareLabel,
   conversationRow,
   requestCard,
@@ -1300,9 +1301,10 @@ const reopened = {
   updated_at: labMine.reopenedAt,
   server_time: labMine.reopenedAt,
 };
-/** Part 4e: an active request read on the 8th, a day before it expires. */
+/** Part 4e: an active request with its 2 offers, extended on the 2nd at 14 h (handoff 4's part 4 F15). */
 const extended = {
   version: 2,
+  offers_received: 2,
   expires_at: labMine.extendedUntil,
   updated_at: labMine.extendedRead,
   server_time: labMine.extendedRead,
@@ -1612,9 +1614,10 @@ const receiptPage = (
 /** B09 · Conversation privée (slice 6c), as handoff 3's part 1 F35 and F36 draw it; its other states
  * built from components. */
 type ComposerKey = "thread.label" | "thread.send" | "thread.sending" | "thread.contactTitle" | "thread.contactBody";
-/** B08's conversations (part 6d, part 2), as the request's list gives them at 12:50. */
+/** B08's conversations (part 6d, part 2), as the request's list gives them at 12:50, in the order the
+ * flow draws them (handoff 4's part 4 F08). */
 const labConversations = () =>
-  labThread.conversations.map((summary) => ({
+  byLastMessage(labThread.conversations).map((summary) => ({
     id: summary.id,
     ...conversationRow(summary, labThread.now),
     onPress: noop,
@@ -1758,7 +1761,17 @@ const addZones = (props: Partial<AddZonesProps>) => (
 );
 const ask = (which: "close" | "reopen") => (
   <WithTabs active="recherches">
-    <ManageAsk ask={which} title={labMine.intent.product.title} onBack={noop} onConfirm={noop} busy={false} />
+    <ManageAsk
+      ask={which}
+      product={{
+        kind: labMine.intent.product.kind,
+        id: labMine.intent.product.entry_id,
+        title: labMine.intent.product.title,
+      }}
+      onBack={noop}
+      onConfirm={noop}
+      busy={false}
+    />
   </WithTabs>
 );
 
@@ -2068,7 +2081,10 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     searches({ stopped: { kind: "offline", stale: { refreshedAt: labMine.listTime, onRetry: noop } } }),
   "B08-aucune-reponse": () => request({}),
   "B08-detail-hors-connexion": () =>
-    request({}, { kind: "offline", stale: { refreshedAt: labMine.intent.server_time, onRetry: noop } }),
+    request(
+      { offers_received: 2 },
+      { kind: "offline", stale: { refreshedAt: labMine.intent.server_time, onRetry: noop } },
+    ),
   "B08-offres-recues": () => request({ offers_received: 2 }),
   "B08-conversations": () =>
     atAnchor(request({ offers_received: 2, server_time: labThread.now }, undefined, undefined, labConversations())),
@@ -2086,13 +2102,17 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B08-prolongee": () => request(extended, undefined, { notice: { kind: "extended" } }),
   "B08-fermer": () => ask("close"),
   "B08-rouvrir-terminee": () => ask("reopen"),
-  "B08-ajouter-des-zones": () => addZones({}),
+  "B08-ajouter-des-zones": () => addZones({ picked: [] }),
   "B08-zones-ajoutees": () =>
     addZones({ done: { zones: [...labMine.intent.zones, ...labPublish.added].map((zone) => zone.name) } }),
-  "B08-recherche-changee": () => request({}, undefined, { notice: { kind: "changed" } }),
-  "B08-action-non-confirmee": () => request({}, undefined, { notice: { kind: "lost" }, onRetry: noop }),
+  "B08-recherche-changee": () =>
+    request({ revision: 2, quantity: 2, offers_received: 2 }, undefined, { notice: { kind: "changed" } }),
+  "B08-action-non-confirmee": () =>
+    request({ offers_received: 2 }, undefined, { notice: { kind: "lost" }, onRetry: noop, heldAction: "extend" }),
   "B08-aucune-boutique-maintenant": () =>
-    request({ state: "expired", server_time: labMine.expiredRead }, undefined, { notice: { kind: "noneNow" } }),
+    request({ state: "expired", offers_received: 2, server_time: labMine.expiredRead }, undefined, {
+      notice: { kind: "noneNow" },
+    }),
   "B08-modifier": () => <WithTabs active="recherches">{compose({ edit: { nothing: false } })}</WithTabs>,
   "B08-verifier-modifications": () => editReview(editMaterial),
   "B08-verifier-budget": () => editReview({ ...editBase, budget: "120000" }, { lower: true }),

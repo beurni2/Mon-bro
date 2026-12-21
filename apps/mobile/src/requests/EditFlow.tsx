@@ -469,7 +469,14 @@ export function EditScreen() {
     return (
       <>
         {options}
-        <RequestWaiting onBack={see} stopped={stopped} onRetry={() => void intent.refetch()} />
+        <RequestWaiting
+          onBack={see}
+          onList={() => {
+            router.navigate("/recherches");
+          }}
+          stopped={stopped}
+          onRetry={() => void intent.refetch()}
+        />
       </>
     );
   }

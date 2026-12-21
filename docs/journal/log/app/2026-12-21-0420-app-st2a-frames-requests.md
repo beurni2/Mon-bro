@@ -1,0 +1,13 @@
+#### 2026-12-21 04:20 UTC · app · app/st2a-frames-requests · PR none
+
+**Did:** Started Stage 2A slice 8, part 8.4a (`docs/plans/stage-2a-app-frames.md`, "8.4a: what changes"; part 4 split into 8.4a, 8.4b and 8.4c): B08's first 20 states rebuilt from handoff 4's part 4, F01 to F20. The list's chevrons, its own offline words (`mine.offlineBody` through `StalePanel`'s `body`) and no « Créer une recherche » offline (`apps/mobile/src/screens/Searches.tsx`); the detail's part 3 notices, the offers on a plain card with « Comparer les offres » outlined, the history's outlined buttons, a command's result above the title, the gone state's dock to the list (`src/screens/Request.tsx`); the conversations by last message with a closed one tagged (`src/requests/threadWords.ts` `byLastMessage`, `src/ui/Card.tsx` `ActionCard` `tag`); the questions with the request's product card and the zones in a card (`src/screens/Manage.tsx`, `Publish.tsx`, `Places.tsx`); offline, or while a command's end is unknown, the other commands held, only the way to send that try again free (`Manage.tsx` `commandWaits`; `src/requests/ManageFlow.tsx` `heldAction`). The Lab's 20 states beside their frames; 20 inventory rows `built`. Records PR #240 merged as `959acb6`, with `main`'s `ci` 50722616428, `deploy-dev` 50722616456 and `app` 50722616439 passed.
+
+**Why:** Slice 8 rebuilds the app's states from handoff 4's frames (T50); F05 and F20 hold the commands offline and while a try's end is unknown, so no other command goes before it is known (T54).
+
+**Verified:** `npx jest` in `apps/mobile`: 2 320 tests in 76 suites pass, among them the new and changed tests in `tests/manage.test.tsx`, `thread-words.test.tsx`, `thread-list.test.tsx`, `mine.test.tsx`, `screens.test.tsx` and `lab.test.ts`; 17 mutations of the new code each failed its tests; TypeScript, ESLint, the copy lint and Prettier pass. A fresh subagent's review: 1 must-fix, 6 should-fix, 8 nits, all fixed but one nit answered.
+
+**Not verified:** This commit's shots beside the frames come with its `app` run. TalkBack and VoiceOver on the conversations' tag and the held commands need the founder's phone.
+
+**Decisions and questions:** Where no « Réessayer » sends a held try (a question's try, too many tries), that try's own button stays free and every other command waits, so there is always a way on; once a read shows the request moved on, nothing waits. Differences on the rows: « Réessayer » keeps its refresh icon; held text buttons are struck through (sheet 02c); F14's earlier offers and F19's count to reconfirm aren't in the contract. No new words.
+
+**Next:** `ci`, the PR, the shots beside the frames and the founder's card. Then 8.4b.

@@ -104,9 +104,9 @@ export const compareLabel = (count: number) =>
   count > 1 ? tb("thread.compareCount", { count: countText(count) }) : tb("thread.compare");
 
 /** Part 6d, part 2: one of the request's conversations as B08 lists it: « Maison Awa · Gounghin », then
- * « Dernier message le 2 décembre à 12:45 » (none yet: « Aucun message pour le moment »), and
- * « Conversation fermée · » before it once read-only. A screen reader hears whom it's with, and the
- * date in full (T4). */
+ * « Dernier message le 2 décembre à 12:45 » (none yet: « Aucun message pour le moment »); once
+ * read-only, « Conversation fermée » on its tag between the two (handoff 4's part 4 F08). A screen
+ * reader hears whom it's with, the tag, and the date in full (T4). */
 export function conversationRow(summary: ThreadSummary, now: string) {
   const { name, zone } = summary.branch;
   const last = summary.lastMessageAt
@@ -115,12 +115,21 @@ export function conversationRow(summary: ThreadSummary, now: string) {
   return {
     title: tb("thread.branch", { branch: name, zone }),
     spoken: tb("thread.rowSpoken", { branch: name, zone }),
-    line:
-      summary.state === "read_only"
-        ? {
-            text: tb("thread.closedRow", { last: last.text }),
-            spoken: tb("thread.closedRowSpoken", { last: last.spoken }),
-          }
-        : last,
+    tag: summary.state === "read_only" ? tb("thread.readOnlyTitle") : undefined,
+    line: last,
   };
+}
+
+/** B08's conversations in part 4's order (F08): the newest last message first, then those with no
+ * message yet, each group as the list gave it. */
+export function byLastMessage<T extends Pick<ThreadSummary, "lastMessageAt">>(threads: readonly T[]): T[] {
+  const newer = (a: T, b: T): number => {
+    if (a.lastMessageAt === null || b.lastMessageAt === null)
+      return a.lastMessageAt === b.lastMessageAt ? 0 : a.lastMessageAt === null ? 1 : -1;
+    return Date.parse(b.lastMessageAt) - Date.parse(a.lastMessageAt);
+  };
+  return threads
+    .map((one, index) => ({ one, index }))
+    .sort((a, b) => newer(a.one, b.one) || a.index - b.index)
+    .map(({ one }) => one);
 }

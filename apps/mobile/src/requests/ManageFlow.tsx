@@ -245,6 +245,9 @@ export function useManage(found: IntentBody | null | undefined) {
     ask: asking ? ask : null,
     askNotice: said?.notice ?? null,
     askRetry,
+    /** The command of a try with no answer still held for the request shown: its button sends that
+     * try again (part 4's F20). */
+    heldAction: h && found && h.target.id === found.id ? h.action : null,
     reopenedAt: shownReopened?.at ?? null,
     /** A command pressed on the detail, about the request as shown. */
     run: (action: ManageAction) => {
@@ -332,6 +335,9 @@ export function AddZonesScreen() {
         onBack={() => {
           if (router.canGoBack()) router.back();
           else router.navigate(LIST);
+        }}
+        onList={() => {
+          router.navigate(LIST);
         }}
         stopped={stopped}
         onRetry={() => void intent.refetch()}

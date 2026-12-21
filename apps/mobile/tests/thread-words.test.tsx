@@ -25,6 +25,7 @@ import { openedPages, withSent } from "../src/requests/ThreadFlow.tsx";
 import {
   buyerMessages,
   buyerReportWords,
+  byLastMessage,
   conversationRow,
   requestCard,
   waitingOf,
@@ -106,11 +107,25 @@ test("B08's row: the branch and zone, the last message's time in branch time (in
     now,
   );
   expect(none.line).toEqual({ text: "Aucun message pour le moment", spoken: "Aucun message pour le moment" });
+  // Read-only: its tag (handoff 4's part 4 F08), the line as an open one's.
+  expect(open.tag).toBeUndefined();
   const closed = conversationRow(threadSummary({ ...threadBody, state: "read_only" }), now);
-  expect(closed.line.text).toBe(`Conversation fermée · ${open.line.text}`);
-  expect(closed.line.spoken).toBe(
-    `Conversation fermée. Dernier message le ${formatFullDateTime("2026-12-02T09:25:00Z")}`,
-  );
+  expect(closed.tag).toBe("Conversation fermée");
+  expect(closed.line).toEqual(open.line);
+});
+
+test("B08's rows: the newest last message first, those with none after, in the order read", () => {
+  const at = (id: string, lastMessageAt: string | null) => ({ id, lastMessageAt });
+  const rows = [
+    at("none-1", null),
+    at("old", "2026-12-02T08:00:00Z"),
+    at("new", "2026-12-02T12:45:00Z"),
+    at("none-2", null),
+    at("mid", "2026-12-02T11:05:00Z"),
+  ];
+  expect(byLastMessage(rows).map((one) => one.id)).toEqual(["new", "mid", "old", "none-1", "none-2"]);
+  // The list read stays as read.
+  expect(rows.map((one) => one.id)).toEqual(["none-1", "old", "new", "none-2", "mid"]);
 });
 
 test("a conversation opened by its thread shows the request alone, no offer's row and no link", () => {

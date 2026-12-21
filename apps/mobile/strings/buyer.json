@@ -1094,8 +1094,6 @@
     "rowSpoken": "Conversation avec {branch}, {zone}",
     "lastMessage": "Dernier message le {date}",
     "noMessage": "Aucun message pour le moment",
-    "closedRow": "Conversation fermée · {last}",
-    "closedRowSpoken": "Conversation fermée. {last}",
     "backRequest": "Revenir à ma recherche",
     "goneThreadBody": "Cette conversation n’existe plus ou n’est pas pour ta recherche."
   },

@@ -765,14 +765,15 @@ export const labMine = {
   },
   closedAt: "2026-12-02T14:10:00.000Z",
   expiredRead: "2026-12-09T10:05:00.000Z",
-  /** Part 4e: F25's reopening on the 9th at 10:05, for seven days; and an extension read on the 8th
-   * at 10:05, for seven days from then. */
+  /** Part 4e: F25's reopening on the 9th at 10:05, for seven days; and an extension asked on the
+   * 2nd at 14 h, for seven days from then (handoff 4's part 4 F15). */
   reopenedAt: "2026-12-09T10:05:00.000Z",
   reopenedUntil: "2026-12-16T10:05:00.000Z",
-  extendedRead: "2026-12-08T10:05:00.000Z",
-  extendedUntil: "2026-12-15T10:05:00.000Z",
-  /** B08's list (built from components): the television in progress with 2 offers, a rice sack
-   * reserved, and, in its history, a fan closed and a phone expired. */
+  extendedRead: "2026-12-02T14:00:00.000Z",
+  extendedUntil: "2026-12-09T14:00:00.000Z",
+  /** B08's list, as handoff 4's part 4 F01 and F02 draw it: the television in progress with
+   * 2 offers; in its history, a fan closed, a television expired with no offer, a Hisense fulfilled
+   * and a TCL removed by Mon Bro. */
   items: [
     {
       id: "int_tv43_a",
@@ -784,15 +785,6 @@ export const labMine = {
       updatedAt: published,
     },
     {
-      id: "int_riz_25",
-      state: "reserved" as const,
-      title: "Riz parfumé 25 kg",
-      quantity: 2,
-      offersReceived: 3,
-      expiresAt: "2026-12-07T09:00:00.000Z",
-      updatedAt: "2026-12-02T09:30:00.000Z",
-    },
-    {
       id: "int_ventilo",
       state: "closed" as const,
       title: "Ventilateur sur pied",
@@ -802,13 +794,31 @@ export const labMine = {
       updatedAt: "2026-11-30T16:45:00.000Z",
     },
     {
-      id: "int_tel",
+      id: "int_tv43_old",
       state: "expired" as const,
-      title: "Téléphone Android 128 Go",
+      title: "Téléviseur 43 pouces",
       quantity: 1,
       offersReceived: 0,
       expiresAt: "2026-11-28T11:00:00.000Z",
       updatedAt: "2026-11-21T11:00:00.000Z",
+    },
+    {
+      id: "int_hisense",
+      state: "fulfilled" as const,
+      title: "Hisense 43″ Smart TV Wi-Fi",
+      quantity: 1,
+      offersReceived: 2,
+      expiresAt: "2026-12-06T09:00:00.000Z",
+      updatedAt: "2026-12-01T15:00:00.000Z",
+    },
+    {
+      id: "int_tcl",
+      state: "removed" as const,
+      title: "TCL 43″ Smart TV Wi-Fi",
+      quantity: 1,
+      offersReceived: 2,
+      expiresAt: "2026-12-06T09:00:00.000Z",
+      updatedAt: "2026-12-01T16:10:00.000Z",
     },
   ],
   listTime: "2026-12-02T10:20:00.000Z",
@@ -1567,31 +1577,32 @@ export const labThread = {
     reason: "other" as const,
     note: "L’acheteur demande à payer en dehors de l’application.",
   },
-  /** Part 6d, part 2 (built from components): B08, read at 12:50, lists the request's three
-   * conversations, the newest message first: Maison Awa's on its offer (12:45); Boutique Awa · Pissy's,
-   * opened from its lead before any offer (11:05); Kiosque Ténin · Patte d’Oie's, opened from its lead,
-   * with no offer and no message, closed since the request ended for it. */
+  /** Part 6d, part 2: B08, read at 12:50, lists the request's three conversations as handoff 4's part
+   * 4 F08 draws them, the newest message first: Maison Awa · Gounghin's on its offer (12:45); Wend
+   * Électronique · Pissy's (11:05), closed since; then Boutique A · Gounghin's, opened from its lead
+   * with no message yet (F08's branches, which replace the older « Boutique Awa » and « Kiosque
+   * Ténin »). Listed out of order, as the contract promises none: B08 sorts them. */
   conversations: [
+    {
+      id: "thr_tv43_boutique_a",
+      intentId: "int_tv43_a",
+      branch: { id: "br_boutique_a_gounghin", name: "Boutique A", zone: "Gounghin" },
+      state: "open" as const,
+      lastMessageAt: null,
+    },
+    {
+      id: "thr_tv43_wend",
+      intentId: "int_tv43_a",
+      branch: wendPissy,
+      state: "read_only" as const,
+      lastMessageAt: "2026-12-02T11:05:00.000Z",
+    },
     {
       id: "thr_tv43_awa",
       intentId: "int_tv43_a",
       branch: awaBranch,
       state: "open" as const,
       lastMessageAt: threadAnswer.sentAt,
-    },
-    {
-      id: "thr_tv43_boutique",
-      intentId: "int_tv43_a",
-      branch: boutiquePissy,
-      state: "open" as const,
-      lastMessageAt: "2026-12-02T11:05:00.000Z",
-    },
-    {
-      id: "thr_tv43_tenin",
-      intentId: "int_tv43_a",
-      branch: { id: "br_kiosque_tenin_patte_doie", name: "Kiosque Ténin", zone: "Patte d’Oie" },
-      state: "read_only" as const,
-      lastMessageAt: null,
     },
   ],
   /** Maison Awa's message from its lead, opened by its thread with no offer (B09-conversation-sans-offre,
