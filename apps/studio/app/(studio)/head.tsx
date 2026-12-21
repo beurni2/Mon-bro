@@ -2,7 +2,8 @@
 // it is ("Founder Studio · Marchés"), the environment's badge on `dev` (handoff 2's check, D2: from
 // the overview's `environment`, src/viewer.ts), the destination's pages when it has several
 // (./destination-tabs.tsx; handoff 4's parts 2, 7 and 8), then the title and what follows it. The
-// title can take focus, so a step that changes the page moves focus there.
+// title can take focus, so a step that changes the page moves focus there. Its box is the query
+// container that decides whether an action fits beside the title (globals.css, `.head-action`).
 import { Suspense, type ReactNode, type Ref } from "react";
 
 import { DestinationTabs } from "./destination-tabs.tsx";
@@ -23,18 +24,20 @@ export function PageHead({
   readonly children?: ReactNode;
 }) {
   return (
-    <div className="page-head">
-      <div className="crumb-row">
-        <p className="crumb">{section}</p>
-        {badge === null ? null : <p className="badge">{badge}</p>}
+    <div className="page-head-box">
+      <div className="page-head">
+        <div className="crumb-row">
+          <p className="crumb">{section}</p>
+          {badge === null ? null : <p className="badge">{badge}</p>}
+        </div>
+        <Suspense fallback={null}>
+          <DestinationTabs />
+        </Suspense>
+        <h1 ref={titleRef} tabIndex={-1}>
+          {title}
+        </h1>
+        {children}
       </div>
-      <Suspense fallback={null}>
-        <DestinationTabs />
-      </Suspense>
-      <h1 ref={titleRef} tabIndex={-1}>
-        {title}
-      </h1>
-      {children}
     </div>
   );
 }

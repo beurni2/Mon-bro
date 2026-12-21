@@ -1,15 +1,17 @@
 // S13 / Recherches sans résultat and its empty state (ai §17; cat §3.1; T68; FQ94), under Marchés,
-// built while handoff 4's part 2 waits for its check, following its F14 to F16: this month's searches
-// that found nothing published, as FQ94 lets Studio see them: by category and normalized term, with
-// how many searches and the day of the last one, each only once three accounts or more searched it,
-// in the API's order (the most searched first), naming no account, zone or time of day; a term with a
-// digit or anything like a contact detail refuses the answer (FQ94, checked again here). For the
-// administration, F14's "Ouvrir l’éditeur" opens the catalog's editor on a new family in the search's
-// category: the founder decides there, and nothing is created from a search (cat §3.1). Pages follow
-// the API's cursor (`?curseur=`), opaque to Studio; one the API refuses (INVALID_REQUEST naming
-// `cursor`) reads the first page. Admin and support read it (the contract's roles, FQ94); a session
-// the API no longer takes (401) is signed out at /deconnexion; a role the page lacks (403) shows the
-// refused state and keeps the session. Each field is picked (src/usage.ts pickUnmetPage; T9).
+// built from handoff 4's part 2 (F14 to F16): this month's searches that found nothing published, as
+// FQ94 lets Studio see them: by category and normalized term, the category first as F14 draws it, with
+// how many searches and the day of the last one, each only once three accounts or more searched it, in
+// the API's order (the most searched first), naming no account, zone or time of day; a term with a
+// digit or anything like a contact detail refuses the answer (FQ94, checked again here). Below 960
+// points, F15's cards: the category, the term, each figure after its word, the button the whole width.
+// For the administration, F14's "Ouvrir l’éditeur" opens the catalog's editor on a new family in the
+// search's category: the founder decides there, and nothing is created from a search (cat §3.1), as the
+// note under the rows says; with no row, F16 has no note. Pages follow the API's cursor (`?curseur=`),
+// opaque to Studio; one the API refuses (INVALID_REQUEST naming `cursor`) reads the first page. Admin
+// and support read it (the contract's roles, FQ94); a session the API no longer takes (401) is signed
+// out at /deconnexion; a role the page lacks (403) shows the refused state and keeps the session. Each
+// field is picked (src/usage.ts pickUnmetPage; T9).
 import { formatDateTime } from "@monbro/domain/format";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -100,22 +102,22 @@ export default async function UnmetSearchesPage({
       </PageHead>
       {page.items.length === 0 ? (
         cursor === null ? (
-          <CircleCard id="empty" icon="check" tone="neutral" title={t("usage.unmet.emptyTitle")}>
+          <CircleCard id="empty" icon="list" tone="neutral" title={t("usage.unmet.emptyTitle")}>
             <p>{t("usage.unmet.empty")}</p>
           </CircleCard>
         ) : (
           // A later page with nothing left: the month's terms were all on the pages before.
-          <CircleCard id="empty" icon="check" tone="neutral" title={t("usage.unmet.emptyLaterTitle")} />
+          <CircleCard id="empty" icon="list" tone="neutral" title={t("usage.unmet.emptyLaterTitle")} />
         )
       ) : (
         // The roles keep the table's meaning for assistive technology when it stacks below 960
-        // points (globals.css).
-        <table className="datatable" role="table">
+        // points into F15's cards (globals.css).
+        <table className="datatable cards pairs unmet" role="table">
           <caption className="visually-hidden">{t("usage.unmet.caption")}</caption>
           <thead role="rowgroup">
             <tr role="row">
               <th scope="col" role="columnheader">
-                {t("usage.unmet.colTerm")}
+                {t("usage.unmet.colGroup")}
               </th>
               <th scope="col" role="columnheader">
                 {t("usage.unmet.colSearches")}
@@ -134,8 +136,8 @@ export default async function UnmetSearchesPage({
             {page.items.map((item) => (
               <tr key={`${item.category?.id ?? ""} ${item.term}`} role="row">
                 <th scope="row" role="rowheader">
-                  <span className="strong block">{item.term}</span>
-                  <span className="secondary cell-line">{item.category?.name ?? t("usage.unmet.noCategory")}</span>
+                  <span className="category">{item.category?.name ?? t("usage.unmet.noCategory")}</span>
+                  <span className="cell-line term">{item.term}</span>
                 </th>
                 <td role="cell" data-label={t("usage.unmet.colSearches")}>
                   {whole(item.searches)}
@@ -144,7 +146,7 @@ export default async function UnmetSearchesPage({
                   {dayWords(item.lastSearchedOn)}
                 </td>
                 {editor ? (
-                  <td role="cell">
+                  <td role="cell" className="change">
                     <Link className="secondary-button" href={editorHref(item)} prefetch={false}>
                       {t("usage.unmet.add")}
                       <span className="visually-hidden">{t("usage.unmet.addFor", { term: item.term })}</span>
@@ -171,9 +173,11 @@ export default async function UnmetSearchesPage({
           )}
         </nav>
       )}
-      <CircleCard id="nothing-created" icon="info" tone="neutral" title={t("usage.unmet.noteTitle")}>
-        <p>{t("usage.unmet.note")}</p>
-      </CircleCard>
+      {page.items.length === 0 ? null : (
+        <CircleCard id="nothing-created" icon="info" tone="neutral" title={t("usage.unmet.noteTitle")}>
+          <p>{t("usage.unmet.note")}</p>
+        </CircleCard>
+      )}
     </>
   );
 }

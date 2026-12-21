@@ -193,6 +193,11 @@ test("Budget atteint: inference stopped since when, the workflows it stops, what
   expect(beside.x).toBeGreaterThan(heading.x + heading.width);
   expect(beside.y).toBeLessThan(heading.y + heading.height);
   expect(beside.y + beside.height).toBeGreaterThan(heading.y);
+  // Centred on the title and the line under it, which keeps to the title's column, left of the link.
+  const month = await box(page.getByText(/^Mois de décembre 2026 · /u));
+  expect(month.x + month.width).toBeLessThan(beside.x);
+  const middle = beside.y + beside.height / 2;
+  expect(Math.abs(middle - (heading.y + month.y + month.height) / 2)).toBeLessThan(4);
   await page.setViewportSize({ width: 390, height: 844 });
   const line = await box(page.getByText(/^Mois de décembre 2026 · /u));
   expect((await box(link)).y).toBeGreaterThan(line.y + line.height);

@@ -3514,7 +3514,7 @@
       "unavailableTitle": "Recherches sans résultat indisponibles",
       "subtitle": "Mois de {month} · les termes cherchés par au moins 3 comptes sans rien trouver de publié",
       "caption": "Les recherches sans résultat du mois, de la plus fréquente à la moins fréquente",
-      "colTerm": "Terme cherché",
+      "colGroup": "Catégorie et terme normalisé",
       "colSearches": "Recherches",
       "colLast": "Dernière recherche",
       "colAction": "Catalogue",
