@@ -2899,7 +2899,6 @@
       "retired": "Retiré"
     },
     "valueWords": "{category} · {label} : {display}",
-    "noteTitle": "Ni version produit ni index",
     "note": "Les termes du vocabulaire ne créent ni version produit ni index. Un alias propre à un produit se modifie dans son entrée.",
     "emptyTitle": "Aucun terme dans le vocabulaire",
     "empty": "Les termes approuvés apparaîtront ici, chacun avec ce qu’il désigne dans le catalogue.",

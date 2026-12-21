@@ -1,6 +1,6 @@
 // S02 / Indexation (handoff 4's F23, F24 and F26; ai §17, §17.1; cat §3.1, §11.2, §13.2; ADR-048; T1,
-// T9, T69): the catalog's indexing jobs, built while handoff 4's part 2 waits for its check, following
-// its frames where the contract allows:
+// T9, T69): the catalog's indexing jobs, rebuilt from its frames in slice 6.2c where the contract
+// allows (F23's figures and rows, F24's cards below 960 points):
 // - the jobs by state, as chips that filter the list (`?etat=`, the page's address, so Back keeps it),
 //   the counts the API gives beside their states (running and stale only when it gives them);
 // - the queue's oldest job and its age, counted on the API's clock (T1), the latency of the jobs
@@ -180,8 +180,9 @@ export default async function IndexingPage({
         <Empty state={state} later={cursor !== null} />
       ) : (
         // The roles keep the table's meaning for assistive technology when it stacks below 960
-        // points (globals.css).
-        <table className="datatable" role="table">
+        // points (globals.css): F24's cards, each job's button the whole width; from 960, F23's
+        // "Ouvrir" fills the detail's column.
+        <table className="datatable cards fill-change indexing" role="table">
           <caption className="visually-hidden">{t("indexing.caption")}</caption>
           <thead role="rowgroup">
             <tr role="row">
@@ -209,7 +210,7 @@ export default async function IndexingPage({
                     <span className="badge">{stateWords(job.state)}</span>
                   </span>
                 </td>
-                <td role="cell">
+                <td role="cell" className="change">
                   <span className="cell-stack">
                     <span className="secondary">{detailWords(job, now)}</span>
                     <Link className="secondary-button" href={jobHref(job.id)} prefetch={false}>
@@ -287,7 +288,8 @@ function Health({
 }) {
   const latency = page.latencyP95Ms;
   return (
-    <ul className="tiles">
+    // F23's figures: each card's lines from its top, closer than a card's sections.
+    <ul className="tiles health">
       <li className="card stack">
         <h2 id="queue" className="card-lead">
           {t("indexing.queueTitle")}
@@ -456,7 +458,7 @@ function Suspended({
         {/* Once the month resumes, a switch still off keeps the jobs waiting: F26's note, said by the
             switch's own card when it is off. */}
         {switchOff === null ? (
-          <section className="panel status neutral with-icon">
+          <section className="panel status neutral with-icon centred">
             <Icon name="info" />
             <p>{t("indexing.suspended.switchNote")}</p>
           </section>

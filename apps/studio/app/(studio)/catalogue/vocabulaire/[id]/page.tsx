@@ -1,13 +1,13 @@
-// S02 / Vocabulaire / Terme (handoff 4's F22; ai §16.2, §17; ADR-041; T6, T7, T9), built while handoff
-// 4's part 2 waits for its check, following its frame: "Terme · ventilo", its state and version; its
-// kind and what it stands for in the catalog (or the categories a phrase is clarified between), with
-// who saved it last and when; its history, newest first, each change with who, when and why (ai §16.2);
-// and beside them the retirement (./flow.tsx), for the roles that may retire, or the term retired.
-// F22's "Modifier" leads to the term's change (./modifier), for the roles that may change it, while the
-// term is in use; a term just created or changed (`?cree=1`, `?enregistre=1`, from ../term-actions.ts)
-// says so once, with its version, who saved it and when, as the API reads it now. The vocabulary is
-// the administration's: another role gets the refused state; a session the API no longer takes (401)
-// is signed out at /deconnexion; a term the API doesn't find, or this account can't see, is "Terme
+// S02 / Vocabulaire / Terme (handoff 4's F22; ai §16.2, §17; ADR-041; T6, T7, T9), rebuilt from its frame
+// in slice 6.2c: "Terme · ventilo", its state and version; its kind and what it stands for in the catalog
+// (or the categories a phrase is clarified between), with who saved it last and when; its history, newest
+// first, each change with who, when and why (ai §16.2), a table of its own under the term's card; and
+// beside them the retirement (./flow.tsx), for the roles that may retire, or the term retired. F22's
+// "Modifier" leads to the term's change (./modifier), for the roles that may change it, while the term is
+// in use; a term just created or changed (`?cree=1`, `?enregistre=1`, from ../term-actions.ts) says so
+// once, with its version, who saved it and when, as the API reads it now. The vocabulary is the
+// administration's: another role gets the refused state; a session the API no longer takes (401) is
+// signed out at /deconnexion; a term the API doesn't find, or this account can't see, is "Terme
 // introuvable" (T7). Each field is picked (src/vocabulary.ts pickTermDetail; T9): no operator's id
 // reaches the page.
 import { formatDateTime } from "@monbro/domain/format";
@@ -173,8 +173,10 @@ export default async function VocabularyTermPage({
               </Link>
             ) : null}
           </section>
-          <section className="card" aria-labelledby="term-history">
-            <h2 id="term-history" className="card-lead">
+          {/* F22's history: the table alone under the term's card, its title for assistive technology;
+              a card with its title when there's no change to list. */}
+          <section className={changes.length === 0 ? "card" : undefined} aria-labelledby="term-history">
+            <h2 id="term-history" className={changes.length === 0 ? "card-lead" : "visually-hidden"}>
               {t("vocabulary.term.historyTitle")}
             </h2>
             {changes.length === 0 ? (

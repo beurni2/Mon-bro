@@ -9,10 +9,10 @@
 // support the searches, admin the measures), the refusal, the loading, the API not answering, and a
 // search's words, a transcript, a budget, a phone and an account planted in the answers never reaching
 // a page (T9, T68).
-import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
 import { PLANTED_USE } from "./ai-fixtures.ts";
-import { accessible, BASE, mock, plant, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
+import { accessible, BASE, box, mock, plant, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
 
 const NBSP = "\u00A0";
 const NNBSP = "\u202F";
@@ -32,12 +32,6 @@ async function open(
 }
 
 /** A shown element's box; the test fails where it has none. */
-async function box(locator: Locator): Promise<{ x: number; y: number; width: number; height: number }> {
-  const found = await locator.boundingBox();
-  if (found === null) throw new Error("The element has no box: it isn't shown.");
-  return found;
-}
-
 /** Nothing planted in the answers reaches the page's HTML or its server components' payload (T9). */
 async function nothingPlanted(page: Page): Promise<void> {
   const html = await page.content();

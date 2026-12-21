@@ -1,17 +1,17 @@
-// Stage 2A, S02 / Indexation against the contract's mock (ai §17, §17.1; cat §3.2, §11.2, §13.2;
-// ADR-048; T1, T6, T7, T9, T13, T54, T57, T69; the web lane's Stage 2A plan, slices 5 and 5b), built
-// while handoff 4's part 2 waits for its check, following its F23 to F27: the jobs by state as the
-// page's address, the queue's oldest job and its age on the API's clock, the latency beside its 60 s
-// target, each job with its line, every count the API gives, a reindex's progress while it's under way;
-// indexing suspended by the budget, by `ai_embeddings` or by both, the jobs and the reindex's progress
-// kept; a job's page in each state with its model, a failure in Studio's words, and its retry with a
-// reason under If-Match and one key, nothing sent without the reason, retried with the same key after
-// no answer, with each refusal the contract allows; an entry's status line; who may read them (the
-// administration), the loading, the API not answering, and a provider's text or a field Studio doesn't
-// read never reaching a page (T9, T57).
+// Stage 2A, S02 / Indexation against the contract's mock (ai §17, §17.1; cat §3.2, §11.2, §13.2; ADR-048;
+// T1, T6, T7, T9, T13, T54, T57, T69; the web lane's Stage 2A plan, slices 5 and 5b), rebuilt from handoff
+// 4's part 2 F23 to F27 (slice 6.2c, docs/plans/stage-2a-web-frames.md): the jobs by state as the page's
+// address, the queue's oldest job and its age on the API's clock, the latency beside its 60 s target, each
+// job with its line (F23's rows, F24's cards), every count the API gives, a reindex's progress while it's
+// under way; indexing suspended by the budget, by `ai_embeddings` or by both, the jobs and the reindex's
+// progress kept; a job's page in each state with its model, a failure in Studio's words, and its retry with
+// a reason under If-Match and one key, nothing sent without the reason, retried with the same key after no
+// answer, with each refusal the contract allows; an entry's status line; who may read them (the
+// administration), the loading, the API not answering, and a provider's text or a field Studio doesn't read
+// never reaching a page (T9, T57).
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
-import { accessible, BASE, mock, plant, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
+import { accessible, BASE, box, mock, plant, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
 import { PLANTED_INDEXING } from "./indexing-fixtures.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
@@ -152,6 +152,53 @@ test("S02 / Indexation: the jobs by state, the queue's oldest, the latency and e
   await nothingPlanted(page);
   await accessible(page);
   await shoot(page, "S02-indexation");
+});
+
+test("S02 / Indexation's layout: F23's figures and rows from 960 points, F24's cards below", async ({
+  page,
+  context,
+}) => {
+  await open(page, context, LIST, FIRST);
+  await expect(rows(page)).toHaveCount(6);
+  const figures = page.locator(".tiles.health > li");
+  await expect(figures).toHaveCount(3);
+  for (const width of [960, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    // F23's figures: each card's lines from its top, whatever the card beside it holds; the first
+    // line under the title as close as F23 draws it.
+    const tops = [];
+    for (const figure of await figures.all()) {
+      const [card, heading, first] = await Promise.all([
+        box(figure),
+        box(figure.getByRole("heading")),
+        box(figure.locator("h2 + *")),
+      ]);
+      // The title on one line, the first line 8 points under it, at the same height in every card:
+      // stretched to its neighbour's height, a card's lines would spread apart.
+      expect(heading.height).toBeLessThan(24 * 1.5);
+      expect(first.y - (heading.y + heading.height)).toBeLessThanOrEqual(8.5);
+      tops.push(first.y - card.y);
+    }
+    expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(1);
+    // Each row's "Ouvrir" fills the detail's column.
+    for (const cell of await rows(page).locator("td.change").all()) {
+      const [inside, link] = await Promise.all([box(cell), box(cell.getByRole("link"))]);
+      expect(link.width).toBeGreaterThan(inside.width - 2 * 12 - 1);
+    }
+  }
+
+  // F24: each job its own card, apart from the next, its name a heading's size, its button the whole
+  // width.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const cards = await rows(page).all();
+  expect(cards.length).toBeGreaterThan(1);
+  for (const [index, card] of cards.entries()) {
+    const [outside, link] = await Promise.all([box(card), box(card.getByRole("link"))]);
+    expect(link.width).toBeGreaterThan(outside.width - 2 * (16 + 1) - 1);
+    const next = cards[index + 1];
+    if (next !== undefined) expect((await box(next)).y).toBeGreaterThan(outside.y + outside.height);
+    await expect(card.getByRole("rowheader").locator(".strong")).toHaveCSS("font-size", "20px");
+  }
 });
 
 test("S02 / Indexation: a state as the page's address, an empty state, the API's pages and an old cursor", async ({
@@ -639,7 +686,15 @@ test("S02 / Entrée: the published version's index status, and the way to its jo
     await open(page, context, ENTRY, { getStudioCatalogEntry: `example=web-entry-telesahel-index-${fixture}` });
     const card = page.getByRole("region", { name: new RegExp(`^Recherche sémantique\\s:\\s${status}$`, "u") });
     await expect(card).toContainText(line.replaceAll(" ;", "\u00A0;"));
-    await expect(card).toContainText("La recherche exacte et par mots-clés fonctionne pendant ce délai.");
+    // F27 writes what still works in the body's ink, as the line above it.
+    const ink = await card
+      .locator("p")
+      .first()
+      .evaluate((element) => getComputedStyle(element).color);
+    await expect(card.getByText("La recherche exacte et par mots-clés fonctionne pendant ce délai.")).toHaveCSS(
+      "color",
+      ink,
+    );
     await expect(card.getByRole("link", { name: "Voir l’indexation" })).toHaveAttribute("href", href);
     await accessible(page);
     if (fixture === "suspended") await shoot(page, "S02-entree-indexation", ["390", "1280"]);

@@ -1,6 +1,6 @@
 // Shared steps for Studio's smoke tests.
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type BrowserContext, type Page } from "@playwright/test";
+import { expect, type BrowserContext, type Locator, type Page } from "@playwright/test";
 
 import { seal, unseal } from "../src/seal.ts";
 import { COOKIE_KEY } from "./key.ts";
@@ -116,6 +116,13 @@ const WIDTHS = [
 /** Screenshots a state at 390 and 320 points, at 200 % text, and at 1280 (CLAUDE.md, "Snapshot
  * every state"), or at the sizes given, into screens/ for the evidence branch, checking nothing
  * overflows sideways. */
+/** An element's box on the page, failing when it isn't shown (a layout test measures what it sees). */
+export async function box(locator: Locator): Promise<{ x: number; y: number; width: number; height: number }> {
+  const found = await locator.boundingBox();
+  if (found === null) throw new Error(`The element has no box: it isn't shown (${String(locator)}).`);
+  return found;
+}
+
 export async function shoot(page: Page, state: string, only?: readonly string[]): Promise<void> {
   for (const { suffix, width, height, text } of WIDTHS.filter((w) => only === undefined || only.includes(w.suffix))) {
     await page.setViewportSize({ width, height });

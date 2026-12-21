@@ -515,7 +515,15 @@ function ProblemPanel({
     body: ReactNode,
     role: "alert" | "status" = "alert",
   ) => (
-    <StatusPanel tone={tone} title={t(title)} role={role} titleId="problem-title" level={2}>
+    // F21's "Terme non enregistré" carries its warning beside its title.
+    <StatusPanel
+      tone={tone}
+      title={t(title)}
+      role={role}
+      titleId="problem-title"
+      level={2}
+      icon={title === "vocabulary.form.notSavedTitle" ? "warning" : undefined}
+    >
       {body}
     </StatusPanel>
   );
@@ -839,7 +847,7 @@ function TermFields({
             </Link>
           </section>
           <AccessCard operation={operation} roles={roles} />
-          <section className="panel status neutral with-icon">
+          <section className="panel status neutral with-icon centred">
             <Icon name="info" />
             <p>{t(`vocabulary.form.${mode}.note`)}</p>
           </section>
