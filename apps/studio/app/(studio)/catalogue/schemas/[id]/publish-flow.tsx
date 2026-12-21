@@ -57,6 +57,12 @@ export function PublishFlow({
       document.getElementById("refused-title")?.focus();
     }
   }, [result, router]);
+  // The draft gone once the page is read again: the form it was in goes with the focus, so what
+  // happened takes it back (T51).
+  const gone = draft === null && state.view === "form" && state.problem !== undefined;
+  useEffect(() => {
+    if (gone && document.activeElement === document.body) document.getElementById("problem-title")?.focus();
+  }, [gone]);
 
   if (state.view === "refused") {
     return (
@@ -71,9 +77,26 @@ export function PublishFlow({
     );
   }
   const doubt = state.unanswered !== undefined;
+  // No draft any more (published meanwhile): what happened and the reason typed, to read; no form
+  // (part 7's F40). A publication moves the category's version, so the API says "changed", and only
+  // the category read again says there's no draft left.
+  if (draft === null) {
+    if (state.problem === undefined) return null;
+    return (
+      <>
+        <ProblemPanel problem={state.problem.kind === "changed" ? { kind: "noDraft" } : state.problem} doubt={doubt} />
+        {reason.trim() === "" ? null : (
+          <div className="fieldbox" role="group" aria-labelledby="kept-reason">
+            <p id="kept-reason" className="field-label">
+              {t("catalog.schemas.reason")}
+            </p>
+            <p className="readout locked kept-text">{reason}</p>
+          </div>
+        )}
+      </>
+    );
+  }
   const problem = state.problem === undefined ? null : <ProblemPanel problem={state.problem} doubt={doubt} />;
-  // No draft any more (published meanwhile): only what happened, no form.
-  if (draft === null) return problem;
   const lacking = reason.trim() === "";
   const invalid = lacking && (touched || state.reasonMissing === true);
   return (
@@ -130,6 +153,7 @@ function ProblemPanel({ problem, doubt }: { readonly problem: PublishProblem; re
       return (
         <StatusPanel
           tone="critical"
+          icon="clock"
           title={t("catalog.schemas.publishUnknownTitle")}
           role="alert"
           titleId="problem-title"
@@ -142,6 +166,7 @@ function ProblemPanel({ problem, doubt }: { readonly problem: PublishProblem; re
       return (
         <StatusPanel
           tone="critical"
+          icon="warning"
           title={t("catalog.schemas.publishFailedTitle")}
           role="alert"
           titleId="problem-title"
@@ -158,6 +183,7 @@ function ProblemPanel({ problem, doubt }: { readonly problem: PublishProblem; re
       return (
         <StatusPanel
           tone="critical"
+          icon="warning"
           title={t("catalog.schemas.changedTitle")}
           role="alert"
           titleId="problem-title"
@@ -169,7 +195,13 @@ function ProblemPanel({ problem, doubt }: { readonly problem: PublishProblem; re
       );
     case "noDraft":
       return (
-        <StatusPanel tone="neutral" title={t("catalog.schemas.noDraftTitle")} role="status" titleId="problem-title">
+        <StatusPanel
+          tone="neutral"
+          icon="lock"
+          title={t("catalog.schemas.noDraftTitle")}
+          role="status"
+          titleId="problem-title"
+        >
           <p>{t("catalog.schemas.noDraft")}</p>
           {doubt ? <p className="strong">{t("catalog.schemas.maybeOwnPublish")}</p> : null}
         </StatusPanel>
@@ -178,6 +210,7 @@ function ProblemPanel({ problem, doubt }: { readonly problem: PublishProblem; re
       return (
         <StatusPanel
           tone="critical"
+          icon="warning"
           title={t("catalog.schemas.notFoundTitle")}
           role="alert"
           titleId="problem-title"

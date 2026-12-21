@@ -6,8 +6,8 @@
 // where the editor read it so, and only there: a row or a choice added here, whatever its key or
 // value, stays editable, and draftBody says what it may not be. The server checks it all again
 // against the version it reads itself (./save.ts). The attributes go as one JSON field; Studio's server checks every field. A new row's
-// key follows its label until the key is typed. F23 draws the table read, not its editing: the
-// fieldsets are built from the brand's components (T50).
+// key follows its label until the key is typed. Laid out as handoff 4's part 7 draws it (F36 to F39):
+// the attributes' cards two a row, what the published version fixes in a dashed box over its padlock.
 // After a save that went through, the category's page opens and says so (./actions.ts). A category
 // saved by someone else meanwhile is never overwritten unasked: the editor says so, lists how the
 // operator's attributes differ from what was saved, and offers the draft saved (or the version
@@ -27,7 +27,7 @@ import {
   invalidWords,
   keyFrom,
   LABEL_MAX,
-  schemaChanges,
+  schemaPairs,
   stillInvalid,
   UNIT_MAX,
   type AttributeForm,
@@ -39,6 +39,7 @@ import {
   type SchemaInvalidFields,
 } from "../../../../../../src/schemas.ts";
 import { t } from "../../../../../../src/strings.ts";
+import { Icon, type IconName } from "../../../../../icons.tsx";
 import { useHydrated } from "../../../../../use-hydrated.ts";
 import { Refused } from "../../../../refused.tsx";
 import { StatusPanel } from "../../../../status.tsx";
@@ -211,7 +212,13 @@ export function SchemaEditor({ category }: { readonly category: EditedCategory }
       ) : null}
       {state.problem === undefined ? null : <ProblemPanel problem={state.problem} doubt={state.unanswered === true} />}
       {invalidCount > 0 ? (
-        <StatusPanel tone="critical" title={t("catalog.schemas.unsavedTitle")} role="alert" titleId="invalid-title">
+        <StatusPanel
+          tone="critical"
+          icon="warning"
+          title={t("catalog.schemas.unsavedTitle")}
+          role="alert"
+          titleId="invalid-title"
+        >
           <p>{t("catalog.schemas.fixFields")}</p>
           {invalid["form"] === undefined ? null : <p>{invalidWords(invalid["form"], "form")}</p>}
         </StatusPanel>
@@ -221,46 +228,48 @@ export function SchemaEditor({ category }: { readonly category: EditedCategory }
           {t("catalog.schemas.unchanged")}
         </p>
       ) : null}
-      <section className="stack" aria-labelledby="attributes-title">
+      <section className="stack attributes" aria-labelledby="attributes-title">
         <h2 id="attributes-title" className="card-lead" tabIndex={-1}>
           {t("catalog.schemas.attributes")}
         </h2>
         {rows.length === 0 ? <p className="notice">{t("catalog.schemas.noAttributes")}</p> : null}
-        {rows.map((row, index) => (
-          <AttributeFields
-            key={row.id}
-            row={row}
-            index={index}
-            last={index === rows.length - 1}
-            locked={lockedOf(row, fixed)}
-            fixedValues={Object.hasOwn(fixed, row.form.key) ? (fixed[row.form.key]?.values ?? []) : []}
-            invalid={invalid}
-            onForm={(fields) => {
-              setForm(row.id, fields);
-            }}
-            onLabel={(label) => {
-              update(row.id, (current) => ({
-                ...current,
-                form: { ...current.form, label, ...(current.keyTyped ? {} : { key: keyFrom(label) }) },
-              }));
-            }}
-            onKey={(key) => {
-              update(row.id, (current) => ({ ...current, keyTyped: key !== "", form: { ...current.form, key } }));
-            }}
-            onChoices={(choices, fixedChoices) => {
-              update(row.id, (current) => ({ ...current, fixedChoices, form: { ...current.form, choices } }));
-            }}
-            onMove={(by) => {
-              move(index, by);
-            }}
-            onRemove={() => {
-              remove(row.id);
-            }}
-            focusLater={(id) => {
-              focusNext.current = id;
-            }}
-          />
-        ))}
+        <div className="attribute-grid">
+          {rows.map((row, index) => (
+            <AttributeFields
+              key={row.id}
+              row={row}
+              index={index}
+              last={index === rows.length - 1}
+              locked={lockedOf(row, fixed)}
+              fixedValues={Object.hasOwn(fixed, row.form.key) ? (fixed[row.form.key]?.values ?? []) : []}
+              invalid={invalid}
+              onForm={(fields) => {
+                setForm(row.id, fields);
+              }}
+              onLabel={(label) => {
+                update(row.id, (current) => ({
+                  ...current,
+                  form: { ...current.form, label, ...(current.keyTyped ? {} : { key: keyFrom(label) }) },
+                }));
+              }}
+              onKey={(key) => {
+                update(row.id, (current) => ({ ...current, keyTyped: key !== "", form: { ...current.form, key } }));
+              }}
+              onChoices={(choices, fixedChoices) => {
+                update(row.id, (current) => ({ ...current, fixedChoices, form: { ...current.form, choices } }));
+              }}
+              onMove={(by) => {
+                move(index, by);
+              }}
+              onRemove={() => {
+                remove(row.id);
+              }}
+              focusLater={(id) => {
+                focusNext.current = id;
+              }}
+            />
+          ))}
+        </div>
         <div className="stack">
           <button
             id="add-attribute"
@@ -279,13 +288,17 @@ export function SchemaEditor({ category }: { readonly category: EditedCategory }
           ) : null}
         </div>
       </section>
-      <div className="actions-row">
+      <div className="halves">
         {/* The attributes go as the scripts keep them: before they run, the form would send the draft
             as the page was given, not as typed, so the button waits for them. */}
         <button type="submit" className="primary" disabled={pending || changed || !hydrated}>
           {pending ? t("catalog.schemas.saving") : t("catalog.schemas.save")}
         </button>
-        <Link className="link-button" href={`/catalogue/schemas/${encodeURIComponent(base.id)}`} prefetch={false}>
+        <Link
+          className="link-button centred-link"
+          href={`/catalogue/schemas/${encodeURIComponent(base.id)}`}
+          prefetch={false}
+        >
           {t("catalog.schemas.cancel")}
         </Link>
       </div>
@@ -293,9 +306,10 @@ export function SchemaEditor({ category }: { readonly category: EditedCategory }
   );
 }
 
-/** A category saved by someone else since the editor read it: nothing was saved. How the operator's
- * attributes differ from the draft saved (or, once it was published, the version published) is listed,
- * so keeping them over it is a choice made seeing what it replaces. */
+/** A category saved by someone else since the editor read it: nothing was saved (F38). How the
+ * operator's attributes differ from the draft saved (or, once it was published, the version
+ * published) is listed, field by field, so keeping them over it is a choice made seeing what it
+ * replaces. */
 function ChangedPanel({
   other,
   forms,
@@ -312,52 +326,66 @@ function ChangedPanel({
   const published = other.draft === null;
   const saved = other.draft ?? other.published;
   const mine = draftBody(forms, fixedOf(other.published?.attributes ?? null));
-  const lines = saved !== null && "body" in mine ? schemaChanges(saved.attributes, mine.body.attributes) : [];
+  const pairs = saved !== null && "body" in mine ? schemaPairs(saved.attributes, mine.body.attributes) : [];
   return (
-    <StatusPanel tone="critical" title={t("catalog.schemas.editChangedTitle")} role="alert" titleId="changed-title">
-      <p>{published ? t("catalog.schemas.editChangedPublished") : t("catalog.schemas.editChanged")}</p>
-      {doubt ? <p className="strong">{t("catalog.schemas.maybeOwnSave")}</p> : null}
-      {lines.length > 0 ? (
-        <>
-          <p className="strong">
-            {published ? t("catalog.schemas.mineVsPublished") : t("catalog.schemas.mineVsSaved")}
-          </p>
-          <ul className="plain-list">
-            {lines.map((line) => (
-              <li key={line}>{line}</li>
-            ))}
-          </ul>
-        </>
-      ) : null}
-      <div className="actions-row">
-        <button type="button" className="secondary-button" onClick={onTake}>
-          {published ? t("catalog.schemas.takePublished") : t("catalog.schemas.takeSaved")}
-        </button>
-        <button type="button" className="secondary-button" aria-describedby="keep-mine-help" onClick={onKeep}>
-          {t("catalog.schemas.keepMine")}
-        </button>
-      </div>
-      <p id="keep-mine-help" className="secondary">
-        {published
-          ? t("catalog.schemas.keepMineHelpPublished", { number: (other.published?.number ?? 0) + 1 })
-          : t("catalog.schemas.keepMineHelp")}
-      </p>
-    </StatusPanel>
+    <>
+      <StatusPanel
+        tone="critical"
+        icon="warning"
+        title={t("catalog.schemas.editChangedTitle")}
+        role="alert"
+        titleId="changed-title"
+      >
+        <p>{published ? t("catalog.schemas.editChangedPublished") : t("catalog.schemas.editChanged")}</p>
+        {doubt ? <p className="strong">{t("catalog.schemas.maybeOwnSave")}</p> : null}
+      </StatusPanel>
+      {/* Attributes that can't be compared yet (a field refused) have no list: the choice alone. */}
+      <section className="card stack" aria-labelledby={pairs.length > 0 ? "mine-title" : "changed-title"}>
+        {pairs.length > 0 ? (
+          <>
+            <h2 id="mine-title">
+              {published ? t("catalog.schemas.mineVsPublished") : t("catalog.schemas.mineVsSaved")}
+            </h2>
+            <dl className="rows">
+              {pairs.map((pair, index) => (
+                <div key={index} className="row">
+                  <dt>{pair.term}</dt>
+                  <dd>{pair.value}</dd>
+                </div>
+              ))}
+            </dl>
+          </>
+        ) : null}
+        <div className="halves">
+          <button type="button" className="secondary-button" onClick={onTake}>
+            {published ? t("catalog.schemas.takePublished") : t("catalog.schemas.takeSaved")}
+          </button>
+          <button type="button" className="secondary-button" aria-describedby="keep-mine-help" onClick={onKeep}>
+            {t("catalog.schemas.keepMine")}
+          </button>
+        </div>
+        <p id="keep-mine-help" className="secondary">
+          {published
+            ? t("catalog.schemas.keepMineHelpPublished", { number: (other.published?.number ?? 0) + 1 })
+            : t("catalog.schemas.keepMineHelp")}
+        </p>
+      </section>
+    </>
   );
 }
 
 /** What a save didn't get through. One that got no answer may have gone through; the next save reads
  * the category first. */
 function ProblemPanel({ problem, doubt }: { readonly problem: SaveProblem; readonly doubt: boolean }) {
-  const panel = (title: string, children: ReactNode) => (
-    <StatusPanel tone="critical" title={title} role="alert" titleId="problem-title">
+  const panel = (title: string, children: ReactNode, icon: IconName = "warning") => (
+    <StatusPanel tone="critical" icon={icon} title={title} role="alert" titleId="problem-title">
       {children}
     </StatusPanel>
   );
   switch (problem.kind) {
     case "unreachable":
       return doubt
-        ? panel(t("catalog.schemas.saveUnknownTitle"), <p>{t("catalog.schemas.saveUnknown")}</p>)
+        ? panel(t("catalog.schemas.saveUnknownTitle"), <p>{t("catalog.schemas.saveUnknown")}</p>, "clock")
         : panel(t("catalog.schemas.unsavedTitle"), <p>{t("common.unchanged")}</p>);
     case "refused":
       return panel(
@@ -403,6 +431,17 @@ function FieldError({
   );
 }
 
+/** Under a field the published version fixes: "Fixé par la version publiée" beside a padlock, so
+ * neither the box nor its colour says it alone (part 7's F36). */
+function FixedLine({ id }: { readonly id: string }) {
+  return (
+    <p id={id} className="fixed-line with-icon">
+      <Icon name="lock" />
+      {t("catalog.entries.edit.fixedHelp")}
+    </p>
+  );
+}
+
 function AttributeFields({
   row,
   index,
@@ -441,8 +480,21 @@ function AttributeFields({
     form.label.trim() === ""
       ? t("catalog.schemas.attributeLegendNew", { n })
       : t("catalog.schemas.attributeLegend", { n, label: form.label.trim() });
-  const described = (field: string, help: boolean) =>
-    [help ? `${id}-${field}-help` : null, `${id}-${field}-error`].filter(Boolean).join(" ");
+  const described = (field: string) => `${id}-${field}-error ${id}-${field}-help`;
+  const refusal = (field: string) => <FieldError id={`${id}-${field}`} path={at(field)} invalid={invalid} />;
+  // Under a field, its refusal, then its help, or the padlock's line where the version fixes it.
+  const under = (field: string, help: string | null) => (
+    <>
+      {refusal(field)}
+      {locked ? (
+        <FixedLine id={`${id}-${field}-help`} />
+      ) : help === null ? null : (
+        <p id={`${id}-${field}-help`} className="secondary">
+          {help}
+        </p>
+      )}
+    </>
+  );
   // An edit keeps each choice's place; adding or removing one moves what was read fixed with it.
   const setChoices = (choices: readonly ChoiceForm[]) => {
     onChoices(choices, row.fixedChoices);
@@ -450,12 +502,7 @@ function AttributeFields({
   return (
     <div className="card attribute">
       <fieldset className="fieldset" aria-describedby={locked ? `${id}-fixed` : undefined}>
-        <legend className="card-lead">{legend}</legend>
-        {locked ? (
-          <p id={`${id}-fixed`} className="secondary">
-            {t(`catalog.schemas.fixedNote.${form.type}`)}
-          </p>
-        ) : null}
+        <legend>{legend}</legend>
         <div className="fieldgrid">
           <div className="fieldbox">
             <label htmlFor={`${id}-label`}>{t("catalog.schemas.label")}</label>
@@ -467,15 +514,15 @@ function AttributeFields({
               maxLength={LABEL_MAX + 20}
               autoComplete="off"
               aria-invalid={refused(at("label"))}
-              aria-describedby={described("label", true)}
+              aria-describedby={described("label")}
               onChange={(event) => {
                 onLabel(event.target.value);
               }}
             />
+            {refusal("label")}
             <p id={`${id}-label-help`} className="secondary">
               {t("catalog.schemas.labelHelp")}
             </p>
-            <FieldError id={`${id}-label`} path={at("label")} invalid={invalid} />
           </div>
           <div className="fieldbox">
             <label htmlFor={`${id}-key`}>{t("catalog.schemas.keyField")}</label>
@@ -489,17 +536,14 @@ function AttributeFields({
               autoComplete="off"
               spellCheck={false}
               aria-invalid={refused(at("key"))}
-              aria-describedby={described("key", true)}
+              aria-describedby={described("key")}
               onChange={(event) => {
                 onKey(event.target.value);
               }}
             />
-            <p id={`${id}-key-help`} className="secondary">
-              {t("catalog.schemas.keyHelp")}
-            </p>
-            <FieldError id={`${id}-key`} path={at("key")} invalid={invalid} />
+            {under("key", t("catalog.schemas.keyHelp"))}
           </div>
-          <div className="fieldbox">
+          <div className={form.type === "number" ? "fieldbox" : "fieldbox wide"}>
             <label htmlFor={`${id}-type`}>{t("catalog.schemas.typeField")}</label>
             <select
               id={`${id}-type`}
@@ -507,7 +551,7 @@ function AttributeFields({
               value={form.type}
               disabled={locked}
               aria-invalid={refused(at("type"))}
-              aria-describedby={described("type", false)}
+              aria-describedby={locked ? described("type") : `${id}-type-error`}
               onChange={(event) => {
                 const type = TYPES.find((one) => one === event.target.value);
                 if (type !== undefined) onForm({ type });
@@ -519,7 +563,7 @@ function AttributeFields({
                 </option>
               ))}
             </select>
-            <FieldError id={`${id}-type`} path={at("type")} invalid={invalid} />
+            {under("type", null)}
           </div>
           {form.type === "number" ? (
             <>
@@ -534,17 +578,14 @@ function AttributeFields({
                   readOnly={locked}
                   autoComplete="off"
                   aria-invalid={refused(at("unit"))}
-                  aria-describedby={described("unit", true)}
+                  aria-describedby={described("unit")}
                   onChange={(event) => {
                     onForm({ unit: event.target.value });
                   }}
                 />
-                <p id={`${id}-unit-help`} className="secondary">
-                  {t("catalog.schemas.unitHelp")}
-                </p>
-                <FieldError id={`${id}-unit`} path={at("unit")} invalid={invalid} />
+                {under("unit", t("catalog.schemas.unitHelp"))}
               </div>
-              <div className="fieldbox">
+              <div className="fieldbox wide">
                 <label htmlFor={`${id}-comparison`}>{t("catalog.schemas.comparisonField")}</label>
                 <select
                   id={`${id}-comparison`}
@@ -591,7 +632,7 @@ function AttributeFields({
         </label>
         {form.type === "choice" ? (
           <fieldset className="fieldset" aria-describedby={`${id}-choices-error`}>
-            <legend className="field-label">{t("catalog.schemas.choices")}</legend>
+            <legend>{t("catalog.schemas.choices")}</legend>
             <div className="stack">
               {form.choices.map((choice, place) => {
                 const cid = `${id}-c${String(place)}`;
@@ -638,7 +679,7 @@ function AttributeFields({
                         autoComplete="off"
                         spellCheck={false}
                         aria-invalid={refused(valuePath)}
-                        aria-describedby={`${cid}-value-error`}
+                        aria-describedby={fixedValue ? `${cid}-value-error ${cid}-value-help` : `${cid}-value-error`}
                         onChange={(event) => {
                           setChoices(
                             form.choices.map((one, i) => (i === place ? { ...one, value: event.target.value } : one)),
@@ -646,6 +687,7 @@ function AttributeFields({
                         }}
                       />
                       <FieldError id={`${cid}-value`} path={valuePath} invalid={invalid} />
+                      {fixedValue ? <FixedLine id={`${cid}-value-help`} /> : null}
                     </div>
                     {fixedValue ? null : (
                       <button
@@ -670,7 +712,7 @@ function AttributeFields({
             <button
               id={`${id}-add-choice`}
               type="button"
-              className="secondary-button"
+              className="secondary-button wide-button"
               aria-disabled={form.choices.length >= CHOICES_MAX}
               onClick={() => {
                 if (form.choices.length >= CHOICES_MAX) return;
@@ -682,11 +724,16 @@ function AttributeFields({
             </button>
           </fieldset>
         ) : null}
-        <div className="actions-row">
+        {locked ? (
+          <p id={`${id}-fixed`} className="secondary">
+            {t(`catalog.schemas.fixedNote.${form.type}`)}
+          </p>
+        ) : null}
+        <div className="attribute-moves">
           <button
             id={`${id}-up`}
             type="button"
-            className="text-button"
+            className="secondary-button"
             aria-disabled={index === 0}
             aria-label={t("catalog.schemas.moveUpLabel", { n })}
             onClick={() => {
@@ -698,7 +745,7 @@ function AttributeFields({
           <button
             id={`${id}-down`}
             type="button"
-            className="text-button"
+            className="secondary-button"
             aria-disabled={last}
             aria-label={t("catalog.schemas.moveDownLabel", { n })}
             onClick={() => {
@@ -709,7 +756,7 @@ function AttributeFields({
           </button>
           <button
             type="button"
-            className="text-button"
+            className="link-button centred-link"
             aria-label={t("catalog.schemas.removeLabel", { n })}
             onClick={onRemove}
           >
