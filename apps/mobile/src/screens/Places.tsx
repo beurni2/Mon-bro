@@ -15,7 +15,7 @@ import { Card } from "../ui/Card.tsx";
 import { CheckRow, RadioRow } from "../ui/Choice.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
-import { SearchField } from "../ui/TextField.tsx";
+import { SearchField, TextField } from "../ui/TextField.tsx";
 import { color, radius, touch } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 
@@ -139,12 +139,37 @@ export type ZoneBoxesProps = {
   stopped: boolean;
   /** The testIDs' prefix: `<id>-zones-search`, `<id>-zone-<zone>`, `<id>-zones-not-found`. */
   id: string;
+  /** The search as a field under its label, with no magnifier, as handoff 4's part 3 draws B07's
+   * zones to add (F18); the magnifier's field otherwise. */
+  labelled?: boolean | undefined;
 };
 
-export function ZoneBoxes({ zones, shown, selected, onToggle, search, onSearch, stopped, id }: ZoneBoxesProps) {
+export function ZoneBoxes({
+  zones,
+  shown,
+  selected,
+  onToggle,
+  search,
+  onSearch,
+  stopped,
+  id,
+  labelled,
+}: ZoneBoxesProps) {
   return (
     <>
-      <SearchField label={tb("prefs.zonesSearch")} value={search} onChange={onSearch} testID={`${id}-zones-search`} />
+      {labelled ? (
+        <TextField
+          label={tb("prefs.zonesSearch")}
+          placeholder={tb("prefs.zonesSearch")}
+          value={search}
+          onChange={onSearch}
+          autoCapitalize="sentences"
+          returnKeyType="search"
+          testID={`${id}-zones-search`}
+        />
+      ) : (
+        <SearchField label={tb("prefs.zonesSearch")} value={search} onChange={onSearch} testID={`${id}-zones-search`} />
+      )}
       {zones === null ? (
         stopped ? null : (
           <Txt variant="sub">{tb("prefs.loading")}</Txt>

@@ -1,7 +1,7 @@
 // Offline, with what was read before (handoff 1's F20, B04 / Données anciennes): "Hors connexion",
 // that what the screen shows comes from the last visit, the server's time of the last answer in
 // branch time (T1, T52; a screen reader hears the full date, T4), and "Réessayer". Accueil heads
-// with it, and so does Mes préférences.
+// with it, and so does Mes préférences; B09's comparison in handoff 4's look (part 3's F26).
 import { formatDateTime, formatFullDateTime } from "@monbro/domain/format";
 
 import { tb } from "../copy/index.ts";
@@ -19,11 +19,14 @@ function lastRefresh(at: string): { text: string; spoken: string } {
   };
 }
 
-/** The panel, with testIDs `<id>-stale` and `<id>-retry`. */
-export function StalePanel({ stale, id }: { stale: Stale; id: string }) {
+/** The panel, with testIDs `<id>-stale` and `<id>-retry`; `look="notice"` as handoff 4's buyer
+ * frames draw it (part 3's F26: the time of the last refresh beside its clock, « Réessayer » an
+ * outlined button). */
+export function StalePanel({ stale, id, look }: { stale: Stale; id: string; look?: "notice" | undefined }) {
   return (
     <FailurePanel
       tone="wait"
+      look={look}
       icon="offline"
       title={tb("home.offlineTitle")}
       when={stale.refreshedAt ? lastRefresh(stale.refreshedAt) : undefined}

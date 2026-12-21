@@ -11,7 +11,7 @@
 import { keepPreviousData, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { Stack, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState, type ComponentRef } from "react";
-import { BackHandler, type Pressable } from "react-native";
+import type { Pressable } from "react-native";
 
 import { useApi } from "../api/ApiContext.tsx";
 import { useCommand } from "../api/commands.ts";
@@ -31,7 +31,7 @@ import {
   type DeclineProps,
 } from "../screens/Compare.tsx";
 import { tooManyTitle } from "../screens/failures.ts";
-import { useAnnounce, useFocusOnClose } from "../ui/a11y.ts";
+import { useAnnounce } from "../ui/a11y.ts";
 import { compareOf, isHistory, mayDecline, referenceOf, stateAt, type RequestFacts } from "./matchWords.ts";
 
 /** How often, at the longest, the server's time is moved on by the phone's clock between reads. */
@@ -184,7 +184,10 @@ export function CompareScreen() {
         value: matches.isPlaceholderData ? shownSort : sort,
         open: sorting,
         onOpen: () => {
-          setSorting((open) => !open);
+          setSorting(true);
+        },
+        onClose: () => {
+          setSorting(false);
         },
         onChoose: (value) => {
           setSorting(false);
@@ -275,18 +278,8 @@ export function TheirOfferScreen() {
   );
   useAnnounce(declined ? "declined" : null, `${tb("compare.declinedTitle")}. ${tb("compare.declinedBody")}`);
   const opener = useRef<ComponentRef<typeof Pressable> | null>(null);
-  useFocusOnClose(asking, opener);
-  // While the question shows, Android's back closes it, and iOS's swipe back is off.
-  useEffect(() => {
-    if (!asking) return;
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      setAsking(false);
-      return true;
-    });
-    return () => {
-      sub.remove();
-    };
-  }, [asking]);
+  // While the question shows in its sheet (src/ui/Sheet.tsx), Android's back closes the sheet and the
+  // focus goes back to « Décliner cette offre » as it closes; iOS's swipe back is off.
   const toCompare = () => {
     router.dismissTo({ pathname: "/recherches/[id]/offres", params: { id: intentId } });
   };

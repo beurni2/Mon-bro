@@ -330,16 +330,20 @@
     "reference": "design/reference/screens/B07-zones-ajoutees.png"
   },
   {
-    "id": "B07-ajouter-des-zones"
+    "id": "B07-ajouter-des-zones",
+    "reference": "design/reference/screens/B07-ajouter-des-zones.png"
   },
   {
-    "id": "B07-comptage"
+    "id": "B07-comptage",
+    "reference": "design/reference/screens/B07-comptage.png"
   },
   {
-    "id": "B07-comptage-trop-d-essais"
+    "id": "B07-comptage-trop-d-essais",
+    "reference": "design/reference/screens/B07-comptage-trop-d-essais.png"
   },
   {
-    "id": "B07-zone-fermee"
+    "id": "B07-zone-fermee",
+    "reference": "design/reference/screens/B07-zone-fermee.png"
   },
   {
     "id": "B07-aucune-boutique",
@@ -354,13 +358,16 @@
     "reference": "design/reference/screens/B07-apercu-boutique.png"
   },
   {
-    "id": "B07-publication-impossible"
+    "id": "B07-publication-impossible",
+    "reference": "design/reference/screens/B07-publication-impossible.png"
   },
   {
-    "id": "B07-publication-non-confirmee"
+    "id": "B07-publication-non-confirmee",
+    "reference": "design/reference/screens/B07-publication-non-confirmee.png"
   },
   {
-    "id": "B07-trop-d-essais"
+    "id": "B07-trop-d-essais",
+    "reference": "design/reference/screens/B07-trop-d-essais.png"
   },
   {
     "id": "B07-coordonnees-detectees",
@@ -565,10 +572,12 @@
     "reference": "design/reference/screens/B09-comparer.png"
   },
   {
-    "id": "B09-trier"
+    "id": "B09-trier",
+    "reference": "design/reference/screens/B09-trier.png"
   },
   {
-    "id": "B09-comparer-hors-ligne"
+    "id": "B09-comparer-hors-ligne",
+    "reference": "design/reference/screens/B09-comparer-hors-ligne.png"
   },
   {
     "id": "B09-a-reconfirmer",
@@ -599,16 +608,20 @@
     "reference": "design/reference/screens/B09-offre-expiree.png"
   },
   {
-    "id": "B09-decliner"
+    "id": "B09-decliner",
+    "reference": "design/reference/screens/B09-decliner.png"
   },
   {
-    "id": "B09-offre-declinee"
+    "id": "B09-offre-declinee",
+    "reference": "design/reference/screens/B09-offre-declinee.png"
   },
   {
-    "id": "B09-offre-introuvable"
+    "id": "B09-offre-introuvable",
+    "reference": "design/reference/screens/B09-offre-introuvable.png"
   },
   {
-    "id": "B09-recherche-reservee"
+    "id": "B09-recherche-reservee",
+    "reference": "design/reference/screens/B09-recherche-reservee.png"
   },
   {
     "id": "B09-conversation",

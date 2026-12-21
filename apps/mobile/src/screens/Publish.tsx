@@ -67,20 +67,21 @@ const reachText = (count: number) =>
 
 /** The count's card: its forest edge, what it says, and what shops will confirm. A zone closed
  * since it was added names the way to take it off (`onZones`, from the preview; on B07's zones the
- * buyer unticks it there). */
+ * buyer unticks it there). Being read, it's a line of its own (handoff 4's part 3, F19); stopped,
+ * the notice those frames draw (F20, F21), a rate limit's `wait` being the seconds still left,
+ * counted down by the flow. */
 function CountCard({ count, onRetry, onZones }: { count: Count; onRetry: () => void; onZones?: () => void }) {
   if (count.kind === "loading")
     return (
-      <Card tone="neutral" testID="publish-counting">
-        <Txt variant="sub" accessibilityLiveRegion="polite">
-          {tb("publish.counting")}
-        </Txt>
-      </Card>
+      <Txt variant="sub" accessibilityLiveRegion="polite" testID="publish-counting">
+        {tb("publish.counting")}
+      </Txt>
     );
   if (count.kind === "zoneClosed")
     return (
       <FailurePanel
         tone="stopped"
+        look="notice"
         icon="warning"
         title={tb("publish.countFailedTitle")}
         retry={
@@ -93,7 +94,13 @@ function CountCard({ count, onRetry, onZones }: { count: Count; onRetry: () => v
     );
   if (count.kind === "rateLimited")
     return (
-      <FailurePanel tone="wait" icon="clock" title={tooManyTitle(count.wait)} testID="publish-count-limited">
+      <FailurePanel
+        tone="wait"
+        look="notice"
+        icon="clock"
+        title={tooManyTitle(count.wait)}
+        testID="publish-count-limited"
+      >
         {tb(count.wait === null ? "publish.countLimitedLater" : "publish.countLimited")}
       </FailurePanel>
     );
@@ -101,6 +108,7 @@ function CountCard({ count, onRetry, onZones }: { count: Count; onRetry: () => v
     return (
       <FailurePanel
         tone="stopped"
+        look="notice"
         icon={count.kind === "offline" ? "offline" : "warning"}
         title={count.kind === "offline" ? tb("publish.countOfflineTitle") : tb("publish.countFailedTitle")}
         retry={{ label: tb("publish.retry"), onPress: onRetry, testID: "publish-count-retry" }}
@@ -365,11 +373,12 @@ export function ZoneChoice(props: ZoneChoiceProps) {
               onSearch={props.onSearch}
               stopped={props.othersStopped}
               id="publish"
+              labelled={!props.open}
             />
           )}
           {props.othersStopped ? <Txt variant="sub">{tb("publish.addFailed")}</Txt> : null}
           {props.open ? null : (
-            <Link label={tb("publish.addClose")} role="button" onPress={props.onAdding} testID="publish-add-close" />
+            <Button kind="text" label={tb("publish.addClose")} onPress={props.onAdding} testID="publish-add-close" />
           )}
         </Card>
       ) : null}
@@ -472,8 +481,8 @@ export function NoneEligible({
 }
 
 /** Why the last press published nothing, or may not have: `lost`, sent and no answer came;
- * `rateLimited`, too many tries, with the server's wait, and `held` when a try with no answer before
- * it is still held, so it may have published. */
+ * `rateLimited`, too many tries, with the server's wait (the seconds still left, counted down by the
+ * flow), and `held` when a try with no answer before it is still held, so it may have published. */
 export type PreviewStopped =
   | { kind: "offline" | "lost" | "failed" | "zoneClosed" | "photoLapsed" | "productMoved" }
   | { kind: "rateLimited"; wait: number | null; held: boolean };
@@ -498,7 +507,22 @@ export type PreviewProps = {
   onRetry: () => void;
 };
 
-/** F15 · Aperçu boutique: what shops will read, then what only the buyer sees (T8, T14). */
+/** A stop whose panel says « Réessayer »: the panel's button sends again, and the dock waits (handoff
+ * 4's part 3, F22, F23). */
+const retried = (stopped: PreviewStopped | null | undefined) =>
+  stopped?.kind === "offline" || stopped?.kind === "lost" || stopped?.kind === "failed";
+
+/** A try that may have published (its key still held): the preview's own way to change the request
+ * waits, as F23 draws it, so its next press sends the same body under the same key. Going back to
+ * B07's zones (F23's back note) keeps the draft, and a request changed there is a new one, as before
+ * (T54). */
+const mayHavePublished = (stopped: PreviewStopped | null | undefined) =>
+  stopped?.kind === "lost" || (stopped?.kind === "rateLimited" && stopped.held);
+
+/** F15 · Aperçu boutique: what shops will read, then what only the buyer sees (T8, T14). Stopped,
+ * as handoff 4's part 3 draws it (F22 to F24): the notice above, the dock held while the notice's
+ * « Réessayer » sends again or the server's wait runs, and « Modifier ma recherche » a text button,
+ * held after a try with no answer. */
 export function Preview(props: PreviewProps) {
   const { product, schema, terms } = props;
   const shown = shownOf(product, schema, terms);
@@ -526,6 +550,7 @@ export function Preview(props: PreviewProps) {
   ];
   const expiry = props.serverTime ? expiryFrom(props.serverTime) : null;
   const stopped = props.stopped;
+  const waiting = stopped?.kind === "rateLimited" && (stopped.wait ?? 0) > 0;
   return (
     <Screen
       title={tb("find.title")}
@@ -537,7 +562,7 @@ export function Preview(props: PreviewProps) {
           onPress={props.onPublish}
           busy={props.busy}
           busyLabel={tb("publish.publishing")}
-          disabled={props.count.kind !== "read" || props.count.eligible === 0}
+          disabled={props.count.kind !== "read" || props.count.eligible === 0 || retried(stopped) || waiting}
           testID="preview-publish"
         />
       }
@@ -548,15 +573,23 @@ export function Preview(props: PreviewProps) {
         {tb("publish.previewTitle")}
       </Txt>
       {stopped?.kind === "rateLimited" ? (
-        // Nothing to press here: "Publier ma recherche" sends again once the wait is over.
-        <FailurePanel tone="wait" icon="clock" title={tooManyTitle(stopped.wait)} testID="preview-rateLimited">
+        // Nothing to press here: "Publier ma recherche" sends again once the wait is over, and only
+        // when pressed (F24).
+        <FailurePanel
+          tone="wait"
+          look="notice"
+          icon="clock"
+          title={tooManyTitle(stopped.wait)}
+          testID="preview-rateLimited"
+        >
           {tb(stopped.held ? "publish.lostBody" : "publish.rateLimitedBody")}
         </FailurePanel>
       ) : stopped ? (
         stopped.kind === "offline" || stopped.kind === "lost" || stopped.kind === "failed" ? (
           <FailurePanel
             tone="stopped"
-            icon={stopped.kind === "failed" ? "warning" : "offline"}
+            look="notice"
+            icon={stopped.kind === "failed" ? "warning" : stopped.kind === "lost" ? "clock" : "offline"}
             title={tb(`publish.${stopped.kind}Title`)}
             retry={{ label: tb("publish.retry"), onPress: props.onRetry, testID: "preview-retry" }}
             testID={stopped.kind === "lost" ? "preview-lost" : "preview-stopped"}
@@ -566,6 +599,7 @@ export function Preview(props: PreviewProps) {
         ) : (
           <FailurePanel
             tone="stopped"
+            look="notice"
             icon="warning"
             title={tb("publish.failedTitle")}
             retry={
@@ -617,7 +651,17 @@ export function Preview(props: PreviewProps) {
           testID="preview-expires"
         />
       ) : null}
-      <Link label={tb("publish.edit")} chevron onPress={props.onEdit} testID="preview-edit" />
+      {stopped ? (
+        <Button
+          kind="text"
+          label={tb("publish.edit")}
+          onPress={props.onEdit}
+          disabled={mayHavePublished(stopped)}
+          testID="preview-edit"
+        />
+      ) : (
+        <Link label={tb("publish.edit")} chevron onPress={props.onEdit} testID="preview-edit" />
+      )}
     </Screen>
   );
 }

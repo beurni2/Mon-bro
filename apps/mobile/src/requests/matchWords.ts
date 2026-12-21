@@ -209,7 +209,8 @@ export function statusOf(offer: TheirOffer, request: RequestFacts, now: number):
         body: tb("compare.historyNote"),
       };
     case "declined":
-      return { icon: "info", title: tb("compare.declinedTitle"), body: tb("compare.declinedBody") };
+      // Handoff 4's part 3, F28: the check in its circle.
+      return { icon: "check", title: tb("compare.declinedTitle"), body: tb("compare.declinedBody") };
     case "reserved":
       return { icon: "check", title: tb("compare.reservedTitle"), body: tb("compare.reservedBody") };
     case "suspended":

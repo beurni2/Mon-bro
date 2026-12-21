@@ -21,6 +21,7 @@ import { pairs } from "../src/ui/fields.ts";
 import { fitScale, roomOf, tabColumns, TabBarView, type TabItem } from "../src/ui/TabBar.tsx";
 import { buyerTabs, proTabs } from "../src/nav/tabs.ts";
 import { color } from "../src/ui/theme.ts";
+import { LabMark } from "../src/ui/Screen.tsx";
 
 const noop = () => undefined;
 const code = (props: Partial<SignInCodeProps>) => (
@@ -1351,5 +1352,59 @@ describe("B22's status cards (F39, F41, F43)", () => {
   ])("%s: « Voir mon retrait » docked: %s", async (id, docked) => {
     await show(id);
     expect(screen.queryByTestId("reservation-pickup") !== null).toBe(docked);
+  });
+});
+
+describe("B07 and B09 rebuilt from handoff 4's part 3 (slice 8.3b)", () => {
+  const held = (id: string) =>
+    (screen.getByTestId(id).props.accessibilityState as { disabled?: boolean } | undefined)?.disabled === true;
+
+  test("the zones to add are searched in a field under its own label, with no magnifier (F18)", async () => {
+    await show("B07-ajouter-des-zones");
+    const label = screen.getByText(tb("prefs.zonesSearch"));
+    expect(label.type).toBe("Text");
+    expect(screen.getByTestId("publish-zones-search").props.placeholder).toBe(tb("prefs.zonesSearch"));
+    expect(screen.getByTestId("publish-add-close").props.accessibilityRole).toBe("button");
+  });
+
+  test("the count being read is a line of its own, not a card (F19)", async () => {
+    await show("B07-comptage");
+    expect(screen.getByTestId("publish-counting").type).toBe("Text");
+    expect(held("publish-to-preview")).toBe(true);
+  });
+
+  test.each([
+    // [state, the notice's « Réessayer », « Modifier ma recherche » held]
+    ["B07-publication-impossible", true, false],
+    ["B07-publication-non-confirmee", true, true],
+    ["B07-trop-d-essais", false, false],
+  ] as const)(
+    "%s: the dock waits; « Réessayer » in the notice: %s; « Modifier » held: %s (F22 to F24)",
+    async (id, retry, edit) => {
+      await show(id);
+      expect(held("preview-publish")).toBe(true);
+      expect(screen.queryByTestId("preview-retry") !== null).toBe(retry);
+      expect(screen.getByTestId("preview-edit").props.accessibilityRole).toBe("button");
+      expect(held("preview-edit")).toBe(edit);
+    },
+  );
+
+  test("the comparison offline says when it was last read, beside its clock, as F26 does, and holds each offer", async () => {
+    await show("B09-comparer-hors-ligne");
+    const line = screen.getByLabelText(/^Dernière actualisation · mercredi/);
+    expect(line.props.accessible).toBe(true);
+    for (const one of screen.getAllByTestId(/^compare-open-/))
+      expect(one.props.accessibilityState).toMatchObject({ disabled: true });
+    expect(screen.getAllByText(tb("compare.staleBadge")).length).toBeGreaterThan(0);
+  });
+
+  test("a sheet in the Lab carries the state's ready mark, as the window on top (F25, F27)", async () => {
+    for (const id of ["B09-trier", "B09-decliner"]) {
+      const draw = REGISTRY[id];
+      if (!draw) throw new Error(`no state ${id}`);
+      const { unmount } = await render(<LabMark.Provider value={`lab-ready-${id}`}>{draw()}</LabMark.Provider>);
+      expect(screen.getByTestId(`lab-ready-${id}`)).toBeTruthy();
+      await unmount();
+    }
   });
 });

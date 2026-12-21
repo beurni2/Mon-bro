@@ -298,9 +298,16 @@ test("too many tries judge nothing: the server's wait said; after a try with no 
   signIn();
   await openWith();
   await toPreview();
-  const press = async () => {
-    await fireEvent.press(screen.getByTestId("preview-publish"));
+  const press = async (id = "preview-publish") => {
+    await fireEvent.press(screen.getByTestId(id));
     await settle();
+  };
+  const held = (id: string) =>
+    (screen.getByTestId(id).props.accessibilityState as { disabled?: boolean } | undefined)?.disabled === true;
+  const wait = async (ms: number) => {
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(ms);
+    });
   };
   const offline = async (to: boolean) => {
     await act(() => {
@@ -316,9 +323,20 @@ test("too many tries judge nothing: the server's wait said; after a try with no 
   expect(screen.getByText(tb("publish.rateLimitedBody"))).toBeTruthy();
   expect(screen.queryByTestId("preview-retry")).toBeNull();
   expect((await kept())?.draft.pending).toBeUndefined();
+  // « Publier ma recherche » waits for the wait's end, counted down on the screen (handoff 4's part
+  // 3, F24); at its end the panel goes and nothing is sent until the buyer presses.
+  expect(held("preview-publish")).toBe(true);
+  await wait(10_000);
+  expect(screen.getByText(tb("manage.rateLimited", { time: "00:20" }))).toBeTruthy();
+  await wait(20_000);
+  expect(screen.queryByTestId("preview-rateLimited")).toBeNull();
+  expect(held("preview-publish")).toBe(false);
+  expect(sent("POST", "/v1/intents")).toHaveLength(1);
   await offline(true);
   await press();
   expect(screen.getByText(tb("publish.offlineTitle"))).toBeTruthy();
+  // Its « Réessayer » sends again; the dock waits meanwhile (F22).
+  expect(held("preview-publish")).toBe(true);
   await offline(false);
 
   // A try with no answer, then too many tries: the lost try may have published, so its key stays,
@@ -331,20 +349,28 @@ test("too many tries judge nothing: the server's wait said; after a try with no 
     },
     refusal(429, "RATE_LIMITED", { retry_after_seconds: 30 }),
   );
-  await press();
+  await press("preview-retry");
   expect(await screen.findByTestId("preview-lost")).toBeTruthy();
-  await press();
+  // The try may have published: the draft can't change under it (F23).
+  expect(held("preview-publish")).toBe(true);
+  expect(held("preview-edit")).toBe(true);
+  await press("preview-retry");
   expect(await screen.findByTestId("preview-rateLimited")).toBeTruthy();
   expect(screen.getByText(tb("publish.lostBody"))).toBeTruthy();
+  expect(held("preview-edit")).toBe(true);
   const lost = sent("POST", "/v1/intents")[1];
   expect((await kept())?.draft.pending?.key).toBe(lost?.key);
+  // At the wait's end the lost try is still unknown: « Réessayer » sends it again (F23).
+  await wait(30_000);
+  expect(screen.getByTestId("preview-lost")).toBeTruthy();
+  expect(sent("POST", "/v1/intents")).toHaveLength(3);
   await offline(true);
-  await press();
+  await press("preview-retry");
   expect(screen.getByTestId("preview-lost")).toBeTruthy();
   await offline(false);
 
   // The next try sends that key again: the server's answer is the request the lost try made.
-  await press();
+  await press("preview-retry");
   expect(await screen.findByTestId("published-double")).toBeTruthy();
   const posts = sent("POST", "/v1/intents");
   expect(posts).toHaveLength(4);
@@ -513,8 +539,13 @@ test("too many count reads on B07: the server's wait said, then the count read a
   expect(screen.queryByTestId("publish-count-retry")).toBeNull();
   const reads = () => sent("POST", "/v1/intent-previews").length;
   const before = reads();
+  // The wait counts down on the screen (handoff 4's part 3, F20).
   await act(async () => {
-    await jest.advanceTimersByTimeAsync(29_000);
+    await jest.advanceTimersByTimeAsync(10_000);
+  });
+  expect(screen.getByText(tb("manage.rateLimited", { time: "00:20" }))).toBeTruthy();
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(19_000);
   });
   expect(reads()).toBe(before);
   await act(async () => {
@@ -596,7 +627,7 @@ test("a guided session that isn't the buyer's: NOT_FOUND naming guidance_id, the
   expect(await screen.findByTestId("preview-stopped")).toBeTruthy();
   expect(world.intents).toEqual([]);
   expect((await kept())?.draft.guidance).toBeUndefined();
-  await fireEvent.press(screen.getByTestId("preview-publish"));
+  await fireEvent.press(screen.getByTestId("preview-retry"));
   await settle();
   expect(await screen.findByTestId("published")).toBeTruthy();
   const posts = sent("POST", "/v1/intents");

@@ -7,7 +7,7 @@ import { Pressable, StyleSheet, useWindowDimensions, View, type ViewStyle } from
 import { Button } from "./Button.tsx";
 import { Icon, type IconName } from "./Icon.tsx";
 import { Link } from "./Link.tsx";
-import { color, hairline, radius, touch } from "./theme.ts";
+import { color, font, hairline, radius, touch } from "./theme.ts";
 import { Txt } from "./Txt.tsx";
 
 export function Card({
@@ -104,8 +104,9 @@ export function Notice({
  *
  * `look="notice"` is how handoff 4's buyer frames draw the same panel (part 3's F04, F11, F15, F16,
  * F17, F22 to F24, F26, F34, F38): the neutral edge whatever went wrong, the title saying what it was,
- * "Réessayer" an outlined button across the panel with the refresh icon, and a wait's clock beside its
- * title without the circle. */
+ * "Réessayer" an outlined button across the panel with the refresh icon, a wait's clock beside its
+ * title without the circle (F17, F20, F24; a try with no answer keeps its clock in the circle, F23),
+ * and the time of the last refresh beside the clock (F26). */
 export function FailurePanel({
   tone,
   icon,
@@ -123,7 +124,8 @@ export function FailurePanel({
   /** "Dernier essai · 2 décembre à 08:40", and what a screen reader says for it, with the full
    * date (T4: "… mercredi 2 décembre 2026 à 08:40"). */
   when?: { text: string; spoken: string } | undefined;
-  retry?: { label: string; onPress: () => void; testID?: string } | undefined;
+  /** « Réessayer », held (`disabled`) while what it would send can't go (offline). */
+  retry?: { label: string; onPress: () => void; disabled?: boolean | undefined; testID?: string } | undefined;
   /** "panel" (handoff 2's B02, the default) or "notice" (handoff 4's buyer frames). */
   look?: "panel" | "notice" | undefined;
   testID?: string | undefined;
@@ -136,7 +138,7 @@ export function FailurePanel({
       style={[styles.card, styles.neutral, tone === "stopped" && !notice && styles.failure]}
     >
       <View style={styles.head}>
-        <View style={notice && tone === "wait" ? styles.bare : styles.circle}>
+        <View style={notice && tone === "wait" && icon === "clock" ? styles.bare : styles.circle}>
           <Icon name={icon} color={color.forest} />
         </View>
         <Txt variant="strong" style={styles.headText}>
@@ -144,7 +146,14 @@ export function FailurePanel({
         </Txt>
       </View>
       {children ? <Txt>{children}</Txt> : null}
-      {when ? (
+      {when && notice ? (
+        <View style={styles.inline} accessible accessibilityLabel={when.spoken}>
+          <Icon name="clock" color={color.ink} />
+          <Txt variant="sub" style={[styles.headText, styles.semibold]}>
+            {when.text}
+          </Txt>
+        </View>
+      ) : when ? (
         <Txt variant="sub" accessibilityLabel={when.spoken}>
           {when.text}
         </Txt>
@@ -156,10 +165,18 @@ export function FailurePanel({
             icon="refresh"
             label={retry.label}
             onPress={retry.onPress}
+            disabled={Boolean(retry.disabled)}
             {...(retry.testID ? { testID: retry.testID } : {})}
           />
         ) : (
-          <Link label={retry.label} onPress={retry.onPress} testID={retry.testID} chevron role="button" />
+          <Link
+            label={retry.label}
+            onPress={retry.onPress}
+            disabled={retry.disabled}
+            testID={retry.testID}
+            chevron
+            role="button"
+          />
         )
       ) : null}
     </View>
@@ -373,6 +390,7 @@ const styles = StyleSheet.create({
   head: { flexDirection: "row", alignItems: "center", gap: 6 },
   headText: { flex: 1 },
   inline: { flexDirection: "row", alignItems: "flex-start", gap: 6 },
+  semibold: { fontFamily: font.semibold },
   action: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: touch },
   actionText: { flex: 1, gap: 4 },
   pressed: { opacity: 0.7 },

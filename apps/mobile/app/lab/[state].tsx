@@ -14,7 +14,7 @@ import { View } from "react-native";
 import { tl } from "../../src/lab/copy.ts";
 import { LabData } from "../../src/lab/LabData.tsx";
 import { LAB_ENABLED, stateOf } from "../../src/lab/registry.tsx";
-import { InLab } from "../../src/ui/Screen.tsx";
+import { InLab, LabMark } from "../../src/ui/Screen.tsx";
 import { Txt } from "../../src/ui/Txt.tsx";
 
 export default function LabState() {
@@ -42,10 +42,14 @@ function Opened({ state }: { state: string }) {
     if (holds.current === 0) setReady(true);
   }, []);
   const render = stateOf(state);
+  const mark = render && ready ? `lab-ready-${state}` : undefined;
+  // A sheet over the state (src/ui/Sheet.tsx) is a window of its own, and carries the mark too.
   return (
-    <View testID={render && ready ? `lab-ready-${state}` : undefined} collapsable={false} style={{ flex: 1 }}>
+    <View testID={mark} collapsable={false} style={{ flex: 1 }}>
       <InLab.Provider value={hold}>
-        <LabData>{render ? render() : <Txt>{tl("lab.missing", { id: state })}</Txt>}</LabData>
+        <LabMark.Provider value={mark}>
+          <LabData>{render ? render() : <Txt>{tl("lab.missing", { id: state })}</Txt>}</LabData>
+        </LabMark.Provider>
       </InLab.Provider>
     </View>
   );
