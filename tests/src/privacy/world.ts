@@ -4709,6 +4709,27 @@ export async function plantWorld(
     return planted.length === 1 ? monthOf(now.epochMicroseconds) : null;
   });
 
+  // S13's AI overview (ai §17; docs/plans/stage-2a-studio-ai.md section 2): a live language call, its cache
+  // answer and the test adapter's embedding at the planting, so getStudioAiUsage answers every grouping; in
+  // the private offer's mode, whose usage no flow test counts across the table. Usage rows are append-only,
+  // kept as every other is.
+  await sql.begin(async (tx) => {
+    const now = await clock.sample(tx);
+    const at = new Date(Number(now.epochMicroseconds / 1000n)).toISOString();
+    for (const [role, provider, model, outcome, version] of [
+      ["language", "cloudflare_workers_ai", "@cf/privacy/world", "ok", 1],
+      ["language", "cloudflare_workers_ai", "@cf/privacy/world", "cache_hit", 1],
+      ["embedding", "fake", "fake", "ok", null],
+    ] as const) {
+      await tx`
+        INSERT INTO app.ai_usage (id, mode, role, provider, model, prompt_version, response_version, input_tokens,
+                                  output_tokens, audio_ms, latency_ms, outcome, cost_usd_micros, at)
+        VALUES (${random("aiu")}, 'merchant_private_offer', ${role}, ${provider}, ${model}, ${version}, ${version},
+                ${outcome === "cache_hit" ? 0 : 40}, ${role === "language" && outcome === "ok" ? 6 : 0}, 0,
+                ${outcome === "cache_hit" ? 3 : 120}, ${outcome}, 0, ${at})`;
+    }
+  });
+
   /** A person role's account. */
   function personId(role: PersonRole): string {
     if (role === "buyer.owner") return owner;
