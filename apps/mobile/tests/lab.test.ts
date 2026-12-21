@@ -246,11 +246,9 @@ test("B09's and M06's conversations sit beside their frames; their other states 
   expect(STATES.find((s) => s.id === "M06-conversation-fermee")?.reference).toBeUndefined();
 });
 
-test("Accueil's pickup due today and Mes réservations sit beside their frames; the history and the list kept offline are built from components (app/st2-my-reservations)", () => {
+test("Accueil's pickup due today and Mes réservations sit beside their frames (app/st2-my-reservations; the history and the list kept offline since app/st2a-frames-pickup)", () => {
   for (const id of ["B04-retrait-du-jour", "B22-mes-reservations"])
     expect(STATES.find((s) => s.id === id)?.reference).toBe(`design/reference/screens/${id}.png`);
-  for (const id of ["B22-mes-reservations-historique", "B22-mes-reservations-hors-ligne"])
-    expect(STATES.find((s) => s.id === id)?.reference).toBeUndefined();
 });
 
 test("M12's list and release sit beside their frames; a case, a stock exception, the list kept offline and Ventes refused are built from components (app/st2-branch-reservations)", () => {
@@ -400,6 +398,25 @@ test("B08's suggestion states are rebuilt from handoff 4's part 4, each beside i
     "B08-suggestion-hors-ligne",
     "B08-suggestion-hors-ligne-bas",
     "B08-suggestions-non-lues",
+  ]) {
+    const frame = `design/reference/screens/${id.replace(/-bas$/u, "")}.png`;
+    expect([id, STATES.find((s) => s.id === id)?.reference]).toEqual([id, frame]);
+  }
+});
+
+test("B22's reservation, history and list kept offline and B23's new code, cancelled and missing states are rebuilt from handoff 4's part 5, each beside its own frame (app/st2a-frames-pickup)", () => {
+  for (const id of [
+    "B22-ma-reservation",
+    "B22-ma-reservation-bas",
+    "B22-annuler",
+    "B22-non-confirmee",
+    "B22-introuvable",
+    "B22-mes-reservations-historique",
+    "B22-mes-reservations-hors-ligne",
+    "B23-nouveau-code",
+    "B23-nouveau-code-non-confirme",
+    "B23-annulee",
+    "B23-introuvable",
   ]) {
     const frame = `design/reference/screens/${id.replace(/-bas$/u, "")}.png`;
     expect([id, STATES.find((s) => s.id === id)?.reference]).toEqual([id, frame]);

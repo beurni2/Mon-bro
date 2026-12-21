@@ -1,6 +1,6 @@
 // Text in Source Sans 3 with tabular figures (ux §02; brand p3), at the token sizes. Every size
 // grows with the phone's text setting (T51): nothing here caps font scaling.
-import type { ReactNode } from "react";
+import type { ComponentRef, ReactNode, Ref } from "react";
 import { StyleSheet, Text, type TextProps, type TextStyle } from "react-native";
 
 import { color, font, type } from "./theme.ts";
@@ -19,6 +19,8 @@ const variants: Record<Variant, TextStyle> = {
 };
 
 type Props = TextProps & {
+  /** For a screen reader's focus (React 19 passes it as a prop, to the Text). */
+  ref?: Ref<ComponentRef<typeof Text>> | undefined;
   variant?: Variant;
   tone?: "ink" | "forest" | "critical" | "secondary" | "cream";
   children: ReactNode;

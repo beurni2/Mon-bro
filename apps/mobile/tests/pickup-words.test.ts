@@ -6,6 +6,7 @@ import { formatAmount, spokenAmount } from "@monbro/domain/format";
 import type { OwnReservation, TheirReservation } from "../src/api/reservations.ts";
 import { tb } from "../src/copy/index.ts";
 import { checkOf, codeSpoken, kindOf, pickupViewOf, validOf } from "../src/requests/pickupWords.ts";
+import { dueOf } from "../src/requests/reservationWords.ts";
 import { labPickup } from "../fixtures/lab.ts";
 
 const READY_AT = Date.parse(labPickup.readyAt);
@@ -37,14 +38,15 @@ test("the state is the reservation's as of now: ready, held by a case, or expire
     expect(kindOf(full({ state }), READY_AT)).toBe(state);
 });
 
-test("F44: ready, the code's card with the check naming the amount, B22 one tap away", () => {
+test("F44, as part 5's F07 draws it: ready, the product's head, the amount without « Rien à payer maintenant. », the code's card with the check naming the amount, B22 one tap away", () => {
   const view = pickupViewOf(full(), READY_AT, online);
   expect(view.kind).toBe("ready");
   expect(view.badge).toBe(tb("pickup.badges.ready"));
   expect(view.heading).toBe(tb("pickup.readyTitle"));
-  expect(view.inline).toContain(labPickup.reservation.product.variant.title);
-  expect(view.now).not.toBeNull();
-  expect(view.pay).not.toBeNull();
+  expect(view.product?.title).toBe(labPickup.reservation.product.variant.title);
+  expect(view.now).toBeNull();
+  expect(view.pay).toEqual(dueOf(125_000));
+  expect(view.pay?.spoken).not.toContain(tb("reserve.payNothing"));
   expect(view.pickup?.address).toBe(labPickup.reservation.pickup.address);
   expect(view.deadline).not.toBeNull();
   expect(view.code).toBe("offer");

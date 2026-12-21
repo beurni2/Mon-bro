@@ -19,6 +19,7 @@ import { act, fireEvent, renderRouter, screen, testRouter } from "expo-router/te
 import { queryClient } from "../src/api/client.ts";
 import { tb } from "../src/copy/index.ts";
 import { deadlineOf, newTotalLabel, payOf, tickLabel } from "../src/requests/reservationWords.ts";
+import { tooManyTitle } from "../src/screens/failures.ts";
 import {
   app,
   ben,
@@ -207,6 +208,24 @@ test("a lost answer is retried with the same key, and the server makes one reser
   const tries = sent("POST", "/v1/reservations");
   expect(tries).toHaveLength(2);
   expect(tries[1]?.key).toBe(tries[0]?.key);
+  expect(world.reservations).toHaveLength(1);
+  expect(screen).toHavePathname("/reservations/res_1");
+});
+
+test("too many tries says the wait alone, in part 3's notice look; « Réserver » sends again when chosen", async () => {
+  signIn();
+  const { intent, offer } = offered();
+  await open(reviewUrl(intent.id, offer.id));
+  reply("POST /v1/reservations", refusal(429, "RATE_LIMITED", { retry_after_seconds: 42 }));
+  await press("reserve-confirm");
+  expect(world.reservations).toHaveLength(0);
+  expect(screen.getByTestId("reserve-notice")).toBeTruthy();
+  expect(screen.getByText(tooManyTitle(42))).toBeTruthy();
+  // A limit isn't the connection: nothing says to check it.
+  expect(screen.queryByText(tb("reserve.failedBody"))).toBeNull();
+  expect(screen.getByText(tb("reserve.action"))).toBeTruthy();
+  await press("reserve-confirm");
+  expect(sent("POST", "/v1/reservations")).toHaveLength(2);
   expect(world.reservations).toHaveLength(1);
   expect(screen).toHavePathname("/reservations/res_1");
 });

@@ -9,7 +9,10 @@
 // collected, held by a case). STATE_CONFLICT on its read means the reservation changed: it's read
 // again. Never in the persisted cache (src/api/keys.ts), a log or another screen.
 // « Obtenir un nouveau code »: asked first, then `reissuePickupCode` under one key for every retry
-// (T54); the old code is void at once, and the new one read.
+// (T54); the old code is hidden at once (handoff 4's part 5: the old value masked as soon as it's
+// sent), and the new one read once answered. With no answer back the code stays hidden and isn't
+// read (F08): a read alone can't tell whether the replacement went, so « Réessayer » sends it again
+// under its key, replaced once, and only then reads the code.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState, type ComponentRef } from "react";
@@ -78,16 +81,20 @@ export function PickupScreen() {
   const [revealedFor, setRevealedFor] = useState<string | null>(null);
   const revealed = revealedFor === token && token !== "";
   const usable = ready && checked && revealed;
+  // A replacement sent with no answer back (F08): the code is hidden and not read until it's settled.
+  // `lost` counts the tries with no answer, so a second one lost is said again.
+  const [unconfirmed, setUnconfirmed] = useState(false);
+  const [lost, setLost] = useState(0);
   const code = useQuery({
     queryKey: keys.pickupCode(reservationId),
     queryFn: pickupCodeQuery(send, reservationId),
-    enabled: reservationId !== "" && usable,
+    enabled: reservationId !== "" && usable && !unconfirmed,
     gcTime: 0,
   });
 
   const shown = usable && code.data ? code.data.data : null;
-  // Whether the code may be read, as of the latest render: a reissue answered after the buyer unticked
-  // the box doesn't read the new code.
+  // Whether the code may be read, as of the latest render: a reissue answered once it may not (past
+  // the deadline, the reservation read otherwise) doesn't read the new code.
   const usableNow = useRef(usable);
   useEffect(() => {
     usableNow.current = usable;
@@ -142,11 +149,12 @@ export function PickupScreen() {
   const flying = useRef(false);
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ text: string; done: boolean } | null>(null);
   const opener = useRef<ComponentRef<typeof Pressable> | null>(null);
   useFocusOnClose(asking, opener);
   useAnnounce(asking ? "ask" : null, `${tb("pickup.reissueTitle")} ${tb("pickup.reissueBody")}`);
-  useAnnounce(notice ? `notice:${notice}` : null, notice ?? "");
+  useAnnounce(notice ? `notice:${notice.text}` : null, notice?.text ?? "");
+  useAnnounce(unconfirmed ? `unconfirmed:${String(lost)}` : null, tb("pickup.reissueUnconfirmed"));
   useEffect(() => {
     if (!asking) return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -167,27 +175,43 @@ export function PickupScreen() {
       await reissuePickupCode(send, command.key(`reissue ${reservationId}`), reservationId);
       command.settle();
       setAsking(false);
-      // The old code no longer works: nothing shows it while the new one is read, and only if the box
-      // is still ticked on B23.
+      setUnconfirmed(false);
+      // The old code no longer works: nothing shows it while the new one is read, and only while it may
+      // be read on B23 (`usableNow`: open, the reservation as chosen, before its deadline). A refetch
+      // ignores `enabled`, so that's the only gate here.
       client.removeQueries({ queryKey: keys.pickupCode(reservationId), exact: true });
       const read = usableNow.current ? await code.refetch() : null;
-      setNotice(read?.status === "success" && usableNow.current ? tb("pickup.reissued") : tb("pickup.reissuedHidden"));
+      setNotice(
+        read?.status === "success" && usableNow.current
+          ? { text: tb("pickup.reissued"), done: true }
+          : { text: tb("pickup.reissuedHidden"), done: false },
+      );
     } catch (error) {
       command.settle(error);
       const failure = failureOf(error);
       if (failure.kind === "offline" || failure.kind === "unavailable") {
-        // The server may have made a new code: the one shown may no longer work. It's hidden and read
-        // again (a read changes nothing), so what shows is the one that works now; « Remplacer mon
-        // code » sends the same key, so the code is replaced once.
-        setNotice(tb("pickup.reissueUnconfirmed"));
-        client.removeQueries({ queryKey: keys.pickupCode(reservationId), exact: true });
-        if (usableNow.current) void code.refetch();
-      } else if (failure.kind === "rateLimited") setNotice(tooManyTitle(failure.waitSeconds));
-      else if (failure.kind === "stateConflict" || failure.kind === "missing") {
+        // The server may have made a new code: the one shown may no longer work, and a read can't say
+        // whether it went. It stays hidden, unread, until « Réessayer » sends the same key, so the code
+        // is replaced once (F08).
         setAsking(false);
-        setNotice(tb("pickup.reissueEnded"));
+        setUnconfirmed(true);
+        setLost((tries) => tries + 1);
+        client.removeQueries({ queryKey: keys.pickupCode(reservationId), exact: true });
+      } else if (failure.kind === "stateConflict" || failure.kind === "missing") {
+        setAsking(false);
+        setUnconfirmed(false);
+        setNotice({ text: tb("pickup.reissueEnded"), done: false });
         void reservation.refetch();
-      } else setNotice(tb("pickup.reissueFailed"));
+      } else {
+        // Judged on its merits under the key, or limited before it was (the API's promise: a key it
+        // committed replays, never limited): no code was made by this key, so the one there works.
+        // After a try with no answer, it's read again (F08 ends).
+        setUnconfirmed(false);
+        setNotice({
+          text: failure.kind === "rateLimited" ? tooManyTitle(failure.waitSeconds) : tb("pickup.reissueFailed"),
+          done: false,
+        });
+      }
     } finally {
       flying.current = false;
       setBusy(false);
@@ -269,6 +293,7 @@ export function PickupScreen() {
         reissue: {
           asking,
           busy,
+          unconfirmed,
           notice,
           onAsk: () => {
             setNotice(null);
@@ -279,6 +304,9 @@ export function PickupScreen() {
           },
           onKeep: () => {
             setAsking(false);
+          },
+          onRetry: () => {
+            void reissue();
           },
         },
       }}

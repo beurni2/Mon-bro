@@ -1218,7 +1218,6 @@
     "heldTitle": "Un problème est signalé",
     "offlineTitle": "Ton retrait",
     "endedTitle": "Ton retrait",
-    "productLine": "{title} · {line}",
     "offlineBody": "Ces informations sont celles de ta dernière actualisation.",
     "codeTitle": "Ton code de retrait",
     "codeLead": "Vérifie le produit et son prix avant de présenter ton code.",

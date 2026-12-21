@@ -75,18 +75,21 @@ export function StatusCard({
 }
 
 /** An inline notice: an icon beside body text, on the neutral panel (handoff 1's F08; handoff 4's
- * part 3 F08 with the clock). */
+ * part 3 F08 with the clock); `edge="confirmed"` on the forest edge with the check (part 5's V01: a
+ * new code shown). */
 export function Notice({
   icon = "info",
+  edge,
   children,
   testID,
 }: {
   icon?: IconName;
+  edge?: "confirmed" | undefined;
   children: string;
   testID?: string | undefined;
 }) {
   return (
-    <Card tone="neutral" testID={testID}>
+    <Card tone="neutral" testID={testID} style={edge === "confirmed" ? styles.confirmed : undefined}>
       <View style={styles.inline}>
         <Icon name={icon} color={color.forest} />
         <Txt style={styles.headText}>{children}</Txt>
