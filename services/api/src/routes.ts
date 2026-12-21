@@ -100,7 +100,7 @@ import {
   previewFeatureSwitch,
 } from "./studio-switches.ts";
 import { getStudioOverview } from "./studio.ts";
-import { getStudioAiBudget, getStudioAiModels } from "./studio-ai.ts";
+import { getStudioAiBudget, getStudioAiModels, getStudioAiUsage } from "./studio-ai.ts";
 import {
   getStudioIndexingJob,
   getStudioReindex,
@@ -236,6 +236,7 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   getStudioOverview,
   getStudioAiModels,
   getStudioAiBudget,
+  getStudioAiUsage,
   listStudioIndexingJobs,
   getStudioIndexingJob,
   retryStudioIndexingJob,
@@ -417,14 +418,13 @@ export const PLANNED: Readonly<Record<string, string>> = {
   sendOfferGuidanceMessage: "Stage 2A slice 5 part 2, api/st2a-offer-guidance",
   answerOfferGuidance: "Stage 2A slice 5 part 2, api/st2a-offer-guidance",
   discardOfferGuidance: "Stage 2A slice 5 part 2, api/st2a-offer-guidance",
-  getStudioAiUsage: "Stage 2A slice 6, api/st2a-studio-ai",
-  listStudioUnmetSearches: "Stage 2A slice 6, api/st2a-studio-ai",
-  getStudioCatalogMeasures: "Stage 2A slice 6, api/st2a-studio-ai",
-  listStudioVocabulary: "Stage 2A slice 6, api/st2a-studio-ai",
-  getStudioVocabularyTerm: "Stage 2A slice 6, api/st2a-studio-ai",
-  createStudioVocabularyTerm: "Stage 2A slice 6, api/st2a-studio-ai",
-  updateStudioVocabularyTerm: "Stage 2A slice 6, api/st2a-studio-ai",
-  retireStudioVocabularyTerm: "Stage 2A slice 6, api/st2a-studio-ai",
+  listStudioUnmetSearches: "Stage 2A slice 6 part 3, api/st2a-studio-demand",
+  getStudioCatalogMeasures: "Stage 2A slice 6 part 3, api/st2a-studio-demand",
+  listStudioVocabulary: "Stage 2A slice 6 part 2, api/st2a-studio-vocabulary",
+  getStudioVocabularyTerm: "Stage 2A slice 6 part 2, api/st2a-studio-vocabulary",
+  createStudioVocabularyTerm: "Stage 2A slice 6 part 2, api/st2a-studio-vocabulary",
+  updateStudioVocabularyTerm: "Stage 2A slice 6 part 2, api/st2a-studio-vocabulary",
+  retireStudioVocabularyTerm: "Stage 2A slice 6 part 2, api/st2a-studio-vocabulary",
 };
 
 /** Fastify's form of a contract path: `{name}` becomes `:name`. */
