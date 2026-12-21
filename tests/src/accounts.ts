@@ -133,6 +133,10 @@ export async function removeMerchants(
   // What 0018, 0011 and 0028 keep: the merchants' registrations, their stock lines, their ledger and their
   // lines' exceptions.
   const branches = tx`SELECT id FROM app.branch WHERE merchant_id = ANY(${merchants})`;
+  // Their staff's guidance sessions at the branches (0042), the sessions' table locked first, as
+  // `removeIntents` locks it, before the stock tables.
+  await tx`LOCK TABLE app.ai_session IN ACCESS EXCLUSIVE MODE`;
+  await removeSessions(tx, tx`SELECT id FROM app.ai_session WHERE branch_id IN (${branches})`);
   await removeStockExceptions(tx, tx`SELECT id FROM app.stock_exception WHERE branch_id IN (${branches})`);
   await tx`LOCK TABLE app.branch_product, app.stock_move, app.branch_stock IN ACCESS EXCLUSIVE MODE`;
   await tx`ALTER TABLE app.branch_product DISABLE TRIGGER branch_product_not_deleted`;
@@ -372,8 +376,11 @@ export async function removeIntents(tx: TransactionSql, which: PendingQuery<Row[
     IN ACCESS EXCLUSIVE MODE`;
   const ids = (await tx<{ id: string }[]>`${which}`).map((row) => row.id);
   if (ids.length === 0) return;
-  // The guidance sessions they were published from (0038), kept as made.
-  await removeSessions(tx, tx`SELECT id FROM app.ai_session WHERE intent_id = ANY(${ids})`);
+  // The guidance sessions they were published from (0038) or that guide an offer to them (0042), kept as made.
+  await removeSessions(
+    tx,
+    tx`SELECT id FROM app.ai_session WHERE intent_id = ANY(${ids}) OR lead_intent_id = ANY(${ids})`,
+  );
   const reservations = tx`SELECT id FROM app.reservation WHERE intent_id = ANY(${ids})`;
   await removeCases(
     tx,

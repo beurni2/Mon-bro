@@ -68,6 +68,10 @@
 // Cloud voice (Stage 2A slice 4; docs/plans/stage-2a-voice.md): both buyers' consents given, and the owning
 // buyer's recordings in its sessions, in each state a transcription meets (`Voice`), each file in the fake
 // Storage, with the platform's `ai_voice` on.
+// Mes produits' search sessions (Stage 2A slice 5; docs/plans/stage-2a-merchant.md): the first branch's sales
+// clerk's sessions there and the competitor's clerk's at its own branch, in each state a command meets
+// (`ShopGuidance`), each id for its maker alone, with their recordings (`ShopVoice`) and both clerks'
+// consents, and the platform's `ai_merchant_guidance` on.
 import { randomInt, randomUUID } from "node:crypto";
 import { runStaffCommand, type Clock } from "@monbro/api";
 import {
@@ -386,6 +390,10 @@ export interface PlantedWorld extends World {
   guidanceVersion(sessionId: string): Promise<number>;
   /** The buyers' recordings (`Voice`; Stage 2A slice 4). */
   readonly voice: Voice;
+  /** Mes produits' search sessions (`ShopGuidance`; Stage 2A slice 5). */
+  readonly shopGuidance: ShopGuidance;
+  /** Their recordings (`ShopVoice`). */
+  readonly shopVoice: ShopVoice;
   /** The owning buyer's support cases (`Cases`; slice 8). */
   readonly cases: Cases;
   /** A support case's version now (slice 8). */
@@ -686,6 +694,45 @@ export type Voice = Readonly<
     | "other",
     string
   >
+>;
+
+/**
+ * Mes produits' search sessions (Stage 2A slice 5; db/migrations/0042), each within the catalog's variant's
+ * category, asking its condition next, with the variant as its one candidate, its id for its maker alone:
+ * the first branch's sales clerk's at that branch, `read` (read, and refused with a stale or no `If-Match`),
+ * `answering` and `replayed` (taps), `messaging` and `messageReplay` (words), `discarding` and
+ * `discardReplay` (discards), `discarded` and `expired` (its last change two days ago); and the competitor's
+ * sales clerk's at its own branch, `competitor` (read), `competitorAnswering`, `competitorMessaging` and
+ * `competitorDiscarding`.
+ */
+export type ShopGuidance = Readonly<
+  Record<
+    | "read"
+    | "answering"
+    | "replayed"
+    | "messaging"
+    | "messageReplay"
+    | "discarding"
+    | "discardReplay"
+    | "discarded"
+    | "expired"
+    | "competitor"
+    | "competitorAnswering"
+    | "competitorMessaging"
+    | "competitorDiscarding",
+    string
+  >
+>;
+
+/**
+ * Recordings of Mes produits' sessions (db/migrations/0041, 0042), as createProductSelectionRecording writes
+ * one: the first branch's clerk's `ready` and `replay` (a clear file), `unsent` (no file yet) and
+ * `transcribed` (done, its file gone, its transcript the clerk's alone), in its `read` session; its
+ * `elsewhere`, in its `answering` session; and the competitor's clerk's `competitor`, in its `competitor`
+ * session.
+ */
+export type ShopVoice = Readonly<
+  Record<"ready" | "replay" | "unsent" | "transcribed" | "elsewhere" | "competitor", string>
 >;
 
 export interface Requests {
@@ -1926,6 +1973,8 @@ export async function plantWorld(
   const guidance = await plantGuidance();
   const voiceSwitched = await sql.begin((tx) => platformSwitch(tx, "ai_voice", true));
   const voice = await plantVoice();
+  const shopSwitched = await sql.begin((tx) => platformSwitch(tx, "ai_merchant_guidance", true));
+  const { sessions: shopGuidance, recordings: shopVoice } = await plantShopGuidance();
   const cases = await plantCases();
   const accounts = await plantAccesses();
 
@@ -3317,7 +3366,7 @@ export async function plantWorld(
    */
   async function platformSwitch(
     tx: TransactionSql,
-    key: "ai_request_guidance" | "ai_embeddings" | "ai_voice",
+    key: "ai_request_guidance" | "ai_merchant_guidance" | "ai_embeddings" | "ai_voice",
     enabled: boolean,
   ): Promise<boolean> {
     await tx`SELECT pg_catalog.pg_advisory_xact_lock(4026002)`;
@@ -3465,10 +3514,15 @@ export async function plantWorld(
     sentinels.push(
       { ...said, onlyIn: ["transcribeIntentGuidanceRecording"] },
       {
+        // The shops' clerks transcribe their own Mes produits recordings, there alone (`plantShopGuidance`).
         label: "the fake speech model's transcript",
         forms: [FAKE_TRANSCRIPT],
         visibleTo: ["buyer.owner", "buyer.other"],
         onlyIn: ["transcribeIntentGuidanceRecording"],
+        alsoTo: {
+          roles: ["seller.eligible_branch", "seller.competing_branch"],
+          onlyIn: ["transcribeProductSelectionRecording"],
+        },
       },
     );
     await sql.begin(async (tx) => {
@@ -3504,6 +3558,119 @@ export async function plantWorld(
       });
     }
     return ids;
+  }
+
+  /**
+   * Mes produits' search sessions (`ShopGuidance`), as createProductSelectionGuidance writes one
+   * (db/migrations/0042), and their recordings (`ShopVoice`), as createProductSelectionRecording does, each
+   * file in the fake Storage where its state has one; both clerks' consents to cloud transcription given.
+   */
+  async function plantShopGuidance(): Promise<{ sessions: ShopGuidance; recordings: ShopVoice }> {
+    const ids: Record<keyof ShopGuidance, string> = {
+      read: random("aig"),
+      answering: random("aig"),
+      replayed: random("aig"),
+      messaging: random("aig"),
+      messageReplay: random("aig"),
+      discarding: random("aig"),
+      discardReplay: random("aig"),
+      discarded: random("aig"),
+      expired: random("aig"),
+      competitor: random("aig"),
+      competitorAnswering: random("aig"),
+      competitorMessaging: random("aig"),
+      competitorDiscarding: random("aig"),
+    };
+    const recordings: Record<keyof ShopVoice, string> = {
+      ready: random("rec"),
+      replay: random("rec"),
+      unsent: random("rec"),
+      transcribed: random("rec"),
+      elsewhere: random("rec"),
+      competitor: random("rec"),
+    };
+    const sessionOf: Record<keyof ShopVoice, keyof ShopGuidance> = {
+      ready: "read",
+      replay: "read",
+      unsent: "read",
+      transcribed: "read",
+      elsewhere: "answering",
+      competitor: "competitor",
+    };
+    const files: Partial<Record<keyof ShopVoice, Uint8Array>> = {
+      ready: plainM4a({ ms: 3000 }),
+      replay: plainM4a({ ms: 3000 }),
+      elsewhere: plainM4a({ ms: 3000 }),
+      competitor: plainM4a({ ms: 3000 }),
+    };
+    // The transcript kept: the clerk's alone, in its transcription's answer and nowhere else (T13, T68, T70).
+    const kept = nameSentinel("the clerk's transcribed Mes produits recording's transcript", [
+      "seller.eligible_branch",
+    ]);
+    sentinels.push({ ...kept, onlyIn: ["transcribeProductSelectionRecording"] });
+    const theirs = (which: keyof ShopGuidance | keyof ShopVoice): boolean => which.startsWith("competitor");
+    const makerOf = (
+      which: keyof ShopGuidance | keyof ShopVoice,
+    ): "seller.eligible_branch" | "seller.competing_branch" =>
+      theirs(which) ? "seller.competing_branch" : "seller.eligible_branch";
+    await sql.begin(async (tx) => {
+      const [entry] = await tx<{ category_id: string }[]>`
+        SELECT category_id FROM app.catalog_entry WHERE id = ${catalog.variant}`;
+      if (entry === undefined) throw new Error("privacy: the catalog's variant isn't there");
+      for (const which of Object.keys(ids) as (keyof ShopGuidance)[]) {
+        const role = makerOf(which);
+        sentinels.push(shopSentinel(`${role}'s Mes produits session (${which})'s id`, [ids[which]], [role]));
+        const terms = {
+          category: { id: entry.category_id, source: "explicit", confirmation_required: false },
+          attributes: [],
+          unknown_keys: [],
+        };
+        await tx`
+          WITH t AS (SELECT pg_catalog.clock_timestamp() - ${which === "expired" ? tx`interval '2 days'` : tx`interval '0'`}
+                            AS at)
+          INSERT INTO app.ai_session (id, user_id, mode, branch_id, status, version, terms, step, candidates,
+                                      extra_zone_ids, messages_left, prompt_version, response_version, created_at,
+                                      updated_at, expires_at)
+          SELECT ${ids[which]}, ${staffUsers[role]}, 'merchant_product_selection',
+                 ${theirs(which) ? competitorBranch : branch},
+                 ${which === "discarded" ? "discarded" : "awaiting_clarification"}, 1, ${tx.json(terms)},
+                 ${tx.json({ component: "choose_value", question: "choose_condition", skippable: true })},
+                 ${tx.json([{ entry_id: catalog.variant }])}, '{}'::text[], 30, 1, 1, t.at, t.at,
+                 t.at + interval '24 hours'
+          FROM t`;
+      }
+      for (const role of ["seller.eligible_branch", "seller.competing_branch"] as const) {
+        await tx`
+          INSERT INTO app.voice_consent (user_id, given_version, given_at, withdrawn_at, updated_at)
+          VALUES (${staffUsers[role]}, 1, pg_catalog.clock_timestamp(), NULL, pg_catalog.clock_timestamp())`;
+      }
+      for (const which of Object.keys(recordings) as (keyof ShopVoice)[]) {
+        const role = makerOf(which);
+        sentinels.push(shopSentinel(`${role}'s Mes produits recording (${which})'s id`, [recordings[which]], [role]));
+        const done = which === "transcribed";
+        await tx`
+          WITH t AS (SELECT pg_catalog.clock_timestamp() AS at)
+          INSERT INTO app.voice_recording (id, user_id, session_id, content_type, byte_size, duration_ms, state,
+                                           audio_ms, transcribe_key, transcribe_sha256, transcript, url_expires_at,
+                                           created_at, updated_at, ended_at, removed_at)
+          SELECT ${recordings[which]}, ${staffUsers[role]}, ${ids[sessionOf[which]]}, 'audio/mp4',
+                 ${files[which]?.length ?? 1000}, 3000, ${done ? "transcribed" : "pending"}, ${done ? 3000 : null},
+                 ${done ? randomUUID() : null}, ${done ? Buffer.alloc(32, 7) : null},
+                 ${done ? `Une télé ${kept.name}` : null}, t.at + interval '118 minutes', t.at, t.at,
+                 ${done ? tx`t.at` : null}, ${done ? tx`t.at` : null}
+          FROM t`;
+      }
+    });
+    for (const which of Object.keys(files) as (keyof ShopVoice)[]) {
+      const bytes = files[which];
+      if (bytes === undefined) continue;
+      storage.objects.set(`${PRIVATE_BUCKET.id}/${recordingPath(recordings[which])}`, {
+        bytes,
+        contentType: "audio/mp4",
+        cacheControl: "no-store",
+      });
+    }
+    return { sessions: ids, recordings };
   }
 
   /** A shop of `Requests["offerShops"]`, by its ids. */
@@ -4616,6 +4783,8 @@ export async function plantWorld(
     requests,
     guidance,
     voice,
+    shopGuidance,
+    shopVoice,
     async guidanceVersion(sessionId) {
       const [row] = await sql<{ version: number }[]>`SELECT version FROM app.ai_session WHERE id = ${sessionId}`;
       return row?.version ?? 0;
@@ -4701,6 +4870,7 @@ export async function plantWorld(
       if (guidanceSwitched) await sql.begin((tx) => platformSwitch(tx, "ai_request_guidance", false));
       if (embeddingsSwitched) await sql.begin((tx) => platformSwitch(tx, "ai_embeddings", false));
       if (voiceSwitched) await sql.begin((tx) => platformSwitch(tx, "ai_voice", false));
+      if (shopSwitched) await sql.begin((tx) => platformSwitch(tx, "ai_merchant_guidance", false));
       if (spending !== null) {
         await sql.begin(async (tx) => {
           await tx`ALTER TABLE app.ai_budget_month DISABLE TRIGGER ai_budget_month_kept`;

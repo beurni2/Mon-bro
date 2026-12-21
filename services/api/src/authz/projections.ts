@@ -159,6 +159,21 @@ export const UNIONS: Readonly<
   },
 };
 
+/**
+ * A guidance session's next step (the contract's GuidanceStep), the same for the buyer and a shop: by
+ * component, question key and ids alone (T67).
+ */
+const GUIDANCE_STEP: readonly string[] = [
+  "component",
+  "question",
+  "reason",
+  "attribute_key",
+  "option_values[]",
+  "category_ids[]",
+  "entry_ids[]",
+  "skippable",
+];
+
 /** What an approval or a match registered (slice 2d), the same for the shop and for Studio. */
 const REGISTRATION: Readonly<Record<string, readonly string[]>> = {
   CatalogProposalRegistered: ["outcome", "branch_product_id"],
@@ -570,16 +585,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "candidates:GuidanceCandidate[]",
       "extra_zones:ZoneRef[]",
     ],
-    GuidanceStep: [
-      "component",
-      "question",
-      "reason",
-      "attribute_key",
-      "option_values[]",
-      "category_ids[]",
-      "entry_ids[]",
-      "skippable",
-    ],
+    GuidanceStep: GUIDANCE_STEP,
     IntentGuidanceTerms: [
       "category:IntentGuidanceTerms.category",
       "product:IntentGuidanceTerms.product",
@@ -870,8 +876,41 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "server_time",
     ],
     OfferProduct: ["variant:CatalogVariantSummary", "catalog_version", "condition", "alternative"],
-    ...VARIANT_CARD,
-    ...STATED,
+    // A staff member's own Mes produits search session at the branch (M07; ai §3, §19; cat §5.2; T65 to
+    // T68): its step by component, question key and ids; the filters by the catalog's words, each with its
+    // source; the candidates' public cards and whether this branch registered each. Never a transcript, a
+    // prompt, a model's output, another branch's registrations, a count across branches, a price or stock.
+    ProductSelectionGuidance: [
+      "id",
+      "version",
+      "status",
+      "step:GuidanceStep",
+      "voice_available",
+      "messages_left",
+      "created_at",
+      "expires_at",
+      "server_time",
+      "mode",
+      "branch:BranchRef",
+      "filters:ProductSelectionFilters",
+      "candidates:ProductSelectionCandidate[]",
+    ],
+    GuidanceStep: GUIDANCE_STEP,
+    ProductSelectionFilters: [
+      "category:ProductSelectionFilters.category",
+      "brand:ProductSelectionFilters.brand",
+      "attributes:ProductSelectionFilters.attributes[]",
+      "unknown_keys[]",
+      "condition:ProductSelectionFilters.condition",
+    ],
+    "ProductSelectionFilters.category": ["category:Category", "source", "confirmation_required"],
+    "ProductSelectionFilters.brand": ["value", "source", "confirmation_required"],
+    "ProductSelectionFilters.attributes": ["value:AttributeValue", "source", "confirmation_required"],
+    "ProductSelectionFilters.condition": ["value", "source", "confirmation_required"],
+    ProductSelectionCandidate: ["entry:CatalogEntry", "registered"],
+    Category: ["id", "name", "parent_id"],
+    ...CARD,
+    ...VALUES,
   },
   lead: {
     // A request as an eligible branch's staff read it (ai §7.2; FQ48): the short reference, the asking

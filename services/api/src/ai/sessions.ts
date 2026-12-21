@@ -110,7 +110,7 @@ export type Answer =
 export type Refused = { readonly refusal: "INVALID_REQUEST"; readonly facts: { readonly param: string } };
 
 const DEFAULT_QUANTITY: Terms["quantity"] = { value: 1, source: "default", confirmation_required: false };
-const TAPPED: Sourced = { source: "explicit", confirmation_required: false };
+export const TAPPED: Sourced = { source: "explicit", confirmation_required: false };
 const CONFIRMED: Sourced = { source: "confirmed", confirmation_required: false };
 
 /** A session's first terms: the product the buyer had chosen, if any, and the server's quantity. */
@@ -129,15 +129,15 @@ export function firstTerms(product: { entryId: string; version: number; category
  * A tapped value's source: `confirmed` when it repeats one that waited for a tap or was confirmed
  * already, else `explicit` (a default the buyer taps becomes theirs).
  */
-function tapped(same: boolean, before: Sourced | undefined): Sourced {
+export function tapped(same: boolean, before: Sourced | undefined): Sourced {
   if (!same || before === undefined) return TAPPED;
   const waited = before.confirmation_required || before.source === "inferred" || before.source === "confirmed";
   return waited ? CONFIRMED : TAPPED;
 }
 
-const invalid = (param: string): Refused => ({ refusal: "INVALID_REQUEST", facts: { param } });
+export const invalid = (param: string): Refused => ({ refusal: "INVALID_REQUEST", facts: { param } });
 
-const sameValue = (a: ValueInput, b: ValueInput) => a.type === b.type && a.key === b.key && a.value === b.value;
+export const sameValue = (a: ValueInput, b: ValueInput) => a.type === b.type && a.key === b.key && a.value === b.value;
 
 /** The requirements and "Je ne sais pas" keys `schema` has, the others forgotten. */
 function within(terms: Terms, schema: readonly Attribute[] | null): Pick<Terms, "requirements" | "unknown_keys"> {
@@ -309,7 +309,7 @@ const waiting = (terms: Terms): boolean =>
  * A step that asks for one attribute, drawn by its type: a number to type, yes and no, or a choice's
  * `values` to tap (between 2 and 20, the contract's GuidanceStep.option_values).
  */
-function asking(attribute: Attribute, required: boolean, values: readonly string[]): Step {
+export function asking(attribute: Attribute, required: boolean, values: readonly string[]): Step {
   const common = {
     attribute_key: attribute.key,
     skippable: !required,
@@ -321,7 +321,7 @@ function asking(attribute: Attribute, required: boolean, values: readonly string
 }
 
 /** The contract's GuidanceStep.option_values: at most 20. */
-const MAX_OPTIONS = 20;
+export const MAX_OPTIONS = 20;
 
 /**
  * A family's required attribute (ai §5.2's "show actual catalog choices"): for a choice, the values its
@@ -342,7 +342,7 @@ function askingRequired(attribute: Attribute, matches: readonly CandidateFacts[]
  * attribute is worth asking only when the candidates differ on it (ai §5.2: ask only discriminating
  * attributes).
  */
-function differing(attribute: Attribute, candidates: readonly CandidateFacts[]): string[] | null {
+export function differing(attribute: Attribute, candidates: readonly CandidateFacts[]): string[] | null {
   const seen = new Set<string>();
   for (const candidate of candidates) {
     const value = candidate.attributes.find((each) => each.key === attribute.key);
@@ -354,7 +354,7 @@ function differing(attribute: Attribute, candidates: readonly CandidateFacts[]):
   return values.length >= 2 ? values : null;
 }
 
-const NO_MATCH: Step = { component: "no_match", question: "no_match", skippable: false };
+export const NO_MATCH: Step = { component: "no_match", question: "no_match", skippable: false };
 
 /**
  * The step the app draws next (ai §5.2), the first that applies: a value waiting for a tap; with no
@@ -415,7 +415,7 @@ export const chosen = (value: Sourced | undefined): boolean =>
  * tap; a budget or a quantity read from words waits whatever its source (the contract's
  * `confirmation_required`; T8, T67).
  */
-const heard = (source: SaidSource, waits = false): Sourced => ({
+export const heard = (source: SaidSource, waits = false): Sourced => ({
   source,
   confirmation_required: waits || source === "inferred",
   said: true,
@@ -579,7 +579,12 @@ const quantityStep = (reason: string): Step => ({
  * A question on one attribute, with why (ai §5.2): its choices among the matches when they differ, else
  * the schema's; with fewer than two or more than 20, the manual form, where every choice can be chosen.
  */
-function askingWhy(attribute: Attribute, reason: string, required: boolean, matches: readonly CandidateFacts[]): Step {
+export function askingWhy(
+  attribute: Attribute,
+  reason: string,
+  required: boolean,
+  matches: readonly CandidateFacts[],
+): Step {
   if (attribute.type === "choice") {
     const values = differing(attribute, matches) ?? attribute.choices.map((choice) => choice.value);
     if (values.length < 2 || values.length > MAX_OPTIONS) {

@@ -263,7 +263,7 @@ export function validated(text: string, context: string): Validated {
   let clarification: Clarification | undefined;
   if (raw["clarification"] !== undefined) {
     const value = raw["clarification"];
-    clarification = isObject(value) ? clarificationOf(value, given, schema) : undefined;
+    clarification = isObject(value) ? clarificationOf(value, given, schema, FIELDS) : undefined;
     if (clarification === undefined) problems.push("clarification");
   }
   if ((next === "clarify") !== (raw["clarification"] !== undefined)) problems.push("clarification_missing");
@@ -291,8 +291,9 @@ export function validated(text: string, context: string): Validated {
  */
 function clarificationOf(
   value: Json,
-  given: Given,
+  given: Pick<Given, "categories">,
   schema: readonly Attribute[] | undefined,
+  fields: readonly Field[],
 ): Clarification | undefined {
   const reason = value["reason"];
   if (typeof reason !== "string" || !(REASONS as readonly string[]).includes(reason)) return undefined;
@@ -316,8 +317,172 @@ function clarificationOf(
       ? { reason: reason as Reason, key }
       : undefined;
   }
-  if (reason === "ambiguous_term" || typeof field !== "string" || !(FIELDS as readonly string[]).includes(field)) {
+  if (reason === "ambiguous_term" || typeof field !== "string" || !(fields as readonly string[]).includes(field)) {
     return undefined;
   }
   return { reason: reason as Reason, field: field as Field };
+}
+
+// ---- Mes produits' search (merchant_product_selection, response version 1; docs/plans/stage-2a-merchant.md
+// section 3): filters on the published catalog alone, so no product, quantity, budget or price key passes.
+
+/** A validated answer in Mes produits' mode: the filters the words said, by ids, keys and values. */
+export interface SelectionInterpretation {
+  readonly category?: { readonly id: string; readonly source: SaidSource };
+  readonly brand?: { readonly value: string; readonly source: SaidSource };
+  readonly attributes: readonly (ValueInput & { readonly source: SaidSource })[];
+  readonly unknown_keys: readonly string[];
+  readonly condition?: { readonly value: "new" | "used"; readonly source: SaidSource };
+  readonly next: Next;
+  readonly clarification?: Clarification;
+}
+
+const SELECTION_KEYS = ["category", "brand", "attributes", "unknown_keys", "condition", "next", "clarification"];
+const SELECTION_FIELDS: readonly Field[] = ["condition"];
+
+/** The context as the model was given it in Mes produits' mode (./prompts.ts `selectionContextOf`). */
+interface SelectionGiven {
+  readonly categories: readonly { readonly id: string; readonly parent_id?: string }[];
+  readonly brands: readonly string[];
+  readonly schemas: readonly { readonly category_id: string; readonly attributes: readonly Attribute[] }[];
+  readonly filters: { readonly category_id?: string };
+  readonly words: string;
+}
+
+export type ValidatedSelection = { readonly ok: SelectionInterpretation } | { readonly problems: readonly string[] };
+
+/** `text`, the model's raw answer in Mes produits' mode, against `context`, the JSON text it was given. */
+export function validatedSelection(text: string, context: string): ValidatedSelection {
+  const given = JSON.parse(context) as SelectionGiven;
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return { problems: ["not_json"] };
+  }
+  if (!isObject(raw)) return { problems: ["not_object"] };
+  const problems: string[] = [];
+  if (!only(raw, SELECTION_KEYS)) problems.push("unknown_key");
+  const said = numbersIn(given.words);
+  const next = raw["next"];
+  if (typeof next !== "string" || !(INDIVIDUAL_SEARCH_NEXT as readonly string[]).includes(next)) problems.push("next");
+  const source = (value: unknown): value is SaidSource =>
+    typeof value === "string" && (SOURCES as readonly string[]).includes(value);
+
+  let category: SelectionInterpretation["category"];
+  if (raw["category"] !== undefined) {
+    const value = raw["category"];
+    if (
+      isObject(value) &&
+      only(value, ["id", "source"]) &&
+      typeof value["id"] === "string" &&
+      given.categories.some((each) => each.id === value["id"]) &&
+      source(value["source"])
+    ) {
+      category = { id: value["id"], source: value["source"] };
+    } else problems.push("category");
+  }
+
+  // The brand, as the context spells it: one of the catalog's, never a new one.
+  let brand: SelectionInterpretation["brand"];
+  if (raw["brand"] !== undefined) {
+    const value = raw["brand"];
+    if (
+      isObject(value) &&
+      only(value, ["value", "source"]) &&
+      typeof value["value"] === "string" &&
+      given.brands.includes(value["value"]) &&
+      source(value["source"])
+    ) {
+      brand = { value: value["value"], source: value["source"] };
+    } else problems.push("brand");
+  }
+
+  const categoryAfter = category?.id ?? given.filters.category_id;
+  const schema = given.schemas.find((each) => each.category_id === categoryAfter)?.attributes;
+  const attributes: (ValueInput & { source: SaidSource })[] = [];
+  if (raw["attributes"] !== undefined) {
+    const list = raw["attributes"];
+    if (!Array.isArray(list) || list.length > MAX_REQUIREMENTS || (list.length > 0 && schema === undefined)) {
+      problems.push("attributes");
+    } else {
+      for (const item of list as unknown[]) {
+        const attribute = isObject(item) ? schema?.find((each) => each.key === item["key"]) : undefined;
+        if (
+          !isObject(item) ||
+          !only(item, ["key", "value", "source"]) ||
+          attribute === undefined ||
+          !source(item["source"])
+        ) {
+          problems.push("attribute");
+          continue;
+        }
+        const value = { type: attribute.type, key: attribute.key, value: item["value"] } as ValueInput;
+        if (
+          typeof value.value !== { choice: "string", number: "number", boolean: "boolean" }[attribute.type] ||
+          !attributesFit([value], schema ?? []) ||
+          attributes.some((each) => each.key === value.key) ||
+          (value.type === "number" && (value.value < 0 || value.value > MAX_AMOUNT))
+        ) {
+          problems.push("attribute_value");
+          continue;
+        }
+        if (value.type === "number" && item["source"] === "explicit" && !said.has(value.value)) {
+          problems.push("number_not_said");
+          continue;
+        }
+        attributes.push({ ...value, source: item["source"] });
+      }
+    }
+  }
+
+  const unknownKeys: string[] = [];
+  if (raw["unknown_keys"] !== undefined) {
+    const list = raw["unknown_keys"];
+    if (
+      !Array.isArray(list) ||
+      !list.every(
+        (key) =>
+          typeof key === "string" &&
+          schema?.some((each) => each.key === key) === true &&
+          !attributes.some((each) => each.key === key),
+      )
+    ) {
+      problems.push("unknown_keys");
+    } else unknownKeys.push(...new Set(list as string[]));
+  }
+
+  let condition: SelectionInterpretation["condition"];
+  if (raw["condition"] !== undefined) {
+    const value = raw["condition"];
+    if (
+      isObject(value) &&
+      only(value, ["value", "source"]) &&
+      (value["value"] === "new" || value["value"] === "used") &&
+      source(value["source"])
+    ) {
+      condition = { value: value["value"], source: value["source"] };
+    } else problems.push("condition");
+  }
+
+  let clarification: Clarification | undefined;
+  if (raw["clarification"] !== undefined) {
+    const value = raw["clarification"];
+    clarification = isObject(value) ? clarificationOf(value, given, schema, SELECTION_FIELDS) : undefined;
+    if (clarification === undefined) problems.push("clarification");
+  }
+  if ((next === "clarify") !== (raw["clarification"] !== undefined)) problems.push("clarification_missing");
+
+  if (problems.length > 0) return { problems: [...new Set(problems)].sort() };
+  return {
+    ok: {
+      ...(category === undefined ? {} : { category }),
+      ...(brand === undefined ? {} : { brand }),
+      attributes,
+      unknown_keys: unknownKeys,
+      ...(condition === undefined ? {} : { condition }),
+      next: next as Next,
+      ...(clarification === undefined ? {} : { clarification }),
+    },
+  };
 }

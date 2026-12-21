@@ -17,12 +17,12 @@
 // ai §6.2, §6.3), also with no transaction open, so the published entries nearest them by meaning join the
 // model's context after those the words name, filling only the places left: the model may propose one,
 // which the buyer then confirms like any product the words name (T67).
+// What every mode's sessions share, the message pipeline included, is ./guidance-messages.ts's; this module
+// gives it the buyer's policy, context, validator and merge.
 
-import type { ErrorCodeName } from "@monbro/contracts";
-import { withoutContactDetails } from "@monbro/domain/text";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
-import { problem, type ErrorFacts } from "./answers.ts";
+import { problem } from "./answers.ts";
 import {
   applied,
   ENDED,
@@ -37,65 +37,64 @@ import {
   type Found,
   type ProductFacts,
   type SessionRequirement,
-  type Step,
   type Terms,
 } from "./ai/sessions.ts";
-import { recordUsage, type Usage, type UsageOutcome } from "./ai/budget.ts";
-import { embedWithin, EmbeddingFailure, validVector, vectorText } from "./ai/embedding.ts";
-import { interpretWithin, ModelFailure, type LanguageAnswer } from "./ai/language.ts";
 import { ACTIVE_PROMPTS } from "./ai/models.ts";
-import {
-  cacheKey,
-  callOf,
-  CONTEXT_SCHEMAS,
-  contextOf,
-  type ContextCategory,
-  type ContextProduct,
-} from "./ai/prompts.ts";
-import { queryKey, queryText } from "./ai/query.ts";
+import { CONTEXT_SCHEMAS, contextOf } from "./ai/prompts.ts";
 import { validated, type Interpretation } from "./ai/validate.ts";
 import type { Person } from "./authz/actor.ts";
 import { decide } from "./authz/decide.ts";
 import { registrationCounts } from "./authz/eligibility.ts";
-import {
-  publicCard,
-  versionNumbered,
-  versionOf,
-  type CardEntry,
-  type Kind,
-  type VersionJson,
-} from "./catalog-entries.ts";
+import { publicCard, versionNumbered, type Kind, type VersionJson } from "./catalog-entries.ts";
 import { valueDisplay, type ValueInput } from "./catalog-entry-rules.ts";
 import type { Attribute } from "./category-schema.ts";
 import {
-  commandWithin,
   idempotencyKey,
   ifMatch,
   lockGeography,
   lockSwitches,
-  receiptKept,
   requestHash,
   runCommand,
-  sendAnswered,
-  storedReceipt,
-  type Answered,
   type Outcome,
-  type Receipt,
   type Refusing,
 } from "./command.ts";
-import { folded } from "./catalog-search.ts";
 import type { Deps } from "./deps.ts";
+import {
+  available,
+  callerId,
+  categoriesNamed,
+  categorySchema,
+  lookedFor,
+  meantProducts,
+  MESSAGES,
+  namedProducts,
+  offeredCategories,
+  publishedCards,
+  schemasOf,
+  sendGuidanceMessage,
+  SESSION_LIFE_US,
+  sessionCommand,
+  sessionRows as rowsOf,
+  statusAt,
+  toJson,
+  turnAt,
+  understandingNow,
+  written,
+  type CardRow,
+  type Change,
+  type MessageMode,
+  type SessionPolicy,
+  type SessionRow,
+} from "./guidance-messages.ts";
 import { newId } from "./ids.ts";
 import { namedProduct } from "./intents.ts";
 import { allowed } from "./pro.ts";
-import { takeRead, type ReadScope } from "./read-limits.ts";
+import type { ReadScope } from "./read-limits.ts";
 import { send } from "./respond.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, pgInstant } from "./time/instants.ts";
 
 const MODE = "individual_search";
-/** A session's life after its last change (FQ98). */
-const SESSION_LIFE_US = 24n * 3_600_000_000n;
 /** The candidates a session answers, best first (the contract's IntentGuidance.candidates). */
 const CANDIDATES = 10;
 /**
@@ -103,43 +102,8 @@ const CANDIDATES = 10;
  * category or family of the pilot's catalog holds (docs/plans/stage-2a-sessions.md section 2).
  */
 const RANKED = 200;
-/** The messages a session takes (FQ98), each one fewer. */
-const MESSAGES = 30;
-/**
- * How long the account's model call is leased (FQ98: one at a time): the words' embedding, timed out at
- * 5 s (QUERY_EMBEDDING_TIMEOUT_MS), then a call and its repair, each timed out at 8 s by its adapter, with
- * the transactions around them and room to spare. A lease past it is the next message's to take over.
- */
-const LEASE_US = 45n * 1_000_000n;
-/** How long a validated answer, or the words' vector, is kept (`app.ai_cache`): a session's life (FQ98). */
-const CACHE_LIFE_US = 24n * 3_600_000_000n;
 /** The published entries the words name that the model is given, at most (ADR-041's word starts). */
 const NAMED = 10;
-/** How long a message waits for its query's vector: then the words are read without it (ai §15.3). */
-const QUERY_EMBEDDING_TIMEOUT_MS = 5_000;
-/**
- * The furthest a published entry's vector may be from the query's, by cosine distance, to join the
- * model's context: set on the test adapter's vectors (words in common), recalibrated on real queries with
- * slice 7c's model (ADR-048; ai §6.3). No distance leaves the server.
- */
-const MEANING_DISTANCE = 0.75;
-
-/** A session's row, as the operations read it (./voice.ts reads it too). */
-export interface SessionRow {
-  readonly id: string;
-  readonly user_id: string;
-  readonly mode: string;
-  readonly status: string;
-  readonly version: number;
-  readonly terms: Terms;
-  readonly step: Step;
-  readonly candidates: readonly Kept[];
-  readonly extra_zone_ids: readonly string[];
-  readonly messages_left: number;
-  readonly created_us: string;
-  readonly updated_us: string;
-  readonly expires_us: string;
-}
 
 /** A candidate as the session keeps it: its entry and its count when it was found. */
 interface Kept {
@@ -147,27 +111,11 @@ interface Kept {
   readonly registrations: number;
 }
 
-/** A session's row, `FOR UPDATE` when `lock`. */
-export function sessionRows(tx: postgres.TransactionSql, id: string, lock: boolean) {
-  return tx<SessionRow[]>`
-    SELECT id, user_id, mode, status, version, terms, step, candidates, extra_zone_ids, messages_left,
-           (EXTRACT(EPOCH FROM created_at) * 1000000)::int8::text AS created_us,
-           (EXTRACT(EPOCH FROM updated_at) * 1000000)::int8::text AS updated_us,
-           (EXTRACT(EPOCH FROM expires_at) * 1000000)::int8::text AS expires_us
-    FROM app.ai_session WHERE id = ${id} ${lock ? tx`FOR UPDATE` : tx``}
-  `;
-}
+/** A buyer's session's row: its terms and candidates as this mode keeps them. */
+type BuyerRow = SessionRow<Terms, Kept>;
 
-/** The status a session reads at `now`: expired once its expiry has passed, whatever its row says (T1). */
-export function statusAt(row: Pick<SessionRow, "status" | "expires_us">, now: ServerNow): string {
-  if ((ENDED as readonly string[]).includes(row.status)) return row.status;
-  return now.epochMicroseconds >= BigInt(row.expires_us) ? "expired" : row.status;
-}
-
-export function callerId(request: FastifyRequest): string {
-  const actor = request.authenticated?.actor;
-  return actor?.kind === "person" ? actor.userId : "";
-}
+/** A buyer's session's row, `FOR UPDATE` when `lock`. */
+const sessionRows = (tx: postgres.TransactionSql, id: string, lock: boolean) => rowsOf<Terms, Kept>(tx, id, lock);
 
 /**
  * The session's buyer and mode, read without a lock, and the policy on them (`guidance.own`), on this
@@ -195,6 +143,16 @@ export async function mayAtSession(
   return "refusal" in who ? who : undefined;
 }
 
+/**
+ * `mayAtSession` as the shared operations ask it, for one request and session; once the session is locked,
+ * the caller signed in to the app, its clock read then: `guidance.own` reads only what the session keeps
+ * (`app.keep_ai_session`), so the lock changes nothing it decided.
+ */
+export const buyerPolicy = (deps: Deps, request: FastifyRequest, sessionId: string): SessionPolicy => ({
+  first: (tx) => mayAtSession(deps, tx, request, sessionId),
+  locked: (tx) => allowed(deps, tx, request, { action: "app.call" }, false),
+});
+
 // ---- The catalog, as the terms read it.
 
 /** The entry at `version` as the step reads it, whatever its state now (a published version never changes: T64). */
@@ -214,14 +172,6 @@ async function productFacts(tx: postgres.TransactionSql, entryId: string, versio
     requiredKeys: row.kind === "family" ? (row.version.required_attribute_keys ?? []) : [],
     conditions: row.kind === "variant" ? row.version.conditions : null,
   };
-}
-
-/** The category's published schema, newest first; null when it has none. */
-async function categorySchema(tx: postgres.TransactionSql, categoryId: string): Promise<Attribute[] | null> {
-  const [row] = await tx<{ attributes: Attribute[] }[]>`
-    SELECT attributes FROM app.category_schema
-    WHERE category_id = ${categoryId} AND state = 'published' ORDER BY number DESC LIMIT 1`;
-  return row?.attributes ?? null;
 }
 
 /** The schema the terms' values are checked against: the product's version's, else the category's. */
@@ -339,26 +289,6 @@ async function retrieve(
 
 // ---- The answer.
 
-interface CardRow extends CardEntry {
-  readonly published: VersionJson;
-}
-
-/** The published entries among `ids`, each as `searchCatalog` draws its card, in the order given. */
-async function publishedCards(tx: postgres.TransactionSql, ids: readonly string[]): Promise<CardRow[]> {
-  if (ids.length === 0) return [];
-  return tx<CardRow[]>`
-    SELECT asked.id, e.kind, e.category_id, e.family_id, false AS archived, published.version AS published,
-           (SELECT f.title FROM app.catalog_version f WHERE f.entry_id = e.family_id AND f.state = 'published'
-            ORDER BY f.number DESC LIMIT 1) AS family_title,
-           NULL::text AS merged_id, NULL::text AS merged_title
-    FROM pg_catalog.unnest(${[...ids]}::text[]) WITH ORDINALITY AS asked (id, place)
-    JOIN app.catalog_search s ON s.entry_id = asked.id
-    JOIN app.catalog_entry e ON e.id = asked.id
-    JOIN LATERAL (${versionOf(tx, tx`asked.id`, "published")}) published ON true
-    WHERE app.category_offered(s.category_id)
-    ORDER BY asked.place`;
-}
-
 const sourcedOf = (value: { readonly source: string; readonly confirmation_required: boolean }) => ({
   source: value.source,
   confirmation_required: value.confirmation_required,
@@ -368,7 +298,7 @@ const sourcedOf = (value: { readonly source: string; readonly confirmation_requi
 async function sessionOf(
   tx: postgres.TransactionSql,
   deps: Deps,
-  row: SessionRow,
+  row: BuyerRow,
   now: ServerNow,
 ): Promise<Record<string, unknown>> {
   const terms = row.terms;
@@ -414,28 +344,20 @@ async function sessionOf(
     SELECT z.id, z.name FROM app.zone z WHERE z.id = ANY (${[...row.extra_zone_ids]}::text[])
     ORDER BY z.name COLLATE app.fr, z.id`;
   const byKey = new Map(schema.map((attribute) => [attribute.key, attribute]));
-  // While the account's model call reads a message of this session, it reads `understanding` (the
-  // contract's GuidanceStatus), from the lease alone: nothing is written for it. A transcription's lease
-  // (./voice.ts) reads no words of the session's.
+  // While the account's model call reads a message of this session, it reads `understanding`, from the
+  // lease alone (./guidance-messages.ts `understandingNow`).
   const status = statusAt(row, now);
   const open = !(ENDED as readonly string[]).includes(status);
-  const [reading] = open
-    ? await tx`
-        SELECT 1 FROM app.ai_call
-        WHERE session_id = ${row.id} AND recording_id IS NULL AND lease_until > ${pgInstant(now.epochMicroseconds)}`
-    : [];
+  const reading = open && (await understandingNow(tx, row.id, now));
   // The microphone, while the session is open with a message left to send a transcript as, and the voice
   // workflow may run (T69).
-  const [voice] =
-    open && row.messages_left > 0
-      ? await tx<{ on: boolean }[]>`SELECT app.ai_available('ai_voice', ${pgInstant(now.epochMicroseconds)}) AS on`
-      : [];
+  const voice = open && row.messages_left > 0 && (await available(tx, "ai_voice", now));
   return {
     id: row.id,
     version: row.version,
-    status: reading === undefined ? status : "understanding",
+    status: reading ? "understanding" : status,
     step,
-    voice_available: voice?.on === true,
+    voice_available: voice,
     messages_left: row.messages_left,
     created_at: contractInstant(BigInt(row.created_us)),
     expires_at: contractInstant(BigInt(row.expires_us)),
@@ -493,40 +415,6 @@ const ok = (value: Record<string, unknown>, now: ServerNow, status: 200 | 201 = 
   ok: { status, audience: "self", schema: "IntentGuidance", value, now },
 });
 
-/** Rolls back the turns already taken when a later scope refuses. */
-class TurnRefused extends Error {
-  readonly refused: NonNullable<Refusing>;
-  constructor(refused: NonNullable<Refusing>) {
-    super("intent-guidance: a turn refused");
-    this.refused = refused;
-  }
-}
-
-/**
- * The account's turn at each limit of `scopes`, in one transaction before the command's: all taken, or
- * the first refusal and none (./read-limits.ts). A committed key's replay passes.
- */
-export async function turnAt(
-  deps: Deps,
-  userId: string,
-  scopes: readonly ReadScope[],
-  receipt: { readonly callerId: string; readonly operationId: string; readonly key: string },
-): Promise<Refusing> {
-  try {
-    await deps.sql.begin(async (tx) => {
-      if (await receiptKept(tx, receipt)) return;
-      for (const scope of scopes) {
-        const read = await takeRead(deps, tx, userId, scope);
-        if ("refusal" in read) throw new TurnRefused(read);
-      }
-    });
-    return undefined;
-  } catch (error) {
-    if (error instanceof TurnRefused) return error.refused;
-    throw error;
-  }
-}
-
 // ---- The operations.
 
 interface CreateBody {
@@ -577,8 +465,7 @@ export async function createIntentGuidance(
     if ("refusal" in who) return who;
     const now = who.now;
     const at = pgInstant(now.epochMicroseconds);
-    const [available] = await tx<{ on: boolean }[]>`SELECT app.ai_available('ai_request_guidance', ${at}) AS on`;
-    if (available?.on !== true) return { refusal: "AI_UNAVAILABLE" };
+    if (!(await available(tx, "ai_request_guidance", now))) return { refusal: "AI_UNAVAILABLE" };
     let named: { entryId: string; version: number; categoryId: string } | null = null;
     let product: ProductFacts | null = null;
     if (body.product !== undefined) {
@@ -611,8 +498,6 @@ export async function createIntentGuidance(
   });
 }
 
-const toJson = (value: unknown) => JSON.parse(JSON.stringify(value)) as postgres.JSONValue;
-
 /** One session, for its buyer (getIntentGuidance; B05 / Reprise): as it stands, no model call, no new count. */
 export async function getIntentGuidance(
   deps: Deps,
@@ -643,68 +528,6 @@ const retrieving = (answer: Answer): boolean =>
     : answer.kind !== "quantity" && answer.kind !== "max_total_xof";
 
 /**
- * A session's command under its key: the policy on the session first, so a caller who can't see it
- * learns nothing from the headers (T7); with `If-Match` when `versioned`; the session locked (ADR-061),
- * then the clock (T1); an expired session SESSION_EXPIRED, an ended one STATE_CONFLICT unless `act`
- * takes it as it is.
- */
-async function sessionCommand(
-  deps: Deps,
-  request: FastifyRequest,
-  reply: FastifyReply,
-  operationId: "answerIntentGuidance" | "discardIntentGuidance",
-  limited: ReadScope | null,
-  act: (tx: postgres.TransactionSql, row: SessionRow, now: ServerNow) => Promise<Outcome>,
-): Promise<FastifyReply> {
-  const { guidance_id: sessionId } = request.params as { guidance_id: string };
-  const key = idempotencyKey(request.headers["idempotency-key"]);
-  const policy = await deps.sql.begin((tx) => mayAtSession(deps, tx, request, sessionId));
-  if (policy) return problem(reply, policy.refusal, policy.facts);
-  if (key === undefined) return problem(reply, "INVALID_REQUEST", { param: "Idempotency-Key" });
-  const receipt = {
-    callerId: callerId(request),
-    operationId,
-    key,
-    hash: requestHash(request.method, request.url, request.body),
-    mayReplay: (tx: postgres.TransactionSql) => mayAtSession(deps, tx, request, sessionId),
-  };
-  if (limited !== null) {
-    const turn = await turnAt(deps, callerId(request), [limited], receipt);
-    if (turn) return problem(reply, turn.refusal, turn.facts);
-  }
-  return runCommand(deps, reply, receipt, async (tx): Promise<Outcome> => {
-    const refused = await mayAtSession(deps, tx, request, sessionId);
-    if (refused) return refused;
-    await lockGeography(tx, "shared");
-    const [row] = await sessionRows(tx, sessionId, true);
-    if (row === undefined) return { refusal: "NOT_FOUND" };
-    const who = await allowed(deps, tx, request, { action: "app.call" }, false);
-    if ("refusal" in who) return who;
-    return act(tx, row, who.now);
-  });
-}
-
-/** The row's next state written: one version up, its expiry 24 hours after this change (FQ98). */
-async function written(
-  tx: postgres.TransactionSql,
-  row: SessionRow,
-  now: ServerNow,
-  change: { status: string; terms?: Terms; step?: Step; candidates?: readonly Kept[]; messagesLeft?: number },
-): Promise<SessionRow> {
-  const at = pgInstant(now.epochMicroseconds);
-  await tx`
-    UPDATE app.ai_session
-    SET status = ${change.status}, version = ${row.version + 1}, messages_left = ${change.messagesLeft ?? row.messages_left},
-        terms = ${tx.json(toJson(change.terms ?? row.terms))}, step = ${tx.json(toJson(change.step ?? row.step))},
-        candidates = ${tx.json(toJson(change.candidates ?? row.candidates))},
-        updated_at = ${at}, expires_at = ${pgInstant(now.epochMicroseconds + SESSION_LIFE_US)}
-    WHERE id = ${row.id}`;
-  const [after] = await sessionRows(tx, row.id, false);
-  if (after === undefined) throw new Error("intent-guidance: a session just written isn't there");
-  return after;
-}
-
-/**
  * A tap on the session's terms (answerIntentGuidance; B05 / Question, Corriger l'extraction; ai §4.2),
  * under its key and `If-Match`, with no model call, the AI switch on or off (T69). A stale version
  * VERSION_CONFLICT with `current_version`; expired SESSION_EXPIRED; ended STATE_CONFLICT; a category
@@ -720,8 +543,15 @@ export async function answerIntentGuidance(
 ): Promise<FastifyReply> {
   const answer = request.body as Answer;
   const expected = ifMatch(request.headers["if-match"]);
-  const limited = retrieving(answer) ? "catalog_counts" : null;
-  return sessionCommand(deps, request, reply, "answerIntentGuidance", limited, async (tx, row, now) => {
+  const { guidance_id: sessionId } = request.params as { guidance_id: string };
+  const limited: ReadScope | null = retrieving(answer) ? "catalog_counts" : null;
+  const command = {
+    operationId: "answerIntentGuidance",
+    sessionId,
+    policy: buyerPolicy(deps, request, sessionId),
+    limited,
+  };
+  return sessionCommand<Terms, Kept>(deps, request, reply, command, async (tx, row, now) => {
     if (expected === undefined) return { refusal: "INVALID_REQUEST", facts: { param: "If-Match" } };
     if (row.version !== expected) return { refusal: "VERSION_CONFLICT", facts: { current_version: row.version } };
     const status = statusAt(row, now);
@@ -787,7 +617,14 @@ export async function discardIntentGuidance(
   request: FastifyRequest,
   reply: FastifyReply,
 ): Promise<FastifyReply> {
-  return sessionCommand(deps, request, reply, "discardIntentGuidance", null, async (tx, row, now) => {
+  const { guidance_id: sessionId } = request.params as { guidance_id: string };
+  const command = {
+    operationId: "discardIntentGuidance",
+    sessionId,
+    policy: buyerPolicy(deps, request, sessionId),
+    limited: null,
+  };
+  return sessionCommand<Terms, Kept>(deps, request, reply, command, async (tx, row, now) => {
     const status = statusAt(row, now);
     if (status === "completed") return { refusal: "STATE_CONFLICT" };
     if (status !== "completed" && (ENDED as readonly string[]).includes(status)) {
@@ -824,7 +661,7 @@ export async function lockGuidanceFor(
 
 /** A session `createIntent` holds locked, to complete once its request is written. */
 export interface SessionLock {
-  readonly row: SessionRow;
+  readonly row: BuyerRow;
 }
 
 /** Completes the session a request was published from, if it's still open at `now`; an ended one stays as it is. */
@@ -843,36 +680,8 @@ export async function completeGuidance(
     WHERE id = ${lock.row.id}`;
 }
 
-// ---- The buyer's words (sendIntentGuidanceMessage; B05; ai §4.2, §12, §13.1; docs/plans/stage-2a-messages.md).
-
-interface MessageBody {
-  readonly text: string;
-  readonly recording_id?: string;
-}
-
-/** What the lease's transaction took: the session as leased, the lease's start, and the words cleaned. */
-interface LeaseTaken {
-  readonly row: SessionRow;
-  /** The lease's start, which names it (`app.ai_call.started_at`). */
-  readonly startedAt: string;
-  /** The buyer's words without contact details (T68), as everything after the lease reads them. */
-  readonly words: string;
-  /** Whether the words came from one of the session's transcribed recordings: then T70's confirmations apply. */
-  readonly spoken: boolean;
-}
-
-/** What the call reads: the session as leased, the context, and the cache's answer. */
-interface Leased {
-  readonly row: SessionRow;
-  /** The lease's start, which names it (`app.ai_call.started_at`). */
-  readonly startedAt: string;
-  readonly context: string;
-  /** The context's entries found by meaning alone, and the categories the words name (`asHeard`). */
-  readonly heard: Heard;
-  readonly key: Buffer;
-  readonly hit: Interpretation | null;
-  readonly spoken: boolean;
-}
+// ---- The buyer's words (sendIntentGuidanceMessage; B05; ai §4.2, §12, §13.1; docs/plans/stage-2a-messages.md),
+// through the shared pipeline (./guidance-messages.ts `sendGuidanceMessage`).
 
 /** What `contextFor` found the words name, and what only their meaning found. */
 interface Heard {
@@ -880,80 +689,6 @@ interface Heard {
   readonly meant: readonly string[];
   /** The offered categories the words name by their name. */
   readonly categories: readonly string[];
-}
-
-/** What the call read: a validated answer, the manual form after two invalid ones, or no answer at all. */
-type Read =
-  | { readonly said: Interpretation; readonly fresh: boolean }
-  | { readonly manual: true }
-  | { readonly unavailable: true };
-
-const promptOf = () => {
-  const prompt = ACTIVE_PROMPTS.find((each) => each.mode === MODE);
-  if (prompt === undefined) throw new Error("intent-guidance: no prompt version for the mode");
-  return prompt;
-};
-
-/** The offered categories (id, name, parent), for the model to choose among (T65: a category grants nothing). */
-async function offeredCategories(tx: postgres.TransactionSql): Promise<ContextCategory[]> {
-  const rows = await tx<{ id: string; name: string; parent_id: string | null }[]>`
-    SELECT c.id, c.name, c.parent_id FROM app.category c WHERE app.category_offered(c.id)
-    ORDER BY c.name COLLATE app.fr, c.id COLLATE "C"`;
-  return rows.map((row) => ({
-    id: row.id,
-    name: row.name,
-    ...(row.parent_id === null ? {} : { parent_id: row.parent_id }),
-  }));
-}
-
-/**
- * The published entries the words name by ADR-041's second step, a word of four letters or more starting
- * a word of the entry's folded text (`app.starts_a_word`), the entries that meet most of the words first,
- * at most NAMED; and the session's candidates. Titles and ids only: no price, branch or count.
- */
-async function namedProducts(
-  tx: postgres.TransactionSql,
-  looked: readonly string[],
-  candidates: readonly string[],
-): Promise<ContextProduct[]> {
-  return tx<ContextProduct[]>`
-    SELECT s.entry_id, s.number AS version, s.kind, s.title, s.category_id
-    FROM app.catalog_search s
-    LEFT JOIN LATERAL (
-      SELECT count(*)::int AS hits FROM pg_catalog.unnest(${[...looked]}::text[]) AS w (word)
-      WHERE app.starts_a_word(s.words, w.word)) named ON true
-    WHERE app.category_offered(s.category_id)
-      AND (named.hits > 0 OR s.entry_id = ANY (${[...candidates]}::text[]))
-    ORDER BY (s.entry_id = ANY (${[...candidates]}::text[])) DESC, named.hits DESC, s.title COLLATE app.fr,
-             s.entry_id COLLATE "C"
-    LIMIT ${NAMED + CANDIDATES}`;
-}
-
-/**
- * The published entries nearest `vector` by meaning (ai §6.2's semantic step): current versions alone,
- * by the serving model's vector of their current text, which must be `model`'s, the query's (a reindex
- * to another model runs meanwhile otherwise, and this step waits for its end); within MEANING_DISTANCE,
- * nearest first, at most `room`, none of `known`. A version without that vector is absent from this step
- * alone (ai §14.1). Titles and ids only, as `namedProducts`'s: nothing here grants anything (T65).
- */
-async function meantProducts(
-  tx: postgres.TransactionSql,
-  vector: readonly number[],
-  model: string,
-  known: readonly string[],
-  room: number,
-): Promise<ContextProduct[]> {
-  if (room <= 0) return [];
-  const query = vectorText(vector);
-  return tx<ContextProduct[]>`
-    SELECT s.entry_id, s.number AS version, s.kind, s.title, s.category_id
-    FROM app.catalog_search s
-    JOIN app.catalog_reindex r ON r.id = 'catalog' AND r.serving_model = ${model}
-    JOIN app.catalog_embedding x ON x.entry_id = s.entry_id AND x.model = ${model} AND x.text_sha256 = s.text_sha256
-    WHERE app.category_offered(s.category_id) AND NOT (s.entry_id = ANY (${[...known]}::text[]))
-      AND (x.embedding OPERATOR(extensions.<=>) ${query}::extensions.vector) <= ${MEANING_DISTANCE}
-    ORDER BY x.embedding OPERATOR(extensions.<=>) ${query}::extensions.vector, s.entry_id COLLATE "C"
-    LIMIT ${room}`;
 }
 
 /**
@@ -964,15 +699,14 @@ async function meantProducts(
  */
 async function contextFor(
   tx: postgres.TransactionSql,
-  row: SessionRow,
+  row: BuyerRow,
   words: string,
   query: { readonly vector: readonly number[]; readonly model: string } | null,
 ): Promise<{ readonly context: string; readonly heard: Heard }> {
   const categories = await offeredCategories(tx);
-  // The words looked for: four letters or more, folded as the catalog's search folds them (ADR-041).
-  const looked = [...new Set((await folded(tx, words)).split(" "))].filter((word) => /^\p{L}{4,}$/u.test(word));
+  const looked = await lookedFor(tx, words);
   const candidates = row.candidates.map((candidate) => candidate.entry_id);
-  const named = await namedProducts(tx, looked, candidates);
+  const named = await namedProducts(tx, looked, candidates, NAMED + CANDIDATES, "any");
   const meant =
     query === null
       ? []
@@ -982,267 +716,22 @@ async function contextFor(
           query.model,
           named.map((product) => product.entry_id),
           NAMED - named.filter((product) => !candidates.includes(product.entry_id)).length,
+          "any",
         );
   const products = [...named, ...meant];
-  const byName = await tx<{ id: string }[]>`
-    SELECT c.id FROM app.category c
-    WHERE app.category_offered(c.id)
-      AND EXISTS (SELECT 1 FROM pg_catalog.unnest(${looked}::text[]) AS w (word)
-                  WHERE app.starts_a_word(app.fold(c.name), w.word))
-    ORDER BY c.name COLLATE app.fr, c.id COLLATE "C"`;
+  const byName = await categoriesNamed(tx, looked);
   const ids = [
     ...new Set([
       ...(row.terms.category === undefined ? [] : [row.terms.category.id]),
-      ...byName.map((category) => category.id),
+      ...byName,
       ...products.map((product) => product.category_id),
     ]),
   ].slice(0, CONTEXT_SCHEMAS);
-  const schemas = (
-    await Promise.all(
-      ids.map(async (categoryId) => {
-        const attributes = await categorySchema(tx, categoryId);
-        return attributes === null ? [] : [{ categoryId, attributes }];
-      }),
-    )
-  ).flat();
+  const schemas = await schemasOf(tx, ids);
   return {
     context: contextOf({ categories, products, schemas, terms: row.terms, words }),
-    heard: { meant: meant.map((product) => product.entry_id), categories: byName.map((category) => category.id) },
+    heard: { meant: meant.map((product) => product.entry_id), categories: byName },
   };
-}
-
-/**
- * The session's own transcribed recording a message names (`recording_id`; T70; ./voice.ts), locked
- * `FOR SHARE` after the session (ADR-064): whether it's there. Another session's, a pending one or none at
- * all answer alike, as missing.
- */
-async function transcribedFor(
-  tx: postgres.TransactionSql,
-  row: Pick<SessionRow, "id" | "user_id">,
-  recordingId: string,
-): Promise<boolean> {
-  const [found] = await tx`
-    SELECT 1 FROM app.voice_recording
-    WHERE id = ${recordingId} AND session_id = ${row.id} AND user_id = ${row.user_id} AND state = 'transcribed'
-    FOR SHARE`;
-  return found !== undefined;
-}
-
-/**
- * The lease's transaction (step 1 of docs/plans/stage-2a-messages.md section 2): a committed answer
- * under the key replays; the session locked, then the clock (T1); the version, the expiry, the session's
- * end and its messages left; a recording, the session's own transcribed one (T70); the workflow and the month (the session
- * `failed`, committed, AI_UNAVAILABLE); then the account's one call (FQ98). The query's vector, the
- * context and the cache come after it (`prepared`), with no lock held.
- */
-async function leaseCall(
-  deps: Deps,
-  request: FastifyRequest,
-  receipt: Receipt,
-  sessionId: string,
-  expected: number | undefined,
-  body: MessageBody,
-): Promise<{ readonly answered: Answered } | LeaseTaken> {
-  const refusing = (refusal: ErrorCodeName, facts: ErrorFacts = {}) => ({ answered: { refusal, facts } }) as const;
-  return deps.sql.begin(async (tx) => {
-    const stored = await storedReceipt(tx, receipt);
-    if (stored !== null) return { answered: stored };
-    const refused = await mayAtSession(deps, tx, request, sessionId);
-    if (refused) return refusing(refused.refusal, refused.facts);
-    const [row] = await sessionRows(tx, sessionId, true);
-    if (row === undefined) return refusing("NOT_FOUND");
-    // The answer may have committed while this waited for the session's lock: replayed then (T54).
-    const answered = await storedReceipt(tx, receipt);
-    if (answered !== null) return { answered };
-    const who = await allowed(deps, tx, request, { action: "app.call" }, false);
-    if ("refusal" in who) return refusing(who.refusal, who.facts);
-    const now = who.now;
-    const at = pgInstant(now.epochMicroseconds);
-    if (expected === undefined) return refusing("INVALID_REQUEST", { param: "If-Match" });
-    if (row.version !== expected) return refusing("VERSION_CONFLICT", { current_version: row.version });
-    const status = statusAt(row, now);
-    if (status === "expired") return refusing("SESSION_EXPIRED");
-    if ((ENDED as readonly string[]).includes(status) || row.messages_left === 0) return refusing("STATE_CONFLICT");
-    // The words from a transcript: the session's own recording, transcribed (T70; ADR-064's order).
-    if (body.recording_id !== undefined && !(await transcribedFor(tx, row, body.recording_id))) {
-      return refusing("NOT_FOUND", { param: "recording_id" });
-    }
-    const [available] = await tx<{ on: boolean }[]>`SELECT app.ai_available('ai_request_guidance', ${at}) AS on`;
-    if (available?.on !== true) {
-      // The workflow is off or the month stopped while the session was open (T69): it fails, its terms
-      // kept readable for the manual form, and nothing is sent.
-      await written(tx, row, now, { status: "failed" });
-      return refusing("AI_UNAVAILABLE");
-    }
-    await tx`DELETE FROM app.ai_call WHERE user_id = ${row.user_id} AND lease_until <= ${at}`;
-    const taken = await tx`
-      INSERT INTO app.ai_call (user_id, session_id, idempotency_key, request_sha256, started_at, lease_until)
-      VALUES (${row.user_id}, ${row.id}, ${receipt.key}, ${receipt.hash}, ${at},
-              ${pgInstant(now.epochMicroseconds + LEASE_US)})
-      ON CONFLICT (user_id) DO NOTHING
-      RETURNING 1`;
-    if (taken.length === 0) {
-      const [held] = await tx<
-        {
-          session_id: string;
-          recording_id: string | null;
-          idempotency_key: string;
-          request_sha256: Buffer;
-          left_us: string;
-        }[]
-      >`
-        SELECT session_id, recording_id, idempotency_key, request_sha256,
-               (EXTRACT(EPOCH FROM lease_until - ${at}::timestamptz) * 1000000)::int8::text AS left_us
-        FROM app.ai_call WHERE user_id = ${row.user_id}`;
-      if (held === undefined) throw new Error("intent-guidance: a lease refused with none held");
-      if (held.session_id === row.id && held.recording_id === null && held.idempotency_key === receipt.key) {
-        return held.request_sha256.equals(receipt.hash) ? refusing("STATE_CONFLICT") : refusing("IDEMPOTENCY_MISMATCH");
-      }
-      const seconds = Math.max(1, Math.ceil(Number(held.left_us) / 1_000_000));
-      return refusing("RATE_LIMITED", { retry_after_seconds: seconds });
-    }
-    // The words cleaned before anything reads them, the catalog's search and the embedding included (T68).
-    return { row, startedAt: at, words: withoutContactDetails(body.text), spoken: body.recording_id !== undefined };
-  });
-}
-
-/**
- * The query's vector, then the context (part 3 of docs/plans/stage-2a-retrieval.md; ai §6.2): with
- * `ai_embeddings` on, the month not stopped and the API's embedding model the serving one, the words
- * without their amounts (./ai/query.ts `queryText`, T8, T68) are embedded with no transaction open (T24,
- * T55), or their vector read from `app.ai_cache` for that account and session alone (T68); its call
- * charged to the session's mode, last, with the message's (ADR-061). A failure or a timeout leaves the
- * words' own matches alone, as with the switch off (T69). Then, in a short transaction that locks
- * nothing, the vector kept for 24 hours, the context, and the language model's cache.
- */
-async function prepared(deps: Deps, taken: LeaseTaken, usages: Usage[]): Promise<Leased> {
-  const owner = { userId: taken.row.user_id, sessionId: taken.row.id };
-  const model = deps.embedding.model;
-  const text = queryText(taken.words);
-  const vectorKey = text === "" ? null : queryKey(owner, model, text);
-  const kept =
-    vectorKey === null
-      ? null
-      : await deps.sql.begin(async (tx) => {
-          const at = pgInstant((await deps.clock.sample(tx)).epochMicroseconds);
-          const [state] = await tx<{ on: boolean; serving: boolean }[]>`
-            SELECT app.ai_available('ai_embeddings', ${at}) AS on,
-                   EXISTS (SELECT 1 FROM app.catalog_reindex WHERE id = 'catalog' AND serving_model = ${model.model})
-                     AS serving`;
-          if (state?.on !== true || !state.serving) return null;
-          const [hit] = await tx<{ answer: { vector?: unknown } }[]>`
-            SELECT answer FROM app.ai_cache
-            WHERE key = ${vectorKey} AND user_id = ${owner.userId} AND session_id = ${owner.sessionId}
-              AND expires_at > ${at}`;
-          return { vector: hit === undefined ? null : validVector(hit.answer.vector) };
-        });
-  let vector: number[] | null = null;
-  let fresh = false;
-  if (kept !== null) {
-    const used = (inputTokens: number, latencyMs: number, outcome: UsageOutcome): Usage => ({
-      mode: MODE,
-      model,
-      versions: null,
-      inputTokens,
-      outputTokens: 0,
-      audioMs: 0,
-      latencyMs,
-      outcome,
-    });
-    if (kept.vector !== null) {
-      vector = kept.vector;
-      usages.push(used(0, 0, "cache_hit"));
-    } else {
-      const started = performance.now();
-      try {
-        const made = await embedWithin(deps.embedding, text, QUERY_EMBEDDING_TIMEOUT_MS);
-        vector = made.vector;
-        fresh = true;
-        usages.push(used(made.inputTokens, Math.round(performance.now() - started), "ok"));
-      } catch (error) {
-        const timedOut = error instanceof EmbeddingFailure && error.kind === "timed_out";
-        usages.push(used(0, Math.round(performance.now() - started), timedOut ? "timeout" : "error"));
-      }
-    }
-  }
-  return deps.sql.begin(async (tx) => {
-    const now = await deps.clock.sample(tx);
-    const at = pgInstant(now.epochMicroseconds);
-    if (fresh && vector !== null && vectorKey !== null) {
-      // An entry past its 24 hours that the purge hasn't deleted yet is replaced.
-      await tx`
-        INSERT INTO app.ai_cache (key, user_id, session_id, answer, created_at, expires_at)
-        VALUES (${vectorKey}, ${owner.userId}, ${owner.sessionId}, ${tx.json({ vector })}, ${at},
-                ${pgInstant(now.epochMicroseconds + CACHE_LIFE_US)})
-        ON CONFLICT (key) DO UPDATE SET answer = EXCLUDED.answer, created_at = EXCLUDED.created_at,
-                                        expires_at = EXCLUDED.expires_at
-        WHERE app.ai_cache.expires_at <= EXCLUDED.created_at`;
-    }
-    const { context, heard } = await contextFor(
-      tx,
-      taken.row,
-      taken.words,
-      vector === null ? null : { vector, model: model.model },
-    );
-    const key = cacheKey(owner, deps.language.model, promptOf(), context);
-    const [hit] = await tx<{ answer: Interpretation }[]>`
-      SELECT answer FROM app.ai_cache
-      WHERE key = ${key} AND user_id = ${owner.userId} AND session_id = ${owner.sessionId} AND expires_at > ${at}`;
-    return {
-      row: taken.row,
-      startedAt: taken.startedAt,
-      context,
-      heard,
-      key,
-      hit: hit?.answer ?? null,
-      spoken: taken.spoken,
-    };
-  });
-}
-
-/**
- * The call, with no transaction open (T24, T55): the cache's answer, else the model, validated; an
- * invalid answer sent back once with its problems (ai §12.2), a second invalid one the manual form; a
- * failure or a timeout no answer at all, with no other try (ai §15.3). Each call's usage, counted.
- */
-async function readWords(deps: Deps, leased: Leased, usages: Usage[]): Promise<Read> {
-  const prompt = promptOf();
-  const versions = { prompt: prompt.promptVersion, response: prompt.responseVersion };
-  const used = (answer: LanguageAnswer | null, latencyMs: number, outcome: UsageOutcome): Usage => ({
-    mode: MODE,
-    model: deps.language.model,
-    versions,
-    inputTokens: answer?.inputTokens ?? 0,
-    outputTokens: answer?.outputTokens ?? 0,
-    audioMs: 0,
-    latencyMs,
-    outcome,
-  });
-  if (leased.hit !== null) {
-    usages.push(used(null, 0, "cache_hit"));
-    return { said: leased.hit, fresh: false };
-  }
-  let problems: readonly string[] | undefined;
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    const started = performance.now();
-    let answer: LanguageAnswer;
-    try {
-      answer = await interpretWithin(deps.language, callOf(prompt, leased.context, problems));
-    } catch (error) {
-      const latency = Math.round(performance.now() - started);
-      usages.push(used(null, latency, error instanceof ModelFailure ? error.outcome : "error"));
-      return { unavailable: true };
-    }
-    const latency = Math.round(performance.now() - started);
-    const checked = validated(answer.text, leased.context);
-    if ("ok" in checked) {
-      usages.push(used(answer, latency, "ok"));
-      return { said: checked.ok, fresh: true };
-    }
-    usages.push(used(answer, latency, "policy_reject"));
-    problems = checked.problems;
-  }
-  return { manual: true };
 }
 
 /**
@@ -1277,106 +766,80 @@ const saysSomething = (said: Interpretation) =>
   said.max_total_xof !== undefined;
 
 /**
- * The answer's merge (step 3, inside `commandWithin`'s savepoint): the policy again, the geography's
- * shared lock, the session locked, the clock; the lease still this request's; the session at the version
- * the message was sent at, open; then the merge, the candidates, the step, one version up and one message
- * fewer, and the lease ended.
+ * The answer's merge (step 3 of a message, under the pipeline's locks: ./guidance-messages.ts `applyWords`):
+ * the answer as the server hears it, the products it names read again at their versions, the categories'
+ * schemas, the merge, the candidates found and counted again only when what they depend on changed, and
+ * the step.
  */
-async function applyWords(
-  deps: Deps,
+async function mergeWords(
   tx: postgres.TransactionSql,
-  request: FastifyRequest,
-  receipt: Receipt,
-  leased: Leased,
-  read: Exclude<Read, { unavailable: true }>,
-): Promise<Outcome> {
-  const sessionId = leased.row.id;
-  const refused = await mayAtSession(deps, tx, request, sessionId);
-  if (refused) return refused;
-  await lockGeography(tx, "shared");
-  const [row] = await sessionRows(tx, sessionId, true);
-  if (row === undefined) return { refusal: "NOT_FOUND" };
-  const who = await allowed(deps, tx, request, { action: "app.call" }, false);
-  if ("refusal" in who) return who;
-  const now = who.now;
-  // The lease locked after the session (ADR-061), so no other message takes it over before this commits.
-  const [ours] = await tx`
-    SELECT 1 FROM app.ai_call
-    WHERE user_id = ${row.user_id} AND session_id = ${row.id} AND idempotency_key = ${receipt.key}
-      AND started_at = ${leased.startedAt}::timestamptz
-    FOR UPDATE`;
-  if (ours === undefined) return { refusal: "STATE_CONFLICT" };
-  // A tap or a discard while the model read: the answer merges nothing, and nothing is answered from it.
-  if (row.version !== leased.row.version)
-    return { refusal: "VERSION_CONFLICT", facts: { current_version: row.version } };
-  const status = statusAt(row, now);
-  if (status === "expired") return { refusal: "SESSION_EXPIRED" };
-  if ((ENDED as readonly string[]).includes(status)) return { refusal: "STATE_CONFLICT" };
-  let after: SessionRow;
-  if ("manual" in read) {
-    const step: Step = { component: "manual", question: "manual_form", reason: "model_invalid", skippable: false };
-    after = await written(tx, row, now, { status: statusOf(step, false), step, messagesLeft: row.messages_left - 1 });
-  } else {
-    const said = asHeard(read.said, row.terms, leased.heard);
-    const current =
-      row.terms.product === undefined
-        ? null
-        : await productFacts(tx, row.terms.product.entry_id, row.terms.product.version);
-    let proposed: ProductFacts | null = null;
-    if (said.product !== undefined) {
-      const named = await namedProduct(tx, { entry_id: said.product.entry_id, version: said.product.version });
-      if (!("refusal" in named)) proposed = await productFacts(tx, named.entryId, named.version.number);
-    }
-    const ids = [
-      ...new Set(
-        [row.terms.category?.id, said.category?.id, proposed?.categoryId].filter(
-          (id): id is string => id !== undefined,
-        ),
-      ),
-    ];
-    const schemas = new Map<string, Attribute[]>();
-    for (const categoryId of ids) {
-      const attributes = await categorySchema(tx, categoryId);
-      if (attributes !== null) schemas.set(categoryId, attributes);
-    }
-    const merged = interpreted(row.terms, said, { current, proposed, schemas }, leased.spoken);
-    const schema =
-      merged.product !== null
-        ? [...merged.product.schema]
-        : merged.terms.category === undefined
-          ? null
-          : (schemas.get(merged.terms.category.id) ?? (await categorySchema(tx, merged.terms.category.id)));
-    let kept = row.candidates;
-    let found: Found;
-    if (retrievalChanged(row.terms, merged.terms)) {
-      const zones = await openZones(tx, row.user_id, row.extra_zone_ids);
-      ({ kept, found } = await retrieve(tx, merged.terms, merged.product, schema, zones));
-    } else {
-      const cards = await publishedCards(
-        tx,
-        kept.map((candidate) => candidate.entry_id),
-      );
-      found = { ids: cards.map((card) => card.id), matches: await matching(tx, merged.terms, merged.product, schema) };
-    }
-    const step = stepAfterWords(merged, said, saysSomething(said), schema, found);
-    after = await written(tx, row, now, {
-      status: statusOf(step, false),
-      terms: merged.terms,
-      step,
-      candidates: kept,
-      messagesLeft: row.messages_left - 1,
-    });
+  _deps: Deps,
+  row: BuyerRow,
+  answered: Interpretation,
+  heard: Heard,
+  spoken: boolean,
+): Promise<Change<Terms, Kept>> {
+  const said = asHeard(answered, row.terms, heard);
+  const current =
+    row.terms.product === undefined
+      ? null
+      : await productFacts(tx, row.terms.product.entry_id, row.terms.product.version);
+  let proposed: ProductFacts | null = null;
+  if (said.product !== undefined) {
+    const named = await namedProduct(tx, { entry_id: said.product.entry_id, version: said.product.version });
+    if (!("refusal" in named)) proposed = await productFacts(tx, named.entryId, named.version.number);
   }
-  await tx`DELETE FROM app.ai_call WHERE user_id = ${row.user_id} AND started_at = ${leased.startedAt}::timestamptz`;
-  return ok(await sessionOf(tx, deps, after, now), now);
+  const ids = [
+    ...new Set(
+      [row.terms.category?.id, said.category?.id, proposed?.categoryId].filter((id): id is string => id !== undefined),
+    ),
+  ];
+  const schemas = new Map<string, Attribute[]>();
+  for (const categoryId of ids) {
+    const attributes = await categorySchema(tx, categoryId);
+    if (attributes !== null) schemas.set(categoryId, attributes);
+  }
+  const merged = interpreted(row.terms, said, { current, proposed, schemas }, spoken);
+  const schema =
+    merged.product !== null
+      ? [...merged.product.schema]
+      : merged.terms.category === undefined
+        ? null
+        : (schemas.get(merged.terms.category.id) ?? (await categorySchema(tx, merged.terms.category.id)));
+  let kept = row.candidates;
+  let found: Found;
+  if (retrievalChanged(row.terms, merged.terms)) {
+    const zones = await openZones(tx, row.user_id, row.extra_zone_ids);
+    ({ kept, found } = await retrieve(tx, merged.terms, merged.product, schema, zones));
+  } else {
+    const cards = await publishedCards(
+      tx,
+      kept.map((candidate) => candidate.entry_id),
+    );
+    found = { ids: cards.map((card) => card.id), matches: await matching(tx, merged.terms, merged.product, schema) };
+  }
+  const step = stepAfterWords(merged, said, saysSomething(said), schema, found);
+  return { status: statusOf(step, false), terms: merged.terms, step, candidates: kept };
 }
 
+/** The buyer's mode, as the pipeline reads it. */
+const WORDS: MessageMode<Terms, Kept, Interpretation, Heard> = {
+  mode: MODE,
+  operationId: "sendIntentGuidanceMessage",
+  switchKey: "ai_request_guidance",
+  // The account's turn at the counted reads: a message may count its candidates again (T73).
+  turns: ["catalog_counts"],
+  context: contextFor,
+  validate: validated,
+  merge: mergeWords,
+  statusOf,
+  answer: async (tx, deps, row, now) => ok(await sessionOf(tx, deps, row, now), now),
+};
+
 /**
- * The buyer's words (sendIntentGuidanceMessage; B05; ai §4.2), under the message's key and `If-Match`:
- * the policy on the session first (T7); the account's turn at the counted reads, since a message may count
- * its candidates again (T73), before the command and never for a key already answered; then the lease,
- * the call with no transaction open, and the answer, with each call's usage charged last whether it merged
- * or not (ADR-061). See docs/plans/stage-2a-messages.md section 2 for the order of the answers.
+ * The buyer's words (sendIntentGuidanceMessage; B05; ai §4.2), under the message's key and `If-Match`, for
+ * its buyer alone (`guidance.own`), through the shared pipeline: the counted reads' turn, the lease, the
+ * call with no transaction open, the merge and each call charged last (ADR-061).
  */
 export async function sendIntentGuidanceMessage(
   deps: Deps,
@@ -1384,72 +847,5 @@ export async function sendIntentGuidanceMessage(
   reply: FastifyReply,
 ): Promise<FastifyReply> {
   const { guidance_id: sessionId } = request.params as { guidance_id: string };
-  const body = request.body as MessageBody;
-  const key = idempotencyKey(request.headers["idempotency-key"]);
-  const expected = ifMatch(request.headers["if-match"]);
-  const policy = await deps.sql.begin((tx) => mayAtSession(deps, tx, request, sessionId));
-  if (policy) return problem(reply, policy.refusal, policy.facts);
-  if (key === undefined) return problem(reply, "INVALID_REQUEST", { param: "Idempotency-Key" });
-  const receipt: Receipt = {
-    callerId: callerId(request),
-    operationId: "sendIntentGuidanceMessage",
-    key,
-    hash: requestHash(request.method, request.url, request.body),
-    mayReplay: (tx) => mayAtSession(deps, tx, request, sessionId),
-  };
-  const turn = await turnAt(deps, receipt.callerId, ["catalog_counts"], receipt);
-  if (turn) return problem(reply, turn.refusal, turn.facts);
-  const taken = await leaseCall(deps, request, receipt, sessionId, expected, body);
-  if ("answered" in taken) return sendAnswered(reply, taken.answered);
-  const usages: Usage[] = [];
-  try {
-    const leased = await prepared(deps, taken, usages);
-    return await sendAnswered(reply, await answerWords(deps, request, receipt, leased, usages));
-  } catch (error) {
-    // Whatever failed after the lease: it ends, and each call made is charged all the same (ADR-061).
-    await deps.sql.begin(async (tx) => {
-      await tx`
-        DELETE FROM app.ai_call WHERE user_id = ${taken.row.user_id} AND started_at = ${taken.startedAt}::timestamptz`;
-      for (const usage of usages) await recordUsage(tx, deps.clock, usage);
-    });
-    throw error;
-  }
-}
-
-/** Steps 2 and 3 of a message: the call, then its answer, with the lease ended and each call charged. */
-async function answerWords(
-  deps: Deps,
-  request: FastifyRequest,
-  receipt: Receipt,
-  leased: Leased,
-  usages: Usage[],
-): Promise<Answered> {
-  const read = await readWords(deps, leased, usages);
-  const answered = await deps.sql.begin(async (tx): Promise<Answered> => {
-    const outcome: Answered =
-      "unavailable" in read
-        ? { refusal: "AI_UNAVAILABLE", facts: {} }
-        : await commandWithin(tx, receipt, (sp) => applyWords(deps, sp, request, receipt, leased, read));
-    // Whatever was answered: the lease ends (unless another took it over), the validated answer is kept
-    // for the same context, and each call is charged, the month last of all (ADR-061).
-    await tx`
-      DELETE FROM app.ai_call WHERE user_id = ${leased.row.user_id} AND started_at = ${leased.startedAt}::timestamptz`;
-    if ("said" in read && read.fresh) {
-      const now = await deps.clock.sample(tx);
-      const at = pgInstant(now.epochMicroseconds);
-      const until = pgInstant(now.epochMicroseconds + CACHE_LIFE_US);
-      // An entry past its 24 hours that the purge hasn't deleted yet is replaced.
-      await tx`
-        INSERT INTO app.ai_cache (key, user_id, session_id, answer, created_at, expires_at)
-        VALUES (${leased.key}, ${leased.row.user_id}, ${leased.row.id}, ${tx.json(toJson(read.said))}, ${at}, ${until})
-        ON CONFLICT (key) DO UPDATE SET answer = EXCLUDED.answer, created_at = EXCLUDED.created_at,
-                                        expires_at = EXCLUDED.expires_at
-        WHERE app.ai_cache.expires_at <= EXCLUDED.created_at`;
-    }
-    for (const usage of usages) await recordUsage(tx, deps.clock, usage);
-    return outcome;
-  });
-  // Charged with the answer: nothing is left for the failure path to charge.
-  usages.length = 0;
-  return answered;
+  return sendGuidanceMessage(deps, request, reply, sessionId, WORDS, buyerPolicy(deps, request, sessionId));
 }

@@ -54,6 +54,11 @@ describe("the authorization module", () => {
         { action: "suggestion.own", buyerId: "usr_ben" },
         { action: "intent.own", buyerId: "usr_ben" },
         { action: "guidance.own", buyerId: "usr_ben", mode: "individual_search", routeMode: "individual_search" },
+        {
+          action: "guidance.branch",
+          branch: { id: GOUNGHIN, merchantId: BOUTIQUE },
+          routeMode: "merchant_product_selection",
+        },
         { action: "reservation.own", buyerId: "usr_ben" },
         { action: "case.own", buyerId: "usr_ben", openedBy: "buyer" },
         { action: "upload.own", uploaderId: "usr_ben", purpose: "request_photo" },
@@ -194,6 +199,51 @@ describe("the authorization module", () => {
         expect(decide(actor, { ...own, routeMode: "individual_search" }, NOW), actor.userId).toEqual(NOT_FOUND);
       }
       expect(decide(studio(["admin"]), { ...own, routeMode: "individual_search" }, NOW)).toEqual(UNAUTHENTICATED);
+    });
+
+    it("starts a shop's Mes produits search for whoever holds a catalog task at the branch, and an offer's guidance for `answer_requests`: its other staff refused, anyone else answered as missing (T7, T20; FQ41)", () => {
+      const branch = { id: GOUNGHIN, merchantId: BOUTIQUE };
+      const search = { action: "guidance.branch", branch, routeMode: "merchant_product_selection" } as const;
+      const offer = { action: "guidance.branch", branch, routeMode: "merchant_private_offer" } as const;
+      for (const actor of [owner, at("manager"), at("sales_clerk")]) {
+        expect(decide(actor, search, NOW), actor.userId).toEqual(ALLOW);
+        expect(decide(actor, offer, NOW), actor.userId).toEqual(ALLOW);
+      }
+      for (const actor of [at("cashier"), at("finance")]) {
+        expect(decide(actor, search, NOW), actor.userId).toEqual(FORBIDDEN);
+        expect(decide(actor, offer, NOW), actor.userId).toEqual(FORBIDDEN);
+      }
+      // A manager of the other branch, the competitor, a buyer: the branch doesn't exist for them.
+      for (const actor of [at("manager", PISSY), competitor, competitorStaff, ben]) {
+        expect(decide(actor, search, NOW), actor.userId).toEqual(NOT_FOUND);
+        expect(decide(actor, offer, NOW), actor.userId).toEqual(NOT_FOUND);
+      }
+      // A grant that ended: no longer staff there.
+      expect(decide(at("sales_clerk", GOUNGHIN, { endsAt: NOW_US - 1n }), search, NOW)).toEqual(NOT_FOUND);
+      expect(decide(studio(["admin"]), search, NOW)).toEqual(UNAUTHENTICATED);
+    });
+
+    it("shows a shop's session to its maker alone, at its branch, on its own mode's route: a colleague's, another branch's or another mode's is missing, and staff without the task are refused whatever the session (T7, T66)", () => {
+      const branch = { id: GOUNGHIN, merchantId: BOUTIQUE };
+      const clerk = at("sales_clerk");
+      const session = { ownerId: clerk.userId, branchId: GOUNGHIN, mode: "merchant_product_selection" };
+      const asked = { action: "guidance.branch", branch, routeMode: "merchant_product_selection", session } as const;
+      expect(decide(clerk, asked, NOW)).toEqual(ALLOW);
+      // A colleague with the same task, the owner included: not theirs.
+      for (const actor of [owner, at("manager")]) expect(decide(actor, asked, NOW), actor.userId).toEqual(NOT_FOUND);
+      expect(decide(clerk, { ...asked, session: { ...session, branchId: PISSY } }, NOW)).toEqual(NOT_FOUND);
+      expect(decide(clerk, { ...asked, routeMode: "merchant_private_offer" }, NOW)).toEqual(NOT_FOUND);
+      expect(decide(clerk, { ...asked, session: { ...session, mode: "individual_search" } }, NOW)).toEqual(NOT_FOUND);
+      // Its maker as a cashier now: refused before the session is looked at.
+      const demoted = person(clerk.userId, [grant({ merchantId: BOUTIQUE, branchId: GOUNGHIN, roles: ["cashier"] })]);
+      expect(decide(demoted, asked, NOW)).toEqual(FORBIDDEN);
+      expect(decide(at("cashier"), asked, NOW)).toEqual(FORBIDDEN);
+      // Its maker no longer staff there: the branch, and so the session, doesn't exist for them.
+      const gone = person(clerk.userId, [
+        grant({ merchantId: BOUTIQUE, branchId: GOUNGHIN, roles: ["sales_clerk"], revokedAt: NOW_US - 1n }),
+      ]);
+      expect(decide(gone, asked, NOW)).toEqual(NOT_FOUND);
+      expect(decide(competitor, asked, NOW)).toEqual(NOT_FOUND);
     });
 
     it("shows a reservation and its code to its buyer alone: to another buyer, the branch's owner or its cashier it's missing (T13)", () => {
