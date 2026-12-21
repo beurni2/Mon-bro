@@ -12,7 +12,11 @@
 // the account's turn at the counted reads (./read-limits.ts), so a session can't poll a zone's counts.
 // The buyer's words (`sendIntentGuidanceMessage`, part 4; docs/plans/stage-2a-messages.md) are read by
 // the language model with no transaction open, between a transaction that leases the account's one call
-// and one that applies the validated answer, then charges each call last (T24, T55; ADR-061).
+// and one that applies the validated answer, then charges each call last (T24, T55; ADR-061). Before the
+// model reads them, the words without their amounts are embedded (part 3 of docs/plans/stage-2a-retrieval.md;
+// ai §6.2, §6.3), also with no transaction open, so the published entries nearest them by meaning join the
+// model's context after those the words name, filling only the places left: the model may propose one,
+// which the buyer then confirms like any product the words name (T67).
 
 import type { ErrorCodeName } from "@monbro/contracts";
 import { withoutContactDetails } from "@monbro/domain/text";
@@ -37,6 +41,7 @@ import {
   type Terms,
 } from "./ai/sessions.ts";
 import { recordUsage, type Usage, type UsageOutcome } from "./ai/budget.ts";
+import { embedWithin, EmbeddingFailure, validVector, vectorText } from "./ai/embedding.ts";
 import { interpretWithin, ModelFailure, type LanguageAnswer } from "./ai/language.ts";
 import { ACTIVE_PROMPTS } from "./ai/models.ts";
 import {
@@ -47,6 +52,7 @@ import {
   type ContextCategory,
   type ContextProduct,
 } from "./ai/prompts.ts";
+import { queryKey, queryText } from "./ai/query.ts";
 import { validated, type Interpretation } from "./ai/validate.ts";
 import type { Person } from "./authz/actor.ts";
 import { decide } from "./authz/decide.ts";
@@ -100,15 +106,23 @@ const RANKED = 200;
 /** The messages a session takes (FQ98), each one fewer. */
 const MESSAGES = 30;
 /**
- * How long the account's model call is leased (FQ98: one at a time): a call and its repair, each timed out
- * at 8 s by its adapter, with the transactions around them and room to spare. A lease past it is the next
- * message's to take over.
+ * How long the account's model call is leased (FQ98: one at a time): the words' embedding, timed out at
+ * 5 s (QUERY_EMBEDDING_TIMEOUT_MS), then a call and its repair, each timed out at 8 s by its adapter, with
+ * the transactions around them and room to spare. A lease past it is the next message's to take over.
  */
 const LEASE_US = 45n * 1_000_000n;
-/** How long a validated answer is kept (`app.ai_cache`): a session's life (FQ98). */
+/** How long a validated answer, or the words' vector, is kept (`app.ai_cache`): a session's life (FQ98). */
 const CACHE_LIFE_US = 24n * 3_600_000_000n;
 /** The published entries the words name that the model is given, at most (ADR-041's word starts). */
 const NAMED = 10;
+/** How long a message waits for its query's vector: then the words are read without it (ai §15.3). */
+const QUERY_EMBEDDING_TIMEOUT_MS = 5_000;
+/**
+ * The furthest a published entry's vector may be from the query's, by cosine distance, to join the
+ * model's context: set on the test adapter's vectors (words in common), recalibrated on real queries with
+ * slice 7c's model (ADR-048; ai §6.3). No distance leaves the server.
+ */
+const MEANING_DISTANCE = 0.75;
 
 /** A session's row, as the operations read it. */
 interface SessionRow {
@@ -824,14 +838,33 @@ interface MessageBody {
   readonly recording_id?: string;
 }
 
-/** What the lease's transaction read for the call: the session as leased, the context, and the cache's answer. */
+/** What the lease's transaction took: the session as leased, the lease's start, and the words cleaned. */
+interface LeaseTaken {
+  readonly row: SessionRow;
+  /** The lease's start, which names it (`app.ai_call.started_at`). */
+  readonly startedAt: string;
+  /** The buyer's words without contact details (T68), as everything after the lease reads them. */
+  readonly words: string;
+}
+
+/** What the call reads: the session as leased, the context, and the cache's answer. */
 interface Leased {
   readonly row: SessionRow;
   /** The lease's start, which names it (`app.ai_call.started_at`). */
   readonly startedAt: string;
   readonly context: string;
+  /** The context's entries found by meaning alone, and the categories the words name (`asHeard`). */
+  readonly heard: Heard;
   readonly key: Buffer;
   readonly hit: Interpretation | null;
+}
+
+/** What `contextFor` found the words name, and what only their meaning found. */
+interface Heard {
+  /** The context's entries the words don't name, a candidate neither: found by meaning alone. */
+  readonly meant: readonly string[];
+  /** The offered categories the words name by their name. */
+  readonly categories: readonly string[];
 }
 
 /** What the call read: a validated answer, the manual form after two invalid ones, or no answer at all. */
@@ -882,19 +915,60 @@ async function namedProducts(
 }
 
 /**
- * The model's context (./ai/prompts.ts `contextOf`, T68): the offered categories, the entries the words
- * name and the candidates, the schemas of the terms' category, of the categories the words name and of
- * those entries' (at most five), the terms, and the words, cleaned there.
+ * The published entries nearest `vector` by meaning (ai §6.2's semantic step): current versions alone,
+ * by the serving model's vector of their current text, which must be `model`'s, the query's (a reindex
+ * to another model runs meanwhile otherwise, and this step waits for its end); within MEANING_DISTANCE,
+ * nearest first, at most `room`, none of `known`. A version without that vector is absent from this step
+ * alone (ai §14.1). Titles and ids only, as `namedProducts`'s: nothing here grants anything (T65).
  */
-async function contextFor(tx: postgres.TransactionSql, row: SessionRow, words: string): Promise<string> {
+async function meantProducts(
+  tx: postgres.TransactionSql,
+  vector: readonly number[],
+  model: string,
+  known: readonly string[],
+  room: number,
+): Promise<ContextProduct[]> {
+  if (room <= 0) return [];
+  const query = vectorText(vector);
+  return tx<ContextProduct[]>`
+    SELECT s.entry_id, s.number AS version, s.kind, s.title, s.category_id
+    FROM app.catalog_search s
+    JOIN app.catalog_reindex r ON r.id = 'catalog' AND r.serving_model = ${model}
+    JOIN app.catalog_embedding x ON x.entry_id = s.entry_id AND x.model = ${model} AND x.text_sha256 = s.text_sha256
+    WHERE app.category_offered(s.category_id) AND NOT (s.entry_id = ANY (${[...known]}::text[]))
+      AND (x.embedding OPERATOR(extensions.<=>) ${query}::extensions.vector) <= ${MEANING_DISTANCE}
+    ORDER BY x.embedding OPERATOR(extensions.<=>) ${query}::extensions.vector, s.entry_id COLLATE "C"
+    LIMIT ${room}`;
+}
+
+/**
+ * The model's context (./ai/prompts.ts `contextOf`, T68): the offered categories, the entries the words
+ * name and the candidates, then those nearest the query's `vector` by meaning in the places left of
+ * NAMED (with none, the words' alone), the schemas of the terms' category, of the categories the words
+ * name and of those entries' (at most five), the terms, and the words, cleaned there.
+ */
+async function contextFor(
+  tx: postgres.TransactionSql,
+  row: SessionRow,
+  words: string,
+  query: { readonly vector: readonly number[]; readonly model: string } | null,
+): Promise<{ readonly context: string; readonly heard: Heard }> {
   const categories = await offeredCategories(tx);
   // The words looked for: four letters or more, folded as the catalog's search folds them (ADR-041).
   const looked = [...new Set((await folded(tx, words)).split(" "))].filter((word) => /^\p{L}{4,}$/u.test(word));
-  const products = await namedProducts(
-    tx,
-    looked,
-    row.candidates.map((candidate) => candidate.entry_id),
-  );
+  const candidates = row.candidates.map((candidate) => candidate.entry_id);
+  const named = await namedProducts(tx, looked, candidates);
+  const meant =
+    query === null
+      ? []
+      : await meantProducts(
+          tx,
+          query.vector,
+          query.model,
+          named.map((product) => product.entry_id),
+          NAMED - named.filter((product) => !candidates.includes(product.entry_id)).length,
+        );
+  const products = [...named, ...meant];
   const byName = await tx<{ id: string }[]>`
     SELECT c.id FROM app.category c
     WHERE app.category_offered(c.id)
@@ -916,14 +990,18 @@ async function contextFor(tx: postgres.TransactionSql, row: SessionRow, words: s
       }),
     )
   ).flat();
-  return contextOf({ categories, products, schemas, terms: row.terms, words });
+  return {
+    context: contextOf({ categories, products, schemas, terms: row.terms, words }),
+    heard: { meant: meant.map((product) => product.entry_id), categories: byName.map((category) => category.id) },
+  };
 }
 
 /**
  * The lease's transaction (step 1 of docs/plans/stage-2a-messages.md section 2): a committed answer
  * under the key replays; the session locked, then the clock (T1); the version, the expiry, the session's
  * end and its messages left; a recording (none before slice 4); the workflow and the month (the session
- * `failed`, committed, AI_UNAVAILABLE); then the account's one call (FQ98), the context and the cache.
+ * `failed`, committed, AI_UNAVAILABLE); then the account's one call (FQ98). The query's vector, the
+ * context and the cache come after it (`prepared`), with no lock held.
  */
 async function leaseCall(
   deps: Deps,
@@ -932,7 +1010,7 @@ async function leaseCall(
   sessionId: string,
   expected: number | undefined,
   body: MessageBody,
-): Promise<{ readonly answered: Answered } | Leased> {
+): Promise<{ readonly answered: Answered } | LeaseTaken> {
   const refusing = (refusal: ErrorCodeName, facts: ErrorFacts = {}) => ({ answered: { refusal, facts } }) as const;
   return deps.sql.begin(async (tx) => {
     const stored = await storedReceipt(tx, receipt);
@@ -983,13 +1061,94 @@ async function leaseCall(
       const seconds = Math.max(1, Math.ceil(Number(held.left_us) / 1_000_000));
       return refusing("RATE_LIMITED", { retry_after_seconds: seconds });
     }
-    // The words cleaned before anything reads them, the catalog's search included (T68).
-    const context = await contextFor(tx, row, withoutContactDetails(body.text));
-    const key = cacheKey({ userId: row.user_id, sessionId: row.id }, deps.language.model, promptOf(), context);
+    // The words cleaned before anything reads them, the catalog's search and the embedding included (T68).
+    return { row, startedAt: at, words: withoutContactDetails(body.text) };
+  });
+}
+
+/**
+ * The query's vector, then the context (part 3 of docs/plans/stage-2a-retrieval.md; ai §6.2): with
+ * `ai_embeddings` on, the month not stopped and the API's embedding model the serving one, the words
+ * without their amounts (./ai/query.ts `queryText`, T8, T68) are embedded with no transaction open (T24,
+ * T55), or their vector read from `app.ai_cache` for that account and session alone (T68); its call
+ * charged to the session's mode, last, with the message's (ADR-061). A failure or a timeout leaves the
+ * words' own matches alone, as with the switch off (T69). Then, in a short transaction that locks
+ * nothing, the vector kept for 24 hours, the context, and the language model's cache.
+ */
+async function prepared(deps: Deps, taken: LeaseTaken, usages: Usage[]): Promise<Leased> {
+  const owner = { userId: taken.row.user_id, sessionId: taken.row.id };
+  const model = deps.embedding.model;
+  const text = queryText(taken.words);
+  const vectorKey = text === "" ? null : queryKey(owner, model, text);
+  const kept =
+    vectorKey === null
+      ? null
+      : await deps.sql.begin(async (tx) => {
+          const at = pgInstant((await deps.clock.sample(tx)).epochMicroseconds);
+          const [state] = await tx<{ on: boolean; serving: boolean }[]>`
+            SELECT app.ai_available('ai_embeddings', ${at}) AS on,
+                   EXISTS (SELECT 1 FROM app.catalog_reindex WHERE id = 'catalog' AND serving_model = ${model.model})
+                     AS serving`;
+          if (state?.on !== true || !state.serving) return null;
+          const [hit] = await tx<{ answer: { vector?: unknown } }[]>`
+            SELECT answer FROM app.ai_cache
+            WHERE key = ${vectorKey} AND user_id = ${owner.userId} AND session_id = ${owner.sessionId}
+              AND expires_at > ${at}`;
+          return { vector: hit === undefined ? null : validVector(hit.answer.vector) };
+        });
+  let vector: number[] | null = null;
+  let fresh = false;
+  if (kept !== null) {
+    const used = (inputTokens: number, latencyMs: number, outcome: UsageOutcome): Usage => ({
+      mode: MODE,
+      model,
+      versions: null,
+      inputTokens,
+      outputTokens: 0,
+      audioMs: 0,
+      latencyMs,
+      outcome,
+    });
+    if (kept.vector !== null) {
+      vector = kept.vector;
+      usages.push(used(0, 0, "cache_hit"));
+    } else {
+      const started = performance.now();
+      try {
+        const made = await embedWithin(deps.embedding, text, QUERY_EMBEDDING_TIMEOUT_MS);
+        vector = made.vector;
+        fresh = true;
+        usages.push(used(made.inputTokens, Math.round(performance.now() - started), "ok"));
+      } catch (error) {
+        const timedOut = error instanceof EmbeddingFailure && error.kind === "timed_out";
+        usages.push(used(0, Math.round(performance.now() - started), timedOut ? "timeout" : "error"));
+      }
+    }
+  }
+  return deps.sql.begin(async (tx) => {
+    const now = await deps.clock.sample(tx);
+    const at = pgInstant(now.epochMicroseconds);
+    if (fresh && vector !== null && vectorKey !== null) {
+      // An entry past its 24 hours that the purge hasn't deleted yet is replaced.
+      await tx`
+        INSERT INTO app.ai_cache (key, user_id, session_id, answer, created_at, expires_at)
+        VALUES (${vectorKey}, ${owner.userId}, ${owner.sessionId}, ${tx.json({ vector })}, ${at},
+                ${pgInstant(now.epochMicroseconds + CACHE_LIFE_US)})
+        ON CONFLICT (key) DO UPDATE SET answer = EXCLUDED.answer, created_at = EXCLUDED.created_at,
+                                        expires_at = EXCLUDED.expires_at
+        WHERE app.ai_cache.expires_at <= EXCLUDED.created_at`;
+    }
+    const { context, heard } = await contextFor(
+      tx,
+      taken.row,
+      taken.words,
+      vector === null ? null : { vector, model: model.model },
+    );
+    const key = cacheKey(owner, deps.language.model, promptOf(), context);
     const [hit] = await tx<{ answer: Interpretation }[]>`
       SELECT answer FROM app.ai_cache
-      WHERE key = ${key} AND user_id = ${row.user_id} AND session_id = ${row.id} AND expires_at > ${at}`;
-    return { row, startedAt: at, context, key, hit: hit?.answer ?? null };
+      WHERE key = ${key} AND user_id = ${owner.userId} AND session_id = ${owner.sessionId} AND expires_at > ${at}`;
+    return { row: taken.row, startedAt: taken.startedAt, context, heard, key, hit: hit?.answer ?? null };
   });
 }
 
@@ -1036,6 +1195,27 @@ async function readWords(deps: Deps, leased: Leased, usages: Usage[]): Promise<R
     problems = checked.problems;
   }
   return { manual: true };
+}
+
+/**
+ * `said` as the server hears it (T67; ai §5.2, §15.1): a product the context held by meaning alone, which
+ * the words don't name and the terms don't hold, is `inferred` whatever the model said, so it filters
+ * nothing until the buyer confirms it; and so is the category the model gives with it, unless the words
+ * name that category or the terms already hold it. An approximate match is never taken as what the buyer
+ * said.
+ */
+function asHeard(said: Interpretation, terms: Terms, heard: Heard): Interpretation {
+  const product = said.product;
+  if (product === undefined || !heard.meant.includes(product.entry_id) || terms.product?.entry_id === product.entry_id)
+    return said;
+  const category = said.category;
+  const guessed =
+    category !== undefined && !heard.categories.includes(category.id) && terms.category?.id !== category.id;
+  return {
+    ...said,
+    product: { ...product, source: "inferred" },
+    ...(category === undefined ? {} : { category: guessed ? { ...category, source: "inferred" } : category }),
+  };
 }
 
 /** Whether an answer says anything at all. */
@@ -1089,7 +1269,7 @@ async function applyWords(
     const step: Step = { component: "manual", question: "manual_form", reason: "model_invalid", skippable: false };
     after = await written(tx, row, now, { status: statusOf(step, false), step, messagesLeft: row.messages_left - 1 });
   } else {
-    const said = read.said;
+    const said = asHeard(read.said, row.terms, leased.heard);
     const current =
       row.terms.product === undefined
         ? null
@@ -1171,16 +1351,17 @@ export async function sendIntentGuidanceMessage(
   };
   const turn = await turnAt(deps, receipt.callerId, ["catalog_counts"], receipt);
   if (turn) return problem(reply, turn.refusal, turn.facts);
-  const leased = await leaseCall(deps, request, receipt, sessionId, expected, body);
-  if ("answered" in leased) return sendAnswered(reply, leased.answered);
+  const taken = await leaseCall(deps, request, receipt, sessionId, expected, body);
+  if ("answered" in taken) return sendAnswered(reply, taken.answered);
   const usages: Usage[] = [];
   try {
+    const leased = await prepared(deps, taken, usages);
     return await sendAnswered(reply, await answerWords(deps, request, receipt, leased, usages));
   } catch (error) {
     // Whatever failed after the lease: it ends, and each call made is charged all the same (ADR-061).
     await deps.sql.begin(async (tx) => {
       await tx`
-        DELETE FROM app.ai_call WHERE user_id = ${leased.row.user_id} AND started_at = ${leased.startedAt}::timestamptz`;
+        DELETE FROM app.ai_call WHERE user_id = ${taken.row.user_id} AND started_at = ${taken.startedAt}::timestamptz`;
       for (const usage of usages) await recordUsage(tx, deps.clock, usage);
     });
     throw error;

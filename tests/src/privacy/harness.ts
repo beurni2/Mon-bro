@@ -55,7 +55,7 @@ import type { Credentials, Sentinel, World } from "./world.ts";
 export interface Target {
   readonly app: FastifyInstance;
   readonly logs: string[];
-  /** Every call the language model's test adapter received, as its instructions and context (T68). */
+  /** Every call the models' test adapters received: the language model's instructions and context, each text embedded (T68). */
   readonly calls?: () => readonly string[];
 }
 
@@ -508,11 +508,12 @@ export async function runMatrix(options: RunOptions): Promise<Report> {
         .map((raw) => ({ label: "a malformed id", forms: [raw], visibleTo: [] })),
     ];
     for (const built of targets.values()) findings.push(...scanLogs(built.logs, logSentinels));
-    // T68: nothing planted reaches a model, a phone in the words included, whoever's it is.
+    // T68: nothing planted reaches a model, a phone in the words included, whoever's it is: neither the
+    // language model's instructions and context nor a text embedded.
     for (const built of targets.values()) {
       for (const call of built.calls?.() ?? []) {
         for (const found of foundIn(call, sentinels())) {
-          findings.push({ check: "model", where: "a call to the language model", detail: `holds ${found.label}` });
+          findings.push({ check: "model", where: "a call to a model", detail: `holds ${found.label}` });
         }
       }
     }

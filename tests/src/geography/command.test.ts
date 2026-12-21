@@ -18,6 +18,7 @@ const deps: Deps = {
   environment: "dev",
   storage: kit.storage,
   language: kit.language,
+  embedding: kit.embedding,
 };
 const OPERATION = "testReplay";
 

@@ -7,6 +7,7 @@ import type { Sql } from "postgres";
 import { describe, expect, it } from "vitest";
 import { buildApp, nulField } from "./app.ts";
 import { HANDLERS, PLANNED } from "./routes.ts";
+import { fakeEmbedding } from "./ai/embedding.ts";
 import { fakeLanguage } from "./ai/language.ts";
 import { recordingSms, testAuth } from "./auth/testing.ts";
 import { fakeStorage } from "./storage/testing.ts";
@@ -38,6 +39,7 @@ function app(options: { up?: boolean } = {}) {
       environment: "dev",
       storage: fakeStorage(),
       language: fakeLanguage(),
+      embedding: fakeEmbedding(),
     },
     { logStream: { write: (line) => lines.push(line) } },
   );
@@ -64,6 +66,7 @@ describe("the API's routes", () => {
         environment: "dev",
         storage: fakeStorage(),
         language: fakeLanguage(),
+        embedding: fakeEmbedding(),
       },
       { logLevel: "silent" },
     );
