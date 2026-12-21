@@ -10,23 +10,27 @@ export function CircleCard({
   icon,
   tone,
   title,
+  level = 2,
   children,
 }: {
   readonly id: string;
   readonly icon: IconName;
   readonly tone: "confirmed" | "neutral" | "warn";
   readonly title: string;
+  /** The title's level: 3 inside a card that has its own heading. */
+  readonly level?: 2 | 3;
   readonly children?: ReactNode;
 }) {
+  const Heading = level === 3 ? "h3" : "h2";
   return (
     <section className={`card ${tone}`} aria-labelledby={id}>
       <div className="with-circle">
         <span className="circle">
           <Icon name={icon} />
         </span>
-        <h2 id={id} className="card-lead" tabIndex={-1}>
+        <Heading id={id} className="card-lead" tabIndex={-1}>
           {title}
-        </h2>
+        </Heading>
       </div>
       {children}
     </section>
