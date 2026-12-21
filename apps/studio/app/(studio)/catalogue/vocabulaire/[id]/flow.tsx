@@ -158,7 +158,7 @@ function ResultPanel({ result, doubt }: { readonly result: Result; readonly doub
 /** F22's note: a retirement archives no product and reindexes nothing (ADR-041). */
 function RetireNote() {
   return (
-    <section className="panel status neutral with-icon">
+    <section className="panel status neutral with-icon centred">
       <Icon name="info" />
       <p>{t("vocabulary.retire.note")}</p>
     </section>

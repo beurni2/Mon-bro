@@ -732,7 +732,8 @@ function IndexCard({ entry, canIndex }: { readonly entry: CatalogEntryBody; read
         {t("indexing.entry.title", { status: indexStatusWords(status) })}
       </h2>
       <p>{t(STATUS_BODY[status], { number: String(number) })}</p>
-      {status === "current" ? null : <p className="secondary">{t("indexing.entry.keyword")}</p>}
+      {/* F27 writes it in the body's ink: what still works is the card's point. */}
+      {status === "current" ? null : <p>{t("indexing.entry.keyword")}</p>}
       {canIndex ? (
         <Link className="secondary-button" href={statusHref(status)} prefetch={false}>
           {t("indexing.entry.open")}

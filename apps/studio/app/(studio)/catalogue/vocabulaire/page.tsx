@@ -1,15 +1,15 @@
 // S02 / Vocabulaire (handoff 4's F18 and F19; ai §17; ADR-041; T9, T68): the approved local terms the
-// request interpreter reads, built while handoff 4's part 2 waits for its check, following its frames:
-// each term with its kind ("Synonyme", "Synonyme de valeur", "Phrase à clarifier"), what it stands for
-// in the catalog or the categories a phrase is clarified between, its state, and "Ouvrir" to its page
-// (./[id]). A search by the start of a phrase (`?recherche=`) and a filter by kind (`?type=`), sent as
-// the page's address with no script, so Back keeps them; F18's "Nouveau terme" leads to ./nouveau, for
-// the roles that may add one; pages follow the API's cursor (`?curseur=`),
-// and one the API refuses (INVALID_REQUEST naming `cursor`) reads the first page. F18's note says a
-// term makes no catalog version and no index, and that a product's own alias is its entry's. The
-// vocabulary is the administration's (the contract's roles): another role gets the refused state; a
-// session the API no longer takes (401) is signed out at /deconnexion. Each field is picked
-// (src/vocabulary.ts pickVocabularyPage; T9).
+// request interpreter reads, rebuilt from its frames in slice 6.2c (docs/plans/stage-2a-web-frames.md):
+// each term with its kind ("Synonyme", "Synonyme de valeur", "Phrase à clarifier"), what it stands for in
+// the catalog or the categories a phrase is clarified between, its state, and "Ouvrir" to its page
+// (./[id]). A search by the start of a phrase (`?recherche=`), its field the row's width as F18 draws it,
+// and a filter by kind (`?type=`), sent as the page's address with no script, so Back keeps them; F18's
+// "Nouveau terme" leads to ./nouveau, for the roles that may add one; pages follow the API's cursor
+// (`?curseur=`), and one the API refuses (INVALID_REQUEST naming `cursor`) reads the first page. F18's
+// note says a term makes no catalog version and no index, and that a product's own alias is its entry's,
+// in one line beside its pictogram. The vocabulary is the administration's (the contract's roles):
+// another role gets the refused state; a session the API no longer takes (401) is signed out at
+// /deconnexion. Each field is picked (src/vocabulary.ts pickVocabularyPage; T9).
 import { formatDateTime } from "@monbro/domain/format";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -133,8 +133,9 @@ export default async function VocabularyPage({
         <Empty any={any} later={cursor !== null} />
       ) : (
         // The roles keep the table's meaning for assistive technology when it stacks below 960
-        // points (globals.css).
-        <table className="datatable" role="table">
+        // points (globals.css): F19's cards, the kind as a pair, what it stands for as a line, the
+        // button the whole width; from 960, F18's "Ouvrir" fills its column.
+        <table className="datatable cards pairs fill-change vocabulary" role="table">
           <caption className="visually-hidden">{t("vocabulary.caption")}</caption>
           <thead role="rowgroup">
             <tr role="row">
@@ -161,11 +162,10 @@ export default async function VocabularyPage({
                 <td role="cell" data-label={t("vocabulary.colKind")}>
                   {kindWords(term.kind)}
                 </td>
-                <td role="cell" data-label={t("vocabulary.colCatalog")}>
-                  {catalogWords(term)}
-                </td>
-                {/* No column word on a phone: the badge says the state (F19). */}
-                <td role="cell">
+                {/* No column word on a phone: F19 writes what it stands for as a line of its own. */}
+                <td role="cell">{catalogWords(term)}</td>
+                {/* Nor here: the badge says the state (F19). */}
+                <td role="cell" className="change">
                   <span className="cell-stack">
                     <span className="badges">
                       <span className="badge">{statusWords(term.status)}</span>
@@ -196,9 +196,11 @@ export default async function VocabularyPage({
           )}
         </nav>
       )}
-      <CircleCard id="no-version" icon="info" tone="neutral" title={t("vocabulary.noteTitle")}>
+      {/* F18's note: one line beside its pictogram. */}
+      <section className="panel status neutral with-icon centred">
+        <Icon name="info" />
         <p>{t("vocabulary.note")}</p>
-      </CircleCard>
+      </section>
     </>
   );
 }
@@ -208,7 +210,7 @@ function Filters({ filters, any }: { readonly filters: VocabularyFilters; readon
   return (
     <div role="search" aria-label={t("vocabulary.search")}>
       <form method="get" action="/catalogue/vocabulaire" className="catalog-filters">
-        <div className="field">
+        <div className="field grow">
           <label htmlFor="filter-q" className="strong">
             {t("vocabulary.search")}
           </label>

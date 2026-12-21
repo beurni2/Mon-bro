@@ -2521,6 +2521,53 @@ td > .hold-tag {
   }
 }
 
+/* Handoff 4's part 2, S02's vocabulary and indexing (F18 to F27). F18's search: its field takes the
+   row's width beside the kind and the button, and the whole width below 960 points. */
+.catalog-filters > .field.grow {
+  flex: 1 1 20rem;
+  min-width: 0;
+}
+
+/* F18's and F23's rows: the button fills its column, at every width ("fill-change"); the columns
+   take F18's and F23's shares of the table from 960 points. */
+.datatable.fill-change td.change .cell-stack > .secondary-button {
+  justify-self: stretch;
+}
+
+.datatable.vocabulary thead th:nth-child(1),
+.datatable.vocabulary thead th:nth-child(2) {
+  width: 22%;
+}
+
+.datatable.vocabulary thead th:nth-child(4) {
+  width: 20%;
+}
+
+.datatable.indexing thead th:nth-child(2) {
+  width: 18%;
+}
+
+.datatable.indexing thead th:nth-child(3) {
+  width: 39%;
+}
+
+/* F23's figures: each card's lines from its top, as close as F23 draws them, whatever its
+   neighbours hold; F23's tighter cards and gaps. */
+.tiles.health {
+  gap: var(--mon_bro-space-3);
+}
+
+.tiles.health > .card.stack {
+  align-content: start;
+  gap: var(--mon_bro-space-2);
+  padding: var(--mon_bro-space-3);
+}
+
+/* F18's to F26's notes: the pictogram centred on its lines. */
+.panel.with-icon.centred {
+  align-items: center;
+}
+
 /* Handoff 4's part 2 (S01 / Bureau / budget IA, S14's AI pages). F01's line under the overview's
    title: the warning, its words and the way to the budget on one line, a control-grey rule under it;
    never a queue's tile. */
@@ -2701,7 +2748,8 @@ td > .hold-tag {
     background: var(--mon_bro-surface);
   }
 
-  .datatable.cards tbody th {
+  .datatable.cards tbody th,
+  .datatable.cards tbody th > .strong {
     font-size: var(--type-section-size);
     line-height: var(--type-section-line-height);
   }

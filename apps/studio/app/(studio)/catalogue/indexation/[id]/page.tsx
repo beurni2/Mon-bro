@@ -1,5 +1,5 @@
 // S02 / Indexation / Job (handoff 4's F25; ai §17; cat §3.2, §11.2; ADR-048; T7, T9, T13, T57): one
-// indexing job, built while handoff 4's part 2 waits for its check, following F25: what its state means
+// indexing job, built from F25 (already as drawn in slice 6.2c): what its state means
 // for the entry (exact and keyword search find it whatever the job says), a failure named from the
 // contract's closed list in Studio's words (never the provider's text), the entry, the catalog version,
 // the calls made, when it was queued and when it ended, and its embedding model: the job's own, as the

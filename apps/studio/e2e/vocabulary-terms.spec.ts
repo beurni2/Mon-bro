@@ -1,13 +1,13 @@
 // Stage 2A, S02 / Vocabulaire / Nouveau terme and Modifier against the contract's mock (ai §16.2, §17;
-// ADR-041; T6, T7, T9, T51, T54, T68; the web lane's Stage 2A plan, slice 4, part b), built from
-// handoff 4's F20 and F21: a term's kind and what it stands for, created under one key kept while the
-// form is the same and in doubt until its own key answers; a term restated whole under If-Match and
-// no key, read first so one changed meanwhile sends nothing; each refusal at its field, the phrase's
-// holder named and linked; who may add or change one (the administration), the loading, and the
-// keyboard.
+// ADR-041; T6, T7, T9, T51, T54, T68; the web lane's Stage 2A plan, slice 4, part b), built from handoff
+// 4's F20 and F21 (F21's warning beside its title from slice 6.2c): a term's kind and what it stands for,
+// created under one key kept while the form is the same and in doubt until its own key answers; a term
+// restated whole under If-Match and no key, read first so one changed meanwhile sends nothing; each refusal
+// at its field, the phrase's holder named and linked; who may add or change one (the administration), the
+// loading, and the keyboard.
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
-import { accessible, BASE, mock, plant, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
+import { accessible, BASE, box, mock, plant, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
 
 const NBSP = "\u00A0";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
@@ -248,6 +248,11 @@ test("S02 / Vocabulaire / Conflit: a phrase another term holds named and linked 
   await expect(phrase(page)).toBeFocused();
   const refused = page.getByRole("alert").filter({ has: page.getByRole("heading", { name: "Terme non enregistré" }) });
   await expect(refused).toContainText("La validation a refusé l’enregistrement. Aucun changement de vocabulaire.");
+  // F21's warning, in a cream circle beside the title, which keeps its id for the focus.
+  const circle = refused.locator(".with-circle > .circle");
+  await expect(circle.locator("svg")).toHaveCount(1);
+  const [mark, heading] = await Promise.all([box(circle), box(refused.locator("#problem-title"))]);
+  expect(mark.x + mark.width).toBeLessThanOrEqual(heading.x);
   expect(await asked(`${API}?`)).toEqual([`${API}?status=active&q=Ventilo`]);
   await accessible(page);
   await shoot(page, "S02-vocabulaire-conflit", ["1280", "390"]);
