@@ -1650,11 +1650,12 @@ type LabReport = {
   note?: string;
   reported?: readonly string[];
   thanked?: string;
-  /** Sent with no answer: the panel held as it was, « Réessayer » in its failure. */
+  /** Sent with no answer: the panel held as it was, « Réessayer » in its failure (and, for the buyer,
+   * the only way to send it again: part 3's F38). */
   doubt?: boolean;
   failures?: Parameters<typeof reportView>[3];
 };
-const labReport = (words: ReportWords, state: LabReport = {}) => {
+const labReport = (words: ReportWords, state: LabReport = {}, retryAlone = false) => {
   const flow: ReportFlow = {
     reported: state.reported ?? [],
     thanked: state.thanked ?? null,
@@ -1669,7 +1670,7 @@ const labReport = (words: ReportWords, state: LabReport = {}) => {
     cancel: noop,
     submit: () => Promise.resolve(null),
   };
-  return reportView(flow, words, true, state.failures ?? {}, noop, noop);
+  return reportView(flow, words, true, state.failures ?? {}, noop, noop, retryAlone);
 };
 const buyerThread = (
   lines: readonly ThreadLine[] | null,
@@ -1680,7 +1681,7 @@ const buyerThread = (
     stopped?: ThreadProps["stopped"];
     report?: LabReport;
     /** Part 6d, part 2: opened from B08 by its thread, with this branch and no offer. */
-    byThread?: typeof labThread.boutique;
+    byThread?: typeof labThread.byThread;
   } = {},
 ) => {
   const offer = labThread.offer;
@@ -1692,7 +1693,7 @@ const buyerThread = (
         audience="buyer"
         title={tb("thread.title")}
         onBack={noop}
-        backLabel={more.byThread ? tb("thread.backRequest") : tb("thread.back")}
+        backLabel={more.byThread || more.stopped?.kind === "gone" ? tb("thread.backRequest") : tb("thread.back")}
         heading={ready ? { name: who.branch.name, line: more.byThread ? more.byThread.zone : buyerLine(offer) } : null}
         card={
           ready ? (more.byThread ? requestCard(labThread.request) : buyerCard(offer, labThread.request, noop)) : null
@@ -1713,7 +1714,8 @@ const buyerThread = (
             : null
         }
         stopped={more.stopped ?? null}
-        report={ready && lines ? labReport(buyerReportWords(), more.report) : null}
+        report={ready && lines ? labReport(buyerReportWords(), more.report, true) : null}
+        backToRequest={ready && more.byThread ? { label: tb("thread.backRequest"), onPress: noop } : null}
       />
     </WithTabs>
   );
@@ -2267,10 +2269,13 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B09-conversation-coordonnees": () => atEnd(buyerThread(labThread.answered, { typed: labThread.contact })),
   "B09-conversation-non-confirmee": () =>
     atEnd(
-      buyerThread(labThread.waiting, {
-        typed: "Est-elle livrée avec son support mural ?",
+      buyerThread(labThread.answered, {
+        typed: labThread.unconfirmed,
         composer: {
+          held: true,
+          locked: true,
           notice: {
+            kind: "lost",
             title: tb("thread.lostTitle"),
             body: tb("thread.lostBody"),
             retry: { label: tb("thread.retry"), onPress: noop },
@@ -2278,10 +2283,17 @@ export const REGISTRY: Record<string, () => ReactNode> = {
         },
       }),
     ),
-  "B09-conversation-sans-offre": () => buyerThread(labThread.fromLead, { byThread: labThread.boutique }),
-  "B09-conversation-sans-offre-bas": () => atEnd(buyerThread(labThread.fromLead, { byThread: labThread.boutique })),
+  "B09-conversation-sans-offre": () => buyerThread(labThread.fromLead, { byThread: labThread.byThread }),
+  "B09-conversation-sans-offre-bas": () => atEnd(buyerThread(labThread.fromLead, { byThread: labThread.byThread })),
   "B09-conversation-introuvable": () =>
-    buyerThread(null, { stopped: { kind: "gone", title: tb("thread.goneTitle"), body: tb("thread.goneBody") } }),
+    buyerThread(null, {
+      stopped: {
+        kind: "gone",
+        title: tb("thread.goneTitle"),
+        body: tb("thread.goneBody"),
+        back: { label: tb("thread.backRequest"), onPress: noop },
+      },
+    }),
   "B09-conversation-signaler": () => atAnchor(buyerThread(labThread.answered, { report: labThread.reporting })),
   "B09-conversation-signaler-bas": () => atEnd(buyerThread(labThread.answered, { report: labThread.reporting })),
   "B09-conversation-signale": () => atAnchor(buyerThread(labThread.answered, { report: labThread.reported })),
@@ -2291,10 +2303,11 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     atEnd(
       buyerThread(labThread.answered, {
         report: {
-          ...labThread.reporting,
+          ...labThread.reportLost,
           doubt: true,
           failures: {
             notice: {
+              kind: "lost",
               title: tb("thread.report.lostTitle"),
               body: tb("thread.report.lostBody"),
               retry: { label: tb("thread.retry"), onPress: noop },

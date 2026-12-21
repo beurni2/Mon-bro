@@ -212,8 +212,22 @@ test("a conversation opened from B08 reads its thread, shows the branch and the 
   // B08's list read again for the message just sent.
   expect(sent("GET", `/v1/intents/${intent.id}/threads`).length).toBeGreaterThan(before);
 
-  await fireEvent.press(screen.getByLabelText(tb("thread.backRequest")));
+  // The top bar's back leads to the request.
+  const topBack = () => {
+    const [one, ...others] = screen
+      .getAllByLabelText(tb("thread.backRequest"))
+      .filter((each) => each.props.testID !== "thread-back-request");
+    if (!one || others.length > 0) throw new Error("one back in the top bar");
+    return one;
+  };
+  await fireEvent.press(topBack());
   await settle();
+  expect(screen).toHavePathname(`/recherches/${intent.id}`);
+  expect(screen.getByTestId("request-conversations")).toBeTruthy();
+  // Handoff 4's part 3, F39: « Revenir à ma recherche » under « Envoyer » too, to the same place.
+  await press(`request-conversation-${awa.id}`);
+  expect(screen.getByTestId("thread-back-request").props.accessibilityLabel).toBe(tb("thread.backRequest"));
+  await press("thread-back-request");
   expect(screen).toHavePathname(`/recherches/${intent.id}`);
   expect(screen.getByTestId("request-conversations")).toBeTruthy();
   expectNonePlanted(shown());
@@ -308,7 +322,7 @@ test("offline, a conversation opened by its thread shows from memory with the ti
   });
   try {
     expect(screen.getByText(HELLO)).toBeTruthy();
-    expect(screen.getByTestId("thread-stale")).toBeTruthy();
+    expect(screen.getByTestId("thread-read-stale")).toBeTruthy();
     expect(screen.getByTestId("thread-send").props.accessibilityState).toMatchObject({ disabled: true });
     await press("thread-send");
     expect(sent("POST", `/v1/threads/${awa.id}/messages`)).toHaveLength(0);

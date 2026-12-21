@@ -1355,6 +1355,81 @@ describe("B22's status cards (F39, F41, F43)", () => {
   });
 });
 
+describe("B09's conversations rebuilt from handoff 4's part 3 (slice 8.3c)", () => {
+  const held = (id: string) =>
+    (screen.getByTestId(id).props.accessibilityState as { disabled?: boolean } | undefined)?.disabled === true;
+  const style = (id: string) => StyleSheet.flatten(screen.getByTestId(id).props.style as StyleProp<ViewStyle>);
+
+  test("the messages' corner is cut small on the author's side, a hidden one's edge dashed; the offer's way a button (F31, F32)", async () => {
+    await show("B09-conversation-message-masque");
+    const [mine, theirs] = screen.getAllByTestId(/^thread-message-msg_[^-]+_\d+$/u);
+    if (!mine || !theirs) throw new Error("two messages");
+    expect(StyleSheet.flatten(mine.props.style as StyleProp<ViewStyle>)).toMatchObject({
+      borderRadius: 16,
+      borderBottomRightRadius: 4,
+    });
+    expect(StyleSheet.flatten(theirs.props.style as StyleProp<ViewStyle>)).toMatchObject({
+      borderBottomLeftRadius: 4,
+      borderStyle: "dashed",
+    });
+    expect(screen.getByTestId("thread-offer").props.accessibilityRole).toBe("button");
+    expect(held("thread-send")).toBe(true);
+  });
+
+  test("words that look like contact details: a neutral note, « Envoyer » free (F33)", async () => {
+    await show("B09-conversation-coordonnees");
+    expect(style("thread-contact")).not.toMatchObject({ borderLeftColor: color.critical });
+    expect(held("thread-send")).toBe(false);
+  });
+
+  test("a send in doubt holds its words and « Envoyer »; « Réessayer » is the way (F34)", async () => {
+    await show("B09-conversation-non-confirmee");
+    expect(screen.getByTestId("thread-field").props.editable).toBe(false);
+    expect(held("thread-send")).toBe(true);
+    expect(held("thread-retry")).toBe(false);
+  });
+
+  test("a conversation not there leads back to the request from the dock (F35)", async () => {
+    await show("B09-conversation-introuvable");
+    expect(screen.getByTestId("thread-gone-back").props.accessibilityLabel).toBe(tb("thread.backRequest"));
+  });
+
+  test("the report's panel opens under its button, still there, with no reason chosen (F36)", async () => {
+    await show("B09-conversation-signaler");
+    expect(screen.getByTestId("thread-report-msg_tv43_2")).toBeTruthy();
+    expect(style("thread-report-panel")).toMatchObject({ borderWidth: 2, borderColor: color.forest });
+    for (const one of screen.getAllByTestId(/^thread-report-reason-/u))
+      expect(one.props.accessibilityState).toMatchObject({ checked: false });
+    expect(held("thread-report-send")).toBe(true);
+  });
+
+  test("reported: « Message signalé » in the button's place and the thanks under it (F37)", async () => {
+    await show("B09-conversation-signale");
+    expect(screen.getByTestId("thread-reported-msg_tv43_2").props.children).toBe(tb("thread.report.done"));
+    expect(screen.getByTestId("thread-report-thanks-msg_tv43_2")).toBeTruthy();
+  });
+
+  test("a report in doubt: its reason, comment, send, « Annuler » and button held; « Réessayer » the way (F38)", async () => {
+    await show("B09-conversation-signalement-non-confirme");
+    expect(screen.getByTestId("thread-report-reason-contact_details").props.accessibilityState).toMatchObject({
+      checked: true,
+      disabled: true,
+    });
+    expect(screen.getByTestId("thread-report-note").props.editable).toBe(false);
+    expect(held("thread-report-send")).toBe(true);
+    expect(held("thread-report-cancel")).toBe(true);
+    expect(held("thread-report-msg_tv43_2")).toBe(true);
+    expect(held("thread-report-retry")).toBe(false);
+  });
+
+  test("a conversation with no offer: Maison Awa · Gounghin, « Revenir à ma recherche » under « Envoyer » (F39)", async () => {
+    await show("B09-conversation-sans-offre");
+    expect(screen.getByTestId("thread-branch").props.children).toBe("Maison Awa");
+    expect(screen.queryByTestId("thread-offer")).toBeNull();
+    expect(screen.getByTestId("thread-back-request").props.accessibilityLabel).toBe(tb("thread.backRequest"));
+  });
+});
+
 describe("B07 and B09 rebuilt from handoff 4's part 3 (slice 8.3b)", () => {
   const held = (id: string) =>
     (screen.getByTestId(id).props.accessibilityState as { disabled?: boolean } | undefined)?.disabled === true;
