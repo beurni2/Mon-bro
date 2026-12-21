@@ -1,9 +1,11 @@
 // The city and its zones as a buyer chooses them, shared by B03 (steps 1 and 2), Mes préférences and
 // a guest's zones on the phone. The city: its field with the pin, which opens the list of cities
 // below it, one choice each (sheet 08's single choice), an inactive one with "Localité non
-// desservie" under its name; focus goes back to the field once the list closes (T51). The zones:
-// the search, then the city's open zones as boxes (sheet 05), or "Aucune zone trouvée" with the way
-// to clear the search. Built from the components; each screen's own frame says where they sit.
+// desservie" under its name; focus goes back to the field once the list closes (T51). Handoff 4's
+// part 5 draws it in Mes préférences and a guest's zones as an outlined button, the pin and the
+// city's name centred (F24, F26: `look="button"`). The zones: the search as a field under its label
+// (part 3's F18, part 4's F16, part 5's F23, F24, F26), then the city's open zones as boxes
+// (sheet 05), or "Aucune zone trouvée" with the way to clear the search.
 // Espace Pro's M01 / Première boutique uses the same picker for its city and its one zone, in its
 // own words (`words`).
 import { type ComponentRef, useRef } from "react";
@@ -11,11 +13,12 @@ import { Pressable, StyleSheet, View } from "react-native";
 
 import { tb } from "../copy/index.ts";
 import { useFocusOnClose } from "../ui/a11y.ts";
+import { Button } from "../ui/Button.tsx";
 import { Card } from "../ui/Card.tsx";
 import { CheckRow, RadioRow } from "../ui/Choice.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
-import { SearchField, TextField } from "../ui/TextField.tsx";
+import { TextField } from "../ui/TextField.tsx";
 import { color, hairline, radius, touch } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 
@@ -53,12 +56,16 @@ export type CityPickerProps = {
   hint?: string | undefined;
   /** A save is under way: the field waits for its answer. */
   busy: boolean;
+  /** The cities' read failed or waits for a connection: its panel says so, so no "Chargement…". */
+  stopped?: boolean | undefined;
   /** The testIDs' prefix: `<id>-city`, `<id>-cities`, `<id>-city-<city>`. */
   id: string;
   words?: PickerWords | undefined;
   /** The testIDs' kind: "city" by default (`<id>-<kind>`, `<id>-<kind>-<place>`, and the list's
    * `<id>-cities` or `<id>-<kind>s`). */
   kind?: string | undefined;
+  /** "field" (B03's step 1, M01: the default) or "button" (handoff 4's part 5, F24 and F26). */
+  look?: "field" | "button" | undefined;
 };
 
 export function CityPicker({
@@ -70,31 +77,50 @@ export function CityPicker({
   error,
   hint,
   busy,
+  stopped,
   id,
   words,
   kind,
+  look = "field",
 }: CityPickerProps) {
   const field = useRef<ComponentRef<typeof Pressable>>(null);
   useFocusOnClose(open, field);
   const say = words ?? buyerWords();
   const name = kind ?? "city";
+  const chosen = city?.name ?? (cities || stopped ? say.none : say.loading);
+  const spoken = say.field(city?.name ?? say.none);
   return (
     <View style={styles.stack}>
       <Txt variant="strong">{say.label}</Txt>
-      <Pressable
-        ref={field}
-        onPress={cities && !busy ? onOpen : undefined}
-        accessibilityRole="button"
-        accessibilityLabel={say.field(city?.name ?? say.none)}
-        accessibilityState={{ expanded: open, disabled: !cities || busy }}
-        testID={`${id}-${name}`}
-        style={[styles.field, error ? styles.invalid : null]}
-      >
-        <Icon name="pin" color={color.ink} />
-        <Txt tone={city ? "ink" : "secondary"} style={styles.grow}>
-          {cities ? (city?.name ?? say.none) : say.loading}
-        </Txt>
-      </Pressable>
+      {look === "button" ? (
+        <Button
+          ref={field}
+          kind="secondary"
+          icon="pin"
+          label={chosen}
+          spoken={spoken}
+          expanded={open}
+          invalid={Boolean(error)}
+          disabled={!cities || busy}
+          onPress={onOpen}
+          testID={`${id}-${name}`}
+        />
+      ) : (
+        <Pressable
+          ref={field}
+          onPress={cities && !busy ? onOpen : undefined}
+          accessibilityRole="button"
+          accessibilityLabel={spoken}
+          accessibilityState={{ expanded: open, disabled: !cities || busy }}
+          testID={`${id}-${name}`}
+          style={[styles.field, error ? styles.invalid : null]}
+        >
+          <Icon name="pin" color={color.ink} />
+          <Txt tone={city ? "ink" : "secondary"} style={styles.grow}>
+            {chosen}
+          </Txt>
+        </Pressable>
+      )}
       {open && cities ? (
         <View
           accessibilityRole="radiogroup"
@@ -135,13 +161,11 @@ export type ZoneBoxesProps = {
   onToggle: (zoneId: string) => void;
   search: string;
   onSearch: (text: string) => void;
-  /** A read failed: its panel says so, so no "Chargement…" line. */
+  /** The zones' read failed or waits for a connection: its panel says so, so no "Chargement…" line,
+   * and the search is held, dashed, with no zone to search (part 5's F23). */
   stopped: boolean;
   /** The testIDs' prefix: `<id>-zones-search`, `<id>-zone-<zone>`, `<id>-zones-not-found`. */
   id: string;
-  /** The search as a field under its label, with no magnifier, as handoff 4's part 3 draws B07's
-   * zones to add (F18); the magnifier's field otherwise. */
-  labelled?: boolean | undefined;
   /** The zones' list in a card of its own under the field (handoff 4's part 4 F16). */
   listInCard?: boolean | undefined;
 };
@@ -155,24 +179,21 @@ export function ZoneBoxes({
   onSearch,
   stopped,
   id,
-  labelled,
   listInCard,
 }: ZoneBoxesProps) {
   return (
     <>
-      {labelled ? (
-        <TextField
-          label={tb("prefs.zonesSearch")}
-          placeholder={tb("prefs.zonesSearch")}
-          value={search}
-          onChange={onSearch}
-          autoCapitalize="sentences"
-          returnKeyType="search"
-          testID={`${id}-zones-search`}
-        />
-      ) : (
-        <SearchField label={tb("prefs.zonesSearch")} value={search} onChange={onSearch} testID={`${id}-zones-search`} />
-      )}
+      <TextField
+        label={tb("prefs.zonesSearch")}
+        placeholder={tb("prefs.zonesSearch")}
+        value={search}
+        onChange={onSearch}
+        autoCapitalize="sentences"
+        autoCorrect={false}
+        returnKeyType="search"
+        held={zones === null && stopped}
+        testID={`${id}-zones-search`}
+      />
       {zones === null ? (
         stopped ? null : (
           <Txt variant="sub">{tb("prefs.loading")}</Txt>

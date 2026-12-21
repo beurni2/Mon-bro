@@ -5,6 +5,7 @@
 // - No zone can't continue (F15), and nothing is sent.
 // - The guest's zones come back once (B01 / Invité de retour, F13), never to the next account.
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, renderRouter, screen, testRouter, waitFor } from "expo-router/testing-library";
 
 import { queryClient } from "../src/api/client.ts";
@@ -351,6 +352,46 @@ test("a name the API refuses is said on the field; the interests chosen are save
   ]);
 });
 
+test("offline before the zones are read (F23): the panel and the held search, not a wait without end; back online, the boxes", async () => {
+  signedIn();
+  world.profile = { ...newAccount(), display_name: "Awa" };
+  // The first try fails, and the phone goes offline before the next: the read waits, with no error.
+  reply("GET /v1/zones", new TypeError("Network request failed"));
+  await renderRouter(app, { initialUrl: "/preferences" });
+  await fireEvent.press(await screen.findByTestId("prefs-continue"));
+  expect(await screen.findByTestId("prefs-zones")).toBeTruthy();
+  await act(() => {
+    onlineManager.setOnline(false);
+  });
+  expect(await screen.findByTestId("prefs-stopped", {}, { timeout: 8000 })).toBeTruthy();
+  expect(screen.getByText(tb("prefs.offlineTitle"))).toBeTruthy();
+  expect(screen.queryByText(tb("prefs.loading"))).toBeNull();
+  expect(screen.getByTestId("prefs-zones-search").props.editable).toBe(false);
+  expect(screen.getByText(tb("prefs.offlineReason"))).toBeTruthy();
+  expect(screen.getByTestId("prefs-zones-save").props.accessibilityState).toMatchObject({ disabled: true });
+
+  await act(() => {
+    onlineManager.setOnline(true);
+  });
+  expect(await screen.findByTestId("prefs-zone-zone_gounghin")).toBeTruthy();
+  expect(screen.queryByTestId("prefs-stopped")).toBeNull();
+}, 15_000);
+
+test("offline before the cities are read: step 1's panel, the city to choose and no « Chargement… »", async () => {
+  signedIn();
+  world.profile = { ...newAccount(), display_name: "Awa" };
+  reply("GET /v1/localities", new TypeError("Network request failed"));
+  await renderRouter(app, { initialUrl: "/preferences" });
+  expect(await screen.findByTestId("prefs-name")).toBeTruthy();
+  await act(() => {
+    onlineManager.setOnline(false);
+  });
+  expect(await screen.findByTestId("prefs-stopped", {}, { timeout: 8000 })).toBeTruthy();
+  expect(screen.queryByText(tb("prefs.loading"))).toBeNull();
+  expect(screen.getByTestId("prefs-city").props.accessibilityState).toMatchObject({ disabled: true });
+  expect(screen.getByText(tb("prefs.offlineReason"))).toBeTruthy();
+}, 15_000);
+
 test("the zones can't be read: the panel, then Réessayer reads them again", async () => {
   signedIn();
   world.profile = { ...newAccount(), display_name: "Awa" };
@@ -359,6 +400,10 @@ test("the zones can't be read: the panel, then Réessayer reads them again", asy
   await fireEvent.press(await screen.findByTestId("prefs-continue"));
   expect(await screen.findByTestId("prefs-stopped", {}, { timeout: 8000 })).toBeTruthy();
   expect(screen.getByText(tb("prefs.offlineBody"))).toBeTruthy();
+  // The phone doesn't say it's offline, so the held button says what to do instead (T52).
+  expect(screen.getByTestId("prefs-zones-save").props.accessibilityState).toMatchObject({ disabled: true });
+  expect(screen.getByText(tb("prefs.readOfflineBody"))).toBeTruthy();
+  expect(screen.queryByText(tb("prefs.offlineReason"))).toBeNull();
   await fireEvent.press(screen.getByTestId("prefs-retry"));
   expect(await screen.findByTestId("prefs-zone-zone_gounghin")).toBeTruthy();
   expect(screen.queryByTestId("prefs-stopped")).toBeNull();

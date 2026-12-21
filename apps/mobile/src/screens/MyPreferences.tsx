@@ -6,13 +6,17 @@
 //   and "Enregistrer mes préférences". F16's "Notifications" and "Confidentialité" cards wait for
 //   their routes (none in the contract; deletion is Stage 8, spec §32): left out, not dead ends
 //   (T53). "Modifier mon profil" opens the first name's field in its card, "Modifier mes zones"
-//   the city and its zones in theirs (built from the components, for the next handoff); changes
-//   say "Modification en cours" until they're saved. A zone Studio archived is named in the card.
+//   the city and its zones in theirs; changes say "Modification en cours" until they're saved. A
+//   zone Studio archived is named in the card.
+// - Handoff 4's part 5 draws the states F16 leaves out: the zones open in their card (F24: the city
+//   an outlined button, the search under its label, the count, "Modification en cours" on its pill),
+//   a zone archived (F25), and offline, with the last refresh and "Réessayer" outlined (F27).
+//   "Modifier mon profil" and "Modifier mes zones" are centred in their cards, as there.
 // - F17 · Modifications non enregistrées: leaving with changes, the changed card and the question.
 // - F18 · Récupération nécessaire: no route or answer in the contract asks for it yet, so it's a Lab
 //   state, with "Récupérer mon compte" disabled and its reason beside it, as B02 / Numéro perdu.
-// A guest's zones on the phone (Moi, invité → "Modifier mes zones") reuse the city and zones, with
-// no frame: built from the components.
+// A guest's zones on the phone (Moi, invité → "Modifier mes zones") reuse the city and zones, as
+// part 5's F26 draws them.
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
@@ -20,18 +24,18 @@ import { tb } from "../copy/index.ts";
 import { selectedLine } from "../prefs/words.ts";
 import { useAnnounce } from "../ui/a11y.ts";
 import { Button } from "../ui/Button.tsx";
-import { Card, FailurePanel, Notice, StatusCard } from "../ui/Card.tsx";
+import { Badge, Card, FailurePanel, Notice, StatusCard } from "../ui/Card.tsx";
 import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { TextField } from "../ui/TextField.tsx";
 import { color, hairline, radius } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 import { CityPicker, ZoneBoxes, type CityPickerProps, type ZoneBoxesProps } from "./Places.tsx";
-import { Action, Frame, type Frame as FrameProps } from "./Preferences.tsx";
+import { Action, Count, Frame, StoppedPanel, type Frame as FrameProps, type Stopped } from "./Preferences.tsx";
 import { StalePanel, type Stale } from "./Stale.tsx";
 
 /** The city and zones open for changes: the shared components' props, less their testID prefix. */
-export type ZonesEditor = Omit<CityPickerProps, "id" | "busy" | "hint"> &
+export type ZonesEditor = Omit<CityPickerProps, "id" | "busy" | "hint" | "look" | "stopped"> &
   Omit<ZoneBoxesProps, "id" | "stopped"> & {
     /** The city chosen closed since it was listed, or has no open zone. */
     cityClosed: boolean;
@@ -51,7 +55,7 @@ function Editor({ editor, busy, stopped, id }: { editor: ZonesEditor; busy: bool
   const count = selectedLine(editor.selected.length);
   return (
     <>
-      <CityPicker {...editor} busy={busy} id={id} />
+      <CityPicker {...editor} busy={busy} stopped={stopped} id={id} look="button" />
       {editor.city === null ? null : editor.cityClosed ? (
         <Txt variant="sub" testID={`${id}-city-closed`}>
           {tb("settings.cityClosed")}
@@ -69,7 +73,7 @@ function Editor({ editor, busy, stopped, id }: { editor: ZonesEditor; busy: bool
           </FailurePanel>
         </>
       ) : count ? (
-        <Txt variant="sub">{count}</Txt>
+        <Count>{count}</Count>
       ) : null}
     </>
   );
@@ -101,6 +105,8 @@ export type OverviewProps = FrameProps & {
   archived: string | null;
   /** The city and zones, once "Modifier mes zones" is pressed. */
   editor: ZonesEditor | null;
+  /** The cities or the zones the open card needs couldn't be read. */
+  listStopped?: Stopped | null | undefined;
   onEditZones: () => void;
   /** The last save went through: "Tes préférences sont enregistrées." */
   saved: boolean;
@@ -117,7 +123,9 @@ export type OverviewProps = FrameProps & {
 /** F16 · Mes zones. */
 export function Overview(props: OverviewProps) {
   const { name, phoneSuffix, nameField, onEditName, city, zones, pending, archived, editor, onEditZones } = props;
-  const { saved, loading, busy, onSave } = props;
+  const { saved, loading, busy, onSave, listStopped } = props;
+  // The zones changed to another city's, not read: nothing could be saved yet.
+  const unread = pending && editor !== null && editor.zones === null;
   useAnnounce(saved ? "saved" : null, tb("settings.saved"));
   return (
     <Frame
@@ -131,7 +139,8 @@ export function Overview(props: OverviewProps) {
           onPress={onSave}
           busy={busy}
           offline={props.offline}
-          disabled={loading}
+          disabled={loading || unread}
+          unread={unread ? listStopped?.kind : undefined}
           testID="settings-save"
         />
       }
@@ -139,7 +148,9 @@ export function Overview(props: OverviewProps) {
       <Txt variant="title" accessibilityRole="header">
         {tb("settings.title")}
       </Txt>
-      {props.stale ? <StalePanel stale={props.stale} id="settings" /> : null}
+      {props.stale ? (
+        <StalePanel stale={props.stale} id="settings" look="notice" body={tb("pickup.offlineBody")} />
+      ) : null}
       {loading ? (
         props.stopped ? null : (
           <Txt variant="sub">{tb("prefs.loading")}</Txt>
@@ -170,11 +181,11 @@ export function Overview(props: OverviewProps) {
               last={!!nameField}
             />
             {nameField ? null : (
-              <Link
+              <Button
+                kind="text"
                 label={tb("settings.editProfile")}
-                chevron
-                role="button"
-                onPress={busy ? undefined : onEditName}
+                onPress={onEditName}
+                disabled={busy}
                 testID="settings-edit-name"
               />
             )}
@@ -182,30 +193,34 @@ export function Overview(props: OverviewProps) {
           <Card testID="settings-zones">
             <Txt variant="section">{tb("settings.zonesTitle")}</Txt>
             {editor ? (
-              <Editor editor={editor} busy={busy} stopped={Boolean(props.stopped)} id="settings" />
+              <Editor editor={editor} busy={busy} stopped={Boolean(listStopped)} id="settings" />
             ) : (
               <>
                 {city ? <Txt variant="sub">{city}</Txt> : null}
                 {zones.length > 0 ? <Txt>{zones.join(" · ")}</Txt> : null}
               </>
             )}
-            {pending ? <Txt variant="sub">{tb("settings.pending")}</Txt> : null}
+            {pending ? <Badge label={tb("settings.pending")} testID="settings-pending" /> : null}
             {archived ? (
               <View style={styles.archived} testID="settings-archived">
-                <Txt variant="strong">{archived}</Txt>
+                <Txt variant="strong" accessibilityRole="header">
+                  {archived}
+                </Txt>
                 <Txt variant="sub">{tb("settings.archivedBody")}</Txt>
               </View>
             ) : null}
             {editor ? null : (
-              <Link
+              <Button
+                kind="text"
                 label={tb("settings.editZones")}
-                chevron
-                role="button"
-                onPress={busy ? undefined : onEditZones}
+                onPress={onEditZones}
+                disabled={busy}
                 testID="settings-edit-zones"
               />
             )}
           </Card>
+          {/* The zones open and their list not read: said under their card, not after the ones below it. */}
+          {listStopped ? <StoppedPanel stopped={listStopped} /> : null}
           <Notice>{tb("settings.zonesInfo")}</Notice>
           {props.voice}
           {saved ? (
@@ -328,15 +343,18 @@ export function Recovery({ onBack, onSupport }: { onBack: () => void; onSupport:
   );
 }
 
-export type GuestZonesProps = FrameProps & {
+export type GuestZonesProps = Omit<FrameProps, "stopped" | "offline"> & {
   editor: ZonesEditor;
+  /** The cities or the zones couldn't be read. */
+  listStopped?: Stopped | null | undefined;
   busy: boolean;
   onSave: () => void;
 };
 
-/** A guest's zones on this phone: built from the components, for the next handoff. */
+/** A guest's zones on this phone (part 5's F26). */
 export function GuestZones(props: GuestZonesProps): ReactNode {
-  const { editor, busy, onSave } = props;
+  const { editor, busy, onSave, listStopped } = props;
+  const unread = editor.city === null ? editor.cities === null : editor.zones === null;
   return (
     <Frame
       {...props}
@@ -348,16 +366,20 @@ export function GuestZones(props: GuestZonesProps): ReactNode {
           label={tb("prefs.zonesSave")}
           onPress={onSave}
           busy={busy}
-          disabled={editor.noCity || (editor.city !== null && editor.zones === null)}
+          disabled={editor.noCity || unread}
+          unread={unread ? listStopped?.kind : undefined}
           testID="guest-zones-save"
         />
       }
     >
-      <Txt variant="title" accessibilityRole="header">
-        {tb("settings.guestTitle")}
-      </Txt>
-      <Txt>{tb("settings.guestLead")}</Txt>
-      <Editor editor={editor} busy={busy} stopped={Boolean(props.stopped)} id="guest" />
+      <View style={styles.major}>
+        <Txt variant="title" accessibilityRole="header">
+          {tb("settings.guestTitle")}
+        </Txt>
+        <Txt variant="sub">{tb("settings.guestLead")}</Txt>
+      </View>
+      <Editor editor={editor} busy={busy} stopped={Boolean(listStopped)} id="guest" />
+      {listStopped ? <StoppedPanel stopped={listStopped} /> : null}
       {editor.noCity ? null : <Notice>{tb("settings.guestInfo")}</Notice>}
     </Frame>
   );
@@ -370,11 +392,12 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     flexWrap: "wrap",
     gap: 12,
-    paddingVertical: 12,
+    paddingVertical: 6,
   },
   rule: { borderBottomWidth: 1, borderBottomColor: hairline.card },
   value: { flexShrink: 1, textAlign: "right" },
-  archived: { gap: 4 },
+  archived: { gap: 8 },
+  major: { gap: 6 },
   sheet: {
     backgroundColor: color.surface,
     borderWidth: 1,
