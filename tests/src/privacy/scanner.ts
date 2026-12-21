@@ -15,9 +15,10 @@
 //   value, a phone number, a bearer token or a signed Storage URL (T13; ADR-022);
 // - storage: what only a signed URL or an object's place carries, the fake Storage's address
 //   (services/api/src/storage/testing.ts, `storage.invalid`), a URL's token, a private object's path
-//   (`pending/upl…`, `checked/upl…`) or the private bucket's name, appears only where a signed URL
-//   belongs, as that kind of URL, of its own object (`SIGNED_URL_AT`): createUpload's `upload_url`
-//   for its caller, a signed upload URL of the pending object it names (`upload_id`); a branch
+//   (`pending/upl…`, `checked/upl…`, `voice/rec…`) or the private bucket's name, appears only where a
+//   signed URL belongs, as that kind of URL, of its own object (`SIGNED_URL_AT`): createUpload's
+//   `upload_url` for its caller, a signed upload URL of the pending object it names (`upload_id`), and
+//   createIntentGuidanceRecording's, of the recording it names (`recording_id`, at `voice/`); a branch
 //   photo's `url` for those who read the branch or its dossier, a signed read URL of that photo's
 //   checked copy (its `id`), and for the storefront, of a checked copy (the storefront shows no id);
 //   a catalog proposal's photo's `url` for the branch's staff or Studio's admin, the same way;
@@ -525,6 +526,19 @@ const AUDIENCES: Readonly<
     "IntentGuidanceTerms.max_total_xof": ["value", "source", "confirmation_required"],
     GuidanceRequirement: ["value", "importance", "source", "confirmation_required"],
     GuidanceCandidate: ["entry", "registrations"],
+    // The account's own consent, its recording's signed URL and the transcript, to its owner alone (T70).
+    VoiceConsent: [
+      "state",
+      "disclosure_version",
+      "given_version",
+      "current",
+      "given_at",
+      "withdrawn_at",
+      "server_time",
+    ],
+    VoiceRecordingTicket: ["recording_id", "upload_url", "headers", "expires_at", "server_time"],
+    "VoiceRecordingTicket.headers": ["name", "value"],
+    VoiceTranscript: ["recording_id", "text", "server_time"],
     Category: ["id", "name", "parent_id"],
     ...SCANNED_CARD,
     ...SCANNED_VALUES,
@@ -1415,7 +1429,7 @@ const STORAGE_HOST = normalized(new URL(FAKE_STORAGE_BASE).host);
 const STORAGE_MARKS: readonly { readonly label: string; readonly found: (flat: string) => boolean }[] = [
   { label: "the fake Storage's address", found: (flat) => flat.includes(STORAGE_HOST) },
   { label: "a signed URL's token", found: (flat) => /[?&]token=/u.test(flat) },
-  { label: "a private object's path", found: (flat) => /(?:pending|checked)\/upl/u.test(flat) },
+  { label: "a private object's path", found: (flat) => /(?:pending|checked)\/upl|voice\/rec/u.test(flat) },
   { label: "the private bucket's name", found: (flat) => flat.includes(normalized(PRIVATE_BUCKET.id)) },
 ];
 
@@ -1429,6 +1443,11 @@ const SIGNED_FORMS = {
   // For the uploader's one PUT of a pending object (ADR-010).
   upload: new RegExp(
     `^${escaped(FAKE_STORAGE_BASE)}/object/upload/sign/${PRIVATE_BUCKET.id}/pending/(${ID})\\?${TOKEN}$`,
+    "u",
+  ),
+  // For a buyer's one PUT of a recording (ADR-060): at its own place, `voice/<recording id>`.
+  voice: new RegExp(
+    `^${escaped(FAKE_STORAGE_BASE)}/object/upload/sign/${PRIVATE_BUCKET.id}/voice/(rec_[A-Za-z0-9_-]{1,64})\\?${TOKEN}$`,
     "u",
   ),
   // To read the worker's checked copy, an hour long (a branch's photo).
@@ -1565,6 +1584,10 @@ const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   // Slice 3: the buyer's own uploads, and their requests' photos (each its own checked copy) and product
   // image's squares, to the buyer alone (T14).
   createMyUpload: [{ audience: "self", path: ["upload_url"], kind: "upload", object: { sibling: "upload_id" } }],
+  // Slice 4: a recording's URL, for its buyer, of the recording its sibling names.
+  createIntentGuidanceRecording: [
+    { audience: "self", path: ["upload_url"], kind: "voice", object: { sibling: "recording_id" } },
+  ],
   createIntent: intentUrls(),
   getIntent: intentUrls(),
   renewIntent: intentUrls(),

@@ -15,16 +15,18 @@ export interface BucketSpec {
 
 /**
  * Pending uploads, the worker's checked copies, verification documents, branch photos (a published
- * storefront's have a public copy too: ADR-056), and the catalog's original photographs (ADR-046): read only through the
- * short-lived URLs the API signs after its check (T14). Its size and types are the contract's
- * `UploadCreate` and `CatalogImageUploadRequest` together (buckets.test.ts holds them so), so Storage
- * refuses at the door what the API would refuse.
+ * storefront's have a public copy too: ADR-056), the catalog's original photographs (ADR-046), and voice
+ * recordings while they're transcribed (`voice/<id>`, ADR-060): read only through the short-lived URLs the
+ * API signs after its check, or by the API itself (T14). Its size and types are the contract's
+ * `UploadCreate`, `CatalogImageUploadRequest` and `VoiceRecordingCreate` together (buckets.test.ts holds
+ * them so), so Storage refuses at the door a type the API would refuse; the API reads a recording up to its
+ * own limit, 1 MB.
  */
 export const PRIVATE_BUCKET: BucketSpec = {
   id: "monbro-private",
   public: false,
   fileSizeLimit: 10_000_000,
-  allowedMimeTypes: ["image/jpeg", "image/png", "image/webp", "application/pdf"],
+  allowedMimeTypes: ["image/jpeg", "image/png", "image/webp", "application/pdf", "audio/mp4"],
 };
 
 /**

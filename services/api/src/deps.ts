@@ -4,6 +4,7 @@ import type { Sql } from "postgres";
 import type { AuthConfig } from "./auth/config.ts";
 import type { EmbeddingAdapter } from "./ai/embedding.ts";
 import type { LanguageAdapter } from "./ai/language.ts";
+import type { SpeechAdapter } from "./ai/speech.ts";
 import type { SmsAdapter } from "./auth/sms.ts";
 import type { StorageAdapter } from "./storage/supabase.ts";
 import type { Clock, Environment } from "./time/clock.ts";
@@ -28,4 +29,6 @@ export interface Deps {
    * the test adapter, `fake`, until slice 7c, as the worker's.
    */
   readonly embedding: EmbeddingAdapter;
+  /** The speech model's adapter (./ai/speech.ts; ADR-049), for a recording's transcription: the test adapter, `fake`, until slice 7c. */
+  readonly speech: SpeechAdapter;
 }

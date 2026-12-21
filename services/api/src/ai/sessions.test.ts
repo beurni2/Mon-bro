@@ -316,6 +316,11 @@ describe("a session's terms", () => {
     );
     expect(retrievalChanged(wifiOn, wifiRequired)).toBe(true);
     expect(retrievalChanged(terms, ok(applied(terms, { kind: "clear", field: "product" }, inCategory)))).toBe(true);
+    // A product heard, then tapped: it filters from then on (T70), so the candidates are found again.
+    const product = terms.product;
+    if (product === undefined) throw new Error("withFamily names a product");
+    const heard: Terms = { ...terms, product: { ...product, source: "inferred", confirmation_required: true } };
+    expect(retrievalChanged(heard, terms)).toBe(true);
   });
 });
 

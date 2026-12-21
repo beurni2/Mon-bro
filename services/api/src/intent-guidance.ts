@@ -124,8 +124,8 @@ const QUERY_EMBEDDING_TIMEOUT_MS = 5_000;
  */
 const MEANING_DISTANCE = 0.75;
 
-/** A session's row, as the operations read it. */
-interface SessionRow {
+/** A session's row, as the operations read it (./voice.ts reads it too). */
+export interface SessionRow {
   readonly id: string;
   readonly user_id: string;
   readonly mode: string;
@@ -148,7 +148,7 @@ interface Kept {
 }
 
 /** A session's row, `FOR UPDATE` when `lock`. */
-function sessionRows(tx: postgres.TransactionSql, id: string, lock: boolean) {
+export function sessionRows(tx: postgres.TransactionSql, id: string, lock: boolean) {
   return tx<SessionRow[]>`
     SELECT id, user_id, mode, status, version, terms, step, candidates, extra_zone_ids, messages_left,
            (EXTRACT(EPOCH FROM created_at) * 1000000)::int8::text AS created_us,
@@ -159,12 +159,12 @@ function sessionRows(tx: postgres.TransactionSql, id: string, lock: boolean) {
 }
 
 /** The status a session reads at `now`: expired once its expiry has passed, whatever its row says (T1). */
-function statusAt(row: Pick<SessionRow, "status" | "expires_us">, now: ServerNow): string {
+export function statusAt(row: Pick<SessionRow, "status" | "expires_us">, now: ServerNow): string {
   if ((ENDED as readonly string[]).includes(row.status)) return row.status;
   return now.epochMicroseconds >= BigInt(row.expires_us) ? "expired" : row.status;
 }
 
-function callerId(request: FastifyRequest): string {
+export function callerId(request: FastifyRequest): string {
   const actor = request.authenticated?.actor;
   return actor?.kind === "person" ? actor.userId : "";
 }
@@ -173,7 +173,7 @@ function callerId(request: FastifyRequest): string {
  * The session's buyer and mode, read without a lock, and the policy on them (`guidance.own`), on this
  * mode's route: none, another buyer's or another mode's, NOT_FOUND (T7, T66).
  */
-async function mayAtSession(
+export async function mayAtSession(
   deps: Deps,
   tx: postgres.TransactionSql,
   request: FastifyRequest,
@@ -265,6 +265,8 @@ function predicateTerms(requirements: readonly SessionRequirement[], schema: rea
  * order, then id: a variant chosen, itself if it meets the required requirements and allows the
  * condition; a family, its published variants that do; a category alone, its published families (none
  * contradicting a requirement on what they state) and variants (meeting them), its subcategories' too.
+ * A value that waits for the buyer's tap (`confirmation_required`: heard, inferred) filters nothing: a
+ * product waiting, its category's entries, as a requirement or a condition waiting (T67, T70).
  * Nothing here is counted, and a match grants nothing (T65).
  */
 async function matching(
@@ -273,17 +275,19 @@ async function matching(
   product: ProductFacts | null,
   schema: readonly Attribute[] | null,
 ): Promise<CandidateFacts[]> {
-  if (terms.product === undefined && terms.category === undefined) return [];
+  const named = terms.product?.confirmation_required === false ? terms.product : undefined;
+  const category = terms.category?.id ?? (terms.product === undefined ? undefined : product?.categoryId);
+  if (named === undefined && category === undefined) return [];
   const required = predicateTerms(terms.requirements, schema ?? []);
   const wanted =
     terms.condition === undefined || terms.condition.confirmation_required ? "either" : terms.condition.value;
   const scope =
-    terms.product !== undefined && product?.kind === "variant"
-      ? tx`s.entry_id = ${terms.product.entry_id}`
-      : terms.product !== undefined
-        ? tx`s.family_id = ${terms.product.entry_id}`
+    named !== undefined && product?.kind === "variant"
+      ? tx`s.entry_id = ${named.entry_id}`
+      : named !== undefined
+        ? tx`s.family_id = ${named.entry_id}`
         : tx`s.category_id IN (SELECT c.id FROM app.category c LEFT JOIN app.category up ON up.id = c.parent_id
-                               WHERE ${terms.category?.id ?? ""} IN (c.id, c.parent_id, up.parent_id))`;
+                               WHERE ${category ?? ""} IN (c.id, c.parent_id, up.parent_id))`;
   const rows = await tx<{ entry_id: string; attributes: ValueInput[] }[]>`
     SELECT s.entry_id, v.attributes
     FROM app.catalog_search s
@@ -411,19 +415,27 @@ async function sessionOf(
     ORDER BY z.name COLLATE app.fr, z.id`;
   const byKey = new Map(schema.map((attribute) => [attribute.key, attribute]));
   // While the account's model call reads a message of this session, it reads `understanding` (the
-  // contract's GuidanceStatus), from the lease alone: nothing is written for it.
+  // contract's GuidanceStatus), from the lease alone: nothing is written for it. A transcription's lease
+  // (./voice.ts) reads no words of the session's.
   const status = statusAt(row, now);
-  const [reading] = (ENDED as readonly string[]).includes(status)
-    ? []
-    : await tx`
-        SELECT 1 FROM app.ai_call WHERE session_id = ${row.id} AND lease_until > ${pgInstant(now.epochMicroseconds)}`;
+  const open = !(ENDED as readonly string[]).includes(status);
+  const [reading] = open
+    ? await tx`
+        SELECT 1 FROM app.ai_call
+        WHERE session_id = ${row.id} AND recording_id IS NULL AND lease_until > ${pgInstant(now.epochMicroseconds)}`
+    : [];
+  // The microphone, while the session is open with a message left to send a transcript as, and the voice
+  // workflow may run (T69).
+  const [voice] =
+    open && row.messages_left > 0
+      ? await tx<{ on: boolean }[]>`SELECT app.ai_available('ai_voice', ${pgInstant(now.epochMicroseconds)}) AS on`
+      : [];
   return {
     id: row.id,
     version: row.version,
     status: reading === undefined ? status : "understanding",
     step,
-    // Voice comes with slice 4: until then the microphone is never offered.
-    voice_available: false,
+    voice_available: voice?.on === true,
     messages_left: row.messages_left,
     created_at: contractInstant(BigInt(row.created_us)),
     expires_at: contractInstant(BigInt(row.expires_us)),
@@ -494,7 +506,7 @@ class TurnRefused extends Error {
  * The account's turn at each limit of `scopes`, in one transaction before the command's: all taken, or
  * the first refusal and none (./read-limits.ts). A committed key's replay passes.
  */
-async function turnAt(
+export async function turnAt(
   deps: Deps,
   userId: string,
   scopes: readonly ReadScope[],
@@ -845,6 +857,8 @@ interface LeaseTaken {
   readonly startedAt: string;
   /** The buyer's words without contact details (T68), as everything after the lease reads them. */
   readonly words: string;
+  /** Whether the words came from one of the session's transcribed recordings: then T70's confirmations apply. */
+  readonly spoken: boolean;
 }
 
 /** What the call reads: the session as leased, the context, and the cache's answer. */
@@ -857,6 +871,7 @@ interface Leased {
   readonly heard: Heard;
   readonly key: Buffer;
   readonly hit: Interpretation | null;
+  readonly spoken: boolean;
 }
 
 /** What `contextFor` found the words name, and what only their meaning found. */
@@ -997,9 +1012,26 @@ async function contextFor(
 }
 
 /**
+ * The session's own transcribed recording a message names (`recording_id`; T70; ./voice.ts), locked
+ * `FOR SHARE` after the session (ADR-064): whether it's there. Another session's, a pending one or none at
+ * all answer alike, as missing.
+ */
+async function transcribedFor(
+  tx: postgres.TransactionSql,
+  row: Pick<SessionRow, "id" | "user_id">,
+  recordingId: string,
+): Promise<boolean> {
+  const [found] = await tx`
+    SELECT 1 FROM app.voice_recording
+    WHERE id = ${recordingId} AND session_id = ${row.id} AND user_id = ${row.user_id} AND state = 'transcribed'
+    FOR SHARE`;
+  return found !== undefined;
+}
+
+/**
  * The lease's transaction (step 1 of docs/plans/stage-2a-messages.md section 2): a committed answer
  * under the key replays; the session locked, then the clock (T1); the version, the expiry, the session's
- * end and its messages left; a recording (none before slice 4); the workflow and the month (the session
+ * end and its messages left; a recording, the session's own transcribed one (T70); the workflow and the month (the session
  * `failed`, committed, AI_UNAVAILABLE); then the account's one call (FQ98). The query's vector, the
  * context and the cache come after it (`prepared`), with no lock held.
  */
@@ -1031,8 +1063,10 @@ async function leaseCall(
     const status = statusAt(row, now);
     if (status === "expired") return refusing("SESSION_EXPIRED");
     if ((ENDED as readonly string[]).includes(status) || row.messages_left === 0) return refusing("STATE_CONFLICT");
-    // A transcript's recording comes with slice 4: until then the session has none.
-    if (body.recording_id !== undefined) return refusing("NOT_FOUND", { param: "recording_id" });
+    // The words from a transcript: the session's own recording, transcribed (T70; ADR-064's order).
+    if (body.recording_id !== undefined && !(await transcribedFor(tx, row, body.recording_id))) {
+      return refusing("NOT_FOUND", { param: "recording_id" });
+    }
     const [available] = await tx<{ on: boolean }[]>`SELECT app.ai_available('ai_request_guidance', ${at}) AS on`;
     if (available?.on !== true) {
       // The workflow is off or the month stopped while the session was open (T69): it fails, its terms
@@ -1049,20 +1083,26 @@ async function leaseCall(
       RETURNING 1`;
     if (taken.length === 0) {
       const [held] = await tx<
-        { session_id: string; idempotency_key: string; request_sha256: Buffer; left_us: string }[]
+        {
+          session_id: string;
+          recording_id: string | null;
+          idempotency_key: string;
+          request_sha256: Buffer;
+          left_us: string;
+        }[]
       >`
-        SELECT session_id, idempotency_key, request_sha256,
+        SELECT session_id, recording_id, idempotency_key, request_sha256,
                (EXTRACT(EPOCH FROM lease_until - ${at}::timestamptz) * 1000000)::int8::text AS left_us
         FROM app.ai_call WHERE user_id = ${row.user_id}`;
       if (held === undefined) throw new Error("intent-guidance: a lease refused with none held");
-      if (held.session_id === row.id && held.idempotency_key === receipt.key) {
+      if (held.session_id === row.id && held.recording_id === null && held.idempotency_key === receipt.key) {
         return held.request_sha256.equals(receipt.hash) ? refusing("STATE_CONFLICT") : refusing("IDEMPOTENCY_MISMATCH");
       }
       const seconds = Math.max(1, Math.ceil(Number(held.left_us) / 1_000_000));
       return refusing("RATE_LIMITED", { retry_after_seconds: seconds });
     }
     // The words cleaned before anything reads them, the catalog's search and the embedding included (T68).
-    return { row, startedAt: at, words: withoutContactDetails(body.text) };
+    return { row, startedAt: at, words: withoutContactDetails(body.text), spoken: body.recording_id !== undefined };
   });
 }
 
@@ -1148,7 +1188,15 @@ async function prepared(deps: Deps, taken: LeaseTaken, usages: Usage[]): Promise
     const [hit] = await tx<{ answer: Interpretation }[]>`
       SELECT answer FROM app.ai_cache
       WHERE key = ${key} AND user_id = ${owner.userId} AND session_id = ${owner.sessionId} AND expires_at > ${at}`;
-    return { row: taken.row, startedAt: taken.startedAt, context, heard, key, hit: hit?.answer ?? null };
+    return {
+      row: taken.row,
+      startedAt: taken.startedAt,
+      context,
+      heard,
+      key,
+      hit: hit?.answer ?? null,
+      spoken: taken.spoken,
+    };
   });
 }
 
@@ -1291,7 +1339,7 @@ async function applyWords(
       const attributes = await categorySchema(tx, categoryId);
       if (attributes !== null) schemas.set(categoryId, attributes);
     }
-    const merged = interpreted(row.terms, said, { current, proposed, schemas });
+    const merged = interpreted(row.terms, said, { current, proposed, schemas }, leased.spoken);
     const schema =
       merged.product !== null
         ? [...merged.product.schema]

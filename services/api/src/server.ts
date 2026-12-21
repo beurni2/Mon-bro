@@ -8,6 +8,7 @@
 
 import { fakeEmbedding } from "./ai/embedding.ts";
 import { fakeLanguage } from "./ai/language.ts";
+import { fakeSpeech } from "./ai/speech.ts";
 import { buildApp } from "./app.ts";
 import { readAuthConfig } from "./auth/config.ts";
 import { devTestNumbers } from "./auth/sms.ts";
@@ -28,7 +29,18 @@ const clock = await prepareClock(environment, sql);
 // Every role is the test adapter until slice 7c's Cloudflare adapter (./ai/models.ts; FQ93).
 const language = fakeLanguage();
 const embedding = fakeEmbedding();
-const app = buildApp({ sql, clock, auth, sms: devTestNumbers(auth), environment, storage, language, embedding });
+const speech = fakeSpeech();
+const app = buildApp({
+  sql,
+  clock,
+  auth,
+  sms: devTestNumbers(auth),
+  environment,
+  storage,
+  language,
+  embedding,
+  speech,
+});
 const port = Number(process.env["PORT"] ?? "8080");
 await app.listen({ host: "0.0.0.0", port });
 

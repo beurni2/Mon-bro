@@ -19,6 +19,7 @@ const deps: Deps = {
   storage: kit.storage,
   language: kit.language,
   embedding: kit.embedding,
+  speech: kit.speech,
 };
 const OPERATION = "testReplay";
 
