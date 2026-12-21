@@ -184,18 +184,21 @@ export function FailurePanel({
 }
 
 /** A card that leads somewhere: its title and line, the forward chevron at its end (handoff 2's
- * F12, "Actions commerciales"). The whole card is the 48-point target. */
+ * F12, "Actions commerciales"). The whole card is the 48-point target. `tag`, a status in words on
+ * its pill between the title and the line (handoff 4's part 4 F08: « Conversation fermée »). */
 export function ActionCard({
   title,
   line,
   onPress,
   spoken,
   lineSpoken,
+  tag,
   testID,
 }: {
   title: string;
   line: string;
   onPress: () => void;
+  tag?: string | undefined;
   /** What a screen reader says for the line, when its date is shortened on the screen (T4). */
   lineSpoken?: string | undefined;
   /** What a screen reader says for the title, when the title's characters don't read well (M21's
@@ -207,12 +210,13 @@ export function ActionCard({
     <Pressable
       onPress={onPress}
       accessibilityRole="link"
-      accessibilityLabel={`${spoken ?? title}. ${lineSpoken ?? line}`}
+      accessibilityLabel={[spoken ?? title, ...(tag ? [tag] : []), lineSpoken ?? line].join(". ")}
       testID={testID}
       style={({ pressed }) => [styles.card, styles.action, pressed && styles.pressed]}
     >
       <View style={styles.actionText}>
         <Txt variant="strong">{title}</Txt>
+        {tag ? <Badge label={tag} {...(testID ? { testID: `${testID}-tag` } : {})} /> : null}
         <Txt variant="sub">{line}</Txt>
       </View>
       <Icon name="forward" color={color.ink} />

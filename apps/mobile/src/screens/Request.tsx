@@ -16,6 +16,15 @@
 // the product archived since, being read, stopped, not there (T7), and shown from memory when a
 // read again stopped (offline with the time of the last answer, T52, or failed). The frames'
 // "RCH-4827" has no field in the contract (FQ48): the version is said alone.
+// Rebuilt from handoff 4's part 4 (slice 8.4a, docs/plans/stage-2a-app-frames.md): F05 to F11, F14,
+// F15 and F18 to F20. A command's result, a request changed since and a try with no answer above the
+// title (F14, F15, F19, F20; « Aucune boutique ne peut répondre maintenant » under the status, F18), in
+// part 3's notice look; the offers on a plain card, its tag beside the title and « Comparer les
+// offres » an outlined button (F07, F11); the history's « Voir les offres reçues » and « Contacter
+// l’aide » outlined buttons (F09, F10, F18); a closed conversation's tag (F08); offline, or while a
+// try's end is unknown, every command that would change the request held but the way to send that
+// try again (F05, F20), with the time of the last read under a try with no answer (F20); not there,
+// « Revenir à Recherches » in the dock (F06).
 import { formatDateTime, formatFullDateTime } from "@monbro/domain/format";
 import { StyleSheet, View } from "react-native";
 
@@ -25,11 +34,21 @@ import { tb } from "../copy/index.ts";
 import { countText } from "../requests/terms.ts";
 import { Button } from "../ui/Button.tsx";
 import { ActionCard, Badge, Card, FailurePanel, StatusCard } from "../ui/Card.tsx";
+import { Icon } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
 import { shownReference, spokenReference } from "../ui/reference.ts";
 import { Screen, useLabAnchor } from "../ui/Screen.tsx";
+import { color } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
-import { ActiveCommands, ManageNoticePanel, Reopened, type OpenerRef, type RequestManage } from "./Manage.tsx";
+import {
+  ActiveCommands,
+  commandWaits,
+  ManageNoticePanel,
+  Reopened,
+  type OpenerRef,
+  type RequestManage,
+  triesUnknown,
+} from "./Manage.tsx";
 import { DateLine, PrivateBudget, ZonesLine } from "./Publish.tsx";
 import { StalePanel, type Stale } from "./Stale.tsx";
 
@@ -55,9 +74,10 @@ function Received({ count, onCompare }: { count: number; onCompare?: (() => void
             ? tb("mine.receivedOne")
             : tb("mine.received", { count: countText(count) })}
       </Txt>
-      {/* B09 (part 6b): the offers received stay readable in the request's history. */}
+      {/* B09 (part 6b): the offers received stay readable in the request's history; an outlined button
+          (part 4's F09, F18). */}
       {count > 0 && onCompare ? (
-        <Link label={tb("compare.openHistory")} chevron onPress={onCompare} testID="request-compare" />
+        <Button kind="secondary" label={tb("compare.openHistory")} onPress={onCompare} testID="request-compare" />
       ) : null}
     </Card>
   );
@@ -69,6 +89,8 @@ export type ConversationRow = {
   id: string;
   title: string;
   spoken: string;
+  /** « Conversation fermée », once read-only (part 4's F08). */
+  tag?: string | undefined;
   line: { text: string; spoken: string };
   onPress: () => void;
 };
@@ -88,6 +110,7 @@ function Conversations({ rows }: { rows: readonly ConversationRow[] }) {
           key={row.id}
           title={row.title}
           spoken={row.spoken}
+          tag={row.tag}
           line={row.line.text}
           lineSpoken={row.line.spoken}
           onPress={row.onPress}
@@ -105,15 +128,30 @@ const versionOf = (revision: number, reference: string) =>
 /** B08 · Ma recherche while it's read, when the read stopped, or when it isn't there (T7). */
 export function RequestWaiting({
   onBack,
+  onList,
   stopped,
   onRetry,
 }: {
   onBack: () => void;
+  /** Not there: the dock's « Revenir à Recherches » (part 4's F06), when the top bar's back goes
+   * elsewhere (to the request, from its zones or its edit). */
+  onList?: (() => void) | undefined;
   stopped: RequestStopped;
   onRetry: () => void;
 }) {
   return (
-    <Screen title={tb("mine.detailTitle")} onBack={onBack} backLabel={tb("mine.backList")} tabbed testID="request">
+    <Screen
+      title={tb("mine.detailTitle")}
+      onBack={onBack}
+      backLabel={tb("mine.backList")}
+      tabbed
+      dock={
+        stopped.kind === "gone" ? (
+          <Button label={tb("mine.backList")} onPress={onList ?? onBack} testID="request-gone-back" />
+        ) : undefined
+      }
+      testID="request"
+    >
       {stopped.kind === "loading" ? (
         <Txt variant="sub" accessibilityLiveRegion="polite" testID="request-loading">
           {tb("mine.loading")}
@@ -125,6 +163,7 @@ export function RequestWaiting({
       ) : (
         <FailurePanel
           tone="stopped"
+          look="notice"
           icon={stopped.kind === "offline" ? "offline" : "warning"}
           title={stopped.kind === "offline" ? tb("mine.offlineTitle") : tb("mine.failedTitle")}
           retry={{ label: tb("mine.retry"), onPress: onRetry, testID: "request-retry" }}
@@ -171,6 +210,14 @@ export function Request({
   ].join(" · ");
   const published = dated("publishedAt", intent.created_at, now);
   const reopenedAt = state === "active" ? (manage?.reopenedAt ?? null) : null;
+  // Offline, or while a try's end is unknown, the commands that would change the request wait
+  // (part 4's F05, F20; T54), all but the way to send that try again.
+  const offline = stopped?.kind === "offline";
+  const held = commandWaits(manage, offline);
+  const notice = manage?.notice ?? null;
+  // « Aucune boutique ne peut répondre maintenant » reads under the status (F18); every other
+  // result or stop of a command above the title (F14, F15, F19, F20).
+  const noticeAbove = notice !== null && notice.kind !== "noneNow";
   // F24's "Rouvrir ma recherche", or a fulfilled request's "Rouvrir pour un autre article".
   const reopen =
     manage?.onReopen && (state === "expired" || state === "fulfilled") ? (
@@ -179,7 +226,7 @@ export function Request({
         onPress={manage.onReopen}
         busy={manage.busy === "reopen"}
         busyLabel={tb("manage.reopening")}
-        disabled={manage.busy !== null && manage.busy !== undefined && manage.busy !== "reopen"}
+        disabled={held("reopen") || (manage.busy !== null && manage.busy !== undefined && manage.busy !== "reopen")}
         ref={state === "fulfilled" ? openerRef : undefined}
         testID="manage-reopen"
       />
@@ -193,10 +240,11 @@ export function Request({
       dock={reopen}
       testID="request"
     >
-      {stopped?.kind === "offline" ? <StalePanel stale={stopped.stale} id="request" /> : null}
+      {stopped?.kind === "offline" ? <StalePanel stale={stopped.stale} id="request" look="notice" /> : null}
       {stopped?.kind === "failed" ? (
         <FailurePanel
           tone="stopped"
+          look="notice"
           icon="warning"
           title={tb("mine.failedTitle")}
           retry={{ label: tb("mine.retry"), onPress: stopped.onRetry, testID: "request-retry" }}
@@ -204,6 +252,15 @@ export function Request({
         >
           {tb("mine.failedBody")}
         </FailurePanel>
+      ) : null}
+      {noticeAbove ? <ManageNoticePanel notice={notice} onRetry={manage?.onRetry} retryHeld={offline} /> : null}
+      {/* Offline, the panel above already says when the request was read. */}
+      {noticeAbove && triesUnknown(notice) && !offline ? (
+        <DateLine
+          text={tb("home.lastRefresh", { when: formatDateTime(now, { now }) })}
+          spoken={tb("home.lastRefresh", { when: formatFullDateTime(now) })}
+          testID="request-read-at"
+        />
       ) : null}
       <View style={styles.stack}>
         <Txt variant="title" accessibilityRole="header">
@@ -223,7 +280,7 @@ export function Request({
       <View>
         <Badge label={tb(`mine.states.${state}`)} testID="request-state" />
       </View>
-      {manage?.notice ? <ManageNoticePanel notice={manage.notice} onRetry={manage.onRetry} /> : null}
+      {notice !== null && !noticeAbove ? <ManageNoticePanel notice={notice} onRetry={manage?.onRetry} /> : null}
       {state === "closed" ? (
         <DateLine {...dated("closedBy", intent.updated_at, now)} testID="request-closed-at" />
       ) : null}
@@ -247,22 +304,24 @@ export function Request({
         </StatusCard>
       ) : null}
       {state === "active" && !reopenedAt && intent.offers_received > 0 ? (
-        <StatusCard
-          icon="tag"
-          title={
-            intent.offers_received === 1
-              ? tb("mine.offersTitleOne")
-              : tb("mine.offersTitle", { count: countText(intent.offers_received) })
-          }
-          testID="request-offers"
-        >
+        // F07, F11: a plain card, its tag beside the title, the publishing date with its clock, and
+        // « Comparer les offres » across it.
+        <Card testID="request-offers">
+          <View style={styles.head}>
+            <Icon name="tag" color={color.ink} />
+            <Txt variant="strong" accessibilityRole="header" style={styles.grow}>
+              {intent.offers_received === 1
+                ? tb("mine.offersTitleOne")
+                : tb("mine.offersTitle", { count: countText(intent.offers_received) })}
+            </Txt>
+          </View>
           <Txt>{tb("mine.offersBody")}</Txt>
           {intent.product.archived ? <Txt testID="request-archived">{tb("mine.archived")}</Txt> : null}
-          <Txt variant="sub" accessibilityLabel={published.spoken}>
-            {published.text}
-          </Txt>
-          {onCompare ? <Link label={tb("compare.open")} chevron onPress={onCompare} testID="request-compare" /> : null}
-        </StatusCard>
+          <DateLine {...published} testID="request-published" />
+          {onCompare ? (
+            <Button kind="secondary" label={tb("compare.open")} onPress={onCompare} testID="request-compare" />
+          ) : null}
+        </Card>
       ) : null}
       {state === "reserved" ? (
         <StatusCard icon="clock" title={tb("mine.pausedTitle")} testID="request-paused">
@@ -281,15 +340,16 @@ export function Request({
         </>
       ) : null}
       {state === "expired" ? (
-        <StatusCard icon="clock" title={tb("mine.expiredTitle")} testID="request-expired">
-          <Txt>{tb("mine.expiredBody")}</Txt>
-          <Txt variant="sub" accessibilityLabel={dated("expiredOn", intent.expires_at, now).spoken}>
-            {dated("expiredOn", intent.expires_at, now).text}
-          </Txt>
-          {intent.offers_received > 0 && onCompare ? (
-            <Link label={tb("compare.openHistory")} chevron onPress={onCompare} testID="request-compare" />
-          ) : null}
-        </StatusCard>
+        <>
+          <StatusCard icon="clock" title={tb("mine.expiredTitle")} testID="request-expired">
+            <Txt>{tb("mine.expiredBody")}</Txt>
+            <Txt variant="sub" accessibilityLabel={dated("expiredOn", intent.expires_at, now).spoken}>
+              {dated("expiredOn", intent.expires_at, now).text}
+            </Txt>
+          </StatusCard>
+          {/* F18: the offers received before, in the request's history. */}
+          {intent.offers_received > 0 ? <Received count={intent.offers_received} onCompare={onCompare} /> : null}
+        </>
       ) : null}
       {state === "fulfilled" ? (
         <>
@@ -300,13 +360,16 @@ export function Request({
         </>
       ) : null}
       {state === "removed" ? (
-        <StatusCard icon="warning" title={tb("mine.removedTitle")} testID="request-removed">
-          <Txt>{tb("mine.removedBody")}</Txt>
-          <Link label={tb("mine.help")} chevron onPress={onHelp} testID="request-help" />
+        <>
+          <StatusCard icon="warning" title={tb("mine.removedTitle")} testID="request-removed">
+            <Txt>{tb("mine.removedBody")}</Txt>
+          </StatusCard>
+          {/* F10: « Contacter l’aide » across the screen under the card. */}
+          <Button kind="secondary" label={tb("mine.help")} onPress={onHelp} testID="request-help" />
           {intent.offers_received > 0 && onCompare ? (
-            <Link label={tb("compare.openHistory")} chevron onPress={onCompare} testID="request-compare" />
+            <Button kind="secondary" label={tb("compare.openHistory")} onPress={onCompare} testID="request-compare" />
           ) : null}
-        </StatusCard>
+        </>
       ) : null}
       {conversations && conversations.length > 0 ? <Conversations rows={conversations} /> : null}
       {state === "active" ? <DateLine {...dated("expires", intent.expires_at, now)} testID="request-expires" /> : null}
@@ -314,11 +377,13 @@ export function Request({
         <DateLine {...dated("validUntil", intent.expires_at, now)} testID="request-valid-until" />
       ) : null}
       {state === "active" ? <ZonesLine names={intent.zones.map((zone) => zone.name)} testID="request-zones" /> : null}
-      {state === "active" && manage ? <ActiveCommands manage={manage} openerRef={openerRef} /> : null}
+      {state === "active" && manage ? <ActiveCommands manage={manage} openerRef={openerRef} held={held} /> : null}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
   stack: { gap: 4 },
+  head: { flexDirection: "row", alignItems: "center", gap: 6 },
+  grow: { flex: 1 },
 });

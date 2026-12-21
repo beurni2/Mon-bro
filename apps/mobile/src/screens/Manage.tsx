@@ -9,23 +9,33 @@
 // before reopening a fulfilled one (its offers need their shops again), each command's result or
 // failure, and the screen that adds zones to a published request. The flow
 // (src/requests/ManageFlow.tsx) holds every piece of state; these only draw it.
+// Rebuilt from handoff 4's part 4 (slice 8.4a): the notices in part 3's look, neutral whatever went
+// wrong (F18, F19, F20); the commands held offline or while a try's end is unknown (F05, F20); the
+// questions with the product's card, their note beside its icon and the way out an outlined button
+// (F12, F13); zones to add under « Rechercher une zone » (F16), and the product's name as the title
+// once added (F17).
 import { formatDateTime, formatFullDateTime } from "@monbro/domain/format";
 import type { ComponentRef, RefObject } from "react";
 import { type Pressable, StyleSheet, View } from "react-native";
 
 import type { Zone } from "../api/intents.ts";
+import type { ComposeProduct } from "../requests/terms.ts";
 import { tb } from "../copy/index.ts";
 import { Button } from "../ui/Button.tsx";
-import { FailurePanel, StatusCard } from "../ui/Card.tsx";
+import { Card, FailurePanel, Notice, StatusCard } from "../ui/Card.tsx";
 import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { Txt } from "../ui/Txt.tsx";
+import { ProductHead } from "./Compose.tsx";
 import { tooManyTitle } from "./failures.ts";
 import type { Place } from "./Places.tsx";
 import { ZoneChoice, ZonesLine } from "./Publish.tsx";
 
 /** A command that's under way. */
 export type ManageBusy = "extend" | "close" | "reopen" | null;
+
+/** A command that changes the request, as B08's detail offers them. */
+type Command = "edit" | "zones" | "extend" | "close" | "reopen";
 
 /** What the last command did, or why it did nothing (or may have). */
 export type ManageNotice =
@@ -61,9 +71,29 @@ export type RequestManage = {
   busy?: ManageBusy | undefined;
   notice?: ManageNotice | null | undefined;
   onRetry?: (() => void) | undefined;
+  /** The command of a try with no answer still held, whose button sends exactly that try again. */
+  heldAction?: "extend" | "close" | "reopen" | null | undefined;
   /** F25: when a fulfilled request was opened again, by the answer's time. */
   reopenedAt?: string | null | undefined;
 };
+
+/** A try with no answer still held (lost, or too many tries after it): what the detail shows may
+ * be behind what the server did, so it says when it was read (part 4's F20). */
+export const triesUnknown = (notice: ManageNotice | null | undefined): boolean =>
+  notice?.kind === "lost" || (notice?.kind === "rateLimited" && notice.held === true);
+
+/** Which commands that would change the request wait (part 4's F05, F20; T54): every one offline;
+ * while a try with no answer is said, every one but the way to send that try again, so no other
+ * command goes out before its end is known: the notice's « Réessayer » when there is one, else the
+ * try's own button (a question's try, asked again; or the command again after too many tries). Once
+ * a read shows the request moved on, nothing waits. */
+export function commandWaits(manage: RequestManage | undefined, offline: boolean): (command: Command) => boolean {
+  if (offline) return () => true;
+  const held = manage?.heldAction ?? null;
+  if (!triesUnknown(manage?.notice) || held === null) return () => false;
+  if (manage?.onRetry) return () => true;
+  return (command) => command !== held;
+}
 
 /** The button that opens a question, for the reader's focus to come back to when it closes. */
 export type OpenerRef = RefObject<ComponentRef<typeof Pressable> | null>;
@@ -102,8 +132,19 @@ export function noticeWords(notice: ManageNotice): { title: string; body: string
 }
 
 /** The result or failure of the last command, above the request. "Réessayer" only where trying
- * again can do something: after no answer, offline, or a failure the server may not repeat. */
-export function ManageNoticePanel({ notice, onRetry }: { notice: ManageNotice; onRetry?: (() => void) | undefined }) {
+ * again can do something: after no answer, offline, or a failure the server may not repeat. In part
+ * 3's notice look (handoff 4's part 4): a request changed since and no shop able to answer now are
+ * information, not errors (F18, F19); a try with no answer keeps its clock in the circle (F20). */
+export function ManageNoticePanel({
+  notice,
+  onRetry,
+  retryHeld = false,
+}: {
+  notice: ManageNotice;
+  onRetry?: (() => void) | undefined;
+  /** Offline, « Réessayer » waits: nothing would go (as part 3's notices, 8.3b and 8.3c). */
+  retryHeld?: boolean | undefined;
+}) {
   const words = noticeWords(notice);
   switch (notice.kind) {
     case "extended":
@@ -114,6 +155,8 @@ export function ManageNoticePanel({ notice, onRetry }: { notice: ManageNotice; o
           <Txt>{words.body}</Txt>
         </StatusCard>
       );
+    case "changed":
+    case "noneNow":
     case "expiredNow":
     case "noZones":
       return (
@@ -127,9 +170,14 @@ export function ManageNoticePanel({ notice, onRetry }: { notice: ManageNotice; o
       return (
         <FailurePanel
           tone="stopped"
-          icon={notice.kind === "failed" ? "warning" : "offline"}
+          look="notice"
+          icon={notice.kind === "failed" ? "warning" : notice.kind === "lost" ? "clock" : "offline"}
           title={words.title}
-          retry={onRetry ? { label: tb("manage.retry"), onPress: onRetry, testID: "manage-retry" } : undefined}
+          retry={
+            onRetry
+              ? { label: tb("manage.retry"), onPress: onRetry, disabled: retryHeld, testID: "manage-retry" }
+              : undefined
+          }
           testID={`manage-${notice.kind}`}
         >
           {words.body}
@@ -137,13 +185,13 @@ export function ManageNoticePanel({ notice, onRetry }: { notice: ManageNotice; o
       );
     case "rateLimited":
       return (
-        <FailurePanel tone="wait" icon="clock" title={words.title} testID="manage-rateLimited">
+        <FailurePanel tone="wait" look="notice" icon="clock" title={words.title} testID="manage-rateLimited">
           {words.body}
         </FailurePanel>
       );
     default:
       return (
-        <FailurePanel tone="stopped" icon="warning" title={words.title} testID={`manage-${notice.kind}`}>
+        <FailurePanel tone="stopped" look="notice" icon="warning" title={words.title} testID={`manage-${notice.kind}`}>
           {words.body}
         </FailurePanel>
       );
@@ -165,9 +213,19 @@ export function Reopened({ at, now, onHistory }: { at: string; now: string; onHi
   );
 }
 
-/** F20's commands under an active request. */
-export function ActiveCommands({ manage, openerRef }: { manage: RequestManage; openerRef?: OpenerRef | undefined }) {
+/** F20's commands under an active request; `held` says which wait (`commandWaits`, part 4's F05,
+ * F20). */
+export function ActiveCommands({
+  manage,
+  openerRef,
+  held = () => false,
+}: {
+  manage: RequestManage;
+  openerRef?: OpenerRef | undefined;
+  held?: ((command: Command) => boolean) | undefined;
+}) {
   const busy = manage.busy ?? null;
+  const waits = (command: Command) => held(command) || busy !== null;
   return (
     <View style={styles.stack} testID="manage-commands">
       {manage.onEdit ? (
@@ -175,7 +233,7 @@ export function ActiveCommands({ manage, openerRef }: { manage: RequestManage; o
           kind="secondary"
           label={tb("manage.edit")}
           onPress={manage.onEdit}
-          disabled={busy !== null}
+          disabled={waits("edit")}
           testID="manage-edit"
         />
       ) : null}
@@ -184,7 +242,7 @@ export function ActiveCommands({ manage, openerRef }: { manage: RequestManage; o
           kind="secondary"
           label={tb("manage.addZones")}
           onPress={manage.onZones}
-          disabled={busy !== null}
+          disabled={waits("zones")}
           testID="manage-zones"
         />
       ) : null}
@@ -195,7 +253,7 @@ export function ActiveCommands({ manage, openerRef }: { manage: RequestManage; o
           onPress={manage.onExtend}
           busy={busy === "extend"}
           busyLabel={tb("manage.extending")}
-          disabled={busy !== null && busy !== "extend"}
+          disabled={held("extend") || (busy !== null && busy !== "extend")}
           testID="manage-extend"
         />
       ) : null}
@@ -204,7 +262,7 @@ export function ActiveCommands({ manage, openerRef }: { manage: RequestManage; o
           kind="text"
           label={tb("manage.close")}
           onPress={manage.onClose}
-          disabled={busy !== null}
+          disabled={waits("close")}
           ref={openerRef}
           testID="manage-close"
         />
@@ -213,10 +271,14 @@ export function ActiveCommands({ manage, openerRef }: { manage: RequestManage; o
   );
 }
 
+/** The request's product as the questions show it (part 4's F12, F13): its kind's tag, title and
+ * brand line beside its catalog photo (or the labelled missing photo, FQ19). */
+export type AskProduct = Pick<ComposeProduct, "kind" | "id" | "title" | "image"> & { brand?: string | undefined };
+
 /** "Fermer ta recherche ?" or "Rouvrir pour un autre article ?": what follows, before it's sent. */
 export function ManageAsk({
   ask,
-  title,
+  product,
   onBack,
   onConfirm,
   busy,
@@ -224,8 +286,8 @@ export function ManageAsk({
   onRetry,
 }: {
   ask: "close" | "reopen";
-  /** The request's product, so the question names what it's about. */
-  title: string;
+  /** The request's product, so the question shows what it's about. */
+  product: AskProduct;
   onBack: () => void;
   onConfirm: () => void;
   busy: boolean;
@@ -249,7 +311,7 @@ export function ManageAsk({
             testID="manage-confirm"
           />
           <Button
-            kind="text"
+            kind="secondary"
             label={closing ? tb("manage.closeKeep") : tb("manage.reopenKeep")}
             onPress={onBack}
             disabled={busy}
@@ -263,10 +325,16 @@ export function ManageAsk({
         {closing ? tb("manage.closeTitle") : tb("manage.reopenTitle")}
       </Txt>
       {notice ? <ManageNoticePanel notice={notice} onRetry={onRetry} /> : null}
-      <StatusCard icon={closing ? "warning" : "info"} edge={closing ? "warn" : undefined} title={title}>
-        <Txt>{closing ? tb("manage.closeBody") : tb("manage.reopenBody")}</Txt>
-        <Txt variant="sub">{closing ? tb("manage.closeNote") : tb("manage.reopenNote")}</Txt>
-      </StatusCard>
+      <Card testID="manage-ask-product">
+        <ProductHead product={product} />
+      </Card>
+      <Notice icon={closing ? "warning" : "info"} testID="manage-ask-body">
+        {closing ? tb("manage.closeBody") : tb("manage.reopenBody")}
+      </Notice>
+      {/* F12: closing can't be undone, in bold; F13: the offers' new confirmation. */}
+      <Txt variant={closing ? "strong" : "body"} testID="manage-ask-note">
+        {closing ? tb("manage.closeNote") : tb("manage.reopenNote")}
+      </Txt>
     </Screen>
   );
 }
@@ -308,7 +376,9 @@ export function AddZones(props: AddZonesProps) {
         dock={<Button label={tb("manage.backAsk")} onPress={props.onBack} testID="manage-zones-done" />}
         testID="manage-zones-added"
       >
-        <Txt variant="strong">{props.title}</Txt>
+        <Txt variant="title" accessibilityRole="header">
+          {props.title}
+        </Txt>
         <ManageNoticePanel notice={{ kind: "zonesAdded" }} />
         <ZonesLine names={props.done.zones} testID="manage-zones-now" />
       </Screen>

@@ -16,7 +16,7 @@ import { CheckRow, RadioRow } from "../ui/Choice.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
 import { SearchField, TextField } from "../ui/TextField.tsx";
-import { color, radius, touch } from "../ui/theme.ts";
+import { color, hairline, radius, touch } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 
 export type Place = { id: string; name: string };
@@ -142,6 +142,8 @@ export type ZoneBoxesProps = {
   /** The search as a field under its label, with no magnifier, as handoff 4's part 3 draws B07's
    * zones to add (F18); the magnifier's field otherwise. */
   labelled?: boolean | undefined;
+  /** The zones' list in a card of its own under the field (handoff 4's part 4 F16). */
+  listInCard?: boolean | undefined;
 };
 
 export function ZoneBoxes({
@@ -154,6 +156,7 @@ export function ZoneBoxes({
   stopped,
   id,
   labelled,
+  listInCard,
 }: ZoneBoxesProps) {
   return (
     <>
@@ -189,7 +192,7 @@ export function ZoneBoxes({
           />
         </Card>
       ) : (
-        <View>
+        <View style={listInCard ? styles.listCard : undefined} testID={listInCard ? `${id}-zones-list` : undefined}>
           {shown.map((zone) => (
             <CheckRow
               key={zone.id}
@@ -209,6 +212,14 @@ export function ZoneBoxes({
 
 const styles = StyleSheet.create({
   stack: { gap: 8 },
+  listCard: {
+    backgroundColor: color.surface,
+    borderWidth: 1,
+    borderColor: hairline.card,
+    borderRadius: radius.card,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+  },
   field: {
     minHeight: touch,
     borderWidth: 1,

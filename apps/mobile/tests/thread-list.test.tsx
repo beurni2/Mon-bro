@@ -2,7 +2,7 @@
 // (docs/plans/stage-2-app-offers.md), over Expo Router's testing library and the fake API in
 // tests/fake-api.ts:
 // - B08 lists the request's conversations, the newest message first, each with its branch, its last
-//   message's time and « Conversation fermée » once read-only; nothing of them on the phone (T14);
+//   message's time and « Conversation fermée » tagged once read-only; nothing of them on the phone (T14);
 // - a list answering for another request, or that can't be read, shows none, and the request stands;
 // - a conversation opened from the list reads its thread between the request and its branch, shows
 //   the branch and the request without an offer, and writes into it under its key, opening nothing
@@ -94,7 +94,8 @@ const HELLO = "Bonjour, nous avons ce téléviseur en stock. Souhaitez-vous une 
 const ANSWER = "Oui, la garantie de 12 mois sera indiquée sur votre reçu.";
 
 /** Ben's request and three conversations: Wend Électronique's, Ben's question at 10:05; Maison Awa's,
- * opened from its lead, its message at 11:20, the newest; Boutique Awa's, read-only, none yet. */
+ * opened from its lead, its message at 11:20, the newest; Boutique Awa's, read-only, opened at 11:30
+ * with none yet, so the server lists it first and B08 draws it last (part 4's F08). */
 function three() {
   signIn();
   const intent = published();
@@ -102,7 +103,7 @@ function three() {
     { author: "buyer", body: QUESTION, sent_at: "2026-12-08T10:05:00.000Z" },
   ]);
   const awa = thread(intent.id, AWA_GOUNGHIN, [{ author: "branch", body: HELLO, sent_at: "2026-12-08T11:20:00.000Z" }]);
-  const closed = thread(intent.id, AWA_PISSY, [], { state: "read_only", created_at: "2026-12-08T09:00:00.000Z" });
+  const closed = thread(intent.id, AWA_PISSY, [], { state: "read_only", created_at: "2026-12-08T11:30:00.000Z" });
   return { intent, wend, awa, closed };
 }
 
@@ -111,7 +112,7 @@ test("B08 lists the request's conversations, the newest message first, with thei
   await open(`/recherches/${intent.id}`);
   expect(screen.getByTestId("request-conversations")).toBeTruthy();
   expect(screen.getByText(tb("mine.conversationsTitle"))).toBeTruthy();
-  expect(screen.getAllByTestId(/^request-conversation-/).map((row) => row.props.testID as string)).toEqual([
+  expect(screen.getAllByTestId(/^request-conversation-[^-]+$/).map((row) => row.props.testID as string)).toEqual([
     `request-conversation-${awa.id}`,
     `request-conversation-${wend.id}`,
     `request-conversation-${closed.id}`,
@@ -123,7 +124,10 @@ test("B08 lists the request's conversations, the newest message first, with thei
   expect(screen.getByTestId(`request-conversation-${awa.id}`).props.accessibilityLabel).toBe(
     `Conversation avec Maison Awa, Gounghin. Dernier message le ${formatFullDateTime(at)}`,
   );
-  expect(screen.getByText("Conversation fermée · Aucun message pour le moment")).toBeTruthy();
+  // A closed conversation's tag under its branch (handoff 4's part 4 F08), its line as any other's.
+  expect(screen.getByTestId(`request-conversation-${closed.id}-tag`)).toHaveTextContent("Conversation fermée");
+  expect(screen.getByText("Aucun message pour le moment")).toBeTruthy();
+  expect(screen.queryByTestId(`request-conversation-${awa.id}-tag`)).toBeNull();
   expect(screen.getByTestId(`request-conversation-${closed.id}`).props.accessibilityLabel).toBe(
     "Conversation avec Boutique Awa, Pissy. Conversation fermée. Aucun message pour le moment",
   );

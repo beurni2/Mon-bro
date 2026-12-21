@@ -22,6 +22,7 @@ import { BackHandler, type Pressable } from "react-native";
 
 import { useApi } from "../api/ApiContext.tsx";
 import { intentQuery, myIntentsQuery, stateNow } from "../api/intents.ts";
+import { buyerImage } from "../api/requests.ts";
 import { mySuggestionsQuery } from "../api/suggestions.ts";
 import { intentThreads } from "../api/threads.ts";
 import { keys } from "../api/keys.ts";
@@ -43,7 +44,7 @@ import { useFindDraft, waitsOn } from "./draft.ts";
 import { useManage } from "./ManageFlow.tsx";
 import { useOpenFind } from "./open.ts";
 import { draftShown, suggestionCardOf } from "./SuggestFlow.tsx";
-import { conversationRow } from "./threadWords.ts";
+import { byLastMessage, conversationRow } from "./threadWords.ts";
 
 const LIST = "/recherches";
 
@@ -252,7 +253,13 @@ export function MineDetailScreen() {
         {options}
         <ManageAsk
           ask={manage.ask.which}
-          title={found.product.title}
+          product={{
+            kind: found.product.kind,
+            id: found.product.entry_id,
+            title: found.product.title,
+            brand: found.product.brand,
+            image: found.product.image ? buyerImage(found.product.image) : undefined,
+          }}
           onBack={dismiss}
           onConfirm={manage.confirm}
           busy={manage.busy !== null}
@@ -263,7 +270,7 @@ export function MineDetailScreen() {
     );
   }
   const state = stateNow({ state: found.state, expiresAt: found.expires_at }, found.server_time);
-  const conversations = (threads.data?.data ?? []).map((thread): ConversationRow => ({
+  const conversations = byLastMessage(threads.data?.data ?? []).map((thread): ConversationRow => ({
     id: thread.id,
     ...conversationRow(thread, found.server_time),
     onPress: () => {
@@ -274,6 +281,7 @@ export function MineDetailScreen() {
     busy: manage.busy,
     notice: manage.notice,
     onRetry: manage.retry,
+    heldAction: manage.heldAction,
     reopenedAt: manage.reopenedAt,
     ...(state === "active"
       ? {

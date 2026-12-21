@@ -249,12 +249,15 @@ test("the list is kept on the phone by its whitelisted fields, and read offline 
   expect(persisted()).not.toContain("Z8LF-5GUY");
   expect(persisted()).not.toContain("185000");
 
+  expect(screen.getByTestId("searches-create")).toBeTruthy();
   await act(() => {
     onlineManager.setOnline(false);
   });
   await settle();
   expect(await screen.findByTestId("searches-stale")).toBeTruthy();
   expect(screen.getByTestId("mine-int_1")).toBeTruthy();
+  // Offline, no new request (handoff 4's part 4 F04).
+  expect(screen.queryByTestId("searches-create")).toBeNull();
   const before = sent("GET", "/v1/me/intents").length;
   // "Réessayer" reads now, whatever the phone says of its connection.
   await fireEvent.press(screen.getByTestId("searches-retry"));

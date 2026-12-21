@@ -615,7 +615,15 @@ export type FakeIntent = {
   reference: string;
   state: "active" | "reserved" | "closed" | "expired" | "fulfilled" | "removed";
   revision: number;
-  product: { kind: string; entry_id: string; version: number; title: string; brand?: string; archived: boolean };
+  product: {
+    kind: string;
+    entry_id: string;
+    version: number;
+    title: string;
+    brand?: string;
+    image?: unknown;
+    archived: boolean;
+  };
   requirements: Record<string, unknown>[];
   condition: string;
   quantity: number;

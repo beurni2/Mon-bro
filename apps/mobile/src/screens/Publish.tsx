@@ -318,6 +318,32 @@ export function ZoneChoice(props: ZoneChoiceProps) {
   const shownOthers = props.others?.filter((zone) =>
     zone.name.toLowerCase().includes(props.search.trim().toLowerCase()),
   );
+  // The city's other zones to tick, under « Rechercher une zone »; their list in a card of its own
+  // where part 4's F16 draws it (B08's zones to add), in B07's card otherwise.
+  const others = (listInCard: boolean) => (
+    <>
+      {props.others !== null && props.others.length === 0 ? (
+        <Txt variant="sub">{tb("publish.addNone")}</Txt>
+      ) : (
+        <ZoneBoxes
+          zones={props.others}
+          shown={shownOthers ?? []}
+          selected={props.extra.map((zone) => zone.id)}
+          onToggle={(zoneId) => {
+            const zone = props.others?.find((one) => one.id === zoneId);
+            if (zone) props.onToggle(zone);
+          }}
+          search={props.search}
+          onSearch={props.onSearch}
+          stopped={props.othersStopped}
+          id="publish"
+          labelled
+          listInCard={listInCard}
+        />
+      )}
+      {props.othersStopped ? <Txt variant="sub">{tb("publish.addFailed")}</Txt> : null}
+    </>
+  );
   return (
     <>
       {props.withDefaults ? (
@@ -356,30 +382,15 @@ export function ZoneChoice(props: ZoneChoiceProps) {
       {props.open ? null : (
         <Button kind="secondary" icon="plus" label={tb("publish.add")} onPress={props.onAdding} testID="publish-add" />
       )}
-      {props.adding || props.open ? (
+      {props.open ? (
+        // Part 4's F16: « Rechercher une zone » under its label, then the city's other zones in a card.
+        <View style={styles.stackWide} testID="publish-others">
+          {others(true)}
+        </View>
+      ) : props.adding ? (
         <Card testID="publish-others">
-          {props.others !== null && props.others.length === 0 ? (
-            <Txt variant="sub">{tb("publish.addNone")}</Txt>
-          ) : (
-            <ZoneBoxes
-              zones={props.others}
-              shown={shownOthers ?? []}
-              selected={props.extra.map((zone) => zone.id)}
-              onToggle={(zoneId) => {
-                const zone = props.others?.find((one) => one.id === zoneId);
-                if (zone) props.onToggle(zone);
-              }}
-              search={props.search}
-              onSearch={props.onSearch}
-              stopped={props.othersStopped}
-              id="publish"
-              labelled={!props.open}
-            />
-          )}
-          {props.othersStopped ? <Txt variant="sub">{tb("publish.addFailed")}</Txt> : null}
-          {props.open ? null : (
-            <Button kind="text" label={tb("publish.addClose")} onPress={props.onAdding} testID="publish-add-close" />
-          )}
+          {others(false)}
+          <Button kind="text" label={tb("publish.addClose")} onPress={props.onAdding} testID="publish-add-close" />
         </Card>
       ) : null}
     </>
@@ -827,6 +838,7 @@ export function Published({
 
 const styles = StyleSheet.create({
   stack: { gap: 8 },
+  stackWide: { gap: 12 },
   grow: { flex: 1, minWidth: 0 },
   inline: { flexDirection: "row", alignItems: "center", gap: 8 },
   semibold: { fontFamily: "SourceSans3_600SemiBold" },

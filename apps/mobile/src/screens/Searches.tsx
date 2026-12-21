@@ -12,6 +12,10 @@
 // - Part 4d, after handoff 3's F26: once the buyer has a suggestion (or a draft waits on one), the
 //   requests sit under "Recherches publiées" ("Aucune recherche publiée" when none), and "Brouillons
 //   privés" follows: the draft's card and each suggestion's (src/screens/Suggest.tsx).
+// - Rebuilt from handoff 4's part 4 (slice 8.4a): F01 to F04. Each card's title with the forward
+//   chevron at its end (the card opens the request, not an offer); offline and a failed read in part
+//   3's notice look, offline saying « Tes recherches ci-dessous viennent de ta dernière visite. » and
+//   with no « Créer une recherche ».
 import { formatDateTime, formatFullDateTime } from "@monbro/domain/format";
 import { Pressable, StyleSheet, View } from "react-native";
 
@@ -21,6 +25,7 @@ import { countText } from "../requests/terms.ts";
 import { Button } from "../ui/Button.tsx";
 import { Badge, FailurePanel, StatusCard } from "../ui/Card.tsx";
 import { Chip } from "../ui/Choice.tsx";
+import { Icon } from "../ui/Icon.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { color, hairline, radius } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
@@ -143,7 +148,12 @@ function RequestCard({
       <View>
         <Badge label={words} testID={`mine-${intent.id}-state`} />
       </View>
-      <Txt variant="section">{intent.title}</Txt>
+      <View style={styles.titleRow}>
+        <Txt variant="section" style={styles.grow}>
+          {intent.title}
+        </Txt>
+        <Icon name="forward" color={color.ink} />
+      </View>
       <Txt variant="sub">{quantity}</Txt>
       <Txt variant="strong" testID={`mine-${intent.id}-offers`}>
         {offersText(intent.offersReceived)}
@@ -186,6 +196,7 @@ export function Searches({
         ) : stopped?.kind === "failed" ? (
           <FailurePanel
             tone="stopped"
+            look="notice"
             icon="warning"
             title={tb("mine.failedTitle")}
             retry={{ label: tb("mine.retry"), onPress: stopped.onRetry, testID: "searches-retry" }}
@@ -196,6 +207,7 @@ export function Searches({
         ) : stopped?.kind === "offline" ? (
           <FailurePanel
             tone="stopped"
+            look="notice"
             icon="offline"
             title={tb("mine.offlineTitle")}
             retry={{ label: tb("mine.retry"), onPress: stopped.stale.onRetry, testID: "searches-retry" }}
@@ -218,7 +230,9 @@ export function Searches({
   return (
     <Screen testID="searches" tabbed>
       <Txt variant="title">{tb("searches.title")}</Txt>
-      {stopped?.kind === "offline" ? <StalePanel stale={stopped.stale} id="searches" /> : null}
+      {stopped?.kind === "offline" ? (
+        <StalePanel stale={stopped.stale} id="searches" look="notice" body={tb("mine.offlineBody")} />
+      ) : null}
       {sectioned ? (
         <Txt variant="section" testID="searches-published">
           {tb("searches.published")}
@@ -264,7 +278,8 @@ export function Searches({
               <RequestCard key={intent.id} intent={intent} serverTime={mine.serverTime} onOpen={(id) => onOpen?.(id)} />
             ))
           )}
-          {tab === "current" ? create : null}
+          {/* Offline, no new request: part 4's F04 draws none (finding products needs the server). */}
+          {tab === "current" && stopped?.kind !== "offline" ? create : null}
         </>
       )}
       {sectioned ? <DraftsSection drafts={drafts} /> : null}
@@ -283,5 +298,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   pressed: { opacity: 0.7 },
+  titleRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+  grow: { flex: 1 },
   ruled: { borderTopWidth: 1, borderTopColor: hairline.row, paddingTop: 12 },
 });

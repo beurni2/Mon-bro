@@ -1355,6 +1355,114 @@ describe("B22's status cards (F39, F41, F43)", () => {
   });
 });
 
+describe("B08's list, detail and managing rebuilt from handoff 4's part 4 (slice 8.4a)", () => {
+  const held = (id: string) =>
+    (screen.getByTestId(id).props.accessibilityState as { disabled?: boolean } | undefined)?.disabled === true;
+  const style = (id: string) => StyleSheet.flatten(screen.getByTestId(id).props.style as StyleProp<ViewStyle>);
+  const COMMANDS = ["manage-edit", "manage-zones", "manage-extend", "manage-close"];
+  /** An outlined button (handoff 0's secondary), not a text button or a link. */
+  const outlined = { borderColor: color.forest, backgroundColor: color.surface };
+  /** Where a testID first shows in the screen as drawn, top to bottom. */
+  const at = (id: string) => JSON.stringify(screen.toJSON()).indexOf(`"testID":"${id}"`);
+
+  test("the list: the television in progress; the history's four, each with its status in words (F01, F02)", async () => {
+    await show("B08-liste");
+    expect(screen.getAllByTestId(/^mine-int_[a-z0-9_]+$/u).map((one) => one.props.testID as string)).toEqual([
+      "mine-int_tv43_a",
+    ]);
+    await show("B08-historique");
+    const history = screen.getAllByTestId(/^mine-int_[a-z0-9_]+$/u).map((one) => one.props.testID as string);
+    expect(history).toEqual(["mine-int_ventilo", "mine-int_tv43_old", "mine-int_hisense", "mine-int_tcl"]);
+    expect(screen.getByTestId("mine-int_tcl-state")).toHaveTextContent(tb("mine.states.removed"));
+    expect(screen.getByTestId("mine-int_tv43_old-offers").props.children).toBe(tb("mine.offersNone"));
+  });
+
+  test("the list offline: part 3's notice, its neutral edge, the list's own words (F04)", async () => {
+    await show("B08-hors-connexion");
+    expect(style("searches-stale")).toMatchObject({ borderLeftColor: color.control });
+    expect(within(screen.getByTestId("searches-stale")).getByText(tb("mine.offlineBody"))).toBeTruthy();
+  });
+
+  test("the detail offline: the notice, the offers' way open, every command held (F05)", async () => {
+    await show("B08-detail-hors-connexion");
+    expect(style("request-stale")).toMatchObject({ borderLeftColor: color.control });
+    expect(held("request-compare")).toBe(false);
+    for (const id of COMMANDS) expect([id, held(id)]).toEqual([id, true]);
+  });
+
+  test("a request not there: « Revenir à Recherches » in the dock (F06)", async () => {
+    await show("B08-introuvable");
+    expect(screen.getByTestId("request-gone-back").props.accessibilityLabel).toBe(tb("mine.backList"));
+  });
+
+  test("offers received: a plain card with the publishing date and « Comparer les offres » outlined (F07)", async () => {
+    await show("B08-offres-recues");
+    expect(within(screen.getByTestId("request-offers")).getByTestId("request-published")).toBeTruthy();
+    expect(within(screen.getByTestId("request-offers")).getByTestId("request-compare")).toBeTruthy();
+    expect(style("request-compare")).toMatchObject(outlined);
+    for (const id of COMMANDS) expect([id, held(id)]).toEqual([id, false]);
+  });
+
+  test("conversations: the newest message first, none after; a closed one tagged (F08)", async () => {
+    await show("B08-conversations");
+    expect(screen.getAllByTestId(/^request-conversation-[^-]+$/u).map((one) => one.props.testID as string)).toEqual([
+      "request-conversation-thr_tv43_awa",
+      "request-conversation-thr_tv43_wend",
+      "request-conversation-thr_tv43_boutique_a",
+    ]);
+    expect(screen.getByTestId("request-conversation-thr_tv43_wend-tag")).toHaveTextContent(tb("thread.readOnlyTitle"));
+    expect(screen.queryByTestId("request-conversation-thr_tv43_awa-tag")).toBeNull();
+  });
+
+  test("fulfilled and removed: the offers and the help as outlined buttons (F09, F10)", async () => {
+    await show("B08-terminee");
+    expect(style("request-compare")).toMatchObject(outlined);
+    await show("B08-retiree");
+    expect(at("request-removed")).toBeLessThan(at("request-help"));
+    expect(within(screen.getByTestId("request-removed")).queryByTestId("request-help")).toBeNull();
+    expect(style("request-help")).toMatchObject(outlined);
+  });
+
+  test("the questions: the product's card, the note beside its icon, the way out a button (F12, F13)", async () => {
+    await show("B08-fermer");
+    expect(within(screen.getByTestId("manage-ask-product")).getByText("Téléviseur 43 pouces")).toBeTruthy();
+    expect(screen.getByTestId("manage-ask-body")).toBeTruthy();
+    expect(style("manage-keep")).toMatchObject(outlined);
+    await show("B08-rouvrir-terminee");
+    expect(screen.getByTestId("manage-ask-product")).toBeTruthy();
+  });
+
+  test("zones to add: the search under its label, the city's zones in a card, nothing ticked, nothing to send (F16)", async () => {
+    await show("B08-ajouter-des-zones");
+    expect(screen.getByTestId("publish-zones-list")).toBeTruthy();
+    expect(screen.getByTestId("publish-zone-zone_ouaga_2000").props.accessibilityState).toMatchObject({
+      checked: false,
+    });
+    expect(held("manage-zones-send")).toBe(true);
+  });
+
+  test("results above the title; « Aucune boutique » under the status (F15, F18, F19)", async () => {
+    await show("B08-prolongee");
+    expect(at("manage-extended")).toBeLessThan(at("request-version"));
+    await show("B08-recherche-changee");
+    expect(at("manage-changed")).toBeLessThan(at("request-version"));
+    expect(screen.getByTestId("request-version").props.children).toContain("2");
+    await show("B08-aucune-boutique-maintenant");
+    expect(at("request-state")).toBeLessThan(at("manage-noneNow"));
+    expect(at("manage-noneNow")).toBeLessThan(at("request-expired"));
+    expect(screen.getByTestId("request-history")).toBeTruthy();
+  });
+
+  test("an action not confirmed: the notice, the time of the last read, every command held but « Réessayer » (F20)", async () => {
+    await show("B08-action-non-confirmee");
+    expect(style("manage-lost")).toMatchObject({ borderLeftColor: color.control });
+    expect(at("manage-lost")).toBeLessThan(at("request-read-at"));
+    expect(at("request-read-at")).toBeLessThan(at("request-version"));
+    expect(held("manage-retry")).toBe(false);
+    for (const id of COMMANDS) expect([id, held(id)]).toEqual([id, true]);
+  });
+});
+
 describe("B09's conversations rebuilt from handoff 4's part 3 (slice 8.3c)", () => {
   const held = (id: string) =>
     (screen.getByTestId(id).props.accessibilityState as { disabled?: boolean } | undefined)?.disabled === true;

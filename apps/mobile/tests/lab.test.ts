@@ -361,6 +361,35 @@ test("B09's conversation states are rebuilt from handoff 4's part 3, each beside
   expect(STATES.find((s) => s.id === "B09-conversation-signale-retour")?.reference).toBeUndefined();
 });
 
+test("B08's list, detail and managing states are rebuilt from handoff 4's part 4, each beside its own frame (app/st2a-frames-requests)", () => {
+  for (const id of [
+    "B08-liste",
+    "B08-historique",
+    "B08-chargement",
+    "B08-hors-connexion",
+    "B08-detail-hors-connexion",
+    "B08-introuvable",
+    "B08-offres-recues",
+    "B08-conversations",
+    "B08-conversations-bas",
+    "B08-terminee",
+    "B08-retiree",
+    "B08-produit-plus-propose",
+    "B08-fermer",
+    "B08-rouvrir-terminee",
+    "B08-rouverte-apres-expiration",
+    "B08-prolongee",
+    "B08-ajouter-des-zones",
+    "B08-zones-ajoutees",
+    "B08-aucune-boutique-maintenant",
+    "B08-recherche-changee",
+    "B08-action-non-confirmee",
+  ]) {
+    const frame = `design/reference/screens/${id.replace(/-bas$/u, "")}.png`;
+    expect([id, STATES.find((s) => s.id === id)?.reference]).toEqual([id, frame]);
+  }
+});
+
 test("lab:states prints the list", () => {
   const printed = execFileSync(process.execPath, [join(__dirname, "../scripts/lab-states.mts")], { encoding: "utf8" });
   expect(JSON.parse(printed)).toEqual(STATES);

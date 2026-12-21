@@ -11,7 +11,7 @@
 //   answer then VERSION_CONFLICT reads the request again to say whether they were added.
 import { formatDateTime } from "@monbro/domain/format";
 import { onlineManager } from "@tanstack/react-query";
-import { act, fireEvent, renderRouter, screen, within } from "expo-router/testing-library";
+import { act, fireEvent, renderRouter, screen, testRouter, within } from "expo-router/testing-library";
 import { AccessibilityInfo } from "react-native";
 
 import { queryClient } from "../src/api/client.ts";
@@ -191,6 +191,36 @@ test("a reserved, closed or removed request offers no command", async () => {
   }
 });
 
+test("the question shows the request's own product: its kind, title, brand and catalog photo (F12)", async () => {
+  signIn();
+  published({
+    product: {
+      kind: "variant",
+      entry_id: "var_hisense_43",
+      version: 1,
+      title: "Hisense 43″ Smart TV Wi-Fi",
+      brand: "Hisense",
+      image: {
+        id: "img_hisense_kept",
+        kind: "exact",
+        alt_text: "Téléviseur Hisense noir, de face",
+        sizes: [160, 320, 640, 1200].map((width) => ({
+          width,
+          url: `https://storage.example/catalog/hisense/${String(width)}.webp`,
+        })),
+      },
+      archived: false,
+    },
+  });
+  await open("/recherches/int_1");
+  await fireEvent.press(await screen.findByTestId("manage-close"));
+  const product = within(await screen.findByTestId("manage-ask-product"));
+  expect(product.getByText(tb("compose.model"))).toBeTruthy();
+  expect(product.getByText("Hisense 43″ Smart TV Wi-Fi")).toBeTruthy();
+  expect(product.getByText("Hisense")).toBeTruthy();
+  expect(product.getByTestId("find-photo-var_hisense_43")).toBeTruthy();
+});
+
 test("a request changed meanwhile: said, read again, and the next press goes with the new version", async () => {
   signIn();
   published();
@@ -262,6 +292,11 @@ test("too many tries after a try with no answer judge nothing: the next press se
   expect(await screen.findByTestId("manage-rateLimited")).toBeTruthy();
   // The lost try may have been applied: the wait doesn't say nothing changed.
   expect(within(screen.getByTestId("manage-rateLimited")).getByText(tb("manage.lostBody"))).toBeTruthy();
+  // No « Réessayer » now: the try's own button is the way on, and no other command goes before its end
+  // is known (F20).
+  expect(screen.queryByTestId("manage-retry")).toBeNull();
+  for (const id of ["manage-edit", "manage-zones", "manage-close"]) expect(screen.getByTestId(id)).toBeDisabled();
+  expect(screen.getByTestId("manage-extend")).not.toBeDisabled();
   // Later, the same command again: the lost try's key and version, and the server answers what it did.
   await fireEvent.press(screen.getByTestId("manage-extend"));
   await settle();
@@ -280,8 +315,12 @@ test("offline nothing goes; after a try with no answer, offline it stays Action 
   await act(() => {
     onlineManager.setOnline(false);
   });
+  // Offline the commands wait (handoff 4's part 4 F05): nothing to press, nothing goes.
+  for (const id of ["manage-edit", "manage-zones", "manage-extend", "manage-close"])
+    expect(screen.getByTestId(id)).toBeDisabled();
   await fireEvent.press(screen.getByTestId("manage-extend"));
-  expect(await screen.findByTestId("manage-offline")).toBeTruthy();
+  await settle();
+  expect(screen.queryByTestId("manage-offline")).toBeNull();
   expect(renewals()).toHaveLength(0);
 
   await act(() => {
@@ -292,10 +331,19 @@ test("offline nothing goes; after a try with no answer, offline it stays Action 
   await fireEvent.press(screen.getByTestId("manage-extend"));
   await settle();
   expect(await screen.findByTestId("manage-lost")).toBeTruthy();
+  // While « Réessayer » sends that try again, the other commands wait (F20), the time of the read said.
+  for (const id of ["manage-edit", "manage-zones", "manage-extend", "manage-close"])
+    expect(screen.getByTestId(id)).toBeDisabled();
+  expect(screen.getByTestId("request-read-at")).toBeTruthy();
   await act(() => {
     onlineManager.setOnline(false);
   });
+  // Offline « Réessayer » waits too: nothing would go (F05); the stale panel alone says when it was read.
+  expect(screen.getByTestId("manage-retry")).toBeDisabled();
+  expect(screen.getByTestId("request-stale")).toBeTruthy();
+  expect(screen.queryByTestId("request-read-at")).toBeNull();
   await fireEvent.press(screen.getByTestId("manage-retry"));
+  await settle();
   expect(await screen.findByTestId("manage-lost")).toBeTruthy();
   expect(renewals()).toHaveLength(1);
 });
@@ -469,9 +517,12 @@ test("a try with no answer that went through, then read again: said changed, and
   await settle();
   expect(await screen.findByTestId("manage-lost")).toBeTruthy();
   await readAgain();
-  // The read shows the request moved on: what it says now, with no Réessayer.
+  // The read shows the request moved on: what it says now, with no Réessayer, and nothing waits.
   expect(await screen.findByTestId("manage-changed")).toBeTruthy();
   expect(screen.queryByTestId("manage-retry")).toBeNull();
+  expect(screen.queryByTestId("request-read-at")).toBeNull();
+  for (const id of ["manage-edit", "manage-zones", "manage-extend", "manage-close"])
+    expect(screen.getByTestId(id)).not.toBeDisabled();
   await fireEvent.press(screen.getByTestId("manage-extend"));
   await settle();
   // The same command again: its key and its version, answered from the server's receipt.
@@ -516,6 +567,9 @@ test("a close with no answer, then Garder ma recherche: still said, the request 
   expect(screen.getByTestId("manage-lost")).toBeTruthy();
   expect(screen.queryByTestId("manage-retry")).toBeNull();
   expect(reads()).toBeGreaterThan(before);
+  // « Fermer ma recherche » is the way to send that try again; every other command waits for its end (F20).
+  for (const id of ["manage-edit", "manage-zones", "manage-extend"]) expect(screen.getByTestId(id)).toBeDisabled();
+  expect(screen.getByTestId("manage-close")).not.toBeDisabled();
   // Closing again asks again, then sends the same command.
   await fireEvent.press(screen.getByTestId("manage-close"));
   await fireEvent.press(await screen.findByTestId("manage-confirm"));
@@ -634,6 +688,23 @@ test("adding zones: offline nothing goes; a second press sends once; the detail 
   await fireEvent.press(await screen.findByTestId("manage-zones-done"));
   await settle();
   expect(await screen.findByText(tb("mine.noAnswerBody", { count: "5" }))).toBeTruthy();
+});
+
+test("zones of a request not there: « Revenir à Recherches » goes to the list, not back to the request (F06)", async () => {
+  signIn();
+  published();
+  await open("/recherches/int_1");
+  await screen.findByTestId("manage-commands");
+  // Another request's zones, which this buyer can't read (T7): its top bar's back would go to the
+  // request it came from.
+  await act(() => {
+    void testRouter.push("/recherches/int_9/zones");
+  });
+  await settle();
+  expect(await screen.findByTestId("request-gone")).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("request-gone-back"));
+  await settle();
+  expect(screen).toHavePathname("/recherches");
 });
 
 test("zones on a request that expired meanwhile: back on the detail, Rouvrir ma recherche", async () => {
