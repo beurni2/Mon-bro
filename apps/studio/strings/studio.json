@@ -686,6 +686,7 @@
       "pack": "Conditionnement",
       "state": "État",
       "received": "Reçue",
+      "version": "Version {number}",
       "noteTitle": "Note de la boutique",
       "photosTitle": "Photo de référence · preuve privée",
       "photoMissingTitle": "Photo du produit",

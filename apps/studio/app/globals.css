@@ -1276,9 +1276,10 @@ h3 {
   font-weight: 700;
 }
 
-/* The labelled missing-photo state (FQ19) and F40's placeholder for a document: a dashed box with
-   its pictogram and its words, never an image. */
+/* The labelled missing-photo state (FQ19), F40's placeholder for a document and part 7's F01 box for
+   a private photo's link: a dashed box with its pictogram and its words, never an image. */
 .photo-missing,
+.photo-tile,
 .doc-placeholder {
   display: grid;
   justify-items: center;
@@ -2566,6 +2567,143 @@ td > .hold-tag {
 /* F18's to F26's notes: the pictogram centred on its lines. */
 .panel.with-icon.centred {
   align-items: center;
+}
+
+/* Handoff 4's part 7 (S02's proposals, F01 to F11). F01's exchanges: the section's title over them,
+   each request or answer a card of its own whose head folds it, its chevron turning as it opens (the
+   summary tells assistive technology itself); the head a 48-point target. */
+.exchanges-section,
+.exchanges-section > .exchanges {
+  display: grid;
+  gap: var(--mon_bro-space-3);
+}
+
+/* Each exchange a card of its own: no rule between them, as there is between the older list's. */
+.exchanges-section > .exchanges > li + li {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.card.exchange {
+  display: block;
+}
+
+.card.exchange > * + * {
+  margin-top: var(--mon_bro-space-2);
+}
+
+.card.exchange > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--mon_bro-space-2);
+  min-height: var(--mon_bro-touch-target);
+  margin-block: calc(-1 * var(--mon_bro-space-2));
+  list-style: none;
+  cursor: pointer;
+}
+
+.card.exchange > summary::-webkit-details-marker {
+  display: none;
+}
+
+.card.exchange > summary::before {
+  content: "";
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin: 0 2px 2px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 0.15s;
+}
+
+.card.exchange[open] > summary::before {
+  transform: rotate(45deg);
+}
+
+/* What follows the head and "Description corrigée" keep their distance: the head's negative margin
+   would otherwise take it back. */
+.card.exchange > summary + * {
+  margin-top: calc(2 * var(--mon_bro-space-2));
+}
+
+.card.exchange h4 {
+  margin: var(--mon_bro-space-2) 0 0;
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line-height);
+  font-weight: 700;
+}
+
+/* F01's internal note: an inset on cream, its padlock and title over the note. */
+.inset-note {
+  display: grid;
+  gap: var(--mon_bro-space-1);
+  padding: var(--mon_bro-space-3);
+  border: 1px solid var(--hairline);
+  border-radius: var(--mon_bro-radius-control);
+  background: var(--mon_bro-cream);
+}
+
+.inset-title {
+  display: flex;
+  align-items: center;
+  gap: var(--mon_bro-space-2);
+  font-weight: 700;
+}
+
+/* F01's group: each other submission by its source, the way to examine it centred under it; F01's
+   photo, each in its dashed box. */
+.group-list,
+.photo-tiles {
+  display: grid;
+  gap: var(--mon_bro-space-2);
+}
+
+.group-list > li {
+  display: grid;
+  gap: var(--mon_bro-space-1);
+}
+
+/* F05's decision: its result as the card's badge (.card > .badge), the variant in a box of its own,
+   the registration beside its pictogram and the action recorded, each on its edge (forest once
+   registered); F05's, F10's and R10's panels inside a column, tighter than a page's. */
+.inset-card {
+  display: grid;
+  gap: 2px;
+  padding: var(--mon_bro-space-3);
+  border: 1px solid var(--hairline);
+  border-radius: var(--mon_bro-radius-control);
+}
+
+.panel.compact {
+  padding: var(--mon_bro-space-3) var(--mon_bro-space-4);
+}
+
+.status.confirmed {
+  border-left-color: var(--mon_bro-forest);
+}
+
+/* F07's and F11's choices: each variant a box of its own, forest once chosen; F11's card on a
+   critical edge while the variant chosen is refused. */
+.choice-card {
+  align-items: flex-start;
+  padding: var(--mon_bro-space-3);
+  border: 1px solid var(--hairline);
+  border-radius: var(--mon_bro-radius-control);
+  background: var(--mon_bro-surface);
+}
+
+.choice-card + .choice-card {
+  margin-top: var(--mon_bro-space-2);
+}
+
+.choice-card:has(input:checked) {
+  border-color: var(--mon_bro-forest);
+}
+
+.card.invalid {
+  border-color: var(--mon_bro-critical);
 }
 
 /* Handoff 4's part 2 (S01 / Bureau / budget IA, S14's AI pages). F01's line under the overview's
