@@ -3010,6 +3010,99 @@ function retryRequest(
 }
 
 /**
+ * A vocabulary term by the cell's caller (S02 / Vocabulaire; ai §17): a category term of the world's
+ * category, after the steps `kind` names: the same key and body sent before (a replay), the same key with
+ * another phrase, or no key; or a category that isn't there. Its phrase and reason are planted for Studio's
+ * admin alone, who reads the term and its history.
+ */
+function vocabularyCreateRequest(kind: "fresh" | "replay" | "mismatch" | "keyless" | "unknown") {
+  return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const phrase = nameSentinel(`a new vocabulary term's phrase (${kind})`, ["studio.admin"]);
+    const reason = nameSentinel(`a new vocabulary term's reason (${kind})`, ["studio.admin"]);
+    const sentinels: Sentinel[] = [phrase, reason];
+    const body = {
+      kind: "category",
+      phrase: phrase.name,
+      category_id: kind === "unknown" ? random("cat") : world.ids.category,
+      reason: reason.name,
+    };
+    const { key, headers } = keyed(kind === "keyless");
+    if ((kind === "replay" || kind === "mismatch") && role === "studio.admin" && credentials) {
+      const first =
+        kind === "replay" ? phrase : nameSentinel("the first new term's phrase under the key", ["studio.admin"]);
+      if (first !== phrase) sentinels.push(first);
+      const answer = await inject({
+        method: "POST",
+        url: "/v1/studio/ai/vocabulary",
+        headers: { authorization: `Bearer ${credentials.access}`, "idempotency-key": key },
+        payload: { ...body, phrase: first.name },
+        as: AS_ADMIN,
+      });
+      if (answer.statusCode !== 201) throw new Error(`privacy: the admin's first term answered ${answer.body}`);
+    }
+    return { body, headers, sentinels };
+  };
+}
+
+/**
+ * A term restated by the cell's caller (S02 / Vocabulaire): a category term of the world's category under a
+ * new phrase, its phrase and reason planted for Studio's admin alone, under `If-Match` version `version`,
+ * or with none.
+ */
+function vocabularyUpdateRequest(version: number | null) {
+  return ({ world }: CellContext): Promise<Prepared> => {
+    const phrase = nameSentinel(`a term's new phrase (version ${String(version)})`, ["studio.admin"]);
+    const reason = nameSentinel(`a term change's reason (version ${String(version)})`, ["studio.admin"]);
+    return Promise.resolve({
+      body: { kind: "category", phrase: phrase.name, category_id: world.ids.category, reason: reason.name },
+      headers: version === null ? {} : { "if-match": current(version) },
+      sentinels: [phrase, reason],
+    });
+  };
+}
+
+/**
+ * A term's retirement by the cell's caller (S02 / Vocabulaire), under `If-Match` version `version`, after
+ * the steps `kind` names: the same key and body sent before (a replay), the same key with another reason, or
+ * no key. Its reason is planted for Studio's admin alone, who reads the history.
+ */
+function vocabularyRetireRequest(
+  term: "retire" | "replay" | "mismatch" | "retired" | "category",
+  kind: "fresh" | "replay" | "mismatch" | "keyless",
+  version = 1,
+) {
+  return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const id =
+      term === "retired"
+        ? w.vocabulary.retired
+        : term === "category"
+          ? w.vocabulary.category
+          : w.vocabulary.retiring[term];
+    const reason = nameSentinel(`a term's retirement reason (${term}, ${kind})`, ["studio.admin"]);
+    const sentinels: Sentinel[] = [reason];
+    const { key, headers } = keyed(kind === "keyless");
+    const ifMatch = { "if-match": current(version) };
+    if ((kind === "replay" || kind === "mismatch") && role === "studio.admin" && credentials) {
+      const first =
+        kind === "replay"
+          ? reason
+          : nameSentinel(`the first retirement's reason under the key (${term})`, ["studio.admin"]);
+      if (first !== reason) sentinels.push(first);
+      const answer = await inject({
+        method: "POST",
+        url: `/v1/studio/ai/vocabulary/${id}/retirement`,
+        headers: { authorization: `Bearer ${credentials.access}`, "idempotency-key": key, ...ifMatch },
+        payload: { reason: first.name },
+        as: AS_ADMIN,
+      });
+      if (answer.statusCode !== 201) throw new Error(`privacy: the admin's first retirement answered ${answer.body}`);
+    }
+    return { body: { reason: reason.name }, headers: { ...headers, ...ifMatch }, sentinels };
+  };
+}
+
+/**
  * A switch's preview: closing requests at a fresh zone; opening requests at the suspended branch (its
  * name and zone in the answer); at a zone that isn't there; or opening a zone none closed (already
  * as asked).
@@ -6652,6 +6745,206 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         request: () => Promise.resolve({ query: { period: "last_month" } }),
         cells: studioCells({ admin: studio(200), finance: studio(200), support: FORBIDDEN_STUDIO }),
+      },
+    ],
+  },
+  {
+    // S02 / Vocabulaire (ai §17; docs/plans/stage-2a-studio-ai.md section 3): the terms by phrase, to the admin
+    // alone: each phrase, its category or value and its operator, never its history's reasons.
+    operationId: "listStudioVocabulary",
+    states: [
+      { name: "every term", database: "answers", cells: ADMIN_ONLY(studio(200)) },
+      {
+        name: "the clarify terms",
+        database: "answers",
+        request: () => Promise.resolve({ query: { kind: "clarify" } }),
+        cells: ADMIN_ONLY(studio(200)),
+      },
+      {
+        name: "the retired terms",
+        database: "answers",
+        request: () => Promise.resolve({ query: { status: "retired" } }),
+        cells: ADMIN_ONLY(studio(200)),
+      },
+      {
+        name: "the terms starting with a planted phrase's word",
+        database: "answers",
+        request: () => Promise.resolve({ query: { q: "Sentinelle" } }),
+        cells: ADMIN_ONLY(studio(200)),
+      },
+      {
+        name: "a cursor that isn't one of the terms'",
+        database: "answers",
+        request: () => Promise.resolve({ query: { cursor: random("voc") } }),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    // A term with its history (ai §16.2): who changed it, when and why, to the admin alone.
+    operationId: "getStudioVocabularyTerm",
+    states: [
+      {
+        name: "a category term",
+        database: "answers",
+        params: (world) => ({ term_id: planted(world).vocabulary.category }),
+        cells: ADMIN_ONLY(studio(200)),
+      },
+      {
+        name: "a value term",
+        database: "answers",
+        params: (world) => ({ term_id: planted(world).vocabulary.value }),
+        cells: ADMIN_ONLY(studio(200)),
+      },
+      {
+        name: "a clarify term",
+        database: "answers",
+        params: (world) => ({ term_id: planted(world).vocabulary.clarify }),
+        cells: ADMIN_ONLY(studio(200)),
+      },
+      {
+        name: "a retired term, with its two versions",
+        database: "answers",
+        params: (world) => ({ term_id: planted(world).vocabulary.retired }),
+        cells: ADMIN_ONLY(studio(200)),
+      },
+      {
+        name: "a term that isn't there",
+        database: "answers",
+        params: () => ({ term_id: random("voc") }),
+        cells: ADMIN_ONLY(studio(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // The admin's command (T54): its receipt, the term; no catalog version (ADR-041).
+    operationId: "createStudioVocabularyTerm",
+    states: [
+      {
+        name: "a category term",
+        database: "answers",
+        request: vocabularyCreateRequest("fresh"),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+      {
+        name: "the same key and body again",
+        database: "answers",
+        request: vocabularyCreateRequest("replay"),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+      {
+        name: "the same key with another phrase",
+        database: "answers",
+        request: vocabularyCreateRequest("mismatch"),
+        cells: ADMIN_ONLY(studio(409, "IDEMPOTENCY_MISMATCH")),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        request: vocabularyCreateRequest("keyless"),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "a category that isn't there",
+        database: "answers",
+        request: vocabularyCreateRequest("unknown"),
+        cells: ADMIN_ONLY(studio(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // The admin's change (T54): the vocabulary's lock, the term's version, its kind kept.
+    operationId: "updateStudioVocabularyTerm",
+    states: [
+      {
+        name: "under the version read",
+        database: "answers",
+        params: (world) => ({ term_id: planted(world).vocabulary.updating }),
+        request: vocabularyUpdateRequest(1),
+        cells: ADMIN_ONLY(studio(200)),
+      },
+      {
+        name: "under another version",
+        database: "answers",
+        params: (world) => ({ term_id: planted(world).vocabulary.category }),
+        request: vocabularyUpdateRequest(7),
+        cells: ADMIN_ONLY(studio(409, "VERSION_CONFLICT")),
+      },
+      {
+        name: "a retired term",
+        database: "answers",
+        params: (world) => ({ term_id: planted(world).vocabulary.retired }),
+        request: vocabularyUpdateRequest(2),
+        cells: ADMIN_ONLY(studio(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "no If-Match",
+        database: "answers",
+        params: (world) => ({ term_id: planted(world).vocabulary.category }),
+        request: vocabularyUpdateRequest(null),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "a term that isn't there",
+        database: "answers",
+        params: () => ({ term_id: random("voc") }),
+        request: vocabularyUpdateRequest(1),
+        cells: ADMIN_ONLY(studio(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // The admin's retirement (T54): kept with its history, read by nothing from then on.
+    operationId: "retireStudioVocabularyTerm",
+    states: [
+      {
+        name: "a term at its version",
+        database: "answers",
+        params: (world) => ({ term_id: planted(world).vocabulary.retiring.retire }),
+        request: vocabularyRetireRequest("retire", "fresh"),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+      {
+        name: "the same key and body again",
+        database: "answers",
+        params: (world) => ({ term_id: planted(world).vocabulary.retiring.replay }),
+        request: vocabularyRetireRequest("replay", "replay"),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+      {
+        name: "the same key with another reason",
+        database: "answers",
+        params: (world) => ({ term_id: planted(world).vocabulary.retiring.mismatch }),
+        request: vocabularyRetireRequest("mismatch", "mismatch"),
+        cells: ADMIN_ONLY(studio(409, "IDEMPOTENCY_MISMATCH")),
+      },
+      {
+        name: "a term retired already",
+        database: "answers",
+        params: (world) => ({ term_id: planted(world).vocabulary.retired }),
+        request: vocabularyRetireRequest("retired", "fresh", 2),
+        cells: ADMIN_ONLY(studio(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "under another version",
+        database: "answers",
+        params: (world) => ({ term_id: planted(world).vocabulary.category }),
+        request: vocabularyRetireRequest("category", "fresh", 7),
+        cells: ADMIN_ONLY(studio(409, "VERSION_CONFLICT")),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: (world) => ({ term_id: planted(world).vocabulary.category }),
+        request: vocabularyRetireRequest("category", "keyless"),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "a term that isn't there",
+        database: "answers",
+        params: () => ({ term_id: random("voc") }),
+        request: vocabularyRetireRequest("category", "fresh"),
+        cells: ADMIN_ONLY(studio(404, "NOT_FOUND")),
       },
     ],
   },

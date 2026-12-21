@@ -136,6 +136,14 @@ export const UNIONS: Readonly<
     members: { choice: "ChoiceValue", number: "NumberValue", boolean: "BooleanValue" },
   },
   CatalogEntry: { key: "kind", members: { family: "CatalogFamilyEntry", variant: "CatalogVariantEntry" } },
+  StudioVocabularyTerm: {
+    key: "kind",
+    members: {
+      category: "VocabularyCategoryTerm",
+      attribute_value: "VocabularyValueTerm",
+      clarify: "VocabularyClarifyTerm",
+    },
+  },
   BranchProductResult: {
     key: "outcome",
     members: {
@@ -1414,6 +1422,42 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "latency_p95_ms",
       "cost_usd_micros",
     ],
+    // S02 / Vocabulaire (ai §17; ADR-041): Studio's terms, their categories, values and history, with the
+    // operator who saved each; the vocabulary holds no buyer, shop, words or session (T68).
+    VocabularyCategoryTerm: [
+      "kind",
+      "id",
+      "version",
+      "phrase",
+      "status",
+      "saved_at",
+      "saved_by:Operator",
+      "category:Category",
+    ],
+    VocabularyValueTerm: [
+      "kind",
+      "id",
+      "version",
+      "phrase",
+      "status",
+      "saved_at",
+      "saved_by:Operator",
+      "category:Category",
+      "value:AttributeValue",
+    ],
+    VocabularyClarifyTerm: [
+      "kind",
+      "id",
+      "version",
+      "phrase",
+      "status",
+      "saved_at",
+      "saved_by:Operator",
+      "categories:Category[]",
+    ],
+    StudioVocabularyPage: ["items:StudioVocabularyTerm[]", "next_cursor"],
+    StudioVocabularyTermDetail: ["term:StudioVocabularyTerm", "changes:StudioVocabularyChange[]"],
+    StudioVocabularyChange: ["version", "action", "reason", "by:Operator", "at"],
     // S02 / Indexation (ai §17; ADR-048, ADR-062): an entry's version, a model and its state, a failure in
     // Studio's words, the counts; never a text, a vector, a buyer's query or an account (T13, T57, T68).
     StudioIndexingJob: [

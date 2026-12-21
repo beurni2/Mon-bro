@@ -5,8 +5,8 @@
 // candidates (published variants alone, by title, the branch's registrations marked, in the condition
 // filtered); each tap and the step it leads to; the shop's words on the fake, its key, its version and its
 // one call at a time across the account's sessions of every mode; a chosen value kept against the words;
-// the spoken words waiting for a tap but the category; a grant revoked mid-session; the discard and the
-// expiry. The platform's AI switches are one row each for the whole database: this file turns
+// the spoken words waiting for a tap but the category; Studio's vocabulary in the shop's words (part 2 of
+// docs/plans/stage-2a-studio-ai.md); a grant revoked mid-session; the discard and the expiry. The platform's AI switches are one row each for the whole database: this file turns
 // `ai_merchant_guidance`, `ai_request_guidance` and `ai_voice` on, and leaves each as it found it.
 import { randomUUID } from "node:crypto";
 import type { LightMyRequestResponse } from "fastify";
@@ -678,6 +678,79 @@ describe("sendProductSelectionGuidanceMessage (M07; ai §4.2, §12.1, §13.1)", 
     ]) {
       expect([made.statusCode, codeOf(made)]).toEqual([404, "NOT_FOUND"]);
     }
+  });
+});
+
+describe("Studio's vocabulary in the shop's words (docs/plans/stage-2a-studio-ai.md section 3; ai §5.2, §17; T67, T68)", () => {
+  // The terms' phrases are words of their own: no category, entry or other test's term holds them.
+  let screenWord: string;
+  let bigWord: string;
+  let askWord: string;
+  /** A Studio admin of its own: the file's admin signed in before the clock moved past its token. */
+  let studio: { access: string; id: string };
+  let publisher: Catalog;
+
+  /** A term Studio's admin adds (createStudioVocabularyTerm). */
+  async function term(payload: Json): Promise<Json> {
+    kit.clock.advance(1_000);
+    const made = await call(kit, "POST", "/v1/studio/ai/vocabulary", studio.access, {
+      payload: { ...payload, reason: "Dit comme ça en boutique" },
+      headers: { "idempotency-key": randomUUID() },
+    });
+    if (made.statusCode !== 201) throw new Error(`selection: the term answered ${made.body}`);
+    return made.json<Json>();
+  }
+  const lastVocabulary = () =>
+    (JSON.parse(kit.language.received.at(-1)?.context ?? "{}") as { vocabulary?: Json[] }).vocabulary;
+
+  beforeAll(async () => {
+    screenWord = word("q");
+    bigWord = word("q");
+    askWord = word("q");
+    studio = await operator(kit, "admin");
+    publisher = new Catalog(kit, places, () => studio);
+    await term({ kind: "category", phrase: screenWord, category_id: screens });
+    await term({ kind: "attribute_value", phrase: `${bigWord} écran`, category_id: screens, value: size(55) });
+    await term({ kind: "clarify", phrase: askWord, category_ids: [screens, lamps] });
+  });
+
+  it("reads a category term as its category and a value term as its value, the context naming only those", async () => {
+    const after = await said(clerk, await started(clerk), `Un ${screenWord} ${bigWord} écran ${sahel}`);
+    expect(filters(after)).toMatchObject({
+      category: { category: { id: screens }, source: "explicit", confirmation_required: false },
+      attributes: [{ value: { key: "ecran_pouces", value: 55 }, source: "explicit", confirmation_required: false }],
+    });
+    expect(candidates(after)).toEqual([[idOf(v["sahel55"] ?? {}), false]]);
+    expect(lastVocabulary()).toEqual([
+      { phrase: screenWord, kind: "category", category_id: screens },
+      { phrase: `${bigWord} écran`, kind: "attribute_value", category_id: screens, key: "ecran_pouces", value: 55 },
+    ]);
+  });
+
+  it("asks a clarify term between its categories, the model's guess heard inferred; a category named settles it", async () => {
+    kit.language.script(JSON.stringify({ category: { id: lamps, source: "explicit" }, next: "retrieve_matches" }));
+    const asked = await said(clerk, await started(clerk), `un ${askWord}`);
+    expect(step(asked)).toEqual({
+      component: "choose_category",
+      question: "choose_category",
+      reason: "ambiguous_term",
+      category_ids: [screens, lamps],
+      skippable: false,
+    });
+    expect(filters(asked)["category"]).toMatchObject({ source: "inferred", confirmation_required: true });
+    const settled = await said(clerk, await started(clerk), `un ${askWord} ${named}`);
+    expect(step(settled)["reason"]).not.toBe("ambiguous_term");
+    expect(filters(settled)["category"]).toMatchObject({ category: { id: screens }, source: "explicit" });
+    // Chosen by a tap, asked nothing more.
+    const tap = await tapped(clerk, asked, { kind: "category", category_id: screens });
+    expect(step(await said(clerk, tap, `un ${askWord}`))["reason"]).not.toBe("ambiguous_term");
+    // A variant's words settle it; a family's don't, since a shop registers variants alone (FQ53).
+    const byVariant = await said(clerk, await started(clerk), `un ${askWord} ${sahel}`);
+    expect(step(byVariant)["reason"]).not.toBe("ambiguous_term");
+    const lantern = word("l");
+    await publisher.family(lamps, `Lanterne ${lantern} ${tag}`, { attributes: [] });
+    const byFamily = await said(clerk, await started(clerk), `un ${askWord} ${lantern}`);
+    expect(step(byFamily)).toMatchObject({ reason: "ambiguous_term", category_ids: [screens, lamps] });
   });
 });
 

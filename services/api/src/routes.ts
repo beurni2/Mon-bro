@@ -102,6 +102,13 @@ import {
 import { getStudioOverview } from "./studio.ts";
 import { getStudioAiBudget, getStudioAiModels, getStudioAiUsage } from "./studio-ai.ts";
 import {
+  createStudioVocabularyTerm,
+  getStudioVocabularyTerm,
+  listStudioVocabulary,
+  retireStudioVocabularyTerm,
+  updateStudioVocabularyTerm,
+} from "./studio-vocabulary.ts";
+import {
   getStudioIndexingJob,
   getStudioReindex,
   listStudioIndexingJobs,
@@ -244,6 +251,11 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   getStudioAiModels,
   getStudioAiBudget,
   getStudioAiUsage,
+  listStudioVocabulary,
+  getStudioVocabularyTerm,
+  createStudioVocabularyTerm,
+  updateStudioVocabularyTerm,
+  retireStudioVocabularyTerm,
   listStudioIndexingJobs,
   getStudioIndexingJob,
   retryStudioIndexingJob,
@@ -427,11 +439,6 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
 export const PLANNED: Readonly<Record<string, string>> = {
   listStudioUnmetSearches: "Stage 2A slice 6 part 3, api/st2a-studio-demand",
   getStudioCatalogMeasures: "Stage 2A slice 6 part 3, api/st2a-studio-demand",
-  listStudioVocabulary: "Stage 2A slice 6 part 2, api/st2a-studio-vocabulary",
-  getStudioVocabularyTerm: "Stage 2A slice 6 part 2, api/st2a-studio-vocabulary",
-  createStudioVocabularyTerm: "Stage 2A slice 6 part 2, api/st2a-studio-vocabulary",
-  updateStudioVocabularyTerm: "Stage 2A slice 6 part 2, api/st2a-studio-vocabulary",
-  retireStudioVocabularyTerm: "Stage 2A slice 6 part 2, api/st2a-studio-vocabulary",
 };
 
 /** Fastify's form of a contract path: `{name}` becomes `:name`. */
