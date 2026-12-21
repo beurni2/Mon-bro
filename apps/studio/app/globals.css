@@ -2405,17 +2405,34 @@ td > .hold-tag {
   margin-top: 6px;
 }
 
-/* S13's usage: a provider's model name breaks anywhere rather than push a card or a column sideways. */
+/* S13's usage: a provider's model name breaks anywhere rather than push a card sideways; in F11's
+   tables after its slashes and hyphens (usage-ia/page.tsx `PathWords`), never inside a word, since a
+   table gives a column at least its longest part. */
 .model-name {
   overflow-wrap: anywhere;
 }
 
-/* F11 (S13 / Usage IA): the summary on a forest edge; the tables by mode and by model, each measure a
-   row, one under the other: within Studio's 72rem, two side by side as F11 draws them would squeeze
-   four modes' figures onto two lines; the test adapter's strip after them, its measures in columns.
-   Below 960 points, F12: a card a mode or a model, the test adapter's measures in a list. */
-.usage-summary,
-.usage-test {
+.usage-tables .model-name {
+  overflow-wrap: break-word;
+}
+
+/* F11 (S13 / Usage IA, handoff 4's part 2): the summary on a forest edge, with no card around it; the
+   tables by mode and by model in F11's dense rows (figures at the secondary size, each measure's name
+   in bold on one line), one under the other at every width: a table can't shrink below its figures,
+   and the contract bounds neither the models (one per model used in the period) nor the modes, so two
+   side by side, as F11 draws them, would overflow Studio's 72rem or wrap figures over two lines; the
+   test adapter's strip after them, its measures in columns under its line. Below 960 points, F12: a
+   card a mode or a model, the test adapter's measures in a list. */
+.usage-summary {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border-left: 3px solid var(--mon_bro-forest);
+  background: var(--mon_bro-surface);
+}
+
+.usage-test,
+.usage-test-line {
   display: grid;
   gap: var(--mon_bro-space-1);
 }
@@ -2426,11 +2443,24 @@ td > .hold-tag {
   gap: var(--mon_bro-space-5);
 }
 
-.usage-tables .datatable tbody th,
-.usage-tables .datatable tbody td {
+.usage-tables .datatable th,
+.usage-tables .datatable td {
   height: auto;
-  padding-top: 10px;
-  padding-bottom: 10px;
+  padding: 3px 8px;
+  font-size: var(--type-secondary-size);
+  line-height: var(--type-secondary-line-height);
+}
+
+/* F11's head row: its "metric-matrix .grow.ghead", 58 points at least. */
+.usage-tables .datatable thead th {
+  height: 3.625rem;
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+
+.usage-tables .datatable tbody th {
+  font-weight: 700;
+  white-space: nowrap;
 }
 
 .usage-narrow {
@@ -2438,6 +2468,22 @@ td > .hold-tag {
 }
 
 @media (min-width: 960px) {
+  .usage-test {
+    padding: 8px 12px;
+  }
+
+  .usage-test-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: var(--mon_bro-space-4);
+  }
+
+  .usage-test-line > h2 {
+    font-size: var(--type-body-size);
+    line-height: var(--type-body-line-height);
+  }
+
   .usage-test .rows {
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
     column-gap: var(--mon_bro-space-5);
@@ -2458,9 +2504,21 @@ td > .hold-tag {
   }
 }
 
-/* F11's measures, each row's name in bold. */
-.usage-tables .datatable tbody th {
+/* F14 (S13 / Recherches sans résultat): each row's category in bold, its term under it in the body's
+   words; below 960 points, F15's cards (the category a heading's size, the term in bold, then the
+   pairs and the button the whole width: ".datatable.cards", ".datatable.pairs"). */
+.datatable.unmet tbody th > .category {
+  display: block;
   font-weight: 700;
+}
+
+@media (max-width: 959px) {
+  .datatable.unmet tbody th > .term {
+    margin-top: var(--mon_bro-space-1);
+    font-size: var(--type-body-size);
+    line-height: var(--type-body-line-height);
+    font-weight: 700;
+  }
 }
 
 /* Handoff 4's part 2 (S01 / Bureau / budget IA, S14's AI pages). F01's line under the overview's
@@ -2548,12 +2606,24 @@ td > .hold-tag {
   line-height: var(--type-secondary-line-height);
 }
 
-/* F10's "Voir les traitements arrêtés": under the title at its own width; from 960 points at the
-   title's right, as drawn. Dense placement puts it in the title's row, which the rows above leave free
-   in the second column; it stays after the title's lines for the keyboard and screen readers. */
+/* F10's "Voir les traitements arrêtés" and S13's period (F11): under the title at its own width; from
+   960 points at the title's right, as drawn, where the head holds 42rem (its rem follows the text's
+   size, so at 200 % the action stays under the title on a laptop's window rather than squeeze it).
+   Dense placement puts it in the title's rows, which the rows above leave free in the second column;
+   it stays after the title's lines for the keyboard and screen readers. */
+.page-head-box {
+  container-type: inline-size;
+}
+
 .page-head .head-action {
   justify-self: start;
   margin-top: var(--mon_bro-space-2);
+}
+
+/* S13's period (./marches/period.tsx): under the title's lines, the whole width, below 960 points, as
+   F12 draws its list; at the title's right from 960. */
+.page-head > form.head-action {
+  justify-self: stretch;
 }
 
 @media (min-width: 960px) {
@@ -2578,24 +2648,31 @@ td > .hold-tag {
     grid-area: access;
   }
 
-  .page-head:has(> .head-action) {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-auto-flow: row dense;
-    column-gap: var(--mon_bro-space-3);
-  }
+  @container (min-width: 42rem) {
+    .page-head:has(> .head-action) {
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-auto-flow: row dense;
+      column-gap: var(--mon_bro-space-3);
+    }
 
-  .page-head:has(> .head-action) > * {
-    grid-column: 1 / -1;
-  }
+    .page-head:has(> .head-action) > * {
+      grid-column: 1 / -1;
+    }
 
-  .page-head:has(> .head-action) > h1 {
-    grid-column: 1;
-  }
+    .page-head:has(> .head-action) > h1,
+    .page-head:has(> .head-action) > h1 + p {
+      grid-column: 1;
+    }
 
-  .page-head:has(> .head-action) > .head-action {
-    grid-column: 2;
-    align-self: center;
-    margin-top: 0;
+    /* Beside the title and the line under it, centred on both, as the frames' "spread" draws it
+       (F10, F11), so the action's height doesn't push the line down; with no line (a page that
+       couldn't be read), beside the title, its second row empty. */
+    .page-head:has(> .head-action) > .head-action {
+      grid-column: 2;
+      grid-row: span 2;
+      align-self: center;
+      margin-top: 0;
+    }
   }
 }
 

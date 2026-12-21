@@ -1,20 +1,20 @@
 // S13 / IA / Vue d'ensemble and its empty state (ai §3, §17; cat §13.3; T67, T68; FQ59, FQ95), under
-// Marchés, built while handoff 4's part 2 waits for its check, from its F11 to F13: the AI's use over
-// a period chosen among the API's (./../period.tsx), its days from its start to its end excluded.
-// F11's summary of the whole period, then its tables by mode (or the catalog's indexing) and by model,
-// each measure a row: requests, tokens in and out, speech transcribed, the cache's share, latency
-// (median and P95), errors, answers rejected at validation and cost, in US dollars from whole
-// micro-dollars, never converted (FQ95); below 960 points, F12's cards, one a mode or a model. The
-// test adapter's use stands apart, at no cost, outside every figure above it; a period with only it
-// says no provider was called. Every figure is the API's: Studio sums, divides and averages nothing
-// (the plan's section 3, after T67), and the rows the tables already count stay on its server.
-// Aggregates only: never a search, a transcript, a budget or a person (T68), and each field is
-// picked (T9).
+// Marchés, built from handoff 4's part 2 (F11 to F13): the AI's use over a period chosen among the
+// API's (./../period.tsx, at the title's right), its days from its start to its end excluded. F11's
+// summary of the whole period on its forest edge, then its dense tables by mode (or the catalog's
+// indexing) and by model, one under the other (globals.css says why), each measure a row: requests,
+// tokens in and out, speech transcribed, the cache's share, latency (median and P95), errors, answers
+// rejected at validation and cost, in US dollars from whole micro-dollars, never converted (FQ95);
+// below 960 points, F12's cards, one a mode or a model. The test adapter's use stands apart, at no
+// cost, outside every figure above it; a period with only it says no provider was called. Every figure
+// is the API's: Studio sums, divides and averages nothing (the plan's section 3, after T67), and the
+// rows the tables already count stay on its server. Aggregates only: never a search, a transcript, a
+// budget or a person (T68), and each field is picked (T9).
 // Admin and finance read it (the contract's roles); a session the API no longer takes (401) is
 // signed out at /deconnexion; a role the page lacks (403) shows the refused state, keeping the session.
 import { formatDateTime } from "@monbro/domain/format";
 import type { Metadata } from "next";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
@@ -86,8 +86,9 @@ export default async function UsagePage({
   if (view === null) {
     return (
       <>
-        <PageHead {...head} title={t("usage.ai.title")} />
-        <PeriodChoice action={HERE} period={period} />
+        <PageHead {...head} title={t("usage.ai.title")}>
+          <PeriodChoice action={HERE} period={period} />
+        </PageHead>
         <StatusPanel tone="critical" title={t("usage.ai.unavailableTitle")} role="alert">
           {!result.ok && result.kind === "error" ? (
             <>
@@ -118,10 +119,10 @@ export default async function UsagePage({
             : periodDays(view.from, view.to)}
         </p>
         <p className="secondary">{refreshed}</p>
+        <PeriodChoice action={HERE} period={period} />
       </PageHead>
-      <PeriodChoice action={HERE} period={period} />
       {!usedAny(view) ? (
-        <CircleCard id="empty" icon="info" tone="neutral" title={t("usage.ai.emptyTitle")}>
+        <CircleCard id="empty" icon="list" tone="neutral" title={t("usage.ai.emptyTitle")}>
           <p>{t("usage.ai.empty")}</p>
         </CircleCard>
       ) : (
@@ -150,7 +151,7 @@ export default async function UsagePage({
 function Summary({ view }: { readonly view: UsageView }) {
   const words = summaryWords(view.total);
   return (
-    <section className="card audit usage-summary" aria-labelledby="summary">
+    <section className="usage-summary" aria-labelledby="summary">
       <h2 id="summary" className="visually-hidden">
         {t("usage.ai.summaryTitle")}
       </h2>
@@ -182,7 +183,7 @@ function ByModel({ items }: { readonly items: readonly ModelUsage[] }) {
     head: (
       <>
         <span className="model-name" translate="no">
-          {item.model}
+          <PathWords name={item.model} />
         </span>
         <span className="cell-line secondary">
           {t(`ai.role.${item.role}`)} · {providerWords(item.provider)}
@@ -201,6 +202,23 @@ function ByModel({ items }: { readonly items: readonly ModelUsage[] }) {
       columns={columns}
     />
   );
+}
+
+/** A provider's model name ("@cf/google/embeddinggemma-2"), free to break after each slash first, so
+ * a narrow column splits it between its parts rather than inside a word (globals.css breaks it anywhere
+ * only past that). */
+function PathWords({ name }: { readonly name: string }) {
+  const parts = name.split("/");
+  return parts.map((part, index) => (
+    <Fragment key={index}>
+      {part}
+      {index < parts.length - 1 ? (
+        <>
+          /<wbr />
+        </>
+      ) : null}
+    </Fragment>
+  ));
 }
 
 /** The test adapter's measures under its head, which already says its requests and cost. */
@@ -272,17 +290,19 @@ function Measures({
   );
 }
 
-/** The test adapter's use, apart from every figure above: F11's strip, and F12's card below 960 points;
- * its requests and cost in the head, its other measures under it at every width. `apart`: a total
- * stands above it, which it isn't in. */
+/** The test adapter's use, apart from every figure above: F11's strip (its name, its requests and cost,
+ * what it is, on one line), and F12's card below 960 points; its other measures under it at every
+ * width, which F11's strip leaves out. `apart`: a total stands above it, which it isn't in. */
 function TestAdapter({ figures, apart }: { readonly figures: UsageFigures; readonly apart: boolean }) {
   return (
     <section className="card usage-test" aria-labelledby="test-adapter">
-      <h2 id="test-adapter">{t("usage.ai.testTitle")}</h2>
-      <p className="strong">
-        {t("usage.ai.testHead", { requests: counted("requests", figures.requests), cost: usd(figures.costMicros) })}
-      </p>
-      <p className="secondary">{t(apart ? "usage.ai.testNote" : "usage.ai.testNoteAlone")}</p>
+      <div className="usage-test-line">
+        <h2 id="test-adapter">{t("usage.ai.testTitle")}</h2>
+        <p>
+          {t("usage.ai.testHead", { requests: counted("requests", figures.requests), cost: usd(figures.costMicros) })}
+        </p>
+        <p className="secondary">{t(apart ? "usage.ai.testNote" : "usage.ai.testNoteAlone")}</p>
+      </div>
       <dl className="rows">
         {TEST_MEASURES.map((measure) => (
           <div className="row" key={measure}>

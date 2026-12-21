@@ -10,7 +10,7 @@ Handoff 4 brought 120 web states `received 4`: part 2's 20 (Stage 2A: S01's budg
 |---|---|---|---|
 | 6.1 | `web/st2a-frames` (this plan) | Studio's navigation: each destination's pages as tabs above the title, a page selector on a narrow screen, the rail's seven destinations alone | part 2's notes ("Place des nouvelles pages") and every frame of parts 2, 7 and 8 |
 | 6.2a | `web/st2a-frames-ai` | Part 2's S01 budget line and S14's AI pages: 7 states | part 2's F01 to F10 |
-| 6.2b | named when it starts | Part 2's S13: 6 states | part 2's F11 to F17 |
+| 6.2b | `web/st2a-frames-s13` | Part 2's S13: 6 states | part 2's F11 to F17 |
 | 6.2c | named when it starts | Part 2's S02 vocabulary and indexing: 7 states | part 2's F18 to F27 |
 | 6.3a, 6.3b | named when each starts | Part 7's 59 S02 states, in two halves | part 7 |
 | 6.4 | named when it starts | Part 8's 41 states: S01, S04, S05 and W03 | part 8 |
@@ -58,3 +58,20 @@ Written on 21 December 2026, from `main` at `47c2b7e` (this lane's PR #239). Par
 - **Words:** Studio's stay (T47; "traitement" for the frames' "workflow"). The new ones, listed in the PR for the founder (D6): the table's headings and effects, the scope line, the preview's "Ce qui s’active", "Ce qui s’arrête", "Ce qui reste disponible", each workflow's stop and stay, the way back, "Environnement"; the budget's "Part utilisée · …", "État", "Franchi le", its stop's subtitle, "Voir les traitements arrêtés", "Traitements concernés", "Reprise des appels" and its note; the models' "Depuis le …" and stop line.
 - **Tests:** `src/ai.test.ts` (`spendingLine` without a body); `e2e/ai.spec.ts` and `e2e/ai-switches.spec.ts` rewritten for the frames' regions, rows and links, with a new state, Modèles et consignes at the stop; the whole suite (the switches page and shared CSS change).
 - **Inventory:** the seven rows `built`, with their differences.
+
+## 6.2b: S13's pages
+
+Written on 21 December 2026, from `main` at `2463af6` (this lane's PR #241). 6.2b takes F11 to F17, S13's six inventory states under Marchés; the test adapter's state (`new`, no frame) follows F11's strip; each page's skeleton, refusal and failure states keep their place.
+
+| Frame | State | What changes |
+|---|---|---|
+| F11, F12 | S13 / IA / Vue d'ensemble | The period's list at the title's right from 960 points where the page's head holds 42rem (a container query, whose rem follows the text's size: at 200 % on a laptop's window it stays under the title rather than squeeze it), centred on the title and the line under it, as F11's "spread" draws it (the page head's action, shared with F10's link); otherwise under the title's lines, the whole width below 960 points (F12). F11's summary on a forest edge with no card around it. "Par mode" and "Par modèle" in F11's dense rows (figures at the secondary size, each measure's name in bold on one line), one under the other at every width: a table can't shrink below its figures, and the contract bounds neither the models (one per model used in the period) nor the modes, so side by side, as F11 draws them, they overflow or wrap figures within Studio's 72rem (the review measured both with four models, or with eight-digit token counts). A model's name breaks after its slashes and hyphens, never inside a word. The test adapter's strip on one line (its name, its requests and cost, its note), its other measures under it. Below 960 points, F12's cards as before. |
+| F13 | … / Vide | F13's list icon. |
+| F14, F15 | S13 / Recherches sans résultat | Each row's category first, in bold, its term under it, under F14's heading "Catégorie et terme normalisé" (FQ94's "a catalog category and a normalized product term"); below 960 points F15's cards: the category a heading's size, the term in bold, each figure a pair, the editor's button the whole width. The note on what a search creates only under rows. |
+| F16 | … / Vide | F16's list icon, and no note: with no row there is no editor to open. |
+| F17 | S13 / Catalogue et demande | The note on what the figures are under them, as F17 places it; the period at the title's right, F11's place (F17 draws no list, but the contract takes a period). |
+
+- **Words:** Studio's stay (T47): "Recherches", "Dernière recherche", "Catalogue", "Ouvrir l’éditeur", the empty states' titles, the notes. New, listed in the PR for the founder (D6): F14's column heading "Catégorie et terme normalisé", since the cell now holds both.
+- **Kept, as differences:** F11's two tables one under the other, not side by side (above); the period's visible label and "Afficher", so the page works without script; the test adapter's other measures (F11 leaves them out; F12 lists them); models by the names the API gives, with their role and provider; "Dernière actualisation" under the title on every page; no "Ouvrir le catalogue" on F17, whose cards each lead on; F17's "Couverture du catalogue", which the contract doesn't count.
+- **Tests:** `e2e/ai-usage.spec.ts`: with four modes and three models, at 960, 1280 and 1600 points, the tables one under the other, each within its section, every figure on one line, the summary's edge and the period beside the title; at 200 % on 1280 the period under the title's lines; at 390 under them, the whole width; the strip on one line; F14's order and heading; F15's cards; no note on F16's page or a later empty one; F17's note under the figures and the period beside the title. `e2e/ai.spec.ts`: F10's link centred on the title and the line under it, which keeps to the title's column. The whole suite (the page head gains a box, `PageHead`'s query container, and its shared CSS changes).
+- **Inventory:** the five `received 4` rows `built`, with their differences; the test adapter's row says its strip.

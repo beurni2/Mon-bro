@@ -1,13 +1,14 @@
-// S13 / Catalogue et demande (cat §13.3), under Marchés, built while handoff 4's part 2 waits for its
-// check, following its F17 where the contract allows: cat §13.3's measures over a period chosen among
-// the API's (./../period.tsx), as the API counts them (the plan's section 3, after T67), each a figure with what it counts: the
-// entries published (families and variants) and the variants a branch registered, side by side and
-// never divided, since they don't count the same things (F17's "Couverture du catalogue" isn't the
-// contract's); Mes produits' sessions ended by a registration, out of those started; the searches
-// that found nothing over the period, leading to this month's terms (the list FQ94 allows); the
-// submissions waiting, with the oldest when the API gives it, leading to the queue; the duplicates
-// merged; the requests shops reported as not theirs; the attempts the eligibility rule refused
-// (T65). Counts only: never a request, a search's words or a person (T68).
+// S13 / Catalogue et demande (cat §13.3), under Marchés, built from handoff 4's part 2 (F17) where the
+// contract allows: cat §13.3's measures over a period chosen among the API's (./../period.tsx, at the
+// title's right as on F11), as the API counts them (the plan's section 3, after T67), each a figure
+// with what it counts, and F17's note on what they are under them: the entries published (families and
+// variants) and the variants a branch registered, side by side and never divided, since they don't
+// count the same things (F17's "Couverture du catalogue" isn't the contract's); Mes produits' sessions
+// ended by a registration, out of those started; the searches that found nothing over the period,
+// leading to this month's terms (the list FQ94 allows); the submissions waiting, with the oldest when
+// the API gives it, leading to the queue; the duplicates merged; the requests shops reported as not
+// theirs; the attempts the eligibility rule refused (T65). Counts only: never a request, a search's
+// words or a person (T68).
 // Admin reads it (the contract's role); a session the API no longer takes (401) is signed out at
 // /deconnexion; a role the page lacks (403) shows the refused state and keeps the session. Each field
 // is picked (src/usage.ts pickMeasures; T9).
@@ -69,8 +70,9 @@ export default async function CatalogMeasuresPage({
   if (view === null) {
     return (
       <>
-        <PageHead {...head} title={t("usage.measures.title")} />
-        <PeriodChoice action={HERE} period={period} />
+        <PageHead {...head} title={t("usage.measures.title")}>
+          <PeriodChoice action={HERE} period={period} />
+        </PageHead>
         <StatusPanel tone="critical" title={t("usage.measures.unavailableTitle")} role="alert">
           {!result.ok && result.kind === "error" ? (
             <>
@@ -97,9 +99,8 @@ export default async function CatalogMeasuresPage({
       <PageHead {...head} title={t("usage.measures.title")}>
         <p className="secondary">{periodWords(view.period)}</p>
         <p className="secondary">{t("common.refreshed", { time: formatDateTime(now, { now }) })}</p>
+        <PeriodChoice action={HERE} period={period} />
       </PageHead>
-      <PeriodChoice action={HERE} period={period} />
-      <p className="secondary">{t("usage.measures.intro")}</p>
       <ul className="tiles">
         <Figure title={t("usage.measures.published")} value={whole(view.publishedEntries)}>
           <p className="secondary">{t("usage.measures.publishedLine")}</p>
@@ -148,6 +149,7 @@ export default async function CatalogMeasuresPage({
           <p className="secondary">{t("usage.measures.denialsLine")}</p>
         </Figure>
       </ul>
+      <p className="secondary">{t("usage.measures.intro")}</p>
     </>
   );
 }
