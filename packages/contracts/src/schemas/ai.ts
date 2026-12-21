@@ -187,7 +187,7 @@ const sessionFields = {
   step: GuidanceStep,
   voice_available: Type.Boolean({
     description:
-      "Whether the microphone may be offered now: the voice workflow on, inference not stopped, and the mode taking voice (Mes produits and the buyer's request; not the private offer). The app also needs the account's consent (VoiceConsent) and the phone's permission.",
+      "Whether the microphone may be offered now: the session open with a message left, the voice workflow on, inference not stopped, and the mode taking voice (Mes produits and the buyer's request; not the private offer). The app also needs the account's consent (VoiceConsent) and the phone's permission.",
   }),
   messages_left: Type.Integer({
     minimum: 0,

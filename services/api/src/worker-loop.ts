@@ -25,6 +25,7 @@ import { lapseReservation } from "./reservation-lapse.ts";
 import { StorageFault } from "./storage/supabase.ts";
 import { checkUpload, UploadCheckFault } from "./upload-check.ts";
 import { ensureRetention, retainUploads } from "./upload-retention.ts";
+import { ensureVoiceSweep, sweepRecordings } from "./voice-sweep.ts";
 
 export type { WorkerDeps } from "./jobs.ts";
 
@@ -40,6 +41,7 @@ const HANDLERS: Record<JobKind, (deps: WorkerDeps, job: ClaimedJob) => Promise<s
   "ai.purge": (deps, job) => purgeAi(deps, job),
   "catalog.embed": embedCatalogVersion,
   "catalog.reindex": (deps, job) => keepCatalogIndex(deps, job),
+  "voice.sweep": (deps, job) => sweepRecordings(deps, job),
 };
 
 /** The wait between looks when no job is due. */
@@ -48,7 +50,8 @@ export const IDLE_MS = 1_000;
 export const CLAIM_RETRY_MS = 5_000;
 /**
  * How often the worker makes sure the recurring jobs exist (./upload-retention.ts `ensureRetention`,
- * ./ai/purge.ts `ensureAiPurge`, ./catalog-index.ts `ensureCatalogUpkeep`) and
+ * ./ai/purge.ts `ensureAiPurge`, ./catalog-index.ts `ensureCatalogUpkeep`, ./voice-sweep.ts
+ * `ensureVoiceSweep`) and
  * looks for storefront photos whose public copy is missing or no longer shown
  * (./branch-photo-jobs.ts `ensureBranchPhotoCopies`), in the process's own time: at its start, then
  * hourly, so one that died comes back.
@@ -121,10 +124,15 @@ export function isTransient(kind: string): boolean {
 
 /**
  * The jobs that never die, whatever fails: a revoked photograph's withdrawal (ADR-046, T71) and a
- * storefront photo's no longer shown (ADR-056), whose death would leave it public. Each failure waits the
- * longest backoff and tries again, logged each time, until it's done.
+ * storefront photo's no longer shown (ADR-056), whose death would leave it public, and the voice sweep
+ * (ADR-060), whose death would leave a recording past its day (T70). Each failure waits the longest backoff
+ * and tries again, logged each time, until it's done.
  */
-export const NEVER_DEAD: ReadonlySet<string> = new Set(["catalog_image.withdraw", "branch_photo.withdraw"]);
+export const NEVER_DEAD: ReadonlySet<string> = new Set([
+  "catalog_image.withdraw",
+  "branch_photo.withdraw",
+  "voice.sweep",
+]);
 
 /**
  * Claims one due job and handles it: "idle" when none was due. A claim that fails throws (the
@@ -208,6 +216,7 @@ export async function runWorker(
     { name: "branch_photos", run: ensureBranchPhotoCopies, at: performance.now() },
     { name: "ai_purge", run: ensureAiPurge, at: performance.now() },
     { name: "catalog_upkeep", run: ensureCatalogUpkeep, at: performance.now() },
+    { name: "voice_sweep", run: ensureVoiceSweep, at: performance.now() },
   ];
   while (!signal.aborted) {
     for (const look of looks) {

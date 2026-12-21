@@ -50,6 +50,9 @@ beforeAll(async () => {
   boutique = await shop(kit, zone.id, [riz.id]);
   ownerAccess = boutique.owner.access;
   signedAt = kit.clock.peek().epochMicroseconds;
+  // The first tests drain every due job: other files' (their catalog entries' embeddings, for one) would
+  // be worked here too, and past 50 the drain gives up.
+  await settleOthers();
 });
 afterAll(async () => {
   await places.remove();

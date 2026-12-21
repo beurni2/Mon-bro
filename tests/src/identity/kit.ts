@@ -7,6 +7,7 @@ import {
   fakeClock,
   fakeEmbedding,
   fakeLanguage,
+  fakeSpeech,
   fakeStorage,
   recordingSms,
   testAuth,
@@ -14,6 +15,7 @@ import {
   type FakeClock,
   type FakeEmbedding,
   type FakeLanguage,
+  type FakeSpeech,
   type FakeStorage,
   type RecordingSms,
 } from "@monbro/api/testing";
@@ -39,6 +41,8 @@ export interface Kit {
   readonly language: FakeLanguage;
   /** The embedding model's test adapter: every text it received, and a script for the next calls (T68). */
   readonly embedding: FakeEmbedding;
+  /** The speech model's test adapter: what each call received (never the audio), and a script for the next ones. */
+  readonly speech: FakeSpeech;
   /** Every log line the app wrote. */
   readonly logs: string[];
   /** A fresh synthetic number, removed at the end. */
@@ -111,8 +115,9 @@ export function makeKit(options: { testCodes?: Record<string, string>; environme
   const storage = fakeStorage();
   const language = fakeLanguage({ keep: true });
   const embedding = fakeEmbedding({ keep: true });
+  const speech = fakeSpeech();
   const app = buildApp(
-    { sql, clock, auth, sms, environment: options.environment ?? "dev", storage, language, embedding },
+    { sql, clock, auth, sms, environment: options.environment ?? "dev", storage, language, embedding, speech },
     { logStream: { write: (line) => void logs.push(line.trimEnd()) } },
   );
   const phones: string[] = [];
@@ -127,6 +132,7 @@ export function makeKit(options: { testCodes?: Record<string, string>; environme
     storage,
     language,
     embedding,
+    speech,
     logs,
     number() {
       const phone = syntheticNumber();

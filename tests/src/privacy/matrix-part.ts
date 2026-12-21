@@ -13,7 +13,7 @@
 // a Studio queue listing another world's photo signs it as Storage would; and no world is removed while
 // another part plays (`GATE`).
 import { buildApp, connect, prepareClock, type Clock } from "@monbro/api";
-import { fakeEmbedding, fakeLanguage, fakeStorage, recordingSms, testAuth } from "@monbro/api/testing";
+import { fakeEmbedding, fakeLanguage, fakeSpeech, fakeStorage, recordingSms, testAuth } from "@monbro/api/testing";
 import type { ReservedSql, Sql } from "postgres";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { appSql } from "../database.ts";
@@ -120,8 +120,9 @@ export function matrixPart(
     const language = fakeLanguage({ keep: true });
     const embedding = fakeEmbedding({ keep: true });
     embedded.push(embedding.received);
+    const speech = fakeSpeech();
     const app = buildApp(
-      { sql: pool, clock, auth, sms, environment: "dev", storage, language, embedding },
+      { sql: pool, clock, auth, sms, environment: "dev", storage, language, embedding, speech },
       { logStream: { write: (line) => void logs.push(line.trimEnd()) } },
     );
     // Every model call: the language model's instructions and context, and each text embedded (T68).

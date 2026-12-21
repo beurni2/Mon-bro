@@ -9,6 +9,31 @@ export { fakeClock, type FakeClock } from "./time/testing.ts";
 export { fakeAnswer, fakeLanguage, ModelFailure, type FakeLanguage, type Scripted } from "./ai/language.ts";
 export { ensureAiPurge, purgeAi, PURGE_SUBJECT } from "./ai/purge.ts";
 export {
+  DISCLOSURE_VERSION,
+  MOST_RECORDING_BYTES,
+  MOST_RECORDING_MS,
+  recordingPath,
+  REISSUE_US,
+  RECORDING_TYPE,
+} from "./voice.ts";
+export {
+  ensureVoiceSweep,
+  EXPIRE_US,
+  SWEEP_BATCH,
+  SWEEP_EVERY_MS,
+  SWEEP_SUBJECT,
+  sweepRecordings,
+  URL_END_US,
+} from "./voice-sweep.ts";
+export {
+  FAKE_CLEAR_MS,
+  FAKE_TRANSCRIPT,
+  fakeSpeech,
+  SpeechFailure,
+  type FakeSpeech,
+  type ScriptedSpeech,
+} from "./ai/speech.ts";
+export {
   DIMENSIONS,
   EmbeddingFailure,
   fakeEmbedding,
@@ -40,13 +65,16 @@ export { ensureBranchPhotoCopies, REMOVE_BATCH } from "./branch-photo-jobs.ts";
 export { FITTED_SIDE } from "./media/fitted.ts";
 export {
   imageFacts,
+  plainM4a,
   plainPng,
   PLANTED_PDF,
   PLANTED_TEXTS,
   plantedJpeg,
   plantedPhoto,
   plantedPng,
+  type M4aOptions,
 } from "./media/testing.ts";
+export { mp4LengthMs } from "./media/mp4.ts";
 export { marginOf, SQUARE_SIDES } from "./media/squares.ts";
 export { failureKind, isTransient, runWorker, workOnce, type LogSink, type WorkerDeps } from "./worker-loop.ts";
 export {

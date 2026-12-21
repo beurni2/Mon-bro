@@ -65,9 +65,19 @@
 // command meets (`Guidance`), with the platform's `ai_request_guidance` on, so every person may start one,
 // and its `ai_embeddings` on, so the buyer's words are embedded too and the scanner reads each text embedded
 // (Stage 2A slice 3b, part 3; T68).
+// Cloud voice (Stage 2A slice 4; docs/plans/stage-2a-voice.md): both buyers' consents given, and the owning
+// buyer's recordings in its sessions, in each state a transcription meets (`Voice`), each file in the fake
+// Storage, with the platform's `ai_voice` on.
 import { randomInt, randomUUID } from "node:crypto";
 import { runStaffCommand, type Clock } from "@monbro/api";
-import { MONTHLY_LIMIT_USD_MICROS, monthOf } from "@monbro/api/testing";
+import {
+  FAKE_TRANSCRIPT,
+  MONTHLY_LIMIT_USD_MICROS,
+  monthOf,
+  plainM4a,
+  PRIVATE_BUCKET,
+  recordingPath,
+} from "@monbro/api/testing";
 import {
   equivalenceKey,
   fold,
@@ -374,6 +384,8 @@ export interface PlantedWorld extends World {
   readonly guidance: Guidance;
   /** A guidance session's version now. */
   guidanceVersion(sessionId: string): Promise<number>;
+  /** The buyers' recordings (`Voice`; Stage 2A slice 4). */
+  readonly voice: Voice;
   /** The owning buyer's support cases (`Cases`; slice 8). */
   readonly cases: Cases;
   /** A support case's version now (slice 8). */
@@ -649,6 +661,29 @@ export type Guidance = Readonly<
     | "messaging"
     | "messageReplay"
     | "otherMessaging",
+    string
+  >
+>;
+
+/**
+ * Recordings of the buyers' guidance sessions (db/migrations/0041), as createIntentGuidanceRecording writes
+ * one, by state: the owning buyer's, in its `read` session, `ready` and `replay` (a clear file there),
+ * `unsent` (no file yet), `long` (a file that states 31 seconds), `unclear` (half a second: the fake hears
+ * nothing) and `transcribed` (done, its file gone); its `elsewhere`, in its `answering` session; its
+ * `expired` and `discarded`, in those sessions; and the other buyer's `other`, in its `other` session.
+ */
+export type Voice = Readonly<
+  Record<
+    | "ready"
+    | "replay"
+    | "unsent"
+    | "long"
+    | "unclear"
+    | "transcribed"
+    | "elsewhere"
+    | "expired"
+    | "discarded"
+    | "other",
     string
   >
 >;
@@ -1889,6 +1924,8 @@ export async function plantWorld(
   const guidanceSwitched = await sql.begin((tx) => platformSwitch(tx, "ai_request_guidance", true));
   const embeddingsSwitched = await sql.begin((tx) => platformSwitch(tx, "ai_embeddings", true));
   const guidance = await plantGuidance();
+  const voiceSwitched = await sql.begin((tx) => platformSwitch(tx, "ai_voice", true));
+  const voice = await plantVoice();
   const cases = await plantCases();
   const accounts = await plantAccesses();
 
@@ -3280,7 +3317,7 @@ export async function plantWorld(
    */
   async function platformSwitch(
     tx: TransactionSql,
-    key: "ai_request_guidance" | "ai_embeddings",
+    key: "ai_request_guidance" | "ai_embeddings" | "ai_voice",
     enabled: boolean,
   ): Promise<boolean> {
     await tx`SELECT pg_catalog.pg_advisory_xact_lock(4026002)`;
@@ -3378,6 +3415,94 @@ export async function plantWorld(
           FROM t`;
       }
     });
+    return ids;
+  }
+
+  /**
+   * Both buyers' consents to cloud transcription, for the disclosure in force, and the recordings of
+   * `Voice`, each id for its buyer alone, its file in the fake Storage where its state has one.
+   */
+  async function plantVoice(): Promise<Voice> {
+    const ids: Record<keyof Voice, string> = {
+      ready: random("rec"),
+      replay: random("rec"),
+      unsent: random("rec"),
+      long: random("rec"),
+      unclear: random("rec"),
+      transcribed: random("rec"),
+      elsewhere: random("rec"),
+      expired: random("rec"),
+      discarded: random("rec"),
+      other: random("rec"),
+    };
+    const sessionOf: Record<keyof Voice, keyof Guidance> = {
+      ready: "read",
+      replay: "read",
+      unsent: "read",
+      long: "read",
+      unclear: "read",
+      transcribed: "read",
+      elsewhere: "answering",
+      expired: "expired",
+      discarded: "discarded",
+      other: "other",
+    };
+    const files: Partial<Record<keyof Voice, Uint8Array>> = {
+      ready: plainM4a({ ms: 3000 }),
+      replay: plainM4a({ ms: 3000 }),
+      long: plainM4a({ movieMs: 3000, trackMs: 31_000 }),
+      unclear: plainM4a({ ms: 500 }),
+      elsewhere: plainM4a({ ms: 3000 }),
+      expired: plainM4a({ ms: 3000 }),
+      discarded: plainM4a({ ms: 3000 }),
+      other: plainM4a({ ms: 3000 }),
+    };
+    // A transcript is its buyer's alone, read in the transcription's answer and nowhere else, never logged
+    // nor sent to a model (T13, T68, T70): the one kept, and the one the fake speech model hears, the same
+    // words for each buyer's own recording (the other buyer's transcribes its own too).
+    const said = nameSentinel("the transcribed recording's transcript", ["buyer.owner"]);
+    const transcript = `Un frigo ${said.name}`;
+    sentinels.push(
+      { ...said, onlyIn: ["transcribeIntentGuidanceRecording"] },
+      {
+        label: "the fake speech model's transcript",
+        forms: [FAKE_TRANSCRIPT],
+        visibleTo: ["buyer.owner", "buyer.other"],
+        onlyIn: ["transcribeIntentGuidanceRecording"],
+      },
+    );
+    await sql.begin(async (tx) => {
+      for (const user of [owner, other]) {
+        await tx`
+          INSERT INTO app.voice_consent (user_id, given_version, given_at, withdrawn_at, updated_at)
+          VALUES (${user}, 1, pg_catalog.clock_timestamp(), NULL, pg_catalog.clock_timestamp())`;
+      }
+      for (const which of Object.keys(ids) as (keyof Voice)[]) {
+        const role: Role = which === "other" ? "buyer.other" : "buyer.owner";
+        sentinels.push(shopSentinel(`the ${which} recording's id`, [ids[which]], [role]));
+        const done = which === "transcribed";
+        await tx`
+          WITH t AS (SELECT pg_catalog.clock_timestamp() AS at)
+          INSERT INTO app.voice_recording (id, user_id, session_id, content_type, byte_size, duration_ms, state,
+                                           audio_ms, transcribe_key, transcribe_sha256, transcript, url_expires_at,
+                                           created_at, updated_at, ended_at, removed_at)
+          SELECT ${ids[which]}, ${role === "buyer.owner" ? owner : other}, ${guidance[sessionOf[which]]},
+                 'audio/mp4', ${files[which]?.length ?? 1000}, 3000, ${done ? "transcribed" : "pending"},
+                 ${done ? 3000 : null}, ${done ? randomUUID() : null}, ${done ? Buffer.alloc(32, 7) : null},
+                 ${done ? transcript : null}, t.at + interval '118 minutes', t.at, t.at,
+                 ${done ? tx`t.at` : null}, ${done ? tx`t.at` : null}
+          FROM t`;
+      }
+    });
+    for (const which of Object.keys(files) as (keyof Voice)[]) {
+      const bytes = files[which];
+      if (bytes === undefined) continue;
+      storage.objects.set(`${PRIVATE_BUCKET.id}/${recordingPath(ids[which])}`, {
+        bytes,
+        contentType: "audio/mp4",
+        cacheControl: "no-store",
+      });
+    }
     return ids;
   }
 
@@ -4490,6 +4615,7 @@ export async function plantWorld(
     suggestions,
     requests,
     guidance,
+    voice,
     async guidanceVersion(sessionId) {
       const [row] = await sql<{ version: number }[]>`SELECT version FROM app.ai_session WHERE id = ${sessionId}`;
       return row?.version ?? 0;
@@ -4574,6 +4700,7 @@ export async function plantWorld(
       await removeAccounts(sql, phones, installations);
       if (guidanceSwitched) await sql.begin((tx) => platformSwitch(tx, "ai_request_guidance", false));
       if (embeddingsSwitched) await sql.begin((tx) => platformSwitch(tx, "ai_embeddings", false));
+      if (voiceSwitched) await sql.begin((tx) => platformSwitch(tx, "ai_voice", false));
       if (spending !== null) {
         await sql.begin(async (tx) => {
           await tx`ALTER TABLE app.ai_budget_month DISABLE TRIGGER ai_budget_month_kept`;

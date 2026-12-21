@@ -345,6 +345,40 @@ export async function runPrepared<T>(
   }
 }
 
+/**
+ * `runPrepared`'s steps in a savepoint of a transaction the caller holds, as `commandWithin` runs
+ * `runCommand`'s: the receipt reserved, then `body`; on its value the receipt keeps `kept` (ids, never
+ * the answer: T13), and what the caller writes after it commits whatever the command answered (a model
+ * call's lease ended and its cost charged, ADR-061). A key already holding an answer is never reached
+ * here, since the caller's lease answers it first; if it is, STATE_CONFLICT. A refusal rolls the
+ * savepoint back, the receipt included, and is answered.
+ */
+export async function preparedWithin<T>(
+  tx: postgres.TransactionSql,
+  receipt: Receipt,
+  body: (tx: postgres.TransactionSql) => Promise<Prepared<T>>,
+): Promise<{ readonly value: T } | { readonly refusal: ErrorCodeName; readonly facts: ErrorFacts }> {
+  try {
+    return await tx.savepoint(async (sp) => {
+      const reserved = await reserve(sp, receipt);
+      if (reserved.kind !== "reserved") throw new Refused("STATE_CONFLICT", {});
+      const outcome = await body(sp);
+      if ("refusal" in outcome) throw new Refused(outcome.refusal, outcome.facts ?? {});
+      const { kept, now, value } = outcome.prepared;
+      await sp`
+        UPDATE app.idempotency_record
+        SET status = 201, answer = ${JSON.stringify(kept)}, stored_at = ${pgInstant(now.epochMicroseconds)}
+        WHERE caller_id = ${receipt.callerId} AND operation_id = ${receipt.operationId}
+          AND idempotency_key = ${receipt.key}
+      `;
+      return { value };
+    });
+  } catch (error) {
+    if (error instanceof Refused) return { refusal: error.refusal, facts: error.facts };
+    throw error;
+  }
+}
+
 // The geography's lock: the bytes of "monbro:g" read as a bigint, as the migrations' lock is
 // "monbro:m" (./db/migrate.ts), so neither takes the other's.
 const GEOGRAPHY_LOCK = 0x6d6f6e62726f3a67n;

@@ -68,6 +68,14 @@ export const READ_LIMITS = {
    * the contract says so. A tap that finds candidates again takes `catalog_counts`' turn instead.
    */
   guidance_sessions: { reads: 20, window: 10 * MINUTE },
+  /**
+   * createIntentGuidanceRecording (B05 / Enregistrement): an account's recordings' signed URLs, so one account
+   * issues at most 30 voice uploads in 10 minutes (docs/plans/stage-2a-voice.md section 3, a default for the
+   * founder to change); the contract says so. It bounds voice's own uploads only: createMyUpload's uploads
+   * share the private bucket with no per-account limit (section 11, a follow-up). The transcription takes
+   * the account's one model call instead.
+   */
+  voice_recordings: { reads: 30, window: 10 * MINUTE },
 } as const;
 
 export type ReadScope = keyof typeof READ_LIMITS;

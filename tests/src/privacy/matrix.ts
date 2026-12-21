@@ -42,6 +42,7 @@ import {
   type Sentinel,
   type Suggestions,
   type ThreadOf,
+  type Voice,
   type World,
 } from "./world.ts";
 
@@ -1581,6 +1582,65 @@ function sessionWords(which: SessionOf, kind: "fresh" | "replay" | "stale" | "un
   };
 }
 
+/** The consent given for `version` (recordVoiceConsent; B05 / Consentement), or without a key. */
+function consentGiven(version: number, keyless = false) {
+  return (): Promise<Prepared> =>
+    Promise.resolve({ body: { disclosure_version: version }, headers: keyed(keyless).headers });
+}
+
+/** A recording of the world's (`Voice`), in the guidance session `session` names, for the path. */
+function recordingAt(session: SessionOf, which: keyof Voice) {
+  return (world: World) => ({
+    guidance_id: planted(world).guidance[session],
+    recording_id: planted(world).voice[which],
+  });
+}
+
+/**
+ * A recording's signed URL asked for in a guidance session of the world's (createIntentGuidanceRecording;
+ * B05 / Enregistrement), as `kind` names it: three seconds, under a key its buyer sent just before (a
+ * replay, the buyer's own cell alone), longer than 30 seconds, or without a key.
+ */
+function recordingAsk(which: SessionOf, kind: "fresh" | "replay" | "long" | "keyless") {
+  return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const body = { content_type: "audio/mp4", byte_size: 4096, duration_ms: kind === "long" ? 30_001 : 3000 };
+    const { key, headers } = keyed(kind === "keyless");
+    if (kind === "replay" && credentials && role === sessionBuyer(which)) {
+      const first = await inject({
+        method: "POST",
+        url: `/v1/intent-guidance/${planted(world).guidance[which]}/recordings`,
+        headers: { authorization: `Bearer ${credentials.access}`, "idempotency-key": key },
+        payload: body,
+        as: { role, audience: "self" },
+      });
+      if (first.statusCode !== 201) throw new Error(`privacy: the buyer's first recording answered ${first.body}`);
+    }
+    return { body, headers };
+  };
+}
+
+/**
+ * A transcription of a recording of the world's (transcribeIntentGuidanceRecording; B05 / Transcription),
+ * fresh, under a key its buyer sent just before (a replay, the buyer's own cell alone), or without a key.
+ */
+function transcription(session: SessionOf, which: keyof Voice, kind: "fresh" | "replay" | "keyless") {
+  return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const { key, headers } = keyed(kind === "keyless");
+    if (kind === "replay" && credentials && role === sessionBuyer(session)) {
+      const first = await inject({
+        method: "POST",
+        url: `/v1/intent-guidance/${w.guidance[session]}/recordings/${w.voice[which]}/transcription`,
+        headers: { authorization: `Bearer ${credentials.access}`, "idempotency-key": key },
+        payload: {},
+        as: { role, audience: "self" },
+      });
+      if (first.statusCode !== 201) throw new Error(`privacy: the buyer's first transcription answered ${first.body}`);
+    }
+    return { body: {}, headers };
+  };
+}
+
 /** A discard of a guidance session of the world's (discardIntentGuidance), fresh or under a key its buyer sent just before. */
 function sessionDiscard(which: SessionOf, kind: "fresh" | "replay") {
   return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
@@ -2615,13 +2675,14 @@ function switchPreviewRequest(
   return async ({ world }: CellContext): Promise<Prepared> => {
     const w = planted(world);
     // An AI workflow switches at the platform's own scope alone (0036; T69): there, under another id, at a zone.
+    // `ai_merchant_guidance`, the one the world leaves off (it turns the other three on).
     if (target === "platform")
-      return { body: { key: "ai_voice", scope: "platform", scope_id: "platform", enabled: true } };
+      return { body: { key: "ai_merchant_guidance", scope: "platform", scope_id: "platform", enabled: true } };
     if (target === "otherPlatform") {
-      return { body: { key: "ai_voice", scope: "platform", scope_id: random("plt"), enabled: true } };
+      return { body: { key: "ai_merchant_guidance", scope: "platform", scope_id: random("plt"), enabled: true } };
     }
     if (target === "aiAtZone") {
-      return { body: { key: "ai_voice", scope: "zone", scope_id: await w.freshZone(), enabled: true } };
+      return { body: { key: "ai_merchant_guidance", scope: "zone", scope_id: await w.freshZone(), enabled: true } };
     }
     if (target === "suspended") {
       return { body: { key: "requests", scope: "branch", scope_id: w.shops.suspendedBranch, enabled: true } };
@@ -7935,6 +7996,217 @@ export const MATRIX: readonly Row[] = [
         params: () => ({ guidance_id: unknownId("aig") }),
         request: sessionDiscard("read", "fresh"),
         cells: buyerCells(NOT_FOUND_SELF),
+      },
+    ],
+  },
+  {
+    // The account's consent to cloud transcription (B05 / Consentement, B29 / Transcription vocale; ai §11.1;
+    // FQ96): any account signed in to the app, its own; the guest and Studio's sessions UNAUTHENTICATED.
+    operationId: "getVoiceConsent",
+    states: [
+      {
+        name: "the caller's own consent",
+        database: "answers",
+        cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
+      },
+    ],
+  },
+  {
+    // Giving it (FQ96): for the disclosure in force alone, under a key, the caller's own.
+    operationId: "recordVoiceConsent",
+    states: [
+      {
+        name: "the disclosure in force",
+        database: "answers",
+        request: consentGiven(1),
+        cells: byKind(UNAUTHENTICATED, self(201), UNAUTHENTICATED),
+      },
+      {
+        name: "another disclosure",
+        database: "answers",
+        request: consentGiven(2),
+        cells: byKind(UNAUTHENTICATED, self(409, "STATE_CONFLICT"), UNAUTHENTICATED),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        request: consentGiven(1, true),
+        cells: byKind(UNAUTHENTICATED, self(422, "INVALID_REQUEST"), UNAUTHENTICATED),
+      },
+    ],
+  },
+  {
+    // A recording's signed upload URL (B05 / Enregistrement; ai §11.1; T14, T15, T54): its session's buyer
+    // alone, with a key; anyone else NOT_FOUND before the key is read (T7). The URL is its buyer's own, of
+    // the recording's own place in the private bucket.
+    operationId: "createIntentGuidanceRecording",
+    states: [
+      {
+        name: "the owning buyer's open session",
+        database: "answers",
+        params: sessionAt("read"),
+        request: recordingAsk("read", "fresh"),
+        cells: buyerCells(self(201)),
+      },
+      {
+        name: "the same key again",
+        database: "answers",
+        params: sessionAt("read"),
+        request: recordingAsk("read", "replay"),
+        cells: buyerCells(self(201)),
+      },
+      {
+        name: "longer than 30 seconds",
+        database: "answers",
+        params: sessionAt("read"),
+        request: recordingAsk("read", "long"),
+        cells: buyerCells(self(422, "AUDIO_TOO_LONG")),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: sessionAt("read"),
+        request: recordingAsk("read", "keyless"),
+        cells: buyerCells(self(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "a session past its expiry",
+        database: "answers",
+        params: sessionAt("expired"),
+        request: recordingAsk("expired", "fresh"),
+        cells: buyerCells(self(409, "SESSION_EXPIRED")),
+      },
+      {
+        name: "a discarded session",
+        database: "answers",
+        params: sessionAt("discarded"),
+        request: recordingAsk("discarded", "fresh"),
+        cells: buyerCells(self(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "the other buyer's session",
+        database: "answers",
+        params: sessionAt("other"),
+        request: recordingAsk("other", "fresh"),
+        cells: buyerCells(NOT_FOUND_SELF, self(201)),
+      },
+      {
+        name: "an unknown session",
+        database: "answers",
+        params: () => ({ guidance_id: unknownId("aig") }),
+        request: recordingAsk("read", "fresh"),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+    ],
+  },
+  {
+    // A recording's transcription (B05 / Transcription; ai §11.1, §11.2; T13, T54, T68, T70): its session's
+    // buyer alone, with a key; anyone else, another session's recording or a guessed one NOT_FOUND (T7).
+    // The transcript is its buyer's alone, and the file goes as the transcription ends (ADR-060).
+    operationId: "transcribeIntentGuidanceRecording",
+    states: [
+      {
+        name: "the owning buyer's recording, its file there",
+        database: "answers",
+        params: recordingAt("read", "ready"),
+        request: transcription("read", "ready", "fresh"),
+        cells: buyerCells(self(201)),
+      },
+      {
+        name: "the same key again",
+        database: "answers",
+        params: recordingAt("read", "replay"),
+        request: transcription("read", "replay", "replay"),
+        cells: buyerCells(self(201)),
+      },
+      {
+        name: "no file yet",
+        database: "answers",
+        params: recordingAt("read", "unsent"),
+        request: transcription("read", "unsent", "fresh"),
+        cells: buyerCells(self(409, "MEDIA_NOT_READY")),
+      },
+      {
+        name: "a file longer than 30 seconds",
+        database: "answers",
+        params: recordingAt("read", "long"),
+        request: transcription("read", "long", "fresh"),
+        cells: buyerCells(self(422, "AUDIO_TOO_LONG")),
+      },
+      {
+        name: "nothing heard in it",
+        database: "answers",
+        params: recordingAt("read", "unclear"),
+        request: transcription("read", "unclear", "fresh"),
+        cells: buyerCells(self(422, "AUDIO_UNCLEAR")),
+      },
+      {
+        name: "a recording already transcribed",
+        database: "answers",
+        params: recordingAt("read", "transcribed"),
+        request: transcription("read", "transcribed", "fresh"),
+        cells: buyerCells(self(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "a recording of another of the buyer's sessions",
+        database: "answers",
+        params: recordingAt("read", "elsewhere"),
+        request: transcription("read", "elsewhere", "fresh"),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+      {
+        name: "a session past its expiry",
+        database: "answers",
+        params: recordingAt("expired", "expired"),
+        request: transcription("expired", "expired", "fresh"),
+        cells: buyerCells(self(409, "SESSION_EXPIRED")),
+      },
+      {
+        name: "a discarded session",
+        database: "answers",
+        params: recordingAt("discarded", "discarded"),
+        request: transcription("discarded", "discarded", "fresh"),
+        cells: buyerCells(self(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "the other buyer's recording",
+        database: "answers",
+        params: recordingAt("other", "other"),
+        request: transcription("other", "other", "fresh"),
+        cells: buyerCells(NOT_FOUND_SELF, self(201)),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: recordingAt("read", "unsent"),
+        request: transcription("read", "unsent", "keyless"),
+        cells: buyerCells(self(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "an unknown recording",
+        database: "answers",
+        params: (world) => ({ guidance_id: planted(world).guidance.read, recording_id: unknownId("rec") }),
+        request: transcription("read", "unsent", "fresh"),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+    ],
+  },
+  {
+    // Withdrawing the consent (B29 / Transcription vocale; FQ96; ADR-060): any account signed in to the app,
+    // its own. The last of the voice rows: it withdraws each caller's consent, so none after it records.
+    operationId: "withdrawVoiceConsent",
+    states: [
+      {
+        name: "the caller's own consent",
+        database: "answers",
+        request: () => Promise.resolve({ body: {}, headers: keyed(false).headers }),
+        cells: byKind(UNAUTHENTICATED, self(201), UNAUTHENTICATED),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        request: () => Promise.resolve({ body: {}, headers: {} }),
+        cells: byKind(UNAUTHENTICATED, self(422, "INVALID_REQUEST"), UNAUTHENTICATED),
       },
     ],
   },

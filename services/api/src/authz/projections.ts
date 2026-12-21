@@ -596,6 +596,27 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     "IntentGuidanceTerms.max_total_xof": ["value", "source", "confirmation_required"],
     GuidanceRequirement: ["value:AttributeValue", "importance", "source", "confirmation_required"],
     GuidanceCandidate: ["entry:CatalogEntry", "registrations"],
+    // The account's own consent to cloud transcription (ai §11.1; FQ96), its recording's signed URL for its
+    // one `PUT`, never stored (the receipt keeps the id; T14, T15), and the transcript, to its owner alone
+    // (T70). Never the audio, its length as measured or why a recording failed beyond the answer's code.
+    VoiceConsent: [
+      "state",
+      "disclosure_version",
+      "given_version",
+      "current",
+      "given_at",
+      "withdrawn_at",
+      "server_time",
+    ],
+    VoiceRecordingTicket: [
+      "recording_id",
+      "upload_url",
+      "headers:VoiceRecordingTicket.headers[]",
+      "expires_at",
+      "server_time",
+    ],
+    "VoiceRecordingTicket.headers": ["name", "value"],
+    VoiceTranscript: ["recording_id", "text", "server_time"],
     Category: ["id", "name", "parent_id"],
     ...CARD,
     ...VALUES,

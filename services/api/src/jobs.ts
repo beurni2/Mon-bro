@@ -24,7 +24,8 @@ export type JobKind =
   | "branch_photo.withdraw"
   | "ai.purge"
   | "catalog.embed"
-  | "catalog.reindex";
+  | "catalog.reindex"
+  | "voice.sweep";
 
 /** What the worker's handlers use: the database, the clock, Storage and the embedding model's adapter. */
 export type WorkerDeps = Pick<Deps, "sql" | "clock" | "storage"> & {

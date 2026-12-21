@@ -283,7 +283,9 @@ export function retrievalChanged(before: Terms, after: Terms): boolean {
   const key = (terms: Terms) =>
     JSON.stringify([
       terms.category?.id ?? null,
-      terms.product === undefined ? null : [terms.product.entry_id, terms.product.version],
+      terms.product === undefined
+        ? null
+        : [terms.product.entry_id, terms.product.version, terms.product.confirmation_required],
       [...terms.requirements]
         .map((requirement) => [
           requirement.key,
@@ -449,9 +451,14 @@ export interface Merged {
  * replaced. A new category forgets the product and the values its schema doesn't have, as a tap does; a
  * category contradicting a chosen one merges nothing else. A product chosen stays, whatever is proposed. A
  * budget contradicting a chosen one merges nothing and asks nothing: no question names the budget, which
- * B05 shows the buyer, and it filters nothing (T8).
+ * B05 shows the buyer, and it filters nothing (T8). Words `spoken`, from a transcript, give values that each
+ * wait for a tap but the category: the product (a brand, a reference), the requirements (units), the
+ * condition, the quantity and the budget (T70; ai §11.2), so misheard speech filters nothing until the buyer
+ * confirms it.
  */
-export function interpreted(terms: Terms, said: Interpretation, catalog: WordsCatalog): Merged {
+export function interpreted(terms: Terms, said: Interpretation, catalog: WordsCatalog, spoken = false): Merged {
+  // A value the words give: waiting for a tap when spoken (T70), the category apart.
+  const told = (source: SaidSource, waits = false): Sourced => heard(source, waits || spoken);
   let next: Terms = terms;
   let product = catalog.current;
   let conflict: Conflict | undefined;
@@ -498,7 +505,7 @@ export function interpreted(terms: Terms, said: Interpretation, catalog: WordsCa
           next.category?.id === facts.categoryId
             ? next.category
             : { id: facts.categoryId, ...heard(said.product.source) },
-        product: { entry_id: said.product.entry_id, version: said.product.version, ...heard(said.product.source) },
+        product: { entry_id: said.product.entry_id, version: said.product.version, ...told(said.product.source) },
       };
       product = facts;
     }
@@ -523,7 +530,7 @@ export function interpreted(terms: Terms, said: Interpretation, catalog: WordsCa
     }
     requirements = [
       ...requirements.filter((each) => each.key !== attribute.key),
-      { ...attribute, importance, ...heard(source) },
+      { ...attribute, importance, ...told(source) },
     ];
     unknown = unknown.filter((key) => key !== attribute.key);
   }
@@ -540,15 +547,15 @@ export function interpreted(terms: Terms, said: Interpretation, catalog: WordsCa
 
   if (said.condition !== undefined && said.condition.value !== next.condition?.value) {
     if (chosen(next.condition)) conflicting({ field: "condition" });
-    else next = { ...next, condition: { value: said.condition.value, ...heard(said.condition.source) } };
+    else next = { ...next, condition: { value: said.condition.value, ...told(said.condition.source) } };
   }
   if (said.quantity !== undefined && said.quantity.value !== next.quantity.value) {
     if (chosen(next.quantity)) conflicting({ field: "quantity" });
-    else next = { ...next, quantity: { value: said.quantity.value, ...heard(said.quantity.source, true) } };
+    else next = { ...next, quantity: { value: said.quantity.value, ...told(said.quantity.source, true) } };
   }
   if (said.max_total_xof !== undefined && said.max_total_xof.value !== next.max_total_xof?.value) {
     if (!chosen(next.max_total_xof)) {
-      next = { ...next, max_total_xof: { value: said.max_total_xof.value, ...heard("explicit", true) } };
+      next = { ...next, max_total_xof: { value: said.max_total_xof.value, ...told("explicit", true) } };
     }
   }
   return conflict === undefined ? { terms: next, product } : { terms: next, product, conflict };

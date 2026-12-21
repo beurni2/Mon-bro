@@ -333,10 +333,16 @@ async function removeStockExceptions(tx: TransactionSql, which: PendingQuery<Row
   await tx`ALTER TABLE app.stock_exception ENABLE TRIGGER stock_exception_kept`;
 }
 
-/** Removes the guidance sessions `which` selects (0038 keeps them), with their cache rows and leases (0039). */
+/**
+ * Removes the guidance sessions `which` selects (0038 keeps them), with their cache rows and leases (0039)
+ * and their voice recordings' rows (0041 keeps them too).
+ */
 async function removeSessions(tx: TransactionSql, which: PendingQuery<Row[]>): Promise<void> {
   await tx`DELETE FROM app.ai_cache WHERE session_id IN (${which})`;
   await tx`DELETE FROM app.ai_call WHERE session_id IN (${which})`;
+  await tx`ALTER TABLE app.voice_recording DISABLE TRIGGER voice_recording_kept`;
+  await tx`DELETE FROM app.voice_recording WHERE session_id IN (${which})`;
+  await tx`ALTER TABLE app.voice_recording ENABLE TRIGGER voice_recording_kept`;
   await tx`ALTER TABLE app.ai_session DISABLE TRIGGER ai_session_kept`;
   await tx`DELETE FROM app.ai_session WHERE id IN (${which})`;
   await tx`ALTER TABLE app.ai_session ENABLE TRIGGER ai_session_kept`;
@@ -576,6 +582,10 @@ export async function removeAccounts(
     await tx`DELETE FROM app.studio_role WHERE user_id = ANY(${users})`;
     // What 0038 keeps: these accounts' guidance sessions, those that published a request gone with it.
     await removeSessions(tx, tx`SELECT id FROM app.ai_session WHERE user_id = ANY(${users})`);
+    // What 0041 keeps: these accounts' voice consents.
+    await tx`ALTER TABLE app.voice_consent DISABLE TRIGGER voice_consent_kept`;
+    await tx`DELETE FROM app.voice_consent WHERE user_id = ANY(${users})`;
+    await tx`ALTER TABLE app.voice_consent ENABLE TRIGGER voice_consent_kept`;
     await tx`DELETE FROM app.buyer_zone WHERE user_id = ANY(${users})`;
     await tx`DELETE FROM app.buyer_interest WHERE user_id = ANY(${users})`;
     await tx`DELETE FROM app.read_limit WHERE user_id = ANY(${users})`;

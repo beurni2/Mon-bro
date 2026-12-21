@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import { buildApp, nulField } from "./app.ts";
 import { HANDLERS, PLANNED } from "./routes.ts";
 import { fakeEmbedding } from "./ai/embedding.ts";
+import { fakeSpeech } from "./ai/speech.ts";
 import { fakeLanguage } from "./ai/language.ts";
 import { recordingSms, testAuth } from "./auth/testing.ts";
 import { fakeStorage } from "./storage/testing.ts";
@@ -40,6 +41,7 @@ function app(options: { up?: boolean } = {}) {
       storage: fakeStorage(),
       language: fakeLanguage(),
       embedding: fakeEmbedding(),
+      speech: fakeSpeech(),
     },
     { logStream: { write: (line) => lines.push(line) } },
   );
@@ -67,6 +69,7 @@ describe("the API's routes", () => {
         storage: fakeStorage(),
         language: fakeLanguage(),
         embedding: fakeEmbedding(),
+        speech: fakeSpeech(),
       },
       { logLevel: "silent" },
     );
