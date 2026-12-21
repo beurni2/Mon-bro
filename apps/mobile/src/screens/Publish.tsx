@@ -156,7 +156,7 @@ export function PrivateBudget({
           <Txt variant="fine" tone="forest" style={styles.semibold}>
             {tb("edit.before")}
           </Txt>
-          <Txt variant="sub" style={styles.struck} testID="private-budget-before">
+          <Txt tone="secondary" style={[styles.semibold, styles.struck]} testID="private-budget-before">
             {formatAmount(before)}
           </Txt>
         </View>

@@ -151,7 +151,7 @@ function Changed({ change, stacked: always = false }: { change: Change; stacked?
       <View style={stacked ? styles.column : styles.pair}>
         <View style={stacked ? styles.column : styles.half}>
           <Txt variant="sub">{tb("edit.before")}</Txt>
-          <Txt style={styles.struck} testID={`${change.testID}-before`}>
+          <Txt tone="secondary" style={styles.struck} testID={`${change.testID}-before`}>
             {change.before}
           </Txt>
         </View>
