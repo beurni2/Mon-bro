@@ -31,7 +31,7 @@ import { SignInNumber, type SignInNumberProps } from "../src/screens/SignInNumbe
 import { pairs } from "../src/ui/fields.ts";
 import { fitScale, roomOf, tabColumns, TabBarView, type TabItem } from "../src/ui/TabBar.tsx";
 import { buyerTabs, proTabs } from "../src/nav/tabs.ts";
-import { nested } from "../src/ui/Card.tsx";
+import { BADGE_ROOM, nested } from "../src/ui/Card.tsx";
 import { ICONS } from "../src/ui/Icon.tsx";
 import { color, font, touch, type } from "../src/ui/theme.ts";
 import { LabMark } from "../src/ui/Screen.tsx";
@@ -2292,7 +2292,14 @@ describe("B24 as handoff 4's part 5 draws it (F11 to F22)", () => {
     const [variantLabel, variantValue] = textNodes(screen.getByTestId("receipt-variant"));
     expect(variantLabel && flat(variantLabel).flexShrink).toBe(0);
     expect(variantValue && flat(variantValue)).toMatchObject({ flex: 1, textAlign: "right" });
-    expect(texts(screen.getByTestId("receipt-warranty"))).toEqual([`${tb("receipt.warranty")}\u200A`, "12 mois"]);
+    // Each value with the room a badge's words get: measured as one line within a pixel of its box,
+    // the variant lost « neuf » on Android. The row's gap leaves that room on one line at 390.
+    expect(texts(screen.getByTestId("receipt-warranty"))).toEqual([
+      `${tb("receipt.warranty")}\u200A`,
+      `12 mois${BADGE_ROOM}`,
+    ]);
+    expect(variantValue && texts(variantValue).join("").endsWith(`neuf${BADGE_ROOM}`)).toBe(true);
+    expect(style("receipt-variant").gap).toBe(8);
   });
 
   test("V02: a fee's long label whole, its amount never broken", async () => {

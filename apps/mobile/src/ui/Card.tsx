@@ -292,6 +292,7 @@ export function Rows({
           testID={row.testID}
           style={[
             stacked ? styles.rowStacked : styles.row,
+            wideValues && !stacked && styles.rowTight,
             index > 0 && styles.rowRule,
             closed && index === rows.length - 1 && styles.rowClosed,
           ]}
@@ -301,7 +302,8 @@ export function Rows({
             {wideValues && !stacked ? `${row.label}${HANG}` : row.label}
           </Txt>
           <Txt variant="strong" style={stacked ? undefined : wideValues ? styles.rowValueWide : styles.rowValue}>
-            {row.value}
+            {/* A value within a pixel of its box lost its last word: see `BADGE_ROOM`. */}
+            {row.value + BADGE_ROOM}
           </Txt>
         </View>
       ))}
@@ -348,7 +350,13 @@ export function keepShortWords(label: string): string {
  * breaker counts these words wider than its measure does. HANG's 0.02 em was enough for « Votre
  * produit correspondant », not for this. A space is measured with the words and hangs past the line's
  * end when it breaks, so the words get 0.2 em more than they need; the words are centred, so the
- * room splits on both sides of them. */
+ * room splits on both sides of them.
+ *
+ * A row's value needs it too, in a box whose width is given (F11's « Variante » lost « neuf » at 390
+ * points). React Native measures words that fit the box as one plain line, by the width of the whole
+ * run; the TextView then breaks them itself, and moved the last word to a second line there was no
+ * height for. With the space counted, words that close to the edge are measured by the same breaker
+ * that draws them, so the height is right either way. */
 export const BADGE_ROOM = " ";
 
 /** A label on a pill (handoff 1's F30 "Boutique active", F32's role): words, never colour alone. */
@@ -396,6 +404,9 @@ const styles = StyleSheet.create({
   rowClosed: { borderBottomWidth: 1, borderBottomColor: hairline.row },
   rowLabel: { flex: 1 },
   rowValue: { flex: 1, textAlign: "right" },
+  // Closer than the other rows' 12: F11's « 43 pouces · Smart TV · Wi-Fi · Full HD · neuf » and its
+  // room (`BADGE_ROOM`) keep to one line at 390 points, as the frame draws them.
+  rowTight: { gap: 8 },
   rowLabelShort: { flexShrink: 0 },
   rowValueWide: { flex: 1, textAlign: "right" },
   check: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 32 },
