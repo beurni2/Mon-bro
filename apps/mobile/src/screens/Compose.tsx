@@ -54,6 +54,7 @@ import { Badge, Card, FailurePanel, Notice, Rows, StatusCard, useStacked } from 
 import { CheckRow, RadioRow } from "../ui/Choice.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
+import { shownReference, spokenReference } from "../ui/reference.ts";
 import { Screen } from "../ui/Screen.tsx";
 import { TextField } from "../ui/TextField.tsx";
 import { color, hairline, radius } from "../ui/theme.ts";
@@ -98,7 +99,7 @@ export function ProductHead({
 /** One value the product fixes (part 3's F05, F07): its label, « Fixée par le produit » at the
  * row's end, the value under it with the lock. Heard as one: "Taille d'écran, 43 pouces · fixée par
  * le produit". */
-function FixedValue({ label, value, testID }: { label: string; value: string; testID: string }) {
+export function FixedValue({ label, value, testID }: { label: string; value: string; testID: string }) {
   // At large text for the screen the tag goes under its label, as `Rows` stacks a value: beside the
   // tag a catalog's one-word label would break mid-word (T51).
   const stacked = useStacked();
@@ -124,10 +125,11 @@ function FixedValue({ label, value, testID }: { label: string; value: string; te
 }
 
 /** "Tes caractéristiques": what the product fixes, which the buyer doesn't answer. Each value with
- * its lock and « Fixée par le produit »: a family's « Marque · Toutes marques » as a row first, then
- * its numbers and choices, then its features ticked "· obligatoire" and held (part 3's F06 to F09);
- * a model's every stated value, its brand first (F05). */
-function Features({ product }: { product: ComposeProduct }) {
+ * its lock and « Fixée par le produit »: a family's « Marque · Toutes marques » as a row first (in
+ * the edit after the values, `brandLast`, as part 4's F21 draws it), then its numbers and choices,
+ * then its features ticked "· obligatoire" and held (part 3's F06 to F09); a model's every stated
+ * value, its brand first (F05). */
+function Features({ product, brandLast = false }: { product: ComposeProduct; brandLast?: boolean }) {
   const fixed = fixedOf(product);
   const family = product.kind === "family";
   const ticked = family ? fixed.filter((one) => one.type === "boolean" && one.value === true) : [];
@@ -140,17 +142,19 @@ function Features({ product }: { product: ComposeProduct }) {
       ? { label: tb("compose.brand"), value: product.brand, testID: "compose-brand" }
       : null;
   const shown = brandValue ? [brandValue, ...values] : values;
+  const allBrands = (
+    <Rows rows={[{ label: tb("compose.brand"), value: tb("compose.allBrands"), testID: "compose-brand" }]} bare />
+  );
   return (
     <Card testID="compose-features">
       <Txt variant="section" accessibilityRole="header">
         {tb("compose.features")}
       </Txt>
-      {family ? (
-        <Rows rows={[{ label: tb("compose.brand"), value: tb("compose.allBrands"), testID: "compose-brand" }]} bare />
-      ) : null}
+      {family && !brandLast ? allBrands : null}
       {shown.map((one) => (
         <FixedValue key={one.testID} {...one} />
       ))}
+      {family && brandLast ? allBrands : null}
       {ticked.map((one) => (
         <CheckRow
           key={one.key}
@@ -480,7 +484,16 @@ export type ComposeFormProps = {
   /** Part 4f: the form opened on a published request ("Modifier ma recherche"): no step, no
    * "Changer de produit" (part 4g's), and "Vérifier mes modifications", with what stopped it when
    * nothing changed. */
-  edit?: { nothing: boolean } | undefined;
+  edit?:
+    | {
+        /** Nothing differs from the request as published: « Vérifier mes modifications » waits,
+         * « Tu n’as rien modifié. » above it (handoff 4's part 4 F21). */
+        nothing: boolean;
+        /** « Recherche RCH7-K4TX · version 1 » under the intro (F21). */
+        reference?: string | undefined;
+        revision?: number | undefined;
+      }
+    | undefined;
 };
 
 /** B06 · Étape 1, Quantité modifiée, Montant invalide and Photo à renvoyer; B08 · Modifier. */
@@ -526,16 +539,18 @@ export function ComposeForm(props: ComposeFormProps) {
         edit ? (
           <View style={styles.stack}>
             {edit.nothing ? (
-              // Said once per press by the edit's screen (src/requests/EditFlow.tsx), on both systems.
-              <Txt variant="sub" testID="edit-nothing">
+              <Txt variant="sub" style={styles.centred} accessibilityLiveRegion="polite" testID="edit-nothing">
                 {tb("edit.nothing")}
               </Txt>
             ) : null}
             <Button
               label={tb("edit.next")}
               onPress={props.onNext}
-              // A photo still checked would be lost from the edit: it waits for the server's word.
-              disabled={props.photo.kind === "sending" || props.photo.kind === "checking"}
+              // Held while nothing changed (F21); a photo still checked would be lost from the edit:
+              // it waits for the server's word.
+              disabled={edit.nothing || props.photo.kind === "sending" || props.photo.kind === "checking"}
+              // Why it waits, for a screen reader that lands on it before the line above.
+              {...(edit.nothing ? { hint: tb("edit.nothing") } : {})}
               testID="edit-next"
             />
           </View>
@@ -556,6 +571,18 @@ export function ComposeForm(props: ComposeFormProps) {
         {edit ? tb("edit.heading") : tb("compose.heading")}
       </Txt>
       {edit ? <Txt variant="sub">{tb("edit.intro")}</Txt> : null}
+      {edit?.reference !== undefined && edit.revision !== undefined ? (
+        <Txt
+          variant="sub"
+          accessibilityLabel={tb("mine.referenceVersion", {
+            reference: spokenReference(edit.reference),
+            revision: String(edit.revision),
+          })}
+          testID="edit-reference"
+        >
+          {tb("mine.referenceVersion", { reference: shownReference(edit.reference), revision: String(edit.revision) })}
+        </Txt>
+      ) : null}
       <Card testID="compose-product">
         <ProductHead product={product} />
         {/* In the edit too (part 4g): B05 inside the edit, nothing of Trouve-moi ça's draft. Centred
@@ -576,7 +603,7 @@ export function ComposeForm(props: ComposeFormProps) {
           attempt={props.attempt}
         />
       ))}
-      <Features product={product} />
+      <Features product={product} brandLast={Boolean(edit)} />
       {others.map((attribute) => (
         <OpenAttribute
           key={attribute.key}
@@ -732,6 +759,7 @@ export function ComposeWaiting({
   edit,
   onChooseProduct,
   chosen,
+  product,
 }: {
   onBack: () => void;
   stopped: ComposeStopped;
@@ -744,6 +772,9 @@ export function ComposeWaiting({
   onChooseProduct?: (() => void) | undefined;
   /** Part 4g: the product gone is the one the buyer chose instead, not the request's. */
   chosen?: boolean | undefined;
+  /** In an edit whose request's product is gone, that product, under the notice (handoff 4's
+   * part 4 F33). */
+  product?: Parameters<typeof ProductHead>[0]["product"] | undefined;
 }) {
   const goneTitle = !edit ? tb("compose.goneTitle") : chosen ? tb("edit.productGoneTitle") : tb("edit.goneTitle");
   const goneBody = !edit ? tb("compose.goneBody") : chosen ? tb("edit.productGoneBody") : tb("edit.goneBody");
@@ -755,7 +786,11 @@ export function ComposeWaiting({
       dock={
         stopped.kind === "gone" ? (
           edit && onChooseProduct ? (
-            <Button label={tb("edit.chooseProduct")} onPress={onChooseProduct} testID="edit-choose-product" />
+            // « Voir ma recherche » under « Choisir un autre produit » (F33).
+            <View style={styles.stack}>
+              <Button label={tb("edit.chooseProduct")} onPress={onChooseProduct} testID="edit-choose-product" />
+              <Button kind="text" label={tb("edit.see")} onPress={onChangeProduct} testID="edit-see" />
+            </View>
           ) : (
             <Button
               label={edit ? tb("edit.see") : tb("compose.change")}
@@ -784,8 +819,10 @@ export function ComposeWaiting({
           <StatusCard icon="info" title={goneTitle} testID="compose-gone">
             <Txt>{goneBody}</Txt>
           </StatusCard>
-          {edit && onChooseProduct ? (
-            <Link label={tb("edit.see")} chevron onPress={onChangeProduct} testID="edit-see" />
+          {edit && product ? (
+            <Card testID="edit-gone-product">
+              <ProductHead product={product} />
+            </Card>
           ) : null}
         </>
       ) : (
@@ -879,6 +916,7 @@ export function ComposeResume({ onBack, chosen, terms, keptAt, now, onContinue, 
 const styles = StyleSheet.create({
   stack: { gap: 8 },
   grow: { flex: 1 },
+  centred: { textAlign: "center" },
   headRow: { flexDirection: "row", gap: 12, alignItems: "center" },
   private: { flexDirection: "row", alignItems: "center", gap: 8 },
   // « Visible uniquement par toi » around the budget (Publish.tsx's `PrivateBudget`).

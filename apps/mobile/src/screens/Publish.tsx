@@ -131,10 +131,14 @@ function CountCard({ count, onRetry, onZones }: { count: Count; onRetry: () => v
 export function PrivateBudget({
   budget,
   quantity,
+  before,
   children,
 }: {
   budget: number;
   quantity: number;
+  /** The budget before an edit changed it, struck under « Avant » above the new one (handoff 4's
+   * part 4 F25). */
+  before?: number | undefined;
   /** What a screen adds about the value before « Ton budget reste privé. » (B05's tag and actions,
    * handoff 4's part 1 F03). */
   children?: ReactNode;
@@ -147,6 +151,16 @@ export function PrivateBudget({
           {tb("publish.onlyYou")}
         </Txt>
       </View>
+      {before !== undefined ? (
+        <View accessible accessibilityLabel={`${tb("edit.before")}, ${formatAmount(before)}`}>
+          <Txt variant="fine" tone="forest" style={styles.semibold}>
+            {tb("edit.before")}
+          </Txt>
+          <Txt variant="sub" style={styles.struck} testID="private-budget-before">
+            {formatAmount(before)}
+          </Txt>
+        </View>
+      ) : null}
       <Txt variant="fine" tone="forest" style={styles.semibold}>
         {tb("publish.budget")}
       </Txt>
@@ -530,35 +544,63 @@ const retried = (stopped: PreviewStopped | null | undefined) =>
 const mayHavePublished = (stopped: PreviewStopped | null | undefined) =>
   stopped?.kind === "lost" || (stopped?.kind === "rateLimited" && stopped.held);
 
+/** What shops will read of a request, as rows (F16's preview; part 4's edit review, F24): the
+ * model's brand (unless `brand` is false, where the screen fixes it apart, part 4's F36), what the
+ * product fixes, the requirements, the preferences, then the condition, quantity, warranty and
+ * alternatives. `id` prefixes each row's test id. */
+export function termsRows(
+  product: ComposeProduct,
+  schema: readonly SchemaAttribute[],
+  terms: Terms,
+  id = "preview",
+  brand = true,
+): { label: string; value: string; testID: string }[] {
+  const shown = shownOf(product, schema, terms);
+  const requirements = requirementsLine(product, schema, terms);
+  const quantity = quantityOf(terms.quantity) ?? 1;
+  return [
+    ...(brand && product.kind === "variant" && product.brand
+      ? [{ label: tb("publish.brand"), value: product.brand, testID: `${id}-brand` }]
+      : []),
+    ...shown.fixed.map((one) => ({ label: one.label, value: one.display, testID: `${id}-fixed-${one.key}` })),
+    ...(requirements ? [{ label: tb("publish.requirements"), value: requirements, testID: `${id}-required` }] : []),
+    ...shown.preferences.map((one) => ({
+      label: tb("publish.preference", { label: one.label }),
+      value: one.value ? valueText(one.value) : tb("publish.dontKnow"),
+      testID: `${id}-preference-${one.key}`,
+    })),
+    { label: tb("publish.condition"), value: tb(`compose.conditions.${terms.condition}`), testID: `${id}-condition` },
+    { label: tb("publish.quantity"), value: countText(quantity), testID: `${id}-quantity` },
+    { label: tb("publish.warranty"), value: tb(`compose.warranties.${terms.warranty}`), testID: `${id}-warranty` },
+    {
+      label: tb("publish.alternatives"),
+      value: terms.alternatives ? tb("publish.alternativesYes") : tb("publish.alternativesNo"),
+      testID: `${id}-alternatives`,
+    },
+  ];
+}
+
+/** The private reference photo as shops will see it (F16): a dashed box, and who sees it. */
+export function PhotoBox() {
+  return (
+    <>
+      <View style={[styles.photoBox, styles.dashed]} accessible accessibilityLabel={tb("publish.photo")}>
+        <Icon name="image" color={color.ink} size={24} />
+        <Txt variant="sub">{tb("publish.photo")}</Txt>
+      </View>
+      <Txt variant="sub">{tb("publish.photoNote")}</Txt>
+    </>
+  );
+}
+
 /** F15 · Aperçu boutique: what shops will read, then what only the buyer sees (T8, T14). Stopped,
  * as handoff 4's part 3 draws it (F22 to F24): the notice above, the dock held while the notice's
  * « Réessayer » sends again or the server's wait runs, and « Modifier ma recherche » a text button,
  * held after a try with no answer. */
 export function Preview(props: PreviewProps) {
   const { product, schema, terms } = props;
-  const shown = shownOf(product, schema, terms);
-  const requirements = requirementsLine(product, schema, terms);
   const quantity = quantityOf(terms.quantity) ?? 1;
-  const rows = [
-    ...(product.kind === "variant" && product.brand
-      ? [{ label: tb("publish.brand"), value: product.brand, testID: "preview-brand" }]
-      : []),
-    ...shown.fixed.map((one) => ({ label: one.label, value: one.display, testID: `preview-fixed-${one.key}` })),
-    ...(requirements ? [{ label: tb("publish.requirements"), value: requirements, testID: "preview-required" }] : []),
-    ...shown.preferences.map((one) => ({
-      label: tb("publish.preference", { label: one.label }),
-      value: one.value ? valueText(one.value) : tb("publish.dontKnow"),
-      testID: `preview-preference-${one.key}`,
-    })),
-    { label: tb("publish.condition"), value: tb(`compose.conditions.${terms.condition}`), testID: "preview-condition" },
-    { label: tb("publish.quantity"), value: countText(quantity), testID: "preview-quantity" },
-    { label: tb("publish.warranty"), value: tb(`compose.warranties.${terms.warranty}`), testID: "preview-warranty" },
-    {
-      label: tb("publish.alternatives"),
-      value: terms.alternatives ? tb("publish.alternativesYes") : tb("publish.alternativesNo"),
-      testID: "preview-alternatives",
-    },
-  ];
+  const rows = termsRows(product, schema, terms);
   const expiry = props.serverTime ? expiryFrom(props.serverTime) : null;
   const stopped = props.stopped;
   const waiting = stopped?.kind === "rateLimited" && (stopped.wait ?? 0) > 0;
@@ -643,11 +685,7 @@ export function Preview(props: PreviewProps) {
         {terms.photoId ? (
           <View style={styles.stack} testID="preview-photo">
             <Txt variant="section">{tb("publish.photo")}</Txt>
-            <View style={[styles.photoBox, styles.dashed]} accessible accessibilityLabel={tb("publish.photo")}>
-              <Icon name="image" color={color.ink} size={24} />
-              <Txt variant="sub">{tb("publish.photo")}</Txt>
-            </View>
-            <Txt variant="sub">{tb("publish.photoNote")}</Txt>
+            <PhotoBox />
           </View>
         ) : null}
         <Txt variant="strong">{tb("publish.zones")}</Txt>
@@ -842,6 +880,7 @@ const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   inline: { flexDirection: "row", alignItems: "center", gap: 8 },
   semibold: { fontFamily: "SourceSans3_600SemiBold" },
+  struck: { textDecorationLine: "line-through" },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   counted: { borderLeftColor: color.forest },
   ruled: { borderTopWidth: 1, borderTopColor: hairline.row, paddingTop: 12 },

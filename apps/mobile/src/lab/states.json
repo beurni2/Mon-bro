@@ -486,59 +486,76 @@
     "reference": "design/reference/screens/B08-aucune-boutique-maintenant.png"
   },
   {
-    "id": "B08-modifier"
+    "id": "B08-modifier",
+    "reference": "design/reference/screens/B08-modifier.png"
   },
   {
-    "id": "B08-verifier-modifications"
+    "id": "B08-verifier-modifications",
+    "reference": "design/reference/screens/B08-verifier-modifications.png"
   },
   {
-    "id": "B08-verifier-budget"
+    "id": "B08-verifier-budget",
+    "reference": "design/reference/screens/B08-verifier-budget.png"
   },
   {
-    "id": "B08-modification-coordonnees"
+    "id": "B08-modification-coordonnees",
+    "reference": "design/reference/screens/B08-modification-coordonnees.png"
   },
   {
-    "id": "B08-recherche-modifiee"
+    "id": "B08-recherche-modifiee",
+    "reference": "design/reference/screens/B08-recherche-modifiee.png"
   },
   {
-    "id": "B08-modification-non-confirmee"
+    "id": "B08-modification-non-confirmee",
+    "reference": "design/reference/screens/B08-modification-non-confirmee.png"
   },
   {
-    "id": "B08-modification-recherche-changee"
+    "id": "B08-modification-recherche-changee",
+    "reference": "design/reference/screens/B08-modification-recherche-changee.png"
   },
   {
-    "id": "B08-modification-photo-indisponible"
+    "id": "B08-modification-photo-indisponible",
+    "reference": "design/reference/screens/B08-modification-photo-indisponible.png"
   },
   {
-    "id": "B08-modification-recherche-expiree"
+    "id": "B08-modification-recherche-expiree",
+    "reference": "design/reference/screens/B08-modification-recherche-expiree.png"
   },
   {
-    "id": "B08-modification-impossible"
+    "id": "B08-modification-impossible",
+    "reference": "design/reference/screens/B08-modification-impossible.png"
   },
   {
-    "id": "B08-modification-produit-retire"
+    "id": "B08-modification-produit-retire",
+    "reference": "design/reference/screens/B08-modification-produit-retire.png"
   },
   {
     "id": "B08-produit-plus-propose",
     "reference": "design/reference/screens/B08-produit-plus-propose.png"
   },
   {
-    "id": "B08-modifier-choisir-produit"
+    "id": "B08-modifier-choisir-produit",
+    "reference": "design/reference/screens/B08-modifier-choisir-produit.png"
   },
   {
-    "id": "B08-modifier-choisir-modele"
+    "id": "B08-modifier-choisir-modele",
+    "reference": "design/reference/screens/B08-modifier-choisir-modele.png"
   },
   {
-    "id": "B08-verifier-nouveau-produit"
+    "id": "B08-verifier-nouveau-produit",
+    "reference": "design/reference/screens/B08-verifier-nouveau-produit.png"
   },
   {
-    "id": "B08-modification-nouveau-produit-retire"
+    "id": "B08-modification-nouveau-produit-retire",
+    "reference": "design/reference/screens/B08-modification-nouveau-produit-retire.png"
   },
   {
-    "id": "B08-modification-sans-boutique"
+    "id": "B08-modification-sans-boutique",
+    "reference": "design/reference/screens/B08-modification-sans-boutique.png"
   },
   {
-    "id": "B08-abandonner-modifications"
+    "id": "B08-abandonner-modifications",
+    "reference": "design/reference/screens/B08-abandonner-modifications.png"
   },
   {
     "id": "B08-suggestion-en-revue",

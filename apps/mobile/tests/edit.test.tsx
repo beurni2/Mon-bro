@@ -22,6 +22,7 @@ import { keys } from "../src/api/keys.ts";
 import { tb } from "../src/copy/index.ts";
 import { saveDraft } from "../src/requests/draft.ts";
 import { FIND_DRAFT } from "../src/session/storage.ts";
+import { shownReference } from "../src/ui/reference.ts";
 import {
   app,
   ben,
@@ -109,10 +110,42 @@ test("the form opens on the request's terms, budget included; nothing changed se
   expect(screen.getByTestId("compose-budget").props.value).toBe("185 000");
   expect(screen.getByTestId("compose-description").props.value).toBe("Pour le salon, avec la télécommande.");
   expect(screen.getByTestId("compose-alternatives-no").props.accessibilityState).toMatchObject({ checked: true });
+  // Its reference and version under the intro (handoff 4's part 4 F21).
+  expect(screen.getByTestId("edit-reference").props.children).toBe(
+    tb("mine.referenceVersion", { reference: shownReference("RCH2-K4TX"), revision: "1" }),
+  );
 
+  // Nothing changed yet: « Vérifier mes modifications » waits, « Tu n’as rien modifié. » above it.
+  expect(screen.getByTestId("edit-nothing")).toBeTruthy();
+  expect(screen.getByTestId("edit-next")).toBeDisabled();
   await fireEvent.press(screen.getByTestId("edit-next"));
-  expect(await screen.findByTestId("edit-nothing")).toBeTruthy();
   expect(screen.queryByTestId("edit-review")).toBeNull();
+  // A change frees it; the same value again holds it again.
+  await fireEvent.changeText(screen.getByTestId("compose-quantity"), "2");
+  expect(screen.queryByTestId("edit-nothing")).toBeNull();
+  expect(screen.getByTestId("edit-next")).toBeEnabled();
+  await fireEvent.changeText(screen.getByTestId("compose-quantity"), "1");
+  expect(screen.getByTestId("edit-nothing")).toBeTruthy();
+  expect(screen.getByTestId("edit-next")).toBeDisabled();
+  // Said to a screen reader on the button too.
+  expect(screen.getByTestId("edit-next").props.accessibilityHint).toBe(tb("edit.nothing"));
+  expect(edits()).toHaveLength(0);
+});
+
+test("a field cleared or not a whole number is a change: « Vérifier » free, its press says what's wrong", async () => {
+  signIn();
+  published();
+  await startEdit();
+  await fireEvent.changeText(screen.getByTestId("compose-quantity"), "");
+  expect(screen.queryByTestId("edit-nothing")).toBeNull();
+  expect(screen.getByTestId("edit-next")).toBeEnabled();
+  await fireEvent.press(screen.getByTestId("edit-next"));
+  expect(await screen.findByText(tb("compose.quantityError"))).toBeTruthy();
+  expect(screen.queryByTestId("edit-review")).toBeNull();
+  await fireEvent.changeText(screen.getByTestId("compose-quantity"), "1");
+  await fireEvent.changeText(screen.getByTestId("compose-budget"), "185000,5");
+  expect(screen.queryByTestId("edit-nothing")).toBeNull();
+  expect(screen.getByTestId("edit-next")).toBeEnabled();
   expect(edits()).toHaveLength(0);
 });
 
@@ -126,9 +159,16 @@ test("a material edit: only what changed goes, at the version opened, and the co
   await toReview();
   expect(screen.getByTestId("edit-material")).toBeTruthy();
   expect(screen.getByText(tb("edit.materialTitle"))).toBeTruthy();
-  expect(screen.getByTestId("edit-change-quantity")).toBeTruthy();
-  expect(screen.getByTestId("edit-change-requirements")).toBeTruthy();
-  expect(screen.getByTestId("edit-change-preference-resolution")).toBeTruthy();
+  // Each field changed with its value before (F24, F31), then the conditions as shops will read them.
+  expect(screen.getByTestId("edit-change-quantity-before").props.children).toBe("1");
+  expect(screen.getByTestId("edit-change-quantity-after").props.children).toBe("2");
+  expect(screen.getByTestId("edit-change-answer-resolution-before").props.children).toBe(tb("publish.dontKnow"));
+  expect(screen.getByTestId("edit-change-answer-resolution-after").props.children).toBe(
+    tb("compose.preference", { label: "4K" }),
+  );
+  expect(screen.getByTestId("edit-terms-quantity")).toBeTruthy();
+  expect(screen.getByTestId("edit-terms-preference-resolution")).toBeTruthy();
+  expect(screen.getByTestId("edit-zones")).toBeTruthy();
   // The budget for the new quantity, apart, for the buyer alone (T8).
   expect(screen.getByTestId("private-budget")).toBeTruthy();
 
@@ -226,8 +266,9 @@ test("an answer lost: Réessayer sends the same edit, and the request read again
   await save();
   expect(await screen.findByTestId("edit-stop-lost")).toBeTruthy();
   expect(world.intents[0]?.version).toBe(2);
-  // The form stays shut while the try is held: only it may go again.
-  expect(screen.queryByTestId("edit-keep-editing")).toBeNull();
+  // The form stays shut while the try is held: only it may go again (F27).
+  expect(screen.getByTestId("edit-keep-editing")).toBeDisabled();
+  expect(screen.getByTestId("edit-save")).toBeDisabled();
 
   await fireEvent.press(screen.getByTestId("edit-retry"));
   await settle();
@@ -303,7 +344,7 @@ test("too many tries keep a lost try held; the next Réessayer finds it saved", 
   expect(await screen.findByTestId("edit-rate-limited")).toBeTruthy();
   // The lost try may have saved: the wait doesn't say nothing changed.
   expect(within(screen.getByTestId("edit-rate-limited")).getByText(tb("edit.lostBody"))).toBeTruthy();
-  expect(screen.queryByTestId("edit-keep-editing")).toBeNull();
+  expect(screen.getByTestId("edit-keep-editing")).toBeDisabled();
 
   await save();
   expect(edits()).toHaveLength(3);
@@ -395,22 +436,30 @@ test("expired meanwhile, offline, the photo still checked: each said, nothing sa
   await save();
   expect(await screen.findByTestId("edit-stop-offline")).toBeTruthy();
   expect(edits()).toHaveLength(0);
+  // Only the notice's Réessayer sends again (handoff 4's part 4 notices).
+  expect(screen.getByTestId("edit-save")).toBeDisabled();
   await act(() => {
     onlineManager.setOnline(true);
   });
   await settle();
 
   reply("PATCH /v1/intents/int_1", refusal(409, "MEDIA_NOT_READY", { param: "photo_upload_ids" }));
-  await save();
+  await fireEvent.press(screen.getByTestId("edit-retry"));
+  await settle();
   expect(await screen.findByTestId("edit-stop-photo")).toBeTruthy();
   expect(screen.getByTestId("edit-retry")).toBeTruthy();
 
   reply("PATCH /v1/intents/int_1", refusal(422, "INVALID_REQUEST", { param: "version" }));
-  await save();
+  await fireEvent.press(screen.getByTestId("edit-retry"));
+  await settle();
   expect(await screen.findByTestId("edit-stop-productMoved")).toBeTruthy();
-  // Its own button goes back to the form; no second link for it.
-  expect(screen.getByTestId("edit-stop-form")).toBeTruthy();
-  expect(screen.queryByTestId("edit-keep-editing")).toBeNull();
+  // Its own button goes back to the form; the dock's and the save wait.
+  expect(screen.getByTestId("edit-stop-form")).toBeEnabled();
+  expect(screen.getByTestId("edit-keep-editing")).toBeDisabled();
+  expect(screen.getByTestId("edit-save")).toBeDisabled();
+  await fireEvent.press(screen.getByTestId("edit-stop-form"));
+  expect(await screen.findByTestId("edit-form")).toBeTruthy();
+  await toReview();
 
   world.intentTime = "2026-12-16T08:00:00.000Z";
   await save();
@@ -503,8 +552,10 @@ test("a new photo gone before the save: said as the photo, the request's own kep
   await save();
   expect(await screen.findByTestId("edit-stop-photoGone")).toBeTruthy();
   expect(screen.getByText(tb("edit.photoGoneTitle"))).toBeTruthy();
-  // One way back to the form, and no save of an edit that may now be empty.
-  expect(screen.getAllByText(tb("edit.keepEditing"))).toHaveLength(1);
+  // One way back to the form, the notice's (F32): the dock's waits, and so does the save of an edit
+  // that may now be empty.
+  expect(screen.getByTestId("edit-stop-form")).toBeEnabled();
+  expect(screen.getByTestId("edit-keep-editing")).toBeDisabled();
   expect(screen.getByTestId("edit-save")).toBeDisabled();
   expect(lastEdit()).toEqual({ photo_upload_ids: [uploadId] });
   expect(world.intents[0]?.photos.map((one) => one.id)).toEqual(["pho_1"]);
@@ -681,8 +732,10 @@ test("Changer de produit: B05 inside the edit, then one edit with the new produc
     { type: "choice", key: "resolution", value: "uhd_4k", importance: "preferred", source: "explicit" },
   ]);
   expect(await screen.findByTestId("edit-done")).toBeTruthy();
-  expect(screen.getByTestId("edit-done-line-1").props.children).toBe(tb("edit.doneReconfirmOne"));
-  expect(screen.getByTestId("edit-done-line-2").props.children).toBe(tb("edit.doneWithdrawnOne"));
+  // What the offers become, then the new version under them (F26).
+  expect(screen.getByTestId("edit-done-line-0").props.children).toBe(tb("edit.doneReconfirmOne"));
+  expect(screen.getByTestId("edit-done-line-1").props.children).toBe(tb("edit.doneWithdrawnOne"));
+  expect(screen.getByTestId("edit-done-version").props.children).toBe(tb("edit.doneVersion", { version: "2" }));
   expect(world.intents[0]?.product).toMatchObject({ kind: "variant", entry_id: HISENSE.id, title: HISENSE.title });
   // Trouve-moi ça's draft, on the phone, as it was (T66); nothing of the edit's search persisted.
   expect(await AsyncStorage.getItem(FIND_DRAFT)).toBe(draftBefore);

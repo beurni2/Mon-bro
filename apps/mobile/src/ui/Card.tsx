@@ -106,7 +106,10 @@ export function Notice({
  * F17, F22 to F24, F26, F34, F38): the neutral edge whatever went wrong, the title saying what it was,
  * "Réessayer" an outlined button across the panel with the refresh icon, a wait's clock beside its
  * title without the circle (F17, F20, F24; a try with no answer keeps its clock in the circle, F23),
- * and the time of the last refresh beside the clock (F26). */
+ * and the time of the last refresh beside the clock (F26). Part 4's edit (F28, F29) heads a stop
+ * that only informs with the information icon, and a way that isn't sending again (« Voir ma
+ * recherche », « Modifier mes critères ») is the same outlined button without the refresh icon
+ * (`retry.plain`). */
 export function FailurePanel({
   tone,
   icon,
@@ -118,14 +121,23 @@ export function FailurePanel({
   testID,
 }: {
   tone: "stopped" | "wait";
-  icon: "warning" | "offline" | "clock";
+  icon: "warning" | "offline" | "clock" | "info";
   title: string;
   children?: string | undefined;
   /** "Dernier essai · 2 décembre à 08:40", and what a screen reader says for it, with the full
    * date (T4: "… mercredi 2 décembre 2026 à 08:40"). */
   when?: { text: string; spoken: string } | undefined;
   /** « Réessayer », held (`disabled`) while what it would send can't go (offline). */
-  retry?: { label: string; onPress: () => void; disabled?: boolean | undefined; testID?: string } | undefined;
+  retry?:
+    | {
+        label: string;
+        onPress: () => void;
+        disabled?: boolean | undefined;
+        /** A way elsewhere rather than the same try again: no refresh icon. */
+        plain?: boolean | undefined;
+        testID?: string;
+      }
+    | undefined;
   /** "panel" (handoff 2's B02, the default) or "notice" (handoff 4's buyer frames). */
   look?: "panel" | "notice" | undefined;
   testID?: string | undefined;
@@ -162,7 +174,7 @@ export function FailurePanel({
         notice ? (
           <Button
             kind="secondary"
-            icon="refresh"
+            {...(retry.plain ? {} : { icon: "refresh" as const })}
             label={retry.label}
             onPress={retry.onPress}
             disabled={Boolean(retry.disabled)}
