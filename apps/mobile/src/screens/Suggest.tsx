@@ -8,14 +8,18 @@
 //   no shop got anything.
 // - B08's drafts (F26): the draft's card, each suggestion's card with its status in words, its time
 //   sent and "Voir ma suggestion" (`DraftCard`, `SuggestionCard`, drawn by src/screens/Searches.tsx).
-// - B08 / Ma suggestion: in review (built from components), F27 · Informations demandées (Studio's
+// - B08 / Ma suggestion: in review (handoff 4's part 4 F38), F27 · Informations demandées (Studio's
 //   message with its time, "Ta réponse", "Envoyer ma réponse"), F28 · Produit ajouté (the catalog's
 //   entry with its photo or the labelled missing state, "Nom officiel du catalogue", its attributes,
 //   "Vérifier le produit et reprendre", "Ce n'est pas mon produit") and refused (Studio's reason,
-//   "Chercher un autre produit", built from components).
+//   "Chercher un autre produit", part 4's F39).
+// - Since `app/st2a-frames-suggestions`, handoff 4's part 4 (F38 to F45): a date beside its clock;
+//   the product as described with its brand as a row (« Non précisée » when none) and its details
+//   under a rule; the exchanges in one card; an answer with no answer back held, and its send held,
+//   until « Réessayer »; the offline panel first, in the notice look.
 // No shop ever reads a suggestion, and nothing is published for the buyer (T64): these screens say
 // so. The flow (src/requests/SuggestFlow.tsx) holds every piece of state; these only draw it.
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
 import type { BuyerEntry } from "../api/requests.ts";
@@ -27,7 +31,7 @@ import { Icon } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { TextField } from "../ui/TextField.tsx";
-import { color, radius, touch } from "../ui/theme.ts";
+import { color, hairline, radius, touch } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 import { tooManyTitle } from "./failures.ts";
 import { EntryPhoto } from "./Find.tsx";
@@ -42,6 +46,20 @@ function AtLine({ words, at, testID }: { words: (when: string) => string; at: Wh
     <Txt variant="sub" accessibilityLabel={words(at.spoken)} testID={testID}>
       {words(at.text)}
     </Txt>
+  );
+}
+
+/** A time beside its clock, as part 4's frames draw a date (`.datecontext`): when the suggestion
+ * was sent, when a message came. A screen reader hears the full date (T4). */
+function DateLine({ at, words, testID }: { at: When; words?: (when: string) => string; testID?: string }) {
+  const say = words ?? ((when: string) => when);
+  return (
+    <View style={styles.date}>
+      <Icon name="clock" size={20} color={color.ink} />
+      <Txt variant="fine" accessibilityLabel={say(at.spoken)} style={styles.grow} testID={testID}>
+        {say(at.text)}
+      </Txt>
+    </View>
   );
 }
 
@@ -383,21 +401,24 @@ export function SuggestionCard({
 /** One of Studio's requests or the buyer's answers. */
 export type ExchangeView = { kind: "request" | "answer"; message: string; at: When };
 
+/** The exchanges in one card, as F38 draws them: each one's title, its message and its date. */
 function Exchanges({ exchanges }: { exchanges: readonly ExchangeView[] }) {
   if (exchanges.length === 0) return null;
   return (
-    <View style={styles.stack} testID="suggestion-exchanges">
-      <Txt variant="section">{tb("suggest.view.exchanges")}</Txt>
+    <Card testID="suggestion-exchanges">
+      <Txt variant="section" accessibilityRole="header">
+        {tb("suggest.view.exchanges")}
+      </Txt>
       {exchanges.map((one, index) => (
-        <Card key={`${one.kind}-${String(index)}`} tone={one.kind === "request" ? "neutral" : "plain"}>
-          <AtLine
-            words={(when) => tb(one.kind === "request" ? "suggest.view.request" : "suggest.view.answer", { when })}
-            at={one.at}
-          />
+        <Fragment key={`${one.kind}-${String(index)}`}>
+          <Txt variant="strong" accessibilityRole="header">
+            {tb(one.kind === "request" ? "suggest.view.request" : "suggest.view.answer")}
+          </Txt>
           <Txt>{one.message}</Txt>
-        </Card>
+          <DateLine at={one.at} testID={`suggestion-exchange-${String(index)}-at`} />
+        </Fragment>
       ))}
-    </View>
+    </Card>
   );
 }
 
@@ -468,16 +489,22 @@ function Said({ said }: { said: SuggestionViewProps["said"] }) {
   );
 }
 
-/** The product as the buyer described it: its name, brand and details. */
+/** The product as the buyer described it, as F38 draws it: its name, its brand as a row (« Non
+ * précisée » when the buyer gave none), then its details under a rule. */
 function Described({ suggestion }: { suggestion: SuggestionShown }) {
-  const rows = [
-    ...(suggestion.brand ? [{ label: tb("suggest.view.brand"), value: suggestion.brand }] : []),
-    ...(suggestion.details ? [{ label: tb("suggest.view.details"), value: suggestion.details }] : []),
-  ];
+  const brand = suggestion.brand ? suggestion.brand : tb("suggest.view.brandNone");
   return (
     <Card testID="suggestion-described">
       <Txt variant="section">{suggestion.name}</Txt>
-      {rows.length > 0 ? <Rows bare stacked rows={rows} /> : null}
+      <Rows bare rows={[{ label: tb("suggest.view.brand"), value: brand, testID: "suggestion-brand" }]} />
+      {suggestion.details ? (
+        <View style={[styles.stack, styles.ruled]} testID="suggestion-details">
+          <Txt variant="strong" accessibilityRole="header">
+            {tb("suggest.view.details")}
+          </Txt>
+          <Txt>{suggestion.details}</Txt>
+        </View>
+      ) : null}
     </Card>
   );
 }
@@ -486,15 +513,12 @@ function Described({ suggestion }: { suggestion: SuggestionShown }) {
 export function SuggestionView(props: SuggestionViewProps) {
   const { suggestion } = props;
   const product = productLine(suggestion.name, suggestion.brand);
-  const head = (
-    <>
-      {props.stale ? <StalePanel stale={props.stale} id="suggestion" /> : null}
-      <Said said={props.said} />
-    </>
-  );
+  // Offline, the panel heads the screen, above its title (F44, as F05 heads B08's request).
+  const stale = props.stale ? <StalePanel stale={props.stale} id="suggestion" look="notice" /> : null;
+  const head = <Said said={props.said} />;
   const draft = props.draft ? <DraftCard draft={props.draft} /> : null;
   const sentAt = (
-    <AtLine
+    <DateLine
       words={(when) => tb("suggest.card.sentOn", { date: when })}
       at={suggestion.sentAt}
       testID="suggestion-sent-at"
@@ -517,9 +541,14 @@ export function SuggestionView(props: SuggestionViewProps) {
     const request = asked?.kind === "request" ? asked : null;
     const earlier = request ? suggestion.exchanges.slice(0, -1) : suggestion.exchanges;
     const { answer } = props;
+    // An answer that may have gone holds its words and its send: « Réessayer » sends the same (F40);
+    // too many tries hold the send until the wait ends (F41).
+    const held = sentHeld(answer?.stopped);
+    const waiting = answer?.stopped?.kind === "rateLimited" && (answer.stopped.wait ?? 0) > 0;
     return screen(
       "suggestion-asked",
       <>
+        {stale}
         <Txt variant="title">{tb("suggest.view.askedTitle")}</Txt>
         <View>
           <Badge label={tb("suggest.status.needs_information")} testID="suggestion-status" />
@@ -531,12 +560,7 @@ export function SuggestionView(props: SuggestionViewProps) {
           <Card testID="suggestion-request">
             <Txt variant="section">{tb("suggest.view.from")}</Txt>
             <Txt>{request.message}</Txt>
-            <View style={styles.inline}>
-              <Icon name="clock" size={20} color={color.ink} />
-              <Txt variant="fine" accessibilityLabel={request.at.spoken} testID="suggestion-request-at">
-                {request.at.text}
-              </Txt>
-            </View>
+            <DateLine at={request.at} testID="suggestion-request-at" />
           </Card>
         ) : null}
         {answer ? (
@@ -548,6 +572,7 @@ export function SuggestionView(props: SuggestionViewProps) {
               error={answer.error}
               attempt={answer.attempt}
               editable={!answer.busy}
+              held={held}
               multiline
               maxLength={500}
               autoCapitalize="sentences"
@@ -571,6 +596,7 @@ export function SuggestionView(props: SuggestionViewProps) {
           onPress={answer.onSend}
           busy={Boolean(answer.busy)}
           busyLabel={tb("suggest.view.answerBusy")}
+          disabled={answer.stopped?.kind === "lost" || waiting}
           testID="suggestion-answer-send"
         />
       ) : undefined,
@@ -585,6 +611,7 @@ export function SuggestionView(props: SuggestionViewProps) {
     return screen(
       "suggestion-added",
       <>
+        {stale}
         <Txt variant="title">{tb("suggest.view.addedTitle")}</Txt>
         {head}
         <StatusCard icon="check" edge="confirmed" title={tb("suggest.view.addedStatus")} testID="suggestion-status">
@@ -628,6 +655,7 @@ export function SuggestionView(props: SuggestionViewProps) {
     return screen(
       "suggestion-refused",
       <>
+        {stale}
         <Txt variant="title">{tb("suggest.view.rejectedTitle")}</Txt>
         {head}
         <StatusCard icon="info" title={tb("suggest.view.rejectedStatus")} testID="suggestion-status">
@@ -641,7 +669,9 @@ export function SuggestionView(props: SuggestionViewProps) {
         </StatusCard>
         {suggestion.reason ? (
           <Card testID="suggestion-reason">
-            <Txt variant="strong">{tb("suggest.view.reason")}</Txt>
+            <Txt variant="section" accessibilityRole="header">
+              {tb("suggest.view.reason")}
+            </Txt>
             <Txt>{suggestion.reason}</Txt>
           </Card>
         ) : null}
@@ -658,6 +688,7 @@ export function SuggestionView(props: SuggestionViewProps) {
   return screen(
     "suggestion-review",
     <>
+      {stale}
       <Txt variant="title">{tb("suggest.view.reviewTitle")}</Txt>
       <View>
         <Badge label={tb("suggest.view.reviewStatus")} testID="suggestion-status" />
@@ -705,8 +736,10 @@ export function SuggestionWaiting({
           <Txt>{tb("suggest.view.goneBody")}</Txt>
         </StatusCard>
       ) : (
+        // Part 4's notice look, as B08 / Suggestion hors ligne (F44) and B08's request (F04, F05).
         <FailurePanel
           tone="stopped"
+          look="notice"
           icon={stopped.kind === "offline" ? "offline" : "warning"}
           title={tb(stopped.kind === "offline" ? "suggest.view.offlineTitle" : "suggest.view.failedTitle")}
           retry={{ label: tb("suggest.retry"), onPress: onRetry, testID: "suggestion-retry" }}
@@ -736,4 +769,8 @@ const styles = StyleSheet.create({
   },
   tall: { minHeight: 96 },
   flagged: { borderWidth: 2, borderColor: color.critical },
+  // A date beside its clock, the clock on the first line when the date wraps (`.datecontext`).
+  date: { flexDirection: "row", alignItems: "flex-start", gap: 6 },
+  // F38's rule under the brand's row, the details below it: drawn at the row's foot.
+  ruled: { borderTopWidth: 1, borderTopColor: hairline.row, marginTop: -8, paddingTop: 8 },
 });
