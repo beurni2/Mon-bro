@@ -1128,8 +1128,8 @@ const suggestForm = (change: Partial<SuggestFormProps> = {}) => (
     {...change}
   />
 );
-/** B08 / Ma suggestion for Ben's television, in each status: F27, F28, and built from components
- * in review and refused. */
+/** B08 / Ma suggestion for Ben's television, in each status: F27, F28, and part 4's F38 (in review)
+ * and F39 (refused). */
 const suggestion = (change: Partial<SuggestionShown>, props: Partial<SuggestionViewProps> = {}) => (
   <SuggestionView
     onBack={noop}
@@ -1162,6 +1162,20 @@ const suggestionAsked = (props: Partial<SuggestionViewProps> = {}, stopped?: Sug
     { status: "needs_information", exchanges: [asked] },
     { answer: { text: labSuggest.answer, onText: noop, attempt: 0, onSend: noop, stopped }, ...props },
   );
+// F39: a suggestion sent without its brand, as F38, F39 and F44 draw it (« Marque · Non précisée »).
+const suggestionRefused = () =>
+  suggestion(
+    {
+      status: "rejected",
+      brand: undefined,
+      decidedAt: whenOf(labSuggest.decidedAt, labSuggest.now),
+      reason: labSuggest.reason,
+    },
+    { onSearch: noop, draft: { ...suggestDraft, title: labSuggest.name } },
+  );
+// F44: B08 / Ma suggestion as last read, under the offline panel.
+const suggestionOffline = () =>
+  suggestion({ exchanges: [asked, answered] }, { stale: { refreshedAt: labSuggest.now, onRetry: noop } });
 const suggestionAdded = () =>
   suggestion(
     {
@@ -2050,27 +2064,28 @@ export const REGISTRY: Record<string, () => ReactNode> = {
         onOpen: noop,
       },
     }),
-  "B08-ma-suggestion": () => suggestion({}),
+  // F38: in review again after an answer, the exchanges under the product.
+  "B08-ma-suggestion": () => suggestion({ exchanges: [asked, answered] }),
+  "B08-ma-suggestion-bas": () => atEnd(suggestion({ exchanges: [asked, answered] })),
   "B08-informations-demandees": () => suggestionAsked(),
   "B08-informations-demandees-bas": () => atEnd(suggestionAsked()),
   "B08-produit-ajoute": () => suggestionAdded(),
   "B08-produit-ajoute-bas": () => atEnd(suggestionAdded()),
-  "B08-suggestion-refusee": () =>
-    suggestion(
-      { status: "rejected", decidedAt: whenOf(labSuggest.decidedAt, labSuggest.now), reason: labSuggest.reason },
-      { onSearch: noop },
-    ),
+  "B08-suggestion-refusee": () => suggestionRefused(),
+  "B08-suggestion-refusee-bas": () => atEnd(suggestionRefused()),
   "B08-reponse-non-confirmee": () => atEnd(suggestionAsked({}, { kind: "lost" })),
-  "B08-reponse-trop-d-essais": () => atEnd(suggestionAsked({}, { kind: "rateLimited", wait: 42, held: true })),
+  // F41: a first try refused for its wait, so nothing went and the answer isn't held.
+  "B08-reponse-trop-d-essais": () => atEnd(suggestionAsked({}, { kind: "rateLimited", wait: 42, held: false })),
   "B08-suggestion-changee": () =>
     suggestionAsked({
       said: { text: tb("suggest.view.changed"), body: tb("suggest.view.changedBody"), tone: "changed" },
     }),
   "B08-suggestion-introuvable": () => <SuggestionWaiting onBack={noop} stopped={{ kind: "gone" }} onRetry={noop} />,
-  "B08-suggestion-hors-ligne": () => suggestion({}, { stale: { refreshedAt: labSuggest.now, onRetry: noop } }),
+  "B08-suggestion-hors-ligne": () => suggestionOffline(),
+  "B08-suggestion-hors-ligne-bas": () => atEnd(suggestionOffline()),
+  // F45: the published requests still shown, only the suggestions missing.
   "B08-suggestions-non-lues": () =>
     searches({
-      mine: { items: [], serverTime: labSuggest.now },
       drafts: { draft: suggestDraft, suggestions: [], failed: true, onOpen: noop },
     }),
   "B08-aucune-recherche": () => searches({ mine: null }),

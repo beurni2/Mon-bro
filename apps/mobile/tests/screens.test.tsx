@@ -14,7 +14,7 @@ import {
 } from "react-native";
 import type { TestInstance } from "test-renderer";
 
-import { fixtures, labCatalog, labProducts } from "../fixtures/lab.ts";
+import { fixtures, labCatalog, labProducts, labSuggest } from "../fixtures/lab.ts";
 import { tb, tp } from "../src/copy/index.ts";
 import { REGISTRY, STATES } from "../src/lab/registry.tsx";
 import { Me } from "../src/screens/Me.tsx";
@@ -22,6 +22,7 @@ import { LeaveQuestion } from "../src/screens/MyPreferences.tsx";
 import { InactiveStep, NameStep, ZonesStep, type ZonesStepProps } from "../src/screens/Preferences.tsx";
 import { ProEmpty, ProHeader, ProNoShop } from "../src/screens/Pro.tsx";
 import { StockGap } from "../src/screens/Stock.tsx";
+import { SuggestionView } from "../src/screens/Suggest.tsx";
 import { packWord, unitsWord } from "../src/pro/catalogWords.ts";
 import { SignInCode, type SignInCodeProps } from "../src/screens/SignInCode.tsx";
 import { SignInNumber, type SignInNumberProps } from "../src/screens/SignInNumber.tsx";
@@ -29,7 +30,7 @@ import { pairs } from "../src/ui/fields.ts";
 import { fitScale, roomOf, tabColumns, TabBarView, type TabItem } from "../src/ui/TabBar.tsx";
 import { buyerTabs, proTabs } from "../src/nav/tabs.ts";
 import { ICONS } from "../src/ui/Icon.tsx";
-import { color, font } from "../src/ui/theme.ts";
+import { color, font, type } from "../src/ui/theme.ts";
 import { LabMark } from "../src/ui/Screen.tsx";
 
 const noop = () => undefined;
@@ -1906,5 +1907,161 @@ describe("the catalog product's head as handoff 4 draws it", () => {
         .getAllByText(/./, { includeHiddenElements: true })
         .map((one) => flat(one).fontSize),
     ).toEqual([14, 14, 12]);
+  });
+});
+
+describe("B08's suggestion as handoff 4's part 4 draws it (F38 to F45)", () => {
+  const window = Dimensions.get("window");
+  afterEach(async () => {
+    await act(() => {
+      Dimensions.set({ window });
+    });
+  });
+
+  // A 390-point phone at its own text size, as the frames are drawn.
+  beforeEach(() => {
+    Dimensions.set({ window: { ...window, width: 390, fontScale: 1 } });
+  });
+
+  const flat = (node: TestInstance): ViewStyle & TextStyle =>
+    StyleSheet.flatten(node.props.style as StyleProp<ViewStyle & TextStyle>) ?? {};
+  /** Whether a node or one under it is an icon (an SVG). */
+  const holdsIcon = (node: TestInstance): boolean =>
+    node.type === "RNSVGSvgView" || node.children.some((child) => typeof child !== "string" && holdsIcon(child));
+  /** The nearest ancestor laid out as a row. */
+  function rowOf(node: TestInstance): TestInstance {
+    for (let up = node.parent; up; up = up.parent) if (flat(up).flexDirection === "row") return up;
+    throw new Error("no row");
+  }
+  /** Words with their spaces plain: dates hold no-break spaces. */
+  const plain = (list: readonly string[]) => list.map((one) => one.replace(/\s/gu, " "));
+  /** The testIDs in the screen's order, each once. */
+  function orderOf(root: TestInstance): string[] {
+    const seen: string[] = [];
+    const walk = (node: TestInstance) => {
+      const id = node.props.testID as unknown;
+      if (typeof id === "string" && !seen.includes(id)) seen.push(id);
+      for (const child of node.children) if (typeof child !== "string") walk(child);
+    };
+    walk(root);
+    return seen;
+  }
+
+  test("F38: when it was sent beside its clock; the brand as a row and the details under a rule; the exchanges in one card", async () => {
+    await show("B08-ma-suggestion");
+    const sent = screen.getByTestId("suggestion-sent-at");
+    expect(plain(texts(sent))).toEqual([tb("suggest.card.sentOn", { date: "2 décembre à 10:10" })]);
+    expect(holdsIcon(rowOf(sent))).toBe(true);
+
+    const brand = screen.getByTestId("suggestion-brand");
+    expect(brand.props.accessibilityLabel).toBe(`${tb("suggest.view.brand")}, ${labSuggest.brand}`);
+    expect(flat(brand).flexDirection).toBe("row");
+    const details = screen.getByTestId("suggestion-details");
+    expect(flat(details).borderTopWidth).toBe(1);
+    expect(texts(details)).toEqual([tb("suggest.view.details"), labSuggest.details]);
+    // The details read as text under their bold title, not as a value in bold.
+    expect(flat(within(details).getByText(labSuggest.details)).fontFamily).not.toBe(
+      flat(within(details).getByText(tb("suggest.view.details"))).fontFamily,
+    );
+
+    const exchanges = screen.getByTestId("suggestion-exchanges");
+    expect(plain(texts(exchanges))).toEqual(
+      plain([
+        tb("suggest.view.exchanges"),
+        tb("suggest.view.request"),
+        labSuggest.question,
+        "2 décembre à 11 h",
+        tb("suggest.view.answer"),
+        labSuggest.answer,
+        "2 décembre à 12 h",
+      ]),
+    );
+    for (const at of ["suggestion-exchange-0-at", "suggestion-exchange-1-at"])
+      expect(holdsIcon(rowOf(within(exchanges).getByTestId(at)))).toBe(true);
+    // A screen reader hears each date in full (T4).
+    expect(within(exchanges).getByTestId("suggestion-exchange-0-at").props.accessibilityLabel).toBe(
+      formatFullDateTime(new Date(labSuggest.askedAt)),
+    );
+  });
+
+  test("F38: a brand the buyer didn't give reads « Non précisée »", async () => {
+    await render(
+      <SuggestionView
+        onBack={noop}
+        draft={null}
+        suggestion={{
+          id: labSuggest.id,
+          status: "submitted",
+          name: "Ventilateur sur pied",
+          details: "Ventilateur sur pied. Référence à identifier.",
+          sentAt: { text: "1er décembre à 10:10", spoken: "1er décembre à 10:10" },
+          exchanges: [],
+        }}
+      />,
+    );
+    expect(screen.getByTestId("suggestion-brand").props.accessibilityLabel).toBe(
+      `${tb("suggest.view.brand")}, ${tb("suggest.view.brandNone")}`,
+    );
+    expect(screen.queryByTestId("suggestion-exchanges")).toBeNull();
+  });
+
+  test("F39: the team's reason under its card's title, at a section's size", async () => {
+    await show("B08-suggestion-refusee");
+    const reason = screen.getByTestId("suggestion-reason");
+    expect(texts(reason)).toEqual([tb("suggest.view.reason"), labSuggest.reason]);
+    expect(flat(within(reason).getByText(tb("suggest.view.reason"))).fontSize).toBe(type.section.fontSize);
+    // Sent without its brand, as F39 draws it.
+    expect(screen.getByTestId("suggestion-brand").props.accessibilityLabel).toBe(
+      `${tb("suggest.view.brand")}, ${tb("suggest.view.brandNone")}`,
+    );
+  });
+
+  test("F40: an answer with no answer back held as it went, its send held, « Réessayer » the way on", async () => {
+    await show("B08-reponse-non-confirmee");
+    expect(screen.getByTestId("suggestion-answer-lost")).toBeTruthy();
+    expect(screen.getByTestId("suggestion-answer").props.editable).toBe(false);
+    expect(flat(screen.getByTestId("suggestion-answer")).borderStyle).toBe("dashed");
+    expect(screen.getByTestId("suggestion-answer-send").props.accessibilityState).toMatchObject({ disabled: true });
+    expect(screen.getByTestId("suggestion-answer-retry").props.accessibilityState).not.toMatchObject({
+      disabled: true,
+    });
+  });
+
+  test("F41: a first try's wait says nothing went; the answer free, its send held while the wait runs", async () => {
+    await show("B08-reponse-trop-d-essais");
+    const notice = screen.getByTestId("suggestion-answer-rateLimited");
+    expect(within(notice).getByText(tb("suggest.rateLimitedBody"))).toBeTruthy();
+    expect(within(notice).queryByText(tb("suggest.view.answerLostBody"))).toBeNull();
+    expect(screen.getByTestId("suggestion-answer").props.editable).not.toBe(false);
+    expect(screen.getByTestId("suggestion-answer-send").props.accessibilityState).toMatchObject({ disabled: true });
+  });
+
+  test("F44: the offline panel heads the screen, above the title, with « Réessayer » as a button", async () => {
+    const { root } = await show("B08-suggestion-hors-ligne");
+    if (!root) throw new Error("nothing drawn");
+    const order = orderOf(root);
+    expect(order.indexOf("suggestion-stale")).toBeGreaterThanOrEqual(0);
+    expect(order.indexOf("suggestion-stale")).toBeLessThan(order.indexOf("suggestion-sent-at"));
+    const all = texts(root);
+    expect(all.indexOf(tb("home.offlineTitle"))).toBeLessThan(all.indexOf(tb("suggest.view.reviewTitle")));
+    expect(screen.getByTestId("suggestion-retry").props.accessibilityRole).toBe("button");
+    expect(screen.getByTestId("suggestion-exchanges")).toBeTruthy();
+  });
+
+  test("F45: the chips head the published requests, then the drafts and the line that says the suggestions weren't read", async () => {
+    const { root } = await show("B08-suggestions-non-lues");
+    if (!root) throw new Error("nothing drawn");
+    const order = orderOf(root);
+    const at = (id: string) => {
+      const index = order.indexOf(id);
+      expect([id, index >= 0]).toEqual([id, true]);
+      return index;
+    };
+    expect(at("searches-current")).toBeLessThan(at("searches-published"));
+    expect(at("searches-history")).toBeLessThan(at("searches-published"));
+    expect(at("searches-published")).toBeLessThan(at("searches-drafts"));
+    expect(at("searches-drafts")).toBeLessThan(at("searches-draft"));
+    expect(at("searches-draft")).toBeLessThan(at("searches-suggestions-failed"));
+    expect(screen.getByTestId("searches-create")).toBeTruthy();
   });
 });

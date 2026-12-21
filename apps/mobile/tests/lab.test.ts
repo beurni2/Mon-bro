@@ -154,12 +154,9 @@ test("part 4d's states each sit beside their own frame of handoff 3 (app/st2-req
   ];
   for (const [id, frame] of framed)
     expect(STATES.find((s) => s.id === id)?.reference).toBe(`design/reference/screens/${frame}.png`);
-  // Built from components: a suggestion in review and one refused. A guest with nothing found and a
-  // number said first were too, until handoff 4's part 3 drew them (app/st2a-frames-buyer, below).
-  for (const id of ["B08-ma-suggestion", "B08-suggestion-refusee"]) {
-    expect(STATES.some((s) => s.id === id)).toBe(true);
-    expect(STATES.find((s) => s.id === id)?.reference).toBeUndefined();
-  }
+  // A suggestion in review and one refused were built from components, as were a guest with nothing
+  // found and a number said first, until handoff 4's parts 3 and 4 drew them (app/st2a-frames-buyer,
+  // app/st2a-frames-suggestions, below).
 });
 
 test("B03's states each sit beside their own frame of handoff 1 (app/st1-preferences)", () => {
@@ -384,6 +381,25 @@ test("B08's list, detail and managing states are rebuilt from handoff 4's part 4
     "B08-aucune-boutique-maintenant",
     "B08-recherche-changee",
     "B08-action-non-confirmee",
+  ]) {
+    const frame = `design/reference/screens/${id.replace(/-bas$/u, "")}.png`;
+    expect([id, STATES.find((s) => s.id === id)?.reference]).toEqual([id, frame]);
+  }
+});
+
+test("B08's suggestion states are rebuilt from handoff 4's part 4, each beside its own frame (app/st2a-frames-suggestions)", () => {
+  for (const id of [
+    "B08-ma-suggestion",
+    "B08-ma-suggestion-bas",
+    "B08-suggestion-refusee",
+    "B08-suggestion-refusee-bas",
+    "B08-reponse-non-confirmee",
+    "B08-reponse-trop-d-essais",
+    "B08-suggestion-changee",
+    "B08-suggestion-introuvable",
+    "B08-suggestion-hors-ligne",
+    "B08-suggestion-hors-ligne-bas",
+    "B08-suggestions-non-lues",
   ]) {
     const frame = `design/reference/screens/${id.replace(/-bas$/u, "")}.png`;
     expect([id, STATES.find((s) => s.id === id)?.reference]).toEqual([id, frame]);

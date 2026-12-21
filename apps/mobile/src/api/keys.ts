@@ -58,6 +58,11 @@ export const keys = {
   mySuggestions: () => ["my-suggestions"] as const,
   /** One suggestion of the buyer's, with its exchanges and the catalog's entry: memory only. */
   suggestion: (suggestionId: string) => ["suggestion", suggestionId] as const,
+  /** Since `app/st2a-frames-suggestions` (part 4's F40): an answer to that suggestion with no answer
+   * back, its key, what it sent and its words, kept when its screen closes so the suggestion opened
+   * again holds it under the same notice: memory only (not one of PERSISTED's shapes, T14), emptied
+   * with the cache at sign-out. */
+  suggestionAnswer: (suggestionId: string) => ["suggestion-answer", suggestionId] as const,
   /** Slice 6b (B09): a request's offers in one order, and one offer: their prices and the signed URLs
    * of their photos stay in memory only (T14, T71). */
   matches: (intentId: string, sort: string) => ["matches", intentId, sort] as const,

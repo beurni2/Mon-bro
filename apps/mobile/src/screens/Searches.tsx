@@ -227,12 +227,32 @@ export function Searches({
   }
   const shown = mine.items.filter((one) => tabOf(stateNow(one, mine.serverTime)) === tab);
   const sectioned = hasDrafts(drafts);
+  const chips = (
+    <View style={styles.chips} accessibilityRole="radiogroup">
+      <Chip
+        label={tb("mine.current")}
+        checked={tab === "current"}
+        role="radio"
+        onPress={() => onTab?.("current")}
+        testID="searches-current"
+      />
+      <Chip
+        label={tb("mine.history")}
+        checked={tab === "history"}
+        role="radio"
+        onPress={() => onTab?.("history")}
+        testID="searches-history"
+      />
+    </View>
+  );
   return (
     <Screen testID="searches" tabbed>
       <Txt variant="title">{tb("searches.title")}</Txt>
       {stopped?.kind === "offline" ? (
         <StalePanel stale={stopped.stale} id="searches" look="notice" body={tb("mine.offlineBody")} />
       ) : null}
+      {/* With drafts, the chips head the published requests' section (part 4's F45). */}
+      {sectioned && mine.items.length > 0 ? chips : null}
       {sectioned ? (
         <Txt variant="section" testID="searches-published">
           {tb("searches.published")}
@@ -249,22 +269,7 @@ export function Searches({
         </>
       ) : (
         <>
-          <View style={styles.chips} accessibilityRole="radiogroup">
-            <Chip
-              label={tb("mine.current")}
-              checked={tab === "current"}
-              role="radio"
-              onPress={() => onTab?.("current")}
-              testID="searches-current"
-            />
-            <Chip
-              label={tb("mine.history")}
-              checked={tab === "history"}
-              role="radio"
-              onPress={() => onTab?.("history")}
-              testID="searches-history"
-            />
-          </View>
+          {sectioned ? null : chips}
           {shown.length === 0 ? (
             <StatusCard
               icon="search"

@@ -562,7 +562,12 @@
     "reference": "design/reference/screens/B08-suggestion-en-revue.png"
   },
   {
-    "id": "B08-ma-suggestion"
+    "id": "B08-ma-suggestion",
+    "reference": "design/reference/screens/B08-ma-suggestion.png"
+  },
+  {
+    "id": "B08-ma-suggestion-bas",
+    "reference": "design/reference/screens/B08-ma-suggestion.png"
   },
   {
     "id": "B08-informations-demandees",
@@ -581,25 +586,40 @@
     "reference": "design/reference/screens/B08-produit-ajoute.png"
   },
   {
-    "id": "B08-suggestion-refusee"
+    "id": "B08-suggestion-refusee",
+    "reference": "design/reference/screens/B08-suggestion-refusee.png"
   },
   {
-    "id": "B08-reponse-non-confirmee"
+    "id": "B08-suggestion-refusee-bas",
+    "reference": "design/reference/screens/B08-suggestion-refusee.png"
   },
   {
-    "id": "B08-reponse-trop-d-essais"
+    "id": "B08-reponse-non-confirmee",
+    "reference": "design/reference/screens/B08-reponse-non-confirmee.png"
   },
   {
-    "id": "B08-suggestion-changee"
+    "id": "B08-reponse-trop-d-essais",
+    "reference": "design/reference/screens/B08-reponse-trop-d-essais.png"
   },
   {
-    "id": "B08-suggestion-introuvable"
+    "id": "B08-suggestion-changee",
+    "reference": "design/reference/screens/B08-suggestion-changee.png"
   },
   {
-    "id": "B08-suggestion-hors-ligne"
+    "id": "B08-suggestion-introuvable",
+    "reference": "design/reference/screens/B08-suggestion-introuvable.png"
   },
   {
-    "id": "B08-suggestions-non-lues"
+    "id": "B08-suggestion-hors-ligne",
+    "reference": "design/reference/screens/B08-suggestion-hors-ligne.png"
+  },
+  {
+    "id": "B08-suggestion-hors-ligne-bas",
+    "reference": "design/reference/screens/B08-suggestion-hors-ligne.png"
+  },
+  {
+    "id": "B08-suggestions-non-lues",
+    "reference": "design/reference/screens/B08-suggestions-non-lues.png"
   },
   {
     "id": "B09-comparer",

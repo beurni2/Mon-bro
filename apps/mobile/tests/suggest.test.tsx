@@ -15,7 +15,11 @@
 //   suggestion that moved meanwhile read again and said; an address refused, a number said first;
 //   a resolved one's "Vérifier le produit et reprendre" keeps the entry with the draft's terms and
 //   opens the composer (T64), "Ce n'est pas mon produit" opens B05 on the name; a refusal with its
-//   reason; another buyer's (NOT_FOUND) reads as gone (T7).
+//   reason; another buyer's (NOT_FOUND) reads as gone (T7);
+// - since `app/st2a-frames-suggestions` (handoff 4's part 4, F40 and F41): an answer with no answer
+//   back holds its words and its send until « Réessayer », and stays held when the screen opens again
+//   while the suggestion waits at the version it went with, never on the phone; too many tries hold
+//   the send while the server's wait runs down.
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { formatFullDateTime } from "@monbro/domain/format";
 import { onlineManager } from "@tanstack/react-query";
@@ -23,6 +27,7 @@ import { router as navigation } from "expo-router";
 import { act, fireEvent, renderRouter, screen, within } from "expo-router/testing-library";
 
 import { queryClient } from "../src/api/client.ts";
+import { keys } from "../src/api/keys.ts";
 import { tb } from "../src/copy/index.ts";
 import { saveDraft, type FindDraft } from "../src/requests/draft.ts";
 import { tooManyTitle } from "../src/screens/failures.ts";
@@ -680,10 +685,17 @@ test("Informations demandées: too many tries judge nothing, as for the suggesti
   await press("suggestion-answer-send");
   reply("POST /v1/catalog/suggestions/sug_1/answers", refusal(429, "RATE_LIMITED", { retry_after_seconds: 30 }));
   await press("suggestion-contact-send");
-  // A first try refused for too many tries: the wait said, nothing to press but the send button.
+  // A first try refused for too many tries: the wait said, nothing to press but the send button,
+  // which waits for the wait's end (F41); nothing went, so the answer may still change.
   expect(await screen.findByTestId("suggestion-answer-rateLimited")).toBeTruthy();
   expect(screen.getByText(tb("suggest.rateLimitedBody"))).toBeTruthy();
   expect(screen.queryByTestId("suggestion-answer-retry")).toBeNull();
+  expect(screen.getByTestId("suggestion-answer").props.editable).not.toBe(false);
+  expect(screen.getByTestId("suggestion-answer-send").props.accessibilityState).toMatchObject({ disabled: true });
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(30_000);
+  });
+  expect(screen.queryByTestId("suggestion-answer-rateLimited")).toBeNull();
   // The next is another command. That one's answer is lost after the server kept it, then too many
   // tries again: its key stays, said as a try that may have gone, and the last try gets its receipt
   // (T54).
@@ -700,7 +712,15 @@ test("Informations demandées: too many tries judge nothing, as for the suggesti
   await press("suggestion-answer-retry");
   expect(await screen.findByTestId("suggestion-answer-rateLimited")).toBeTruthy();
   expect(screen.getByText(tb("suggest.view.answerLostBody"))).toBeTruthy();
-  await press("suggestion-answer-send");
+  // That try may have gone: the answer and its send held through the wait, then « Réessayer »
+  // again (F40), the only way on.
+  expect(screen.getByTestId("suggestion-answer").props.editable).toBe(false);
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(30_000);
+  });
+  expect(screen.getByTestId("suggestion-answer-lost")).toBeTruthy();
+  expect(screen.getByTestId("suggestion-answer-send").props.accessibilityState).toMatchObject({ disabled: true });
+  await press("suggestion-answer-retry");
   expect(await screen.findByTestId("suggestion-review")).toBeTruthy();
   const keysSent = answers().map((one) => one.key);
   expect(keysSent).toHaveLength(4);
@@ -709,7 +729,7 @@ test("Informations demandées: too many tries judge nothing, as for the suggesti
   expect(world.suggestions[0]?.exchanges).toHaveLength(2);
 });
 
-test("Informations demandées: an answer of other words refused for too many tries gives back the lost answer before it", async () => {
+test("Informations demandées: an answer with no answer back holds its words and its send; « Réessayer » alone sends it, under its key (part 4's F40)", async () => {
   signIn();
   asked();
   await open("/trouve-moi-ca/suggestion/sug_1");
@@ -717,21 +737,127 @@ test("Informations demandées: an answer of other words refused for too many tri
   reply("POST /v1/catalog/suggestions/sug_1/answers", lost);
   await press("suggestion-answer-send");
   expect(await screen.findByTestId("suggestion-answer-lost")).toBeTruthy();
-  // Other words: another command, refused without being judged.
-  await type("suggestion-answer", "Oui, avec le Wi-Fi.");
-  reply("POST /v1/catalog/suggestions/sug_1/answers", refusal(429, "RATE_LIMITED", { retry_after_seconds: 30 }));
+  // Other words would be another answer while that one may have gone: the words stay as they went.
+  expect(screen.getByTestId("suggestion-answer").props.editable).toBe(false);
+  expect(screen.getByTestId("suggestion-answer-send").props.accessibilityState).toMatchObject({ disabled: true });
+  await press("suggestion-answer-send");
+  expect(answers()).toHaveLength(1);
+  await press("suggestion-answer-retry");
+  expect(await screen.findByTestId("suggestion-review")).toBeTruthy();
+  expect(answers()).toHaveLength(2);
+  expect(answers()[1]?.key).toBe(answers()[0]?.key);
+  expect(world.suggestions[0]?.exchanges).toHaveLength(2);
+});
+
+test("Informations demandées: leaving keeps an answer with no answer back, held when the suggestion opens again, and never on the phone (part 4's F40)", async () => {
+  signIn();
+  asked();
+  await open("/recherches");
+  await press("suggestion-sug_1-open");
+  await type("suggestion-answer", "Oui, le Wi-Fi est indiqué.");
+  reply("POST /v1/catalog/suggestions/sug_1/answers", lost);
+  await press("suggestion-answer-send");
+  expect(await screen.findByTestId("suggestion-answer-lost")).toBeTruthy();
+  // Back to Recherches: the screen closes.
+  await act(() => {
+    navigation.back();
+  });
+  await settle();
+  expect(screen.queryByTestId("suggestion-asked")).toBeNull();
+  // Kept in memory only, never in what the phone keeps (T14).
+  expect(queryClient.getQueryData(keys.suggestionAnswer("sug_1"))).toBeDefined();
+  expect(persisted()).not.toContain("Oui, le Wi-Fi est indiqué.");
+  // Opened again: the answer held under the same notice, « Réessayer » the way on.
+  await press("suggestion-sug_1-open");
+  expect(await screen.findByTestId("suggestion-answer-lost")).toBeTruthy();
+  expect(value("suggestion-answer")).toBe("Oui, le Wi-Fi est indiqué.");
+  expect(screen.getByTestId("suggestion-answer").props.editable).toBe(false);
+  expect(screen.getByTestId("suggestion-answer-send").props.accessibilityState).toMatchObject({ disabled: true });
+  await press("suggestion-answer-retry");
+  expect(await screen.findByTestId("suggestion-review")).toBeTruthy();
+  expect(answers()).toHaveLength(2);
+  expect(answers()[1]?.key).toBe(answers()[0]?.key);
+  // Settled: nothing held any more.
+  expect(queryClient.getQueryData(keys.suggestionAnswer("sug_1"))).toBeUndefined();
+});
+
+test("Informations demandées: an answer with no answer back that the server kept reads as sent once the suggestion opens again, not as a change (part 4's F40)", async () => {
+  signIn();
+  asked();
+  await open("/recherches");
+  await press("suggestion-sug_1-open");
+  await type("suggestion-answer", "Oui, le Wi-Fi est indiqué.");
+  reply("POST /v1/catalog/suggestions/sug_1/answers", (next) => {
+    next();
+    return lost();
+  });
+  await press("suggestion-answer-send");
+  expect(await screen.findByTestId("suggestion-answer-lost")).toBeTruthy();
+  await act(() => {
+    navigation.back();
+  });
+  await settle();
+  await press("suggestion-sug_1-open");
+  // Read again: in review, the answer among the exchanges, said as sent.
+  expect(await screen.findByTestId("suggestion-review")).toBeTruthy();
+  expect(within(screen.getByTestId("suggestion-said")).getByText(tb("suggest.view.answered"))).toBeTruthy();
+  expect(screen.queryByText(tb("suggest.view.changed"))).toBeNull();
+  expect(within(screen.getByTestId("suggestion-exchanges")).getByText("Oui, le Wi-Fi est indiqué.")).toBeTruthy();
+  expect(answers()).toHaveLength(1);
+  expect(queryClient.getQueryData(keys.suggestionAnswer("sug_1"))).toBeUndefined();
+});
+
+test("Informations demandées: a held answer no longer stands once a read shows the suggestion moved; the words kept, the next answer a new command (part 4's F42)", async () => {
+  signIn();
+  const suggestion = asked();
+  await open("/trouve-moi-ca/suggestion/sug_1");
+  await type("suggestion-answer", "Oui, le Wi-Fi est indiqué.");
+  reply("POST /v1/catalog/suggestions/sug_1/answers", lost);
+  await press("suggestion-answer-send");
+  expect(await screen.findByTestId("suggestion-answer-lost")).toBeTruthy();
+  // Studio asked again meanwhile: another version, read when the suggestion opens again.
+  suggestion.version = 3;
+  await renderRouter(app, { initialUrl: "/trouve-moi-ca/suggestion/sug_1" });
+  await settle();
+  expect(await screen.findByTestId("suggestion-asked")).toBeTruthy();
+  expect(screen.queryByTestId("suggestion-answer-lost")).toBeNull();
+  expect(within(screen.getByTestId("suggestion-said")).getByText(tb("suggest.view.changed"))).toBeTruthy();
+  expect(value("suggestion-answer")).toBe("Oui, le Wi-Fi est indiqué.");
+  expect(screen.getByTestId("suggestion-answer").props.editable).not.toBe(false);
+  expect(queryClient.getQueryData(keys.suggestionAnswer("sug_1"))).toBeUndefined();
+  await press("suggestion-answer-send");
+  expect(answers()).toHaveLength(2);
+  expect(answers()[1]?.key).not.toBe(answers()[0]?.key);
+  expect(answers()[1]?.ifMatch).toBe('"3"');
+});
+
+test("Informations demandées: too many tries on a first answer hold its send while the server's wait runs down, then it sends (part 4's F41)", async () => {
+  signIn();
+  asked();
+  await open("/trouve-moi-ca/suggestion/sug_1");
+  await type("suggestion-answer", "Oui, le Wi-Fi est indiqué.");
+  reply("POST /v1/catalog/suggestions/sug_1/answers", refusal(429, "RATE_LIMITED", { retry_after_seconds: 3 }));
   await press("suggestion-answer-send");
   expect(await screen.findByTestId("suggestion-answer-rateLimited")).toBeTruthy();
+  expect(screen.getByText(tooManyTitle(3))).toBeTruthy();
   expect(screen.getByText(tb("suggest.rateLimitedBody"))).toBeTruthy();
-  // The first words again: the lost answer's key, held all along.
-  await type("suggestion-answer", "Oui, le Wi-Fi est indiqué.");
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(1_000);
+  });
+  expect(screen.getByText(tooManyTitle(2))).toBeTruthy();
+  await press("suggestion-answer-send");
+  expect(answers()).toHaveLength(1);
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(2_000);
+  });
+  // Nothing went, so at the wait's end the notice goes and the answer waits for a press: none is sent.
+  expect(screen.queryByTestId("suggestion-answer-rateLimited")).toBeNull();
+  expect(screen.getByTestId("suggestion-answer-send").props.accessibilityState).toMatchObject({ disabled: false });
+  expect(answers()).toHaveLength(1);
   await press("suggestion-answer-send");
   expect(await screen.findByTestId("suggestion-review")).toBeTruthy();
-  const keysSent = answers().map((one) => one.key);
-  expect(keysSent).toHaveLength(3);
-  expect(keysSent[1]).not.toBe(keysSent[0]);
-  expect(keysSent[2]).toBe(keysSent[0]);
-  expect(world.suggestions[0]?.exchanges).toHaveLength(2);
+  expect(answers()).toHaveLength(2);
+  expect(answers()[1]?.key).not.toBe(answers()[0]?.key);
 });
 
 const tclBody = () => ({ ...TCL, attributes: TCL.attributes });

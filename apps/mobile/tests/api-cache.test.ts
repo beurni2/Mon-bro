@@ -110,6 +110,8 @@ test("PERSISTED lists whole key shapes: the account's own lists and the market's
   // one suggestion, with Studio's messages, stays in memory.
   expect(isPersistedKey(keys.mySuggestions())).toBe(true);
   expect(isPersistedKey(keys.suggestion("csg-1"))).toBe(false);
+  // Part 4's F40: an answer to it with no answer back, kept when its screen closes, in memory too.
+  expect(isPersistedKey(keys.suggestionAnswer("csg-1"))).toBe(false);
   // Slice 7b: the buyer's reservations, by their cards' fields (src/api/reservations.ts
   // `ownReservation`); one reservation read alone stays in memory.
   expect(isPersistedKey(keys.myReservations())).toBe(true);
