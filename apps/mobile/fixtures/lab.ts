@@ -1551,10 +1551,16 @@ export const labThread = {
   /** M06's side: Maison Awa's own offer on the lead, as F27 draws it. */
   lead: leadDetail,
   leadOffer: { ...leadOffer, threadId: "thr_tv43_awa" },
-  /** Part 6d (built from components): Ben reports Maison Awa's answer, « Coordonnées personnelles »
-   * chosen; then reported and thanked. Maison Awa reports Ben's question, « Autre motif » with its
-   * note. */
-  reporting: { open: threadAnswer.id, reason: "contact_details" as const },
+  /** Part 6d, as handoff 4's part 3 draws it (F36 to F38): Ben opens the report of Maison Awa's
+   * answer, no reason chosen yet; then reported and thanked; or sent with « Coordonnées personnelles »
+   * and its comment, with no answer. Maison Awa reports Ben's question, « Autre motif » with its note
+   * (built from components). */
+  reporting: { open: threadAnswer.id },
+  reportLost: {
+    open: threadAnswer.id,
+    reason: "contact_details" as const,
+    note: "Ce message contient des coordonnées personnelles.",
+  },
   reported: { reported: [threadAnswer.id], thanked: threadAnswer.id },
   proReporting: {
     open: threadQuestion.id,
@@ -1588,16 +1594,19 @@ export const labThread = {
       lastMessageAt: null,
     },
   ],
-  /** Boutique Awa's message from its lead, with no offer (B09-conversation-sans-offre). */
-  boutique: boutiquePissy,
+  /** Maison Awa's message from its lead, opened by its thread with no offer (B09-conversation-sans-offre,
+   * part 3's F39: Maison Awa · Gounghin, which corrects the older « Boutique Awa · Pissy »). */
+  byThread: awaBranch,
   fromLead: [
     threadLine(
       "msg_tv43_3",
       "branch",
-      "Bonjour, nous avons aussi ce téléviseur à Pissy. Souhaitez-vous une offre ?",
+      "Bonjour, nous avons aussi ce téléviseur à Gounghin. Souhaitez-vous une offre ?",
       "2026-12-02T11:05:00.000Z",
     ),
   ],
+  /** F34: Ben's second question, sent with no answer. */
+  unconfirmed: "Est-elle livrée avec son support mural ?",
   /** Part 6d, part 3 (built from components; M06-conversation-sans-offre): Maison Awa · Gounghin
    * writes from its open lead before any offer (11:05), and Ben answers (11:20). */
   leadOpened: { ...leadDetail, threadId: "thr_tv43_awa" },

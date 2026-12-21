@@ -244,15 +244,9 @@ test("B09's and M06's conversations sit beside their frames; their other states 
   ];
   for (const [id, frame] of framed)
     expect(STATES.find((s) => s.id === id)?.reference).toBe(`design/reference/screens/${frame}.png`);
-  for (const id of [
-    "B09-conversation-fermee",
-    "B09-conversation-message-masque",
-    "B09-conversation-coordonnees",
-    "B09-conversation-non-confirmee",
-    "B09-conversation-introuvable",
-    "M06-conversation-fermee",
-  ])
-    expect(STATES.find((s) => s.id === id)?.reference).toBeUndefined();
+  // B09's closed, hidden, contact, not confirmed and not there were built from components here;
+  // handoff 4's part 3 drew them (app/st2a-frames-conversations, below).
+  expect(STATES.find((s) => s.id === "M06-conversation-fermee")?.reference).toBeUndefined();
 });
 
 test("Accueil's pickup due today and Mes réservations sit beside their frames; the history and the list kept offline are built from components (app/st2-my-reservations)", () => {
@@ -344,6 +338,27 @@ test("B07's zones, count and publishing stops and B09's offer states are rebuilt
     "B09-recherche-reservee",
   ])
     expect([id, STATES.find((s) => s.id === id)?.reference]).toEqual([id, `design/reference/screens/${id}.png`]);
+});
+
+test("B09's conversation states are rebuilt from handoff 4's part 3, each beside its own frame (app/st2a-frames-conversations)", () => {
+  for (const id of [
+    "B09-conversation-fermee",
+    "B09-conversation-message-masque",
+    "B09-conversation-coordonnees",
+    "B09-conversation-non-confirmee",
+    "B09-conversation-introuvable",
+    "B09-conversation-signaler",
+    "B09-conversation-signaler-bas",
+    "B09-conversation-signale",
+    "B09-conversation-signalement-non-confirme",
+    "B09-conversation-sans-offre",
+    "B09-conversation-sans-offre-bas",
+  ]) {
+    const frame = `design/reference/screens/${id.replace(/-bas$/u, "")}.png`;
+    expect([id, STATES.find((s) => s.id === id)?.reference]).toEqual([id, frame]);
+  }
+  // « Message signalé » when the conversation opens again: F37's later moment, with no thanks.
+  expect(STATES.find((s) => s.id === "B09-conversation-signale-retour")?.reference).toBeUndefined();
 });
 
 test("lab:states prints the list", () => {

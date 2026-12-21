@@ -636,40 +636,51 @@
     "reference": "design/reference/screens/B09-conversation-sans-reponse.png"
   },
   {
-    "id": "B09-conversation-fermee"
+    "id": "B09-conversation-fermee",
+    "reference": "design/reference/screens/B09-conversation-fermee.png"
   },
   {
-    "id": "B09-conversation-message-masque"
+    "id": "B09-conversation-message-masque",
+    "reference": "design/reference/screens/B09-conversation-message-masque.png"
   },
   {
-    "id": "B09-conversation-coordonnees"
+    "id": "B09-conversation-coordonnees",
+    "reference": "design/reference/screens/B09-conversation-coordonnees.png"
   },
   {
-    "id": "B09-conversation-non-confirmee"
+    "id": "B09-conversation-non-confirmee",
+    "reference": "design/reference/screens/B09-conversation-non-confirmee.png"
   },
   {
-    "id": "B09-conversation-introuvable"
+    "id": "B09-conversation-introuvable",
+    "reference": "design/reference/screens/B09-conversation-introuvable.png"
   },
   {
-    "id": "B09-conversation-signaler"
+    "id": "B09-conversation-signaler",
+    "reference": "design/reference/screens/B09-conversation-signaler.png"
   },
   {
-    "id": "B09-conversation-signaler-bas"
+    "id": "B09-conversation-signaler-bas",
+    "reference": "design/reference/screens/B09-conversation-signaler.png"
   },
   {
-    "id": "B09-conversation-signale"
+    "id": "B09-conversation-signale",
+    "reference": "design/reference/screens/B09-conversation-signale.png"
   },
   {
     "id": "B09-conversation-signale-retour"
   },
   {
-    "id": "B09-conversation-signalement-non-confirme"
+    "id": "B09-conversation-signalement-non-confirme",
+    "reference": "design/reference/screens/B09-conversation-signalement-non-confirme.png"
   },
   {
-    "id": "B09-conversation-sans-offre"
+    "id": "B09-conversation-sans-offre",
+    "reference": "design/reference/screens/B09-conversation-sans-offre.png"
   },
   {
-    "id": "B09-conversation-sans-offre-bas"
+    "id": "B09-conversation-sans-offre-bas",
+    "reference": "design/reference/screens/B09-conversation-sans-offre.png"
   },
   {
     "id": "B22-a-retirer",

@@ -9,18 +9,22 @@
 // part 2: opened from B08's conversations by the thread alone (`?fil=`), with or without an offer: its
 // branch is the one the request's list names (the thread must be between the two, T7), the request
 // above the messages without an offer's row, back to the request; nothing to open, the field writes
-// into it. A thread the list doesn't name reads as not there.
+// into it. A thread the list doesn't name reads as not there. Slice 8.3c (handoff 4's part 3, F34 and
+// F38): a send or a report nobody knows the end of holds its words as they were, and only its notice's
+// « Réessayer » sends it again under the same key, held offline; a conversation not there leads back to
+// the request from the dock (F35), one opened by its thread under « Envoyer » too (F39).
 import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData, type QueryKey } from "@tanstack/react-query";
 import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { BackHandler } from "react-native";
 
 import { useApi } from "../api/ApiContext.tsx";
-import { useCommand } from "../api/commands.ts";
+import { keepsKey, useCommand } from "../api/commands.ts";
 import { intentQuery } from "../api/intents.ts";
 import { keys } from "../api/keys.ts";
 import { theirOfferQuery, type OneOffer } from "../api/matches.ts";
 import { useOnline } from "../api/online.ts";
-import type { Fetched } from "../api/query.ts";
+import { retryable, type Fetched } from "../api/query.ts";
 import {
   foldPages,
   intentThreads,
@@ -35,8 +39,9 @@ import {
 } from "../api/threads.ts";
 import { tb } from "../copy/index.ts";
 import { failureOf } from "../prefs/save.ts";
+import { secondsLeft } from "../signin/clock.ts";
 import { tooManyTitle } from "../screens/failures.ts";
-import { ThreadScreen, type ThreadStopped } from "../screens/Thread.tsx";
+import { ThreadScreen, type NoticeView, type ThreadStopped } from "../screens/Thread.tsx";
 import { useAnnounce } from "../ui/a11y.ts";
 import { seemsToHoldContact } from "./contact.ts";
 import { isHistory, stateAt } from "./matchWords.ts";
@@ -90,37 +95,116 @@ export function useThread(queryKey: QueryKey, threadId: string | null, expected:
 /** What a send's failure says on B09, and whether « Réessayer » is offered: a send nobody knows the
  * end of may have arrived, and its retry goes under the same delivery id (T10); a thread that
  * couldn't be opened sent nothing yet, and its retry opens it under the same key; too many messages
- * says the server's wait. The words stay in the field. */
-type Notice = { title: string; body: string; retry: boolean; turn: number };
-function sendNotice(error: unknown, step: "open" | "send"): Omit<Notice, "turn"> {
+ * says the server's wait. The words stay in the field. Too many tries while a send is in doubt judged
+ * nothing: it may still have arrived, and « Réessayer » stays the one way to send it again. */
+type Notice = Pick<NoticeView, "kind" | "title" | "body"> & {
+  retry: boolean;
+  /** Too many tries while in doubt: the server's wait, counted down with « Réessayer » held. */
+  wait?: number | undefined;
+  turn: number;
+};
+const sendLost = (): Omit<Notice, "turn"> => ({
+  kind: "lost",
+  title: tb("thread.lostTitle"),
+  body: tb("thread.lostBody"),
+  retry: true,
+});
+function sendNotice(error: unknown, step: "open" | "send", doubt: boolean): Omit<Notice, "turn"> {
   const failure = failureOf(error);
   switch (failure.kind) {
     case "offline":
     case "unavailable":
       return step === "open"
-        ? { title: tb("thread.refusedTitle"), body: tb("thread.openLostBody"), retry: true }
-        : { title: tb("thread.lostTitle"), body: tb("thread.lostBody"), retry: true };
+        ? { kind: "refused", title: tb("thread.refusedTitle"), body: tb("thread.openLostBody"), retry: true }
+        : sendLost();
     case "rateLimited":
-      return { title: tooManyTitle(failure.waitSeconds), body: tb("thread.rateLimitedBody"), retry: false };
+      return doubt
+        ? {
+            ...sendLost(),
+            kind: "wait",
+            title: tooManyTitle(failure.waitSeconds),
+            wait: failure.waitSeconds ?? undefined,
+          }
+        : { kind: "wait", title: tooManyTitle(failure.waitSeconds), body: tb("thread.rateLimitedBody"), retry: false };
     default:
-      return { title: tb("thread.refusedTitle"), body: tb("thread.refusedBody"), retry: false };
+      // A session that ended judged nothing either: still in doubt, said so.
+      return doubt
+        ? sendLost()
+        : { kind: "refused", title: tb("thread.refusedTitle"), body: tb("thread.refusedBody"), retry: false };
   }
 }
 
 /** What a report's failure says: a report nobody knows the end of may have arrived, and « Réessayer »
- * sends it again under the same key (T54); any other failure says it wasn't sent. */
-function reportNotice(error: unknown): Omit<Notice, "turn"> {
+ * sends it again under the same key (T54), as it still does after too many tries while in doubt; any
+ * other failure says it wasn't sent. */
+const reportLost = (): Omit<Notice, "turn"> => ({
+  kind: "lost",
+  title: tb("thread.report.lostTitle"),
+  body: tb("thread.report.lostBody"),
+  retry: true,
+});
+function reportNotice(error: unknown, doubt: boolean): Omit<Notice, "turn"> {
   const failure = failureOf(error);
   switch (failure.kind) {
     case "offline":
     case "unavailable":
-      return { title: tb("thread.report.lostTitle"), body: tb("thread.report.lostBody"), retry: true };
+      return reportLost();
     case "rateLimited":
-      return { title: tooManyTitle(failure.waitSeconds), body: tb("thread.report.rateLimitedBody"), retry: false };
+      return doubt
+        ? {
+            ...reportLost(),
+            kind: "wait",
+            title: tooManyTitle(failure.waitSeconds),
+            wait: failure.waitSeconds ?? undefined,
+          }
+        : {
+            kind: "wait",
+            title: tooManyTitle(failure.waitSeconds),
+            body: tb("thread.report.rateLimitedBody"),
+            retry: false,
+          };
     default:
-      return { title: tb("thread.report.refusedTitle"), body: tb("thread.report.refusedBody"), retry: false };
+      return doubt
+        ? reportLost()
+        : {
+            kind: "refused",
+            title: tb("thread.report.refusedTitle"),
+            body: tb("thread.report.refusedBody"),
+            retry: false,
+          };
   }
 }
+
+/** Too many tries while in doubt, as 8.3a's and 8.3b's waits (part 3's F17, F20, F24): the server's
+ * wait counted down from when it's drawn, « Réessayer » held until it ends; then `onEnd` (the notice
+ * says again that the try may have gone, F34, F38). The seconds left, or null with no wait. */
+function useWaitDown<T extends { wait?: number | undefined }>(notice: T | null, onEnd: (ended: T) => void) {
+  const [left, setLeft] = useState<{ of: T; left: number } | null>(null);
+  const end = useRef(onEnd);
+  useEffect(() => {
+    end.current = onEnd;
+  });
+  useEffect(() => {
+    if (notice?.wait == null) return;
+    const ends = Date.now() + notice.wait * 1000;
+    const timer = setInterval(() => {
+      const now = secondsLeft(ends, Date.now());
+      setLeft({ of: notice, left: now });
+      if (now > 0) return;
+      clearInterval(timer);
+      end.current(notice);
+    }, 1000);
+    return () => {
+      clearInterval(timer);
+    };
+  }, [notice]);
+  if (notice?.wait == null) return null;
+  return left?.of === notice ? left.left : notice.wait;
+}
+
+/** Whether a command is in doubt after `error`: no answer, or one that judged nothing while it was
+ * in doubt already (src/api/commands.ts `keepsKey`: too many tries, a session that ended). */
+const doubtAfter = (error: unknown, before: boolean) => retryable(error) || (before && keepsKey(error));
 
 const isMissing = (error: unknown) => error !== null && failureOf(error).kind === "missing";
 const isOffline = (query: { error: unknown; fetchStatus: string }) =>
@@ -132,6 +216,7 @@ export function BuyerThreadScreen() {
   const send = useApi();
   const client = useQueryClient();
   const online = useOnline();
+  const focused = useIsFocused();
   const { id, offre, fil } = useLocalSearchParams<{ id?: string; offre?: string; fil?: string }>();
   const intentId = typeof id === "string" ? id : "";
   const offerId = typeof offre === "string" ? offre : "";
@@ -176,6 +261,8 @@ export function BuyerThreadScreen() {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
+  // A send nobody knows the end of: its words and « Envoyer » wait for « Réessayer » (F34).
+  const [doubt, setDoubt] = useState(false);
   const [closedNow, setClosedNow] = useState(false);
   const [goneNow, setGoneNow] = useState(false);
   const turns = useRef(0);
@@ -186,7 +273,17 @@ export function BuyerThreadScreen() {
     reportThreadMessage(send, key, threadId ?? "", messageId, words),
   );
   const [reported, setReported] = useState<Omit<Notice, "turn"> | null>(null);
+  // Too many tries while in doubt: counted down, then « Réessayer » again (F34, F38).
+  const sendWait = useWaitDown(notice, (ended) => {
+    turns.current += 1;
+    const again = { ...sendLost(), turn: turns.current };
+    setNotice((now) => (now === ended ? again : now));
+  });
   const [reportTurns, setReportTurns] = useState(0);
+  const reportWait = useWaitDown(reported, (ended) => {
+    setReportTurns((count) => count + 1);
+    setReported((now) => (now === ended ? reportLost() : now));
+  });
   useAnnounce(reported ? `report:${String(reportTurns)}` : null, reported ? `${reported.title}. ${reported.body}` : "");
 
   const now = page?.serverTime ?? one?.serverTime ?? new Date(0).toISOString();
@@ -212,11 +309,30 @@ export function BuyerThreadScreen() {
   const toOffer = () => {
     router.dismissTo({ pathname: "/recherches/[id]/offre", params: { id: intentId, offre: offerId } });
   };
+  // Back to the request (F35, F39): to it in the stack, or in its place (Mes recherches with none).
+  const toRequest = () => {
+    if (intentId === "") router.dismissTo("/recherches");
+    else router.dismissTo({ pathname: "/recherches/[id]", params: { id: intentId } });
+  };
+  // F35: a conversation not there goes back to the request, by the top bar and by Android's Back.
+  const goneBack = gone && focused;
+  useEffect(() => {
+    if (!goneBack) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      toRequest();
+      return true;
+    });
+    return () => {
+      sub.remove();
+    };
+  });
   const back = () => {
     if (router.canGoBack()) router.back();
-    else if (byThread !== null) router.navigate({ pathname: "/recherches/[id]", params: { id: intentId } });
     else toOffer();
   };
+  // Opened by its thread, or not there: the top bar's back says « Revenir à ma recherche » and goes
+  // there, as F39's button and F35's dock do.
+  const toTheRequest = byThread !== null || gone;
   const retryReads = () => {
     void intent.refetch();
     if (offerId !== "") void offer.refetch();
@@ -255,6 +371,7 @@ export function BuyerThreadScreen() {
       step = "send";
       const sent = await sendThreadMessage(send, sending.key(body), into, body);
       sending.settle();
+      setDoubt(false);
       setText("");
       client.setQueryData<Pages>(keys.thread(into), (pages) => withSent(pages, sent.data));
       void client.invalidateQueries({ queryKey: keys.thread(into) });
@@ -263,6 +380,9 @@ export function BuyerThreadScreen() {
     } catch (error) {
       (step === "open" ? opening : sending).settle(error);
       const kind = failureOf(error).kind;
+      // Only a message sent may have arrived; a thread not opened sent nothing yet.
+      const inDoubt = step === "send" && doubtAfter(error, doubt);
+      setDoubt(inDoubt);
       if (kind === "stateConflict") {
         // The request ended for the branch meanwhile: the thread reads closed, still readable.
         setClosedNow(true);
@@ -276,7 +396,7 @@ export function BuyerThreadScreen() {
         return;
       }
       turns.current += 1;
-      setNotice({ ...sendNotice(error, step), turn: turns.current });
+      setNotice({ ...sendNotice(error, step, inDoubt), turn: turns.current });
     } finally {
       flying.current = false;
       setBusy(false);
@@ -287,10 +407,11 @@ export function BuyerThreadScreen() {
     // Never queued offline (T52): « Réessayer » waits for the connection as the send does.
     if (!online) return;
     setReported(null);
+    const before = report.locked;
     const error = await report.submit();
     if (error === null) return;
     setReportTurns((turns) => turns + 1);
-    setReported(reportNotice(error));
+    setReported(reportNotice(error, doubtAfter(error, before)));
     const kind = failureOf(error).kind;
     // Refused on its merits: the message, or the thread, may have changed (hidden, gone): read again.
     if (kind !== "offline" && kind !== "unavailable" && kind !== "rateLimited" && threadId !== null)
@@ -302,6 +423,7 @@ export function BuyerThreadScreen() {
         kind: "gone",
         title: tb("thread.goneTitle"),
         body: byThread !== null ? tb("thread.goneThreadBody") : tb("thread.goneBody"),
+        back: { label: tb("thread.backRequest"), onPress: toRequest },
       }
     : !who || !found
       ? readStopped(found ? (byThread !== null ? list : offer) : intent, retryReads)
@@ -320,8 +442,8 @@ export function BuyerThreadScreen() {
     <ThreadScreen
       audience="buyer"
       title={tb("thread.title")}
-      onBack={back}
-      backLabel={byThread !== null ? tb("thread.backRequest") : tb("thread.back")}
+      onBack={toTheRequest ? toRequest : back}
+      backLabel={toTheRequest ? tb("thread.backRequest") : tb("thread.back")}
       heading={ready ? { name: ready.branch.name, line: mine ? buyerLine(mine) : ready.branch.zone } : null}
       card={
         ready && found
@@ -373,21 +495,31 @@ export function BuyerThreadScreen() {
               sendingLabel: tb("thread.sending"),
               onSend: () => void sendMessage(),
               busy,
-              held: !online || text.trim() === "",
+              held: !online || text.trim() === "" || doubt,
+              locked: doubt,
               contact: seemsToHoldContact(text)
                 ? { title: tb("thread.contactTitle"), body: tb("thread.contactBody") }
                 : null,
-              // « Réessayer » runs the send as it stands now, the thread opened meanwhile included.
+              // « Réessayer » runs the send as it stands now, the thread opened meanwhile included;
+              // never offline (T52).
               notice: notice && {
-                title: notice.title,
+                kind: notice.kind,
+                title: sendWait === null ? notice.title : tooManyTitle(sendWait),
                 body: notice.body,
-                retry: notice.retry ? { label: tb("thread.retry"), onPress: () => void sendMessage() } : undefined,
+                retry: notice.retry
+                  ? {
+                      label: tb("thread.retry"),
+                      onPress: () => void sendMessage(),
+                      disabled: !online || (sendWait !== null && sendWait > 0),
+                    }
+                  : undefined,
               },
             }
           : null
       }
       followEnd={page?.items.at(-1)?.id ?? null}
       stopped={stopped}
+      backToRequest={ready && byThread !== null ? { label: tb("thread.backRequest"), onPress: toRequest } : null}
       stale={stale}
       report={
         messages && threadId !== null
@@ -397,15 +529,23 @@ export function BuyerThreadScreen() {
               online,
               {
                 notice: reported && {
-                  title: reported.title,
+                  kind: reported.kind,
+                  title: reportWait === null ? reported.title : tooManyTitle(reportWait),
                   body: reported.body,
-                  retry: reported.retry ? { label: tb("thread.retry"), onPress: () => void sendReport() } : undefined,
+                  retry: reported.retry
+                    ? {
+                        label: tb("thread.retry"),
+                        onPress: () => void sendReport(),
+                        disabled: !online || (reportWait !== null && reportWait > 0),
+                      }
+                    : undefined,
                 },
               },
               () => void sendReport(),
               () => {
                 setReported(null);
               },
+              true,
             )
           : null
       }

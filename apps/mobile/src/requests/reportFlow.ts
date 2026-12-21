@@ -154,7 +154,9 @@ export type ReportWords = {
 
 const isReason = (value: string): value is ReportReason => (REPORT_REASONS as readonly string[]).includes(value);
 
-/** What the thread screen draws of a report: the buttons, the open panel and its failures. */
+/** What the thread screen draws of a report: the buttons, the open panel and its failures. With
+ * `retryAlone` (the buyer's, part 3's F38), a report in doubt is sent again only by its notice's
+ * « Réessayer », its own send held with the rest of the panel. */
 export function reportView(
   flow: ReportFlow,
   words: ReportWords,
@@ -162,6 +164,7 @@ export function reportView(
   failures: Pick<ReportPanelView, "notice" | "proStopped" | "refusal">,
   onSubmit: () => void,
   onChange: () => void,
+  retryAlone = false,
 ): ReportView {
   return {
     label: words.label,
@@ -172,6 +175,8 @@ export function reportView(
     thanks: words.thanks,
     held: flow.locked,
     onOpen: (messageId) => {
+      // Its own panel already open (the button stays above it, part 3's F36): nothing changes.
+      if (messageId === flow.open) return;
       onChange();
       flow.openFor(messageId);
     },
@@ -202,7 +207,7 @@ export function reportView(
             onSend: onSubmit,
             busy: flow.busy,
             locked: flow.locked,
-            held: !online || !reportReady(flow.reason, flow.note),
+            held: !online || !reportReady(flow.reason, flow.note) || (retryAlone && flow.locked && !flow.busy),
             cancelLabel: words.cancel,
             onCancel: () => {
               onChange();

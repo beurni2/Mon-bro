@@ -9,6 +9,9 @@
 //   held as it was meanwhile, nothing sent offline; another message is another report; a refusal is
 //   said and the thread read again; a report under way is sent once;
 // - Android's back closes the panel; a read that hides its message closes it;
+// - handoff 4's part 3 (slice 8.3c): the button stays above its open panel (F36); thanked, « Message
+//   signalé » in its place and the thanks under it (F37); in doubt, the buyer's send waits with the
+//   rest of the panel and only « Réessayer » sends it again, still after too many tries (F38);
 // - nothing of a report reaches the phone's storage (T14), and nothing planted in its receipt shows.
 import { formatFullDateTime } from "@monbro/domain/format";
 import { onlineManager } from "@tanstack/react-query";
@@ -126,9 +129,16 @@ test("the buyer reports the branch's message: one report under its key, naming n
   await press(`thread-report-${theirs.id}`);
   expect(screen.getByText(tb("thread.report.question"))).toBeTruthy();
   expect(screen.getByText(tb("thread.report.private"))).toBeTruthy();
-  for (const reason of ["prohibited", "contact_details", "abusive", "spam", "other"] as const)
+  for (const reason of ["prohibited", "contact_details", "abusive", "spam", "other"] as const) {
     expect(screen.getByText(tb(`thread.report.reasons.${reason}`))).toBeTruthy();
+    // F36: no reason chosen as it opens.
+    expect(screen.getByTestId(`thread-report-reason-${reason}`).props.accessibilityState).toMatchObject({
+      checked: false,
+    });
+  }
   expect(held("thread-report-send")).toBe(true);
+  // F36: the button stays above its panel while it's open.
+  expect(held(`thread-report-${theirs.id}`)).toBe(false);
 
   await press("thread-report-reason-contact_details");
   expect(screen.getByTestId("thread-report-reason-contact_details").props.accessibilityState).toMatchObject({
@@ -141,9 +151,10 @@ test("the buyer reports the branch's message: one report under its key, naming n
   expect(reports[0]?.body).toEqual({ reason: "contact_details", note: NOTE });
   expect(reports[0]?.key).toBeTruthy();
   expect(world.reports).toMatchObject([{ message_id: theirs.id, side: "buyer", reason: "contact_details" }]);
-  // Thanked under it; the panel and the button gone.
+  // Thanked under it, « Message signalé » in the button's place (F37); the panel gone.
   expect(screen.getByTestId(`thread-report-thanks-${theirs.id}`)).toBeTruthy();
   expect(screen.getByText(tb("thread.report.thanks"))).toBeTruthy();
+  expect(screen.getByTestId(`thread-reported-${theirs.id}`).props.children).toBe(tb("thread.report.done"));
   expect(screen.queryByTestId("thread-report-panel")).toBeNull();
   expect(screen.queryByTestId(`thread-report-${theirs.id}`)).toBeNull();
   expectNonePlanted(shown());
@@ -277,6 +288,10 @@ test("too many reports says the server's wait and keeps the key; a refusal is sa
   expect(screen.getByText(tooManyTitle(42))).toBeTruthy();
   expect(screen.getByText(tb("thread.report.rateLimitedBody"))).toBeTruthy();
   expect(screen.queryByTestId("thread-report-retry")).toBeNull();
+  // Its own button, above the open panel, changes nothing, the wait still said (F36).
+  await press(`thread-report-${theirs.id}`);
+  expect(screen.getByText(tooManyTitle(42))).toBeTruthy();
+  expect(screen.getByTestId("thread-report-reason-spam").props.accessibilityState).toMatchObject({ checked: true });
 
   const reads = sent("GET", `/v1/threads/${thr.id}/messages`).length;
   reply(route, refusal(404, "NOT_FOUND"));
@@ -316,6 +331,11 @@ test("while a report's answer is lost its panel holds as it was, every other but
   expect(screen.getByTestId("thread-report-note").props.editable).toBe(false);
   expect(held("thread-report-cancel")).toBe(true);
   expect(held(`thread-report-${second?.id ?? ""}`)).toBe(true);
+  // F38: its own button above, and its send, wait too; « Réessayer » alone sends it again.
+  expect(held(`thread-report-${firstId}`)).toBe(true);
+  expect(held("thread-report-send")).toBe(true);
+  await press("thread-report-send");
+  expect(sent("POST", `/v1/threads/${thr.id}/messages/${firstId}/reports`)).toHaveLength(1);
   await press("thread-report-reason-abusive");
   expect(screen.getByTestId("thread-report-reason-spam").props.accessibilityState).toMatchObject({ checked: true });
   // Offline, « Réessayer » sends nothing (T52).
@@ -323,6 +343,7 @@ test("while a report's answer is lost its panel holds as it was, every other but
     onlineManager.setOnline(false);
     await jest.advanceTimersByTimeAsync(10);
   });
+  expect(held("thread-report-retry")).toBe(true);
   await press("thread-report-retry");
   expect(sent("POST", `/v1/threads/${thr.id}/messages/${firstId}/reports`)).toHaveLength(1);
   await act(async () => {
@@ -336,6 +357,34 @@ test("while a report's answer is lost its panel holds as it was, every other but
   expect(tries[1]?.body).toEqual({ reason: "spam" });
   expect(world.reports).toHaveLength(1);
   expect(held(`thread-report-${second?.id ?? ""}`)).toBe(false);
+});
+
+test("too many tries while a report is in doubt says the wait and keeps « Réessayer », the same key (T54)", async () => {
+  const { intent, offer, thr, theirs, route } = talking();
+  await open(`/recherches/${intent.id}/conversation?offre=${offer.id}`);
+  await press(`thread-report-${theirs.id}`);
+  await press("thread-report-reason-spam");
+  reply(route, new TypeError("Network request failed"));
+  await press("thread-report-send");
+  reply(route, refusal(429, "RATE_LIMITED", { retry_after_seconds: 42 }));
+  await press("thread-report-retry");
+  expect(screen.getByText(tooManyTitle(42))).toBeTruthy();
+  // It may still have arrived: said so, the panel held, « Réessayer » the way once the wait is over.
+  expect(screen.getByText(tb("thread.report.lostBody"))).toBeTruthy();
+  expect(held("thread-report-send")).toBe(true);
+  expect(held("thread-report-cancel")).toBe(true);
+  expect(held("thread-report-retry")).toBe(true);
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(42_000);
+  });
+  expect(screen.getByText(tb("thread.report.lostTitle"))).toBeTruthy();
+  expect(held("thread-report-retry")).toBe(false);
+  await press("thread-report-retry");
+  const tries = sent("POST", `/v1/threads/${thr.id}/messages/${theirs.id}/reports`);
+  expect(tries).toHaveLength(3);
+  expect(new Set(tries.map((one) => one.key)).size).toBe(1);
+  expect(world.reports).toHaveLength(1);
+  expect(screen.getByTestId(`thread-report-thanks-${theirs.id}`)).toBeTruthy();
 });
 
 test("a report under way goes once: the send and the other buttons wait for its answer", async () => {

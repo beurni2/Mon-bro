@@ -2,7 +2,8 @@
 // Router's testing library and the fake API in tests/fake-api.ts:
 // - B09's « Poser une question privée » opens the conversation; the first message opens the thread
 //   (`openOfferThread`), then goes under its delivery id, the buyer naming no branch (T10, T54);
-// - a send whose answer was lost is retried with the same delivery id, and lands once (T10);
+// - a send whose answer was lost is retried with the same delivery id, and lands once (T10); its
+//   words and « Envoyer » wait for « Réessayer » meanwhile, held offline (handoff 4's part 3, F34);
 // - too many messages says the server's wait, keeps the words and the key;
 // - F36's wait for a reply after the buyer's last message; the branch's reply by its name, never a
 //   person's (FQ48);
@@ -37,6 +38,7 @@ import {
   json,
   LEAD_SENTINELS,
   pissy,
+  pressBack,
   published,
   refusal,
   registered,
@@ -194,6 +196,23 @@ test("a send whose answer was lost is tried again with the same delivery id, and
   await press("thread-send");
   expect(screen.getByText(tb("thread.lostTitle"))).toBeTruthy();
   expect(screen.getByTestId("thread-field").props.value).toBe(QUESTION);
+  // F34: the words held as they were, and « Envoyer » with them; « Réessayer » alone sends them again.
+  expect(screen.getByTestId("thread-field").props.editable).toBe(false);
+  expect(screen.getByTestId("thread-send").props.accessibilityState).toMatchObject({ disabled: true });
+  await press("thread-send");
+  expect(sent("POST", `/v1/threads/${thr.id}/messages`)).toHaveLength(1);
+  // Offline, « Réessayer » waits too (T52).
+  await act(async () => {
+    onlineManager.setOnline(false);
+    await jest.advanceTimersByTimeAsync(10);
+  });
+  expect(screen.getByTestId("thread-retry").props.accessibilityState).toMatchObject({ disabled: true });
+  await press("thread-retry");
+  expect(sent("POST", `/v1/threads/${thr.id}/messages`)).toHaveLength(1);
+  await act(async () => {
+    onlineManager.setOnline(true);
+    await jest.advanceTimersByTimeAsync(10);
+  });
   await press("thread-retry");
   const sends = sent("POST", `/v1/threads/${thr.id}/messages`);
   expect(sends).toHaveLength(2);
@@ -201,6 +220,44 @@ test("a send whose answer was lost is tried again with the same delivery id, and
   expect(thr.messages).toHaveLength(1);
   expect(screen.getAllByText(QUESTION)).toHaveLength(1);
   expect(screen.queryByText(tb("thread.lostTitle"))).toBeNull();
+  // Sent: the field free again.
+  expect(screen.getByTestId("thread-field").props.editable).toBe(true);
+});
+
+test("too many tries while a send is in doubt says the wait and keeps « Réessayer », the same delivery id (T10)", async () => {
+  const { intent, offer } = asked();
+  const thr = thread(intent.id, WEND_PISSY);
+  await open(`/recherches/${intent.id}/conversation?offre=${offer.id}`);
+  await write(QUESTION);
+  reply(`POST /v1/threads/${thr.id}/messages`, new TypeError("Network request failed"));
+  await press("thread-send");
+  reply(`POST /v1/threads/${thr.id}/messages`, refusal(429, "RATE_LIMITED", { retry_after_seconds: 42 }));
+  await press("thread-retry");
+  expect(screen.getByText(tooManyTitle(42))).toBeTruthy();
+  // It may still have arrived: said so, the words held, « Réessayer » the way once the wait is over,
+  // counted down as part 3's other waits are.
+  expect(screen.getByText(tb("thread.lostBody"))).toBeTruthy();
+  expect(screen.getByTestId("thread-field").props.editable).toBe(false);
+  expect(screen.getByTestId("thread-send").props.accessibilityState).toMatchObject({ disabled: true });
+  expect(screen.getByTestId("thread-retry").props.accessibilityState).toMatchObject({ disabled: true });
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(2000);
+  });
+  expect(screen.getByText(tooManyTitle(40))).toBeTruthy();
+  await press("thread-retry");
+  expect(sent("POST", `/v1/threads/${thr.id}/messages`)).toHaveLength(2);
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(40_000);
+  });
+  expect(screen.getByText(tb("thread.lostTitle"))).toBeTruthy();
+  expect(screen.getByTestId("thread-retry").props.accessibilityState).toMatchObject({ disabled: false });
+  expect(screen.getByTestId("thread-field").props.editable).toBe(false);
+  await press("thread-retry");
+  const sends = sent("POST", `/v1/threads/${thr.id}/messages`);
+  expect(sends).toHaveLength(3);
+  expect(new Set(sends.map((one) => one.key)).size).toBe(1);
+  expect(thr.messages).toHaveLength(1);
+  expect(screen.queryByTestId("thread-notice")).toBeNull();
 });
 
 test("too many messages: the server's wait said, the words kept, the same delivery id next time", async () => {
@@ -220,18 +277,44 @@ test("too many messages: the server's wait said, the words kept, the same delive
   expect(thr.messages).toHaveLength(1);
 });
 
-test("other words are another message, under a new delivery id", async () => {
+test("other words are another message, under a new delivery id, even where the same words would keep theirs", async () => {
+  const { intent, offer } = asked();
+  const thr = thread(intent.id, WEND_PISSY);
+  await open(`/recherches/${intent.id}/conversation?offre=${offer.id}`);
+  await write(QUESTION);
+  // Too many messages outside a doubt judged nothing: the key stays for these words, the field free.
+  reply(`POST /v1/threads/${thr.id}/messages`, refusal(429, "RATE_LIMITED", { retry_after_seconds: 42 }));
+  await press("thread-send");
+  expect(screen.getByTestId("thread-field").props.editable).toBe(true);
+  await write("Et la livraison ?");
+  await press("thread-send");
+  const sends = sent("POST", `/v1/threads/${thr.id}/messages`);
+  expect(sends).toHaveLength(2);
+  expect(sends[1]?.key).not.toBe(sends[0]?.key);
+  expect(thr.messages.map((one) => one.body)).toEqual(["Et la livraison ?"]);
+});
+
+test("a refusal that judged a send in doubt frees its words; other words are another message, under a new delivery id", async () => {
   const { intent, offer } = asked();
   const thr = thread(intent.id, WEND_PISSY);
   await open(`/recherches/${intent.id}/conversation?offre=${offer.id}`);
   await write(QUESTION);
   reply(`POST /v1/threads/${thr.id}/messages`, new TypeError("Network request failed"));
   await press("thread-send");
+  // In doubt, the words can't change (F34): other words would be a second message.
+  expect(screen.getByTestId("thread-field").props.editable).toBe(false);
+  reply(`POST /v1/threads/${thr.id}/messages`, refusal(422, "INVALID_REQUEST", { param: "body" }));
+  await press("thread-retry");
+  expect(screen.getByText(tb("thread.refusedTitle"))).toBeTruthy();
+  expect(screen.queryByTestId("thread-retry")).toBeNull();
+  expect(screen.getByTestId("thread-field").props.editable).toBe(true);
   await write("Et la livraison ?");
   await press("thread-send");
   const sends = sent("POST", `/v1/threads/${thr.id}/messages`);
-  expect(sends).toHaveLength(2);
-  expect(sends[1]?.key).not.toBe(sends[0]?.key);
+  expect(sends).toHaveLength(3);
+  expect(sends[1]?.key).toBe(sends[0]?.key);
+  expect(sends[2]?.key).not.toBe(sends[0]?.key);
+  expect(thr.messages.map((one) => one.body)).toEqual(["Et la livraison ?"]);
 });
 
 test("a closed thread is read, never written", async () => {
@@ -292,6 +375,23 @@ test("an offer above the budget: the conversation reads as not there (T7, T8)", 
   expect(screen.getByTestId("thread-gone")).toBeTruthy();
   expect(screen.queryByTestId("thread-field")).toBeNull();
   expect(shown()).not.toContain(WEND_PISSY.name);
+  // Handoff 4's part 3, F35: back to the request from the dock, whatever the reason (T7), and by the
+  // top bar and Android's Back too, never to an offer that isn't there.
+  expect(screen.getByTestId("thread-gone-back").props.accessibilityLabel).toBe(tb("thread.backRequest"));
+  expect(screen.queryByLabelText(tb("thread.back"))).toBeNull();
+  await press("thread-gone-back");
+  expect(screen).toHavePathname(`/recherches/${intent.id}`);
+});
+
+test("a conversation not there goes back to the request by Android's Back (F35)", async () => {
+  signIn();
+  const intent = published({ offers_received: 1 });
+  const offer = theirOffer(intent, { total_xof: intent.max_total_xof + 1 });
+  await open(`/recherches/${intent.id}/conversation?offre=${offer.id}`);
+  expect(screen.getByTestId("thread-gone")).toBeTruthy();
+  expect(await pressBack()).toBe(true);
+  await settle();
+  expect(screen).toHavePathname(`/recherches/${intent.id}`);
 });
 
 test("older messages are read page by page, the oldest at the top", async () => {
