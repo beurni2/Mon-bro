@@ -1978,6 +1978,12 @@ describe("B08's suggestion as handoff 4's part 4 draws it (F38 to F45)", () => {
     );
     for (const at of ["suggestion-exchange-0-at", "suggestion-exchange-1-at"])
       expect(holdsIcon(rowOf(within(exchanges).getByTestId(at)))).toBe(true);
+    // The cards' titles are headings for a screen reader, as the frames' h2 and h3; the card's own at a
+    // section's size.
+    for (const title of [tb("suggest.view.exchanges"), tb("suggest.view.request"), tb("suggest.view.answer")])
+      expect(within(exchanges).getByText(title).props.accessibilityRole).toBe("header");
+    expect(flat(within(exchanges).getByText(tb("suggest.view.exchanges"))).fontSize).toBe(type.section.fontSize);
+    expect(within(details).getByText(tb("suggest.view.details")).props.accessibilityRole).toBe("header");
     // A screen reader hears each date in full (T4).
     expect(within(exchanges).getByTestId("suggestion-exchange-0-at").props.accessibilityLabel).toBe(
       formatFullDateTime(new Date(labSuggest.askedAt)),
@@ -2010,6 +2016,7 @@ describe("B08's suggestion as handoff 4's part 4 draws it (F38 to F45)", () => {
     const reason = screen.getByTestId("suggestion-reason");
     expect(texts(reason)).toEqual([tb("suggest.view.reason"), labSuggest.reason]);
     expect(flat(within(reason).getByText(tb("suggest.view.reason"))).fontSize).toBe(type.section.fontSize);
+    expect(within(reason).getByText(tb("suggest.view.reason")).props.accessibilityRole).toBe("header");
     // Sent without its brand, as F39 draws it.
     expect(screen.getByTestId("suggestion-brand").props.accessibilityLabel).toBe(
       `${tb("suggest.view.brand")}, ${tb("suggest.view.brandNone")}`,
