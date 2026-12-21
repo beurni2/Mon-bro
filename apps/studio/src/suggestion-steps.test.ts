@@ -399,10 +399,11 @@ describe("looking for a published entry", () => {
           {
             id: TELESAHEL,
             label: "Télésahel 43TS · 43 pouces",
-            line: `Variante exacte${NB}· Télésahel${NB}· 43TS${NB}· À l’unité${NB}· Écran${NB}: 43 pouces`,
+            kind: "Variante exacte",
+            line: `Télésahel${NB}· 43TS${NB}· À l’unité${NB}· Écran${NB}: 43 pouces`,
             version: 2,
           },
-          { id: FAMILY, label: "Smart TV 43 pouces", line: `Famille${NB}· Écran${NB}: 43 pouces`, version: 2 },
+          { id: FAMILY, label: "Smart TV 43 pouces", kind: "Famille", line: `Écran${NB}: 43 pouces`, version: 2 },
         ],
       },
     });
@@ -453,7 +454,10 @@ describe("looking for a published entry", () => {
 });
 
 describe("the state the browser sends back for a suggestion", () => {
-  const search = { q: "tele", results: [{ id: TELESAHEL, label: "Télésahel", line: "Variante exacte", version: 1 }] };
+  const search = {
+    q: "tele",
+    results: [{ id: TELESAHEL, label: "Télésahel", kind: "Variante exacte", line: "43TS", version: 1 }],
+  };
 
   it("keeps a well-formed form, with its search for a resolution", () => {
     const sent = form("resolve", { draft: resolve, search, seen: 3, refused: [FAMILY], unanswered: KEY });
@@ -466,6 +470,8 @@ describe("the state the browser sends back for a suggestion", () => {
     expect(stateOf({ ...form("resolve"), search: { q: "x".repeat(101), results: [] } })).toEqual(form("resolve"));
     expect(stateOf({ ...form("resolve"), seen: 0, refused: ["../x"], unanswered: "nope" })).toEqual(form("resolve"));
     expect(stateOf({ ...form("resolve"), problem: { kind: "changed" }, missing: ["entry"] })).toEqual(form("resolve"));
+    const longKind = { q: "tele", results: [{ id: TELESAHEL, label: "Télésahel", kind: "x".repeat(41), line: "" }] };
+    expect(stateOf({ ...form("resolve"), search: longKind })).toEqual(form("resolve"));
   });
 
   it("is the suggestion for anything malformed", () => {

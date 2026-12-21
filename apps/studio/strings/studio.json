@@ -666,6 +666,7 @@
       "grouped": "{n} dossiers regroupés",
       "sourceShop": "Boutique",
       "sourceBuyer": "Suggestion acheteur",
+      "sourceBuyerBadge": "Acheteur",
       "consent": "Inscription consentie",
       "noConsent": "Sans consentement",
       "privacy": "Les propositions restent privées. Le regroupement ne révèle à aucun déposant les informations d’un autre commerce."
@@ -1735,7 +1736,6 @@
       "resolve": "Résoudre vers une entrée publiée",
       "ask": "Demander des informations",
       "reject": "Refuser avec un motif",
-      "decideNote": "L’acheteur reçoit la décision dans l’app ; il n’est jamais nommé ici.",
       "noDecision": "Cette suggestion est déjà décidée : aucune autre décision n’est possible.",
       "noVersion": "La page n’a pas envoyé la version de la suggestion : rechargez-la avant de décider.",
       "form": {
@@ -1780,7 +1780,6 @@
       },
       "rejectForm": {
         "title": "Refuser la suggestion",
-        "current": "État actuel",
         "visibleTitle": "L’acheteur recevra ce motif",
         "visible": "Le motif explique la décision et reste visible dans le suivi de sa suggestion. Mon Bro tutoie les acheteurs.",
         "panelTitle": "Motif visible par l’acheteur",

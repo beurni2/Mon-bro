@@ -1,14 +1,16 @@
-// S02 / Variantes manquantes (handoff 3's F29, "Propositions et suggestions"; cat §6.1 to §6.3;
-// FQ54, FQ55; spec §19; ux §19, §27): shops' proposals and buyers' suggestions in one queue, as
-// listStudioCatalogSubmissions gives them, oldest first. Two filters as chips (Studio's queues'
-// pattern; F29 draws selects): the state, of either source, and the source. Each row, F29's three
-// columns: the product as its submitter named it and, when its duplicate group holds others, the
-// group's count (Studio's alone, cat §6.2); the source, a shop's with its merchant, branch, condition
-// and consent, a buyer's as "Suggestion acheteur" and nothing more, since the contract names no buyer
-// (T13); the state and when it was sent. A row opens its own page (src/submissions.ts
-// `submissionHref`), which lists its group: the contract has no group operation, so F29's "Examiner
-// le groupe" opens the row's submission, and F29's text search isn't built (the operation takes no
-// text). The two empty states ux §19 tells apart: "Aucun dossier à traiter" and "Aucun résultat
+// S02 / Variantes manquantes (handoff 3's F29, "Propositions et suggestions", and handoff 4's part 7
+// R01 and R02, slice 6.3b; cat §6.1 to §6.3; FQ54, FQ55; spec §19; ux §19, §27): shops' proposals
+// and buyers' suggestions in one queue, as listStudioCatalogSubmissions gives them, oldest first.
+// Two filters as chips (Studio's queues' pattern; F29 and R01 draw selects): the state, of either
+// source, and the source. Each row, R01's three columns: the product as its submitter named it, its
+// reference and, when its duplicate group holds others, the group's count (Studio's alone, cat
+// §6.2); the source as a badge, a shop's with its merchant, branch, condition and consent, a buyer's
+// as "Suggestion acheteur" and nothing more, since the contract names no buyer (T13); the state as
+// a badge, when it was sent, and "Examiner la proposition" or "Examiner la suggestion", which opens
+// the row's own page (src/submissions.ts `submissionHref`) and lists its group: the contract has no
+// group operation, so F29's "Examiner le groupe" opens the row's submission, and F29's text search
+// isn't built (the operation takes no text). Under the table, R01's lock panel on the queue's
+// privacy. The two empty states ux §19 tells apart: "Aucun dossier à traiter" and "Aucun résultat
 // pour ces filtres" with "Effacer les filtres". The time shown is the API's answer's (its Date
 // header; T52). Pages follow the API's cursor (`?curseur=`). "Fusionner deux références" leads to
 // the merge (./fusion/). An administrator's alone (spec §32): another role gets the refused state.
@@ -45,13 +47,20 @@ import { StatusPanel } from "../status.tsx";
 
 export const metadata: Metadata = { title: t("catalog.queue.title") };
 
-/** The source's cell: a shop's merchant and branch, its condition and consent; a buyer's label
- * alone (T13). */
+/** The source's cell (part 7's R01): its kind as a badge; a shop's merchant and branch, its condition
+ * and consent; a buyer's suggestion by its label alone, never a name or a phone (T13). */
 function SourceCell({ item }: { readonly item: SubmissionRow }) {
-  if (item.source === "buyer") return <span className="strong">{t("catalog.queue.sourceBuyer")}</span>;
+  if (item.source === "buyer") {
+    return (
+      <>
+        <span className="badge">{t("catalog.queue.sourceBuyerBadge")}</span>
+        <span className="secondary cell-line">{t("catalog.queue.sourceBuyer")}</span>
+      </>
+    );
+  }
   return (
     <>
-      <span className="strong">{t("catalog.queue.sourceShop")}</span>
+      <span className="badge">{t("catalog.queue.sourceShop")}</span>
       <span className="cell-line">{shopWords(item.merchant.business_name, item.branch)}</span>
       <span className="secondary cell-line">
         {`${conditionWord(item.condition)}\u00A0· ${t(item.consent ? "catalog.queue.consent" : "catalog.queue.noConsent")}`}
@@ -223,7 +232,7 @@ export default async function SubmissionQueuePage({
       ) : (
         // The roles keep the table's meaning for assistive technology when it stacks below 960
         // points (globals.css).
-        <table className="datatable" role="table">
+        <table className="datatable submission-queue" role="table">
           <caption className="visually-hidden">
             {filterWords.length === 0
               ? t("catalog.queue.caption")
@@ -241,20 +250,36 @@ export default async function SubmissionQueuePage({
           <tbody role="rowgroup">
             {items.map((item) => {
               const group = groupWords(item.duplicates);
+              // The button's name names its row by its product and reference, since two buyers may
+              // suggest the same product: "Examiner la suggestion Télévision Télésahel 43 pouces
+              // csg_telesahel_43ts". The reference's pattern ([A-Za-z0-9_-]) keeps the ids valid.
+              const key = `${item.source}-${item.id}`;
               return (
-                <tr key={`${item.source}:${item.id}`} role="row">
+                <tr key={key} role="row">
                   <th scope="row" role="rowheader">
-                    <Link className="link-button" href={submissionHref(item, filters)} prefetch={false}>
+                    <span id={`name-${key}`} className="strong">
                       {item.product_name}
-                    </Link>
+                    </span>
+                    <span id={`ref-${key}`} className="secondary cell-line code">
+                      {item.id}
+                    </span>
                     {group === null ? null : <span className="secondary cell-line">{group}</span>}
                   </th>
                   <td role="cell" data-label={t("catalog.queue.source")}>
                     <SourceCell item={item} />
                   </td>
                   <td role="cell" data-label={t("catalog.queue.status")}>
-                    <span className="strong">{statusWord(item.status)}</span>
+                    <span className="badge">{statusWord(item.status)}</span>
                     <span className="secondary cell-line">{when(item.created_at)}</span>
+                    <Link
+                      id={`open-${key}`}
+                      className="secondary-button"
+                      href={submissionHref(item, filters)}
+                      prefetch={false}
+                      aria-labelledby={`open-${key} name-${key} ref-${key}`}
+                    >
+                      {t(item.source === "buyer" ? "catalog.suggestion.title" : "catalog.proposal.title")}
+                    </Link>
                   </td>
                 </tr>
               );
@@ -262,7 +287,11 @@ export default async function SubmissionQueuePage({
           </tbody>
         </table>
       )}
-      <p className="notice">{t("catalog.queue.privacy")}</p>
+      {/* R01's "Dossiers privés", untitled: the words are the queue's own. */}
+      <div className="panel compact status neutral with-icon">
+        <Icon name="lock" />
+        <p>{t("catalog.queue.privacy")}</p>
+      </div>
       {next === undefined && cursor === null ? null : (
         <nav className="actions-row" aria-label={t("catalog.queue.pages")}>
           {next === undefined ? null : (

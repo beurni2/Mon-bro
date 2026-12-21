@@ -1,5 +1,6 @@
 // S02's submissions v2 against the contract's mock (slice 4a; cat §6.1 to §6.3; FQ54, FQ55, FQ79;
-// T13, T14, T71): the queue of shops' proposals and buyers' suggestions (handoff 3's F29) with its two
+// T13, T14, T71): the queue of shops' proposals and buyers' suggestions (handoff 3's F29, its rows as
+// handoff 4's part 7 R01 and R02 draw them since slice 6.3b) with its two
 // filters, its two empty states and its pages; a shop's proposal as Studio reads it now (F30): the
 // product as the shop's answer corrected it and as sent, a reference photo as private evidence, the
 // consent, the exchanges, the duplicate group, waiting for the shop, withdrawn, and decided with the
@@ -93,24 +94,32 @@ test("the queue lists a shop's proposal and a buyer's suggestion, the buyer neve
   ]);
   const rows = table.getByRole("row");
   await expect(rows).toHaveCount(3);
+  // Part 7's R01: the product, its reference and its group; the source and the state as badges; the
+  // button that opens the row, named by its row's product.
   await expect(rows.nth(1)).toContainText(
-    /Smart TV 43 pouces\s*2 dossiers regroupés\s*Boutique\s*Maison Awa · Gounghin\s*Neuf\s+· Inscription consentie\s*En revue\s*1er\s+décembre à 15\s+h/u,
+    /Smart TV 43 pouces\s*cpr_telesahel_43ts\s*2 dossiers regroupés\s*Boutique\s*Maison Awa · Gounghin\s*Neuf\s+· Inscription consentie\s*En revue\s*1er\s+décembre à 15\s+h\s*Examiner la proposition$/u,
   );
   await expect(rows.nth(2)).toContainText(
-    /Télévision Télésahel 43 pouces\s*2 dossiers regroupés\s*Suggestion acheteur\s*En revue\s*1er\s+décembre à 19\s+h/u,
+    /Télévision Télésahel 43 pouces\s*csg_telesahel_43ts\s*2 dossiers regroupés\s*Acheteur\s*Suggestion acheteur\s*En revue\s*1er\s+décembre à 19\s+h\s*Examiner la suggestion$/u,
   );
-  await expect(table.getByRole("link", { name: "Smart TV 43 pouces" })).toHaveAttribute(
-    "href",
-    "/catalogue/cpr_telesahel_43ts",
-  );
-  await expect(table.getByRole("link", { name: "Télévision Télésahel 43 pouces" })).toHaveAttribute(
-    "href",
-    "/catalogue/suggestions/csg_telesahel_43ts",
-  );
+  await expect(rows.nth(1).locator(".badge")).toHaveText(["Boutique", "En revue"]);
+  await expect(rows.nth(2).locator(".badge")).toHaveText(["Acheteur", "En revue"]);
   await expect(
-    page.getByText(
-      "Les propositions restent privées. Le regroupement ne révèle à aucun déposant les informations d’un autre commerce.",
-    ),
+    table.getByRole("link", { name: "Examiner la proposition Smart TV 43 pouces cpr_telesahel_43ts", exact: true }),
+  ).toHaveAttribute("href", "/catalogue/cpr_telesahel_43ts");
+  await expect(
+    table.getByRole("link", {
+      name: "Examiner la suggestion Télévision Télésahel 43 pouces csg_telesahel_43ts",
+      exact: true,
+    }),
+  ).toHaveAttribute("href", "/catalogue/suggestions/csg_telesahel_43ts");
+  await expect(table.getByRole("link")).toHaveCount(2);
+  await expect(
+    page
+      .locator(".panel.status.neutral.with-icon")
+      .getByText(
+        "Les propositions restent privées. Le regroupement ne révèle à aucun déposant les informations d’un autre commerce.",
+      ),
   ).toBeVisible();
   await expect(page.getByText(REFRESHED)).toBeVisible();
   const asked = await sent(QUEUE);
@@ -142,20 +151,26 @@ test("the two filters ask the API together, each keeps the other, the rows carry
   const rows = table.getByRole("row");
   await expect(rows).toHaveCount(5);
   await expect(rows.nth(1)).toContainText(
-    /Ventilateur sur pied 16 pouces\s*Boutique\s*Wend Électronique · Pissy\s*D’occasion\s+· Sans consentement\s*Informations demandées/u,
+    /Ventilateur sur pied 16 pouces\s*cpr_ventilateur_16\s*Boutique\s*Wend Électronique · Pissy\s*D’occasion\s+· Sans consentement\s*Informations demandées/u,
   );
   await expect(rows.nth(2)).toContainText("2 dossiers regroupés");
   // The buyer's row carries Debby's planted details: none reaches the page.
   await noBuyer(page);
-  await expect(rows.nth(4)).toContainText(/Lampe solaire rechargeable\s*Suggestion acheteur\s*Résolue/u);
-  await expect(table.getByRole("link", { name: "Ventilateur sur pied 16 pouces" })).toHaveAttribute(
-    "href",
-    "/catalogue/cpr_ventilateur_16?file=needs_information&source=shop",
+  await expect(rows.nth(4)).toContainText(
+    /Lampe solaire rechargeable\s*csg_lampe_solaire\s*Acheteur\s*Suggestion acheteur\s*Résolue/u,
   );
-  await expect(table.getByRole("link", { name: "Lampe solaire rechargeable" })).toHaveAttribute(
-    "href",
-    "/catalogue/suggestions/csg_lampe_solaire?file=needs_information&source=shop",
-  );
+  await expect(
+    table.getByRole("link", {
+      name: "Examiner la proposition Ventilateur sur pied 16 pouces cpr_ventilateur_16",
+      exact: true,
+    }),
+  ).toHaveAttribute("href", "/catalogue/cpr_ventilateur_16?file=needs_information&source=shop");
+  await expect(
+    table.getByRole("link", {
+      name: "Examiner la suggestion Lampe solaire rechargeable csg_lampe_solaire",
+      exact: true,
+    }),
+  ).toHaveAttribute("href", "/catalogue/suggestions/csg_lampe_solaire?file=needs_information&source=shop");
   await expect(
     page.getByRole("navigation", { name: "Filtrer par état" }).getByRole("link", { name: "Tous les états" }),
   ).toHaveAttribute("href", "/catalogue?source=shop");
@@ -416,13 +431,18 @@ test("a buyer's suggestion is read by its id alone, with its exchanges and its g
     undefined,
     "/catalogue/suggestions/csg_telesahel_43ts?file=submitted&source=buyer",
   );
-  await expect(page.getByText("csg_telesahel_43ts · Suggestion acheteur · En revue")).toBeVisible();
+  // Part 7's F15: the reference under the title, the status as the head's badge, when the API answered.
+  await expect(page.getByText("csg_telesahel_43ts · Suggestion acheteur", { exact: true })).toBeVisible();
+  await expect(page.locator(".page-head .badges .badge")).toHaveText("En revue");
+  await expect(page.locator(".page-head").getByText(REFRESHED)).toBeVisible();
   const product = page.getByRole("region", { name: "Description de l’acheteur" });
-  await expect(product).toContainText(/Télévision Télésahel 43 pouces\s*Catégorie\s*Téléviseurs\s*Marque\s*Télésahel/u);
-  await expect(product).toContainText(/Précisions\s*Avec le Wi-Fi, vue chez un voisin\./u);
-  await expect(
-    page.getByText("L’acheteur n’est jamais nommé : Studio ne voit que la référence de sa suggestion."),
-  ).toBeVisible();
+  await expect(product).toHaveText(
+    /^Description de l’acheteur\s*Télévision Télésahel 43 pouces\s*Marque\s*Télésahel\s*Catégorie\s*Téléviseurs\s*Reçue\s*1er\s+décembre à 19\s+h\s*Précisions\s*Avec le Wi-Fi, vue chez un voisin\.$/u,
+  );
+  await expect(product.locator(".row dt")).toHaveText(["Marque", "Catégorie", "Reçue"]);
+  await expect(page.getByRole("region", { name: "Suggestion acheteur" })).toHaveText(
+    /^Suggestion acheteur\s*L’acheteur n’est jamais nommé\s+: Studio ne voit que la référence de sa suggestion\.$/u,
+  );
   // The contract's request names its operator by id alone: Studio keeps no name, so it says Studio.
   const exchanges = page.getByRole("region", { name: "Échanges avec l’acheteur" });
   await expect(exchanges.getByRole("heading", { level: 3 })).toHaveText([
@@ -444,11 +464,17 @@ test("a buyer's suggestion is read by its id alone, with its exchanges and its g
     "/catalogue?statut=submitted&source=buyer",
   );
   // Slice 4d's decisions, for an administrator, while it waits for Studio.
-  await expect(page.getByRole("region", { name: "Poursuivre la revue" }).getByRole("button")).toHaveText([
+  const review = page.getByRole("region", { name: "Poursuivre la revue" });
+  await expect(review.getByRole("button")).toHaveText([
     "Résoudre vers une entrée publiée",
     "Demander des informations",
     "Refuser avec un motif",
   ]);
+  // F15: the resolution first and filled, the request outlined, the refusal in words alone; no notes.
+  await expect(review.getByRole("button", { name: "Résoudre vers une entrée publiée" })).toHaveClass(/\bprimary\b/u);
+  await expect(review.getByRole("button", { name: "Demander des informations" })).toHaveClass(/\bsecondary-button\b/u);
+  await expect(review.getByRole("button", { name: "Refuser avec un motif" })).toHaveClass(/\btext-button\b/u);
+  await expect(review.locator("p")).toHaveCount(0);
   await accessible(page);
   await shoot(page, "S02-suggestion");
 });
@@ -457,8 +483,9 @@ test("a suggestion corrected by its buyer, waiting for an answer, resolved or re
   await openSuggestion(page, context, "web-suggestion-answered");
   const product = page.getByRole("region", { name: "Description de l’acheteur" });
   await expect(product).toContainText(/Précisions\s*Avec le Wi-Fi\. La référence au dos est 43TS\./u);
-  await expect(product).toContainText(
-    /Telle qu’envoyée\s*Télévision Télésahel 43 pouces\s+· Télésahel\s+· Avec le Wi-Fi, vue chez un voisin\./u,
+  // The original in one line under what the buyer wrote since.
+  await expect(product.locator("p.secondary").last()).toHaveText(
+    /^Telle qu’envoyée\s+·\s+Télévision Télésahel 43 pouces\s+· Télésahel\s+· Avec le Wi-Fi, vue chez un voisin\.$/u,
   );
   const exchanges = page.getByRole("region", { name: "Échanges avec l’acheteur" });
   await expect(exchanges.getByRole("heading", { level: 3 }).first()).toHaveText(
@@ -473,7 +500,10 @@ test("a suggestion corrected by its buyer, waiting for an answer, resolved or re
   await accessible(page);
   await shoot(page, "S02-suggestion-corrigee", ["1280", "390"]);
 
-  await mock(context, { getStudioCatalogSuggestion: "example=web-suggestion-asked" });
+  await mock(context, {
+    getStudioCatalogSuggestion: "example=web-suggestion-asked",
+    listCategories: "example=web-categories-tv",
+  });
   await page.reload();
   await expect(page.getByRole("region", { name: "Informations demandées" })).toContainText(
     "En attente de la réponse de l’acheteur.",
@@ -481,26 +511,41 @@ test("a suggestion corrected by its buyer, waiting for an answer, resolved or re
   await expect(page.getByRole("main").getByRole("button")).toHaveCount(0);
   await accessible(page);
 
-  await mock(context, { getStudioCatalogSuggestion: "example=web-suggestion-resolved" });
+  await mock(context, {
+    getStudioCatalogSuggestion: "example=web-suggestion-resolved",
+    listCategories: "example=web-categories-tv",
+  });
   await page.reload();
-  const resolved = page.getByRole("region", { name: "Résolue" });
-  await expect(resolved.getByRole("link", { name: "Télésahel 43TS · 43 pouces" })).toHaveAttribute(
-    "href",
-    "/catalogue/produits/var_telesahel_43ts",
+  // Part 7's F16: the result beside its pictogram, the entry in a box of its own, who and when, the
+  // way to the entry, and "Poursuivre la revue" closed beside its padlock.
+  await expect(page.locator(".page-head .badges .badge")).toHaveText("Résolue");
+  // Who and when in the result's card, read as the result's.
+  await expect(page.getByRole("region", { name: "Résolue" })).toHaveText(
+    /^Résolue\s*L’acheteur vérifie l’entrée avant de publier sa demande\. Rien n’est envoyé aux boutiques\.\s*Ben · \d{1,2}\s+décembre à (?:\d\d:\d\d|\d{1,2}\s+h)$/u,
   );
-  await expect(resolved).toContainText(/Par\s*Ben/u);
-  await expect(resolved).toContainText(
-    "L’acheteur vérifie l’entrée avant de publier sa demande. Rien n’est envoyé aux boutiques.",
+  await expect(page.locator(".entry-card")).toHaveText(
+    /^Variante\s*Télésahel 43TS · 43 pouces\s*Identifiant stable\s+: var_telesahel_43ts$/u,
+  );
+  await expect(page.locator(".entry-card .badge")).toHaveText("Variante");
+  const open = page.getByRole("link", { name: "Ouvrir l’entrée" });
+  await expect(open).toHaveAttribute("href", "/catalogue/produits/var_telesahel_43ts");
+  await expect(open).toHaveClass(/\bsecondary-button wide\b/u);
+  await expect(page.getByRole("region", { name: "Poursuivre la revue" })).toHaveText(
+    /^Poursuivre la revue\s*Cette suggestion est déjà décidée\s+: aucune autre décision n’est possible\.$/u,
   );
   await expect(page.getByRole("region", { name: "Dossiers regroupés" })).toHaveCount(0);
   await accessible(page);
   await shoot(page, "S02-suggestion-resolue", ["1280", "390"]);
 
-  await mock(context, { getStudioCatalogSuggestion: "example=web-suggestion-rejected" });
+  await mock(context, {
+    getStudioCatalogSuggestion: "example=web-suggestion-rejected",
+    listCategories: "example=web-categories-tv",
+  });
   await page.reload();
   await expect(page.getByRole("region", { name: "Refusée" })).toContainText(
-    /Motif transmis à l’acheteur\s*Ce modèle n’est pas vendu au Burkina Faso/u,
+    /Motif transmis à l’acheteur\s+·\s+Ce modèle n’est pas vendu au Burkina Faso/u,
   );
+  await expect(page.locator(".entry-card")).toHaveCount(0);
   await noBuyer(page);
   await accessible(page);
   await shoot(page, "S02-suggestion-refusee", ["1280", "390"]);
