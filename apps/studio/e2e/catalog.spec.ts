@@ -44,13 +44,14 @@ test("a proposal without its version shows the product, the missing photo and th
   context,
 }) => {
   await openProposal(page, context);
-  await expect(page.getByText("cpr_riz_5kg · Alimentation Wend · Pissy · En revue")).toBeVisible();
+  await expect(page.getByText("cpr_riz_5kg · Alimentation Wend · Pissy", { exact: true })).toBeVisible();
+  // Part 7's F06: its status alone as a badge, with no version to show.
+  await expect(page.locator(".page-head .badges .badge")).toHaveText(["En revue"]);
   const product = page.getByRole("region", { name: "Description de la boutique" });
-  await expect(product).toContainText(/Riz parfumé\s*Marque du Marché\s+· sac de 5\s+kg/u);
+  await expect(product).toContainText(/^Description de la boutique\s*Marque du Marché\s+· Riz parfumé\s*Catégorie/u);
   await expect(product).toContainText(/Référence fabricant\s*Non renseignée/u);
   await expect(product).toContainText(/Catégorie\s*Alimentation/u);
   await expect(product).toContainText(/Conditionnement\s*Sac de 5\s+kg/u);
-  await expect(product).toContainText(/État\s*En revue/u);
   await expect(product).toContainText(/Reçue\s*1er\s+décembre à 16:05/u);
   const photos = page.getByRole("region", { name: "Photo de référence · preuve privée" });
   await expect(photos).toContainText("Photo du produit");
@@ -63,6 +64,11 @@ test("a proposal without its version shows the product, the missing photo and th
   const decide = page.getByRole("region", { name: "Poursuivre la revue" });
   await expect(decide).toContainText("Cette proposition ne donne pas sa version : rechargez la page avant de décider.");
   await expect(decide.getByRole("button")).toHaveCount(0);
+  // F06's way to read it again: the same proposal, its whole page made again.
+  const refresh = decide.getByRole("link", { name: "Actualiser" });
+  await expect(refresh).toHaveAttribute("href", "/catalogue/cpr_riz_5kg");
+  await expect(refresh).toHaveClass(/secondary-button/u);
+  await expect(decide).toContainText("La décision et son motif restent dans le dossier.");
   await expect(page.getByRole("link", { name: "Catalogue", exact: true })).toHaveAttribute("aria-current", "true");
   await expect(page.getByRole("link", { name: "Revenir à la file" })).toHaveAttribute("href", "/catalogue");
   await accessible(page);
@@ -106,14 +112,14 @@ test("a decided proposal shows its decision and the reason the shop reads, with 
   context,
 }) => {
   await openProposal(page, context, { getStudioCatalogProposal: "example=rejected" });
-  const decision = page.getByRole("region", { name: "Refusée" });
-  await expect(decision).toContainText(/Décidée\s*2\s+décembre à 08:40/u);
-  await expect(decision.getByRole("heading", { name: "Motif transmis à la boutique" })).toBeVisible();
-  await expect(decision).toContainText("Le format n’est pas précisé sur l’emballage.");
-  await expect(
-    page.getByText("Cette proposition est déjà décidée : aucune autre décision n’est possible."),
-  ).toBeVisible();
-  await expect(page.getByRole("region", { name: "Poursuivre la revue" }).getByRole("button")).toHaveCount(0);
+  // Part 7's F05: the result as the decision's badge; when and why in "Action enregistrée".
+  await expect(page.getByRole("region", { name: "Refusée" })).toBeVisible();
+  const action = page.getByRole("region", { name: "Action enregistrée" });
+  await expect(action).toContainText(/2\s+décembre à 08:40/u);
+  await expect(action).toContainText(/Motif transmis à la boutique\s+· Le format n’est pas précisé sur l’emballage\./u);
+  // No decision left to take: no card offers one.
+  await expect(page.getByRole("region", { name: "Poursuivre la revue" })).toHaveCount(0);
+  await expect(page.getByRole("main").getByRole("button")).toHaveCount(0);
   await accessible(page);
   await shoot(page, "S02-proposition-refusee", ["1280", "390"]);
 });

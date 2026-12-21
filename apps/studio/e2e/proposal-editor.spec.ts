@@ -227,7 +227,9 @@ test("a variant not published yet, one that can't be chosen or read, and a propo
   page,
   context,
 }) => {
-  const notice = page.getByRole("region", { name: "Préparer la variante" }).getByRole("status");
+  // Part 7's R10: why the variant prepared can't be chosen, a panel of its own beside its pictogram,
+  // right under "Préparer la variante".
+  const notice = page.locator(".recordgrid .panel.with-icon[role='status']");
   await signIn(context, { getStudioCatalogEntry: "example=web-entries-for-proposal" });
   await page.goto(`${PROPOSAL}?approuver=${TELESAHEL}`);
   await expect(
@@ -240,6 +242,10 @@ test("a variant not published yet, one that can't be chosen or read, and a propo
     "href",
     `/catalogue/produits/${TELESAHEL}?proposition=cpr_telesahel_43ts`,
   );
+  await expect(notice.getByRole("link")).toHaveClass(/secondary-button/u);
+  await expect(
+    page.getByRole("region", { name: "Préparer la variante" }).locator("xpath=following-sibling::*[1]"),
+  ).toHaveClass(/\bpanel\b/u);
   await expect(page.getByRole("group", { name: "Variante préparée dans l’éditeur" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Confirmer l’approbation" })).toBeDisabled();
   await accessible(page);

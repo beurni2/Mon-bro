@@ -7,7 +7,7 @@
 // decided meanwhile (F33), a variant the API won't take, and the refused state (F47).
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
-import { accessible, mock, plant, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
+import { accessible, box, mock, plant, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
 import { ASKED_AGAIN, ASKED_NOTE, PLANTED_BUYER, REJECTED_REASON } from "./submission-fixtures.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
@@ -73,14 +73,21 @@ test("an approval names the published variant Studio prepared, ticked as describ
   await expect(title(page)).toHaveText("Approuver comme nouvelle variante");
   await expect(title(page)).toBeFocused();
   await expect(page.getByText("cpr_telesahel_43ts · Maison Awa · Gounghin", { exact: true })).toBeVisible();
+  // Part 7's F07: the proposal's status and version as badges, its description as on its page.
+  await expect(page.locator(".page-head .badges .badge")).toHaveText(["En revue", "Version 3"]);
   await expect(page.getByRole("region", { name: "Description de la boutique" })).toContainText(
-    /Smart TV 43 pouces\s+· Neuf\s*Télésahel\s+· 43TS\s+· À l’unité\s+· 43 pouces\s+· Wi-Fi\s+: Oui/u,
+    /^Description de la boutique\s*Télésahel 43TS\s+· Smart TV 43 pouces\s*Écran 43 pouces\s+· Wi-Fi Oui\s*Catégorie/u,
   );
   const prepare = page.getByRole("region", { name: "Préparer la variante" });
   // The editor opens prefilled from the proposal and comes back with the variant (slice 4c,
-  // e2e/proposal-editor.spec.ts).
+  // e2e/proposal-editor.spec.ts), outlined the card's width (F07).
   const editor = prepare.getByRole("link", { name: "Préparer la variante dans l’éditeur" });
   await expect(editor).toHaveAttribute("href", "/catalogue/produits/nouvelle-variante?proposition=cpr_telesahel_43ts");
+  await expect(editor).toHaveClass(/secondary-button/u);
+  // F07's right column: the note's card, then the shop's consent.
+  await expect(page.locator(".recordgrid > .stack").nth(1).getByRole("region", { name: "Consentement" })).toContainText(
+    "Enregistrer dans cette boutique si le produit est approuvé tel que décrit",
+  );
   // An approval names the variant made for it: the close references are no choice here.
   await expect(page.getByRole("group", { name: "Références proches" })).toHaveCount(0);
   const asDescribed = page.getByRole("checkbox", { name: "Même identité et même état que la proposition" });
@@ -88,10 +95,6 @@ test("an approval names the published variant Studio prepared, ticked as describ
   const confirm = page.getByRole("button", { name: "Confirmer l’approbation" });
   await expect(confirm).toBeDisabled();
   const note = page.getByRole("textbox", { name: "Motif" });
-  await note.focus();
-  await note.blur();
-  await expect(page.getByText("Indiquez le motif pour le dossier, en 500 caractères au plus.")).toBeVisible();
-  await expect(page.getByText("Choisissez la variante publiée.")).toBeVisible();
   await expect(
     page.getByText(
       /^Consentement donné pour Maison Awa · Gounghin\s: la variante y sera inscrite une seule fois si vous la trouvez telle que décrite/u,
@@ -105,6 +108,8 @@ test("an approval names the published variant Studio prepared, ticked as describ
   // Studio's catalog answers a family and a draft too (the contract's example): only the published
   // variants are offered, each with its stable id and its published version.
   await expect(results.getByRole("radio")).toHaveCount(2);
+  // F07: each variant a box of its own, forest once chosen.
+  await expect(results.locator(".choice-card")).toHaveCount(2);
   await expect(results).toContainText(
     /Télésahel 43TS · 43 pouces\s*Télésahel\s+· 43TS\s+· À l’unité\s+· Écran\s+: 43 pouces\s*Identifiant stable\s+: var_telesahel_43ts · version publiée 1/u,
   );
@@ -112,8 +117,33 @@ test("an approval names the published variant Studio prepared, ticked as describ
     "/v1/studio/catalog-entries?q=tele+43&kind=variant&state=published",
   );
   await accessible(page);
+  // F07 as drawn, before anything is said missing.
   await shoot(page, "S02-approbation", ["1280", "390"]);
+  await note.focus();
+  await note.blur();
+  await expect(page.getByText("Indiquez le motif pour le dossier, en 500 caractères au plus.")).toBeVisible();
+  await expect(page.getByText("Choisissez la variante publiée.")).toBeVisible();
+  // A variant merely missing is said at the field: the card's critical edge is F11's, for a refusal.
+  await expect(page.getByRole("region", { name: "Variante préparée pour cette proposition" })).not.toHaveClass(
+    /\binvalid\b/u,
+  );
   await results.getByRole("radio", { name: /^Télésahel 43TS/u }).check();
+  // The variant chosen, its box on forest (F07).
+  const forest = await page.evaluate(() => {
+    const probe = document.createElement("span");
+    probe.style.color = "var(--mon_bro-forest)";
+    document.body.append(probe);
+    const colour = getComputedStyle(probe).color;
+    probe.remove();
+    return colour;
+  });
+  await expect(results.locator(".choice-card").filter({ has: page.getByRole("radio", { checked: true }) })).toHaveCSS(
+    "border-top-color",
+    forest,
+  );
+  await expect(
+    results.locator(".choice-card").filter({ has: page.getByRole("radio", { checked: false }) }),
+  ).not.toHaveCSS("border-top-color", forest);
   await asDescribed.check();
   await note.fill("  Variante préparée depuis la proposition ; identité vérifiée. ");
   const answer = await actionAnswer(page, () => confirm.click());
@@ -128,7 +158,10 @@ test("an approval names the published variant Studio prepared, ticked as describ
   await expect(shop).toContainText(/Inscription\s*Inscription créée à la boutique/u);
   const action = page.getByRole("region", { name: "Action enregistrée" });
   await expect(action).toContainText(/Ben · 2\s+décembre à 08:40/u);
-  await expect(action).toContainText(/Motif\s*Variante préparée depuis la proposition/u);
+  // F09: the note a card of its own, under its name.
+  await expect(page.getByRole("region", { name: "Motif", exact: true })).toContainText(
+    "Variante préparée depuis la proposition",
+  );
   await expect(page.getByRole("link", { name: "Ouvrir la variante publiée" })).toHaveAttribute(
     "href",
     `/catalogue/produits/${TELESAHEL}`,
@@ -217,9 +250,15 @@ test("a request for information sends the message the shop reads and Studio's ow
   await expect(page.getByRole("region", { name: "Demande de précision envoyée" })).toContainText(
     "La boutique lit votre message dans le suivi de sa proposition et peut y répondre.",
   );
-  const action = page.getByRole("region", { name: "Action enregistrée" });
-  await expect(action).toContainText(ASKED_AGAIN);
-  await expect(action).toContainText(new RegExp(`Note interne · jamais lue par la boutique\\s*${ASKED_NOTE}`, "u"));
+  // F09: the message the shop reads and Studio's own note, each a card of its own; who sent it
+  // and when.
+  await expect(page.getByRole("region", { name: "Message adressé à la boutique" })).toContainText(ASKED_AGAIN);
+  await expect(page.getByRole("region", { name: "Note interne · jamais lue par la boutique" })).toContainText(
+    ASKED_NOTE,
+  );
+  await expect(page.getByRole("region", { name: "Action enregistrée" })).toContainText(/Ben · 2\s+décembre à 08:40/u);
+  await expect(page.getByRole("region", { name: "Consentement" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Revenir à la file" })).toHaveClass(/secondary-button/u);
   await expect(page.getByRole("link", { name: "Ouvrir la variante publiée" })).toHaveCount(0);
   const [request] = await sent(REVIEWS);
   expect(request?.body).toEqual({ outcome: "request_information", message: ASKED_AGAIN, reason: ASKED_NOTE });
@@ -241,9 +280,7 @@ test("a rejection's reason is what the shop reads, and says what's missing (F34;
   await expect(page.getByRole("region", { name: "Proposition refusée" })).toContainText(
     "La boutique pourra lire le motif dans le suivi de sa proposition.",
   );
-  await expect(page.getByRole("region", { name: "Action enregistrée" })).toContainText(
-    new RegExp(`Motif transmis à la boutique\\s*${REJECTED_REASON}`, "u"),
-  );
+  await expect(page.getByRole("region", { name: "Motif transmis à la boutique" })).toContainText(REJECTED_REASON);
   const [request] = await sent(REVIEWS);
   expect(request?.body).toEqual({ outcome: "reject", reason: REJECTED_REASON });
   await shoot(page, "S02-refus-enregistre", ["1280", "390"]);
@@ -263,6 +300,8 @@ test("a decision that got no answer may have been recorded: its retry sends the 
     "Le service n’a pas répondu\u00a0: la décision a peut-être été enregistrée. Confirmez à nouveau sans rien modifier\u00a0: elle ne sera enregistrée qu’une fois.",
   );
   await expect(problem.getByRole("heading")).toBeFocused();
+  // What went wrong over the step (part 7's F10), the rejection's too.
+  expect((await box(problem)).y).toBeLessThan((await box(page.locator(".recordgrid"))).y);
   await confirm.click();
   await expect.poll(async () => (await sent(REVIEWS)).length).toBe(2);
   await page.getByRole("textbox", { name: "Motif du refus" }).fill("Photo de l’étiquette illisible.");
@@ -299,11 +338,13 @@ test("a proposal the shop answered meanwhile is read again with what was typed k
   );
   await expect(problem).toContainText("Rien n’a été enregistré.");
   await expect(problem).not.toContainText("décoché");
+  // Over the step (part 7's F10), the request's too.
+  expect((await box(problem)).y).toBeLessThan((await box(page.locator(".recordgrid"))).y);
   expect((await sent(READ)).length).toBeGreaterThan(readBefore);
   await expect(title(page)).toHaveText("Demander une précision");
   await expect(page.getByRole("textbox", { name: "Votre message" })).toHaveValue(ASKED_AGAIN);
   await accessible(page);
-  await shoot(page, "S02-version-modifiee", ["1280", "390"]);
+  await shoot(page, "S02-version-modifiee-demande", ["1280", "390"]);
   await mock(context, {
     getStudioCatalogProposal: "example=web-proposal-v2-moved",
     listCategories: "example=web-categories-tv",
@@ -418,14 +459,30 @@ test("an approval ticked as described is unticked when the shop changed the prop
   });
   await page.getByRole("button", { name: "Confirmer l’approbation" }).click();
   const problem = page.getByRole("alert", { name: "Décision non enregistrée" });
-  await expect(problem).toContainText(
+  await expect(problem).toContainText("La proposition a changé depuis votre lecture");
+  await expect(problem.getByRole("heading")).toBeFocused();
+  // Part 7's F10: what went wrong over the step, the whole width; the box unticked said beside it,
+  // until it's ticked again.
+  expect((await box(problem)).y).toBeLessThan((await box(page.locator(".recordgrid"))).y);
+  const unticked = page.getByRole("region", { name: "Variante préparée pour cette proposition" }).getByRole("status");
+  await expect(unticked).toHaveText(
     "«\u00a0Même identité et même état que la proposition\u00a0» a été décoché\u00a0: vérifiez la description à nouveau avant de le cocher.",
   );
-  await expect(problem.getByRole("heading")).toBeFocused();
   await expect(asDescribed).not.toBeChecked();
+  // The box says why it's unticked, as its description.
+  await expect(asDescribed).toHaveAccessibleDescription(
+    /^Cochez seulement .+«\u00a0Même identité et même état que la proposition\u00a0» a été décoché/u,
+  );
   await expect(results.getByRole("radio", { name: /^Télésahel 43TS/u })).toBeChecked();
   await expect(page.getByRole("textbox", { name: "Motif" })).toHaveValue("Variante préparée.");
   await accessible(page);
+  await shoot(page, "S02-version-modifiee", ["1280", "390"]);
+  await asDescribed.check();
+  await expect(unticked).toHaveCount(0);
+  // Unticked again, it's the operator's own choice: the note doesn't come back.
+  await asDescribed.uncheck();
+  await expect(unticked).toHaveCount(0);
+  await expect(asDescribed).not.toHaveAccessibleDescription(/décoché/u);
   await mock(context, {
     getStudioCatalogProposal: "example=web-proposal-v2-moved",
     listCategories: "example=web-categories-tv",
@@ -474,6 +531,12 @@ test("a variant the API won't take is said at its field and dropped, the form ke
     "Cette variante ne peut pas être choisie\u00a0: elle n’est pas publiée, ou elle a été archivée ou fusionnée. Choisissez-en une autre. Rien n’a été enregistré.",
   );
   await expect(error).toBeFocused();
+  // Part 7's F11: the card on a critical edge, the refusal under the search and above the choices.
+  const choose = page.getByRole("region", { name: "Variante préparée pour cette proposition" });
+  await expect(choose).toHaveClass(/\binvalid\b/u);
+  const searchButton = page.getByRole("button", { name: "Chercher", exact: true });
+  expect((await box(error)).y).toBeGreaterThan((await box(searchButton)).y);
+  expect((await box(error)).y).toBeLessThan((await box(results)).y);
   await expect(results.getByRole("radio")).toHaveCount(1);
   await expect(results.getByRole("radio", { name: /^Télésahel 43TS/u })).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: "Motif" })).toHaveValue("Variante préparée.");
@@ -481,6 +544,7 @@ test("a variant the API won't take is said at its field and dropped, the form ke
   await shoot(page, "S02-variante-refusee", ["1280", "390"]);
   await results.getByRole("radio", { name: /^Écranor 43EX1/u }).check();
   await expect(error).toHaveText("");
+  await expect(choose).not.toHaveClass(/\binvalid\b/u);
 });
 
 test("a decision the API refuses shows the refused state without signing out; an ended session signs in again", async ({

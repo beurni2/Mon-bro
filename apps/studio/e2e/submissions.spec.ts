@@ -235,19 +235,38 @@ test("a proposal reads as the shop's answer corrected it, its photo private evid
   context,
 }) => {
   await openProposal(page, context, "web-proposal-v2", "/catalogue/cpr_telesahel_43ts?file=submitted&source=shop");
-  await expect(page.getByText("cpr_telesahel_43ts · Maison Awa · Gounghin · En revue")).toBeVisible();
+  // Part 7's F01: the proposal and its shop, then its status and its version as badges.
+  await expect(page.getByText("cpr_telesahel_43ts · Maison Awa · Gounghin", { exact: true })).toBeVisible();
+  await expect(page.locator(".page-head .badges .badge")).toHaveText(["En revue", "Version 3"]);
+  // When the API answered, under the title rather than at the page's foot.
+  await expect(
+    page.locator(".page-head").getByText(/^Dernière actualisation · .+ à (?:\d\d:\d\d|\d{1,2}\s+h)$/u),
+  ).toBeVisible();
+  // Its identity and its attributes in two lines, then its rows; as sent in one line.
   const product = page.getByRole("region", { name: "Description de la boutique" });
-  await expect(product).toContainText(/Smart TV 43 pouces\s*Télésahel\s+· À l’unité/u);
+  await expect(product).toContainText(
+    /^Description de la boutique\s*Télésahel 43TS\s+· Smart TV 43 pouces\s*Écran 43 pouces\s+· Wi-Fi Oui\s*Catégorie/u,
+  );
+  await expect(product.locator(".row dt")).toHaveText([
+    "Catégorie",
+    "Marque",
+    "Référence fabricant",
+    "Conditionnement",
+    "État vendu",
+    "Reçue",
+  ]);
   await expect(product).toContainText(/Catégorie\s*Téléviseurs/u);
   await expect(product).toContainText(/Référence fabricant\s*43TS/u);
-  await expect(product).toContainText(/Écran\s*43 pouces\s*Wi-Fi\s*Oui/u);
   await expect(product).toContainText(/État vendu\s*Neuf/u);
-  await expect(product).toContainText(
-    /Telle qu’envoyée\s*Smart TV 43 pouces\s+· Télésahel\s+· 43TS\s+· À l’unité\s+· 43 pouces/u,
+  await expect(product.locator("p.secondary").last()).toHaveText(
+    /^Telle qu’envoyée\s+· Télésahel 43TS\s+· Smart TV 43 pouces\s+· Écran 43 pouces\s+· À l’unité$/u,
   );
+  // Each photo in its dashed box, with its link and "Accès limité au dossier".
   const photos = page.getByRole("region", { name: "Photo de référence · preuve privée" });
-  await expect(photos).toContainText("Accès limité au dossier");
-  const link = photos.getByRole("link", { name: "Ouvrir la photo 1 (nouvelle fenêtre)" });
+  const tile = photos.locator(".photo-tiles > li.photo-tile");
+  await expect(tile).toHaveCount(1);
+  await expect(tile).toContainText(/Ouvrir la photo 1.*Accès limité au dossier/su);
+  const link = tile.getByRole("link", { name: "Ouvrir la photo 1 (nouvelle fenêtre)" });
   await expect(link).toHaveAttribute("target", "_blank");
   await expect(link).toHaveAttribute("rel", "noopener noreferrer");
   await expect(photos).toContainText("aucune ne devient une image du catalogue");
@@ -262,19 +281,38 @@ test("a proposal reads as the shop's answer corrected it, its photo private evid
     /^Réponse de la boutique · 1er\s+décembre à 18:30$/u,
   ]);
   await expect(exchanges).toContainText("Le Wi-Fi est-il intégré au téléviseur ?");
-  await expect(exchanges).toContainText(
-    /Note interne · jamais lue par la boutique\s+· Vérifier la fiche du fabricant\./u,
+  // Each request and answer a card that folds without changing their order; Studio's own note in
+  // an inset of its own, with its padlock.
+  const cards = exchanges.locator("details.card.exchange");
+  await expect(cards).toHaveCount(2);
+  await expect(cards.first().locator(".inset-note")).toHaveText(
+    /^Note interne · jamais lue par la boutique\s*Vérifier la fiche du fabricant\.$/u,
   );
-  await expect(exchanges).toContainText(
-    /Description corrigée\s+· Smart TV 43 pouces\s+· Télésahel\s+· 43TS\s+· À l’unité\s+· 43 pouces\s+· Wi-Fi\s+: Oui/u,
+  await expect(cards.first().locator(".inset-note svg")).toHaveCount(1);
+  await expect(cards.nth(1)).toContainText(
+    /Description corrigée\s*Télésahel 43TS\s+· Smart TV 43 pouces\s+· Écran 43 pouces\s+· Wi-Fi Oui\s+· À l’unité/u,
   );
+  await cards.first().locator("summary").click();
+  await expect(cards.first()).not.toHaveAttribute("open");
+  await expect(cards.first().getByText("Le Wi-Fi est-il intégré au téléviseur ?")).toBeHidden();
+  await expect(exchanges.getByRole("heading", { level: 3 }).first()).toHaveText(/^Demande de Ben/u);
+  await cards.first().locator("summary").click();
+  await expect(cards.first()).toHaveAttribute("open");
+  // The group first in the right column: each other submission by its source, then the way to
+  // examine it, whose name says which, so a list of links tells them apart.
   const group = page.getByRole("region", { name: "Dossiers regroupés" });
-  await expect(group.getByRole("link")).toHaveText("Suggestion acheteur · csg_telesahel_43ts");
-  await expect(group.getByRole("link")).toHaveAttribute(
-    "href",
-    "/catalogue/suggestions/csg_telesahel_43ts?file=submitted&source=shop",
+  await expect(group.locator("li .strong")).toHaveText("Suggestion acheteur · csg_telesahel_43ts");
+  const examine = group.getByRole("link", {
+    name: "Examiner la suggestion Suggestion acheteur · csg_telesahel_43ts",
+    exact: true,
+  });
+  await expect(examine).toHaveText("Examiner la suggestion");
+  await expect(examine).toHaveAttribute("href", "/catalogue/suggestions/csg_telesahel_43ts?file=submitted&source=shop");
+  await expect(page.locator(".recordgrid > .stack").nth(1).locator(":scope > section").first()).toHaveAttribute(
+    "aria-labelledby",
+    "group",
   );
-  // F30's "Poursuivre la revue" (slice 4b).
+  // F01's "Poursuivre la revue" (slice 4b): each decision outlined, the refusal a link's look.
   const decide = page.getByRole("region", { name: "Poursuivre la revue" });
   await expect(decide.getByRole("button")).toHaveText([
     "Préparer une nouvelle variante",
@@ -282,6 +320,8 @@ test("a proposal reads as the shop's answer corrected it, its photo private evid
     "Demander des informations",
     "Refuser avec un motif",
   ]);
+  await expect(decide.locator("button.secondary-button")).toHaveCount(3);
+  await expect(decide.locator("button.primary")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Revenir à la file" })).toHaveAttribute(
     "href",
     "/catalogue?statut=submitted&source=shop",
@@ -297,7 +337,8 @@ test("a proposal waiting for the shop's answer, sent used without consent, offer
   context,
 }) => {
   await openProposal(page, context, "web-proposal-asked", "/catalogue/cpr_ventilateur_16");
-  await expect(page.getByText("cpr_ventilateur_16 · Wend Électronique · Pissy · Informations demandées")).toBeVisible();
+  await expect(page.getByText("cpr_ventilateur_16 · Wend Électronique · Pissy", { exact: true })).toBeVisible();
+  await expect(page.locator(".page-head .badges .badge").first()).toHaveText("Informations demandées");
   const product = page.getByRole("region", { name: "Description de la boutique" });
   await expect(product).toContainText(/Référence fabricant\s*Non renseignée/u);
   await expect(product).toContainText(/État vendu\s*D’occasion/u);
@@ -329,15 +370,28 @@ test("a decided proposal shows whether Studio found it as described and the regi
   context,
 }) => {
   await openProposal(page, context, "web-proposal-registered");
+  // Part 7's F05: the result as the card's badge, the variant in its box by its name and stable id,
+  // the registration beside its pictogram; then who recorded it, when, and the note.
   const decision = page.getByRole("region", { name: "Ajoutée au catalogue" });
-  await expect(decision).toContainText(/Référence\s*Télésahel 43TS · 43 pouces/u);
-  await expect(decision).toContainText(/Par\s*Ben/u);
+  await expect(decision.getByRole("heading", { level: 2 })).toHaveClass(/\bbadge\b/u);
+  await expect(decision.locator(".inset-card")).toHaveText(
+    /^Télésahel 43TS · 43 pouces\s*Identifiant stable\s: var_telesahel_43ts$/u,
+  );
   await expect(decision).toContainText(/Tel que décrit\s*Oui/u);
-  await expect(decision).toContainText(/Inscription\s*Inscription créée à la boutique/u);
-  await expect(decision).toContainText(/Motif\s*Identité et Wi-Fi vérifiés/u);
+  await expect(decision.locator(".panel.with-icon.confirmed")).toContainText(
+    /Inscription\s*Inscription créée à la boutique/u,
+  );
+  const action = page.getByRole("region", { name: "Action enregistrée" });
+  await expect(action).toContainText(/^Action enregistrée\s*Ben · /u);
+  await expect(action).toContainText(/Motif\s+· Identité et Wi-Fi vérifiés/u);
+  // No decision left to offer, no photos to weigh: the way back under the decision, outlined.
+  await expect(page.getByRole("region", { name: "Poursuivre la revue" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Photo de référence · preuve privée" })).toHaveCount(0);
+  const back = page.getByRole("link", { name: "Revenir à la file" });
+  await expect(back).toHaveClass(/secondary-button/u);
   await expect(
-    page.getByText("Cette proposition est déjà décidée : aucune autre décision n’est possible."),
-  ).toBeVisible();
+    page.locator(".recordgrid > .stack").nth(1).getByRole("link", { name: "Revenir à la file" }),
+  ).toHaveCount(1);
   await expect(page.getByRole("region", { name: "Dossiers regroupés" })).toHaveCount(0);
   await accessible(page);
   await shoot(page, "S02-proposition-inscrite", ["1280", "390"]);
@@ -345,7 +399,7 @@ test("a decided proposal shows whether Studio found it as described and the regi
   await page.reload();
   const matched = page.getByRole("region", { name: "Rattachée à une référence existante" });
   await expect(matched).toContainText(/Tel que décrit\s*Non/u);
-  await expect(matched).toContainText(
+  await expect(matched.locator(".panel.with-icon.neutral")).toContainText(
     "Aucune inscription : Studio ne l’a pas trouvée telle que décrite. La boutique choisira dans Mes produits.",
   );
   await accessible(page);
@@ -376,7 +430,11 @@ test("a buyer's suggestion is read by its id alone, with its exchanges and its g
     /^Réponse de l’acheteur · 2\s+décembre à 07:30$/u,
   ]);
   const group = page.getByRole("region", { name: "Dossiers regroupés" });
-  await expect(group.getByRole("link")).toHaveText("Boutique · Maison Awa · Gounghin");
+  await expect(group.locator("li .strong")).toHaveText("Boutique · Maison Awa · Gounghin");
+  await expect(group.getByRole("link")).toHaveAccessibleName(
+    "Examiner la proposition Boutique · Maison Awa · Gounghin",
+  );
+  await expect(group.getByRole("link")).toHaveText("Examiner la proposition");
   await expect(group.getByRole("link")).toHaveAttribute(
     "href",
     "/catalogue/cpr_telesahel_43ts?file=submitted&source=buyer",
@@ -406,10 +464,10 @@ test("a suggestion corrected by its buyer, waiting for an answer, resolved or re
   await expect(exchanges.getByRole("heading", { level: 3 }).first()).toHaveText(
     /^Demande de Ben · 2\s+décembre à 0?7\s+h$/u,
   );
-  await expect(exchanges).toContainText(
-    /Note interne · jamais lue par l’acheteur\s+· Deux modèles Télésahel de 43 pouces existent\./u,
+  await expect(exchanges.locator(".inset-note").first()).toHaveText(
+    /^Note interne · jamais lue par l’acheteur\s*Deux modèles Télésahel de 43 pouces existent\.$/u,
   );
-  await expect(exchanges).toContainText(/Description corrigée\s+· Télévision Télésahel 43 pouces/u);
+  await expect(exchanges).toContainText(/Description corrigée\s*Télévision Télésahel 43 pouces/u);
   // The answer plants Debby's details beside the suggestion: the page shows and sends none (T13).
   await noBuyer(page);
   await accessible(page);

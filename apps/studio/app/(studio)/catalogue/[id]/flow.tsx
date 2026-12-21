@@ -1,21 +1,27 @@
 "use client";
 // S02 / Proposition and its steps (cat §6.1, §6.2; spec §6, §19; ux §19, §27; FQ33, FQ54, FQ79), built
-// from handoff 3's F28 and F30 to F33 and handoff 2's F34:
-// - the proposal (F30): the product as it stands after the shop's latest answer, its category by
-//   name, its model, barcode, pack, attributes and specs, the condition sold, and the original when
-//   the shop corrected it; its reference photos as private evidence (T14, T71) or the labelled
+// from handoff 3's F28 and F30 to F33 and handoff 2's F34, and rebuilt from handoff 4's part 7 F01 to
+// F11 in slice 6.3a:
+// - the head (F01): the proposal and its shop, its status and its version as badges;
+// - the proposal (F01 to F06): the product as it stands after the shop's latest answer, its identity
+//   and its attributes in two lines, then its category by name, brand, model, barcode, pack and the
+//   condition sold as rows, and the original as sent in one line when the shop corrected it; its
+//   reference photos as private evidence, each in its dashed box (T14, T71), or the labelled
 //   missing-photo state (FQ19); the shop's consent to its registration on approval (cat §6.2); the
-//   shop's note; Studio's requests and the shop's answers; the catalog's variants that may be the
-//   same and the other waiting submissions of its duplicate group (Studio's alone); "Poursuivre la
-//   revue" while it waits for Studio, for an administrator; once decided, the decision as the API
-//   recorded it, with whether Studio found it as described (FQ79) and the registration;
+//   shop's note; Studio's requests and the shop's answers, each a card that folds; the other waiting
+//   submissions of its duplicate group (Studio's alone) and the catalog's variants that may be the
+//   same; "Poursuivre la revue" while it waits for Studio, for an administrator, or "Actualiser" when
+//   the API gave no version (F06); once decided (F05), the decision as the API recorded it, with
+//   whether Studio found it as described (FQ79) and the registration, then who recorded it;
 // - its four decisions through decideCatalogSubmission (slice 4b): "Préparer une nouvelle variante"
-//   approves it as the published variant Studio made for it, "Rattacher à une entrée" (F32) matches
-//   it to an existing one, each with "Même identité et même état que la proposition" (FQ79: the
-//   operator ticks it, never by default) and a note the shop never reads; "Demander des
+//   approves it as the published variant Studio made for it (F07, F08; R10 when the variant prepared
+//   can't be chosen), "Rattacher à une entrée" (F32) matches it to an existing one, each with "Même
+//   identité et même état que la proposition" (FQ79: the operator ticks it, never by default; F10
+//   says beside it when a change unticked it) and a note the shop never reads; "Demander des
 //   informations" (F28) with the message the shop reads and Studio's own note; "Refuser avec un
-//   motif" (F34) with the reason the shop reads, which says what's missing (FQ33);
-// - "Décision catalogue enregistrée" (F31) with the registration exactly as the API answered it,
+//   motif" (F34) with the reason the shop reads, which says what's missing (FQ33); what went wrong
+//   over the step (F10), a variant refused at its field (F11);
+// - "Décision catalogue enregistrée" (F09) with the registration exactly as the API answered it,
 //   "Une décision existe déjà" (F33) with the text typed kept, and the refused state (F47).
 // Each form posts to one server action (./actions.ts) with the proposal's version as this page read
 // it, and shows what comes back; focus moves to the title when the step changes, to what went wrong
@@ -45,6 +51,8 @@ import {
   isHttps,
   registrationWords,
   shopWords,
+  submissionHref,
+  type Described,
   type QueueFilters,
 } from "../../../../src/submissions.ts";
 import { Icon, type IconName } from "../../../icons.tsx";
@@ -71,6 +79,8 @@ interface Shared {
   readonly roles: readonly StudioRole[] | null;
   /** The instant dates are written against ("aujourd’hui" has no year). */
   readonly today: string;
+  /** When the API answered the page's read (its Date header), or null: "Dernière actualisation". */
+  readonly now: string | null;
   /** The queue, with the filters the proposal was opened from. */
   readonly back: string;
   /** Those filters, which a duplicate's link carries on. */
@@ -162,6 +172,7 @@ export function ProposalFlow({
     badge,
     roles,
     today,
+    now,
     back,
     filters,
     canDecide,
@@ -207,21 +218,44 @@ const STATUS_LOOK: Readonly<Record<ProposalStatus, { icon: IconName; tone: "conf
   accepted: { icon: "check", tone: "confirmed" },
   matched: { icon: "check", tone: "confirmed" },
   rejected: { icon: "warning", tone: "neutral" },
-  withdrawn: { icon: "warning", tone: "neutral" },
+  withdrawn: { icon: "info", tone: "neutral" },
 };
 
-/** The product as it stands (F30's "Description de la boutique"): as the shop's latest answer
- * corrected it, else as sent, with its category, brand or grade, model ("Non renseignée" without
- * one), barcode, pack, attributes by their labels, specs and the condition sold; then, when the shop
- * corrected it, the original as sent. */
-function ProductCard({ shared, status }: { readonly shared: Shared; readonly status?: ProposalStatus }) {
+/** A shop's description as part 7's F01 writes it: its identity ("Télésahel 43TS · Smart TV 43
+ * pouces": its brand or grade and its model, then its name), then each attribute and spec by its
+ * label ("Écran 43 pouces", "Wi-Fi Oui"). */
+function productWords(described: Described): { readonly title: string; readonly features: readonly string[] } {
+  const identity = [described.brand ?? described.grade, described.model].filter((part) => part !== undefined).join(" ");
+  return {
+    title: identity === "" ? described.product_name : `${identity}\u00A0· ${described.product_name}`,
+    features: [
+      ...(described.attributes ?? []).map((attribute) => `${attribute.label} ${attribute.display}`),
+      ...described.specs.map((spec) => `${spec.label} ${spec.value}`),
+    ],
+  };
+}
+
+/** The same description in one line, as "Telle qu’envoyée" and an answer's correction read it, with
+ * its pack last (a correction may change it, and the card says it as a row). */
+function productLine(described: Described): string {
+  const { title, features } = productWords(described);
+  return [title, ...features, packText(described.pack)].join("\u00A0· ");
+}
+
+/** The product as it stands (part 7's F01, "Description de la boutique"): as the shop's latest answer
+ * corrected it, else as sent. Its identity first, then its attributes and specs in one line
+ * (productWords); then its category, brand or grade, model ("Non renseignée" without one), barcode,
+ * pack and the condition sold as rows, and when it was received; then, when the shop corrected it,
+ * the original as sent in one line (productLine). Its status and version are the page's badges. */
+function ProductCard({ shared }: { readonly shared: Shared }) {
   const { proposal, category, today } = shared;
   const now = describedNow(proposal);
+  const { title, features } = productWords(now);
   return (
     <section className="card" aria-labelledby="product">
       <h2 id="product">{t("catalog.proposal.describedTitle")}</h2>
-      <p className="strong">{now.product_name}</p>
-      <p className="secondary">{proposedLine(now)}</p>
+      <p className="strong">{title}</p>
+      {features.length === 0 ? null : <p>{features.join("\u00A0· ")}</p>}
       <dl className="rows">
         <div className="row">
           <dt>{t("catalog.proposal.category")}</dt>
@@ -253,18 +287,6 @@ function ProductCard({ shared, status }: { readonly shared: Shared; readonly sta
           <dt>{t("catalog.proposal.pack")}</dt>
           <dd>{capitalised(packText(now.pack))}</dd>
         </div>
-        {(now.attributes ?? []).map((attribute) => (
-          <div key={`attribute:${attribute.key}`} className="row">
-            <dt>{attribute.label}</dt>
-            <dd>{attribute.display}</dd>
-          </div>
-        ))}
-        {now.specs.map((spec) => (
-          <div key={`spec:${spec.key}`} className="row">
-            <dt>{spec.label}</dt>
-            <dd>{spec.value}</dd>
-          </div>
-        ))}
         {proposal.condition === undefined ? null : (
           <div className="row">
             <dt>{t("catalog.proposal.condition")}</dt>
@@ -272,19 +294,12 @@ function ProductCard({ shared, status }: { readonly shared: Shared; readonly sta
           </div>
         )}
         <div className="row">
-          <dt>{t("catalog.proposal.state")}</dt>
-          <dd>{statusWord(status ?? proposal.status)}</dd>
-        </div>
-        <div className="row">
           <dt>{t("catalog.proposal.received")}</dt>
           <dd>{formatDateTime(proposal.created_at, { now: today })}</dd>
         </div>
       </dl>
       {proposal.current === undefined ? null : (
-        <div className="said">
-          <h3>{t("catalog.proposal.asSentTitle")}</h3>
-          <p>{`${proposal.proposed.product_name}\u00A0· ${describedLine(proposal.proposed)}`}</p>
-        </div>
+        <p className="secondary">{`${t("catalog.proposal.asSentTitle")}\u00A0· ${productLine(proposal.proposed)}`}</p>
       )}
     </section>
   );
@@ -317,16 +332,16 @@ function ProposedCard({
   );
 }
 
-/** The shop's reference photos (F30's "Photo de référence · preuve privée"): links to their
- * short-lived addresses, opened in a new window (Studio's content security policy loads no image
- * from another origin, src/headers.ts), private evidence that never becomes an image of the catalog
- * (T14, T71; the photo library approves those, ADR-046); or the labelled missing-photo state (FQ19). */
+/** The shop's reference photos (part 7's F01, "Photo de référence · preuve privée"): each in the
+ * dashed box F01 draws, with its pictogram and its link to its short-lived address, opened in a new
+ * window (Studio's content security policy loads no image from another origin, src/headers.ts), and
+ * "Accès limité au dossier"; private evidence that never becomes an image of the catalog (T14, T71;
+ * the photo library approves those, ADR-046). Without one, the labelled missing-photo state (FQ19). */
 function PhotosCard({ proposal }: { readonly proposal: ProposalBody }) {
   const photos = proposal.photos.filter((photo) => isHttps(photo.url));
   return (
     <section className="card" aria-labelledby="photos">
       <h2 id="photos">{t("catalog.proposal.photosTitle")}</h2>
-      <p className="secondary">{t("catalog.proposal.photosLimited")}</p>
       {photos.length === 0 ? (
         <div className="photo-missing">
           <Icon name="photo" />
@@ -335,13 +350,15 @@ function PhotosCard({ proposal }: { readonly proposal: ProposalBody }) {
         </div>
       ) : (
         <>
-          <ul className="photo-links">
+          <ul className="plain-list photo-tiles">
             {photos.map((photo, index) => (
-              <li key={photo.id}>
+              <li key={photo.id} className="photo-tile">
+                <Icon name="photo" />
                 <a className="link-button" href={photo.url} target="_blank" rel="noopener noreferrer">
                   {t("catalog.proposal.photoOpen", { n: index + 1 })}
                   <span className="visually-hidden"> {t("catalog.proposal.newWindow")}</span>
                 </a>
+                <p className="secondary">{t("catalog.proposal.photosLimited")}</p>
               </li>
             ))}
           </ul>
@@ -387,7 +404,7 @@ function ShopExchanges({ shared }: { readonly shared: Shared }) {
       title={t("catalog.proposal.exchangesTitle")}
       answer={(date) => t("catalog.proposal.answer", { date })}
       internalNote={t("catalog.proposal.internalNote")}
-      correctedLine={(corrected) => `${corrected.product_name}\u00A0· ${describedLine(corrected)}`}
+      correctedLine={productLine}
     />
   );
 }
@@ -463,24 +480,81 @@ function DecisionCard({
   );
 }
 
-/** F30's "Poursuivre la revue": the four decisions, while the proposal waits for Studio and its
- * version is known (always since slice 2d: the decision sends it back in `If-Match`). */
+/** A decided proposal's decision as part 7's F05 draws it, in one card: its result as the card's
+ * badge; the variant approved or matched in a box of its own, by its name and its stable id; whether
+ * Studio found it as described (FQ79); the registration exactly as the API answered it (cat §6.2),
+ * beside its pictogram; then "Action enregistrée", who recorded it and when, with the note or reason
+ * (a rejection's card holds its badge and this alone). */
+function DecidedCard({ shared }: { readonly shared: Shared }) {
+  const { proposal: record, today } = shared;
+  const by = record.decided_by?.display_name;
+  const at = record.decided_at === undefined ? undefined : formatDateTime(record.decided_at, { now: today });
+  const line = by === undefined ? at : at === undefined ? by : t("catalog.recorded.actionBy", { name: by, date: at });
+  const registered = record.registration?.outcome === "registered";
+  return (
+    <section className="card stack" aria-labelledby="decision">
+      <h2 id="decision" className="badge">
+        {statusWord(record.status)}
+      </h2>
+      {record.variant === undefined ? null : (
+        <div className="inset-card">
+          <p className="strong">{record.variant.label}</p>
+          <p className="secondary code">{t("catalog.match.code", { id: record.variant.id })}</p>
+        </div>
+      )}
+      {record.as_described === undefined ? null : (
+        <dl className="rows">
+          <div className="row">
+            <dt>{t("catalog.proposal.asDescribed")}</dt>
+            <dd>{t(record.as_described ? "catalog.proposal.yes" : "catalog.proposal.no")}</dd>
+          </div>
+        </dl>
+      )}
+      {record.registration === undefined ? null : (
+        <div className={`panel compact status with-icon ${registered ? "confirmed" : "neutral"}`}>
+          <Icon name={registered ? "check" : "info"} />
+          <div>
+            <h3>{t("catalog.proposal.registrationTitle")}</h3>
+            <p>{registrationWords(record.registration)}</p>
+          </div>
+        </div>
+      )}
+      {line === undefined && record.reason === undefined ? null : (
+        <section className="panel compact status confirmed" aria-labelledby="action">
+          <h3 id="action">{t("catalog.recorded.actionTitle")}</h3>
+          {line === undefined ? null : <p className="secondary">{line}</p>}
+          {record.reason === undefined ? null : (
+            <p className="kept-text">{`${reasonHeading(record.status)}\u00A0· ${record.reason}`}</p>
+          )}
+        </section>
+      )}
+    </section>
+  );
+}
+
+/** Part 7's F01 "Poursuivre la revue": the four decisions, each outlined, while the proposal waits
+ * for Studio and its version is known (always since slice 2d: the decision sends it back in
+ * `If-Match`); without its version (F06), the way to read it again ("Actualiser"). */
 function ReviewCard(shared: Shared) {
   const { proposal } = shared;
-  const waiting = decidable(proposal.status);
   return (
     <section className="card" aria-labelledby="decide">
       <h2 id="decide">{t("catalog.proposal.decideTitle")}</h2>
-      {!waiting ? (
-        <p>{t("catalog.proposal.noDecision")}</p>
-      ) : proposal.version === undefined ? (
-        <p className="notice">{t("catalog.proposal.noVersion")}</p>
+      {proposal.version === undefined ? (
+        <div className="decision">
+          <p>{t("catalog.proposal.noVersion")}</p>
+          {/* A whole new read of the page, which the server makes again. */}
+          <a className="secondary-button" href={submissionHref({ source: "shop", id: proposal.id }, shared.filters)}>
+            {t("catalog.queue.refresh")}
+          </a>
+          <p className="secondary">{t("catalog.proposal.decideNote")}</p>
+        </div>
       ) : (
         <form action={shared.act} className="decision">
           <input type="hidden" name="intent" value="open" />
           <input type="hidden" name="proposal" value={proposal.id} />
           <input type="hidden" name="version" value={proposal.version} />
-          <button type="submit" name="form" value="approve" className="primary" disabled={shared.pending}>
+          <button type="submit" name="form" value="approve" className="secondary-button" disabled={shared.pending}>
             {t("catalog.proposal.approve")}
           </button>
           <button type="submit" name="form" value="match" className="secondary-button" disabled={shared.pending}>
@@ -511,16 +585,7 @@ function ProposalView({ preparedLeft, ...shared }: Shared & { readonly preparedL
   const decided = isDecided(proposal.status);
   return (
     <>
-      <PageHead
-        section={t("catalog.section")}
-        badge={shared.badge}
-        title={t("catalog.proposal.title")}
-        titleRef={shared.titleRef}
-      >
-        <p className="secondary">
-          {`${t("catalog.proposal.lead", { id: proposal.id, shop: shopWords(proposal.merchant.business_name, proposal.branch) })}\u00A0· ${statusWord(proposal.status)}`}
-        </p>
-      </PageHead>
+      <ProposalHead shared={shared} title={t("catalog.proposal.title")} />
       {shared.categoriesAvailable ? null : <p className="notice">{t("catalog.proposal.categoriesUnavailable")}</p>}
       {/* Back from the editor with a variant, to a proposal that doesn't wait for Studio now. */}
       {preparedLeft === undefined ? null : (
@@ -531,7 +596,8 @@ function ProposalView({ preparedLeft, ...shared }: Shared & { readonly preparedL
       <div className="recordgrid">
         <div className="stack">
           <ProductCard shared={shared} />
-          <PhotosCard proposal={proposal} />
+          {/* F05 draws a decided proposal without its photos: the decision no longer needs them. */}
+          {decided ? null : <PhotosCard proposal={proposal} />}
           <ConsentCard shared={shared} />
           {proposal.note === undefined ? null : (
             <section className="card" aria-labelledby="note">
@@ -542,9 +608,11 @@ function ProposalView({ preparedLeft, ...shared }: Shared & { readonly preparedL
           <ShopExchanges shared={shared} />
         </div>
         <div className="stack">
-          {decided ? <DecisionCard record={proposal} today={shared.today} id="decision" /> : null}
+          {decided ? <DecidedCard shared={shared} /> : null}
+          <GroupCard group={shared.proposal.duplicates ?? []} filters={shared.filters} />
           {/* The close references help a decision; a decided proposal has none to show (the API
-              lists none once it's decided), so its card would say none was found. */}
+              lists none once it's decided), so its card would say none was found. F01 doesn't draw
+              them: they follow the group, before the decisions. */}
           {waiting ? (
             <section className="card" aria-labelledby="compare">
               <h2 id="compare">{t("catalog.proposal.duplicates")}</h2>
@@ -560,11 +628,10 @@ function ProposalView({ preparedLeft, ...shared }: Shared & { readonly preparedL
               )}
             </section>
           ) : null}
-          <GroupCard group={shared.proposal.duplicates ?? []} filters={shared.filters} />
           {proposal.status === "needs_information" || proposal.status === "withdrawn" ? (
             <CircleCard
               id="waiting"
-              icon={proposal.status === "withdrawn" ? "warning" : "clock"}
+              icon={proposal.status === "withdrawn" ? "info" : "clock"}
               tone="neutral"
               title={statusWord(proposal.status)}
             >
@@ -573,14 +640,22 @@ function ProposalView({ preparedLeft, ...shared }: Shared & { readonly preparedL
               </p>
             </CircleCard>
           ) : null}
-          {shared.canDecide && (waiting || decided) ? <ReviewCard {...shared} /> : null}
+          {shared.canDecide && waiting ? <ReviewCard {...shared} /> : null}
+          {/* F05: a decided proposal's way back, under its decision. */}
+          {decided ? (
+            <Link className="secondary-button" href={shared.back} prefetch={false}>
+              {t("catalog.proposal.back")}
+            </Link>
+          ) : null}
         </div>
       </div>
-      <div className="actions-row">
-        <Link className="link-button" href={shared.back} prefetch={false}>
-          {t("catalog.proposal.back")}
-        </Link>
-      </div>
+      {decided ? null : (
+        <div className="actions-row">
+          <Link className="link-button" href={shared.back} prefetch={false}>
+            {t("catalog.proposal.back")}
+          </Link>
+        </div>
+      )}
     </>
   );
 }
@@ -606,7 +681,7 @@ function ProblemPanel({
         tone="critical"
         role="alert"
         titleId="problem-title"
-        level={3}
+        icon="warning"
         title={t("catalog.problem.unknownTitle")}
       >
         <p>{t(kind === "entry" ? "catalog.problem.earlier" : "catalog.problem.unknown")}</p>
@@ -620,16 +695,11 @@ function ProblemPanel({
         ? "catalog.problem.doubtTitle"
         : "catalog.problem.decideTitle";
   return (
-    <StatusPanel tone="critical" role="alert" titleId="problem-title" level={3} title={t(title)}>
+    <StatusPanel tone="critical" role="alert" titleId="problem-title" icon="warning" title={t(title)}>
       {kind === "unreachable" ? <p>{t("catalog.problem.unknown")}</p> : null}
       {kind === "gone" ? <p>{t("catalog.problem.gone")}</p> : null}
       {kind === "noVersion" ? <p>{t("catalog.proposal.noVersion")}</p> : null}
-      {problem?.kind === "changed" ? (
-        <>
-          <p>{t("catalog.problem.changed")}</p>
-          {problem.unticked ? <p>{t("catalog.problem.unticked")}</p> : null}
-        </>
-      ) : null}
+      {kind === "changed" ? <p>{t("catalog.problem.changed")}</p> : null}
       {problem?.kind === "refused" ? (
         <>
           <p>{t(unanswered ? "common.notTaken" : "common.unchangedRefused")}</p>
@@ -688,8 +758,9 @@ function useDraft(state: FormState, visible?: ReadonlySet<string>) {
   };
 }
 
-/** The head of a decision's step: its title, then the proposal and its shop. */
-function StepHead({ shared, title }: { readonly shared: Shared; readonly title: string }) {
+/** The head of the proposal and of its decision's steps (part 7's F01, F07): the title, the
+ * proposal and its shop, then its status and its version as badges. */
+function ProposalHead({ shared, title }: { readonly shared: Shared; readonly title: string }) {
   const { proposal } = shared;
   return (
     <PageHead section={t("catalog.section")} badge={shared.badge} title={title} titleRef={shared.titleRef}>
@@ -699,6 +770,15 @@ function StepHead({ shared, title }: { readonly shared: Shared; readonly title: 
           shop: shopWords(proposal.merchant.business_name, proposal.branch),
         })}
       </p>
+      <p className="badges">
+        <span className="badge">{statusWord(proposal.status)}</span>
+        {proposal.version === undefined ? null : (
+          <span className="badge">{t("catalog.proposal.version", { number: proposal.version })}</span>
+        )}
+      </p>
+      {shared.now === null ? null : (
+        <p className="secondary">{t("common.refreshed", { time: formatDateTime(shared.now, { now: shared.now }) })}</p>
+      )}
     </PageHead>
   );
 }
@@ -803,7 +883,7 @@ function ChoiceGroup({
         {legend}
       </legend>
       {choices.map((choice, index) => (
-        <label key={choice.id} className="choice">
+        <label key={choice.id} className="choice choice-card">
           <input
             type="radio"
             id={first && index === 0 ? "field-variant" : undefined}
@@ -889,32 +969,51 @@ function VariantView({ state, ...shared }: Shared & { readonly state: VariantFor
         ? t("catalog.match.variantMissing")
         : null;
   const shop = shopWords(proposal.merchant.business_name, proposal.branch);
+  // F10: "Même identité et même état que la proposition" unticked because the proposal changed, said
+  // beside it until it's ticked again: unticked after that, it's the operator's own choice, and the
+  // note doesn't come back (a new problem says it afresh).
+  const [tickedSince, setTickedSince] = useState<Problem | undefined>(undefined);
+  const untickedNote =
+    state.problem?.kind === "changed" && state.problem.unticked && !draft.asDescribed && tickedSince !== state.problem;
+  // F11's red edge: the variant the API refused, until another is chosen; a variant merely missing
+  // is said at the field alone.
+  const entryRefused = variantError !== null && state.problem?.kind === "entry";
   return (
     <>
-      <StepHead shared={shared} title={t(approving ? "catalog.approve.title" : "catalog.match.title")} />
+      <ProposalHead shared={shared} title={t(approving ? "catalog.approve.title" : "catalog.match.title")} />
+      <ProblemPanel problem={state.problem} unanswered={unanswered} />
       <form action={shared.act} className="recordgrid" noValidate>
         <div className="stack">
-          <ProposedCard shared={shared} title={t("catalog.proposal.describedTitle")} />
+          <ProductCard shared={shared} />
           {approving ? (
             <section className="card" aria-labelledby="prepare">
               <h2 id="prepare">{t("catalog.approve.prepareTitle")}</h2>
               <p>{t("catalog.approve.prepare")}</p>
-              {state.prepared === undefined || state.prepared.kind === "ready" ? null : (
-                <div className="notice" role="status">
-                  <p>{t(PREPARED_ISSUE[state.prepared.kind], { id: state.prepared.id })}</p>
-                  {state.prepared.kind === "draft" ? (
-                    <Link className="link-button" href={preparedHref(state.prepared.id, proposal.id)} prefetch={false}>
-                      {t("catalog.approve.openPrepared")}
-                    </Link>
-                  ) : null}
-                </div>
-              )}
-              <Link className="link-button" href={editorHref(proposal.id)} prefetch={false}>
+              <Link className="secondary-button wide" href={editorHref(proposal.id)} prefetch={false}>
                 {t("catalog.approve.openEditor")}
               </Link>
             </section>
           ) : null}
-          <section className="card" aria-labelledby="choose">
+          {/* R10: the variant the editor prepared can't be chosen, and why, with its editor when
+              it's a draft to publish first. */}
+          {!approving || state.prepared === undefined || state.prepared.kind === "ready" ? null : (
+            <div className="panel compact status neutral with-icon" role="status">
+              <Icon name="info" />
+              <div className="stack">
+                <p>{t(PREPARED_ISSUE[state.prepared.kind], { id: state.prepared.id })}</p>
+                {state.prepared.kind === "draft" ? (
+                  <Link
+                    className="secondary-button wide"
+                    href={preparedHref(state.prepared.id, proposal.id)}
+                    prefetch={false}
+                  >
+                    {t("catalog.approve.openPrepared")}
+                  </Link>
+                ) : null}
+              </div>
+            </div>
+          )}
+          <section className={entryRefused ? "card invalid" : "card"} aria-labelledby="choose">
             <h2 id="choose">{t(approving ? "catalog.approve.chooseTitle" : "catalog.match.chooseTitle")}</h2>
             {approving ? <p className="secondary">{t("catalog.approve.chooseHelp")}</p> : null}
             <div className="search-row">
@@ -934,10 +1033,20 @@ function VariantView({ state, ...shared }: Shared & { readonly state: VariantFor
               <p id="q-help" className="secondary">
                 {t("catalog.match.searchHelp")}
               </p>
-              <button type="submit" name="intent" value="search" className="secondary-button" disabled={shared.pending}>
+              <button
+                type="submit"
+                name="intent"
+                value="search"
+                className="secondary-button wide"
+                disabled={shared.pending}
+              >
                 {t("catalog.match.searchButton")}
               </button>
             </div>
+            {/* F11: why the variant chosen was refused, under the search, above the choices. */}
+            <p id="variant-error" className="field-error" role="alert" tabIndex={-1}>
+              {variantError}
+            </p>
             {prepared.length === 0 ? null : (
               <ChoiceGroup
                 legend={t("catalog.approve.prepared")}
@@ -981,17 +1090,15 @@ function VariantView({ state, ...shared }: Shared & { readonly state: VariantFor
                 onChoose={choose}
               />
             )}
-            <p id="variant-error" className="field-error" role="alert" tabIndex={-1}>
-              {variantError}
-            </p>
             <label className="choice">
               <input
                 type="checkbox"
                 name="as_described"
                 value="oui"
-                aria-describedby="as-described-help"
+                aria-describedby={untickedNote ? "as-described-help as-described-unticked" : "as-described-help"}
                 checked={draft.asDescribed}
                 onChange={(event) => {
+                  if (event.target.checked) setTickedSince(state.problem);
                   setDraft({ ...draft, asDescribed: event.target.checked });
                 }}
               />
@@ -1000,6 +1107,12 @@ function VariantView({ state, ...shared }: Shared & { readonly state: VariantFor
             <p id="as-described-help" className="secondary">
               {t("catalog.match.asDescribedHelp")}
             </p>
+            {untickedNote ? (
+              <div className="panel compact status critical with-icon" role="status">
+                <Icon name="warning" />
+                <p id="as-described-unticked">{t("catalog.problem.unticked")}</p>
+              </div>
+            ) : null}
           </section>
           {approving ? null : <p className="notice">{t("catalog.match.kept")}</p>}
         </div>
@@ -1014,7 +1127,6 @@ function VariantView({ state, ...shared }: Shared & { readonly state: VariantFor
                   : t("catalog.match.consent", { shop })}
               </p>
               <AfterRow status={approving ? "accepted" : "matched"} />
-              <ProblemPanel problem={state.problem} unanswered={unanswered} />
               <FormButtons
                 shared={shared}
                 label={t(approving ? "catalog.approve.confirm" : "catalog.match.confirm")}
@@ -1022,6 +1134,7 @@ function VariantView({ state, ...shared }: Shared & { readonly state: VariantFor
               />
             </div>
           </section>
+          <ConsentCard shared={shared} />
           <AccessCard operation="decideCatalogSubmission" roles={shared.roles} />
         </div>
       </form>
@@ -1037,7 +1150,8 @@ function AskView({ state, ...shared }: Shared & { readonly state: FormState }) {
   const hydrated = useHydrated();
   return (
     <>
-      <StepHead shared={shared} title={t("catalog.ask.title")} />
+      <ProposalHead shared={shared} title={t("catalog.ask.title")} />
+      <ProblemPanel problem={state.problem} unanswered={state.unanswered !== undefined} />
       <form action={shared.act} className="recordgrid" noValidate>
         <div className="stack">
           <ProposedCard shared={shared} title={t("catalog.ask.proposalTitle")}>
@@ -1083,7 +1197,6 @@ function AskView({ state, ...shared }: Shared & { readonly state: FormState }) {
                 onBlur={leave}
               />
               <p className="secondary">{t("catalog.ask.kept")}</p>
-              <ProblemPanel problem={state.problem} unanswered={state.unanswered !== undefined} />
               <FormButtons
                 shared={shared}
                 label={t("catalog.ask.confirm")}
@@ -1108,7 +1221,8 @@ function RejectView({ state, ...shared }: Shared & { readonly state: FormState }
   const now = describedNow(proposal);
   return (
     <>
-      <StepHead shared={shared} title={t("catalog.reject.title")} />
+      <ProposalHead shared={shared} title={t("catalog.reject.title")} />
+      <ProblemPanel problem={state.problem} unanswered={state.unanswered !== undefined} />
       <form action={shared.act} className="recordgrid" noValidate>
         <div className="stack">
           <section className="card" aria-labelledby="product">
@@ -1143,7 +1257,6 @@ function RejectView({ state, ...shared }: Shared & { readonly state: FormState }
                 onBlur={leave}
               />
               <AfterRow status="rejected" />
-              <ProblemPanel problem={state.problem} unanswered={state.unanswered !== undefined} />
               <FormButtons
                 shared={shared}
                 label={t("catalog.reject.confirm")}
@@ -1196,6 +1309,13 @@ function RecordedView({ record, at, ...shared }: Shared & { readonly record: Pro
             {record.status === "rejected" ? <p>{t("catalog.recorded.rejectedBody")}</p> : null}
             {asked ? <p>{t("catalog.recorded.askedBody")}</p> : null}
           </CircleCard>
+          {/* F09: the message the shop reads, a card of its own. */}
+          {request === undefined ? null : (
+            <section className="card" aria-labelledby="message">
+              <h2 id="message">{t("catalog.ask.panelTitle")}</h2>
+              <p className="kept-text">{request.message}</p>
+            </section>
+          )}
           {record.as_described === undefined && record.registration === undefined ? null : (
             <section className="card" aria-labelledby="shop">
               <h2 id="shop">{t("catalog.recorded.shopTitle", { shop })}</h2>
@@ -1215,9 +1335,10 @@ function RecordedView({ record, at, ...shared }: Shared & { readonly record: Pro
               )}
             </section>
           )}
+          <ConsentCard shared={{ ...shared, proposal: record }} />
         </div>
         <div className="stack">
-          <section className="card confirmed" aria-labelledby="action">
+          <section className="card" aria-labelledby="action">
             <h2 id="action">{t("catalog.recorded.actionTitle")}</h2>
             {by === undefined ? (
               at === "" ? null : (
@@ -1226,19 +1347,14 @@ function RecordedView({ record, at, ...shared }: Shared & { readonly record: Pro
             ) : (
               <p className="secondary">{at === "" ? by : t("catalog.recorded.actionBy", { name: by, date: at })}</p>
             )}
-            {request === undefined ? null : (
-              <>
-                <h3>{t("catalog.ask.panelTitle")}</h3>
-                <p className="kept-text">{request.message}</p>
-              </>
-            )}
-            {note === undefined ? null : (
-              <>
-                <h3>{asked ? t("catalog.proposal.internalNote") : reasonHeading(record.status)}</h3>
-                <p className="kept-text">{note}</p>
-              </>
-            )}
           </section>
+          {/* F09: the note or reason, a card of its own under its name. */}
+          {note === undefined ? null : (
+            <section className="card" aria-labelledby="recorded-note">
+              <h2 id="recorded-note">{asked ? t("catalog.proposal.internalNote") : reasonHeading(record.status)}</h2>
+              <p className="kept-text">{note}</p>
+            </section>
+          )}
           {chose ? <p className="notice">{t("catalog.recorded.choose")}</p> : null}
           {chose && record.variant !== undefined ? (
             <Link
@@ -1249,7 +1365,7 @@ function RecordedView({ record, at, ...shared }: Shared & { readonly record: Pro
               {t("catalog.recorded.openVariant")}
             </Link>
           ) : null}
-          <Link className="link-button centred-link" href={shared.back} prefetch={false}>
+          <Link className="secondary-button" href={shared.back} prefetch={false}>
             {t("catalog.recorded.back")}
           </Link>
         </div>
@@ -1288,7 +1404,7 @@ function ConflictView({
       : "catalog.conflict.typedNotDecision";
   return (
     <>
-      <StepHead shared={shared} title={open ? t("catalog.conflict.changedTitle") : t("catalog.conflict.title")} />
+      <ProposalHead shared={shared} title={open ? t("catalog.conflict.changedTitle") : t("catalog.conflict.title")} />
       <div className="recordgrid">
         <div className="stack">
           <CircleCard id="conflict" icon="clock" tone="warn" title={cardTitle}>
