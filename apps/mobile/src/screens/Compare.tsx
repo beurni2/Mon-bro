@@ -56,7 +56,7 @@ import { Screen } from "../ui/Screen.tsx";
 import { Sheet } from "../ui/Sheet.tsx";
 import { color, hairline, radius } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
-import { EntryPhoto } from "./Find.tsx";
+import { MediaHead } from "./Find.tsx";
 import { DateLine, PrivateBudget } from "./Publish.tsx";
 import { StalePanel, type Stale } from "./Stale.tsx";
 
@@ -77,8 +77,8 @@ function Badges({ badge, state, testID }: { badge: string; state: string | null;
   );
 }
 
-/** The product as the offer names it, beside its catalog photo labelled, or above it when the text is
- * large for the screen (T71, T72). */
+/** The product as the offer names it, beside its catalog photo labelled (T71, T72), as part 3's
+ * F25 to F28 draw the head. */
 function ProductHead({
   title,
   photo,
@@ -90,19 +90,15 @@ function ProductHead({
   lines: readonly string[];
   testID: string;
 }) {
-  const stacked = useStacked();
   return (
-    <View style={stacked ? styles.stack : styles.headRow} testID={testID}>
-      <View style={[styles.stack, !stacked && styles.grow]}>
-        <Txt variant="section">{title}</Txt>
-        {lines.map((line) => (
-          <Txt key={line} variant="sub">
-            {line}
-          </Txt>
-        ))}
-      </View>
-      <EntryPhoto entry={photo} size={stacked ? "wide" : "small"} />
-    </View>
+    <MediaHead photo={photo} testID={testID}>
+      <Txt variant="section">{title}</Txt>
+      {lines.map((line) => (
+        <Txt key={line} variant="sub">
+          {line}
+        </Txt>
+      ))}
+    </MediaHead>
   );
 }
 
@@ -702,7 +698,6 @@ const styles = StyleSheet.create({
   badges: { flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "flex-start" },
   stack: { gap: 4 },
   grow: { flex: 1 },
-  headRow: { flexDirection: "row", gap: 12, alignItems: "flex-start" },
   inline: { flexDirection: "row", alignItems: "center", gap: 8 },
   semibold: { fontWeight: "600" },
   struck: { textDecorationLine: "line-through" },

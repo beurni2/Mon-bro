@@ -25,12 +25,12 @@ import { MOST_MESSAGE } from "../api/guidance.ts";
 import { importanceOf, type Row, type Step } from "../requests/guided.ts";
 import { countText, numberOf, quantityOf, MOST_QUANTITY } from "../requests/terms.ts";
 import { Button } from "../ui/Button.tsx";
-import { Badge, Card, FailurePanel, useStacked } from "../ui/Card.tsx";
+import { Badge, Card, FailurePanel } from "../ui/Card.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { TextField } from "../ui/TextField.tsx";
 import { Txt } from "../ui/Txt.tsx";
 import { useAnnounce } from "../ui/a11y.ts";
-import { EntryPhoto, FindZones } from "./Find.tsx";
+import { FindZones, MediaHead } from "./Find.tsx";
 import { tooManyTitle } from "./failures.ts";
 import { ClockLine, VoiceOfflineNote, WordsField, type VoiceSlot } from "./Voice.tsx";
 import { PrivateBudget } from "./Publish.tsx";
@@ -148,8 +148,6 @@ function ValueRow({
 }) {
   const { label, value } = rowText(row);
   const id = rowId(row);
-  // With large text, the product's photo goes under its words, as part 1's F31 draws it at 200 %.
-  const stacked = useStacked();
   const after = still ? null : (
     <>
       {row.pending ? <Badge label={tb("guide.pending")} dashed testID={`guide-pending-${id}`} /> : null}
@@ -191,12 +189,13 @@ function ValueRow({
   return (
     <Card testID={`guide-row-${id}`}>
       {row.field === "product" ? (
-        <View style={stacked ? styles.stack : styles.headRow} testID="guide-head-product">
-          <View style={[styles.stack, !stacked && styles.grow]}>
-            <Txt variant="strong">{label}</Txt>
+        // Part 1's F03: the field's label above the head, the product beside its photo (the head as
+        // parts 3 to 5 draw it: part 1's column was 103 points, centred).
+        <View style={styles.stack}>
+          <Txt variant="strong">{label}</Txt>
+          <MediaHead photo={row.entry} testID="guide-head-product">
             <Txt variant="section">{value}</Txt>
-          </View>
-          <EntryPhoto entry={row.entry} size={stacked ? "wide" : "small"} />
+          </MediaHead>
         </View>
       ) : (
         <View style={styles.stack}>
@@ -493,7 +492,5 @@ export function FindGuided(props: FindGuidedProps) {
 const styles = StyleSheet.create({
   stack: { gap: 8 },
   lines: { gap: 4 },
-  grow: { flex: 1 },
-  headRow: { flexDirection: "row", gap: 12, alignItems: "center" },
   actions: { gap: 4 },
 });

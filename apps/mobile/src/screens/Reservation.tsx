@@ -22,14 +22,14 @@ import type { BuyerEntry } from "../api/requests.ts";
 import { tb } from "../copy/index.ts";
 import type { Said } from "../requests/matchWords.ts";
 import { Button } from "../ui/Button.tsx";
-import { Badge, Card, FailurePanel, Rows, StatusCard, useStacked } from "../ui/Card.tsx";
+import { Badge, Card, FailurePanel, Rows, StatusCard } from "../ui/Card.tsx";
 import { CheckRow } from "../ui/Choice.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { color, radius } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
-import { EntryPhoto } from "./Find.tsx";
+import { MediaHead } from "./Find.tsx";
 import { DateLine } from "./Publish.tsx";
 
 /** The product as the offer names it, beside its catalog photo labelled (T71, T72). */
@@ -96,20 +96,17 @@ type ReviewProps = {
   onOthers: () => void;
 };
 
+/** The reserved product's head (part 5's F01 to F03): its title and lines beside its photo. */
 function ProductHead({ product, testID }: { product: ProductView; testID: string }) {
-  const stacked = useStacked();
   return (
-    <View style={stacked ? styles.stack : styles.headRow} testID={testID}>
-      <View style={[styles.stack, !stacked && styles.grow]}>
-        <Txt variant="section">{product.title}</Txt>
-        {product.lines.map((line) => (
-          <Txt key={line} variant="sub">
-            {line}
-          </Txt>
-        ))}
-      </View>
-      <EntryPhoto entry={product.photo} size={stacked ? "wide" : "small"} />
-    </View>
+    <MediaHead photo={product.photo} testID={testID}>
+      <Txt variant="section">{product.title}</Txt>
+      {product.lines.map((line) => (
+        <Txt key={line} variant="sub">
+          {line}
+        </Txt>
+      ))}
+    </MediaHead>
   );
 }
 
@@ -533,7 +530,6 @@ const styles = StyleSheet.create({
   badges: { flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "flex-start" },
   stack: { gap: 4 },
   grow: { flex: 1 },
-  headRow: { flexDirection: "row", gap: 12, alignItems: "flex-start" },
   inline: { flexDirection: "row", alignItems: "center", gap: 8 },
   iconRoom: { width: 22 },
   semibold: { fontWeight: "600" },

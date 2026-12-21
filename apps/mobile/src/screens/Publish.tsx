@@ -208,7 +208,7 @@ const expiryFrom = (serverTime: string) => new Date(Date.parse(serverTime) + EXP
 function ProductCard({ product }: { product: ComposeProduct }) {
   return (
     <Card testID="publish-product">
-      <ProductHead product={product} />
+      <ProductHead product={product} badgeInHead />
     </Card>
   );
 }
@@ -676,7 +676,7 @@ export function Preview(props: PreviewProps) {
         <View>
           <Badge label={tb("publish.shopsSee")} />
         </View>
-        <ProductHead product={product} />
+        <ProductHead product={product} badgeInHead />
         <Rows bare rows={rows} />
         <Txt variant="strong" style={styles.ruled}>
           {tb("publish.description")}
@@ -849,7 +849,7 @@ export function Published({
         </StatusCard>
       )}
       <Card>
-        <ProductHead product={product} />
+        <ProductHead product={product} badgeInHead />
       </Card>
       {twice ? (
         <Txt variant="sub" testID="published-recipients">
