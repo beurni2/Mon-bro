@@ -829,6 +829,7 @@ const WORDS: MessageMode<Terms, Kept, Interpretation, Heard> = {
   switchKey: "ai_request_guidance",
   // The account's turn at the counted reads: a message may count its candidates again (T73).
   turns: ["catalog_counts"],
+  embeds: true,
   context: contextFor,
   validate: validated,
   merge: mergeWords,

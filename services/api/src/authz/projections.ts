@@ -174,6 +174,9 @@ const GUIDANCE_STEP: readonly string[] = [
   "skippable",
 ];
 
+/** A shop's session's step: the buyer's fields, and the private offer's registrations to choose among (its own). */
+const SHOP_GUIDANCE_STEP: readonly string[] = [...GUIDANCE_STEP, "registration_ids[]"];
+
 /** What an approval or a match registered (slice 2d), the same for the shop and for Studio. */
 const REGISTRATION: Readonly<Record<string, readonly string[]>> = {
   CatalogProposalRegistered: ["outcome", "branch_product_id"],
@@ -895,7 +898,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "filters:ProductSelectionFilters",
       "candidates:ProductSelectionCandidate[]",
     ],
-    GuidanceStep: GUIDANCE_STEP,
+    GuidanceStep: SHOP_GUIDANCE_STEP,
     ProductSelectionFilters: [
       "category:ProductSelectionFilters.category",
       "brand:ProductSelectionFilters.brand",
@@ -908,6 +911,35 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     "ProductSelectionFilters.attributes": ["value:AttributeValue", "source", "confirmation_required"],
     "ProductSelectionFilters.condition": ["value", "source", "confirmation_required"],
     ProductSelectionCandidate: ["entry:CatalogEntry", "registered"],
+    // A staff member's own guidance on a lead's private offer (M06; ai §7.2; T8, T10, T22, T67): the lead's
+    // request by id and the revision it answers, and the draft of M06's structured values, each with its
+    // source. Never the budget, the buyer, the note, the fees, another shop's offer, stock or a model's text.
+    OfferGuidance: [
+      "id",
+      "version",
+      "status",
+      "step:GuidanceStep",
+      "voice_available",
+      "messages_left",
+      "created_at",
+      "expires_at",
+      "server_time",
+      "mode",
+      "branch:BranchRef",
+      "intent_id",
+      "intent_revision",
+      "draft:OfferGuidanceDraft",
+    ],
+    OfferGuidanceDraft: [
+      "registration_id:OfferGuidanceDraft.registration_id",
+      "unit_price_xof:OfferGuidanceDraft.unit_price_xof",
+      "warranty_months:OfferGuidanceDraft.warranty_months",
+      "valid_until:OfferGuidanceDraft.valid_until",
+    ],
+    "OfferGuidanceDraft.registration_id": ["value", "source", "confirmation_required"],
+    "OfferGuidanceDraft.unit_price_xof": ["value", "source", "confirmation_required"],
+    "OfferGuidanceDraft.warranty_months": ["value", "source", "confirmation_required"],
+    "OfferGuidanceDraft.valid_until": ["value", "source", "confirmation_required"],
     Category: ["id", "name", "parent_id"],
     ...CARD,
     ...VALUES,
