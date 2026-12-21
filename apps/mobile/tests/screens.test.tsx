@@ -3,7 +3,15 @@
 // sent (T13).
 import { formatAmount, formatFullDateTime } from "@monbro/domain/format";
 import { act, fireEvent, render, screen, within, type RenderResult } from "@testing-library/react-native";
-import { AccessibilityInfo, Dimensions, StyleSheet, TextInput, type StyleProp, type ViewStyle } from "react-native";
+import {
+  AccessibilityInfo,
+  Dimensions,
+  StyleSheet,
+  TextInput,
+  type StyleProp,
+  type TextStyle,
+  type ViewStyle,
+} from "react-native";
 import type { TestInstance } from "test-renderer";
 
 import { fixtures, labCatalog, labProducts } from "../fixtures/lab.ts";
@@ -21,7 +29,7 @@ import { pairs } from "../src/ui/fields.ts";
 import { fitScale, roomOf, tabColumns, TabBarView, type TabItem } from "../src/ui/TabBar.tsx";
 import { buyerTabs, proTabs } from "../src/nav/tabs.ts";
 import { ICONS } from "../src/ui/Icon.tsx";
-import { color } from "../src/ui/theme.ts";
+import { color, font } from "../src/ui/theme.ts";
 import { LabMark } from "../src/ui/Screen.tsx";
 
 const noop = () => undefined;
@@ -1747,5 +1755,156 @@ describe("B07 and B09 rebuilt from handoff 4's part 3 (slice 8.3b)", () => {
       expect(screen.getByTestId(`lab-ready-${id}`)).toBeTruthy();
       await unmount();
     }
+  });
+});
+
+// Every handoff 4 frame draws a catalog product's head the same way (`.mediahead`): a badge or label
+// above it, then the title and its lines beside the photo's 126-point column, tops aligned, the
+// photo's words in 12 points (app/st2a-frames-photo-head).
+describe("the catalog product's head as handoff 4 draws it", () => {
+  const window = Dimensions.get("window");
+  afterEach(async () => {
+    await act(() => {
+      Dimensions.set({ window });
+    });
+  });
+
+  // A 390-point phone at its own text size, as the frames are drawn.
+  beforeEach(() => {
+    Dimensions.set({ window: { ...window, width: 390, fontScale: 1 } });
+  });
+
+  const flat = (node: TestInstance): ViewStyle & TextStyle =>
+    StyleSheet.flatten(node.props.style as StyleProp<ViewStyle & TextStyle>) ?? {};
+  const nodes = (node: TestInstance) =>
+    node.children.filter((child): child is TestInstance => typeof child !== "string");
+
+  /** The head's row: the photo's nearest ancestor laid out as a row. */
+  function rowOf(photo: TestInstance): TestInstance {
+    for (let node = photo.parent; node; node = node.parent) if (flat(node).flexDirection === "row") return node;
+    throw new Error("the photo has no row");
+  }
+
+  /** Where `text` sits among `node`'s parent's children, against `node` itself: before it or not. */
+  function before(text: string, node: TestInstance): boolean {
+    const parent = node.parent;
+    if (!parent) throw new Error("no parent");
+    const siblings = nodes(parent);
+    const at = siblings.findIndex((one) => texts(one).some((words) => words.trim() === text));
+    expect(at).toBeGreaterThanOrEqual(0);
+    return at < siblings.indexOf(node);
+  }
+
+  const photos = () => screen.getAllByTestId(/^find-photo-/, { includeHiddenElements: true });
+  /** The heads' photos: a model's card has its photo across it (`wide`). */
+  const headPhotos = () => photos().filter((photo) => flat(photo).alignSelf !== "stretch");
+
+  // [state, what sits above the head, or null]
+  test.each([
+    ["B05-recherche-invite", tb("find.family")],
+    ["B06-modele", tb("compose.model")],
+    ["B08-fermer", tb("find.family")],
+    ["B08-verifier-modifications", tb("find.family")],
+    ["B09-trier", null],
+    ["B22-ma-reservation", null],
+    ["B22-mes-reservations", null],
+    ["B23-conteste", null],
+    ["B24-paye-avec-frais", null],
+  ] as const)("%s: the words, then the photo's 126-point column, tops aligned", async (id, above) => {
+    await show(id);
+    expect(headPhotos().length).toBeGreaterThan(0);
+    for (const photo of headPhotos()) {
+      const row = rowOf(photo);
+      expect(flat(row).alignItems).toBe("flex-start");
+      expect(flat(photo)).toMatchObject({ width: 126, minHeight: 128, paddingVertical: 8, paddingHorizontal: 4 });
+      const [words, last] = [nodes(row)[0], nodes(row).at(-1)];
+      if (!words || !last) throw new Error("an empty row");
+      expect(flat(words).flex).toBe(1);
+      // The photo is the row's last child, or in it (B22's card hides it from a screen reader).
+      const inLast =
+        last === photo ||
+        within(last)
+          .queryAllByTestId(/^find-photo-/, { includeHiddenElements: true })
+          .includes(photo);
+      expect(inLast).toBe(true);
+      if (above) {
+        expect(within(row).queryByText(above, { includeHiddenElements: true })).toBeNull();
+        expect(before(above, row)).toBe(true);
+      }
+    }
+  });
+
+  test("B07's preview keeps the product's badge over its title, beside the photo (part 3's F22 to F24)", async () => {
+    await show("B07-publication-impossible");
+    const preview = screen.getByTestId("preview-shops");
+    const [photo] = within(preview).getAllByTestId(/^find-photo-/, { includeHiddenElements: true });
+    if (!photo) throw new Error("no photo");
+    const row = rowOf(photo);
+    expect(texts(nodes(row)[0] ?? null).map((words) => words.trim())).toEqual(
+      expect.arrayContaining([tb("find.family")]),
+    );
+  });
+
+  test("the guidance's product row has its label above the head (part 1's F03)", async () => {
+    await show("B05-corriger-l-extraction");
+    const head = screen.getByTestId("guide-head-product");
+    expect(flat(head).flexDirection).toBe("row");
+    expect(texts(head)).not.toContain(tb("find.family"));
+    expect(before(tb("find.family"), head)).toBe(true);
+  });
+
+  test("the placeholder's words, its kind and its edge, as the head's 12 points draw them", async () => {
+    await show("B08-fermer");
+    const [photo] = headPhotos();
+    if (!photo) throw new Error("no photo");
+    expect(flat(photo)).toMatchObject({
+      borderWidth: 1,
+      borderStyle: "dashed",
+      borderColor: color.control,
+      backgroundColor: color.cream,
+    });
+    const words = within(photo).getAllByText(/./, { includeHiddenElements: true });
+    expect(words.map((one) => texts(one).join("").trim())).toEqual([
+      tb("find.photo"),
+      tb("find.photoKind.representative"),
+      tb("find.photoNone"),
+    ]);
+    const [name, kind, none] = words.map(flat);
+    expect(name).toMatchObject({ fontSize: 12, lineHeight: 16, color: color.secondary, fontFamily: font.semibold });
+    expect(kind).toMatchObject({ fontSize: 12, lineHeight: 16, color: color.ink, fontFamily: font.semibold });
+    expect(none).toMatchObject({ fontSize: 12, lineHeight: 16, color: color.secondary, fontFamily: font.regular });
+    const pill = words[1]?.parent;
+    if (!pill) throw new Error("no pill");
+    expect(flat(pill)).toMatchObject({
+      borderColor: color.control,
+      backgroundColor: color.surface,
+      paddingVertical: 1,
+      paddingHorizontal: 4,
+    });
+  });
+
+  // Whether « représentative » keeps its line at 130 % is for the emulator's shots to show; here, the
+  // column's width grows with the text.
+  test("at 130 % the column grows with the text, the head still a row", async () => {
+    Dimensions.set({ window: { ...window, width: 390, fontScale: 1.3 } });
+    await show("B08-fermer");
+    const [photo] = headPhotos();
+    if (!photo) throw new Error("no photo");
+    expect(flat(rowOf(photo)).flexDirection).toBe("row");
+    expect(flat(photo).width).toBe(164);
+  });
+
+  test("at 200 % the photo goes under the words, across the card: its name and kind at 14 points, the caption at 12", async () => {
+    Dimensions.set({ window: { ...window, width: 390, fontScale: 2 } });
+    await show("B08-fermer");
+    const [photo] = photos();
+    if (!photo) throw new Error("no photo");
+    expect(flat(photo).width).toBeUndefined();
+    expect(flat(photo).alignSelf).toBe("stretch");
+    expect(
+      within(photo)
+        .getAllByText(/./, { includeHiddenElements: true })
+        .map((one) => flat(one).fontSize),
+    ).toEqual([14, 14, 12]);
   });
 });

@@ -59,7 +59,7 @@ import { Screen } from "../ui/Screen.tsx";
 import { TextField } from "../ui/TextField.tsx";
 import { color, hairline, radius } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
-import { EntryPhoto } from "./Find.tsx";
+import { MediaHead } from "./Find.tsx";
 
 /** The currency as the formatter writes it after an amount ("F CFA", T48). */
 const CURRENCY = formatAmount(0).replace(/^0\s/u, "");
@@ -75,23 +75,30 @@ const entryOf = (product: Pick<ComposeProduct, "kind" | "id" | "title" | "image"
   ...(product.image ? { image: product.image } : {}),
 });
 
-/** The product's head: its badge, title and brand line beside its photo, or above it when the
- * text is large for the screen (as B05's families). */
+/** The product's head: its badge above, then its title and brand line beside its photo (part 3's
+ * F05, part 4's F12 and F24). `badgeInHead`: the badge over the title, beside the photo, as B07's
+ * preview draws it under the card's own badge (part 3's F22 to F24). */
 export function ProductHead({
   product,
+  badgeInHead = false,
 }: {
   product: Pick<ComposeProduct, "kind" | "id" | "title" | "image"> & { brand?: string | undefined };
+  badgeInHead?: boolean;
 }) {
-  const stacked = useStacked();
   const line = product.kind === "family" ? tb("compose.allBrands") : product.brand;
+  const badge = <Badge label={product.kind === "family" ? tb("find.family") : tb("compose.model")} />;
+  const head = (
+    <MediaHead photo={entryOf(product)}>
+      {badgeInHead ? badge : null}
+      <Txt variant="section">{product.title}</Txt>
+      {line ? <Txt variant="sub">{line}</Txt> : null}
+    </MediaHead>
+  );
+  if (badgeInHead) return head;
   return (
-    <View style={stacked ? styles.stack : styles.headRow}>
-      <View style={[styles.stack, !stacked && styles.grow]}>
-        <Badge label={product.kind === "family" ? tb("find.family") : tb("compose.model")} />
-        <Txt variant="section">{product.title}</Txt>
-        {line ? <Txt variant="sub">{line}</Txt> : null}
-      </View>
-      <EntryPhoto entry={entryOf(product)} size={stacked ? "wide" : "small"} />
+    <View style={styles.stack}>
+      {badge}
+      {head}
     </View>
   );
 }
@@ -917,7 +924,6 @@ const styles = StyleSheet.create({
   stack: { gap: 8 },
   grow: { flex: 1 },
   centred: { textAlign: "center" },
-  headRow: { flexDirection: "row", gap: 12, alignItems: "center" },
   private: { flexDirection: "row", alignItems: "center", gap: 8 },
   // « Visible uniquement par toi » around the budget (Publish.tsx's `PrivateBudget`).
   privateCard: {

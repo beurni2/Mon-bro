@@ -19,12 +19,12 @@ import { tb } from "../copy/index.ts";
 import type { Said } from "../requests/matchWords.ts";
 import type { PickupProduct, PickupView } from "../requests/pickupWords.ts";
 import { Button } from "../ui/Button.tsx";
-import { Badge, Card, FailurePanel, StatusCard, useStacked } from "../ui/Card.tsx";
+import { Badge, Card, FailurePanel, StatusCard } from "../ui/Card.tsx";
 import { CheckRow } from "../ui/Choice.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { color } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
-import { EntryPhoto } from "./Find.tsx";
+import { MediaHead } from "./Find.tsx";
 import { DateLine } from "./Publish.tsx";
 import { Deadline, PayCard, PickupCard } from "./Reservation.tsx";
 
@@ -72,22 +72,18 @@ type PageProps = {
   onRetry: () => void;
 };
 
-/** The product's head (F46, F49): its title, the branch, the condition with the quantity, and its
- * catalog photo labelled (T71). */
+/** The product's head (F46, F49; part 5's F07, F11): its title, the branch, the condition with the
+ * quantity, and its catalog photo labelled (T71). */
 export function ProductHead({ product }: { product: PickupProduct }) {
-  const stacked = useStacked();
   return (
-    <View style={stacked ? styles.stack : styles.headRow} testID="pickup-product">
-      <View style={[styles.stack, !stacked && styles.grow]}>
-        <Txt variant="section">{product.title}</Txt>
-        {product.lines.map((line, index) => (
-          <Txt key={index} variant="sub" style={index === 1 ? styles.semibold : undefined}>
-            {line}
-          </Txt>
-        ))}
-      </View>
-      <EntryPhoto entry={product.photo} size={stacked ? "wide" : "small"} />
-    </View>
+    <MediaHead photo={product.photo} testID="pickup-product">
+      <Txt variant="section">{product.title}</Txt>
+      {product.lines.map((line, index) => (
+        <Txt key={index} variant="sub" style={index === 1 ? styles.semibold : undefined}>
+          {line}
+        </Txt>
+      ))}
+    </MediaHead>
   );
 }
 
@@ -305,8 +301,6 @@ export function PickupPage(props: PageProps) {
 const styles = StyleSheet.create({
   badges: { flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "flex-start" },
   stack: { gap: 4 },
-  grow: { flex: 1 },
-  headRow: { flexDirection: "row", gap: 12, alignItems: "flex-start" },
   semibold: { fontWeight: "600" },
   digits: { letterSpacing: 8, color: color.forest },
 });

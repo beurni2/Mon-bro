@@ -34,7 +34,7 @@ export type BuyerAttribute = {
 };
 
 /** A catalog photo as B05 draws it: its kind and alternative text, and two of its derivatives, one
- * for the small box beside a family's title and one across a model's card (T52: a phone never
+ * for the small box in a product's head (`MediaHead`) and one across a model's card (T52: a phone never
  * fetches more pixels than it draws). */
 export type BuyerImage = { kind: "exact" | "representative"; alt: string; thumb: string; wide: string };
 
@@ -60,7 +60,7 @@ export type BuyerFamily = BuyerEntry & { kind: "family"; variants: BuyerEntry[] 
 /** Results per search: the first page is what B05 shows, best match first. */
 export const FOUND_AT_MOST = 20;
 
-/** The widest a photo is drawn, in points: the small box beside a family's title (`EntryPhoto`
+/** The widest a photo is drawn, in points: the image in a product head's small box (`EntryPhoto`
  * `small`), and a model's card on the widest phone B05 is drawn for. */
 const THUMB_POINTS = 92;
 const WIDE_POINTS = 360;

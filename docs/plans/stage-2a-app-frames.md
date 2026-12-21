@@ -15,6 +15,7 @@ Handoff 4 brought 195 app states `received 4` (parts 1, 3, 4, 5 and 6). One revi
 | 8.3c | `app/st2a-frames-conversations` | part 3's B09 conversation states (9): a conversation closed, a message hidden, contact details, a send not confirmed, not there, reporting, reported, a report not confirmed, no offer | part 3's F31 to F39 |
 | 8.4a | `app/st2a-frames-requests` | part 4's B08 states (20): the list, its history, the detail, its offers and conversations, managing a request (closing, reopening, extending, adding zones) and what stops it | part 4's F01 to F20 |
 | 8.4b | `app/st2a-frames-requests-edit` | part 4's B08 edit states (17): changing a published request | part 4's F21 to F37 |
+| 8.4h | `app/st2a-frames-photo-head` | the catalog product's head, as every frame draws it, on B05 to B09 and B22 to B24 | parts 1, 3, 4 and 5's `.mediahead` |
 | 8.4c | named when it starts | part 4's B08 suggestion states (8) | part 4's F38 to F45 |
 | 8.5 and 8.6 | named when each starts | Stage 2's states built from components: parts 5 (B22 to B24, B03, B29) and 6 (Espace Pro) | |
 
@@ -184,6 +185,25 @@ The product's photo box stays about 146 points wide where part 4 draws it at 104
 **New words (handoff 4's D6):** « Modification » (the badge of a changed field's new value) and « Marque du produit » (a new model's brand). « Avant » is the app's already (B09's offers), and « Photo de référence » (F32's row) its photo's label without « · privée ».
 
 **Not changed:** the suggestions (F38 to F45, 8.4c).
+
+## The catalog product's head: what changes (`app/st2a-frames-photo-head`)
+
+Every handoff 4 frame that names a catalog product draws one head (`.mediahead` in the parts' `style.css`, the later rule winning): a badge or label above it; then the title and its lines in a column beside the photo's 126-point column, their tops aligned; the photo under the words, across the card, when the text is large. The photo's box is 126 points wide, at least 128 tall, 8 points over and 4 beside its words, on a dashed 1-point edge in the control colour (#718577) over cream; « Photo du catalogue » and the kind's pill (« exacte », « représentative ») in 12 points, the pill on the surface with the control edge; « Visuel non disponible » in 12 points, regular, whatever the box.
+
+The app drew it six ways (B05's families; B06 to B08's product, `ProductHead` in `Compose.tsx`; B09's offer; B22's reservation and its list card; B23's and B24's purchase; B05's guided product row), with the badge or label in the words' column, the box as wide as its 14-point words (about 146 points), centred. Now:
+
+| Where | What changes |
+|---|---|
+| `src/screens/Find.tsx` | `MediaHead`, the one head; `KindTag`, the pill; `EntryPhoto`'s small box as above, its column 126 points times the text scale above 100 %, so « représentative » keeps its line at 130 % (past that the head stacks). Outside a head (`wide`, `full`): the same edge, pill and colours, the icon at 28, the caption at 12. |
+| B05's families, B06 to B08's product | The badge above the head (part 3's F01 and F05, part 4's F12 and F24). B07's preview keeps it over the title, beside the photo, under « Ce que les boutiques verront », as part 3's F22 to F24 draw it (`ProductHead` `badgeInHead`). |
+| B05's guided product row | Its label (« Famille du catalogue » or « Modèle ») above the head, as part 1's F03 draws « Produit »; the head as parts 3 to 5 draw it. Part 1's `style.css` still draws a 103-point column, centred: a difference on its rows. |
+| B09's offer, B22, B23, B24 | The shared head: the words 8 points apart (`.stack`), 12 between the stacked words and photo. |
+
+Left to their own parts, on their rows: Espace Pro's photo (`ProductPhoto`, part 6, 8.6); B23's ready state, which draws no head where part 5's F07 does (8.5); B22's « Neuf · quantité 1 » in semibold (part 5, 8.5); B09's offer detail in a card under « Modèle du catalogue » (part 3's F27, F28, F30); B05's model cards' 12-point words (`.modelsgrid`); the stacked photo's 180-point height (the app keeps 150).
+
+Tests: `tests/screens.test.tsx`, "the catalog product's head as handoff 4 draws it" (14): for B05, B06, B08 (F12, F24), B09, B22 (detail and list), B23 and B24, the words first then the photo, the column 126 points, at least 128 tall, tops aligned, and the badge before the row in its parent; B07's badge in the words' column; the guided row's label before its head; the placeholder's edge, sizes, colours and weights; 164 points at 130 %; at 200 % the photo across the card, its name and pill at 14 and its caption at 12. Eleven mutations each failed them.
+
+Snapshots: the `app` workflow's shots of every Lab state; read beside their frames: B05 / Résultats, Recherche invité, Corriger l'extraction; B06 / Modèle; B07 / Aperçu boutique, Publication impossible; B08 / Fermer, Vérifier les modifications; B09 / Offre, Trier; B22 / Ma réservation, Mes réservations; B23 / Contesté; B24 / Payé en boutique; at 320 points and 200 %.
 
 ## Tests, written first (`apps/mobile/tests/`)
 
