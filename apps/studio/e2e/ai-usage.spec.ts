@@ -171,7 +171,7 @@ test("Usage IA this month: F11's summary, its tables by mode and by model, the t
   await expect(page.locator("main")).not.toContainText(/F\sCFA|\bfrancs?\b/iu);
   await expect(page.locator("main ul.usage-narrow").first()).toBeHidden();
 
-  // The rail marks the page under Marchés, with S13's other pages beside it.
+  // Marchés' tabs mark the page, with S13's other pages beside it; the rail, Marchés.
   await expect(page.getByRole("link", { name: "Usage IA" })).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("link", { name: "Marchés" })).toHaveAttribute("data-section", "true");
   await expect(page.getByRole("link", { name: "Recherches sans résultat" })).toHaveAttribute(
@@ -585,6 +585,16 @@ test("S13's pages while they load, and the API not answering or refusing the req
   await shoot(page, "S13-catalogue-et-demande-indisponible", ["390", "1280"]);
 });
 
+/** From the skip link, Marchés' tabs one after the other, in their order. */
+async function tabThroughMarkets(page: Page): Promise<void> {
+  for (const name of ["Vue d’ensemble", "Géographie", "Usage IA", "Recherches sans résultat", "Catalogue et demande"]) {
+    await page.keyboard.press("Tab");
+    await expect(
+      page.getByRole("navigation", { name: "Rubriques de Marchés" }).getByRole("link", { name, exact: true }),
+    ).toBeFocused();
+  }
+}
+
 test("S13's pages from the keyboard alone: the period, the editor's links and the next page", async ({
   page,
   context,
@@ -594,6 +604,8 @@ test("S13's pages from the keyboard alone: the period, the editor's links and th
   await page.keyboard.press("Tab");
   await expect(page.getByRole("link", { name: "Aller au contenu" })).toBeFocused();
   await page.keyboard.press("Enter");
+  // Marchés' pages first, then the page's own controls.
+  await tabThroughMarkets(page);
   await page.keyboard.press("Tab");
   const period = page.getByRole("combobox", { name: "Période" });
   await expect(period).toBeFocused();
@@ -611,6 +623,7 @@ test("S13's pages from the keyboard alone: the period, the editor's links and th
   await expect(rows(page)).toHaveCount(2);
   await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
+  await tabThroughMarkets(page);
   for (const name of [
     `Ouvrir l’éditeur${NBSP}: ventilateur sur pied`,
     `Ouvrir l’éditeur${NBSP}: pagne wax hollandais`,

@@ -3,7 +3,7 @@
 import { OPERATIONS } from "@monbro/contracts";
 import { describe, expect, it } from "vitest";
 
-import { allows, roleNames, OPERATION_ROLES, settingsPage, type StudioOperation } from "./roles.ts";
+import { allows, knownRoles, roleNames, OPERATION_ROLES, type StudioOperation, type StudioRole } from "./roles.ts";
 
 describe("Studio's role map", () => {
   for (const [id, roles] of Object.entries(OPERATION_ROLES)) {
@@ -26,14 +26,9 @@ describe("Studio's role map", () => {
     for (const id of Object.keys(OPERATION_ROLES) as StudioOperation[]) expect(allows(null, id)).toBe(false);
   });
 
-  it("opens Paramètres on the first of its pages the viewer may read", () => {
-    expect(settingsPage(["admin"])).toBe("/parametres/interrupteurs");
-    expect(settingsPage(["admin", "finance"])).toBe("/parametres/interrupteurs");
-    expect(settingsPage(["finance"])).toBe("/parametres/ia/budget");
-    expect(settingsPage(["finance", "support"])).toBe("/parametres/ia/budget");
-    // None of them: the switches, whose page answers for its own roles.
-    expect(settingsPage(["support"])).toBe("/parametres/interrupteurs");
-    expect(settingsPage(null)).toBe("/parametres/interrupteurs");
+  it("keeps only the roles its map names, for the browser", () => {
+    expect(knownRoles(["admin", "finance"])).toEqual(["admin", "finance"]);
+    expect(knownRoles(["support", "owner" as StudioRole])).toEqual(["support"]);
   });
 
   it("names the roles in French, all of them or either", () => {

@@ -2,6 +2,7 @@
 // (ux §22; handoff 0's "12 / Retours d'état" sheet, "Chargement · squelette de liste"; F47's
 // layout), and the state in words for assistive technology.
 import { t } from "../../src/strings.ts";
+import { TabsBone } from "./tabs-bone.tsx";
 
 export default function Loading() {
   return (
@@ -9,6 +10,7 @@ export default function Loading() {
       <p className="visually-hidden">{t("overview.loading")}</p>
       <div className="page-head" aria-hidden="true">
         <span className="bone short" />
+        <TabsBone />
         <span className="bone title" />
         <span className="bone short" />
       </div>

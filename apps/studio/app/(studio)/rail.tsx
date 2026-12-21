@@ -1,19 +1,15 @@
 "use client";
-// The rail's built destinations: Marchés, the section F47 and F48 mark, and under it the pages
-// Stage 1 builds there: Géographie, and from Stage 2A S13's Usage IA, Recherches sans résultat and
-// Catalogue et demande (the web lane's Stage 2A plan, slice 3; handoff 4's F11 to F17); then
-// Catalogue, S02's proposals and merges (handoff 2's F32 to F37, F50 and F51); then Boutiques, S03's
-// verification queue (F38 to F44); then Paramètres, with S14's Interrupteurs (F45, F46, F56) and
-// Accès de l'équipe (F55) under it, and from Stage 2A S14's Modèles et consignes and Budget IA
-// between them (the web lane's Stage 2A plan, slice 2); Demandes et offres, S05's reported requests
-// (handoff 3's F09 to F11), after Boutiques; and Litiges, S04's buyer support (handoff 3's F01 to
-// F06), before Paramètres, in ux §01's order. Each is shown only to the roles that may read it
-// (src/roles.ts; ux §01: "Hide actions outside the operator's role"). The link to the page you're on
-// carries aria-current="page"; a page under it, "true"; a section stays marked on every page of it,
-// as F48 and F38 draw it.
+// The rail's built destinations, in ux §01's order: Marchés (the overview, F47 and F48), Catalogue
+// (S02), Boutiques (S03), Demandes et offres (S05), Litiges (S04) and Paramètres (S14), each shown
+// only to the roles that may read it (src/roles.ts; ux §01: "Hide actions outside the operator's
+// role"). A destination's own pages are tabs above its pages' titles (./destination-tabs.tsx;
+// handoff 4's part 2 notes, "Place des nouvelles pages"), so the rail lists the destinations alone.
+// The link to the page you're on carries aria-current="page"; a page under it, "true"; a destination
+// stays marked on every page of it, as F48 and F38 draw it.
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+import { placeOf } from "../../src/destinations.ts";
 import { t } from "../../src/strings.ts";
 import { Icon } from "../icons.tsx";
 
@@ -23,47 +19,21 @@ function current(pathname: string, href: string): "page" | "true" | undefined {
 }
 
 export function RailLinks({
-  geography,
-  aiUsage,
-  unmet,
-  measures,
   catalog,
   shops,
   requests,
   support,
-  switches,
-  aiModels,
-  aiBudget,
-  team,
   settings,
 }: {
-  readonly geography: boolean;
-  readonly aiUsage: boolean;
-  readonly unmet: boolean;
-  readonly measures: boolean;
   readonly catalog: boolean;
   readonly shops: boolean;
   readonly requests: boolean;
   readonly support: boolean;
-  readonly switches: boolean;
-  readonly aiModels: boolean;
-  readonly aiBudget: boolean;
-  readonly team: boolean;
-  /** Paramètres' first page the viewer may read (src/roles.ts settingsPage). */
-  readonly settings: string;
+  /** Paramètres' first page the viewer may read (src/destinations.ts settingsPage), or null for none. */
+  readonly settings: string | null;
 }) {
   const pathname = usePathname();
-  const inMarkets =
-    pathname === "/" ||
-    pathname === "/geographie" ||
-    pathname.startsWith("/geographie/") ||
-    pathname.startsWith("/marches/");
-  const markets = [
-    { shown: geography, href: "/geographie", label: "nav.geography" },
-    { shown: aiUsage, href: "/marches/usage-ia", label: "nav.aiUsage" },
-    { shown: unmet, href: "/marches/recherches-sans-resultat", label: "nav.unmet" },
-    { shown: measures, href: "/marches/catalogue-et-demande", label: "nav.measures" },
-  ] as const;
+  const inMarkets = placeOf(pathname)?.destination.key === "markets";
   return (
     <ul>
       <li>
@@ -77,19 +47,6 @@ export function RailLinks({
           <Icon name="markets" />
           {t("nav.markets")}
         </Link>
-        {markets.some(({ shown }) => shown) ? (
-          <ul className="rail-sub">
-            {markets.map(({ shown, href, label }) =>
-              shown ? (
-                <li key={href}>
-                  <Link href={href} prefetch={false} aria-current={current(pathname, href)} className="rail-subitem">
-                    {t(label)}
-                  </Link>
-                </li>
-              ) : null,
-            )}
-          </ul>
-        ) : null}
       </li>
       {catalog ? (
         <li>
@@ -147,7 +104,7 @@ export function RailLinks({
           </Link>
         </li>
       ) : null}
-      {switches || aiModels || aiBudget || team ? (
+      {settings !== null ? (
         <li>
           <Link
             href={settings}
@@ -159,56 +116,6 @@ export function RailLinks({
             <Icon name="settings" />
             {t("nav.settings")}
           </Link>
-          <ul className="rail-sub">
-            {switches ? (
-              <li>
-                <Link
-                  href="/parametres/interrupteurs"
-                  prefetch={false}
-                  aria-current={current(pathname, "/parametres/interrupteurs")}
-                  className="rail-subitem"
-                >
-                  {t("nav.switches")}
-                </Link>
-              </li>
-            ) : null}
-            {aiModels ? (
-              <li>
-                <Link
-                  href="/parametres/ia/modeles"
-                  prefetch={false}
-                  aria-current={current(pathname, "/parametres/ia/modeles")}
-                  className="rail-subitem"
-                >
-                  {t("nav.aiModels")}
-                </Link>
-              </li>
-            ) : null}
-            {aiBudget ? (
-              <li>
-                <Link
-                  href="/parametres/ia/budget"
-                  prefetch={false}
-                  aria-current={current(pathname, "/parametres/ia/budget")}
-                  className="rail-subitem"
-                >
-                  {t("nav.aiBudget")}
-                </Link>
-              </li>
-            ) : null}
-            {team ? (
-              <li>
-                <Link
-                  href="/parametres/droits"
-                  prefetch={false}
-                  aria-current={current(pathname, "/parametres/droits")}
-                  className="rail-subitem"
-                >
-                  {t("nav.team")}
-                </Link>
-              </li>
-            ) : null}
-          </ul>
         </li>
       ) : null}
     </ul>

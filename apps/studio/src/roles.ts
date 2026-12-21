@@ -104,15 +104,13 @@ export function allows(roles: readonly StudioRole[] | null, operation: StudioOpe
   return roles.some((role) => permitted.includes(role));
 }
 
-/** Paramètres' first page the viewer may read, in the rail's order (ux §01): S14's switches, then
- * Modèles et consignes, then Budget IA (finance reads the budget alone); Accès de l'équipe, admin's
- * as the switches are, is never first. Unknown roles, and roles with none of these pages, open the
- * switches, whose page answers for its own roles (T6). */
-export function settingsPage(roles: readonly StudioRole[] | null): string {
-  if (allows(roles, "listFeatureSwitches")) return "/parametres/interrupteurs";
-  if (allows(roles, "getStudioAiModels")) return "/parametres/ia/modeles";
-  if (allows(roles, "getStudioAiBudget")) return "/parametres/ia/budget";
-  return "/parametres/interrupteurs";
+/** Every role Studio's map names. */
+const KNOWN: ReadonlySet<string> = new Set(Object.values(OPERATION_ROLES).flat());
+
+/** The roles Studio's map names, for what goes to the browser (T9): nothing else the overview
+ * might hold. */
+export function knownRoles(roles: readonly StudioRole[]): readonly StudioRole[] {
+  return roles.filter((role) => KNOWN.has(role));
 }
 
 const ALL = new Intl.ListFormat("fr-FR", { style: "long", type: "conjunction" });

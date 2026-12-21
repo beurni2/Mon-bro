@@ -36,7 +36,6 @@ import { CircleCard } from "../../../circle-card.tsx";
 import { PageHead } from "../../../head.tsx";
 import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
-import { CatalogSections } from "../../sections.tsx";
 import { RetryFlow } from "./flow.tsx";
 import { unsent } from "./steps.ts";
 
@@ -87,7 +86,6 @@ export default async function IndexingJobPage({ params }: { readonly params: Pro
     return (
       <>
         <PageHead {...head} title={t("indexing.job.pageTitle")} />
-        <CatalogSections current="indexing" />
         <StatusPanel tone="critical" title={t("indexing.job.unavailableTitle")} role="alert">
           {!result.ok && result.kind === "error" ? (
             <>
@@ -144,7 +142,6 @@ export default async function IndexingJobPage({ params }: { readonly params: Pro
           <p className="secondary">{t("common.refreshed", { time: when(answeredAt) })}</p>
         )}
       </PageHead>
-      <CatalogSections current="indexing" />
       <div className="recordgrid">
         <div className="stack">
           <StateCard job={job} when={when} />
@@ -258,7 +255,6 @@ function JobNotFound({ head }: { readonly head: { readonly section: string; read
   return (
     <>
       <PageHead {...head} title={t("indexing.job.notFoundTitle")} />
-      <CatalogSections current="indexing" />
       <CircleCard id="not-found" icon="info" tone="neutral" title={t("indexing.job.notFoundTitle")}>
         <p>{t("indexing.job.notFound")}</p>
         <Link className="link-button" href={LIST} prefetch={false}>

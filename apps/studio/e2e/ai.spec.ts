@@ -57,9 +57,11 @@ test("Modèles et consignes: one model per role and each mode's versions, read o
   await expect(page.getByRole("region", { name: "Lecture seule" })).toContainText("évaluée puis approuvée");
   // The test adapter isn't answering here, and the page holds no control.
   await expect(page.getByRole("status", { name: "Adaptateur de test" })).toHaveCount(0);
+  // No button and no form of the page's own: the page selector's, hidden from 960 points, apart.
   await expect(page.locator("main").getByRole("button")).toHaveCount(0);
-  await expect(page.locator("main form")).toHaveCount(0);
-  // The rail marks the page under Paramètres.
+  await expect(page.locator("main form:not(.page-picker-form)")).toHaveCount(0);
+  await expect(page.locator('main form.page-picker-form[action="/rubrique"]')).toBeHidden();
+  // Paramètres' tabs mark the page; the rail, Paramètres.
   await expect(page.getByRole("link", { name: "Modèles et consignes" })).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("link", { name: "Paramètres" })).toHaveAttribute("aria-current", "true");
   await expect(page.getByRole("link", { name: "Budget IA" })).toHaveAttribute("href", "/parametres/ia/budget");

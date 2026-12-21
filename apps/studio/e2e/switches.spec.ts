@@ -79,7 +79,7 @@ test("the switches list every feature from the widest scope to the narrowest, wi
   const dev = page.getByRole("region", { name: "Environnement dev" }).first();
   await expect(dev).toContainText(/Participations\spayantes\ssimulées\s*Désactivées/u);
   await expect(dev).toContainText("Partenaire simulé · transactions de test uniquement.");
-  // The rail marks the page under Paramètres.
+  // Paramètres' tabs mark the page; the rail, Paramètres.
   await expect(page.getByRole("link", { name: "Interrupteurs" })).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("link", { name: "Paramètres" })).toHaveAttribute("data-section", "true");
   await expect(page.getByRole("link", { name: "Accès de l’équipe" })).toHaveAttribute("href", "/parametres/droits");

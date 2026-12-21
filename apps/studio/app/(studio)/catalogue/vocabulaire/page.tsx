@@ -40,7 +40,6 @@ import { CircleCard } from "../../circle-card.tsx";
 import { PageHead } from "../../head.tsx";
 import { Refused } from "../../refused.tsx";
 import { StatusPanel } from "../../status.tsx";
-import { CatalogSections } from "../sections.tsx";
 
 export const metadata: Metadata = { title: t("vocabulary.title") };
 
@@ -89,7 +88,6 @@ export default async function VocabularyPage({
     return (
       <>
         <PageHead {...head} title={t("vocabulary.title")} />
-        <CatalogSections current="vocabulary" />
         <StatusPanel tone="critical" title={t("vocabulary.unavailableTitle")} role="alert">
           {!result.ok && result.kind === "error" ? (
             <>
@@ -125,7 +123,6 @@ export default async function VocabularyPage({
           </p>
         )}
       </PageHead>
-      <CatalogSections current="vocabulary" />
       <Filters filters={filters} any={any} />
       {roles === null || allows(roles, "createStudioVocabularyTerm") ? (
         <Link className="secondary-button wide-button" href="/catalogue/vocabulaire/nouveau" prefetch={false}>

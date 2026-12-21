@@ -44,7 +44,6 @@ import { PageHead } from "../../head.tsx";
 import { Refused } from "../../refused.tsx";
 import { CircleCard } from "../../circle-card.tsx";
 import { StatusPanel } from "../../status.tsx";
-import { CatalogSections } from "../sections.tsx";
 
 export const metadata: Metadata = { title: t("catalog.entries.listTitle") };
 
@@ -93,7 +92,6 @@ export default async function CatalogListPage({
     return (
       <>
         <PageHead section={section} badge={badge} title={title} />
-        <CatalogSections current="references" />
         <StatusPanel tone="critical" title={t("catalog.entries.unavailableTitle")} role="alert">
           {result.kind === "error" ? (
             <>
@@ -126,7 +124,6 @@ export default async function CatalogListPage({
       <PageHead section={section} badge={badge} title={title}>
         <p className="secondary">{sub}</p>
       </PageHead>
-      <CatalogSections current="references" />
       {roles === null || allows(roles, "createCatalogFamily") ? (
         <Link className="secondary-button" href="/catalogue/produits/nouvelle-famille" prefetch={false}>
           {t("catalog.entries.create.newFamily")}

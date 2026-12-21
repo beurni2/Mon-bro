@@ -15,7 +15,6 @@ import { environmentBadge, viewerRoles } from "../../../../../src/viewer.ts";
 import { PageHead } from "../../../head.tsx";
 import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
-import { CatalogSections } from "../../sections.tsx";
 import { PhotoUpload } from "./upload.tsx";
 
 export const metadata: Metadata = { title: t("photos.upload.title") };
@@ -43,7 +42,6 @@ export default async function NewPhotoPage() {
       <PageHead section={section} badge={badge} title={t("photos.upload.title")}>
         <p className="secondary">{t("photos.upload.sub")}</p>
       </PageHead>
-      <CatalogSections current="photos" />
       {storageOrigin() === null ? (
         <StatusPanel tone="critical" title={t("photos.upload.unconfiguredTitle")} role="alert">
           <p>{t("photos.upload.unconfigured")}</p>

@@ -2,6 +2,7 @@
 // term's fields and the reason that nothing can be pressed in (ux §22; handoff 0's "12 / Retours
 // d'état" sheet), and the state in words for assistive technology.
 import { t } from "../../../../src/strings.ts";
+import { TabsBone } from "../../tabs-bone.tsx";
 
 export function FormLoading() {
   return (
@@ -9,6 +10,7 @@ export function FormLoading() {
       <p className="visually-hidden">{t("vocabulary.form.loading")}</p>
       <div className="page-head" aria-hidden="true">
         <span className="bone short" />
+        <TabsBone />
         <span className="bone title" />
       </div>
       <div className="recordgrid" aria-hidden="true">

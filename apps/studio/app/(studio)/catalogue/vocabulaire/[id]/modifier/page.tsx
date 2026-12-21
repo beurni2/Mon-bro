@@ -30,7 +30,6 @@ import { CircleCard } from "../../../../circle-card.tsx";
 import { PageHead } from "../../../../head.tsx";
 import { Refused } from "../../../../refused.tsx";
 import { StatusPanel } from "../../../../status.tsx";
-import { CatalogSections } from "../../../sections.tsx";
 import { EditTermForm } from "../../term-form.tsx";
 
 export const metadata: Metadata = { title: t("vocabulary.form.save.title") };
@@ -89,7 +88,6 @@ export default async function EditTermPage({ params }: { readonly params: Promis
     return (
       <>
         <PageHead {...head} title={t("vocabulary.form.save.title")} />
-        <CatalogSections current="vocabulary" />
         <StatusPanel tone="critical" title={t("vocabulary.form.unavailableTitle")} role="alert">
           {first !== undefined && first.kind === "error" ? (
             <>
@@ -112,7 +110,6 @@ export default async function EditTermPage({ params }: { readonly params: Promis
     return (
       <>
         <PageHead {...head} title={t("vocabulary.form.save.title")} />
-        <CatalogSections current="vocabulary" />
         <CircleCard id="retired" icon="info" tone="neutral" title={t("vocabulary.term.retiredTitle")}>
           <p>{t("vocabulary.form.save.retired")}</p>
           <Link className="link-button" href={termHref(term.id)} prefetch={false}>
@@ -128,7 +125,6 @@ export default async function EditTermPage({ params }: { readonly params: Promis
       // A term read at another version starts the form again from it.
       key={`${term.id}@${String(term.version)}`}
       head={head}
-      sections={<CatalogSections current="vocabulary" />}
       term={{ id: term.id, kind: term.kind, ...startOf(term) }}
       categories={formCategories(categories.data.items)}
       roles={roles}
@@ -142,7 +138,6 @@ function NotFound({ head }: { readonly head: { readonly section: string; readonl
   return (
     <>
       <PageHead {...head} title={t("vocabulary.term.notFoundTitle")} />
-      <CatalogSections current="vocabulary" />
       <CircleCard id="not-found" icon="info" tone="neutral" title={t("vocabulary.term.notFoundTitle")}>
         <p>{t("vocabulary.term.notFound")}</p>
         <Link className="link-button" href={LIST} prefetch={false}>

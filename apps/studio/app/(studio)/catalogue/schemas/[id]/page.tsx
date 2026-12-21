@@ -32,7 +32,6 @@ import { CircleCard } from "../../../circle-card.tsx";
 import { PageHead } from "../../../head.tsx";
 import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
-import { CatalogSections } from "../../sections.tsx";
 import { CategoryTree } from "../tree.tsx";
 import { ForgetDone } from "./forget-done.tsx";
 import { startPublish } from "./publish.ts";
@@ -90,7 +89,6 @@ export default async function CategoryPage({
       <PageHead section={section} badge={badge} title={title}>
         <p className="secondary">{t("catalog.schemas.sub")}</p>
       </PageHead>
-      <CatalogSections current="schemas" />
     </>
   );
   const back = (

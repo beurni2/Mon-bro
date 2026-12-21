@@ -36,7 +36,6 @@ import { Icon } from "../../../icons.tsx";
 import { PageHead } from "../../head.tsx";
 import { Refused } from "../../refused.tsx";
 import { StatusPanel } from "../../status.tsx";
-import { CatalogSections } from "../sections.tsx";
 import { PhotoSquare } from "./photo-square.tsx";
 
 export const metadata: Metadata = { title: t("photos.library.title") };
@@ -95,7 +94,6 @@ export default async function PhotoLibraryPage({
         <PageHead section={section} badge={badge} title={title}>
           <p className="secondary">{t("photos.library.sub")}</p>
         </PageHead>
-        <CatalogSections current="photos" />
         <StatusPanel tone="critical" title={t("photos.library.unavailableTitle")} role="alert">
           {!result.ok && result.kind === "error" ? (
             <>
@@ -135,7 +133,6 @@ export default async function PhotoLibraryPage({
         <p className="secondary">{t("photos.library.sub")}</p>
         {refreshed === null ? null : <p className="secondary">{refreshed}</p>}
       </PageHead>
-      <CatalogSections current="photos" />
       <div className="actions-row">{add}</div>
       <nav aria-labelledby="by-state" className="filter-set">
         <p id="by-state" className="secondary">
