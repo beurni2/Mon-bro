@@ -32,7 +32,7 @@ import { editIntent, intentQuery, stateNow } from "../api/intents.ts";
 import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
 import { retryable } from "../api/query.ts";
-import { buyerSearchQuery, categorySchemaQuery, composeEntryQuery, familyQuery } from "../api/requests.ts";
+import { buyerImage, buyerSearchQuery, categorySchemaQuery, composeEntryQuery, familyQuery } from "../api/requests.ts";
 import type { IntentBody, IntentChangeBody } from "../api/shapes.ts";
 import { tb } from "../copy/index.ts";
 import { failureOf } from "../prefs/save.ts";
@@ -158,8 +158,6 @@ export function EditScreen() {
   const [problems, setProblems] = useState<readonly Problem[]>([]);
   const [tried, setTried] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  // "Tu n’as rien modifié.", said at each press that found nothing changed.
-  const [nothing, setNothing] = useState(0);
   const [leaving, setLeaving] = useState(false);
   // Each time the question opens, for a screen reader.
   const [leaves, setLeaves] = useState(0);
@@ -209,7 +207,6 @@ export function EditScreen() {
     setStop(next ? { stop: next, turn: turn.current } : null);
   };
   useAnnounce(stop ? `${stop.stop.kind}:${String(stop.turn)}` : null, stop ? stopWords(stop.stop) : "");
-  useAnnounce(nothing > 0 ? `nothing:${String(nothing)}` : null, tb("edit.nothing"));
   useAnnounce(step === "review" ? `review:${String(attempt)}` : null, tb("edit.reviewTitle"));
   useAnnounce(step === "product" ? `product:${String(choosings)}` : null, tb("edit.productTitle"));
   useAnnounce(step === "family" ? `family:${String(families)}` : null, tb("find.precise"));
@@ -235,7 +232,6 @@ export function EditScreen() {
     const typed = was && next.budget !== was.budget ? { ...next, budgetFor: next.quantity } : next;
     termsNow.current = typed;
     setEdit((now) => ({ opened: now?.opened ?? opened, terms: typed, productId: now?.productId ?? null }));
-    setNothing(0);
     if (tried) setProblems(problemsOf(typed, open, needed));
   };
   // A photo arriving later goes through the screen as it is then, not as it was when picked.
@@ -264,7 +260,6 @@ export function EditScreen() {
       terms: termsNow.current ?? was?.terms ?? null,
       productId: chosenId === opened.product.entry_id ? null : chosenId,
     }));
-    setNothing(0);
     setTried(false);
     setProblems([]);
     setPicks((was) => was + 1);
@@ -611,6 +606,19 @@ export function EditScreen() {
           onChangeProduct={leave}
           onChooseProduct={openProduct}
           chosen={newProduct}
+          // The request's own product, gone from the catalog (part 4's F33); a product chosen in
+          // the edit that left it since is only named by its notice.
+          product={
+            newProduct
+              ? undefined
+              : {
+                  kind: opened.product.kind,
+                  id: opened.product.entry_id,
+                  title: opened.product.title,
+                  brand: opened.product.brand,
+                  image: opened.product.image ? buyerImage(opened.product.image) : undefined,
+                }
+          }
         />
       </>
     );
@@ -632,6 +640,8 @@ export function EditScreen() {
           offers={opened.offers_received}
           held={holding !== null}
           before={newProduct ? opened.product.title : null}
+          brandsDropped={newProduct && opened.product.kind === "family" && product.kind === "variant"}
+          zones={opened.zones.map((zone) => zone.name)}
           onProduct={openProduct}
           contact={shown.description !== undefined && seemsToHoldContact(shown.description)}
           lower={lowersBudget(shown, base)}
@@ -649,7 +659,14 @@ export function EditScreen() {
     <>
       {options}
       <ComposeForm
-        edit={{ nothing: nothing > 0 }}
+        // Held, « Tu n’as rien modifié. » above it, while nothing differs (part 4's F21). A field
+        // that doesn't read (a quantity cleared, a budget with cents) leaves the change without it:
+        // that's not nothing, and the press says what's wrong.
+        edit={{
+          nothing: !changed && !pending && problemsOf(terms, open, needed).length === 0,
+          reference: opened.reference,
+          revision: opened.revision,
+        }}
         onBack={leave}
         product={product}
         open={open}
@@ -676,10 +693,7 @@ export function EditScreen() {
           setProblems(found);
           setAttempt((was) => was + 1);
           if (found.length > 0) return;
-          if (!changed) {
-            setNothing((was) => was + 1);
-            return;
-          }
+          if (!changed) return;
           // A stop said about an earlier edit doesn't speak of this one.
           if (!holding) say(null);
           setStep("review");

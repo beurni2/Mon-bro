@@ -1775,15 +1775,13 @@ const ask = (which: "close" | "reopen") => (
   </WithTabs>
 );
 
-/** Part 4f: Ben's request edited (built from components): the form on its terms, then the review of
- * a material edit (2 televisions, 4K preferred), of a lower budget alone, and of a description that
- * holds the fixtures' phone number. */
+/** Part 4f: Ben's request edited, as handoff 4's part 4 draws it (F21 to F37): the form on its
+ * terms, then the review of a material edit (2 televisions), of 4K required, of a lower budget
+ * alone, of a reference photo added, and of a description that holds the fixtures' phone number. */
 const editBase: Terms = labCompose.terms;
-const editMaterial: Terms = {
-  ...labCompose.terms,
-  quantity: "2",
-  answers: { resolution: { value: "uhd_4k", required: false } },
-};
+const editMaterial: Terms = { ...labCompose.terms, quantity: "2" };
+const editNone: Terms = { ...labCompose.terms, answers: { resolution: { value: "uhd_4k", required: true } } };
+const editPhoto: Terms = { ...labCompose.terms, photoId: "upl_lab_reference" };
 const editReview = (terms: Terms, props: Partial<EditReviewProps> = {}) => (
   <WithTabs active="recherches">
     <EditReview
@@ -1805,22 +1803,24 @@ const editReview = (terms: Terms, props: Partial<EditReviewProps> = {}) => (
       onSave={noop}
       onRetry={noop}
       onSee={noop}
+      zones={labMine.intent.zones.map((zone) => zone.name)}
       {...props}
     />
   </WithTabs>
 );
 
-/** Part 4g (built from components): Ben's request moved from the family to the Hisense model, his
- * 4K preference kept (the model asks it too); B05 inside the edit, with the request's own zones and
- * no count. */
+/** Part 4g: Ben's request moved from the family to the Hisense model, as F36 draws it (its
+ * resolution left at « Je ne sais pas »); B05 inside the edit, with the request's own zones and no
+ * count. */
 const editModelBase: Terms = { ...labCompose.terms, entryId: labCompose.model.id };
-const editModel: Terms = { ...editModelBase, answers: { resolution: { value: "uhd_4k", required: false } } };
+const editModel: Terms = editModelBase;
 const newProductReview = (props: Partial<EditReviewProps> = {}) =>
   editReview(editModel, {
     product: labCompose.model,
     base: editModelBase,
     change: changeOf(labCompose.model, labCompose.open, editModelBase, editModel, labCompose.family.version, true),
     before: labCompose.family.title,
+    brandsDropped: true,
     ...props,
   });
 
@@ -2113,21 +2113,27 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     request({ state: "expired", offers_received: 2, server_time: labMine.expiredRead }, undefined, {
       notice: { kind: "noneNow" },
     }),
-  "B08-modifier": () => <WithTabs active="recherches">{compose({ edit: { nothing: false } })}</WithTabs>,
+  "B08-modifier": () => (
+    <WithTabs active="recherches">
+      {compose({
+        edit: { nothing: true, reference: labMine.intent.reference, revision: labMine.intent.revision },
+      })}
+    </WithTabs>
+  ),
   "B08-verifier-modifications": () => editReview(editMaterial),
   "B08-verifier-budget": () => editReview({ ...editBase, budget: "120000" }, { lower: true }),
   "B08-modification-coordonnees": () => editReview({ ...editBase, description: labPublish.contact }, { contact: true }),
   "B08-recherche-modifiee": () => (
     <WithTabs active="recherches">
       <EditDoneScreen
-        done={{ revision: 2, material: true, offers: 3, reconfirm: 2, withdrawn: 1, known: true }}
+        done={{ revision: 2, material: true, offers: 2, reconfirm: 2, withdrawn: 0, known: true }}
         onSee={noop}
       />
     </WithTabs>
   ),
   "B08-modification-non-confirmee": () => editReview(editMaterial, { stop: { kind: "lost" }, held: true }),
   "B08-modification-recherche-changee": () => editReview(editMaterial, { stop: { kind: "changed" } }),
-  "B08-modification-photo-indisponible": () => editReview(editMaterial, { stop: { kind: "photoGone" } }),
+  "B08-modification-photo-indisponible": () => editReview(editPhoto, { stop: { kind: "photoGone" } }),
   "B08-modification-recherche-expiree": () => editReview(editMaterial, { stop: { kind: "expired" } }),
   "B08-modification-impossible": () => (
     <WithTabs active="recherches">
@@ -2143,6 +2149,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
         onRetry={noop}
         onChangeProduct={noop}
         onChooseProduct={noop}
+        product={labCompose.family}
       />
     </WithTabs>
   ),
@@ -2161,7 +2168,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   ),
   "B08-verifier-nouveau-produit": () => newProductReview(),
   "B08-modification-nouveau-produit-retire": () => newProductReview({ stop: { kind: "productGone" } }),
-  "B08-modification-sans-boutique": () => editReview(editMaterial, { stop: { kind: "none" } }),
+  "B08-modification-sans-boutique": () => editReview(editNone, { stop: { kind: "none" } }),
   "B08-abandonner-modifications": () => (
     <WithTabs active="recherches">
       <EditLeave onDrop={noop} onStay={noop} />

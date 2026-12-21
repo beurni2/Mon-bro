@@ -1,7 +1,7 @@
 // Every Lab state renders from its fixtures, every control has a role and a name (T51), no
 // placeholder is left unfilled, and B02 shows the number only by its last two digits once it's
 // sent (T13).
-import { formatFullDateTime } from "@monbro/domain/format";
+import { formatAmount, formatFullDateTime } from "@monbro/domain/format";
 import { act, fireEvent, render, screen, within, type RenderResult } from "@testing-library/react-native";
 import { AccessibilityInfo, Dimensions, StyleSheet, TextInput, type StyleProp, type ViewStyle } from "react-native";
 import type { TestInstance } from "test-renderer";
@@ -20,6 +20,7 @@ import { SignInNumber, type SignInNumberProps } from "../src/screens/SignInNumbe
 import { pairs } from "../src/ui/fields.ts";
 import { fitScale, roomOf, tabColumns, TabBarView, type TabItem } from "../src/ui/TabBar.tsx";
 import { buyerTabs, proTabs } from "../src/nav/tabs.ts";
+import { ICONS } from "../src/ui/Icon.tsx";
 import { color } from "../src/ui/theme.ts";
 import { LabMark } from "../src/ui/Screen.tsx";
 
@@ -1460,6 +1461,163 @@ describe("B08's list, detail and managing rebuilt from handoff 4's part 4 (slice
     expect(at("request-read-at")).toBeLessThan(at("request-version"));
     expect(held("manage-retry")).toBe(false);
     for (const id of COMMANDS) expect([id, held(id)]).toEqual([id, true]);
+  });
+});
+
+describe("B08's edit rebuilt from handoff 4's part 4 (slice 8.4b)", () => {
+  const held = (id: string) =>
+    (screen.getByTestId(id).props.accessibilityState as { disabled?: boolean } | undefined)?.disabled === true;
+  const style = (id: string) => StyleSheet.flatten(screen.getByTestId(id).props.style as StyleProp<ViewStyle>);
+  /** An outlined button (handoff 0's secondary), not a text button or a link. */
+  const outlined = { borderColor: color.forest, backgroundColor: color.surface };
+  const neutral = { borderLeftColor: color.control };
+  /** Where a testID first shows in the screen as drawn, top to bottom. */
+  const at = (id: string) => JSON.stringify(screen.toJSON()).indexOf(`"testID":"${id}"`);
+  /** Whether a button draws the refresh arrow, which only a try again takes. */
+  const refreshes = (id: string) => {
+    const draws = (node: TestInstance | string): boolean =>
+      typeof node !== "string" && ((node.props as { d?: unknown }).d === ICONS.refresh || node.children.some(draws));
+    return draws(screen.getByTestId(id));
+  };
+
+  test("the form: its reference under the intro, the brand after what the product fixes, « Vérifier » held while nothing changed (F21)", async () => {
+    await show("B08-modifier");
+    expect(at("edit-reference")).toBeLessThan(at("compose-product"));
+    expect(screen.getByTestId("edit-reference").props.children).toContain("version 1");
+    const firstFixed = JSON.stringify(screen.toJSON()).search(/"testID":"compose-fixed-/u);
+    expect(firstFixed).toBeGreaterThan(-1);
+    expect(firstFixed).toBeLessThan(at("compose-brand"));
+    expect(at("edit-nothing")).toBeLessThan(at("edit-next"));
+    expect(held("edit-next")).toBe(true);
+  });
+
+  test("B06 keeps the brand first (part 3's F05)", async () => {
+    await show("B06-etape-1");
+    const firstFixed = JSON.stringify(screen.toJSON()).search(/"testID":"compose-fixed-/u);
+    expect(at("compose-brand")).toBeLessThan(firstFixed);
+  });
+
+  test("leaving: « Continuer à modifier » over « Abandonner mes modifications », outlined (F22)", async () => {
+    await show("B08-abandonner-modifications");
+    expect(at("edit-leave-stay")).toBeLessThan(at("edit-leave-drop"));
+    expect(style("edit-leave-stay")).toMatchObject({ backgroundColor: color.forest });
+    expect(style("edit-leave-drop")).toMatchObject(outlined);
+  });
+
+  test("a description with contact details: offers kept, a neutral note, the description before and after, the budget apart (F23)", async () => {
+    await show("B08-modification-coordonnees");
+    expect(style("edit-minor")).toMatchObject({ borderLeftColor: color.forest });
+    expect(style("edit-contact")).toMatchObject(neutral);
+    expect(screen.getByTestId("edit-change-description-before").props.children).toBe(
+      "Je cherche un téléviseur neuf de 43 pouces, Smart TV avec Wi-Fi.",
+    );
+    expect(screen.queryByTestId("edit-description")).toBeNull();
+    expect(at("edit-change-description")).toBeLessThan(at("edit-zones"));
+    expect(at("edit-changes")).toBeLessThan(at("private-budget"));
+    expect(held("edit-save")).toBe(false);
+    expect(held("edit-keep-editing")).toBe(false);
+  });
+
+  test("a material edit: a neutral notice, the quantity before and after under the product, then every condition (F24)", async () => {
+    await show("B08-verifier-modifications");
+    expect(style("edit-material")).toMatchObject(neutral);
+    expect(at("edit-product")).toBeLessThan(at("edit-change-quantity"));
+    expect(at("edit-change-quantity")).toBeLessThan(at("edit-terms-quantity"));
+    expect(screen.getByTestId("edit-change-quantity-before").props.children).toBe("1");
+    expect(screen.getByTestId("edit-change-quantity-after").props.children).toBe("2");
+    expect(StyleSheet.flatten(screen.getByTestId("edit-change-quantity-before").props.style)).toMatchObject({
+      textDecorationLine: "line-through",
+    });
+    expect(screen.getByTestId("edit-description")).toBeTruthy();
+    expect(screen.getByText(tb("compose.budgetFor", { count: "2" }))).toBeTruthy();
+  });
+
+  test("a lower budget: the budget before struck, then the new one, and the lock note (F25)", async () => {
+    await show("B08-verifier-budget");
+    expect(screen.getByTestId("private-budget-before").props.children).toBe(formatAmount(150_000));
+    expect(at("private-budget-before")).toBeLessThan(at("private-budget-amount"));
+    expect(screen.getByText(tb("edit.lowerBudget"))).toBeTruthy();
+    // Nothing shops read changes: no « Ce qui change ».
+    expect(screen.queryByTestId("edit-changes")).toBeNull();
+  });
+
+  test("saved: what the offers become, then the new version under them (F26)", async () => {
+    await show("B08-recherche-modifiee");
+    expect(screen.getByTestId("edit-done-line-0").props.children).toBe(tb("edit.doneReconfirm", { count: "2" }));
+    expect(screen.queryByTestId("edit-done-line-1")).toBeNull();
+    expect(at("edit-done-line-0")).toBeLessThan(at("edit-done-version"));
+  });
+
+  test("an answer lost: the notice's « Réessayer » the one way; the save and the form held (F27)", async () => {
+    await show("B08-modification-non-confirmee");
+    expect(style("edit-stop-lost")).toMatchObject(neutral);
+    expect(at("edit-stop-lost")).toBeLessThan(at("edit-material"));
+    expect(style("edit-retry")).toMatchObject(outlined);
+    expect(refreshes("edit-retry")).toBe(true);
+    expect(held("edit-retry")).toBe(false);
+    expect(held("edit-save")).toBe(true);
+    expect(held("edit-keep-editing")).toBe(true);
+  });
+
+  test.each(["B08-modification-recherche-changee", "B08-modification-recherche-expiree"])(
+    "%s: « Voir ma recherche » in the notice, no way back into the form (F28, F29)",
+    async (id) => {
+      await show(id);
+      expect(style("edit-stop-see")).toMatchObject(outlined);
+      expect(refreshes("edit-stop-see")).toBe(false);
+      expect(held("edit-save")).toBe(true);
+      expect(screen.queryByTestId("edit-keep-editing")).toBeNull();
+    },
+  );
+
+  test("no shop for the terms: the 4K requirement before and after, after the conditions; « Modifier mes critères » (F31)", async () => {
+    await show("B08-modification-sans-boutique");
+    expect(held("edit-stop-form")).toBe(false);
+    expect(refreshes("edit-stop-form")).toBe(false);
+    expect(at("edit-terms-alternatives")).toBeLessThan(at("edit-change-answer-resolution"));
+    expect(at("edit-change-answer-resolution")).toBeLessThan(at("edit-description"));
+    expect(screen.getByTestId("edit-change-answer-resolution-after").props.children).toBe(
+      tb("compose.required", { label: "4K" }),
+    );
+    expect(held("edit-save")).toBe(true);
+    expect(held("edit-keep-editing")).toBe(true);
+  });
+
+  test("the new photo gone: offers kept, the photo added and its private box; the notice's way back (F32)", async () => {
+    await show("B08-modification-photo-indisponible");
+    expect(screen.getByTestId("edit-minor")).toBeTruthy();
+    expect(screen.getByTestId("edit-change-photo")).toBeTruthy();
+    expect(screen.getByText(tb("edit.photo"))).toBeTruthy();
+    expect(screen.getByText(tb("publish.photoNote"))).toBeTruthy();
+    expect(at("edit-change-photo")).toBeLessThan(at("edit-zones"));
+    expect(held("edit-stop-form")).toBe(false);
+    expect(held("edit-save")).toBe(true);
+    expect(held("edit-keep-editing")).toBe(true);
+  });
+
+  test("the request's product gone: its card under the notice; « Choisir un autre produit » over « Voir ma recherche » (F33)", async () => {
+    await show("B08-modification-produit-retire");
+    expect(at("compose-gone")).toBeLessThan(at("edit-gone-product"));
+    expect(at("edit-choose-product")).toBeLessThan(at("edit-see"));
+    expect(screen.getByTestId("edit-see").props.accessibilityRole).toBe("button");
+  });
+
+  test("a new product: new and current, its card, its brand fixed, « Toutes marques » dropped, then the conditions (F36)", async () => {
+    await show("B08-verifier-nouveau-produit");
+    expect(at("edit-change-product")).toBeLessThan(at("edit-product"));
+    expect(at("edit-product")).toBeLessThan(at("edit-product-brand"));
+    expect(at("edit-product-brand")).toBeLessThan(at("edit-dropped-brands"));
+    expect(at("edit-dropped-brands")).toBeLessThan(at("edit-terms-condition"));
+    // The brand once fixed, not again among the conditions.
+    expect(screen.queryByTestId("edit-terms-brand")).toBeNull();
+  });
+
+  test("the new product gone: « Choisir un autre produit » in the notice; the save and the form held (F37)", async () => {
+    await show("B08-modification-nouveau-produit-retire");
+    expect(style("edit-stop-product")).toMatchObject(outlined);
+    expect(held("edit-stop-product")).toBe(false);
+    expect(held("edit-save")).toBe(true);
+    expect(held("edit-keep-editing")).toBe(true);
   });
 });
 
