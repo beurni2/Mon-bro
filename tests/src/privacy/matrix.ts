@@ -6636,6 +6636,26 @@ export const MATRIX: readonly Row[] = [
     ],
   },
   {
+    // S13's AI overview (ai §17; cat §13.3; FQ95): the period's usage by mode, role and model, the world's
+    // calls among it, to the admin and finance alone: aggregates, never a session, an account, a prompt, a
+    // text or a budget (T68).
+    operationId: "getStudioAiUsage",
+    states: [
+      {
+        name: "this month's usage",
+        database: "answers",
+        request: () => Promise.resolve({ query: { period: "this_month" } }),
+        cells: studioCells({ admin: studio(200), finance: studio(200), support: FORBIDDEN_STUDIO }),
+      },
+      {
+        name: "last month",
+        database: "answers",
+        request: () => Promise.resolve({ query: { period: "last_month" } }),
+        cells: studioCells({ admin: studio(200), finance: studio(200), support: FORBIDDEN_STUDIO }),
+      },
+    ],
+  },
+  {
     // S02 / Indexation (ai §11.2, §17; F25): every model's jobs, newest first, with the index's health, to the
     // admin alone: an entry's title and kind, never its text, a vector, a provider's words or a reason.
     operationId: "listStudioIndexingJobs",

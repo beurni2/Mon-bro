@@ -650,7 +650,7 @@ const usageFigures = {
   output_tokens: count("A language model's output, in the provider's tokens: a count, never a credential."),
   audio_seconds: count("Speech transcribed."),
   cache_hits: count(
-    "Answers served from the validated cache, with no call: a language model's alone, since the cache answers neither an embedding nor a transcription (ai §15.1).",
+    "Answers served from a cache, with no call (ai §15.1): a language model's validated answer, or the vector of words a guidance session embedded already, for that session alone; a transcription is never cached.",
   ),
   errors: count("Calls that failed or timed out."),
   policy_rejects: count("Calls whose answer validation refused (ai §16.2): their de-identified records are Stage 8's."),
@@ -680,7 +680,7 @@ const cacheShare = () =>
       minimum: 0,
       maximum: 10_000,
       description:
-        "The cache's share of the answers it could give: cache hits over a language model's calls and the cache hits together, in hundredths of a percent, rounded down (2 364 is 23,64 %). Absent where there was neither a language model's call nor a cache hit to count (Studio shows it as not applying): the catalog's indexing, an embedding or speech model, a mode whose language calls all went to the test adapter.",
+        "The validated cache's share of the answers it could give: a language model's cache hits over its calls and those hits together, in hundredths of a percent, rounded down (2 364 is 23,64 %); an embedding's cache hits count in `cache_hits` alone. Absent where a language model had neither a call nor a cache hit to count (Studio shows it as not applying): the catalog's indexing, an embedding or speech model, a mode whose language calls all went to the test adapter.",
     }),
   );
 

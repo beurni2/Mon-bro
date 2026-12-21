@@ -14,15 +14,20 @@
 // - Offline with the list kept: « Hors connexion » and the time of its last refresh (T52), the copy
 //   under it; with nothing kept, offline or after a read that failed, the panel and « Réessayer ».
 //   Both built from components.
+// Part 5 of handoff 4 (docs/plans/stage-2a-app-frames.md, 8.5a; F05, F06): « Voir mon retrait » an
+// outlined button and « Voir ma réservation » a text button, centred, where both were links; the
+// deadline beside its clock; offline, part 3's notice look with « Réessayer » across it and the
+// words F06 draws (« Ces informations sont celles de ta dernière actualisation. », B23's own).
 // Every word comes from src/requests/reservationWords.ts; this file only draws it.
 import { StyleSheet, View } from "react-native";
 
 import { tb } from "../copy/index.ts";
 import type { ReservationCardView } from "../requests/reservationWords.ts";
+import { Button } from "../ui/Button.tsx";
 import { Badge, Card, FailurePanel, StatusCard, useStacked } from "../ui/Card.tsx";
-import { Link } from "../ui/Link.tsx";
+import { Icon } from "../ui/Icon.tsx";
 import { Screen } from "../ui/Screen.tsx";
-import { hairline } from "../ui/theme.ts";
+import { color, hairline } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 import { MediaHead } from "./Find.tsx";
 import { StalePanel, type Stale } from "./Stale.tsx";
@@ -77,9 +82,14 @@ export function ReservationCard({
         {card.pay ? <PayRow amount={card.pay.text} testID={`reservation-card-${card.id}-pay`} /> : null}
         <View style={card.pay ? styles.ruled : undefined}>
           {card.deadline ? (
-            <Txt variant="sub" style={styles.semibold} testID={`reservation-card-${card.id}-deadline`}>
-              {card.deadline.text}
-            </Txt>
+            // Beside its clock, as part 5's F06 draws it; not DateLine, whose own label would be heard
+            // apart from the card's words, read as one.
+            <View style={styles.inline}>
+              <Icon name="clock" color={color.ink} />
+              <Txt variant="sub" style={[styles.grow, styles.semibold]} testID={`reservation-card-${card.id}-deadline`}>
+                {card.deadline.text}
+              </Txt>
+            </View>
           ) : null}
           {card.held ? <Txt testID={`reservation-card-${card.id}-held`}>{card.held}</Txt> : null}
           <Txt variant="sub" testID={`reservation-card-${card.id}-reference`}>
@@ -87,12 +97,12 @@ export function ReservationCard({
           </Txt>
         </View>
       </View>
-      <Link
+      <Button
+        kind={card.pickup ? "secondary" : "text"}
         label={card.pickup ? tb("pickup.open") : tb("reserve.open")}
-        accessibilityLabel={
+        spoken={
           card.pickup ? tb("pickup.openLabel", { title: card.title }) : tb("reserve.openLabel", { title: card.title })
         }
-        chevron
         onPress={() => {
           onOpen(card.id, card.pickup);
         }}
@@ -127,9 +137,12 @@ export function MyReservations({ onBack, list, stopped, onOpen }: MyReservations
       <Txt variant="title" accessibilityRole="header">
         {tb("reserve.listTitle")}
       </Txt>
-      {stopped?.kind === "offline" ? <StalePanel stale={stopped.stale} id="my-reservations" /> : null}
+      {stopped?.kind === "offline" ? (
+        <StalePanel stale={stopped.stale} id="my-reservations" look="notice" body={tb("pickup.offlineBody")} />
+      ) : null}
       {stopped?.kind === "failed" && !list ? (
         <FailurePanel
+          look="notice"
           tone="stopped"
           icon={stopped.offline ? "offline" : "warning"}
           title={tb("reserve.listFailed")}
@@ -174,6 +187,7 @@ export function MyReservations({ onBack, list, stopped, onOpen }: MyReservations
 
 const styles = StyleSheet.create({
   stack: { gap: 4 },
+  inline: { flexDirection: "row", alignItems: "center", gap: 8 },
   badges: { flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "flex-start", marginBottom: 4 },
   semibold: { fontFamily: "SourceSans3_600SemiBold" },
   ruled: { borderTopWidth: 1, borderTopColor: hairline.row, paddingTop: 12, gap: 4 },

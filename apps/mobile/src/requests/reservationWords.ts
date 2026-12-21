@@ -58,6 +58,12 @@ export const payOf = (amount: number): Said => ({
   spoken: tb("reserve.paySpoken", { amount: spokenAmount(amount) }),
 });
 
+/** The same at the counter (B23, part 5's F07), where « Rien à payer maintenant. » isn't said. */
+export const dueOf = (amount: number): Said => ({
+  text: formatAmount(amount),
+  spoken: tb("reserve.dueSpoken", { amount: spokenAmount(amount) }),
+});
+
 /** The state as of now by the server's clock (T1): a reservation still reserved past its deadline
  * has lapsed, unless a support case holds it (`on_hold`). */
 export function stateAt(reservation: Pick<TheirReservation, "state" | "deadline" | "onHold">, now: number) {
