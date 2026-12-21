@@ -138,6 +138,13 @@ import {
   transcribeProductSelectionRecording,
 } from "./product-guidance.ts";
 import {
+  answerOfferGuidance,
+  createOfferGuidance,
+  discardOfferGuidance,
+  getOfferGuidance,
+  sendOfferGuidanceMessage,
+} from "./offer-guidance.ts";
+import {
   createIntentGuidanceRecording,
   getVoiceConsent,
   recordVoiceConsent,
@@ -339,6 +346,11 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   discardProductSelectionGuidance,
   createProductSelectionRecording,
   transcribeProductSelectionRecording,
+  createOfferGuidance,
+  getOfferGuidance,
+  sendOfferGuidanceMessage,
+  answerOfferGuidance,
+  discardOfferGuidance,
   createMyUpload,
   getMyUpload,
   listLeads,
@@ -412,11 +424,6 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
  * section 3's). Until built, each answers as a path the API doesn't serve.
  */
 export const PLANNED: Readonly<Record<string, string>> = {
-  createOfferGuidance: "Stage 2A slice 5 part 2, api/st2a-offer-guidance",
-  getOfferGuidance: "Stage 2A slice 5 part 2, api/st2a-offer-guidance",
-  sendOfferGuidanceMessage: "Stage 2A slice 5 part 2, api/st2a-offer-guidance",
-  answerOfferGuidance: "Stage 2A slice 5 part 2, api/st2a-offer-guidance",
-  discardOfferGuidance: "Stage 2A slice 5 part 2, api/st2a-offer-guidance",
   getStudioAiUsage: "Stage 2A slice 6, api/st2a-studio-ai",
   listStudioUnmetSearches: "Stage 2A slice 6, api/st2a-studio-ai",
   getStudioCatalogMeasures: "Stage 2A slice 6, api/st2a-studio-ai",

@@ -73,6 +73,9 @@ export interface SessionRow<T = unknown, C = unknown> {
   readonly mode: string;
   /** A shop's session's branch (0042); none for the buyer's. */
   readonly branch_id: string | null;
+  /** The private offer's lead: its request and the revision it answers (0042); none in the other modes. */
+  readonly lead_intent_id: string | null;
+  readonly lead_revision: number | null;
   readonly status: string;
   readonly version: number;
   readonly terms: T;
@@ -88,7 +91,8 @@ export interface SessionRow<T = unknown, C = unknown> {
 /** A session's row, `FOR UPDATE` when `lock`, its terms and candidates as its mode's module reads them. */
 export function sessionRows<T = unknown, C = unknown>(tx: postgres.TransactionSql, id: string, lock: boolean) {
   return tx<SessionRow<T, C>[]>`
-    SELECT id, user_id, mode, branch_id, status, version, terms, step, candidates, extra_zone_ids, messages_left,
+    SELECT id, user_id, mode, branch_id, lead_intent_id, lead_revision, status, version, terms, step, candidates,
+           extra_zone_ids, messages_left,
            (EXTRACT(EPOCH FROM created_at) * 1000000)::int8::text AS created_us,
            (EXTRACT(EPOCH FROM updated_at) * 1000000)::int8::text AS updated_us,
            (EXTRACT(EPOCH FROM expires_at) * 1000000)::int8::text AS expires_us
@@ -120,6 +124,15 @@ export type Allowed = Awaited<ReturnType<typeof allowed>>;
 export interface SessionPolicy {
   readonly first: (tx: postgres.TransactionSql) => Promise<Refusing>;
   readonly locked: (tx: postgres.TransactionSql) => Promise<Allowed>;
+  /**
+   * What the mode holds past the session after the account's model call, in T24's order, with the clock
+   * read after it: a message's answer asks it once the call's lease is locked (the private offer's request
+   * `FOR SHARE`). None for a mode that holds nothing past the session, nor for a tap, which takes no call.
+   */
+  readonly afterCall?: (
+    tx: postgres.TransactionSql,
+    who: Extract<Allowed, { readonly now: ServerNow }>,
+  ) => Promise<Allowed>;
 }
 
 /** Rolls back the turns already taken when a later scope refuses. */
@@ -397,6 +410,11 @@ export interface MessageMode<T, C, I, H> {
   readonly operationId: string;
   readonly switchKey: string;
   readonly turns: readonly ReadScope[];
+  /**
+   * Whether the words are embedded for the context's search by meaning (`ai_embeddings`): a mode whose
+   * context searches nothing sends them to no embedding model (T68).
+   */
+  readonly embeds: boolean;
   /** The model's context (T68), from the session as leased and the words cleaned, and the query's vector if any. */
   readonly context: (
     tx: postgres.TransactionSql,
@@ -405,7 +423,10 @@ export interface MessageMode<T, C, I, H> {
     query: { readonly vector: readonly number[]; readonly model: string } | null,
   ) => Promise<{ readonly context: string; readonly heard: H }>;
   readonly validate: (text: string, context: string) => { readonly ok: I } | { readonly problems: readonly string[] };
-  /** The session's next state from a validated answer, under the command's locks (`spoken`: from a transcript, T70). */
+  /**
+   * The session's next state from a validated answer, under the command's locks (`spoken`: from a
+   * transcript, T70; `now`: the server's clock read after them, T1).
+   */
   readonly merge: (
     tx: postgres.TransactionSql,
     deps: Deps,
@@ -413,6 +434,7 @@ export interface MessageMode<T, C, I, H> {
     said: I,
     heard: H,
     spoken: boolean,
+    now: ServerNow,
   ) => Promise<Change<T, C>>;
   readonly statusOf: (step: Step, first: boolean) => string;
   /** The mode's answer: the session, for its owner alone (T9). */
@@ -575,7 +597,7 @@ async function prepared<T, C, I, H>(
   const owner = { userId: taken.row.user_id, sessionId: taken.row.id };
   const model = deps.embedding.model;
   const text = queryText(taken.words);
-  const vectorKey = text === "" ? null : queryKey(owner, model, text);
+  const vectorKey = !mode.embeds || text === "" ? null : queryKey(owner, model, text);
   const kept =
     vectorKey === null
       ? null
@@ -708,9 +730,10 @@ async function readWords<T, C, I, H>(
 
 /**
  * The answer's merge (step 3, inside `commandWithin`'s savepoint): the policy again, the geography's
- * shared lock, the session locked, the clock; the lease still this request's; the session at the version
- * the message was sent at, open; then the mode's merge (or the manual form), one version up and one
- * message fewer, and the lease ended.
+ * shared lock, the session locked, the grants held; the lease still this request's, locked; what the mode
+ * holds past it (`SessionPolicy.afterCall`), then the clock; the session at the version the message was
+ * sent at, open; then the mode's merge (or the manual form), one version up and one message fewer, and the
+ * lease ended.
  */
 async function applyWords<T, C, I, H>(
   deps: Deps,
@@ -728,7 +751,6 @@ async function applyWords<T, C, I, H>(
   if (row === undefined) return { refusal: "NOT_FOUND" };
   const who = await policy.locked(tx);
   if ("refusal" in who) return who;
-  const now = who.now;
   // The lease locked after the session (ADR-061), so no other message takes it over before this commits.
   const [ours] = await tx`
     SELECT 1 FROM app.ai_call
@@ -736,6 +758,10 @@ async function applyWords<T, C, I, H>(
       AND started_at = ${leased.startedAt}::timestamptz
     FOR UPDATE`;
   if (ours === undefined) return { refusal: "STATE_CONFLICT" };
+  // Then what the mode holds past it (ADR-064's order), and the clock after it (T1).
+  const held = policy.afterCall === undefined ? who : await policy.afterCall(tx, who);
+  if ("refusal" in held) return held;
+  const now = held.now;
   // A tap or a discard while the model read: the answer merges nothing, and nothing is answered from it.
   if (row.version !== leased.row.version)
     return { refusal: "VERSION_CONFLICT", facts: { current_version: row.version } };
@@ -745,7 +771,7 @@ async function applyWords<T, C, I, H>(
   const change =
     "manual" in read
       ? { status: mode.statusOf(MANUAL, false), step: MANUAL }
-      : await mode.merge(tx, deps, row, read.said, leased.heard, leased.spoken);
+      : await mode.merge(tx, deps, row, read.said, leased.heard, leased.spoken, now);
   const after = await written(tx, row, now, { ...change, messagesLeft: row.messages_left - 1 });
   await tx`DELETE FROM app.ai_call WHERE user_id = ${row.user_id} AND started_at = ${leased.startedAt}::timestamptz`;
   return mode.answer(tx, deps, after, now);

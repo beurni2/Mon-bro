@@ -38,6 +38,7 @@ import {
   type PersonRole,
   type Proposals,
   type Requests,
+  type OfferSessions,
   type ShopGuidance,
   type ShopVoice,
   type ReservationOf,
@@ -1716,12 +1717,13 @@ async function sentFirst(
   extra: Record<string, string>,
   payload: Readonly<Record<string, unknown>>,
   audience: ScannerAudience,
+  route = "product-guidance",
 ): Promise<void> {
   const { role, credentials, inject } = context;
   if (role !== maker || !credentials) return;
   const first = await inject({
     method: "POST",
-    url: `/v1/branches/${branchId}/product-guidance${rest}`,
+    url: `/v1/branches/${branchId}/${route}${rest}`,
     headers: { authorization: `Bearer ${credentials.access}`, "idempotency-key": key, ...extra },
     payload,
     as: { role, audience },
@@ -1843,6 +1845,161 @@ function shopTranscription(session: ShopSessionOf, which: keyof ShopVoice, kind:
     if (kind === "replay") {
       const rest = `/${w.shopGuidance[session]}/recordings/${w.shopVoice[which]}/transcription`;
       await sentFirst(context, shopMaker(session), shopBranch(w, session), rest, key, {}, {}, "self");
+    }
+    return { body: {}, headers };
+  };
+}
+
+/** A private offer's guidance session of the world's (`OfferSessions`; Stage 2A slice 5, part 2). */
+type OfferSessionOf = keyof OfferSessions;
+
+/** The shop whose sales clerk made the session, at its branch: the only one who may use it (T7, T10). */
+const offerSessionShop = (which: OfferSessionOf): OfferShop =>
+  which.startsWith("competitor")
+    ? "rival"
+    : which.startsWith("ended")
+      ? "seller.offer_holder_lost_eligibility"
+      : "place";
+
+/** A private offer's guidance session of the world's at its own branch, for the path. */
+function offerSessionAt(which: OfferSessionOf) {
+  return (world: World) => {
+    const w = planted(world);
+    return { branch_id: w.requests.offerShops[offerSessionShop(which)].branch, guidance_id: w.offerSessions[which] };
+  };
+}
+
+/**
+ * The cells of an operation on a private offer's guidance session of the world's (M06; T7, T10, T20, T66):
+ * its maker `allowed`; anyone else NOT_FOUND, as for a missing session, the branches' other staff and the
+ * other shops' clerks reading the same lead too; the guest and Studio's sessions UNAUTHENTICATED. No
+ * branch of the world's whose cashier or finance is a role reads a lead (`leadCells`).
+ */
+function offerSessionCells(which: OfferSessionOf, allowed: Cell): Record<ActiveRole, Cell> {
+  return shopCells({ [CLERK_OF[offerSessionShop(which)]]: allowed });
+}
+
+/** The branch of an offer's shop of the world's, or the world's first branch, which no request admits. */
+const offerBranch = (w: ReturnType<typeof planted>, at: OfferShop | "first"): string =>
+  at === "first" ? w.shops.branch : w.requests.offerShops[at].branch;
+
+/** A lead of the world's at `at`'s branch, for the path of a new session. */
+function offerLeadAt(at: OfferShop | "first", which: keyof Requests["intents"]) {
+  return (world: World) => {
+    const w = planted(world);
+    return { branch_id: offerBranch(w, at), intent_id: w.requests.intents[which] };
+  };
+}
+
+/**
+ * A new private offer's session on a lead of the world's (createOfferGuidance; M06), at `at`'s branch, as
+ * `kind` names it: fresh, the same key the branch's clerk sent just before (a replay), or without a key.
+ * The caller's sessions in the window first set to none, so the rows of every mode never meet the limit
+ * (FQ100).
+ */
+function offerStart(kind: "fresh" | "replay" | "keyless", at: OfferShop | "first", which: keyof Requests["intents"]) {
+  return async (context: CellContext): Promise<Prepared> => {
+    const w = planted(context.world);
+    if (isPerson(context.role)) await w.readLimit(context.role, 0, "guidance_sessions");
+    const { key, headers } = keyed(kind === "keyless");
+    if (kind === "replay" && at !== "first") {
+      const route = `leads/${w.requests.intents[which]}/offer-guidance`;
+      await sentFirst(context, CLERK_OF[at], offerBranch(w, at), "", key, {}, {}, "branch", route);
+    }
+    return { body: {}, headers };
+  };
+}
+
+/**
+ * A tap on a private offer's guidance session of the world's (answerOfferGuidance; M06), at the version it
+ * has now, as `kind` names it: a warranty; under a key its maker sent just before (a replay, its maker's
+ * cell alone); at a version it hasn't reached; without `If-Match`; or without a key.
+ */
+function offerTap(which: OfferSessionOf, kind: "fresh" | "replay" | "stale" | "unmatched" | "keyless") {
+  return async (context: CellContext): Promise<Prepared> => {
+    const w = planted(context.world);
+    const version = await w.guidanceVersion(w.offerSessions[which]);
+    const body = { warranty_months: 6 };
+    const ifMatch = kind === "unmatched" ? {} : { "if-match": kind === "stale" ? another(version) : current(version) };
+    const { key, headers } = keyed(kind === "keyless");
+    if (kind === "replay") {
+      const shop = offerSessionShop(which);
+      const rest = `/${w.offerSessions[which]}/answers`;
+      const branch = w.requests.offerShops[shop].branch;
+      await sentFirst(context, CLERK_OF[shop], branch, rest, key, ifMatch, body, "branch", "offer-guidance");
+    }
+    return { body, headers: { ...headers, ...ifMatch } };
+  };
+}
+
+/**
+ * The shop's words on a private offer's guidance session of the world's (sendOfferGuidanceMessage; M06), at
+ * the version it has now, as `kind` names it, holding a number that is the caller's own sentinel: taken out
+ * before the model reads the words, and in no answer or log (T68); under a key its maker sent just before
+ * (a replay, its maker's cell alone); at a version it hasn't reached; without `If-Match`; or without a key.
+ */
+function offerWords(which: OfferSessionOf, kind: "fresh" | "replay" | "stale" | "unmatched" | "keyless") {
+  return async (context: CellContext): Promise<Prepared> => {
+    const w = planted(context.world);
+    const version = await w.guidanceVersion(w.offerSessions[which]);
+    const phone = phoneSentinel(`the number in ${context.role}'s words to an offer's session (${which}, ${kind})`);
+    const body = { text: `Garantie 6 mois, appelez-nous au ${phone.e164}` };
+    const ifMatch = kind === "unmatched" ? {} : { "if-match": kind === "stale" ? another(version) : current(version) };
+    const { key, headers } = keyed(kind === "keyless");
+    if (kind === "replay") {
+      const shop = offerSessionShop(which);
+      const rest = `/${w.offerSessions[which]}/messages`;
+      const branch = w.requests.offerShops[shop].branch;
+      await sentFirst(context, CLERK_OF[shop], branch, rest, key, ifMatch, body, "branch", "offer-guidance");
+    }
+    return { body, headers: { ...headers, ...ifMatch }, sentinels: [phone] };
+  };
+}
+
+/**
+ * The states every write on an offer's session meets beside its own (T7, T66): the place's clerk's session
+ * on a request closed, which the place never offered on (as a missing session, to its maker too); the
+ * rival's session at the place's branch; and a Mes produits session of the first branch's, on this route.
+ */
+function offerElsewhere(request: (which: OfferSessionOf) => NonNullable<State["request"]>): State[] {
+  return [
+    {
+      name: "its session on a request closed, the branch never having offered",
+      database: "answers",
+      params: offerSessionAt("unread"),
+      request: request("unread"),
+      cells: shopCells({}),
+    },
+    {
+      name: "the rival's session at the place's branch",
+      database: "answers",
+      params: (world) => ({
+        branch_id: planted(world).requests.branch,
+        guidance_id: planted(world).offerSessions.competitor,
+      }),
+      request: request("competitor"),
+      cells: shopCells({}),
+    },
+    {
+      name: "a Mes produits session at the first branch, on this route",
+      database: "answers",
+      params: (world) => ({ branch_id: planted(world).shops.branch, guidance_id: planted(world).shopGuidance.read }),
+      request: request("read"),
+      cells: shopSessionCells("read", NOT_FOUND_PRO),
+    },
+  ];
+}
+
+/** A discard of a private offer's guidance session of the world's (discardOfferGuidance), fresh or a replay. */
+function offerDiscard(which: OfferSessionOf, kind: "fresh" | "replay") {
+  return async (context: CellContext): Promise<Prepared> => {
+    const w = planted(context.world);
+    const { key, headers } = keyed(false);
+    if (kind === "replay") {
+      const shop = offerSessionShop(which);
+      const rest = `/${w.offerSessions[which]}/discard`;
+      const branch = w.requests.offerShops[shop].branch;
+      await sentFirst(context, CLERK_OF[shop], branch, rest, key, {}, {}, "branch", "offer-guidance");
     }
     return { body: {}, headers };
   };
@@ -8790,6 +8947,355 @@ export const MATRIX: readonly Row[] = [
         request: shopDiscard("competitorDiscarding", "fresh"),
         cells: shopSessionCells("competitorDiscarding", ofBranch(201)),
       },
+    ],
+  },
+  {
+    // A shop's guidance on a lead's private offer (M06; ai §7.2; T8, T20, T65 to T68), as `createOffer`
+    // stands on the lead: the sales clerk of a branch the predicate admits, with the platform's workflow on
+    // (the world switches it on); a request it can't read NOT_FOUND exactly as a missing one; one it offered
+    // on that no longer admits it STATE_CONFLICT (FQ69). The session holds no budget or buyer (T8).
+    operationId: "createOfferGuidance",
+    states: [
+      {
+        name: "an open request, at the requests place's branch",
+        database: "answers",
+        params: offerLeadAt("place", "read"),
+        request: offerStart("fresh", "place", "read"),
+        cells: offerCells("place", ofBranch(201)),
+      },
+      {
+        name: "the same key again",
+        database: "answers",
+        params: offerLeadAt("place", "read"),
+        request: offerStart("replay", "place", "read"),
+        cells: offerCells("place", ofBranch(201)),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: offerLeadAt("place", "read"),
+        request: offerStart("keyless", "place", "read"),
+        cells: offerCells("place", ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "the other buyer's request, at the rival's branch",
+        database: "answers",
+        params: offerLeadAt("rival", "other"),
+        request: offerStart("fresh", "rival", "other"),
+        cells: offerCells("rival", ofBranch(201)),
+      },
+      {
+        name: "a request its buyer revised since the place's offer, at its current revision",
+        database: "answers",
+        params: offerLeadAt("place", "reconfirm"),
+        request: offerStart("fresh", "place", "reconfirm"),
+        cells: offerCells("place", ofBranch(201)),
+      },
+      {
+        name: "a request its buyer closed, the branch never having offered",
+        database: "answers",
+        params: offerLeadAt("place", "closed"),
+        request: offerStart("fresh", "place", "closed"),
+        cells: shopCells({}),
+      },
+      {
+        name: "a request its buyer revised past the registration the branch offered from",
+        database: "answers",
+        params: offerLeadAt("seller.offer_holder_lost_eligibility", "revised"),
+        request: offerStart("fresh", "seller.offer_holder_lost_eligibility", "revised"),
+        cells: offerCells("seller.offer_holder_lost_eligibility", ofBranch(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "an open request, at the world's first branch, which no request admits",
+        database: "answers",
+        params: offerLeadAt("first", "read"),
+        request: offerStart("fresh", "first", "read"),
+        cells: leadCells("first", NOT_FOUND_PRO),
+      },
+      {
+        name: "an unknown request",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).requests.branch, intent_id: unknownId("int") }),
+        request: offerStart("fresh", "place", "read"),
+        cells: shopCells({}),
+      },
+    ],
+  },
+  {
+    // A session (M06; T7, T10, T66): its maker alone, at its own branch, while the branch can read the lead,
+    // ended for it too (FQ69); anyone else, another shop's clerk on the same lead too, NOT_FOUND.
+    operationId: "getOfferGuidance",
+    states: [
+      {
+        name: "the place's clerk's session, its draft's price theirs alone",
+        database: "answers",
+        params: offerSessionAt("read"),
+        cells: offerSessionCells("read", ofBranch(200)),
+      },
+      {
+        name: "its session past its expiry",
+        database: "answers",
+        params: offerSessionAt("expired"),
+        cells: offerSessionCells("expired", ofBranch(200)),
+      },
+      {
+        name: "its discarded session",
+        database: "answers",
+        params: offerSessionAt("discarded"),
+        cells: offerSessionCells("discarded", ofBranch(200)),
+      },
+      {
+        name: "its session on a revision the request has left",
+        database: "answers",
+        params: offerSessionAt("stale"),
+        cells: offerSessionCells("stale", ofBranch(200)),
+      },
+      {
+        name: "a session on a lead that ended for the branch that offered",
+        database: "answers",
+        params: offerSessionAt("ended"),
+        cells: offerSessionCells("ended", ofBranch(200)),
+      },
+      {
+        name: "its session on a request closed, the branch never having offered",
+        database: "answers",
+        params: offerSessionAt("unread"),
+        cells: shopCells({}),
+      },
+      {
+        name: "the rival's clerk's session on the same lead",
+        database: "answers",
+        params: offerSessionAt("competitor"),
+        cells: offerSessionCells("competitor", ofBranch(200)),
+      },
+      {
+        name: "the rival's session read at the place's branch",
+        database: "answers",
+        params: (world) => ({
+          branch_id: planted(world).requests.branch,
+          guidance_id: planted(world).offerSessions.competitor,
+        }),
+        cells: shopCells({}),
+      },
+      {
+        name: "a Mes produits session read as an offer's",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch, guidance_id: planted(world).shopGuidance.read }),
+        cells: shopSessionCells("read", NOT_FOUND_PRO),
+      },
+      {
+        name: "an unknown session",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).requests.branch, guidance_id: unknownId("aig") }),
+        cells: shopCells({}),
+      },
+    ],
+  },
+  {
+    // The shop's words about its offer (M06; ai §4.2; T8, T54, T67, T68): its maker alone, with a key and
+    // If-Match, on the lead at the session's revision; anyone else refused before either is read (T7). The
+    // number in the words reaches no model, answer or log.
+    operationId: "sendOfferGuidanceMessage",
+    states: [
+      {
+        name: "words on the place's clerk's session",
+        database: "answers",
+        params: offerSessionAt("messaging"),
+        request: offerWords("messaging", "fresh"),
+        cells: offerSessionCells("messaging", ofBranch(201)),
+      },
+      {
+        name: "the same key again",
+        database: "answers",
+        params: offerSessionAt("messageReplay"),
+        request: offerWords("messageReplay", "replay"),
+        cells: offerSessionCells("messageReplay", ofBranch(201)),
+      },
+      {
+        name: "a version the session hasn't reached",
+        database: "answers",
+        params: offerSessionAt("read"),
+        request: offerWords("read", "stale"),
+        cells: offerSessionCells("read", ofBranch(409, "VERSION_CONFLICT")),
+      },
+      {
+        name: "no If-Match",
+        database: "answers",
+        params: offerSessionAt("read"),
+        request: offerWords("read", "unmatched"),
+        cells: offerSessionCells("read", ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: offerSessionAt("read"),
+        request: offerWords("read", "keyless"),
+        cells: offerSessionCells("read", ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "a session past its expiry",
+        database: "answers",
+        params: offerSessionAt("expired"),
+        request: offerWords("expired", "fresh"),
+        cells: offerSessionCells("expired", ofBranch(409, "SESSION_EXPIRED")),
+      },
+      {
+        name: "a discarded session",
+        database: "answers",
+        params: offerSessionAt("discarded"),
+        request: offerWords("discarded", "fresh"),
+        cells: offerSessionCells("discarded", ofBranch(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "a session on a revision the request has left",
+        database: "answers",
+        params: offerSessionAt("stale"),
+        request: offerWords("stale", "fresh"),
+        cells: offerSessionCells("stale", ofBranch(409, "OFFER_STALE")),
+      },
+      {
+        name: "a session on a lead that ended for the branch that offered",
+        database: "answers",
+        params: offerSessionAt("ended"),
+        request: offerWords("ended", "fresh"),
+        cells: offerSessionCells("ended", ofBranch(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "the rival's clerk's session on the same lead",
+        database: "answers",
+        params: offerSessionAt("competitorMessaging"),
+        request: offerWords("competitorMessaging", "fresh"),
+        cells: offerSessionCells("competitorMessaging", ofBranch(201)),
+      },
+      ...offerElsewhere((which) => offerWords(which, "fresh")),
+    ],
+  },
+  {
+    // A tap on M06's form (ai §4.2; T1, T8, T54, T67): its maker alone, with a key and If-Match, on the lead
+    // at the session's revision; anyone else refused before either is read (T7). Sending stays createOffer's.
+    operationId: "answerOfferGuidance",
+    states: [
+      {
+        name: "a warranty on the place's clerk's session",
+        database: "answers",
+        params: offerSessionAt("answering"),
+        request: offerTap("answering", "fresh"),
+        cells: offerSessionCells("answering", ofBranch(201)),
+      },
+      {
+        name: "the same key again",
+        database: "answers",
+        params: offerSessionAt("replayed"),
+        request: offerTap("replayed", "replay"),
+        cells: offerSessionCells("replayed", ofBranch(201)),
+      },
+      {
+        name: "a version the session hasn't reached",
+        database: "answers",
+        params: offerSessionAt("read"),
+        request: offerTap("read", "stale"),
+        cells: offerSessionCells("read", ofBranch(409, "VERSION_CONFLICT")),
+      },
+      {
+        name: "no If-Match",
+        database: "answers",
+        params: offerSessionAt("read"),
+        request: offerTap("read", "unmatched"),
+        cells: offerSessionCells("read", ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: offerSessionAt("read"),
+        request: offerTap("read", "keyless"),
+        cells: offerSessionCells("read", ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "a session past its expiry",
+        database: "answers",
+        params: offerSessionAt("expired"),
+        request: offerTap("expired", "fresh"),
+        cells: offerSessionCells("expired", ofBranch(409, "SESSION_EXPIRED")),
+      },
+      {
+        name: "a discarded session",
+        database: "answers",
+        params: offerSessionAt("discarded"),
+        request: offerTap("discarded", "fresh"),
+        cells: offerSessionCells("discarded", ofBranch(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "a session on a revision the request has left",
+        database: "answers",
+        params: offerSessionAt("stale"),
+        request: offerTap("stale", "fresh"),
+        cells: offerSessionCells("stale", ofBranch(409, "OFFER_STALE")),
+      },
+      {
+        name: "a session on a lead that ended for the branch that offered",
+        database: "answers",
+        params: offerSessionAt("ended"),
+        request: offerTap("ended", "fresh"),
+        cells: offerSessionCells("ended", ofBranch(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "the rival's clerk's session on the same lead",
+        database: "answers",
+        params: offerSessionAt("competitorAnswering"),
+        request: offerTap("competitorAnswering", "fresh"),
+        cells: offerSessionCells("competitorAnswering", ofBranch(201)),
+      },
+      ...offerElsewhere((which) => offerTap(which, "fresh")),
+    ],
+  },
+  {
+    // A discard (ai §4.1; T54): its maker alone, with a key, while the branch can read the lead, ended for
+    // it too (FQ69); anyone else refused (T7).
+    operationId: "discardOfferGuidance",
+    states: [
+      {
+        name: "the place's clerk's open session",
+        database: "answers",
+        params: offerSessionAt("discarding"),
+        request: offerDiscard("discarding", "fresh"),
+        cells: offerSessionCells("discarding", ofBranch(201)),
+      },
+      {
+        name: "the same key again",
+        database: "answers",
+        params: offerSessionAt("discardReplay"),
+        request: offerDiscard("discardReplay", "replay"),
+        cells: offerSessionCells("discardReplay", ofBranch(201)),
+      },
+      {
+        name: "a session already discarded",
+        database: "answers",
+        params: offerSessionAt("discarded"),
+        request: offerDiscard("discarded", "fresh"),
+        cells: offerSessionCells("discarded", ofBranch(201)),
+      },
+      {
+        name: "a session on a lead that ended for the branch that offered",
+        database: "answers",
+        params: offerSessionAt("endedDiscarding"),
+        request: offerDiscard("endedDiscarding", "fresh"),
+        cells: offerSessionCells("endedDiscarding", ofBranch(201)),
+      },
+      {
+        name: "a session past its expiry, answered as it is",
+        database: "answers",
+        params: offerSessionAt("expired"),
+        request: offerDiscard("expired", "fresh"),
+        cells: offerSessionCells("expired", ofBranch(201)),
+      },
+      {
+        name: "a session on a revision the request has left",
+        database: "answers",
+        params: offerSessionAt("stale"),
+        request: offerDiscard("stale", "fresh"),
+        cells: offerSessionCells("stale", ofBranch(201)),
+      },
+      ...offerElsewhere((which) => offerDiscard(which, "fresh")),
     ],
   },
   {
