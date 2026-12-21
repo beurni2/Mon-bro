@@ -1,26 +1,30 @@
 "use client";
 // S02 / Suggestion and its steps (cat §6.3; spec §19; ux §19, §27; FQ55, FQ80; T9, T13), built from
-// handoff 3's F28 and F30 to F33 and handoff 2's F34, their components and words for a buyer:
-// - the suggestion (F30's components): the product as it stands after the buyer's latest answer, its
-//   category by name, its brand, its attributes and what else the buyer wrote (FQ80), and the
-//   original when the buyer corrected it; never the buyer, whom the contract doesn't name (T13);
-//   Studio's requests and the buyer's answers; the other waiting submissions of its duplicate group
-//   (Studio's alone); "Poursuivre la revue" while it waits for Studio, for an administrator; once
-//   decided, the entry it resolved to or the reason the buyer reads, when and by whom;
+// handoff 3's F28 and F30 to F33 and handoff 2's F34, and rebuilt from handoff 4's part 7 F15 to F22
+// in slice 6.3b:
+// - the head (F15): the suggestion's reference, its status as a badge and when the API answered;
+// - the suggestion (F15, F16): the product as it stands after the buyer's latest answer, its brand,
+//   category and attributes as rows, what else the buyer wrote (FQ80), and the original in one line
+//   when the buyer corrected it; never the buyer, whom the contract doesn't name (T13), which a card
+//   of its own says; Studio's requests and the buyer's answers; the other waiting submissions of its
+//   duplicate group (Studio's alone); "Poursuivre la revue" while it waits for Studio, for an
+//   administrator; once decided (F16), the result, the entry it resolved to by kind, title and
+//   stable id, who recorded it and when, the way to the entry, and that no other decision is
+//   possible;
 // - its three decisions through decideCatalogSuggestion (slice 4d): "Résoudre vers une entrée
-//   publiée" (F32's layout) names a published family or variant found in Studio's catalog, with a
-//   note the buyer never reads; "Demander des informations" (F28) with the message the buyer reads
-//   and Studio's own note; "Refuser avec un motif" (F34) with the reason the buyer reads;
-// - "Décision catalogue enregistrée" (F31, with its "Suggestion acheteur" card) exactly as the API
-//   answered it, "Une décision existe déjà" (F33) with the text typed kept, and the refused state
-//   (F47).
+//   publiée" (F17) names a published family or variant found in Studio's catalog, each a box with its
+//   kind, with a note the buyer never reads; "Demander des informations" (F18) with the message the
+//   buyer reads and Studio's own note; "Refuser avec un motif" (F19) with the reason the buyer reads;
+//   what went wrong over the step (F21);
+// - "Décision catalogue enregistrée" (F20) exactly as the API answered it, "Une décision existe déjà"
+//   (F22) with the text typed kept, and the refused state (F47).
 // Each form posts to one server action (./actions.ts) with the suggestion's version as this page
 // read it, and shows what comes back; focus moves to the title when the step changes, to what went
 // wrong when a step fails and stays, and to the first field a decision lacks. The flow is 4b's for a
 // shop's proposal (../../[id]/flow.tsx), kept apart so neither flow's words reach the other.
 import { formatDateTime } from "@monbro/domain/format";
 import Link from "next/link";
-import { useActionState, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useActionState, useEffect, useRef, useState, type RefObject } from "react";
 
 import type { SuggestionBody } from "../../../../../src/api.ts";
 import {
@@ -32,6 +36,7 @@ import {
 import type { StudioRole } from "../../../../../src/roles.ts";
 import { t, type StringKey } from "../../../../../src/strings.ts";
 import { isDecided, statusWord, suggestedLine, type QueueFilters } from "../../../../../src/submissions.ts";
+import { Icon } from "../../../../icons.tsx";
 import { useHydrated } from "../../../../use-hydrated.ts";
 import { AccessCard } from "../../../access.tsx";
 import { CircleCard } from "../../../circle-card.tsx";
@@ -56,6 +61,8 @@ interface Shared {
   readonly roles: readonly StudioRole[] | null;
   /** The instant dates are written against ("aujourd’hui" has no year). */
   readonly today: string;
+  /** When the API answered the page's read (its Date header), or null: "Dernière actualisation". */
+  readonly now: string | null;
   /** The queue, with the filters the suggestion was opened from. */
   readonly back: string;
   /** Those filters, which a duplicate's link carries on. */
@@ -127,6 +134,7 @@ export function SuggestionFlow({
     badge,
     roles,
     today,
+    now,
     back,
     filters,
     canDecide,
@@ -162,34 +170,28 @@ export function SuggestionFlow({
   }
 }
 
-/** "Description de l’acheteur": the product as it stands now, its category, brand, attributes and
- * what else the buyer wrote (FQ80), then the original when the buyer corrected it. */
-function DescribedCard({
-  shared,
-  title = t("catalog.suggestion.describedTitle"),
-  children,
-}: {
-  readonly shared: Shared;
-  readonly title?: string;
-  readonly children?: ReactNode;
-}) {
+/** "Description de l’acheteur" (part 7's F15): the product as it stands now, by its name, then its
+ * brand, category and attributes as rows, and when it was received; what else the buyer wrote
+ * (FQ80) under "Précisions"; then, when the buyer corrected it, the original in one line. Its status
+ * is the head's badge. */
+function DescribedCard({ shared }: { readonly shared: Shared }) {
   const { suggestion } = shared;
   const now = suggestion.current ?? suggestion.suggested;
   return (
     <section className="card" aria-labelledby="product">
-      <h2 id="product">{title}</h2>
+      <h2 id="product">{t("catalog.suggestion.describedTitle")}</h2>
       <p className="strong">{now.product_name}</p>
       <dl className="rows">
-        <div className="row">
-          <dt>{t("catalog.suggestion.category")}</dt>
-          <dd>{shared.category}</dd>
-        </div>
         {now.brand === undefined ? null : (
           <div className="row">
             <dt>{t("catalog.suggestion.brand")}</dt>
             <dd>{now.brand}</dd>
           </div>
         )}
+        <div className="row">
+          <dt>{t("catalog.suggestion.category")}</dt>
+          <dd>{shared.category}</dd>
+        </div>
         {(now.attributes ?? []).map((attribute) => (
           <div key={attribute.key} className="row">
             <dt>{attribute.label}</dt>
@@ -197,28 +199,31 @@ function DescribedCard({
           </div>
         ))}
         <div className="row">
-          <dt>{t("catalog.proposal.state")}</dt>
-          <dd>{statusWord(suggestion.status)}</dd>
-        </div>
-        <div className="row">
           <dt>{t("catalog.suggestion.received")}</dt>
           <dd>{formatDateTime(suggestion.created_at, { now: shared.today })}</dd>
         </div>
       </dl>
       {now.details === undefined ? null : (
-        <div className="said">
+        <>
           <h3>{t("catalog.suggestion.details")}</h3>
           <p className="kept-text">{now.details}</p>
-        </div>
+        </>
       )}
       {suggestion.current === undefined ? null : (
-        <div className="said">
-          <h3>{t("catalog.suggestion.asSentTitle")}</h3>
-          <p>{suggestedLine(suggestion.suggested)}</p>
-        </div>
+        <p className="secondary">
+          {`${t("catalog.suggestion.asSentTitle")}\u00A0· ${suggestedLine(suggestion.suggested)}`}
+        </p>
       )}
-      {children}
     </section>
+  );
+}
+
+/** F15's card on the buyer: "Suggestion acheteur" beside its padlock, never named (T13). */
+function AnonymousCard() {
+  return (
+    <CircleCard id="anonymous" icon="lock" tone="neutral" title={t("catalog.queue.sourceBuyer")}>
+      <p>{t("catalog.suggestion.anonymous")}</p>
+    </CircleCard>
   );
 }
 
@@ -237,103 +242,116 @@ function BuyerExchanges({ shared }: { readonly shared: Shared }) {
 
 const entryHref = (id: string) => `/catalogue/produits/${encodeURIComponent(id)}`;
 
-/** The decision as the API recorded it: the entry it resolved to, when, by whom, and the reason the
- * buyer reads. F33 titles it "Décision enregistrée en premier", with its result as a row. */
-function DecisionCard({
-  record,
-  today,
-  id,
-  title,
-}: {
-  readonly record: SuggestionBody;
-  readonly today: string;
-  readonly id: string;
-  /** In place of the status as the card's title, which then lists it as the result. */
-  readonly title?: string;
-}) {
-  const resolved = record.status === "resolved";
+/** An entry's kind as the API names it: "Famille" or "Variante" (it doesn't say exact or generic). */
+const entryKind = (kind: "family" | "variant") =>
+  t(kind === "family" ? "catalog.suggestion.recorded.kindFamily" : "catalog.suggestion.recorded.kindVariant");
+
+/** The entry a suggestion resolved to, in a card of its own (part 7's F16, F20): its kind as a
+ * badge, its title, its stable id. */
+function EntryCard({ entry }: { readonly entry: NonNullable<SuggestionBody["entry"]> }) {
   return (
-    <CircleCard
-      id={id}
-      icon={resolved ? "check" : "warning"}
-      tone={resolved ? "confirmed" : "neutral"}
-      title={title ?? statusWord(record.status)}
-    >
-      <dl className="rows">
-        {title === undefined ? null : (
-          <div className="row">
-            <dt>{t("catalog.conflict.result")}</dt>
-            <dd>{statusWord(record.status)}</dd>
-          </div>
-        )}
-        {record.entry === undefined ? null : (
-          <div className="row">
-            <dt>{t("catalog.suggestion.entry")}</dt>
-            <dd>
-              <Link className="link-button" href={entryHref(record.entry.id)} prefetch={false}>
-                {record.entry.title}
-              </Link>
-            </dd>
-          </div>
-        )}
-        {record.decided_at === undefined ? null : (
-          <div className="row">
-            <dt>{t("catalog.proposal.decidedAt")}</dt>
-            <dd>{formatDateTime(record.decided_at, { now: today })}</dd>
-          </div>
-        )}
-        {record.decided_by?.display_name === undefined ? null : (
-          <div className="row">
-            <dt>{t("catalog.proposal.decidedBy")}</dt>
-            <dd>{record.decided_by.display_name}</dd>
-          </div>
-        )}
-      </dl>
-      {resolved ? <p>{t("catalog.suggestion.resolvedNote")}</p> : null}
-      {record.status !== "rejected" || record.reason === undefined ? null : (
-        <div className="said">
-          <h3>{t("catalog.suggestion.reason")}</h3>
-          <p className="kept-text">{record.reason}</p>
-        </div>
-      )}
-    </CircleCard>
+    <div className="card entry-card">
+      <p className="badges">
+        <span className="badge">{entryKind(entry.kind)}</span>
+      </p>
+      <p className="strong">{entry.title}</p>
+      <p className="secondary code">{t("catalog.match.code", { id: entry.id })}</p>
+    </div>
   );
 }
 
-/** F30's "Poursuivre la revue" for a buyer's suggestion: the three decisions, while it waits for
- * Studio; once decided, that no other decision is possible. */
+/** Who recorded a decision and when, in one line ("Ben · 2 décembre à 08:40"), or what of it is known. */
+function actionLine(record: SuggestionBody, today: string): string | undefined {
+  const by = record.decided_by?.display_name;
+  const at = record.decided_at === undefined ? undefined : formatDateTime(record.decided_at, { now: today });
+  return by === undefined ? at : at === undefined ? by : t("catalog.recorded.actionBy", { name: by, date: at });
+}
+
+/** A decided suggestion as part 7's F16 draws it: the result beside its pictogram (what the buyer
+ * does next, or the reason the buyer reads), with who recorded it and when, in the card so that it
+ * is read as the result's (F16 writes it under the entry); the entry it resolved to and the way to
+ * it; then, for an operator who may decide, "Poursuivre la revue" beside its padlock, saying no
+ * other decision is possible. */
+function DecidedCards({ shared }: { readonly shared: Shared }) {
+  const { suggestion: record, today } = shared;
+  const resolved = record.status === "resolved";
+  const line = actionLine(record, today);
+  return (
+    <>
+      <CircleCard
+        id="decision"
+        icon={resolved ? "check" : "info"}
+        tone={resolved ? "confirmed" : "neutral"}
+        title={statusWord(record.status)}
+      >
+        {resolved ? <p>{t("catalog.suggestion.resolvedNote")}</p> : null}
+        {record.status !== "rejected" || record.reason === undefined ? null : (
+          <p className="kept-text">{`${t("catalog.suggestion.reason")}\u00A0· ${record.reason}`}</p>
+        )}
+        {line === undefined ? null : <p className="secondary">{line}</p>}
+      </CircleCard>
+      {record.entry === undefined ? null : (
+        <>
+          <EntryCard entry={record.entry} />
+          <Link className="secondary-button wide" href={entryHref(record.entry.id)} prefetch={false}>
+            {t("catalog.suggestion.recorded.openEntry")}
+          </Link>
+        </>
+      )}
+      {shared.canDecide ? (
+        <CircleCard id="decide" icon="lock" tone="neutral" title={t("catalog.proposal.decideTitle")}>
+          <p>{t("catalog.suggestion.noDecision")}</p>
+        </CircleCard>
+      ) : null}
+    </>
+  );
+}
+
+/** F15's "Poursuivre la revue" for a buyer's suggestion, while it waits for Studio: the three
+ * decisions, the resolution first. */
 function ReviewCard(shared: Shared) {
   const { suggestion } = shared;
   return (
     <section className="card" aria-labelledby="decide">
       <h2 id="decide">{t("catalog.proposal.decideTitle")}</h2>
-      {!suggestionDecidable(suggestion.status) ? (
-        <p>{t("catalog.suggestion.noDecision")}</p>
-      ) : (
-        <form action={shared.act} className="decision">
-          <input type="hidden" name="intent" value="open" />
-          <input type="hidden" name="suggestion" value={suggestion.id} />
-          <input type="hidden" name="version" value={suggestion.version} />
-          <button type="submit" name="form" value="resolve" className="primary" disabled={shared.pending}>
-            {t("catalog.suggestion.resolve")}
-          </button>
-          <button
-            type="submit"
-            name="form"
-            value="request_information"
-            className="secondary-button"
-            disabled={shared.pending}
-          >
-            {t("catalog.suggestion.ask")}
-          </button>
-          <button type="submit" name="form" value="reject" className="text-button centred" disabled={shared.pending}>
-            {t("catalog.suggestion.reject")}
-          </button>
-          <p className="secondary">{t("catalog.proposal.decideNote")}</p>
-          <p className="secondary">{t("catalog.suggestion.decideNote")}</p>
-        </form>
-      )}
+      <form action={shared.act} className="decision">
+        <input type="hidden" name="intent" value="open" />
+        <input type="hidden" name="suggestion" value={suggestion.id} />
+        <input type="hidden" name="version" value={suggestion.version} />
+        <button type="submit" name="form" value="resolve" className="primary" disabled={shared.pending}>
+          {t("catalog.suggestion.resolve")}
+        </button>
+        <button
+          type="submit"
+          name="form"
+          value="request_information"
+          className="secondary-button"
+          disabled={shared.pending}
+        >
+          {t("catalog.suggestion.ask")}
+        </button>
+        <button type="submit" name="form" value="reject" className="text-button centred" disabled={shared.pending}>
+          {t("catalog.suggestion.reject")}
+        </button>
+      </form>
     </section>
+  );
+}
+
+/** The head of the suggestion and of each of its steps (part 7's F15): its reference, its status as
+ * a badge, and when the API answered the page's read. */
+function SuggestionHead({ shared, title }: { readonly shared: Shared; readonly title: string }) {
+  const { suggestion } = shared;
+  return (
+    <PageHead section={t("catalog.section")} badge={shared.badge} title={title} titleRef={shared.titleRef}>
+      <p className="secondary">{t("catalog.suggestion.lead", { id: suggestion.id })}</p>
+      <p className="badges">
+        <span className="badge">{statusWord(suggestion.status)}</span>
+      </p>
+      {shared.now === null ? null : (
+        <p className="secondary">{t("common.refreshed", { time: formatDateTime(shared.now, { now: shared.now }) })}</p>
+      )}
+    </PageHead>
   );
 }
 
@@ -342,32 +360,23 @@ function SuggestionView(shared: Shared) {
   const decided = isDecided(suggestion.status);
   return (
     <>
-      <PageHead
-        section={t("catalog.section")}
-        badge={shared.badge}
-        title={t("catalog.suggestion.title")}
-        titleRef={shared.titleRef}
-      >
-        <p className="secondary">
-          {`${t("catalog.suggestion.lead", { id: suggestion.id })}\u00A0· ${statusWord(suggestion.status)}`}
-        </p>
-      </PageHead>
+      <SuggestionHead shared={shared} title={t("catalog.suggestion.title")} />
       {shared.categoriesAvailable ? null : <p className="notice">{t("catalog.proposal.categoriesUnavailable")}</p>}
       <div className="recordgrid">
         <div className="stack">
           <DescribedCard shared={shared} />
-          <p className="notice">{t("catalog.suggestion.anonymous")}</p>
+          <AnonymousCard />
           <BuyerExchanges shared={shared} />
         </div>
         <div className="stack">
-          {decided ? <DecisionCard record={suggestion} today={shared.today} id="decision" /> : null}
+          {decided ? <DecidedCards shared={shared} /> : null}
           {suggestion.status === "needs_information" ? (
             <CircleCard id="waiting" icon="clock" tone="neutral" title={statusWord(suggestion.status)}>
               <p>{t("catalog.suggestion.waitingBuyer")}</p>
             </CircleCard>
           ) : null}
           <GroupCard group={suggestion.duplicates} filters={shared.filters} />
-          {shared.canDecide && (suggestionDecidable(suggestion.status) || decided) ? <ReviewCard {...shared} /> : null}
+          {shared.canDecide && suggestionDecidable(suggestion.status) ? <ReviewCard {...shared} /> : null}
         </div>
       </div>
       <div className="actions-row">
@@ -383,7 +392,7 @@ function SuggestionView(shared: Shared) {
  * decision that got no answer may have been recorded, and its retry with nothing changed gets the
  * first receipt (T54); while one is in doubt (`unanswered`), the panel says so whatever came after
  * (a search, a refusal, a conflict), and never that nothing was recorded. An entry refused is said
- * at its field instead. */
+ * at its field instead. Over the step, the whole width, beside its warning (part 7's F21). */
 function ProblemPanel({
   problem,
   unanswered,
@@ -400,7 +409,7 @@ function ProblemPanel({
         tone="critical"
         role="alert"
         titleId="problem-title"
-        level={3}
+        icon="warning"
         title={t("catalog.problem.unknownTitle")}
       >
         <p>{t(kind === "entry" ? "catalog.problem.earlier" : "catalog.problem.unknown")}</p>
@@ -414,7 +423,7 @@ function ProblemPanel({
         ? "catalog.problem.doubtTitle"
         : "catalog.problem.decideTitle";
   return (
-    <StatusPanel tone="critical" role="alert" titleId="problem-title" level={3} title={t(title)}>
+    <StatusPanel tone="critical" role="alert" titleId="problem-title" icon="warning" title={t(title)}>
       {kind === "unreachable" ? <p>{t("catalog.problem.unknown")}</p> : null}
       {kind === "gone" ? <p>{t("catalog.suggestion.problem.gone")}</p> : null}
       {kind === "noVersion" ? <p>{t("catalog.suggestion.noVersion")}</p> : null}
@@ -476,15 +485,6 @@ function useDraft(state: FormState, visible?: ReadonlySet<string>) {
   };
 }
 
-/** The head of a decision's step: its title, then the suggestion's reference. */
-function StepHead({ shared, title }: { readonly shared: Shared; readonly title: string }) {
-  return (
-    <PageHead section={t("catalog.section")} badge={shared.badge} title={title} titleRef={shared.titleRef}>
-      <p className="secondary">{t("catalog.suggestion.lead", { id: shared.suggestion.id })}</p>
-    </PageHead>
-  );
-}
-
 /** The send and back buttons of a decision's form, with the suggestion's version as this page read
  * it (`If-Match`): read again after a conflict, the page sends the new one. */
 function FormButtons({
@@ -530,8 +530,9 @@ function AfterRow({ status, label }: { readonly status: Status; readonly label: 
   );
 }
 
-/** One group of published entries, as radio buttons: each with its title, its kind and line, and its
- * stable id with the version published (F32's "Identifiant stable", "Version publiée"). */
+/** One group of published entries, as radio buttons: each a box of its own (part 7's F17), forest
+ * once chosen, with its kind as a badge, its title and line, and its stable id with the version
+ * published ("Identifiant stable", "Version publiée"). */
 function ChoiceGroup({
   legend,
   choices,
@@ -551,7 +552,7 @@ function ChoiceGroup({
         {legend}
       </legend>
       {choices.map((choice, index) => (
-        <label key={choice.id} className="choice">
+        <label key={choice.id} className="choice choice-card">
           <input
             type="radio"
             id={index === 0 ? "field-entry" : undefined}
@@ -564,6 +565,7 @@ function ChoiceGroup({
             }}
           />
           <span>
+            {choice.kind === undefined ? null : <span className="badge block-badge">{choice.kind}</span>}
             <span className="strong">{choice.label}</span>
             {choice.line === "" ? null : <span className="secondary block">{choice.line}</span>}
             <span className="secondary block code">
@@ -578,8 +580,10 @@ function ChoiceGroup({
   );
 }
 
-/** "Résoudre la suggestion" (F32's layout): the published family or variant found in Studio's
- * catalog, a note for the record, and what the buyer then does: nothing reaches any shop. */
+/** "Résoudre la suggestion" (part 7's F17): the published family or variant found in Studio's
+ * catalog, a note for the record, and what the buyer then does: nothing reaches any shop. The
+ * choice's card takes a critical edge while the API's refusal of the entry chosen stands (F11's
+ * rule for a proposal). */
 function ResolveView({ state, ...shared }: Shared & { readonly state: FormState }) {
   // An entry the API refused for this decision is offered no more.
   const refused = new Set(state.refused ?? []);
@@ -598,14 +602,19 @@ function ResolveView({ state, ...shared }: Shared & { readonly state: FormState 
       : shows("entry")
         ? t("catalog.suggestion.resolveForm.entryMissing")
         : null;
+  const entryRefused = entryError !== null && state.problem?.kind === "entry";
   return (
     <>
-      <StepHead shared={shared} title={t("catalog.suggestion.resolveForm.title")} />
+      <SuggestionHead shared={shared} title={t("catalog.suggestion.resolveForm.title")} />
+      <ProblemPanel problem={state.problem} unanswered={unanswered} />
       <form action={shared.act} className="recordgrid" noValidate>
         <div className="stack">
           <DescribedCard shared={shared} />
-          <BuyerExchanges shared={shared} />
-          <section className="card" aria-labelledby="choose">
+          <AnonymousCard />
+          {/* F17 draws no exchanges; once the buyer answered meanwhile (F21), the answer to check
+              is in view. */}
+          {state.problem?.kind === "changed" ? <BuyerExchanges shared={shared} /> : null}
+          <section className={entryRefused ? "card invalid" : "card"} aria-labelledby="choose">
             <h2 id="choose">{t("catalog.suggestion.resolveForm.chooseTitle")}</h2>
             <p className="secondary">{t("catalog.suggestion.resolveForm.chooseHelp")}</p>
             <div className="search-row">
@@ -625,10 +634,19 @@ function ResolveView({ state, ...shared }: Shared & { readonly state: FormState 
               <p id="q-help" className="secondary">
                 {t("catalog.suggestion.resolveForm.searchHelp")}
               </p>
-              <button type="submit" name="intent" value="search" className="secondary-button" disabled={shared.pending}>
+              <button
+                type="submit"
+                name="intent"
+                value="search"
+                className="secondary-button wide"
+                disabled={shared.pending}
+              >
                 {t("catalog.suggestion.resolveForm.searchButton")}
               </button>
             </div>
+            <p id="entry-error" className="field-error" role="alert" tabIndex={-1}>
+              {entryError}
+            </p>
             {state.search === undefined ? null : state.search.results === null ? (
               <p id="results-title" className="notice" tabIndex={-1}>
                 {t("catalog.suggestion.resolveForm.searchUnavailable")}
@@ -652,9 +670,6 @@ function ResolveView({ state, ...shared }: Shared & { readonly state: FormState 
                 }}
               />
             )}
-            <p id="entry-error" className="field-error" role="alert" tabIndex={-1}>
-              {entryError}
-            </p>
           </section>
         </div>
         <div className="stack">
@@ -674,9 +689,11 @@ function ResolveView({ state, ...shared }: Shared & { readonly state: FormState 
                 }}
                 onBlur={leave}
               />
-              <p>{t("catalog.suggestion.resolveForm.buyer")}</p>
+              <div className="panel compact status neutral with-icon">
+                <Icon name="lock" />
+                <p>{t("catalog.suggestion.resolveForm.buyer")}</p>
+              </div>
               <AfterRow status="resolved" label={t("catalog.suggestion.form.after")} />
-              <ProblemPanel problem={state.problem} unanswered={unanswered} />
               <FormButtons
                 shared={shared}
                 label={t("catalog.suggestion.resolveForm.confirm")}
@@ -691,18 +708,22 @@ function ResolveView({ state, ...shared }: Shared & { readonly state: FormState 
   );
 }
 
-/** "Demander une précision" (F28) for a buyer: the message the buyer reads and answers, and Studio's
- * own note, which the buyer never reads. The suggestion then waits for the buyer's answer. */
+/** "Demander une précision" (part 7's F18) for a buyer: what the request does (its source, the state
+ * after it) in a card of its own over the description and the exchanges; the message the buyer reads
+ * and answers, and Studio's own note, which the buyer never reads. The suggestion then waits for the
+ * buyer's answer. */
 function AskView({ state, ...shared }: Shared & { readonly state: FormState }) {
   const form = useDraft(state);
   const { draft, setDraft, shows, leave, missingText } = form;
   const hydrated = useHydrated();
   return (
     <>
-      <StepHead shared={shared} title={t("catalog.suggestion.askForm.title")} />
+      <SuggestionHead shared={shared} title={t("catalog.suggestion.askForm.title")} />
+      <ProblemPanel problem={state.problem} unanswered={state.unanswered !== undefined} />
       <form action={shared.act} className="recordgrid" noValidate>
         <div className="stack">
-          <DescribedCard shared={shared} title={t("catalog.suggestion.askForm.suggestionTitle")}>
+          <section className="card" aria-labelledby="waiting-reply">
+            <h2 id="waiting-reply">{t("catalog.suggestion.askForm.suggestionTitle")}</h2>
             <dl className="rows">
               <div className="row">
                 <dt>{t("catalog.suggestion.askForm.source")}</dt>
@@ -710,7 +731,8 @@ function AskView({ state, ...shared }: Shared & { readonly state: FormState }) {
               </div>
             </dl>
             <AfterRow status="needs_information" label={t("catalog.suggestion.askForm.after")} />
-          </DescribedCard>
+          </section>
+          <DescribedCard shared={shared} />
           <BuyerExchanges shared={shared} />
         </div>
         <div className="stack">
@@ -745,7 +767,6 @@ function AskView({ state, ...shared }: Shared & { readonly state: FormState }) {
                 onBlur={leave}
               />
               <p className="secondary">{t("catalog.suggestion.askForm.kept")}</p>
-              <ProblemPanel problem={state.problem} unanswered={state.unanswered !== undefined} />
               <FormButtons
                 shared={shared}
                 label={t("catalog.suggestion.askForm.confirm")}
@@ -760,33 +781,25 @@ function AskView({ state, ...shared }: Shared & { readonly state: FormState }) {
   );
 }
 
-/** "Refuser la suggestion" (handoff 2's F34 for a buyer): the reason the buyer will read, which says
- * what's missing or how to find the product. */
+/** "Refuser la suggestion" (part 7's F19): the description, and that the buyer will read the reason;
+ * the reason, which says what's missing or how to find the product. */
 function RejectView({ state, ...shared }: Shared & { readonly state: FormState }) {
   const form = useDraft(state);
   const { draft, setDraft, shows, leave, missingText } = form;
   const hydrated = useHydrated();
-  const { suggestion } = shared;
-  const now = suggestion.current ?? suggestion.suggested;
   return (
     <>
-      <StepHead shared={shared} title={t("catalog.suggestion.rejectForm.title")} />
+      <SuggestionHead shared={shared} title={t("catalog.suggestion.rejectForm.title")} />
+      <ProblemPanel problem={state.problem} unanswered={state.unanswered !== undefined} />
       <form action={shared.act} className="recordgrid" noValidate>
         <div className="stack">
-          <section className="card" aria-labelledby="product">
-            <h2 id="product">{now.product_name}</h2>
-            <p className="secondary">{suggestedLine(now)}</p>
-            <dl className="rows">
-              <div className="row">
-                <dt>{t("catalog.suggestion.rejectForm.current")}</dt>
-                <dd>{statusWord(suggestion.status)}</dd>
-              </div>
-            </dl>
-          </section>
-          <BuyerExchanges shared={shared} />
+          <DescribedCard shared={shared} />
           <CircleCard id="visible" icon="info" tone="neutral" title={t("catalog.suggestion.rejectForm.visibleTitle")}>
             <p>{t("catalog.suggestion.rejectForm.visible")}</p>
           </CircleCard>
+          {/* F19 draws no exchanges; once the buyer answered meanwhile (F21), the answer to check
+              is in view. */}
+          {state.problem?.kind === "changed" ? <BuyerExchanges shared={shared} /> : null}
         </div>
         <div className="stack">
           <section className="card" aria-labelledby="review">
@@ -806,7 +819,6 @@ function RejectView({ state, ...shared }: Shared & { readonly state: FormState }
                 onBlur={leave}
               />
               <AfterRow status="rejected" label={t("catalog.suggestion.form.after")} />
-              <ProblemPanel problem={state.problem} unanswered={state.unanswered !== undefined} />
               <FormButtons
                 shared={shared}
                 label={t("catalog.suggestion.rejectForm.confirm")}
@@ -836,10 +848,12 @@ const BUYER: Readonly<Record<Status, StringKey | null>> = {
   submitted: null,
 };
 
-/** F31's "Décision catalogue enregistrée" for a buyer's suggestion: what decideCatalogSuggestion
- * answered, never assumed: the entry it resolved to, the request sent with its message, or the
- * rejection; F31's "Suggestion acheteur" card saying what the buyer does next (nothing reaches any
- * shop); then who recorded it and when, with the note or the reason. */
+/** "Décision catalogue enregistrée" for a buyer's suggestion (part 7's F20): what
+ * decideCatalogSuggestion answered, never assumed: the entry it resolved to, the request sent with its
+ * message, or the rejection; the "Suggestion acheteur" card saying what the buyer does next (nothing
+ * reaches any shop); the entry in a card of its own; then who recorded it and when, with the message
+ * and note, or the reason the buyer reads ("Motif transmis à l’acheteur · …"). A resolution's note
+ * isn't in the API's answer (it keeps it in the audit trail), so it isn't shown. */
 function RecordedView({ record, at, ...shared }: Shared & { readonly record: SuggestionBody; readonly at: string }) {
   const asked = record.status === "needs_information";
   const request = asked ? record.exchanges.findLast((exchange) => exchange.kind === "request") : undefined;
@@ -879,6 +893,7 @@ function RecordedView({ record, at, ...shared }: Shared & { readonly record: Sug
               <p>{t(buyer)}</p>
             </section>
           )}
+          {entry === undefined ? null : <EntryCard entry={entry} />}
         </div>
         <div className="stack">
           <section className="card confirmed" aria-labelledby="action">
@@ -903,14 +918,11 @@ function RecordedView({ record, at, ...shared }: Shared & { readonly record: Sug
               </>
             )}
             {record.status !== "rejected" || record.reason === undefined ? null : (
-              <>
-                <h3>{t("catalog.suggestion.reason")}</h3>
-                <p className="kept-text">{record.reason}</p>
-              </>
+              <p className="kept-text">{`${t("catalog.suggestion.reason")}\u00A0· ${record.reason}`}</p>
             )}
           </section>
           {entry === undefined ? null : (
-            <Link className="secondary-button" href={entryHref(entry.id)} prefetch={false}>
+            <Link className="secondary-button wide" href={entryHref(entry.id)} prefetch={false}>
               {t("catalog.suggestion.recorded.openEntry")}
             </Link>
           )}
@@ -924,19 +936,22 @@ function RecordedView({ record, at, ...shared }: Shared & { readonly record: Sug
 }
 
 /** A decision the suggestion no longer takes (VERSION_CONFLICT or STATE_CONFLICT, the suggestion read
- * again behind it): F33's "Une décision existe déjà", with "Décision enregistrée en premier", when a
- * decision was recorded; "Suggestion modifiée" when Studio asked the buyer a question meanwhile. After
- * an earlier attempt that went unanswered, what is now recorded may be this operator's own, so the
- * card says so instead of claiming it was someone else's. The text typed is kept on the page ("Votre
- * note conservée"), never sent again. */
+ * again behind it): "Une décision existe déjà" (part 7's F22) beside its pictogram, then "Décision
+ * enregistrée en premier" by its rows (the result, the entry kept and its stable id, when, by whom),
+ * and what the buyer does next once resolved, when a decision was recorded; "Suggestion modifiée"
+ * with the exchanges when Studio asked the buyer a question meanwhile. After an earlier attempt that
+ * went unanswered, what is now recorded may be this operator's own, so the card says so instead of
+ * claiming it was someone else's. The text typed is kept on the page ("Votre note conservée"), never
+ * sent again. (A suggestion still waiting for Studio after a conflict keeps its step, with what
+ * changed over it: F21.) */
 function ConflictView({
   draft,
   uncertain,
   ...shared
 }: Shared & { readonly draft: SuggestionDraft; readonly uncertain: boolean }) {
-  const { suggestion } = shared;
+  const { suggestion: record, today } = shared;
   // Waiting for the buyer's answer: changed, not decided.
-  const open = !isDecided(suggestion.status);
+  const open = !isDecided(record.status);
   const cardTitle = open
     ? t("catalog.suggestion.conflict.changedCard")
     : uncertain
@@ -948,15 +963,16 @@ function ConflictView({
     : open
       ? "catalog.conflict.typedKept"
       : "catalog.conflict.typedNotDecision";
+  const by = record.decided_by?.display_name;
   return (
     <>
-      <StepHead
+      <SuggestionHead
         shared={shared}
         title={open ? t("catalog.suggestion.conflict.changedTitle") : t("catalog.conflict.title")}
       />
       <div className="recordgrid">
         <div className="stack">
-          <CircleCard id="conflict" icon="clock" tone="warn" title={cardTitle}>
+          <CircleCard id="conflict" icon="info" tone="neutral" title={cardTitle}>
             <p>
               {uncertain
                 ? t("catalog.suggestion.conflict.body")
@@ -965,25 +981,60 @@ function ConflictView({
             {uncertain ? (
               <p>
                 {t(
-                  suggestion.status === "needs_information"
+                  record.status === "needs_information"
                     ? "catalog.conflict.maybeYoursAsked"
                     : "catalog.conflict.maybeYours",
                 )}
               </p>
             ) : null}
-            <p className="secondary">
-              {t("catalog.suggestion.conflict.now", { status: statusWord(suggestion.status) })}
-            </p>
+            <p className="secondary">{t("catalog.suggestion.conflict.now", { status: statusWord(record.status) })}</p>
           </CircleCard>
           {open ? (
             <BuyerExchanges shared={shared} />
           ) : (
-            <DecisionCard
-              record={suggestion}
-              today={shared.today}
-              id="decision"
-              title={t("catalog.conflict.firstTitle")}
-            />
+            <>
+              <section className="card" aria-labelledby="decision">
+                <h2 id="decision">{t("catalog.conflict.firstTitle")}</h2>
+                <dl className="rows">
+                  <div className="row">
+                    <dt>{t("catalog.conflict.result")}</dt>
+                    <dd>{statusWord(record.status)}</dd>
+                  </div>
+                  {record.entry === undefined ? null : (
+                    <div className="row">
+                      <dt>{t("catalog.suggestion.entry")}</dt>
+                      <dd>
+                        <Link className="link-button" href={entryHref(record.entry.id)} prefetch={false}>
+                          {record.entry.title}
+                        </Link>
+                        <span className="secondary block code">{t("catalog.match.code", { id: record.entry.id })}</span>
+                      </dd>
+                    </div>
+                  )}
+                  {record.decided_at === undefined ? null : (
+                    <div className="row">
+                      <dt>{t("catalog.proposal.decidedAt")}</dt>
+                      <dd>{formatDateTime(record.decided_at, { now: today })}</dd>
+                    </div>
+                  )}
+                  {by === undefined ? null : (
+                    <div className="row">
+                      <dt>{t("catalog.proposal.decidedBy")}</dt>
+                      <dd>{by}</dd>
+                    </div>
+                  )}
+                </dl>
+                {record.status !== "rejected" || record.reason === undefined ? null : (
+                  <p className="kept-text">{`${t("catalog.suggestion.reason")}\u00A0· ${record.reason}`}</p>
+                )}
+              </section>
+              {record.status === "resolved" ? (
+                <div className="panel compact status neutral with-icon">
+                  <Icon name="lock" />
+                  <p>{t("catalog.suggestion.resolvedNote")}</p>
+                </div>
+              ) : null}
+            </>
           )}
         </div>
         <div className="stack">
@@ -999,7 +1050,13 @@ function ConflictView({
             </section>
           )}
           <form action={shared.act} className="decision">
-            <button type="submit" name="intent" value="back" className="primary" disabled={shared.pending}>
+            <button
+              type="submit"
+              name="intent"
+              value="back"
+              className="secondary-button wide"
+              disabled={shared.pending}
+            >
               {t("catalog.suggestion.conflict.reload")}
             </button>
             <Link className="link-button centred-link" href={shared.back} prefetch={false}>

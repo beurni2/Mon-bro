@@ -73,11 +73,13 @@ export type Problem =
 /** The decision forms: resolve, request information, reject (F30's "Poursuivre la revue"). */
 export type FormView = SuggestionOutcome;
 
-/** A published entry offered: its id, its title, its kind and what sets it apart in words, and the
+/** A published entry offered: its id, its title, its kind in words ("Famille", "Variante exacte",
+ * "Variante générique": part 7's F17 shows it as a badge), what sets it apart in words, and the
  * number of its published version when the search said it. */
 export interface Choice {
   readonly id: string;
   readonly label: string;
+  readonly kind?: string;
   readonly line: string;
   readonly version?: number;
 }
@@ -176,6 +178,9 @@ export function draftOf(
  * the browser's copy of the search fail its check. */
 const CHOICE_TEXT_MAX = 512;
 
+/** The longest kind a choice keeps: its words are Studio's own ("Variante générique"). */
+const KIND_MAX = 40;
+
 /** A choice's title or line, cut with an ellipsis past CHOICE_TEXT_MAX. */
 const choiceText = (text: string): string =>
   text.length <= CHOICE_TEXT_MAX ? text : `${clip(text, CHOICE_TEXT_MAX - 1)}…`;
@@ -185,9 +190,16 @@ function choiceOf(value: unknown): Choice | null {
     return null;
   }
   const id = idOf(value["id"]);
-  const version = value["version"];
+  const { kind, version } = value;
   if (id === null || !(version === undefined || isVersion(version))) return null;
-  return { id, label: value["label"], line: value["line"], ...(version === undefined ? {} : { version }) };
+  if (!(kind === undefined || isText(kind, KIND_MAX))) return null;
+  return {
+    id,
+    label: value["label"],
+    ...(kind === undefined ? {} : { kind }),
+    line: value["line"],
+    ...(version === undefined ? {} : { version }),
+  };
 }
 
 function searchOf(value: unknown): Search | undefined {
@@ -301,15 +313,14 @@ const next = (state: SuggestionState, reread = false): StepOutcome => ({ ended: 
 
 type Published = NonNullable<CatalogPageBody["items"][number]["published"]>;
 
-/** A published entry's line under its title: its kind ("Famille", "Variante exacte", "Variante
- * générique"), then a family's stated values, or a variant's brand and model, its pack and the
- * attributes it states. */
+/** A published entry's line under its title, its kind apart (`Choice.kind`): a family's stated
+ * values, or a variant's brand and model, its pack and the attributes it states. */
 function choiceLine(kind: CatalogPageBody["items"][number]["kind"], published: Published): string {
   const parts =
     kind === "family"
       ? [versionLine("family", published)]
       : [versionLine("variant", published), attributesLine(published.attributes)];
-  return [kindWords(kind, published), ...parts].filter((part) => part !== "").join("\u00A0· ");
+  return parts.filter((part) => part !== "").join("\u00A0· ");
 }
 
 /** Looks for a published family or variant to resolve the suggestion to, keeping the form's draft.
@@ -361,6 +372,7 @@ export async function findEntries(
             {
               id: entry.id,
               label: choiceText(entry.published.title),
+              kind: kindWords(entry.kind, entry.published),
               line: choiceText(choiceLine(entry.kind, entry.published)),
               version: entry.published.number,
             },

@@ -2393,14 +2393,21 @@ td > .hold-tag {
   font-weight: 700;
 }
 
-/* F35: each queue row holds two lines per cell and the dossier's button. */
+/* F35: each queue row holds two lines per cell and the dossier's button; so does each row of part
+   7's R01, its badges over their lines. */
 .datatable.verification-queue tbody th,
-.datatable.verification-queue tbody td {
+.datatable.verification-queue tbody td,
+.datatable.submission-queue tbody th,
+.datatable.submission-queue tbody td {
   height: auto;
   padding-top: 10px;
   padding-bottom: 10px;
 }
-.datatable.verification-queue .secondary-button {
+.datatable.submission-queue .badge + .cell-line {
+  margin-top: 6px;
+}
+.datatable.verification-queue .secondary-button,
+.datatable.submission-queue .secondary-button {
   display: flex;
   width: 100%;
   margin-top: 6px;
@@ -2704,6 +2711,24 @@ td > .hold-tag {
 
 .card.invalid {
   border-color: var(--mon_bro-critical);
+}
+
+/* Part 7's F16, F17 and F20: a catalog entry, its kind as a badge over its title and stable id, in a
+   box of its own or as a choice. */
+.entry-card {
+  display: grid;
+  justify-items: start;
+  gap: var(--mon_bro-space-1);
+}
+
+.entry-card > p {
+  margin: 0;
+}
+
+.choice .block-badge {
+  display: flex;
+  width: fit-content;
+  margin-bottom: var(--mon_bro-space-1);
 }
 
 /* Handoff 4's part 2 (S01 / Bureau / budget IA, S14's AI pages). F01's line under the overview's
