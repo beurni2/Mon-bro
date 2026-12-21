@@ -866,15 +866,18 @@ const branchStepWith = (more: Partial<Parameters<typeof BranchStep>[0]> = {}) =>
   />
 );
 const branchStep = branchStepWith();
+/** Step 2 once the branch is saved: its place kept, the dock naming it. */
+const keptPlace = { kept: { city: ouagadougou.name, zone: fixtures.cityZones[0].name }, place: awaPlace };
 /** Step 2 again from F23, the branch saved: the photo refused by the server's check. */
 const photoRefused = branchStepWith({
-  kept: { city: ouagadougou.name, zone: fixtures.cityZones[0].name },
+  ...keptPlace,
   photo: photoCard("none", "unreadable"),
 });
-/** Step 2 again from F23, the last submission asking for the documents: one chosen, one still needed. */
+/** Step 2 again from F23, the last submission asking for the documents: the photo and one document
+ * chosen, one still needed (handoff 4's part 6, F02). */
 const piecesAsked = branchStepWith({
-  kept: { city: ouagadougou.name, zone: fixtures.cityZones[0].name },
-  photo: photoCard("saved"),
+  ...keptPlace,
+  photo: photoCard("chosen"),
   documents: [
     { kind: "identity_document", chosen: true, onPick: noop, onRemove: noop },
     { kind: "branch_document", chosen: false, error: "needed", onPick: noop, onRemove: noop },
@@ -2840,7 +2843,9 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       />,
     ),
   "M03-acces-refuse-ventes": () =>
-    sales(<AccessDenied header={awaHeader} what="sales" role={rolesLine(["sales_clerk"])} onBack={noop} />),
+    sales(
+      <AccessDenied header={awaHeader} place={awaPlace} what="sales" role={rolesLine(["sales_clerk"])} onBack={noop} />,
+    ),
   "M01-entreprise": () => (
     <BusinessStep
       header={<ProHeader business={fixtures.pro.business} branch={tp("header.firstBranch")} />}
@@ -2858,11 +2863,13 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M01-premiere-boutique": () => branchStep,
   "M01-premiere-boutique-bas": () => atEnd(branchStep),
   "M01-photo-refusee": () => atEnd(photoRefused),
-  "M01-pieces-demandees": () => atEnd(piecesAsked),
+  "M01-pieces-demandees": () => piecesAsked,
+  "M01-pieces-demandees-bas": () => atEnd(piecesAsked),
   "M01-dossier-incomplet": () =>
     shop(
       <File
         header={awaHeader}
+        place={awaPlace}
         tabbed
         savedAt="2026-12-02T09:05:00.000Z"
         now={labServerTime}
@@ -2879,6 +2886,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     shop(
       <File
         header={awaHeader}
+        place={awaPlace}
         tabbed
         savedAt="2026-12-02T09:05:00.000Z"
         now={labServerTime}
@@ -2932,7 +2940,8 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M03-changer-de-boutique": () => switchBranch(null),
   "M03-garder-le-brouillon": () =>
     switchBranch({
-      draft: "answer",
+      drafts: ["answer"],
+      role: rolesLine(["sales_clerk"]),
       business: "Wend Électronique",
       zone: "Pissy",
       onKeep: noop,
@@ -2941,8 +2950,8 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     }),
   "M03-garder-les-brouillons": () =>
     switchBranch({
-      draft: "answer",
-      count: 2,
+      drafts: ["answer", "proposal"],
+      role: rolesLine(["sales_clerk"]),
       business: "Wend Électronique",
       zone: "Pissy",
       onKeep: noop,
@@ -2963,10 +2972,10 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       />,
     ),
   "M03-acces-refuse": () =>
-    shop(<AccessDenied header={awaHeader} what="stock" role={rolesLine(["cashier"])} onBack={noop} />),
+    shop(<AccessDenied header={awaHeader} place={awaPlace} what="stock" role={rolesLine(["cashier"])} onBack={noop} />),
   "M03-acces-refuse-demandes": () => (
     <WithTabs active="demandes" pro>
-      <AccessDenied header={awaHeader} what="requests" role={rolesLine(["finance"])} onBack={noop} />
+      <AccessDenied header={awaHeader} place={awaPlace} what="requests" role={rolesLine(["finance"])} onBack={noop} />
     </WithTabs>
   ),
   "M20-aucune-boutique": () =>
@@ -3016,7 +3025,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       />,
     ),
   "M03-acces-refuse-equipe": () =>
-    shop(<AccessDenied header={awaHeader} what="staff" role={rolesLine(["manager"])} onBack={noop} />),
+    shop(<AccessDenied header={awaHeader} place={awaPlace} what="staff" role={rolesLine(["manager"])} onBack={noop} />),
   "M21-seul-membre": () => team([]),
   "M21-equipe": () =>
     team([

@@ -31,7 +31,8 @@ import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { TextField } from "../ui/TextField.tsx";
 import { Txt } from "../ui/Txt.tsx";
-import { CardHead, Dock, RoleLine, type ResultView } from "./Products.tsx";
+import { Dock, RoleLine } from "./Pro.tsx";
+import { CardHead, type ResultView } from "./Products.tsx";
 import { proVoice, WordsField, type VoiceFrame, type VoiceSlot } from "./Voice.tsx";
 
 /** What M07 shows of the guidance around the products. */

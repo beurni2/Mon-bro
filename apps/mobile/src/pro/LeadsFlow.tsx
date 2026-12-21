@@ -19,10 +19,10 @@ import { keys } from "../api/keys.ts";
 import { branchOfferQuery, leadQuery, leadsQuery } from "../api/leads.ts";
 import { useOnline } from "../api/online.ts";
 import { productsQuery } from "../api/products.ts";
-import { AccessDenied } from "../screens/Branches.tsx";
 import { Lead, Leads } from "../screens/Leads.tsx";
 import { ProEmpty } from "../screens/Pro.tsx";
 import { useProContext } from "./context.tsx";
+import { Denied } from "./DeniedFlow.tsx";
 import { scopeOf, useProHeader } from "./header.tsx";
 import { answerable, conversable, currentOffer, leadCardOf, leadPageOf } from "./leadWords.ts";
 import { HOME as PRODUCTS, mayRegister, placeOf, stopOf, useGate, useLost, useOpenedFor } from "./ProductsFlow.tsx";
@@ -67,17 +67,7 @@ export function LeadsHome() {
 
   const gate = useGate(context, "leads-waiting");
   if (gate || !active) return gate;
-  if (!allowed)
-    return (
-      <AccessDenied
-        header={header}
-        what="requests"
-        role={rolesLine(active.roles)}
-        onBack={() => {
-          router.navigate("/pro/boutique");
-        }}
-      />
-    );
+  if (!allowed) return <Denied context={context} active={active} what="requests" />;
   const read = leads.data;
   if (read && read.data.items.length === 0 && !leads.isError && online)
     return (

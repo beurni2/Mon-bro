@@ -253,7 +253,10 @@ export function Rows({
   testID,
 }: {
   title?: string | undefined;
-  rows: readonly { label: string; value: string; testID?: string }[];
+  /** `long`: the side of the row with the longer words, given five sevenths of it, so the hours
+   * (« Lundi–samedi · 8 h–18 h ») or a document's name stay on one line where the frame draws them
+   * so (handoff 4's part 6, F03). */
+  rows: readonly { label: string; value: string; long?: "label" | "value" | undefined; testID?: string }[];
   /** Inside a card already (F33's result, F35's summary): the rows alone, without a card of their own. */
   bare?: boolean | undefined;
   /** Each label above its value whatever the text's size: in a card half the screen wide (B05's
@@ -282,10 +285,10 @@ export function Rows({
           testID={row.testID}
           style={[stacked ? styles.rowStacked : styles.row, index > 0 && styles.rowRule]}
         >
-          <Txt variant="sub" style={stacked ? undefined : wideValues ? styles.rowLabelShort : styles.rowLabel}>
+          <Txt variant="sub" style={stacked ? undefined : SHARES[row.long ?? (wideValues ? "value" : "even")].label}>
             {row.label}
           </Txt>
-          <Txt variant="strong" style={stacked ? undefined : wideValues ? styles.rowValueWide : styles.rowValue}>
+          <Txt variant="strong" style={stacked ? undefined : SHARES[row.long ?? (wideValues ? "value" : "even")].value}>
             {row.value}
           </Txt>
         </View>
@@ -382,6 +385,8 @@ const styles = StyleSheet.create({
   rowValue: { flex: 1, textAlign: "right" },
   rowLabelShort: { flex: 2 },
   rowValueWide: { flex: 5, textAlign: "right" },
+  rowLabelWide: { flex: 5 },
+  rowValueShort: { flex: 2, textAlign: "right" },
   check: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 32 },
   badge: {
     alignSelf: "flex-start",
@@ -426,3 +431,10 @@ const styles = StyleSheet.create({
   // A wait's clock in handoff 4's notices: beside the title, no circle (part 3's F17, F20, F24).
   bare: { alignItems: "center", justifyContent: "center" },
 });
+
+/** How a row shares its width between its label and its value. */
+const SHARES = {
+  even: { label: styles.rowLabel, value: styles.rowValue },
+  value: { label: styles.rowLabelShort, value: styles.rowValueWide },
+  label: { label: styles.rowLabelWide, value: styles.rowValueShort },
+} as const;

@@ -197,7 +197,8 @@ test("M21's states each sit beside their own frame (app/st1-pro-staff)", () => {
     ["M21-droits-par-boutique", "M21-droits-par-boutique"],
     ["M21-acces-retire", "M21-acces-retire"],
     ["M21-invitation-recue", "M21-invitation-recue"],
-    ["M03-acces-refuse-equipe", "M03-acces-refuse"],
+    // Its own frame since handoff 4's part 6 (F07), where it sat beside F11 of handoff 2.
+    ["M03-acces-refuse-equipe", "M03-acces-refuse-equipe"],
   ];
   for (const [id, frame] of framed)
     expect(STATES.find((s) => s.id === id)?.reference).toBe(`design/reference/screens/${frame}.png`);
@@ -211,6 +212,31 @@ test("M21's states each sit beside their own frame (app/st1-pro-staff)", () => {
     "M20-invitation-en-attente",
   ])
     expect(STATES.find((s) => s.id === id)?.reference).toBeUndefined();
+});
+
+test("M01's photo refused and documents, M02 while it's sent and M03's drafts and refusals are rebuilt from handoff 4's part 6, each beside its own frame (app/st2a-frames-pro-setup)", () => {
+  for (const id of [
+    "M01-photo-refusee",
+    "M01-pieces-demandees",
+    "M01-pieces-demandees-bas",
+    "M01-dossier-incomplet-pieces",
+    "M02-informations-demandees-envoi",
+    "M03-garder-les-brouillons",
+    "M03-acces-refuse-demandes",
+    "M03-acces-refuse-equipe",
+    "M03-acces-refuse-ventes",
+  ]) {
+    const frame = `design/reference/screens/${id.replace(/-bas$/u, "")}.png`;
+    expect([id, STATES.find((s) => s.id === id)?.reference]).toEqual([id, frame]);
+  }
+  // The states whose frames came with handoffs 1 and 2 keep them.
+  for (const id of [
+    "M01-dossier-incomplet",
+    "M02-informations-demandees",
+    "M03-garder-le-brouillon",
+    "M03-acces-refuse",
+  ])
+    expect(STATES.find((s) => s.id === id)?.reference).toBe(`design/reference/screens/${id}.png`);
 });
 
 test("B09's states each sit beside their own frame (app/st2-offers-compare)", () => {
@@ -256,9 +282,9 @@ test("M12's list and release sit beside their frames; a case, a stock exception,
     expect(STATES.find((s) => s.id === id)?.reference).toBe(`design/reference/screens/${id}.png`);
     expect(STATES.find((s) => s.id === `${id}-bas`)?.reference).toBe(`design/reference/screens/${id}.png`);
   }
-  // F11 of handoff 2, as the other refusals.
+  // Its own frame since handoff 4's part 6 (F08), where it sat beside F11 of handoff 2.
   expect(STATES.find((s) => s.id === "M03-acces-refuse-ventes")?.reference).toBe(
-    "design/reference/screens/M03-acces-refuse.png",
+    "design/reference/screens/M03-acces-refuse-ventes.png",
   );
   for (const id of [
     "M12-dossier-et-ecart",

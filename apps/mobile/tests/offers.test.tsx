@@ -19,7 +19,7 @@ import { act, fireEvent, renderRouter, screen, within } from "expo-router/testin
 import { asAnswered, persistOptions } from "../src/api/cache.ts";
 import { queryClient } from "../src/api/client.ts";
 import { tp } from "../src/copy/index.ts";
-import { draftFor, forgetDrafts } from "../src/pro/drafts.ts";
+import { draftKindsFor, forgetDrafts } from "../src/pro/drafts.ts";
 import { keepOffer } from "../src/pro/offerDrafts.ts";
 import {
   addLead,
@@ -288,7 +288,7 @@ test("the draft is kept on the phone as it's typed, without the stock's confirma
   const note = SecureStore.__items.get(DRAFTS) ?? "";
   expect(note).toContain("120000");
   expect(note).not.toContain("confirmed");
-  expect(draftFor(BRANCH)?.kind).toBe("answer");
+  expect(draftKindsFor(BRANCH)?.at(-1)).toBe("answer");
   await screen.unmount();
   await composeAt(lead);
   expect(screen.getByTestId("offer-unit-price").props.value).toBe("120000");
@@ -531,7 +531,7 @@ test("nothing is kept before something is typed; the draft holds no photo; a pho
   await compose(lead);
   await rest();
   expect(draftsNote()).toBeNull();
-  expect(draftFor(BRANCH)).toBeNull();
+  expect(draftKindsFor(BRANCH)).toBeNull();
   await fill();
   nextPhoto({ name: "tele.jpg" });
   await fireEvent.press(screen.getByTestId("offer-add-photo"));
@@ -555,7 +555,7 @@ test("nothing is kept before something is typed; the draft holds no photo; a pho
   ]);
   // Sent, the draft is deleted (it was there until then).
   expect(draftsNote()).toBeNull();
-  expect(draftFor(BRANCH)).toBeNull();
+  expect(draftKindsFor(BRANCH)).toBeNull();
 });
 
 test("a send refused before anything was done (too many tries) is sent again with its key; a changed term takes a new one", async () => {
@@ -745,7 +745,7 @@ test("M03 counts the branch's offers' drafts and 'Supprimer et changer' deletes 
   expect(await screen.findByTestId("role")).toBeTruthy();
   await rest();
   expect(draftsNote()).toBeNull();
-  expect(draftFor(BRANCH)).toBeNull();
+  expect(draftKindsFor(BRANCH)).toBeNull();
   await screen.unmount();
 
   // Kept again, then signed out: gone, and nothing typed before writes it back.
