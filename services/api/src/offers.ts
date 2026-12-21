@@ -23,6 +23,7 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
 import { problem } from "./answers.ts";
+import { OFFER_TOTAL_MAX } from "./ai/offer.ts";
 import { decide } from "./authz/decide.ts";
 import { isEligible, type Demand } from "./authz/eligibility.ts";
 import { idempotencyKey, ifMatch, outbox, requestHash, runCommand, type Finish, type Outcome } from "./command.ts";
@@ -58,9 +59,6 @@ import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, fromMicros, pgInstant, requestedInstant } from "./time/instants.ts";
 import { lockVariants } from "./stock-ledger.ts";
 import { lockUploads } from "./uploads.ts";
-
-/** The largest comparable total an offer may have (T32; the contract's `unit_price_xof`). */
-const OFFER_TOTAL_MAX = 1_000_000_000;
 
 interface FeeInput {
   readonly label: string;

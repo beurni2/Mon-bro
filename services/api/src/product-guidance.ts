@@ -675,6 +675,7 @@ const WORDS: MessageMode<Filters, Kept, SelectionInterpretation, Heard> = {
   operationId: "sendProductSelectionGuidanceMessage",
   switchKey: SWITCH,
   turns: [],
+  embeds: true,
   context: contextFor,
   validate: validatedSelection,
   merge: mergeWords,

@@ -72,6 +72,9 @@
 // clerk's sessions there and the competitor's clerk's at its own branch, in each state a command meets
 // (`ShopGuidance`), each id for its maker alone, with their recordings (`ShopVoice`) and both clerks'
 // consents, and the platform's `ai_merchant_guidance` on.
+// Private offers' guidance (Stage 2A slice 5, part 2; docs/plans/stage-2a-merchant.md section 4): sessions on
+// the world's leads (`OfferSessions`), by the sales clerks of the branches that read them, in each state a
+// command meets, each id and draft for its maker alone, never another shop's (T10).
 import { randomInt, randomUUID } from "node:crypto";
 import { runStaffCommand, type Clock } from "@monbro/api";
 import {
@@ -304,7 +307,7 @@ export interface PlantedWorld extends World {
   readLimit(
     role: PersonRole,
     reads: number,
-    scope?: "catalog_counts" | "intent_preview" | "pickup_reissues" | "intent_reports",
+    scope?: "catalog_counts" | "intent_preview" | "pickup_reissues" | "intent_reports" | "guidance_sessions",
   ): Promise<void>;
   /**
    * Keeps attempts at the handover of the purchase (slice 6), by the first branch's cashier, now, until it
@@ -394,6 +397,8 @@ export interface PlantedWorld extends World {
   readonly shopGuidance: ShopGuidance;
   /** Their recordings (`ShopVoice`). */
   readonly shopVoice: ShopVoice;
+  /** Private offers' guidance sessions (`OfferSessions`; Stage 2A slice 5, part 2). */
+  readonly offerSessions: OfferSessions;
   /** The owning buyer's support cases (`Cases`; slice 8). */
   readonly cases: Cases;
   /** A support case's version now (slice 8). */
@@ -733,6 +738,40 @@ export type ShopGuidance = Readonly<
  */
 export type ShopVoice = Readonly<
   Record<"ready" | "replay" | "unsent" | "transcribed" | "elsewhere" | "competitor", string>
+>;
+
+/**
+ * Private offers' guidance sessions (Stage 2A slice 5, part 2; db/migrations/0042), each bound to a branch
+ * and a lead of the world's, its id and its draft for its maker alone: the requests place's sales clerk's
+ * at its branch on `read`, at its revision, `read` (read, and refused with a stale or no `If-Match`; its
+ * draft's unit price a sentinel for the clerk alone), `answering` and `replayed` (taps), `messaging` and
+ * `messageReplay` (words), `discarding` and `discardReplay` (discards), `discarded` and `expired` (its last
+ * change two days ago); its `stale`, on `reconfirm` at revision 1, which its buyer revised since to terms
+ * the place still meets (OFFER_STALE); its `unread`, on `closed`, which the place never offered on (as a
+ * missing session); `seller.offer_holder_lost_eligibility`'s `ended` and `endedDiscarding` at its branch, on
+ * `revised` at revision 1, which no longer admits it after its offer (STATE_CONFLICT; FQ69); and the rival's
+ * sales clerk's at its branch on `read`, `competitor` (read), `competitorAnswering` and `competitorMessaging`.
+ */
+export type OfferSessions = Readonly<
+  Record<
+    | "read"
+    | "answering"
+    | "replayed"
+    | "messaging"
+    | "messageReplay"
+    | "discarding"
+    | "discardReplay"
+    | "discarded"
+    | "expired"
+    | "stale"
+    | "unread"
+    | "ended"
+    | "endedDiscarding"
+    | "competitor"
+    | "competitorAnswering"
+    | "competitorMessaging",
+    string
+  >
 >;
 
 export interface Requests {
@@ -1975,6 +2014,7 @@ export async function plantWorld(
   const voice = await plantVoice();
   const shopSwitched = await sql.begin((tx) => platformSwitch(tx, "ai_merchant_guidance", true));
   const { sessions: shopGuidance, recordings: shopVoice } = await plantShopGuidance();
+  const offerSessions = await plantOfferSessions();
   const cases = await plantCases();
   const accounts = await plantAccesses();
 
@@ -3673,6 +3713,73 @@ export async function plantWorld(
     return { sessions: ids, recordings };
   }
 
+  /**
+   * Private offers' guidance sessions (`OfferSessions`), as createOfferGuidance writes one (db/migrations/
+   * 0042): each bound to its maker's branch and its lead at the revision it answers, asking the words next.
+   */
+  async function plantOfferSessions(): Promise<OfferSessions> {
+    const where: Record<keyof OfferSessions, { shop: OfferShop; intent: keyof Requests["intents"]; revision?: 1 }> = {
+      read: { shop: "place", intent: "read" },
+      answering: { shop: "place", intent: "read" },
+      replayed: { shop: "place", intent: "read" },
+      messaging: { shop: "place", intent: "read" },
+      messageReplay: { shop: "place", intent: "read" },
+      discarding: { shop: "place", intent: "read" },
+      discardReplay: { shop: "place", intent: "read" },
+      discarded: { shop: "place", intent: "read" },
+      expired: { shop: "place", intent: "read" },
+      stale: { shop: "place", intent: "reconfirm", revision: 1 },
+      unread: { shop: "place", intent: "closed" },
+      ended: { shop: "seller.offer_holder_lost_eligibility", intent: "revised", revision: 1 },
+      endedDiscarding: { shop: "seller.offer_holder_lost_eligibility", intent: "revised", revision: 1 },
+      competitor: { shop: "rival", intent: "read" },
+      competitorAnswering: { shop: "rival", intent: "read" },
+      competitorMessaging: { shop: "rival", intent: "read" },
+    };
+    const makers: Record<OfferShop, PersonRole> = {
+      place: "seller.eligible_branch",
+      rival: "seller.competing_branch",
+      "seller.stock_unknown": "seller.stock_unknown",
+      "seller.offer_holder_lost_eligibility": "seller.offer_holder_lost_eligibility",
+    };
+    const ids = Object.fromEntries(Object.keys(where).map((which) => [which, random("aig")])) as Record<
+      keyof OfferSessions,
+      string
+    >;
+    // The place's clerk's draft price: theirs alone, in no other shop's answer or the buyer's (T8, T10).
+    const drafted = priceSentinel("the place's clerk's offer guidance draft price", ["seller.eligible_branch"]);
+    sentinels.push(drafted);
+    await sql.begin(async (tx) => {
+      for (const which of Object.keys(where) as (keyof OfferSessions)[]) {
+        const { shop, intent, revision } = where[which];
+        const role = makers[shop];
+        const at = requests.offerShops[shop];
+        sentinels.push(shopSentinel(`${role}'s offer guidance session (${which})'s id`, [ids[which]], [role]));
+        const draft =
+          which === "read"
+            ? {
+                registration_id: { value: at.registration, source: "explicit", confirmation_required: false },
+                unit_price_xof: { value: drafted.amount, source: "explicit", confirmation_required: true, said: true },
+              }
+            : {};
+        await tx`
+          WITH t AS (SELECT pg_catalog.clock_timestamp() - ${which === "expired" ? tx`interval '2 days'` : tx`interval '0'`}
+                            AS at)
+          INSERT INTO app.ai_session (id, user_id, mode, branch_id, lead_intent_id, lead_revision, status, version,
+                                      terms, step, candidates, extra_zone_ids, messages_left, prompt_version,
+                                      response_version, created_at, updated_at, expires_at)
+          SELECT ${ids[which]}, ${at.clerk}, 'merchant_private_offer', ${at.branch},
+                 ${requests.intents[intent]},
+                 ${revision ?? tx`(SELECT revision FROM app.intent WHERE id = ${requests.intents[intent]})`},
+                 ${which === "discarded" ? "discarded" : "awaiting_clarification"}, 1, ${tx.json(draft)},
+                 ${tx.json({ component: "describe", question: "describe_offer", skippable: false })}, '[]'::jsonb,
+                 '{}'::text[], 30, 1, 1, t.at, t.at, t.at + interval '24 hours'
+          FROM t`;
+      }
+    });
+    return ids;
+  }
+
   /** A shop of `Requests["offerShops"]`, by its ids. */
   function shopIds(shop: { branch: string; registration: string; merchant: string; clerk: StaffWorldRole }) {
     return {
@@ -4806,6 +4913,7 @@ export async function plantWorld(
     voice,
     shopGuidance,
     shopVoice,
+    offerSessions,
     async guidanceVersion(sessionId) {
       const [row] = await sql<{ version: number }[]>`SELECT version FROM app.ai_session WHERE id = ${sessionId}`;
       return row?.version ?? 0;

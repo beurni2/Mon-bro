@@ -8,6 +8,7 @@
 // (T68), and plays a script first: an answer, a failure, a timeout, or a wait until the test releases it.
 
 import { modelFor, type ActiveModel, type AiMode } from "./models.ts";
+import { OFFER_TOTAL_MAX, VALID_FOR_MAX_DAYS, VALID_FOR_MAX_HOURS, WARRANTY_MAX_MONTHS } from "./offer.ts";
 
 /** One call: the mode's instructions, the context as JSON text, and with a repair the last answer's problems. */
 export interface LanguageCall {
@@ -280,6 +281,7 @@ function conditionOf(tokens: readonly string[], ask: Ask): Record<string, unknow
  */
 export function fakeAnswer(call: LanguageCall): string {
   if (call.mode === "merchant_product_selection") return fakeSelectionAnswer(call);
+  if (call.mode === "merchant_private_offer") return fakeOfferAnswer(call);
   const context = JSON.parse(call.context) as Context;
   const text = folded(context.words);
   const tokens = text.split(" ").filter(Boolean);
@@ -366,5 +368,95 @@ function fakeSelectionAnswer(call: LanguageCall): string {
     ...answer,
     next: clarification !== undefined ? "clarify" : understood ? "retrieve_matches" : "manual_input_required",
     ...(clarification === undefined ? {} : { clarification }),
+  });
+}
+
+/** The private offer's context, as the fake reads it (../ai/prompts.ts `offerContextOf`). */
+interface OfferContext {
+  readonly lead: {
+    readonly quantity: number;
+    readonly requirements: readonly { readonly key: string; readonly label: string }[];
+  };
+  readonly registrations: readonly {
+    readonly registration_id: string;
+    readonly title: string;
+    readonly condition: "new" | "used";
+  }[];
+  readonly words: string;
+}
+
+/** A unit price: an amount before "F", "FCFA", "francs", "l'unité"…, or after "prix". */
+const PRICE_AFTER = new RegExp(
+  String.raw`\b${AMOUNT}\s+(?:f cfa|fcfa|cfa|francs|f|l unite|par unite|l une|la piece|chacun)\b`,
+  "gu",
+);
+const PRICE_BEFORE = new RegExp(String.raw`\bprix(?: de)?\s+${AMOUNT}\b`, "gu");
+/** A warranty in months: "garantie 6 mois", "6 mois de garantie". */
+const WARRANTY = /\bgarantie(?: de)?\s+(\d+)\s+mois\b|\b(\d+)\s+mois(?: de)? garantie\b/gu;
+/** A validity: "valable 3 jours", "valable pendant 48 heures". */
+const VALIDITY = /\bvalable(?: pendant)?\s+(\d+)\s+(jours?|heures?|h)\b/gu;
+/** Words that ask what a requirement means. */
+const ASKING = /\b(?:que veut dire|ca veut dire|c est quoi|explique|expliquez|signifie)\b/u;
+
+const amountOf = (text: string) => Number(text.replaceAll(" ", ""));
+
+/**
+ * The fake's answer in the private offer's mode: the one unit price, warranty and validity the words state
+ * by the patterns above, within the bounds the server's validation keeps (two different prices, none); the
+ * registration whose title or condition the words name, or the lead's only one, inferred, once the words
+ * say anything else; and the requirement whose label the words ask about. It never computes a value: each
+ * number is one the words hold.
+ */
+function fakeOfferAnswer(call: LanguageCall): string {
+  const context = JSON.parse(call.context) as OfferContext;
+  const text = folded(context.words);
+  const tokens = text.split(" ").filter(Boolean);
+  const wanted = looked(tokens);
+  const answer: Record<string, unknown> = {};
+  const prices = new Set(
+    [...text.matchAll(PRICE_AFTER), ...text.matchAll(PRICE_BEFORE)].map((m) => amountOf(m[1] ?? "")),
+  );
+  const [price] = prices;
+  if (prices.size === 1 && price !== undefined && price >= 1 && price * context.lead.quantity <= OFFER_TOTAL_MAX) {
+    answer["unit_price_xof"] = { value: price, source: "explicit" };
+  }
+  const warranties = new Set([...text.matchAll(WARRANTY)].map((m) => Number(m[1] ?? m[2])));
+  const [warranty] = warranties;
+  if (warranties.size === 1 && warranty !== undefined && warranty <= WARRANTY_MAX_MONTHS) {
+    answer["warranty_months"] = { value: warranty, source: "explicit" };
+  }
+  const [validity] = [...text.matchAll(VALIDITY)];
+  if (validity !== undefined) {
+    const count = Number(validity[1]);
+    const days = (validity[2] ?? "").startsWith("j");
+    if (count >= 1 && count <= (days ? VALID_FOR_MAX_DAYS : VALID_FOR_MAX_HOURS)) {
+      answer["valid_for"] = days ? { days: count, source: "explicit" } : { hours: count, source: "explicit" };
+    }
+  }
+  const isNew = tokens.some((token) => ["neuf", "neuve", "neufs", "neuves"].includes(token));
+  const isUsed = tokens.some((token) => ["occasion", "occasions"].includes(token));
+  const named = context.registrations.filter(
+    (registration) =>
+      wanted.some((token) => startsAWord(registration.title, token)) ||
+      (isNew && !isUsed && registration.condition === "new") ||
+      (isUsed && !isNew && registration.condition === "used"),
+  );
+  const [only] = context.registrations;
+  if (named.length === 1) answer["registration_id"] = { value: named[0]?.registration_id, source: "explicit" };
+  else if (context.registrations.length === 1 && only !== undefined && Object.keys(answer).length > 0) {
+    answer["registration_id"] = { value: only.registration_id, source: "inferred" };
+  }
+  const asked = ASKING.test(text)
+    ? context.lead.requirements.find(
+        (requirement) =>
+          placeOf(tokens, requirement.label) >= 0 ||
+          looked(folded(requirement.label).split(" ")).some((word) => tokens.includes(word)),
+      )
+    : undefined;
+  if (asked !== undefined) answer["explain"] = asked.key;
+  const understood = Object.keys(answer).length > 0;
+  return JSON.stringify({
+    ...answer,
+    next: asked !== undefined ? "clarify" : understood ? "review_requirements" : "manual_input_required",
   });
 }

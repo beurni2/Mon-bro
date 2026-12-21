@@ -9,6 +9,7 @@
 import { attributesFit, type ValueInput } from "../catalog-entry-rules.ts";
 import type { Attribute } from "../category-schema.ts";
 import { folded } from "./language.ts";
+import { OFFER_TOTAL_MAX, VALID_FOR_MAX_DAYS, VALID_FOR_MAX_HOURS, WARRANTY_MAX_MONTHS } from "./offer.ts";
 import type { Importance, Wanted } from "./sessions.ts";
 
 export type SaidSource = "explicit" | "inferred";
@@ -92,6 +93,18 @@ export function numbersIn(words: string): Set<number> {
   for (const match of text.matchAll(/\d+/gu)) found.add(Number(match[0]));
   for (const match of words.normalize("NFKC").matchAll(/(\d+)[.,](\d+)/gu)) {
     found.add(Number(`${match[1] ?? ""}.${match[2] ?? ""}`));
+  }
+  return found;
+}
+
+/**
+ * The whole numbers `words` hold, each as written: a grouped amount ("145 000") is one number, never its
+ * groups (145, 0), so no number the shop didn't state passes as said (the private offer's, T67).
+ */
+export function wholeNumbersIn(words: string): Set<number> {
+  const found = new Set<number>();
+  for (const match of folded(words).matchAll(/\d{1,3}(?: \d{3})+(?!\d)|\d+/gu)) {
+    found.add(Number(match[0].replaceAll(" ", "")));
   }
   return found;
 }
@@ -483,6 +496,132 @@ export function validatedSelection(text: string, context: string): ValidatedSele
       ...(condition === undefined ? {} : { condition }),
       next: next as Next,
       ...(clarification === undefined ? {} : { clarification }),
+    },
+  };
+}
+
+// ---- A lead's private offer (merchant_private_offer, response version 1; docs/plans/stage-2a-merchant.md
+// section 4): the form's structured values alone, so no note, fee, quantity, budget, stock or photo key passes.
+
+/** A validity the shop said, in days or hours from the server's clock (T1): never an instant the model computed. */
+export type ValidFor = ({ readonly days: number } | { readonly hours: number }) & { readonly source: SaidSource };
+
+/** A validated answer in the private offer's mode: the registration by id, the numbers the words said. */
+export interface OfferInterpretation {
+  readonly registration_id?: { readonly value: string; readonly source: SaidSource };
+  readonly unit_price_xof?: { readonly value: number; readonly source: SaidSource };
+  readonly warranty_months?: { readonly value: number; readonly source: SaidSource };
+  readonly valid_for?: ValidFor;
+  /** An attribute key of the lead's requirements the shop asked about (`explain_requirement`). */
+  readonly explain?: string;
+  readonly next: Next;
+}
+
+const OFFER_KEYS = ["registration_id", "unit_price_xof", "warranty_months", "valid_for", "explain", "next"];
+
+/** The context as the model was given it in the private offer's mode (./prompts.ts `offerContextOf`). */
+interface OfferGiven {
+  readonly lead: { readonly quantity: number; readonly requirements: readonly { readonly key: string }[] };
+  readonly registrations: readonly { readonly registration_id: string }[];
+  readonly words: string;
+}
+
+export type ValidatedOffer = { readonly ok: OfferInterpretation } | { readonly problems: readonly string[] };
+
+/**
+ * `text`, the model's raw answer in the private offer's mode, against `context`, the JSON text it was given:
+ * a registration among the context's; a unit price, a warranty and a validity each a whole number the words
+ * hold ("never a value the shop didn't state", T67), within the form's ranges (a total for the lead's
+ * quantity at most 1 000 000 000 F CFA, 0 to 60 months, 1 to 30 days or 1 to 720 hours); an explanation of
+ * one of the lead's requirements; and the next action.
+ */
+export function validatedOffer(text: string, context: string): ValidatedOffer {
+  const given = JSON.parse(context) as OfferGiven;
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return { problems: ["not_json"] };
+  }
+  if (!isObject(raw)) return { problems: ["not_object"] };
+  const problems: string[] = [];
+  if (!only(raw, OFFER_KEYS)) problems.push("unknown_key");
+  const said = wholeNumbersIn(given.words);
+  const next = raw["next"];
+  if (typeof next !== "string" || !(INDIVIDUAL_SEARCH_NEXT as readonly string[]).includes(next)) problems.push("next");
+  const source = (value: unknown): value is SaidSource =>
+    typeof value === "string" && (SOURCES as readonly string[]).includes(value);
+  /** A whole number the words hold, from `min` to `max`, as {"value", "source"}. */
+  const number = (value: unknown, min: number, max: number) =>
+    isObject(value) &&
+    only(value, ["value", "source"]) &&
+    typeof value["value"] === "number" &&
+    Number.isSafeInteger(value["value"]) &&
+    value["value"] >= min &&
+    value["value"] <= max &&
+    said.has(value["value"]) &&
+    source(value["source"])
+      ? { value: value["value"], source: value["source"] }
+      : undefined;
+
+  let registration: OfferInterpretation["registration_id"];
+  if (raw["registration_id"] !== undefined) {
+    const value = raw["registration_id"];
+    if (
+      isObject(value) &&
+      only(value, ["value", "source"]) &&
+      typeof value["value"] === "string" &&
+      given.registrations.some((each) => each.registration_id === value["value"]) &&
+      source(value["source"])
+    ) {
+      registration = { value: value["value"], source: value["source"] };
+    } else problems.push("registration_id");
+  }
+
+  let price: OfferInterpretation["unit_price_xof"];
+  if (raw["unit_price_xof"] !== undefined) {
+    price = number(raw["unit_price_xof"], 1, Math.floor(OFFER_TOTAL_MAX / Math.max(1, given.lead.quantity)));
+    if (price === undefined) problems.push("unit_price_xof");
+  }
+
+  let warranty: OfferInterpretation["warranty_months"];
+  if (raw["warranty_months"] !== undefined) {
+    warranty = number(raw["warranty_months"], 0, WARRANTY_MAX_MONTHS);
+    if (warranty === undefined) problems.push("warranty_months");
+  }
+
+  let validFor: ValidFor | undefined;
+  if (raw["valid_for"] !== undefined) {
+    const value = raw["valid_for"];
+    if (isObject(value) && source(value["source"])) {
+      const days = only(value, ["days", "source"])
+        ? number({ value: value["days"], source: value["source"] }, 1, VALID_FOR_MAX_DAYS)
+        : undefined;
+      const hours = only(value, ["hours", "source"])
+        ? number({ value: value["hours"], source: value["source"] }, 1, VALID_FOR_MAX_HOURS)
+        : undefined;
+      if (days !== undefined) validFor = { days: days.value, source: days.source };
+      else if (hours !== undefined) validFor = { hours: hours.value, source: hours.source };
+    }
+    if (validFor === undefined) problems.push("valid_for");
+  }
+
+  let explain: string | undefined;
+  if (raw["explain"] !== undefined) {
+    const value = raw["explain"];
+    if (typeof value === "string" && given.lead.requirements.some((each) => each.key === value)) explain = value;
+    else problems.push("explain");
+  }
+
+  if (problems.length > 0) return { problems: [...new Set(problems)].sort() };
+  return {
+    ok: {
+      ...(registration === undefined ? {} : { registration_id: registration }),
+      ...(price === undefined ? {} : { unit_price_xof: price }),
+      ...(warranty === undefined ? {} : { warranty_months: warranty }),
+      ...(validFor === undefined ? {} : { valid_for: validFor }),
+      ...(explain === undefined ? {} : { explain }),
+      next: next as Next,
     },
   };
 }

@@ -13,7 +13,11 @@
 // - B08 / Ma suggestion, read afresh each time it opens and kept in memory only: Studio's messages
 //   and the buyer's details never reach the phone's storage. The answer to Studio's question goes
 //   with the version read (`If-Match`) under its own key across its tries; a suggestion that moved
-//   meanwhile is read again and says so, the answer kept. A resolved suggestion's "Vérifier le produit
+//   meanwhile is read again and says so, the answer kept. An answer with no answer back holds its
+//   words and its send until « Réessayer » settles it, and stays so when the screen closes and opens
+//   again (part 4's F40: `keys.suggestionAnswer`, memory only), while the suggestion as last read
+//   still waits at the version it went with; too many tries count the server's wait down, the send
+//   held until it ends (F41). A resolved suggestion's "Vérifier le produit
 //   et reprendre" keeps the catalog's entry in Trouve-moi ça's draft and opens the composer, which
 //   reads the entry again (T64): the buyer publishes, never Mon Bro. "Ce n'est pas mon produit" and a
 //   refusal's "Chercher un autre produit" open B05 on the product's name. Both keep the draft's own
@@ -139,6 +143,34 @@ function fieldOf(param: string | null): keyof SuggestErrors | null {
   return name === "product_name" ? "name" : name === "brand" ? "brand" : name === "details" ? "details" : null;
 }
 
+/** Trop d'essais counts the server's wait down (handoff 4's part 3 F17, part 4's F41), from when
+ * it's drawn, ticking only while it runs; the send button waits for its end. Then the notice goes:
+ * nothing went, so the form is as before; or, after a try with no answer, that try may have gone,
+ * and the form says so with « Réessayer » (F15, F40), the same words under the same key. Answers the
+ * problem as it shows now. */
+function useCountedDown(
+  stopped: SuggestStopped | null,
+  setStopped: (next: SuggestStopped | null) => void,
+): SuggestStopped | null {
+  const tooMany = stopped?.kind === "rateLimited" && stopped.wait != null ? stopped : null;
+  const [countdown, setCountdown] = useState<{ of: SuggestStopped; left: number } | null>(null);
+  useEffect(() => {
+    if (tooMany?.wait == null) return;
+    const ends = Date.now() + tooMany.wait * 1000;
+    const timer = setInterval(() => {
+      const left = secondsLeft(ends, Date.now());
+      setCountdown({ of: tooMany, left });
+      if (left > 0) return;
+      clearInterval(timer);
+      setStopped(tooMany.held ? { kind: "lost" } : null);
+    }, 1000);
+    return () => {
+      clearInterval(timer);
+    };
+  }, [tooMany, setStopped]);
+  const waitLeft = tooMany ? (countdown?.of === tooMany ? countdown.left : tooMany.wait) : null;
+  return tooMany && waitLeft !== null ? { ...tooMany, wait: waitLeft } : stopped;
+}
 /** B06 · Produit à suggérer, and the number said first. */
 export function SuggestScreen() {
   const router = useRouter();
@@ -173,27 +205,7 @@ export function SuggestScreen() {
   const options = useCloseOnBack(contact, () => {
     setContact(false);
   });
-  // Trop d'essais counts the server's wait down (handoff 4's part 3 F17), from when it's drawn,
-  // ticking only while it runs; the send button waits for its end. Then the panel goes: nothing
-  // went, so the form is as before; or, after a try with no answer, that try may have gone, and the
-  // form says so with « Réessayer » (F15), the same words under the same key.
-  const tooMany = stopped?.kind === "rateLimited" && stopped.wait != null ? stopped : null;
-  const [countdown, setCountdown] = useState<{ of: SuggestStopped; left: number } | null>(null);
-  useEffect(() => {
-    if (tooMany?.wait == null) return;
-    const ends = Date.now() + tooMany.wait * 1000;
-    const timer = setInterval(() => {
-      const left = secondsLeft(ends, Date.now());
-      setCountdown({ of: tooMany, left });
-      if (left > 0) return;
-      clearInterval(timer);
-      setStopped(tooMany.held ? { kind: "lost" } : null);
-    }, 1000);
-    return () => {
-      clearInterval(timer);
-    };
-  }, [tooMany]);
-  const waitLeft = tooMany ? (countdown?.of === tooMany ? countdown.left : tooMany.wait) : null;
+  const shownStop = useCountedDown(stopped, setStopped);
 
   if (session.status === "guest") return <Redirect href={SEARCH} />;
   const sent = draft?.suggesting?.sent;
@@ -376,7 +388,7 @@ export function SuggestScreen() {
         draft={shownDraft}
         onSend={check}
         busy={busy}
-        stopped={tooMany && waitLeft !== null ? { ...tooMany, wait: waitLeft } : stopped}
+        stopped={shownStop}
       />
     </>
   );
@@ -441,6 +453,17 @@ function shownOf(suggestion: SuggestionBody, now: string): SuggestionShown {
   };
 }
 
+/** What an answer to one version of the suggestion sends, as its key's mark: another version read
+ * is another command. */
+const answerMark = (version: number, text: string) =>
+  bodyMark(JSON.stringify({ version, body: { message: text.trim() } satisfies SuggestionAnswerBody }));
+
+/** An answer with no answer back: its key, what it sent, its words as typed, the version it went
+ * with, and how many of the buyer's answers that version held (so a later read can tell it went). */
+type HeldAnswer = Pending & { text: string; version: number; answers: number };
+
+const answersIn = (suggestion: SuggestionBody) => suggestion.exchanges.filter((one) => one.kind === "answer");
+
 /** B08 · Ma suggestion. */
 export function SuggestionScreen() {
   const router = useRouter();
@@ -456,18 +479,63 @@ export function SuggestionScreen() {
     enabled: suggestionId !== "",
     refetchOnMount: "always",
   });
-  const [text, setText] = useState("");
+  // An answer with no answer back from an earlier visit (F40: Android's Back keeps what's to check),
+  // held again under the same notice while the suggestion as last read still waits for it, at the
+  // version it went with; otherwise it no longer stands.
+  const [kept] = useState<HeldAnswer | null>(() => {
+    const before = client.getQueryData<HeldAnswer>(keys.suggestionAnswer(suggestionId));
+    const read = client.getQueryData<Fetched<SuggestionBody | null>>(keys.suggestion(suggestionId))?.data;
+    return before && read?.status === "needs_information" && before.version === read.version ? before : null;
+  });
+  const [text, setText] = useState(kept?.text ?? "");
   const [error, setError] = useState<string | undefined>(undefined);
   const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [stopped, setStopped] = useState<SuggestStopped | null>(null);
+  const [stopped, setStopped] = useState<SuggestStopped | null>(kept ? { kind: "lost" } : null);
+  const shownStop = useCountedDown(stopped, setStopped);
   const [contact, setContact] = useState(false);
   // What the last answer said: sent, or the suggestion moved meanwhile (said as it is once read).
   const [said, setSaid] = useState<"changed" | "done" | null>(null);
   const sending = useRef(false);
-  // The key of an answer with no answer back: in memory, as the answer's words are.
-  const held = useRef<Pending | null>(null);
-  const accepted = useRef<string | null>(null);
+  // The key of an answer with no answer back, with its words: in memory, kept when the screen
+  // closes (`keys.suggestionAnswer`), never on the phone.
+  const held = useRef<HeldAnswer | null>(kept);
+  const hold = (next: HeldAnswer | null) => {
+    held.current = next;
+    if (next) client.setQueryData(keys.suggestionAnswer(suggestionId), next);
+    else client.removeQueries({ queryKey: keys.suggestionAnswer(suggestionId), exact: true });
+  };
+  // One kept that no longer stands goes at once: nothing keeps the buyer's words for nothing.
+  useEffect(() => {
+    if (kept === null) client.removeQueries({ queryKey: keys.suggestionAnswer(suggestionId), exact: true });
+  }, [kept, client, suggestionId]);
+  // An answer held went with its number said and sent as written: not said again.
+  const accepted = useRef<string | null>(kept?.body ?? null);
+  // A read at another version settles a try held for the version before. When it holds one more
+  // answer of the buyer's, in those words, that answer went: said as sent. Otherwise the suggestion
+  // moved (Studio, another phone), said as F42 says it, the words kept for a new answer, which goes
+  // as a new command on the version read (never the held key, T54). A suggestion gone drops it.
+  // Each read is heard as it lands in the cache, this screen's or any other's.
+  useEffect(
+    () =>
+      client.getQueryCache().subscribe((event) => {
+        if (event.type !== "updated" || event.action.type !== "success") return;
+        if (JSON.stringify(event.query.queryKey) !== JSON.stringify(keys.suggestion(suggestionId))) return;
+        const before = held.current;
+        const now = (event.query.state.data as Fetched<SuggestionBody | null> | undefined)?.data;
+        if (before === null || now === undefined || before.version === now?.version) return;
+        held.current = null;
+        client.removeQueries({ queryKey: keys.suggestionAnswer(suggestionId), exact: true });
+        if (now === null) return;
+        setStopped(null);
+        const answers = answersIn(now);
+        if (answers.length > before.answers && answers.at(-1)?.message === before.text.trim()) {
+          setText("");
+          setSaid("done");
+        } else setSaid("changed");
+      }),
+    [client, suggestionId],
+  );
   const mounted = useRef(true);
   useEffect(
     () => () => {
@@ -530,8 +598,7 @@ export function SuggestionScreen() {
 
   const message = text.trim();
   const answerBody: SuggestionAnswerBody = { message };
-  // The answer to this version: another version read is another command.
-  const mark = bodyMark(JSON.stringify({ version: found.version, body: answerBody }));
+  const mark = answerMark(found.version, text);
   const stop = (why: Exclude<SuggestStopped["kind"], "rateLimited"> | SuggestStopped) => {
     setStopped(typeof why === "string" ? { kind: why } : why);
     setContact(false);
@@ -549,7 +616,7 @@ export function SuggestionScreen() {
     setStopped(null);
     setSaid(null);
     const key = again?.key ?? newCommand().key;
-    held.current = { key, body: mark };
+    hold({ key, body: mark, text, version: found.version, answers: answersIn(found).length });
     let answer: Fetched<SuggestionBody>;
     try {
       answer = await answerSuggestion(send, key, found.id, found.version, answerBody);
@@ -558,19 +625,22 @@ export function SuggestionScreen() {
       if (mounted.current) setBusy(false);
       const failure = failed instanceof FailureError ? failed.failure : null;
       if (retryable(failed)) {
-        stop("lost");
+        // Unless a read meanwhile showed where it went (the cache's subscriber above).
+        if (held.current?.key === key) stop("lost");
         return;
       }
       // Nothing judged (too many tries, an ended session): as for the suggestion, a try with no
       // answer before it keeps its key, and another try gives back what was held before it.
       if (keepsKey(failed)) {
-        if (!again) held.current = before;
+        // While an answer is held its words are too (F40), so a first try here follows none: this
+        // gives back nothing, or what was held before it, as for the suggestion.
+        if (!again) hold(before);
         if (failure?.kind === "rateLimited")
           stop({ kind: "rateLimited", wait: failure.waitSeconds, held: again !== null });
         else stop(again ? "lost" : "failed");
         return;
       }
-      held.current = null;
+      hold(null);
       if (failure?.kind === "versionConflict" || failure?.kind === "stateConflict") {
         // It moved meanwhile (another phone, Studio): read again, the answer kept to send again
         // while a question still waits for it.
@@ -585,7 +655,7 @@ export function SuggestionScreen() {
       } else stop("failed");
       return;
     }
-    held.current = null;
+    hold(null);
     client.setQueryData(keys.suggestion(found.id), { data: answer.data, at: answer.at });
     void client.invalidateQueries({ queryKey: keys.mySuggestions() });
     sending.current = false;
@@ -686,7 +756,7 @@ export function SuggestionScreen() {
                 attempt,
                 onSend: check,
                 busy,
-                stopped,
+                stopped: shownStop,
               },
             }
           : {})}

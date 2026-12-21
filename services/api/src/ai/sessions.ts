@@ -53,6 +53,8 @@ export interface Step {
   readonly option_values?: readonly string[];
   readonly category_ids?: readonly string[];
   readonly entry_ids?: readonly string[];
+  /** The private offer's: the branch's registrations the lead matches, to choose among. */
+  readonly registration_ids?: readonly string[];
   readonly skippable: boolean;
 }
 
