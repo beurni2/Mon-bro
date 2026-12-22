@@ -6,7 +6,7 @@
 // and the refused and missing states. Each test shows what Studio's server sent the API.
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
-import { accessible, mock, plant, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
+import { accessible, box, mock, plant, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const ENTRY = "/catalogue/produits/var_telesahel_43ts";
@@ -83,10 +83,13 @@ test("“Archiver l’entrée” previews what archiving touches, and the archiv
   await confirm(page).click();
   await expect(title(page)).toHaveText("Entrée archivée");
   await expect(title(page)).toBeFocused();
-  await expect(page.getByText(/^2\s+décembre à 08:41 · Ben$/u)).toBeVisible();
-  const done = page.getByRole("region", { name: "Télésahel 43TS · 43 pouces" });
+  // F32: the outcome's card with who and when, then the entry's with its reason, then what stays.
+  const done = page.getByRole("region", { name: "Entrée archivée" });
   await expect(done).toContainText("L’entrée ne reçoit plus de nouvel enregistrement ni de nouvelle demande.");
-  await expect(done).toContainText(`Motif · ${REASON}`);
+  await expect(done.getByText(/^2\s+décembre à 08:41 · Ben$/u)).toBeVisible();
+  const archived = page.getByRole("region", { name: "Télésahel 43TS · 43 pouces" });
+  await expect(archived).toHaveText(`Télésahel 43TS · 43 poucesMotif · ${REASON}`);
+  expect(await box(done).then((b) => b.y)).toBeLessThan(await box(archived).then((b) => b.y));
   await expect(page.getByRole("link", { name: "Revenir à l’entrée" })).toHaveAttribute("href", ENTRY);
   const archives = await sent(ARCHIVES);
   expect(archives).toHaveLength(1);
@@ -140,9 +143,13 @@ test("a preview the API no longer takes is out of date, nothing archived, and a 
   await expect(stale).toContainText("Rien n’a été archivé.");
   await expect(stale).toContainText(/Dernier aperçu · 2\s+décembre à 08:40/u);
   await expect(confirm(page)).toBeDisabled();
+  // F31: the reason stays in the actions' card, and the expired preview's card holds the way on.
+  const actions = page.getByRole("region", { name: "Actions disponibles" });
+  await expect(actions.getByRole("textbox", { name: "Motif" })).toHaveValue(REASON);
+  await expect(actions.getByRole("region", { name: "L’aperçu n’est plus valable" })).toBeVisible();
   await accessible(page);
   await shoot(page, "S02-archivage-perime");
-  await page.getByRole("button", { name: "Prévisualiser à nouveau" }).click();
+  await stale.getByRole("button", { name: "Prévisualiser à nouveau" }).click();
   await expect(title(page)).toHaveText("Archiver une entrée");
   await expect(reason(page)).toHaveValue(REASON);
   expect(await sent(PREVIEWS)).toHaveLength(2);
@@ -250,7 +257,11 @@ test("an entry archived meanwhile can’t be archived from here; an archived or 
   // Archived: its page says so, and offers no archive.
   await signIn(context, { getStudioCatalogEntry: "example=web-entry-telesahel-archived" });
   await page.goto(ARCHIVE);
-  await expect(title(page)).toHaveText("Entrée déjà archivée");
+  // F35: "Archivage impossible", why in its card, and the way back beside it.
+  await expect(title(page)).toHaveText("Archivage impossible");
+  await expect(page.getByRole("region", { name: "Entrée déjà archivée" })).toContainText(
+    "Cette entrée est déjà archivée : elle ne reçoit plus d’enregistrement ni de demande",
+  );
   await expect(page.getByRole("link", { name: "Revenir à l’entrée" })).toHaveAttribute("href", ENTRY);
   await shoot(page, "S02-archivage-deja-archivee", ["1280", "390"]);
   await page.goto(ENTRY);
@@ -260,7 +271,14 @@ test("an entry archived meanwhile can’t be archived from here; an archived or 
   // Never published: its draft is discarded instead.
   await signIn(context, { getStudioCatalogEntry: "example=web-entry-telesahel-32" });
   await page.goto("/catalogue/produits/var_telesahel_32ts/archiver");
-  await expect(title(page)).toHaveText("Entrée jamais publiée");
+  // R13: the same title; the card says why, with the way back in it.
+  await expect(title(page)).toHaveText("Archivage impossible");
+  const unpublished = page.getByRole("region", { name: "Entrée jamais publiée" });
+  await expect(unpublished).toContainText("Cette entrée n’a jamais été publiée : il n’y a rien à archiver.");
+  await expect(unpublished.getByRole("link", { name: "Revenir à l’entrée" })).toHaveAttribute(
+    "href",
+    "/catalogue/produits/var_telesahel_32ts",
+  );
   await shoot(page, "S02-archivage-jamais-publiee", ["1280", "390"]);
   await page.goto("/catalogue/produits/var_telesahel_32ts");
   await expect(page.getByRole("button", { name: "Abandonner le brouillon" })).toBeVisible();
@@ -275,10 +293,13 @@ test("a preview that couldn’t be made is asked again from the page; a missing 
   await openArchive(page, context, { previewCatalogArchive: "code=502" });
   await expect(page.getByRole("alert").filter({ hasText: "Aperçu indisponible" })).toBeVisible();
   await expect(confirm(page)).toHaveCount(0);
+  // F34: the reason can be written meanwhile, and goes with the new preview.
+  await reason(page).fill(REASON);
   await shoot(page, "S02-archivage-apercu-indisponible", ["1280", "390"]);
   await mock(context, TELESAHEL);
   await page.getByRole("button", { name: "Prévisualiser à nouveau" }).click();
-  await expect(reason(page)).toBeVisible();
+  await expect(confirm(page)).toBeVisible();
+  await expect(reason(page)).toHaveValue(REASON);
   await expect(page.getByRole("alert").filter({ hasText: "Aperçu indisponible" })).toHaveCount(0);
 
   await signIn(context, { ...TELESAHEL, previewCatalogArchive: "code=404, example=NOT_FOUND" });

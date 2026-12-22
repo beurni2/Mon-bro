@@ -243,6 +243,12 @@ a.secondary-button {
   text-underline-offset: 3px;
 }
 
+/* A link-styled button while its step runs: secondary, as a disabled text button. */
+.link-button:disabled {
+  color: var(--mon_bro-secondary);
+  text-decoration: none;
+}
+
 .icon {
   width: 1.375rem;
   height: 1.375rem;
@@ -1348,16 +1354,6 @@ h3 {
   gap: var(--mon_bro-space-1);
 }
 
-/* Slice 4c's families for a shop's proposal: one block each, a hairline between them. */
-.family-choices {
-  gap: var(--mon_bro-space-2);
-}
-
-.family-choice + .family-choice {
-  border-top: 1px solid var(--hairline);
-  padding-top: var(--mon_bro-space-2);
-}
-
 /* F37's search, as a field with its label, its help and its button under it. */
 .search-row {
   display: grid;
@@ -1367,7 +1363,6 @@ h3 {
 .search-row + .choices,
 .choices + p,
 .search-row + p,
-.search-row + .family-choices,
 .search-row + .link-button {
   margin-top: var(--mon_bro-space-3);
 }
@@ -1612,6 +1607,13 @@ h3 {
   border-radius: var(--mon_bro-radius-control);
   background: var(--mon_bro-cream);
   overflow-wrap: anywhere;
+}
+
+/* A value the form can't change (a family's, or one the published version fixes): its box dashed,
+   as part 7's F24 and F25 draw it. The entry's read-only page keeps its hairline. */
+.readout.locked {
+  border-style: dashed;
+  border-color: var(--mon_bro-control);
 }
 
 /* The catalog photograph's box: dashed, its label, its kind in a pill, "Visuel non disponible". */
@@ -2094,6 +2096,19 @@ h3 {
 /* A choice made before a form: one field, its button under it. */
 .narrow-card {
   max-width: 40rem;
+}
+
+/* Part 7's F25: "Fixé par la version publiée" under a field, beside a small lock. */
+.fixed-line {
+  margin: 0;
+  font-size: var(--type-secondary-size);
+  line-height: var(--type-secondary-line-height);
+  font-weight: 600;
+}
+
+.fixed-line .icon {
+  width: 0.875rem;
+  height: 0.875rem;
 }
 
 /* What was saved meanwhile in a field the operator changed too (src/entry-form.ts rebase). */

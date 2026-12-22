@@ -79,6 +79,7 @@ import {
   toJson,
   turnAt,
   understandingNow,
+  vocabularyIn,
   written,
   type CardRow,
   type Change,
@@ -687,15 +688,18 @@ export async function completeGuidance(
 interface Heard {
   /** The context's entries the words don't name, a candidate neither: found by meaning alone. */
   readonly meant: readonly string[];
-  /** The offered categories the words name by their name. */
+  /** The offered categories the words name by their name, or by Studio's category terms. */
   readonly categories: readonly string[];
+  /** A clarify term's categories, when nothing in the words settles which one they mean (`vocabularyIn`). */
+  readonly clarify?: readonly string[];
 }
 
 /**
  * The model's context (./ai/prompts.ts `contextOf`, T68): the offered categories, the entries the words
  * name and the candidates, then those nearest the query's `vector` by meaning in the places left of
  * NAMED (with none, the words' alone), the schemas of the terms' category, of the categories the words
- * name and of those entries' (at most five), the terms, and the words, cleaned there.
+ * name (by their names or Studio's terms) and of those entries' (at most five), the terms, Studio's terms
+ * the words hold (`vocabularyIn`), and the words, cleaned there.
  */
 async function contextFor(
   tx: postgres.TransactionSql,
@@ -719,18 +723,24 @@ async function contextFor(
           "any",
         );
   const products = [...named, ...meant];
-  const byName = await categoriesNamed(tx, looked);
+  const vocabulary = await vocabularyIn(tx, words, looked, row.terms.category, "any");
+  const byName = [...new Set([...(await categoriesNamed(tx, looked)), ...vocabulary.categories])];
   const ids = [
     ...new Set([
       ...(row.terms.category === undefined ? [] : [row.terms.category.id]),
       ...byName,
+      ...vocabulary.valueCategories,
       ...products.map((product) => product.category_id),
     ]),
   ].slice(0, CONTEXT_SCHEMAS);
   const schemas = await schemasOf(tx, ids);
   return {
-    context: contextOf({ categories, products, schemas, terms: row.terms, words }),
-    heard: { meant: meant.map((product) => product.entry_id), categories: byName },
+    context: contextOf({ categories, products, schemas, terms: row.terms, vocabulary: vocabulary.terms, words }),
+    heard: {
+      meant: meant.map((product) => product.entry_id),
+      categories: byName,
+      ...(vocabulary.clarify === undefined ? {} : { clarify: vocabulary.clarify }),
+    },
   };
 }
 
@@ -739,9 +749,22 @@ async function contextFor(
  * the words don't name and the terms don't hold, is `inferred` whatever the model said, so it filters
  * nothing until the buyer confirms it; and so is the category the model gives with it, unless the words
  * name that category or the terms already hold it. An approximate match is never taken as what the buyer
- * said.
+ * said. While a clarify term asks (`clarify`), the category and the product the model gave from these words
+ * are `inferred` too, waiting for the buyer's tap (ai §5.2).
  */
-function asHeard(said: Interpretation, terms: Terms, heard: Heard): Interpretation {
+function asHeard(
+  said: Interpretation,
+  terms: Terms,
+  heard: Heard,
+  clarify: readonly string[] | undefined,
+): Interpretation {
+  if (clarify !== undefined) {
+    return {
+      ...said,
+      ...(said.category === undefined ? {} : { category: { ...said.category, source: "inferred" } }),
+      ...(said.product === undefined ? {} : { product: { ...said.product, source: "inferred" } }),
+    };
+  }
   const product = said.product;
   if (product === undefined || !heard.meant.includes(product.entry_id) || terms.product?.entry_id === product.entry_id)
     return said;
@@ -779,7 +802,8 @@ async function mergeWords(
   heard: Heard,
   spoken: boolean,
 ): Promise<Change<Terms, Kept>> {
-  const said = asHeard(answered, row.terms, heard);
+  const { clarify } = heard;
+  const said = asHeard(answered, row.terms, heard, clarify);
   const current =
     row.terms.product === undefined
       ? null
@@ -818,7 +842,7 @@ async function mergeWords(
     );
     found = { ids: cards.map((card) => card.id), matches: await matching(tx, merged.terms, merged.product, schema) };
   }
-  const step = stepAfterWords(merged, said, saysSomething(said), schema, found);
+  const step = stepAfterWords(merged, said, saysSomething(said), schema, found, clarify);
   return { status: statusOf(step, false), terms: merged.terms, step, candidates: kept };
 }
 

@@ -32,10 +32,8 @@ import { useActionState, useEffect, useRef, useState, type ReactNode, type RefOb
 
 import type { ProposalBody } from "../../../../src/api.ts";
 import {
-  capitalised,
   decidable,
   decisionBody,
-  packText,
   proposedLine,
   type Draft,
   type Missing,
@@ -52,13 +50,13 @@ import {
   registrationWords,
   shopWords,
   submissionHref,
-  type Described,
   type QueueFilters,
 } from "../../../../src/submissions.ts";
 import { Icon, type IconName } from "../../../icons.tsx";
 import { useHydrated } from "../../../use-hydrated.ts";
 import { AccessCard } from "../../access.tsx";
 import { CircleCard } from "../../circle-card.tsx";
+import { DescribedCard, productLine } from "../described.tsx";
 import { ExchangesCard } from "../exchanges.tsx";
 import { GroupCard } from "../group.tsx";
 import { PageHead } from "../../head.tsx";
@@ -221,87 +219,16 @@ const STATUS_LOOK: Readonly<Record<ProposalStatus, { icon: IconName; tone: "conf
   withdrawn: { icon: "info", tone: "neutral" },
 };
 
-/** A shop's description as part 7's F01 writes it: its identity ("Télésahel 43TS · Smart TV 43
- * pouces": its brand or grade and its model, then its name), then each attribute and spec by its
- * label ("Écran 43 pouces", "Wi-Fi Oui"). */
-function productWords(described: Described): { readonly title: string; readonly features: readonly string[] } {
-  const identity = [described.brand ?? described.grade, described.model].filter((part) => part !== undefined).join(" ");
-  return {
-    title: identity === "" ? described.product_name : `${identity}\u00A0· ${described.product_name}`,
-    features: [
-      ...(described.attributes ?? []).map((attribute) => `${attribute.label} ${attribute.display}`),
-      ...described.specs.map((spec) => `${spec.label} ${spec.value}`),
-    ],
-  };
-}
-
-/** The same description in one line, as "Telle qu’envoyée" and an answer's correction read it, with
- * its pack last (a correction may change it, and the card says it as a row). */
-function productLine(described: Described): string {
-  const { title, features } = productWords(described);
-  return [title, ...features, packText(described.pack)].join("\u00A0· ");
-}
-
-/** The product as it stands (part 7's F01, "Description de la boutique"): as the shop's latest answer
- * corrected it, else as sent. Its identity first, then its attributes and specs in one line
- * (productWords); then its category, brand or grade, model ("Non renseignée" without one), barcode,
- * pack and the condition sold as rows, and when it was received; then, when the shop corrected it,
- * the original as sent in one line (productLine). Its status and version are the page's badges. */
+/** The product as it stands (part 7's F01, "Description de la boutique"; ../described.tsx), with when
+ * it was received. Its status and version are the page's badges. */
 function ProductCard({ shared }: { readonly shared: Shared }) {
   const { proposal, category, today } = shared;
-  const now = describedNow(proposal);
-  const { title, features } = productWords(now);
   return (
-    <section className="card" aria-labelledby="product">
-      <h2 id="product">{t("catalog.proposal.describedTitle")}</h2>
-      <p className="strong">{title}</p>
-      {features.length === 0 ? null : <p>{features.join("\u00A0· ")}</p>}
-      <dl className="rows">
-        <div className="row">
-          <dt>{t("catalog.proposal.category")}</dt>
-          <dd>{category}</dd>
-        </div>
-        {now.brand === undefined ? null : (
-          <div className="row">
-            <dt>{t("catalog.proposal.brand")}</dt>
-            <dd>{now.brand}</dd>
-          </div>
-        )}
-        {now.grade === undefined ? null : (
-          <div className="row">
-            <dt>{t("catalog.proposal.grade")}</dt>
-            <dd>{now.grade}</dd>
-          </div>
-        )}
-        <div className="row">
-          <dt>{t("catalog.proposal.model")}</dt>
-          <dd>{now.model ?? t("catalog.proposal.modelMissing")}</dd>
-        </div>
-        {now.gtin === undefined ? null : (
-          <div className="row">
-            <dt>{t("catalog.proposal.gtin")}</dt>
-            <dd className="reference">{now.gtin}</dd>
-          </div>
-        )}
-        <div className="row">
-          <dt>{t("catalog.proposal.pack")}</dt>
-          <dd>{capitalised(packText(now.pack))}</dd>
-        </div>
-        {proposal.condition === undefined ? null : (
-          <div className="row">
-            <dt>{t("catalog.proposal.condition")}</dt>
-            <dd>{conditionWord(proposal.condition)}</dd>
-          </div>
-        )}
-        <div className="row">
-          <dt>{t("catalog.proposal.received")}</dt>
-          <dd>{formatDateTime(proposal.created_at, { now: today })}</dd>
-        </div>
-      </dl>
-      {proposal.current === undefined ? null : (
-        <p className="secondary">{`${t("catalog.proposal.asSentTitle")}\u00A0· ${productLine(proposal.proposed)}`}</p>
-      )}
-    </section>
+    <DescribedCard
+      proposal={proposal}
+      category={category}
+      received={formatDateTime(proposal.created_at, { now: today })}
+    />
   );
 }
 

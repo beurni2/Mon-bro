@@ -218,8 +218,15 @@ export async function openPreview(
 }
 
 /** "Vérifier à nouveau": reads the entry again, then its checks, for the version it has now; the
- * page reads it again too. */
-export async function checkAgain(from: PreviewState, token: string, mock: string | undefined): Promise<StepOutcome> {
+ * page reads it again too. The note typed for the publication stays with the checks read again
+ * (part 7's F30). */
+export async function checkAgain(
+  from: PreviewState,
+  note: string,
+  token: string,
+  mock: string | undefined,
+): Promise<StepOutcome> {
+  const typed = noteOf(note);
   const read = await call<CatalogEntryBody>("getStudioCatalogEntry", {
     method: "get",
     path: `/v1/studio/catalog-entries/${encodeURIComponent(from.target.id)}`,
@@ -227,7 +234,7 @@ export async function checkAgain(from: PreviewState, token: string, mock: string
     mock,
   });
   if (!read.ok) {
-    if (read.kind === "unreachable") return stay({ ...kept(from), problem: { kind: "unreachable" } });
+    if (read.kind === "unreachable") return stay({ ...kept(from), note: typed, problem: { kind: "unreachable" } });
     switch (read.error.code) {
       case "UNAUTHENTICATED":
         return { ended: true };
@@ -236,13 +243,14 @@ export async function checkAgain(from: PreviewState, token: string, mock: string
       case "NOT_FOUND":
         return reread({ view: "entry", problem: { kind: "gone" } });
       default:
-        return stay({ ...kept(from), problem: { kind: "refused", reference: read.error.request_id } });
+        return stay({ ...kept(from), note: typed, problem: { kind: "refused", reference: read.error.request_id } });
     }
   }
-  if (read.data.id !== from.target.id) return stay({ ...kept(from), problem: { kind: "refused", reference: null } });
+  if (read.data.id !== from.target.id)
+    return stay({ ...kept(from), note: typed, problem: { kind: "refused", reference: null } });
   const outcome = await openPreview({ id: read.data.id, version: read.data.version }, token, mock, from.unanswered);
   if (outcome.ended) return outcome;
-  const { state } = outcome;
+  const state = outcome.state.view === "preview" ? { ...outcome.state, note: typed } : outcome.state;
   // Duplicates the API refused with each named stay refused for the same draft while the checks
   // list no probable duplicate the refused preview didn't: nothing they show has changed.
   if (from.duplicatesRefused === true && state.view === "preview" && sameDraft(state, from)) {
@@ -405,7 +413,7 @@ async function readAgain(
   token: string,
   mock: string | undefined,
 ): Promise<StepOutcome | null> {
-  const outcome = await checkAgain(settled, token, mock);
+  const outcome = await checkAgain(settled, settled.note, token, mock);
   if (outcome.ended) return outcome;
   const { state } = outcome;
   if (state.view === "preview") {

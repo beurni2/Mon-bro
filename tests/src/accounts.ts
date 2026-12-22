@@ -540,6 +540,15 @@ export async function removeCategories(tx: TransactionSql, roots: readonly strin
   await removeCatalog(tx, ids);
   await tx`DELETE FROM app.buyer_interest WHERE category_id = ANY(${ids})`;
   await tx`DELETE FROM app.shop_type_category WHERE category_id = ANY(${ids})`;
+  // What 0043 keeps: the vocabulary's terms naming these categories, with their history.
+  const terms = tx`SELECT id FROM app.ai_vocabulary_term
+                   WHERE category_id = ANY(${ids}) OR category_ids OPERATOR(pg_catalog.&&) ${ids}::text[]`;
+  await tx`ALTER TABLE app.ai_vocabulary_change DISABLE TRIGGER ai_vocabulary_change_kept`;
+  await tx`DELETE FROM app.ai_vocabulary_change WHERE term_id IN (${terms})`;
+  await tx`ALTER TABLE app.ai_vocabulary_change ENABLE TRIGGER ai_vocabulary_change_kept`;
+  await tx`ALTER TABLE app.ai_vocabulary_term DISABLE TRIGGER ai_vocabulary_term_not_deleted`;
+  await tx`DELETE FROM app.ai_vocabulary_term WHERE id IN (${terms})`;
+  await tx`ALTER TABLE app.ai_vocabulary_term ENABLE TRIGGER ai_vocabulary_term_not_deleted`;
   await tx`LOCK TABLE app.category_schema IN ACCESS EXCLUSIVE MODE`;
   await tx`ALTER TABLE app.category_schema DISABLE TRIGGER category_schema_not_deleted`;
   await tx`DELETE FROM app.category_schema WHERE category_id = ANY(${ids})`;

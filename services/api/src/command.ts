@@ -426,6 +426,21 @@ export async function lockShopTypes(tx: postgres.TransactionSql): Promise<void> 
   await tx`SELECT pg_catalog.pg_advisory_xact_lock(${SHOP_TYPES_LOCK.toString()}::pg_catalog.int8)`;
 }
 
+// The vocabulary's lock: the bytes of "monbro:v", as shop types' are "monbro:t".
+const VOCABULARY_LOCK = 0x6d6f6e62726f3a76n;
+
+/**
+ * The vocabulary's lock (S02 / Vocabulaire; migration 0043): taken by every creation, change and retirement
+ * of a term, after the receipt and the policy, before the term's row, so writes come one at a time and the
+ * check that no other active term holds a phrase is exact (A taking B's phrase as B takes A's would
+ * otherwise wait on each other in the unique index). Nothing else takes it, and the interpreter reads the
+ * terms without a lock, so it joins no lock order (T24). An advisory lock held to the transaction's end: a
+ * new term has no row yet.
+ */
+export async function lockVocabulary(tx: postgres.TransactionSql): Promise<void> {
+  await tx`SELECT pg_catalog.pg_advisory_xact_lock(${VOCABULARY_LOCK.toString()}::pg_catalog.int8)`;
+}
+
 /** An operator's change, for Studio's audit trail (spec §19), written with the change. */
 export interface AuditEvent {
   readonly actorId: string;
@@ -450,6 +465,7 @@ export interface AuditEvent {
     | "thread_message_report"
     | "intent"
     | "indexing_job"
+    | "ai_vocabulary_term"
     /** None only for a search of accounts, which records who and when, never what (0033; T13). */
     | null;
   readonly targetId: string | null;

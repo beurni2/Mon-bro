@@ -48,6 +48,7 @@ const input = (words: string, overrides: Partial<SelectionContextInput> = {}): S
   schemas: [{ categoryId: "cat_tv", attributes: [size, wifi] }],
   filters: firstFilters(null),
   words,
+  vocabulary: [],
   ...overrides,
 });
 const prompt = ACTIVE_PROMPTS.find((each) => each.mode === "merchant_product_selection");
@@ -59,7 +60,7 @@ const answerTo = (words: string, overrides: Partial<SelectionContextInput> = {})
 };
 
 describe("Mes produits' context (T68)", () => {
-  it("holds the categories, the catalog's brands, variants by title, their schemas, the filters by key and the cleaned words", () => {
+  it("holds the categories, the catalog's brands, variants by title, their schemas, the filters by key, the vocabulary and the cleaned words", () => {
     const context = JSON.parse(
       selectionContextOf(
         input("télé 43 pouces, appelez le 70 12 34 56", {
@@ -79,9 +80,11 @@ describe("Mes produits' context (T68)", () => {
       "products",
       "schemas",
       "filters",
+      "vocabulary",
       "words",
     ]);
     expect(context["mode"]).toBe("merchant_product_selection");
+    expect(context["vocabulary"]).toEqual([]);
     expect(context["filters"]).toEqual({
       category_id: "cat_tv",
       category_chosen: true,
@@ -156,6 +159,28 @@ describe("Mes produits' answer, validated (ai §12.2)", () => {
     expect(check({ ...base, attributes: [{ key: "ecran_pouces", value: 55, source: "explicit" }] })).toEqual({
       problems: ["number_not_said"],
     });
+    // Unless Studio's value term the words hold gives it, in its own category (docs/plans/stage-2a-studio-ai.md
+    // section 3).
+    const termed = selectionContextOf(
+      input("un grand écran", {
+        vocabulary: [
+          {
+            kind: "attribute_value",
+            phrase: "grand écran",
+            folded: "grand ecran",
+            category_id: "cat_tv",
+            value: { type: "number", key: "ecran_pouces", value: 55 },
+          },
+        ],
+      }),
+    );
+    const sized = (value: number) =>
+      validatedSelection(
+        JSON.stringify({ ...base, attributes: [{ key: "ecran_pouces", value, source: "explicit" }] }),
+        termed,
+      );
+    expect(sized(55)).toMatchObject({ ok: { attributes: [{ key: "ecran_pouces", value: 55, source: "explicit" }] } });
+    expect(sized(65)).toEqual({ problems: ["number_not_said"] });
     expect(check({ ...base, condition: { value: "either", source: "explicit" } })).toEqual({
       problems: ["condition"],
     });
