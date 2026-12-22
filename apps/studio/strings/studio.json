@@ -1491,6 +1491,14 @@
         "order": "Ordre des attributs modifié",
         "none": "Aucun changement depuis la version {number}."
       },
+      "pair": {
+        "term": "{what} · {label}",
+        "fromTo": "{before} → {after}",
+        "added": "Ajouté",
+        "removed": "Retiré",
+        "changed": "Modifié",
+        "order": "Ordre des attributs"
+      },
       "what": {
         "label": "libellé",
         "type": "type",
@@ -3551,6 +3559,7 @@
       "duplicatesLine": "Variantes fusionnées dans une autre.",
       "irrelevant": "Demandes signalées hors sujet",
       "irrelevantLine": "Demandes qu’une boutique a signalées comme ne la concernant pas.",
+      "irrelevantNotYet": "Les boutiques ne peuvent pas encore envoyer ce signalement depuis l’application.",
       "denials": "Tentatives d’éligibilité refusées",
       "denialsLine": "Tentatives de voir ou de répondre à une demande que la règle d’éligibilité a refusées."
     }

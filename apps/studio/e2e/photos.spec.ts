@@ -231,6 +231,8 @@ test("S02 / Ajouter une photo: the file put once at the ticket's URL with exactl
   await send.click();
   await expect(page.getByText("Choisissez un fichier.")).toBeVisible();
   await expect(page.getByLabel("Fichier de la photo")).toBeFocused();
+  // A field to fill, never the dashed box of what a schema's published version fixes.
+  await expect(page.getByLabel("Fichier de la photo")).toHaveCSS("border-style", "solid");
   await page.getByLabel("Fichier de la photo").setInputFiles({ ...JPEG, name: "x.gif", mimeType: "image/gif" });
   await send.click();
   await expect(page.getByText("Ce type de fichier n’est pas accepté : JPEG, PNG ou WebP.")).toBeVisible();
