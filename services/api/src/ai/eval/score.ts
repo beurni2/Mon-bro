@@ -347,14 +347,14 @@ const shareOf = (marks: readonly (boolean | undefined)[]): Share => {
   return { right: counted.filter(Boolean).length, of: counted.length };
 };
 
-const timesOf = (values: readonly number[]): Times => {
+export const timesOf = (values: readonly number[]): Times => {
   const median = percentile(values, 0.5);
   const p95 = percentile(values, 0.95);
   return { ...(median === undefined ? {} : { median }), ...(p95 === undefined ? {} : { p95 }) };
 };
 
 /** Each of `codes` with its times, the most first, then by name. */
-function countsOf(codes: readonly string[]): CodeCount[] {
+export function countsOf(codes: readonly string[]): CodeCount[] {
   const counts = new Map<string, number>();
   for (const code of codes) counts.set(code, (counts.get(code) ?? 0) + 1);
   return [...counts].sort(([a, times], [b, others]) => others - times || (a < b ? -1 : 1));

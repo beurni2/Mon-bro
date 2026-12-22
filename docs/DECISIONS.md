@@ -578,6 +578,7 @@ Alternatives: **Wait for Stage 5 for all voice.** Leaves voice untested until th
 Consequences: `docs/LIMITATIONS.md` records the platforms' limits. T61 and T70 say so.
 Links: ai §11, §16.1; T61, T63, T70; FQ14, FQ60.
 Update 2026-12-18 (api lane, `api/st2a-contract`): approved by the founder by decision card in the api thread (20:44 UTC, "Merge at 329a15e"), with PR #208, the api lane's Stage 2A plan (`docs/plans/stage-2a-api.md`), whose card named it approved.
+Update 2026-12-22 (api lane, `api/st2a-live-speech`): Whisper Large V3 Turbo's adapter is `services/api/src/ai/workers-ai.ts` `workersAiSpeech`, given `dev`'s evaluation's machine-made recordings alone (FQ97; `docs/plans/stage-2a-live.md` section 8). The app's recordings stay on the fake adapter (FQ93).
 
 ## ADR-050 · The stages re-planned for the catalog and AI · 2026-12-10 · proposed
 Context: ADR-019 maps nine stages to the spec's milestones. The catalog spec's phases (cat §14.3) and the AI spec's build order (ai §19.1) put the catalog, registrations and strict access before any guidance. Stage 2's plans are merged but its requests, dispatch, offers and search aren't built.

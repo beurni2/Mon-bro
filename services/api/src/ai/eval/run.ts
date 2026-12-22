@@ -24,6 +24,7 @@ import type { Clock } from "../../time/clock.ts";
 import type { Usage } from "../budget.ts";
 import { vectorText, type EmbeddingAdapter } from "../embedding.ts";
 import type { LanguageAdapter } from "../language.ts";
+import type { SpeechAdapter } from "../speech.ts";
 import { queryText } from "../query.ts";
 import { firstFilters, type Filters } from "../selection.ts";
 import { firstTerms, TAPPED, type Step, type Terms } from "../sessions.ts";
@@ -33,10 +34,11 @@ import { categoriesOf, type Chosen, type EvalCase, type Labels, type Values } fr
 export interface EvaluatedModels {
   readonly language: LanguageAdapter;
   readonly embedding: EmbeddingAdapter;
+  readonly speech: SpeechAdapter;
 }
 
-/** What a run uses: the server's clock (T1), its models, and where its transactions come from. */
-export interface EvalDeps extends EvaluatedModels {
+/** What a written case's run uses: the server's clock (T1), its models, and where its transactions come from. */
+export interface EvalDeps extends Omit<EvaluatedModels, "speech"> {
   readonly clock: Pick<Clock, "sample">;
   /** Runs `body` in a transaction of its own: `sql.begin` on `dev`, one rolled back under test. */
   readonly within: <T>(body: (tx: postgres.TransactionSql) => Promise<T>) => Promise<T>;

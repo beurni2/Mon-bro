@@ -2,7 +2,7 @@
 // at most 500 characters cut at a word's end, nothing when no word was heard); a call that takes too long
 // ends `timeout` and aborts the adapter's signal; the test adapter hears nothing in under a second and its
 // one sentence otherwise, plays a test's script first, and counts what it received, never the audio.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   FAKE_CLEAR_MS,
   FAKE_TRANSCRIPT,
@@ -10,6 +10,7 @@ import {
   heardText,
   SpeechFailure,
   TRANSCRIPT_MAX,
+  transcribed,
   transcribeWithin,
   type SpeechAdapter,
 } from "./speech.ts";
@@ -79,6 +80,65 @@ describe("transcribeWithin", () => {
     const failure = await transcribeWithin(failing, call(2000)).catch((error: unknown) => error);
     expect(failure).toBeInstanceOf(SpeechFailure);
     expect(failure).toMatchObject({ outcome: "error" });
+  });
+});
+
+describe("transcribed", () => {
+  it("gives the words as the server keeps them, and the call to charge", async () => {
+    const speech = fakeSpeech();
+    speech.script({ text: "  Un   frigo " }, { text: " ... " });
+    expect(await transcribed(speech, "individual_search", call(2_345))).toEqual({
+      text: "Un frigo",
+      usage: {
+        mode: "individual_search",
+        model: speech.model,
+        versions: null,
+        inputTokens: 0,
+        outputTokens: 0,
+        audioMs: 2_345,
+        latencyMs: expect.any(Number) as unknown,
+        outcome: "ok",
+      },
+    });
+    expect(await transcribed(speech, "merchant_product_selection", call(2_345))).toMatchObject({
+      text: null,
+      usage: { mode: "merchant_product_selection", outcome: "policy_reject" },
+    });
+  });
+
+  it("waits 15 seconds for an answer, and no longer", async () => {
+    vi.useFakeTimers();
+    try {
+      const silent: SpeechAdapter = { model: fakeSpeech().model, transcribe: () => new Promise(() => undefined) };
+      const ended = vi.fn();
+      const waiting = transcribed(silent, "individual_search", call(2_000)).then((came) => {
+        ended();
+        return came;
+      });
+      await vi.advanceTimersByTimeAsync(14_999);
+      expect(ended).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await waiting).toMatchObject({ failed: "timeout", usage: { outcome: "timeout" } });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("gives a failure's code, never its text, and its call to charge all the same (T13)", async () => {
+    const failing = (error: Error): SpeechAdapter => ({
+      model: fakeSpeech().model,
+      transcribe: () => Promise.reject(error),
+    });
+    for (const [error, failed, outcome] of [
+      [new SpeechFailure("timeout"), "timeout", "timeout"],
+      [new SpeechFailure("error", "http_429_3036"), "http_429_3036", "error"],
+      [new SpeechFailure("error", "Un frigo, dit-il"), "error", "error"],
+      [new TypeError("Un frigo"), "error", "error"],
+    ] as const) {
+      const came = await transcribed(failing(error), "individual_search", call(2_000));
+      expect(came).toMatchObject({ failed, usage: { outcome, audioMs: 2_000 } });
+      expect(JSON.stringify(came)).not.toContain("frigo");
+    }
   });
 });
 

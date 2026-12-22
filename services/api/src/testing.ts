@@ -131,4 +131,5 @@ export { categoriesOf, type EvalCase, type Labels, type Question, type Values } 
 export { evaluated, inputsOf, type EvalDeps, type EvaluatedModels, type Ran } from "./ai/eval/run.ts";
 export { evaluateCases, FAILURES_STOP, modelsOf, NO_ANSWER_STOPS } from "./ai-evaluation.ts";
 export { BY_ITSELF } from "./ai/eval/report.ts";
+export { SPOKEN, type Spoken } from "./ai/eval/spoken.ts";
 export { figuresOf, missedBy, scoreOf, type CaseScore } from "./ai/eval/score.ts";

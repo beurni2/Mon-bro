@@ -1,5 +1,5 @@
-// Cloudflare Workers AI's adapters (docs/plans/stage-2a-live.md sections 3 and 7; FQ59, FQ93; T8, T13, T57, T67, T68),
-// against a fetch that answers as its documentation says: `ci` never calls the provider. What it's sent, to
+// Cloudflare Workers AI's adapters (docs/plans/stage-2a-live.md sections 3, 7 and 8; FQ59, FQ93, FQ97; T8,
+// T13, T57, T67, T68, T70), against a fetch that answers as its documentation says: `ci` never calls the provider. What it's sent, to
 // the letter; what it reads of an answer; and a failure told by a code, with nothing of the keys, the words
 // or Cloudflare's text.
 import { readdirSync, readFileSync } from "node:fs";
@@ -9,6 +9,7 @@ import { DIMENSIONS, EmbeddingFailure, embedWithin } from "./embedding.ts";
 import { interpretWithin, ModelFailure, type LanguageCall } from "./language.ts";
 import { costOf, EVALUATED_MODELS } from "./models.ts";
 import { RESPONSES } from "./responses.ts";
+import { SpeechFailure, transcribeWithin } from "./speech.ts";
 import { modelsOf } from "../ai-evaluation.ts";
 import {
   evaluatedModels,
@@ -17,6 +18,7 @@ import {
   workersAiEmbedding,
   workersAiKeys,
   workersAiLanguage,
+  workersAiSpeech,
 } from "./workers-ai.ts";
 
 const ACCOUNT = "0123456789abcdef0123456789abcdef";
@@ -24,6 +26,7 @@ const TOKEN = `cfut_${"Ab1_".repeat(11)}`;
 const KEYS = { accountId: ACCOUNT, token: TOKEN };
 const MODEL = EVALUATED_MODELS.language;
 const EMBEDDING = EVALUATED_MODELS.embedding;
+const SPEECH = EVALUATED_MODELS.speech;
 const CALL: LanguageCall = {
   mode: "individual_search",
   instructions: "Interpret.",
@@ -43,7 +46,7 @@ const refusedWith = (code: unknown, message = "Une télé, 185 000 maximum") => 
   messages: [],
 });
 
-/** Both adapters on a fetch that keeps what it's sent and answers `body` with `status`. */
+/** The three adapters on a fetch that keeps what it's sent and answers `body` with `status`. */
 function on(body: unknown, status = 200) {
   const sent: { readonly url: string; readonly init: RequestInit }[] = [];
   const fetcher = ((url: string | URL | Request, init?: RequestInit) => {
@@ -54,6 +57,7 @@ function on(body: unknown, status = 200) {
     sent,
     adapter: workersAiLanguage(MODEL, KEYS, fetcher),
     embedding: workersAiEmbedding(EMBEDDING, KEYS, fetcher),
+    speech: workersAiSpeech(SPEECH, KEYS, fetcher),
   };
 }
 const bodyOf = (sent: { readonly init: RequestInit } | undefined): Record<string, unknown> =>
@@ -320,6 +324,76 @@ describe("workersAiEmbedding", () => {
   it("costs what Workers AI's page says, rounded up", () => {
     // US$0.0017 a million tokens: 1.7 micro-dollars a thousand, kept as 2.
     expect(costOf(EMBEDDING, { inputTokens: 1_000_000, outputTokens: 0, audioMs: 0 })).toBe(2_000);
+  });
+});
+
+describe("workersAiSpeech", () => {
+  const RECORDING = { audio: new Uint8Array([0, 255, 16, 128, 7]), audioMs: 2_000 };
+  /** What the model's page answers, on Cloudflare's REST envelope. */
+  const heard = (text: unknown) => ({
+    result: { text, word_count: 2, transcription_info: { language: "fr", duration: 2 }, segments: [], vtt: "WEBVTT" },
+    success: true,
+    errors: [],
+    messages: [],
+  });
+
+  it("sends the recording, whole, to be written down in French, and nothing else (T68, T70)", async () => {
+    const { sent, speech } = on(heard(" Un frigo."));
+    expect(await speech.transcribe(RECORDING)).toEqual({ text: " Un frigo." });
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.url).toBe(
+      `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}/ai/run/@cf/openai/whisper-large-v3-turbo`,
+    );
+    expect(bodyOf(sent[0])).toEqual({ audio: "AP8QgAc=", task: "transcribe", language: "fr" });
+    expect(sent[0]?.init).toMatchObject({
+      method: "POST",
+      headers: { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" },
+      redirect: "error",
+    });
+  });
+
+  it("names a failure by a code, and nothing Cloudflare said (T13, T57)", async () => {
+    const lost = workersAiSpeech(SPEECH, KEYS, () => Promise.reject(new TypeError(`fetch failed: ${TOKEN}`)));
+    const cases: readonly (readonly [adapter: typeof lost, code: string])[] = [
+      [lost, "network"],
+      [on(refusedWith(3036), 429).speech, "http_429_3036"],
+      [on("<html>Bad gateway</html>", 502).speech, "http_502"],
+      // A number longer than any of Cloudflare's isn't one.
+      [on(refusedWith(Number.MAX_SAFE_INTEGER), 429).speech, "http_429"],
+      [on(heard(undefined)).speech, "no_answer"],
+      [on(heard(["Un frigo"])).speech, "no_answer"],
+      [on({ text: "Un frigo" }).speech, "http_200"],
+    ];
+    for (const [adapter, code] of cases) {
+      const failure: unknown = await adapter.transcribe(RECORDING).catch((error: unknown) => error);
+      expect(failure).toBeInstanceOf(SpeechFailure);
+      expect(failure).toMatchObject({ outcome: "error", code });
+      expect(inspect(failure, { depth: 10 })).not.toMatch(/frigo|télé|gateway|0123456789abcdef|cfut_/u);
+    }
+  });
+
+  it("ends the request itself when the wait is over", async () => {
+    const signals: (AbortSignal | null | undefined)[] = [];
+    const slow = workersAiSpeech(SPEECH, KEYS, (_url, init) => {
+      signals.push(init?.signal);
+      return new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => {
+          reject(new Error("aborted"));
+        });
+      });
+    });
+    await expect(transcribeWithin(slow, RECORDING, 20)).rejects.toMatchObject({ outcome: "timeout", code: "timeout" });
+    expect(signals.map((signal) => signal?.aborted)).toEqual([true]);
+    // Told by the adapter too, whoever ends the wait.
+    const controller = new AbortController();
+    const ended = slow.transcribe(RECORDING, controller.signal);
+    controller.abort();
+    await expect(ended).rejects.toMatchObject({ outcome: "timeout", code: "timeout" });
+  });
+
+  it("costs what Workers AI's page says, rounded up", () => {
+    // US$0.000513 a minute: 8.55 micro-dollars a second, kept as 9.
+    expect(costOf(SPEECH, { inputTokens: 0, outputTokens: 0, audioMs: 60_000 })).toBe(540);
   });
 });
 

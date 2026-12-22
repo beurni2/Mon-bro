@@ -1,12 +1,13 @@
-// Cloudflare Workers AI's adapters for the language and the embedding roles (ADR-047, ADR-048; ai §2.2, §6.3,
-// §12, §15.3; FQ59, FQ93; T8, T13, T57, T67, T68; docs/plans/stage-2a-live.md sections 3 and 7), through its
-// REST API. The worker makes them on `dev` for the evaluation alone (../worker.ts; FQ103); the server the app
-// talks to never does. The language model's call carries what `LanguageCall` holds and nothing else: the
+// Cloudflare Workers AI's adapters for the language, the embedding and the speech roles (ADR-047 to ADR-049;
+// ai §2.2, §6.3, §11.1, §12, §15.3; FQ59, FQ93, FQ97; T8, T13, T57, T67, T68, T70;
+// docs/plans/stage-2a-live.md sections 3, 7 and 8), through its REST API. The worker makes them on `dev` for
+// the evaluation alone (../worker.ts; FQ103); the server the app talks to never does. The language model's call carries what `LanguageCall` holds and nothing else: the
 // instructions as the system's message, the context as the user's, so the words stay data, and a repair's
 // problems. The embedding's carries one text: a published version's (`app.catalog_text`) without what looks
-// like a contact detail, or a case's words without contact details or amounts. No other try is made and no
+// like a contact detail, or a case's words without contact details or amounts. The speech model's carries one
+// machine-made recording (./eval/recordings/), asked for its words in French. No other try is made and no
 // redirect followed. A failure is named by a code made here, never by what Cloudflare said, and no error or
-// line holds the account, the token, a context or an answer.
+// line holds the account, the token, a context, a recording or an answer.
 
 import { DIMENSIONS, EmbeddingFailure, type EmbeddingAdapter, type EmbeddingUse } from "./embedding.ts";
 import type { EvaluatedModels } from "./eval/run.ts";
@@ -14,12 +15,15 @@ import { ModelFailure, type LanguageAdapter, type LanguageCall } from "./languag
 import { EVALUATED_MODELS, type ActiveModel } from "./models.ts";
 import { repairOf } from "./prompts.ts";
 import { RESPONSES } from "./responses.ts";
+import { SpeechFailure, type SpeechAdapter } from "./speech.ts";
 
 /** The longest answer, in tokens: ai §2.2's first cap. */
 export const MAX_OUTPUT_TOKENS = 256;
 /** The most a call can be given: granite-4.0-h-micro's context window, and embeddinggemma-2's. */
 const MAX_INPUT_TOKENS = 131_000;
 const MAX_EMBEDDED_TOKENS = 8_192;
+/** The largest error number taken as Cloudflare's: its own have four or five figures. */
+const MAX_CODE = 99_999;
 
 const ACCOUNT_ID = /^[0-9a-f]{32}$/u;
 // A user's or an account's API token, or one made before 2026, which has no prefix; never the global key,
@@ -53,6 +57,7 @@ export function evaluatedModels(env: Readonly<Record<string, string | undefined>
   return {
     language: workersAiLanguage(EVALUATED_MODELS.language, keys),
     embedding: workersAiEmbedding(EVALUATED_MODELS.embedding, keys),
+    speech: workersAiSpeech(EVALUATED_MODELS.speech, keys),
   };
 }
 
@@ -86,9 +91,17 @@ const tokensOf = (counted: unknown, most: number, characters: number): number =>
     : Math.ceil(characters / 2);
 
 /** What came of a call: the model's result, or a refusal by its status and Cloudflare's number, never its text. */
-type Came =
-  | { readonly result: Json }
-  | { readonly status: number; readonly code?: number; /** JSON Mode's own failure. */ readonly unmet: boolean };
+type Came = { readonly result: Json } | Refused;
+interface Refused {
+  readonly status: number;
+  readonly code?: number;
+  /** JSON Mode's own failure. */
+  readonly unmet: boolean;
+}
+
+/** A refusal's code: `http_429_3036`, or `http_502` when Cloudflare gave no number. */
+const codeOf = ({ status, code }: Refused): string =>
+  `http_${String(status)}${code === undefined ? "" : `_${String(code)}`}`;
 
 /** One call of `model` with `keys`, no other try made and no redirect followed; null when nothing came back. */
 async function called(
@@ -120,7 +133,7 @@ async function called(
   const { code, message } = error ?? {};
   return {
     status: response.status,
-    ...(typeof code === "number" && Number.isSafeInteger(code) && code >= 0 ? { code } : {}),
+    ...(typeof code === "number" && Number.isInteger(code) && code >= 0 && code <= MAX_CODE ? { code } : {}),
     unmet: typeof message === "string" && /JSON Mode couldn't be met/iu.test(message),
   };
 }
@@ -153,8 +166,7 @@ export function workersAiLanguage(
       if (!("result" in came)) {
         // The model wrote nothing in the shape asked: its failure, not the provider's, so it's refused and repaired.
         if (came.unmet) return { text: "", inputTokens: Math.ceil(given / 2), outputTokens: MAX_OUTPUT_TOKENS };
-        const code = came.code === undefined ? "" : `_${String(came.code)}`;
-        throw new ModelFailure("error", `http_${String(came.status)}${code}`);
+        throw new ModelFailure("error", codeOf(came));
       }
       const response = came.result["response"];
       // JSON Mode gives the object it read; without it, the model's own text.
@@ -204,6 +216,30 @@ export function workersAiEmbedding(
         vector: made?.["embedding"],
         inputTokens: tokensOf(objectOf(came.result["usage"])["prompt_tokens"], MAX_EMBEDDED_TOKENS, input.length),
       };
+    },
+  };
+}
+
+/** The speech role on Workers AI: `model`, called with `keys`, one recording a call, whole. */
+export function workersAiSpeech(model: ActiveModel, keys: WorkersAiKeys, fetcher: typeof fetch = fetch): SpeechAdapter {
+  return {
+    model,
+    async transcribe({ audio }, signal) {
+      const came = await called(
+        { model, keys, fetcher },
+        // The words said, in French: never a translation (T70).
+        { audio: Buffer.from(audio).toString("base64"), task: "transcribe", language: "fr" },
+        signal,
+      );
+      if (came === null) {
+        throw signal?.aborted === true
+          ? new SpeechFailure("timeout", "timeout")
+          : new SpeechFailure("error", "network");
+      }
+      if (!("result" in came)) throw new SpeechFailure("error", codeOf(came));
+      const { text } = came.result;
+      if (typeof text !== "string") throw new SpeechFailure("error", "no_answer");
+      return { text };
     },
   };
 }

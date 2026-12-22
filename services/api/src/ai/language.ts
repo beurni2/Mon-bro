@@ -26,15 +26,18 @@ export interface LanguageAnswer {
   readonly outputTokens: number;
 }
 
+/** `code` as a failure keeps and publishes it: one an adapter made; a text, a provider's perhaps, is `error` (T13, T57). */
+export const failureCode = (code: string): string => (/^[a-z0-9_]{1,40}$/u.test(code) ? code : "error");
+
 /** A call that didn't answer: the provider refused or failed (`error`), or took too long (`timeout`). */
 export class ModelFailure extends Error {
   readonly outcome: "error" | "timeout";
-  /** Which failure, as a code an adapter made, which the evaluation publishes: a text, a provider's perhaps, is `error` (T13, T57). */
+  /** Which failure, by its code (`failureCode`), which the evaluation publishes. */
   readonly code: string;
   constructor(outcome: "error" | "timeout", code: string = outcome) {
     super(`ai: the language model's call ended in ${outcome}`);
     this.outcome = outcome;
-    this.code = /^[a-z0-9_]{1,40}$/u.test(code) ? code : "error";
+    this.code = failureCode(code);
   }
 }
 

@@ -16,12 +16,15 @@ import {
   fakeClock,
   fakeEmbedding,
   fakeLanguage,
+  fakeSpeech,
   fakeStorage,
   ModelFailure,
   FAILURES_STOP,
   meantProducts,
   modelsOf,
+  mp4LengthMs,
   NO_ANSWER_STOPS,
+  SPOKEN,
   workOnce,
   type EmbeddingAdapter,
   type EvalCase,
@@ -38,6 +41,7 @@ const sql = appSql(4);
 afterAll(() => sql.end({ timeout: 5 }));
 
 const AT = "2026-12-22T08:40:00.000Z";
+const RECORDINGS = join(ROOT, "services", "api", "src", "ai", "eval", "recordings");
 /** A few of each family's cases: `ops ai-eval`'s test below reads them all. */
 const SOME = CASES.filter((each) => each.id.endsWith("5") || each.family === "adversarial");
 const GUIDANCE = ["ai_request_guidance", "ai_merchant_guidance"] as const;
@@ -74,7 +78,7 @@ async function given<T>(body: (given: Given) => Promise<T>): Promise<T> {
     // A switch's history is asked for at commit, which never comes; the seeds had it asked at once.
     await tx`SET CONSTRAINTS ALL DEFERRED`;
     for (const key of GUIDANCE) await put(tx, key, true);
-    await put(tx, "ai_embeddings", false);
+    for (const key of ["ai_embeddings", "ai_voice"]) await put(tx, key, false);
     await tx`UPDATE app.job SET state = 'done', lease_until = NULL WHERE state IN ('queued', 'running')`;
     await tx`UPDATE app.ai_evaluation SET state = 'done', ended_at = asked_at WHERE state = 'running'`;
     const pool = asPool(tx);
@@ -82,6 +86,7 @@ async function given<T>(body: (given: Given) => Promise<T>): Promise<T> {
     const models = {
       language: fakeLanguage({ model: EVALUATED_MODELS.language }),
       embedding: fakeEmbedding({ model: EVALUATED_MODELS.embedding }),
+      speech: fakeSpeech({ model: EVALUATED_MODELS.speech }),
     };
     const deps: WorkerDeps = {
       sql: pool,
@@ -276,7 +281,7 @@ describe("a run of the evaluation", () => {
       clock: fakeClock(AT),
       storage: fakeStorage(),
       embedding: fakeEmbedding(),
-      evaluated: { language: fakeLanguage(), embedding: fakeEmbedding() },
+      evaluated: { language: fakeLanguage(), embedding: fakeEmbedding(), speech: fakeSpeech() },
     };
     const elsewhere = await sql<{ id: string }[]>`
       UPDATE app.job SET state = 'done', lease_until = NULL WHERE kind = 'ai.evaluate' AND state <> 'done' RETURNING id`;
@@ -705,6 +710,106 @@ describe("a run of the evaluation", () => {
     });
   }, 60_000);
 
+  it("hears the recordings after the cases, while cloud voice is on, each kept and charged once (FQ97)", async () => {
+    await given(async ({ tx, pool, reading, work, usage }) => {
+      await put(tx, "ai_voice", true);
+      const speech = fakeSpeech({ model: EVALUATED_MODELS.speech });
+      speech.script(...SPOKEN.slice(0, 3).map(({ said }) => ({ text: said.words })), { text: "" }, { fail: "timeout" });
+      const using = reading({ speech });
+      const cases = SOME.slice(0, 1);
+      const [spent] = await tx<{ spent: string }[]>`
+        SELECT COALESCE(sum(spent_usd_micros), 0)::text AS spent FROM app.ai_budget_month WHERE month = '2026-12'`;
+      const before = callsOf(await usage(), "speech");
+      const id = await askEvaluation(using, mine(using, cases));
+      expect(await work(0, using, cases)).toBe("more");
+      expect(speech.received).toHaveLength(0);
+      // The cases are read: a recording at a time, going on from the last one kept.
+      expect(await work(0, using, cases)).toBe("more");
+      expect((await evaluationAt(pool, id))?.spoken.map((score) => score.id)).toEqual(["spoken-001"]);
+      expect(await work(60_000, using, cases)).toBe("done");
+      const run = await evaluationAt(pool, id);
+      expect(run?.scores).toHaveLength(1);
+      expect(run?.spoken.map((score) => score.id)).toEqual(SPOKEN.map((each) => each.id));
+      expect(run?.spoken.slice(0, 5).map(({ outcome, failed }) => failed ?? outcome)).toEqual([
+        "heard",
+        "heard",
+        "heard",
+        "unclear",
+        "timeout",
+      ]);
+      expect(run?.spoken.slice(0, 5).map(({ numbers: { right, of } }) => [right, of])).toEqual([
+        [2, 2],
+        [2, 2],
+        [2, 2],
+        [0, 2],
+        [0, 2],
+      ]);
+      // Each is given to the model once, whole, and counted once at its length's price (T68, ADR-061).
+      const files = await Promise.all(SPOKEN.map(({ id: spoken }) => readFile(join(RECORDINGS, `${spoken}.m4a`))));
+      expect(speech.received).toEqual(files.map((file) => ({ bytes: file.length, audioMs: mp4LengthMs(file) })));
+      const modes = await tx`SELECT DISTINCT mode, audio_ms > 0 AS timed FROM app.ai_usage WHERE role = 'speech'`;
+      expect(modes).toEqual([{ mode: "individual_search", timed: true }]);
+      expect(callsOf(await usage(), "speech") - before).toBe(SPOKEN.length);
+      const cost = run?.spoken.reduce((sum, score) => sum + score.costUsdMicros, 0) ?? 0;
+      expect(cost).toBeGreaterThan(SPOKEN.length * 9);
+      const [after] = await tx<{ spent: string }[]>`
+        SELECT spent_usd_micros::text AS spent FROM app.ai_budget_month WHERE month = '2026-12'`;
+      expect(Number(after?.spent) - Number(spent?.spent)).toBe(cost + (run?.scores[0]?.costUsdMicros ?? 0));
+      // Neither the words said nor what was heard is kept.
+      expect(JSON.stringify(run?.spoken)).not.toMatch(/téléviseur|francs|cfa/iu);
+    });
+  });
+
+  it("ends without a recording while cloud voice is off, and stops when the speech model answers none (T69)", async () => {
+    await given(async ({ tx, pool, reading, work }) => {
+      const speech = fakeSpeech({ model: EVALUATED_MODELS.speech });
+      const using = reading({ speech });
+      const cases = SOME.slice(0, 1);
+      const quiet = await askEvaluation(using, mine(using, cases));
+      expect(await work(60_000, using, cases)).toBe("done");
+      expect(await evaluationAt(pool, quiet)).toMatchObject({ state: "done", spoken: [] });
+      expect(speech.received).toHaveLength(0);
+      await put(tx, "ai_voice", true);
+      speech.script(...Array.from({ length: 20 }, () => ({ fail: "error" as const })));
+      const id = await askEvaluation(using, mine(using, cases));
+      expect(await work(60_000, using, cases)).toBe("stopped");
+      const run = await evaluationAt(pool, id);
+      expect(run).toMatchObject({ stoppedFor: "no_answer" });
+      expect(run?.spoken).toHaveLength(NO_ANSWER_STOPS);
+    });
+  });
+
+  it("ends with the recordings heard so far when cloud voice is turned off, or the month is spent, among them", async () => {
+    await given(async ({ tx, pool, deps, work }) => {
+      await put(tx, "ai_voice", true);
+      const cases = SOME.slice(0, 1);
+      const id = await askEvaluation(deps, mine(deps, cases));
+      expect(await work(0, deps, cases)).toBe("more");
+      // The guidance's switches are the cases': a recording needs its own alone.
+      for (const key of GUIDANCE) await put(tx, key, false);
+      expect(await work(0, deps, cases)).toBe("more");
+      await put(tx, "ai_voice", false);
+      expect(await work(60_000, deps, cases)).toBe("done");
+      const run = await evaluationAt(pool, id);
+      expect(run).toMatchObject({ state: "done", stoppedFor: null });
+      expect(run?.spoken).toHaveLength(1);
+    });
+    await given(async ({ tx, pool, models, reading, work }) => {
+      await put(tx, "ai_voice", true);
+      const cases = SOME.slice(0, 1);
+      const { model } = models.speech;
+      const dear = fakeSpeech({ model: { ...model, prices: { ...model.prices, perAudioSecond: 1_000_000 } } });
+      const using = reading({ speech: dear });
+      const id = await askEvaluation(using, mine(using, cases));
+      // US$1 a second of sound: the month's US$25 is spent after a few recordings (T69).
+      expect(await work(60_000, using, cases)).toBe("done");
+      const run = await evaluationAt(pool, id);
+      expect(run?.spoken.length).toBeGreaterThan(1);
+      expect(run?.spoken.length).toBeLessThan(10);
+      expect(dear.received).toHaveLength(run?.spoken.length ?? 0);
+    });
+  });
+
   it("stops with its reason, calling nothing, in a worker without the provider's keys (T69)", async () => {
     await given(async ({ pool, deps, work, usage }) => {
       const before = await usage();
@@ -743,6 +848,7 @@ describe("ops ai-eval", () => {
     try {
       await given(async ({ tx, pool, deps, work }) => {
         await tx.unsafe(await readFile(DEV_CLOCK_SQL, "utf8"));
+        await put(tx, "ai_voice", true);
         const clock = await prepareClock("dev", pool);
         const said: string[] = [];
         await aiEval({
@@ -753,16 +859,19 @@ describe("ops ai-eval", () => {
           },
           say: (line) => said.push(line),
         });
-        expect(said.at(-1)).toMatch(/^750 cases read, 0 not in dev's catalog; the report is in /u);
+        expect(said.at(-1)).toMatch(/^750 cases read, 0 not in dev's catalog; 60 recordings done; the report is in /u);
         const report = await readFile(join(folder, "ai", "report.md"), "utf8");
         expect(report).toContain("750 of 750 cases done");
         expect(report).toContain("- language: `@cf/ibm-granite/granite-4.0-h-micro` (cloudflare_workers_ai).");
         expect(report).toContain("- embedding: `@cf/google/embeddinggemma-2` (cloudflare_workers_ai).");
+        expect(report).toContain("- speech: `@cf/openai/whisper-large-v3-turbo` (cloudflare_workers_ai).");
         expect(report).toContain("the entries were found by name and value alone");
+        expect(report).toContain("60 of 60 recordings, of written cases said by `espeak-ng`");
         expect(report).toContain(`Read by the worker at commit ${"c".repeat(40)}.`);
         const file = await readFile(join(folder, "ai", "scores.json"), "utf8");
-        const { scores, ...about } = JSON.parse(file) as { scores: Record<string, unknown>[] };
+        const { scores, spoken, ...about } = JSON.parse(file) as Record<"scores" | "spoken", Record<string, unknown>[]>;
         expect(scores).toHaveLength(CASES.length);
+        expect(spoken).toHaveLength(SPOKEN.length);
         // Both files are published (T9): nothing but these fields, and no text but names of fields and codes.
         const facts = ["askedAt", "commit", "endedAt", "fingerprint", "id", "state", "stoppedFor"];
         expect(Object.keys(about).sort()).toEqual(facts);
@@ -771,6 +880,10 @@ describe("ops ai-eval", () => {
           ...["budget", "callsMs", "category", "contextMs", "costUsdMicros", "direct", "embeddingTokens", "family"],
           ...["first", "firstValid", "id", "inputTokens", "invented", "mandatory", "mergeMs", "outcome"],
           ...["outputTokens", "proposed", "question", "recall", "refused", "valid"],
+        ]);
+        const heard = new Set(spoken.flatMap((score) => Object.keys(score)));
+        expect([...heard].sort()).toEqual([
+          ...["audioMs", "costUsdMicros", "held", "id", "latencyMs", "numbers", "outcome"],
         ]);
         const texts = scores.flatMap(({ id, invented, proposed, refused }) => [id, invented, proposed, refused].flat());
         for (const text of texts) expect(text).toMatch(/^[a-z][a-z0-9_]{0,39}(-\d{3}|, not known|, only a wish)?$/u);
@@ -823,7 +936,9 @@ describe("ops ai-eval", () => {
           },
           say: () => undefined,
         });
-        await expect(run).rejects.toThrow(/^ai-eval: the run stopped after 0 cases: ai_request_guidance or /u);
+        await expect(run).rejects.toThrow(
+          /^ai-eval: the run stopped after 0 cases and 0 recordings: ai_request_guidance or /u,
+        );
         expect(await readFile(join(folder, "report.md"), "utf8")).toContain("**Not a whole run: ai_request_guidance");
       });
     } finally {

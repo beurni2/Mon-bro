@@ -14,7 +14,9 @@ import {
   fingerprintOf,
   prepareClock,
   publishedScores,
+  publishedSpoken,
   reportOf,
+  SPOKEN,
   type Evaluation,
   type StoppedFor,
 } from "@monbro/api";
@@ -32,7 +34,7 @@ export const STOPPED: Readonly<Record<StoppedFor, string>> = {
   other_version:
     "a deploy replaced the worker during the run, so ask again; or dev's worker holds other cases, prompts or models than this commit's, so run ai-eval from the commit deployed",
   ai_off: "ai_request_guidance or ai_merchant_guidance is off in Studio, or the month's AI budget is spent",
-  no_answer: "the model didn't answer several cases in a row",
+  no_answer: "a model didn't answer ten calls in a row (the report's codes say why)",
   failed: "the worker failed several times in a row (its log says how)",
   no_key: "dev's worker has no Cloudflare account id and token: run ai-keys, then deploy",
 };
@@ -58,7 +60,7 @@ export async function aiEval({ sql, out, run: asked, sleep, say }: EvalContext):
   const clock = await prepareClock("dev", sql);
   const mine = fingerprintOf(models);
   const id = asked ?? (await askEvaluation({ sql, clock }, mine));
-  say(`run ${id}, ${String(CASES.length)} cases`);
+  say(`run ${id}, ${String(CASES.length)} cases, then ${String(SPOKEN.length)} recordings while cloud voice is on`);
   let run: Evaluation | undefined;
   for (let look = 0; look < MOST_LOOKS; look += 1) {
     run = await evaluationAt(sql, id);
@@ -68,7 +70,11 @@ export async function aiEval({ sql, out, run: asked, sleep, say }: EvalContext):
       throw new OpsError(`ai-eval: the run ${id} is of other cases, prompts or models than this commit's`);
     }
     if (run.state !== "running") break;
-    if (look % SAY_EVERY === 0) say(`${String(run.scores.length)} of ${String(CASES.length)} cases read`);
+    if (look % SAY_EVERY === 0) {
+      say(
+        `${String(run.scores.length)} of ${String(CASES.length)} cases read, ${String(run.spoken.length)} recordings done`,
+      );
+    }
     await sleep(LOOK_EVERY_MS);
   }
   if (run === undefined || run.state === "running") {
@@ -88,18 +94,22 @@ export async function aiEval({ sql, out, run: asked, sleep, say }: EvalContext):
     prompts,
     cases: CASES,
     scores: run.scores,
+    spoken: run.spoken,
   });
   await writeFile(join(out, "report.md"), report);
   // Both files are published: each field is named (T9).
   const { fingerprint, commit, state, stoppedFor, askedAt, endedAt } = run;
   const scores = publishedScores(run.scores);
-  const file = { id, fingerprint, commit, state, stoppedFor, askedAt, endedAt, scores };
+  const spoken = publishedSpoken(run.spoken);
+  const file = { id, fingerprint, commit, state, stoppedFor, askedAt, endedAt, scores, spoken };
   await writeFile(join(out, "scores.json"), `${JSON.stringify(file, null, 1)}\n`);
   if (stopped !== undefined) {
-    throw new OpsError(`ai-eval: the run stopped after ${String(run.scores.length)} cases: ${stopped}`);
+    throw new OpsError(
+      `ai-eval: the run stopped after ${String(run.scores.length)} cases and ${String(run.spoken.length)} recordings: ${stopped}`,
+    );
   }
   const unread = run.scores.filter((score) => score.outcome === "unpublished").length;
   say(
-    `${String(run.scores.length - unread)} cases read, ${String(unread)} not in dev's catalog; the report is in ${out}`,
+    `${String(run.scores.length - unread)} cases read, ${String(unread)} not in dev's catalog; ${String(run.spoken.length)} recordings done; the report is in ${out}`,
   );
 }

@@ -2,8 +2,10 @@
 // db/migrations/0045; docs/plans/stage-2a-evaluation.md section 8). `ops ai-eval` asks for a run
 // (`askEvaluation`) and reads it back (`evaluationAt`); the worker's `ai.evaluate` job reads the synthetic
 // cases (./ai/eval/cases.ts) through the guidance's own steps, a few seconds' worth a claim, so the worker's
-// other jobs are never kept waiting, and a restart goes on from the last case kept. No case's words, answer or
-// product is written or logged: only its id and its scores.
+// other jobs are never kept waiting, and a restart goes on from the last case kept; then, while cloud voice is
+// on, the cases said aloud (./ai/eval/spoken.ts; FQ97), through the transcription a recording has. No case's
+// words, answer, product or transcript is written or logged: only its id and its scores, and the numbers heard in
+// a recording where one was missed.
 
 import { createHash } from "node:crypto";
 import type postgres from "postgres";
@@ -13,13 +15,16 @@ import type { EvalCase } from "./ai/eval/case.ts";
 import { CASES } from "./ai/eval/cases.ts";
 import { evaluated, type EvaluatedModels } from "./ai/eval/run.ts";
 import { scoreOf, type CaseScore } from "./ai/eval/score.ts";
+import { recordingOf, SPOKEN, spokenScoreOf, type Spoken, type SpokenScore } from "./ai/eval/spoken.ts";
 import { ACTIVE_PROMPTS, type ActiveModel } from "./ai/models.ts";
+import { transcribed, type SpeechAdapter } from "./ai/speech.ts";
 import { embedText, keepVector } from "./catalog-index.ts";
 import type { Deps } from "./deps.ts";
 import { available, toJson } from "./guidance-messages.ts";
 import { newId } from "./ids.ts";
 import { SEARCH_WORDS } from "./intent-guidance.ts";
 import { finishJob, waitJob, type ClaimedJob, type WorkerDeps } from "./jobs.ts";
+import { mp4LengthMs } from "./media/mp4.ts";
 import { SELECTION_WORDS } from "./product-guidance.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, pgInstant } from "./time/instants.ts";
@@ -27,11 +32,11 @@ import { contractInstant, pgInstant } from "./time/instants.ts";
 /**
  * How long one claim reads cases before it leaves the worker to its other jobs: the case in hand is finished,
  * and its longest (an embedding and two calls timed out, 21 s) still ends within Fly's 30-second
- * `kill_timeout` (infra/api/fly.toml); so does a published text's embedding.
+ * `kill_timeout` (infra/api/fly.toml); so do a published text's embedding and a recording's transcription.
  */
 export const EVALUATION_SLICE_MS = 5_000;
 const TEXT_TIMEOUT_MS = 10_000;
-/** A run whose model didn't answer this many cases in a row stops: it would only wait out each one's timeout. */
+/** A run stops when this many cases, or recordings, in a row got no answer: it would only wait out each timeout. */
 export const NO_ANSWER_STOPS = 10;
 /** Claims in a row that ended in a failure, or a crash, before the run stops with what it read kept. */
 export const FAILURES_STOP = 4;
@@ -47,15 +52,21 @@ export const commitOfImage = (image: string | undefined): string | undefined =>
   /:sha-([0-9a-f]{40})-run-/u.exec(image ?? "")?.[1];
 
 /** The models a run reads, as its fingerprint and its report name them. */
-export const modelsOf = ({ language, embedding }: EvaluatedModels): ActiveModel[] => [language.model, embedding.model];
+export const modelsOf = ({ language, embedding, speech }: EvaluatedModels): ActiveModel[] =>
+  [language, embedding, speech].map(({ model }) => model);
 
-/** What a run reads, as one hash: its models, the two modes' prompts and every case. */
-export function fingerprintOf(models: readonly ActiveModel[], cases: readonly EvalCase[] = CASES): Buffer {
+/** What a run reads, as one hash: its models, the two modes' prompts, every case and which are said aloud. */
+export function fingerprintOf(
+  models: readonly ActiveModel[],
+  cases: readonly EvalCase[] = CASES,
+  spoken: readonly Spoken[] = SPOKEN,
+): Buffer {
   const modes: readonly string[] = [SEARCH_WORDS.mode, SELECTION_WORDS.mode];
   const read = {
     models: models.map(({ role, provider, model, prices }) => ({ role, provider, model, prices })),
     prompts: ACTIVE_PROMPTS.filter(({ mode }) => modes.includes(mode)),
     cases,
+    spoken: spoken.map(({ id, said }) => [id, said.id]),
   };
   return createHash("sha256").update(JSON.stringify(read)).digest();
 }
@@ -72,8 +83,9 @@ export interface Evaluation {
   readonly stoppedFor: StoppedFor | null;
   readonly askedAt: string;
   readonly endedAt: string | null;
-  /** The cases read so far, in the cases' order. */
+  /** The cases read so far, in the cases' order; and the recordings heard, in theirs. */
   readonly scores: readonly CaseScore[];
+  readonly spoken: readonly SpokenScore[];
 }
 
 async function end(tx: postgres.TransactionSql, id: string, stoppedFor: StoppedFor | null, now: ServerNow) {
@@ -126,9 +138,11 @@ export async function evaluationAt(sql: postgres.Sql, id: string): Promise<Evalu
            (EXTRACT(EPOCH FROM ended_at) * 1000000)::int8::text AS ended_us
     FROM app.ai_evaluation WHERE id = ${id}`;
   if (row === undefined) return undefined;
-  const rows = await sql<{ case_id: string; score: CaseScore }[]>`
+  const rows = await sql<{ case_id: string; score: CaseScore | SpokenScore }[]>`
     SELECT case_id, score FROM app.ai_evaluation_case WHERE evaluation_id = ${id}`;
   const kept = new Map(rows.map((each) => [each.case_id, each.score]));
+  // A case's id says which of the two scores its row holds.
+  const scored = <T>(all: readonly { readonly id: string }[]) => all.flatMap((each) => (kept.get(each.id) ?? []) as T);
   return {
     id,
     fingerprint: row.fingerprint.toString("hex"),
@@ -137,7 +151,8 @@ export async function evaluationAt(sql: postgres.Sql, id: string): Promise<Evalu
     stoppedFor: row.stopped_for,
     askedAt: contractInstant(BigInt(row.asked_us)),
     endedAt: row.ended_us === null ? null : contractInstant(BigInt(row.ended_us)),
-    scores: CASES.flatMap((each) => kept.get(each.id) ?? []),
+    scores: scored<CaseScore>(CASES),
+    spoken: scored<SpokenScore>(SPOKEN),
   };
 }
 
@@ -168,14 +183,14 @@ async function unread(tx: postgres.TransactionSql, model: string): Promise<Unrea
   return entry;
 }
 
-/** The next text to embed or case to read, or how the claim ended. */
+/** The next text to embed, case to read or recording to hear, or how the claim ended. */
 async function next(
   deps: WorkerDeps,
   claimed: ClaimedJob,
-  cases: readonly EvalCase[],
+  { cases, spoken }: { readonly cases: readonly EvalCase[]; readonly spoken: readonly Spoken[] },
   mine: Buffer | null,
-): Promise<EvalCase | Unread | EvaluateOutcome> {
-  return deps.sql.begin(async (tx): Promise<EvalCase | Unread | EvaluateOutcome> => {
+): Promise<EvalCase | Unread | Spoken | EvaluateOutcome> {
+  return deps.sql.begin(async (tx): Promise<EvalCase | Unread | Spoken | EvaluateOutcome> => {
     const [run] = await tx<{ fingerprint: Buffer; commit_sha: string | null; state: Evaluation["state"] }[]>`
       SELECT fingerprint, commit_sha, state FROM app.ai_evaluation WHERE id = ${claimed.subjectId} FOR UPDATE`;
     const now = await deps.clock.sample(tx);
@@ -196,21 +211,25 @@ async function next(
       SELECT case_id, score->>'outcome' AS outcome FROM app.ai_evaluation_case
       WHERE evaluation_id = ${claimed.subjectId}`;
     const read = new Map(rows.map((row) => [row.case_id, row.outcome]));
-    const left = cases.find((each) => !read.has(each.id));
+    const unheard = <T extends { readonly id: string }>(all: readonly T[]) => all.find((each) => !read.has(each.id));
+    const left = unheard(cases) ?? ((await available(tx, "ai_voice", now)) ? unheard(spoken) : undefined);
     if (left === undefined) {
       await end(tx, claimed.subjectId, null, now);
       return finish("done");
     }
     if (claimed.attempt > FAILURES_STOP) return stop("failed");
-    for (const key of SWITCHES) if (!(await available(tx, key, now))) return stop("ai_off");
+    // The guidance's switches are the cases': a recording needs its own, `ai_voice`, alone.
+    const needed = "said" in left ? [] : SWITCHES;
+    for (const key of needed) if (!(await available(tx, key, now))) return stop("ai_off");
     // The last cases a model was asked, whatever the catalog didn't hold between them.
-    const last = cases
+    const last = [...cases, ...spoken]
       .flatMap((each) => read.get(each.id) ?? [])
       .filter((outcome) => outcome !== "unpublished")
       .slice(-NO_ANSWER_STOPS);
     if (last.length === NO_ANSWER_STOPS && last.every((outcome) => outcome === "unavailable")) {
       return stop("no_answer");
     }
+    if ("said" in left) return left;
     const embedding = deps.evaluated?.embedding.model.model;
     const text =
       embedding !== undefined && (await available(tx, "ai_embeddings", now)) ? await unread(tx, embedding) : undefined;
@@ -240,12 +259,22 @@ async function embedOne(deps: WorkerDeps, embedding: EmbeddingAdapter, entry: Un
   if ("failure" in made) throw new EmbeddingFailure(made.failure);
 }
 
+/** One recording, by the step the app's own take (./voice.ts); its call is added to `usages`. */
+async function heardOne(speech: SpeechAdapter, spoken: Spoken, usages: Usage[]): Promise<SpokenScore> {
+  const audio = await recordingOf(spoken.id);
+  const audioMs = mp4LengthMs(audio);
+  if (audioMs === null) throw new Error(`ai: ${spoken.id} isn't a recording`);
+  const came = await transcribed(speech, spoken.said.mode, { audio, audioMs });
+  usages.push(came.usage);
+  return spokenScoreOf(spoken, came);
+}
+
 /**
  * `ai.evaluate`: one run's next steps, one at a time, for EVALUATION_SLICE_MS, then due again at once behind
  * the worker's other due jobs. First, while `ai_embeddings` is on, each published text its embedding model
- * hasn't read (`unread`), so the search by meaning has them all; then its cases. Each case is read with no
- * transaction open around its calls (T24), in read-only transactions of its own, then kept once with its calls
- * charged to the month, last (ADR-061), like a user's.
+ * hasn't read (`unread`), so the search by meaning has them all; then its cases; then, while `ai_voice` is on,
+ * the recordings. Each is read with no transaction open around its calls (T24), in read-only transactions of its
+ * own, then kept once with its calls charged to the month, last (ADR-061), like a user's.
  * A case that fails has its calls charged when the database still answers, and is read again at the job's next
  * attempt.
  */
@@ -254,15 +283,16 @@ export async function evaluateCases(
   claimed: ClaimedJob,
   sliceMs: number = EVALUATION_SLICE_MS,
   cases: readonly EvalCase[] = CASES,
+  spoken: readonly Spoken[] = SPOKEN,
 ): Promise<EvaluateOutcome> {
   const started = performance.now();
   const { clock, evaluated: models } = deps;
-  const mine = models === undefined ? null : fingerprintOf(modelsOf(models), cases);
+  const mine = models === undefined ? null : fingerprintOf(modelsOf(models), cases, spoken);
   // `begin` answers its body's own type, whatever it is.
   const within = <T>(body: (tx: postgres.TransactionSql) => Promise<T>) =>
     deps.sql.begin("read only", body) as Promise<T>;
   do {
-    const each = await next(deps, claimed, cases, mine);
+    const each = await next(deps, claimed, { cases, spoken }, mine);
     if (typeof each === "string") return each;
     // Without its models `next` stopped the run.
     if (models === undefined) throw new Error("ai: a case to read and no model");
@@ -275,13 +305,16 @@ export async function evaluateCases(
       for (const usage of usages) await recordUsage(tx, clock, usage);
     };
     try {
-      const ran = await evaluated({ clock, ...models, within }, each, usages);
+      const score =
+        "said" in each
+          ? await heardOne(models.speech, each, usages)
+          : scoreOf(each, await evaluated({ clock, ...models, within }, each, usages));
       await deps.sql.begin(async (tx) => {
         const at = pgInstant((await clock.sample(tx)).epochMicroseconds);
         // Another claim that read it too (this one's lease run out) keeps the first; both calls were made.
         await tx`
           INSERT INTO app.ai_evaluation_case (evaluation_id, case_id, score, scored_at)
-          VALUES (${claimed.subjectId}, ${each.id}, ${tx.json(toJson(scoreOf(each, ran)))}, ${at})
+          VALUES (${claimed.subjectId}, ${each.id}, ${tx.json(toJson(score))}, ${at})
           ON CONFLICT DO NOTHING`;
         await charge(tx);
       });
