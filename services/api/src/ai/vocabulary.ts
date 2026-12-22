@@ -99,10 +99,17 @@ export function termsIn<T extends { readonly kind: HeldTerm["kind"]; readonly fo
     .map((each) => each.term);
 }
 
+/**
+ * A folded word of five letters or more without a plural's `s` or `x`: "smartphones" starts no word of
+ * « Smartphone 128 Go », and "smartphone" does. A word that ends so in the singular ("souris") loses a
+ * letter it doesn't need, since a word is looked for by its start.
+ */
+export const singular = (word: string): string => (word.length >= 5 ? word.replace(/[sx]$/u, "") : word);
+
 /** The `looked` words none of the folded `phrase`'s words is, with or without a plural `s` or `x`. */
 export function withoutPhrase(looked: readonly string[], phrase: string): string[] {
   const own = phrase.split(" ").filter(Boolean);
-  return looked.filter((word) => !own.some((part) => sameWord(word, part, true)));
+  return looked.filter((word) => !own.some((part) => sameWord(word, part, true) || singular(word) === singular(part)));
 }
 
 /** The context's form of a term (./prompts.ts): its phrase, its kind and its ids, never an instruction. */
