@@ -138,6 +138,29 @@ async function called(
   };
 }
 
+/** Why a model ended without an answer, as OpenAI's shape names it: what a failure's code may repeat. */
+const ENDINGS: readonly unknown[] = ["stop", "length", "content_filter", "tool_calls"];
+
+/**
+ * What the model answered, wherever this result keeps it. Cloudflare's page for the language model says
+ * `response`, but some models are answered in OpenAI's shape (docs/LIMITATIONS.md, 2026-12-22), so
+ * `choices[0].message.content` is read first and `response` when it's missing or empty, as Cloudflare's own
+ * client does (`workers-ai-provider` 4.0.1). JSON Mode can give the object it read instead of its text.
+ * Without either, the failure's code says what the result held: no message and no `response` (`_shape`), a
+ * `response` of null (`_null`), or a message without its content, by why the model ended.
+ */
+function answerIn({ choices, response }: Json): string {
+  const [choice] = Array.isArray(choices) ? choices.map(objectOf) : [];
+  const message = choice?.["message"];
+  const content = objectOf(message)["content"];
+  const given = content === "" ? (response ?? content) : (content ?? response);
+  if (typeof given === "string") return given;
+  if (given != null) return JSON.stringify(given);
+  if (message == null) throw new ModelFailure("error", response === null ? "no_answer_null" : "no_answer_shape");
+  const ending = choice?.["finish_reason"];
+  throw new ModelFailure("error", ENDINGS.includes(ending) ? `no_answer_${String(ending)}` : "no_answer");
+}
+
 /** The language role on Workers AI: `model`, called with `keys`. */
 export function workersAiLanguage(
   model: ActiveModel,
@@ -168,10 +191,7 @@ export function workersAiLanguage(
         if (came.unmet) return { text: "", inputTokens: Math.ceil(given / 2), outputTokens: MAX_OUTPUT_TOKENS };
         throw new ModelFailure("error", codeOf(came));
       }
-      const response = came.result["response"];
-      // JSON Mode gives the object it read; without it, the model's own text.
-      const text = typeof response === "string" ? response : response == null ? undefined : JSON.stringify(response);
-      if (text === undefined) throw new ModelFailure("error", "no_answer");
+      const text = answerIn(came.result);
       const usage = objectOf(came.result["usage"]);
       return {
         text,
