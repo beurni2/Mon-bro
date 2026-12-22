@@ -1,5 +1,5 @@
-// S02 / Photothèque's upload (cat §4.1, §4.2; ADR-046; T15), built from components: F25's "Ajouter
-// une photo" leads here; F25 to F27 draw no upload (T50). The page itself reads nothing from the API:
+// S02 / Photothèque's upload (handoff 4's part 7, F46 and F47; cat §4.1, §4.2; ADR-046; T15): F25's
+// "Ajouter une photo" leads here. The page itself reads nothing from the API:
 // ./upload.tsx asks where to put the file and puts it there. Without the project's storage origin
 // (SUPABASE_URL, src/config.ts storageOrigin) no upload is offered; a role other than an
 // administrator's gets the refused state.
@@ -32,27 +32,19 @@ export default async function NewPhotoPage() {
       </>
     );
   }
-  const back = (
-    <Link className="link-button" href="/catalogue/photos" prefetch={false}>
-      {t("photos.upload.back")}
-    </Link>
-  );
   return (
     <>
-      <PageHead section={section} badge={badge} title={t("photos.upload.title")}>
-        <p className="secondary">{t("photos.upload.sub")}</p>
-      </PageHead>
+      <PageHead section={section} badge={badge} title={t("photos.upload.title")} />
       {storageOrigin() === null ? (
-        <StatusPanel tone="critical" title={t("photos.upload.unconfiguredTitle")} role="alert">
+        <StatusPanel tone="critical" icon="warning" title={t("photos.upload.unconfiguredTitle")} role="alert">
           <p>{t("photos.upload.unconfigured")}</p>
           <p className="secondary">{t("common.help")}</p>
-          {back}
+          <Link className="secondary-button wide" href="/catalogue/photos" prefetch={false}>
+            {t("photos.upload.back")}
+          </Link>
         </StatusPanel>
       ) : (
-        <>
-          <PhotoUpload />
-          {back}
-        </>
+        <PhotoUpload />
       )}
     </>
   );

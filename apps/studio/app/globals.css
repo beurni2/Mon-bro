@@ -161,6 +161,12 @@ button[aria-disabled="true"] {
   font-weight: 700;
 }
 
+/* Words that wrap stay in the middle, on a link as on a button. */
+.primary,
+.secondary-button {
+  text-align: center;
+}
+
 .text-button {
   font-weight: 600;
 }
@@ -2326,9 +2332,9 @@ td > .hold-tag {
   padding-block: var(--mon_bro-space-1);
 }
 
-/* F26's "Aperçus carrés · fond neutre": the original whole in a large square, and beside it, or under
-   it where they don't fit, the app's 80 and 48 points, each with its caption, which wraps rather
-   than overflow. */
+/* F26's "Aperçus carrés · fond neutre", at part 7's R04 and R05's sizes: the original whole in a
+   square of 320 points, and beside it, or under it where they don't fit, the app's 80 and 48, each
+   with its caption, which wraps rather than overflow. */
 .previewsquares {
   display: flex;
   flex-wrap: wrap;
@@ -2337,10 +2343,16 @@ td > .hold-tag {
 }
 
 .smallsquares {
-  display: grid;
-  gap: var(--mon_bro-space-3);
+  display: flex;
+  flex: 1 1 5rem;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--mon_bro-space-3) var(--mon_bro-space-5);
   min-width: 0;
-  max-width: 100%;
+}
+
+.smallsquares > .previewsquare {
+  flex: 0 1 7rem;
 }
 
 .previewsquare {
@@ -2360,7 +2372,7 @@ td > .hold-tag {
 }
 
 .preview-large {
-  flex: 0 1 15rem;
+  flex: 0 1 320px;
   min-width: 0;
 }
 
@@ -2374,6 +2386,117 @@ td > .hold-tag {
 
 .preview-thumb img {
   width: 48px;
+}
+
+/* An image's square on its own page (part 7's F50 to F53, F55): 320 points, as its derivative, in the
+   middle of its column; the labelled box as square. */
+.record-photo {
+  width: 320px;
+  max-width: 100%;
+  margin-inline: auto;
+}
+
+.record-photo > .catalogphoto {
+  aspect-ratio: 1;
+  min-height: 0;
+}
+
+/* The upload's file (part 7's F46): the browser's own field lies unseen over a button in French and
+   the file's name, so its picker, its focus and a file dropped on it stay the browser's. */
+.file-control {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mon_bro-space-2) var(--mon_bro-space-3);
+  padding: 11px;
+  border: 1px solid var(--mon_bro-control);
+  border-radius: var(--mon_bro-radius-control);
+  background: var(--mon_bro-surface);
+}
+
+/* A send taken up again: the field keeps its file, out of sight. */
+.field[hidden] {
+  display: none;
+}
+
+.file-control.invalid {
+  border: 2px solid var(--mon_bro-critical);
+  padding: 10px;
+}
+
+.file-control > input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.file-control > input:disabled {
+  cursor: default;
+}
+
+.file-control:has(input:focus-visible) {
+  outline: 2px solid var(--mon_bro-forest);
+  outline-offset: 2px;
+}
+
+/* A choice with a line of help under its words (part 7's F55, R04): its box stays on the first line. */
+.choice.helped {
+  align-items: flex-start;
+  padding-block: var(--mon_bro-space-2);
+}
+
+/* A revocation's replacements (part 7's F55, R06): each a box with its image under its words, 120
+   points; past a few, in a list of their own that scrolls under the search. */
+.replacement > .stack {
+  gap: var(--mon_bro-space-2);
+}
+
+.replacement .choicethumb,
+.replacement .thumb {
+  width: 120px;
+  height: 120px;
+}
+
+.replacement-list {
+  margin-block: var(--mon_bro-space-2);
+}
+
+.replacement-list > [role="status"]:not(:empty) {
+  padding: var(--mon_bro-space-2);
+}
+
+.replacement-list.long-list {
+  max-height: 360px;
+  overflow-y: auto;
+  padding: var(--mon_bro-space-1);
+  border: 1px solid var(--mon_bro-control);
+  border-radius: var(--mon_bro-radius-control);
+}
+
+@media (max-width: 959px) {
+  .replacement-list.long-list {
+    max-height: 420px;
+  }
+}
+
+/* A reason sent and still without an answer (part 7's F56): read, not typed. */
+.reason-field:read-only {
+  border-style: dashed;
+  background: var(--mon_bro-cream);
+}
+
+/* The entries an image shows on, a rule between them. */
+.plain-list.ruled {
+  gap: var(--mon_bro-space-2);
+}
+
+.plain-list.ruled > li + li {
+  border-top: 1px solid var(--hairline);
+  padding-top: var(--mon_bro-space-2);
 }
 
 /* S05's rows: a value, then the line that explains it (F10's result, an offer and its state). */

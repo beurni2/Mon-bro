@@ -27,6 +27,7 @@ import {
   pickReadUrl,
   pickTicket,
   refusalWords,
+  matchingChoices,
   replacementsFor,
   rightsWords,
   SOURCE_MAX,
@@ -40,6 +41,7 @@ import {
   UPLOAD_PATH,
   type DecisionTyped,
   type Photo,
+  type PhotoChoice,
 } from "./photos.ts";
 
 const STORAGE = "https://storage.monbro.test";
@@ -334,16 +336,18 @@ describe("the variant an exact image shows", () => {
     expect(
       foundVariants({
         items: [
-          variant("cat_a", {}),
-          variant("cat_b", { state: "draft", published: undefined, draft: { title: "Écranor 43EX2" } }),
+          variant("cat_a", { published: { title: "Télésahel 43TS", number: 2 } }),
+          variant("cat_b", { state: "draft", published: undefined, draft: { title: "Écranor 43EX2", number: 1 } }),
+          variant("cat_f", { published: { title: "Ventilateur sur pied", number: 1, generic: true } }),
           variant("cat_c", { state: "archived" }),
           variant("cat_d", { merged_into: { id: "cat_a" } }),
           { ...variant("cat_e", {}), kind: "family" },
         ],
       }),
     ).toEqual([
-      { id: "cat_a", title: "Télésahel 43TS", draft: false },
-      { id: "cat_b", title: "Écranor 43EX2", draft: true },
+      { id: "cat_a", title: "Télésahel 43TS", draft: false, generic: false, version: 2 },
+      { id: "cat_b", title: "Écranor 43EX2", draft: true, generic: false, version: null },
+      { id: "cat_f", title: "Ventilateur sur pied", draft: false, generic: true, version: 1 },
     ]);
   });
 
@@ -456,6 +460,34 @@ describe("an approved image chosen to show (cat §4.1, §4.3)", () => {
     expect(replacementsFor(onTwo, all).map((c) => c.id)).toEqual(["img_tv_43"]);
     expect(replacementsFor(exactTelesahel, all).map((c) => c.id)).toEqual(["img_tv_43"]);
     expect(replacementsFor(read({ ...approved, used_by: [] }), all)).toEqual([]);
+  });
+});
+
+describe("the search over a long list of replacements", () => {
+  const choice = (id: string, entry: string | null): PhotoChoice => ({
+    id,
+    kind: "representative",
+    entry,
+    thumb: null,
+  });
+  const all = [
+    choice("img_smart_tv_43", "Smart TV 43 pouces"),
+    choice("img_refrigerateur_150", "Réfrigérateur 150 litres"),
+    choice("img_sans_entree", null),
+  ];
+  const found = (words: string, chosen: string | null = null) =>
+    matchingChoices(all, words, chosen).map((item) => item.id);
+
+  it("finds an image by its id or its product, accents and case aside", () => {
+    expect(found("smart_tv")).toEqual(["img_smart_tv_43"]);
+    expect(found("REFRIGERATEUR 150")).toEqual(["img_refrigerateur_150"]);
+    expect(found("sans entree")).toEqual(["img_sans_entree"]);
+    expect(found("ventilateur")).toEqual([]);
+  });
+
+  it("shows every image with no words, and always the one chosen", () => {
+    expect(found("  ")).toEqual(all.map((item) => item.id));
+    expect(found("smart", "img_refrigerateur_150")).toEqual(["img_smart_tv_43", "img_refrigerateur_150"]);
   });
 });
 
