@@ -1,4 +1,5 @@
-// S02 / Photo retirée (handoff 3's F27; cat §4.3; ADR-046; T6, T7, T9, T72): revoking an approved
+// S02 / Retirer une image and Photo retirée (handoff 4's part 7, F55 to F58; handoff 3's F27; cat
+// §4.3; ADR-046; T6, T7, T9, T72): revoking an approved
 // image, from its page's "Retirer l’image" (../page.tsx), for an administrator. The image is read with
 // getStudioCatalogImage for what the form shows (its square, its line, the entries that show it), and
 // the approved images with listStudioCatalogImages (`state=approved`, the newest 100) for the
@@ -142,16 +143,17 @@ export default async function RevokePage({ params }: { readonly params: Promise<
     version: photo.version,
     state: photo.state === "approved" ? "approved" : photo.state === "revoked" ? "revoked" : "other",
     kind: photo.kind,
-    line:
-      entry === null
-        ? t("photos.image.line", { id: photo.id, number: photo.version })
-        : t("photos.image.lineEntry", { id: photo.id, number: photo.version, entry: entry.title }),
+    entry: entry?.title ?? null,
     entries: photo.usedBy,
   };
   return (
     <RevokeFlow
       image={image}
-      square={<PhotoSquare photo={photo} />}
+      square={
+        <div className="record-photo">
+          <PhotoSquare photo={photo} />
+        </div>
+      }
       replacements={replacements}
       more={(approved?.next ?? null) !== null}
       badge={badge}

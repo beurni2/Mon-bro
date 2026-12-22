@@ -167,8 +167,8 @@ test("a variant opens in its editor as F18 draws it, with what its draft changes
     "href",
     "/catalogue/produits/nouvelle-variante?famille=prd_smart_tv_43",
   );
-  const photo = page.getByRole("region", { name: "Photo du catalogue" });
-  await expect(photo).toContainText("provisoire");
+  const photo = page.getByRole("group", { name: "Choisir l’image principale" });
+  await expect(photo.locator(".imagekind")).toHaveText("provisoire");
   await expect(photo).toContainText("Visuel provisoire de démonstration (dev)");
   // F25: the versions as rows, each with when it was saved, then the family.
   const versions = page.getByRole("region", { name: "Versions conservées" });
@@ -227,7 +227,9 @@ test("a family opens in its editor as F17 draws it, with its variants read by fa
     "href",
     "/catalogue/produits/nouvelle-famille?categorie=cat_televiseurs",
   );
-  await expect(page.getByRole("region", { name: "Image de la famille" })).toContainText("représentative");
+  await expect(page.getByRole("group", { name: "Choisir l’image principale" }).locator(".imagekind")).toHaveText(
+    "représentative",
+  );
   const variants = page.getByRole("region", { name: "Variantes de cette famille" });
   await expect(variants.getByRole("listitem").getByRole("link")).toHaveText([
     "Télésahel 43TS · 43 pouces",
@@ -624,7 +626,7 @@ test("a draft never published is archived as such when discarded; nothing is del
   await expect(title(page)).toHaveText("Éditer la variante exacte");
   await expect(page.locator(".page-head .badge")).toHaveText(["Environnement dev", "Brouillon"]);
   await expect(page.getByText(/^Jamais publiée/u)).toBeVisible();
-  await expect(page.getByRole("region", { name: "Photo du catalogue" })).toContainText("Aucune photo approuvée");
+  await expect(page.getByRole("group", { name: "Choisir l’image principale" })).toContainText("Aucune photo approuvée");
   await expect(page.getByRole("region", { name: "Changements du brouillon" })).toHaveCount(0);
   await shoot(page, "S02-variante-jamais-publiee", ["1280", "390"]);
   await page.getByRole("button", { name: "Abandonner le brouillon" }).click();
