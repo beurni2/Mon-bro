@@ -63,7 +63,9 @@ import { ReservationPage, ReservationReview } from "../screens/Reservation.tsx";
 import { PickupPage, type CodeProps } from "../screens/Pickup.tsx";
 import { codeSpoken, pickupViewOf, refreshedOf, validOf } from "../requests/pickupWords.ts";
 import { ReceiptPage, type ReceiptPageProps, type ReviewFormProps } from "../screens/Receipt.tsx";
+import { ShopPage, type ShopPageProps } from "../screens/Shop.tsx";
 import { receiptViewOf } from "../requests/receiptWords.ts";
+import { reviewViewOf, shopViewOf } from "../requests/shopWords.ts";
 import { changedOf, productOf, reviewOf, stockOf, viewOf } from "../requests/ReserveFlow.tsx";
 import { dueToday, reservationCardOf, splitReservations } from "../requests/reservationWords.ts";
 import { releasedOf, shopListOf } from "../pro/reservationWords.ts";
@@ -95,6 +97,7 @@ import { seemsToHoldContact } from "../requests/contact.ts";
 import type { ReportReason, ThreadLine } from "../api/threads.ts";
 import { compareOf, isHistory, referenceOf, stateAt, type RequestFacts } from "../requests/matchWords.ts";
 import type { TheirOffer } from "../api/matches.ts";
+import type { PublicReview, Shop } from "../api/storefront.ts";
 import type { IntentBody } from "../api/shapes.ts";
 import {
   ComposeForm,
@@ -184,6 +187,7 @@ import {
   labReserve,
   labPickup,
   labReceipt,
+  labShop,
   labMyReservations,
   labShopReservations,
   labCounter,
@@ -1367,6 +1371,7 @@ const theirOfferPage = (offer: TheirOffer | null, more: Partial<TheirOfferProps>
         {...(offer && !isHistory(stateAt(offer, more.now ?? compareNow)) ? { onAsk: noop } : {})}
         // Slice 7a: « Réserver » on an active offer, as F29 and F30 draw it.
         {...(offer && stateAt(offer, more.now ?? compareNow) === "active" ? { onReserve: noop } : {})}
+        onShop={offer?.storefrontId ? noop : undefined}
         {...more}
       />
     </WithTabs>
@@ -1392,6 +1397,7 @@ const reserveReview = (more: Partial<ComponentProps<typeof ReservationReview>> =
     unconfirmed={false}
     onReserve={noop}
     onOthers={noop}
+    onShop={noop}
     {...more}
   />
 );
@@ -1545,6 +1551,7 @@ const reservationPage = (
     onConversation={noop}
     // As ReserveFlow gives it: « Voir mon retrait » (B23) while the reservation is to collect (F43).
     onPickup={state === "reserved" ? noop : undefined}
+    onShop={reservation?.storefrontId ? noop : undefined}
     offline={false}
     {...more}
   />
@@ -1609,6 +1616,7 @@ const pickupPage = (
     code={pickupCode(at, options.shown ?? false, options.reissue, options.checked ?? options.shown ?? false)}
     onReservation={noop}
     onReceipt={noop}
+    onShop={reservation?.storefrontId ? noop : undefined}
     onRetry={noop}
   />
 );
@@ -1641,6 +1649,25 @@ const receiptPage = (
     stopped={purchase ? stopped : (stopped ?? { kind: "gone" })}
     stale={stale}
     form={receiptForm(form)}
+  />
+);
+/** B31 · La boutique (slice 9), as handoff 3's part 1 F56 to F59 draw it, with one review, and its
+ * states built from components. */
+const shopPage = (
+  shop: Shop | null,
+  more: Partial<ShopPageProps> = {},
+  reviews: readonly PublicReview[] = [labShop.review],
+) => (
+  <ShopPage
+    onBack={noop}
+    view={shop ? shopViewOf(shop, Date.parse(shop.serverTime)) : null}
+    stopped={null}
+    stale={null}
+    changed={false}
+    categories={labShop.categories}
+    reviews={{ kind: "read", items: reviews.map(reviewViewOf), newest: null }}
+    branches={{ open: false, onToggle: noop, onChoose: noop }}
+    {...more}
   />
 );
 /** B09 · Conversation privée (slice 6c), as handoff 3's part 1 F35 and F36 draw it; its other states
@@ -2283,6 +2310,24 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     ),
   "B23-annulee": () => pickupPage(labPickup.cancelled, labPickup.readyAt),
   "B23-introuvable": () => pickupPage(null, labPickup.readyAt),
+  "B31-fiche": () => shopPage(labShop.shop),
+  "B31-fiche-bas": () => atEnd(shopPage(labShop.shop)),
+  "B31-autre-succursale": () => shopPage(labShop.other, { changed: true }, []),
+  "B31-autre-succursale-bas": () => atEnd(shopPage(labShop.other, { changed: true }, [])),
+  "B31-fermee-aujourd-hui": () => shopPage(labShop.sunday),
+  "B31-inactive-ou-restreinte": () => shopPage(labShop.closed),
+  "B31-restreinte": () => shopPage(labShop.restricted),
+  "B31-choix-de-succursale": () =>
+    shopPage(labShop.several, { branches: { open: true, onToggle: noop, onChoose: noop } }),
+  "B31-avis-indisponibles": () => atEnd(shopPage(labShop.shop, { reviews: { kind: "failed", onRetry: noop } })),
+  "B31-chargement": () => shopPage(null, { stopped: { kind: "loading" } }),
+  "B31-hors-connexion": () => shopPage(null, { stopped: { kind: "offline", onRetry: noop } }),
+  "B31-hors-connexion-lu": () =>
+    shopPage(labShop.shop, {
+      stale: { reason: "offline", refreshedAt: refreshedOf(labShop.shop.serverTime), onRetry: noop },
+    }),
+  "B31-erreur": () => shopPage(null, { stopped: { kind: "failed", onRetry: noop } }),
+  "B31-introuvable": () => shopPage(null, { stopped: { kind: "gone" } }),
   "B24-paye-en-boutique": () => receiptPage(labReceipt.purchase, labReceipt.readAt),
   "B24-paye-en-boutique-bas": () => atEnd(receiptPage(labReceipt.purchase, labReceipt.readAt)),
   "B24-avis-a-publier": () =>

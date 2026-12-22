@@ -33,6 +33,7 @@ import {
 import { tooManyTitle } from "../screens/failures.ts";
 import { useAnnounce } from "../ui/a11y.ts";
 import { compareOf, isHistory, mayDecline, referenceOf, stateAt, type RequestFacts } from "./matchWords.ts";
+import { toShop } from "./open.ts";
 
 /** How often, at the longest, the server's time is moved on by the phone's clock between reads. */
 const TICK_MS = 30_000;
@@ -387,6 +388,7 @@ export function TheirOfferScreen() {
               }
             : undefined
         }
+        onShop={toShop(router, mine?.storefrontId)}
         onReserve={
           reservable
             ? () => {

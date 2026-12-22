@@ -99,6 +99,11 @@ export const keys = {
   /** Slice 8c (B23 / Déjà remis, B24): the buyer's purchase, its receipt and review
    * (src/api/receipt.ts `ownPurchase`): memory only (T14). */
   purchase: (purchaseId: string) => ["purchase", purchaseId] as const,
+  /** Slice 9 (B31): a branch's public storefront, by its public id: memory only. The page is public;
+   * the list of the shops this buyer opened isn't, so none of it is kept on the phone. */
+  shop: (publicId: string) => ["shop", publicId] as const,
+  /** The same branch's reviews, their own kind so that reading the page again never cancels them. */
+  shopReviews: (publicId: string) => ["shop-reviews", publicId] as const,
   /** An upload's ticket holds its signed URL: never persisted (T14). */
   upload: (uploadId: string) => ["upload", uploadId] as const,
 };

@@ -913,6 +913,58 @@
     "reference": "design/reference/screens/B24-introuvable.png"
   },
   {
+    "id": "B31-fiche",
+    "reference": "design/reference/screens/B31-fiche.png"
+  },
+  {
+    "id": "B31-fiche-bas",
+    "reference": "design/reference/screens/B31-fiche.png"
+  },
+  {
+    "id": "B31-autre-succursale",
+    "reference": "design/reference/screens/B31-autre-succursale.png"
+  },
+  {
+    "id": "B31-autre-succursale-bas",
+    "reference": "design/reference/screens/B31-autre-succursale.png"
+  },
+  {
+    "id": "B31-fermee-aujourd-hui",
+    "reference": "design/reference/screens/B31-fermee-aujourd-hui.png"
+  },
+  {
+    "id": "B31-inactive-ou-restreinte",
+    "reference": "design/reference/screens/B31-inactive-ou-restreinte.png"
+  },
+  {
+    "id": "B31-restreinte",
+    "reference": "design/reference/screens/B31-inactive-ou-restreinte.png"
+  },
+  {
+    "id": "B31-choix-de-succursale",
+    "reference": "design/reference/screens/B31-fiche.png"
+  },
+  {
+    "id": "B31-avis-indisponibles",
+    "reference": "design/reference/screens/B31-fiche.png"
+  },
+  {
+    "id": "B31-chargement"
+  },
+  {
+    "id": "B31-hors-connexion"
+  },
+  {
+    "id": "B31-hors-connexion-lu",
+    "reference": "design/reference/screens/B31-fiche.png"
+  },
+  {
+    "id": "B31-erreur"
+  },
+  {
+    "id": "B31-introuvable"
+  },
+  {
     "id": "B22-mes-reservations",
     "reference": "design/reference/screens/B22-mes-reservations.png"
   },

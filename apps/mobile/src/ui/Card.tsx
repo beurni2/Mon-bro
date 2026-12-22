@@ -43,6 +43,7 @@ export function StatusCard({
   spoken,
   children,
   edge,
+  inside,
   testID,
 }: {
   icon: IconName;
@@ -51,13 +52,16 @@ export function StatusCard({
   spoken?: string | undefined;
   children?: ReactNode;
   edge?: "confirmed" | "warn" | undefined;
+  /** Inside a card (B31's « Fermée aujourd'hui », F58 of handoff 3's part 1): `nested`'s corners and
+   * padding. */
+  inside?: boolean | undefined;
   testID?: string | undefined;
 }) {
   return (
     <Card
       tone="neutral"
       testID={testID}
-      style={edge === "confirmed" ? styles.confirmed : edge === "warn" ? styles.failure : undefined}
+      style={edge === "confirmed" ? styles.confirmed : edge === "warn" ? styles.failure : inside ? nested : undefined}
     >
       <View style={styles.head}>
         <View style={styles.circle}>

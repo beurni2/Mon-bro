@@ -217,6 +217,10 @@ export const world: {
   proposals: Proposal[];
   stock: Map<string, Line[]>;
   movements: Movement[];
+  /** Slice 9 (B31): the public storefronts by their public id, as the contract's answer has them, and
+   * each one's reviews; one left out answers NOT_FOUND. */
+  shops: Map<string, Record<string, unknown>>;
+  shopReviews: Map<string, Record<string, unknown>>;
   /** Slice 7a: fields a test plants in the storefront preview's answer. */
   preview: Record<string, unknown>;
   /** Slice 7b: every merchant's staff grants, as the server keeps them (the owners' own included). */
@@ -323,6 +327,8 @@ export const world: {
   stock: new Map(),
   movements: [],
   preview: {},
+  shops: new Map(),
+  shopReviews: new Map(),
   grants: [],
   entries: [],
   shopTypes: [],
@@ -1078,6 +1084,19 @@ function previewAnswer(branchId: string): Response {
     published: status === "approved" || status === "restricted",
     server_time: SERVER_TIME,
   });
+}
+
+/** `GET /v1/storefronts/{public_id}` and its reviews (B31): public, so a guest reads them too; an
+ * unknown id and one not published answer alike (T7, T16). */
+function shopAnswer(method: string, path: string): Response | null {
+  const route = /^\/v1\/storefronts\/([^/]+)(\/reviews)?$/.exec(path);
+  if (method !== "GET" || !route) return null;
+  const id = decodeURIComponent(route[1] ?? "");
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) return refusal(422, "INVALID_REQUEST", { param: "public_id" });
+  const found = world.shops.get(id);
+  if (!found) return refusal(404, "NOT_FOUND");
+  if (route[2]) return json(200, world.shopReviews.get(id) ?? { summary: { reviews: 0 }, items: [] });
+  return json(200, { server_time: SERVER_TIME, ...found });
 }
 
 function proAnswer(method: string, path: string, ifMatch: string | undefined, body: unknown): Response | null {
@@ -2048,8 +2067,8 @@ export const WEND_PICKUP = {
   ],
 };
 
-/** What B22 never shows, planted in every reservation the fake answers: its whitelist drops them
- * (T9, T13): the purchase behind it and the storefront it links to. */
+/** What B22 never says, planted in every reservation the fake answers (T9, T13): the purchase behind it
+ * and the public id of its branch's storefront, which only opens B31. */
 export const RESERVATION_SENTINELS = { purchase: "pur_sentinel_b22", storefront: "sto_sentinel_b22" };
 
 const DAY_MS = 24 * 3_600_000;
@@ -3793,6 +3812,7 @@ export function answer(
     threadsAnswer(method, path, query, body) ??
     leadsAnswer(method, path, query) ??
     voiceAnswer(method, path, body) ??
+    shopAnswer(method, path) ??
     guidanceAnswer(method, path, ifMatch, body) ??
     selectionAnswer(method, path, ifMatch, body) ??
     offerGuideAnswer(method, path, ifMatch, body) ??
@@ -3874,6 +3894,8 @@ export async function installFakeApi(): Promise<void> {
   world.stock = new Map();
   world.movements = [];
   world.preview = {};
+  world.shops = new Map();
+  world.shopReviews = new Map();
   world.grants = [];
   world.entries = ENTRIES.map((one) => ({ ...one }));
   world.shopTypes = SHOP_TYPES.map((one) => ({ ...one }));

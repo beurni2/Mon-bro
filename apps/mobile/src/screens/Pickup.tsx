@@ -4,8 +4,8 @@
 //   one line, « À payer au retrait », the branch's card, the deadline, then « Ton code de retrait »:
 //   the check of the product and the amount, « Afficher mon code » held until it's ticked (D1), and
 //   once chosen the six digits with their validity and what to do at the counter; « Obtenir un
-//   nouveau code » (built from components). F44's « Voir la boutique » waits for B31 (slice 9) and
-//   « Signaler un problème » for B30 (slice 10).
+//   nouveau code » (built from components). F44's « Voir la boutique » is in the branch's card (B31,
+//   slice 9); « Signaler un problème » waits for B30 (slice 10).
 // - F45 · Expiré, F46 · Déjà remis, F47 · Contesté: the product's head with its catalog photo
 //   labelled, the state's card, « Afficher mon code » held, « Voir ma réservation » in the dock; F46's
 //   « Voir mon reçu » opens B24 (slice 8c); F47's « Suivre mon dossier » is B30's (slice 10).
@@ -85,6 +85,8 @@ type PageProps = {
   onReservation: () => void;
   /** F46's « Voir mon reçu »: B24. */
   onReceipt: () => void;
+  /** « Voir la boutique » (B31), where the reservation names its branch's public page. */
+  onShop?: (() => void) | undefined;
   onRetry: () => void;
 };
 
@@ -272,7 +274,7 @@ function HeldShow() {
 
 /** B23 · Mon retrait, by the reservation's state as of now. */
 export function PickupPage(props: PageProps) {
-  const { view, stopped, stale, code, openerRef, onBack, onReservation, onReceipt, onRetry } = props;
+  const { view, stopped, stale, code, openerRef, onBack, onReservation, onReceipt, onShop, onRetry } = props;
   const reference = view ? (
     <Txt variant="sub" accessibilityLabel={view.reference.spoken} testID="pickup-reference">
       {view.reference.text}
@@ -362,7 +364,7 @@ export function PickupPage(props: PageProps) {
               ) : null}
             </StatusCard>
           ) : null}
-          {view.pickup ? <PickupCard pickup={view.pickup} /> : null}
+          {view.pickup ? <PickupCard pickup={view.pickup} onShop={onShop} /> : null}
           {view.deadline ? <Deadline deadline={view.deadline} lines={[tb("reserve.deadlineEnds")]} /> : null}
           {view.code === "offer" ? <CodeCard view={view} code={code} openerRef={openerRef} /> : null}
           {view.code === "masked" ? (
