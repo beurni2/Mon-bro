@@ -556,8 +556,8 @@ async function contextFor(
   query: { readonly vector: readonly number[]; readonly model: string } | null,
 ): Promise<{ readonly context: string; readonly heard: Heard }> {
   const categories = await offeredCategories(tx);
-  const looked = await lookedFor(tx, words);
-  const named = await namedProducts(tx, looked, [], NAMED, "variants");
+  const said = await lookedFor(tx, words);
+  const named = await namedProducts(tx, said, [], NAMED, "variants");
   const meant =
     query === null
       ? []
@@ -570,8 +570,8 @@ async function contextFor(
           "variants",
         );
   const products = [...named, ...meant];
-  const vocabulary = await vocabularyIn(tx, words, looked, row.terms.category, "variants");
-  const byName = [...new Set([...(await categoriesNamed(tx, looked)), ...vocabulary.categories])];
+  const vocabulary = await vocabularyIn(tx, words, said, row.terms.category, "variants");
+  const byName = [...new Set([...(await categoriesNamed(tx, said)), ...vocabulary.categories])];
   const category = row.terms.category?.id ?? null;
   // The published variants' brands, each by its folded key: named by the words, or the filters' category's.
   const brands = await tx<{ brand: string; named: boolean }[]>`
@@ -581,8 +581,9 @@ async function contextFor(
     ),
     keys AS (
       SELECT f.brand_key,
-             bool_or(EXISTS (SELECT 1 FROM pg_catalog.unnest(${looked}::text[]) AS w (word)
-                             WHERE app.starts_a_word(f.brand_key, w.word))) AS named,
+             f.brand_key = ANY (${[...said.short]}::text[])
+               OR bool_or(EXISTS (SELECT 1 FROM pg_catalog.unnest(${[...said.looked]}::text[]) AS w (word)
+                                  WHERE app.starts_a_word(f.brand_key, w.word))) AS named,
              bool_or(f.category_id IN (
                SELECT c.id FROM app.category c LEFT JOIN app.category up ON up.id = c.parent_id
                WHERE ${category} IN (c.id, c.parent_id, up.parent_id))) AS held
@@ -668,7 +669,6 @@ const saysSomething = (said: SelectionInterpretation) =>
  */
 async function mergeWords(
   tx: postgres.TransactionSql,
-  _deps: Deps,
   row: ShopRow,
   answered: SelectionInterpretation,
   heard: Heard,
@@ -688,8 +688,8 @@ async function mergeWords(
   return { status: selectionStatusOf(step, false), ...after, ...nothingFound(row.terms, said, after) };
 }
 
-/** Mes produits' mode, as the pipeline reads it: no turn at the counted reads, since nothing is counted (T73). */
-const WORDS: MessageMode<Filters, Kept, SelectionInterpretation, Heard> = {
+/** Mes produits' mode, as the pipeline and the evaluation (./ai/eval/run.ts) read it: no turn at the counted reads, since nothing is counted (T73). */
+export const SELECTION_WORDS: MessageMode<Filters, Kept, SelectionInterpretation, Heard> = {
   mode: MODE,
   operationId: "sendProductSelectionGuidanceMessage",
   switchKey: SWITCH,
@@ -713,7 +713,7 @@ export async function sendProductSelectionGuidanceMessage(
   reply: FastifyReply,
 ): Promise<FastifyReply> {
   const { sessionId, policy } = placeOf(deps, request);
-  return sendGuidanceMessage(deps, request, reply, sessionId, WORDS, policy);
+  return sendGuidanceMessage(deps, request, reply, sessionId, SELECTION_WORDS, policy);
 }
 
 // ---- The shop's recordings (./voice.ts, with this mode's policy).

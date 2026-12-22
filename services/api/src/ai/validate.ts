@@ -9,7 +9,7 @@
 
 import { attributesFit, type ValueInput } from "../catalog-entry-rules.ts";
 import type { Attribute } from "../category-schema.ts";
-import { folded } from "./language.ts";
+import { numbersIn, wholeNumbersIn } from "./amounts.ts";
 import { OFFER_TOTAL_MAX, VALID_FOR_MAX_DAYS, VALID_FOR_MAX_HOURS, WARRANTY_MAX_MONTHS } from "./offer.ts";
 import type { Importance, Wanted } from "./sessions.ts";
 
@@ -108,33 +108,6 @@ type Json = Record<string, unknown>;
 const isObject = (value: unknown): value is Json =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 const only = (value: Json, keys: readonly string[]) => Object.keys(value).every((key) => keys.includes(key));
-
-/**
- * The numbers the words hold, as the buyer may write them: each run of digits, each in groups of three
- * ("185 000", "185.000"), and each with a decimal comma or point ("1,5").
- */
-export function numbersIn(words: string): Set<number> {
-  const found = new Set<number>();
-  const text = folded(words);
-  for (const match of text.matchAll(/\d{1,3}(?: \d{3})+|\d+/gu)) found.add(Number(match[0].replaceAll(" ", "")));
-  for (const match of text.matchAll(/\d+/gu)) found.add(Number(match[0]));
-  for (const match of words.normalize("NFKC").matchAll(/(\d+)[.,](\d+)/gu)) {
-    found.add(Number(`${match[1] ?? ""}.${match[2] ?? ""}`));
-  }
-  return found;
-}
-
-/**
- * The whole numbers `words` hold, each as written: a grouped amount ("145 000") is one number, never its
- * groups (145, 0), so no number the shop didn't state passes as said (the private offer's, T67).
- */
-export function wholeNumbersIn(words: string): Set<number> {
-  const found = new Set<number>();
-  for (const match of folded(words).matchAll(/\d{1,3}(?: \d{3})+(?!\d)|\d+/gu)) {
-    found.add(Number(match[0].replaceAll(" ", "")));
-  }
-  return found;
-}
 
 /** `text`, the model's raw answer, against `context`, the JSON text it was given. */
 export function validated(text: string, context: string): Validated {

@@ -8,7 +8,17 @@
 export { runAfterReplies } from "./after-reply.ts";
 export { lockSwitches, requestHash } from "./command.ts";
 export { fakeClock, type FakeClock } from "./time/testing.ts";
-export { fakeAnswer, fakeLanguage, ModelFailure, type FakeLanguage, type Scripted } from "./ai/language.ts";
+export {
+  fakeAnswer,
+  fakeLanguage,
+  ModelFailure,
+  type FakeLanguage,
+  type LanguageAdapter,
+  type LanguageCall,
+  type Scripted,
+} from "./ai/language.ts";
+export { numbersIn } from "./ai/amounts.ts";
+export { categoriesNamed, lookedFor, namedProducts, vocabularyIn } from "./guidance-messages.ts";
 export { ensureAiPurge, purgeAi, PURGE_SUBJECT } from "./ai/purge.ts";
 export { countUnmetSearch } from "./ai/unmet.ts";
 export {
@@ -116,3 +126,7 @@ export {
   type Usage,
 } from "./ai/budget.ts";
 export type { ActiveModel } from "./ai/models.ts";
+export { CASES, COUNTS } from "./ai/eval/cases.ts";
+export { categoriesOf, type EvalCase, type Labels, type Question, type Values } from "./ai/eval/case.ts";
+export { evaluated, inputsOf, type EvalDeps, type Ran } from "./ai/eval/run.ts";
+export { figuresOf, scoreOf, type CaseScore } from "./ai/eval/score.ts";

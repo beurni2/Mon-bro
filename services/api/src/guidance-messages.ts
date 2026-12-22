@@ -15,6 +15,7 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
 import { afterReply } from "./after-reply.ts";
 import { problem, type ErrorFacts } from "./answers.ts";
+import { withoutAmounts } from "./ai/amounts.ts";
 import { recordUsage, type Usage, type UsageOutcome } from "./ai/budget.ts";
 import { embedWithin, EmbeddingFailure, validVector, vectorText } from "./ai/embedding.ts";
 import { interpretWithin, ModelFailure, type LanguageAnswer } from "./ai/language.ts";
@@ -23,7 +24,7 @@ import { cacheKey, callOf, type ContextCategory, type ContextProduct } from "./a
 import { queryKey, queryText } from "./ai/query.ts";
 import { chosen, ENDED, type Sourced, type Step } from "./ai/sessions.ts";
 import { countUnmetSearch } from "./ai/unmet.ts";
-import { firstWords, termsIn, withoutPhrase, type HeldTerm } from "./ai/vocabulary.ts";
+import { firstWords, singular, termsIn, withoutPhrase, type HeldTerm } from "./ai/vocabulary.ts";
 import { folded } from "./catalog-search.ts";
 import { versionOf, type CardEntry, type VersionJson } from "./catalog-entries.ts";
 import { attributesFit, type ValueInput } from "./catalog-entry-rules.ts";
@@ -334,18 +335,46 @@ export async function offeredCategories(tx: postgres.TransactionSql): Promise<Co
   }));
 }
 
-/** The words looked for: four letters or more, folded as the catalog's search folds them (ADR-041). */
-export async function lookedFor(tx: postgres.TransactionSql, words: string): Promise<string[]> {
-  return [...new Set((await folded(tx, words)).split(" "))].filter((word) => /^\p{L}{4,}$/u.test(word));
+/** The words a message is looked up by, folded as the catalog's search folds them (ADR-041). */
+export interface Looked {
+  /** Those of four letters or more, without a plural's ending (`singular`): each looked for by its start. */
+  readonly looked: readonly string[];
+  /**
+   * Those of two or three ("riz", "tcl"), but for French's own small words: each names only a category whose
+   * name begins with that very word ("lit" and "Lits"), or a brand that is it.
+   */
+  readonly short: readonly string[];
 }
 
-/** The offered categories whose name `looked` names by a word's start (ADR-041), in French order. */
-export async function categoriesNamed(tx: postgres.TransactionSql, looked: readonly string[]): Promise<string[]> {
+/** The small words that never name a thing: « pour son père » says nothing of a « Son et image ». */
+const SMALL = new Set(
+  "au aux ce ces de des du elle en est et il je la le les ma mes moi mon ne on ou par pas pour qui que sa ses si son sur ta te tes toi ton tu un une vos".split(
+    " ",
+  ),
+);
+
+export async function lookedFor(tx: postgres.TransactionSql, words: string): Promise<Looked> {
+  // Without the amounts, so « 15 mil » isn't the cereal.
+  const letters = (await folded(tx, withoutAmounts(words))).split(" ").filter((word) => /^\p{L}{2,}$/u.test(word));
+  // A plural of four letters is a word of three too: « 3 lits » and « Lit ».
+  const short = letters.flatMap((word) =>
+    word.length <= 3 ? [word] : /^\p{L}{3}[sx]$/u.test(word) ? [word.slice(0, 3)] : [],
+  );
+  return {
+    looked: [...new Set(letters.filter((word) => word.length > 3).map(singular))],
+    short: [...new Set(short.filter((word) => !SMALL.has(word)))],
+  };
+}
+
+/** The offered categories the words name, by a word's start or, for a short one, the name's first word, in French order. */
+export async function categoriesNamed(tx: postgres.TransactionSql, { looked, short }: Looked): Promise<string[]> {
   const rows = await tx<{ id: string }[]>`
     SELECT c.id FROM app.category c
     WHERE app.category_offered(c.id)
-      AND EXISTS (SELECT 1 FROM pg_catalog.unnest(${[...looked]}::text[]) AS w (word)
-                  WHERE app.starts_a_word(app.fold(c.name), w.word))
+      AND (EXISTS (SELECT 1 FROM pg_catalog.unnest(${[...short]}::text[]) AS w (word)
+                   WHERE pg_catalog.split_part(app.fold(c.name), ' ', 1) IN (w.word, w.word || 's', w.word || 'x'))
+           OR EXISTS (SELECT 1 FROM pg_catalog.unnest(${[...looked]}::text[]) AS w (word)
+                      WHERE app.starts_a_word(app.fold(c.name), w.word)))
     ORDER BY c.name COLLATE app.fr, c.id COLLATE "C"`;
   return rows.map((row) => row.id);
 }
@@ -368,15 +397,15 @@ export interface VocabularyHeard {
 }
 
 /**
- * Which of a clarify term's categories are named: by one of the offered categories `named`, or by a word of
- * `looked` starting a word of a published entry's text (ADR-041; the entries of `kinds`), in the category
- * itself or one under it. Of a category and one under it, both the term's, the one under it.
+ * Which of a clarify term's categories are named: by one of the offered categories `named`, or by the words
+ * naming a published entry of `kinds` as `namedProducts` reads them (ADR-041), in the category itself or one
+ * under it. Of a category and one under it, both the term's, the one under it.
  */
 async function meantOf(
   tx: postgres.TransactionSql,
   categoryIds: readonly string[],
   named: readonly string[],
-  looked: readonly string[],
+  { looked, short }: Looked,
   kinds: Kinds,
 ): Promise<string[]> {
   const rows = await tx<{ id: string }[]>`
@@ -391,10 +420,12 @@ async function meantOf(
         WHERE k.id IN (l.id, l.parent_id, l.top_id)
           AND (l.id = ANY (${[...named]}::text[])
                OR EXISTS (SELECT 1 FROM app.catalog_search s
+                          LEFT JOIN app.catalog_search f ON ${kinds} = 'variants' AND f.entry_id = s.family_id
                           WHERE s.category_id = l.id AND app.category_offered(s.category_id)
                             AND (${kinds} = 'any' OR s.kind = 'variant')
-                            AND EXISTS (SELECT 1 FROM pg_catalog.unnest(${[...looked]}::text[]) AS w (word)
-                                        WHERE app.starts_a_word(s.words, w.word)))))
+                            AND (s.brand_key = ANY (${[...short]}::text[])
+                                 OR EXISTS (SELECT 1 FROM pg_catalog.unnest(${[...looked]}::text[]) AS w (word)
+                                            WHERE app.starts_a_word(pg_catalog.concat_ws(' ', s.words, f.words), w.word))))))
     )
     SELECT m.id FROM met m
     WHERE NOT EXISTS (SELECT 1 FROM met d JOIN line l ON l.id = d.id WHERE m.id IN (l.parent_id, l.top_id))`;
@@ -416,7 +447,7 @@ async function meantOf(
 export async function vocabularyIn(
   tx: postgres.TransactionSql,
   words: string,
-  looked: readonly string[],
+  { looked, short }: Looked,
   held: (Sourced & { readonly id: string }) | undefined,
   kinds: Kinds,
 ): Promise<VocabularyHeard> {
@@ -460,11 +491,11 @@ export async function vocabularyIn(
   ];
   const settles = async (term: Extract<HeldTerm, { readonly kind: "clarify" }>): Promise<boolean> => {
     if (chosen(held)) return true;
-    const rest = withoutPhrase(looked, term.folded);
+    const rest = { looked: withoutPhrase(looked, term.folded), short: withoutPhrase(short, term.folded) };
     const named = [...(await categoriesNamed(tx, rest)), ...categories];
     const meant = await meantOf(tx, term.category_ids, named, rest, kinds);
     if (meant.length > 0 || held?.source !== "explicit") return meant.length === 1;
-    return (await meantOf(tx, term.category_ids, [held.id], [], kinds)).length === 1;
+    return (await meantOf(tx, term.category_ids, [held.id], { looked: [], short: [] }, kinds)).length === 1;
   };
   const terms: HeldTerm[] = [];
   let clarify: readonly string[] | undefined;
@@ -478,17 +509,21 @@ export async function vocabularyIn(
   return { terms, categories, valueCategories, ...(clarify === undefined ? {} : { clarify }) };
 }
 
-/** Which published entries a context reads: every kind, or variants alone (Mes produits: FQ53). */
+/**
+ * Which published entries a context reads: every kind, or variants alone (Mes produits: FQ53), each then by its
+ * family's words too, since no family is there to be named: « smartphone » is the family's word, not the
+ * « Novaphone A5 128 Go »'s.
+ */
 export type Kinds = "any" | "variants";
 
 /**
- * The published entries `looked` names by ADR-041's second step, a word of four letters or more starting
- * a word of the entry's folded text (`app.starts_a_word`), the entries that meet most of the words first,
- * at most `most`; with the session's `candidates` first. Titles and ids only: no price, branch or count.
+ * The published entries the words name by ADR-041's second step, a word of four letters or more starting
+ * a word of the entry's folded text (`app.starts_a_word`), or a shorter one being its brand ("TCL"), the
+ * entries that meet most of the words first, at most `most`; with the session's `candidates` first. Titles and ids only: no price, branch or count.
  */
 export async function namedProducts(
   tx: postgres.TransactionSql,
-  looked: readonly string[],
+  { looked, short }: Looked,
   candidates: readonly string[],
   most: number,
   kinds: Kinds,
@@ -496,9 +531,11 @@ export async function namedProducts(
   return tx<ContextProduct[]>`
     SELECT s.entry_id, s.number AS version, s.kind, s.title, s.category_id
     FROM app.catalog_search s
+    LEFT JOIN app.catalog_search f ON ${kinds} = 'variants' AND f.entry_id = s.family_id
     LEFT JOIN LATERAL (
-      SELECT count(*)::int AS hits FROM pg_catalog.unnest(${[...looked]}::text[]) AS w (word)
-      WHERE app.starts_a_word(s.words, w.word)) named ON true
+      SELECT count(*)::int + (CASE WHEN s.brand_key = ANY (${[...short]}::text[]) THEN 1 ELSE 0 END) AS hits
+      FROM pg_catalog.unnest(${[...looked]}::text[]) AS w (word)
+      WHERE app.starts_a_word(pg_catalog.concat_ws(' ', s.words, f.words), w.word)) named ON true
     WHERE app.category_offered(s.category_id) AND (${kinds} = 'any' OR s.kind = 'variant')
       AND (named.hits > 0 OR s.entry_id = ANY (${[...candidates]}::text[]))
     ORDER BY (s.entry_id = ANY (${[...candidates]}::text[])) DESC, named.hits DESC, s.title COLLATE app.fr,
@@ -601,7 +638,6 @@ export interface MessageMode<T, C, I, H> {
    */
   readonly merge: (
     tx: postgres.TransactionSql,
-    deps: Deps,
     row: SessionRow<T, C>,
     said: I,
     heard: H,
@@ -853,12 +889,13 @@ async function prepared<T, C, I, H>(
 /**
  * The call, with no transaction open (T24, T55): the cache's answer, else the model, validated; an
  * invalid answer sent back once with its problems (ai §12.2), a second invalid one the manual form; a
- * failure or a timeout no answer at all, with no other try (ai §15.3). Each call's usage, counted.
+ * failure or a timeout no answer at all, with no other try (ai §15.3). Each call's usage, counted. The
+ * evaluation (./ai/eval/run.ts) reads its cases' words through it too, so it measures what a message gets.
  */
-async function readWords<T, C, I, H>(
-  deps: Deps,
-  mode: MessageMode<T, C, I, H>,
-  leased: Leased<T, C, I, H>,
+export async function readWords<T, C, I, H>(
+  deps: Pick<Deps, "language">,
+  mode: Pick<MessageMode<T, C, I, H>, "mode" | "validate">,
+  leased: Pick<Leased<T, C, I, H>, "context" | "hit">,
   usages: Usage[],
 ): Promise<Read<I>> {
   const prompt = promptOf(mode.mode);
@@ -944,7 +981,7 @@ async function applyWords<T, C, I, H>(
   const change: Change<T, C> =
     "manual" in read
       ? { status: mode.statusOf(MANUAL, false), step: MANUAL }
-      : await mode.merge(tx, deps, row, read.said, leased.heard, leased.spoken, now);
+      : await mode.merge(tx, row, read.said, leased.heard, leased.spoken, now);
   if (change.unmet !== undefined) kept.unmet = change.unmet;
   const after = await written(tx, row, now, { ...change, messagesLeft: row.messages_left - 1 });
   await tx`DELETE FROM app.ai_call WHERE user_id = ${row.user_id} AND started_at = ${leased.startedAt}::timestamptz`;
