@@ -1246,7 +1246,12 @@
     "reference": "design/reference/screens/M06-guidage-indisponible.png"
   },
   {
-    "id": "M07-catalogue-partage"
+    "id": "M07-catalogue-partage",
+    "reference": "design/reference/screens/M07-catalogue-partage.png"
+  },
+  {
+    "id": "M07-catalogue-partage-bas",
+    "reference": "design/reference/screens/M07-catalogue-partage.png"
   },
   {
     "id": "M07-mes-produits",
@@ -1276,10 +1281,12 @@
     "reference": "design/reference/screens/M07-recherche.png"
   },
   {
-    "id": "M07-recherche-marques"
+    "id": "M07-recherche-marques",
+    "reference": "design/reference/claude-design/handoff-4/part-6/png/references/R04-M07-recherche-marques.png"
   },
   {
-    "id": "M07-recherche-marques-erreur"
+    "id": "M07-recherche-marques-erreur",
+    "reference": "design/reference/claude-design/handoff-4/part-6/png/references/R05-M07-recherche-marques-erreur.png"
   },
   {
     "id": "M07-recherche-guidee",
@@ -1313,7 +1320,8 @@
     "reference": "design/reference/screens/M07-variante-et-etat.png"
   },
   {
-    "id": "M07-variante-deja-enregistree"
+    "id": "M07-variante-deja-enregistree",
+    "reference": "design/reference/claude-design/handoff-4/part-6/png/references/R06-M07-variante-etat-deja-enregistre.png"
   },
   {
     "id": "M07-verifier-la-selection",
@@ -1356,19 +1364,31 @@
     "reference": "design/reference/screens/M07-proposition-refusee.png"
   },
   {
-    "id": "M07-ma-proposition"
+    "id": "M07-ma-proposition",
+    "reference": "design/reference/screens/M07-ma-proposition.png"
   },
   {
-    "id": "M07-proposition-non-enregistree"
+    "id": "M07-ma-proposition-bas",
+    "reference": "design/reference/screens/M07-ma-proposition.png"
   },
   {
-    "id": "M07-proposition-rejetee"
+    "id": "M07-proposition-non-enregistree",
+    "reference": "design/reference/screens/M07-proposition-non-enregistree.png"
   },
   {
-    "id": "M07-proposition-retiree"
+    "id": "M07-proposition-rejetee",
+    "reference": "design/reference/screens/M07-proposition-rejetee.png"
   },
   {
-    "id": "M07-retirer-proposition"
+    "id": "M07-proposition-retiree",
+    "reference": "design/reference/screens/M07-proposition-retiree.png"
+  },
+  {
+    "id": "M07-retirer-proposition",
+    "reference": "design/reference/screens/M07-retirer-proposition.png"
+  },
+  {
+    "id": "M07-retirer-proposition-sans-reponse"
   },
   {
     "id": "M11-aucun-article",

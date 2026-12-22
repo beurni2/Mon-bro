@@ -1230,9 +1230,11 @@ describe("M07 and M11 (slice 6)", () => {
     await show("M07-catalogue-partage");
     const choose = screen.getByTestId("catalog-choose-var_riz_parfume_marque_du_marche_25kg");
     expect(choose.props.accessibilityHint).toBe(
-      tp("catalog.chooseOn", { label: `Riz parfumé · Marque du Marché · sac de 25${NBSP}kg` }),
+      tp("catalog.chooseOn", { label: `Riz parfumé · Marque du Marché · Sac de 25${NBSP}kg` }),
     );
-    expect(screen.getByLabelText(tp("catalog.photoNone"))).toBeTruthy();
+    expect(
+      screen.getByLabelText(tp("products.photoNoneSpokenOf", { kind: tp("products.photoKind.exact") })),
+    ).toBeTruthy();
     expect(screen.getByLabelText(`${tp("catalog.pack")}, Sac de 25${NBSP}kg`)).toBeTruthy();
   });
 
@@ -1258,9 +1260,57 @@ describe("M07 and M11 (slice 6)", () => {
     expect(screen.getByText(tp("proposals.consentGiven"))).toBeTruthy();
     await show("M07-catalogue-partage");
     expect(screen.getByText(tp("catalog.mine"))).toBeTruthy();
-    expect(screen.getByTestId("catalog-proposal-prp_2").props.accessibilityLabel).toBe(
-      `Savon de Marseille · Le Chat · carton de 1${NBSP}kg. ${tp("catalog.status.rejected")}`,
+    expect(screen.getByTestId("catalog-proposal-status-prp_2")).toHaveTextContent(tp("catalog.status.rejected"));
+    expect(screen.getByTestId("catalog-proposal-see-prp_2").props.accessibilityLabel).toBe(
+      tp("catalog.seeOn", { product: `Savon de Marseille · Le Chat · carton de 1${NBSP}kg` }),
     );
+  });
+
+  test("the shared catalogue's field is named, with its hint, over the words it takes (F23)", async () => {
+    await show("M07-catalogue-partage");
+    expect(screen.getByText("Rôle · Responsable")).toBeTruthy();
+    const field = screen.getByTestId("catalog-search");
+    expect(field.props.accessibilityLabel).toBe("Rechercher un produit");
+    expect(field.props.accessibilityHint).toBe(tp("catalog.searchHint"));
+    expect(field.props.placeholder).toBe(tp("catalog.search"));
+    expect(field.props.autoCorrect).toBe(false);
+    expect(screen.getByText(tp("catalog.searchHint"))).toBeTruthy();
+  });
+
+  test("a proposal's times stand under its state's card, each beside its clock and read in full; one waiting says so, one withdrawn says nothing more (F24, F26, F27)", async () => {
+    await show("M07-ma-proposition");
+    expect(within(screen.getByTestId("proposal-status")).queryByText(/Proposition envoyée/u)).toBeNull();
+    expect(screen.getByTestId("proposal-sent-at").props.accessibilityLabel).toBe(
+      tp("proposals.sent.at", { when: formatFullDateTime("2026-12-02T09:05:00.000Z") }),
+    );
+    expect(screen.getByTestId("proposal-undecided")).toHaveTextContent("Réponse · En attente");
+    expect(screen.queryByTestId("proposal-decided-at")).toBeNull();
+    await show("M07-proposition-rejetee");
+    expect(screen.getByTestId("proposal-decided-at").props.accessibilityLabel).toBe(
+      tp("proposals.view.decidedAt", { when: formatFullDateTime("2026-12-02T11:00:00.000Z") }),
+    );
+    expect(screen.queryByTestId("proposal-undecided")).toBeNull();
+    // The consent given still says its reach on a refusal.
+    expect(screen.getByTestId("proposal-foot")).toHaveTextContent(tp("proposals.consentGiven"));
+    await show("M07-proposition-retiree");
+    expect(screen.queryByTestId("proposal-undecided")).toBeNull();
+    expect(screen.queryByTestId("proposal-decided-at")).toBeNull();
+    expect(screen.queryByTestId("proposal-foot")).toBeNull();
+  });
+
+  test("the withdrawal's question: the product, what it stops under the warning, « Garder ma proposition » beside « Retirer » (F28)", async () => {
+    await show("M07-retirer-proposition");
+    expect(screen.getByText("Polo en coton · L · Coton")).toBeTruthy();
+    expect(screen.getAllByText(tp("proposals.withdraw.confirm"))).toHaveLength(2);
+    expect(screen.getByText(tp("proposals.withdraw.body"))).toBeTruthy();
+    expect(screen.getByTestId("proposal-withdraw-keep").props.accessibilityState).toMatchObject({ disabled: false });
+    // A try nobody knows the end of: said right under the title, the withdrawal's button held.
+    await show("M07-retirer-proposition-sans-reponse");
+    const words = texts(screen.getByTestId("proposal-withdrawing")).map((one) => one.trim());
+    expect(words.indexOf(tp("stopped.retry"))).toBeGreaterThan(words.indexOf(tp("proposals.withdraw.title")));
+    expect(words.indexOf(tp("stopped.retry"))).toBeLessThan(words.indexOf(tp("proposals.withdraw.confirm")));
+    expect(screen.getByTestId("proposal-withdraw-confirm").props.accessibilityState).toMatchObject({ disabled: true });
+    expect(screen.getByTestId("proposal-withdraw-keep").props.accessibilityState).toMatchObject({ disabled: false });
   });
 
   test("F14 says when the catalog team asked, with its clock, in full to a screen reader; F12 and F14 draw the private photo's box with its button", async () => {
@@ -1280,13 +1330,22 @@ describe("M07 and M11 (slice 6)", () => {
     expect(screen.getByTestId("propose-photo-camera")).toBeTruthy();
   });
 
-  test("F15 shows the product registered beside its catalog photo, or its labelled missing state; a proposal still a description shows none", async () => {
-    await show("M07-proposition-refusee");
-    const missing = tp("products.photoNoneSpokenOf", { kind: tp("products.photoKind.exact") });
-    expect(missing).toBe("Photo du catalogue, exacte, visuel non disponible");
-    expect(within(screen.getByTestId("proposal-summary")).getByLabelText(missing)).toBeTruthy();
-    await show("M07-ma-proposition");
-    expect(within(screen.getByTestId("proposal-summary")).queryByLabelText(/^Photo du catalogue/u)).toBeNull();
+  test("a proposal's product stands beside its catalog photo, or the labelled missing state: « exacte » once the catalog has it (F15, F25), no kind while it's only described (F24, F26, F27)", async () => {
+    const exact = tp("products.photoNoneSpokenOf", { kind: tp("products.photoKind.exact") });
+    expect(exact).toBe("Photo du catalogue, exacte, visuel non disponible");
+    const described = tp("products.photoNoneSpoken");
+    for (const [id, photo] of [
+      ["M07-proposition-refusee", exact],
+      ["M07-ma-proposition", described],
+      ["M07-proposition-non-enregistree", exact],
+      ["M07-proposition-rejetee", described],
+      ["M07-proposition-retiree", described],
+    ] as const) {
+      await show(id);
+      const card = within(screen.getByTestId("proposal-summary"));
+      expect(card.getByText("Polo en coton")).toBeTruthy();
+      expect(card.getByLabelText(photo)).toBeTruthy();
+    }
   });
 
   test("the counts read as one each, the free stock last and in units: 'Stock libre, 15 unités'", async () => {

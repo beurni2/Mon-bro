@@ -93,18 +93,30 @@ test("Mes produits' states each sit beside their own frame of handoff 3 (app/st2
   ];
   for (const [id, frame] of framed)
     expect(STATES.find((s) => s.id === id)?.reference).toBe(`design/reference/screens/${frame}.png`);
-  // Stage 1's shared-catalog search, kept for M11 until slice 3b, and the offline list: no frame.
-  for (const id of [
-    "M07-catalogue-partage",
-    "M07-mes-produits-hors-connexion",
-    "M07-recherche-marques",
-    "M07-recherche-marques-erreur",
-    "M07-variante-deja-enregistree",
-  ])
-    expect(STATES.find((s) => s.id === id)?.reference).toBeUndefined();
+  // The offline list: no frame.
+  expect(STATES.find((s) => s.id === "M07-mes-produits-hors-connexion")?.reference).toBeUndefined();
 });
 
-test("a missing product's proposal sits beside handoff 3's F12 to F15; its other states are built from components (app/st2-submissions)", () => {
+test("M07's shared catalogue, proposals and withdrawal sit beside handoff 4's part 6 F23 to F28; the brands and the product already registered beside its references R04 to R06 (app/st2a-frames-pro-products)", () => {
+  const screens = "design/reference/screens";
+  const references = "design/reference/claude-design/handoff-4/part-6/png/references";
+  const framed: [string, string][] = [
+    ["M07-catalogue-partage", `${screens}/M07-catalogue-partage.png`],
+    ["M07-catalogue-partage-bas", `${screens}/M07-catalogue-partage.png`],
+    ["M07-ma-proposition", `${screens}/M07-ma-proposition.png`],
+    ["M07-ma-proposition-bas", `${screens}/M07-ma-proposition.png`],
+    ["M07-proposition-non-enregistree", `${screens}/M07-proposition-non-enregistree.png`],
+    ["M07-proposition-rejetee", `${screens}/M07-proposition-rejetee.png`],
+    ["M07-proposition-retiree", `${screens}/M07-proposition-retiree.png`],
+    ["M07-retirer-proposition", `${screens}/M07-retirer-proposition.png`],
+    ["M07-recherche-marques", `${references}/R04-M07-recherche-marques.png`],
+    ["M07-recherche-marques-erreur", `${references}/R05-M07-recherche-marques-erreur.png`],
+    ["M07-variante-deja-enregistree", `${references}/R06-M07-variante-etat-deja-enregistre.png`],
+  ];
+  for (const [id, file] of framed) expect(STATES.find((s) => s.id === id)?.reference).toBe(file);
+});
+
+test("a missing product's proposal sits beside handoff 3's F12 to F15 (app/st2-submissions)", () => {
   const framed: [string, string][] = [
     ["M07-produit-propose", "M07-produit-propose"],
     ["M07-produit-propose-bas", "M07-produit-propose"],
@@ -115,14 +127,6 @@ test("a missing product's proposal sits beside handoff 3's F12 to F15; its other
   ];
   for (const [id, frame] of framed)
     expect(STATES.find((s) => s.id === id)?.reference).toBe(`design/reference/screens/${frame}.png`);
-  for (const id of [
-    "M07-ma-proposition",
-    "M07-proposition-non-enregistree",
-    "M07-proposition-rejetee",
-    "M07-proposition-retiree",
-    "M07-retirer-proposition",
-  ])
-    expect(STATES.find((s) => s.id === id)?.reference).toBeUndefined();
 });
 
 test("B05's states each sit beside their own frame of handoff 3 (app/st2-requests)", () => {

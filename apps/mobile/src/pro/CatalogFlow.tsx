@@ -1,4 +1,5 @@
-// M07 · Catalogue partagé as a person uses it, in the Offres tab (docs/plans/stage-1-app-pro-catalog-stock.md):
+// M07 · Catalogue partagé as a person uses it, from M11's stock in the Boutique tab or from M06 /
+// Aucune offre in Offres, Back returning to either (docs/plans/stage-1-app-pro-catalog-stock.md):
 // - `CatalogFlow`: the search (`searchVariants`, at least 2 characters, sent once the typing
 //   settles), each result choosable by someone who may count the active branch's stock: "Choisir
 //   cette référence" opens M11 / Comptage for it (spec §9: stock is counted into a branch, never
@@ -24,11 +25,11 @@ import { tp } from "../copy/index.ts";
 import { CatalogSearch, type ResultItem, type SearchState } from "../screens/Catalog.tsx";
 import type { Stopped } from "../screens/Register.tsx";
 import { ProWaiting } from "../screens/Pro.tsx";
-import { capitalized, packWord, variantLine } from "./catalogWords.ts";
+import { capitalized, packWord, variantHead } from "./catalogWords.ts";
 import { useProContext, type ProContextState } from "./context.tsx";
 import { useProHeader } from "./header.tsx";
 import { proposedName, statusWord } from "./proposalWords.ts";
-import { hasCapability } from "./words.ts";
+import { hasCapability, rolesLine } from "./words.ts";
 
 /** Mes produits' F12 and a proposal's review (slice 3b, src/pro/ProposalsFlow.tsx). */
 const PROPOSE = "/pro/boutique/produits/proposer";
@@ -63,7 +64,7 @@ function useSettled(value: string, ms: number): string {
   return settled;
 }
 
-/** A variant as F33's card shows it. */
+/** A variant as F23's card shows it. */
 export function resultOf(variant: VariantBody, stocked: boolean): ResultItem {
   const brand = variant.brand
     ? { label: tp("catalog.brand"), value: variant.brand }
@@ -72,8 +73,7 @@ export function resultOf(variant: VariantBody, stocked: boolean): ResultItem {
       : undefined;
   return {
     id: variant.id,
-    product: variant.product_name,
-    line: variantLine(variant),
+    ...variantHead(variant),
     brand,
     pack: capitalized(packWord(variant.pack)),
     stocked,
@@ -159,6 +159,7 @@ export function CatalogFlow() {
   return (
     <CatalogSearch
       header={header}
+      role={rolesLine(active.roles)}
       words={words}
       onWords={setWords}
       state={state}
