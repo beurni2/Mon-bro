@@ -41,7 +41,8 @@ export const ACTIVE_MODELS: readonly ActiveModel[] = [
 /**
  * The candidates `dev`'s evaluation reads, and nothing else (ai §2.2; FQ59, FQ93; docs/plans/stage-2a-live.md).
  * Prices from Workers AI's pricing page, read on 22 December 2026: US$0.017 a million tokens in and US$0.112
- * out for the language model; US$0.0017 for the embedding's, rounded up to whole micro-dollars a thousand.
+ * out for the language model; US$0.0017 for the embedding's, rounded up to whole micro-dollars a thousand;
+ * US$0.000513 a minute of audio for the speech model, rounded up to whole micro-dollars a second.
  */
 export const EVALUATED_MODELS = {
   language: {
@@ -58,7 +59,14 @@ export const EVALUATED_MODELS = {
     since: "2026-12-22T00:00:00Z",
     prices: { inputPer1k: 2, outputPer1k: 0, perAudioSecond: 0 },
   },
-} as const satisfies Partial<Record<AiRole, ActiveModel>>;
+  speech: {
+    role: "speech",
+    provider: "cloudflare_workers_ai",
+    model: "@cf/openai/whisper-large-v3-turbo",
+    since: "2026-12-22T00:00:00Z",
+    prices: { inputPer1k: 0, outputPer1k: 0, perAudioSecond: 9 },
+  },
+} as const satisfies Record<AiRole, ActiveModel>;
 
 export const ACTIVE_PROMPTS: readonly ActivePrompt[] = [
   { mode: "individual_search", promptVersion: 2, responseVersion: 1, since: VOCABULARY_SINCE },

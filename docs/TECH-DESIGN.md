@@ -113,7 +113,7 @@ A pnpm workspace. Check Expo's monorepo guide when Stage 0 sets it up: React Nat
     - `partner`: the simulated partner, then the contracted one (FQ21);
     - `push`: FCM and APNs, from Stage 5 (FQ12);
     - `storage`: signed upload URLs and short-lived read URLs;
-    - `ai`: the language, embedding and cloud speech roles, the fake in every test and for the app's own traffic, Cloudflare Workers AI (`workers-ai.ts`) for `dev`'s evaluation alone, its synthetic cases read against `dev`'s published catalog, until counsel's review (FQ59, FQ93, FQ103, FQ22).
+    - `ai`: the language, embedding and cloud speech roles, the fake in every test and for the app's own traffic, Cloudflare Workers AI (`workers-ai.ts`) for `dev`'s evaluation alone, its synthetic cases read against `dev`'s published catalog and its machine-made recordings, until counsel's review (FQ59, FQ93, FQ103, FQ22).
 - **The simulated partner** (ADR-009) lives in `dev` and in tests only. It implements every adapter operation of spec §15: create and look up a collection, request and look up a refund, instruct and look up a settlement, import a statement, ingest an event. Scripted outcomes cover F01 to F16:
     - success, decline and an unknown status;
     - a success after the hold expired, duplicate and out-of-order events, timeouts;

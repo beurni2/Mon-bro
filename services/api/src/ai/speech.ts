@@ -2,12 +2,16 @@
 // guidance session's transcription calls (../voice.ts), so a provider is reached only through its adapter
 // and its keys stay on the server. It is given the recording's bytes and its length as the file states it,
 // nothing else: no session, no account, no words (T68). French transcription only, never a translation or
-// an answer (T70). Until slice 7c's Cloudflare adapter (`@cf/openai/whisper-large-v3-turbo`), every
-// environment runs the test adapter, `fake` (./models.ts), deterministic and free: nothing a person says on
-// `dev` reaches a live model (FQ93). Under test it plays a script first (a text, a failure, or a wait until
-// the test releases it) and counts what it received, never keeping the audio.
+// an answer (T70). Every environment runs the test adapter, `fake` (./models.ts), deterministic and free:
+// nothing a person says on `dev` reaches a live model (FQ93); Cloudflare's (./workers-ai.ts) hears the
+// evaluation's machine-made recordings alone (./eval/spoken.ts; FQ97). Under test the fake plays a script
+// first (a text, a failure, or a wait until the test releases it) and counts what it received, never keeping
+// the audio.
 
-import { modelFor, type ActiveModel } from "./models.ts";
+import { performance } from "node:perf_hooks";
+import type { Usage } from "./budget.ts";
+import { failureCode } from "./language.ts";
+import { modelFor, type ActiveModel, type AiMode } from "./models.ts";
 
 /** How long the server waits for one transcription (ai §17.1's 5 s P95 after the upload, with room). */
 export const SPEECH_TIMEOUT_MS = 15_000;
@@ -15,9 +19,12 @@ export const SPEECH_TIMEOUT_MS = 15_000;
 /** A call that didn't answer, by its outcome alone: never the provider's text (T13, T57). */
 export class SpeechFailure extends Error {
   readonly outcome: "error" | "timeout";
-  constructor(outcome: "error" | "timeout") {
+  /** Which failure, by its code, which the evaluation publishes. */
+  readonly code: string;
+  constructor(outcome: "error" | "timeout", code: string = outcome) {
     super(`ai: the speech model's call ended in ${outcome}`);
     this.outcome = outcome;
+    this.code = failureCode(code);
   }
 }
 
@@ -88,6 +95,31 @@ export async function transcribeWithin(
   }
 }
 
+/** What came of a recording: its words as the server keeps them, null when none was heard; or a failure's code. */
+export type Transcribed = { readonly usage: Usage } & ({ readonly text: string | null } | { readonly failed: string });
+
+/** One recording through `adapter`, a guidance's or the evaluation's, with its call's usage to charge. */
+export async function transcribed(adapter: SpeechAdapter, mode: AiMode, call: SpeechCall): Promise<Transcribed> {
+  const started = performance.now();
+  const usage = (outcome: Usage["outcome"]): Usage => ({
+    mode,
+    model: adapter.model,
+    versions: null,
+    inputTokens: 0,
+    outputTokens: 0,
+    audioMs: call.audioMs,
+    latencyMs: Math.round(performance.now() - started),
+    outcome,
+  });
+  try {
+    const text = heardText((await transcribeWithin(adapter, call)).text);
+    return { text, usage: usage(text === null ? "policy_reject" : "ok") };
+  } catch (error) {
+    if (!(error instanceof SpeechFailure)) return { failed: "error", usage: usage("error") };
+    return { failed: error.code, usage: usage(error.outcome) };
+  }
+}
+
 /** The fake's shortest clear recording: anything shorter is heard as nothing (unclear speech). */
 export const FAKE_CLEAR_MS = 1_000;
 
@@ -110,8 +142,8 @@ export interface FakeSpeech extends SpeechAdapter {
   script(...steps: ScriptedSpeech[]): void;
 }
 
-/** The test adapter: the rule above, and under test a script and what it received. */
-export function fakeSpeech(): FakeSpeech {
+/** The test adapter: the rule above, and under test a script and what it received; `model`, the one it answers for. */
+export function fakeSpeech({ model = modelFor("speech") }: { readonly model?: ActiveModel } = {}): FakeSpeech {
   const received: { bytes: number; audioMs: number }[] = [];
   const steps: ScriptedSpeech[] = [];
   const rule = (call: SpeechCall) => (call.audioMs < FAKE_CLEAR_MS ? "" : FAKE_TRANSCRIPT);
@@ -122,7 +154,7 @@ export function fakeSpeech(): FakeSpeech {
     return step.then === undefined ? rule(call) : play(step.then, call);
   };
   return {
-    model: modelFor("speech"),
+    model,
     received,
     script(...more) {
       steps.push(...more);

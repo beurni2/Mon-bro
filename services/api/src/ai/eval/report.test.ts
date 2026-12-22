@@ -4,8 +4,9 @@
 import { describe, expect, it } from "vitest";
 import { EVALUATED_MODELS } from "../models.ts";
 import type { EvalCase } from "./case.ts";
-import { percent, publishedScores, reportOf, type Reported } from "./report.ts";
+import { percent, publishedScores, publishedSpoken, reportOf, type Reported } from "./report.ts";
 import type { CaseScore } from "./score.ts";
+import { SPOKEN, type SpokenScore } from "./spoken.ts";
 
 const CASE: EvalCase = {
   id: "numerical-001",
@@ -44,6 +45,16 @@ const run = (more: Partial<Reported> = {}): Reported => ({
   prompts: [{ mode: "individual_search", promptVersion: 2, responseVersion: 1, since: "2026-12-22T00:00:00Z" }],
   cases: [CASE],
   scores: [score()],
+  spoken: [],
+  ...more,
+});
+const spoken = (more: Partial<SpokenScore> = {}): SpokenScore => ({
+  id: "spoken-001",
+  outcome: "heard",
+  numbers: { right: 2, of: 2 },
+  latencyMs: 1_200,
+  audioMs: 6_400,
+  costUsdMicros: 58,
   ...more,
 });
 
@@ -148,6 +159,74 @@ describe("reportOf", () => {
     expect(lines[5]).toBe("| 0.45 | 100.0 % (2 of 2) | 50.0 % (1 of 2) | 0.0 % (0 of 2) |");
     expect(lines.at(-1)).toBe("| 0.90 | 100.0 % (2 of 2) | 100.0 % (2 of 2) | 50.0 % (1 of 2) |");
     expect(publishedScores([score({ foundAt: 200, otherAt: 251 })])).toMatchObject([{ foundAt: 200, otherAt: 251 }]);
+  });
+
+  it("reports the recordings apart: the numbers heard, the time and the cost, or that none was", () => {
+    expect(reportOf(run())).toContain(
+      "## Speech\n\nNo recording was heard: `ai_voice` was off, the month's AI budget was spent, or the run stopped.\n",
+    );
+    const report = reportOf(
+      run({
+        spoken: [
+          spoken(),
+          spoken({ id: "spoken-002", numbers: { right: 1, of: 2 }, held: [43, 80_000], latencyMs: 4_000 }),
+          spoken({ id: "spoken-003", outcome: "unclear", numbers: { right: 0, of: 2 } }),
+          spoken({
+            id: "spoken-004",
+            outcome: "unavailable",
+            numbers: { right: 0, of: 2 },
+            failed: "http_429_3036",
+            latencyMs: 15_000,
+          }),
+        ],
+      }),
+    );
+    expect(report).toContain("- speech: `@cf/openai/whisper-large-v3-turbo` (cloudflare_workers_ai).");
+    expect(report).toContain("4 of 60 recordings, of written cases said by `espeak-ng`, a machine voice (FQ97)");
+    expect(report).toContain("2 heard, 1 without a word, 1 without an answer.");
+    expect(report).toContain(
+      "**The others weren't heard: `ai_voice` was off, the month's AI budget was spent, or the run stopped.**",
+    );
+    // A part of the recordings neither meets the target nor misses it.
+    expect(report).toContain(
+      "| Critical spoken values: prices, quantities and sizes | 37.5 % (3 of 8) | at least 98 % | - |",
+    );
+    expect(report).toContain("| A transcription answered | 1200 | 4000 | P95 under 5 000 |");
+    expect(report).toContain("US$0.000232 for 26 seconds of sound, beside the cost below.");
+    expect(report).toContain("- `http_429_3036`: 1\n");
+    expect(report).toContain(
+      "| spoken-002 | Je veux un téléviseur 43 pouces neuf, budget 180 000 F CFA. | 1 of 2 | 43, 80000 |",
+    );
+    expect(report).toMatch(/^\| spoken-003 \| .* \| 0 of 2 \| - \|$/mu);
+    expect(report).not.toContain("| spoken-001 |");
+    // They change none of the written cases' figures or cost.
+    expect(report).toContain("| Budget extraction | 100.0 % (1 of 1) |");
+    expect(report).toContain("US$0.000018: 800 tokens in");
+    expect(reportOf(run({ spoken: [spoken()] }))).toContain("\nNo call failed.\n\n## Times");
+  });
+
+  it("sets the numbers heard beside ai §18.1's 98 % once every recording is done", () => {
+    const all = (missing: number) =>
+      reportOf(
+        run({
+          spoken: SPOKEN.map(({ id }, at) => spoken({ id, numbers: { right: at < missing ? 1 : 2, of: 2 } })),
+        }),
+      );
+    // 2 of 120 missed is 98.3 %; 3 is 97.5 %.
+    expect(all(2)).toContain("| 98.3 % (118 of 120) | at least 98 % | yes |");
+    expect(all(3)).toContain("| 97.5 % (117 of 120) | at least 98 % | **no** |");
+    expect(all(0)).not.toContain("weren't heard");
+  });
+
+  it("publishes a recording's own fields alone, whatever its row holds (T9)", () => {
+    const row = { ...spoken({ failed: "timeout" }), transcript: "Un téléviseur" };
+    expect(JSON.parse(JSON.stringify(publishedSpoken([row])))).toEqual([spoken({ failed: "timeout" })]);
+    const within = {
+      ...spoken({ failed: "Un téléviseur, dit-il", held: [43, "Un téléviseur"] as unknown as number[] }),
+      numbers: { right: 1, of: 2, transcript: "Un téléviseur" },
+    };
+    expect(publishedSpoken([within])).toEqual([spoken({ failed: "error", held: [43], numbers: { right: 1, of: 2 } })]);
+    expect(reportOf(run({ spoken: [within] }))).not.toContain("dit-il");
   });
 
   it("times what a user waits for, a repair included, against the target", () => {

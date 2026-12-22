@@ -27,12 +27,15 @@ const COMMAND = ["node", "--disable-sigusr1", "src/server.ts"];
 /** The worker's command, infra/api/fly.toml's process group `worker` (ADR-024). */
 const WORKER_COMMAND = ["node", "--disable-sigusr1", "src/worker.ts"];
 /**
- * Loads the worker's modules and checks a small PNG with them: `sharp`'s prebuilt libvips for
- * x86-64 Linux, which only this image's platform loads, decodes and writes it again.
+ * Loads the worker's modules, reads one of the evaluation's recordings and checks a small PNG with them:
+ * `sharp`'s prebuilt libvips for x86-64 Linux, which only this image's platform loads, decodes and writes it
+ * again.
  */
 const WORKER_LOADS = [
   'const { checkFile } = await import("/app/services/api/src/media/check.ts");',
   'await import("/app/services/api/src/worker-loop.ts");',
+  'const { recordingOf } = await import("/app/services/api/src/ai/eval/spoken.ts");',
+  'await recordingOf("spoken-001");',
   'const sharp = (await import("sharp")).default;',
   'const png = new Uint8Array(await sharp({ create: { width: 3, height: 2, channels: 3, background: "#f5c518" } }).png().toBuffer());',
   'const checked = await checkFile(png, { contentType: "image/png", byteSize: png.length });',
@@ -41,7 +44,7 @@ const WORKER_LOADS = [
 /** A check that runs longer than this has hung: a module that blocks as it loads, say. */
 const RUN_TIMEOUT_MS = 120_000;
 /** Packages only a developer or a test uses: none may reach the image. */
-/** The one file in the image that isn't code or data: Supabase's root, which the pooler's TLS trusts (src/db/tls.ts). */
+/** The one file in the image, but for the recordings, that isn't code or data: Supabase's root (src/db/tls.ts). */
 const ROOT_CA = "/app/services/api/src/db/supabase-root-2021.crt";
 const DEV_TOOLS = ["vitest", "@stoplight", "eslint", "typescript", "prettier", "@types"];
 const SECRET_LIKE =
@@ -102,11 +105,14 @@ export function pinnedNode(dockerfile: string): string {
   return version;
 }
 
+/** The evaluation's machine-made recordings, which the worker reads (src/ai/eval/spoken.ts; FQ97). */
+const RECORDING = /^\/app\/services\/api\/src\/ai\/eval\/recordings\/spoken-\d{3}\.m4a$/;
+
 /** The paths, outside node_modules, that aren't the source, a manifest, the lockfile or the workspace's file. */
 export function strayFiles(listing: string): string[] {
   return listing
     .split("\n")
-    .filter((path) => path !== "" && path !== ROOT_CA)
+    .filter((path) => path !== "" && path !== ROOT_CA && !RECORDING.test(path))
     .filter((path) => !/\.(?:ts|json|yaml)$/.test(path) || /\/\./.test(path));
 }
 

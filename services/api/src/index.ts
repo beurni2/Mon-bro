@@ -56,7 +56,8 @@ export {
   type StoppedFor,
 } from "./ai-evaluation.ts";
 export { CASES } from "./ai/eval/cases.ts";
-export { publishedScores, reportOf, type Reported } from "./ai/eval/report.ts";
+export { publishedScores, publishedSpoken, reportOf, type Reported } from "./ai/eval/report.ts";
+export { SPOKEN } from "./ai/eval/spoken.ts";
 export { ACTIVE_PROMPTS, EVALUATED_MODELS } from "./ai/models.ts";
 export { isAccountId, isApiToken, type WorkersAiKeys } from "./ai/workers-ai.ts";
 export { fastifyPath, HANDLERS, PLANNED } from "./routes.ts";

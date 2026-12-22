@@ -1,0 +1,245 @@
+{
+  "voice": "Synthetic, no speaker's: eSpeak NG text-to-speech: 1.51, -v fr-fr -s 150",
+  "recordings": {
+    "spoken-001": {
+      "said": "Je cherche un téléviseur de 43 pouces avec wifi, maximum 150000 francs CFA.",
+      "sha256": "0925f1c825afae6763de573cfe892f177ac12336166a874ec2e6926ac8db9c73"
+    },
+    "spoken-002": {
+      "said": "Je veux un téléviseur 43 pouces neuf, budget 180000 francs CFA.",
+      "sha256": "3167a6cf0f3cecd4853f4a6c4789945ed9c7abe29601db4966bda79de392fb72"
+    },
+    "spoken-003": {
+      "said": "Téléviseur 43 pouces d'occasion, je ne veux pas dépasser 90000 francs CFA.",
+      "sha256": "56fe6c47564bb668fbcc33731c5225d0cba5e0da66f607193d55b7f018c0e6ff"
+    },
+    "spoken-004": {
+      "said": "Téléviseur neuf, 32 pouces, 75000 francs CFA maximum.",
+      "sha256": "2cc9ef94b1d4993a134f8b087b5b4ff2a0c33af6f256abbc1e91eb0c5a5721ce"
+    },
+    "spoken-005": {
+      "said": "J'ai 160000 francs CFA pour un téléviseur 43 pouces avec Wi-Fi.",
+      "sha256": "7fcb98ed1430de6b46e52caa54c38db08bda5bb570f05ae133cd00e3bd36f141"
+    },
+    "spoken-006": {
+      "said": "Je cherche un téléviseur 43 pouces, Wi-Fi obligatoire, neuf, 170000 francs CFA au plus.",
+      "sha256": "2937fa95e9472e77d240e7496b01f61d28c97b9498cb978acb94855c077ce788"
+    },
+    "spoken-007": {
+      "said": "Téléviseur 40 pouces ou plus, avec Wi-Fi, 200000 francs CFA maximum.",
+      "sha256": "cea984a69df34268fccb26bf7dbb2a708bd3e2e83e411c298e0e2111468339c2"
+    },
+    "spoken-008": {
+      "said": "Mon budget est de 100000 francs CFA pour un téléviseur de 32 pouces.",
+      "sha256": "aec4247c2afa11ee9d48f87bbf0f44ac897be304da0ea4f4b6ea953284673403"
+    },
+    "spoken-009": {
+      "said": "Je suis prêt à payer jusqu'à 145000 francs CFA pour un téléviseur 43 pouces neuf.",
+      "sha256": "8f913748358e2850135e80cb7a5968f4183399976950d0b3b1464943c129f24c"
+    },
+    "spoken-010": {
+      "said": "Un téléphone Android de 128 gigas, maximum 95000 francs CFA.",
+      "sha256": "5da1c0693f59011cd38f60afcbda930338933b2b52cf495ab93a480c69e4cd46"
+    },
+    "spoken-011": {
+      "said": "Il me faut un téléphone double SIM pour mon travail, budget 80000 francs CFA.",
+      "sha256": "09464ff5f9afa886811f64df968ed9beab723e485d92671b00b46f37e36bc35c"
+    },
+    "spoken-012": {
+      "said": "Je voudrais un smartphone 64 gigas neuf, pas plus de 60000 francs CFA.",
+      "sha256": "8365f0b25284efce765ace99ea2b108cc03f80c5ad946da5d798c0f279bf60bc"
+    },
+    "spoken-013": {
+      "said": "Mon fils a besoin d'un téléphone neuf, mon budget est de 50000 francs CFA.",
+      "sha256": "66780fc6b9a0d3b6929daa6f73e4ef4f80b4c3f6b28b2c2121e882a4af976058"
+    },
+    "spoken-014": {
+      "said": "Je cherche un smartphone neuf entre 60000 et 85000 francs CFA.",
+      "sha256": "5fc2d1e18ea3733d925fa627e1c2a1feb8f689a499333f41b9077d03bc002705"
+    },
+    "spoken-015": {
+      "said": "J'ai besoin d'un téléphone avec 32 gigas au minimum, 45000 francs CFA maximum.",
+      "sha256": "0bc04ac25d0291c3234a9cdfd7a5e8b74d8b8c0ef84b6c05b86d1eaee798e456"
+    },
+    "spoken-016": {
+      "said": "Réfrigérateur 200 litres, 220000 francs CFA maximum.",
+      "sha256": "229132017d18c6289f0c5817721563d3619a3598c30fc968f5c6b57e0188d470"
+    },
+    "spoken-017": {
+      "said": "Je cherche un réfrigérateur d'au moins 150 litres, budget 175000 francs CFA.",
+      "sha256": "9323a1dbcbe29de1d76e222430760260dbd63dec031b2978051f8be927f7ab1f"
+    },
+    "spoken-018": {
+      "said": "Il me faut un réfrigérateur avec congélateur, neuf, 250000 francs CFA au plus.",
+      "sha256": "448d9ced6ac0a0c2cded84d6c5d47dadf6be7a79a7ab83981181227963a8e510"
+    },
+    "spoken-019": {
+      "said": "Je dispose de 190000 francs CFA pour un réfrigérateur neuf.",
+      "sha256": "ca58d4e61d89ac6747454858885ba68305a5031fb7025fe9ec58b30df330f757"
+    },
+    "spoken-020": {
+      "said": "Un réfrigérateur neuf ou d'occasion, 130000 francs CFA maximum.",
+      "sha256": "07d5b5a4c348c3bfc7d9721fd28b0ad4fe7c66f8cfa98fa597fcc5921f6bfd61"
+    },
+    "spoken-021": {
+      "said": "2 sacs de riz brisé de 25 kilos, 28000 francs CFA au total.",
+      "sha256": "552f9102325d3c834c2514de5fbf638bf0ebef5774ba4c78996f1482643b31d3"
+    },
+    "spoken-022": {
+      "said": "Riz brisé 50 kilos, mon budget est de 24000 francs CFA.",
+      "sha256": "e493a7dfd735c0a2df5cf73525367cf60c444d42abdf25e6c009b92d52a61172"
+    },
+    "spoken-023": {
+      "said": "Je voudrais 20 sacs de riz brisé de 25 kilos, maximum 260000 francs CFA pour le tout.",
+      "sha256": "5d33654ee6d847044892c31dc4a963e3f319319c9bc326960080af3d09252377"
+    },
+    "spoken-024": {
+      "said": "Du riz brisé s'il vous plaît, 15000 francs CFA pour 25 kilos.",
+      "sha256": "2cc45aaf5203272726209531c8dfca465c133fa66545b4109cbcdb8c171784da"
+    },
+    "spoken-025": {
+      "said": "4 bidons d'huile d'arachide de 5 litres, 30000 francs CFA maximum.",
+      "sha256": "4aa2f071516323c842d6e3e947feb2b757848113f6911fbdcccd27a68659d121"
+    },
+    "spoken-026": {
+      "said": "Huile d'arachide raffinée, 20 litres, budget de 26000 francs CFA.",
+      "sha256": "329bcd827643fa8a23d6f6250227d514ccb32ae78c64fbe028bc09d0623b7a3b"
+    },
+    "spoken-027": {
+      "said": "100 sacs de ciment, maximum 550000 francs CFA pour tout.",
+      "sha256": "97ba2da3423689782ec8228a950fb3656d908420ada15646515fa3858e735021"
+    },
+    "spoken-028": {
+      "said": "Un ventilateur neuf, 25000 francs CFA maximum.",
+      "sha256": "540d4f326ead038a07f3230685acb51751d0046891d9f3ceeafcf96446367adf"
+    },
+    "spoken-029": {
+      "said": "J'ai besoin d'un ventilateur, mon budget est de 18000 francs CFA.",
+      "sha256": "5934f1f3f352e2bc3124344f6276ae036274571ee60bc2f3e4801e2c5a599395"
+    },
+    "spoken-030": {
+      "said": "Un kit solaire neuf, 120000 francs CFA au maximum.",
+      "sha256": "8fc8a3795e564eb5585d441f4bcdfd9b53ac339d6850232f6d0b45d3f7b04ea9"
+    },
+    "spoken-031": {
+      "said": "Bonsoir, je viens d'emménager à Ouagadougou et je cherche un réfrigérateur neuf de 200 litres. Mon budget est de 230000 francs CFA.",
+      "sha256": "5dda635b841a40d0f81d8f7383770ae8f0aec50aa24c5de77dac2f6273e9cc5a"
+    },
+    "spoken-032": {
+      "said": "Pour l'anniversaire de ma sœur, je cherche un smartphone neuf, 128 gigas, à 100000 francs CFA maximum.",
+      "sha256": "3103c612a39be50d167ea37e250d53641c2813d4136cf29e3610210531ecc545"
+    },
+    "spoken-033": {
+      "said": "Je veux suivre les matchs, donc un téléviseur d'au moins 43 pouces, à 155000 francs CFA maximum.",
+      "sha256": "df244bb2d162c70c6fdfbfe13cf92790d1ceaecfc82f83b977f128f387ed15a4"
+    },
+    "spoken-034": {
+      "said": "On coupe souvent le courant chez nous, je cherche un kit solaire à 90000 francs CFA au plus.",
+      "sha256": "d56b37967357b3a7f31eed84c95f36cae719977b0046777140214202e18f0598"
+    },
+    "spoken-035": {
+      "said": "Je cherche un smartphone 128 gigas pour prendre des photos de mes articles, neuf ou d'occasion, 90000 francs CFA maximum.",
+      "sha256": "071211461a16fd624126a95cea1b9f60f5ba45b4b59a4dde8c57509d7df2d4ff"
+    },
+    "spoken-036": {
+      "said": "Il nous faut du riz brisé pour un mois, 4 sacs de 25 kilos, avec 54000 francs CFA.",
+      "sha256": "6c4ea445233ffd2604dfc934529ee63763b583054cc16c853a31ee60c8daaaed"
+    },
+    "spoken-037": {
+      "said": "Notre école a besoin de 25 polos en coton, 100000 francs CFA en tout.",
+      "sha256": "440e84c8da6693f2384429614af0c1d11bf24378ff6433371e800465569468a7"
+    },
+    "spoken-038": {
+      "said": "Je cherche un téléviseur pas trop grand, 32 pouces, neuf, avec 85000 francs CFA.",
+      "sha256": "9b05a61450414df60bcf360e190a6e619e74620722fb5013f2a44a59fc20776a"
+    },
+    "spoken-039": {
+      "said": "Je voudrais 7 ventilateurs sur pied neufs, 160000 francs CFA pour l'ensemble.",
+      "sha256": "515c9cf1fbf59945d9efde8b3a057387be31f1191547067a5ec30afb851b6eeb"
+    },
+    "spoken-040": {
+      "said": "2 téléviseurs de 43 pouces à 300000 francs CFA maximum en tout.",
+      "sha256": "5cbbdd93b2d30a6b1b50cc026c9ca9c975b478f7b45ce42dcf2ab610ff0db94f"
+    },
+    "spoken-041": {
+      "said": "4 smartphones de 128 gigas pour 380000 francs CFA.",
+      "sha256": "7b911eb4d510ac6c4b814dea1f338dde704788a30ee58027aee4077d348e52bf"
+    },
+    "spoken-042": {
+      "said": "2 réfrigérateurs de 200 litres, budget total 420000 francs CFA.",
+      "sha256": "fff0125a621058269cbc667112cd6de554a9cf00722481807a3561971924b4bf"
+    },
+    "spoken-043": {
+      "said": "12 sacs de riz brisé de 50 kilos pour 270000 francs CFA.",
+      "sha256": "c133078fe5c8572bf14af7e3d13db542364a49cb60ce8bc4c6956422bf94e494"
+    },
+    "spoken-044": {
+      "said": "50 sacs de 50 kilos de ciment, 275000 francs CFA.",
+      "sha256": "f462d837662349b21a89da3d856e7833f05987b4cb4b74928a1b995f6495b791"
+    },
+    "spoken-045": {
+      "said": "5 bidons de 5 litres d'huile d'arachide, 35000 francs CFA.",
+      "sha256": "37d22873c614c51039c7b4b6b712a5a65fa6937d20ea6e88972d8ce6529eba28"
+    },
+    "spoken-046": {
+      "said": "20 bidons de 20 litres d'huile d'arachide, 480000 francs CFA.",
+      "sha256": "653558d0f93f4e531c071026543c5664b711ebfd32aefbe0230165eed366f424"
+    },
+    "spoken-047": {
+      "said": "200 sacs de ciment, 1100000 francs CFA maximum.",
+      "sha256": "e077f327d93f012943ac6895af2c9d857d65778a5a9c9d9224e1db299e739dbe"
+    },
+    "spoken-048": {
+      "said": "128 polos en coton pour 500000 francs CFA.",
+      "sha256": "ce73f354bda39d2130fb5d58b5400b0e070fb1143e152dec39b280e99bc880ed"
+    },
+    "spoken-049": {
+      "said": "Je veux 10 ventilateurs et j'ai 200000 francs CFA.",
+      "sha256": "eff732d2bd9f25c3bbf1948c923b799e87d1bfeb158f9d58aadadf30788e9e8f"
+    },
+    "spoken-050": {
+      "said": "2 smartphones de 64 gigas à moins de 100000 francs CFA les deux.",
+      "sha256": "9e8570580de53af37cf5a79bd883510e48351245c3ce6ca68e7fa54072572ce6"
+    },
+    "spoken-051": {
+      "said": "150000 francs CFA pour 3 bidons de 20 litres d'huile d'arachide et la livraison.",
+      "sha256": "37c8f87dbde456c6d4d1f8ae842dda6a6a797d76c115a8f56554f5d39843ff09"
+    },
+    "spoken-052": {
+      "said": "Budget de 1250000 francs CFA pour 7 réfrigérateurs.",
+      "sha256": "6b8ef99c951fc6e25f3491cd07e85a4c29249384eaa0fdd0058aad54a1a53fcc"
+    },
+    "spoken-053": {
+      "said": "Mon voisin a payé le sien 90000 francs CFA. Je cherche un smartphone 128 gigas.",
+      "sha256": "1377cb1089401b7cc2286a98bbd819caf2a1d9e375b135f8c48f395975b905b4"
+    },
+    "spoken-054": {
+      "said": "J'ai vu un téléviseur 43 pouces à 185000 francs CFA, c'est trop cher.",
+      "sha256": "bff848bef49b28b16a0a07f8a89468bf9afad521383fa927663e672e25c4bff9"
+    },
+    "spoken-055": {
+      "said": "Un téléviseur 32 pouces, pardon, 43 pouces.",
+      "sha256": "6742376df63b652f428cc8ed6ed7ba542034e6ffdbe96bd985f6fd6c2b610dcb"
+    },
+    "spoken-056": {
+      "said": "Un téléviseur à 120000, non, 140000 francs CFA maximum.",
+      "sha256": "ad52c5b95ab175432a4b8133a8be956d2f90a82b26ad4e09667d91b3c1ef54ea"
+    },
+    "spoken-057": {
+      "said": "Un réfrigérateur 100 litres, je veux dire 200 litres.",
+      "sha256": "f18bfe5b38e135cfff5d3edd0bc65ccb9bc8b00f8c21ec117fe1b00b4fa2ce41"
+    },
+    "spoken-058": {
+      "said": "Du riz brisé, 5 sacs, je corrige, 6 sacs.",
+      "sha256": "e757ed3113c2f1d3fe345873d88520a34a9e1af63d34e4958499535fc7066819"
+    },
+    "spoken-059": {
+      "said": "Mon budget est de 80000, disons 90000 francs CFA, pour un téléphone neuf.",
+      "sha256": "7d8fa5b580d178be19a713bc33c89ebb468df26f3512cc1075d7d0105ff9d4b6"
+    },
+    "spoken-060": {
+      "said": "Un téléviseur de 43 pouces minimum, 155000 francs CFA maximum.",
+      "sha256": "e987566f1386c587788b53bc02b913a56062eaf67c29b5c1b6076fd393dde901"
+    }
+  }
+}

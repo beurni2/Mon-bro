@@ -3,12 +3,15 @@
 // `evidence` branch. The words are the harness's own synthetic cases (FQ93), so a report can be published.
 
 import { withoutContactDetails } from "@monbro/domain/text";
+import { failureCode } from "../language.ts";
 import type { ActiveModel, ActivePrompt } from "../models.ts";
 import type { EvalCase, Family } from "./case.ts";
 import { COUNTS } from "./cases.ts";
 import {
+  countsOf,
   figuresOf,
   missedBy,
+  timesOf,
   type CaseScore,
   type Figure,
   type Figures,
@@ -16,6 +19,7 @@ import {
   type Share,
   type Times,
 } from "./score.ts";
+import { SPOKEN, type SpokenScore } from "./spoken.ts";
 
 /** Each figure's name, and its target in hundredths where ai §18.1 has one. */
 const FIGURES: readonly (readonly [figure: Figure, name: string, target?: number])[] = [
@@ -60,11 +64,23 @@ const PUBLISHED = [
 export const publishedScores = (scores: readonly CaseScore[]): Partial<CaseScore>[] =>
   scores.map((score) => Object.fromEntries(PUBLISHED.map((field) => [field, score[field]])));
 
+export const publishedSpoken = (scores: readonly SpokenScore[]): SpokenScore[] =>
+  scores.map(({ id, outcome, numbers: { right, of }, held, failed, latencyMs, audioMs, costUsdMicros }) => ({
+    id,
+    outcome,
+    numbers: { right, of },
+    ...(held === undefined ? {} : { held: held.filter((number) => typeof number === "number") }),
+    ...(failed === undefined ? {} : { failed: failureCode(failed) }),
+    latencyMs,
+    audioMs,
+    costUsdMicros,
+  }));
+
 export interface Reported {
   readonly id: string;
   readonly askedAt: string;
   readonly endedAt: string | null;
-  /** Why it stopped before its last case, in words; absent for a whole run. */
+  /** Why it stopped before its end, in words; absent for one that didn't. */
   readonly stopped?: string;
   /** The commit of the worker that read it, when it said. */
   readonly commit?: string;
@@ -72,6 +88,7 @@ export interface Reported {
   readonly prompts: readonly ActivePrompt[];
   readonly cases: readonly EvalCase[];
   readonly scores: readonly CaseScore[];
+  readonly spoken: readonly SpokenScore[];
 }
 
 /** `share` as a percentage to one decimal, rounded down, so none reads as a target it missed. */
@@ -137,8 +154,61 @@ function limitRows({ foundAt, besideAt, strayAt }: Figures): string[] {
   );
 }
 
-const codesOf = (counts: readonly CodeCount[]) =>
-  counts.length === 0 ? ["None."] : counts.map(([code, count]) => `- \`${code}\`: ${String(count)}`);
+const codesOf = (counts: readonly CodeCount[], none = "None.") =>
+  counts.length === 0 ? [none] : counts.map(([code, count]) => `- \`${code}\`: ${String(count)}`);
+
+const sum = (numbers: readonly number[]) => numbers.reduce((total, number) => total + number, 0);
+
+/** The recordings' part: ai §18.1's critical spoken values, apart from the written cases' figures (FQ97). */
+function speechOf(spoken: readonly SpokenScore[]): string[] {
+  const cut = "`ai_voice` was off, the month's AI budget was spent, or the run stopped.";
+  if (spoken.length === 0) return [`No recording was heard: ${cut}`];
+  const whole = spoken.length === SPOKEN.length;
+  const words = new Map(SPOKEN.map(({ id, said }) => [id, said.words]));
+  const numbers = {
+    right: sum(spoken.map((score) => score.numbers.right)),
+    of: sum(spoken.map((score) => score.numbers.of)),
+  };
+  const missed = publishedSpoken(spoken).filter(({ numbers: { right, of } }) => right < of);
+  const answered = spoken.filter((score) => score.outcome !== "unavailable");
+  const came = (outcome: SpokenScore["outcome"]) => spoken.filter((score) => score.outcome === outcome).length;
+  return [
+    `${String(spoken.length)} of ${String(SPOKEN.length)} recordings, of written cases said by \`espeak-ng\`, a machine voice (FQ97): they test the format, the call and the numbers. They say no brand or reference, which ai §11.2 counts as critical too, and nothing of the accents of Burkina Faso or informal speech, which FQ62's consented recordings will. ${String(came("heard"))} heard, ${String(came("unclear"))} without a word, ${String(came("unavailable"))} without an answer.`,
+    ...(whole ? [] : ["", `**The others weren't heard: ${cut}**`]),
+    "",
+    ...table(
+      ["Figure", "Result", "Target", "Met"],
+      [
+        row(
+          "Critical spoken values: prices, quantities and sizes",
+          counted(numbers),
+          "at least 98 %",
+          whole ? met(numbers, 98) : "-",
+        ),
+      ],
+    ),
+    "",
+    ...table(
+      ["Part, in milliseconds", "Median", "P95", "Target (ai §17.1)"],
+      [times("A transcription answered", timesOf(answered.map((score) => score.latencyMs)), "P95 under 5 000")],
+    ),
+    "",
+    `${dollars(sum(spoken.map((score) => score.costUsdMicros)))} for ${String(Math.ceil(sum(spoken.map((score) => score.audioMs)) / 1000))} seconds of sound, beside the cost below.`,
+    "",
+    ...codesOf(countsOf(publishedSpoken(spoken).flatMap((score) => score.failed ?? [])), "No call failed."),
+    ...(missed.length === 0
+      ? []
+      : [
+          "",
+          ...table(
+            ["Recording", "Words said", "Of its numbers", "Numbers the transcript holds"],
+            missed.map(({ id, numbers: { right, of }, held = [] }) =>
+              row(id, cell(words.get(id) ?? ""), `${String(right)} of ${String(of)}`, held.join(", ") || "-"),
+            ),
+          ),
+        ]),
+  ];
+}
 
 /** The run's report, in Markdown. */
 export function reportOf(run: Reported): string {
@@ -207,6 +277,10 @@ export function reportOf(run: Reported): string {
             limitRows(figures),
           ),
         ]),
+    "",
+    "## Speech",
+    "",
+    ...speechOf(run.spoken),
     "",
     "## Times, in milliseconds",
     "",
