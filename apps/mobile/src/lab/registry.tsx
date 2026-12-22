@@ -799,7 +799,8 @@ const history = (offline: boolean) =>
       onGap={noop}
       onCountOther={{ condition: "used", onPress: noop }}
       offline={offline}
-      stale={offline ? { refreshedAt: labServerTime, onRetry: noop } : null}
+      // F30 of part 6: read at 09:30.
+      stale={offline ? { refreshedAt: "2026-12-02T09:30:00.000Z", onRetry: noop } : null}
     />,
   );
 
