@@ -37,6 +37,8 @@ import { ICONS } from "../src/ui/Icon.tsx";
 import { color, font, touch, type } from "../src/ui/theme.ts";
 import { LabMark } from "../src/ui/Screen.tsx";
 import { ROOM, ROOM_MARGIN } from "../src/ui/Txt.tsx";
+import { BringToTop } from "../src/ui/a11y.ts";
+import { CheckRow } from "../src/ui/Choice.tsx";
 
 const noop = () => undefined;
 const code = (props: Partial<SignInCodeProps>) => (
@@ -1280,9 +1282,11 @@ describe("M07 and M11 (slice 6)", () => {
 
   test("F15 shows the product registered beside its catalog photo, or its labelled missing state; a proposal still a description shows none", async () => {
     await show("M07-proposition-refusee");
-    expect(within(screen.getByTestId("proposal-summary")).getByLabelText(tp("products.photoNoneSpoken"))).toBeTruthy();
+    const missing = tp("products.photoNoneSpokenOf", { kind: tp("products.photoKind.exact") });
+    expect(missing).toBe("Photo du catalogue, exacte, visuel non disponible");
+    expect(within(screen.getByTestId("proposal-summary")).getByLabelText(missing)).toBeTruthy();
     await show("M07-ma-proposition");
-    expect(within(screen.getByTestId("proposal-summary")).queryByLabelText(tp("products.photoNoneSpoken"))).toBeNull();
+    expect(within(screen.getByTestId("proposal-summary")).queryByLabelText(/^Photo du catalogue/u)).toBeNull();
   });
 
   test("the counts read as one each, the free stock last and in units: 'Stock libre, 15 unités'", async () => {
@@ -1795,7 +1799,7 @@ describe("B09's conversations rebuilt from handoff 4's part 3 (slice 8.3c)", () 
 
   test("the messages' corner is cut small on the author's side, a hidden one's edge dashed; the offer's way a button (F31, F32)", async () => {
     await show("B09-conversation-message-masque");
-    const [mine, theirs] = screen.getAllByTestId(/^thread-message-msg_[^-]+_\d+$/u);
+    const [mine, theirs] = screen.getAllByTestId(/^thread-bubble-msg_[^-]+_\d+$/u);
     if (!mine || !theirs) throw new Error("two messages");
     expect(StyleSheet.flatten(mine.props.style as StyleProp<ViewStyle>)).toMatchObject({
       borderRadius: 16,
@@ -2894,5 +2898,277 @@ describe("B03 offline and B29's zones as handoff 4's part 5 draws them (F23 to F
     expect(style("guest-city")).toMatchObject({ borderWidth: 2, borderColor: color.critical });
     expect(screen.getByText("Choisis ta ville pour continuer.")).toBeTruthy();
     expect(screen.getByTestId("guest-city").props.accessibilityLabel).toBe("Ville, Choisis ta ville");
+  });
+});
+
+describe("M05 and M06 as handoff 4's part 6 draws them (F09 to F22, R01)", () => {
+  const window = Dimensions.get("window");
+  const phone = (more: { height?: number; fontScale?: number } = {}) => {
+    Dimensions.set({ window: { ...window, width: 390, height: 844, fontScale: 1, ...more } });
+  };
+  // A 390 by 844 point phone at its own text size, as the frames are drawn.
+  beforeEach(() => {
+    phone();
+  });
+  afterEach(async () => {
+    await act(() => {
+      Dimensions.set({ window });
+    });
+  });
+
+  const flat = (node: TestInstance): ViewStyle & TextStyle =>
+    StyleSheet.flatten(node.props.style as StyleProp<ViewStyle & TextStyle>) ?? {};
+  const style = (id: string) => flat(screen.getByTestId(id));
+  const held = (id: string) =>
+    (screen.getByTestId(id).props.accessibilityState as { disabled?: boolean } | undefined)?.disabled === true;
+  /** A node's words with plain spaces. */
+  const plain = (node: TestInstance) => texts(node).map((one) => one.replace(/\s+/gu, " ").trim());
+  /** Whether `node` is inside the block named `id`. */
+  function inside(node: TestInstance, id: string): boolean {
+    for (let up = node.parent; up; up = up.parent) if (up.props.testID === id) return true;
+    return false;
+  }
+  /** The screen's ids in the order they're drawn, those asked for only. */
+  function order(root: TestInstance | null, wanted: readonly string[]): string[] {
+    if (!root) return [];
+    const id = root.props.testID as string | undefined;
+    const own = id !== undefined && wanted.includes(id) ? [id] : [];
+    return [...own, ...root.children.flatMap((child) => (typeof child === "string" ? [] : order(child, wanted)))];
+  }
+  const outlined = { borderColor: color.forest, backgroundColor: color.surface };
+  const primary = { backgroundColor: color.forest };
+  const bare = { borderColor: "transparent", backgroundColor: "transparent" };
+
+  test("F09: each lead's badge above its reference, its terms, and the product it matched without its registration's rows", async () => {
+    await show("M05-liste-etats");
+    const cards = screen.getAllByTestId(/^leads-item-/u);
+    expect(cards.map((card) => plain(within(card).getByTestId(/^leads-badge-/u)))).toEqual([
+      ["Offre envoyée"],
+      ["À reconfirmer"],
+      ["En pause"],
+      ["Demande indisponible"],
+    ]);
+    const [first, second] = cards;
+    if (!first || !second) throw new Error("two leads");
+    expect(within(first).getByTestId(/^leads-reference-/u).props.accessibilityLabel).toContain("R C H 7");
+    expect(within(first).getByText(tp("leads.yours"))).toBeTruthy();
+    expect(within(first).getByTestId(/^leads-match-/u)).toBeTruthy();
+    expect(within(first).queryByText(tp("leads.registration"))).toBeNull();
+    expect(within(second).queryByText(tp("leads.yours"))).toBeNull();
+    for (const open of screen.getAllByTestId(/^leads-open-/u)) expect(flat(open)).toMatchObject(outlined);
+  });
+
+  test("F10: the list kept on the phone, on the panel's own edge with the last refresh in plain words", async () => {
+    await show("M05-liste-hors-ligne");
+    expect(style("leads-stale").borderLeftColor).toBe(color.control);
+    expect(style("leads-retry")).toMatchObject(outlined);
+    expect(screen.getByTestId("leads-stale").props.accessibilityRole).toBe("alert");
+    expect(screen.getAllByTestId(/^leads-item-/u)).toHaveLength(1);
+  });
+
+  test("F11: a paused lead holds « Préparer une offre » under the reason, and nothing is docked", async () => {
+    const { root } = await show("M05-en-pause");
+    expect(order(root, ["lead-paused-panel", "lead-prepare-held", "lead-thread"])).toEqual([
+      "lead-paused-panel",
+      "lead-prepare-held",
+    ]);
+    expect(held("lead-prepare-held")).toBe(true);
+    expect(screen.queryByTestId("lead-prepare")).toBeNull();
+  });
+
+  test("F12, R01: the way back to Demandes, and the conversation above « Préparer une offre », in the dock under the branch's name", async () => {
+    await show("M05-demande-introuvable");
+    expect(screen.getByText("Maison Awa · Gounghin")).toBeTruthy();
+    expect(style("lead-back-list")).toMatchObject(primary);
+    const { root } = await show("M05-detail");
+    expect(order(root, ["lead-matches", "lead-thread", "lead-prepare"])).toEqual([
+      "lead-matches",
+      "lead-thread",
+      "lead-prepare",
+    ]);
+    expect(style("lead-thread")).toMatchObject(outlined);
+    expect(style("lead-prepare")).toMatchObject(primary);
+  });
+
+  test("F13: each refused field on the critical edge with its reason, the check's inside its group, and « Prévisualiser » held", async () => {
+    await show("M06-redaction-erreurs");
+    const reason = screen.getByTestId("offer-confirm-error");
+    expect(texts(reason)).toEqual(["Confirmez la disponibilité de ce produit."]);
+    expect(reason.parent && flat(reason.parent).borderColor).toBe(color.critical);
+    expect(screen.getByTestId("offer-confirm").props.accessibilityHint).toBe(
+      "Confirmez la disponibilité de ce produit.",
+    );
+    expect(texts(screen.getByTestId("offer-warranty-error"))).toEqual(["Choisissez une garantie."]);
+    expect(style("offer-warranty").borderColor).toBe(color.critical);
+    expect(style("offer-validity").borderColor).not.toBe(color.critical);
+    expect(held("offer-preview")).toBe(true);
+    // Nothing refused yet: the same fields, no edge, the preview free.
+    await show("M06-redaction");
+    expect(screen.queryByTestId("offer-confirm-error")).toBeNull();
+    expect(style("offer-warranty").borderColor).not.toBe(color.critical);
+    expect(held("offer-preview")).toBe(false);
+  });
+
+  test("a submit that refuses a box to tick brings its group into view and moves the reader to it; a later field waits its turn", async () => {
+    const focus = jest.spyOn(AccessibilityInfo, "sendAccessibilityEvent");
+    focus.mockClear();
+    const bring = jest.fn((block: unknown) => block);
+    const form = (attempt: number, more: { error?: string; first?: boolean } = {}) => (
+      <BringToTop.Provider value={bring}>
+        <CheckRow
+          label={tp("offers.compose.confirm")}
+          checked={false}
+          onPress={noop}
+          error={more.error}
+          attempt={attempt}
+          focusOnError={more.first ?? true}
+          testID="box"
+        />
+      </BringToTop.Provider>
+    );
+    const refused = "Confirmez la disponibilité de ce produit.";
+    const { rerender } = await render(form(0));
+    await rerender(form(0, { error: refused }));
+    // An error with no submit (the server's, or a field undone) moves nothing.
+    expect(bring).not.toHaveBeenCalled();
+    await rerender(form(1, { error: refused, first: false }));
+    expect(bring).not.toHaveBeenCalled();
+    expect(focus).not.toHaveBeenCalled();
+    await rerender(form(2, { error: refused }));
+    expect(bring).toHaveBeenCalledTimes(1);
+    expect(focus).toHaveBeenCalledTimes(1);
+    expect(focus.mock.calls[0]?.[1]).toBe("focus");
+    // The box takes the focus; what's brought is the group around it, its edge and its reason with it.
+    // (Never compare the instances whole: printing one walks the whole tree.)
+    type Drawn = { props: { testID?: string; children?: { props?: { testID?: string } }[] } };
+    expect((focus.mock.calls[0]?.[0] as unknown as Drawn).props.testID).toBe("box");
+    const parts = (bring.mock.calls[0]?.[0] as Drawn).props.children?.map((one) => one.props?.testID);
+    expect(parts).toEqual(["box", "box-error"]);
+    await rerender(form(3));
+    expect(focus).toHaveBeenCalledTimes(1);
+  });
+
+  test("F14: the conversation an outlined button under the offer; the withdrawal a text button under « Réviser mon offre »", async () => {
+    const { root } = await show("M06-offre-envoyee");
+    expect(order(root, ["offer-card", "offer-thread", "offer-revise", "offer-withdraw"])).toEqual([
+      "offer-card",
+      "offer-thread",
+      "offer-revise",
+      "offer-withdraw",
+    ]);
+    expect(style("offer-thread")).toMatchObject(outlined);
+    expect(style("offer-revise")).toMatchObject(primary);
+    expect(style("offer-withdraw")).toMatchObject(bare);
+    expect(screen.queryByTestId("offer-withdraw-ask")).toBeNull();
+  });
+
+  test("F15: the withdrawal asked in a sheet that names the branch, « Garder mon offre » outlined under it", async () => {
+    await show("M06-retrait-a-confirmer");
+    const sheet = within(screen.getByTestId("offer-withdraw-ask"));
+    expect(sheet.getByText(tp("offers.page.withdrawTitle"))).toBeTruthy();
+    expect(sheet.getByText(tp("offers.page.withdrawBody"))).toBeTruthy();
+    expect(sheet.getByText("Maison Awa · Gounghin")).toBeTruthy();
+    expect(style("offer-withdraw-confirm")).toMatchObject(primary);
+    expect(style("offer-withdraw-cancel")).toMatchObject(outlined);
+  });
+
+  test("F16, F17: a withdrawn offer's way back is docked; an expired one says its time, and is only revised", async () => {
+    await show("M06-offre-retiree");
+    expect(style("offer-leads")).toMatchObject(primary);
+    expect(screen.queryByTestId("offer-revise")).toBeNull();
+    expect(screen.queryByTestId("offer-withdraw")).toBeNull();
+    await show("M06-offre-expiree");
+    expect(plain(screen.getByTestId("offer-status"))[0]).toBe("Votre offre a expiré le 4 décembre à 18 h.");
+    expect(style("offer-revise")).toMatchObject(primary);
+    expect(screen.queryByTestId("offer-withdraw")).toBeNull();
+    // A declined offer keeps its link under the offer (F25 of handoff 3's part 2).
+    await show("M06-refusee");
+    expect(screen.getByTestId("offer-leads").props.accessibilityRole).toBe("link");
+  });
+
+  test("F18: each offer's card holds when it was sent and its own way in", async () => {
+    await show("M06-offres");
+    const opens = screen.getAllByTestId(/^offers-open-/u);
+    expect(opens).toHaveLength(5);
+    for (const open of opens) {
+      const id = String(open.props.testID).replace("offers-open-", "");
+      expect(inside(open, `offers-item-${id}`)).toBe(true);
+      expect(inside(screen.getByTestId(`offers-sent-${id}`), `offers-item-${id}`)).toBe(true);
+      expect(flat(open)).toMatchObject(outlined);
+    }
+    expect(screen.getByTestId("offers-sent-off_tv43").props.accessibilityLabel).toBe(
+      tp("offers.page.sentAt", { date: formatFullDateTime("2026-12-02T09:20:00.000Z") }),
+    );
+  });
+
+  test("F19: a closed conversation keeps its messages and says why it takes no more, with nothing docked", async () => {
+    await show("M06-conversation-fermee");
+    expect(screen.getAllByTestId(/^thread-bubble-/u)).toHaveLength(2);
+    expect(screen.getByTestId("thread-closed")).toBeTruthy();
+    expect(screen.queryByTestId("thread-field")).toBeNull();
+    expect(screen.queryByTestId("thread-send")).toBeNull();
+  });
+
+  test("F20: the report's button in the buyer's message, its panel naming the branch above a filled send, the reply away meanwhile", async () => {
+    await show("M06-conversation-signaler");
+    const [report] = screen.getAllByTestId(/^thread-report-msg/u);
+    if (!report) throw new Error("no report button");
+    const id = String(report.props.testID).replace("thread-report-", "");
+    expect(inside(report, `thread-bubble-${id}`)).toBe(true);
+    // Heard apart from the message, which is read in one.
+    expect(inside(report, `thread-message-${id}`)).toBe(false);
+    expect(screen.getAllByTestId(/^thread-report-msg/u)).toHaveLength(1);
+    const panel = within(screen.getByTestId("thread-report-panel"));
+    expect(panel.getByText("Maison Awa · Gounghin")).toBeTruthy();
+    expect(style("thread-report-send")).toMatchObject(primary);
+    expect(style("thread-report-cancel")).toMatchObject(bare);
+    expect(screen.queryByTestId("thread-field")).toBeNull();
+    expect(screen.queryByTestId("thread-send")).toBeNull();
+  });
+
+  test("F21: a report nobody knows the end of: the panel says so on its own edge, and only « Réessayer » goes on", async () => {
+    await show("M06-conversation-signalement-non-confirme");
+    expect(style("thread-report-stopped").borderLeftColor).toBe(color.critical);
+    expect(style("thread-report-retry")).toMatchObject(outlined);
+    expect(held("thread-report-retry")).toBe(false);
+    expect(held("thread-report-send")).toBe(true);
+    expect(held("thread-report-cancel")).toBe(true);
+    expect(held("thread-report-reason-other")).toBe(true);
+    // The buyer's own panel stays as part 3 drew it: no filled send, no branch named.
+    await show("B09-conversation-signaler");
+    expect(style("thread-report-send")).not.toMatchObject(primary);
+    expect(within(screen.getByTestId("thread-report-panel")).queryByText("Maison Awa · Gounghin")).toBeNull();
+  });
+
+  test("F22: the reply in the dock with its send, the branch named above; in the body on a short window or at large text", async () => {
+    const { root } = await show("M06-conversation-sans-offre");
+    const place = () => order(root, ["thread-field", "thread-send"]);
+    expect(place()).toEqual(["thread-field", "thread-send"]);
+    const docked = () => {
+      const send = screen.getByTestId("thread-send");
+      const field = screen.getByTestId("thread-field");
+      const above: TestInstance[] = [];
+      for (let up = send.parent; up; up = up.parent) above.push(up);
+      // The nearest block that holds both: the dock, or the whole screen.
+      for (let up = field.parent; up; up = up.parent)
+        if (above.includes(up)) return up.props.testID !== "thread" && !holds(up, "thread-card");
+      return false;
+    };
+    const holds = (node: TestInstance, id: string): boolean =>
+      node.props.testID === id || node.children.some((child) => typeof child !== "string" && holds(child, id));
+    expect(docked()).toBe(true);
+    expect(screen.queryByTestId("thread-rows")).toBeNull();
+    await act(() => {
+      phone({ height: 667 });
+    });
+    expect(docked()).toBe(false);
+    await act(() => {
+      phone({ fontScale: 2 });
+    });
+    expect(docked()).toBe(false);
+    await act(() => {
+      phone();
+    });
+    expect(docked()).toBe(true);
   });
 });

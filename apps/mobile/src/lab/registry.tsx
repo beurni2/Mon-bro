@@ -461,7 +461,7 @@ const leadsList = (items: readonly OwnLead[], offline = false) =>
       header={awaHeader}
       role={vente}
       zone={fixtures.pro.branch}
-      items={items.map((one) => leadCardOf(one, labLeads.registrations, labLeads.serverTime))}
+      items={items.map((one) => leadCardOf(one, labLeads.serverTime))}
       stale={offline ? { refreshedAt: labLeads.serverTime, onRetry: noop } : null}
       onOpen={noop}
       offline={offline}
@@ -498,6 +498,7 @@ const offerCompose = (fields: OfferFields, errors: OfferErrors = {}, guide?: Com
       view={composeOf(labLeads.open, labLeads.registrations, labOffers.stock, fields, [], labNow)}
       fields={fields}
       errors={errors}
+      refused={Object.keys(errors).length > 0}
       attempt={0}
       open={null}
       onOpen={noop}
@@ -617,6 +618,8 @@ const offerPage = (
       onWithdraw={noop}
       onKeep={noop}
       onLeads={noop}
+      // As OfferPageFlow gives it: an offer that ended has its thread only once one was opened.
+      onConversation={offer.state === "ended" ? undefined : noop}
       offline={false}
     />,
   );
@@ -1693,7 +1696,7 @@ type LabReport = {
   doubt?: boolean;
   failures?: Parameters<typeof reportView>[3];
 };
-const labReport = (words: ReportWords, state: LabReport = {}, retryAlone = false) => {
+const labReport = (words: ReportWords, state: LabReport = {}) => {
   const flow: ReportFlow = {
     reported: state.reported ?? [],
     thanked: state.thanked ?? null,
@@ -1708,7 +1711,7 @@ const labReport = (words: ReportWords, state: LabReport = {}, retryAlone = false
     cancel: noop,
     submit: () => Promise.resolve(null),
   };
-  return reportView(flow, words, true, state.failures ?? {}, noop, noop, retryAlone);
+  return reportView(flow, words, true, state.failures ?? {}, noop, noop);
 };
 const buyerThread = (
   lines: readonly ThreadLine[] | null,
@@ -1752,7 +1755,7 @@ const buyerThread = (
             : null
         }
         stopped={more.stopped ?? null}
-        report={ready && lines ? labReport(buyerReportWords(), more.report, true) : null}
+        report={ready && lines ? labReport(buyerReportWords(), more.report) : null}
         backToRequest={ready && more.byThread ? { label: tb("thread.backRequest"), onPress: noop } : null}
       />
     </WithTabs>
@@ -2453,7 +2456,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M05-liste": () => leadsList(labLeads.list),
   "M05-liste-etats": () => leadsList(labLeads.states),
   "M05-liste-etats-bas": () => atEnd(leadsList(labLeads.states)),
-  "M05-liste-hors-ligne": () => leadsList(labLeads.list, true),
+  "M05-liste-hors-ligne": () => leadsList(labLeads.states.slice(0, 1), true),
   "M05-detail": () => leadPage(labLeads.open, null),
   "M05-detail-bas": () => atEnd(leadPage(labLeads.open, null)),
   "M05-a-reconfirmer": () => leadPage(labLeads.reconfirm, labLeads.offerToReconfirm),
@@ -2471,7 +2474,8 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   ),
   "M06-redaction": () => offerCompose(labOffers.fields),
   "M06-redaction-bas": () => atEnd(offerCompose(labOffers.fields)),
-  "M06-redaction-erreurs": () => atEnd(offerCompose(unfilled, unfilledErrors)),
+  "M06-redaction-erreurs": () => offerCompose(unfilled, unfilledErrors),
+  "M06-redaction-erreurs-bas": () => atEnd(offerCompose(unfilled, unfilledErrors)),
   "M06-apercu-acheteur": () => offerPreview(),
   "M06-apercu-acheteur-bas": () => atEnd(offerPreview()),
   "M06-offre-envoyee": () =>
@@ -2479,9 +2483,9 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M06-a-reconfirmer": () => offerPage(labLeads.offerToReconfirm, labLeads.reconfirm),
   "M06-a-reconfirmer-bas": () => atEnd(offerPage(labLeads.offerToReconfirm, labLeads.reconfirm)),
   "M06-refusee": () => offerPage(labOffers.declined, labLeads.answered),
-  "M06-retrait-a-confirmer": () => atEnd(offerPage(labLeads.offer, labLeads.answered, { asking: true })),
+  "M06-retrait-a-confirmer": () => offerPage(labLeads.offer, labLeads.answered, { asking: true }),
   "M06-offre-retiree": () => offerPage(labOffers.withdrawn, labLeads.answered),
-  "M06-offre-expiree": () => offerPage(labOffers.expired, labLeads.answered),
+  "M06-offre-expiree": () => offerPage(labOffers.expired, labOffers.expiredLead),
   "M06-offres": () => offersList(),
   "M06-conversation": () => proThread(labThread.answered),
   "M06-conversation-bas": () => atEnd(proThread(labThread.answered)),

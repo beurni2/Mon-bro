@@ -45,6 +45,8 @@ type Props = {
   multiline?: boolean | undefined;
   /** 112 points before it grows, where a note has 96 (part 5's F11 to F14: B24's comment). */
   tall?: boolean | undefined;
+  /** A multiline field in a dock: it grows to four lines, then scrolls its words. */
+  bounded?: boolean | undefined;
   /** The unit written after what's typed, inside the field ("F CFA", "pouces"). */
   suffix?: string | undefined;
   /** The hint stays under the error, as F09 draws it. */
@@ -79,6 +81,7 @@ export function TextField({
   spoken,
   multiline,
   tall,
+  bounded,
   suffix,
   hintWithError,
   note,
@@ -131,7 +134,7 @@ export function TextField({
             {...(heard ? {} : { accessibilityLabelledBy: labelId })}
             accessibilityHint={error && hintWithError && hint ? `${error} ${hint}` : (error ?? hint)}
             multiline={multiline}
-            {...(multiline ? { textAlignVertical: "top" as const, scrollEnabled: false } : {})}
+            {...(multiline ? { textAlignVertical: "top" as const, scrollEnabled: bounded === true } : {})}
             style={
               suffix
                 ? [styles.input, styles.figures]
@@ -140,6 +143,7 @@ export function TextField({
                     styles.input,
                     multiline && styles.multiline,
                     tall && styles.tall,
+                    bounded && styles.bounded,
                     held ? styles.held : null,
                     error ? styles.invalid : null,
                   ]
@@ -276,6 +280,7 @@ const styles = StyleSheet.create({
   held: { borderStyle: "dashed", backgroundColor: color.cream },
   multiline: { minHeight: 96 },
   tall: { minHeight: 112 },
+  bounded: { maxHeight: 128 },
   // A field with its unit: the figures as wide as they are, the unit after them, the whole box
   // focusing the field.
   unitRow: { gap: 4, paddingHorizontal: 16 },

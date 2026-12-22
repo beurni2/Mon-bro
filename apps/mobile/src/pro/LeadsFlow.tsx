@@ -63,7 +63,6 @@ export function LeadsHome() {
     enabled: branchId !== "" && allowed,
   });
   useLost(leads.error);
-  const registrations = useRegistrations(allowed ? branchId : "");
 
   const gate = useGate(context, "leads-waiting");
   if (gate || !active) return gate;
@@ -93,7 +92,7 @@ export function LeadsHome() {
       header={header}
       role={rolesLine(active.roles)}
       zone={active.branch.zone.name}
-      items={read ? read.data.items.map((lead) => leadCardOf(lead, registrations.data?.data.items ?? null, now)) : null}
+      items={read ? read.data.items.map((lead) => leadCardOf(lead, now)) : null}
       stopped={read ? null : stopOf(leads, () => void leads.refetch())}
       stale={read && (!online || leads.isError) ? { refreshedAt: read.at, onRetry: () => void leads.refetch() } : null}
       onOpen={(id) => {

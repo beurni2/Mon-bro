@@ -724,6 +724,7 @@
     "photoNone": "Visuel non disponible",
     "photoSpokenOf": "{alt}. Photo du catalogue, {kind}",
     "photoNoneSpoken": "Photo du catalogue, visuel non disponible",
+    "photoNoneSpokenOf": "Photo du catalogue, {kind}, visuel non disponible",
     "sold": "État vendu",
     "availabilityLabel": "Disponibilité",
     "availabilityOf": "Disponibilité de {title}",

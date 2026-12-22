@@ -256,7 +256,7 @@ test("B09's states each sit beside their own frame (app/st2-offers-compare)", ()
   // components here; handoff 4's part 3 drew them (app/st2a-frames-offers, below).
 });
 
-test("B09's and M06's conversations sit beside their frames; their other states are built from components (app/st2-offers-threads)", () => {
+test("B09's and M06's conversations sit beside their frames; their other states were built from components (app/st2-offers-threads)", () => {
   const framed: [string, string][] = [
     ["B09-conversation", "B09-conversation"],
     ["B09-conversation-bas", "B09-conversation"],
@@ -266,9 +266,9 @@ test("B09's and M06's conversations sit beside their frames; their other states 
   ];
   for (const [id, frame] of framed)
     expect(STATES.find((s) => s.id === id)?.reference).toBe(`design/reference/screens/${frame}.png`);
-  // B09's closed, hidden, contact, not confirmed and not there were built from components here;
-  // handoff 4's part 3 drew them (app/st2a-frames-conversations, below).
-  expect(STATES.find((s) => s.id === "M06-conversation-fermee")?.reference).toBeUndefined();
+  // B09's closed, hidden, contact, not confirmed and not there, and M06's closed, were built from
+  // components here; handoff 4's parts 3 and 6 drew them (app/st2a-frames-conversations,
+  // app/st2a-frames-pro-requests, below).
 });
 
 test("Accueil's pickup due today and Mes réservations sit beside their frames (app/st2-my-reservations; the history and the list kept offline since app/st2a-frames-pickup)", () => {
@@ -442,6 +442,31 @@ test("B22's reservation, history and list kept offline and B23's new code, cance
     "B23-nouveau-code-non-confirme",
     "B23-annulee",
     "B23-introuvable",
+  ]) {
+    const frame = `design/reference/screens/${id.replace(/-bas$/u, "")}.png`;
+    expect([id, STATES.find((s) => s.id === id)?.reference]).toEqual([id, frame]);
+  }
+});
+
+test("M05's list states and M06's form, offer and conversation states are rebuilt from handoff 4's part 6, each beside its own frame (app/st2a-frames-pro-requests)", () => {
+  for (const id of [
+    "M05-liste-etats",
+    "M05-liste-etats-bas",
+    "M05-liste-hors-ligne",
+    "M05-en-pause",
+    "M05-demande-introuvable",
+    "M06-redaction-erreurs",
+    "M06-redaction-erreurs-bas",
+    "M06-offre-envoyee",
+    "M06-retrait-a-confirmer",
+    "M06-offre-retiree",
+    "M06-offre-expiree",
+    "M06-offres",
+    "M06-conversation-fermee",
+    "M06-conversation-sans-offre",
+    "M06-conversation-signaler",
+    "M06-conversation-signaler-bas",
+    "M06-conversation-signalement-non-confirme",
   ]) {
     const frame = `design/reference/screens/${id.replace(/-bas$/u, "")}.png`;
     expect([id, STATES.find((s) => s.id === id)?.reference]).toEqual([id, frame]);

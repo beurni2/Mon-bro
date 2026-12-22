@@ -207,6 +207,7 @@ export function ProStalePanel({ stale, id }: { stale: ProStale; id: string }) {
   return (
     <FailurePanel
       tone="wait"
+      look="outlined"
       icon="offline"
       title={tp("stopped.staleTitle")}
       when={
@@ -245,6 +246,7 @@ export function ProWaiting({
       {stopped ? (
         <FailurePanel
           tone="stopped"
+          look="outlined"
           icon={stopped.kind === "offline" ? "offline" : "warning"}
           title={tp(stopped.kind === "offline" ? "stopped.offlineTitle" : "stopped.unavailableTitle")}
           retry={{ label: tp("stopped.retry"), onPress: stopped.retry, testID: "pro-retry" }}
