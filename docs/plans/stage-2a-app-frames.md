@@ -275,6 +275,8 @@ Part 5's F23 to F27: B03's step 2 when its zones can't be read, and B29's prefer
 | F26 | B29 / Zones d'invité | The lead in the secondary line close under the title; the city, the search and the count as F24's. |
 | F27 | B29 / Hors connexion | The offline notice in part 3's look, « Réessayer » outlined, with F27's words « Ces informations sont celles de ta dernière actualisation. » (B22's own, `pickup.offlineBody`), where it said Accueil's. Its zones opened with their list never read (the notes: the failure rather than made-up choices): the failure's notice right under Mes zones' card, where it came after every card below it, and in a guest's zones before the line on this phone. |
 
+The room after a row's words (8.5b's `ROOM`, against Android's lost last word) is smaller here, as PR #258 promised: 6 points inside the words' text (`src/ui/Txt.tsx` `Room`), so a value on two lines ends on its rule and « Activation du service » keeps one line at 320 points; Mes préférences' card takes it for a name.
+
 A city or a list that couldn't be read no longer says « Chargement… » in the city's field: nothing is loading, and the notice says why; the city already known shows its name. No new words.
 
 **Not changed:** B03's steps 1 and 3, the guest's choices restored and the inactive city, but for the failure's notice; the city's field in step 1 and in M01; F17's question; the zones' boxes (sheet 05's, 56 points a row, where part 5 draws 48); B29 / Transcription vocale. B07's and B08's zones to add share the search: held too when the city's other zones couldn't be read, no correction by the keyboard.

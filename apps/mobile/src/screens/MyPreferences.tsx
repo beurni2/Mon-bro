@@ -29,7 +29,7 @@ import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { TextField } from "../ui/TextField.tsx";
 import { color, hairline, radius } from "../ui/theme.ts";
-import { Txt } from "../ui/Txt.tsx";
+import { HANG, Room, ROOM_MARGIN, Txt } from "../ui/Txt.tsx";
 import { CityPicker, ZoneBoxes, type CityPickerProps, type ZoneBoxesProps } from "./Places.tsx";
 import { Action, Count, Frame, StoppedPanel, type Frame as FrameProps, type Stopped } from "./Preferences.tsx";
 import { StalePanel, type Stale } from "./Stale.tsx";
@@ -85,6 +85,8 @@ function Row({ label, value, last, spoken }: { label: string; value: string; las
       <Txt variant="sub">{label}</Txt>
       <Txt variant="strong" style={styles.value}>
         {value}
+        <Room />
+        {HANG}
       </Txt>
     </View>
   );
@@ -395,7 +397,7 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   rule: { borderBottomWidth: 1, borderBottomColor: hairline.card },
-  value: { flexShrink: 1, textAlign: "right" },
+  value: { flexShrink: 1, textAlign: "right", marginRight: ROOM_MARGIN },
   archived: { gap: 8 },
   major: { gap: 6 },
   sheet: {

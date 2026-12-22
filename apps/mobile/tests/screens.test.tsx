@@ -2247,10 +2247,10 @@ describe("B24 as handoff 4's part 5 draws it (F11 to F22)", () => {
   /** Whether a node or one under it is an icon (an SVG). */
   const holdsIcon = (node: TestInstance): boolean =>
     node.type === "RNSVGSvgView" || node.children.some((child) => typeof child !== "string" && holdsIcon(child));
-  /** The Text nodes under a node, in order. */
+  /** The texts under a node, each whole: the room at a text's end is inside it, not one of its own. */
   function textNodes(node: TestInstance): TestInstance[] {
-    const own = node.type === "Text" ? [node] : [];
-    return [...own, ...node.children.flatMap((child) => (typeof child === "string" ? [] : textNodes(child)))];
+    if (node.type === "Text") return [node];
+    return node.children.flatMap((child) => (typeof child === "string" ? [] : textNodes(child)));
   }
   /** The testIDs under a node, in the order they're drawn. */
   function ids(node: TestInstance): string[] {
@@ -2286,7 +2286,7 @@ describe("B24 as handoff 4's part 5 draws it (F11 to F22)", () => {
     expect(included && texts(included)).toEqual(["Frais déjà inclus dans ce montant."]);
     expect(included && flat(included)).toMatchObject({ color: color.cream, fontSize: type.secondary.fontSize });
     const [feeLabel, feeAmount] = textNodes(screen.getByTestId("receipt-fee-0"));
-    expect(feeLabel && texts(feeLabel)).toEqual([`Frais · Installation${ROOM}`]);
+    expect(feeLabel && texts(feeLabel)).toEqual(["Frais · Installation", ROOM]);
     expect(feeLabel && flat(feeLabel)).toMatchObject({ fontSize: type.secondary.fontSize, flex: 1 });
     // The amount never breaks: the label takes more lines (part 5's V02).
     expect(feeAmount && flat(feeAmount)).toMatchObject({ fontFamily: font.bold, flexShrink: 0 });
@@ -2295,22 +2295,25 @@ describe("B24 as handoff 4's part 5 draws it (F11 to F22)", () => {
     const [variantLabel, variantValue] = textNodes(screen.getByTestId("receipt-variant"));
     expect(variantLabel && flat(variantLabel).flexShrink).toBe(0);
     expect(variantValue && flat(variantValue)).toMatchObject({ flex: 1, textAlign: "right" });
-    // Each value with its room (`ROOM`), given back at the right edge: within a pixel of its box the
+    // Each value with its room (`Room`), given back at the right edge: within a pixel of its box the
     // variant lost « neuf » on Android. The row's gap keeps both on one line at 390.
-    expect(texts(screen.getByTestId("receipt-warranty"))).toEqual([
-      `${tb("receipt.warranty")}\u200A`,
-      `12 mois${ROOM}`,
-    ]);
-    expect(variantValue && texts(variantValue).join("").endsWith(`neuf${ROOM}`)).toBe(true);
+    expect(texts(screen.getByTestId("receipt-warranty"))).toEqual([`${tb("receipt.warranty")}\u200A`, "12 mois", ROOM]);
+    const [words, room] = variantValue ? texts(variantValue) : [];
+    expect([words?.endsWith("neuf"), room]).toEqual([true, ROOM]);
     expect(style("receipt-variant").gap).toBe(8);
+    // The narrow no-break space is 0.12 em in Source Sans 3: at its 6 points, wider than the 0.48 a
+    // bold « f » leans past its own at the body's 16, and no wider than the row gives back.
+    const small = variantValue?.children.find((child) => typeof child !== "string");
+    expect(small && typeof small !== "string" && flat(small).fontSize).toBe(6);
     expect(variantValue && flat(variantValue).marginRight).toBe(ROOM_MARGIN);
+    expect(ROOM_MARGIN).toBeCloseTo(-0.12 * 6);
     expect(ROOM).toBe("\u202F");
   });
 
   test("V02: a fee's long label whole, its amount never broken", async () => {
     await show("B24-frais-libelle-long");
     const [label, amount] = textNodes(screen.getByTestId("receipt-fee-0"));
-    expect(label && texts(label)).toEqual([`Frais · Installation et réglage du téléviseur${ROOM}`]);
+    expect(label && texts(label)).toEqual(["Frais · Installation et réglage du téléviseur", ROOM]);
     expect(label?.props.numberOfLines).toBeUndefined();
     expect(label && flat(label).flex).toBe(1);
     expect(amount && flat(amount).flexShrink).toBe(0);
@@ -2588,6 +2591,14 @@ describe("B03 offline and B29's zones as handoff 4's part 5 draws them (F23 to F
     expect(style("settings-edit-name")).toMatchObject({ ...bare, justifyContent: "center" });
     expect(icons(screen.getByTestId("settings-edit-name"))).toBe(0);
     expect(screen.queryByTestId("settings-edit-zones")).toBeNull();
+  });
+
+  test("Mes préférences' card: a name from data keeps its last word on Android, its end on the rule", async () => {
+    await show("B29-mes-zones");
+    const value = screen.getByText("Ben");
+    // The box is only as wide as its words: the hair space too (`HANG`).
+    expect(texts(value)).toEqual(["Ben\u200A", ROOM]);
+    expect(flat(value)).toMatchObject({ textAlign: "right", marginRight: ROOM_MARGIN });
   });
 
   test("F25: the zone no longer offered is a heading under the ones kept, then « Modifier mes zones » as a text button", async () => {
