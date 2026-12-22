@@ -22,6 +22,7 @@ import {
   type StaffCommand,
 } from "@monbro/api";
 import type postgres from "postgres";
+import { aiEval } from "./ai-eval.ts";
 import { checkCloudflareKeys, cloudflareKeys } from "./ai-keys.ts";
 import { runBootstrap } from "./bootstrap.ts";
 import { devClock, instantMicroseconds, instantText } from "./dev-clock.ts";
@@ -399,6 +400,30 @@ const aiKeysScript: Script = {
   },
 };
 
+const aiEvalScript: Script = {
+  about:
+    "ask dev's worker for a run of the AI evaluation's synthetic cases, wait for it, and write its report (--out <folder>; --run <id> takes up one asked before; ai §18.1, FQ93)",
+  async run(ctx) {
+    const { out, run } = optionsOf(ctx.args, { out: { type: "string" }, run: { type: "string" } }, "ai-eval");
+    if (out === undefined || out === "") throw new OpsError("ai-eval: --out takes the folder the report goes in");
+    if (run !== undefined && !/^aev_[A-Za-z0-9_-]{1,60}$/u.test(run)) {
+      throw new OpsError("ai-eval: --run takes a run's id, aev_…");
+    }
+    const db = devDatabase(ctx);
+    await asApp(ctx, "ai-eval", db.appUrl, (sql) =>
+      aiEval({
+        sql,
+        out,
+        run,
+        sleep: sleepOf(ctx),
+        say: (line) => {
+          ctx.say(`ai-eval: ${line}`);
+        },
+      }),
+    );
+  },
+};
+
 /**
  * The `position`-th number of DEV_TEST_CODES, from 1. The staff number comes from the secret, by its
  * position, never from an input: a workflow's inputs are public in a public repository (T13).
@@ -523,6 +548,7 @@ const deployScript: Script = {
 
 /** Every script, by the name it's run with. */
 export const SCRIPTS: Readonly<Record<string, Script>> = {
+  "ai-eval": aiEvalScript,
   "ai-keys": aiKeysScript,
   bootstrap: bootstrapScript,
   deploy: deployScript,

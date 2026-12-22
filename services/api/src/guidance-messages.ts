@@ -17,9 +17,9 @@ import { afterReply } from "./after-reply.ts";
 import { problem, type ErrorFacts } from "./answers.ts";
 import { withoutAmounts } from "./ai/amounts.ts";
 import { recordUsage, type Usage, type UsageOutcome } from "./ai/budget.ts";
-import { embedWithin, EmbeddingFailure, validVector, vectorText } from "./ai/embedding.ts";
+import { embedWithin, EmbeddingFailure, validVector, vectorText, type EmbeddingAdapter } from "./ai/embedding.ts";
 import { interpretWithin, ModelFailure, type LanguageAnswer } from "./ai/language.ts";
-import { ACTIVE_PROMPTS, type AiMode } from "./ai/models.ts";
+import { ACTIVE_PROMPTS, type ActiveModel, type AiMode } from "./ai/models.ts";
 import { cacheKey, callOf, type ContextCategory, type ContextProduct } from "./ai/prompts.ts";
 import { queryKey, queryText } from "./ai/query.ts";
 import { chosen, ENDED, type Sourced, type Step } from "./ai/sessions.ts";
@@ -788,6 +788,50 @@ async function leaseCall<T, C, I, H>(
 }
 
 /**
+ * Whether words may be embedded for the search by meaning at `at`: `ai_embeddings` on, the month not stopped
+ * (T69), and `model` the one the index serves.
+ */
+export async function meaningServed(tx: postgres.TransactionSql, model: ActiveModel, at: string): Promise<boolean> {
+  const [state] = await tx<{ on: boolean; serving: boolean }[]>`
+    SELECT app.ai_available('ai_embeddings', ${at}) AS on,
+           EXISTS (SELECT 1 FROM app.catalog_reindex WHERE id = 'catalog' AND serving_model = ${model.model})
+             AS serving`;
+  return state?.on === true && state.serving;
+}
+
+/** An embedding call's usage, counted to the mode whose words it embeds. */
+const embeddingUsage = (
+  mode: AiMode,
+  model: ActiveModel,
+  inputTokens: number,
+  latencyMs: number,
+  outcome: UsageOutcome,
+): Usage => ({ mode, model, versions: null, inputTokens, outputTokens: 0, audioMs: 0, latencyMs, outcome });
+
+/**
+ * The vector of `text`, words without contact details or amounts (`queryText`), its call made with no
+ * transaction open (T24, T55) and its usage added to `usages`; null when it fails or takes too long.
+ */
+export async function queryVector(
+  embedding: EmbeddingAdapter,
+  mode: AiMode,
+  text: string,
+  usages: Usage[],
+): Promise<number[] | null> {
+  const started = performance.now();
+  const latency = () => Math.round(performance.now() - started);
+  try {
+    const made = await embedWithin(embedding, text, QUERY_EMBEDDING_TIMEOUT_MS);
+    usages.push(embeddingUsage(mode, embedding.model, made.inputTokens, latency(), "ok"));
+    return made.vector;
+  } catch (error) {
+    const timedOut = error instanceof EmbeddingFailure && error.kind === "timed_out";
+    usages.push(embeddingUsage(mode, embedding.model, 0, latency(), timedOut ? "timeout" : "error"));
+    return null;
+  }
+}
+
+/**
  * The query's vector, then the context (part 3 of docs/plans/stage-2a-retrieval.md; ai §6.2): with
  * `ai_embeddings` on, the month not stopped and the API's embedding model the serving one, the words
  * without their amounts (./ai/query.ts `queryText`, T8, T68) are embedded with no transaction open (T24,
@@ -811,11 +855,7 @@ async function prepared<T, C, I, H>(
       ? null
       : await deps.sql.begin(async (tx) => {
           const at = pgInstant((await deps.clock.sample(tx)).epochMicroseconds);
-          const [state] = await tx<{ on: boolean; serving: boolean }[]>`
-            SELECT app.ai_available('ai_embeddings', ${at}) AS on,
-                   EXISTS (SELECT 1 FROM app.catalog_reindex WHERE id = 'catalog' AND serving_model = ${model.model})
-                     AS serving`;
-          if (state?.on !== true || !state.serving) return null;
+          if (!(await meaningServed(tx, model, at))) return null;
           const [hit] = await tx<{ answer: { vector?: unknown } }[]>`
             SELECT answer FROM app.ai_cache
             WHERE key = ${vectorKey} AND user_id = ${owner.userId} AND session_id = ${owner.sessionId}
@@ -825,30 +865,12 @@ async function prepared<T, C, I, H>(
   let vector: number[] | null = null;
   let fresh = false;
   if (kept !== null) {
-    const used = (inputTokens: number, latencyMs: number, outcome: UsageOutcome): Usage => ({
-      mode: mode.mode,
-      model,
-      versions: null,
-      inputTokens,
-      outputTokens: 0,
-      audioMs: 0,
-      latencyMs,
-      outcome,
-    });
     if (kept.vector !== null) {
       vector = kept.vector;
-      usages.push(used(0, 0, "cache_hit"));
+      usages.push(embeddingUsage(mode.mode, model, 0, 0, "cache_hit"));
     } else {
-      const started = performance.now();
-      try {
-        const made = await embedWithin(deps.embedding, text, QUERY_EMBEDDING_TIMEOUT_MS);
-        vector = made.vector;
-        fresh = true;
-        usages.push(used(made.inputTokens, Math.round(performance.now() - started), "ok"));
-      } catch (error) {
-        const timedOut = error instanceof EmbeddingFailure && error.kind === "timed_out";
-        usages.push(used(0, Math.round(performance.now() - started), timedOut ? "timeout" : "error"));
-      }
+      vector = await queryVector(deps.embedding, mode.mode, text, usages);
+      fresh = vector !== null;
     }
   }
   return deps.sql.begin(async (tx) => {

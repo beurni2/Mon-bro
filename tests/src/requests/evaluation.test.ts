@@ -8,14 +8,17 @@
 import { join } from "node:path";
 import { prepareClock } from "@monbro/api";
 import {
+  BY_ITSELF,
   CASES,
   categoriesNamed,
   categoriesOf,
   evaluated,
+  fakeEmbedding,
   fakeLanguage,
   figuresOf,
   inputsOf,
   lookedFor,
+  missedBy,
   namedProducts,
   numbersIn,
   scoreOf,
@@ -127,22 +130,13 @@ async function run(cases: readonly EvalCase[], language: (each: EvalCase) => Lan
     const within: EvalDeps["within"] = (body) => body(tx);
     const scores: CaseScore[] = [];
     for (const each of cases) {
-      scores.push(scoreOf(each, await evaluated({ clock, language: language(each), within }, each)));
+      scores.push(
+        scoreOf(each, await evaluated({ clock, language: language(each), embedding: fakeEmbedding(), within }, each)),
+      );
     }
     return scores;
   });
 }
-
-/** What a score got wrong, by name. */
-const wrong = (score: CaseScore): string[] => [
-  ...(score.outcome === "read" ? [] : [score.outcome]),
-  ...(["category", "budget", "question", "direct", "recall", "valid", "firstValid"] as const).filter(
-    (part) => score[part] === false,
-  ),
-  ...(score.mandatory.right === score.mandatory.of ? [] : ["mandatory"]),
-  ...score.invented.map((name) => `invented ${name}`),
-  ...score.proposed.map((name) => `proposed ${name}`),
-];
 
 /**
  * What a right reading still can't get, and why: not a wrong label, but something the context or the server's
@@ -152,7 +146,7 @@ const BEYOND: Readonly<Record<string, readonly string[]>> = {
   // « tv » is two letters: no word looked up by, so no schema, until Studio's vocabulary holds the term.
   "local_vocabulary-006": ["mandatory"],
   "numerical-089": ["mandatory"],
-  // A spelling no entry has: the vocabulary, or the search by meaning, which this run leaves out.
+  // A spelling no entry has: the vocabulary, or the search by meaning, which is off here (ai_embeddings).
   "local_vocabulary-046": ["mandatory"],
   // « 35 = 190 000 » has a phone number's eight digits: taken out before any model reads it (T14, T68).
   "numerical-094": ["budget", "mandatory"],
@@ -202,13 +196,28 @@ describe("the evaluation's cases, on db/seed/'s catalog", () => {
   it("a right reading gets every figure, but for what the context or a privacy rule keeps from any model", async () => {
     const scores = await run(CASES, (each) => reader((given) => rightAnswer(each, given)));
     const missed = Object.fromEntries(
-      scores.filter((score) => wrong(score).length > 0).map((score) => [score.id, wrong(score)]),
+      scores.filter((score) => missedBy(score).length > 0).map((score) => [score.id, missedBy(score)]),
     );
     expect(missed).toEqual(BEYOND);
     const figures = figuresOf(scores);
     expect(figures).toMatchObject({ cases: 750, unpublished: 0, unavailable: 0, invented: 0, proposed: 0 });
     // Each figure has cases to count.
     for (const share of Object.values(figures.shares)) expect(share.of).toBeGreaterThan(150);
+    // What a report says beside the first candidate's figure.
+    expect(figures.shares.first).toEqual(BY_ITSELF.firstOfARightReading);
+  }, 60_000);
+
+  it("the right category alone finds nearly everything in so small a catalog, as each report says", async () => {
+    const found = CASES.filter((each) => each.labels.finds !== undefined && each.labels.finds.length > 0);
+    const scores = await run(found, (each) =>
+      reader(() => {
+        const [category] = categoriesOf(each.labels);
+        const held = category === undefined ? {} : { category: { id: category, source: "explicit" } };
+        return JSON.stringify({ ...held, next: "retrieve_matches" });
+      }),
+    );
+    const { recall, first } = figuresOf(scores).shares;
+    expect({ recall, first }).toEqual({ recall: BY_ITSELF.recallOfTheCategory, first: BY_ITSELF.firstOfTheCategory });
   }, 60_000);
 
   it("an answer outside the contract is refused twice and leaves the manual form, in both modes", async () => {

@@ -229,6 +229,7 @@ Workflows (GitHub Actions), one file each in `.github/workflows/`:
 | `deploy-dev` | On a push to `main` | Section 8 |
 | `deploy-prod` | By hand | The same for `prod`, after the founder asks |
 | `ops` | By hand, with inputs, against `dev` (and `prod` for the probe, after the founder asks) | Migrate; seed the fixtures; the dev clock; the simulated partner's outcomes; the Supabase probe; the restore drill. Claude Code starts it through REST if its token may; otherwise the founder starts it from the Actions tab |
+| `ai-eval` | By hand, from `main`, with a run's id to go on with that one; its file comes in slice 7b's CI-configuration PR | `ops ai-eval` (`docs/plans/stage-2a-evaluation.md` section 8): asks `dev`'s worker to read the AI evaluation's cases, waits an hour at most, and puts the report on `evidence` under `gates/gate-b/ai/`. Apart from `ops`'s group, where every deploy would wait with it |
 | `load` | By hand | k6 against `dev` |
 
 **What `ci` runs.** On Linux, with a full checkout (`fetch-depth: 0`), so that the guards can compare with `origin/main`:
