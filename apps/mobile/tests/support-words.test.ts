@@ -5,7 +5,15 @@
 import { labPickup, labReceipt, labSupport } from "../fixtures/lab.ts";
 import { caseAbout, standingCase, type CaseSummary, type OwnCase } from "../src/api/support.ts";
 import { tb } from "../src/copy/index.ts";
-import { caseLineOf, caseViewOf, openedOnOf, purchaseAbout, reservationAbout } from "../src/requests/supportWords.ts";
+import {
+  caseLineOf,
+  caseListOf,
+  caseViewOf,
+  intentAbout,
+  openedOnOf,
+  purchaseAbout,
+  reservationAbout,
+} from "../src/requests/supportWords.ts";
 
 /** Word joiners out, no-break spaces as spaces: what's read, not how it breaks. */
 const plain = (words: string | undefined | null) =>
@@ -140,6 +148,39 @@ test("the appeal: the decision contested, the appeal, « Recours reçu »; once 
 
 test("a case about nothing in particular has no subject line", () => {
   expect(viewOf({ ...labSupport.opened, subject: null }).about).toEqual([]);
+});
+
+test("a request, by its reference and product alone (T8), and Moi's list: open, then decided, in the server's order", () => {
+  const about = intentAbout(labSupport.request);
+  expect(plain(about.reference.text)).toBe(`Recherche ${labSupport.request.reference}`);
+  expect(about).toMatchObject({ line: labSupport.request.title, money: [], note: null });
+
+  const { open, decided } = caseListOf(labSupport.list, Date.parse(labSupport.listAt));
+  expect(open.map((one) => one.id)).toEqual(["cas_tv43_wend", "cas_retiree"]);
+  expect(decided.map((one) => one.id)).toEqual(["cas_ventilo", "cas_question"]);
+  const [pickup, request] = open;
+  expect(plain(pickup?.title.text)).toBe("Dossier C2XL-9PDF");
+  expect(pickup?.badge).toBe("Pris en charge");
+  expect(pickup?.held).toBe("Retrait suspendu");
+  expect(pickup?.about.map((line) => plain(line.text))).toEqual([
+    "Réservation R3K8-4TXD · Hisense 43″ Smart TV Wi-Fi",
+    "Wend Électronique · Pissy",
+  ]);
+  expect(plain(pickup?.opened.text)).toBe("Ouvert le 3 décembre à 11:10");
+  // Heard as one: the state, the hold, the reference letter by letter, what it's about, the full date.
+  expect(plain(pickup?.spoken)).toMatch(
+    /^Pris en charge\. Retrait suspendu\. Dossier C 2 X L, .*Hisense.*Pissy\. Ouvert le /u,
+  );
+  // A request has no branch, and holds nothing.
+  expect(request?.about).toHaveLength(1);
+  expect(request?.held).toBeNull();
+  // About nothing in particular: its reference and its date.
+  expect(decided[1]?.about).toEqual([]);
+  // An appeal under examination is still open.
+  const [first] = labSupport.list;
+  if (!first) throw new Error("the list has cases");
+  const appealed = caseListOf([{ ...first, state: "appealed", onHold: false }], Date.parse(labSupport.listAt));
+  expect([appealed.open.length, appealed.decided.length]).toEqual([1, 0]);
 });
 
 test("the case behind a reservation: the one that holds it, else one standing, else the latest decided", () => {

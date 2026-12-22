@@ -8,11 +8,13 @@
 //   reservation that ended, another's (T7);
 // - F52: the case opened once while its photo is on its way, or failed; the photo alone sent again;
 // - F53 to F55: the history, a precision, the appeal once; offline; a case that isn't the buyer's;
-// - nothing of a case on the phone's storage, and no photo's signed address kept anywhere (T14).
+// - nothing of a case on the phone's storage, and no photo's signed address kept anywhere (T14);
+// - part 10b: « Contacter l’assistance » about a removed request (B08) or nothing in particular, and
+//   « Mes dossiers » in Moi, the way back to every case.
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { onlineManager } from "@tanstack/react-query";
 import { router } from "expo-router";
-import { act, fireEvent, renderRouter, screen, testRouter } from "expo-router/testing-library";
+import { act, fireEvent, renderRouter, screen, testRouter, within } from "expo-router/testing-library";
 import { AccessibilityInfo } from "react-native";
 
 import { queryClient } from "../src/api/client.ts";
@@ -887,5 +889,303 @@ describe("F53 to F55 · the case", () => {
     await open("/assistance/cas_of_another");
     expect(await screen.findByTestId("case-gone")).toHaveTextContent(tb("support.gone"));
     expect(screen.queryByTestId("case")).toBeNull();
+  });
+});
+
+describe("part 10b · Contacter l’assistance, Mes dossiers", () => {
+  const QUESTION = "Pourquoi ma recherche a-t-elle été retirée ?";
+  const cards = () =>
+    screen.queryAllByTestId(/^case-card-cas_\d+$/u).map((one) => String(one.props.testID).replace("case-card-", ""));
+
+  test("Moi › « Assistance »: no case yet, then a question about nothing in particular, sent once and listed (spec §17)", async () => {
+    await open("/moi");
+    await press("me-support");
+    expect(screen).toHavePathname("/moi/dossiers");
+    expect(screen.getByText(tb("support.list.noneTitle"))).toBeTruthy();
+
+    await press("my-cases-contact");
+    expect(screen).toHavePathname("/assistance/nouveau");
+    expect(screen.getByRole("header", { name: tb("support.contactTitle") })).toBeTruthy();
+    expect(screen.getByTestId("support-contact-note")).toBeTruthy();
+    // Nothing it's about, no problem reported, and nothing said of a pickup's hold.
+    expect(screen.queryByTestId("support-about")).toBeNull();
+    expect(screen.queryByText(tb("support.formTitle"))).toBeNull();
+    expect(screen.queryByTestId("support-holds")).toBeNull();
+    expect(screen.getByLabelText(tb("support.message"))).toBeTruthy();
+    expect(disabled("support-send")).toBe(true);
+
+    await write("support-text", `  ${QUESTION}  `);
+    await press("support-send");
+    const [post] = sent("POST", CASES);
+    expect(post?.body).toEqual({ kind: "other", statement: QUESTION });
+    expect(screen).toHavePathname("/assistance/cas_1");
+    expect(screen.getByText(tb("support.savedTitle"))).toBeTruthy();
+    expect(screen.queryByText(tb("support.holdBody"))).toBeNull();
+    // Nothing of theirs to go to from it.
+    for (const id of ["case-reservation", "case-receipt", "case-request"]) expect(screen.queryByTestId(id)).toBeNull();
+
+    await goBack();
+    expect(screen).toHavePathname("/moi/dossiers");
+    expect(cards()).toEqual(["cas_1"]);
+    expect(screen.queryByTestId("my-cases-none")).toBeNull();
+    expect(await onThePhone()).not.toContain("retirée");
+
+    // Another question opens another case: a general one never stands in the way.
+    await press("my-cases-contact");
+    expect(screen.getByTestId("support-text").props.value).toBe("");
+    expect(screen.queryByTestId("support-refused")).toBeNull();
+    await write("support-text", "Comment changer mon numéro ?");
+    await press("support-send");
+    expect(world.cases).toHaveLength(2);
+    expect(new Set(sent("POST", CASES).map((one) => one.headers["Idempotency-Key"])).size).toBe(2);
+  });
+
+  test("a question whose answer was lost, then left and opened again: held as sent, its photo with it, and opened once (T54)", async () => {
+    await open("/moi/dossiers");
+    await press("my-cases-contact");
+    nextPhoto({ name: "facture.jpg" });
+    await press("support-photo-add");
+    await write("support-text", QUESTION);
+    reply(`POST ${CASES}`, LOST_ON_THE_WAY);
+    await press("support-send");
+    expect(screen.getByTestId("support-send-notice")).toHaveTextContent(tb("support.unconfirmed"));
+    await goBack();
+    // Read again on the way back, the list has it; the form still doesn't know it was that one.
+    expect(cards()).toEqual(["cas_1"]);
+    await press("my-cases-contact");
+    expect(screen.getByTestId("support-send-notice")).toHaveTextContent(tb("support.unconfirmed"));
+    expect(screen.getByTestId("support-text").props.value).toBe(QUESTION);
+    expect(screen.getByTestId("support-photo-sent")).toBeTruthy();
+    await write("support-text", "Une autre question");
+    expect(screen.getByTestId("support-text").props.value).toBe(QUESTION);
+    expect(await onThePhone()).not.toContain("retirée");
+
+    await press("support-send");
+    const [first, again] = sent("POST", CASES);
+    expect(again?.headers["Idempotency-Key"]).toBe(first?.headers["Idempotency-Key"]);
+    expect(again?.body).toEqual(first?.body);
+    expect(again?.body).toMatchObject({ photo_upload_ids: ["upl_1"] });
+    expect(world.cases).toHaveLength(1);
+    expect(screen).toHavePathname("/assistance/cas_1");
+    await goBack();
+    // Settled, nothing of it stays: the next question starts empty.
+    await press("my-cases-contact");
+    expect(screen.getByTestId("support-text").props.value).toBe("");
+    expect(screen.queryByTestId("support-send-notice")).toBeNull();
+    expect(screen.queryByTestId("support-photo-sent")).toBeNull();
+  });
+
+  test("a question left while it was going is held on the way back; refused meanwhile, it's a draft again", async () => {
+    await open("/moi/dossiers");
+    await press("my-cases-contact");
+    nextPhoto({ name: "facture.jpg" });
+    await press("support-photo-add");
+    await write("support-text", QUESTION);
+    const slow = held();
+    reply(`POST ${CASES}`, slow.reply);
+    await press("support-send");
+    await goBack();
+    await press("my-cases-contact");
+    expect(screen.getByTestId("support-send-notice")).toHaveTextContent(tb("support.unconfirmed"));
+    await goBack();
+    // The server no longer has its photo (FQ40): it opened nothing.
+    world.uploads.delete("upl_1");
+    await slow.release();
+    await settle();
+    await press("my-cases-contact");
+    expect(screen.queryByTestId("support-send-notice")).toBeNull();
+    expect(screen.queryByTestId("support-photo-sent")).toBeNull();
+    expect(screen.getByTestId("support-text").props.value).toBe(QUESTION);
+    await write("support-text", "Comment changer mon numéro ?");
+    await press("support-send");
+    expect(world.cases.map((one) => one.statement)).toEqual(["Comment changer mon numéro ?"]);
+  });
+
+  test("a question still going when its writer signs out leaves nothing for the next account (T14)", async () => {
+    await open("/moi/dossiers");
+    await press("my-cases-contact");
+    nextPhoto({ name: "facture.jpg" });
+    await press("support-photo-add");
+    await write("support-text", QUESTION);
+    const slow = held();
+    reply(`POST ${CASES}`, slow.reply);
+    await press("support-send");
+    world.uploads.delete("upl_1");
+    await goBack();
+    await act(() => {
+      queryClient.clear();
+    });
+    await slow.release();
+    await settle();
+    await press("my-cases-contact");
+    expect(screen.getByTestId("support-text").props.value).toBe("");
+    expect(screen.queryByTestId("support-send-notice")).toBeNull();
+  });
+
+  test("F52 about nothing in particular says its date by the server's clock, with no year", async () => {
+    await open("/assistance/nouveau");
+    nextPhoto({ name: "facture.jpg" });
+    reply(`PUT ${STORAGE}`, new Error("network"));
+    await press("support-photo-add");
+    await write("support-text", QUESTION);
+    await press("support-send");
+    expect(screen.getByTestId("support-photo-pending")).toBeTruthy();
+    expect(screen.getByText(/^Ouvert le 9 décembre à 8 h$/u)).toBeTruthy();
+  });
+
+  test("B08 / Retirée « Contacter l’aide »: about that request by its reference and product alone (T8), then back to it", async () => {
+    const removed = published({ state: "removed" });
+    await open(`/recherches/${removed.id}`);
+    await press("request-help");
+    expect(screen.getByRole("header", { name: tb("support.contactTitle") })).toBeTruthy();
+    expect(screen.getByTestId("support-about")).toBeTruthy();
+    expect(
+      screen.getByText(tb("support.refs.intent", { reference: removed.reference.replace("-", "\u2060-\u2060") })),
+    ).toBeTruthy();
+    expect(screen.getByText(removed.product.title)).toBeTruthy();
+    expect(screen.queryByTestId("support-about-money")).toBeNull();
+    const shown = JSON.stringify(screen.toJSON());
+    expect(shown).not.toMatch(/185\s000/u);
+    expect(shown).not.toContain("télécommande");
+
+    await write("support-text", QUESTION);
+    await press("support-send");
+    expect(sent("POST", CASES)[0]?.body).toEqual({
+      kind: "other",
+      subject: { type: "intent", id: removed.id },
+      statement: QUESTION,
+    });
+    expect(screen).toHavePathname("/assistance/cas_1");
+    await press("case-request");
+    expect(screen).toHavePathname(`/recherches/${removed.id}`);
+
+    // One case at a time about a request: the one that stands is offered.
+    await press("request-help");
+    expect(screen.getByText(tb("support.already.intent"))).toBeTruthy();
+    await press("support-follow");
+    expect(screen).toHavePathname("/assistance/cas_1");
+    await screen.unmount();
+    queryClient.clear();
+
+    // From Mes dossiers, the request opens over Mes recherches: its Back never lands on Accueil.
+    await open("/moi/dossiers");
+    await press("case-card-cas_1-open");
+    await press("case-request");
+    expect(screen).toHavePathname(`/recherches/${removed.id}`);
+    await goBack();
+    expect(screen).toHavePathname("/recherches");
+  });
+
+  test("Mes dossiers: those open, then those decided; each says what it's about and opens its page, read again on the way back", async () => {
+    const pickup = toCollect();
+    supportCase(null, { state: "resolved", statement: QUESTION });
+    supportCase(pickup, { state: "in_review" });
+    supportCase(published({ state: "removed" }), {});
+    await open("/moi/dossiers");
+    expect(within(screen.getByTestId("my-cases-open")).getAllByTestId(/^case-card-cas_\d+$/u)).toHaveLength(2);
+    expect(within(screen.getByTestId("my-cases-decided")).getByTestId("case-card-cas_1")).toBeTruthy();
+    const held = within(screen.getByTestId("case-card-cas_2"));
+    expect(held.getByText(tb("support.badges.in_review"), { exact: false })).toBeTruthy();
+    expect(held.getByTestId("case-card-cas_2-held")).toBeTruthy();
+    expect(screen.queryByTestId("case-card-cas_3-held")).toBeNull();
+    // Each button names its own case to a screen reader (T51).
+    expect(screen.getByTestId("case-card-cas_1-open").props.accessibilityLabel).toContain("C 2 X M");
+
+    await press("case-card-cas_2-open");
+    expect(screen).toHavePathname("/assistance/cas_2");
+    // Decided while it was open: the list says so on the way back.
+    Object.assign(world.cases[1] ?? {}, decided());
+    await goBack();
+    expect(screen).toHavePathname("/moi/dossiers");
+    expect(within(screen.getByTestId("my-cases-decided")).getByTestId("case-card-cas_2")).toBeTruthy();
+    expect(screen.queryByTestId("case-card-cas_2-held")).toBeNull();
+    expect(await onThePhone()).not.toContain("C2XN");
+  });
+
+  test("Mes dossiers offline, or unread: what was last read, with when (T49); else why, and « Réessayer »", async () => {
+    supportCase(null, { statement: QUESTION });
+    await open("/moi/dossiers");
+    await act(() => {
+      onlineManager.setOnline(false);
+    });
+    await settle();
+    expect(cards()).toEqual(["cas_1"]);
+    expect(within(screen.getByTestId("my-cases-stale")).getByText(tb("home.offlineTitle"))).toBeTruthy();
+    expect(within(screen.getByTestId("my-cases-stale")).getByText(/^Dernière actualisation/u)).toBeTruthy();
+    await screen.unmount();
+    queryClient.clear();
+
+    const never = held();
+    reply("GET /v1/me/support-cases", never.reply);
+    await open("/moi/dossiers");
+    expect(screen.getByTestId("my-cases-loading")).toBeTruthy();
+    await act(() => {
+      onlineManager.setOnline(false);
+    });
+    await settle();
+    expect(screen.getByTestId("my-cases-offline")).toBeTruthy();
+    expect(screen.queryByTestId("my-cases-none")).toBeNull();
+    await act(() => {
+      onlineManager.setOnline(true);
+    });
+    await never.release();
+    await settle();
+    expect(cards()).toEqual(["cas_1"]);
+    await screen.unmount();
+    queryClient.clear();
+
+    const down = () => Promise.resolve(new Response("{}", { status: 503 }));
+    reply("GET /v1/me/support-cases", down, down, down);
+    await open("/moi/dossiers");
+    await settle(10_000);
+    expect(screen.getByText(tb("support.list.failed"))).toBeTruthy();
+    expect(screen.queryByTestId("my-cases-none")).toBeNull();
+    await press("my-cases-failed-retry");
+    expect(cards()).toEqual(["cas_1"]);
+
+    // A read that fails online keeps what was read, and says so (never « Hors connexion »).
+    await press("case-card-cas_1-open");
+    reply("GET /v1/me/support-cases", down, down, down);
+    await goBack();
+    await settle(10_000);
+    const kept = within(screen.getByTestId("my-cases-stale"));
+    expect(kept.getByText(tb("support.list.failed"))).toBeTruthy();
+    expect(kept.queryByText(tb("home.offlineTitle"))).toBeNull();
+    expect(cards()).toEqual(["cas_1"]);
+  });
+
+  test("a guest who follows a link to either goes to Moi; another's request reads as gone (T7)", async () => {
+    for (const url of [
+      "/moi/dossiers",
+      "/assistance/nouveau",
+      "/assistance/nouveau?recherche=int_other",
+      "/assistance/nouveau?reservation=res_other",
+    ]) {
+      await renderRouter(app, { initialUrl: url });
+      await settle();
+      expect(screen).toHavePathname("/moi");
+      // Nothing is asked of the server for them.
+      expect(world.calls.filter((call) => /support-cases|\/intents|\/reservations/u.test(call.path))).toHaveLength(0);
+      await screen.unmount();
+      queryClient.clear();
+    }
+    await open("/assistance/nouveau?recherche=int_other");
+    expect(screen.getByText(tb("support.requestGone"))).toBeTruthy();
+    expect(screen.queryByTestId("support-send")).toBeNull();
+    await fireEvent.press(screen.getByLabelText(tb("support.pageTitle")));
+    await settle();
+    expect(screen).toHavePathname("/recherches/int_other");
+    await goBack();
+    expect(screen).toHavePathname("/recherches");
+    await screen.unmount();
+    queryClient.clear();
+    // A case opened from outside the app goes back to Mes dossiers, over Moi.
+    supportCase(null, { statement: QUESTION });
+    await open("/assistance/cas_1");
+    await fireEvent.press(screen.getByLabelText(tb("support.pageTitle")));
+    await settle();
+    expect(screen).toHavePathname("/moi/dossiers");
+    await goBack();
+    expect(screen).toHavePathname("/moi");
   });
 });
