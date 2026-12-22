@@ -4,12 +4,13 @@
 //   per lead: the product, the quantity, the condition, the required attributes and the expiry, then
 //   the branch's registered product it matched, its catalog photo labelled (or the labelled
 //   placeholder, FQ56), then "Voir cette demande". No budget, buyer name or phone exists here (T8);
-//   the request's short reference badge comes first, as F16's « Recherche RCH-4827 » (FQ48), then
-//   a badge says what isn't a plain open lead (the branch's offer, a pause, or a lead that ended,
-//   FQ69).
+//   the request's short reference badge comes first, as F16's « Recherche RCH-4827 » (FQ48).
 // - F17 · Détail, F18 · À reconfirmer, F19 · Expirée, F20 · Déjà répondu and F21 · Demande close,
-//   by the state the flow gives (src/pro/leadWords.ts `leadPageOf`), with "Demande en pause" built
-//   from components. The buttons that open slice 6's composer and offer come with it.
+//   by the state the flow gives (src/pro/leadWords.ts `leadPageOf`).
+// Handoff 4's part 6 draws the list again (F09, F10): each card whole, its button in it; what isn't a
+// plain open lead (the branch's offer, a pause, a lead that ended, FQ69) says so on the badge, the
+// reference then a line under it. It draws a request in pause (F11) and one the branch may not read
+// (F12), and the detail's two actions together in the dock (R01).
 // Every word and state comes from the flow (src/pro/LeadsFlow.tsx); these screens only draw it.
 import type { ReactNode } from "react";
 import { Image } from "expo-image";
@@ -19,12 +20,11 @@ import { tp } from "../copy/index.ts";
 import { Button } from "../ui/Button.tsx";
 import { Badge, Card, FailurePanel, Rows, StatusCard } from "../ui/Card.tsx";
 import { Icon } from "../ui/Icon.tsx";
-import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { color, hairline, radius } from "../ui/theme.ts";
 import { HANG, Txt } from "../ui/Txt.tsx";
-import { ProStalePanel, type ProStale } from "./Pro.tsx";
-import { CardHead, Dock, RoleLine, type CardView } from "./Products.tsx";
+import { Dock, ProStalePanel, RoleLine, type ProStale } from "./Pro.tsx";
+import { CardHead, type CardView } from "./Products.tsx";
 import { Offline, Problems, type Stopped } from "./Register.tsx";
 
 /** A line as a screen shows it and as a screen reader hears it. */
@@ -100,9 +100,9 @@ export type LeadPageView = {
   seenAt: When | null;
 };
 
-/** The clock and a date: "Expire le 9 décembre à 10 h", "Valable jusqu’au 4 décembre à 18 h". */
-/** A clock and its time. `bare` inside a card heard as one: no node of its own for a screen reader
- * (Android focuses an `accessible` view apart), the card's own words saying the time. */
+/** A clock and its time: "Expire le 9 décembre à 10 h", "Valable jusqu’au 4 décembre à 18 h". `bare`
+ * inside a card heard as one: no node of its own for a screen reader (Android focuses an `accessible`
+ * view apart), the card's own words saying the time. */
 export function TimeLine({ when, testID, bare = false }: { when: When; testID?: string; bare?: boolean }) {
   return (
     <View
@@ -111,7 +111,7 @@ export function TimeLine({ when, testID, bare = false }: { when: When; testID?: 
       testID={testID}
     >
       <Icon name="clock" color={color.ink} size={20} />
-      <Txt variant="sub" style={styles.grow}>
+      <Txt variant="fine" style={styles.grow}>
         {when.text}
       </Txt>
     </View>
@@ -147,21 +147,29 @@ function Matches({ matches, testID }: { matches: readonly MatchView[]; testID?: 
   );
 }
 
-/** One of F16's cards, then its "Voir cette demande". */
+/** One of the list's cards (F16; part 6's F09, F10): what the lead is now on the badge, the request's
+ * reference a line under it, or the reference on the badge when there's nothing to say; its terms, the
+ * branch's product it matched, and "Voir cette demande". */
 function LeadCard({ lead, onOpen }: { lead: LeadCardView; onOpen: () => void }) {
+  const reference = `leads-reference-${lead.id}`;
   return (
-    <>
-      <Card testID={`leads-item-${lead.id}`}>
-        <View style={styles.badges}>
-          <Badge label={lead.reference.text} spoken={lead.reference.spoken} testID={`leads-reference-${lead.id}`} />
-          {lead.badge ? <Badge label={lead.badge} testID={`leads-badge-${lead.id}`} /> : null}
-        </View>
-        <Txt variant="section">{lead.title}</Txt>
-        <Rows bare rows={lead.rows} />
-        <TimeLine when={lead.expires} testID={`leads-expires-${lead.id}`} />
-        <View style={styles.rule} />
-        <Matches matches={lead.matches} />
-      </Card>
+    <Card testID={`leads-item-${lead.id}`}>
+      <View style={styles.badges}>
+        {lead.badge ? (
+          <Badge label={lead.badge} testID={`leads-badge-${lead.id}`} />
+        ) : (
+          <Badge label={lead.reference.text} spoken={lead.reference.spoken} testID={reference} />
+        )}
+      </View>
+      {lead.badge ? (
+        <Txt variant="sub" accessibilityLabel={lead.reference.spoken} testID={reference}>
+          {lead.reference.text}
+        </Txt>
+      ) : null}
+      <Txt variant="section">{lead.title}</Txt>
+      <Rows bare wideValues rows={lead.rows} />
+      <TimeLine when={lead.expires} testID={`leads-expires-${lead.id}`} />
+      <Matches matches={lead.matches} />
       <Button
         kind="secondary"
         label={tp("leads.open")}
@@ -169,7 +177,7 @@ function LeadCard({ lead, onOpen }: { lead: LeadCardView; onOpen: () => void }) 
         onPress={onOpen}
         testID={`leads-open-${lead.id}`}
       />
-    </>
+    </Card>
   );
 }
 
@@ -187,19 +195,29 @@ export type LeadsProps = {
   offline: boolean;
 };
 
-/** F16 · Liste. */
-export function Leads(props: LeadsProps) {
+/** What stands over the requests: the role, the title, the branch's zone and which requests it reads;
+ * over M05 / Aucune demande too (handoff 4's part 6, R03). */
+export function LeadsHead({ role, zone }: Pick<LeadsProps, "role" | "zone">) {
   return (
-    <Screen testID="leads" tabbed header={props.header}>
-      <RoleLine role={props.role} />
+    <>
+      <RoleLine role={role} />
       <Txt variant="title">{tp("leads.title")}</Txt>
       <View style={styles.zone}>
         <Icon name="pin" color={color.forest} />
         <Txt variant="strong" tone="forest" style={styles.grow}>
-          {props.zone + HANG}
+          {zone + HANG}
         </Txt>
       </View>
       <Txt variant="sub">{tp("leads.only")}</Txt>
+    </>
+  );
+}
+
+/** F16 · Liste. */
+export function Leads(props: LeadsProps) {
+  return (
+    <Screen testID="leads" tabbed header={props.header}>
+      <LeadsHead role={props.role} zone={props.zone} />
       {props.stale ? <ProStalePanel stale={props.stale} id="leads" /> : null}
       {props.stopped ? <Problems stopped={props.stopped} id="leads" /> : null}
       {props.items === null && !props.stopped ? <Txt variant="sub">{tp("loading")}</Txt> : null}
@@ -335,27 +353,33 @@ export type LeadProps = {
   stopped?: Stopped | null | undefined;
   /** The branch's offer couldn't be read: its own panel, with "Réessayer". */
   offerStopped?: Stopped | null | undefined;
-  /** Back to the list, read again (F19). */
+  /** Back to the list, read again (F19, part 6's F12). */
   onList: () => void;
   /** F17's "Préparer une offre": only for a lead the branch may answer now. */
   onPrepare?: (() => void) | undefined;
   /** F20's "Voir mon offre", F18's "Ouvrir mon offre": the branch's offer, once known. */
   onOffer?: (() => void) | undefined;
-  /** Part 6d, part 3: « Conversation avec l’acheteur », when the branch may write first or the thread
-   * exists (built from components, as M06's offer page draws it). */
+  /** « Conversation avec l’acheteur », when the branch may write first or the thread exists: above
+   * « Préparer une offre » in the dock (part 6's R01), else an outlined button under the page. */
   onThread?: (() => void) | undefined;
 };
 
-/** F17 to F21, and "Demande en pause". */
+/** F17 to F21, part 6's F11 (« Demande en pause ») and F12 (a lead the branch may not read, whatever
+ * the reason: T7). */
 export function Lead(props: LeadProps) {
   const { view } = props;
+  const conversation = props.onThread ? (
+    <Button kind="secondary" label={tp("thread.open")} onPress={props.onThread} testID="lead-thread" />
+  ) : null;
+  const preparing = view?.kind === "open" && props.onPrepare !== undefined;
   const dock =
-    view?.kind === "expired" ? (
+    view?.kind === "expired" || view?.kind === "gone" ? (
       <Dock place={props.place}>
         <Button label={tp("leads.back")} onPress={props.onList} testID="lead-back-list" />
       </Dock>
-    ) : view?.kind === "open" && props.onPrepare ? (
+    ) : preparing && props.onPrepare ? (
       <Dock place={props.place}>
+        {conversation}
         <Button label={tp("leads.prepare")} onPress={props.onPrepare} testID="lead-prepare" />
       </Dock>
     ) : (view?.kind === "answered" || view?.kind === "reconfirm") && props.onOffer ? (
@@ -379,9 +403,7 @@ export function Lead(props: LeadProps) {
       {props.stopped ? <Problems stopped={props.stopped} id="lead" /> : null}
       {!view && !props.stopped ? <Txt variant="sub">{tp("loading")}</Txt> : null}
       {view ? <LeadBody view={view} offerStopped={props.offerStopped} /> : null}
-      {view && props.onThread ? (
-        <Link label={tp("thread.open")} onPress={props.onThread} chevron testID="lead-thread" />
-      ) : null}
+      {view && !preparing ? conversation : null}
     </Screen>
   );
 }
@@ -390,6 +412,7 @@ function LeadBody({ view, offerStopped }: { view: LeadPageView; offerStopped?: S
   const offerProblem = offerStopped ? (
     <FailurePanel
       tone="stopped"
+      look="outlined"
       icon={offerStopped.kind === "offline" ? "offline" : "warning"}
       title={tp("leads.offerUnread")}
       retry={{ label: tp("leads.retry"), onPress: offerStopped.retry, testID: "lead-offer-retry" }}
@@ -426,6 +449,10 @@ function LeadBody({ view, offerStopped }: { view: LeadPageView; offerStopped?: S
           <Txt>{tp("leads.pausedBody")}</Txt>
         </StatusCard>
       ) : null}
+      {/* Held, not left out: the panel above it says why (F19, part 6's F11). */}
+      {view.kind === "expired" || view.kind === "paused" ? (
+        <Button kind="secondary" label={tp("leads.prepare")} disabled testID="lead-prepare-held" />
+      ) : null}
       {view.kind === "reconfirm" ? (
         <StatusCard icon="warning" title={tp("leads.suspendedTitle")} testID="lead-suspended-panel">
           {view.suspended ? <Txt>{view.suspended}</Txt> : null}
@@ -434,7 +461,7 @@ function LeadBody({ view, offerStopped }: { view: LeadPageView; offerStopped?: S
       {view.kind === "reconfirm" && view.offer ? <PreviousOffer offer={view.offer} /> : null}
       {view.kind === "answered" && view.offer ? <OfferCard offer={view.offer} /> : null}
       {view.kind === "reconfirm" || view.kind === "answered" ? offerProblem : null}
-      {view.kind === "open" || view.kind === "paused" ? (
+      {view.kind === "open" ? (
         <>
           <Shared description={view.description} photos={view.photos} />
           {view.matches.length > 0 ? (
@@ -442,7 +469,7 @@ function LeadBody({ view, offerStopped }: { view: LeadPageView; offerStopped?: S
               <Matches matches={view.matches} />
             </Card>
           ) : null}
-          {view.kind === "open" ? <Txt variant="sub">{tp("leads.prepareNote")}</Txt> : null}
+          <Txt variant="sub">{tp("leads.prepareNote")}</Txt>
         </>
       ) : null}
     </>
@@ -455,7 +482,6 @@ const styles = StyleSheet.create({
   block: { gap: 8 },
   zone: { flexDirection: "row", alignItems: "center", gap: 8 },
   timeLine: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 4 },
-  rule: { height: 1, backgroundColor: hairline.row },
   // The labelled private placeholder (F17's dashed box) under the photo: shown until it loads, and if
   // it can't.
   buyerPhoto: {

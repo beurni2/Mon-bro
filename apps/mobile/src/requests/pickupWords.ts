@@ -51,7 +51,7 @@ export type PickupView = {
   /** The amount the check names (« J’ai vérifié le produit et le montant de 125 000 F CFA. »). */
   check: Said | null;
   reference: Said;
-  /** The dock's action: B22 / Ma réservation. F44's « Voir la boutique » waits for B31 (slice 9). */
+  /** The dock's action: B22 / Ma réservation. F44's « Voir la boutique » is in the branch's card (B31). */
   toReservation: boolean;
   /** F46's « Voir mon reçu » (B24, slice 8c), for a collected reservation read with its purchase: the
    * copy Mes réservations kept names none, so it keeps « Voir ma réservation ». */
@@ -156,9 +156,10 @@ export function pickupViewOf(
         deadline: deadlineOf(reservation.deadline, now),
         code: "offer",
         check: checkOf(reservation.amountDue),
-        // F44's dock holds « Voir la boutique » (B31), later; meanwhile « Voir ma réservation » keeps
-        // B22, and its cancellation, one tap away from Mes réservations and Accueil, which open B23
-        // (the inventory's difference).
+        // F44's dock holds « Voir la boutique », which its branch's card holds too, and the app's only
+        // there; « Signaler un problème » (B30) is under the reference. In the dock, « Voir ma
+        // réservation » keeps B22, and its cancellation, one tap away from Mes réservations and
+        // Accueil, which open B23 (the inventory's difference).
         toReservation: true,
       };
     case "held":

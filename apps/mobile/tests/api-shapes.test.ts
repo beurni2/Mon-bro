@@ -38,7 +38,9 @@ import {
   isStockMovement,
   isStockMovementPage,
   isStockPage,
+  isPublicStorefront,
   isStorefrontPreview,
+  isStorefrontReviews,
   isReportReceipt,
   isThread,
   isThreadList,
@@ -306,6 +308,34 @@ test("slice 5 part 2: counts with reserved units missing pass while on hand + un
   const kept = ownMovement(uncovering as MovementBody);
   expect(kept).not.toHaveProperty("uncovered_delta");
   expect(kept.counts_after).toEqual(short);
+});
+
+test("slice 9: the public storefront's and its reviews' examples pass their guards, and an answer missing what B31 shows is refused", () => {
+  expect(examples("getPublicStorefront").length).toBeGreaterThan(1);
+  for (const value of examples("getPublicStorefront")) expect(isPublicStorefront(value)).toBe(true);
+  const [page] = examples("getPublicStorefront") as {
+    storefront: Record<string, unknown>;
+    other_branches: Record<string, unknown>[];
+  }[];
+  if (!page) throw new Error("no example");
+  const [other] = page.other_branches;
+  expect(isPublicStorefront({ ...page, storefront: { ...page.storefront, standing: "suspended" } })).toBe(false);
+  expect(isPublicStorefront({ ...page, storefront: { ...page.storefront, locality: undefined } })).toBe(false);
+  expect(isPublicStorefront({ ...page, other_branches: undefined })).toBe(false);
+  expect(isPublicStorefront({ ...page, other_branches: [{ ...other, zone: undefined }] })).toBe(false);
+  expect(isPublicStorefront({ ...page, other_branches: [{ ...other, standing: "gone" }] })).toBe(false);
+  expect(isPublicStorefront({ ...page, server_time: undefined })).toBe(false);
+
+  expect(examples("listStorefrontReviews").length).toBeGreaterThan(1);
+  for (const value of examples("listStorefrontReviews")) expect(isStorefrontReviews(value)).toBe(true);
+  const [reviews] = examples("listStorefrontReviews") as { items: Record<string, unknown>[] }[];
+  const review = reviews?.items[0];
+  if (!review) throw new Error("no example");
+  expect(isStorefrontReviews({ items: [{ ...review, service: 6 }] })).toBe(false);
+  expect(isStorefrontReviews({ items: [{ ...review, service: undefined }] })).toBe(false);
+  expect(isStorefrontReviews({ items: [{ ...review, purchase_month: "2026-12-03" }] })).toBe(false);
+  expect(isStorefrontReviews({ items: [{ ...review, response: {} }] })).toBe(false);
+  expect(isStorefrontReviews({ items: undefined })).toBe(false);
 });
 
 test("slice 7a: the storefront preview's examples pass its guard, and one missing what F42 shows is refused", () => {

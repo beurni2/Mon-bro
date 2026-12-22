@@ -78,8 +78,11 @@ export const StudioAiSpendingLine = named(
 
 export const StudioOverview = named(
   "StudioOverview",
-  "Studio's overview (S01): the operator's roles, the market's shape and the queues. In Stage 0 its counts are zero: \"Aucun dossier à traiter\". From Stage 2A, `ai_spending` once the month's AI spending crossed a threshold, for admin and finance (FQ98).",
+  "Studio's overview (S01): the operator's own name and roles, the market's shape and the queues. In Stage 0 its counts are zero: \"Aucun dossier à traiter\". From Stage 2A, `ai_spending` once the month's AI spending crossed a threshold, for admin and finance (FQ98).",
   Type.Object({
+    viewer_display_name: opt(
+      Type.String({ description: "The signed-in operator's own name. Absent while the account has none." }),
+    ),
     viewer_roles: Type.Array(StudioRole, { minItems: 1 }),
     localities: Type.Object({ active: count("Open localities."), inactive: count("Listed but not open.") }),
     active_branches: count("Branches in an active zone of an active locality."),

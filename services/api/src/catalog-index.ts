@@ -13,9 +13,16 @@
 //   again, and the reindex done, its model serving, once every current version has its vector.
 // No log line or job names an entry, a text or a vector (T13).
 
+import { withoutContactDetails } from "@monbro/domain/text";
 import type postgres from "postgres";
 import { recordUsage, type Usage, type UsageOutcome } from "./ai/budget.ts";
-import { embedWithin, EmbeddingFailure, vectorText, type EmbeddingFailureKind } from "./ai/embedding.ts";
+import {
+  embedWithin,
+  EmbeddingFailure,
+  vectorText,
+  type EmbeddingAdapter,
+  type EmbeddingFailureKind,
+} from "./ai/embedding.ts";
 import { newId } from "./ids.ts";
 import { backoffMs, finishJob, waitJob, type ClaimedJob, type WorkerDeps } from "./jobs.ts";
 import type { ServerNow } from "./time/clock.ts";
@@ -127,6 +134,53 @@ const OUTCOMES: Record<EmbeddingFailureKind, UsageOutcome> = {
   timed_out: "timeout",
 };
 
+/** One published text's call, whatever came of it: its vector, or why it has none, and its usage, of no mode. */
+export type Embedded = { readonly usage: Usage } & (
+  { readonly vector: readonly number[] } | { readonly failure: EmbeddingFailureKind }
+);
+
+/**
+ * `text`'s vector by `embedding`, waited for `ms` at most, with no transaction open (T24). What looks like a
+ * contact detail is taken out first: Studio may have published one a shop or a buyer wrote (T68).
+ */
+export async function embedText(embedding: EmbeddingAdapter, text: string, ms?: number): Promise<Embedded> {
+  const started = performance.now();
+  const usage = (outcome: UsageOutcome, inputTokens = 0): Usage => ({
+    mode: null,
+    model: embedding.model,
+    versions: null,
+    inputTokens,
+    outputTokens: 0,
+    audioMs: 0,
+    latencyMs: Math.round(performance.now() - started),
+    outcome,
+  });
+  try {
+    const { vector, inputTokens } = await embedWithin(embedding, withoutContactDetails(text), "document", ms);
+    return { vector, usage: usage("ok", inputTokens) };
+  } catch (error) {
+    // Anything else the adapter throws is the provider out of reach: never its message (T13).
+    const failure = error instanceof EmbeddingFailure ? error.kind : "provider_unavailable";
+    return { failure, usage: usage(OUTCOMES[failure]) };
+  }
+}
+
+/** Keeps `vector` as `model`'s of an entry's text, and none of its older texts', never read again. */
+export async function keepVector(
+  tx: postgres.TransactionSql,
+  of: { readonly entry_id: string; readonly model: string; readonly text_sha256: Buffer },
+  vector: readonly number[],
+  now: ServerNow,
+): Promise<void> {
+  await tx`
+    INSERT INTO app.catalog_embedding (entry_id, model, text_sha256, embedding, created_at)
+    VALUES (${of.entry_id}, ${of.model}, ${of.text_sha256}, ${vectorText(vector)}::extensions.vector, ${at(now)})
+    ON CONFLICT DO NOTHING`;
+  await tx`
+    DELETE FROM app.catalog_embedding
+    WHERE entry_id = ${of.entry_id} AND model = ${of.model} AND text_sha256 <> ${of.text_sha256}`;
+}
+
 /**
  * `catalog.embed`: one indexing job (`claimed.subjectId`), its call made with no transaction open (T24), then
  * its vector written, or its try counted, in one transaction that locks the job again, so a publication or an
@@ -137,44 +191,19 @@ export async function embedCatalogVersion(deps: WorkerDeps, claimed: ClaimedJob)
   const prepared = await prepare(deps, claimed);
   if ("outcome" in prepared) return prepared.outcome;
   const { job, text } = prepared.call;
-  const started = performance.now();
-  let made: { readonly vector: number[]; readonly inputTokens: number } | undefined;
-  let failure: EmbeddingFailureKind | undefined;
+  const made = await embedText(deps.embedding, text);
   try {
-    made = await embedWithin(deps.embedding, text);
-  } catch (error) {
-    // Anything else the adapter throws is the provider out of reach: never its message (T13).
-    failure = error instanceof EmbeddingFailure ? error.kind : "provider_unavailable";
-  }
-  const usage: Usage = {
-    mode: null,
-    model: deps.embedding.model,
-    versions: null,
-    inputTokens: made?.inputTokens ?? 0,
-    outputTokens: 0,
-    audioMs: 0,
-    latencyMs: Math.round(performance.now() - started),
-    outcome: made === undefined ? OUTCOMES[failure ?? "provider_unavailable"] : "ok",
-  };
-  try {
-    return await written(deps, claimed, job.id, made, failure, usage);
+    return await written(deps, claimed, job.id, made);
   } catch (error) {
     // The write didn't commit, so neither did its charge: the call was made all the same, so its cost is
     // charged on its own (ADR-061; T69), and the job is as the write found it, for the next claim.
-    await deps.sql.begin((tx) => recordUsage(tx, deps.clock, usage)).catch(() => undefined);
+    await deps.sql.begin((tx) => recordUsage(tx, deps.clock, made.usage)).catch(() => undefined);
     throw error;
   }
 }
 
 /** The call's outcome written under the job's lock, its usage charged last (`embedCatalogVersion`). */
-async function written(
-  deps: WorkerDeps,
-  claimed: ClaimedJob,
-  jobId: string,
-  made: { readonly vector: number[]; readonly inputTokens: number } | undefined,
-  failure: EmbeddingFailureKind | undefined,
-  usage: Usage,
-): Promise<EmbedOutcome> {
+async function written(deps: WorkerDeps, claimed: ClaimedJob, jobId: string, made: Embedded): Promise<EmbedOutcome> {
   return deps.sql.begin(async (tx): Promise<EmbedOutcome> => {
     const locked = await lockedJob(tx, jobId);
     const now = await deps.clock.sample(tx);
@@ -183,25 +212,16 @@ async function written(
       // Stale meanwhile (a publication, an archive, a reindex): what the call made is dropped.
       if (locked?.state === "running") await moveJob(tx, locked, "stale", now);
       outcome = "stale";
-    } else if (made === undefined) {
-      const kind = failure ?? "provider_unavailable";
+    } else if ("failure" in made) {
       if (locked.tries >= MAX_TRIES) {
-        await moveJob(tx, locked, "failed", now, { failure: kind });
+        await moveJob(tx, locked, "failed", now, { failure: made.failure });
         outcome = "failed";
       } else {
         await moveJob(tx, locked, "pending", now);
         outcome = "retrying";
       }
     } else {
-      await tx`
-        INSERT INTO app.catalog_embedding (entry_id, model, text_sha256, embedding, created_at)
-        VALUES (${locked.entry_id}, ${locked.model}, ${locked.text_sha256},
-                ${vectorText(made.vector)}::extensions.vector, ${at(now)})
-        ON CONFLICT DO NOTHING`;
-      // Its entry's other vectors for this model are of texts no longer current: never read again.
-      await tx`
-        DELETE FROM app.catalog_embedding
-        WHERE entry_id = ${locked.entry_id} AND model = ${locked.model} AND text_sha256 <> ${locked.text_sha256}`;
+      await keepVector(tx, locked, made.vector, now);
       await moveJob(tx, locked, "done", now);
       outcome = "embedded";
     }
@@ -210,7 +230,7 @@ async function written(
         ? await waitJob(tx, claimed, now, backoffMs(locked?.tries ?? 1))
         : await finishJob(tx, claimed, now);
     // The month's spending, last of every lock (ADR-061): the call was made, whatever came of it.
-    await recordUsage(tx, deps.clock, usage);
+    await recordUsage(tx, deps.clock, made.usage);
     return kept ? outcome : "superseded";
   });
 }

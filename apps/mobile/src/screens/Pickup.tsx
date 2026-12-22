@@ -5,7 +5,7 @@
 //   the check of the product and the amount, « Afficher mon code » held until it's ticked (D1), and
 //   once chosen the six digits with their validity and what to do at the counter; « Obtenir un
 //   nouveau code » (built from components). « Signaler un problème » opens B30's form (slice 10);
-//   F44's « Voir la boutique » waits for B31 (slice 9).
+//   F44's « Voir la boutique » is in the branch's card (B31, slice 9).
 // - F45 · Expiré, F46 · Déjà remis, F47 · Contesté: the product's head with its catalog photo
 //   labelled, the state's card, « Afficher mon code » held, « Voir ma réservation » in the dock; F46's
 //   « Voir mon reçu » opens B24 (slice 8c); F47's « Suivre mon dossier » opens the case that holds
@@ -90,6 +90,8 @@ type PageProps = {
   onReservation: () => void;
   /** F46's « Voir mon reçu »: B24. */
   onReceipt: () => void;
+  /** « Voir la boutique » (B31), where the reservation names its branch's public page. */
+  onShop?: (() => void) | undefined;
   onRetry: () => void;
 };
 
@@ -277,7 +279,7 @@ function HeldShow() {
 
 /** B23 · Mon retrait, by the reservation's state as of now. */
 export function PickupPage(props: PageProps) {
-  const { view, stopped, stale, code, support, openerRef, onBack, onReservation, onReceipt, onRetry } = props;
+  const { view, stopped, stale, code, support, openerRef, onBack, onReservation, onReceipt, onShop, onRetry } = props;
   const reference = view ? (
     <Txt variant="sub" accessibilityLabel={view.reference.spoken} testID="pickup-reference">
       {view.reference.text}
@@ -374,7 +376,7 @@ export function PickupPage(props: PageProps) {
               ) : null}
             </StatusCard>
           ) : null}
-          {view.pickup ? <PickupCard pickup={view.pickup} /> : null}
+          {view.pickup ? <PickupCard pickup={view.pickup} onShop={onShop} /> : null}
           {view.deadline ? <Deadline deadline={view.deadline} lines={[tb("reserve.deadlineEnds")]} /> : null}
           {view.code === "offer" ? <CodeCard view={view} code={code} openerRef={openerRef} /> : null}
           {view.code === "masked" ? (

@@ -150,12 +150,19 @@ describe("a removal's preview", () => {
     expect(JSON.stringify(state)).not.toMatch(/budget|150000|note/u);
   });
 
-  it("from an out-of-date preview, keeps the reason typed for the new one", async () => {
+  it("from an out-of-date preview, keeps the reason typed for the new one, or for a request that changed", async () => {
     called.mockResolvedValueOnce({ ok: true, status: 200, data: PREVIEW });
     const stale = { view: "stale", intentId: INTENT, preview: PREVIEWED, reason: REASON } as const;
     expect(stateIn(await previewRemoval(stale, INTENT, REASON, "tok", undefined))).toMatchObject({
       view: "preview",
       reason: REASON,
+    });
+    called.mockResolvedValueOnce(refusal(409, "STATE_CONFLICT"));
+    expect(stateIn(await previewRemoval(stale, INTENT, "Autre motif", "tok", undefined))).toEqual({
+      view: "changed",
+      intentId: INTENT,
+      step: "remove",
+      reason: "Autre motif",
     });
   });
 
@@ -165,6 +172,7 @@ describe("a removal's preview", () => {
       view: "changed",
       intentId: INTENT,
       step: "remove",
+      reason: "",
     });
     called.mockResolvedValueOnce(refusal(404, "NOT_FOUND"));
     expect(stateIn(await previewRemoval(START, INTENT, "", "tok", undefined))).toEqual({
@@ -299,6 +307,7 @@ describe("a removal that got no answer", () => {
       called.mockResolvedValueOnce(refusal(status, code));
       expect(stateIn(await applyRemoval(first, "Autre motif", "tok", undefined))).toMatchObject({
         view,
+        reason: "Autre motif",
         uncertain: true,
       });
     }
@@ -379,6 +388,7 @@ describe("a dismissal", () => {
       view: "changed",
       intentId: INTENT,
       step: "dismiss",
+      reason: "Non fondé.",
     });
     called.mockResolvedValueOnce(refusal(404, "NOT_FOUND"));
     expect(stateIn(await applyDismissal(dismissing(), "Non fondé.", "tok", undefined))).toEqual({
@@ -397,6 +407,7 @@ describe("a dismissal", () => {
       view: "changed",
       intentId: INTENT,
       step: "dismiss",
+      reason: "Signalement non fondé.",
       uncertain: true,
     });
     called.mockResolvedValueOnce({ ok: true, status: 201, data: DISMISSAL });

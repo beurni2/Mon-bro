@@ -24,7 +24,7 @@ import { useApi } from "../api/ApiContext.tsx";
 import { useCommand } from "../api/commands.ts";
 import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
-import { entriesQuery, productsQuery, type OwnCard } from "../api/products.ts";
+import { entriesQuery, productsQuery, variantEntryQuery, type OwnCard } from "../api/products.ts";
 import { categoriesQuery } from "../api/profile.ts";
 import {
   answerProposal,
@@ -40,6 +40,7 @@ import {
 import type { Fetched } from "../api/query.ts";
 import { categorySchemaQuery } from "../api/requests.ts";
 import { tp } from "../copy/index.ts";
+import { useAndroidBack } from "../nav/back.ts";
 import type { SchemaAttribute } from "../requests/terms.ts";
 import { ProWaiting } from "../screens/Pro.tsx";
 import {
@@ -52,6 +53,7 @@ import {
   type NearView,
   type ProposalErrors,
   type ProposalFields,
+  type ProposalWithdrawProps,
 } from "../screens/Proposals.tsx";
 import type { Stopped } from "../screens/Register.tsx";
 import { useSession } from "../session/SessionProvider.tsx";
@@ -69,6 +71,7 @@ import {
   PROPOSAL,
   PROPOSE,
   stopOf,
+  tooManyPro,
   useGate,
   useOpenedFor,
   useSettled,
@@ -401,6 +404,7 @@ function ProposeForm({
 
   async function sendProposal() {
     if (flying.current) return;
+    const doubt = stopped;
     const { errors: found, body } = checkProposal(fields, attributes, branchId, schema.isError);
     setErrors(found);
     setRefusal(undefined);
@@ -429,6 +433,12 @@ function ProposeForm({
       const failure = failureOf(error);
       if (failure.kind === "offline" || failure.kind === "unavailable") {
         setStopped(failure.kind);
+        return;
+      }
+      if (failure.kind === "rateLimited") {
+        // Too many tries judged nothing: a try nobody knows the end of stays so, with its "Réessayer".
+        setRefusal(tooManyPro(failure.waitSeconds));
+        setStopped(doubt);
         return;
       }
       if (failure.kind === "rule" && failure.code === "MEDIA_NOT_READY") {
@@ -572,6 +582,16 @@ export function ProposalFlow() {
   return <ProposalScreen key={context.active?.branch.id ?? ""} />;
 }
 
+/** F28, which Android's Back closes as "Garder ma proposition" does; while the withdrawal is on its
+ * way, Back waits for its answer. */
+function WithdrawQuestion(props: ProposalWithdrawProps) {
+  const { busy, onKeep } = props;
+  useAndroidBack(() => {
+    if (!busy) onKeep();
+  });
+  return <ProposalWithdraw {...props} />;
+}
+
 function ProposalScreen() {
   const context = useProContext();
   const header = useProHeader(context);
@@ -597,6 +617,13 @@ function ProposalScreen() {
     queryKey: keys.branch(proposal?.branch.id ?? "", "products"),
     queryFn: productsQuery(send, proposal?.branch.id ?? ""),
     enabled: registered !== null,
+  });
+  // Approved but not registered: the catalog's product it became, with its line and its photo.
+  const became = registered ? "" : (proposal?.variant?.id ?? "");
+  const entry = useQuery({
+    queryKey: keys.entry(became),
+    queryFn: variantEntryQuery(send, became),
+    enabled: became !== "",
   });
   const categories = useQuery({ queryKey: keys.categories(), queryFn: categoriesQuery(send) });
   const [confirming, setConfirming] = useState(false);
@@ -661,8 +688,13 @@ function ProposalScreen() {
     readAgain();
   }
 
-  function refused(failure: ReturnType<typeof failureOf>) {
-    if (failure.kind === "versionConflict" || failure.kind === "stateConflict") changed();
+  /** A command refused; `doubt`: its try before, whose end nobody knew. */
+  function refused(failure: ReturnType<typeof failureOf>, doubt: typeof stopped) {
+    if (failure.kind === "rateLimited") {
+      // Too many tries judged nothing: a try nobody knows the end of stays so, with its "Réessayer".
+      setRefusal(tooManyPro(failure.waitSeconds));
+      setStopped(doubt);
+    } else if (failure.kind === "versionConflict" || failure.kind === "stateConflict") changed();
     else if (failure.kind === "forbidden") setRefusal(tp("proposals.view.role"));
     else if (failure.kind === "missing") {
       setRefusal(tp("catalog.errors.gone"));
@@ -674,6 +706,7 @@ function ProposalScreen() {
   async function sendAnswer() {
     const held = proposal;
     if (flying.current || !held || !here) return;
+    const doubt = stopped;
     const message = answer.trim();
     setRefusal(undefined);
     setStopped(null);
@@ -724,7 +757,7 @@ function ProposalScreen() {
       } else if (failure.kind === "missing" && failure.param === "photo_upload_ids") {
         setSentPhoto(null);
         photo.fail("again");
-      } else refused(failure);
+      } else refused(failure, doubt);
     } finally {
       flying.current = false;
       setBusy(false);
@@ -734,6 +767,7 @@ function ProposalScreen() {
   async function withdraw() {
     const held = proposal;
     if (flying.current || !held || !here) return;
+    const doubt = stopped;
     setRefusal(undefined);
     setStopped(null);
     setSaid(null);
@@ -754,7 +788,7 @@ function ProposalScreen() {
       const failure = failureOf(error);
       if (failure.kind === "offline" || failure.kind === "unavailable")
         setStopped({ kind: failure.kind, of: "withdraw" });
-      else refused(failure);
+      else refused(failure, doubt);
     } finally {
       flying.current = false;
       setBusy(false);
@@ -764,14 +798,16 @@ function ProposalScreen() {
   const name = proposedName(describedOf(proposal));
   if (confirming && pending && here)
     return (
-      <ProposalWithdraw
+      <WithdrawQuestion
         header={header}
         role={role}
         place={place}
         product={name}
         busy={busy}
         offline={!online}
-        stopped={stopped?.of === "withdraw" ? { kind: stopped.kind, retry: () => void withdraw() } : null}
+        stopped={
+          stopped?.of === "withdraw" ? { kind: stopped.kind, retry: () => void withdraw(), nothingKept: true } : null
+        }
         refusal={refusal}
         onConfirm={() => void withdraw()}
         onKeep={() => {
@@ -875,6 +911,7 @@ function ProposalScreen() {
           : undefined,
     },
     categoryName,
+    entry.data ? cardOf(entry.data.data) : undefined,
   );
   return (
     <ProposalView

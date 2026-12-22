@@ -161,6 +161,12 @@ button[aria-disabled="true"] {
   font-weight: 700;
 }
 
+/* Words that wrap stay in the middle, on a link as on a button. */
+.primary,
+.secondary-button {
+  text-align: center;
+}
+
 .text-button {
   font-weight: 600;
 }
@@ -843,9 +849,16 @@ h3 {
   border-radius: var(--mon_bro-radius-control);
 }
 
-/* F47's badge, which names the environment on `dev` (handoff 2's check, D2). */
+/* The head's badges: the environment on `dev` (handoff 2's check, D2), then the viewer's access. */
+.head-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 .badge {
   display: inline-flex;
+  justify-self: start;
   align-items: center;
   padding: 3px 10px;
   border: 1px solid var(--badge-edge);
@@ -857,13 +870,22 @@ h3 {
   font-weight: 600;
 }
 
-/* F47's tiles: one per queue, with its count. auto-fill keeps F47's three columns' width. */
+/* S01's tiles (handoff 4's part 8, F01): one per queue, its pictogram beside its name, with its count,
+   then one per figure of the market. auto-fill keeps the frame's three columns' width. */
 .tiles {
   list-style: none;
   padding: 0;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr));
   gap: var(--mon_bro-space-4);
+}
+
+.tile-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+  color: var(--mon_bro-ink);
 }
 
 /* F23's reindex bar: forest on cream inside the card's hairline, the count beside it in words. */
@@ -905,31 +927,6 @@ h3 {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--mon_bro-space-4);
-}
-
-.figures {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr));
-  gap: var(--mon_bro-space-4);
-}
-
-/* Each figure's number sits at the foot of its column, so the three line up when a label wraps. */
-.figures div {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: var(--mon_bro-space-1);
-}
-
-.figures dt {
-  color: var(--mon_bro-secondary);
-}
-
-.figures dd {
-  font-size: var(--type-amount-size);
-  line-height: var(--type-amount-line-height);
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
 }
 
 /* States (ux §03; handoff 0's "12 / Retours d'état"): a left edge, control grey for a neutral state
@@ -1111,6 +1108,40 @@ h3 {
   font-weight: 700;
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+
+/* A case's rows in S04's queue (part 8's F09): each label above its value, both from the left. */
+.stacked-rows .row {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.stacked-rows .row dd {
+  margin-left: 0;
+  max-width: 100%;
+  text-align: left;
+}
+
+/* A value that reads as a sentence, under its label (part 8's F12: a deadline that waits). */
+.row.said-row {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--mon_bro-space-1);
+}
+
+.row.said-row dt {
+  color: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  font-weight: 700;
+}
+
+.row.said-row dd {
+  margin-left: 0;
+  max-width: 100%;
+  font-weight: 400;
+  text-align: left;
 }
 
 /* Left edges: critical for F28's and F29's warnings, forest for F30's change made, control grey for
@@ -1630,6 +1661,19 @@ h3 {
   min-height: 7rem;
 }
 
+/* F59's square over the editor's image choices, the image or its labelled box: as wide as its card, up
+   to the frame's 460 points. The box's least height would hold it wider than its card in large text. */
+.catalogphoto.square {
+  width: 100%;
+  max-width: 28.75rem;
+  min-height: 0;
+  aspect-ratio: 1;
+}
+
+.image-field > .photosquare {
+  max-width: 28.75rem;
+}
+
 .imagekind {
   display: inline-flex;
   padding: 1px 8px;
@@ -1890,6 +1934,14 @@ h3 {
 
   .recordgrid {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Part 8's F13, F26 and F30: once the two columns stack, a rule parts the record from what can be
+     done with it. */
+  .recordgrid.divided > .stack + .stack {
+    margin-top: var(--mon_bro-space-3);
+    padding-top: var(--mon_bro-space-5);
+    border-top: 2px solid var(--mon_bro-control);
   }
 
   /* F17's and F18's fields one a line; F20's button the whole width. */
@@ -2180,14 +2232,13 @@ h3 {
 
 .copy {
   display: inline-flex;
+  vertical-align: middle;
   flex-wrap: wrap;
   align-items: center;
 }
 
-.copy > .text-button {
+.copy > .link-button {
   padding: 0 var(--mon_bro-space-2);
-  color: var(--mon_bro-forest);
-  text-decoration: underline;
 }
 
 /* The words stay in the page while empty, so assistive technology hears them when they come. */
@@ -2231,7 +2282,7 @@ h3 {
 }
 
 /* S04's support cases (the plan's slice 6b, built from components): a line under a cell's first,
-   the hold's tag, and the history's internal notes set apart from what the buyer reads. */
+   a hidden review's tag. */
 .cell-line {
   display: block;
 }
@@ -2266,27 +2317,94 @@ td > .hold-tag {
   }
 }
 
-.history-list .internal {
-  padding-left: var(--mon_bro-space-3);
-  border-left: 4px solid var(--mon_bro-control);
+/* What the team alone reads, in a case (part 8's F12, F16): cream in a dashed box, its left edge
+   solid, beside a padlock and the words that the buyer never reads it. */
+.internal,
+.inset-note.internal {
+  border: 1px dashed var(--mon_bro-control);
+  border-left: 3px solid var(--mon_bro-control);
+  border-radius: var(--mon_bro-radius-control);
+  background: var(--mon_bro-cream);
+}
+
+/* A reported message as it was (part 8's F29): quoted as evidence, never the team's own words. */
+.reported-text {
+  margin: 0;
+  padding: var(--mon_bro-space-5) 18px;
+  border-left: 4px solid var(--mon_bro-forest);
+  border-radius: 0 var(--mon_bro-radius-control) var(--mon_bro-radius-control) 0;
+  background: var(--mon_bro-cream);
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.625rem;
+  quotes: "«\A0" "\A0»";
+}
+
+.reported-text::before {
+  content: open-quote;
+}
+
+.reported-text::after {
+  content: close-quote;
+}
+
+/* The reported messages' queue (part 8's F27): what was written, why it was reported, where it
+   stands; one under the other on a phone. */
+.report-rows {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: var(--mon_bro-space-2);
+}
+
+.report-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(120px, 0.65fr);
+  gap: var(--mon_bro-space-2) 18px;
+}
+
+.report-row > .stack {
+  align-content: start;
+  gap: var(--mon_bro-space-2);
+}
+
+@media (max-width: 959px) {
+  .report-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* A case's steps (part 8's F12): what happened at the left, when at the right, then who and what. */
+.history-list.steps li {
+  gap: var(--mon_bro-space-1);
+  padding-block: var(--mon_bro-space-3);
+}
+
+.history-list.steps li:first-child {
+  padding-top: 0;
+}
+
+.history-list.steps li.internal {
+  margin-block: var(--mon_bro-space-2);
+  padding: var(--mon_bro-space-3);
+  border-bottom: 1px dashed var(--mon_bro-control);
+}
+
+/* Its own box parts a note from the step above it. */
+.history-list.steps li:not(.internal):has(+ .internal) {
+  border-bottom: 0;
+}
+
+.history-list.steps li:last-child {
+  margin-bottom: 0;
 }
 
 .event-head {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  column-gap: var(--mon_bro-space-2);
-}
-
-.event-head .who {
-  color: var(--mon_bro-secondary);
-}
-
-.evidence-list {
-  list-style: none;
-  padding: 0;
-  display: grid;
-  gap: var(--mon_bro-space-2);
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: var(--mon_bro-space-3);
 }
 
 /* The queue's filters, each row of chips under its visible name. */
@@ -2312,7 +2430,7 @@ td > .hold-tag {
 }
 
 .said h3 {
-  font-weight: 400;
+  font-size: inherit;
 }
 
 /* F07's rows: the review's reference and branch, bold, on its own line. */
@@ -2320,11 +2438,7 @@ td > .hold-tag {
   display: block;
 }
 
-/* F08's review: "Achat vérifié" at its own width, and the branch's response under its name. */
-.card > .badge {
-  justify-self: start;
-}
-
+/* F08's review: the branch's response under its name. */
 .response {
   display: grid;
   gap: var(--mon_bro-space-1);
@@ -2368,9 +2482,8 @@ td > .hold-tag {
   background: var(--mon_bro-cream);
 }
 
-/* An approved image offered as a choice (F27's form and the editor's image field, built from
-   components): its smallest derivative whole on the neutral ground, or the labelled box, beside its
-   id and what it shows. */
+/* An approved image offered as a choice (a withdrawal's replacement, the editor's image field): its
+   smallest derivative whole on the neutral ground, or the labelled box, beside its line. */
 .choicethumb,
 .photochoice .thumb {
   width: 64px;
@@ -2393,9 +2506,14 @@ td > .hold-tag {
   padding-block: var(--mon_bro-space-1);
 }
 
-/* F26's "Aperçus carrés · fond neutre": the original whole in a large square, and beside it, or under
-   it where they don't fit, the app's 80 and 48 points, each with its caption, which wraps rather
-   than overflow. */
+/* The editor's image field (part 7's F59). */
+.image-field {
+  gap: var(--mon_bro-space-2);
+}
+
+/* F26's "Aperçus carrés · fond neutre", at part 7's R04 and R05's sizes: the original whole in a
+   square of 320 points, and beside it, or under it where they don't fit, the app's 80 and 48, each
+   with its caption, which wraps rather than overflow. */
 .previewsquares {
   display: flex;
   flex-wrap: wrap;
@@ -2404,10 +2522,16 @@ td > .hold-tag {
 }
 
 .smallsquares {
-  display: grid;
-  gap: var(--mon_bro-space-3);
+  display: flex;
+  flex: 1 1 5rem;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--mon_bro-space-3) var(--mon_bro-space-5);
   min-width: 0;
-  max-width: 100%;
+}
+
+.smallsquares > .previewsquare {
+  flex: 0 1 7rem;
 }
 
 .previewsquare {
@@ -2427,7 +2551,7 @@ td > .hold-tag {
 }
 
 .preview-large {
-  flex: 0 1 15rem;
+  flex: 0 1 320px;
   min-width: 0;
 }
 
@@ -2443,13 +2567,153 @@ td > .hold-tag {
   width: 48px;
 }
 
-/* S05's rows: a value, then the line that explains it (F10's result, an offer and its state). */
+/* An image's square on its own page (part 7's F50 to F53, F55): 320 points, as its derivative, in the
+   middle of its column; the labelled box as square. */
+.record-photo {
+  width: 320px;
+  max-width: 100%;
+  margin-inline: auto;
+}
+
+.record-photo > .catalogphoto {
+  aspect-ratio: 1;
+  min-height: 0;
+}
+
+/* The upload's file (part 7's F46): the browser's own field lies unseen over a button in French and
+   the file's name, so its picker, its focus and a file dropped on it stay the browser's. */
+.file-control {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mon_bro-space-2) var(--mon_bro-space-3);
+  padding: 11px;
+  border: 1px solid var(--mon_bro-control);
+  border-radius: var(--mon_bro-radius-control);
+  background: var(--mon_bro-surface);
+}
+
+/* A send taken up again: the field keeps its file, out of sight. */
+.field[hidden] {
+  display: none;
+}
+
+.file-control.invalid {
+  border: 2px solid var(--mon_bro-critical);
+  padding: 10px;
+}
+
+.file-control > input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.file-control > input:disabled {
+  cursor: default;
+}
+
+.file-control:has(input:focus-visible) {
+  outline: 2px solid var(--mon_bro-forest);
+  outline-offset: 2px;
+}
+
+/* A choice with a line of help under its words (part 7's F55, R04): its box stays on the first line. */
+.choice.helped {
+  align-items: flex-start;
+  padding-block: var(--mon_bro-space-2);
+}
+
+/* A revocation's replacements (part 7's F55, R06): each a box with its image under its words, 120
+   points; past a few, in a list of their own that scrolls under the search. */
+.replacement > .stack {
+  gap: var(--mon_bro-space-2);
+}
+
+.replacement .choicethumb,
+.replacement .thumb {
+  width: 120px;
+  height: 120px;
+}
+
+.replacement-list {
+  margin-block: var(--mon_bro-space-2);
+}
+
+.replacement-list > [role="status"]:not(:empty) {
+  padding: var(--mon_bro-space-2);
+}
+
+.replacement-list.long-list {
+  max-height: 360px;
+  overflow-y: auto;
+  padding: var(--mon_bro-space-1);
+  border: 1px solid var(--mon_bro-control);
+  border-radius: var(--mon_bro-radius-control);
+}
+
+@media (max-width: 959px) {
+  .replacement-list.long-list {
+    max-height: 420px;
+  }
+}
+
+/* A reason sent and still without an answer (part 7's F56): read, not typed. */
+.reason-field:read-only {
+  border-style: dashed;
+  background: var(--mon_bro-cream);
+}
+
+/* The entries an image shows on, a rule between them. */
+.plain-list.ruled {
+  gap: var(--mon_bro-space-2);
+}
+
+.plain-list.ruled > li + li {
+  border-top: 1px solid var(--hairline);
+  padding-top: var(--mon_bro-space-2);
+}
+
+/* S05's record (part 8's F34): an offer, a report or a consequence, its lines close to its title. */
+.stack.tight {
+  gap: var(--mon_bro-space-2);
+}
+
+/* A value alone in a review's card (F36, F38), closed by its rule as the rows above it are. */
+.rows.closed .row:last-child {
+  border-bottom: 1px solid var(--row-rule);
+}
+
+/* An offer's total keeps its unit on its line (T51): as large as F34 draws it, and no larger than its
+   card holds at 200 % text or 320 points. */
+.offer-total {
+  container-type: inline-size;
+}
+
+.offer-total .amount {
+  font-size: max(var(--type-body-size), min(var(--type-amount-size), 11cqi));
+  line-height: 1.2;
+  overflow-wrap: normal;
+}
+
+/* S05's second decision (F34), under a rule: the request stays as it is. */
+.decision.apart {
+  margin-top: var(--mon_bro-space-2);
+  padding-top: var(--mon_bro-space-3);
+  border-top: 1px solid var(--hairline);
+}
+
+/* S05's rows: a value, then the line that explains it. */
 .rows .block {
   display: block;
   font-weight: 400;
 }
 
-/* S05's "Choisir une autre décision": a text button in its own form, centred as the way back is. */
+/* S05's "Choisir une autre décision": a link-like button in its own form, centred as the way back is. */
 .centred-form {
   display: flex;
   justify-content: center;

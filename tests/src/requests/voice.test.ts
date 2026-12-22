@@ -890,7 +890,12 @@ async function claimSweep(): Promise<ClaimedJob> {
   return { id: row.id, kind: "voice.sweep", subjectId: SWEEP_SUBJECT, claim: row.claims, attempt: 1, crashes: 0 };
 }
 
-const sweepDeps = () => ({ sql: kit.sql, clock: kit.clock, storage: kit.storage, embedding: fakeEmbedding() });
+const sweepDeps = () => ({
+  sql: kit.sql,
+  clock: kit.clock,
+  storage: kit.storage,
+  embedding: fakeEmbedding(),
+});
 
 /** One run of the sweep from a fresh open job, `batch` rows at most. */
 async function sweep(batch?: number): Promise<string> {

@@ -7,10 +7,10 @@ The steps run against a fake environment and a fake shell that records the comma
 ProcessTest, as the workflow runs them: as a process, with a fake node on PATH. setup-flyctl is
 given a fake download that writes an archive made here, so the checksum, the archive's member and
 the job's PATH file are tested without the network; the real release's SHA-256 was read once, when
-the version was chosen (docs/LIMITATIONS.md, flyctl's row). WorkflowFileTest reads
-.github/workflows/ops.yml whole, with a strict reader of the YAML it uses, and holds every key and
-value to the ones built from SCRIPTS and SECRETS: each of its scripts' jobs runs in the environment
-`dev` and names exactly its secrets.
+the version was chosen (docs/LIMITATIONS.md, flyctl's row). WorkflowFileTest and AiEvalWorkflowTest
+read .github/workflows/ops.yml and ai-eval.yml whole, with a strict reader of the YAML they use, and
+hold every key and value to the ones built from SCRIPTS and SECRETS: each script's job runs in the
+environment `dev` and names exactly its secrets.
 CI configuration: change this file only in its own PR (docs/INVARIANTS.md T58).
 """
 
@@ -83,6 +83,8 @@ class ScriptsTest(unittest.TestCase):
             "test-codes": ("DEV_TEST_CODES", "FLY_API_TOKEN_API"),
             # The buckets with the Supabase secret key, then the key staged on monbro-api-dev (ADR-038).
             "storage": ("SUPABASE_PROJECT_REF", "SUPABASE_SECRET_KEY", "FLY_API_TOKEN_API"),
+            # Workers AI's account and token, staged on monbro-api-dev once Cloudflare accepts them.
+            "ai-keys": ("CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_AI_TOKEN", "FLY_API_TOKEN_API"),
             # The number is the n-th of DEV_TEST_CODES, never an input (a public page).
             "staff": database + ("DEV_TEST_CODES",),
             # Each deploy holds its own app's deploy token and no other (docs/plans/stage-0-deploy.md).
@@ -91,12 +93,19 @@ class ScriptsTest(unittest.TestCase):
             "deploy-site": ("FLY_API_TOKEN_SITE",),
             # The secret key for its Storage and Auth checks (ADR-038).
             "supabase-probe": database + ("SUPABASE_ACCESS_TOKEN", "SUPABASE_PUBLISHABLE_KEY", "SUPABASE_SECRET_KEY"),
+            # The database alone: the model's key stays on Fly, where dev's worker reads the cases (ADR-047).
+            "ai-eval": database,
         })
         # In the order they first run on a new dev (docs/plans/stage-0-ops.md, section 4; the
         # deploys as deploy-dev runs them, docs/plans/stage-0-deploy.md, section 4).
         self.assertEqual(list(ops_steps.SCRIPTS), ["fly-apps", "bootstrap", "migrate", "dev-clock", "seed",
-                                                   "keys", "test-codes", "storage", "staff", "deploy-api",
-                                                   "deploy-studio", "deploy-site", "supabase-probe"])
+                                                   "keys", "test-codes", "storage", "ai-keys", "staff",
+                                                   "deploy-api", "deploy-studio", "deploy-site",
+                                                   "supabase-probe", "ai-eval"])
+
+    def test_only_ai_eval_has_a_workflow_of_its_own_and_a_folder_to_write_in(self):
+        self.assertEqual({name: (script.workflow, script.out) for name, script in ops_steps.SCRIPTS.items()
+                          if (script.workflow, script.out) != ("ops", "")}, {"ai-eval": ("ai-eval", "ai-eval")})
 
     def test_the_options_each_takes(self):
         options = {name: {variable: (option.flag, option.required)
@@ -105,12 +114,13 @@ class ScriptsTest(unittest.TestCase):
         self.assertEqual(options, {
             "fly-apps": {"OPS_ORG": ("--org", False)},
             "bootstrap": {}, "migrate": {}, "seed": {}, "keys": {}, "test-codes": {}, "storage": {},
-            "supabase-probe": {},
+            "supabase-probe": {}, "ai-keys": {},
             "deploy-api": {}, "deploy-studio": {}, "deploy-site": {},
             "dev-clock": {"OPS_TO": ("--to", False)},
             # --role is for grant and revoke only, which the script itself checks.
             "staff": {"OPS_COMMAND": ("--command", True), "OPS_NUMBER": ("--number", True),
                       "OPS_ROLE": ("--role", False)},
+            "ai-eval": {"OPS_RUN": ("--run", False)},
         })
         for script in ops_steps.SCRIPTS.values():
             for variable, option in script.options.items():
@@ -119,8 +129,8 @@ class ScriptsTest(unittest.TestCase):
 
     def test_the_scripts_that_call_flyctl(self):
         self.assertEqual(sorted(n for n, s in ops_steps.SCRIPTS.items() if s.flyctl),
-                         ["bootstrap", "deploy-api", "deploy-site", "deploy-studio", "fly-apps", "keys", "storage",
-                          "test-codes"])
+                         ["ai-keys", "bootstrap", "deploy-api", "deploy-site", "deploy-studio", "fly-apps", "keys",
+                          "storage", "test-codes"])
         # A script that reads a Fly token calls flyctl, and the other way round.
         for name, script in ops_steps.SCRIPTS.items():
             self.assertEqual(script.flyctl, any(v.startswith("FLY_API_TOKEN_") for v in script.variables), name)
@@ -137,10 +147,10 @@ class ScriptsTest(unittest.TestCase):
             if script.arguments:
                 self.assertEqual(script.variables, ("FLY_API_TOKEN_" + name.removeprefix("deploy-").upper(),))
 
-    def test_a_deploy_s_job_has_125_minutes_and_every_other_job_ops_yml_s_20(self):
-        # DeployLimitsTest says why 125.
+    def test_a_deploy_s_job_has_125_minutes_ai_eval_s_105_and_every_other_job_20(self):
+        # DeployLimitsTest says why 125, and AiEvalWorkflowTest why 105.
         self.assertEqual({name: script.minutes for name, script in ops_steps.SCRIPTS.items() if script.minutes != 20},
-                         {"deploy-api": 125, "deploy-studio": 125, "deploy-site": 125})
+                         {"deploy-api": 125, "deploy-studio": 125, "deploy-site": 125, "ai-eval": 105})
 
     def test_the_pinned_project_is_a_project_reference(self):
         self.assertRegex(ops_steps.DEV_PROJECT_REF, r"\A[a-z]{20}\Z")
@@ -204,7 +214,7 @@ class CheckTest(unittest.TestCase):
 
 class RunTest(unittest.TestCase):
     def environ(self, name, **inputs):
-        return {**MAIN, "OPS_SCRIPT": name, **variables_of(name), **inputs}
+        return {**MAIN, "RUNNER_TEMP": "/runner/temp", "OPS_SCRIPT": name, **variables_of(name), **inputs}
 
     def test_each_script_runs_with_its_options_each_as_one_argument(self):
         cases = [
@@ -220,6 +230,7 @@ class RunTest(unittest.TestCase):
             ("keys", {}, ["keys"]),
             ("test-codes", {}, ["test-codes"]),
             ("storage", {}, ["storage"]),
+            ("ai-keys", {}, ["ai-keys"]),
             ("staff", {"OPS_COMMAND": "grant", "OPS_NUMBER": "1", "OPS_ROLE": "admin"},
              ["staff", "--command=grant", "--number=1", "--role=admin"]),
             ("staff", {"OPS_COMMAND": "unlock", "OPS_NUMBER": "2"}, ["staff", "--command=unlock", "--number=2"]),
@@ -227,6 +238,9 @@ class RunTest(unittest.TestCase):
             ("deploy-studio", {}, ["deploy", "--app=studio"]),
             ("deploy-site", {}, ["deploy", "--app=site"]),
             ("supabase-probe", {}, ["supabase-probe"]),
+            # Its folder is the job's own, never an input.
+            ("ai-eval", {}, ["ai-eval", "--out=/runner/temp/ai-eval"]),
+            ("ai-eval", {"OPS_RUN": "aev_x"}, ["ai-eval", "--run=aev_x", "--out=/runner/temp/ai-eval"]),
         ]
         # Every script has a case, so a script added without one fails here.
         self.assertEqual({name for name, _, _ in cases}, set(ops_steps.SCRIPTS))
@@ -240,6 +254,11 @@ class RunTest(unittest.TestCase):
     def test_the_script_s_exit_code_is_the_step_s(self):
         code, _, _ = call("run", self.environ("migrate"), shell=FakeShell(code=3))
         self.assertEqual(code, 3)
+
+    def test_a_script_that_writes_needs_the_job_s_folder(self):
+        code, out, shell = call("run", {**self.environ("ai-eval"), "RUNNER_TEMP": ""})
+        self.assertEqual((code, shell.commands), (1, []))
+        self.assertEqual(out, "ops: ai-eval writes in RUNNER_TEMP, which isn't set\n")
 
     def test_a_missing_variable_names_its_secret_and_nothing_runs(self):
         environ = self.environ("bootstrap")
@@ -265,6 +284,8 @@ class RunTest(unittest.TestCase):
             # ADR-038: one secret key, for the storage script and the probe.
             "SUPABASE_SECRET_KEY": "SUPABASE_SECRET_KEY",
             "DEV_TEST_CODES": "DEV_TEST_CODES",
+            "CLOUDFLARE_ACCOUNT_ID": "CLOUDFLARE_ACCOUNT_ID",
+            "CLOUDFLARE_AI_TOKEN": "CLOUDFLARE_AI_TOKEN",
             "FLY_API_TOKEN_ORG": "FLY_API_TOKEN_ORG",
             "FLY_API_TOKEN_API": "FLY_API_TOKEN_API",
             "FLY_API_TOKEN_STUDIO": "FLY_API_TOKEN_STUDIO",
@@ -276,7 +297,8 @@ class RunTest(unittest.TestCase):
         # Every script that reads the project, against any reference but monbro-dev's (PR #20's
         # review, finding 1): another project's, one letter off, padded, empty of letters.
         readers = [n for n, s in ops_steps.SCRIPTS.items() if ops_steps.PROJECT_REF in s.variables]
-        self.assertEqual(readers, ["bootstrap", "migrate", "dev-clock", "seed", "storage", "staff", "supabase-probe"])
+        self.assertEqual(readers, ["bootstrap", "migrate", "dev-clock", "seed", "storage", "staff", "supabase-probe",
+                                   "ai-eval"])
         for name in readers:
             for other in ("abcdefghijklmnopqrst", DEV[:-1] + "a", DEV.upper(), DEV[:19], DEV + "a"):
                 with self.subTest(script=name, other=other):
@@ -385,7 +407,7 @@ class SetupFlyctlTest(unittest.TestCase):
         self.assertIn("flyctl 0.5.28 (SHA-256 checked) is on the job's PATH", out)
 
     def test_every_script_that_calls_flyctl_gets_it(self):
-        for name in ("fly-apps", "bootstrap", "keys", "test-codes"):
+        for name in ("fly-apps", "bootstrap", "keys", "test-codes", "ai-keys"):
             with self.subTest(script=name):
                 code, out, _ = self.setup(archive({"flyctl": b"bin"}), environ=self.environ(name))
                 self.assertEqual(code, 0, out)
@@ -422,7 +444,7 @@ class SetupFlyctlTest(unittest.TestCase):
         self.assertIn("couldn't download flyctl 0.5.28: the network is down", out)
 
     def test_nothing_is_installed_for_a_script_that_doesn_t_call_it(self):
-        for name in ("migrate", "dev-clock", "seed", "staff", "supabase-probe"):
+        for name in ("migrate", "dev-clock", "seed", "staff", "supabase-probe", "ai-eval"):
             with self.subTest(script=name):
                 code, out, _ = call("setup_flyctl", self.environ(name))  # its fetch fails the test
                 self.assertEqual(code, 0)
@@ -497,9 +519,18 @@ class ProcessTest(unittest.TestCase):
                          [os.path.join("tools", "ops", "src", "main.ts"), "deploy", "--app=studio"])
 
 
-def workflow():
-    with open(os.path.join(ROOT, ".github", "workflows", "ops.yml"), encoding="utf-8") as f:
+def workflow(name="ops"):
+    with open(os.path.join(ROOT, ".github", "workflows", f"{name}.yml"), encoding="utf-8") as f:
         return f.read()
+
+
+def scripts_of(name):
+    """The scripts a workflow runs, in SCRIPTS' order."""
+    return {script: given for script, given in ops_steps.SCRIPTS.items() if given.workflow == name}
+
+
+# ops.yml's inputs as variables: every one but ai-eval.yml's own.
+OPS_INPUTS = [variable for variable in ops_steps.INPUTS if variable != "OPS_RUN"]
 
 
 def secret_of(variable):
@@ -649,11 +680,11 @@ def parse_yaml(text):
     return document
 
 
-def pins():
-    """The actions ci.yml uses, by name: ops.yml must use the same commits."""
-    with open(os.path.join(ROOT, ".github", "workflows", "ci.yml"), encoding="utf-8") as f:
-        found = dict(re.findall(r"uses: ([a-z-]+/[a-z-]+)@([0-9a-f]{40})", f.read()))
-    return {name: f"{name}@{sha}" for name, sha in found.items()}
+def pins(name="ci"):
+    """The actions a workflow uses, by name: ops.yml must use ci.yml's commits, and ai-eval.yml
+    web.yml's for what ci.yml has none of."""
+    found = dict(re.findall(r"uses: ([a-z-]+/[a-z-]+)@([0-9a-f]{40})", workflow(name)))
+    return {action: f"{action}@{sha}" for action, sha in found.items()}
 
 
 # Each step before the script's has a limit of its own, so that a slow step stops before the script
@@ -691,7 +722,7 @@ def script_job(name):
 
 def expected_jobs():
     """Every job of ops.yml, exactly, built from SCRIPTS and SECRETS."""
-    return {name: {**script_job(name), "if": f"inputs.script == '{name}'"} for name in ops_steps.SCRIPTS}
+    return {name: {**script_job(name), "if": f"inputs.script == '{name}'"} for name in scripts_of("ops")}
 
 
 class YamlReaderTest(unittest.TestCase):
@@ -712,7 +743,7 @@ class YamlReaderTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     parse_yaml(text)
 
-    def test_it_reads_ops_yml_as_a_yaml_library_would(self):
+    def test_it_reads_the_workflows_as_a_yaml_library_would(self):
         # ci's runner has one: the ubuntu-24.04 image's python3-yaml, which `python3 -I` imports. It
         # isn't pinned, so on ci its absence fails the test rather than skipping it; elsewhere,
         # without one, the test is skipped.
@@ -730,9 +761,11 @@ class YamlReaderTest(unittest.TestCase):
             if isinstance(value, list):
                 return [text(v) for v in value]
             return str(value).lower() if isinstance(value, bool) else str(value)
-        theirs = yaml.safe_load(workflow())
-        theirs["on"] = theirs.pop(True)  # YAML 1.1 reads the key `on` as true
-        self.assertEqual(text(theirs), parse_yaml(workflow()))
+        for name in ("ops", "ai-eval"):
+            with self.subTest(workflow=name):
+                theirs = yaml.safe_load(workflow(name))
+                theirs["on"] = theirs.pop(True)  # YAML 1.1 reads the key `on` as true
+                self.assertEqual(text(theirs), parse_yaml(workflow(name)))
 
 
 class WorkflowFileTest(unittest.TestCase):
@@ -757,7 +790,7 @@ class WorkflowFileTest(unittest.TestCase):
         descriptions = {name: given.pop("description") for name, given in inputs.items()}
         optional = {"type": "string", "required": "false", "default": ""}
         self.assertEqual(inputs, {
-            "script": {"type": "choice", "required": "true", "options": list(ops_steps.SCRIPTS)},
+            "script": {"type": "choice", "required": "true", "options": list(scripts_of("ops"))},
             "org": optional, "to": optional, "command": optional, "number": optional, "role": optional,
         })
         for name, description in descriptions.items():
@@ -773,7 +806,10 @@ class WorkflowFileTest(unittest.TestCase):
             "OPS_COMMAND": "${{ inputs.command }}", "OPS_NUMBER": "${{ inputs.number }}",
             "OPS_ROLE": "${{ inputs.role }}"})
         self.assertEqual(["OPS_" + key.upper() for key in self.document["on"]["workflow_dispatch"]["inputs"]],
-                         ["OPS_SCRIPT", *ops_steps.INPUTS])
+                         ["OPS_SCRIPT", *OPS_INPUTS])
+        # An option of one of its scripts always has its input.
+        self.assertLessEqual({variable for script in scripts_of("ops").values() for variable in script.options},
+                             set(OPS_INPUTS))
 
     def test_one_run_at_a_time_and_none_cancelled_once_started(self):
         # A waiting run is still replaced by a newer one (GitHub keeps one per group), so the
@@ -796,7 +832,7 @@ class WorkflowFileTest(unittest.TestCase):
         found = sorted(re.findall(r"\$\{\{.*?\}\}", self.text))
         self.assertEqual(self.text.count("${{"), len(found))
         wanted = ["${{ inputs.%s }}" % name for name in ("script", "org", "to", "command", "number", "role")]
-        for script in ops_steps.SCRIPTS.values():
+        for script in scripts_of("ops").values():
             wanted += [secret_of(v) for v in script.variables]
             wanted.append("${{ github.token }}")
         self.assertEqual(found, sorted(wanted))
@@ -805,8 +841,74 @@ class WorkflowFileTest(unittest.TestCase):
         pinned = pins()
         self.assertEqual(sorted(pinned), ["actions/checkout", "actions/setup-node"])
         uses = re.findall(r"uses: (\S+)", self.text)
-        self.assertEqual(len(uses), 2 * len(ops_steps.SCRIPTS))
+        self.assertEqual(len(uses), 2 * len(scripts_of("ops")))
         self.assertTrue(set(uses) <= set(pinned.values()))
+
+
+class AiEvalWorkflowTest(unittest.TestCase):
+    """ai-eval.yml, read whole as ops.yml is: its first job is a script's job of ops.yml's kind, with
+    the report kept after it; its second holds no secret, writes to `evidence` alone, and checks what
+    it pushes (ai_eval_steps.py)."""
+
+    def setUp(self):
+        self.text = workflow("ai-eval")
+        self.document = parse_yaml(self.text)
+
+    def test_it_runs_only_by_hand_one_at_a_time_apart_from_the_deploys(self):
+        self.assertEqual(list(scripts_of("ai-eval")), ["ai-eval"])
+        run = self.document["on"]["workflow_dispatch"]["inputs"]["run"]
+        self.assertTrue(run.pop("description"))
+        self.assertEqual({key: value for key, value in self.document.items() if key != "jobs"}, {
+            "name": "ai-eval",
+            "on": {"workflow_dispatch": {"inputs": {"run": {"type": "string", "required": "false", "default": ""}}}},
+            "permissions": {},
+            "concurrency": {"group": "ai-eval", "cancel-in-progress": "false"},
+            "env": {"OPS_SCRIPT": "ai-eval", "OPS_RUN": "${{ inputs.run }}"},
+            "defaults": {"run": {"shell": "bash"}}})
+
+    def test_its_jobs_are_the_script_s_and_the_push_s_exactly(self):
+        pinned = {**pins("web"), **pins()}
+        job = script_job("ai-eval")
+        job["outputs"] = {"report": "${{ steps.report.outputs.artifact-id }}"}
+        # Kept also after a run that stopped, whose report says why; nothing when none was written.
+        # `overwrite`, or a re-run's upload fails: the first attempt's artifact is still the run's.
+        job["steps"].append({
+            "id": "report", "if": "always()", "uses": pinned["actions/upload-artifact"], "timeout-minutes": "5",
+            "with": {"name": "ai-eval", "path": "${{ runner.temp }}/ai-eval", "if-no-files-found": "ignore",
+                     "overwrite": "true", "retention-days": "7"}})
+        self.assertEqual(self.document["jobs"], {"ai-eval": job, "publish": {
+            "name": "publish", "needs": "ai-eval", "if": "always() && needs.ai-eval.outputs.report != ''",
+            "runs-on": "ubuntu-24.04", "timeout-minutes": "15", "permissions": {"contents": "write"},
+            "steps": [
+                {"uses": pinned["actions/checkout"],
+                 "with": {"persist-credentials": "false", "sparse-checkout": "tools/ci"}},
+                {"uses": pinned["actions/download-artifact"],
+                 "with": {"name": "ai-eval", "path": "${{ runner.temp }}/ai-eval"}},
+                {"name": "push to evidence", "env": {"GITHUB_TOKEN": "${{ github.token }}"},
+                 "run": 'python3 tools/ci/ai_eval_steps.py publish --source "$RUNNER_TEMP/ai-eval"'}]}})
+
+    def test_every_expression_in_the_file_is_one_this_test_knows(self):
+        # Counted on the file's own text, apart from the reader, as ops.yml's are.
+        found = sorted(re.findall(r"\$\{\{.*?\}\}", self.text))
+        self.assertEqual(self.text.count("${{"), len(found))
+        self.assertEqual(found, sorted(
+            [secret_of(v) for v in ops_steps.SCRIPTS["ai-eval"].variables]
+            + ["${{ inputs.run }}", "${{ steps.report.outputs.artifact-id }}"]
+            + 2 * ["${{ github.token }}", "${{ runner.temp }}"]))
+
+    def test_its_job_outlasts_the_script_s_wait_and_its_other_steps_limits(self):
+        waiting = ts_milliseconds("ai-eval.ts", "LOOK_EVERY_MS") * ts_milliseconds("ai-eval.ts", "MOST_LOOKS")
+        self.assertEqual(waiting, 60 * 60_000)  # what ops_steps.py's comment says
+        source = ts_source("ai-eval.ts")
+        self.assertEqual(len(re.findall(r"\bsleep\(", source)), 1)
+        self.assertEqual(source.count("look < MOST_LOOKS"), 1)
+        steps = self.document["jobs"]["ai-eval"]["steps"]
+        self.assertNotIn("timeout-minutes", steps[-2])
+        limits = sum(int(step["timeout-minutes"]) for step in steps[:-2] + steps[-1:])
+        self.assertEqual(limits, 38)  # what ops_steps.py's comment says
+        # A second for each look's query, beside the waits between them.
+        asking = 1_000 * ts_milliseconds("ai-eval.ts", "MOST_LOOKS")
+        self.assertGreaterEqual(ops_steps.SCRIPTS["ai-eval"].minutes * 60_000, limits * 60_000 + waiting + asking)
 
 
 def ts_milliseconds(path, name):

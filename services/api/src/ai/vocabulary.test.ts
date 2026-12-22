@@ -2,7 +2,7 @@
 // section 3): a phrase's folded words as a run of the words', the last with a plural too, never part of a
 // word; by place, a longer phrase first, at most CONTEXT_TERMS; each word one category or clarify term's.
 import { describe, expect, it } from "vitest";
-import { CONTEXT_TERMS, firstWords, runsOf, termsIn, withoutPhrase, type HeldTerm } from "./vocabulary.ts";
+import { CONTEXT_TERMS, firstWords, runsOf, singular, termsIn, withoutPhrase, type HeldTerm } from "./vocabulary.ts";
 
 const words = (text: string) => text.split(" ");
 
@@ -82,5 +82,19 @@ describe("withoutPhrase", () => {
   it("leaves out the phrase's own words, with or without a plural", () => {
     expect(withoutPhrase(["ordinateur", "portable", "portables", "noir"], "portable")).toEqual(["ordinateur", "noir"]);
     expect(withoutPhrase(["grand", "ecran", "ecrans"], "grand ecran")).toEqual([]);
+    // The words looked for have lost their plural; the phrase may keep its own.
+    expect(withoutPhrase(["frigo", "noir"], "frigos")).toEqual(["noir"]);
+  });
+});
+
+describe("singular", () => {
+  it("takes the plural's ending off a word of five letters or more, and no more", () => {
+    expect(["smartphones", "bateaux", "frigos", "smartphone"].map(singular)).toEqual([
+      "smartphone",
+      "bateau",
+      "frigo",
+      "smartphone",
+    ]);
+    expect(["bras", "prix", "riz", "gaz"].map(singular)).toEqual(["bras", "prix", "riz", "gaz"]);
   });
 });

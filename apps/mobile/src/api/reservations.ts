@@ -5,8 +5,7 @@
 // it all again in one transaction (T23, T24, T27). A reservation is read by its id (`getReservation`)
 // and cancelled once (`cancelReservation`, its key and `If-Match` the version read). Every answer is
 // whitelisted to what B22 shows (`theirReservation`): never a pickup code (T13: B23 reads it, slice
-// 8), never the purchase's or the storefront's ids. Nothing here reaches the phone's storage
-// (src/api/keys.ts `reservation`: memory only, T14).
+// 8). Nothing here reaches the phone's storage (src/api/keys.ts `reservation`: memory only, T14).
 // Slice 7b (B22 / Mes réservations, B04 / Retrait du jour): the buyer's reservations
 // (`listMyReservations`), each kept by its card's own fields (`ownReservation`) so Mes réservations
 // and Accueil's pickup due today read offline with the time of their last refresh (T52): the
@@ -107,6 +106,8 @@ export type TheirReservation = {
   standing: "active" | "suspended";
   /** The thread with the branch, still linked (spec §14). */
   threadId: string | null;
+  /** The branch's public storefront (B31, slice 9), « Voir la boutique »; null when it has none. */
+  storefrontId: string | null;
   /** The purchase it makes (B23 / Déjà remis reads when it was handed over): an id, never a secret. */
   purchaseId: string;
   serverTime: string;
@@ -163,6 +164,7 @@ export const theirReservation = (body: ReservationBody): TheirReservation => ({
   pickup: pickupOf(body.pickup),
   standing: body.branch_standing,
   threadId: body.thread_id ?? null,
+  storefrontId: body.storefront_id ?? null,
   purchaseId: body.purchase_id,
   serverTime: body.server_time,
 });

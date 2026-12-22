@@ -1017,6 +1017,58 @@
     "id": "B30-introuvable"
   },
   {
+    "id": "B31-fiche",
+    "reference": "design/reference/screens/B31-fiche.png"
+  },
+  {
+    "id": "B31-fiche-bas",
+    "reference": "design/reference/screens/B31-fiche.png"
+  },
+  {
+    "id": "B31-autre-succursale",
+    "reference": "design/reference/screens/B31-autre-succursale.png"
+  },
+  {
+    "id": "B31-autre-succursale-bas",
+    "reference": "design/reference/screens/B31-autre-succursale.png"
+  },
+  {
+    "id": "B31-fermee-aujourd-hui",
+    "reference": "design/reference/screens/B31-fermee-aujourd-hui.png"
+  },
+  {
+    "id": "B31-inactive-ou-restreinte",
+    "reference": "design/reference/screens/B31-inactive-ou-restreinte.png"
+  },
+  {
+    "id": "B31-restreinte",
+    "reference": "design/reference/screens/B31-inactive-ou-restreinte.png"
+  },
+  {
+    "id": "B31-choix-de-succursale",
+    "reference": "design/reference/screens/B31-fiche.png"
+  },
+  {
+    "id": "B31-avis-indisponibles",
+    "reference": "design/reference/screens/B31-fiche.png"
+  },
+  {
+    "id": "B31-chargement"
+  },
+  {
+    "id": "B31-hors-connexion"
+  },
+  {
+    "id": "B31-hors-connexion-lu",
+    "reference": "design/reference/screens/B31-fiche.png"
+  },
+  {
+    "id": "B31-erreur"
+  },
+  {
+    "id": "B31-introuvable"
+  },
+  {
     "id": "B22-mes-reservations",
     "reference": "design/reference/screens/B22-mes-reservations.png"
   },
@@ -1090,11 +1142,15 @@
   },
   {
     "id": "M01-photo-refusee",
-    "reference": "design/reference/screens/M01-premiere-boutique.png"
+    "reference": "design/reference/screens/M01-photo-refusee.png"
   },
   {
     "id": "M01-pieces-demandees",
-    "reference": "design/reference/screens/M01-premiere-boutique.png"
+    "reference": "design/reference/screens/M01-pieces-demandees.png"
+  },
+  {
+    "id": "M01-pieces-demandees-bas",
+    "reference": "design/reference/screens/M01-pieces-demandees.png"
   },
   {
     "id": "M01-dossier-incomplet",
@@ -1102,7 +1158,7 @@
   },
   {
     "id": "M01-dossier-incomplet-pieces",
-    "reference": "design/reference/screens/M01-dossier-incomplet.png"
+    "reference": "design/reference/screens/M01-dossier-incomplet-pieces.png"
   },
   {
     "id": "M02-en-examen",
@@ -1118,7 +1174,7 @@
   },
   {
     "id": "M02-informations-demandees-envoi",
-    "reference": "design/reference/screens/M02-informations-demandees.png"
+    "reference": "design/reference/screens/M02-informations-demandees-envoi.png"
   },
   {
     "id": "M02-approuvee",
@@ -1149,7 +1205,8 @@
     "reference": "design/reference/screens/M03-garder-le-brouillon.png"
   },
   {
-    "id": "M03-garder-les-brouillons"
+    "id": "M03-garder-les-brouillons",
+    "reference": "design/reference/screens/M03-garder-les-brouillons.png"
   },
   {
     "id": "M03-role-actif",
@@ -1161,15 +1218,15 @@
   },
   {
     "id": "M03-acces-refuse-demandes",
-    "reference": "design/reference/screens/M03-acces-refuse.png"
+    "reference": "design/reference/screens/M03-acces-refuse-demandes.png"
   },
   {
     "id": "M03-acces-refuse-equipe",
-    "reference": "design/reference/screens/M03-acces-refuse.png"
+    "reference": "design/reference/screens/M03-acces-refuse-equipe.png"
   },
   {
     "id": "M03-acces-refuse-ventes",
-    "reference": "design/reference/screens/M03-acces-refuse.png"
+    "reference": "design/reference/screens/M03-acces-refuse-ventes.png"
   },
   {
     "id": "M04-rien-a-traiter",
@@ -1184,13 +1241,16 @@
     "reference": "design/reference/screens/M05-liste.png"
   },
   {
-    "id": "M05-liste-etats"
+    "id": "M05-liste-etats",
+    "reference": "design/reference/screens/M05-liste-etats.png"
   },
   {
-    "id": "M05-liste-etats-bas"
+    "id": "M05-liste-etats-bas",
+    "reference": "design/reference/screens/M05-liste-etats.png"
   },
   {
-    "id": "M05-liste-hors-ligne"
+    "id": "M05-liste-hors-ligne",
+    "reference": "design/reference/screens/M05-liste-hors-ligne.png"
   },
   {
     "id": "M05-detail",
@@ -1225,10 +1285,12 @@
     "reference": "design/reference/screens/M05-demande-close.png"
   },
   {
-    "id": "M05-en-pause"
+    "id": "M05-en-pause",
+    "reference": "design/reference/screens/M05-en-pause.png"
   },
   {
-    "id": "M05-demande-introuvable"
+    "id": "M05-demande-introuvable",
+    "reference": "design/reference/screens/M05-demande-introuvable.png"
   },
   {
     "id": "M06-aucune-offre",
@@ -1242,7 +1304,12 @@
     "id": "M06-redaction-bas"
   },
   {
-    "id": "M06-redaction-erreurs"
+    "id": "M06-redaction-erreurs",
+    "reference": "design/reference/screens/M06-redaction-erreurs.png"
+  },
+  {
+    "id": "M06-redaction-erreurs-bas",
+    "reference": "design/reference/screens/M06-redaction-erreurs.png"
   },
   {
     "id": "M06-apercu-acheteur",
@@ -1252,7 +1319,8 @@
     "id": "M06-apercu-acheteur-bas"
   },
   {
-    "id": "M06-offre-envoyee"
+    "id": "M06-offre-envoyee",
+    "reference": "design/reference/screens/M06-offre-envoyee.png"
   },
   {
     "id": "M06-a-reconfirmer",
@@ -1266,16 +1334,20 @@
     "reference": "design/reference/screens/M06-refusee.png"
   },
   {
-    "id": "M06-retrait-a-confirmer"
+    "id": "M06-retrait-a-confirmer",
+    "reference": "design/reference/screens/M06-retrait-a-confirmer.png"
   },
   {
-    "id": "M06-offre-retiree"
+    "id": "M06-offre-retiree",
+    "reference": "design/reference/screens/M06-offre-retiree.png"
   },
   {
-    "id": "M06-offre-expiree"
+    "id": "M06-offre-expiree",
+    "reference": "design/reference/screens/M06-offre-expiree.png"
   },
   {
-    "id": "M06-offres"
+    "id": "M06-offres",
+    "reference": "design/reference/screens/M06-offres.png"
   },
   {
     "id": "M06-conversation",
@@ -1286,19 +1358,24 @@
     "reference": "design/reference/screens/M06-conversation.png"
   },
   {
-    "id": "M06-conversation-fermee"
+    "id": "M06-conversation-fermee",
+    "reference": "design/reference/screens/M06-conversation-fermee.png"
   },
   {
-    "id": "M06-conversation-sans-offre"
+    "id": "M06-conversation-sans-offre",
+    "reference": "design/reference/screens/M06-conversation-sans-offre.png"
   },
   {
-    "id": "M06-conversation-signaler"
+    "id": "M06-conversation-signaler",
+    "reference": "design/reference/screens/M06-conversation-signaler.png"
   },
   {
-    "id": "M06-conversation-signaler-bas"
+    "id": "M06-conversation-signaler-bas",
+    "reference": "design/reference/screens/M06-conversation-signaler.png"
   },
   {
-    "id": "M06-conversation-signalement-non-confirme"
+    "id": "M06-conversation-signalement-non-confirme",
+    "reference": "design/reference/screens/M06-conversation-signalement-non-confirme.png"
   },
   {
     "id": "M06-decrire-l-offre",
@@ -1325,7 +1402,12 @@
     "reference": "design/reference/screens/M06-guidage-indisponible.png"
   },
   {
-    "id": "M07-catalogue-partage"
+    "id": "M07-catalogue-partage",
+    "reference": "design/reference/screens/M07-catalogue-partage.png"
+  },
+  {
+    "id": "M07-catalogue-partage-bas",
+    "reference": "design/reference/screens/M07-catalogue-partage.png"
   },
   {
     "id": "M07-mes-produits",
@@ -1355,10 +1437,12 @@
     "reference": "design/reference/screens/M07-recherche.png"
   },
   {
-    "id": "M07-recherche-marques"
+    "id": "M07-recherche-marques",
+    "reference": "design/reference/claude-design/handoff-4/part-6/png/references/R04-M07-recherche-marques.png"
   },
   {
-    "id": "M07-recherche-marques-erreur"
+    "id": "M07-recherche-marques-erreur",
+    "reference": "design/reference/claude-design/handoff-4/part-6/png/references/R05-M07-recherche-marques-erreur.png"
   },
   {
     "id": "M07-recherche-guidee",
@@ -1392,7 +1476,8 @@
     "reference": "design/reference/screens/M07-variante-et-etat.png"
   },
   {
-    "id": "M07-variante-deja-enregistree"
+    "id": "M07-variante-deja-enregistree",
+    "reference": "design/reference/claude-design/handoff-4/part-6/png/references/R06-M07-variante-etat-deja-enregistre.png"
   },
   {
     "id": "M07-verifier-la-selection",
@@ -1435,29 +1520,43 @@
     "reference": "design/reference/screens/M07-proposition-refusee.png"
   },
   {
-    "id": "M07-ma-proposition"
+    "id": "M07-ma-proposition",
+    "reference": "design/reference/screens/M07-ma-proposition.png"
   },
   {
-    "id": "M07-proposition-non-enregistree"
+    "id": "M07-ma-proposition-bas",
+    "reference": "design/reference/screens/M07-ma-proposition.png"
   },
   {
-    "id": "M07-proposition-rejetee"
+    "id": "M07-proposition-non-enregistree",
+    "reference": "design/reference/screens/M07-proposition-non-enregistree.png"
   },
   {
-    "id": "M07-proposition-retiree"
+    "id": "M07-proposition-rejetee",
+    "reference": "design/reference/screens/M07-proposition-rejetee.png"
   },
   {
-    "id": "M07-retirer-proposition"
+    "id": "M07-proposition-retiree",
+    "reference": "design/reference/screens/M07-proposition-retiree.png"
+  },
+  {
+    "id": "M07-retirer-proposition",
+    "reference": "design/reference/screens/M07-retirer-proposition.png"
+  },
+  {
+    "id": "M07-retirer-proposition-sans-reponse"
   },
   {
     "id": "M11-aucun-article",
     "reference": "design/reference/screens/M11-aucun-article.png"
   },
   {
-    "id": "M11-stock"
+    "id": "M11-stock",
+    "reference": "design/reference/screens/M11-stock.png"
   },
   {
-    "id": "M11-stock-manquant"
+    "id": "M11-stock-manquant",
+    "reference": "design/reference/screens/M11-stock-manquant.png"
   },
   {
     "id": "M11-historique",
@@ -1468,17 +1567,28 @@
     "reference": "design/reference/screens/M11-historique.png"
   },
   {
-    "id": "M11-hors-connexion"
+    "id": "M11-hors-connexion",
+    "reference": "design/reference/screens/M11-hors-connexion.png"
   },
   {
-    "id": "M11-historique-manquant"
+    "id": "M11-hors-connexion-bas",
+    "reference": "design/reference/screens/M11-hors-connexion.png"
+  },
+  {
+    "id": "M11-historique-manquant",
+    "reference": "design/reference/screens/M11-historique-manquant.png"
+  },
+  {
+    "id": "M11-historique-manquant-bas",
+    "reference": "design/reference/screens/M11-historique-manquant.png"
   },
   {
     "id": "M11-comptage",
     "reference": "design/reference/screens/M11-comptage.png"
   },
   {
-    "id": "M11-comptage-etat"
+    "id": "M11-comptage-etat",
+    "reference": "design/reference/screens/M11-comptage-etat.png"
   },
   {
     "id": "M11-ecart",
@@ -1489,7 +1599,8 @@
     "reference": "design/reference/screens/M11-allocation-refusee.png"
   },
   {
-    "id": "M11-reference-fusionnee"
+    "id": "M11-reference-fusionnee",
+    "reference": "design/reference/screens/M11-reference-fusionnee.png"
   },
   {
     "id": "M12-liste",
@@ -1508,25 +1619,32 @@
     "reference": "design/reference/screens/M12-liberee.png"
   },
   {
-    "id": "M12-dossier-et-ecart"
+    "id": "M12-dossier-et-ecart",
+    "reference": "design/reference/screens/M12-dossier-et-ecart.png"
   },
   {
-    "id": "M12-dossier-et-ecart-bas"
+    "id": "M12-dossier-et-ecart-bas",
+    "reference": "design/reference/screens/M12-dossier-et-ecart.png"
   },
   {
-    "id": "M12-dossier-ouvert-bas"
+    "id": "M12-dossier-ouvert-bas",
+    "reference": "design/reference/screens/M12-dossier-et-ecart.png"
   },
   {
-    "id": "M12-ecart-de-stock-bas"
+    "id": "M12-ecart-de-stock-bas",
+    "reference": "design/reference/screens/M12-dossier-et-ecart.png"
   },
   {
-    "id": "M12-hors-ligne"
+    "id": "M12-hors-ligne",
+    "reference": "design/reference/screens/M12-hors-ligne.png"
   },
   {
-    "id": "M12-echec"
+    "id": "M12-echec",
+    "reference": "design/reference/screens/M12-echec.png"
   },
   {
-    "id": "M12-introuvable"
+    "id": "M12-introuvable",
+    "reference": "design/reference/screens/M12-introuvable.png"
   },
   {
     "id": "M16-aucune-vente",
@@ -1566,43 +1684,50 @@
   },
   {
     "id": "M17-retrait-remise-confirmee",
-    "reference": "design/reference/screens/M17-retrait-deja-remis.png"
+    "reference": "design/reference/screens/M17-retrait-remise-confirmee.png"
   },
   {
     "id": "M17-retrait-montant-modifie",
-    "reference": "design/reference/screens/M17-retrait-acquittement.png"
+    "reference": "design/reference/screens/M17-retrait-montant-modifie.png"
   },
   {
-    "id": "M17-retrait-remise-suspendue"
+    "id": "M17-retrait-remise-suspendue",
+    "reference": "design/reference/screens/M17-retrait-remise-suspendue.png"
   },
   {
     "id": "M17-retrait-trop-d-essais",
-    "reference": "design/reference/screens/M17-retrait-acquittement.png"
+    "reference": "design/reference/screens/M17-retrait-trop-d-essais.png"
   },
   {
-    "id": "M17-retrait-introuvable"
+    "id": "M17-retrait-introuvable",
+    "reference": "design/reference/screens/M17-retrait-introuvable.png"
   },
   {
     "id": "M17-comptoir",
-    "reference": "design/reference/screens/M17-retrait-mauvaise-boutique.png"
+    "reference": "design/reference/screens/M17-comptoir.png"
+  },
+  {
+    "id": "M17-comptoir-aucun-resultat",
+    "reference": "design/reference/claude-design/handoff-4/part-6/png/references/R07-M17-comptoir-aucun-resultat.png"
   },
   {
     "id": "M20-aucune-boutique"
   },
   {
     "id": "M20-aucune-entreprise",
-    "reference": "design/reference/screens/M20-aucune-boutique.png"
+    "reference": "design/reference/screens/M20-aucune-entreprise.png"
   },
   {
     "id": "M20-entreprise-sur-ce-telephone",
-    "reference": "design/reference/screens/M20-aucune-boutique.png"
+    "reference": "design/reference/screens/M20-entreprise-sur-ce-telephone.png"
   },
   {
     "id": "M20-fiche",
     "reference": "design/reference/screens/M20-fiche.png"
   },
   {
-    "id": "M20-fiche-hors-connexion"
+    "id": "M20-fiche-hors-connexion",
+    "reference": "design/reference/screens/M20-fiche-hors-connexion.png"
   },
   {
     "id": "M20-horaires",
@@ -1613,45 +1738,52 @@
     "reference": "design/reference/screens/M20-apercu-public.png"
   },
   {
-    "id": "M20-apercu-restreint"
+    "id": "M20-apercu-restreint",
+    "reference": "design/reference/screens/M20-apercu-restreint.png"
   },
   {
     "id": "M20-ajouter-une-boutique",
-    "reference": "design/reference/screens/M01-premiere-boutique.png"
+    "reference": "design/reference/screens/M20-ajouter-une-boutique.png"
   },
   {
-    "id": "M20-invitation-en-attente"
+    "id": "M20-invitation-en-attente",
+    "reference": "design/reference/screens/M20-invitation-en-attente.png"
   },
   {
     "id": "M21-seul-membre",
     "reference": "design/reference/screens/M21-seul-membre.png"
   },
   {
-    "id": "M21-equipe"
+    "id": "M21-equipe",
+    "reference": "design/reference/screens/M21-equipe.png"
   },
   {
     "id": "M21-inviter",
     "reference": "design/reference/screens/M21-inviter.png"
   },
   {
-    "id": "M21-invitation-enregistree"
+    "id": "M21-invitation-enregistree",
+    "reference": "design/reference/screens/M21-invitation-enregistree.png"
   },
   {
     "id": "M21-droits-par-boutique",
     "reference": "design/reference/screens/M21-droits-par-boutique.png"
   },
   {
-    "id": "M21-droits-acces-retire"
+    "id": "M21-droits-acces-retire",
+    "reference": "design/reference/screens/M21-droits-acces-retire.png"
   },
   {
-    "id": "M21-retirer-l-acces"
+    "id": "M21-retirer-l-acces",
+    "reference": "design/reference/screens/M21-retirer-l-acces.png"
   },
   {
     "id": "M21-acces-retire",
     "reference": "design/reference/screens/M21-acces-retire.png"
   },
   {
-    "id": "M21-invitation-retiree"
+    "id": "M21-invitation-retiree",
+    "reference": "design/reference/screens/M21-invitation-retiree.png"
   },
   {
     "id": "M21-invitation-recue",

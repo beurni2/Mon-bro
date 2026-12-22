@@ -21,7 +21,8 @@ drop a pending run, so the push retries on its own).
 
 The token reaches git through GIT_CONFIG_* variables, never a command line or a URL, and git reads
 no global or system configuration. `push` and `evidence_path` also serve the `app` and
-`app-preview` workflows (tools/ci/app_steps.py), under `<branch>/<short-sha>/app/`.
+`app-preview` workflows (tools/ci/app_steps.py), under `<branch>/<short-sha>/app/`, and `push` the
+`ai-eval` workflow (tools/ci/ai_eval_steps.py), under `gates/gate-b/ai/`.
 
 Tests: python3 tools/ci/web_evidence_test.py
 CI configuration: change this file only in its own PR (docs/INVARIANTS.md T58).
@@ -291,7 +292,7 @@ def push(source, remote, target, message, readme_text=None, token=None, attempts
     """Puts the files of `source` under `target` on `evidence` as one commit, with `readme_text` as
     its README.md if given, and pushes it; 0 once it's there, 1 if every attempt failed. With
     `replace`, whatever `target` held before goes, except the top-level names in `keep`; without
-    it, the files are added beside what's there. Used by the `web` and `app` workflows."""
+    it, the files are added beside what's there. Used by every workflow that publishes evidence."""
     env = auth_env(token)
     bot = {**env, "GIT_AUTHOR_NAME": BOT[0], "GIT_AUTHOR_EMAIL": BOT[1],
            "GIT_COMMITTER_NAME": BOT[0], "GIT_COMMITTER_EMAIL": BOT[1]}

@@ -54,6 +54,8 @@ export type TheirOffer = TheirTerms & {
   previous: (TheirTerms & { version: number; quantity: number | null }) | null;
   /** The request's thread with this branch, once open (6c): the same one for each of its offers. */
   threadId: string | null;
+  /** The branch's public storefront (B31), « Voir la boutique »; null when it has none. */
+  storefrontId: string | null;
 };
 
 /** A request's offers, or one offer, with the server's time of the answer. */
@@ -76,7 +78,7 @@ const termsOf = (body: Terms): TheirTerms => ({
   warrantyMonths: body.warranty_months,
 });
 
-/** The offer's fields B09 shows, and no other: no storefront or note (later slices). */
+/** The offer's fields B09 shows, and no other: no note (no frame draws it). */
 export const theirOffer = (body: BuyerOfferBody): TheirOffer => ({
   ...termsOf(body),
   id: body.id,
@@ -93,6 +95,7 @@ export const theirOffer = (body: BuyerOfferBody): TheirOffer => ({
     ? { ...termsOf(body.previous), version: body.previous.version, quantity: body.previous.quantity ?? null }
     : null,
   threadId: body.thread_id ?? null,
+  storefrontId: body.storefront_id ?? null,
 });
 
 /** The most pages read in one go: a request gets far fewer offers. */

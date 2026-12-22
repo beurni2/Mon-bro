@@ -1,7 +1,7 @@
 // The model each AI role uses and the prompt and response versions each guidance mode answers with
 // (ai §2.2, §12.1, §17; ADR-047; FQ59): code, not a setting, so a change of either is a PR the founder
-// approves after its evaluation, and each usage row keeps the versions its call used. Until slice 7c's
-// Cloudflare adapter, every role is the test adapter, `fake`, deterministic and free, everywhere.
+// approves after its evaluation, and each usage row keeps the versions its call used. Every role is the test
+// adapter, `fake`, deterministic and free, everywhere (FQ93); `dev`'s evaluation alone reads the candidates.
 
 export type AiRole = "language" | "embedding" | "speech";
 export type AiProvider = "fake" | "cloudflare_workers_ai";
@@ -37,6 +37,28 @@ export const ACTIVE_MODELS: readonly ActiveModel[] = [
   { role: "embedding", provider: "fake", model: "fake", since: SINCE, prices: FREE },
   { role: "speech", provider: "fake", model: "fake", since: SINCE, prices: FREE },
 ];
+
+/**
+ * The candidates `dev`'s evaluation reads, and nothing else (ai §2.2; FQ59, FQ93; docs/plans/stage-2a-live.md).
+ * Prices from Workers AI's pricing page, read on 22 December 2026: US$0.017 a million tokens in and US$0.112
+ * out for the language model; US$0.0017 for the embedding's, rounded up to whole micro-dollars a thousand.
+ */
+export const EVALUATED_MODELS = {
+  language: {
+    role: "language",
+    provider: "cloudflare_workers_ai",
+    model: "@cf/ibm-granite/granite-4.0-h-micro",
+    since: "2026-12-22T00:00:00Z",
+    prices: { inputPer1k: 17, outputPer1k: 112, perAudioSecond: 0 },
+  },
+  embedding: {
+    role: "embedding",
+    provider: "cloudflare_workers_ai",
+    model: "@cf/google/embeddinggemma-2",
+    since: "2026-12-22T00:00:00Z",
+    prices: { inputPer1k: 2, outputPer1k: 0, perAudioSecond: 0 },
+  },
+} as const satisfies Partial<Record<AiRole, ActiveModel>>;
 
 export const ACTIVE_PROMPTS: readonly ActivePrompt[] = [
   { mode: "individual_search", promptVersion: 2, responseVersion: 1, since: VOCABULARY_SINCE },

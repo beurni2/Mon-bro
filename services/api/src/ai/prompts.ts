@@ -100,6 +100,16 @@ const schemasOf = (schemas: ContextInput["schemas"]) =>
     })),
   }));
 
+/** Published entries, their titles without what looks like a contact detail, whoever typed it (T68). */
+const productsOf = (products: readonly ContextProduct[]) =>
+  products.slice(0, CONTEXT_PRODUCTS).map((product) => ({
+    entry_id: product.entry_id,
+    version: product.version,
+    kind: product.kind,
+    title: withoutContactDetails(product.title),
+    category_id: product.category_id,
+  }));
+
 /** The context, as JSON text, of named fields only (T68). */
 export function contextOf(input: ContextInput): string {
   const terms = input.terms;
@@ -111,13 +121,7 @@ export function contextOf(input: ContextInput): string {
       name: category.name,
       ...(category.parent_id === undefined ? {} : { parent_id: category.parent_id }),
     })),
-    products: input.products.slice(0, CONTEXT_PRODUCTS).map((product) => ({
-      entry_id: product.entry_id,
-      version: product.version,
-      kind: product.kind,
-      title: product.title,
-      category_id: product.category_id,
-    })),
+    products: productsOf(input.products),
     schemas: schemasOf(input.schemas),
     // The budget is left out (T8, T68): the model reads one from the words alone.
     terms: {
@@ -182,14 +186,8 @@ export function selectionContextOf(input: SelectionContextInput): string {
       name: category.name,
       ...(category.parent_id === undefined ? {} : { parent_id: category.parent_id }),
     })),
-    brands: input.brands.slice(0, CONTEXT_BRANDS),
-    products: input.products.slice(0, CONTEXT_PRODUCTS).map((product) => ({
-      entry_id: product.entry_id,
-      version: product.version,
-      kind: product.kind,
-      title: product.title,
-      category_id: product.category_id,
-    })),
+    brands: input.brands.slice(0, CONTEXT_BRANDS).map(withoutContactDetails),
+    products: productsOf(input.products),
     schemas: schemasOf(input.schemas),
     filters: {
       ...(filters.category === undefined
@@ -289,6 +287,40 @@ const INSTRUCTIONS: Readonly<Record<ActivePrompt["mode"], string>> = {
   merchant_product_selection: PRODUCT_SELECTION_INSTRUCTIONS,
   merchant_private_offer: PRIVATE_OFFER_INSTRUCTIONS,
 };
+
+/** What each of the validation's codes (./validate.ts) tells a model to put right. */
+export const PROBLEMS: Readonly<Record<string, string>> = {
+  not_json: "it was not one JSON object",
+  not_object: "it was not one JSON object",
+  unknown_key: "it had a key that is not allowed",
+  next: '"next" was missing or not one of its values',
+  category: '"category" was not one of `categories`, or not {"id", "source"}',
+  product: '"product" was not one of `products` with its version, or lacked its source',
+  product_category: '"product" was not in the category',
+  requirements: '"requirements" was not a list, or its category has no schema in the context',
+  requirement: "a requirement's key was not in that category's schema, or it lacked its importance or source",
+  requirement_value: "a requirement's value was not one its key takes, or its key came twice",
+  attributes: '"attributes" was not a list, or its category has no schema in the context',
+  attribute: "an attribute's key was not in that category's schema, or it lacked its source",
+  attribute_value: "an attribute's value was not one its key takes, or its key came twice",
+  number_not_said: "a number marked explicit is not in the words",
+  unknown_keys: '"unknown_keys" had a key that is not in that category\'s schema, or that has a value',
+  brand: '"brand" was not one of `brands`, or lacked its source',
+  condition: '"condition" was not {"value", "source"} with one of its values',
+  quantity: '"quantity" was not a whole number from 1 to 1000, or lacked its source',
+  max_total_xof: '"max_total_xof" was not a whole number the words hold, marked explicit',
+  clarification: '"clarification" did not name what its reason needs',
+  clarification_missing: '"clarification" comes with "next": "clarify" and only then',
+  registration_id: '"registration_id" was not one of `registrations`, or lacked its source',
+  unit_price_xof: '"unit_price_xof" was not a whole number the words hold, was too high, or lacked its source',
+  warranty_months: '"warranty_months" was not a whole number the words hold, was too long, or lacked its source',
+  valid_for: '"valid_for" was not "days" or "hours" the words hold, was too long, or lacked its source',
+  explain: '"explain" was not one of the lead\'s requirements',
+};
+
+/** What the one repair adds after the context (ai §12.2): what was wrong, never the answer that was. */
+export const repairOf = (problems: readonly string[]): string =>
+  `Your last answer was refused: ${problems.map((code) => PROBLEMS[code] ?? code).join("; ")}. Answer again with the whole corrected JSON object.`;
 
 /** The call for `context` in `prompt`'s mode, with a repair's problems when given. */
 export function callOf(prompt: ActivePrompt, context: string, problems?: readonly string[]): LanguageCall {

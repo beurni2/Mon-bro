@@ -3,10 +3,15 @@
 // MONBRO_ENV (`dev` or `prod`; the clock refuses anything else, T5), DATABASE_URL (as `monbro_app`, a
 // secret: never logged, T57), and Storage's SUPABASE_URL and SUPABASE_SECRET_KEY (./storage/config.ts;
 // ADR-038). It works jobs one at a time (./worker-loop.ts) until SIGTERM or SIGINT, then finishes the
-// job in hand, closes its pool and stops. The catalog's embeddings come from the test adapter, `fake`,
-// until slice 7c's Cloudflare adapter (./ai/embedding.ts; ADR-047).
+// job in hand, closes its pool and stops. The catalog's embeddings come from the test adapter, `fake`
+// (./ai/embedding.ts; ADR-047). On `dev`, Cloudflare's model reads the evaluation alone, its synthetic cases
+// and the published catalog around them (./ai/workers-ai.ts; FQ59, FQ93, FQ103), once `ops ai-keys` has put
+// CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_AI_TOKEN on Fly, never logged (T57); without them a run stops and
+// every other job goes on (T69).
 
+import { commitOfImage } from "./ai-evaluation.ts";
 import { fakeEmbedding } from "./ai/embedding.ts";
+import { evaluatedModels } from "./ai/workers-ai.ts";
 import { connect } from "./db/connection.ts";
 import { readStorageConfig } from "./storage/config.ts";
 import { supabaseStorage } from "./storage/supabase.ts";
@@ -27,5 +32,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
     stop.abort();
   });
 }
-await runWorker({ sql, clock, storage, embedding: fakeEmbedding() }, stop.signal);
+const commit = commitOfImage(process.env["FLY_IMAGE_REF"]);
+const evaluated = evaluatedModels(process.env);
+await runWorker({ sql, clock, storage, embedding: fakeEmbedding(), evaluated, commit }, stop.signal);
 await sql.end({ timeout: 5 });

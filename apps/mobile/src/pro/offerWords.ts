@@ -263,7 +263,7 @@ export function composeOf(
   const total = totalOf(fields, lead.quantity);
   return {
     reference: composeReference(lead),
-    matches: lead.matches.map((one) => matchOf(one, registrations, true)),
+    matches: lead.matches.map((one) => matchOf(one, registrations)),
     stock: !match || stock === undefined ? null : stock === "unread" ? "unread" : stock ? stockRows(stock) : "none",
     quantity: String(lead.quantity),
     condition: match ? conditionWord(match.condition) : "",
@@ -457,8 +457,16 @@ export function offerPageOf(offer: OwnOffer, lead: LeadDetail | null, place: str
     card: offerCardOf(offer, place),
     reconfirm,
     revise: open && (offer.state === "sent" || offer.state === "to_reconfirm" || offer.state === "expired"),
-    withdraw: offer.state === "sent" || offer.state === "to_reconfirm" || offer.state === "expired",
-    backToLeads: offer.state === "declined" || offer.state === "ended" || offer.state === "withdrawn",
+    // Nothing to withdraw once it's expired: the buyer can't reserve it (part 6's F17 draws its revision
+    // alone).
+    withdraw: offer.state === "sent" || offer.state === "to_reconfirm",
+    // An expired offer whose request takes none any more has only the way back, as a withdrawn one's.
+    backToLeads:
+      offer.state === "ended" || offer.state === "withdrawn" || (offer.state === "expired" && lead !== null && !open)
+        ? "dock"
+        : offer.state === "declined"
+          ? "link"
+          : null,
   };
 }
 
@@ -477,5 +485,6 @@ export function offerListCardOf(offer: OfferSummary, now: string): OfferListCard
       testID: `offers-total-${offer.id}`,
     },
     validUntil: whenOf((date) => tp("leads.validUntil", { date }), offer.validUntil, now),
+    sentAt: whenOf((date) => tp("offers.page.sentAt", { date }), offer.sentAt, now),
   };
 }

@@ -57,7 +57,7 @@ F51 to F55 draw five states. The seventeen others are built from the same compon
 - **F53.** The history gives the buyer's own words and those written to them, where the frame sums the case up; the message to the buyer is its own step, « Message de l'assistance ».
 - **F54, F55.** One set of step words: « Dossier envoyé » where they write « Dossier ouvert », « Décision enregistrée » where F55 writes « Dossier résolu », and « Historique du dossier » above. The appeal keeps the whole history, and « Ajouter une précision », which the contract takes then.
 - **All.** References are the server's (`R3K8-4TXD`), and a photo's place is as high as B06's.
-- **B23.** Its dock keeps « Voir ma réservation » for « Voir la boutique » (F44) until slice 9 is on `main`.
+- **B23.** Its dock keeps « Voir ma réservation »; « Voir la boutique » (F44's button) is the link that closes the branch's card, since slice 9.
 
 ## New words (handoff 4's D6)
 

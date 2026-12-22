@@ -12,7 +12,7 @@
 //   revoked meanwhile says so;
 // - offline, nothing is sent (T52).
 import { onlineManager } from "@tanstack/react-query";
-import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
+import { act, fireEvent, renderRouter, screen, within } from "expo-router/testing-library";
 
 import { formatDateTime } from "@monbro/domain/format";
 
@@ -29,6 +29,7 @@ import {
   held,
   installFakeApi,
   pissy,
+  pressBack,
   refusal,
   removeFakeApi,
   reply,
@@ -97,9 +98,15 @@ describe("the team (F19)", () => {
     await open("/pro/boutique");
     await fireEvent.press(await screen.findByTestId("verification-team"));
     expect(await screen.findByTestId("staff-team")).toBeTruthy();
-    expect(screen.getByText("Ben")).toBeTruthy();
-    expect(screen.getByText(tp("roles.owner"))).toBeTruthy();
-    expect(screen.getByText(tp("branches.scope", { business: "Maison Awa", zone: "Gounghin" }))).toBeTruthy();
+    // The owner's own card says « Vous » (F51): only they read the team.
+    const mine = within(screen.getByTestId("staff-owner"));
+    expect(mine.getByText(tp("staff.you"))).toBeTruthy();
+    expect(mine.getByText(tp("branches.scope", { business: "Maison Awa", zone: "Gounghin" }))).toBeTruthy();
+    expect(screen.queryByText("Ben")).toBeNull();
+    expect(screen.getByTestId("pro-role")).toHaveTextContent(
+      tp("branches.role", { role: tp("roles.owner") }).replace(/\s+/gu, " "),
+      { exact: false },
+    );
     expect(screen.getByTestId("staff-owner")).toHaveTextContent(tp("staff.alone"), { exact: false });
     expect(screen.getByTestId("staff-alone")).toHaveTextContent(tp("staff.aloneBody"));
     expect(lists()).toHaveLength(1);
@@ -119,15 +126,19 @@ describe("the team (F19)", () => {
     addGrant(merchant, "finance", { status: "expired", member: { display_name: "Fati", phone_suffix: "44" } });
     await open("/pro/boutique/equipe");
     expect(await screen.findByTestId("staff-member-grt_3")).toBeTruthy();
-    const cards = screen.getAllByTestId(/^staff-member-/).map((card) => card.props.testID as string);
+    const cards = screen.getAllByTestId(/^staff-member-grt_\d+$/).map((card) => card.props.testID as string);
     expect(cards).toEqual(["staff-member-grt_2", "staff-member-grt_3"]);
     expect(screen.getByText("Awa")).toBeTruthy();
-    expect(screen.getByText(tp("roles.cashier"))).toBeTruthy();
+    expect(screen.getByTestId("staff-member-grt_3-role")).toHaveTextContent(tp("roles.cashier"), { exact: false });
+    expect(screen.getByTestId("staff-member-grt_3-open")).toHaveTextContent(tp("staff.seeRights", { name: "Awa" }));
     expect(screen.getByText("+226 •• •• •• 05")).toBeTruthy();
-    expect(screen.getByLabelText(/^Numéro finissant par 05\./)).toBeTruthy();
-    expect(
-      screen.getByText(tp("staff.memberLine", { role: tp("roles.sales_clerk"), status: tp("staff.invited") })),
-    ).toBeTruthy();
+    expect(screen.getByLabelText("Numéro finissant par 05")).toBeTruthy();
+    expect(screen.getByTestId("staff-member-grt_2-open").props.accessibilityLabel).toBe(
+      tp("staff.seeInvitationSpoken", { name: "Numéro finissant par 05" }),
+    );
+    // An invitation says so in place of the branch (F51), its role on a pill as any member's.
+    expect(screen.getByTestId("staff-member-grt_2-role")).toHaveTextContent(tp("roles.sales_clerk"), { exact: false });
+    expect(within(screen.getByTestId("staff-member-grt_2")).getByText(tp("staff.invited"))).toBeTruthy();
     for (const name of ["Issa", "Salif", "Fati"]) expect(screen.queryByText(name)).toBeNull();
     expect(screen.queryByTestId("staff-alone")).toBeNull();
   });
@@ -224,9 +235,8 @@ describe("an invitation (F43)", () => {
     expect(screen.getByLabelText(tp("staff.sentBody", { number: "Numéro finissant par 27" }))).toBeTruthy();
     await fireEvent.press(screen.getByTestId("staff-back"));
     expect(await screen.findByTestId("staff-member-grt_2")).toBeTruthy();
-    expect(
-      screen.getByText(tp("staff.memberLine", { role: tp("roles.cashier"), status: tp("staff.invited") })),
-    ).toBeTruthy();
+    expect(screen.getByTestId("staff-member-grt_2-role")).toHaveTextContent(tp("roles.cashier"), { exact: false });
+    expect(within(screen.getByTestId("staff-member-grt_2")).getByText(tp("staff.invited"))).toBeTruthy();
   });
 
   test("nothing chosen: refused on its fields and nothing sent; a number the server refuses is said on its field", async () => {
@@ -270,7 +280,8 @@ describe("an invitation (F43)", () => {
     expect(posts[1]?.key).toBe(posts[0]?.key);
     expect(posts[1]?.body).toEqual({ phone: "+22670112227", role: "manager", branch_id: "brn_mer_1_2" });
     expect(world.grants.filter((grant) => grant.status === "invited")).toHaveLength(1);
-    expect(screen.getByText(tp("branches.scope", { business: "Maison Awa", zone: "Pissy" }))).toBeTruthy();
+    // The branch chosen, in the card and in the dock.
+    expect(screen.getAllByText(tp("branches.scope", { business: "Maison Awa", zone: "Pissy" }))).toHaveLength(2);
     // Opened by a link, "Revenir à l’équipe" still lands on the team.
     await fireEvent.press(screen.getByTestId("staff-back"));
     expect(await screen.findByTestId("staff-team")).toBeTruthy();
@@ -369,6 +380,52 @@ describe("a member's rights (F44) and revoking (F45)", () => {
     await fireEvent.press(screen.getByTestId("staff-back"));
     expect(await screen.findByTestId("staff-alone")).toBeTruthy();
     expect(screen.queryByText("Awa")).toBeNull();
+  });
+
+  test("Android's Back closes the question as Annuler does, and waits while the revocation is on its way (F53)", async () => {
+    const merchant = owner();
+    addGrant(merchant, "cashier", { member: { display_name: "Awa", phone_suffix: "42" } });
+    await open("/pro/boutique/membre?grant=grt_2");
+    await fireEvent.press(await screen.findByTestId("staff-revoke"));
+    expect(await screen.findByTestId("staff-ask")).toBeTruthy();
+    expect(await pressBack()).toBe(true);
+    expect(await screen.findByTestId("staff-member")).toBeTruthy();
+    expect(sent("POST", "/v1/staff-grants/grt_2/revocation")).toHaveLength(0);
+    // On its way, Back changes nothing: the answer decides.
+    const { reply: hold, release } = held();
+    reply("POST /v1/staff-grants/grt_2/revocation", hold);
+    await fireEvent.press(screen.getByTestId("staff-revoke"));
+    await fireEvent.press(await screen.findByTestId("staff-confirm"));
+    expect(await pressBack()).toBe(true);
+    expect(screen.getByTestId("staff-ask")).toBeTruthy();
+    await release();
+    expect(await screen.findByTestId("staff-revoked")).toBeTruthy();
+    // Done: Back leaves the page, as on any other.
+    await pressBack();
+    expect(screen.queryByTestId("staff-revoked")).toBeNull();
+    expect(screen.queryByTestId("staff-ask")).toBeNull();
+  });
+
+  test("cancelled after a try nobody knows the end of: the team is read again, and says the access ended", async () => {
+    const merchant = owner();
+    addGrant(merchant, "cashier", { member: { display_name: "Awa", phone_suffix: "42" } });
+    await open("/pro/boutique/membre?grant=grt_2");
+    await fireEvent.press(await screen.findByTestId("staff-revoke"));
+    reply("POST /v1/staff-grants/grt_2/revocation", (next) => {
+      next();
+      return Promise.reject(offline());
+    });
+    await fireEvent.press(await screen.findByTestId("staff-confirm"));
+    expect(await screen.findByTestId("staff-ask-stopped")).toBeTruthy();
+    const before = lists().length;
+    await fireEvent.press(screen.getByTestId("staff-cancel"));
+    expect(await screen.findByText(tp("staff.revokedTitle"))).toBeTruthy();
+    expect(lists()).toHaveLength(before + 1);
+    // An access ended leaves what the person did, and one way on (F54).
+    expect(screen.getByTestId("staff-history")).toHaveTextContent(tp("staff.history"));
+    expect(screen.queryByTestId("staff-revoke")).toBeNull();
+    await fireEvent.press(screen.getByTestId("staff-back"));
+    expect(await screen.findByTestId("staff-team")).toBeTruthy();
   });
 
   test("an answer lost after the server revoked: the retry is answered with the grant revoked, so F45 with its time", async () => {

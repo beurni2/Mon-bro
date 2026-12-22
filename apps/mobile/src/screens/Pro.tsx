@@ -22,7 +22,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 
 import { tp } from "../copy/index.ts";
 import { Button } from "../ui/Button.tsx";
-import { ActionCard, FailurePanel, StatusCard } from "../ui/Card.tsx";
+import { ActionCard, Badge, FailurePanel, StatusCard, WayCard } from "../ui/Card.tsx";
 import { Icon, type IconName } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
@@ -86,11 +86,36 @@ export function ProHeader({ business, branch, onSwitch }: ProHeaderProps) {
   );
 }
 
+/** The person's roles at the branch, on a pill under the header, as Espace Pro's frames name them. */
+export function RoleLine({ role }: { role?: string | undefined }) {
+  if (!role) return null;
+  return (
+    <View style={styles.badges}>
+      <Badge label={tp("branches.role", { role })} testID="pro-role" />
+    </View>
+  );
+}
+
+/** The branch named above an action that commits it (ux §16), small and in forest as handoffs 3 and
+ * 4 draw it, then the actions; the actions alone while there's no branch to name. */
+export function Dock({ place, children }: { place?: string | undefined; children: ReactNode }) {
+  return (
+    <View style={styles.dock}>
+      {place ? (
+        <Txt variant="fine" tone="forest" style={styles.place}>
+          {place}
+        </Txt>
+      ) : null}
+      {children}
+    </View>
+  );
+}
+
 /** An invitation waiting for the signed-in person (M21 / Invitation reçue, F20), as Boutique lists
  * it: the inviting business and its branch's zone. */
 export type InvitationCard = { id: string; business: string; zone: string };
 
-/** A card for each invitation, opening F20. */
+/** A card for each invitation, opening F20 (handoff 4's part 6, F50). */
 export function InvitationCards({
   invitations,
   onOpen,
@@ -102,15 +127,21 @@ export function InvitationCards({
   return (
     <>
       {invitations.map((one) => (
-        <ActionCard
+        <WayCard
           key={one.id}
           title={tp("staff.invitationTitle")}
-          line={tp("branches.scope", { business: one.business, zone: one.zone })}
-          onPress={() => {
-            onOpen(one.id);
+          chevron
+          open={{
+            label: tp("staff.openInvitation"),
+            spoken: tp("staff.openInvitationSpoken", { business: one.business, zone: one.zone }),
+            onPress: () => {
+              onOpen(one.id);
+            },
           }}
           testID={`invitation-${one.id}`}
-        />
+        >
+          <Txt>{tp("branches.scope", { business: one.business, zone: one.zone })}</Txt>
+        </WayCard>
       ))}
     </>
   );
@@ -182,6 +213,7 @@ export function ProStalePanel({ stale, id }: { stale: ProStale; id: string }) {
   return (
     <FailurePanel
       tone="wait"
+      look="outlined"
       icon="offline"
       title={tp("stopped.staleTitle")}
       when={
@@ -220,6 +252,7 @@ export function ProWaiting({
       {stopped ? (
         <FailurePanel
           tone="stopped"
+          look="outlined"
           icon={stopped.kind === "offline" ? "offline" : "warning"}
           title={tp(stopped.kind === "offline" ? "stopped.offlineTitle" : "stopped.unavailableTitle")}
           retry={{ label: tp("stopped.retry"), onPress: stopped.retry, testID: "pro-retry" }}
@@ -243,6 +276,7 @@ export function ProEmpty({
   onCatalog,
   onProducts,
   header,
+  head,
 }: {
   tab: ProTab;
   scope?: ProScope | undefined;
@@ -255,12 +289,15 @@ export function ProEmpty({
    * bring requests (T65). For a role that may register. */
   onProducts?: (() => void) | undefined;
   header?: ReactNode;
+  /** What stands over the panel in place of the tab's title, naming the branch, so the panel doesn't
+   * (M05's, src/screens/Leads.tsx `LeadsHead`). */
+  head?: ReactNode;
 }) {
   const empty = EMPTY[tab];
   const panel = (
     <StatusCard icon={empty.icon} title={tp(empty.title)}>
       <Txt>{tp(empty.body)}</Txt>
-      {scope && tab !== "home" ? <Txt variant="sub">{tp("scope", scope)}</Txt> : null}
+      {scope && tab !== "home" && !head ? <Txt variant="sub">{tp("scope", scope)}</Txt> : null}
     </StatusCard>
   );
   return (
@@ -288,7 +325,7 @@ export function ProEmpty({
         </>
       ) : (
         <>
-          {empty.heading ? <Txt variant="title">{tp(empty.heading)}</Txt> : null}
+          {head ?? (empty.heading ? <Txt variant="title">{tp(empty.heading)}</Txt> : null)}
           {panel}
           {tab === "offers" && onRequests ? (
             <Link label={tp("seeRequests")} onPress={onRequests} chevron testID="pro-see-requests" />
@@ -297,7 +334,7 @@ export function ProEmpty({
             <Link label={tp("catalogEntry")} onPress={onCatalog} chevron testID="pro-catalog" />
           ) : null}
           {tab === "requests" && onProducts ? (
-            <Link label={tp("leads.toProducts")} onPress={onProducts} chevron testID="leads-to-products" />
+            <Button kind="text" label={tp("leads.toProducts")} onPress={onProducts} testID="leads-to-products" />
           ) : null}
         </>
       )}
@@ -325,4 +362,7 @@ const styles = StyleSheet.create({
   scope: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: touch, maxWidth: "60%" },
   shrink: { flexShrink: 1 },
   pressed: { opacity: 0.7 },
+  badges: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  dock: { gap: 4 },
+  place: { textAlign: "center" },
 });

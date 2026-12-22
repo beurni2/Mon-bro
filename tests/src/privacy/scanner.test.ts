@@ -136,6 +136,36 @@ describe("the leak scanner", () => {
     );
   });
 
+  it("catches a sentinel in an operation its readers are kept from, for all but the one reader named there", async () => {
+    // As an operator's name in Studio's overview: others read it elsewhere, and there its own operator alone.
+    const own = {
+      ...world.sentinels[0],
+      label: "a name the owning buyer reads anywhere but in getHealth",
+      visibleTo: ["buyer.owner", "buyer.other"],
+      exceptIn: ["getHealth"],
+      alsoTo: { roles: ["buyer.other"], onlyIn: ["getHealth"] },
+    };
+    const report = async (sentinel: object) =>
+      runMatrix({
+        matrix: [ROW],
+        world: { ...world, sentinels: [sentinel as Sentinel] },
+        build: () =>
+          Promise.resolve(
+            syntheticApp((app) =>
+              app.get("/v1/health", (_request, reply) =>
+                errorAnswer(reply, 422, "INVALID_REQUEST", `Bonjour ${world.ownerName}`),
+              ),
+            ),
+          ),
+      });
+    const caught = async (sentinel: object) =>
+      (await report(sentinel)).findings.filter((finding) => finding.check === "sentinel").map((one) => one.where);
+    const but = (...roles: string[]) =>
+      ACTIVE_ROLES.filter((role) => !roles.includes(role)).map((role) => `getHealth as ${role}, the database answers`);
+    expect(await caught(own)).toEqual(but("buyer.other"));
+    expect(await caught({ ...own, exceptIn: ["getMe"] })).toEqual(but("buyer.owner", "buyer.other"));
+  });
+
   it("catches a sentinel its readers see only in other operations' answers, for every role", async () => {
     const elsewhere = { ...world.sentinels[0], label: "a name for getMe alone", onlyIn: ["getMe"] };
     const report = await runMatrix({

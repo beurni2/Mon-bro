@@ -686,7 +686,7 @@ describe("a reindex (ai §17; F23, F26)", () => {
 
   it("indexes every current version for a new model, the old one serving until the new one has them all, a failed job holding it until Studio retries it, then serving", async () => {
     const fake = fakeEmbedding();
-    const next: EmbeddingAdapter = { model: NEXT, embed: (text, signal) => fake.embed(text, signal) };
+    const next: EmbeddingAdapter = { model: NEXT, embed: (...call) => fake.embed(...call) };
     const nextDeps: WorkerDeps = { ...deps, embedding: next };
     const indexed = await catalog.family(screens, `Casque ${word("c")} ${tag}`);
     await drain();
@@ -769,7 +769,7 @@ describe("a reindex (ai §17; F23, F26)", () => {
     const fake = fakeEmbedding({ keep: true });
     const otherDeps: WorkerDeps = {
       ...deps,
-      embedding: { model: other, embed: (text, signal) => fake.embed(text, signal) },
+      embedding: { model: other, embed: (...call) => fake.embed(...call) },
     };
     const family = await catalog.family(screens, `Webcam ${word("w")} ${tag}`);
     await drain();

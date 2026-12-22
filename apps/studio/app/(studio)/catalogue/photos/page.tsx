@@ -84,7 +84,7 @@ export default async function PhotoLibraryPage({
   const page = result.ok ? pickPhotoPage(result.data, storageOrigin()) : null;
   const add =
     roles === null || allows(roles, "createStudioCatalogUpload") ? (
-      <Link className="secondary-button" href="/catalogue/photos/nouvelle" prefetch={false}>
+      <Link className="secondary-button wide" href="/catalogue/photos/nouvelle" prefetch={false}>
         {t("photos.library.add")}
       </Link>
     ) : null;
@@ -133,7 +133,8 @@ export default async function PhotoLibraryPage({
         <p className="secondary">{t("photos.library.sub")}</p>
         {refreshed === null ? null : <p className="secondary">{refreshed}</p>}
       </PageHead>
-      <div className="actions-row">{add}</div>
+      {/* With no image to show, the card below says what to do (part 7's F44, F45). */}
+      {add === null || page.items.length === 0 ? null : <div className="actions-row">{add}</div>}
       <nav aria-labelledby="by-state" className="filter-set">
         <p id="by-state" className="secondary">
           {t("photos.library.byState")}
@@ -182,9 +183,8 @@ export default async function PhotoLibraryPage({
               </h2>
             </div>
             <p>{t("photos.library.filtered")}</p>
-            <Link className="link-button" href={libraryHref({ state: null })} prefetch={false}>
+            <Link className="secondary-button wide" href={libraryHref({ state: null })} prefetch={false}>
               {t("photos.library.clear")}
-              <Icon name="chevron" />
             </Link>
           </section>
         )

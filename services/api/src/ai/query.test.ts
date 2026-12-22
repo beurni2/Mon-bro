@@ -27,6 +27,9 @@ describe("queryText", () => {
     expect(queryText("téléphone 85000 neuf")).toBe("téléphone neuf");
     expect(queryText("j'ai 50k pour une télé")).toBe("j'ai pour une télé");
     expect(queryText("j'ai 50 mille")).toBe("j'ai");
+    expect(queryText("ventilateur 15 mil")).toBe("ventilateur");
+    expect(queryText("un pagne, budget 15 mil francs")).toBe("un pagne, budget");
+    expect(queryText("un sac de mil 25 kg")).toBe("un sac de mil 25 kg");
   });
 
   it("keeps what a product is found by: small numbers, sizes glued to their unit, models", () => {

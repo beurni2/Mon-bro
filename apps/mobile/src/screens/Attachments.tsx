@@ -1,19 +1,21 @@
 // The files Espace Pro sends with an application (docs/plans/stage-1-app-pro-documents.md): the
-// façade's photo card, as handoff 1's F22 and F25 draw it ("Photo de la façade", its line, then
-// "Remplacer" or "Ajouter une photo lisible"), and a card for each document the server asked for,
-// built from the same components (no frame yet: the next handoff's). A document is shown only by
-// its kind and whether one is chosen, never its name or a preview (T14); a photo isn't shown either:
-// the copy stays a file on its way to the server. What went wrong is said under the card, in words,
-// and announced (T49). Each action is a button in words; a screen reader hears which card it acts on
-// ("Remplacer, Pièce d'identité"), and hears it unavailable while the application is sent.
+// façade's photo card (handoff 1's F22 and F25) and a card for each document the server asked for,
+// both as handoff 4's part 6 draws them (F01, F02, F04): the card's title beside the document's
+// sign, its line, then its actions as text buttons across the card, the gallery's led by the photo's
+// sign. A document is shown only by its kind and whether one is chosen, never its name or a preview
+// (T14); a photo isn't shown either: the copy stays a file on its way to the server. What went wrong
+// is said under the card, in words, and announced (T49); a file refused also puts the card on the
+// critical edge (F01), one still to add doesn't (F02). A screen reader hears which card each action
+// is on ("Remplacer, Pièce d'identité"), and hears it unavailable while the application is sent.
 import { StyleSheet, View } from "react-native";
 
 import { tp } from "../copy/index.ts";
 import { useAnnounce } from "../ui/a11y.ts";
+import { Button } from "../ui/Button.tsx";
 import { Card } from "../ui/Card.tsx";
-import { Icon } from "../ui/Icon.tsx";
+import { Icon, type IconName } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
-import { color, touch } from "../ui/theme.ts";
+import { color } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 
 export type DocumentKind = "identity_document" | "branch_document";
@@ -78,7 +80,35 @@ function Title({ title }: { title: string }) {
   );
 }
 
-/** One of a card's actions: words in forest that act, named with their card for a screen reader. */
+/** A file the phone or the server refused: its card takes the critical edge (F01). One still to add,
+ * a check still running or the camera not allowed say their words alone (F02). */
+const REFUSED: readonly AttachError[] = ["type", "size", "unreadable", "again"];
+const edgeOf = (error: AttachError | null | undefined) =>
+  error && REFUSED.includes(error) ? styles.refused : undefined;
+
+/** One of a card's actions, a text button across the card, named with its card for a screen reader. */
+function CardAction(props: {
+  label: string;
+  of?: string | undefined;
+  icon?: IconName | undefined;
+  onPress: () => void;
+  disabled: boolean;
+  testID: string;
+}) {
+  return (
+    <Button
+      kind="text"
+      label={props.label}
+      spoken={props.of ? tp("attach.actionOn", { action: props.label, what: props.of }) : undefined}
+      {...(props.icon ? { icon: props.icon } : {})}
+      onPress={props.onPress}
+      disabled={props.disabled}
+      testID={props.testID}
+    />
+  );
+}
+
+/** A reference photo's action under its field (F12's and F14's), words in forest that act. */
 export function AttachAction(props: {
   label: string;
   of?: string | undefined;
@@ -123,30 +153,32 @@ export function PhotoCard(props: PhotoCardProps) {
   const add = tp(props.requested ? "attach.readable" : "attach.gallery");
   const error = props.error ? errorWords(props.error, "photo") : "";
   return (
-    <Card testID={props.testID}>
+    <Card testID={props.testID} style={edgeOf(props.error)}>
       <Title title={title} />
       <Txt variant="sub" testID={`${props.testID}-line`}>
         {line}
       </Txt>
       {props.state === "chosen" ? (
-        <View style={styles.links}>
-          <AttachAction
+        <>
+          <CardAction
+            icon="image"
             label={tp("attach.replace")}
             of={title}
             onPress={props.onGallery}
             disabled={disabled}
             testID={`${props.testID}-replace`}
           />
-          <AttachAction
+          <CardAction
             label={tp("attach.remove")}
             of={title}
             onPress={props.onRemove}
             disabled={disabled}
             testID={`${props.testID}-remove`}
           />
-        </View>
+        </>
       ) : props.state === "saved" && !props.requested ? (
-        <AttachAction
+        <CardAction
+          icon="image"
           label={tp("attach.replace")}
           of={title}
           onPress={props.onGallery}
@@ -154,15 +186,21 @@ export function PhotoCard(props: PhotoCardProps) {
           testID={`${props.testID}-replace`}
         />
       ) : (
-        <View style={styles.links}>
-          <AttachAction label={add} onPress={props.onGallery} disabled={disabled} testID={`${props.testID}-gallery`} />
-          <AttachAction
+        <>
+          <CardAction
+            icon="image"
+            label={add}
+            onPress={props.onGallery}
+            disabled={disabled}
+            testID={`${props.testID}-gallery`}
+          />
+          <CardAction
             label={tp("attach.camera")}
             onPress={props.onCamera}
             disabled={disabled}
             testID={`${props.testID}-camera`}
           />
-        </View>
+        </>
       )}
       <Problem error={props.error} words={error} testID={props.testID} />
     </Card>
@@ -183,7 +221,7 @@ export function DocumentCard(props: DocumentCardProps) {
   const title = tp(`attach.kind.${props.kind}`);
   const error = props.error ? errorWords(props.error, "document") : "";
   return (
-    <Card testID={props.testID}>
+    <Card testID={props.testID} style={edgeOf(props.error)}>
       <Title title={title} />
       <Txt variant="sub" testID={`${props.testID}-line`}>
         {props.chosen
@@ -191,24 +229,24 @@ export function DocumentCard(props: DocumentCardProps) {
           : tp("attach.documentAsked")}
       </Txt>
       {props.chosen ? (
-        <View style={styles.links}>
-          <AttachAction
+        <>
+          <CardAction
             label={tp("attach.replace")}
             of={title}
             onPress={props.onPick}
             disabled={disabled}
             testID={`${props.testID}-replace`}
           />
-          <AttachAction
+          <CardAction
             label={tp("attach.remove")}
             of={title}
             onPress={props.onRemove}
             disabled={disabled}
             testID={`${props.testID}-remove`}
           />
-        </View>
+        </>
       ) : (
-        <AttachAction
+        <CardAction
           label={tp("attach.documentAdd")}
           of={title}
           onPress={props.onPick}
@@ -222,10 +260,11 @@ export function DocumentCard(props: DocumentCardProps) {
 }
 
 const styles = StyleSheet.create({
-  inline: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: touch },
+  inline: { flexDirection: "row", alignItems: "center", gap: 8 },
   grow: { flex: 1, minWidth: 0 },
-  links: { alignSelf: "stretch" },
-  // Each action its own 48-point target at the card's width: a link only as wide as its words broke
+  // The edge a point thicker, its padding a point less: the card's words stay where they were.
+  refused: { borderWidth: 2, borderColor: color.critical, padding: 15 },
+  // An action its own 48-point target at the field's width: a link only as wide as its words broke
   // before its last word on the emulator.
   wide: { alignSelf: "stretch" },
 });

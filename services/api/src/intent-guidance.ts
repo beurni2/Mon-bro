@@ -66,6 +66,7 @@ import {
   categorySchema,
   lookedFor,
   meantProducts,
+  type QueryVector,
   MESSAGES,
   namedProducts,
   nothingFound,
@@ -706,26 +707,25 @@ async function contextFor(
   tx: postgres.TransactionSql,
   row: BuyerRow,
   words: string,
-  query: { readonly vector: readonly number[]; readonly model: string } | null,
+  query: QueryVector | null,
 ): Promise<{ readonly context: string; readonly heard: Heard }> {
   const categories = await offeredCategories(tx);
-  const looked = await lookedFor(tx, words);
+  const said = await lookedFor(tx, words);
   const candidates = row.candidates.map((candidate) => candidate.entry_id);
-  const named = await namedProducts(tx, looked, candidates, NAMED + CANDIDATES, "any");
+  const named = await namedProducts(tx, said, candidates, NAMED + CANDIDATES, "any");
   const meant =
     query === null
       ? []
       : await meantProducts(
           tx,
-          query.vector,
-          query.model,
+          query,
           named.map((product) => product.entry_id),
           NAMED - named.filter((product) => !candidates.includes(product.entry_id)).length,
           "any",
         );
   const products = [...named, ...meant];
-  const vocabulary = await vocabularyIn(tx, words, looked, row.terms.category, "any");
-  const byName = [...new Set([...(await categoriesNamed(tx, looked)), ...vocabulary.categories])];
+  const vocabulary = await vocabularyIn(tx, words, said, row.terms.category, "any");
+  const byName = [...new Set([...(await categoriesNamed(tx, said)), ...vocabulary.categories])];
   const ids = [
     ...new Set([
       ...(row.terms.category === undefined ? [] : [row.terms.category.id]),
@@ -797,7 +797,6 @@ const saysSomething = (said: Interpretation) =>
  */
 async function mergeWords(
   tx: postgres.TransactionSql,
-  _deps: Deps,
   row: BuyerRow,
   answered: Interpretation,
   heard: Heard,
@@ -848,8 +847,8 @@ async function mergeWords(
   return { status: statusOf(step, false), ...after, ...nothingFound(row.terms, said, after) };
 }
 
-/** The buyer's mode, as the pipeline reads it. */
-const WORDS: MessageMode<Terms, Kept, Interpretation, Heard> = {
+/** The buyer's mode, as the pipeline and the evaluation (./ai/eval/run.ts) read it. */
+export const SEARCH_WORDS: MessageMode<Terms, Kept, Interpretation, Heard> = {
   mode: MODE,
   operationId: "sendIntentGuidanceMessage",
   switchKey: "ai_request_guidance",
@@ -874,5 +873,5 @@ export async function sendIntentGuidanceMessage(
   reply: FastifyReply,
 ): Promise<FastifyReply> {
   const { guidance_id: sessionId } = request.params as { guidance_id: string };
-  return sendGuidanceMessage(deps, request, reply, sessionId, WORDS, buyerPolicy(deps, request, sessionId));
+  return sendGuidanceMessage(deps, request, reply, sessionId, SEARCH_WORDS, buyerPolicy(deps, request, sessionId));
 }

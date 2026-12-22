@@ -55,6 +55,8 @@ import type {
   PickupCode,
   PickupCodeReissue,
   ProContext,
+  PublicReviewPage,
+  PublicStorefrontView,
   Purchase,
   SupportCase,
   SupportCasePage,
@@ -131,6 +133,8 @@ export type MovementBody = Omit<Static<typeof StockMovement>, "reason"> & {
 };
 export type MovementPageBody = Static<typeof StockMovementPage>;
 export type PreviewBody = Static<typeof StorefrontPreview>;
+export type StorefrontBody = Static<typeof PublicStorefrontView>;
+export type StorefrontReviewsBody = Static<typeof PublicReviewPage>;
 export type StaffGrantBody = Static<typeof StaffGrant>;
 export type StaffGrantListBody = Static<typeof StaffGrantList>;
 export type BranchProductBody = Static<typeof BranchProduct>;
@@ -640,28 +644,48 @@ export const isStockMovementPage = (value: unknown): value is MovementPageBody =
 
 const STANDINGS = ["verified", "restricted", "closed"];
 
+/** The public projection of a branch (`PublicStorefront`, T9), as M20's preview and B31 read it. Its
+ * photos are only checked to be a list: neither frame draws one, so neither screen reads them. */
+const isPublicFront = (front: unknown) =>
+  isObject(front) &&
+  isText(front.public_id) &&
+  isText(front.business_name) &&
+  isText(front.name) &&
+  isRef(front.locality) &&
+  isRef(front.zone) &&
+  typeof front.address === "string" &&
+  isOptional(front.landmark, (landmark) => typeof landmark === "string") &&
+  isListOf(front.hours, isPeriod) &&
+  Array.isArray(front.photos) &&
+  isListOf(front.category_ids, isText) &&
+  typeof front.standing === "string" &&
+  STANDINGS.includes(front.standing);
+
 /** `GET /v1/branches/{id}/storefront-preview` (M20 / Aperçu public): the server's public projection
  * of the branch, which the screen shows field by field (src/api/storefront.ts `ownPreview`). Its
  * photos aren't read: their public derivatives come in Stage 2, and the preview shows none. */
-export function isStorefrontPreview(value: unknown): value is PreviewBody {
-  if (!isObject(value) || typeof value.published !== "boolean" || !isInstant(value.server_time)) return false;
-  const front = value.storefront;
-  return (
-    isObject(front) &&
-    isText(front.public_id) &&
-    isText(front.business_name) &&
-    isText(front.name) &&
-    isRef(front.locality) &&
-    isRef(front.zone) &&
-    typeof front.address === "string" &&
-    isOptional(front.landmark, (landmark) => typeof landmark === "string") &&
-    isListOf(front.hours, isPeriod) &&
-    Array.isArray(front.photos) &&
-    isListOf(front.category_ids, isText) &&
-    typeof front.standing === "string" &&
-    STANDINGS.includes(front.standing)
-  );
-}
+export const isStorefrontPreview = (value: unknown): value is PreviewBody =>
+  isObject(value) &&
+  typeof value.published === "boolean" &&
+  isInstant(value.server_time) &&
+  isPublicFront(value.storefront);
+
+/** `GET /v1/storefronts/{public_id}` (B31): the branch's public projection and the merchant's other
+ * published branches. */
+export const isPublicStorefront = (value: unknown): value is StorefrontBody =>
+  isObject(value) &&
+  isPublicFront(value.storefront) &&
+  isListOf(
+    value.other_branches,
+    (one) =>
+      isObject(one) &&
+      isText(one.public_id) &&
+      isText(one.name) &&
+      isRef(one.zone) &&
+      typeof one.standing === "string" &&
+      STANDINGS.includes(one.standing),
+  ) &&
+  isInstant(value.server_time);
 
 const GRANT_STATUSES = ["invited", "active", "revoked", "expired"];
 const isMember = (value: unknown) =>
@@ -1303,6 +1327,7 @@ export const isBuyerOffer = (value: unknown): value is BuyerOfferBody =>
       isOfferTerms(previous),
   ) &&
   isOptional(value.thread_id, isText) &&
+  isOptional(value.storefront_id, isText) &&
   isInstant(value.server_time);
 
 /** `GET /v1/intents/{id}/matches` (B09): the request's offers in the order asked. */
@@ -1488,10 +1513,9 @@ const PURCHASE_STATES = ["ready", "collected", "cancelled"];
 
 const isRating = (value: unknown) => isWhole(value, 1) && (value as number) <= 5;
 
-/** `POST /v1/purchases/{id}/review` (B24), and a purchase's review once given: the five ratings apart,
- * each from 1 to 5 (spec §20), the text, the purchase's month, when it was written, whether Studio hid
- * it, and the branch's one response. Never the buyer's name (FQ44). */
-export const isMyReview = (value: unknown): value is MyReviewBody =>
+/** A review as anyone reads it (`PublicReview`; B31): the five ratings apart, each from 1 to 5 (spec
+ * §20), the text, the purchase's month and the branch's one response. Never the buyer's name (FQ44). */
+const isPublicReview = (value: unknown) =>
   isObject(value) &&
   isText(value.id) &&
   isRating(value.price_compliance) &&
@@ -1502,9 +1526,16 @@ export const isMyReview = (value: unknown): value is MyReviewBody =>
   isOptionalText(value.text) &&
   typeof value.purchase_month === "string" &&
   /^[0-9]{4}-(0[1-9]|1[0-2])$/.test(value.purchase_month) &&
-  isOptional(value.response, (one) => isObject(one) && typeof one.text === "string" && isInstant(one.responded_at)) &&
-  typeof value.hidden === "boolean" &&
-  isInstant(value.created_at);
+  isOptional(value.response, (one) => isObject(one) && typeof one.text === "string" && isInstant(one.responded_at));
+
+/** `GET /v1/storefronts/{public_id}/reviews` (B31): the branch's visible reviews, the newest first.
+ * Their summary isn't read: F56 draws none. */
+export const isStorefrontReviews = (value: unknown): value is StorefrontReviewsBody => isPageOf(value, isPublicReview);
+
+/** `POST /v1/purchases/{id}/review` (B24), and a purchase's review once given: the public review, with
+ * when it was written and whether Studio hid it, for its author. */
+export const isMyReview = (value: unknown): value is MyReviewBody =>
+  isObject(value) && isPublicReview(value) && typeof value.hidden === "boolean" && isInstant(value.created_at);
 
 /** `GET /v1/purchases/{id}` (B23, B24): the purchase, for its buyer alone, its receipt once handed
  * over (the contract's `PurchaseState`: "collected: handed over, with its receipt", so one collected
@@ -1621,6 +1652,7 @@ const isBranchPurchaseSummary = (value: unknown) =>
   RESERVATION_REFERENCE.test(value.reference) &&
   oneOf(...PURCHASE_STATES)(value.state) &&
   isText(value.title) &&
+  isReservedProduct(value.product) &&
   isWhole(value.quantity, 1) &&
   isWhole(value.amount_due_xof, 0) &&
   typeof value.on_hold === "boolean" &&

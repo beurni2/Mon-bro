@@ -219,6 +219,8 @@ export interface Sentinel {
   readonly visibleTo: readonly Role[];
   /** If given, the only operations whose answers those roles may read it in; elsewhere no one may. */
   readonly onlyIn?: readonly string[];
+  /** Operations whose answers `visibleTo`'s roles may not read it in: there, only `alsoTo`'s roles may. */
+  readonly exceptIn?: readonly string[];
   /** Further roles that may read it, each only in these operations' answers (a narrower audience), or several such. */
   readonly alsoTo?: Reading | readonly Reading[];
 }
@@ -1969,7 +1971,8 @@ export async function plantWorld(
    * Staff through the staff-grant script, with a planted name and, if asked, an enrolled secret. The
    * name is for `seenBy` alone, and only in `onlyIn`'s answers unless it's null: by default Studio's admin
    * in its list of operators (listStudioStaff, S14) and nowhere else; an operator named on a change
-   * (spec §19) is seen wherever the change is.
+   * (spec §19) is seen wherever the change is. `own` is the matrix's role that signs in as this person: that
+   * role alone reads the name in the overview (getStudioOverview, S01), which gives each operator their own.
    */
   async function makeStaff(
     role: "admin" | "support" | "finance",
@@ -1977,9 +1980,16 @@ export async function plantWorld(
     label: string,
     seenBy: readonly Role[] = ["studio.admin"],
     onlyIn: readonly string[] | null = ["listStudioStaff"],
+    own?: Role,
   ): Promise<{ phone: string; userId: string; secret: Buffer | undefined }> {
     const phone = signInNumber(`${label}'s number`);
-    const name = { ...nameSentinel(`${label}'s name`, seenBy), ...(onlyIn === null ? {} : { onlyIn }) };
+    const name = {
+      ...nameSentinel(`${label}'s name`, seenBy),
+      ...(onlyIn === null ? {} : { onlyIn }),
+      ...(own === undefined
+        ? {}
+        : { exceptIn: ["getStudioOverview"], alsoTo: { roles: [own], onlyIn: ["getStudioOverview"] } }),
+    };
     sentinels.push(phone, name);
     await runStaffCommand({ sql, clock }, "grant", phone.e164, role);
     const [row] = await sql<{ user_id: string }[]>`SELECT user_id FROM app.user_phone WHERE phone_e164 = ${phone.e164}`;
@@ -2003,14 +2013,16 @@ export async function plantWorld(
         role,
         // The admin applies the matrix's changes, so its name is on them, which the history's
         // readers see (GeographyChange.by; S01), in any of their answers; Studio's admin reads every
-        // operator's name in S14's list (listStudioStaff), and no other answer names finance (the
-        // default). Support's name is on the case steps it takes (slice 8), which support and admin read.
+        // operator's name in S14's list (listStudioStaff), and no other answer but its own overview names
+        // finance (the default). Support's name is on the case steps it takes (slice 8), which support and
+        // admin read.
         role === "studio.finance" ? ["studio.admin"] : ["studio.admin", "studio.support"],
         role === "studio.admin"
           ? null
           : role === "studio.support"
             ? ["listStudioStaff", ...STUDIO_CASE_READS, ...STUDIO_ACCOUNT_READS]
             : ["listStudioStaff"],
+        role,
       )
     ).userId;
   }

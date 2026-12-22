@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """The ops workflow's steps (docs/plans/stage-0-ops.md, slice 8b; .github/workflows/ops.yml), which
-deploy-dev runs too (docs/plans/stage-0-deploy.md, slice 8c; .github/workflows/deploy-dev.yml).
+deploy-dev runs too (docs/plans/stage-0-deploy.md, slice 8c; .github/workflows/deploy-dev.yml), and
+ai-eval for its one script (.github/workflows/ai-eval.yml).
 Adapted from Tadayo's tools/ci/ops_steps.py (beurni2/tadayo at 9e4fda0, ADR-018).
 
   python3 tools/ci/ops_steps.py <step>
@@ -13,24 +14,30 @@ Adapted from Tadayo's tools/ci/ops_steps.py (beurni2/tadayo at 9e4fda0, ADR-018)
                 the script reads it, is monbro-dev's
 
 The workflow passes its inputs as environment variables (OPS_SCRIPT, OPS_ORG, OPS_TO,
-OPS_COMMAND, OPS_NUMBER, OPS_ROLE) and never writes them into a command line, so an input is only
-ever an argument, and always as `--option=value`, so that a value starting with a dash is never
-read as an option. SCRIPTS is docs/plans/stage-0-ops.md, section 2's table: what each script reads
-on the runner, the options it takes, and whether it calls flyctl. Its three deploys, one per app,
-are tools/ops's one script `deploy --app=<app>`, made three here so that each job holds only its
-own app's deploy token (docs/plans/stage-0-deploy.md, section 4). ops.yml has one job per script,
-run only for that script and naming only its secrets (a job's `if:` is decided before a runner
-gets the job, so a skipped job's secrets reach no runner; a step's `if:` would not do), each in
-the GitHub environment `dev`, which holds the secrets and lets only `main` use them.
-ops_steps_test.py reads ops.yml to hold it to that. deploy-dev.yml runs migrate, the three
-deploys and supabase-probe in jobs built the same way, each naming its script in OPS_SCRIPT, the
-job's own constant (deploy_dev_steps_test.py holds it to that). Every job runs
-deploy_dev_steps.py check-commit first, so neither workflow runs a script from a commit that isn't
-main's head (deploy-dev's jobs after migrate aside, on a push's first attempt) or whose ci run on
-main hasn't passed, and every step before the script's has a limit of its own, so that a slow
-install stops before the script starts (PR #28's reviews). SECRETS is the environment's secret behind
-each variable: the founder's names for the database keep a `DEV_` prefix that the scripts' don't
-have (DEV_DATABASE_ADMIN_URL is DATABASE_ADMIN_URL).
+OPS_COMMAND, OPS_NUMBER, OPS_ROLE; OPS_RUN in ai-eval.yml) and never writes them into a command
+line, so an input is only ever an argument, and always as `--option=value`, so that a value starting
+with a dash is never read as an option.
+
+SCRIPTS is docs/plans/stage-0-ops.md, section 2's table: what each script reads on the runner, the
+options it takes, and whether it calls flyctl. Its three deploys, one per app, are tools/ops's one
+script `deploy --app=<app>`, made three here so that each job holds only its own app's deploy token
+(docs/plans/stage-0-deploy.md, section 4). ops.yml has one job per script, run only for that script
+and naming only its secrets (a job's `if:` is decided before a runner gets the job, so a skipped
+job's secrets reach no runner; a step's `if:` would not do), each in the GitHub environment `dev`,
+which holds the secrets and lets only `main` use them. ops_steps_test.py reads ops.yml to hold it to
+that. deploy-dev.yml runs migrate, the three deploys and supabase-probe in jobs built the same way,
+each naming its script in OPS_SCRIPT, the job's own constant (deploy_dev_steps_test.py holds it to
+that). ai-eval has a workflow of its own, ai-eval.yml, whose job is built the same way too: it waits
+up to an hour for dev's worker to read the AI evaluation's cases (docs/plans/stage-2a-evaluation.md
+section 8), and in ops's group every deploy would wait with it. What it writes goes to `evidence`
+from a second job (ai_eval_steps.py).
+
+Every job runs deploy_dev_steps.py check-commit first, so no workflow runs a script from a commit
+that isn't main's head (deploy-dev's jobs after migrate aside, on a push's first attempt) or whose
+ci run on main hasn't passed, and every step before the script's has a limit of its own, so that a
+slow install stops before the script starts (PR #28's reviews). SECRETS is the environment's secret
+behind each variable: the founder's names for the database keep a `DEV_` prefix that the scripts'
+don't have (DEV_DATABASE_ADMIN_URL is DATABASE_ADMIN_URL).
 
 The scripts check what they are given (tools/ops: the admin URL must be the session pooler's as
 `postgres.<SUPABASE_PROJECT_REF>`, and the redactor goes over every line they print), so this file
@@ -98,9 +105,13 @@ class Script:
     flyctl: bool = False
     # What follows tools/ops/src/main.ts, before the options: the script's own name when empty.
     arguments: tuple = ()
-    # Its job's timeout-minutes, in ops.yml and deploy-dev.yml: above the script's own limits added
+    # Its job's timeout-minutes, in every workflow that runs it: above the script's own limits added
     # up, so that the script stops itself, and says why, before GitHub stops the job.
     minutes: int = 20
+    # The workflow whose job runs it (.github/workflows/<workflow>.yml).
+    workflow: str = "ops"
+    # The folder of the job's RUNNER_TEMP it writes in (--out): fixed here, never an input.
+    out: str = ""
 
 
 # Every script that touches the database reads these three (tools/ops/src/run.ts, devDatabase).
@@ -117,6 +128,9 @@ SCRIPTS = {
     # Makes dev's two Storage buckets with the Supabase secret key, then stages that key on
     # monbro-api-dev for its next deploy (ADR-038; tools/ops/src/storage.ts).
     "storage": Script((PROJECT_REF, "SUPABASE_SECRET_KEY", "FLY_API_TOKEN_API"), flyctl=True),
+    # Checks Cloudflare's two keys with Workers AI's model list, then stages them on monbro-api-dev
+    # for its next deploy (docs/plans/stage-2a-evaluation.md section 6; tools/ops/src/ai-keys.ts).
+    "ai-keys": Script(("CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_AI_TOKEN", "FLY_API_TOKEN_API"), flyctl=True),
     "staff": Script(DATABASE + ("DEV_TEST_CODES",),
                     {"OPS_COMMAND": Option("--command", True), "OPS_NUMBER": Option("--number", True),
                      "OPS_ROLE": Option("--role", False)}),
@@ -130,6 +144,11 @@ SCRIPTS = {
     "deploy-site": Script(("FLY_API_TOKEN_SITE",), flyctl=True, arguments=("deploy", "--app=site"), minutes=125),
     # The secret key for its Storage and Auth checks (ADR-038), which slice 5 wires in.
     "supabase-probe": Script(DATABASE + ("SUPABASE_ACCESS_TOKEN", "SUPABASE_PUBLISHABLE_KEY", "SUPABASE_SECRET_KEY")),
+    # Waits an hour at most (tools/ops/src/ai-eval.ts, LOOK_EVERY_MS and MOST_LOOKS), beside 38
+    # minutes of other steps at most: ops_steps_test's AiEvalWorkflowTest adds them up. The model's key
+    # stays on Fly: dev's worker alone calls the model (ADR-047).
+    "ai-eval": Script(DATABASE, {"OPS_RUN": Option("--run", False)}, minutes=105, workflow="ai-eval",
+                      out="ai-eval"),
 }
 # The `dev` environment's secret each variable is given from (docs/plans/stage-0-ops.md, section 4).
 SECRETS = {
@@ -140,14 +159,16 @@ SECRETS = {
     "SUPABASE_PUBLISHABLE_KEY": "SUPABASE_PUBLISHABLE_KEY",
     "SUPABASE_SECRET_KEY": "SUPABASE_SECRET_KEY",
     "DEV_TEST_CODES": "DEV_TEST_CODES",
+    "CLOUDFLARE_ACCOUNT_ID": "CLOUDFLARE_ACCOUNT_ID",
+    "CLOUDFLARE_AI_TOKEN": "CLOUDFLARE_AI_TOKEN",
     "FLY_API_TOKEN_ORG": "FLY_API_TOKEN_ORG",
     "FLY_API_TOKEN_API": "FLY_API_TOKEN_API",
     "FLY_API_TOKEN_STUDIO": "FLY_API_TOKEN_STUDIO",
     "FLY_API_TOKEN_SITE": "FLY_API_TOKEN_SITE",
 }
-INPUTS = ("OPS_ORG", "OPS_TO", "OPS_COMMAND", "OPS_NUMBER", "OPS_ROLE")
+INPUTS = ("OPS_ORG", "OPS_TO", "OPS_COMMAND", "OPS_NUMBER", "OPS_ROLE", "OPS_RUN")
 FLAGS = {"OPS_ORG": "--org", "OPS_TO": "--to", "OPS_COMMAND": "--command", "OPS_NUMBER": "--number",
-         "OPS_ROLE": "--role"}
+         "OPS_ROLE": "--role", "OPS_RUN": "--run"}
 
 
 class Shell:
@@ -296,6 +317,12 @@ class Steps:
             given = self.value(variable)
             if given:
                 cmd.append(f"{option.flag}={given}")
+        if SCRIPTS[name].out:
+            temp = self.value("RUNNER_TEMP")
+            if not temp:
+                print(f"ops: {name} writes in RUNNER_TEMP, which isn't set")
+                return 1
+            cmd.append(f"--out={os.path.join(temp, SCRIPTS[name].out)}")
         return self.shell.run(cmd)
 
 

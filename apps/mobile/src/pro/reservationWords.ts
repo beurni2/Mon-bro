@@ -142,14 +142,14 @@ export type ShopCardView = {
   reference: Said;
   amount: { label: string; text: string; spoken: string } | null;
   time: Said | null;
-  /** A case holds it: the counter can't hand it over until the case is decided. */
-  held: string | null;
+  /** A case holds it: the counter can't hand it over until the case is decided (part 6's F35). */
+  held: { title: string; body: string } | null;
   /** The line's stock falls short of it (spec §9): still collectable. */
   stockException: string | null;
   /** « Ouvrir cette réservation »: M12 / Libérée for one released; a reserved one opens the counter's
    * handover (M17, slice 8b). */
   opens: boolean;
-  /** What a screen reader hears for the link: « Ouvrir la réservation K 7 Q M, 4 T X D ». */
+  /** What a screen reader hears for its button: « Ouvrir la réservation K 7 Q M, 4 T X D ». */
   openLabel: string;
   /** What a screen reader hears for the whole card. */
   spoken: string;
@@ -162,7 +162,8 @@ export function shopCardOf(reservation: ShopReservation, now: number): ShopCardV
   const reference = referenceOf(reservation.reference);
   const amount = amountOf(state, reservation.amountDue);
   const time = timeOf(reservation, state, now);
-  const held = live && reservation.onHold ? tp("reservations.held") : null;
+  const held =
+    live && reservation.onHold ? { title: tp("counter.suspended.title"), body: tp("reservations.held") } : null;
   const stockException = live && reservation.stockException ? tp("reservations.stockException") : null;
   return {
     id: reservation.id,
@@ -182,8 +183,9 @@ export function shopCardOf(reservation: ShopReservation, now: number): ShopCardV
       reference.spoken,
       amount?.spoken,
       time?.spoken,
-      held,
       stockException,
+      held?.title,
+      held?.body,
     ]
       .filter((part): part is string => Boolean(part))
       .join(". "),

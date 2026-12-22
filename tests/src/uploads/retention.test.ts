@@ -27,7 +27,12 @@ const kit = makeKit();
 const places = new Places(kit);
 const logs: string[] = [];
 const log = { write: (line: string) => void logs.push(line) };
-const deps: WorkerDeps = { sql: kit.sql, clock: kit.clock, storage: kit.storage, embedding: fakeEmbedding() };
+const deps: WorkerDeps = {
+  sql: kit.sql,
+  clock: kit.clock,
+  storage: kit.storage,
+  embedding: fakeEmbedding(),
+};
 const mine: string[] = [];
 let zoneId = "";
 let rizId = "";
@@ -546,30 +551,33 @@ describe("the worker and the retention job", () => {
 
   it("is made by the worker when it starts, and a failure to make it is logged and tried again", async () => {
     await kit.sql`UPDATE app.job SET state = 'done', lease_until = NULL WHERE state IN ('queued', 'running')`;
-    const stop = new AbortController();
-    setTimeout(() => {
-      stop.abort();
-    }, 200);
-    await runWorker(deps, stop.signal, { log, idleMs: 10 });
+    // Stopped by what it logged, however slow the machine, and by the time only when it never does.
+    const until = (enough: (line: Json) => boolean) => {
+      const stop = new AbortController();
+      const lines: Json[] = [];
+      const write = (text: string) => {
+        log.write(text);
+        const line = JSON.parse(text) as Json;
+        lines.push(line);
+        if (enough(line)) stop.abort();
+      };
+      return { lines, log: { write }, signal: AbortSignal.any([stop.signal, AbortSignal.timeout(4_000)]) };
+    };
+    const made = until((line) => line["kind"] === "upload.retention" && line["outcome"] === "swept");
+    await runWorker(deps, made.signal, { log: made.log, idleMs: 10 });
     expect(await retentionJobs()).toMatchObject([{ state: "queued", after_ms: RETENTION_EVERY_MS }]);
 
-    const lines: string[] = [];
     const broken: WorkerDeps = {
       ...deps,
       clock: { ...kit.clock, sample: () => Promise.reject(Object.assign(new Error("down"), { code: "ECONNREFUSED" })) },
     };
-    const halt = new AbortController();
-    setTimeout(() => {
-      halt.abort();
-    }, 100);
-    await runWorker(broken, halt.signal, {
-      log: { write: (line) => void lines.push(line) },
-      idleMs: 10,
-      claimRetryMs: 20,
-    });
-    const failures = lines.map((line) => JSON.parse(line) as Json).filter((line) => line["msg"] === "ensure_failed");
-    expect(failures.length).toBeGreaterThan(1);
-    expect(failures[0]).toMatchObject({ level: 50, error: "Error:ECONNREFUSED" });
+    const failed = (line: Json) => line["msg"] === "ensure_failed" && line["look"] === "retention";
+    const again = until((line) => failed(line) && again.lines.filter(failed).length === 2);
+    await runWorker(broken, again.signal, { log: again.log, idleMs: 10, claimRetryMs: 20 });
+    expect(again.lines.filter(failed)).toMatchObject([
+      { level: 50, error: "Error:ECONNREFUSED" },
+      { level: 50, error: "Error:ECONNREFUSED" },
+    ]);
   });
 
   it("logs a run's outcome by its word, never an upload", () => {

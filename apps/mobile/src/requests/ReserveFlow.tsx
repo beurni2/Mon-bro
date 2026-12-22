@@ -49,6 +49,7 @@ import { tooManyTitle } from "../screens/failures.ts";
 import { useAnnounce, useFocusOnClose } from "../ui/a11y.ts";
 import { useServerNow } from "./CompareFlow.tsx";
 import { place, priceRowsOf, productLine, stateAt as offerStateAt, warrantyWord } from "./matchWords.ts";
+import { toShop } from "./open.ts";
 import {
   badgeOf,
   createdOf,
@@ -370,6 +371,7 @@ export function ReserveScreen() {
         void reserve();
       }}
       onOthers={toOthers}
+      onShop={toShop(router, mine?.storefrontId)}
     />
   );
 }
@@ -567,6 +569,7 @@ export function ReservationScreen() {
             }
           : undefined
       }
+      onShop={toShop(router, mine?.storefrontId)}
       support={{
         onOpen:
           view?.suspended && mine && !mine.onHold
