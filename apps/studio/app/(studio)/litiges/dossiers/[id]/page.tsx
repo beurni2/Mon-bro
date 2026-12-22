@@ -1,13 +1,14 @@
 // S04 / Dossier: one support case as support and admin read it (spec §14, §17, §19; ux §19; T8, T9,
-// T13, T14), built from components until a frame draws it (the plan's slice 6b design handoff). The
-// record (ux §19: a record column and a narrower actions panel, stacked below 960 points): the
-// account masked, with "Copier"; what the case is about, the reservation's or purchase's state and
-// amounts and its deadline, said to wait while the case holds it; the statement; the evidence as
-// links signed for this operator, each with when it stops working (T14: Studio's CSP shows no image
-// from another origin, so a link is all the page holds); the history, oldest first, each step with
-// when and who, an internal note set apart from what the buyer reads; the decision and the appeal.
-// The actions are ./case-actions.tsx's, offered as the case's state and the operator's roles allow
-// (src/cases.ts allowedFor). Only the fields shown reach the page (src/cases.ts pickCase).
+// T13, T14), as handoff 4's part 8 draws it (F12 to F21). The record (ux §19: a record column and a
+// narrower actions panel, stacked below 960 points): the account masked, with "Copier"; what the
+// case is about, the reservation's or purchase's state and amounts and its deadline, said to wait
+// while the case holds it; the statement; the evidence as links signed for this operator, each in
+// its dashed box with when it stops working (T14: Studio's CSP shows no image from another origin,
+// so a link is all the page holds); the decision and the appeal; the history, oldest first, each
+// step with when and who, an internal note set apart in a dashed box beside its padlock from what
+// the buyer reads. The actions, and how one ended, are ./case-actions.tsx's, offered as the case's
+// state and the operator's roles allow (src/cases.ts allowedFor). Only the fields shown reach the
+// page (src/cases.ts pickCase).
 // A session the API no longer takes (401) is signed out at /deconnexion; a role the page lacks (403)
 // shows the refused state; a case the API doesn't show, or an id Studio wouldn't send, is missing (T7).
 import { formatAmount, formatDateTime } from "@monbro/domain/format";
@@ -34,12 +35,13 @@ import { caseKindWords, caseStateWords } from "../../../../../src/support.ts";
 import { environmentBadge, viewerRoles } from "../../../../../src/viewer.ts";
 import { Icon } from "../../../../icons.tsx";
 import { PageHead } from "../../../head.tsx";
+import { CircleCard } from "../../../circle-card.tsx";
 import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
 import { CopyButton } from "../../copy-button.tsx";
 import { MaskedPhone } from "../../masked.tsx";
 import { fileQuery, filterOf } from "../filter.ts";
-import { CaseActions } from "./case-actions.tsx";
+import { CaseFlow } from "./case-actions.tsx";
 import { caseIdOf, UNSENT } from "./steps.ts";
 
 export const metadata: Metadata = { title: t("cases.case.pageTitle") };
@@ -72,7 +74,7 @@ export default async function CasePage({
   ]);
   const section = t("support.section");
   const backLink = (
-    <Link className="link-button" href={back} prefetch={false}>
+    <Link className="link-button centred-link" href={back} prefetch={false}>
       {t("cases.case.back")}
     </Link>
   );
@@ -90,11 +92,11 @@ export default async function CasePage({
   if (result === null || (!result.ok && result.kind === "error" && result.error.code === "NOT_FOUND")) {
     return (
       <>
-        <PageHead section={section} badge={badge} title={t("cases.case.notFoundTitle")} />
-        <StatusPanel tone="neutral" title={t("cases.case.notFoundTitle")}>
+        <PageHead section={section} badge={badge} title={t("cases.case.pageTitle")} />
+        <CircleCard id="missing-title" icon="info" tone="neutral" title={t("cases.case.notFoundTitle")}>
           <p>{t("cases.case.notFound")}</p>
-          {backLink}
-        </StatusPanel>
+        </CircleCard>
+        {backLink}
       </>
     );
   }
@@ -102,7 +104,7 @@ export default async function CasePage({
   if (c === null) {
     return (
       <>
-        <PageHead section={section} badge={badge} title={t("cases.case.unavailableTitle")} />
+        <PageHead section={section} badge={badge} title={t("cases.case.pageTitle")} />
         <StatusPanel tone="critical" title={t("cases.case.unavailableTitle")} role="alert">
           {!result.ok && result.kind === "error" ? (
             <>
@@ -117,7 +119,9 @@ export default async function CasePage({
             <Link className="link-button" href={href} prefetch={false}>
               {t("common.retry")}
             </Link>
-            {backLink}
+            <Link className="link-button" href={back} prefetch={false}>
+              {t("cases.case.back")}
+            </Link>
           </div>
         </StatusPanel>
       </>
@@ -128,57 +132,57 @@ export default async function CasePage({
   const when = (at: string) => formatDateTime(at, { now });
   const studioCase = openedByStudio(c);
   return (
-    <>
-      <PageHead section={section} badge={badge} title={t("cases.case.title", { reference: c.reference })}>
-        <p className="secondary">
-          {t("cases.case.sub", { kind: caseKindWords(c.kind), state: caseStateWords(c.state) })}
-        </p>
-        {c.onHold ? (
-          <p className="hold-tag">
-            <Icon name="lock" />
-            {t("cases.case.onHold")}
-          </p>
-        ) : null}
-        <p className="secondary">{t("common.refreshed", { time: when(now) })}</p>
-      </PageHead>
-      <div className="recordgrid">
-        <div className="stack">
+    <CaseFlow
+      caseId={c.id}
+      version={c.version}
+      readAt={c.serverTime}
+      allowed={allowedFor(c, roles)}
+      studioCase={studioCase}
+      back={back}
+      initial={UNSENT}
+      head={
+        <>
+          <PageHead section={section} badge={badge} title={t("cases.case.title", { reference: c.reference })}>
+            <p className="secondary">
+              {t("cases.case.sub", { kind: caseKindWords(c.kind), state: caseStateWords(c.state) })}
+            </p>
+            <p className="badge">{c.onHold ? t("cases.queue.onHold") : caseStateWords(c.state)}</p>
+            <p className="secondary">{t("common.refreshed", { time: when(now) })}</p>
+          </PageHead>
+          {c.onHold ? (
+            <CircleCard id="hold-title" icon="lock" tone="neutral" title={t("cases.case.onHold")}>
+              <p>{t("cases.case.onHoldLine")}</p>
+            </CircleCard>
+          ) : null}
+        </>
+      }
+      goneHead={
+        <PageHead section={section} badge={badge} title={t("cases.case.pageTitle")}>
+          <p className="secondary reference">{c.reference}</p>
+        </PageHead>
+      }
+      record={
+        <>
           <AccountCard c={c} />
           <SubjectCard c={c} when={when} />
           <section className="card stack" aria-labelledby="statement-title">
-            <h2 id="statement-title" className="card-lead">
-              {t("cases.case.statementTitle")}
-            </h2>
+            <h2 id="statement-title">{t("cases.case.statementTitle")}</h2>
             <p className="kept-text">{c.statement}</p>
           </section>
           <EvidenceCard c={c} when={when} />
           {c.resolution === null ? null : <ResolutionCard c={c} studioCase={studioCase} when={when} />}
           {c.appeal === null ? null : <AppealCard c={c} when={when} />}
-          <HistoryCard c={c} when={when} />
-        </div>
-        <div className="stack">
-          <CaseActions
-            caseId={c.id}
-            version={c.version}
-            readAt={c.serverTime}
-            allowed={allowedFor(c, roles)}
-            studioCase={studioCase}
-            back={back}
-            initial={UNSENT}
-          />
-          {backLink}
-        </div>
-      </div>
-    </>
+          <HistoryCard c={c} studioCase={studioCase} when={when} />
+        </>
+      }
+    />
   );
 }
 
 function AccountCard({ c }: { readonly c: SupportCase }) {
   return (
     <section className="card stack" aria-labelledby="account-title">
-      <h2 id="account-title" className="card-lead">
-        {t("cases.case.accountTitle")}
-      </h2>
+      <h2 id="account-title">{t("cases.case.accountTitle")}</h2>
       <dl className="rows">
         <div className="row">
           <dt>{t("cases.case.reference")}</dt>
@@ -193,10 +197,9 @@ function AccountCard({ c }: { readonly c: SupportCase }) {
           </dd>
         </div>
       </dl>
-      <p className="notice inline-icon">
-        <Icon name="info" />
-        <span>{t("cases.case.accountNote")}</span>
-      </p>
+      <CircleCard id="masked-title" icon="lock" tone="neutral" level={3} title={t("cases.case.accountNoteTitle")}>
+        <p>{t("cases.case.accountNote")}</p>
+      </CircleCard>
     </section>
   );
 }
@@ -205,9 +208,7 @@ function SubjectCard({ c, when }: { readonly c: SupportCase; readonly when: (at:
   const subject = c.subject;
   return (
     <section className="card stack" aria-labelledby="subject-title">
-      <h2 id="subject-title" className="card-lead">
-        {t("cases.case.subjectTitle")}
-      </h2>
+      <h2 id="subject-title">{t("cases.case.subjectTitle")}</h2>
       {subject === null ? (
         <p>{t("cases.case.subjectAccount")}</p>
       ) : (
@@ -254,8 +255,10 @@ function SubjectCard({ c, when }: { readonly c: SupportCase; readonly when: (at:
               <dd className="figure">{formatAmount(subject.dueXof)}</dd>
             </div>
           )}
-          {subject.deadline === null ? null : (
-            <div className="row">
+          {/* It says until when, or when the reservation expired; closed any other way, nothing (F16, F17). */}
+          {subject.deadline === null ||
+          (subject.reservationState !== "reserved" && subject.reservationState !== "expired") ? null : (
+            <div className="row said-row">
               <dt>{t("cases.case.deadline")}</dt>
               <dd>
                 {c.onHold ? t("cases.case.deadlineHeld", { time: when(subject.deadline) }) : when(subject.deadline)}
@@ -271,16 +274,15 @@ function SubjectCard({ c, when }: { readonly c: SupportCase; readonly when: (at:
 function EvidenceCard({ c, when }: { readonly c: SupportCase; readonly when: (at: string) => string }) {
   return (
     <section className="card stack" aria-labelledby="evidence-title">
-      <h2 id="evidence-title" className="card-lead">
-        {t("cases.case.evidenceTitle")}
-      </h2>
+      <h2 id="evidence-title">{t("cases.case.evidenceTitle")}</h2>
       {c.evidence.length === 0 ? (
         <p>{t("cases.case.evidenceNone")}</p>
       ) : (
         <>
-          <ul className="evidence-list">
+          <ul className="plain-list photo-tiles">
             {c.evidence.map((photo, index) => (
-              <li key={photo.id}>
+              <li key={photo.id} className="photo-tile">
+                <Icon name="photo" />
                 {/* A link signed for this operator (T14): opened apart, with no referrer. */}
                 <a
                   className="link-button"
@@ -289,12 +291,9 @@ function EvidenceCard({ c, when }: { readonly c: SupportCase; readonly when: (at
                   rel="noopener noreferrer"
                   aria-label={t("cases.case.evidenceLabel", { number: index + 1 })}
                 >
-                  <Icon name="photo" />
                   {t("cases.case.evidenceLink", { number: index + 1 })}
                 </a>
-                <span className="secondary cell-line">
-                  {t("cases.case.evidenceUntil", { time: when(photo.expiresAt) })}
-                </span>
+                <p className="secondary">{t("cases.case.evidenceUntil", { time: when(photo.expiresAt) })}</p>
               </li>
             ))}
           </ul>
@@ -318,36 +317,50 @@ function eventWho(event: CaseEvent, c: Pick<SupportCase, "openedBy">): string {
   return !openedByStudio(c) && BUYER_STEPS.has(event.kind) ? t("cases.case.byBuyer") : t("cases.case.byTeam");
 }
 
-function HistoryCard({ c, when }: { readonly c: SupportCase; readonly when: (at: string) => string }) {
+/** The steps whose words are written to the buyer, on a case its buyer reads (`openedByStudio`). */
+const TO_BUYER: ReadonlySet<EventKind> = new Set(["support_message", "resolved", "appeal_answered"]);
+
+function HistoryCard({
+  c,
+  studioCase,
+  when,
+}: {
+  readonly c: SupportCase;
+  readonly studioCase: boolean;
+  readonly when: (at: string) => string;
+}) {
   return (
     <section className="card stack" aria-labelledby="history-title">
-      <h2 id="history-title" className="card-lead">
-        {t("cases.case.historyTitle")}
-      </h2>
-      <ol className="history-list">
-        {c.history.map((event, index) => (
-          // The history is the API's, oldest first, never reordered: its order is the key.
-          <li key={index} className={event.kind === "note" ? "internal" : undefined}>
-            <p className="event-head">
-              <span className="strong">{eventWords(event.kind)}</span>
-              <span className="who">{eventWho(event, c)}</span>
-              <span className="secondary">{when(event.at)}</span>
-            </p>
-            {event.kind === "note" ? (
-              <p className="secondary event-head">
-                <Icon name="lock" />
-                <span>{t("cases.case.internal")}</span>
-              </p>
-            ) : null}
-            {event.kind === "support_message" ? <p className="secondary">{t("cases.case.toBuyer")}</p> : null}
-            {event.text === null || event.text.trim() === "" ? null : <p className="kept-text">{event.text}</p>}
-            {event.photos === null ? null : (
-              <p className="secondary">
-                {event.photos === 1 ? t("cases.case.photosOne") : t("cases.case.photosMany", { count: event.photos })}
-              </p>
-            )}
-          </li>
-        ))}
+      <h2 id="history-title">{t("cases.case.historyTitle")}</h2>
+      <ol className="history-list steps">
+        {c.history.map((event, index) => {
+          const text = event.text === null || event.text.trim() === "" ? null : event.text;
+          return (
+            // The history is the API's, oldest first, never reordered: its order is the key.
+            <li key={index} className={event.kind === "note" ? "internal" : undefined}>
+              <div className="event-head">
+                <h3 className="strong">{eventWords(event.kind)}</h3>
+                <p className="secondary">{when(event.at)}</p>
+              </div>
+              <p className="secondary">{eventWho(event, c)}</p>
+              {event.kind === "note" ? (
+                <p className="inset-title">
+                  <Icon name="lock" />
+                  <span>{t("cases.case.internal")}</span>
+                </p>
+              ) : null}
+              {!studioCase && text !== null && TO_BUYER.has(event.kind) ? (
+                <p className="badge">{t("cases.case.toBuyer")}</p>
+              ) : null}
+              {text === null ? null : <p className="kept-text">{text}</p>}
+              {event.photos === null ? null : (
+                <p>
+                  {event.photos === 1 ? t("cases.case.photosOne") : t("cases.case.photosMany", { count: event.photos })}
+                </p>
+              )}
+            </li>
+          );
+        })}
       </ol>
     </section>
   );
@@ -366,44 +379,44 @@ function ResolutionCard({
   if (resolution === null) return null;
   return (
     <section className="card confirmed stack" aria-labelledby="resolution-title">
-      <h2 id="resolution-title" className="card-lead">
-        {t("cases.case.resolutionTitle")}
-      </h2>
-      <dl className="rows">
-        <div className="row">
-          <dt>{t("cases.case.outcome")}</dt>
-          <dd className="strong">{outcomeWords(resolution.outcome)}</dd>
-        </div>
-        {resolution.newDeadline === null ? null : (
-          <div className="row">
-            <dt>{t("cases.case.newDeadline")}</dt>
-            <dd>{when(resolution.newDeadline)}</dd>
-          </div>
-        )}
-        {resolution.money === null ? null : (
-          <>
+      <h2 id="resolution-title">{t("cases.case.resolutionTitle")}</h2>
+      <p className="badge">{outcomeWords(resolution.outcome)}</p>
+      {resolution.newDeadline === null && resolution.money === null ? null : (
+        <dl className="rows">
+          {resolution.newDeadline === null ? null : (
             <div className="row">
-              <dt>{t("cases.case.paidOnline")}</dt>
-              <dd className="figure">{formatAmount(resolution.money.paidOnlineXof)}</dd>
+              <dt>{t("cases.case.newDeadline")}</dt>
+              <dd>{when(resolution.newDeadline)}</dd>
             </div>
-            <div className="row">
-              <dt>{t("cases.case.paidCounter")}</dt>
-              <dd className="figure">{formatAmount(resolution.money.paidAtCounterXof)}</dd>
-            </div>
-            <div className="row">
-              <dt>{t("cases.case.refundDue")}</dt>
-              <dd className="figure">{formatAmount(resolution.money.refundDueXof)}</dd>
-            </div>
-          </>
-        )}
-      </dl>
+          )}
+          {resolution.money === null ? null : (
+            <>
+              <div className="row">
+                <dt>{t("cases.case.paidOnline")}</dt>
+                <dd className="figure">{formatAmount(resolution.money.paidOnlineXof)}</dd>
+              </div>
+              <div className="row">
+                <dt>{t("cases.case.paidCounter")}</dt>
+                <dd className="figure">{formatAmount(resolution.money.paidAtCounterXof)}</dd>
+              </div>
+              <div className="row">
+                <dt>{t("cases.case.refundDue")}</dt>
+                <dd className="figure">{formatAmount(resolution.money.refundDueXof)}</dd>
+              </div>
+            </>
+          )}
+        </dl>
+      )}
       {/* The two texts read as paragraphs, under their names, never squeezed beside them. */}
       <div className="said">
-        <h3 className="secondary">{studioCase ? t("cases.case.studioMessage") : t("cases.case.message")}</h3>
+        <h3 className="strong">{studioCase ? t("cases.case.studioMessage") : t("cases.case.message")}</h3>
         <p className="kept-text">{resolution.message}</p>
       </div>
-      <div className="said">
-        <h3 className="secondary">{t("cases.case.reason")}</h3>
+      <div className="inset-note internal">
+        <h3 className="inset-title">
+          <Icon name="lock" />
+          <span>{t("cases.case.reason")}</span>
+        </h3>
         <p className="kept-text">{resolution.reason}</p>
       </div>
       <p className="secondary">
@@ -420,13 +433,13 @@ function AppealCard({ c, when }: { readonly c: SupportCase; readonly when: (at: 
   if (appeal === null) return null;
   return (
     <section className="card stack" aria-labelledby="appeal-title">
-      <h2 id="appeal-title" className="card-lead">
-        {t("cases.case.appealTitle")}
-      </h2>
+      <h2 id="appeal-title">{t("cases.case.appealTitle")}</h2>
       <p className="kept-text">{appeal.statement}</p>
       <p className="secondary">{t("cases.case.appealSent", { time: when(appeal.sentAt) })}</p>
       {appeal.answer === null ? (
-        <p>{t("cases.case.appealWaiting")}</p>
+        <CircleCard id="appeal-waiting" icon="clock" tone="neutral" level={3} title={caseStateWords("appealed")}>
+          <p>{t("cases.case.appealWaiting")}</p>
+        </CircleCard>
       ) : (
         <>
           <h3 className="strong">{t("cases.case.appealAnswer")}</h3>

@@ -1,5 +1,5 @@
-// S04 / Messages signalés against the contract's mock (spec §19; ux §19; T6, T7, T9, T13, T54), built
-// from S04 / Avis signalés' components: the queue on "À examiner", "Décidés" and "Tous", paged by the
+// S04 / Messages signalés against the contract's mock (spec §19; ux §19; T6, T7, T9, T13, T54), as
+// handoff 4's part 8 draws it (F27 to F33): the queue on "À examiner", "Décidés" and "Tous", paged by the
 // API's cursor (one it no longer takes reads the first page), with its two empty states; one report,
 // the message as it was when reported, by side and never a name, never the rest of the thread; and an
 // admin's decision, kept or hidden with a reason, which decides the message's other open reports too,
@@ -23,7 +23,7 @@ const title = (page: Page) => page.getByRole("heading", { level: 1 });
 const sent = async (path: string, method = "GET") =>
   (await seenByApi()).filter((r) => r.method === method && r.path.split("?")[0] === path);
 const queryOf = (path: string) => Object.fromEntries(new URLSearchParams(path.split("?")[1] ?? ""));
-const queue = (page: Page, name = "Messages signalés") => page.getByRole("table", { name, exact: true });
+const queue = (page: Page, name = "Messages signalés") => page.getByRole("list", { name, exact: true });
 const result = (page: Page) => page.locator("#result-title");
 const byState = (page: Page) => page.getByRole("navigation", { name: "Filtrer par état" });
 
@@ -73,20 +73,19 @@ test("S04 / Messages signalés: the reports to examine, the oldest first, then d
   const [listed] = await sent(REPORTS);
   expect(listed).toMatchObject({ bearer: TOKEN });
   expect(queryOf(listed?.path ?? "")).toEqual({ state: "open" });
-  const rows = queue(page).getByRole("row");
-  await expect(rows).toHaveCount(3);
-  await expect(rows.nth(1)).toContainText(
-    /Vos prix sont du vol, vous êtes des escrocs\..*Message msg_tv43_r_awa_2 · Maison Awa · Gounghin.*Écrit par l’acheteur.*Propos abusifs · Insultes envers la boutique\..*Signalé par la boutique.*2\s+décembre à 09:20.*Examiner/su,
+  const cards = queue(page).getByRole("listitem");
+  await expect(cards).toHaveCount(2);
+  await expect(cards.nth(0)).toContainText(
+    /Vos prix sont du vol, vous êtes des escrocs\..*Message msg_tv43_r_awa_2 · Maison Awa · Gounghin.*Écrit par l’acheteur.*Propos abusifs · Insultes envers la boutique\..*Signalé par la boutique · 2\s+décembre à 09:20.*À examiner.*Examiner/su,
   );
-  await expect(rows.nth(2)).toContainText(
-    /Passez directement à la boutique.*Message msg_tv51_w_wend_3 · Wend Électronique · Pissy.*Écrit par la boutique.*Coordonnées personnelles.*Signalé par l’acheteur/su,
+  await expect(cards.nth(1)).toContainText(
+    /Passez directement à la boutique.*Message msg_tv51_w_wend_3 · Wend Électronique · Pissy.*Écrit par la boutique.*Coordonnées personnelles.*Signalé par l’acheteur · 2\s+décembre à 09:41.*À examiner/su,
   );
   await expect(
     page.getByRole("link", { name: "Examiner le message msg_tv43_r_awa_2 signalé le 2 décembre à 09:20" }),
   ).toHaveAttribute("href", "/litiges/messages/rpt_msg_awa_r");
   await nothingUnshown(page);
   await accessible(page);
-  await shoot(page, "S04-messages-signales");
 
   // Pages follow the API's cursor, opaque to Studio.
   await expect(
@@ -98,9 +97,9 @@ test("S04 / Messages signalés: the reports to examine, the oldest first, then d
   await byState(page).getByRole("link", { name: "Décidés" }).click();
   await expect(page).toHaveURL(`${BASE}/litiges/messages?etat=decided`);
   expect(queryOf((await sent(REPORTS)).at(-1)?.path ?? "")).toEqual({ state: "decided" });
-  const decided = queue(page, "Messages signalés filtrés").getByRole("row");
-  await expect(decided).toHaveCount(2);
-  await expect(decided.nth(1)).toContainText(/Vos prix sont du vol.*Message masqué.*Voir la décision/su);
+  const decided = queue(page, "Messages signalés filtrés").getByRole("listitem");
+  await expect(decided).toHaveCount(1);
+  await expect(decided).toContainText(/Vos prix sont du vol.*Message masqué.*Voir la décision/su);
   await expect(
     page.getByRole("link", { name: "Voir la décision sur le message msg_tv43_r_awa_2 signalé le 2 décembre à 09:20" }),
   ).toHaveAttribute("href", "/litiges/messages/rpt_msg_awa_r?etat=decided");
@@ -108,10 +107,18 @@ test("S04 / Messages signalés: the reports to examine, the oldest first, then d
   await page.reload();
   await nothingUnshown(page);
 
-  // Every report: no state in the API's query.
+  // Every report: no state in the API's query; each card says where its report stands.
+  await mock(context, { listStudioMessageReports: "example=web-messages-all" });
   await byState(page).getByRole("link", { name: "Tous" }).click();
   await expect(page).toHaveURL(`${BASE}/litiges/messages?etat=tous`);
   expect(queryOf((await sent(REPORTS)).at(-1)?.path ?? "")).toEqual({});
+  const every = queue(page, "Messages signalés filtrés").getByRole("listitem");
+  await expect(every).toHaveCount(3);
+  await expect(every.locator(".badge")).toHaveText(["À examiner", "À examiner", "Message masqué"]);
+  await page.reload();
+  await nothingUnshown(page);
+  await accessible(page);
+  await shoot(page, "S04-messages-signales");
 });
 
 test("S04 / Messages signalés / vide, aucun résultat and an old page: nothing to examine, nothing for this filter, the first page", async ({
@@ -122,7 +129,8 @@ test("S04 / Messages signalés / vide, aucun résultat and an old page: nothing 
   await page.goto("/litiges/messages");
   await expect(page.getByRole("heading", { name: "Aucun dossier à traiter" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Effacer les filtres" })).toHaveCount(0);
-  await expect(page.getByRole("table")).toHaveCount(0);
+  await expect(page.getByText(/^Dernière actualisation · /u)).toBeVisible();
+  await expect(queue(page)).toHaveCount(0);
   await accessible(page);
   await shoot(page, "S04-messages-signales-vide", ["390", "1280"]);
 
@@ -155,11 +163,13 @@ test("S04 / Message signalé: the message as it was, never the thread, and an ad
   await expect(title(page)).toHaveText("Examiner un message signalé");
   await expect(page).toHaveTitle(/Message signalé/u);
   await expect(page.getByText("Message msg_tv43_r_awa_2 · Maison Awa · Gounghin", { exact: true })).toBeVisible();
-  const message = page.getByRole("region", { name: "Le message" });
+  const message = page.getByRole("region", { name: "Le message", exact: true });
   await expect(message).toContainText(
-    /Vos prix sont du vol, vous êtes des escrocs\..*Écrit par l’acheteur · Envoyé le 2\s+décembre à 09:15.*Le message tel qu’il était au moment du signalement\. Le reste de la conversation n’est pas visible dans Studio\./su,
+    /Vos prix sont du vol, vous êtes des escrocs\..*Écrit par l’acheteur · Envoyé le 2\s+décembre à 09:15.*Message au moment du signalement.*Le message tel qu’il était au moment du signalement\. Le reste de la conversation n’est pas visible dans Studio\./su,
   );
-  const report = page.getByRole("region", { name: "Signalement" });
+  // Quoted, by the page's style: what was written is never mixed with the team's words.
+  await expect(message.getByRole("blockquote")).toHaveText("Vos prix sont du vol, vous êtes des escrocs.");
+  const report = page.getByRole("region", { name: "Signalement", exact: true });
   await expect(report).toContainText(
     /Propos abusifs.*Insultes envers la boutique\..*Signalé par la boutique · Reçu le 2\s+décembre à 09:20/su,
   );
@@ -194,11 +204,11 @@ test("S04 / Message signalé: the message as it was, never the thread, and an ad
     /Message masqué.*Propos injurieux envers la boutique\..*Ben · 2\s+décembre à 10:20/su,
   );
   expect(await sent(AWA)).toHaveLength(2);
+  await shoot(page, "S04-message-signale-decide", ["390", "1280"]);
   await page.reload();
   await expect(page.getByRole("region", { name: "Décision de modération" })).toContainText(/Message masqué/u);
   await nothingUnshown(page);
   await accessible(page);
-  await shoot(page, "S04-message-signale-decide", ["390", "1280"]);
 });
 
 test("S04 / Message signalé / décision peut-être enregistrée: the same words keep their key, edited ones take a new one", async ({
@@ -217,6 +227,10 @@ test("S04 / Message signalé / décision peut-être enregistrée: the same words
   await expect(result(page)).toHaveText("Décision peut-être enregistrée");
   await expect(result(page)).toBeFocused();
   await expect(reason).toHaveValue(HIDDEN_REASON);
+  // In the form's own card, above what it asks to send again.
+  await expect(page.getByRole("region", { name: "Décision de modération" })).toContainText(
+    /Décision peut-être enregistrée.*Le service n’a pas répondu.*Conserver le message/su,
+  );
   await accessible(page);
   await shoot(page, "S04-message-signale-peut-etre-enregistree", ["390", "1280"]);
   // The same choice and words: the same key, so the API records it once (T54).
@@ -266,8 +280,8 @@ test("S04 / Message signalé: the API refusing a role that changed ends the step
   await expect(result(page)).toBeFocused();
   await expect(page.getByRole("radio")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Enregistrer la décision" })).toHaveCount(0);
-  // The refusal's way back is to the queue as filtered.
-  await expect(page.getByRole("link", { name: "Revenir à la file" }).first()).toHaveAttribute(
+  // The refusal's way back, the only one, is to the queue as filtered.
+  await expect(page.getByRole("link", { name: "Revenir à la file" })).toHaveAttribute(
     "href",
     "/litiges/messages?etat=tous",
   );
@@ -301,7 +315,9 @@ test("S04 / Message signalé / déjà décidé: another report of the message de
   await page.getByRole("textbox", { name: "Motif" }).fill("Propos vifs mais sans insulte.");
   await decideAndWait(page);
   await expect(result(page)).toHaveText("Signalement déjà décidé");
-  await expect(page.getByText("Propos vifs mais sans insulte.")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Votre motif, non enregistré" })).toContainText(
+    "Propos vifs mais sans insulte.",
+  );
   await expect(page.getByRole("radio")).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Décision de modération" })).toContainText(/Message masqué/u);
   await accessible(page);
@@ -318,11 +334,13 @@ test("S04 / Message signalé / support: the message and the report, and that the
   await page.goto("/litiges/messages/rpt_msg_wend_b?etat=tous");
   await expect(title(page)).toHaveText("Examiner un message signalé");
   await expect(page.getByText("Message msg_tv51_w_wend_3 · Wend Électronique · Pissy", { exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Le message" })).toContainText(/Écrit par la boutique/u);
-  await expect(page.getByRole("region", { name: "Signalement" })).toContainText(
+  await expect(page.getByRole("region", { name: "Le message", exact: true })).toContainText(/Écrit par la boutique/u);
+  await expect(page.getByRole("region", { name: "Signalement", exact: true })).toContainText(
     /Coordonnées personnelles.*Signalé par l’acheteur/su,
   );
-  await expect(page.getByText("Seul un administrateur peut décider de ce signalement.")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Décision réservée à l’Administration" })).toContainText(
+    "Seul un administrateur peut décider de ce signalement.",
+  );
   await expect(page.getByRole("radio")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Revenir à la file" })).toHaveAttribute(
     "href",

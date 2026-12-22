@@ -179,13 +179,19 @@ test("S04 / Dossier: a held case, its account masked, its evidence signed for th
   await page.goto("/litiges/dossiers/cas_debby_a?etat=in_review");
   await expect(title(page)).toHaveText("Dossier C2XL-9PDF");
   await expect(page.getByText("Problème au retrait · Pris en charge", { exact: true })).toBeVisible();
-  await expect(page.getByText("Retrait suspendu pendant l’examen")).toBeVisible();
+  await expect(page.locator(".page-head > .badge")).toHaveText("Retrait suspendu");
+  await expect(page.getByRole("region", { name: "Retrait suspendu pendant l’examen" })).toContainText(
+    "La remise reste suspendue pendant l’examen.",
+  );
   await expect(page.getByText(/^Dernière actualisation · 3\s+décembre à 11:30$/u)).toBeVisible();
   expect((await sent(DEBBY)).map((r) => r.bearer)).toEqual([TOKEN]);
 
   const account = page.getByRole("region", { name: "Compte", exact: true });
   await expect(account).toContainText(/A8HV-2NZE.*\+226\s••\s••\s••\s02/su);
   await expect(account.getByRole("button", { name: "Copier la référence A8HV-2NZE" })).toBeVisible();
+  await expect(account.getByRole("region", { name: "Compte masqué" })).toContainText(
+    "Le compte reste masqué. Pour l’ouvrir, recherchez-le dans Comptes acheteurs",
+  );
   const subject = page.getByRole("region", { name: "Objet du dossier" });
   await expect(subject).toContainText(/Produit\s*Écranor 43EX1 · 43 pouces/u);
   await expect(subject).toContainText(/Boutique\s*Wend Électronique · Pissy/u);
@@ -214,8 +220,19 @@ test("S04 / Dossier: a held case, its account masked, its evidence signed for th
   await expect(history.nth(0)).toContainText(/Dossier ouvert.*Par l’acheteur/su);
   await expect(history.nth(1)).toContainText(/Preuve ajoutée.*1 photo/su);
   await expect(history.nth(2)).toContainText(/Pris en charge.*Par Ben/su);
-  await expect(history.nth(3)).toContainText(/Message à l’acheteur.*Visible par l’acheteur.*demandé des précisions/su);
+  await expect(history.nth(3)).toContainText(
+    /Message à l’acheteur.*Par Ben.*Visible par l’acheteur.*demandé des précisions/su,
+  );
   await expect(history.nth(4)).toContainText(/Note interne.*Par Ben.*Jamais lue par l’acheteur.*Boutique appelée/su);
+  // Each step a heading of its own; what the buyer reads and never reads told in words, not by the box.
+  await expect(history.getByRole("heading", { level: 3 })).toHaveText([
+    "Dossier ouvert",
+    "Preuve ajoutée",
+    "Pris en charge",
+    "Message à l’acheteur",
+    "Note interne",
+  ]);
+  await expect(history.getByText("Visible par l’acheteur", { exact: true })).toHaveCount(1);
   await expect(history.nth(4)).toHaveClass("internal");
 
   // An admin on a held case in review: the two outcomes its hold allows, a message, a note; no take.
@@ -226,6 +243,9 @@ test("S04 / Dossier: a held case, its account masked, its evidence signed for th
   await expect(page.getByRole("radio", { name: /^Annuler la réservation/u })).toBeVisible();
   await expect(page.getByRole("radio", { name: /^Clore le dossier/u })).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: "Ce que lira l’acheteur" })).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Résoudre le dossier" }).getByText("Administration · à la confirmation"),
+  ).toBeVisible();
   await expect(page.getByRole("heading", { name: "Écrire à l’acheteur" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Note interne", level: 2 })).toBeVisible();
   await expect(page.getByText("Seul un administrateur peut décider de ce dossier.")).toHaveCount(0);
@@ -375,7 +395,7 @@ test("S04 / Dossier / résolu: an admin resolves a held case with an outcome its
   await expect(page.getByText("Problème au retrait · Résolu", { exact: true })).toBeVisible();
   await expect(page.getByText("Retrait suspendu pendant l’examen")).toHaveCount(0);
   const decision = page.getByRole("region", { name: "Décision", exact: true });
-  await expect(decision).toContainText(/Issue\s*Réservation annulée/u);
+  await expect(decision.locator(".badge")).toHaveText("Réservation annulée");
   await expect(decision).toContainText(`Ce que lit l’acheteur${DECIDED}`);
   await expect(decision).toContainText(`Motif interne${DECISION_REASON}`);
   await expect(decision).toContainText(/Payé en ligne\s*0\sF\sCFA/u);
@@ -384,6 +404,12 @@ test("S04 / Dossier / résolu: an admin resolves a held case with an outcome its
   const subject = page.getByRole("region", { name: "Objet du dossier" });
   await expect(subject).toContainText(/État de la réservation\s*Close par un dossier/u);
   await expect(subject).toContainText(/État de l’achat\s*Annulée/u);
+  // Its deadline went with the reservation.
+  await expect(subject).not.toContainText("Échéance");
+  // The decision's words are the buyer's to read; its reason, the team's alone.
+  await expect(
+    page.getByRole("region", { name: "Historique" }).getByRole("listitem").filter({ hasText: "Dossier résolu" }),
+  ).toContainText("Visible par l’acheteur");
   // Nothing left to decide or to write to the buyer; a note still.
   await expect(page.getByRole("heading", { name: "Résoudre le dossier" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Écrire à l’acheteur" })).toHaveCount(0);
@@ -429,10 +455,9 @@ test("S04 / Dossier: an outcome the case no longer allows, and a decision the AP
   await expect(page.getByRole("button", { name: "Envoyer le message" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Ajouter la note" })).toHaveCount(0);
   await expect(page.getByRole("textbox")).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Revenir à la file" }).first()).toHaveAttribute(
-    "href",
-    "/litiges/dossiers",
-  );
+  // The record stays; one way back, in the forms' place (F20).
+  await expect(page.getByRole("region", { name: "Compte", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Revenir à la file" })).toHaveAttribute("href", "/litiges/dossiers");
   await accessible(page);
   await shoot(page, "S04-dossier-action-refusee", ["390", "1280"]);
   // Read again, the forms come back.
@@ -456,8 +481,15 @@ test("S04 / Dossier: a case gone between the read and the press ends the steps, 
   await expect(result(page)).toBeFocused();
   const panel = page.getByRole("alert").filter({ has: result(page) });
   await expect(panel.getByText("Ce dossier est introuvable. Revenez à la file des dossiers.")).toBeVisible();
+  // The case gone takes its record with it: no account, product or amount stays (F21; T7).
+  await expect(title(page)).toHaveText("Dossier d’assistance");
+  await expect(page.getByText("C2XL-9PDF", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Compte", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Objet du dossier" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Historique" })).toHaveCount(0);
+  await expect(page.getByText("Retrait suspendu", { exact: false })).toHaveCount(0);
   // Back to the queue as it was opened from, its filter kept.
-  await expect(panel.getByRole("link", { name: "Revenir à la file" })).toHaveAttribute(
+  await expect(page.getByRole("link", { name: "Revenir à la file" })).toHaveAttribute(
     "href",
     "/litiges/dossiers?etat=in_review",
   );
@@ -521,7 +553,10 @@ test("S04 / Dossier / support: support takes, notes and writes, and reads that t
   await signedIn(context, { getStudioOverview: "example=web-support", getStudioSupportCase: "example=web-case-held" });
   await page.goto("/litiges/dossiers/cas_debby_a");
   await expect(title(page)).toHaveText("Dossier C2XL-9PDF");
-  await expect(page.getByText("Seul un administrateur peut décider de ce dossier.")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Décision réservée à l’Administration" })).toContainText(
+    "Seul un administrateur peut décider de ce dossier.",
+  );
+  await expect(page.getByText("à la confirmation", { exact: false })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Résoudre le dossier" })).toHaveCount(0);
   await expect(page.getByRole("radio")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Envoyer le message" })).toBeVisible();
@@ -568,6 +603,15 @@ test("S04 / Dossier: a case Studio opened, which its buyer never reads, taken, c
     /Pris en charge.*Par un membre de l’équipe/su,
   );
 
+  // Closed, its conclusion is the team's: no step says the buyer reads it.
+  await mock(context, { getStudioSupportCase: "example=web-case-recovery-closed" });
+  await page.reload();
+  const steps = page.getByRole("region", { name: "Historique" }).getByRole("listitem");
+  await expect(steps).toHaveCount(3);
+  await expect(steps.nth(2)).toContainText(/Dossier résolu.*Compte sécurisé : les anciens accès sont fermés\./su);
+  await expect(page.getByText("Visible par l’acheteur")).toHaveCount(0);
+  await expect(page.getByText("Ce que lit l’acheteur")).toHaveCount(0);
+
   // Taken by someone else meanwhile: the step the state no longer allows, and the case read again.
   await resetSeen();
   await mock(context, {
@@ -593,7 +637,9 @@ test("S04 / Dossier / recours: an admin answers the appeal, and the resolution s
   const appeal = page.getByRole("region", { name: "Recours", exact: true });
   await expect(appeal).toContainText("Je souhaite que les différences avec l’offre soient réexaminées.");
   await expect(appeal).toContainText(/Envoyé le 3\s+décembre à 13\s+h/u);
-  await expect(appeal).toContainText("En attente de la réponse d’un administrateur.");
+  await expect(appeal.getByRole("region", { name: "Recours en cours" })).toContainText(
+    "En attente de la réponse d’un administrateur.",
+  );
   await expect(page.getByRole("region", { name: "Décision" })).toContainText(/Réservation annulée/u);
   // An appealed case may be taken, and written to; its decision is the appeal's answer.
   await expect(page.getByRole("button", { name: "Prendre en charge" })).toBeVisible();
@@ -619,6 +665,19 @@ test("S04 / Dossier / recours: an admin answers the appeal, and the resolution s
   await expect(appeal).toContainText(/Réponse\s*Nous avons réexaminé ton dossier/u);
   await expect(appeal).toContainText(/Répondu le 3\s+décembre à 16\s+h/u);
   await expect(page.getByRole("heading", { name: "Répondre au recours" })).toHaveCount(0);
+  // The answer is the buyer's to read, as the decision and the messages are; the appeal is the buyer's own.
+  const steps = page.getByRole("region", { name: "Historique" }).getByRole("listitem");
+  await expect(steps.filter({ hasText: "Recours répondu" })).toContainText("Visible par l’acheteur");
+  await expect(steps.filter({ hasText: "Recours envoyé" })).not.toContainText("Visible par l’acheteur");
+});
+
+test("S04 / Dossier: a reservation that expired keeps when it did", async ({ page, context }) => {
+  await signedIn(context, { getStudioSupportCase: "example=web-case-expired" });
+  await page.goto("/litiges/dossiers/cas_debby_a");
+  const subject = page.getByRole("region", { name: "Objet du dossier" });
+  await expect(subject).toContainText(/État de la réservation\s*Expirée/u);
+  await expect(subject).toContainText(/Échéance\s*3\s+décembre à 17\s+h$/u);
+  await expect(page.getByText(/suspendue pendant l’examen/u)).toHaveCount(0);
 });
 
 test("S04 / Dossier introuvable, a case address Studio refuses before asking, and the service down", async ({
@@ -627,8 +686,9 @@ test("S04 / Dossier introuvable, a case address Studio refuses before asking, an
 }) => {
   await signedIn(context, { getStudioSupportCase: "example=web-case-missing" });
   await page.goto("/litiges/dossiers/cas_someone_else?objet=other");
-  await expect(title(page)).toHaveText("Dossier introuvable");
-  await expect(page.getByText("Ce dossier est introuvable. Revenez à la file des dossiers.")).toBeVisible();
+  await expect(title(page)).toHaveText("Dossier d’assistance");
+  const missing = page.getByRole("region", { name: "Dossier introuvable" });
+  await expect(missing).toContainText("Ce dossier est introuvable. Revenez à la file des dossiers.");
   await expect(page.getByRole("link", { name: "Revenir à la file" })).toHaveAttribute(
     "href",
     "/litiges/dossiers?objet=other",
@@ -638,13 +698,15 @@ test("S04 / Dossier introuvable, a case address Studio refuses before asking, an
   // An id the contract can't name never reaches the API.
   await resetSeen();
   await page.goto(`/litiges/dossiers/${"x".repeat(65)}`);
-  await expect(title(page)).toHaveText("Dossier introuvable");
+  await expect(missing).toBeVisible();
   expect((await seenByApi()).filter((r) => r.path.startsWith("/v1/studio/support-cases"))).toEqual([]);
 
   await mock(context, { getStudioSupportCase: "code=502" });
   await page.goto("/litiges/dossiers/cas_debby_a");
-  await expect(title(page)).toHaveText("Dossier indisponible");
-  await expect(page.getByRole("link", { name: "Réessayer" })).toHaveAttribute("href", "/litiges/dossiers/cas_debby_a");
+  await expect(title(page)).toHaveText("Dossier d’assistance");
+  await expect(
+    page.getByRole("alert", { name: "Dossier indisponible" }).getByRole("link", { name: "Réessayer" }),
+  ).toHaveAttribute("href", "/litiges/dossiers/cas_debby_a");
 });
 
 test("S04 / Dossier: a refusal after an action that got no answer says it may have been made, never that nothing changed", async ({

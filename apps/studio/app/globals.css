@@ -858,6 +858,7 @@ h3 {
 
 .badge {
   display: inline-flex;
+  justify-self: start;
   align-items: center;
   padding: 3px 10px;
   border: 1px solid var(--badge-edge);
@@ -1119,6 +1120,27 @@ h3 {
 .stacked-rows .row dd {
   margin-left: 0;
   max-width: 100%;
+  text-align: left;
+}
+
+/* A value that reads as a sentence, under its label (part 8's F12: a deadline that waits). */
+.row.said-row {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--mon_bro-space-1);
+}
+
+.row.said-row dt {
+  color: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  font-weight: 700;
+}
+
+.row.said-row dd {
+  margin-left: 0;
+  max-width: 100%;
+  font-weight: 400;
   text-align: left;
 }
 
@@ -1914,6 +1936,14 @@ h3 {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  /* Part 8's F13, F26 and F30: once the two columns stack, a rule parts the record from what can be
+     done with it. */
+  .recordgrid.divided > .stack + .stack {
+    margin-top: var(--mon_bro-space-3);
+    padding-top: var(--mon_bro-space-5);
+    border-top: 2px solid var(--mon_bro-control);
+  }
+
   /* F17's and F18's fields one a line; F20's button the whole width. */
   .fieldgrid {
     grid-template-columns: minmax(0, 1fr);
@@ -2202,14 +2232,13 @@ h3 {
 
 .copy {
   display: inline-flex;
+  vertical-align: middle;
   flex-wrap: wrap;
   align-items: center;
 }
 
-.copy > .text-button {
+.copy > .link-button {
   padding: 0 var(--mon_bro-space-2);
-  color: var(--mon_bro-forest);
-  text-decoration: underline;
 }
 
 /* The words stay in the page while empty, so assistive technology hears them when they come. */
@@ -2253,7 +2282,7 @@ h3 {
 }
 
 /* S04's support cases (the plan's slice 6b, built from components): a line under a cell's first,
-   the hold's tag, and the history's internal notes set apart from what the buyer reads. */
+   a hidden review's tag. */
 .cell-line {
   display: block;
 }
@@ -2288,27 +2317,102 @@ td > .hold-tag {
   }
 }
 
-.history-list .internal {
-  padding-left: var(--mon_bro-space-3);
-  border-left: 4px solid var(--mon_bro-control);
-}
-
-.event-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  column-gap: var(--mon_bro-space-2);
-}
-
-.event-head .who {
-  color: var(--mon_bro-secondary);
-}
-
+/* A reported request's photos (S05), each a link of its own. */
 .evidence-list {
   list-style: none;
   padding: 0;
   display: grid;
   gap: var(--mon_bro-space-2);
+}
+
+/* What the team alone reads, in a case (part 8's F12, F16): cream in a dashed box, its left edge
+   solid, beside a padlock and the words that the buyer never reads it. */
+.internal,
+.inset-note.internal {
+  border: 1px dashed var(--mon_bro-control);
+  border-left: 3px solid var(--mon_bro-control);
+  border-radius: var(--mon_bro-radius-control);
+  background: var(--mon_bro-cream);
+}
+
+/* A reported message as it was (part 8's F29): quoted as evidence, never the team's own words. */
+.reported-text {
+  margin: 0;
+  padding: var(--mon_bro-space-5) 18px;
+  border-left: 4px solid var(--mon_bro-forest);
+  border-radius: 0 var(--mon_bro-radius-control) var(--mon_bro-radius-control) 0;
+  background: var(--mon_bro-cream);
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.625rem;
+  quotes: "«\A0" "\A0»";
+}
+
+.reported-text::before {
+  content: open-quote;
+}
+
+.reported-text::after {
+  content: close-quote;
+}
+
+/* The reported messages' queue (part 8's F27): what was written, why it was reported, where it
+   stands; one under the other on a phone. */
+.report-rows {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: var(--mon_bro-space-2);
+}
+
+.report-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(120px, 0.65fr);
+  gap: var(--mon_bro-space-2) 18px;
+}
+
+.report-row > .stack {
+  align-content: start;
+  gap: var(--mon_bro-space-2);
+}
+
+@media (max-width: 959px) {
+  .report-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* A case's steps (part 8's F12): what happened at the left, when at the right, then who and what. */
+.history-list.steps li {
+  gap: var(--mon_bro-space-1);
+  padding-block: var(--mon_bro-space-3);
+}
+
+.history-list.steps li:first-child {
+  padding-top: 0;
+}
+
+.history-list.steps li.internal {
+  margin-block: var(--mon_bro-space-2);
+  padding: var(--mon_bro-space-3);
+  border-bottom: 1px dashed var(--mon_bro-control);
+}
+
+/* Its own box parts a note from the step above it. */
+.history-list.steps li:not(.internal):has(+ .internal) {
+  border-bottom: 0;
+}
+
+.history-list.steps li:last-child {
+  margin-bottom: 0;
+}
+
+.event-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: var(--mon_bro-space-3);
 }
 
 /* The queue's filters, each row of chips under its visible name. */
@@ -2334,7 +2438,7 @@ td > .hold-tag {
 }
 
 .said h3 {
-  font-weight: 400;
+  font-size: inherit;
 }
 
 /* F07's rows: the review's reference and branch, bold, on its own line. */
@@ -2342,11 +2446,7 @@ td > .hold-tag {
   display: block;
 }
 
-/* F08's review: "Achat vérifié" at its own width, and the branch's response under its name. */
-.card > .badge {
-  justify-self: start;
-}
-
+/* F08's review: the branch's response under its name. */
 .response {
   display: grid;
   gap: var(--mon_bro-space-1);
