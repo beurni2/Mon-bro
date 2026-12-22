@@ -157,9 +157,9 @@ export function pickupViewOf(
         code: "offer",
         check: checkOf(reservation.amountDue),
         // F44's dock holds « Voir la boutique », which its branch's card holds too, and the app's only
-        // there; « Signaler un problème » (B30) comes later. In the dock, « Voir ma réservation » keeps
-        // B22, and its cancellation, one tap away from Mes réservations and Accueil, which open B23
-        // (the inventory's difference).
+        // there; « Signaler un problème » (B30) is under the reference. In the dock, « Voir ma
+        // réservation » keeps B22, and its cancellation, one tap away from Mes réservations and
+        // Accueil, which open B23 (the inventory's difference).
         toReservation: true,
       };
     case "held":

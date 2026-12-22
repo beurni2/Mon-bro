@@ -5,8 +5,8 @@
 // When the field is refused, focus comes back to it (ux §03). B06 (part 4b) adds the buyer's
 // description on several lines, a unit written after the figures ("150 000 F CFA", F06), and a hint
 // kept under the error (F09: "Saisis un montant entier en F CFA.").
-import { useId, useRef, useState, type ComponentRef, type ReactNode } from "react";
-import { Pressable, StyleSheet, TextInput, View, type TextInputProps } from "react-native";
+import { useEffect, useId, useRef, useState, type ComponentRef, type ReactNode } from "react";
+import { AccessibilityInfo, Pressable, StyleSheet, TextInput, View, type TextInputProps } from "react-native";
 
 import { useFocusOnError } from "./a11y.ts";
 import { Icon } from "./Icon.tsx";
@@ -58,6 +58,9 @@ type Props = {
    * stay readable in a dashed field that takes no typing, so a retry sends the same thing; or a
    * search with nothing to search, its list not read (part 5's F23). */
   held?: boolean | undefined;
+  /** The field appears where a button was (B30's « Ajouter une précision »): a screen reader's focus goes
+   * to it (T51), the keyboard left closed. */
+  opens?: boolean | undefined;
   testID?: string;
 };
 
@@ -87,12 +90,16 @@ export function TextField({
   hintWithError,
   note,
   held,
+  opens,
   testID,
 }: Props) {
   const [focused, setFocused] = useState(false);
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   const labelId = useId();
   useFocusOnError(error, input, focusOnError !== false, attempt);
+  useEffect(() => {
+    if (opens && input.current) AccessibilityInfo.sendAccessibilityEvent(input.current, "focus");
+  }, [opens]);
   // With a unit after the figures, the field is heard with it ("Budget total…, F CFA"): the unit's
   // own text is hidden from the reader, so it isn't heard apart.
   const heard = suffix ? `${spoken ?? label}, ${suffix}` : spoken;

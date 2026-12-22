@@ -164,6 +164,9 @@ export function ReceiptScreen() {
             }
           : null
       }
+      onHelp={() => {
+        router.push({ pathname: "/assistance/nouveau", params: { achat: purchaseId } });
+      }}
       form={{
         ratings,
         onRate: (aspect: Aspect, score: number) => {

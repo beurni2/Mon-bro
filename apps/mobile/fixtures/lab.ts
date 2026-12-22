@@ -1354,6 +1354,128 @@ export const labShop = {
   },
 };
 
+/** B30 / Assistance (slice 10), as handoff 3's part 1 F51 to F55 draw it: at Wend Électronique's counter
+ * on 3 December, the television shown isn't the one Ben reserved. He opens a case at 11:10, its photo
+ * arrives at 11:15, Mon Bro takes it at 11:30, cancels the reservation at 12:30 with nothing paid, and
+ * he appeals at 13 h. Built from components: the case just sent, the appeal answered at 16 h, and a
+ * case that ends with the pickup allowed again until 5 December. In the shape src/api/support.ts keeps. */
+const benStatement = "Le produit présenté ne correspond pas à l’offre. Je n’ai pas accepté la remise.";
+const benSteps: {
+  kind:
+    | "opened"
+    | "evidence_added"
+    | "buyer_message"
+    | "taken"
+    | "support_message"
+    | "resolved"
+    | "appealed"
+    | "appeal_answered";
+  at: string;
+  text: string | null;
+  photos: number;
+}[] = [
+  { kind: "opened", at: "2026-12-03T11:10:00.000Z", text: benStatement, photos: 0 },
+  { kind: "evidence_added", at: "2026-12-03T11:15:00.000Z", text: null, photos: 1 },
+  { kind: "taken", at: "2026-12-03T11:30:00.000Z", text: null, photos: 0 },
+  {
+    kind: "support_message",
+    at: "2026-12-03T11:32:00.000Z",
+    text: "Nous avons demandé les précisions nécessaires à la boutique.",
+    photos: 0,
+  },
+  { kind: "resolved", at: "2026-12-03T12:30:00.000Z", text: null, photos: 0 },
+  { kind: "appealed", at: "2026-12-03T13:00:00.000Z", text: null, photos: 0 },
+  { kind: "appeal_answered", at: "2026-12-03T16:00:00.000Z", text: null, photos: 0 },
+];
+const benCase = {
+  id: "cas_tv43_wend",
+  reference: "C2XL-9PDF",
+  kind: "pickup_problem" as const,
+  state: "open" as "open" | "in_review" | "resolved" | "appealed",
+  subject: {
+    type: "reservation" as "reservation" | "purchase" | "intent",
+    id: benReservation.id,
+    reference: benReservation.reference as string | null,
+    title: hisenseModel.title,
+    branch: { name: wendPissy.name, zone: wendPissy.zone } as { name: string; zone: string } | null,
+  },
+  statement: benStatement,
+  photos: 0,
+  onHold: true,
+  history: benSteps.slice(0, 1),
+  resolution: null as {
+    outcome: "hold_lifted" | "reservation_cancelled" | "closed";
+    message: string;
+    decidedAt: string;
+    newDeadline: string | null;
+    money: { paidOnline: number; paidAtCounter: number; refundDue: number } | null;
+  } | null,
+  appeal: null as { statement: string; sentAt: string; answer: string | null; answeredAt: string | null } | null,
+  openedAt: "2026-12-03T11:10:00.000Z",
+  serverTime: "2026-12-03T11:12:00.000Z",
+};
+const benResolved = {
+  ...benCase,
+  state: "resolved" as const,
+  photos: 1,
+  onHold: false,
+  history: benSteps.slice(0, 5),
+  resolution: {
+    outcome: "reservation_cancelled" as const,
+    message: "Le produit ne correspondait pas à l’offre. L’achat n’a pas été remis.",
+    decidedAt: "2026-12-03T12:30:00.000Z",
+    newDeadline: null,
+    money: { paidOnline: 0, paidAtCounter: 0, refundDue: 0 },
+  },
+  serverTime: "2026-12-03T12:35:00.000Z",
+};
+const benAppeal = {
+  statement: "Je souhaite que les différences avec l’offre soient réexaminées.",
+  sentAt: "2026-12-03T13:00:00.000Z",
+  answer: null as string | null,
+  answeredAt: null as string | null,
+};
+export const labSupport = {
+  text: benStatement,
+  opened: benCase,
+  review: {
+    ...benCase,
+    state: "in_review" as const,
+    photos: 1,
+    history: benSteps.slice(0, 4),
+    serverTime: "2026-12-03T11:35:00.000Z",
+  },
+  precision: "La boutique m’a présenté un modèle sans Wi-Fi.",
+  resolved: benResolved,
+  appealText: benAppeal.statement,
+  appealed: {
+    ...benResolved,
+    state: "appealed" as const,
+    history: benSteps.slice(0, 6),
+    appeal: benAppeal,
+    serverTime: "2026-12-03T13:05:00.000Z",
+  },
+  answered: {
+    ...benResolved,
+    history: benSteps,
+    appeal: {
+      ...benAppeal,
+      answer: "Nous avons réexaminé ton dossier : la décision est maintenue. Aucun paiement n’a été fait.",
+      answeredAt: "2026-12-03T16:00:00.000Z",
+    },
+    serverTime: "2026-12-03T16:05:00.000Z",
+  },
+  lifted: {
+    ...benResolved,
+    resolution: {
+      ...benResolved.resolution,
+      outcome: "hold_lifted" as const,
+      message: "La boutique a retrouvé le modèle réservé. Tu peux le vérifier et le retirer.",
+      newDeadline: "2026-12-05T18:00:00.000Z",
+    },
+  },
+};
+
 /** B22 / Mes réservations and B04 / Retrait du jour (slice 7b), as handoff 3's part 1 F38 and F01 draw
  * them: Ben's Hisense at Wend Électronique · Pissy, to collect before 3 December at 14 h, read that
  * morning at 9 h. Built from components: the history (a reservation that lapsed, one cancelled, one
