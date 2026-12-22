@@ -1111,6 +1111,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
   },
   studio: {
     StudioOverview: [
+      "viewer_display_name",
       "viewer_roles[]",
       "localities:StudioOverview.localities",
       "active_branches",
