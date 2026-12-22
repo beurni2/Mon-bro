@@ -187,19 +187,29 @@ export type LeadsProps = {
   offline: boolean;
 };
 
-/** F16 · Liste. */
-export function Leads(props: LeadsProps) {
+/** What stands over the requests: the role, the title, the branch's zone and which requests it reads;
+ * over M05 / Aucune demande too (handoff 4's part 6, R03). */
+export function LeadsHead({ role, zone }: Pick<LeadsProps, "role" | "zone">) {
   return (
-    <Screen testID="leads" tabbed header={props.header}>
-      <RoleLine role={props.role} />
+    <>
+      <RoleLine role={role} />
       <Txt variant="title">{tp("leads.title")}</Txt>
       <View style={styles.zone}>
         <Icon name="pin" color={color.forest} />
         <Txt variant="strong" tone="forest" style={styles.grow}>
-          {props.zone + HANG}
+          {zone + HANG}
         </Txt>
       </View>
       <Txt variant="sub">{tp("leads.only")}</Txt>
+    </>
+  );
+}
+
+/** F16 · Liste. */
+export function Leads(props: LeadsProps) {
+  return (
+    <Screen testID="leads" tabbed header={props.header}>
+      <LeadsHead role={props.role} zone={props.zone} />
       {props.stale ? <ProStalePanel stale={props.stale} id="leads" /> : null}
       {props.stopped ? <Problems stopped={props.stopped} id="leads" /> : null}
       {props.items === null && !props.stopped ? <Txt variant="sub">{tp("loading")}</Txt> : null}

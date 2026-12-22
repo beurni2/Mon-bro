@@ -1325,10 +1325,12 @@
     "reference": "design/reference/screens/M11-aucun-article.png"
   },
   {
-    "id": "M11-stock"
+    "id": "M11-stock",
+    "reference": "design/reference/screens/M11-stock.png"
   },
   {
-    "id": "M11-stock-manquant"
+    "id": "M11-stock-manquant",
+    "reference": "design/reference/screens/M11-stock-manquant.png"
   },
   {
     "id": "M11-historique",
@@ -1339,17 +1341,28 @@
     "reference": "design/reference/screens/M11-historique.png"
   },
   {
-    "id": "M11-hors-connexion"
+    "id": "M11-hors-connexion",
+    "reference": "design/reference/screens/M11-hors-connexion.png"
   },
   {
-    "id": "M11-historique-manquant"
+    "id": "M11-hors-connexion-bas",
+    "reference": "design/reference/screens/M11-hors-connexion.png"
+  },
+  {
+    "id": "M11-historique-manquant",
+    "reference": "design/reference/screens/M11-historique-manquant.png"
+  },
+  {
+    "id": "M11-historique-manquant-bas",
+    "reference": "design/reference/screens/M11-historique-manquant.png"
   },
   {
     "id": "M11-comptage",
     "reference": "design/reference/screens/M11-comptage.png"
   },
   {
-    "id": "M11-comptage-etat"
+    "id": "M11-comptage-etat",
+    "reference": "design/reference/screens/M11-comptage-etat.png"
   },
   {
     "id": "M11-ecart",
@@ -1360,7 +1373,8 @@
     "reference": "design/reference/screens/M11-allocation-refusee.png"
   },
   {
-    "id": "M11-reference-fusionnee"
+    "id": "M11-reference-fusionnee",
+    "reference": "design/reference/screens/M11-reference-fusionnee.png"
   },
   {
     "id": "M12-liste",
@@ -1379,25 +1393,32 @@
     "reference": "design/reference/screens/M12-liberee.png"
   },
   {
-    "id": "M12-dossier-et-ecart"
+    "id": "M12-dossier-et-ecart",
+    "reference": "design/reference/screens/M12-dossier-et-ecart.png"
   },
   {
-    "id": "M12-dossier-et-ecart-bas"
+    "id": "M12-dossier-et-ecart-bas",
+    "reference": "design/reference/screens/M12-dossier-et-ecart.png"
   },
   {
-    "id": "M12-dossier-ouvert-bas"
+    "id": "M12-dossier-ouvert-bas",
+    "reference": "design/reference/screens/M12-dossier-et-ecart.png"
   },
   {
-    "id": "M12-ecart-de-stock-bas"
+    "id": "M12-ecart-de-stock-bas",
+    "reference": "design/reference/screens/M12-dossier-et-ecart.png"
   },
   {
-    "id": "M12-hors-ligne"
+    "id": "M12-hors-ligne",
+    "reference": "design/reference/screens/M12-hors-ligne.png"
   },
   {
-    "id": "M12-echec"
+    "id": "M12-echec",
+    "reference": "design/reference/screens/M12-echec.png"
   },
   {
-    "id": "M12-introuvable"
+    "id": "M12-introuvable",
+    "reference": "design/reference/screens/M12-introuvable.png"
   },
   {
     "id": "M16-aucune-vente",

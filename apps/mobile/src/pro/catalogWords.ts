@@ -60,17 +60,23 @@ export function movementWord(movement: Pick<OwnMovement, "reason" | "version_aft
   return tp(`stock.reason.${movement.reason}`);
 }
 
-/** A movement's units: what a count found ("50 unités", F37); what a reservation held or released,
- * none of them leaving the shelf ("2 unités", its reason saying which); else what moved, signed (a
- * handover's units leave the shelf: "−2 unités"). */
+/** What a reservation moved, in words: part 6's R02 says what became of the units, no sign. */
+const movedWord = (moved: "reserve" | "release" | "handover", n: number): string =>
+  tp(`stock.moved.${moved}${n < 2 ? "One" : "Many"}`, { n: grouped(n) }).replace(" ", NBSP);
+
+/** A movement's units (R02): what a reservation held, released or handed over ("2 unités réservées");
+ * what a line's first count found, or a count that changed nothing ("50 unités"); else the change
+ * it made on the shelf, signed ("+2 unités", "−2 unités"). */
 export function movementUnits(
-  movement: Pick<OwnMovement, "reason" | "on_hand_delta" | "reserved_delta" | "counts_after">,
+  movement: Pick<OwnMovement, "reason" | "on_hand_delta" | "reserved_delta" | "counts_after" | "version_after">,
 ): string {
-  if (movement.reason === "count") return unitsWord(movement.counts_after.on_hand);
-  if (movement.reason === "reserve" || movement.reason === "release")
-    return unitsWord(Math.abs(movement.reserved_delta));
-  const units = unitsWord(movement.on_hand_delta);
-  return movement.on_hand_delta < 0 ? tp("stock.removed", { units }) : tp("stock.added", { units });
+  const { reason, on_hand_delta: delta } = movement;
+  if (reason === "reserve" || reason === "release") return movedWord(reason, Math.abs(movement.reserved_delta));
+  if (reason === "handover") return movedWord(reason, Math.abs(delta));
+  if (reason === "count" && (movement.version_after === 1 || delta === 0))
+    return unitsWord(movement.counts_after.on_hand);
+  const units = unitsWord(delta);
+  return delta < 0 ? tp("stock.removed", { units }) : tp("stock.added", { units });
 }
 
 /** Who recorded a movement: the person's name if they have one, else the branch, Mon Bro's team for a

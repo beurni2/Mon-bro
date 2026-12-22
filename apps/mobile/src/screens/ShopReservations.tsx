@@ -4,9 +4,10 @@
 //   « Réservées · 1 », « Expirées · 1 », then a section per state. Each card: its state's badge, the
 //   product's title, « Neuf · quantité 1 », « Réservation R3K8-4TXD »; while reserved « À encaisser au
 //   comptoir » with the amount and « Échéance · 3 décembre à 14 h »; once expired or cancelled
-//   « Montant prévu », expired with « Échéance passée · … ». A case or a stock exception says so.
-//   « Ouvrir cette réservation » on one released opens F29; a reserved one opens the counter's
-//   handover (M17, slice 8b). F28's « En attente » (a Plan
+//   « Montant prévu », expired with « Échéance passée · … ». Handoff 4's part 6 draws the card again
+//   (F35 to F37): a case holding it in a panel of its own, « Remise suspendue »; a stock exception in
+//   the critical colour; « Ouvrir cette réservation » a centred text button. On one released it opens
+//   F29; a reserved one opens the counter's handover (M17, slice 8b). F28's « En attente » (a Plan
 //   d’offre's seats held while a buyer pays, spec §9) comes with the campaigns' checkout.
 // - F29 · Libérée: the reservation, its units back in free stock once (T23), when, and M11's line.
 // A shop never ends a buyer's reservation (FQ45): nothing here sends anything.
@@ -19,7 +20,6 @@ import type { ReleasedView, ShopCardView, ShopFilter } from "../pro/reservationW
 import { Button } from "../ui/Button.tsx";
 import { Badge, Card, FailurePanel, StatusCard, useStacked } from "../ui/Card.tsx";
 import { Chip } from "../ui/Choice.tsx";
-import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { hairline } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
@@ -53,7 +53,7 @@ export function ShopReservationCard({ card, onOpen }: { card: ShopCardView; onOp
         <View style={styles.badges}>
           <Badge label={card.badge} testID={`${id}-state`} />
         </View>
-        <Txt variant="section">{card.title}</Txt>
+        <Txt variant="strong">{card.title}</Txt>
         <Txt variant="sub">{card.line}</Txt>
         <Txt variant="sub" testID={`${id}-reference`}>
           {card.reference.text}
@@ -62,20 +62,24 @@ export function ShopReservationCard({ card, onOpen }: { card: ShopCardView; onOp
         {card.time || card.held || card.stockException ? (
           <View style={card.amount ? styles.ruled : styles.stack}>
             {card.time ? <TimeLine bare when={card.time} testID={`${id}-time`} /> : null}
-            {card.held ? <Txt testID={`${id}-held`}>{card.held}</Txt> : null}
             {card.stockException ? (
-              <Txt tone="critical" testID={`${id}-stock`}>
+              <Txt variant="sub" tone="critical" testID={`${id}-stock`}>
                 {card.stockException}
               </Txt>
+            ) : null}
+            {card.held ? (
+              <StatusCard icon="lock" title={card.held.title} testID={`${id}-held`}>
+                <Txt>{card.held.body}</Txt>
+              </StatusCard>
             ) : null}
           </View>
         ) : null}
       </View>
       {card.opens ? (
-        <Link
+        <Button
+          kind="text"
           label={tp("reservations.open")}
-          accessibilityLabel={card.openLabel}
-          chevron
+          spoken={card.openLabel}
           onPress={() => {
             onOpen(card.id);
           }}
@@ -118,6 +122,7 @@ export function ShopReservations(props: ShopReservationsProps) {
         <FailurePanel
           tone="stopped"
           icon={props.failed.offline ? "offline" : "warning"}
+          look="outlined"
           title={tp("reservations.failedTitle")}
           retry={{ label: tp("stopped.retry"), onPress: props.failed.onRetry, testID: "shop-reservations-retry" }}
           testID="shop-reservations-failed"

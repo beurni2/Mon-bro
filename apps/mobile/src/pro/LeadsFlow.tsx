@@ -20,7 +20,7 @@ import { branchOfferQuery, leadQuery, leadsQuery } from "../api/leads.ts";
 import { useOnline } from "../api/online.ts";
 import { productsQuery } from "../api/products.ts";
 import { AccessDenied } from "../screens/Branches.tsx";
-import { Lead, Leads } from "../screens/Leads.tsx";
+import { Lead, Leads, LeadsHead } from "../screens/Leads.tsx";
 import { ProEmpty } from "../screens/Pro.tsx";
 import { useProContext } from "./context.tsx";
 import { scopeOf, useProHeader } from "./header.tsx";
@@ -84,6 +84,7 @@ export function LeadsHome() {
       <ProEmpty
         tab="requests"
         header={header}
+        head={<LeadsHead role={rolesLine(active.roles)} zone={active.branch.zone.name} />}
         scope={scopeOf(context)}
         onBack={() => {
           router.dismissTo("/moi");
