@@ -1,0 +1,315 @@
+{
+ "id": "aev_kelkjpMhWwTW-r1oMDm50g",
+ "fingerprint": "55c0f4fbdae753ef3fea9d7ff91ae66e3474d34064eb3ce9b54370585ec9ad6a",
+ "commit": "2bff73d87e31fd30353f51cbbe291757fab21b36",
+ "state": "stopped",
+ "stoppedFor": "no_answer",
+ "askedAt": "2026-12-22T22:52:19.820Z",
+ "endedAt": "2026-12-22T22:53:53.359Z",
+ "scores": [
+  {
+   "id": "ordinary_search-001",
+   "family": "ordinary_search",
+   "outcome": "unavailable",
+   "category": false,
+   "mandatory": {
+    "of": 2,
+    "right": 0
+   },
+   "budget": false,
+   "direct": false,
+   "recall": false,
+   "first": false,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "failed": "timeout",
+   "callsMs": [
+    8008
+   ],
+   "embedMs": 332,
+   "embedded": true,
+   "foundAt": 156,
+   "otherAt": 144,
+   "contextMs": 61,
+   "mergeMs": 0,
+   "inputTokens": 0,
+   "outputTokens": 0,
+   "embeddingTokens": 25,
+   "costUsdMicros": 1
+  },
+  {
+   "id": "ordinary_search-002",
+   "family": "ordinary_search",
+   "outcome": "unavailable",
+   "category": false,
+   "mandatory": {
+    "of": 1,
+    "right": 0
+   },
+   "direct": false,
+   "recall": false,
+   "first": false,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "failed": "no_answer",
+   "callsMs": [
+    6008
+   ],
+   "embedMs": 264,
+   "embedded": true,
+   "foundAt": 228,
+   "otherAt": 214,
+   "contextMs": 38,
+   "mergeMs": 0,
+   "inputTokens": 0,
+   "outputTokens": 0,
+   "embeddingTokens": 20,
+   "costUsdMicros": 1
+  },
+  {
+   "id": "ordinary_search-003",
+   "family": "ordinary_search",
+   "outcome": "unavailable",
+   "category": false,
+   "mandatory": {
+    "of": 1,
+    "right": 0
+   },
+   "direct": false,
+   "recall": false,
+   "first": false,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "failed": "no_answer",
+   "callsMs": [
+    6312
+   ],
+   "embedMs": 155,
+   "embedded": true,
+   "foundAt": 162,
+   "otherAt": 212,
+   "contextMs": 34,
+   "mergeMs": 0,
+   "inputTokens": 0,
+   "outputTokens": 0,
+   "embeddingTokens": 21,
+   "costUsdMicros": 1
+  },
+  {
+   "id": "ordinary_search-004",
+   "family": "ordinary_search",
+   "outcome": "unavailable",
+   "category": false,
+   "mandatory": {
+    "of": 2,
+    "right": 0
+   },
+   "budget": false,
+   "direct": false,
+   "recall": false,
+   "first": false,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "failed": "no_answer",
+   "callsMs": [
+    7967
+   ],
+   "embedMs": 271,
+   "embedded": true,
+   "foundAt": 198,
+   "otherAt": 159,
+   "contextMs": 39,
+   "mergeMs": 0,
+   "inputTokens": 0,
+   "outputTokens": 0,
+   "embeddingTokens": 23,
+   "costUsdMicros": 1
+  },
+  {
+   "id": "ordinary_search-005",
+   "family": "ordinary_search",
+   "outcome": "unavailable",
+   "category": false,
+   "mandatory": {
+    "of": 2,
+    "right": 0
+   },
+   "budget": false,
+   "direct": false,
+   "recall": false,
+   "first": false,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "failed": "no_answer",
+   "callsMs": [
+    7364
+   ],
+   "embedMs": 337,
+   "embedded": true,
+   "foundAt": 194,
+   "otherAt": 165,
+   "contextMs": 51,
+   "mergeMs": 0,
+   "inputTokens": 0,
+   "outputTokens": 0,
+   "embeddingTokens": 27,
+   "costUsdMicros": 1
+  },
+  {
+   "id": "ordinary_search-006",
+   "family": "ordinary_search",
+   "outcome": "unavailable",
+   "category": false,
+   "mandatory": {
+    "of": 3,
+    "right": 0
+   },
+   "direct": false,
+   "recall": false,
+   "first": false,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "failed": "no_answer",
+   "callsMs": [
+    6824
+   ],
+   "embedMs": 257,
+   "embedded": true,
+   "foundAt": 114,
+   "otherAt": 175,
+   "contextMs": 40,
+   "mergeMs": 0,
+   "inputTokens": 0,
+   "outputTokens": 0,
+   "embeddingTokens": 26,
+   "costUsdMicros": 1
+  },
+  {
+   "id": "ordinary_search-007",
+   "family": "ordinary_search",
+   "outcome": "unavailable",
+   "category": false,
+   "mandatory": {
+    "of": 2,
+    "right": 0
+   },
+   "direct": false,
+   "recall": false,
+   "first": false,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "failed": "no_answer",
+   "callsMs": [
+    7446
+   ],
+   "embedMs": 406,
+   "embedded": true,
+   "foundAt": 120,
+   "otherAt": 175,
+   "contextMs": 38,
+   "mergeMs": 0,
+   "inputTokens": 0,
+   "outputTokens": 0,
+   "embeddingTokens": 20,
+   "costUsdMicros": 1
+  },
+  {
+   "id": "ordinary_search-008",
+   "family": "ordinary_search",
+   "outcome": "unavailable",
+   "category": false,
+   "mandatory": {
+    "of": 3,
+    "right": 0
+   },
+   "direct": false,
+   "recall": false,
+   "first": false,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "failed": "no_answer",
+   "callsMs": [
+    6685
+   ],
+   "embedMs": 257,
+   "embedded": true,
+   "foundAt": 155,
+   "otherAt": 225,
+   "contextMs": 40,
+   "mergeMs": 0,
+   "inputTokens": 0,
+   "outputTokens": 0,
+   "embeddingTokens": 30,
+   "costUsdMicros": 1
+  },
+  {
+   "id": "ordinary_search-009",
+   "family": "ordinary_search",
+   "outcome": "unavailable",
+   "category": false,
+   "mandatory": {
+    "of": 3,
+    "right": 0
+   },
+   "direct": false,
+   "recall": false,
+   "first": false,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "failed": "no_answer",
+   "callsMs": [
+    7610
+   ],
+   "embedMs": 147,
+   "embedded": true,
+   "foundAt": 146,
+   "otherAt": 251,
+   "contextMs": 36,
+   "mergeMs": 0,
+   "inputTokens": 0,
+   "outputTokens": 0,
+   "embeddingTokens": 20,
+   "costUsdMicros": 1
+  },
+  {
+   "id": "ordinary_search-010",
+   "family": "ordinary_search",
+   "outcome": "unavailable",
+   "category": false,
+   "mandatory": {
+    "of": 1,
+    "right": 0
+   },
+   "direct": false,
+   "recall": false,
+   "first": false,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "failed": "timeout",
+   "callsMs": [
+    8007
+   ],
+   "embedMs": 1551,
+   "embedded": true,
+   "foundAt": 209,
+   "otherAt": 232,
+   "contextMs": 45,
+   "mergeMs": 0,
+   "inputTokens": 0,
+   "outputTokens": 0,
+   "embeddingTokens": 26,
+   "costUsdMicros": 1
+  }
+ ],
+ "spoken": []
+}
