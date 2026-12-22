@@ -615,7 +615,7 @@
     "seeInvitation": "Voir cette invitation",
     "seeInvitationSpoken": "Voir l’invitation de {name}",
     "invite": "Inviter",
-    "number": "+226 •• •• •• {suffix}",
+    "number": "+226 •• •• •• {suffix}",
     "numberSpoken": "Numéro finissant par {suffix}",
     "invited": "Invitation en attente",
     "inviteTitle": "Inviter un membre",
