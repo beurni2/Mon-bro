@@ -21,7 +21,6 @@ import Link from "next/link";
 import { useActionState, useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 
 import {
-  kindWords,
   LONG_LIST,
   matchingChoices,
   type PhotoChoice,
@@ -40,6 +39,7 @@ import { Refused } from "../../../../refused.tsx";
 import { StatusPanel } from "../../../../status.tsx";
 import { sendWith } from "../../../produits/[id]/flow.tsx";
 import { CatalogPhoto } from "../../../produits/catalog-photo.tsx";
+import { ChoiceImage, choiceLine } from "../../photo-choice.tsx";
 import { revokeStep } from "./actions.ts";
 import type { Result, RevokeState } from "./steps.ts";
 
@@ -247,31 +247,8 @@ function ReplacementChoice({
         onChange={onChoose}
       />
       <span className="stack">
-        <span className="code">
-          {choice.entry === null
-            ? t("photos.choice.line", { kind: choice.id, entry: kindWords(choice.kind) })
-            : t("photos.choice.line", {
-                kind: t("photos.choice.line", { kind: choice.id, entry: kindWords(choice.kind) }),
-                entry: choice.entry,
-              })}
-        </span>
-        {choice.thumb === null ? (
-          <span className="thumb" aria-hidden="true">
-            <Icon name="photo" />
-          </span>
-        ) : (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            className="choicethumb"
-            src={choice.thumb.url}
-            alt={choice.thumb.alt}
-            width={120}
-            height={120}
-            loading="lazy"
-            decoding="async"
-            referrerPolicy="no-referrer"
-          />
-        )}
+        <span className="code">{choiceLine(choice)}</span>
+        <ChoiceImage choice={choice} size={120} />
       </span>
     </label>
   );

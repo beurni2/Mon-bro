@@ -1639,6 +1639,19 @@ h3 {
   min-height: 7rem;
 }
 
+/* F59's square over the editor's image choices, the image or its labelled box: as wide as its card, up
+   to the frame's 460 points. The box's least height would hold it wider than its card in large text. */
+.catalogphoto.square {
+  width: 100%;
+  max-width: 28.75rem;
+  min-height: 0;
+  aspect-ratio: 1;
+}
+
+.image-field > .photosquare {
+  max-width: 28.75rem;
+}
+
 .imagekind {
   display: inline-flex;
   padding: 1px 8px;
@@ -2322,9 +2335,8 @@ td > .hold-tag {
   background: var(--mon_bro-cream);
 }
 
-/* An approved image offered as a choice (F27's form and the editor's image field, built from
-   components): its smallest derivative whole on the neutral ground, or the labelled box, beside its
-   id and what it shows. */
+/* An approved image offered as a choice (a withdrawal's replacement, the editor's image field): its
+   smallest derivative whole on the neutral ground, or the labelled box, beside its line. */
 .choicethumb,
 .photochoice .thumb {
   width: 64px;
@@ -2345,6 +2357,11 @@ td > .hold-tag {
 
 .photochoice {
   padding-block: var(--mon_bro-space-1);
+}
+
+/* The editor's image field (part 7's F59). */
+.image-field {
+  gap: var(--mon_bro-space-2);
 }
 
 /* F26's "Aperçus carrés · fond neutre", at part 7's R04 and R05's sizes: the original whole in a

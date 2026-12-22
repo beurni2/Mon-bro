@@ -446,6 +446,23 @@ export function choiceOf(photo: Photo): PhotoChoice | null {
   };
 }
 
+/** The image a version shows, as the editor's field shows it (part 7's F59): the entry it's exact for
+ * or the first that shows it, and, while it's approved, the derivative its square of up to 460 points
+ * draws, with its alt text; else none (the labelled box). */
+export interface CurrentImage {
+  readonly entry: string | null;
+  readonly square: { readonly url: string; readonly side: number; readonly alt: string } | null;
+}
+
+export function currentImageOf(photo: Photo): CurrentImage {
+  const size = photo.sizes.find(({ side }) => side >= 640) ?? photo.sizes.at(-1);
+  const shown = photo.state === "approved" && size !== undefined && photo.alt !== null;
+  return {
+    entry: cardEntry(photo)?.title ?? null,
+    square: shown ? { url: size.url, side: size.side, alt: photo.alt } : null,
+  };
+}
+
 /** The approved images an entry may show (cat §4.1): any representative one, and an exact one only on
  * its own variant. The API still decides, answering INVALID_REQUEST naming `image`. */
 export function choicesFor(entryId: string, photos: readonly Photo[]): readonly PhotoChoice[] {

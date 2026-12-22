@@ -1414,11 +1414,13 @@
         "label": "Choisir l’image principale",
         "current": "Image actuelle",
         "currentWithdrawn": "Image actuelle · retirée",
+        "withdrawnTitle": "Image retirée",
         "withdrawn": "Cette image a été retirée : choisissez-en une autre pour enregistrer le brouillon.",
         "none": "Aucune image pour l’instant",
         "placeholderHelp": "Approuvé comme représentatif et marqué synthétique, sur dev seulement.",
         "help": "Une image représentative va sur toute entrée ; une image exacte ne va que sur sa propre variante. Seules les images approuvées de la photothèque sont proposées.",
         "more": "Seules les 100 images approuvées les plus récentes sont proposées.",
+        "unreadWithdrawn": "Les images approuvées n’ont pas pu être lues. Actualisez la page pour en choisir une autre.",
         "unread": "Les images approuvées n’ont pas pu être lues : l’image actuelle est gardée. Actualisez la page pour en choisir une autre.",
         "noOther": "Aucune autre image approuvée ne convient à cette entrée : ajoutez-en une à la photothèque, puis faites-la approuver.",
         "library": "Voir la photothèque"

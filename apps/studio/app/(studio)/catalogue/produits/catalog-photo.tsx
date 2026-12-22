@@ -9,12 +9,15 @@ import { Icon } from "../../../icons.tsx";
 export function CatalogPhoto({
   kind,
   compact = false,
+  square = false,
 }: {
   readonly kind: "exact" | "representative" | "placeholder" | "missing" | null;
   readonly compact?: boolean;
+  /** Part 7's F59: a square as wide as its card, up to 460 points. */
+  readonly square?: boolean;
 }) {
   return (
-    <div className={compact ? "catalogphoto compact" : "catalogphoto"}>
+    <div className={`catalogphoto${compact ? " compact" : ""}${square ? " square" : ""}`}>
       <Icon name="photo" />
       {kind === "missing" ? (
         <span>{t("catalog.entries.photo.missing")}</span>

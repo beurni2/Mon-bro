@@ -11,6 +11,7 @@ import {
   cardSquare,
   choiceOf,
   choicesFor,
+  currentImageOf,
   decisionBody,
   decisionTypedOf,
   fileProblem,
@@ -449,6 +450,17 @@ describe("an approved image chosen to show (cat §4.1, §4.3)", () => {
     const all = [exactTelesahel, exactEcranor, representative, pending];
     expect(choicesFor("cat_telesahel_43ts", all).map((c) => c.id)).toEqual(["img_telesahel_43ts", "img_tv_43"]);
     expect(choicesFor("cat_tv_43", all).map((c) => c.id)).toEqual(["img_tv_43"]);
+  });
+
+  it("gives the version's image its entry and a derivative large enough for its square while it's approved, else none", () => {
+    const shown = currentImageOf(exactTelesahel);
+    expect(shown.entry).toBe("Télésahel 43TS");
+    expect(shown.square?.side).toBe(640);
+    expect(shown.square?.alt).toBe(exactTelesahel.alt);
+    expect(currentImageOf(read({ ...approved, sizes: [] })).square).toBeNull();
+    // Withdrawn since: its entry still named, nothing of the image shown (cat §4.3).
+    const withdrawn = currentImageOf({ ...exactTelesahel, state: "revoked" });
+    expect(withdrawn).toEqual({ entry: "Télésahel 43TS", square: null });
   });
 
   it("replaces an image on every entry that shows it, never itself, and nothing when none does", () => {
