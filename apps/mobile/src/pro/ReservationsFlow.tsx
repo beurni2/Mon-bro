@@ -24,10 +24,10 @@ import { branchReservationsQuery } from "../api/reservations.ts";
 import { failureOf } from "../prefs/save.ts";
 import { useServerNow } from "../requests/CompareFlow.tsx";
 import { stateAt } from "../requests/reservationWords.ts";
-import { AccessDenied } from "../screens/Branches.tsx";
 import { ProEmpty, ProWaiting } from "../screens/Pro.tsx";
 import { ReleasedReservation, ShopReservations } from "../screens/ShopReservations.tsx";
 import { useProContext, type ProContextState } from "./context.tsx";
+import { Denied } from "./DeniedFlow.tsx";
 import { scopeOf, useProHeader } from "./header.tsx";
 import { placeOf, stopOf, useGate, useLost } from "./ProductsFlow.tsx";
 import { releasedOf, shopListOf, type ShopFilter } from "./reservationWords.ts";
@@ -103,17 +103,7 @@ export function ReservationsHome() {
   const [filter, setFilter] = useState<ShopFilter>("all");
   const gate = useGate(context, "reservations-waiting");
   if (gate || !active) return gate;
-  if (!allowed)
-    return (
-      <AccessDenied
-        header={header}
-        what="sales"
-        role={rolesLine(active.roles)}
-        onBack={() => {
-          router.navigate("/pro/boutique");
-        }}
-      />
-    );
+  if (!allowed) return <Denied context={context} active={active} what="sales" />;
   const stopped = !online || offline(list);
   if (kept && kept.data.items.length === 0 && !stopped && !list.isError)
     return (
@@ -170,17 +160,7 @@ export function ReleasedPage() {
   const back = () => {
     router.dismissTo(RESERVATIONS);
   };
-  if (!allowed)
-    return (
-      <AccessDenied
-        header={header}
-        what="sales"
-        role={rolesLine(active.roles)}
-        onBack={() => {
-          router.navigate("/pro/boutique");
-        }}
-      />
-    );
+  if (!allowed) return <Denied context={context} active={active} what="sales" />;
   if (!kept) return <ProWaiting header={header} testID="reservation-waiting" stopped={stopOf(list, retry)} />;
   const one = kept.data.items.find((each) => each.id === id) ?? null;
   const released = one ? releasedOf(one, now) : null;

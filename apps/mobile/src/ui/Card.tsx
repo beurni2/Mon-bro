@@ -260,7 +260,10 @@ export function Rows({
   testID,
 }: {
   title?: string | undefined;
-  rows: readonly { label: string; value: string; testID?: string }[];
+  /** `long`: the side of the row with the longer words, given five sevenths of it, so the hours
+   * (« Lundi–samedi · 8 h–18 h ») or a document's name stay on one line where the frame draws them
+   * so (handoff 4's part 6, F03). */
+  rows: readonly { label: string; value: string; long?: "label" | "value" | undefined; testID?: string }[];
   /** Inside a card already (F33's result, F35's summary): the rows alone, without a card of their own. */
   bare?: boolean | undefined;
   /** Each label above its value whatever the text's size: in a card half the screen wide (B05's
@@ -277,6 +280,7 @@ export function Rows({
   const Frame = bare ? View : Card;
   const large = useStacked();
   const stacked = Boolean(narrow) || large;
+  const shareOf = (row: { long?: "label" | "value" | undefined }) => row.long ?? (wideValues ? "tight" : "even");
   return (
     <Frame testID={testID} style={styles.rowsCard}>
       {title ? (
@@ -297,12 +301,12 @@ export function Rows({
             closed && index === rows.length - 1 && styles.rowClosed,
           ]}
         >
-          <Txt variant="sub" style={stacked ? undefined : wideValues ? styles.rowLabelShort : styles.rowLabel}>
+          <Txt variant="sub" style={stacked ? undefined : SHARES[shareOf(row)].label}>
             {/* A box as wide as its word: the hair space keeps Android from breaking it (`HANG`). */}
             {row.label}
-            {wideValues && !stacked ? HANG : <Room />}
+            {shareOf(row) === "tight" && !stacked ? HANG : <Room />}
           </Txt>
-          <Txt variant="strong" style={stacked ? undefined : wideValues ? styles.rowValueWide : styles.rowValue}>
+          <Txt variant="strong" style={stacked ? undefined : SHARES[shareOf(row)].value}>
             {row.value}
             <Room />
           </Txt>
@@ -402,8 +406,12 @@ const styles = StyleSheet.create({
   // Closer than the other rows' 12: F11's « 43 pouces · Smart TV · Wi-Fi · Full HD · neuf » and its
   // `Room` keep to one line at 390 points, as the frame draws them.
   rowTight: { gap: 8 },
-  rowLabelShort: { flexShrink: 0 },
-  rowValueWide: { flex: 1, textAlign: "right", marginRight: ROOM_MARGIN },
+  rowLabelTight: { flexShrink: 0 },
+  rowValueRest: { flex: 1, textAlign: "right", marginRight: ROOM_MARGIN },
+  rowLabelShort: { flex: 2 },
+  rowValueWide: { flex: 5, textAlign: "right", marginRight: ROOM_MARGIN },
+  rowLabelWide: { flex: 5 },
+  rowValueShort: { flex: 2, textAlign: "right", marginRight: ROOM_MARGIN },
   check: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 32 },
   badge: {
     alignSelf: "flex-start",
@@ -448,3 +456,11 @@ const styles = StyleSheet.create({
   // A wait's clock in handoff 4's notices: beside the title, no circle (part 3's F17, F20, F24).
   bare: { alignItems: "center", justifyContent: "center" },
 });
+
+/** How a row shares its width between its label and its value. */
+const SHARES = {
+  even: { label: styles.rowLabel, value: styles.rowValue },
+  tight: { label: styles.rowLabelTight, value: styles.rowValueRest },
+  value: { label: styles.rowLabelShort, value: styles.rowValueWide },
+  label: { label: styles.rowLabelWide, value: styles.rowValueShort },
+} as const;

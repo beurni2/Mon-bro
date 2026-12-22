@@ -31,8 +31,8 @@ import { Txt } from "../ui/Txt.tsx";
 import type { GuidedField, ProposalView } from "../pro/offerGuided.ts";
 import { TimeLine, type MatchView, type Row, type Said, type When } from "./Leads.tsx";
 import { ProposalCard } from "./OfferGuide.tsx";
-import { ProStalePanel, type ProStale } from "./Pro.tsx";
-import { CardHead, Dock, RoleLine, type CardView } from "./Products.tsx";
+import { Dock, ProStalePanel, RoleLine, type ProStale } from "./Pro.tsx";
+import { CardHead, type CardView } from "./Products.tsx";
 import { Offline, Problems, type Stopped } from "./Register.tsx";
 
 /** The composer's form, as typed: kept as a draft, never the photos nor the stock's confirmation. */

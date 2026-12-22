@@ -919,7 +919,8 @@ describe("Espace Pro setup (M01, M02, M03, M20)", () => {
 
   test("M01 step 2 with the documents asked: a card each, by its kind only; one chosen, one still needed", async () => {
     await show("M01-pieces-demandees");
-    expect(screen.getByText("Photo enregistrée.")).toBeTruthy();
+    // F02 draws the photo chosen; one already saved is tests/pro.test.tsx's.
+    expect(screen.getByText("Photo choisie, envoyée avec le dossier.")).toBeTruthy();
     expect(screen.getByText("Pièce d’identité")).toBeTruthy();
     expect(screen.getByText("Document choisi, envoyé avec le dossier.")).toBeTruthy();
     expect(screen.getByText("Justificatif de la boutique")).toBeTruthy();
@@ -1066,6 +1067,157 @@ describe("Espace Pro setup (M01, M02, M03, M20)", () => {
     expect(screen.getByText("Accès aux demandes refusé")).toBeTruthy();
     expect(screen.getByText("Rôle actif · Finance")).toBeTruthy();
   });
+});
+
+describe("Espace Pro's setup and refusals as handoff 4's part 6 draws them (F01 to F08)", () => {
+  const window = Dimensions.get("window");
+  // A 390-point phone at its own text size, as the frames are drawn.
+  beforeEach(() => {
+    Dimensions.set({ window: { ...window, width: 390, fontScale: 1 } });
+  });
+  afterEach(async () => {
+    await act(() => {
+      Dimensions.set({ window });
+    });
+  });
+
+  const flat = (node: TestInstance | undefined): ViewStyle & TextStyle =>
+    StyleSheet.flatten(node?.props.style as StyleProp<ViewStyle & TextStyle>) ?? {};
+  const style = (id: string) => flat(screen.getByTestId(id));
+  // A text within a text (`Room`) belongs to its line.
+  const lines = (node: TestInstance): TestInstance[] =>
+    node.type === "Text" ? [node] : node.children.flatMap((child) => (typeof child === "string" ? [] : lines(child)));
+  const holdsIcon = (node: TestInstance): boolean =>
+    node.type === "RNSVGSvgView" || node.children.some((child) => typeof child !== "string" && holdsIcon(child));
+  const heldBack = (id: string) =>
+    (screen.getByTestId(id).props.accessibilityState as { disabled?: boolean } | undefined)?.disabled === true;
+  /** The panel a line sits in: the nearest view with an edge. */
+  function card(line: string): TestInstance {
+    for (let up = screen.getByText(line).parent; up; up = up.parent) if (flat(up).borderWidth) return up;
+    throw new Error(`no panel around ${line}`);
+  }
+  /** Every line on the screen, in order, without the spaces that hang past a line's end (`HANG`). */
+  const read = (root: TestInstance | null) => texts(root).map((line) => line.trimEnd());
+
+  test("F01: a file the check refused puts its card on the critical edge, the words kept where they were; its actions across the card, the gallery's led by the photo's sign", async () => {
+    await show("M01-photo-refusee");
+    const card = style("register-photo");
+    expect(card).toMatchObject({ borderWidth: 2, borderColor: color.critical, padding: 15 });
+    expect(holdsIcon(screen.getByTestId("register-photo-gallery"))).toBe(true);
+    expect(holdsIcon(screen.getByTestId("register-photo-camera"))).toBe(false);
+  });
+
+  test("F01, F02: once the branch exists its city and zone are read in the fields' place, not as fields, and the dock names it", async () => {
+    const { root } = await show("M01-photo-refusee");
+    const kept = within(screen.getByTestId("register-place-kept"));
+    for (const name of ["Ville, Ouagadougou", "Zone, Gounghin"]) {
+      const place = kept.getByLabelText(name);
+      expect(place.props.accessible).toBe(true);
+      expect(place.props.accessibilityRole).toBeUndefined();
+      expect(place.props.onPress ?? place.props.onClick).toBeUndefined();
+      expect(holdsIcon(place)).toBe(true);
+    }
+    expect(kept.getByText(tp("register.placeKept"))).toBeTruthy();
+    expect(screen.queryByTestId("register-zone")).toBeNull();
+    const all = read(root);
+    expect(all.indexOf("Maison Awa · Gounghin")).toBeGreaterThan(-1);
+    expect(all.lastIndexOf("Maison Awa · Gounghin")).toBeLessThan(all.indexOf("Soumettre le dossier"));
+    expect(all.lastIndexOf("Maison Awa · Gounghin")).toBeGreaterThan(all.indexOf("Prendre une photo"));
+  });
+
+  test("F02: « Documents demandés » over the documents; one still to add says so without the critical edge", async () => {
+    const { root } = await show("M01-pieces-demandees");
+    const all = read(root);
+    expect(all.indexOf("Documents demandés")).toBeGreaterThan(all.indexOf("Photo choisie, envoyée avec le dossier."));
+    expect(all.indexOf("Documents demandés")).toBeLessThan(all.indexOf("Pièce d’identité"));
+    expect(screen.getByText("Documents demandés").props.accessibilityRole).toBe("header");
+    expect(style("register-document-branch_document").borderColor).not.toBe(color.critical);
+    expect(style("register-document-identity_document").borderColor).not.toBe(color.critical);
+    // No documents asked, no heading over none.
+    await show("M01-photo-refusee");
+    expect(screen.queryByText("Documents demandés")).toBeNull();
+  });
+
+  test("F03: a document's name and the hours take the wider side of their row; stacked, none is shared", async () => {
+    await show("M01-dossier-incomplet-pieces");
+    const [name, state] = lines(screen.getByLabelText("Justificatif de la boutique, À ajouter"));
+    expect([flat(name).flex, flat(state).flex]).toEqual([5, 2]);
+    const [label, hours] = lines(screen.getByTestId("file-hours"));
+    expect([flat(label).flex, flat(hours).flex]).toEqual([2, 5]);
+    const [business, value] = lines(screen.getByLabelText("Entreprise, Maison Awa"));
+    expect([flat(business).flex, flat(value).flex]).toEqual([1, 1]);
+    await act(() => {
+      Dimensions.set({ window: { ...window, width: 390, fontScale: 2 } });
+    });
+    for (const line of lines(screen.getByLabelText("Justificatif de la boutique, À ajouter")))
+      expect(flat(line).flex).toBeUndefined();
+  });
+
+  test("F04: while the elements are sent, a piece chosen is no longer asked for, « Voir mon dossier » is held, support isn't offered and the dock names the branch", async () => {
+    const { root } = await show("M02-informations-demandees-envoi");
+    expect(heldBack("verification-file")).toBe(true);
+    expect(screen.queryByTestId("verification-support")).toBeNull();
+    expect(screen.queryByText(tp("resend.photoAdd"))).toBeNull();
+    expect(screen.queryByText(tp("resend.photoReplace"))).toBeNull();
+    expect(screen.queryByText(tp("resend.photoLine"))).toBeNull();
+    const all = read(root);
+    expect(all.lastIndexOf("Maison Awa · Gounghin")).toBeGreaterThan(all.indexOf("Voir mon dossier"));
+    expect(all.lastIndexOf("Maison Awa · Gounghin")).toBeLessThan(all.indexOf("Envoi…"));
+    // Before it's sent, both ways out are offered and the photo is still asked for.
+    await show("M02-informations-demandees");
+    expect(heldBack("verification-file")).toBe(false);
+    expect(screen.getByTestId("verification-support")).toBeTruthy();
+    expect(screen.getByText(tp("resend.photoReplace"))).toBeTruthy();
+  });
+
+  test("F05: several drafts are counted by kind under the question, the role above the title", async () => {
+    const { root } = await show("M03-garder-les-brouillons");
+    expect(screen.getByText("Garder les brouillons pour Pissy ?")).toBeTruthy();
+    expect(screen.getByLabelText("Réponse à une demande, 1 brouillon")).toBeTruthy();
+    expect(screen.getByLabelText("Proposition de produit, 1 brouillon")).toBeTruthy();
+    const all = read(root);
+    expect(all.indexOf("Rôle · Vente")).toBeGreaterThan(-1);
+    expect(all.indexOf("Rôle · Vente")).toBeLessThan(all.indexOf("Changer de boutique"));
+    // The question's sheet: the control's edge, its foot square on the page.
+    expect(style("switch-question")).toMatchObject({
+      borderColor: color.control,
+      borderTopLeftRadius: 16,
+      borderBottomLeftRadius: 0,
+      borderBottomRightRadius: 0,
+    });
+    // One draft is named in the sentence, not counted.
+    await show("M03-garder-le-brouillon");
+    expect(screen.queryByTestId("switch-drafts")).toBeNull();
+  });
+
+  test.each([
+    ["M03-acces-refuse", "stock", "Caisse"],
+    ["M03-acces-refuse-demandes", "requests", "Finance"],
+    ["M03-acces-refuse-equipe", "staff", "Responsable"],
+    ["M03-acces-refuse-ventes", "sales", "Vente"],
+  ])(
+    "%s (F06 to F08): the role's pill, what's refused, who can give the right beside its sign, then the branch above the way back",
+    async (id, what, role) => {
+      const { root } = await show(id);
+      const all = read(root);
+      expect(screen.getByTestId(`denied-${what}`)).toBeTruthy();
+      // Only the owner manages the team, which its card says already: nobody else to ask (F07).
+      const how = tp("branches.denied.howTitle");
+      expect(all.includes(how)).toBe(what !== "staff");
+      if (what !== "staff") expect(holdsIcon(card(how))).toBe(true);
+      const order = [
+        `Rôle · ${role}`,
+        tp("branches.denied.heading"),
+        `Rôle actif · ${role}`,
+        ...(what === "staff" ? [] : [how]),
+        "Maison Awa · Gounghin",
+        "Revenir à Boutique",
+      ];
+      const at = order.map((line) => all.lastIndexOf(line));
+      expect(at).not.toContain(-1);
+      expect(at).toEqual([...at].sort((a, b) => a - b));
+    },
+  );
 });
 
 describe("M07 and M11 (slice 6)", () => {

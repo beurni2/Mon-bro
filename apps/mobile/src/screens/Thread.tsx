@@ -28,8 +28,7 @@ import { TextField } from "../ui/TextField.tsx";
 import { color, hairline, touch } from "../ui/theme.ts";
 import { useFocusOnClose } from "../ui/a11y.ts";
 import { Txt } from "../ui/Txt.tsx";
-import { ProStalePanel } from "./Pro.tsx";
-import { Dock, RoleLine } from "./Products.tsx";
+import { Dock, ProStalePanel, RoleLine } from "./Pro.tsx";
 import { Problems, type Stopped } from "./Register.tsx";
 import { StalePanel, type Stale } from "./Stale.tsx";
 

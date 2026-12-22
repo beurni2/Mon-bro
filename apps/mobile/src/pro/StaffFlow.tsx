@@ -28,7 +28,6 @@ import { meQuery } from "../api/profile.ts";
 import type { InvitationBody } from "../api/shapes.ts";
 import { acceptGrant, inviteStaff, revokeGrant, staffKey, staffQuery, type OwnGrant } from "../api/staff.ts";
 import { tp } from "../copy/index.ts";
-import { AccessDenied } from "../screens/Branches.tsx";
 import { ProWaiting } from "../screens/Pro.tsx";
 import {
   StaffInvitation,
@@ -42,22 +41,14 @@ import {
 } from "../screens/Staff.tsx";
 import { toE164 } from "../ui/fields.ts";
 import { useProContext, type BranchAccess, type ProContextState } from "./context.tsx";
+import { Denied } from "./DeniedFlow.tsx";
 import { useProHeader } from "./header.tsx";
 import { failureOf, stopKind, stopOf, useLost } from "./StorefrontFlow.tsx";
-import {
-  capabilityWords,
-  mayManageStaff,
-  memberName,
-  notGrantedWords,
-  roleWord,
-  rolesLine,
-  type Invitable,
-} from "./words.ts";
+import { capabilityWords, mayManageStaff, memberName, notGrantedWords, roleWord, type Invitable } from "./words.ts";
 
 /** The waits and the refusal before a team screen: the context read, a branch, the right. */
 function useGate(context: ProContextState, testID: string): ReactNode | null {
   const header = useProHeader(context);
-  const router = useRouter();
   const active = context.active;
   if (context.pro && !context.reading && !active) return <Redirect href="/pro/boutique" />;
   if (!active)
@@ -68,17 +59,7 @@ function useGate(context: ProContextState, testID: string): ReactNode | null {
         stopped={context.failed ? { kind: stopKind(context.failed), retry: context.retry } : null}
       />
     );
-  if (!mayManageStaff(active))
-    return (
-      <AccessDenied
-        header={header}
-        what="staff"
-        role={rolesLine(active.roles)}
-        onBack={() => {
-          router.dismissTo("/pro/boutique");
-        }}
-      />
-    );
+  if (!mayManageStaff(active)) return <Denied context={context} active={active} what="staff" />;
   return null;
 }
 
