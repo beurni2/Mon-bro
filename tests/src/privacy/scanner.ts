@@ -1155,6 +1155,25 @@ const AUDIENCES: Readonly<
       "server_time",
     ],
     "StudioAiSpending.thresholds": ["threshold", "crossed_at"],
+    // S13 / Recherches sans résultat (ai §17; FQ94): a category, a term three accounts or more searched, its
+    // count and its last day: never how many accounts, whose, the text, a zone or a time of day (T68).
+    StudioUnmetSearchPage: ["items", "next_cursor", "server_time"],
+    StudioUnmetSearch: ["category", "term", "searches", "last_searched_on"],
+    // S13 / Catalogue et demande (cat §13.3): counts alone, never a request, a shop, words or a person.
+    StudioCatalogMeasures: [
+      "period",
+      "published_entries",
+      "registered_entries",
+      "selection_sessions",
+      "selection_completed",
+      "unmet_searches",
+      "submissions_open",
+      "oldest_submission_at",
+      "duplicates_merged",
+      "irrelevant_reports",
+      "eligibility_denials",
+      "server_time",
+    ],
     // S13's AI overview: aggregates alone, never a session, an account, a prompt, a text or a budget (T68).
     StudioAiUsage: ["period", "from", "to", "total", "by_mode", "by_model", "test_adapter", "rows", "server_time"],
     "StudioAiUsage.total": [
@@ -1557,7 +1576,8 @@ export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Recor
   ),
 };
 
-export type Check = "shape" | "whitelist" | "sentinel" | "log" | "storage" | "coverage" | "cell" | "t7" | "model";
+export type Check =
+  "shape" | "whitelist" | "sentinel" | "log" | "storage" | "coverage" | "cell" | "t7" | "model" | "kept";
 
 /** The fake Storage's address, as the sentinel checks compare text: a signed URL out of place. */
 const STORAGE_HOST = normalized(new URL(FAKE_STORAGE_BASE).host);

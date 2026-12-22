@@ -1,8 +1,9 @@
 // A test app for proving the privacy harness's and the leak scanner's teeth (harness.test.ts,
 // scanner.test.ts): plain Fastify, with the API's defaults (its request ids, `no-store`, its neutral
-// 404, one JSON log line per answer), and whatever routes a test plants, faults included. Its world
-// lives in memory: no database, so a fault is only ever the test's own.
+// 404, one JSON log line per answer, the work left for after one), and whatever routes a test plants,
+// faults included. Its world lives in memory: no database, so a fault is only ever the test's own.
 import { randomBytes, randomUUID } from "node:crypto";
+import { runAfterReplies } from "@monbro/api/testing";
 import { messageOf, type ErrorCodeName } from "@monbro/contracts";
 import Fastify, { LogController, type FastifyInstance, type FastifyReply } from "fastify";
 import type { Target } from "./harness.ts";
@@ -51,6 +52,8 @@ export function syntheticApp(plant: (app: FastifyInstance) => void): Target {
       "answered",
     );
   });
+  // What an answer leaves for after it, as the API runs it (services/api/src/after-reply.ts).
+  runAfterReplies(app);
   app.setNotFoundHandler((_request, reply) => errorAnswer(reply, 404, "NOT_FOUND"));
   plant(app);
   return { app, logs };

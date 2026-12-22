@@ -739,11 +739,11 @@ export const StudioAiUsage = named(
 
 export const StudioUnmetSearch = named(
   "StudioUnmetSearch",
-  "A search that found nothing published, as FQ94 lets Studio see it: by category and the normalized product term, with digits and anything like contact details taken out, counted over the month, and listed only once at least three accounts searched it, never which ones, and never the search's text, zone or time of day (T68). Studio's admin and support read it. Nothing is created from it: the founder decides in the catalog's editor.",
+  "A search that found nothing published, as FQ94 lets Studio see it: by category and the normalized product term, with digits and amounts taken out and none that held a contact detail, a number in words or a place, counted over the month, and listed only once at least three accounts searched it, never which ones, and never the search's text, zone or time of day (T68). Studio's admin and support read it. Nothing is created from it: the founder decides in the catalog's editor.",
   Type.Object({
     category: opt(Category),
     term: Type.String({ minLength: 1, maxLength: 80, description: '"ventilateur sur pied".' }),
-    searches: count("Searches this month."),
+    searches: count("Searches this month, an account's counted once a day."),
     last_searched_on: Type.String({
       pattern: "^[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])$",
       description:
@@ -770,13 +770,23 @@ export const StudioCatalogMeasures = named(
     published_entries: count("Published families and variants."),
     registered_entries: count("Published variants at least one active branch registered (catalog coverage)."),
     selection_sessions: count("Mes produits sessions started."),
-    selection_completed: count("Those that ended in a registration (selection completion)."),
-    unmet_searches: count("Searches that found nothing published."),
-    submissions_open: count("Missing-product submissions waiting for Studio."),
+    selection_completed: count(
+      "Those that ended in a registration (selection completion): a product of the session's last list, registered at its branch before the session expired or was let go, by anyone there and by any way of registering it. So it's the most it can be, never an exact count.",
+    ),
+    unmet_searches: count(
+      "Signed-in accounts' searches, typed or said to the guidance, that found nothing published, an account's of a term counted once a day (FQ94).",
+    ),
+    submissions_open: count(
+      "Missing-product submissions waiting for Studio: the shops' proposals and the buyers' suggestions.",
+    ),
     oldest_submission_at: opt(instant("The oldest of those.")),
     duplicates_merged: count("Variants merged into another."),
-    irrelevant_reports: count("Shops' reports of a request as not for them."),
-    eligibility_denials: count("Attempts the eligibility predicate refused (T65)."),
+    irrelevant_reports: count(
+      "Shops' reports of a request as not for them (reportIntent's `not_relevant`), once per shop and request (FQ102).",
+    ),
+    eligibility_denials: count(
+      "Attempts on an open request that the eligibility predicate refused (T65), a shop's on a request counted once a day.",
+    ),
     server_time: serverTime(),
   }),
 );
