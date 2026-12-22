@@ -3227,9 +3227,6 @@
     },
     "effect": {
       "title": "Conséquences par élément",
-      "caption": "Conséquences du retrait, par élément",
-      "colItem": "Élément",
-      "colEffect": "Effet",
       "offer": "Offre {branch} · {amount}",
       "offerEffect": "Suspendre les nouveaux engagements",
       "noOffers": "Offres en cours · 0",
@@ -3256,7 +3253,7 @@
       "title": "Décision proposée",
       "people": "Personnes concernées",
       "buyer": "Acheteur {reference}",
-      "result": "Résultat",
+      "result": "Résultat · {result}",
       "effective": "Prise d’effet",
       "effectiveAt": "À la confirmation",
       "reason": "Motif",
@@ -3304,6 +3301,7 @@
       "dismissUncertain": "Un signalement est arrivé ou a été décidé entre-temps. Relisez la demande avant de décider.",
       "removeUncertain": "La demande a été retirée, fermée par l’acheteur ou terminée entre-temps. Relisez la demande avant de décider.",
       "maybeYours": "Un envoi précédent est resté sans réponse : la décision enregistrée est peut-être la vôtre.",
+      "typed": "Votre motif, non enregistré",
       "reread": "Relire la demande"
     },
     "decided": {
@@ -3313,6 +3311,7 @@
       "dismissedCard": "Signalements classés",
       "dismissed": "La demande reste telle quelle.",
       "reports": "Signalements décidés · {count}",
+      "reportsDecided": "Signalements décidés",
       "caption": "Changements enregistrés, par élément",
       "colItem": "Élément",
       "colChange": "Changement enregistré",
@@ -3327,6 +3326,7 @@
       "reservationsKept": "Conservées telles quelles",
       "action": "Action enregistrée",
       "by": "{name} · {time}",
+      "reason": "Motif · {reason}",
       "toRecord": "Voir le dossier de modération"
     },
     "history": {

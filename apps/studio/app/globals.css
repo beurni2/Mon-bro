@@ -2317,14 +2317,6 @@ td > .hold-tag {
   }
 }
 
-/* A reported request's photos (S05), each a link of its own. */
-.evidence-list {
-  list-style: none;
-  padding: 0;
-  display: grid;
-  gap: var(--mon_bro-space-2);
-}
-
 /* What the team alone reads, in a case (part 8's F12, F16): cream in a dashed box, its left edge
    solid, beside a padlock and the words that the buyer never reads it. */
 .internal,
@@ -2686,13 +2678,42 @@ td > .hold-tag {
   padding-top: var(--mon_bro-space-2);
 }
 
-/* S05's rows: a value, then the line that explains it (F10's result, an offer and its state). */
+/* S05's record (part 8's F34): an offer, a report or a consequence, its lines close to its title. */
+.stack.tight {
+  gap: var(--mon_bro-space-2);
+}
+
+/* A value alone in a review's card (F36, F38), closed by its rule as the rows above it are. */
+.rows.closed .row:last-child {
+  border-bottom: 1px solid var(--row-rule);
+}
+
+/* An offer's total keeps its unit on its line (T51): as large as F34 draws it, and no larger than its
+   card holds at 200 % text or 320 points. */
+.offer-total {
+  container-type: inline-size;
+}
+
+.offer-total .amount {
+  font-size: max(var(--type-body-size), min(var(--type-amount-size), 11cqi));
+  line-height: 1.2;
+  overflow-wrap: normal;
+}
+
+/* S05's second decision (F34), under a rule: the request stays as it is. */
+.decision.apart {
+  margin-top: var(--mon_bro-space-2);
+  padding-top: var(--mon_bro-space-3);
+  border-top: 1px solid var(--hairline);
+}
+
+/* S05's rows: a value, then the line that explains it. */
 .rows .block {
   display: block;
   font-weight: 400;
 }
 
-/* S05's "Choisir une autre décision": a text button in its own form, centred as the way back is. */
+/* S05's "Choisir une autre décision": a link-like button in its own form, centred as the way back is. */
 .centred-form {
   display: flex;
   justify-content: center;

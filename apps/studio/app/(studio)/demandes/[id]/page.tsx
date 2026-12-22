@@ -1,4 +1,4 @@
-// S05 / Demande (handoff 3's F10 and F11; spec §19; ux §19; T7, T8, T9, T13, T14): one reported
+// S05 / Demande (handoff 4's part 8, F34 to F43 and R04; spec §19; ux §19; T7, T8, T9, T13, T14): one reported
 // request, read with getStudioIntent, and the decisions an administrator takes from it (./flow.tsx).
 // The request comes without its budget, which Studio never reads (T8), and with no phone, since a
 // request carries none: the buyer only by the masked reference the API gives (T13). Only what the
@@ -113,7 +113,6 @@ export default async function IntentPage({
         dismiss: allows(roles, "dismissStudioIntentReports"),
         remove: allows(roles, "removeStudioIntent"),
       }}
-      roles={roles}
       badge={badge}
       back={back}
     />
