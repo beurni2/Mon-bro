@@ -20,7 +20,7 @@ Handoff 4 brought 120 web states `received 4`: part 2's 20 (Stage 2A: S01's budg
 | 6.4a | `web/st2a-frames-accounts` | Part 8's overview, buyers' accounts and the cases' queue: 9 states, with R01 and R02; the viewer's access on every page's head | part 8's F01 to F11 |
 | 6.4b | `web/st2a-frames-case` | Part 8's support case, reported reviews and reported messages: 19 states, with R03 | part 8's F12 to F33 |
 | 6.4c | with 6.4b | Part 8's reported reviews and messages | part 8's F22 to F33 |
-| 6.4d | named when it starts | Part 8's reported request: 9 states, with R04 | part 8's F34 to F43 |
+| 6.4d | `web/st2a-frames-request` | Part 8's reported request: 9 states, with R04 | part 8's F34 to F43 |
 | 6.4e | named when it starts | Part 8's public storefront: 4 states | part 8's F44 to F49 |
 
 ## Rules for every part
@@ -276,3 +276,24 @@ Written on 22 December 2026, on 6.4a's branch and the slices before it; its bran
 - **A report gone** when its decision is sent takes its record with it, as F21's case does: the page's name, what happened, and one way back. An earlier send that got no answer is said there, and in a refusal, too.
 - **Tests:** `e2e/cases.spec.ts`: the badge, the hold and the masked account as named regions; each step of the history a heading, "Visible par l’acheteur" on what is written to the buyer alone; the decision's badge, "Visible par l’acheteur" on an appeal's answer and on no step of a case the team opened, and no deadline once the reservation is over, but on one that expired; support's card and no operator's line; one way back after a refusal; no account, subject or history once the case is gone; a case not found or unreadable under the page's name. `e2e/reviews.spec.ts` and `e2e/messages.spec.ts`: the queue's cards and their badges, open and decided together; the message quoted, and nothing else of its thread on the page; a send in doubt said inside the form's card; a reason not recorded in a region of its own; support's card; a report gone with its record and one way back; one way back after a refusal, which says an earlier send in doubt.
 - **Inventory:** nineteen rows `built`, with their differences, and S04 / Avis signalé's with F26.
+
+## 6.4d: S05's reported request
+
+Written on 22 December 2026, on 6.4b's branch and the slices before it; its branch starts from `main` once 6.4b is merged. F34 to F43, with R04, draw one reported request: before a decision, its removal's preview at 390 points, its reports dismissed (the review, then the page that records it), a removal that got no answer, a preview out of date, a request changed meanwhile, as support reads it, removed, and with nothing to decide.
+
+| Frame | State | What changes |
+|---|---|---|
+| F34 | S05 / Demande / dossier | "Demande …" over the product as the card's titles, the state a badge; "Offres et suivi" with each offer's state a badge and its total large; the reports and the decisions as ruled lists, the decisions before the buyer's photos; the photos as tiles; "Décider" in one card, a rule before "Classer les signalements". |
+| F35, R04 | S05 / Demande | The removal's review: the request, "Conséquences par élément" as a ruled list in place of a table (a table's two columns broke its words at 390 points), then the decision's card, with the operator's line over "Confirmer le retrait". |
+| F36 | S05 / Demande / classement | The dismissal's review: the request and its reports at the left, the decision's card at the right, "Résultat · …" one line. |
+| F37 | S05 / Décision enregistrée / classement | The outcome a card beside a tick, "Signalements décidés" and its count a pair, then "Action enregistrée" with who, when and "Motif · …". |
+| F38 | S05 / Demande / retrait peut-être fait | What happened in the decision's own card, over what it asks to confirm again, beside a clock. |
+| F39 | S05 / Demande / aperçu périmé | "Aperçu périmé" across the page, over the request and what the removal would have done; the reason stays in its field, which keeps the words and the caret through the expiry. |
+| F40 | S05 / Demande / changée | "La demande a changé" across the page, then the request; the reason typed under "Votre motif, non enregistré". |
+| F41 | S05 / Demande / support | "Décision réservée à l’Administration" beside its padlock, in the decision's place. |
+| F42, F43 | S05 / Demande / retirée, / rien à décider | "Demande retirée", with who and when, and "Rien à décider", each a card beside its pictogram, in the decision's place. |
+
+- **Words, new:** "Signalements décidés" with its count a pair, "Motif · …" (F37's), "Votre motif, non enregistré" (F40's; S04's already). After a send that got no answer, the title is "Motif" alone: the reason may have been recorded.
+- **Kept, as differences:** "Dernière actualisation" under the title (F37's page has none: nothing is read there, and its card says when the decision was recorded); the shops concerned under "Personnes concernées" (ux §19), where F35 names the buyer alone; the countdown "Aperçu valable encore …" and "Dernier aperçu · …"; "Relisez la demande avant de décider."; each photo's box holds its link and its expiry (T14); the primary button enabled, its refusals said on the press; the removal's own recorded page keeps its table, F11's of handoff 3; the operator's name once the API gives it.
+- **Tests:** `src/moderation-steps.test.ts`: the reason carried into a request that changed. `e2e/moderation.spec.ts`: each card and list a named region with its headings; an amount never broken over two lines at 320 points and at 200 % text; the reason, its field and the focus through an expiry; the reason kept when the request changed, for a removal and for a dismissal, in doubt and not; one way back.
+- **Inventory:** nine rows `built`, with their differences, and S05 / Demande's with F35.
