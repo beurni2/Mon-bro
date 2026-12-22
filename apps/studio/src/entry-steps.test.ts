@@ -143,7 +143,7 @@ describe("checking a draft before publishing", () => {
   it("checks again for the entry's version now, reading it first, and keeps an attempt in doubt", async () => {
     called.mockResolvedValueOnce(ok({ ...ENTRY, version: 5 }));
     called.mockResolvedValueOnce(ok(PREVIEW));
-    const outcome = await checkAgain(preview({ unanswered: KEY }), "tok", undefined);
+    const outcome = await checkAgain(preview({ unanswered: KEY }), "", "tok", undefined);
     expect(outcome).toMatchObject({
       ended: false,
       reread: true,
@@ -152,8 +152,21 @@ describe("checking a draft before publishing", () => {
     expect(called.mock.calls[0]?.[0]).toBe("getStudioCatalogEntry");
     expect(called.mock.calls[0]?.[1].path).toBe("/v1/studio/catalog-entries/var_telesahel_43ts");
     called.mockResolvedValueOnce(unreachable);
-    expect(stateAfter(await checkAgain(preview(), "tok", undefined))).toEqual(
+    expect(stateAfter(await checkAgain(preview(), "", "tok", undefined))).toEqual(
       preview({ problem: { kind: "unreachable" } }),
+    );
+  });
+
+  it("keeps the note typed for the publication through the checks read again, and when the entry can’t be read again (F30)", async () => {
+    const note = "Alias complétés sans changer l’identité du produit.";
+    called.mockResolvedValueOnce(ok(ENTRY)).mockResolvedValueOnce(ok(PREVIEW));
+    expect(stateAfter(await checkAgain(preview({ note: "" }), note, "tok", undefined))).toMatchObject({
+      view: "preview",
+      note,
+    });
+    called.mockResolvedValueOnce(unreachable);
+    expect(stateAfter(await checkAgain(preview(), note, "tok", undefined))).toEqual(
+      preview({ note, problem: { kind: "unreachable" } }),
     );
   });
 
@@ -451,14 +464,14 @@ describe("publishing when the catalog holds the name, or the checks changed sinc
     // The flag survives the trip through the browser.
     expect(roundTrip(refusedState)).toMatchObject({ duplicatesRefused: true });
     called.mockResolvedValueOnce(ok(SAME)).mockResolvedValueOnce(ok(withDuplicates(PROBABLE)));
-    expect(stateAfter(await checkAgain(refusedState, "tok", undefined))).toMatchObject({ duplicatesRefused: true });
+    expect(stateAfter(await checkAgain(refusedState, "", "tok", undefined))).toMatchObject({ duplicatesRefused: true });
     // A new probable duplicate, another draft or another version: examined afresh.
     called.mockResolvedValueOnce(ok(SAME)).mockResolvedValueOnce(ok(withDuplicates(PROBABLE, NEW)));
-    expect(stateAfter(await checkAgain(refusedState, "tok", undefined))).not.toHaveProperty("duplicatesRefused");
+    expect(stateAfter(await checkAgain(refusedState, "", "tok", undefined))).not.toHaveProperty("duplicatesRefused");
     called.mockResolvedValueOnce(ok(SAME)).mockResolvedValueOnce(ok({ ...withDuplicates(PROBABLE), draft_number: 3 }));
-    expect(stateAfter(await checkAgain(refusedState, "tok", undefined))).not.toHaveProperty("duplicatesRefused");
+    expect(stateAfter(await checkAgain(refusedState, "", "tok", undefined))).not.toHaveProperty("duplicatesRefused");
     called.mockResolvedValueOnce(ok(ENTRY)).mockResolvedValueOnce(ok(withDuplicates(PROBABLE)));
-    expect(stateAfter(await checkAgain(refusedState, "tok", undefined))).not.toHaveProperty("duplicatesRefused");
+    expect(stateAfter(await checkAgain(refusedState, "", "tok", undefined))).not.toHaveProperty("duplicatesRefused");
   });
 });
 
