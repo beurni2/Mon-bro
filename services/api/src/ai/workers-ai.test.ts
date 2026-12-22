@@ -39,6 +39,20 @@ const answered = (response: unknown, usage: unknown = { prompt_tokens: 812, comp
   errors: [],
   messages: [],
 });
+/** The same answer in OpenAI's shape, which Workers AI gives for some models whatever their pages say. */
+const chosen = (content: unknown, finish: unknown = "stop") => ({
+  result: {
+    id: "chatcmpl-1",
+    object: "chat.completion",
+    created: 1_793_902_589,
+    model: MODEL.model,
+    choices: [{ index: 0, message: { role: "assistant", content, tool_calls: [] }, finish_reason: finish }],
+    usage: { prompt_tokens: 812, completion_tokens: 31, total_tokens: 843 },
+  },
+  success: true,
+  errors: [],
+  messages: [],
+});
 const refusedWith = (code: unknown, message = "Une télé, 185 000 maximum") => ({
   result: null,
   success: false,
@@ -131,6 +145,28 @@ describe("workersAiLanguage", () => {
     expect((await on(answered("Bien sûr !")).adapter.interpret(CALL)).text).toBe("Bien sûr !");
   });
 
+  it("reads the answer in OpenAI's shape too, before `response`, as Cloudflare's own client does", async () => {
+    const usage = { inputTokens: 812, outputTokens: 31 };
+    expect(await on(chosen(ANSWER)).adapter.interpret(CALL)).toEqual({ text: ANSWER, ...usage });
+    expect(await on(chosen(JSON.parse(ANSWER))).adapter.interpret(CALL)).toEqual({ text: ANSWER, ...usage });
+    // Cut at its longest or empty, it's still the model's answer, for the validation to refuse.
+    expect((await on(chosen('{"next":"rev', "length")).adapter.interpret(CALL)).text).toBe('{"next":"rev');
+    expect((await on(chosen("")).adapter.interpret(CALL)).text).toBe("");
+    const both = chosen(ANSWER);
+    const { adapter } = on({ ...both, result: { ...both.result, response: "autre chose" } });
+    expect((await adapter.interpret(CALL)).text).toBe(ANSWER);
+    for (const content of [null, undefined, ""]) {
+      const { result, ...envelope } = chosen(content);
+      const fallen = on({ ...envelope, result: { ...result, response: ANSWER } }).adapter;
+      expect((await fallen.interpret(CALL)).text).toBe(ANSWER);
+    }
+    // One answer is asked for: another one after it isn't read.
+    const [first] = both.result.choices;
+    const second = { ...first, index: 1, message: { role: "assistant", content: "autre chose" } };
+    const two = on({ ...both, result: { ...both.result, choices: [first, second] } }).adapter;
+    expect((await two.interpret(CALL)).text).toBe(ANSWER);
+  });
+
   it("counts a token for two characters when Cloudflare's count is none, or more than a call can hold (T69)", async () => {
     const given = CALL.instructions.length + CALL.context.length;
     const COUNTS = [
@@ -160,9 +196,20 @@ describe("workersAiLanguage", () => {
       ["", 200, "http_200"],
       [refusedWith(7000), 200, "http_200_7000"],
       [answered(ANSWER), 500, "http_500"],
-      [answered(null), 200, "no_answer"],
-      [answered(undefined), 200, "no_answer"],
-      [{ success: true }, 200, "no_answer"],
+      [answered(null), 200, "no_answer_null"],
+      [answered(undefined), 200, "no_answer_shape"],
+      [{ success: true }, 200, "no_answer_shape"],
+      [{ result: { output: "Une télé" }, success: true }, 200, "no_answer_shape"],
+      // Why the model ended, when it's one of the reasons named here.
+      [chosen(null, "length"), 200, "no_answer_length"],
+      [chosen(undefined, "content_filter"), 200, "no_answer_content_filter"],
+      [chosen(null, "tool_calls"), 200, "no_answer_tool_calls"],
+      [chosen(null), 200, "no_answer_stop"],
+      [chosen(null, "Une télé"), 200, "no_answer"],
+      [chosen(null, { toString: 1 }), 200, "no_answer"],
+      ...[[], [null], [{ text: "Une télé", finish_reason: "stop" }], {}, "Une télé"].map(
+        (choices) => [{ result: { choices }, success: true }, 200, "no_answer_shape"] as const,
+      ),
     ];
     for (const [body, status, code] of cases) {
       const failure = await failureOf(on(body, status).adapter.interpret(CALL));
