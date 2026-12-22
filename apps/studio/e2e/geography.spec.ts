@@ -491,10 +491,9 @@ test("a role the page lacks shows the refusal and keeps the session (F47)", asyn
   await plant(context, "__Host-mb_session", studioSession());
   await mock(context, { getStudioOverview: "example=web-finance" });
   await page.goto("/");
-  // Finance doesn't see the geography: no tab, no "Gérer les zones".
+  // Finance doesn't see the geography: no tab.
   await expect(page.getByRole("heading", { name: "Vue d’ensemble" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Géographie" })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Gérer les zones" })).toHaveCount(0);
   await mock(context, {
     getStudioOverview: "example=web-finance",
     listStudioLocalities: "code=403, example=FORBIDDEN",
@@ -671,7 +670,8 @@ test("an empty history says so", async ({ page, context }) => {
 test("the overview leads to the zones, and the narrow menu folds on the way", async ({ page, context }) => {
   await plant(context, "__Host-mb_session", studioSession());
   await page.goto("/");
-  await page.getByRole("link", { name: "Gérer les zones" }).click();
+  const tabs = page.getByRole("navigation", { name: "Rubriques de Marchés" });
+  await tabs.getByRole("link", { name: "Géographie", exact: true }).click();
   await expect(title(page)).toHaveText("Localités et zones");
   await page.setViewportSize({ width: 390, height: 844 });
   const menu = page.getByRole("button", { name: "Menu" });

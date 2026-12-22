@@ -1,9 +1,9 @@
 // The embedding role's adapter (ai §6.3, §17; ADR-047, ADR-048; T57, T68, T69): one interface the
 // catalog's indexing (../catalog-index.ts) and a guidance message's query (../intent-guidance.ts) call, so
-// a provider is reached only through its adapter and its keys stay on the server. Until slice 7c's Cloudflare adapter (`@cf/google/embeddinggemma-2`, 768
-// dimensions), every environment runs the test adapter, `fake` (./models.ts): deterministic and free, its
-// vector the text's folded words hashed into 768 dimensions and normalised, so texts sharing words are
-// near (it says nothing of a real model's quality, ADR-048). It reads nothing but the text it's given: a
+// a provider is reached only through its adapter and its keys stay on the server. `dev`'s evaluation runs
+// Cloudflare's (./workers-ai.ts; FQ93); every other call runs the test adapter, `fake` (./models.ts):
+// deterministic and free, its vector the text's folded words hashed into 768 dimensions and normalised, so
+// texts sharing words are near (it says nothing of a real model's quality, ADR-048). It reads nothing but the text it's given: a
 // version's title, aliases, brand, model and grade (cat §11.2), or the buyer's words without contact
 // details or amounts (./query.ts `queryText`). Under test it keeps every text it received,
 // for the leak scanner (T68), and plays a script first: a vector, a failure, or a wait until the test
@@ -37,10 +37,28 @@ export interface EmbeddingAnswer {
   readonly inputTokens: number;
 }
 
+/** What a text is, which a model may embed otherwise: a published version's own, or a query's words. */
+export type EmbeddingUse = "document" | "query";
+
 export interface EmbeddingAdapter {
   readonly model: ActiveModel;
   /** Embeds one text, or throws EmbeddingFailure; `signal` aborts once the worker stops waiting. */
-  embed(text: string, signal?: AbortSignal): Promise<EmbeddingAnswer>;
+  embed(text: string, use: EmbeddingUse, signal?: AbortSignal): Promise<EmbeddingAnswer>;
+}
+
+/**
+ * The furthest a published entry's vector may be from the query's, by cosine distance and by model, to join
+ * the language model's context (../guidance-messages.ts `meantProducts`): the test adapter's on words in
+ * common; embeddinggemma's a first guess, which the evaluation's distances then set (ADR-048; ai §6.3;
+ * docs/plans/stage-2a-live.md section 7). No distance reaches the app.
+ */
+const MEANING_DISTANCE: Readonly<Record<string, number>> = { fake: 0.75, "@cf/google/embeddinggemma-2": 0.7 };
+
+/** `model`'s limit; a model without one is refused, rather than find everything or nothing. */
+export function meaningDistance(model: string): number {
+  const distance = MEANING_DISTANCE[model];
+  if (distance === undefined) throw new Error(`ai: ${model} has no MEANING_DISTANCE`);
+  return distance;
 }
 
 /** The largest magnitude pgvector stores: its elements are single-precision floats. */
@@ -74,6 +92,7 @@ export function vectorText(vector: readonly number[]): string {
 export async function embedWithin(
   adapter: EmbeddingAdapter,
   text: string,
+  use: EmbeddingUse,
   ms: number = EMBEDDING_TIMEOUT_MS,
 ): Promise<{ readonly vector: number[]; readonly inputTokens: number }> {
   const controller = new AbortController();
@@ -85,7 +104,7 @@ export async function embedWithin(
     }, ms);
   });
   try {
-    const answer = await Promise.race([adapter.embed(text, controller.signal), timeout]);
+    const answer = await Promise.race([adapter.embed(text, use, controller.signal), timeout]);
     const vector = validVector(answer.vector);
     // A count the month's usage can't hold is no answer either (ai_usage keeps whole tokens).
     const counted = Number.isSafeInteger(answer.inputTokens) && answer.inputTokens >= 0;
@@ -129,8 +148,8 @@ export interface FakeEmbedding extends EmbeddingAdapter {
   script(...steps: ScriptedEmbedding[]): void;
 }
 
-/** The test adapter: the rule above, and under test a script and the texts received. */
-export function fakeEmbedding(options: { readonly keep?: boolean } = {}): FakeEmbedding {
+/** The test adapter: the rule above, and under test a script, the texts received and another model's name. */
+export function fakeEmbedding(options: { readonly keep?: boolean; readonly model?: ActiveModel } = {}): FakeEmbedding {
   const received: string[] = [];
   const steps: ScriptedEmbedding[] = [];
   const play = async (step: ScriptedEmbedding, text: string): Promise<unknown> => {
@@ -140,7 +159,7 @@ export function fakeEmbedding(options: { readonly keep?: boolean } = {}): FakeEm
     return step.then === undefined ? fakeVector(text) : play(step.then, text);
   };
   return {
-    model: modelFor("embedding"),
+    model: options.model ?? modelFor("embedding"),
     received,
     script(...more) {
       steps.push(...more);

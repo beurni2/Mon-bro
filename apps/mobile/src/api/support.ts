@@ -1,0 +1,240 @@
+// The buyer's support cases (B30; spec §14, §17; docs/plans/stage-2-app-support.md): opened about a
+// reservation or a purchase, read, added to, and contested once. Each answer is copied field by field
+// (T9). A case's evidence is kept as a count alone: the signed addresses of its photos are never kept,
+// shown or cached (T14). Memory only (src/api/keys.ts `supportCase`). Every write is one command
+// (T54): its key is the screen's (src/api/commands.ts), the same for every try.
+import { commandHeaders } from "./commands.ts";
+import { FailureError, fetched, type Fetched } from "./query.ts";
+import type { Send } from "./session.ts";
+import { isSupportCase, isSupportCasePage, type SupportCaseBody, type SupportCaseSummaryBody } from "./shapes.ts";
+
+/** What a case from B22, B23 or B24 is about: the reservation to collect, or the purchase handed over. */
+export type CaseAbout = { type: "reservation" | "purchase"; id: string };
+
+export type CaseSubject = {
+  type: "reservation" | "purchase" | "intent";
+  id: string;
+  /** The reference the buyer holds, as the counter shows it. */
+  reference: string | null;
+  title: string;
+  branch: { name: string; zone: string } | null;
+};
+
+export type CaseStep = {
+  kind: SupportCaseBody["history"][number]["kind"];
+  at: string;
+  /** The buyer's own words, or the words written to them. */
+  text: string | null;
+  photos: number;
+};
+
+export type CaseResolution = {
+  outcome: "hold_lifted" | "reservation_cancelled" | "closed";
+  message: string;
+  decidedAt: string;
+  newDeadline: string | null;
+  money: { paidOnline: number; paidAtCounter: number; refundDue: number } | null;
+};
+
+export type OwnCase = {
+  id: string;
+  reference: string;
+  kind: SupportCaseBody["kind"];
+  state: SupportCaseBody["state"];
+  subject: CaseSubject | null;
+  statement: string;
+  /** How many photos it holds: none, after a photo that didn't join it, is said (B30). */
+  photos: number;
+  onHold: boolean;
+  history: readonly CaseStep[];
+  resolution: CaseResolution | null;
+  appeal: { statement: string; sentAt: string; answer: string | null; answeredAt: string | null } | null;
+  openedAt: string;
+  serverTime: string;
+};
+
+export type CaseSummary = Pick<OwnCase, "id" | "reference" | "kind" | "state" | "subject" | "onHold" | "openedAt">;
+
+const subjectOf = (body: SupportCaseBody["subject"]): CaseSubject | null =>
+  body
+    ? {
+        type: body.type,
+        id: body.id,
+        reference: body.reference ?? null,
+        title: body.title,
+        branch: body.branch ? { name: body.branch.name, zone: body.branch.zone.name } : null,
+      }
+    : null;
+
+export const ownCase = (body: SupportCaseBody): OwnCase => ({
+  id: body.id,
+  reference: body.reference,
+  kind: body.kind,
+  state: body.state,
+  subject: subjectOf(body.subject),
+  statement: body.statement,
+  photos: body.evidence.length,
+  onHold: body.on_hold,
+  history: body.history.map((step) => ({
+    kind: step.kind,
+    at: step.at,
+    text: step.text ?? null,
+    photos: step.photos ?? 0,
+  })),
+  resolution: body.resolution
+    ? {
+        outcome: body.resolution.outcome,
+        message: body.resolution.message,
+        decidedAt: body.resolution.decided_at,
+        newDeadline: body.resolution.new_deadline ?? null,
+        money: body.resolution.money
+          ? {
+              paidOnline: body.resolution.money.paid_online_xof,
+              paidAtCounter: body.resolution.money.paid_at_counter_xof,
+              refundDue: body.resolution.money.refund_due_xof,
+            }
+          : null,
+      }
+    : null,
+  appeal: body.appeal
+    ? {
+        statement: body.appeal.statement,
+        sentAt: body.appeal.sent_at,
+        answer: body.appeal.answer ?? null,
+        answeredAt: body.appeal.answered_at ?? null,
+      }
+    : null,
+  openedAt: body.opened_at,
+  serverTime: body.server_time,
+});
+
+const summaryOf = (body: SupportCaseSummaryBody): CaseSummary => ({
+  id: body.id,
+  reference: body.reference,
+  kind: body.kind,
+  state: body.state,
+  subject: subjectOf(body.subject),
+  onHold: body.on_hold,
+  openedAt: body.opened_at,
+});
+
+function own(answer: Fetched<SupportCaseBody>, caseId: string): Fetched<OwnCase> {
+  if (answer.data.id !== caseId) throw new FailureError({ kind: "unavailable" });
+  return { data: ownCase(answer.data), at: answer.at };
+}
+
+/** `GET /v1/support-cases/{id}`: the buyer's case; another's, none, or one Studio opened for the account
+ * is NOT_FOUND (T7), answered as null: not there. */
+export const caseQuery = (send: Send, caseId: string) => async (): Promise<Fetched<OwnCase | null>> => {
+  try {
+    return own(
+      await fetched(
+        send,
+        { method: "GET", path: "/v1/support-cases/{case_id}", params: { case_id: caseId } },
+        isSupportCase,
+      ),
+      caseId,
+    );
+  } catch (error) {
+    if (error instanceof FailureError && error.failure.kind === "missing") return { data: null, at: null };
+    throw error;
+  }
+};
+
+/** `GET /v1/me/support-cases`: the buyer's cases, those not resolved first (the contract's order). Its
+ * first page is enough to find the case that holds a reservation or stands about a purchase. */
+export const myCasesQuery = (send: Send) => async (): Promise<Fetched<readonly CaseSummary[]>> => {
+  const answer = await fetched(send, { method: "GET", path: "/v1/me/support-cases" }, isSupportCasePage);
+  return { data: answer.data.items.map(summaryOf), at: answer.at };
+};
+
+/** The case still open about a reservation or a purchase: the one that holds it first (FQ90 lets a
+ * pickup problem stand beside another case). */
+export const standingCase = (cases: readonly CaseSummary[], aboutId: string): CaseSummary | null => {
+  const about = cases.filter((one) => one.subject?.id === aboutId && one.state !== "resolved");
+  return about.find((one) => one.onHold) ?? about[0] ?? null;
+};
+
+/** The case behind a reservation: the one standing, else the latest that was decided about it. */
+export const caseAbout = (cases: readonly CaseSummary[], aboutId: string): CaseSummary | null =>
+  standingCase(cases, aboutId) ??
+  cases
+    .filter((one) => one.subject?.id === aboutId)
+    .reduce<CaseSummary | null>((last, one) => (last && last.openedAt >= one.openedAt ? last : one), null);
+
+/** `POST /v1/support-cases`: a problem at the counter for a reservation, after the handover for a
+ * purchase, with what happened and the photo when it's ready. */
+export async function openCase(
+  send: Send,
+  key: string,
+  about: CaseAbout,
+  statement: string,
+  photoId: string | null,
+): Promise<Fetched<OwnCase>> {
+  const answer: Fetched<SupportCaseBody> = await fetched(
+    send,
+    {
+      method: "POST",
+      path: "/v1/support-cases",
+      headers: commandHeaders(key),
+      body: {
+        kind: about.type === "reservation" ? "pickup_problem" : "purchase_problem",
+        subject: { type: about.type, id: about.id },
+        statement,
+        ...(photoId === null ? {} : { photo_upload_ids: [photoId] }),
+      },
+    },
+    isSupportCase,
+  );
+  if (answer.data.subject?.id !== about.id) throw new FailureError({ kind: "unavailable" });
+  return { data: ownCase(answer.data), at: answer.at };
+}
+
+/** `POST /v1/support-cases/{id}/messages`: a precision, a photo, or both. */
+export async function addToCase(
+  send: Send,
+  key: string,
+  caseId: string,
+  added: { text: string; photoId: string | null },
+): Promise<Fetched<OwnCase>> {
+  return own(
+    await fetched(
+      send,
+      {
+        method: "POST",
+        path: "/v1/support-cases/{case_id}/messages",
+        params: { case_id: caseId },
+        headers: commandHeaders(key),
+        body: {
+          ...(added.text === "" ? {} : { text: added.text }),
+          ...(added.photoId === null ? {} : { photo_upload_ids: [added.photoId] }),
+        },
+      },
+      isSupportCase,
+    ),
+    caseId,
+  );
+}
+
+/** `POST /v1/support-cases/{id}/appeal`: once, on a resolved case (FQ72). */
+export async function appealCase(
+  send: Send,
+  key: string,
+  caseId: string,
+  statement: string,
+): Promise<Fetched<OwnCase>> {
+  return own(
+    await fetched(
+      send,
+      {
+        method: "POST",
+        path: "/v1/support-cases/{case_id}/appeal",
+        params: { case_id: caseId },
+        headers: commandHeaders(key),
+        body: { statement },
+      },
+      isSupportCase,
+    ),
+    caseId,
+  );
+}

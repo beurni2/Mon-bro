@@ -16,31 +16,46 @@
 // flow (src/pro/ProductsFlow.tsx); these screens only draw it.
 import { formatDateTime, formatFullDateTime } from "@monbro/domain/format";
 import type { ReactNode } from "react";
-import { Image, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 import { sameBrand, type Availability } from "../api/products.ts";
 import { tp } from "../copy/index.ts";
 import { counted } from "../pro/productWords.ts";
 import { Button } from "../ui/Button.tsx";
-import { Badge, Card, FailurePanel, Notice, Rows, StatusCard, useStacked } from "../ui/Card.tsx";
+import { Badge, Card, FailurePanel, Notice, Rows, StatusCard } from "../ui/Card.tsx";
+import { useAnnounce } from "../ui/a11y.ts";
+import { CatalogPhoto, HeadLayout, type PhotoSize } from "../ui/CatalogPhoto.tsx";
 import { CheckRow, Chip, RadioRow } from "../ui/Choice.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
 import { Picker } from "../ui/Picker.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { SearchField } from "../ui/TextField.tsx";
-import { color, hairline, radius } from "../ui/theme.ts";
+import { color, radius } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 import { Dock, ProStalePanel, RoleLine, type ProStale } from "./Pro.tsx";
 import { Offline, Problems, type Stopped } from "./Register.tsx";
 
+/** A photo of the product itself, or of its family (cat §4). */
+export type PhotoKind = "exact" | "representative";
+
 /** A catalog photo as a card shows it, or none for the labelled placeholder (FQ56). */
-export type PhotoView = { kind: "exact" | "representative"; alt: string; url: string } | null;
+export type PhotoView = { kind: PhotoKind; alt: string; url: string } | null;
 
 /** A catalog variant as a card shows it. */
 /** `named`: the title with its card line, which tells apart variants sharing a title (to a screen
  * reader too: "Polo en coton, Taille M · coton"). */
-export type CardView = { id: string; title: string; line: string; named: string; photo: PhotoView };
+export type CardView = {
+  id: string;
+  title: string;
+  line: string;
+  named: string;
+  photo: PhotoView;
+  /** The kind the pill says without a photo too: a variant's photo would be the product itself, a
+   * family's one for all its models (cat §4). None for a product only described yet, which the
+   * catalog doesn't have. */
+  photoKind: PhotoKind | null;
+};
 
 /** A registration as F02's card shows it. */
 export type ProductView = CardView & {
@@ -67,70 +82,57 @@ export const silent = (product: ProductView) =>
 const spokenOf = (product: ProductView) =>
   tp("products.namedWith", { name: product.named, condition: product.condition });
 
-/** The catalog photo with its label, or the placeholder (F02's dashed box); `wide` under the title
- * when the text is large (F38, F05 at 200 %). */
-export function ProductPhoto({ photo, wide }: { photo: PhotoView; wide?: boolean | undefined }) {
-  if (photo)
-    return (
-      <View style={[styles.photo, wide && styles.photoWide]}>
-        <Image
-          source={{ uri: photo.url }}
-          style={[styles.image, wide && styles.imageWide]}
-          accessible
-          accessibilityLabel={tp("products.photoSpokenOf", {
-            alt: photo.alt,
-            kind: tp(`products.photoKind.${photo.kind}`),
-          })}
-        />
-        <Badge label={tp(`products.photoKind.${photo.kind}`)} />
-      </View>
-    );
+/** The catalog photo with its kind, or the labelled placeholder that says which it would be, as
+ * handoff 4's part 6 draws them (src/ui/CatalogPhoto.tsx, the buyer's too): `small` in a card's head,
+ * `wide` across the card. A product the catalog doesn't have yet has no kind. */
+export function ProductPhoto({ photo, kind, size }: { photo: PhotoView; kind: PhotoKind | null; size: PhotoSize }) {
+  const shown = photo?.kind ?? kind;
+  const word = shown ? tp(`products.photoKind.${shown}`) : null;
   return (
-    <View
-      style={[styles.photo, wide && styles.photoWide, styles.dashed]}
-      accessible
-      accessibilityLabel={tp("products.photoNoneSpoken")}
-    >
-      <Icon name="image" color={color.ink} size={24} />
-      <Txt variant="fine" tone="ink" style={styles.centred}>
-        {tp("products.photo")}
-      </Txt>
-      <Txt variant="fine" style={styles.centred}>
-        {tp("products.photoNone")}
-      </Txt>
-    </View>
+    <CatalogPhoto
+      photo={
+        photo
+          ? {
+              uri: photo.url,
+              spoken: tp("products.photoSpokenOf", { alt: photo.alt, kind: tp(`products.photoKind.${photo.kind}`) }),
+            }
+          : null
+      }
+      words={{
+        label: tp("products.photo"),
+        kind: word,
+        none: tp("products.photoNone"),
+        noneSpoken: word ? tp("products.photoNoneSpokenOf", { kind: word }) : tp("products.photoNoneSpoken"),
+      }}
+      size={size}
+    />
   );
 }
 
 /** A shop's reference photo for a proposal (F02's pending card, F12): private evidence for the
  * catalog team (T71), never shown as the product's photo, so its labelled placeholder stands for it. */
-export function EvidencePhoto({ wide }: { wide?: boolean | undefined }) {
+export function EvidencePhoto() {
   return (
-    <View
-      style={[styles.photo, wide && styles.photoWide, styles.dashed]}
-      accessible
-      accessibilityLabel={tp("proposals.pending.photoSpoken")}
-    >
-      <Icon name="image" color={color.ink} size={24} />
-      <Txt variant="fine" tone="ink" style={styles.centred}>
+    <View style={styles.evidence} accessible accessibilityLabel={tp("proposals.pending.photoSpoken")}>
+      <Icon name="image" color={color.secondary} size={28} />
+      <Txt variant="fine" style={styles.centred}>
         {tp("proposals.pending.photo")}
       </Txt>
     </View>
   );
 }
 
-/** A card's head: the title and its line beside the photo, or above it when the text is large for
- * the screen, as F38 draws F05 at 200 % (beside it, the photo's box broke "catalogue" mid-word). */
+/** A card's head: the title and its line beside the photo, their tops aligned, or above it when the
+ * text is large for the screen (`HeadLayout`). */
 export function CardHead({ card }: { card: CardView }) {
-  const stacked = useStacked();
   return (
-    <View style={stacked ? styles.headStacked : styles.headRow} testID={`products-head-${card.id}`}>
-      <View style={stacked ? undefined : styles.grow}>
-        <Txt variant="section">{card.title}</Txt>
-        {card.line ? <Txt variant="sub">{card.line}</Txt> : null}
-      </View>
-      <ProductPhoto photo={card.photo} wide={stacked} />
-    </View>
+    <HeadLayout
+      testID={`products-head-${card.id}`}
+      photo={(size) => <ProductPhoto photo={card.photo} kind={card.photoKind} size={size} />}
+    >
+      <Txt variant="section">{card.title}</Txt>
+      {card.line ? <Txt variant="sub">{card.line}</Txt> : null}
+    </HeadLayout>
   );
 }
 
@@ -179,6 +181,7 @@ export function ProductCard(props: ProductCardProps) {
           busy={props.busy}
           busyLabel={tp("products.availabilityBusy")}
           disabled={props.offline || props.locked === true}
+          bare
           id={`products-availability-${product.registration}`}
         />
       ) : (
@@ -248,7 +251,7 @@ export function PendingCard({ view, onFollow }: { view: PendingView; onFollow: (
         <Txt variant="section">{view.title}</Txt>
         {view.line ? <Txt variant="sub">{view.line}</Txt> : null}
       </View>
-      {view.photo ? <EvidencePhoto wide /> : <ProductPhoto photo={null} wide />}
+      {view.photo ? <EvidencePhoto /> : <ProductPhoto photo={null} kind={null} size="wide" />}
       <Rows
         bare
         rows={[
@@ -712,13 +715,24 @@ export function ProductSearch(props: ProductSearchProps) {
 const noop = () => undefined;
 
 /** F05's "Marque": "Toutes", then the brands the search's other filters leave, by name; a brand
- * chosen before the filters changed stays listed, so the field still says what's sent. */
+ * chosen before the filters changed stays listed, so the field still says what's sent. A list still
+ * being read, or that couldn't be (handoff 4's part 6, R05: a notice and "Réessayer"), offers no
+ * lone "Toutes". */
 function BrandPicker(props: ProductSearchProps) {
   const { brand } = props;
   const listed = props.brands ?? [];
   const names = brand !== null && !listed.some((one) => sameBrand(one, brand)) ? [...listed, brand] : listed;
   const at = brand === null ? -1 : names.findIndex((one) => sameBrand(one, brand));
   const state = props.brandsState ?? null;
+  const open = props.open === "brand";
+  const unread =
+    state === "offline"
+      ? tp("stopped.offlineBody")
+      : state === "failed"
+        ? tp("products.search.brandsFailed")
+        : undefined;
+  // Said once as it appears: TalkBack may pass over a live region drawn with its words in it.
+  useAnnounce(open && unread ? state : null, unread);
   return (
     <Picker
       label={tp("products.search.brand")}
@@ -727,32 +741,37 @@ function BrandPicker(props: ProductSearchProps) {
         { value: "all", label: tp("products.search.all") },
         ...names.map((name, index) => ({ value: `brand-${String(index)}`, label: name })),
       ]}
-      open={props.open === "brand"}
+      open={open}
       onOpen={() => {
-        props.onOpen(props.open === "brand" ? null : "brand");
+        props.onOpen(open ? null : "brand");
       }}
       onChoose={(value) => {
         props.onBrand(value === "all" ? null : (names[Number(value.slice("brand-".length))] ?? null));
       }}
+      unlisted={state !== null && names.length === 0}
       foot={
-        state === null ? null : (
-          <View style={styles.stack} testID="products-brand-state">
-            <Txt variant="sub" accessibilityLiveRegion="polite" testID="products-brand-note">
-              {state === "loading"
-                ? tp("loading")
-                : state === "offline"
-                  ? tp("stopped.offlineBody")
-                  : tp("products.search.brandsFailed")}
-            </Txt>
-            {state !== "loading" && props.onBrandsRetry ? (
+        state === null ? null : !unread ? (
+          <Txt variant="sub" accessibilityLiveRegion="polite" testID="products-brand-note">
+            {tp("loading")}
+          </Txt>
+        ) : (
+          <Card tone="neutral" testID="products-brand-state">
+            <View style={styles.noted}>
+              <Icon name={state === "offline" ? "offline" : "info"} color={color.forest} />
+              <Txt style={styles.grow} testID="products-brand-note">
+                {unread}
+              </Txt>
+            </View>
+            {props.onBrandsRetry ? (
               <Button
-                kind="text"
+                kind="secondary"
+                icon="refresh"
                 label={tp("stopped.retry")}
                 onPress={props.onBrandsRetry}
                 testID="products-brand-retry"
               />
             ) : null}
-          </View>
+          </Card>
         )
       }
       id="products-brand"
@@ -774,8 +793,10 @@ export type VariantCheckProps = {
   availability: Availability;
   onAvailability: (value: Availability) => void;
   /** The condition chosen is already in Mes produits: registering it again changes nothing there,
-   * its availability included, so the choice waits and says where it changes. */
+   * its availability included, so there's nothing to confirm and the screen says where it changes. */
   held?: boolean | undefined;
+  /** To Mes produits, where a condition already registered changes. */
+  onProducts: () => void;
   error?: string | undefined;
   stopped?: Stopped | null | undefined;
   /** Studio archived it, or it's no longer published. */
@@ -785,9 +806,12 @@ export type VariantCheckProps = {
   onUnpick?: (() => void) | undefined;
 };
 
-/** F06 · Variante et état. */
+/** F06 · Variante et état, or, for a product the branch already registered in one condition at least,
+ * handoff 4's part 6 R06: the conditions as rows that say which is in Mes produits, and once that one
+ * is chosen, the notice and the way there in place of the availability, with nothing to confirm. */
 export function VariantCheck(props: VariantCheckProps) {
   const { card } = props;
+  const known = props.conditions.some((one) => one.registered);
   return (
     <Screen
       testID="products-variant"
@@ -798,7 +822,7 @@ export function VariantCheck(props: VariantCheckProps) {
           <Button
             label={tp("products.variant.confirm")}
             onPress={props.onConfirm}
-            disabled={card === null || props.gone}
+            disabled={card === null || props.gone || props.held === true}
             testID="products-variant-confirm"
           />
           {props.onUnpick ? (
@@ -818,12 +842,20 @@ export function VariantCheck(props: VariantCheckProps) {
       {card === null && !props.stopped ? <Txt variant="sub">{tp("loading")}</Txt> : null}
       {card ? (
         <>
-          <CardHead card={card} />
-          <Card>
-            <Txt variant="section">{tp("products.variant.exact")}</Txt>
-            <Txt>{card.title}</Txt>
-            {card.exact ? <Txt variant="sub">{card.exact}</Txt> : null}
-          </Card>
+          {known ? (
+            <Card>
+              <CardHead card={card} />
+            </Card>
+          ) : (
+            <>
+              <CardHead card={card} />
+              <Card>
+                <Txt variant="section">{tp("products.variant.exact")}</Txt>
+                <Txt>{card.title}</Txt>
+                {card.exact ? <Txt variant="sub">{card.exact}</Txt> : null}
+              </Card>
+            </>
+          )}
           {props.gone ? (
             <Txt variant="sub" tone="critical" testID="products-variant-gone">
               {tp("products.variant.gone")}
@@ -832,35 +864,26 @@ export function VariantCheck(props: VariantCheckProps) {
             <View style={styles.stack}>
               <Txt variant="section">{tp("products.variant.condition")}</Txt>
               <View
-                style={styles.chips}
+                style={known ? undefined : styles.chips}
                 accessibilityRole="radiogroup"
                 accessibilityLabel={tp("products.variant.condition")}
               >
-                {props.conditions.map((one) => (
-                  <Chip
-                    key={one.value}
-                    role="radio"
-                    label={one.label}
-                    spoken={
-                      one.registered
-                        ? `${one.label}, ${tp("products.search.registered", { condition: one.label })}`
-                        : undefined
-                    }
-                    checked={props.condition === one.value}
-                    onPress={() => {
+                {props.conditions.map((one) => {
+                  const choice = {
+                    label: one.registered ? tp("products.variant.registered", { condition: one.label }) : one.label,
+                    checked: props.condition === one.value,
+                    onPress: () => {
                       props.onCondition(one.value);
-                    }}
-                    testID={`products-condition-${one.value}`}
-                  />
-                ))}
+                    },
+                    testID: `products-condition-${one.value}`,
+                  };
+                  return known ? (
+                    <RadioRow key={one.value} {...choice} />
+                  ) : (
+                    <Chip key={one.value} role="radio" {...choice} />
+                  );
+                })}
               </View>
-              {props.conditions
-                .filter((one) => one.registered)
-                .map((one) => (
-                  <Txt key={one.value} variant="sub">
-                    {tp("products.search.registered", { condition: one.label })}
-                  </Txt>
-                ))}
               {props.error ? (
                 <Txt variant="sub" tone="critical" accessibilityRole="alert" testID="products-condition-error">
                   {props.error}
@@ -868,7 +891,17 @@ export function VariantCheck(props: VariantCheckProps) {
               ) : null}
             </View>
           )}
-          {props.gone ? null : (
+          {props.gone ? null : props.held ? (
+            <>
+              <Notice testID="products-variant-held">{tp("products.variant.availabilityHeld")}</Notice>
+              <Button
+                kind="secondary"
+                label={tp("products.title")}
+                onPress={props.onProducts}
+                testID="products-variant-products"
+              />
+            </>
+          ) : (
             <View style={styles.stack}>
               <Txt variant="section">{tp("products.availabilityLabel")}</Txt>
               <View accessibilityRole="radiogroup" accessibilityLabel={tp("products.availabilityLabel")}>
@@ -876,20 +909,14 @@ export function VariantCheck(props: VariantCheckProps) {
                   <RadioRow
                     key={value}
                     label={tp(`products.availability.${value}`)}
-                    checked={!props.held && props.availability === value}
+                    checked={props.availability === value}
                     onPress={() => {
                       props.onAvailability(value);
                     }}
-                    disabled={props.held}
                     testID={`products-variant-availability-${value}`}
                   />
                 ))}
               </View>
-              {props.held ? (
-                <Txt variant="sub" testID="products-variant-held">
-                  {tp("products.variant.availabilityHeld")}
-                </Txt>
-              ) : null}
             </View>
           )}
           <Txt variant="sub">{tp("products.variant.note")}</Txt>
@@ -1238,24 +1265,23 @@ const styles = StyleSheet.create({
   stack: { gap: 6 },
   grow: { flex: 1 },
   centred: { textAlign: "center" },
-  headRow: { flexDirection: "row", gap: 12, alignItems: "center" },
-  headStacked: { gap: 12 },
   badges: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  photo: {
-    width: 104,
-    minHeight: 120,
+  evidence: {
+    alignSelf: "stretch",
+    minHeight: 150,
     borderRadius: radius.control,
+    borderWidth: 1,
+    borderStyle: "dashed",
+    borderColor: color.control,
+    backgroundColor: color.cream,
     alignItems: "center",
     justifyContent: "center",
-    gap: 4,
+    gap: 6,
     padding: 6,
   },
-  dashed: { borderWidth: 1.5, borderStyle: "dashed", borderColor: hairline.card, backgroundColor: color.cream },
-  photoWide: { width: "100%", minHeight: 160 },
-  image: { width: 92, height: 92, borderRadius: radius.control },
-  imageWide: { width: 160, height: 160 },
   pageRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", justifyContent: "space-between", gap: 8 },
   pageKept: { flexShrink: 1, textAlign: "right" },
   pageButtons: { flexDirection: "row", gap: 8 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  noted: { flexDirection: "row", alignItems: "center", gap: 8 },
 });

@@ -53,7 +53,7 @@ test("the states rebuilt from handoff 2's frames each sit beside their own frame
   }
 });
 
-test("M07's and M11's states each sit beside their own frame (app/st1-pro-catalog-stock)", () => {
+test("M07's and M11's states each sit beside their own frame (app/st1-pro-catalog-stock; handoff 4's part 6, app/st2a-frames-pro-stock)", () => {
   const framed: [string, string][] = [
     ["M07-recherche", "M07-recherche"],
     ["M07-recherche-bas", "M07-recherche"],
@@ -62,17 +62,22 @@ test("M07's and M11's states each sit beside their own frame (app/st1-pro-catalo
     ["M07-produit-propose-bas", "M07-produit-propose"],
     ["M07-en-revue", "M07-en-revue"],
     ["M11-aucun-article", "M11-aucun-article"],
+    ["M11-stock", "M11-stock"],
+    ["M11-stock-manquant", "M11-stock-manquant"],
     ["M11-historique", "M11-historique"],
     ["M11-historique-bas", "M11-historique"],
+    ["M11-hors-connexion", "M11-hors-connexion"],
+    ["M11-hors-connexion-bas", "M11-hors-connexion"],
+    ["M11-historique-manquant", "M11-historique-manquant"],
+    ["M11-historique-manquant-bas", "M11-historique-manquant"],
     ["M11-comptage", "M11-comptage"],
+    ["M11-comptage-etat", "M11-comptage-etat"],
+    ["M11-reference-fusionnee", "M11-reference-fusionnee"],
     ["M11-ecart", "M11-ecart"],
     ["M11-allocation-refusee", "M11-allocation-refusee"],
   ];
   for (const [id, frame] of framed)
     expect(STATES.find((s) => s.id === id)?.reference).toBe(`design/reference/screens/${frame}.png`);
-  // Built from the components: no frame yet, for the next handoff.
-  for (const id of ["M11-stock", "M11-hors-connexion", "M11-reference-fusionnee"])
-    expect(STATES.find((s) => s.id === id)?.reference).toBeUndefined();
 });
 
 test("Mes produits' states each sit beside their own frame of handoff 3 (app/st2-mes-produits)", () => {
@@ -93,18 +98,30 @@ test("Mes produits' states each sit beside their own frame of handoff 3 (app/st2
   ];
   for (const [id, frame] of framed)
     expect(STATES.find((s) => s.id === id)?.reference).toBe(`design/reference/screens/${frame}.png`);
-  // Stage 1's shared-catalog search, kept for M11 until slice 3b, and the offline list: no frame.
-  for (const id of [
-    "M07-catalogue-partage",
-    "M07-mes-produits-hors-connexion",
-    "M07-recherche-marques",
-    "M07-recherche-marques-erreur",
-    "M07-variante-deja-enregistree",
-  ])
-    expect(STATES.find((s) => s.id === id)?.reference).toBeUndefined();
+  // The offline list: no frame.
+  expect(STATES.find((s) => s.id === "M07-mes-produits-hors-connexion")?.reference).toBeUndefined();
 });
 
-test("a missing product's proposal sits beside handoff 3's F12 to F15; its other states are built from components (app/st2-submissions)", () => {
+test("M07's shared catalogue, proposals and withdrawal sit beside handoff 4's part 6 F23 to F28; the brands and the product already registered beside its references R04 to R06 (app/st2a-frames-pro-products)", () => {
+  const screens = "design/reference/screens";
+  const references = "design/reference/claude-design/handoff-4/part-6/png/references";
+  const framed: [string, string][] = [
+    ["M07-catalogue-partage", `${screens}/M07-catalogue-partage.png`],
+    ["M07-catalogue-partage-bas", `${screens}/M07-catalogue-partage.png`],
+    ["M07-ma-proposition", `${screens}/M07-ma-proposition.png`],
+    ["M07-ma-proposition-bas", `${screens}/M07-ma-proposition.png`],
+    ["M07-proposition-non-enregistree", `${screens}/M07-proposition-non-enregistree.png`],
+    ["M07-proposition-rejetee", `${screens}/M07-proposition-rejetee.png`],
+    ["M07-proposition-retiree", `${screens}/M07-proposition-retiree.png`],
+    ["M07-retirer-proposition", `${screens}/M07-retirer-proposition.png`],
+    ["M07-recherche-marques", `${references}/R04-M07-recherche-marques.png`],
+    ["M07-recherche-marques-erreur", `${references}/R05-M07-recherche-marques-erreur.png`],
+    ["M07-variante-deja-enregistree", `${references}/R06-M07-variante-etat-deja-enregistre.png`],
+  ];
+  for (const [id, file] of framed) expect(STATES.find((s) => s.id === id)?.reference).toBe(file);
+});
+
+test("a missing product's proposal sits beside handoff 3's F12 to F15 (app/st2-submissions)", () => {
   const framed: [string, string][] = [
     ["M07-produit-propose", "M07-produit-propose"],
     ["M07-produit-propose-bas", "M07-produit-propose"],
@@ -115,14 +132,6 @@ test("a missing product's proposal sits beside handoff 3's F12 to F15; its other
   ];
   for (const [id, frame] of framed)
     expect(STATES.find((s) => s.id === id)?.reference).toBe(`design/reference/screens/${frame}.png`);
-  for (const id of [
-    "M07-ma-proposition",
-    "M07-proposition-non-enregistree",
-    "M07-proposition-rejetee",
-    "M07-proposition-retiree",
-    "M07-retirer-proposition",
-  ])
-    expect(STATES.find((s) => s.id === id)?.reference).toBeUndefined();
 });
 
 test("B05's states each sit beside their own frame of handoff 3 (app/st2-requests)", () => {
@@ -189,7 +198,7 @@ test("Home's and Moi's states each sit beside their own frame (app/st1-home-moi)
   // until handoff 4's part 5 drew them (app/st2a-frames-zones, below).
 });
 
-test("M21's states each sit beside their own frame (app/st1-pro-staff)", () => {
+test("M21's states each sit beside their own frame (app/st1-pro-staff; handoff 4's part 6, app/st2a-frames-pro-team)", () => {
   const framed: [string, string][] = [
     ["M21-seul-membre", "M21-seul-membre"],
     ["M21-inviter", "M21-inviter"],
@@ -198,19 +207,36 @@ test("M21's states each sit beside their own frame (app/st1-pro-staff)", () => {
     ["M21-invitation-recue", "M21-invitation-recue"],
     // Its own frame since handoff 4's part 6 (F07), where it sat beside F11 of handoff 2.
     ["M03-acces-refuse-equipe", "M03-acces-refuse-equipe"],
+    ["M21-equipe", "M21-equipe"],
+    ["M21-invitation-enregistree", "M21-invitation-enregistree"],
+    ["M21-retirer-l-acces", "M21-retirer-l-acces"],
+    ["M21-droits-acces-retire", "M21-droits-acces-retire"],
+    ["M21-invitation-retiree", "M21-invitation-retiree"],
   ];
   for (const [id, frame] of framed)
     expect(STATES.find((s) => s.id === id)?.reference).toBe(`design/reference/screens/${frame}.png`);
-  // Built from the components: no frame yet, for the next handoff.
+});
+
+test("the counter and the storefront's later states are rebuilt from handoff 4's part 6, each beside its own frame (app/st2a-frames-pro-team)", () => {
   for (const id of [
-    "M21-equipe",
-    "M21-invitation-enregistree",
-    "M21-retirer-l-acces",
-    "M21-droits-acces-retire",
-    "M21-invitation-retiree",
+    "M17-comptoir",
+    "M17-retrait-remise-confirmee",
+    "M17-retrait-montant-modifie",
+    "M17-retrait-remise-suspendue",
+    "M17-retrait-trop-d-essais",
+    "M17-retrait-introuvable",
+    "M20-aucune-entreprise",
+    "M20-entreprise-sur-ce-telephone",
+    "M20-fiche-hors-connexion",
+    "M20-apercu-restreint",
+    "M20-ajouter-une-boutique",
     "M20-invitation-en-attente",
   ])
-    expect(STATES.find((s) => s.id === id)?.reference).toBeUndefined();
+    expect([id, STATES.find((s) => s.id === id)?.reference]).toEqual([id, `design/reference/screens/${id}.png`]);
+  // The search with no result is one of the part's references, not a frame of its own.
+  expect(STATES.find((s) => s.id === "M17-comptoir-aucun-resultat")?.reference).toBe(
+    "design/reference/claude-design/handoff-4/part-6/png/references/R07-M17-comptoir-aucun-resultat.png",
+  );
 });
 
 test("M01's photo refused and documents, M02 while it's sent and M03's drafts and refusals are rebuilt from handoff 4's part 6, each beside its own frame (app/st2a-frames-pro-setup)", () => {
@@ -256,7 +282,7 @@ test("B09's states each sit beside their own frame (app/st2-offers-compare)", ()
   // components here; handoff 4's part 3 drew them (app/st2a-frames-offers, below).
 });
 
-test("B09's and M06's conversations sit beside their frames; their other states are built from components (app/st2-offers-threads)", () => {
+test("B09's and M06's conversations sit beside their frames; their other states were built from components (app/st2-offers-threads)", () => {
   const framed: [string, string][] = [
     ["B09-conversation", "B09-conversation"],
     ["B09-conversation-bas", "B09-conversation"],
@@ -266,9 +292,9 @@ test("B09's and M06's conversations sit beside their frames; their other states 
   ];
   for (const [id, frame] of framed)
     expect(STATES.find((s) => s.id === id)?.reference).toBe(`design/reference/screens/${frame}.png`);
-  // B09's closed, hidden, contact, not confirmed and not there were built from components here;
-  // handoff 4's part 3 drew them (app/st2a-frames-conversations, below).
-  expect(STATES.find((s) => s.id === "M06-conversation-fermee")?.reference).toBeUndefined();
+  // B09's closed, hidden, contact, not confirmed and not there, and M06's closed, were built from
+  // components here; handoff 4's parts 3 and 6 drew them (app/st2a-frames-conversations,
+  // app/st2a-frames-pro-requests, below).
 });
 
 test("Accueil's pickup due today and Mes réservations sit beside their frames (app/st2-my-reservations; the history and the list kept offline since app/st2a-frames-pickup)", () => {
@@ -276,7 +302,7 @@ test("Accueil's pickup due today and Mes réservations sit beside their frames (
     expect(STATES.find((s) => s.id === id)?.reference).toBe(`design/reference/screens/${id}.png`);
 });
 
-test("M12's list and release sit beside their frames; a case, a stock exception, the list kept offline and Ventes refused are built from components (app/st2-branch-reservations)", () => {
+test("M12's list and release sit beside their frames, and a case, a stock exception, the list kept offline, failed or without the reservation beside handoff 4's part 6 (app/st2-branch-reservations, app/st2a-frames-pro-stock)", () => {
   for (const id of ["M12-liste", "M12-liberee"]) {
     expect(STATES.find((s) => s.id === id)?.reference).toBe(`design/reference/screens/${id}.png`);
     expect(STATES.find((s) => s.id === `${id}-bas`)?.reference).toBe(`design/reference/screens/${id}.png`);
@@ -285,16 +311,17 @@ test("M12's list and release sit beside their frames; a case, a stock exception,
   expect(STATES.find((s) => s.id === "M03-acces-refuse-ventes")?.reference).toBe(
     "design/reference/screens/M03-acces-refuse-ventes.png",
   );
-  for (const id of [
-    "M12-dossier-et-ecart",
-    "M12-dossier-et-ecart-bas",
-    "M12-dossier-ouvert-bas",
-    "M12-ecart-de-stock-bas",
-    "M12-hors-ligne",
-    "M12-echec",
-    "M12-introuvable",
-  ])
-    expect(STATES.find((s) => s.id === id)?.reference).toBeUndefined();
+  const later: [string, string][] = [
+    ["M12-dossier-et-ecart", "M12-dossier-et-ecart"],
+    ["M12-dossier-et-ecart-bas", "M12-dossier-et-ecart"],
+    ["M12-dossier-ouvert-bas", "M12-dossier-et-ecart"],
+    ["M12-ecart-de-stock-bas", "M12-dossier-et-ecart"],
+    ["M12-hors-ligne", "M12-hors-ligne"],
+    ["M12-echec", "M12-echec"],
+    ["M12-introuvable", "M12-introuvable"],
+  ];
+  for (const [id, frame] of later)
+    expect(STATES.find((s) => s.id === id)?.reference).toBe(`design/reference/screens/${frame}.png`);
 });
 
 test("M07's guided search and voice and M06's guided offer are rebuilt from handoff 4's part 1, each beside its own frame (app/st2a-frames-pro)", () => {
@@ -442,6 +469,31 @@ test("B22's reservation, history and list kept offline and B23's new code, cance
     "B23-nouveau-code-non-confirme",
     "B23-annulee",
     "B23-introuvable",
+  ]) {
+    const frame = `design/reference/screens/${id.replace(/-bas$/u, "")}.png`;
+    expect([id, STATES.find((s) => s.id === id)?.reference]).toEqual([id, frame]);
+  }
+});
+
+test("M05's list states and M06's form, offer and conversation states are rebuilt from handoff 4's part 6, each beside its own frame (app/st2a-frames-pro-requests)", () => {
+  for (const id of [
+    "M05-liste-etats",
+    "M05-liste-etats-bas",
+    "M05-liste-hors-ligne",
+    "M05-en-pause",
+    "M05-demande-introuvable",
+    "M06-redaction-erreurs",
+    "M06-redaction-erreurs-bas",
+    "M06-offre-envoyee",
+    "M06-retrait-a-confirmer",
+    "M06-offre-retiree",
+    "M06-offre-expiree",
+    "M06-offres",
+    "M06-conversation-fermee",
+    "M06-conversation-sans-offre",
+    "M06-conversation-signaler",
+    "M06-conversation-signaler-bas",
+    "M06-conversation-signalement-non-confirme",
   ]) {
     const frame = `design/reference/screens/${id.replace(/-bas$/u, "")}.png`;
     expect([id, STATES.find((s) => s.id === id)?.reference]).toEqual([id, frame]);

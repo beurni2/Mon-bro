@@ -5,7 +5,7 @@ import { formatAmount } from "@monbro/domain/format";
 
 import { labCounter } from "../fixtures/lab.ts";
 import { tp } from "../src/copy/index.ts";
-import { shownReference } from "../src/ui/reference.ts";
+import { shownReference, spokenReference } from "../src/ui/reference.ts";
 import {
   boardCardOf,
   boardOf,
@@ -84,7 +84,7 @@ test("a held card is F32's: the reference and product on its head card, the case
   expect(card?.badge).toBe(tp("counter.badges.held"));
   expect(card?.held).toBe(tp("reservations.held"));
   expect(card?.time).toBeNull();
-  expect(card?.head?.line).toBe(tp("counter.titleLine", { title: held.title, count: "1" }));
+  expect(card?.head?.line).toBe("Polo en coton · Taille S · coton · Neuf · quantité 1");
   expect(card?.head?.spoken).toContain(held.title);
   // The sale's card says the badge, the amount and the case, not the title a second time.
   expect(card?.spoken).not.toContain(held.title);
@@ -109,13 +109,16 @@ test("the shop's receipt number is sent trimmed, at most the contract's 40 signs
 test("M17's handover names what to collect, what was paid online, and asks the receipt number only when money is due", () => {
   const view = handoverOf(labCounter.ready);
   expect(view.head.text).toBe(
-    tp("counter.handover.head", { reference: shownReference("R3K8-4TXD"), title: labCounter.ready.title }),
+    tp("counter.handover.head", {
+      reference: shownReference("R3K8-4TXD"),
+      title: labCounter.ready.title,
+      line: "Taille M · coton · Neuf · quantité 1",
+    }),
   );
   expect(view.due.text).toBe(formatAmount(2_500));
   expect(view.paidOnline.text).toBe(formatAmount(0));
   expect(view.needsReceipt).toBe(true);
   expect(view.ack.text).toBe(`J’ai encaissé ${formatAmount(2_500)} et je remets le produit au client.`);
-  expect(view.line).toContain("Neuf");
   const nothingDue = handoverOf({ ...labCounter.ready, amountDue: 0 });
   expect(nothingDue.needsReceipt).toBe(false);
 });
@@ -125,6 +128,7 @@ test("F35's receipt: the shop's number as its title, else the reference; the rol
   const receipt = receiptOf(labCounter.collected, now);
   expect(receipt?.title.text).toBe("Reçu A-3218");
   expect(receipt?.rows.map((row) => row.testID)).toEqual([
+    "handover-receipt-reservation",
     "handover-receipt-counter",
     "handover-receipt-online",
     "handover-receipt-at",
@@ -132,6 +136,12 @@ test("F35's receipt: the shop's number as its title, else the reference; the rol
     "handover-receipt-branch",
   ]);
   expect(receipt?.rows.find((row) => row.testID === "handover-receipt-by")?.value).toBe(tp("roles.cashier"));
+  // The reference is heard letter by letter; the branch takes the wide side of its row, to keep one line.
+  expect(receipt?.rows[0]).toMatchObject({
+    value: shownReference("A3K2-8QXF"),
+    spoken: spokenReference("A3K2-8QXF"),
+  });
+  expect(receipt?.rows.at(-1)).toMatchObject({ value: "Maison Awa · Gounghin", long: "value" });
   expect(receipt?.meta.text).toBe(
     tp("counter.receipt.meta", { date: `2${NBSP}décembre à 14:10`, role: tp("roles.cashier") }),
   );
@@ -146,6 +156,8 @@ test("F35's receipt: the shop's number as its title, else the reference; the rol
   );
   expect(plain?.title.text).toBe(tp("reservations.reference", { reference: shownReference("A3K2-8QXF") }));
   expect(plain?.rows.some((row) => row.testID === "handover-receipt-by")).toBe(false);
+  // The reference is the title then, not a row too.
+  expect(plain?.rows.some((row) => row.testID === "handover-receipt-reservation")).toBe(false);
   expect(plain?.meta.text).toBe(`2${NBSP}décembre à 14:10`);
 });
 

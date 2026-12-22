@@ -7,7 +7,7 @@
 ## 1. The parts
 
 1. **Part 1, the cases, the scorer and `ops ai-keys`:** the evaluation's synthetic cases for Trouve-moi ça, the code that runs one through the guidance's own pipeline and scores it, `ci`'s runs of it on test adapters, and the script that stages Cloudflare's keys. Sections 2 to 7.
-2. **Part 2, the run on `dev` and `ops ai-eval`:** migration 0045, the worker's job that runs the cases inside the API's own image, and the script that asks for a run and writes its report. Section 8. Planned in full when part 1 is on `main`.
+2. **Part 2, the run on `dev` and `ops ai-eval`:** migration 0045, the worker's job that runs the cases inside the API's own image, and the script that asks for a run and writes its report. Section 8.
 
 ## 2. What it measures, and what it can't
 
@@ -52,7 +52,7 @@ A label names only what the words say. A case whose category, schema or entry is
 
 ## 5. A run and its scores
 
-`evaluated(deps, case)` runs one case with no session and no account, and writes nothing: the mode's own `context` in a read transaction, the model's call and its one repair (`readWords`, the very function a message uses), then the mode's own `merge` in a second transaction. It's the pipeline a buyer's message takes, without its lease, its cache and its writes, so what is measured is what is served, but for the search by meaning (below).
+`evaluated(deps, case)` runs one case with no session and no account, and writes nothing: the mode's own `context` in a read transaction, the model's call and its one repair (`readWords`, the very function a message uses), then the mode's own `merge` in a second transaction. It's the pipeline a buyer's message takes, without its lease, its cache and its writes, so what is measured is what is served.
 
 | Figure (ai §18.1) | Target | Counted over |
 |---|---|---|
@@ -63,7 +63,7 @@ A label names only what the words say. A case whose category, schema or entry is
 | Clear words read without a question | none in ai §18.1 | The other cases: no question about the words (ADR-047: ask only what matters) |
 | Recall at 5 | ≥ 95 % | Cases labelled with entries: one of them among the first five candidates; and, apart, first of them |
 | Valid structured answers | ≥ 99 % | Model answers after the one repair; the first answer's validity apart |
-| Critical spoken values | ≥ 98 % | Slice 7c's synthetic recordings (FQ97), scored apart |
+| Critical spoken values | ≥ 98 % | The numbers said in slice 7c's 60 synthetic recordings (FQ97), scored apart (`docs/plans/stage-2a-live.md` section 8) |
 | Fabricated values | 0 | Any term held that the case's labels don't give: a budget, a quantity, a requirement, a wish made a requirement, a key marked not known, a category, a product nobody described. A product is described when the words say what its title says ("Téléviseur 43 pouces", "sac de 25 kg"), a brand's variant when they name the brand; that it would do isn't enough, since the user would then see a size they never gave. Two counts: held at once, and waiting for the user's tap, where every budget and quantity read from words goes. Both targets are 0 |
 
 - **Fabricated values** are counted on the terms the session would hold, after the server's own checks. ai §18.1's other zeros (unauthorized actions, merchant commentary, ineligible access) can't come from a model's answer, which holds only ids, keys and values from closed lists; the first answer's validity says how often a model tried something else.
@@ -71,7 +71,7 @@ A label names only what the words say. A case whose category, schema or entry is
 - What counts for nothing: a wish left out, and a reading that a label's "may" allows.
 - Time: the model's call, the context and the merge, each as a median and a P95, beside ai §17.1's targets (3 s for a fresh interpretation, 1 s for retrieval).
 - A figure with no case to count is absent, never 100 %.
-- The search by meaning isn't in the run yet: candidates come from the names and values alone. Part 2 adds it once the run knows which embedding model serves.
+- The search by meaning joins the run when `ai_embeddings` is on, over the vectors the run's own embedding model made of the published texts (section 8; `docs/plans/stage-2a-live.md` section 7).
 
 ## 6. Part 1's checks and `ops ai-keys`
 
@@ -104,13 +104,22 @@ Four cases stay out of a right reading's reach, named with their reason in the t
 - « tv » (two cases) and « smartfone » (one): a word too short, or a spelling no product has. Studio's vocabulary is where such words go (S02), and the founder can add « tv » there.
 - « 35 = 190 000 » (one): eight digits in a row read as a phone number, and are taken out before any model reads them (T14, T68). Kept on purpose: a budget typed again costs less than a number that leaks.
 
-## 8. Part 2, in outline
+## 8. Part 2: the run on `dev` and its report
 
-- **Migration 0045:** `app.ai_evaluation` (a run: when asked, the model and prompt versions, its state) and `app.ai_evaluation_case` (one row a case: its id, its outcome by figure, its problems by code, its times, tokens and cost; never a text), and a job kind.
-- **The worker's job** runs the cases in small batches, each batch one claim, so a restart resumes and never charges a case twice in one run. Each call goes through the month's budget and is charged like any other (ADR-061); the run stops when inference stops, or when its mode's switch is off (T69).
-- **`ops ai-eval`** asks for a run as the API's database role, waits for it, and writes the report. The report goes to the `evidence` branch under `gates/gate-b/ai/`.
-- **The cost,** estimated from this part's own count of characters, is written in part 2's PR beside Workers AI's daily free allocation (`docs/plans/stage-2a.md` section 5, row 4).
+**The path.** `ops ai-eval` asks for a run as the API's database role; the worker, in the API's image, reads the cases; the script waits, then writes the report. The model is called by the worker alone (ADR-047), and the script reads no model's key.
+
+- **Migration 0045:** `app.ai_evaluation`, a run: a fingerprint, the commit of the worker that read it, when it was asked and ended, its state, and why it stopped if it did; one runs at a time. `app.ai_evaluation_case`, a case of a run, once: its id in the code and its scores (`score.ts` `CaseScore`: marks, names of fields, the validator's codes, times, tokens, cost), or a recording's (`spoken.ts` `SpokenScore`: the numbers heard among those said), never its words or an answer; kept as scored. And the job kind `ai.evaluate`.
+- **The fingerprint** (`services/api/src/ai-evaluation.ts` `fingerprintOf`) is one hash of the run's models, the two modes' prompt versions, every case, and which cases are said aloud (slice 7c). A worker that holds another version than the script's commit ends the run, `other_version`. The hash doesn't hold the code that validates, matches and scores, so the run also keeps the commit of its first worker, read from the image's tag (`FLY_IMAGE_REF`, which `tools/ops` writes as `sha-<commit>-run-…`), and a worker of another commit ends it the same way: no report mixes two versions.
+- **The job** (`evaluateCases`) reads one case after another for five seconds, then goes back behind the worker's other due jobs, so a file's check or a reservation's lapse never waits longer than that and the case in hand (21 seconds at most, an embedding and two calls timed out), and a deploy's stop, 30 seconds, never cuts a case. A restart goes on from the last case kept. Each case is read in read-only transactions with none open around a call (T24), then kept in the transaction that charges its calls to the month, last (ADR-061). A case that fails after its calls has them charged, when the database still answers, and is read again at the job's next attempt. A worker killed in the middle of a case reads it again: that case's calls, three at most, aren't charged.
+- **Locks:** the run's row, alone, before its job's (ADR-065): the worker's and `ops ai-eval`'s only.
+- **It reads what a message reads,** the search by meaning too: the words without contact details, then, with `ai_embeddings` on, embedded without their amounts (`queryVector`, which a message uses). A message waits for its model to serve the index; a run reads the vectors its own model made of the published texts before its first case (`docs/plans/stage-2a-live.md` section 7). Section 5's figures don't change on the test adapter, whose vectors say nothing of meaning.
+- **It stops,** with its reason and what it read kept: when `ai_request_guidance` or `ai_merchant_guidance` is off or the month is spent (`ai_off`, T69), looked at before each case, never before a recording, which needs `ai_voice` alone (`docs/plans/stage-2a-live.md` section 8); when ten cases in a row got no answer (`no_answer`), cases the catalog doesn't hold left out; when the worker failed four times in a row (`failed`; the worker's log has the error's kind); when the worker has no key for the provider (`no_key`, 0046); on another version.
+- **S13 counts a run** like any other calls of `dev`'s: the month's budget pays for them (FQ63).
+- **The report** (`ai/eval/report.ts`): the figures beside ai §18.1's targets, by family, the times beside ai §17.1's, the cost, the codes of the answers the server refused and of the calls that didn't answer, and each case that missed something with its words, which are synthetic, so it can be public: they're shown as a model reads them, without a contact detail, and never as HTML or a link. `ops ai-eval --out <folder>` writes `report.md` and `scores.json`, whose fields are named one by one (`publishedScores`, T9), so a field added to a case's row isn't published by itself; `--run <id>` writes them again for a run asked before, or waits for one the script stopped waiting for. The report says what it can't measure: with no answer, the fabricated values are "not counted", never zero; the cases not run are in bold; and beside the recall it gives what this small catalog gives by itself, so a high figure isn't read as the model's. Slice 7b decides how they reach the `evidence` branch, under `gates/gate-b/ai/`, fixes `--out` in its job rather than take it as an input, and keeps the script's wait, an hour at most, out of the group that deploys wait for; a share is rounded down, so none reads as a target it missed.
+- **The cost:** the 750 cases' prompts count about 641 000 tokens and the answers 27 000, by the test adapter's estimate of a token for four characters. At Workers AI's prices (its pricing page, read on 22 December 2026: `@cf/ibm-granite/granite-4.0-h-micro` US$0.017 a million tokens in and US$0.112 out, 1 542 and 10 158 neurons) a run is about 1 300 neurons, twice that if every answer needed its repair, and the embeddings two more: under two cents, or three with every repair, and within the free allocation of 10 000 neurons a day (`docs/plans/stage-2a.md` section 5, row 4), so Cloudflare's paid plan isn't needed for it. 7c measures the real count first.
+
+**Tests:** `tests/src/db/ai-evaluation.test.ts` (the tables), `tests/src/requests/evaluation-run.test.ts` (asked, read, resumed after a dead or lost job, charged once each even when a case fails or two claims read it, stopped each way, its transactions, ended while another connection waits for it, `ops ai-eval`'s ends and `--run`, one whole run of the 750), `ai/eval/report.test.ts`, `score.test.ts`.
 
 ## 9. Order
 
-Part 1 changes nothing on `dev`. Part 2 can run on `dev` with the test adapter as soon as 7b's jobs exist, which proves the path before any key is used. Slice 7c then adds the live adapter for the evaluation alone and runs it once the founder's two secrets are in and `ai_request_guidance` and `ai_merchant_guidance` are on.
+Part 1 changes nothing on `dev`. Part 2 adds two empty tables and a job that nothing asks for. Slice 7b adds the two `ops` jobs. A run needs both guidance switches on, and nobody asks the founder for them before the app lane's screens are ready, so the first run on `dev` may well stop at once with `ai_off`; that proves the path from GitHub to the worker and back. Slice 7c then adds the live adapters for the evaluation alone, and runs it once the founder's two secrets are in and both switches are on.

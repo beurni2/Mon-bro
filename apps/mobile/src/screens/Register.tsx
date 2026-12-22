@@ -44,7 +44,7 @@ import {
   type PhotoCardProps,
 } from "./Attachments.tsx";
 import { CityPicker, type City, type PickerWords, type Place } from "./Places.tsx";
-import { Dock, ProStalePanel, type ProStale } from "./Pro.tsx";
+import { Dock, ProStalePanel, RoleLine, type ProStale } from "./Pro.tsx";
 
 export type { City, Place };
 
@@ -91,6 +91,7 @@ export function Problems({ stopped, refusal, id = "register" }: Pick<Shared, "st
       {stopped && title ? (
         <FailurePanel
           tone="stopped"
+          look="outlined"
           icon={stopped.kind === "offline" ? "offline" : "warning"}
           title={title}
           retry={{ label: tp("stopped.retry"), onPress: stopped.retry, testID: `${id}-retry` }}
@@ -383,6 +384,8 @@ export type BranchStepProps = Shared & {
    * bar, titled "Ajouter une boutique", with one action, "Ajouter la boutique", and nothing of the
    * application (built from F22, new copy). */
   further?: boolean | undefined;
+  /** The owner's roles, first on a further branch's form (handoff 4's part 6, F49). */
+  role?: string | undefined;
   /** A further branch's name ("Nom commercial", as F40), first in its form. */
   name?: string | undefined;
   onName?: ((text: string) => void) | undefined;
@@ -438,6 +441,7 @@ export function BranchStep(props: BranchStepProps) {
     >
       {props.further ? (
         <>
+          <RoleLine role={props.role} />
           <Txt variant="title">{tp("storefront.addBranch")}</Txt>
           <TextField
             label={tp("storefront.name")}

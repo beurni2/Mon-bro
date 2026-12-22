@@ -560,6 +560,20 @@ describe("test-codes", () => {
   });
 });
 
+describe("ai-eval", () => {
+  it("refuses a run without a folder for its report, or an id that isn't a run's, before it connects", async () => {
+    for (const [args, message] of [
+      [[], "ai-eval: --out takes the folder the report goes in"],
+      [["--out", ""], "ai-eval: --out takes the folder the report goes in"],
+      [["--out", "ai", "--run", "'; DROP"], "ai-eval: --run takes a run's id, aev_…"],
+    ] as const) {
+      const result = await run("ai-eval", [...args]);
+      expect(result.error?.message).toBe(message);
+      expect(result.connected).toEqual([]);
+    }
+  });
+});
+
 describe("ai-keys", () => {
   const SEARCH = `https://api.cloudflare.com/client/v4/accounts/${ENV.CLOUDFLARE_ACCOUNT_ID}/ai/models/search?per_page=1`;
   const BOTH = [ENV.CLOUDFLARE_ACCOUNT_ID, ENV.CLOUDFLARE_AI_TOKEN];

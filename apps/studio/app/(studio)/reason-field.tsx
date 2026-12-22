@@ -15,6 +15,7 @@ export function ReasonField({
   placeholder,
   value,
   required,
+  readOnly = false,
   invalid,
   onChange,
   onBlur,
@@ -27,6 +28,8 @@ export function ReasonField({
   readonly placeholder: string;
   readonly value: string;
   readonly required: boolean;
+  /** Sent and still without an answer: read, no longer typed (part 7's F56). */
+  readonly readOnly?: boolean;
   readonly invalid: boolean;
   readonly onChange: (value: string) => void;
   readonly onBlur: () => void;
@@ -42,6 +45,7 @@ export function ReasonField({
         rows={3}
         maxLength={REASON_MAX}
         required={required}
+        readOnly={readOnly}
         className={invalid ? "reason-field invalid" : "reason-field"}
         placeholder={placeholder}
         aria-invalid={invalid}

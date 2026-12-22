@@ -63,13 +63,13 @@ test("handoff 2's D5: confirming pickups reads as F20's three lines, granted or 
   expect(notGrantedWords([...CAPABILITIES])).toEqual([]);
 });
 
-test("a member is named by their name once they have one, else by their number's last two digits", () => {
+test("a member is named by their name once they have one, else by their number's last two digits, never broken over two lines", () => {
   expect(memberName({ display_name: "Awa", phone_suffix: "27" })).toEqual({ text: "Awa", spoken: "Awa" });
   expect(memberName({ display_name: "  ", phone_suffix: "27" })).toEqual({
-    text: "+226 •• •• •• 27",
+    text: "+226\u00A0••\u00A0••\u00A0••\u00A027",
     spoken: "Numéro finissant par 27",
   });
-  expect(memberName({ phone_suffix: "05" }).text).toBe("+226 •• •• •• 05");
+  expect(memberName({ phone_suffix: "05" }).text).toBe("+226\u00A0••\u00A0••\u00A0••\u00A005");
 });
 
 test("only manage_staff opens the team", () => {

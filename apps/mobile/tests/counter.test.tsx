@@ -13,12 +13,15 @@
 // - any other role reads M03 / Accès refusé and asks the server nothing (T20).
 import { formatAmount } from "@monbro/domain/format";
 import { router as navigation } from "expo-router";
+import { AccessibilityInfo } from "react-native";
 import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
 
 import { queryClient } from "../src/api/client.ts";
 import { keys } from "../src/api/keys.ts";
 import type { ShopPurchases } from "../src/api/purchases.ts";
 import { tp } from "../src/copy/index.ts";
+import { shownReference, spokenReference } from "../src/ui/reference.ts";
+import { ROOM } from "../src/ui/Txt.tsx";
 import {
   addMerchant,
   app,
@@ -108,6 +111,17 @@ const badge = (testID: string) =>
     .replace(/\s+/gu, " ")
     .trim();
 
+/** The product each purchase here is, as the counter names it (tests/fake-api.ts's reservation). */
+const TITLE = "Hisense 43″ Smart TV Wi-Fi";
+const PRODUCT_LINE = "43 pouces · Smart TV · Wi-Fi · Neuf · quantité 1";
+
+/** The phone's seconds going by, one at a time, as a countdown reads them. */
+async function tick(seconds: number) {
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(seconds * 1000);
+  });
+}
+
 const redeemed = (purchaseId: string) => sent("POST", `/v1/purchases/${purchaseId}/redeem`);
 
 /** Fills M17 as the cashier would: the code (pasted with spaces), the receipt number, the tick. */
@@ -135,7 +149,8 @@ test("a cashier's Ventes is M16: to hand over, handed over and held, each as F30
   expect(badge(`${card}-state`)).toBe(tp("counter.badges.ready"));
   expect(screen.getByTestId(`${card}-amount`)).toHaveTextContent(`${tp("reservations.due")}${formatAmount(125_000)}`);
   expect(screen.getByTestId(`${card}-time`)).toHaveTextContent("Échéance · 9 décembre à 14 h");
-  expect(screen.getByText("43 pouces · Smart TV · Wi-Fi · Neuf · quantité 1")).toBeTruthy();
+  // The answer's product: its attributes, its condition, the quantity (part 6's F39).
+  expect(screen.getByText(PRODUCT_LINE)).toBeTruthy();
   expect(screen.queryByTestId("counter-card-pur_done")).toBeNull();
   expect(screen.queryByTestId("counter-card-pur_held")).toBeNull();
   expect(screen.queryByTestId("counter-card-pur_lapsed")).toBeNull();
@@ -180,11 +195,18 @@ test("a cashier's Ventes is M16: to hand over, handed over and held, each as F30
 test("« Ouvrir cette réservation » opens M17, which waits for six digits, the receipt number and the tick, then hands over once", async () => {
   awa();
   as(["cashier"], ["confirm_pickups"]);
-  at(BRANCH, "pur_ready");
+  const { reference } = at(BRANCH, "pur_ready");
   await open();
   await press("counter-card-pur_ready-open");
   expect(screen).toHavePathname("/pro/ventes/remise");
   expect(await screen.findByTestId("handover")).toBeTruthy();
+  // The order in one paragraph, read letter by letter where the reference is.
+  expect(screen.getByTestId("handover-head")).toHaveTextContent(
+    tp("counter.handover.head", { reference: shownReference(reference), title: TITLE, line: PRODUCT_LINE }),
+  );
+  expect(screen.getByTestId("handover-head").props.accessibilityLabel).toBe(
+    tp("counter.handover.head", { reference: spokenReference(reference), title: TITLE, line: PRODUCT_LINE }),
+  );
   expect(screen.getByTestId("handover-due-amount")).toHaveTextContent(formatAmount(125_000));
   expect(screen.getByTestId("handover-paid-online")).toHaveTextContent(
     `${tp("counter.handover.paidOnline")}${formatAmount(0)}`,
@@ -225,6 +247,10 @@ test("« Ouvrir cette réservation » opens M17, which waits for six digits, the
   expect(screen.getByTestId("handover-receipt-title")).toHaveTextContent(tp("counter.receipt.done"));
   expect(screen.getByTestId("handover-receipt-number")).toHaveTextContent(
     tp("counter.receipt.number", { number: "A-3218" }),
+  );
+  // The shop's number is the title, so the reservation's reference is the first row (F40).
+  expect(screen.getByTestId("handover-receipt-reservation")).toHaveTextContent(
+    `${tp("counter.receipt.reservation")}${ROOM}${shownReference(reference)}`,
   );
   expect(screen.getByTestId("handover-receipt-counter")).toHaveTextContent(formatAmount(125_000), { exact: false });
   expect(screen.getByTestId("handover-receipt-by")).toHaveTextContent(tp("roles.cashier"), { exact: false });
@@ -526,7 +552,7 @@ test("another tab chosen forgets the code and the tick (T13); the receipt number
   expect(JSON.stringify(screen.toJSON())).not.toContain(PICKUP_CODE);
 });
 
-test("too many tries: the wait, and the same code typed again goes under the same key (T54)", async () => {
+test("too many tries: the wait counts down and holds the form, then the same code goes under the same key (F43, T54)", async () => {
   awa();
   as(["cashier"], ["confirm_pickups"]);
   at(BRANCH, "pur_ready");
@@ -534,13 +560,44 @@ test("too many tries: the wait, and the same code typed again goes under the sam
   expect(await screen.findByTestId("handover")).toBeTruthy();
   await fill();
   reply(`POST /v1/purchases/pur_ready/redeem`, refusal(429, "RATE_LIMITED", { retry_after_seconds: 42 }));
+  const say = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
+  say.mockClear();
   await press("handover-confirm");
-  expect(screen.getByTestId("handover-notice")).toHaveTextContent(/Trop d’essais pour cette remise/u);
+  expect(screen.getByTestId("handover-notice")).toHaveTextContent(/^Trop d’essais pour cette remise\. .* 00:42\.$/u);
   expect(screen.getByTestId("handover-code").props.value).toBe("");
+  // Until the server's wait has ended, no code can be typed and nothing goes.
+  expect(screen.getByTestId("handover-code").props.editable).toBe(false);
+  await tick(10);
+  expect(screen.getByTestId("handover-notice")).toHaveTextContent(/ 00:32\.$/u);
+  // A screen reader hears why the form waits, once: never each second.
+  expect(say.mock.calls.map(([words]) => words)).toEqual([expect.stringMatching(/^Trop d’essais.* 00:42\.$/u)]);
+  await press("handover-confirm");
+  expect(redeemed("pur_ready")).toHaveLength(1);
+  await tick(33);
+  expect(screen.queryByTestId("handover-notice")).toBeNull();
+  expect(screen.getByTestId("handover-code").props.editable).toBe(true);
+  // The receipt number and the tick stayed.
+  expect(screen.getByTestId("handover-receipt").props.value).toBe("A-3218");
   await type("handover-code", PICKUP_CODE);
   await press("handover-confirm");
   const [first, second] = redeemed("pur_ready");
   expect(second?.key).toBe(first?.key);
+  expect(await screen.findByTestId("handover-receipt")).toBeTruthy();
+});
+
+test("too many tries with no wait given: said, and nothing is held", async () => {
+  awa();
+  as(["cashier"], ["confirm_pickups"]);
+  at(BRANCH, "pur_ready");
+  await open(`/pro/ventes/remise?id=pur_ready`);
+  expect(await screen.findByTestId("handover")).toBeTruthy();
+  await fill();
+  reply(`POST /v1/purchases/pur_ready/redeem`, refusal(429, "RATE_LIMITED"));
+  await press("handover-confirm");
+  expect(screen.getByTestId("handover-notice")).toHaveTextContent(/Trop d’essais pour cette remise/u);
+  expect(screen.getByTestId("handover-code").props.editable).toBe(true);
+  await type("handover-code", PICKUP_CODE);
+  await press("handover-confirm");
   expect(await screen.findByTestId("handover-receipt")).toBeTruthy();
 });
 

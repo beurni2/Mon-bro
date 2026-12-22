@@ -245,8 +245,6 @@ export const labCatalog = {
       uncovered: 0,
     },
   ],
-  /** M11-comptage-etat: an article held in neither condition, which the catalog allows new and used. */
-  unheld: { label: "Hisense 43″ Smart TV Wi-Fi" },
   /** F34's proposal, its variant still to say; Mes propositions' three. */
   proposed: {
     category_id: "cat_alimentation",
@@ -853,6 +851,15 @@ const leadBase = {
   requirements: leadRequirements,
   matches: [leadMatch],
 };
+const leadCard = (id: string, reference: string, title: string, more: object) => ({
+  ...leadBase,
+  id,
+  reference,
+  title,
+  requirements: [],
+  matches: [],
+  ...more,
+});
 const leadDetail = {
   ...leadBase,
   revision: 1,
@@ -890,28 +897,18 @@ const leadOffer = {
 export const labLeads = {
   registrations: labProducts.registered,
   serverTime: "2026-12-02T09:30:00.000Z",
-  /** F16's card, and the list's other cards in their states (built from components). */
+  /** F16's card: open, nothing sent yet. */
   list: [{ ...leadBase, title: "Téléviseur 43 pouces" }],
+  /** Part 6's F09: what each lead is now on its badge. The frame names the registration that matched on
+   * the first card alone (the sample shop has no other television), so the others carry none. */
   states: [
-    { ...leadBase, title: "Téléviseur 43 pouces" },
-    { ...leadBase, id: "int_tv50", reference: "M4QA-7WZE", title: "Téléviseur 50 pouces", offerState: "sent" as const },
-    {
-      ...leadBase,
-      id: "int_tv32",
-      reference: "B9DK-3TSN",
-      title: "Téléviseur 32 pouces",
-      offerState: "to_reconfirm" as const,
-      quantity: 2,
-    },
-    { ...leadBase, id: "int_tv55", reference: "H6PX-2CRV", title: "Téléviseur 55 pouces", state: "paused" as const },
-    {
-      ...leadBase,
-      id: "int_tv40",
-      reference: "Z8LF-5GUY",
-      title: "Téléviseur 40 pouces",
+    { ...leadBase, title: "Téléviseur 43 pouces", offerState: "sent" as const },
+    leadCard("int_tv32", "B9DK-3TSN", "Téléviseur 32 pouces", { offerState: "to_reconfirm" as const, quantity: 2 }),
+    leadCard("int_tv55", "H6PX-2CRV", "Téléviseur 55 pouces", { state: "paused" as const }),
+    leadCard("int_tv40", "Z8LF-5GUY", "Téléviseur 40 pouces", {
       state: "ended" as const,
       offerState: "ended" as const,
-    },
+    }),
   ],
   /** F17: open, nothing sent yet. */
   open: leadDetail,
@@ -971,11 +968,9 @@ export const labOffers = {
   },
   declined: { ...leadOffer, state: "declined" as const },
   withdrawn: { ...leadOffer, state: "withdrawn" as const },
-  expired: {
-    ...leadOffer,
-    state: "expired" as const,
-    validUntil: "2026-12-02T09:00:00.000Z",
-  },
+  /** Part 6's F17: a few minutes after 4 December at 18 h, its request still open. */
+  expired: { ...leadOffer, state: "expired" as const, serverTime: "2026-12-04T18:05:00.000Z" },
+  expiredLead: { ...labLeads.answered, serverTime: "2026-12-04T18:05:00.000Z" },
   list: [
     offerCard("off_tv43", "sent", "2026-12-02T09:20:00.000Z"),
     offerCard("off_tv32", "to_reconfirm", "2026-12-02T08:55:00.000Z", {
@@ -1047,6 +1042,7 @@ const theirOffer = (
   revisedAt: null as string | null,
   previous: null as (ReturnType<typeof theirTerms> & { version: number; quantity: number | null }) | null,
   threadId: null as string | null,
+  storefrontId: `bq_${branch.id}` as string | null,
 });
 const hisenseOffer = theirOffer(
   "off_tv43_wend",
@@ -1138,6 +1134,7 @@ const benReservation = {
   pickup: wendPickup,
   standing: "active" as "active" | "suspended",
   threadId: "thr_tv43_wend" as string | null,
+  storefrontId: `bq_${wendPissy.id}` as string | null,
   purchaseId: "pur_tv43_wend",
   serverTime: "2026-12-02T14:05:00.000Z",
 };
@@ -1293,6 +1290,188 @@ export const labReceipt = {
       fees: [{ label: "Installation et réglage du téléviseur", amount: 5_000 }],
       total: 130_000,
       paidAtCounter: 130_000,
+    },
+  },
+};
+/** B31 · La boutique (slice 9), as handoff 3's part 1 F56 to F59 draw it: Maison Awa's Gounghin branch,
+ * open from Monday to Saturday, and its Pissy one; the prices of the day (F56) and what the frames say
+ * of prices and stock wait for Stage 3. */
+const awaFront = {
+  public_id: "bq_awa_gounghin",
+  business_name: "Maison Awa",
+  name: "Maison Awa",
+  locality: { id: "loc_ouagadougou", name: "Ouagadougou" },
+  zone: { id: "zone_gounghin", name: "Gounghin" },
+  address: "Gounghin · Ouagadougou",
+  hours: (["monday", "tuesday", "wednesday", "thursday", "friday", "saturday"] as const).map((day) => ({
+    day,
+    opens: "08:00",
+    closes: "18:00",
+  })),
+  category_ids: ["cat_electronique", "cat_maison"],
+  standing: "verified" as "verified" | "restricted" | "closed",
+};
+const awaPissyShop = { publicId: "bq_awa_pissy", name: "Maison Awa", zone: "Pissy", standing: "verified" as const };
+const awaGounghinShop = {
+  publicId: "bq_awa_gounghin",
+  name: "Maison Awa",
+  zone: "Gounghin",
+  standing: "verified" as const,
+};
+const awaShop = { front: awaFront, others: [awaPissyShop], serverTime: "2026-12-02T08:40:00.000Z" };
+export const labShop = {
+  shop: awaShop,
+  /** F57: the Pissy branch, reached from Gounghin's page. */
+  other: {
+    ...awaShop,
+    front: {
+      ...awaFront,
+      public_id: "bq_awa_pissy",
+      zone: { id: "zone_pissy", name: "Pissy" },
+      address: "Pissy · Ouagadougou",
+    },
+    others: [awaGounghinShop],
+  },
+  /** « Changer de succursale » pressed: a second branch welcomes no buyer for now. */
+  several: {
+    ...awaShop,
+    others: [
+      awaPissyShop,
+      { publicId: "bq_awa_tampouy", name: "Maison Awa", zone: "Tampouy", standing: "closed" as const },
+    ],
+  },
+  /** F58: Sunday 6 December. */
+  sunday: { ...awaShop, serverTime: "2026-12-06T14:00:00.000Z" },
+  closed: { ...awaShop, front: { ...awaFront, standing: "closed" as const } },
+  restricted: { ...awaShop, front: { ...awaFront, standing: "restricted" as const } },
+  categories: "Électronique · Maison",
+  review: {
+    id: "rev_awa_a",
+    ratings: { priceCompliance: 5, accuracy: 5, availability: 4, service: 5, collection: 4 },
+    text: "Produit conforme, retrait bien organisé.",
+    month: "2026-11",
+    response: "Merci pour votre retour.",
+  },
+};
+
+/** B30 / Assistance (slice 10), as handoff 3's part 1 F51 to F55 draw it: at Wend Électronique's counter
+ * on 3 December, the television shown isn't the one Ben reserved. He opens a case at 11:10, its photo
+ * arrives at 11:15, Mon Bro takes it at 11:30, cancels the reservation at 12:30 with nothing paid, and
+ * he appeals at 13 h. Built from components: the case just sent, the appeal answered at 16 h, and a
+ * case that ends with the pickup allowed again until 5 December. In the shape src/api/support.ts keeps. */
+const benStatement = "Le produit présenté ne correspond pas à l’offre. Je n’ai pas accepté la remise.";
+const benSteps: {
+  kind:
+    | "opened"
+    | "evidence_added"
+    | "buyer_message"
+    | "taken"
+    | "support_message"
+    | "resolved"
+    | "appealed"
+    | "appeal_answered";
+  at: string;
+  text: string | null;
+  photos: number;
+}[] = [
+  { kind: "opened", at: "2026-12-03T11:10:00.000Z", text: benStatement, photos: 0 },
+  { kind: "evidence_added", at: "2026-12-03T11:15:00.000Z", text: null, photos: 1 },
+  { kind: "taken", at: "2026-12-03T11:30:00.000Z", text: null, photos: 0 },
+  {
+    kind: "support_message",
+    at: "2026-12-03T11:32:00.000Z",
+    text: "Nous avons demandé les précisions nécessaires à la boutique.",
+    photos: 0,
+  },
+  { kind: "resolved", at: "2026-12-03T12:30:00.000Z", text: null, photos: 0 },
+  { kind: "appealed", at: "2026-12-03T13:00:00.000Z", text: null, photos: 0 },
+  { kind: "appeal_answered", at: "2026-12-03T16:00:00.000Z", text: null, photos: 0 },
+];
+const benCase = {
+  id: "cas_tv43_wend",
+  reference: "C2XL-9PDF",
+  kind: "pickup_problem" as const,
+  state: "open" as "open" | "in_review" | "resolved" | "appealed",
+  subject: {
+    type: "reservation" as "reservation" | "purchase" | "intent",
+    id: benReservation.id,
+    reference: benReservation.reference as string | null,
+    title: hisenseModel.title,
+    branch: { name: wendPissy.name, zone: wendPissy.zone } as { name: string; zone: string } | null,
+  },
+  statement: benStatement,
+  photos: 0,
+  onHold: true,
+  history: benSteps.slice(0, 1),
+  resolution: null as {
+    outcome: "hold_lifted" | "reservation_cancelled" | "closed";
+    message: string;
+    decidedAt: string;
+    newDeadline: string | null;
+    money: { paidOnline: number; paidAtCounter: number; refundDue: number } | null;
+  } | null,
+  appeal: null as { statement: string; sentAt: string; answer: string | null; answeredAt: string | null } | null,
+  openedAt: "2026-12-03T11:10:00.000Z",
+  serverTime: "2026-12-03T11:12:00.000Z",
+};
+const benResolved = {
+  ...benCase,
+  state: "resolved" as const,
+  photos: 1,
+  onHold: false,
+  history: benSteps.slice(0, 5),
+  resolution: {
+    outcome: "reservation_cancelled" as const,
+    message: "Le produit ne correspondait pas à l’offre. L’achat n’a pas été remis.",
+    decidedAt: "2026-12-03T12:30:00.000Z",
+    newDeadline: null,
+    money: { paidOnline: 0, paidAtCounter: 0, refundDue: 0 },
+  },
+  serverTime: "2026-12-03T12:35:00.000Z",
+};
+const benAppeal = {
+  statement: "Je souhaite que les différences avec l’offre soient réexaminées.",
+  sentAt: "2026-12-03T13:00:00.000Z",
+  answer: null as string | null,
+  answeredAt: null as string | null,
+};
+export const labSupport = {
+  text: benStatement,
+  opened: benCase,
+  review: {
+    ...benCase,
+    state: "in_review" as const,
+    photos: 1,
+    history: benSteps.slice(0, 4),
+    serverTime: "2026-12-03T11:35:00.000Z",
+  },
+  precision: "La boutique m’a présenté un modèle sans Wi-Fi.",
+  resolved: benResolved,
+  appealText: benAppeal.statement,
+  appealed: {
+    ...benResolved,
+    state: "appealed" as const,
+    history: benSteps.slice(0, 6),
+    appeal: benAppeal,
+    serverTime: "2026-12-03T13:05:00.000Z",
+  },
+  answered: {
+    ...benResolved,
+    history: benSteps,
+    appeal: {
+      ...benAppeal,
+      answer: "Nous avons réexaminé ton dossier : la décision est maintenue. Aucun paiement n’a été fait.",
+      answeredAt: "2026-12-03T16:00:00.000Z",
+    },
+    serverTime: "2026-12-03T16:05:00.000Z",
+  },
+  lifted: {
+    ...benResolved,
+    resolution: {
+      ...benResolved.resolution,
+      outcome: "hold_lifted" as const,
+      message: "La boutique a retrouvé le modèle réservé. Tu peux le vérifier et le retirer.",
+      newDeadline: "2026-12-05T18:00:00.000Z",
     },
   },
 };
@@ -1498,6 +1677,8 @@ export const labCounter = {
   board: [counterReady, counterCollected, counterHeld],
   /** The counter's search: the one to hand over, found by its reference. */
   found: counterReady,
+  /** A reference no purchase of the branch has (part 6's R07). */
+  missing: "W4M2-9KTC",
   /** M17: the polo in size M before its handover. */
   ready: atCounter,
   /** F35: handed over at 14 h 10 by the cashier, the shop's receipt A-3218. */

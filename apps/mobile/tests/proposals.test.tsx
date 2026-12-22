@@ -14,13 +14,15 @@
 // - another branch's proposal reads without a command (T20).
 import { dehydrate, onlineManager } from "@tanstack/react-query";
 import { router as navigation } from "expo-router";
-import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
+import { act, fireEvent, renderRouter, screen, within } from "expo-router/testing-library";
 
 import { asAnswered, persistOptions } from "../src/api/cache.ts";
 import { queryClient } from "../src/api/client.ts";
 import { keys } from "../src/api/keys.ts";
+import { ownCard } from "../src/api/products.ts";
 import { tp } from "../src/copy/index.ts";
 import { draftKindsFor, forgetDrafts, registerDraft } from "../src/pro/drafts.ts";
+import { cardOf, tooManyPro } from "../src/pro/ProductsFlow.tsx";
 import { keepProposal, restoreProposals } from "../src/pro/proposalDrafts.ts";
 import {
   addMerchant,
@@ -28,10 +30,12 @@ import {
   ben,
   checked,
   gounghin,
+  held,
   HISENSE,
   installFakeApi,
   photoOf,
   pissy,
+  pressBack,
   refusal,
   registered,
   removeFakeApi,
@@ -274,6 +278,26 @@ test("F12 checks the name, the category and each number on the phone, and sends 
     proposed: { pack: { count: 1, size: { value: 2.5, unit: "kg" } } },
     condition: "new",
   });
+});
+
+test("a close reference already in Mes produits: « Mes produits » keeps the form under it, its words still there on Back (R06)", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  registered(BRANCH, HISENSE, { condition: "new" });
+  signIn();
+  await renderRouter(app, { initialUrl: "/pro/boutique/produits/proposer?nom=Smart%20TV&categorie=cat_tv" });
+  await fireEvent.changeText(await screen.findByTestId("propose-model"), "50EX2");
+  await settle();
+  await fireEvent.press(await screen.findByTestId(`propose-near-choose-${HISENSE.id}`));
+  await fireEvent.press(await screen.findByTestId("products-condition-new"));
+  await fireEvent.press(await screen.findByTestId("products-variant-products"));
+  expect(await screen.findByTestId("products")).toBeTruthy();
+  await act(() => {
+    navigation.back();
+  });
+  await act(() => {
+    navigation.back();
+  });
+  expect((await screen.findByTestId("propose-model")).props.value).toBe("50EX2");
 });
 
 test("F12's close references are the variants found for the name in its category, each saying how it differs; choosing one opens F06, then F07 to register it", async () => {
@@ -574,6 +598,96 @@ test("withdrawing asks first; withdrawn, “Proposer à nouveau” opens F12 fil
   expect(checked("propose-consent")).toBe(false);
 });
 
+test("the withdrawal's question closes on Android's Back, the proposal kept and nothing sent; while the withdrawal is on its way, Back waits (F28)", async () => {
+  withProposal({ status: "submitted", version: 1, exchanges: [] });
+  const router = await openProposal();
+  await fireEvent.press(await screen.findByTestId("proposal-withdraw"));
+  expect(await screen.findByTestId("proposal-withdrawing")).toBeTruthy();
+  expect(await pressBack()).toBe(true);
+  expect(await screen.findByTestId("proposal-view")).toBeTruthy();
+  expect(router.getPathname()).toBe("/pro/boutique/produits/proposition");
+  expect(writesSent()).toEqual([]);
+
+  await fireEvent.press(screen.getByTestId("proposal-withdraw"));
+  const gate = held();
+  reply(`POST ${PROPOSALS}/cpr_tv/withdrawal`, gate.reply);
+  await fireEvent.press(await screen.findByTestId("proposal-withdraw-confirm"));
+  expect(await pressBack()).toBe(true);
+  expect(screen.getByTestId("proposal-withdrawing")).toBeTruthy();
+  await gate.release();
+  expect(await screen.findByTestId("proposal-withdrawn")).toBeTruthy();
+});
+
+test("Android's Back after a withdrawal nobody knows the end of closes the question, and the proposal is read again (T54)", async () => {
+  withProposal({ status: "submitted", version: 1, exchanges: [] });
+  await openProposal();
+  await fireEvent.press(await screen.findByTestId("proposal-withdraw"));
+  reply(`POST ${PROPOSALS}/cpr_tv/withdrawal`, lostAfterDone);
+  await fireEvent.press(await screen.findByTestId("proposal-withdraw-confirm"));
+  expect(await screen.findByTestId("proposal-withdraw-stopped")).toBeTruthy();
+  expect(await pressBack()).toBe(true);
+  expect(await screen.findByTestId("proposal-withdrawn")).toBeTruthy();
+});
+
+test("too many tries judge nothing: after a try nobody knows the end of, a withdrawal, an answer and a proposal keep their « Réessayer » and its key, with the wait said (T54)", async () => {
+  const limited = () => refusal(429, "RATE_LIMITED", { retry_after_seconds: 40 });
+  const lost = () => Promise.reject(new TypeError("Network request failed"));
+  const { proposal } = withProposal({ status: "submitted", version: 1, exchanges: [] });
+  await openProposal();
+  await fireEvent.press(await screen.findByTestId("proposal-withdraw"));
+  reply(`POST ${PROPOSALS}/cpr_tv/withdrawal`, lost, limited());
+  await fireEvent.press(await screen.findByTestId("proposal-withdraw-confirm"));
+  await fireEvent.press(await screen.findByTestId("proposal-withdraw-retry"));
+  expect(await screen.findByTestId("proposal-withdraw-refusal")).toHaveTextContent(tooManyPro(40));
+  expect(screen.getByTestId("proposal-withdraw-confirm").props.accessibilityState).toMatchObject({ disabled: true });
+  await fireEvent.press(screen.getByTestId("proposal-withdraw-retry"));
+  expect(await screen.findByTestId("proposal-withdrawn")).toBeTruthy();
+  const withdrawals = sent("POST", `${PROPOSALS}/cpr_tv/withdrawal`).map((call) => call.key);
+  expect(withdrawals).toHaveLength(3);
+  expect(new Set(withdrawals).size).toBe(1);
+
+  Object.assign(proposal, {
+    status: "needs_information",
+    version: 2,
+    exchanges: [{ kind: "request", message: ASKED, at: "2026-12-09T07:30:00.000Z" }],
+  });
+  await act(async () => {
+    await queryClient.refetchQueries();
+  });
+  await fireEvent.changeText(await screen.findByTestId("proposal-answer"), "La référence est 50EX2.");
+  reply(`POST ${PROPOSALS}/cpr_tv/answers`, lost, limited());
+  await fireEvent.press(screen.getByTestId("proposal-answer-send"));
+  await fireEvent.press(await screen.findByTestId("proposal-retry"));
+  expect(await screen.findByTestId("proposal-refusal")).toHaveTextContent(tooManyPro(40));
+  expect(screen.getByTestId("proposal-answer").props.editable).toBe(false);
+  expect(screen.getByTestId("proposal-retry")).toBeTruthy();
+
+  await act(() => {
+    navigation.replace("/pro/boutique/produits/proposer?nom=Smart%20TV&categorie=cat_tv");
+  });
+  expect(await screen.findByTestId("propose-attribute-ecran_pouces")).toBeTruthy();
+  reply(`POST ${PROPOSALS}`, lost, limited());
+  await fireEvent.press(screen.getByTestId("propose-send"));
+  await fireEvent.press(await screen.findByTestId("propose-retry"));
+  expect(await screen.findByTestId("propose-refusal")).toHaveTextContent(tooManyPro(40));
+  expect(screen.getByTestId("propose-product").props.editable).toBe(false);
+  await fireEvent.press(screen.getByTestId("propose-retry"));
+  expect(await screen.findByTestId("proposal-sent")).toBeTruthy();
+  const proposals = sent("POST", PROPOSALS).map((call) => call.key);
+  expect(proposals).toHaveLength(3);
+  expect(new Set(proposals).size).toBe(1);
+});
+
+test("a withdrawal refused for too many tries says the server's wait, never that the words are wrong", async () => {
+  withProposal({ status: "submitted", version: 1, exchanges: [] });
+  await openProposal();
+  await fireEvent.press(await screen.findByTestId("proposal-withdraw"));
+  reply(`POST ${PROPOSALS}/cpr_tv/withdrawal`, refusal(429, "RATE_LIMITED", { retry_after_seconds: 40 }));
+  await fireEvent.press(await screen.findByTestId("proposal-withdraw-confirm"));
+  expect(await screen.findByTestId("proposal-withdraw-refusal")).toHaveTextContent(tooManyPro(40));
+  expect(screen.getByTestId("proposal-withdraw-confirm").props.accessibilityState).toMatchObject({ disabled: false });
+});
+
 test("F15: approved and registered, the registration reads as Mes produits holds it, paused included", async () => {
   addMerchant("Maison Awa", [gounghin], "approved");
   const row = registered(BRANCH, HISENSE, { state: "paused", condition: "new" });
@@ -599,6 +713,48 @@ test("F15: approved and registered, the registration reads as Mes produits holds
   expect(router.getPathname()).toBe("/pro/boutique/produits");
 });
 
+test("the catalog's product a proposal became: its photo once read, and nothing said of one until then (F15, F25)", async () => {
+  const alt = "Téléviseur Hisense noir, de face";
+  world.entries = world.entries.map((one) =>
+    one.id === HISENSE.id
+      ? {
+          ...one,
+          image: {
+            id: "img_tv",
+            kind: "exact",
+            alt_text: alt,
+            sizes: [{ width: 320, url: "https://media.test/hisense.jpg" }],
+          },
+        }
+      : one,
+  );
+  const { proposal } = withProposal({
+    status: "accepted",
+    version: 3,
+    variant: { id: HISENSE.id, label: HISENSE.title },
+    registration: { outcome: "not_registered", reason: "no_consent" },
+  });
+  const gate = held();
+  reply(`GET /v1/catalog/entries/${HISENSE.id}`, gate.reply);
+  await openProposal();
+  const card = () => within(screen.getByTestId("proposal-summary"));
+  expect(await screen.findByTestId("proposal-unregistered")).toBeTruthy();
+  expect(card().getByText(HISENSE.title)).toBeTruthy();
+  expect(card().queryByLabelText(/^Photo du catalogue/u)).toBeNull();
+  await gate.release();
+  const kind = tp("products.photoKind.exact");
+  expect(await screen.findByLabelText(tp("products.photoSpokenOf", { alt, kind }))).toBeTruthy();
+
+  // Registered, before Mes produits is read: nothing said of its photo either.
+  reply(`GET /v1/branches/${BRANCH}/products`, held().reply);
+  Object.assign(proposal, { registration: { outcome: "registered", branch_product_id: "bpr_1" } });
+  await act(async () => {
+    await queryClient.refetchQueries({ queryKey: keys.merchant("mer_1") });
+  });
+  expect(await screen.findByTestId("proposal-registered")).toBeTruthy();
+  expect(card().queryByLabelText(/^Photo du catalogue/u)).toBeNull();
+});
+
 test("F15 not registered says why, and offers the product for the shop unless the role couldn't register it", async () => {
   withProposal({
     status: "matched",
@@ -610,6 +766,11 @@ test("F15 not registered says why, and offers the product for the shop unless th
   expect(await screen.findByTestId("proposal-unregistered")).toBeTruthy();
   expect(screen.getByText(tp("proposals.approved.matchedTitle"))).toBeTruthy();
   expect(screen.getByText(tp("proposals.approved.reasons.not_as_described"))).toBeTruthy();
+  // F25: the catalog's product it became, its title apart from its line, as Mes produits heads it.
+  const card = cardOf(ownCard(HISENSE as Parameters<typeof ownCard>[0]));
+  expect(card.line).not.toBe("");
+  expect(await screen.findByText(card.line)).toBeTruthy();
+  expect(within(screen.getByTestId("proposal-summary")).getByText(card.title)).toBeTruthy();
   await fireEvent.press(screen.getByTestId("proposal-choose"));
   expect(await screen.findByTestId("products-variant")).toBeTruthy();
   expect(router.getPathname()).toBe("/pro/boutique/produits/variante");
@@ -736,7 +897,10 @@ test("a withdrawal retried after a lost answer goes with the same key and is rec
   await fireEvent.press(await screen.findByTestId("proposal-withdraw"));
   reply(`POST ${PROPOSALS}/cpr_tv/withdrawal`, lostAfterDone);
   await fireEvent.press(await screen.findByTestId("proposal-withdraw-confirm"));
-  await fireEvent.press(await screen.findByTestId("proposal-withdraw-retry"));
+  // Nobody knows the end of the try: "Réessayer" sends it again, and the dock's button waits.
+  const retry = await screen.findByTestId("proposal-withdraw-retry");
+  expect(screen.getByTestId("proposal-withdraw-confirm").props.accessibilityState).toMatchObject({ disabled: true });
+  await fireEvent.press(retry);
   expect(await screen.findByTestId("proposal-withdrawn")).toBeTruthy();
   const [first, again] = sent("POST", `${PROPOSALS}/cpr_tv/withdrawal`);
   expect(again?.key).toBe(first?.key);
@@ -921,7 +1085,12 @@ test("Catalogue partagé's “Je ne trouve pas mon produit” opens F12 with the
   await act(async () => {
     await queryClient.refetchQueries();
   });
-  await fireEvent.press(await screen.findByTestId("catalog-proposal-cpr_list"));
+  expect(await screen.findByTestId("catalog-proposal-status-cpr_list")).toHaveTextContent(
+    tp("catalog.status.rejected"),
+  );
+  const see = screen.getByTestId("catalog-proposal-see-cpr_list");
+  expect(see.props.accessibilityLabel).toMatch(/^Voir ma proposition, Smart TV 50 pouces/u);
+  await fireEvent.press(see);
   expect(await screen.findByTestId("proposal-rejected")).toBeTruthy();
   expect(router.getPathname()).toBe("/pro/boutique/produits/proposition");
 });

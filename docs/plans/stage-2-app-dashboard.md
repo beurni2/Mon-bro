@@ -14,7 +14,7 @@ Part 8d of slice 8 (`docs/plans/stage-2-app-pickup.md`, "Four parts, four PRs"; 
 ## Where it lives
 
 - `src/api/dashboard.ts`: `shopCounts` (the whitelist of what the phone keeps: five counts, each a number or null, and the server's time), `branchDashboardQuery`. Its guard is `isBranchDashboard` (`src/api/shapes.ts`): a count is a whole number of 0 or more, or absent.
-- `src/api/keys.ts`: `keys.branch(id, "dashboard")`, kept on the phone for reading offline (T52). The cache's buster moves on.
+- `src/api/keys.ts`: `keys.branch(id, "dashboard")`, kept on the phone for reading offline (T52). The cache's buster, « 8 » since slice 8.6e, already drops the purchases kept without their product's words.
 - `src/pro/homeWords.ts`: `todosOf`, `someUnread`, `homeViewOf`, `readsEverything`, `countsReadAt`.
 - `src/pro/fresh.ts` `useReadOnReturn`: a branch's list read again when its tab shows anew, once its copy is old. Ventes and Réservations already did; Demandes, Offres and the stock now do.
 - `src/pro/HomeFlow.tsx` (`ProHome`) holds the reads and the ways out; `src/screens/ProHome.tsx` (`Dashboard`, `CounterDashboard`) only draws. `app/pro/accueil.tsx` opens it.

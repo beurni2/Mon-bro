@@ -6,6 +6,7 @@
 // behaviour lifts the dock on both platforms (Expo's keyboard-handling guide).
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useRef,
@@ -14,9 +15,19 @@ import {
   type RefCallback,
   type RefObject,
 } from "react";
-import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from "react-native";
+import {
+  KeyboardAvoidingView,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  type ScrollViewInstance,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { BringToTop } from "./a11y.ts";
 import { Icon } from "./Icon.tsx";
 import { color, hairline, touch } from "./theme.ts";
 import { Txt } from "./Txt.tsx";
@@ -77,9 +88,26 @@ type Props = {
    * its latest words and its field are in view (ux §02's next action); content added above it, older
    * messages, leaves the body where the reader is. */
   endKey?: string | null | undefined;
+  /** The dock holds the field written under the body (a conversation's reply): when the body's room
+   * changes (the keyboard, the field growing), what was at its foot stays there, so the message
+   * being answered isn't pushed out of view. False while the dock is without it: where the reader is
+   * is still followed, for its return. */
+  keepsFoot?: boolean | undefined;
 };
 
-export function Screen({ title, onBack, backLabel, header, dock, children, testID, tabbed, backRef, endKey }: Props) {
+export function Screen({
+  title,
+  onBack,
+  backLabel,
+  header,
+  dock,
+  children,
+  testID,
+  tabbed,
+  backRef,
+  endKey,
+  keepsFoot,
+}: Props) {
   const insets = useSafeAreaInsets();
   const anchored = useContext(OpensAtAnchor);
   const atEnd = useContext(OpensAtEnd) && !anchored;
@@ -95,6 +123,19 @@ export function Screen({ title, onBack, backLabel, header, dock, children, testI
         still?.();
       }
     : undefined;
+  const bring = useCallback((block: Host) => {
+    place(scroll, { inner, anchor: { current: block } });
+  }, []);
+  const foot = useRef<{ room: number | null; y: number }>({ room: null, y: 0 });
+  /** The body's new room: what sat at its foot kept there (`keepsFoot`). */
+  const resized = (room: number) => {
+    const { room: was, y } = foot.current;
+    foot.current.room = room;
+    if (!keepsFoot || placed || was === null || was === room) return;
+    // Kept as asked, past the ends too: the room given back later returns the body where it was.
+    foot.current.y = y + was - room;
+    scroll.current?.scrollTo({ y: Math.max(0, foot.current.y), animated: false });
+  };
   const followed = useRef<string | null>(null);
   const follow = () => {
     toPlace?.();
@@ -136,19 +177,32 @@ export function Screen({ title, onBack, backLabel, header, dock, children, testI
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={hold === null}
         onContentSizeChange={follow}
-        onLayout={toPlace}
+        onLayout={(event) => {
+          toPlace?.();
+          if (keepsFoot !== undefined) resized(event.nativeEvent.layout.height);
+        }}
+        {...(keepsFoot !== undefined
+          ? {
+              onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+                foot.current.y = event.nativeEvent.contentOffset.y;
+              },
+              scrollEventThrottle: 16,
+            }
+          : {})}
       >
-        {anchored && hold !== null ? (
-          <AnchorSink.Provider
-            value={(node) => {
-              anchor.current = node;
-            }}
-          >
-            {children}
-          </AnchorSink.Provider>
-        ) : (
-          children
-        )}
+        <BringToTop.Provider value={bring}>
+          {anchored && hold !== null ? (
+            <AnchorSink.Provider
+              value={(node) => {
+                anchor.current = node;
+              }}
+            >
+              {children}
+            </AnchorSink.Provider>
+          ) : (
+            children
+          )}
+        </BringToTop.Provider>
       </ScrollView>
       {dock ? (
         <View style={[styles.dock, { paddingBottom: 12 + (tabbed ? 0 : insets.bottom) }]}>{dock}</View>
@@ -161,9 +215,10 @@ export function Screen({ title, onBack, backLabel, header, dock, children, testI
 
 export type Anchor = { inner: RefObject<Host | null>; anchor: RefObject<Host | null> };
 
-/** A Lab body's scroll to where its shots look: its end, or the anchored block's top (12 points
- * above it, the body's gap), measured in the body's content each time since what lies above it
- * may still be laying out. A block not yet laid out leaves the body where it is. */
+/** A body's scroll to its end or to a block's top (12 points above it, the body's gap): where a Lab
+ * state's shots look, and a form's first refused group (`BringToTop`). The block is measured in the
+ * body's content each time since what lies above it may still be laying out. A block not yet laid out
+ * leaves the body where it is. */
 export function place(scroll: RefObject<ScrollViewInstance | null>, at: Anchor | null) {
   const body = scroll.current;
   if (!body) return;

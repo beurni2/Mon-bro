@@ -120,6 +120,8 @@ test("PERSISTED lists whole key shapes: the account's own lists and the market's
   // `shopReservation`), under the branch so they go with its access.
   expect(isPersistedKey(keys.branch("b-1", "reservations"))).toBe(true);
   expect(isPersistedKey(keys.branch("b-1", "reservations", "res-1"))).toBe(false);
+  // Part 6's F47: a fiche typed and not saved, kept while the app runs, never on the phone.
+  expect(isPersistedKey(keys.branch("b-1", "fiche-typed"))).toBe(false);
   for (const key of [
     keys.branch("b-1", "movements"),
     // A history kept before ADR-052, by variant alone; a line read alone, memory only.
@@ -127,6 +129,10 @@ test("PERSISTED lists whole key shapes: the account's own lists and the market's
     keys.branch("b-1", "stock", "var-1", "new"),
     // Slice 7a: the storefront's public preview, memory only (src/api/storefront.ts).
     keys.branch("b-1", "preview"),
+    // Slice 9: B31's public page and its reviews, memory only: which shops the buyer opened stays off
+    // the phone.
+    keys.shop("bq-1"),
+    keys.shopReviews("bq-1"),
     keys.catalog("riz"),
     // Slice 3a: a catalog v2 search and one variant, memory only (src/api/products.ts).
     keys.entries("q=tv", ""),
@@ -166,6 +172,11 @@ test("PERSISTED lists whole key shapes: the account's own lists and the market's
     keys.pickupCode("res-1"),
     ["pickup-code"],
     keys.purchase("pur-1"),
+    // Slice 10: a support case, their list and what's written and not sent, memory only
+    // (src/api/support.ts, src/requests/CaseFormFlow.tsx).
+    keys.supportCase("cas-1"),
+    keys.supportCases(),
+    keys.caseDraft("res-1"),
     ["purchase"],
     ["thread"],
     ["my-intents", "int-1"],
@@ -420,6 +431,14 @@ test("a cache saved before the branch's reservations kept their purchase is drop
   // reservations have none, so it goes.
   const beforeCounter = busterFor(TAG).replace(`${BUSTER}|`, "6|");
   await persistQueryClientSave({ ...persistOptions, queryClient: seeded(), buster: beforeCounter });
+  expect((await restored()).getQueryData(keys.me())).toBeUndefined();
+  expect(await AsyncStorage.getItem(CACHE_KEY)).toBeNull();
+});
+
+test("a cache saved before the branch's purchases kept their product's words is dropped and deleted (part 6's F39)", async () => {
+  // Saved before M16's cards kept what the variant's card names and its condition (BUSTER "7").
+  const beforeWords = busterFor(TAG).replace(`${BUSTER}|`, "7|");
+  await persistQueryClientSave({ ...persistOptions, queryClient: seeded(), buster: beforeWords });
   expect((await restored()).getQueryData(keys.me())).toBeUndefined();
   expect(await AsyncStorage.getItem(CACHE_KEY)).toBeNull();
 });

@@ -19,7 +19,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 
 import { tp } from "../copy/index.ts";
 import { Button } from "../ui/Button.tsx";
-import { ActionCard, Badge, FailurePanel, StatusCard } from "../ui/Card.tsx";
+import { Badge, FailurePanel, StatusCard, WayCard } from "../ui/Card.tsx";
 import { Icon, type IconName } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
@@ -111,7 +111,7 @@ export function Dock({ place, children }: { place?: string | undefined; children
  * it: the inviting business and its branch's zone. */
 export type InvitationCard = { id: string; business: string; zone: string };
 
-/** A card for each invitation, opening F20. */
+/** A card for each invitation, opening F20 (handoff 4's part 6, F50). */
 export function InvitationCards({
   invitations,
   onOpen,
@@ -123,15 +123,21 @@ export function InvitationCards({
   return (
     <>
       {invitations.map((one) => (
-        <ActionCard
+        <WayCard
           key={one.id}
           title={tp("staff.invitationTitle")}
-          line={tp("branches.scope", { business: one.business, zone: one.zone })}
-          onPress={() => {
-            onOpen(one.id);
+          chevron
+          open={{
+            label: tp("staff.openInvitation"),
+            spoken: tp("staff.openInvitationSpoken", { business: one.business, zone: one.zone }),
+            onPress: () => {
+              onOpen(one.id);
+            },
           }}
           testID={`invitation-${one.id}`}
-        />
+        >
+          <Txt>{tp("branches.scope", { business: one.business, zone: one.zone })}</Txt>
+        </WayCard>
       ))}
     </>
   );
@@ -203,6 +209,7 @@ export function ProStalePanel({ stale, id }: { stale: ProStale; id: string }) {
   return (
     <FailurePanel
       tone="wait"
+      look="outlined"
       icon="offline"
       title={tp("stopped.staleTitle")}
       when={
@@ -241,6 +248,7 @@ export function ProWaiting({
       {stopped ? (
         <FailurePanel
           tone="stopped"
+          look="outlined"
           icon={stopped.kind === "offline" ? "offline" : "warning"}
           title={tp(stopped.kind === "offline" ? "stopped.offlineTitle" : "stopped.unavailableTitle")}
           retry={{ label: tp("stopped.retry"), onPress: stopped.retry, testID: "pro-retry" }}
@@ -264,6 +272,7 @@ export function ProEmpty({
   onCatalog,
   onProducts,
   header,
+  head,
 }: {
   tab: ProTab;
   scope?: ProScope | undefined;
@@ -276,6 +285,9 @@ export function ProEmpty({
    * bring requests (T65). For a role that may register. */
   onProducts?: (() => void) | undefined;
   header?: ReactNode;
+  /** What stands over the panel in place of the tab's title, naming the branch, so the panel doesn't
+   * (M05's, src/screens/Leads.tsx `LeadsHead`). */
+  head?: ReactNode;
 }) {
   const empty = EMPTY[tab];
   return (
@@ -284,10 +296,10 @@ export function ProEmpty({
       tabbed
       header={header ?? <ProHeader business={scope?.business} branch={scope?.branch} />}
     >
-      <Txt variant="title">{tp(empty.heading)}</Txt>
+      {head ?? <Txt variant="title">{tp(empty.heading)}</Txt>}
       <StatusCard icon={empty.icon} title={tp(empty.title)}>
         <Txt>{tp(empty.body)}</Txt>
-        {scope ? <Txt variant="sub">{tp("scope", scope)}</Txt> : null}
+        {scope && !head ? <Txt variant="sub">{tp("scope", scope)}</Txt> : null}
       </StatusCard>
       {tab === "offers" && onRequests ? (
         <Link label={tp("seeRequests")} onPress={onRequests} chevron testID="pro-see-requests" />
@@ -296,7 +308,7 @@ export function ProEmpty({
         <Link label={tp("catalogEntry")} onPress={onCatalog} chevron testID="pro-catalog" />
       ) : null}
       {tab === "requests" && onProducts ? (
-        <Link label={tp("leads.toProducts")} onPress={onProducts} chevron testID="leads-to-products" />
+        <Button kind="text" label={tp("leads.toProducts")} onPress={onProducts} testID="leads-to-products" />
       ) : null}
       {onBack ? <Button kind="text" label={tp("back")} onPress={onBack} testID="pro-back" /> : null}
     </Screen>

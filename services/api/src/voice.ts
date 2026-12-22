@@ -16,8 +16,8 @@ import type { ErrorCodeName } from "@monbro/contracts";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
 import { problem, type ErrorFacts } from "./answers.ts";
-import { recordUsage, type Usage, type UsageOutcome } from "./ai/budget.ts";
-import { heardText, SpeechFailure, transcribeWithin } from "./ai/speech.ts";
+import { recordUsage, type Usage } from "./ai/budget.ts";
+import { transcribed } from "./ai/speech.ts";
 import { project } from "./authz/projections.ts";
 import {
   idempotencyKey,
@@ -635,27 +635,10 @@ async function hear(deps: Deps, mode: AiMode, recording: RecordingRow, key: stri
   const [still] = await deps.sql`
     SELECT 1 FROM app.voice_recording WHERE id = ${recording.id} AND state = 'transcribing' AND transcribe_key = ${key}`;
   if (still === undefined) return { kind: "overtaken" };
-  const used = (latencyMs: number, outcome: UsageOutcome): Usage => ({
-    mode,
-    model: deps.speech.model,
-    versions: null,
-    inputTokens: 0,
-    outputTokens: 0,
-    audioMs,
-    latencyMs,
-    outcome,
-  });
-  const started = performance.now();
-  let answer: unknown;
-  try {
-    answer = (await transcribeWithin(deps.speech, { audio: read.bytes, audioMs })).text;
-  } catch (error) {
-    const outcome = error instanceof SpeechFailure ? error.outcome : "error";
-    usages.push(used(Math.round(performance.now() - started), outcome));
-    return { kind: "failed", failure: "unavailable", audioMs };
-  }
-  const text = heardText(answer);
-  usages.push(used(Math.round(performance.now() - started), text === null ? "policy_reject" : "ok"));
+  const came = await transcribed(deps.speech, mode, { audio: read.bytes, audioMs });
+  usages.push(came.usage);
+  if ("failed" in came) return { kind: "failed", failure: "unavailable", audioMs };
+  const { text } = came;
   return text === null ? { kind: "failed", failure: "unclear", audioMs } : { kind: "transcribed", text, audioMs };
 }
 

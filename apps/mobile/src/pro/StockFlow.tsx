@@ -52,14 +52,16 @@ import type { Send } from "../api/session.ts";
 import { tp } from "../copy/index.ts";
 import { ProWaiting } from "../screens/Pro.tsx";
 import type { Stopped } from "../screens/Register.tsx";
+import type { CardView } from "../screens/Products.tsx";
 import { StockCount, StockGap, StockHistory, StockList, type StockCounts } from "../screens/Stock.tsx";
 import { movementUnits, movementWord, recordedBy, unitsWord } from "./catalogWords.ts";
 import { conditionWord } from "./productWords.ts";
+import { cardOf } from "./ProductsFlow.tsx";
 import { useProContext, type BranchAccess, type ProContextState } from "./context.tsx";
 import { Denied } from "./DeniedFlow.tsx";
 import { useReadOnReturn } from "./fresh.ts";
 import { useProHeader } from "./header.tsx";
-import { hasCapability } from "./words.ts";
+import { hasCapability, rolesLine } from "./words.ts";
 
 const failureOf = (error: unknown): Failure =>
   error instanceof FailureError ? error.failure : { kind: "unavailable" };
@@ -192,6 +194,7 @@ export function StockListFlow() {
   return (
     <StockList
       header={header}
+      role={rolesLine(active.roles)}
       place={placeOf(context, active)}
       lines={read.data.items.map((line) => ({
         id: line.variant.id,
@@ -207,7 +210,7 @@ export function StockListFlow() {
         router.push({ pathname: "/pro/boutique/article", params: { variant: id, condition } });
       }}
       onCatalog={() => {
-        router.navigate("/pro/offres/catalogue");
+        router.navigate("/pro/boutique/catalogue");
       }}
     />
   );
@@ -276,6 +279,7 @@ function History({ readOnly }: { readOnly: boolean }) {
   return (
     <StockHistory
       header={header}
+      role={rolesLine(active.roles)}
       label={line.variant.label}
       condition={conditionWord(condition)}
       place={placeOf(context, active)}
@@ -332,10 +336,11 @@ function History({ readOnly }: { readOnly: boolean }) {
   );
 }
 
-/** The line as the count or the discrepancy started from: its counts and its version. */
-type Start = { counts: StockCounts; version: number };
+/** The line as the count or the discrepancy started from: its article's name, its counts and its
+ * version, kept by the form: once Studio merged its reference, a read of the line finds none (F31). */
+type Start = { label: string; counts: StockCounts; version: number };
 const startOf = (line: OwnLine | null | undefined): Start | null =>
-  line ? { counts: line.counts, version: line.version } : null;
+  line ? { label: line.variant.label, counts: line.counts, version: line.version } : null;
 
 /** Puts a movement's answer into the cache at once: the line's counts and version after it, and the
  * movement at the head of its history; then they're read again. */
@@ -533,7 +538,7 @@ function useMove(
         }
         case "invalid":
           // A condition the catalog no longer allows for this variant: nothing moved, so the line
-          // isn't read again (ADR-052); the catalog entry is, so neither F37's link nor the count's
+          // isn't read again (ADR-052); the catalog entry is, so neither the history nor the count's
           // choice offers that condition again.
           if (failure.param === "condition") {
             setRefusal({ body: tp("stock.errors.condition") });
@@ -626,14 +631,13 @@ type Typed = { counted: string; setCounted: (text: string) => void; note: string
 /** The conditions a count may choose from, when the catalog allows two. */
 type Choice = {
   allowed: readonly LineCondition[];
-  error: string | undefined;
+  /** The article as the catalog shows it (part 6's F32). */
+  product: CardView;
   onChoose: (condition: LineCondition) => void;
-  /** Saved with none chosen. */
-  onMissing: () => void;
 };
 
 /** The line a count is for: the route's condition; else the one the catalog allows, or, when it
- * allows two, the one the person chooses ("État de l’article", built from components). A variant
+ * allows two, the one the person chooses ("État de l’article", part 6's F32). A variant
  * the catalog doesn't publish (Stage 1's alone) allows new alone, as the server does. */
 function CountChoice({ context, active }: { context: ProContextState; active: BranchAccess }) {
   const header = useProHeader(context);
@@ -647,12 +651,15 @@ function CountChoice({ context, active }: { context: ProContextState; active: Br
     enabled: given === null && variantId !== "",
   });
   const [chosen, setChosen] = useState<LineCondition | null>(null);
-  const [chooseError, setChooseError] = useState<string | undefined>(undefined);
+  // Once the catalog has said it holds no such entry, the count stays the one it opened: the read
+  // tried again (the phone back online) never takes the form, and what was typed, away.
+  const [unlisted, setUnlisted] = useState(false);
+  if (!unlisted && !entry.data && entry.error && failureOf(entry.error).kind === "missing") setUnlisted(true);
   const [counted, setCounted] = useState("");
   const [note, setNote] = useState("");
   const typed: Typed = { counted, setCounted, note, setNote };
   // Each condition's own form, its line read afresh: what's typed stays across a change.
-  // One form whatever the condition: a choice keeps the screen, its chips and what was typed.
+  // One form whatever the condition: a choice keeps the screen, its options and what was typed.
   const form = (condition: LineCondition | null, choice: Choice | null) => (
     <CountForm
       context={context}
@@ -664,25 +671,20 @@ function CountChoice({ context, active }: { context: ProContextState; active: Br
     />
   );
   if (given) return form(given, null);
-  if (!entry.data) {
-    if (entry.error && failureOf(entry.error).kind === "missing") return form("new", null);
+  if (unlisted) return form("new", null);
+  if (!entry.data)
     return (
       <ProWaiting header={header} testID="stock-count-waiting" stopped={stopOf(entry, () => void entry.refetch())} />
     );
-  }
   const allowed = (["new", "used"] as const).filter((one) => entry.data.data.conditions.includes(one));
   // An archived entry asks nothing: its variant takes no move, and the save says so (STATE_CONFLICT).
-  if (allowed.length < 2 || entry.data.data.archived) return form(allowed[0] ?? "new", null);
+  // One archived once its condition was chosen (a merge) keeps the count as it stands (F31).
+  const settled = chosen !== null && entry.data.data.archived;
+  if (!settled && (allowed.length < 2 || entry.data.data.archived)) return form(allowed[0] ?? "new", null);
   return form(chosen, {
     allowed,
-    error: chooseError,
-    onChoose: (condition) => {
-      setChosen(condition);
-      setChooseError(undefined);
-    },
-    onMissing: () => {
-      setChooseError(tp("stock.errors.chooseCondition"));
-    },
+    product: cardOf(entry.data.data),
+    onChoose: setChosen,
   });
 }
 
@@ -706,20 +708,24 @@ function CountForm({
   const send = useApi();
   const online = useOnline();
   const branchId = active.branch.id;
-  const { fresh, start, setStart, kept } = useStart(context, active, variantId, condition);
+  const { fresh, stock, start, setStart, kept } = useStart(context, active, variantId, condition);
   const variant = useQuery({
     queryKey: keys.variant(variantId),
     queryFn: variantQuery(send, variantId),
-    enabled: variantId !== "" && (condition === null || fresh.data?.data === null),
+    enabled: variantId !== "" && choice === null && fresh.data?.data === null,
     staleTime: Infinity,
   });
   const [countedError, setCountedError] = useState<string | undefined>(undefined);
   const move = useMove(branchId, variantId, condition, setStart, Boolean(start));
-  const label = kept?.variant.label ?? variant.data?.data.label;
   // Offline before the fresh read: the copy kept, with the count held. No condition yet: no line.
   const shown = condition === null ? null : start !== undefined ? start : !online && kept ? startOf(kept) : undefined;
+  // The line's own name; else, for an article new to the stock, the catalog card's asking its
+  // condition, or the reference's.
+  const label = shown?.label ?? choice?.product.title ?? variant.data?.data.label;
   // A condition just chosen: the form stays while its line is read, the save held until it has.
   const reading = choice !== null && condition !== null && shown === undefined;
+  // Before one is chosen: whether the branch holds the article in any condition, as last read.
+  const unstocked = condition === null && stock.data?.data.items.every((one) => one.variant.id !== variantId);
   if ((shown === undefined && !reading) || label === undefined) {
     if (variant.error && failureOf(variant.error).kind === "missing") return <Redirect href="/pro/boutique/stock" />;
     const retry = () => void Promise.all([fresh.refetch(), variant.refetch()]);
@@ -733,13 +739,9 @@ function CountForm({
   }
 
   const save = () => {
+    // No condition chosen yet, or its line still being read: the save is held.
+    if (condition === null || start === undefined) return;
     const n = unitsOf(typed.counted);
-    if (condition === null) {
-      if (n === null) setCountedError(tp("stock.errors.counted"));
-      choice?.onMissing();
-      return;
-    }
-    if (start === undefined) return;
     if (n === null) {
       setCountedError(tp("stock.errors.counted"));
       return;
@@ -758,8 +760,11 @@ function CountForm({
   return (
     <StockCount
       header={header}
+      role={rolesLine(active.roles)}
       label={label}
-      condition={condition && !choice ? conditionWord(condition) : undefined}
+      product={choice?.product}
+      unstocked={unstocked}
+      condition={condition ? conditionWord(condition) : undefined}
       choice={
         choice
           ? {
@@ -769,7 +774,6 @@ function CountForm({
                 move.clear();
                 choice.onChoose(one);
               },
-              error: choice.error,
               // Held while a try's end is unknown or the reference is closed: the retry must go as
               // the same move, under its key (T54), never as another condition's.
               disabled: move.busy || move.stopped !== null || move.closed,
@@ -790,7 +794,8 @@ function CountForm({
       onNote={typed.setNote}
       busy={move.busy}
       offline={!online}
-      held={move.closed || reading}
+      held={reading}
+      closed={move.closed}
       stopped={
         move.stopped ? { kind: move.stopped, retry: save } : reading ? stopOf(fresh, () => void fresh.refetch()) : null
       }
@@ -822,9 +827,9 @@ function GapForm({ context, active }: { context: ProContextState; active: Branch
   const [motiveError, setMotiveError] = useState<string | undefined>(undefined);
   const move = useMove(active.branch.id, variantId, condition, setStart, true);
   // An article not in the stock, or with none on hand when the screen opened, has nothing to take.
-  if (first === null || (first && first.counts.on_hand === 0)) return <Redirect href="/pro/boutique/stock" />;
+  if (start === null || (first && first.counts.on_hand === 0)) return <Redirect href="/pro/boutique/stock" />;
   const shown = start ?? (!online && kept ? startOf(kept) : undefined);
-  if (!shown || !kept)
+  if (!shown)
     return (
       <ProWaiting header={header} testID="stock-gap-waiting" stopped={stopOf(fresh, () => void fresh.refetch())} />
     );
@@ -858,7 +863,8 @@ function GapForm({ context, active }: { context: ProContextState; active: Branch
   return (
     <StockGap
       header={header}
-      label={kept.variant.label}
+      role={rolesLine(active.roles)}
+      label={shown.label}
       condition={conditionWord(condition)}
       place={placeOf(context, active)}
       counts={shown.counts}
@@ -877,7 +883,8 @@ function GapForm({ context, active }: { context: ProContextState; active: Branch
       missing={missing}
       busy={move.busy}
       offline={!online}
-      held={onHand === 0 || move.closed}
+      held={onHand === 0}
+      closed={move.closed}
       stopped={move.stopped ? { kind: move.stopped, retry: save } : null}
       refusal={move.refusal}
       onSave={save}

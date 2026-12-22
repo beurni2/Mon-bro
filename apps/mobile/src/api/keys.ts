@@ -99,6 +99,19 @@ export const keys = {
   /** Slice 8c (B23 / Déjà remis, B24): the buyer's purchase, its receipt and review
    * (src/api/receipt.ts `ownPurchase`): memory only (T14). */
   purchase: (purchaseId: string) => ["purchase", purchaseId] as const,
+  /** Slice 9 (B31): a branch's public storefront, by its public id: memory only. The page is public;
+   * the list of the shops this buyer opened isn't, so none of it is kept on the phone. */
+  shop: (publicId: string) => ["shop", publicId] as const,
+  /** The same branch's reviews, their own kind so that reading the page again never cancels them. */
+  shopReviews: (publicId: string) => ["shop-reviews", publicId] as const,
+  /** Slice 10 (B30): one of the buyer's support cases, and their list (src/api/support.ts): what they
+   * wrote, and what was decided. Memory only (T14). */
+  supportCase: (caseId: string) => ["support-case", caseId] as const,
+  supportCases: () => ["support-cases"] as const,
+  /** Slice 10 (F51's « garder le brouillon »): what was written about a reservation or a purchase and not
+   * sent, with its photo's upload, kept when the form closes: memory only, emptied with the cache at
+   * sign-out. */
+  caseDraft: (aboutId: string) => ["case-draft", aboutId] as const,
   /** An upload's ticket holds its signed URL: never persisted (T14). */
   upload: (uploadId: string) => ["upload", uploadId] as const,
 };
@@ -163,11 +176,10 @@ export const PERSISTED: readonly (readonly string[])[] = [
   ["branch", "*", "reservations"],
   // Slice 8b (M16): the branch's purchases, so the counter's board reads offline with the time of its
   // last refresh; their fields whitelisted (src/api/purchases.ts `shopPurchase`): the reference,
-  // state, title, card attributes, condition, quantity, amount to collect, hold, deadline and time of
-  // the handover, never a code,
-  // a buyer's name or phone (T13). One purchase at the counter (`["branch", id, "purchase", id]`) and
-  // the counter's search (`["branch", id, "purchase-reference", reference]`) stay in memory: M17 reads
-  // the purchase before any action (spec §14).
+  // state, title, attributes and condition, quantity, amount to collect, hold, deadline and time of the
+  // handover, never a code, a buyer's name or phone (T13). One purchase at the counter
+  // (`["branch", id, "purchase", id]`) and the counter's search (`["branch", id, "purchase-reference",
+  // reference]`) stay in memory: M17 reads the purchase before any action (spec §14).
   ["branch", "*", "purchases"],
   // Slice 8d (M04): the branch's counts, so Accueil reads offline with the time of its last refresh:
   // numbers and that time alone (src/api/dashboard.ts `shopCounts`). Shown only for a right held now

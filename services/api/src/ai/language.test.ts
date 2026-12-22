@@ -63,6 +63,16 @@ const callFor = (words: string, overrides: Partial<ContextInput> = {}): Language
 const answerTo = (words: string, overrides: Partial<ContextInput> = {}) =>
   JSON.parse(fakeAnswer(callFor(words, overrides))) as Record<string, unknown>;
 
+describe("ModelFailure", () => {
+  it("keeps a code and never a text, which the evaluation would publish (T13, T57)", () => {
+    expect(new ModelFailure("timeout").code).toBe("timeout");
+    expect(new ModelFailure("error", "http_429_3036").code).toBe("http_429_3036");
+    for (const text of ["Error: Une télé, 185 000", "a".repeat(41), ""]) {
+      expect(new ModelFailure("error", text).code).toBe("error");
+    }
+  });
+});
+
 describe("the fake's rules", () => {
   it("reads a category by its name, a number before its unit, a yes-or-no named and a budget after « maximum »", () => {
     expect(answerTo("Un téléviseur 43 pouces wifi, 185 000 maximum")).toEqual({

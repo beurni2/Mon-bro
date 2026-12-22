@@ -16,6 +16,7 @@
 import { dehydrate, onlineManager } from "@tanstack/react-query";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { router as navigation } from "expo-router";
+import { AccessibilityInfo } from "react-native";
 import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
 
 import { asAnswered, persistOptions } from "../src/api/cache.ts";
@@ -243,24 +244,46 @@ test("F06 says Inconnue unless told; the availability chosen is kept, shown on F
   expect(screen.getByTestId("products-availability-bpr_1_var_tcl_43").props.accessibilityLabel).toMatch(/Disponible$/u);
 });
 
-test("a condition already in Mes produits takes no availability on F06, and F07 shows the one the branch holds", async () => {
+test("a condition already in Mes produits has nothing to confirm (R06): the rows say which, its availability gives way to the notice and the way to Mes produits; the other condition brings F06's back", async () => {
   addMerchant("Maison Awa", [gounghin], "approved");
   registered(BRANCH, TCL, { condition: "new", availability: "available" });
   signIn();
-  await renderRouter(app, { initialUrl: "/pro/boutique/produits/recherche" });
+  const router = await renderRouter(app, { initialUrl: "/pro/boutique/produits/recherche" });
   await settle();
   await fireEvent.press(await screen.findByTestId(`products-sell-${TCL.id}`));
   expect(await screen.findByTestId("products-variant")).toBeTruthy();
+  const row = (condition: "new" | "used") => screen.getByTestId(`products-condition-${condition}`).props;
+  expect(row("new").accessibilityLabel).toBe("Neuf · Déjà dans Mes produits");
+  expect(row("used").accessibilityLabel).toBe("D’occasion");
+  expect(screen.queryByText(tp("products.variant.exact"))).toBeNull();
+  // Nothing chosen yet: F06's availability, and a confirmation that asks for the condition.
   expect(screen.queryByTestId("products-variant-held")).toBeNull();
+  expect(screen.getByTestId("products-variant-availability-unknown")).toBeTruthy();
+
   await fireEvent.press(screen.getByTestId("products-condition-new"));
-  expect(screen.getByTestId("products-variant-held").props.children).toBe(tp("products.variant.availabilityHeld"));
-  expect(screen.getByTestId("products-variant-availability-unavailable").props.accessibilityState).toMatchObject({
-    checked: false,
-    disabled: true,
+  expect(screen.getByTestId("products-variant-held")).toHaveTextContent(tp("products.variant.availabilityHeld"));
+  expect(screen.queryByTestId("products-variant-availability-unknown")).toBeNull();
+  expect(screen.getByTestId("products-variant-confirm").props.accessibilityState).toMatchObject({ disabled: true });
+  await fireEvent.press(screen.getByTestId("products-condition-used"));
+  expect(screen.queryByTestId("products-variant-held")).toBeNull();
+  expect(screen.getByTestId("products-variant-availability-unknown")).toBeTruthy();
+  expect(screen.getByTestId("products-variant-confirm").props.accessibilityState).toMatchObject({ disabled: false });
+
+  await fireEvent.press(screen.getByTestId("products-condition-new"));
+  await fireEvent.press(screen.getByTestId("products-variant-products"));
+  expect(await screen.findByTestId("products")).toBeTruthy();
+  expect(router.getPathname()).toBe("/pro/boutique/produits");
+  expect(selectionAt(BRANCH).items).toEqual([]);
+});
+
+test("a selection registered meanwhile (another phone): F07 shows the availability the branch holds, and the registration says none", async () => {
+  await openAs("/pro/boutique/produits/recherche");
+  await settle();
+  await choose(TCL.id, "new");
+  registered(BRANCH, TCL, { condition: "new", availability: "available" });
+  await act(async () => {
+    await queryClient.refetchQueries();
   });
-  await fireEvent.press(screen.getByTestId("products-variant-confirm"));
-  expect(await screen.findByTestId("products-search")).toBeTruthy();
-  expect(selectionAt(BRANCH).items.map((one) => one.availability)).toEqual(["unknown"]);
   await fireEvent.press(screen.getByTestId("products-review"));
   expect(await screen.findByTestId("products-review-screen")).toBeTruthy();
   expect(screen.getByText("Disponible")).toBeTruthy();
@@ -416,14 +439,21 @@ test("a brand list that can't be read says so under the open field, with Réessa
   await fireEvent.press(screen.getByTestId("products-brand"));
   expect(screen.getByTestId("products-brand-note").props.children).toBe(tp("loading"));
   expect(screen.getByTestId("products-brand-note").props.accessibilityLiveRegion).toBe("polite");
+  // No lone "Toutes" to choose from while there's no list.
+  expect(screen.queryByTestId("products-brand-options")).toBeNull();
+  const said = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
+  said.mockClear();
   await wait();
   expect(screen.getByTestId("products-brand-note").props.children).toBe(tp("products.search.brandsFailed"));
-  expect(screen.queryByTestId("products-brand-brand-0")).toBeNull();
+  // Said to a screen reader as it appears, once.
+  expect(said.mock.calls).toEqual([[tp("products.search.brandsFailed")]]);
+  expect(screen.queryByTestId("products-brand-options")).toBeNull();
   // The search itself still works, with "Toutes".
   expect(screen.getByTestId(`products-result-${TCL.id}`)).toBeTruthy();
   await fireEvent.press(screen.getByTestId("products-brand-retry"));
   await wait();
   expect(screen.queryByTestId("products-brand-note")).toBeNull();
+  expect(screen.getByTestId("products-brand-all").props.accessibilityState).toMatchObject({ checked: true });
   expect(brandLabels()).toEqual(["Hisense", "TCL"]);
 
   // Offline, with words not read yet: the field says so, not "Chargement…".

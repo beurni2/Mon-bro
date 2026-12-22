@@ -19,7 +19,7 @@ import { keys } from "../api/keys.ts";
 import { branchOfferQuery, leadQuery, leadsQuery } from "../api/leads.ts";
 import { useOnline } from "../api/online.ts";
 import { productsQuery } from "../api/products.ts";
-import { Lead, Leads } from "../screens/Leads.tsx";
+import { Lead, Leads, LeadsHead } from "../screens/Leads.tsx";
 import { ProEmpty } from "../screens/Pro.tsx";
 import { useProContext } from "./context.tsx";
 import { Denied } from "./DeniedFlow.tsx";
@@ -65,7 +65,6 @@ export function LeadsHome() {
   });
   useLost(leads.error);
   useReadOnReturn(branchId, "leads", allowed);
-  const registrations = useRegistrations(allowed ? branchId : "");
 
   const gate = useGate(context, "leads-waiting");
   if (gate || !active) return gate;
@@ -76,6 +75,7 @@ export function LeadsHome() {
       <ProEmpty
         tab="requests"
         header={header}
+        head={<LeadsHead role={rolesLine(active.roles)} zone={active.branch.zone.name} />}
         scope={scopeOf(context)}
         onBack={() => {
           router.dismissTo("/moi");
@@ -95,7 +95,7 @@ export function LeadsHome() {
       header={header}
       role={rolesLine(active.roles)}
       zone={active.branch.zone.name}
-      items={read ? read.data.items.map((lead) => leadCardOf(lead, registrations.data?.data.items ?? null, now)) : null}
+      items={read ? read.data.items.map((lead) => leadCardOf(lead, now)) : null}
       stopped={read ? null : stopOf(leads, () => void leads.refetch())}
       stale={read && (!online || leads.isError) ? { refreshedAt: read.at, onRetry: () => void leads.refetch() } : null}
       onOpen={(id) => {

@@ -3,9 +3,9 @@
 // - M16, the board: every page of the branch's purchases (`listBranchPurchases`), each kept by its
 //   card's own fields (`shopPurchase`) so the counter reads them offline with the time of their last
 //   refresh (T52): the reference, the state, the product's title, the attributes its card names and its
-//   condition, the quantity, the amount to collect, whether a case holds it, the deadline and when it
-//   was handed over. Never a code, a buyer's name or phone (T13; FQ48): the answer carries none, and
-//   nothing else is kept, the product's photo included.
+//   condition (the api lane's PR #198), the quantity, the amount to collect, whether a case holds it,
+//   the deadline and when it was handed over. Never a code, a buyer's name or phone (T13; FQ48): the
+//   answer carries none, and nothing else is kept, the product's photo included.
 // - The counter's search: the branch's purchase with the reference the buyer shows (spec §14: looked up
 //   without the secret), in memory only.
 // - M17: one purchase read at the counter (`getBranchPurchase`), in memory only, read before any action
@@ -35,7 +35,7 @@ export type ShopPurchase = {
   reference: string;
   state: PurchaseState;
   title: string;
-  /** What the variant's card names (« Taille M »), and its condition, as reserved. */
+  /** What the variant's card names (« Taille M », « coton ») and its condition, as reserved (T72). */
   attributes: OwnAttribute[];
   condition: "new" | "used";
   quantity: number;

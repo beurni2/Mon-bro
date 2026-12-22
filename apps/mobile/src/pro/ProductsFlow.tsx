@@ -161,6 +161,7 @@ export function cardOf(card: OwnCard): CardView {
     line,
     named: line === "" ? card.title : tp("products.named", { title: card.title, line }),
     photo: card.image ?? null,
+    photoKind: "exact",
   };
 }
 
@@ -822,14 +823,21 @@ export function ProductsVariant() {
         setCondition(value);
         setError(undefined);
       }}
-      availability={held ? "unknown" : availability}
+      availability={availability}
       onAvailability={setAvailability}
       held={held}
+      onProducts={() => {
+        // From F12's close references, F12 stays under Mes produits: Back finds what was typed.
+        if (depuis === "proposition") router.push(HOME);
+        else router.dismissTo(HOME);
+      }}
       error={error}
       stopped={entry.data ? null : stopOf(entry, () => void entry.refetch())}
       gone={variant?.archived ?? false}
       onConfirm={() => {
-        if (!variant) return;
+        // A condition already registered has nothing to confirm (R06): registering it again changes
+        // nothing there, and Mes produits' own picker changes its availability.
+        if (!variant || held) return;
         if (condition === null || !variant.conditions.includes(condition)) {
           setError(tp("products.variant.conditionError"));
           return;
@@ -840,9 +848,7 @@ export function ProductsVariant() {
           attributes: variant.attributes,
           image: variant.image,
         };
-        // A condition already registered changes nothing there, its availability included (the
-        // contract): Mes produits' own picker changes it, so nothing is said for it here.
-        void pick(branchId, card, condition, held ? "unknown" : availability).catch(() => undefined);
+        void pick(branchId, card, condition, availability).catch(() => undefined);
         // Chosen from F12's close references: straight on to F07 to register it, F12 left under it.
         if (depuis === "proposition") router.replace("/pro/boutique/produits/verifier");
         else router.back();
@@ -891,7 +897,15 @@ function doneOf(sent: readonly Picked[], batch: OwnBatch, active: number | null)
       return {
         ...(one
           ? rowOf(one)
-          : { id: result.variant_id ?? String(index), title: "", line: "", named: "", photo: null, condition: "" }),
+          : {
+              id: result.variant_id ?? String(index),
+              title: "",
+              line: "",
+              named: "",
+              photo: null,
+              photoKind: "exact" as const,
+              condition: "",
+            }),
         outcome: { label: tp("products.done.rejected"), line: REASONS[reason](), done: false },
       };
     }

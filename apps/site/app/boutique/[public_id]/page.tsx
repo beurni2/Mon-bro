@@ -1,5 +1,6 @@
 // W03 · the public storefront (spec §18, §21; ux §21, §27; FQ42, FQ44; T7, T9, T16): a branch's page
-// at its stable opaque id, as handoff 3's part 3 draws it (F12, F13, F15), rendered per request on
+// at its stable opaque id, as handoff 4's part 8 draws it (F44 to F49), with handoff 3's F13 and F15 for
+// a closed branch and the empty sections, rendered per request on
 // the server with no script of its own, so it reads without JavaScript and a closure shows on the
 // next load. An unknown, an unpublished or a malformed id is the site's one missing page (F14),
 // rewritten so by proxy.ts; an API that doesn't answer, "Service indisponible".
@@ -60,7 +61,7 @@ export default async function StorefrontPage({ params }: Props) {
           <StatusCard icon="info" title={t("storefront.unavailableTitle")} level={1}>
             <p>{t("storefront.unavailableBody")}</p>
             {/* A plain link: it reloads the page without JavaScript. */}
-            <a className="text-link" href={`/boutique/${encodeURIComponent(publicId)}`}>
+            <a className="secondary-button" href={`/boutique/${encodeURIComponent(publicId)}`}>
               {t("storefront.retry")}
             </a>
           </StatusCard>
@@ -79,8 +80,8 @@ export default async function StorefrontPage({ params }: Props) {
         <div className="major">
           <h1>{shop.name}</h1>
           <p className="sub">{t("storefront.place", { zone: shop.zone, locality: shop.locality })}</p>
-          {shop.businessName === null ? null : <p className="sub">{shop.businessName}</p>}
         </div>
+        {shop.businessName === null ? null : <p className="sub">{shop.businessName}</p>}
         <Standing standing={shop.standing} />
         {closed ? null : <Photos photos={shop.photos} name={shop.name} />}
         <Details shop={shop} />

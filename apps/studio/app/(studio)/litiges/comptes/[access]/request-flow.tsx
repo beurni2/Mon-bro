@@ -1,11 +1,13 @@
 "use client";
 // S04 / Récupération ou suppression and Demande traitée (handoff 3's F05, F06), on the page's own
-// steps (./steps.ts, through ./actions.ts). Handoff 3's D1: the frame draws a lost number and a
-// deletion request side by side; each page shows the case's own (./recuperation, ./suppression):
+// steps (./steps.ts, through ./actions.ts). Handoff 3's D1: its F05 draws a lost number and a
+// deletion request side by side; each page shows the case's own (./recuperation, ./suppression), and
+// handoff 4's part 8 draws the deletion's (F05), what's said on the left and what's done on the right:
 // - a lost or recycled number: the recovery's state, the active sessions, "Paiements toujours
 //   protégés", the reason, "Révoquer les anciennes sessions" and "Enregistrer la récupération";
-// - a deletion request: what goes and what stays, the reason, "Enregistrer la demande", and D4's
-//   "Finaliser la suppression", unavailable until spec §32's deletion (Stage 8), with why.
+// - a deletion request: its state, what goes and what stays, the retention's date still unset; the
+//   reason, who confirms and "Enregistrer la demande"; then D4's "Finaliser la suppression",
+//   unavailable until spec §32's deletion (Stage 8), with why.
 // Each button shows only while the API's `allowed_actions` allow it. The reason is the page's own
 // state, kept when a send is refused (`sendWith`). Done, the page shows the API's answer: who, when,
 // why, the sessions ended and the state before and after (F06).
@@ -23,6 +25,7 @@ import { PageHead } from "../../../head.tsx";
 import { ReasonField } from "../../../reason-field.tsx";
 import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
+import { OperatorLine } from "../../../viewer-access.tsx";
 import { WithReferences } from "../../masked.tsx";
 import { requestStep } from "./actions.ts";
 import type { FormState, RequestProblem, RequestState } from "./steps.ts";
@@ -129,9 +132,23 @@ export function RequestFlow({
         />
       </div>
     );
+  const back = (
+    <Link
+      className={request === "recovery" ? "link-button" : "link-button centred-link"}
+      href={backToAccount}
+      prefetch={false}
+    >
+      {t("support.request.back")}
+    </Link>
+  );
   return (
     <>
-      <PageHead section={t("support.section")} badge={badge} title={t("support.request.title")} titleRef={titleRef}>
+      <PageHead
+        section={t("support.section")}
+        badge={badge}
+        title={t(request === "recovery" ? "support.request.title" : "support.request.deletionTitle")}
+        titleRef={titleRef}
+      >
         <p className="secondary">
           <WithReferences
             text={t("support.account.sub", { reference: account.accountReference, case: account.caseReference })}
@@ -144,16 +161,16 @@ export function RequestFlow({
           {t("support.request.doubt")}
         </p>
       ) : null}
-      <form
-        action={act}
-        onSubmit={onSubmit}
-        className="card stack narrow-card"
-        noValidate
-        aria-labelledby="request-title"
-      >
-        <input type="hidden" name="access" value={account.accessId} />
-        {request === "recovery" ? (
-          <>
+      {request === "recovery" ? (
+        <>
+          <form
+            action={act}
+            onSubmit={onSubmit}
+            className="card stack narrow-card"
+            noValidate
+            aria-labelledby="request-title"
+          >
+            <input type="hidden" name="access" value={account.accessId} />
             <h2 id="request-title" className="card-lead">
               {t("support.request.recoveryTitle")}
             </h2>
@@ -177,40 +194,60 @@ export function RequestFlow({
             </CircleCard>
             {reasonField}
             {offered.length === 0 ? <p>{t("support.request.nothing")}</p> : buttons}
-          </>
-        ) : (
-          <>
-            <h2 id="request-title" className="card-lead">
-              {t("support.request.deletionTitle")}
-            </h2>
-            <p>{t("support.request.remove")}</p>
-            <p>{t("support.request.keep")}</p>
-            <p className="secondary">{t("support.request.keepUntil")}</p>
-            <dl className="rows">
-              <div className="row">
-                <dt>{t("support.request.deletionState")}</dt>
-                <dd>
-                  {account.state === "deletion_requested"
-                    ? t("support.request.deletionRecorded")
-                    : t("support.request.deletionNone")}
-                </dd>
-              </div>
-            </dl>
-            {reasonField}
-            <p id="retention-line" className="critical-line">
-              {t("support.request.retention")}
-            </p>
-            {/* Unavailable, yet focusable, so its reason is heard (aria-describedby). */}
-            <button type="button" className="secondary-button" aria-disabled="true" aria-describedby="retention-line">
-              {t("support.request.finalize")}
-            </button>
-            {offered.length === 0 ? <p>{t("support.request.nothing")}</p> : buttons}
-          </>
-        )}
-      </form>
-      <Link className="link-button" href={backToAccount} prefetch={false}>
-        {t("support.request.back")}
-      </Link>
+          </form>
+          {back}
+        </>
+      ) : (
+        <div className="recordgrid">
+          <div className="stack">
+            <section className="card stack" aria-labelledby="request-title">
+              <h2 id="request-title">{t("support.request.deletionTitle")}</h2>
+              <dl className="rows">
+                <div className="row">
+                  <dt>{t("support.request.state")}</dt>
+                  <dd>
+                    {account.state === "deletion_requested"
+                      ? t("support.request.deletionRecorded")
+                      : t("support.request.deletionNone")}
+                  </dd>
+                </div>
+              </dl>
+              <p>{t("support.request.remove")}</p>
+              <p>{t("support.request.keep")}</p>
+              <p className="secondary">{t("support.request.keepUntil")}</p>
+            </section>
+            <CircleCard id="retention-title" icon="lock" tone="neutral" title={t("support.request.retentionTitle")}>
+              <p>{t("support.request.retention")}</p>
+            </CircleCard>
+          </div>
+          <div className="stack">
+            {offered.length === 0 ? (
+              <p className="card">{t("support.request.nothing")}</p>
+            ) : (
+              <form action={act} onSubmit={onSubmit} className="card stack" noValidate aria-labelledby="record-title">
+                <input type="hidden" name="access" value={account.accessId} />
+                <h2 id="record-title">{t("support.request.recordDeletion")}</h2>
+                {reasonField}
+                <OperatorLine operation="recordStudioAccountRequest" />
+                {buttons}
+              </form>
+            )}
+            <section className="card" aria-labelledby="finalize-title">
+              <h2 id="finalize-title" className="card-lead">
+                {t("support.request.finalizeTitle")}
+              </h2>
+              {/* Unavailable, yet focusable, so its reason is heard (aria-describedby). */}
+              <button type="button" className="secondary-button" aria-disabled="true" aria-describedby="finalize-why">
+                {t("support.request.finalize")}
+              </button>
+              <p id="finalize-why" className="secondary">
+                {t("support.request.retentionTitle")}
+              </p>
+            </section>
+            {back}
+          </div>
+        </div>
+      )}
     </>
   );
 }

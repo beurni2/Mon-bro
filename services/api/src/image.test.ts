@@ -346,7 +346,7 @@ describe("Dockerfile.dockerignore", () => {
 });
 
 describe("strayFiles", () => {
-  it("finds what isn't TypeScript, JSON, YAML or Supabase's pinned root, and any dotfile, in the image's listing", () => {
+  it("finds what isn't TypeScript, JSON, YAML, a synthetic recording or Supabase's pinned root, and any dotfile, in the image's listing", () => {
     expect(
       strayFiles(
         [
@@ -354,6 +354,9 @@ describe("strayFiles", () => {
           "/app/packages/contracts/strings/fr.json",
           "/app/pnpm-workspace.yaml",
           "/app/services/api/src/db/supabase-root-2021.crt",
+          "/app/services/api/src/ai/eval/recordings/spoken-001.m4a",
+          "/app/services/api/src/ai/eval/recordings/other.m4a",
+          "/app/services/api/src/voice/spoken-001.m4a",
           "/app/services/api/src/db/other.crt",
           "/app/services/api/src/.env",
           "/app/services/api/src/notes.md",
@@ -362,6 +365,8 @@ describe("strayFiles", () => {
         ].join("\n"),
       ),
     ).toEqual([
+      "/app/services/api/src/ai/eval/recordings/other.m4a",
+      "/app/services/api/src/voice/spoken-001.m4a",
       "/app/services/api/src/db/other.crt",
       "/app/services/api/src/.env",
       "/app/services/api/src/notes.md",

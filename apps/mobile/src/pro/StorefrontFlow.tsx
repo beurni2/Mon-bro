@@ -8,6 +8,8 @@
 //   what was typed (an earlier try went through), it's saved; if what the form shows is unchanged
 //   there (another field changed), it's sent once more at the new version; else the form starts
 //   from the new version, keeping what was typed in the fields the person changed.
+//   What's typed and not saved is kept for the branch while the app runs (handoff 4's part 6, F47):
+//   back to Boutique and the fiche again shows it, or says the fiche changed meanwhile.
 // - `HoursFlow` (F41): the week as cards (src/pro/hours.ts), saved alone the same way; after a
 //   conflict, the days the person changed keep what they typed and the others show the server's.
 // - `PreviewFlow` (F42): the server's public projection (src/api/storefront.ts), memory only, with
@@ -17,7 +19,7 @@
 // (`key`), so nothing typed for one branch is ever sent for another (ux §17). Offline, the branch as
 // last read shows with the time of its last answer, and the saves are held (T52).
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Redirect, useRouter } from "expo-router";
+import { Redirect, useIsFocused, useRouter } from "expo-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { useApi } from "../api/ApiContext.tsx";
@@ -32,7 +34,7 @@ import { tp } from "../copy/index.ts";
 import { ProWaiting } from "../screens/Pro.tsx";
 import type { Stopped } from "../screens/Register.tsx";
 import { StorefrontFiche, StorefrontHours, StorefrontPreview } from "../screens/Storefront.tsx";
-import { useProContext, type ProContextState } from "./context.tsx";
+import { useProContext, type BranchAccess, type ProContextState } from "./context.tsx";
 import { Denied } from "./DeniedFlow.tsx";
 import { useProHeader } from "./header.tsx";
 import {
@@ -46,7 +48,7 @@ import {
   type HoursErrors,
   type Slot,
 } from "./hours.ts";
-import { mayManage, oneLine } from "./words.ts";
+import { mayManage, oneLine, rolesLine } from "./words.ts";
 
 export const failureOf = (error: unknown): Failure =>
   error instanceof FailureError ? error.failure : { kind: "unavailable" };
@@ -121,25 +123,49 @@ function useStart(branch: ReturnType<typeof useBranch>, same: (a: OwnBranch, b: 
   return [start, setStart] as const;
 }
 
+/** The branch as the dock names it (« Maison Awa · Gounghin »). */
+const placeOf = (context: ProContextState, active: BranchAccess) =>
+  tp("branches.scope", {
+    business: context.merchant?.business_name ?? active.branch.name,
+    zone: active.branch.zone.name,
+  });
+
+/** The fiche as typed and not saved, with the fields it was typed over: in memory, under its branch
+ * (src/api/cache.ts: it goes with the branch's access and at sign-out, and never reaches the phone's
+ * storage). */
+type Typed = { name: string | null; address: string | null; over: { name: string; address: string } };
+export const typedKey = (branchId: string) => keys.branch(branchId, "fiche-typed");
+
 /** What a conflict comes to: saved already, worth sending again at the new version, or a refusal to
  * say, with the form now starting from the server's copy. */
 type Conflict = "saved" | "again" | { said: string };
 
-/** A save's end and its refusals, shared by the fiche and the hours. */
-function useSave(branchId: string, done: () => void) {
+/** A save's end and its refusals, shared by the fiche and the hours. `saved` runs whenever the answer
+ * comes; `done` leaves the page, only while it's the one in front: an answer that lands after the
+ * person went back never closes the page they're on by then. */
+function useSave(branchId: string, done: () => void, saved?: () => void) {
   const send = useApi();
   const client = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [stopped, setStopped] = useState<Stopped["kind"] | null>(null);
   const [refusal, setRefusal] = useState<string | undefined>(undefined);
   const flying = useRef(false);
+  const focused = useIsFocused();
+  const front = useRef(focused);
+  useEffect(() => {
+    front.current = focused;
+    return () => {
+      front.current = false;
+    };
+  }, [focused]);
 
   /** Saved, now or by an earlier try: the branch's name shows in Espace Pro's header and lists
    * (`GET /v1/me/pro`), its public projection in the preview. */
   function landed() {
     void client.invalidateQueries({ queryKey: keys.pro(), exact: true });
     client.removeQueries({ queryKey: previewKey(branchId), exact: true });
-    done();
+    saved?.();
+    if (front.current) done();
   }
 
   async function save(
@@ -218,26 +244,61 @@ export function FicheFlow() {
   const context = useProContext();
   const gate = useGate(context, "fiche-waiting");
   if (gate || !context.active) return gate;
-  return <Fiche key={context.active.branch.id} context={context} branchId={context.active.branch.id} />;
+  return <Fiche key={context.active.branch.id} context={context} active={context.active} />;
 }
 
-function Fiche({ context, branchId }: { context: ProContextState; branchId: string }) {
+function Fiche({ context, active }: { context: ProContextState; active: BranchAccess }) {
+  const branchId = active.branch.id;
   const header = useProHeader(context);
+  const client = useQueryClient();
   const router = useRouter();
   const online = useOnline();
   const branch = useBranch(branchId);
   const stale = useStale(branch.data, () => void branch.refetch());
   const [start, setStart] = useStart(branch, (a, b) => a.name === b.name && a.address === b.address);
-  const [name, setName] = useState<string | null>(null);
-  const [address, setAddress] = useState<string | null>(null);
+  const [typed] = useState(() => client.getQueryData<Typed>(typedKey(branchId)));
+  const [name, setName] = useState<string | null>(typed?.name ?? null);
+  const [address, setAddress] = useState<string | null>(typed?.address ?? null);
   const [errors, setErrors] = useState<{ name?: string | undefined; address?: string | undefined }>({});
-  const { busy, stopped, refusal, save } = useSave(branchId, () => {
+  /** Saved, or nothing to save: what was typed has done its work. */
+  const forget = () => {
+    client.removeQueries({ queryKey: typedKey(branchId), exact: true });
+  };
+  const leave = () => {
     router.back();
-  });
+  };
+  const { busy, stopped, refusal, save } = useSave(branchId, leave, forget);
+  /** What was typed is what the fiche holds by now: an earlier save whose answer was lost. Nothing is
+   * kept or said for it. */
+  const settled =
+    typed !== undefined &&
+    start !== null &&
+    oneLine(typed.name ?? start.name) === start.name &&
+    oneLine(typed.address ?? start.address) === start.address;
+  useEffect(() => {
+    if (settled) client.removeQueries({ queryKey: typedKey(branchId), exact: true });
+  }, [settled, client, branchId]);
   if (!start)
     return <ProWaiting header={header} testID="fiche-waiting" stopped={stopOf(branch, () => void branch.refetch())} />;
   const shownName = name ?? start.name;
   const shownAddress = address ?? start.address;
+  /** Typed earlier over a fiche that has changed since: said, as after a refused save. */
+  const moved =
+    typed !== undefined && !settled && (typed.over.name !== start.name || typed.over.address !== start.address);
+
+  /** Keeps what's typed for the next visit. A field typed back to what the fiche holds is no change:
+   * it would come back over a name saved from another phone since. */
+  function keep(next: Omit<Typed, "over">) {
+    if (!start) return;
+    const over = { name: start.name, address: start.address };
+    const changed = {
+      name: next.name === over.name ? null : next.name,
+      address: next.address === over.address ? null : next.address,
+    };
+    if (changed.name === null && changed.address === null)
+      client.removeQueries({ queryKey: typedKey(branchId), exact: true });
+    else client.setQueryData<Typed>(typedKey(branchId), { ...changed, over });
+  }
 
   function onSave() {
     if (!start) return;
@@ -253,7 +314,8 @@ function Fiche({ context, branchId }: { context: ProContextState; branchId: stri
       ...(next.address === start.address ? {} : { address: next.address }),
     };
     if (Object.keys(change).length === 0) {
-      router.back();
+      forget();
+      leave();
       return;
     }
     void save(start.version, change, {
@@ -281,10 +343,13 @@ function Fiche({ context, branchId }: { context: ProContextState; branchId: stri
   return (
     <StorefrontFiche
       header={header}
+      role={rolesLine(active.roles)}
+      place={placeOf(context, active)}
       stale={stale}
       name={shownName}
       onName={(text) => {
         setName(text);
+        keep({ name: text, address });
         setErrors((now) => ({ ...now, name: undefined }));
       }}
       nameError={errors.name}
@@ -293,6 +358,7 @@ function Fiche({ context, branchId }: { context: ProContextState; branchId: stri
       address={shownAddress}
       onAddress={(text) => {
         setAddress(text);
+        keep({ name, address: text });
         setErrors((now) => ({ ...now, address: undefined }));
       }}
       addressError={errors.address}
@@ -305,7 +371,7 @@ function Fiche({ context, branchId }: { context: ProContextState; branchId: stri
       onSave={onSave}
       busy={busy}
       stopped={stopped ? { kind: stopped, retry: onSave } : null}
-      refusal={refusal}
+      refusal={refusal ?? (moved ? tp("storefront.conflict") : undefined)}
       offline={!online}
     />
   );
@@ -315,10 +381,11 @@ export function HoursFlow() {
   const context = useProContext();
   const gate = useGate(context, "hours-waiting");
   if (gate || !context.active) return gate;
-  return <Hours key={context.active.branch.id} context={context} branchId={context.active.branch.id} />;
+  return <Hours key={context.active.branch.id} context={context} active={context.active} />;
 }
 
-function Hours({ context, branchId }: { context: ProContextState; branchId: string }) {
+function Hours({ context, active }: { context: ProContextState; active: BranchAccess }) {
+  const branchId = active.branch.id;
   const header = useProHeader(context);
   const router = useRouter();
   const online = useOnline();
@@ -380,6 +447,8 @@ function Hours({ context, branchId }: { context: ProContextState; branchId: stri
   return (
     <StorefrontHours
       header={header}
+      role={rolesLine(active.roles)}
+      place={placeOf(context, active)}
       stale={stale}
       groups={shown}
       errors={errors}
@@ -418,10 +487,11 @@ export function PreviewFlow() {
   const context = useProContext();
   const gate = useGate(context, "preview-waiting");
   if (gate || !context.active) return gate;
-  return <Preview key={context.active.branch.id} context={context} branchId={context.active.branch.id} />;
+  return <Preview key={context.active.branch.id} context={context} active={context.active} />;
 }
 
-function Preview({ context, branchId }: { context: ProContextState; branchId: string }) {
+function Preview({ context, active }: { context: ProContextState; active: BranchAccess }) {
+  const branchId = active.branch.id;
   const header = useProHeader(context);
   const router = useRouter();
   const send = useApi();
@@ -443,6 +513,7 @@ function Preview({ context, branchId }: { context: ProContextState; branchId: st
   return (
     <StorefrontPreview
       header={header}
+      role={rolesLine(active.roles)}
       stale={
         !online || preview.isError
           ? {

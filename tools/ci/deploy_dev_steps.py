@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """The steps deploy-dev.yml calls that ops.yml and ci.yml don't, and the check that begins every
-job of ops.yml, and so deploy-dev.yml's (docs/plans/stage-0-deploy.md, section 4; slice 8c).
+job of ops.yml, and so deploy-dev.yml's and ai-eval.yml's script's (docs/plans/stage-0-deploy.md,
+section 4; slice 8c).
 Adapted from Tadayo's tools/ci/deploy_dev_steps.py (beurni2/tadayo at 9e4fda0, ADR-018): its
 wait-ci, its check-head, its Http and its reading of ci's runs, but for this repository's name.
 

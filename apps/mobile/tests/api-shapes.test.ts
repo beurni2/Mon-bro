@@ -38,7 +38,9 @@ import {
   isStockMovement,
   isStockMovementPage,
   isStockPage,
+  isPublicStorefront,
   isStorefrontPreview,
+  isStorefrontReviews,
   isReportReceipt,
   isThread,
   isThreadList,
@@ -60,6 +62,8 @@ import {
   isPickupCodeReissue,
   isPurchase,
   isMyReview,
+  isSupportCase,
+  isSupportCasePage,
   isBranchDashboard,
   isBranchPurchasePage,
   isBranchPurchase,
@@ -70,6 +74,7 @@ import {
   isVoiceTicket,
   isVoiceTranscript,
 } from "../src/api/shapes.ts";
+import { ownCase } from "../src/api/support.ts";
 
 type Content = { examples?: Record<string, { value: unknown }> };
 type Operation = { operationId?: string; responses?: Record<string, { content?: Record<string, Content> }> };
@@ -304,6 +309,34 @@ test("slice 5 part 2: counts with reserved units missing pass while on hand + un
   const kept = ownMovement(uncovering as MovementBody);
   expect(kept).not.toHaveProperty("uncovered_delta");
   expect(kept.counts_after).toEqual(short);
+});
+
+test("slice 9: the public storefront's and its reviews' examples pass their guards, and an answer missing what B31 shows is refused", () => {
+  expect(examples("getPublicStorefront").length).toBeGreaterThan(1);
+  for (const value of examples("getPublicStorefront")) expect(isPublicStorefront(value)).toBe(true);
+  const [page] = examples("getPublicStorefront") as {
+    storefront: Record<string, unknown>;
+    other_branches: Record<string, unknown>[];
+  }[];
+  if (!page) throw new Error("no example");
+  const [other] = page.other_branches;
+  expect(isPublicStorefront({ ...page, storefront: { ...page.storefront, standing: "suspended" } })).toBe(false);
+  expect(isPublicStorefront({ ...page, storefront: { ...page.storefront, locality: undefined } })).toBe(false);
+  expect(isPublicStorefront({ ...page, other_branches: undefined })).toBe(false);
+  expect(isPublicStorefront({ ...page, other_branches: [{ ...other, zone: undefined }] })).toBe(false);
+  expect(isPublicStorefront({ ...page, other_branches: [{ ...other, standing: "gone" }] })).toBe(false);
+  expect(isPublicStorefront({ ...page, server_time: undefined })).toBe(false);
+
+  expect(examples("listStorefrontReviews").length).toBeGreaterThan(1);
+  for (const value of examples("listStorefrontReviews")) expect(isStorefrontReviews(value)).toBe(true);
+  const [reviews] = examples("listStorefrontReviews") as { items: Record<string, unknown>[] }[];
+  const review = reviews?.items[0];
+  if (!review) throw new Error("no example");
+  expect(isStorefrontReviews({ items: [{ ...review, service: 6 }] })).toBe(false);
+  expect(isStorefrontReviews({ items: [{ ...review, service: undefined }] })).toBe(false);
+  expect(isStorefrontReviews({ items: [{ ...review, purchase_month: "2026-12-03" }] })).toBe(false);
+  expect(isStorefrontReviews({ items: [{ ...review, response: {} }] })).toBe(false);
+  expect(isStorefrontReviews({ items: undefined })).toBe(false);
 });
 
 test("slice 7a: the storefront preview's examples pass its guard, and one missing what F42 shows is refused", () => {
@@ -917,6 +950,42 @@ test("a purchase's review and the review made are read as the contract gives the
   expect(isMyReview({ ...review, response: { text: "Merci" } })).toBe(false);
   expect(isMyReview({ ...review, text: undefined, response: undefined })).toBe(true);
   expect(isPurchase({ ...reviewed, review: { ...review, service: 6 } })).toBe(false);
+});
+
+test("the buyer's support cases are read as the contract gives them; one that can't say what was decided, or a step Studio keeps to itself, is refused (app/st2-support)", () => {
+  const all = ["createSupportCase", "getSupportCase", "addSupportCaseMessage", "appealSupportCase"].flatMap(
+    (operation) => examples(operation),
+  ) as Record<string, unknown>[];
+  expect(all.length).toBeGreaterThan(3);
+  for (const value of all) expect(isSupportCase(value)).toBe(true);
+  const pages = examples("listMySupportCases");
+  expect(pages.length).toBeGreaterThan(0);
+  for (const value of pages) expect(isSupportCasePage(value)).toBe(true);
+  const resolved = all.find((one) => one.state === "resolved") as Record<string, unknown>;
+  const resolution = resolved.resolution as Record<string, unknown>;
+  expect(isSupportCase({ ...resolved, resolution: undefined })).toBe(false);
+  expect(isSupportCase({ ...resolved, resolution: { ...resolution, outcome: "refunded" } })).toBe(false);
+  expect(
+    isSupportCase({
+      ...resolved,
+      resolution: { ...resolution, money: { ...(resolution.money as object), refund_due_xof: 0.5 } },
+    }),
+  ).toBe(false);
+  const appealed = all.find((one) => one.state === "appealed") as Record<string, unknown>;
+  expect(isSupportCase({ ...appealed, appeal: undefined })).toBe(false);
+  const history = resolved.history as Record<string, unknown>[];
+  expect(isSupportCase({ ...resolved, history: [...history, { kind: "note", at: resolved.opened_at }] })).toBe(false);
+  for (const field of ["id", "reference", "kind", "state", "statement", "on_hold", "opened_at", "server_time"])
+    expect([field, isSupportCase({ ...resolved, [field]: undefined })]).toEqual([field, false]);
+  expect(isSupportCase({ ...resolved, subject: undefined })).toBe(true);
+  expect(isSupportCase({ ...resolved, something_new: 1 })).toBe(true);
+  // What the app keeps of it: how many photos, never an address (T14).
+  const signed = all.find((one) => Array.isArray(one.evidence) && one.evidence.length > 0) as Parameters<
+    typeof ownCase
+  >[0];
+  const kept = ownCase(signed);
+  expect(kept.photos).toBe(1);
+  expect(JSON.stringify(kept)).not.toContain("https://");
 });
 
 test("the branch's counts are read as the contract gives them, each absent for a role that can't act on it (app/st2-pro-dashboard)", () => {

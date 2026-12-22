@@ -26,7 +26,7 @@ const auth = readAuthConfig(environment, process.env);
 const storage = supabaseStorage(readStorageConfig(process.env));
 const sql = connect(url);
 const clock = await prepareClock(environment, sql);
-// Every role is the test adapter until slice 7c's Cloudflare adapter (./ai/models.ts; FQ93).
+// Every role is the test adapter: only the worker's evaluation reads a live model (./ai/models.ts; FQ93).
 const language = fakeLanguage();
 const embedding = fakeEmbedding();
 const speech = fakeSpeech();

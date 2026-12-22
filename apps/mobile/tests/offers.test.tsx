@@ -14,13 +14,15 @@
 import { dehydrate } from "@tanstack/react-query";
 import { formatAmount, formatDateTime } from "@monbro/domain/format";
 import { router as navigation } from "expo-router";
-import { act, fireEvent, renderRouter, screen, within } from "expo-router/testing-library";
+import { act, fireEvent, renderRouter, screen, waitFor, within } from "expo-router/testing-library";
+import { AccessibilityInfo, TextInput } from "react-native";
 
 import { asAnswered, persistOptions } from "../src/api/cache.ts";
 import { queryClient } from "../src/api/client.ts";
 import { tp } from "../src/copy/index.ts";
 import { draftKindsFor, forgetDrafts } from "../src/pro/drafts.ts";
 import { keepOffer } from "../src/pro/offerDrafts.ts";
+import { tooManyPro } from "../src/pro/ProductsFlow.tsx";
 import {
   addLead,
   addMerchant,
@@ -191,8 +193,8 @@ test("an offer goes from the lead's matched product, its stock confirmed, for th
 
   // Nothing is previewed before the stock is confirmed, a price typed and a warranty chosen.
   await fireEvent.press(screen.getByTestId("offer-preview"));
-  expect(screen.getByTestId("offer-error-confirm")).toBeTruthy();
-  expect(screen.getByTestId("offer-error-warranty")).toBeTruthy();
+  expect(screen.getByTestId("offer-confirm-error")).toBeTruthy();
+  expect(screen.getByTestId("offer-warranty-error")).toBeTruthy();
   expect(screen.queryByTestId("offer-preview-screen")).toBeNull();
 
   await fill();
@@ -340,8 +342,115 @@ test("refusals are said where they apply and keep the draft: an older revision, 
   await fireEvent.press(screen.getByTestId("offer-preview"));
   reply(`POST /v1/intents/${lead.id}/offers`, refusal(422, "INVALID_REQUEST", { param: "warranty_months" }));
   await fireEvent.press(await screen.findByTestId("offer-send"));
-  expect(await screen.findByTestId("offer-error-warranty")).toBeTruthy();
+  expect(await screen.findByTestId("offer-warranty-error")).toBeTruthy();
   expect(world.offers.size).toBe(0);
+});
+
+test("F13: a preview the phone refuses says why at each field, moves the reader to the first, and waits until each is put right", async () => {
+  awa();
+  const lead = addLead(BRANCH);
+  await compose(lead);
+  const focus = jest.spyOn(AccessibilityInfo, "sendAccessibilityEvent");
+  focus.mockClear();
+  const isHeld = () =>
+    (screen.getByTestId("offer-preview").props.accessibilityState as { disabled?: boolean } | undefined)?.disabled ===
+    true;
+  const at = () => (focus.mock.calls.at(-1)?.[0] as { props?: { testID?: string } } | undefined)?.props?.testID;
+  expect(isHeld()).toBe(false);
+  await fireEvent.press(screen.getByTestId("offer-preview"));
+  expect(screen.getByText("Confirmez la disponibilité de ce produit.")).toBeTruthy();
+  expect(screen.getByText("Saisissez un prix entier en F CFA.")).toBeTruthy();
+  expect(screen.getByText("Choisissez une garantie.")).toBeTruthy();
+  expect(isHeld()).toBe(true);
+  expect(focus).toHaveBeenCalledTimes(1);
+  expect(at()).toBe("offer-confirm");
+
+  // Each reason goes as its field is put right, and comes back if it's undone; the focus stays.
+  await fireEvent.press(screen.getByTestId("offer-confirm"));
+  expect(screen.queryByTestId("offer-confirm-error")).toBeNull();
+  await fireEvent.press(screen.getByTestId("offer-confirm"));
+  expect(screen.getByTestId("offer-confirm-error")).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("offer-confirm"));
+  await fireEvent.changeText(screen.getByTestId("offer-unit-price"), "135000");
+  expect(screen.queryByText("Saisissez un prix entier en F CFA.")).toBeNull();
+  expect(isHeld()).toBe(true);
+  await fireEvent.press(screen.getByTestId("offer-warranty"));
+  await fireEvent.press(screen.getByTestId("offer-warranty-12"));
+  expect(screen.queryByTestId("offer-warranty-error")).toBeNull();
+  expect(isHeld()).toBe(false);
+  await fireEvent.press(screen.getByTestId("offer-preview"));
+  expect(await screen.findByTestId("offer-preview-screen")).toBeTruthy();
+});
+
+test("a field the server refused takes the focus as the form reopens, says so until it changes, and never holds the preview", async () => {
+  awa();
+  const lead = addLead(BRANCH);
+  await compose(lead);
+  await fill();
+  await fireEvent.press(screen.getByTestId("offer-preview"));
+  const focus = jest.spyOn(AccessibilityInfo, "sendAccessibilityEvent");
+  focus.mockClear();
+  reply(`POST /v1/intents/${lead.id}/offers`, refusal(422, "INVALID_REQUEST", { param: "warranty_months" }));
+  await fireEvent.press(await screen.findByTestId("offer-send"));
+  expect(await screen.findByTestId("offer-warranty-error")).toBeTruthy();
+  expect(focus).toHaveBeenCalledTimes(1);
+  expect((focus.mock.calls[0]?.[0] as { props?: { testID?: string } } | undefined)?.props?.testID).toBe(
+    "offer-warranty",
+  );
+  expect(screen.getByTestId("offer-preview").props.accessibilityState).not.toMatchObject({ disabled: true });
+  // Another field changed leaves it; its own takes it away.
+  await fireEvent.changeText(screen.getByTestId("offer-unit-price"), "130000");
+  expect(screen.getByTestId("offer-warranty-error")).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("offer-warranty"));
+  await fireEvent.press(screen.getByTestId("offer-warranty-6"));
+  expect(screen.queryByTestId("offer-warranty-error")).toBeNull();
+});
+
+test("a price the server refused takes the keyboard as the form reopens; a total too high moves nothing while the fees are typed", async () => {
+  awa();
+  const lead = addLead(BRANCH);
+  await compose(lead);
+  await fill();
+  await fireEvent.press(screen.getByTestId("offer-preview"));
+  // React Native's TextInput mock keeps `focus` on its prototype; each call's `this` is the input.
+  const focus = (TextInput.prototype as unknown as { focus: jest.Mock }).focus;
+  const focused = () => focus.mock.contexts.map((input) => (input as { props: { testID?: string } }).props.testID);
+  focus.mockClear();
+  reply(`POST /v1/intents/${lead.id}/offers`, refusal(422, "INVALID_REQUEST", { param: "unit_price_xof" }));
+  await fireEvent.press(await screen.findByTestId("offer-send"));
+  expect(await screen.findByText(tp("offers.refusals.field"))).toBeTruthy();
+  expect(focused()).toEqual(["offer-unit-price"]);
+
+  // Refused for its stock, not confirmed; then a total past the most, said under the price while the
+  // fees are typed.
+  await fireEvent.changeText(screen.getByTestId("offer-unit-price"), "999999999");
+  await fireEvent.press(screen.getByTestId("offer-confirm"));
+  await fireEvent.press(screen.getByTestId("offer-preview"));
+  focus.mockClear();
+  await fireEvent.changeText(screen.getByTestId("offer-fees"), "999999999");
+  expect(screen.getByText(/^Le total ne peut pas dépasser/u)).toBeTruthy();
+  expect(focused()).toEqual([]);
+});
+
+test("a photo that can't be sent says why, before the form's own « Ajoutez au moins une photo… »", async () => {
+  awa("used");
+  const lead = addLead(BRANCH, { condition: "used" });
+  await compose(lead);
+  await fill();
+  await fireEvent.press(screen.getByTestId("offer-preview"));
+  const reason = () => screen.getByTestId("offer-error-photos").props.children as string;
+  expect(reason()).toBe(tp("offers.compose.errors.photo"));
+  // The title that takes the focus says it too.
+  expect(screen.getByLabelText(tp("offers.compose.photos")).props.accessibilityHint).toBe(reason());
+  nextPhoto({ name: "tele.gif", mimeType: "image/gif" });
+  await fireEvent.press(screen.getByTestId("offer-add-photo"));
+  await waitFor(() => {
+    expect(reason()).toBe(tp("attach.errors.photoType"));
+  });
+  nextPhoto({ name: "tele.jpg" });
+  await fireEvent.press(screen.getByTestId("offer-add-photo"));
+  expect(await screen.findByText(tp("offers.compose.photoPicked", { n: 1 }))).toBeTruthy();
+  expect(screen.queryByTestId("offer-error-photos")).toBeNull();
 });
 
 test("a request requiring a warranty offers no 'Sans garantie'; the validities stop at its expiry", async () => {
@@ -471,6 +580,55 @@ test("the withdrawal is asked first, then sent with the version read", async () 
   expect(withdrawals).toHaveLength(1);
   expect(withdrawals[0]?.ifMatch).toBe('"1"');
   expect(screen.queryByTestId("offer-revise")).toBeNull();
+});
+
+test("F15: a withdrawal nobody knows the end of says so in its sheet, held but for « Réessayer »; closed, the page says it and holds its own actions", async () => {
+  awa();
+  const lead = addLead(BRANCH);
+  const offer = addOffer(lead);
+  const route = `/v1/branches/${BRANCH}/offers/${offer.id}/withdrawal`;
+  await open(`/pro/offres/offre?id=${offer.id}`);
+  await fireEvent.press(await screen.findByTestId("offer-withdraw"));
+  const isHeld = (id: string) =>
+    (screen.getByTestId(id).props.accessibilityState as { disabled?: boolean } | undefined)?.disabled === true;
+  reply(`POST ${route}`, new TypeError("Network request failed"));
+  await fireEvent.press(screen.getByTestId("offer-withdraw-confirm"));
+  const sheet = () => within(screen.getByTestId("offer-withdraw-ask"));
+  expect(await sheet().findByTestId("offer-command-stopped")).toBeTruthy();
+  expect(isHeld("offer-withdraw-confirm")).toBe(true);
+  expect(isHeld("offer-withdraw-cancel")).toBe(false);
+
+  await fireEvent.press(screen.getByTestId("offer-withdraw-cancel"));
+  expect(screen.queryByTestId("offer-withdraw-ask")).toBeNull();
+  expect(onPage().getByTestId("offer-command-stopped")).toBeTruthy();
+  expect(isHeld("offer-revise")).toBe(true);
+  expect(isHeld("offer-withdraw")).toBe(true);
+  // Too many tries judged nothing: it may still have gone, so the page still says so and holds.
+  reply(`POST ${route}`, refusal(429, "RATE_LIMITED", { retry_after_seconds: 42 }));
+  await fireEvent.press(screen.getByTestId("offer-command-retry"));
+  expect((await screen.findByTestId("offer-command-refusal")).props.children).toBe(tooManyPro(42));
+  expect(screen.getByTestId("offer-command-stopped")).toBeTruthy();
+  expect(isHeld("offer-revise")).toBe(true);
+  expect(isHeld("offer-withdraw")).toBe(true);
+
+  const said = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
+  said.mockClear();
+  await fireEvent.press(screen.getByTestId("offer-command-retry"));
+  expect(await screen.findByText(tp("offers.page.withdrawnNow"))).toBeTruthy();
+  expect(said).toHaveBeenCalledWith(tp("offers.page.withdrawnNow"));
+  const tries = sent("POST", route);
+  expect(tries).toHaveLength(3);
+  expect(new Set(tries.map((one) => one.key)).size).toBe(1);
+});
+
+test("F17: an expired offer can be revised, and not withdrawn", async () => {
+  awa();
+  const lead = addLead(BRANCH);
+  const offer = addOffer(lead, { state: "expired" });
+  await open(`/pro/offres/offre?id=${offer.id}`);
+  expect(await screen.findByTestId("offer-revise")).toBeTruthy();
+  expect(screen.queryByTestId("offer-withdraw")).toBeNull();
+  expect(screen.queryByTestId("offer-leads")).toBeNull();
 });
 
 test("F25: a declined offer says so neutrally, with the way back to Demandes", async () => {

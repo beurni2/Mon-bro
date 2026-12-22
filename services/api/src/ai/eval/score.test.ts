@@ -7,7 +7,7 @@ import { modelFor } from "../models.ts";
 import { firstFilters } from "../selection.ts";
 import type { Sourced, Step, Terms } from "../sessions.ts";
 import type { EvalCase, Labels } from "./case.ts";
-import type { Ran } from "./run.ts";
+import type { Distances, Ran } from "./run.ts";
 import { asksIt, figuresOf, percentile, scoreOf } from "./score.ts";
 
 const TV = "cat_televiseurs";
@@ -59,6 +59,7 @@ const read = (terms: Terms, step: Step = CONFIRM, found: string[] = ["prd_a", "v
   outcome: "read",
   reading: { mode: "individual_search", terms, step, found },
   usages: [used("ok")],
+  refused: [],
   contextMs: 8,
   mergeMs: 4,
 });
@@ -309,18 +310,66 @@ describe("scoreOf", () => {
     const manual: Ran = {
       outcome: "manual",
       usages: [used("policy_reject"), used("policy_reject")],
+      refused: ["next"],
       contextMs: 8,
       mergeMs: 0,
     };
     expect(scoreOf(NEED, manual)).toMatchObject({ firstValid: false, valid: false, category: false, budget: false });
-    const down = scoreOf(NEED, { outcome: "unavailable", usages: [used("timeout")], contextMs: 8, mergeMs: 0 });
+    const down = scoreOf(NEED, {
+      outcome: "unavailable",
+      usages: [used("timeout")],
+      refused: [],
+      failed: "http_429_3036",
+      contextMs: 8,
+      mergeMs: 0,
+    });
     expect(down).toMatchObject({ category: false, mandatory: { right: 0, of: 3 }, recall: false });
     expect(down.valid).toBeUndefined();
+    expect(down.failed).toBe("http_429_3036");
+    expect("failed" in repaired).toBe(false);
 
     // The manual form is the right end of words nothing can hold, and no answer at all is not.
     const nothing: EvalCase = { ...NEED, labels: { asks: [{ reason: "unknown_specification" }] } };
     expect(scoreOf(nothing, manual).question).toBe(true);
     expect(scoreOf(nothing, { ...manual, outcome: "unavailable", usages: [used("error")] }).question).toBe(false);
+  });
+
+  it("keeps the words' embedding apart from the model's answers, and costs both", () => {
+    const embedded: Usage = {
+      ...used("ok", 40),
+      model: { ...modelFor("embedding"), prices: { inputPer1k: 3, outputPer1k: 0, perAudioSecond: 0 } },
+      versions: null,
+      inputTokens: 1_000,
+      outputTokens: 0,
+    };
+    const answered: Usage = {
+      ...used("policy_reject", 900),
+      model: { ...modelFor("language"), prices: { inputPer1k: 20, outputPer1k: 100, perAudioSecond: 0 } },
+    };
+    const score = scoreOf(NEED, { ...read(TERMS), usages: [embedded, answered], refused: ["next"] });
+    expect(score).toMatchObject({
+      firstValid: false,
+      callsMs: [900],
+      embedMs: 40,
+      inputTokens: 1_000,
+      outputTokens: 50,
+      embeddingTokens: 1_000,
+      costUsdMicros: 3 + 25,
+      refused: ["next"],
+    });
+    // An embedding that failed is no answer of the model's.
+    const failed = scoreOf(NEED, { ...read(TERMS), usages: [{ ...embedded, outcome: "error" }, used("ok")] });
+    expect(failed).toMatchObject({ firstValid: true, valid: true, embedMs: 40 });
+    expect(scoreOf(NEED, read(TERMS)).embedMs).toBeUndefined();
+    expect(figuresOf([score, failed])).toMatchObject({
+      embedded: 1,
+      embedMs: { median: 40, p95: 40 },
+      foundAt: [],
+      besideAt: [],
+      strayAt: [],
+      refused: [["next", 1]],
+      embeddingTokens: 2_000,
+    });
   });
 
   it("reads Mes produits' filters: the brand, and no importance", () => {
@@ -380,7 +429,7 @@ describe("figuresOf", () => {
       ...read({ ...TERMS, category: { id: "cat_riz", ...SAID } }),
       usages: [used("ok", 900)],
     });
-    const absent = scoreOf(NEED, { outcome: "unpublished", usages: [], contextMs: 0, mergeMs: 0 });
+    const absent = scoreOf(NEED, { outcome: "unpublished", usages: [], refused: [], contextMs: 0, mergeMs: 0 });
     expect(figuresOf([right, wrong, absent])).toMatchObject({
       cases: 2,
       unpublished: 1,
@@ -393,6 +442,21 @@ describe("figuresOf", () => {
       inputTokens: 2000,
     });
     expect(figuresOf([]).callMs).toEqual({});
+  });
+
+  it("gathers the distances by what's near: a labelled entry, another beside it, or any where none is right", () => {
+    const at = (each: EvalCase, distances: Distances) => scoreOf(each, { ...read(TERMS), distances });
+    const near = at(NEED, { found: 312, other: 455 });
+    expect(near).toMatchObject({ foundAt: 312, otherAt: 455 });
+    // A category and no entry: the nearest may be right, or not, so neither list takes it.
+    const category = at(NEED, { other: 640 });
+    expect("foundAt" in category).toBe(false);
+    const nothing = at({ ...NEED, labels: {} }, { other: 870 });
+    expect(figuresOf([near, category, nothing, scoreOf(NEED, read(TERMS))])).toMatchObject({
+      foundAt: [312],
+      besideAt: [455],
+      strayAt: [870],
+    });
   });
 
   it("takes a time that was measured", () => {

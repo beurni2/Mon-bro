@@ -17,9 +17,16 @@ import { afterReply } from "./after-reply.ts";
 import { problem, type ErrorFacts } from "./answers.ts";
 import { withoutAmounts } from "./ai/amounts.ts";
 import { recordUsage, type Usage, type UsageOutcome } from "./ai/budget.ts";
-import { embedWithin, EmbeddingFailure, validVector, vectorText } from "./ai/embedding.ts";
+import {
+  embedWithin,
+  EmbeddingFailure,
+  meaningDistance,
+  validVector,
+  vectorText,
+  type EmbeddingAdapter,
+} from "./ai/embedding.ts";
 import { interpretWithin, ModelFailure, type LanguageAnswer } from "./ai/language.ts";
-import { ACTIVE_PROMPTS, type AiMode } from "./ai/models.ts";
+import { ACTIVE_PROMPTS, type ActiveModel, type AiMode } from "./ai/models.ts";
 import { cacheKey, callOf, type ContextCategory, type ContextProduct } from "./ai/prompts.ts";
 import { queryKey, queryText } from "./ai/query.ts";
 import { chosen, ENDED, type Sourced, type Step } from "./ai/sessions.ts";
@@ -64,12 +71,13 @@ const LEASE_US = 45n * 1_000_000n;
 const CACHE_LIFE_US = 24n * 3_600_000_000n;
 /** How long a message waits for its query's vector: then the words are read without it (ai §15.3). */
 const QUERY_EMBEDDING_TIMEOUT_MS = 5_000;
-/**
- * The furthest a published entry's vector may be from the query's, by cosine distance, to join the
- * model's context: set on the test adapter's vectors (words in common), recalibrated on real queries with
- * slice 7c's model (ADR-048; ai §6.3). No distance leaves the server.
- */
-const MEANING_DISTANCE = 0.75;
+
+/** A query's vector and its model; `evaluated` when that model's vectors are the evaluation's, serving or not. */
+export interface QueryVector {
+  readonly vector: readonly number[];
+  readonly model: string;
+  readonly evaluated?: true;
+}
 
 /** A session's row, as the operations read it: its terms and candidates are its mode's (`T`, `C`). */
 export interface SessionRow<T = unknown, C = unknown> {
@@ -545,15 +553,15 @@ export async function namedProducts(
 
 /**
  * The published entries nearest `vector` by meaning (ai §6.2's semantic step): current versions alone,
- * by the serving model's vector of their current text, which must be `model`'s, the query's (a reindex
- * to another model runs meanwhile otherwise, and this step waits for its end); within MEANING_DISTANCE,
- * nearest first, at most `room`, none of `known`. A version without that vector is absent from this step
- * alone (ai §14.1). Titles and ids only, as `namedProducts`'s: nothing here grants anything (T65).
+ * by the vector the query's model made of their current text. That model must be the one serving (a reindex
+ * to another runs meanwhile otherwise, and this step waits for its end), but for the evaluation's, which reads
+ * its own. Within MEANING_DISTANCE, nearest first, at most `room`, none of `known`. A version without that
+ * vector is absent from this step alone (ai §14.1). Titles and ids only, as `namedProducts`'s: nothing here
+ * grants anything (T65).
  */
 export async function meantProducts(
   tx: postgres.TransactionSql,
-  vector: readonly number[],
-  model: string,
+  { vector, model, evaluated }: QueryVector,
   known: readonly string[],
   room: number,
   kinds: Kinds,
@@ -563,11 +571,11 @@ export async function meantProducts(
   return tx<ContextProduct[]>`
     SELECT s.entry_id, s.number AS version, s.kind, s.title, s.category_id
     FROM app.catalog_search s
-    JOIN app.catalog_reindex r ON r.id = 'catalog' AND r.serving_model = ${model}
+    JOIN app.catalog_reindex r ON r.id = 'catalog' AND (r.serving_model = ${model} OR ${evaluated === true})
     JOIN app.catalog_embedding x ON x.entry_id = s.entry_id AND x.model = ${model} AND x.text_sha256 = s.text_sha256
     WHERE app.category_offered(s.category_id) AND NOT (s.entry_id = ANY (${[...known]}::text[]))
       AND (${kinds} = 'any' OR s.kind = 'variant')
-      AND (x.embedding OPERATOR(extensions.<=>) ${query}::extensions.vector) <= ${MEANING_DISTANCE}
+      AND (x.embedding OPERATOR(extensions.<=>) ${query}::extensions.vector) <= ${meaningDistance(model)}
     ORDER BY x.embedding OPERATOR(extensions.<=>) ${query}::extensions.vector, s.entry_id COLLATE "C"
     LIMIT ${room}`;
 }
@@ -629,7 +637,7 @@ export interface MessageMode<T, C, I, H> {
     tx: postgres.TransactionSql,
     row: SessionRow<T, C>,
     words: string,
-    query: { readonly vector: readonly number[]; readonly model: string } | null,
+    query: QueryVector | null,
   ) => Promise<{ readonly context: string; readonly heard: H }>;
   readonly validate: (text: string, context: string) => { readonly ok: I } | { readonly problems: readonly string[] };
   /**
@@ -680,7 +688,9 @@ interface Leased<T, C, I, H> {
 
 /** What the call read: a validated answer, the manual form after two invalid ones, or no answer at all. */
 type Read<I> =
-  { readonly said: I; readonly fresh: boolean } | { readonly manual: true } | { readonly unavailable: true };
+  | { readonly said: I; readonly fresh: boolean }
+  | { readonly manual: true }
+  | { readonly unavailable: true; readonly failed: string };
 
 /** The step after two invalid answers (ai §12.2). */
 const MANUAL: Step = { component: "manual", question: "manual_form", reason: "model_invalid", skippable: false };
@@ -788,6 +798,50 @@ async function leaseCall<T, C, I, H>(
 }
 
 /**
+ * Whether words may be embedded for the search by meaning at `at`: `ai_embeddings` on, the month not stopped
+ * (T69), and `model` the one the index serves.
+ */
+export async function meaningServed(tx: postgres.TransactionSql, model: ActiveModel, at: string): Promise<boolean> {
+  const [state] = await tx<{ on: boolean; serving: boolean }[]>`
+    SELECT app.ai_available('ai_embeddings', ${at}) AS on,
+           EXISTS (SELECT 1 FROM app.catalog_reindex WHERE id = 'catalog' AND serving_model = ${model.model})
+             AS serving`;
+  return state?.on === true && state.serving;
+}
+
+/** An embedding call's usage, counted to the mode whose words it embeds. */
+const embeddingUsage = (
+  mode: AiMode,
+  model: ActiveModel,
+  inputTokens: number,
+  latencyMs: number,
+  outcome: UsageOutcome,
+): Usage => ({ mode, model, versions: null, inputTokens, outputTokens: 0, audioMs: 0, latencyMs, outcome });
+
+/**
+ * The vector of `text`, words without contact details or amounts (`queryText`), its call made with no
+ * transaction open (T24, T55) and its usage added to `usages`; null when it fails or takes too long.
+ */
+export async function queryVector(
+  embedding: EmbeddingAdapter,
+  mode: AiMode,
+  text: string,
+  usages: Usage[],
+): Promise<number[] | null> {
+  const started = performance.now();
+  const latency = () => Math.round(performance.now() - started);
+  try {
+    const made = await embedWithin(embedding, text, "query", QUERY_EMBEDDING_TIMEOUT_MS);
+    usages.push(embeddingUsage(mode, embedding.model, made.inputTokens, latency(), "ok"));
+    return made.vector;
+  } catch (error) {
+    const timedOut = error instanceof EmbeddingFailure && error.kind === "timed_out";
+    usages.push(embeddingUsage(mode, embedding.model, 0, latency(), timedOut ? "timeout" : "error"));
+    return null;
+  }
+}
+
+/**
  * The query's vector, then the context (part 3 of docs/plans/stage-2a-retrieval.md; ai §6.2): with
  * `ai_embeddings` on, the month not stopped and the API's embedding model the serving one, the words
  * without their amounts (./ai/query.ts `queryText`, T8, T68) are embedded with no transaction open (T24,
@@ -811,11 +865,7 @@ async function prepared<T, C, I, H>(
       ? null
       : await deps.sql.begin(async (tx) => {
           const at = pgInstant((await deps.clock.sample(tx)).epochMicroseconds);
-          const [state] = await tx<{ on: boolean; serving: boolean }[]>`
-            SELECT app.ai_available('ai_embeddings', ${at}) AS on,
-                   EXISTS (SELECT 1 FROM app.catalog_reindex WHERE id = 'catalog' AND serving_model = ${model.model})
-                     AS serving`;
-          if (state?.on !== true || !state.serving) return null;
+          if (!(await meaningServed(tx, model, at))) return null;
           const [hit] = await tx<{ answer: { vector?: unknown } }[]>`
             SELECT answer FROM app.ai_cache
             WHERE key = ${vectorKey} AND user_id = ${owner.userId} AND session_id = ${owner.sessionId}
@@ -825,30 +875,12 @@ async function prepared<T, C, I, H>(
   let vector: number[] | null = null;
   let fresh = false;
   if (kept !== null) {
-    const used = (inputTokens: number, latencyMs: number, outcome: UsageOutcome): Usage => ({
-      mode: mode.mode,
-      model,
-      versions: null,
-      inputTokens,
-      outputTokens: 0,
-      audioMs: 0,
-      latencyMs,
-      outcome,
-    });
     if (kept.vector !== null) {
       vector = kept.vector;
-      usages.push(used(0, 0, "cache_hit"));
+      usages.push(embeddingUsage(mode.mode, model, 0, 0, "cache_hit"));
     } else {
-      const started = performance.now();
-      try {
-        const made = await embedWithin(deps.embedding, text, QUERY_EMBEDDING_TIMEOUT_MS);
-        vector = made.vector;
-        fresh = true;
-        usages.push(used(made.inputTokens, Math.round(performance.now() - started), "ok"));
-      } catch (error) {
-        const timedOut = error instanceof EmbeddingFailure && error.kind === "timed_out";
-        usages.push(used(0, Math.round(performance.now() - started), timedOut ? "timeout" : "error"));
-      }
+      vector = await queryVector(deps.embedding, mode.mode, text, usages);
+      fresh = vector !== null;
     }
   }
   return deps.sql.begin(async (tx) => {
@@ -922,8 +954,9 @@ export async function readWords<T, C, I, H>(
       answer = await interpretWithin(deps.language, callOf(prompt, leased.context, problems));
     } catch (error) {
       const latency = Math.round(performance.now() - started);
-      usages.push(used(null, latency, error instanceof ModelFailure ? error.outcome : "error"));
-      return { unavailable: true };
+      const failure = error instanceof ModelFailure ? error : new ModelFailure("error");
+      usages.push(used(null, latency, failure.outcome));
+      return { unavailable: true, failed: failure.code };
     }
     const latency = Math.round(performance.now() - started);
     const checked = mode.validate(answer.text, leased.context);

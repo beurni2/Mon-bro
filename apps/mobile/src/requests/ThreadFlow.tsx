@@ -39,10 +39,10 @@ import {
 } from "../api/threads.ts";
 import { tb } from "../copy/index.ts";
 import { failureOf } from "../prefs/save.ts";
-import { secondsLeft } from "../signin/clock.ts";
 import { tooManyTitle } from "../screens/failures.ts";
 import { ThreadScreen, type NoticeView, type ThreadStopped } from "../screens/Thread.tsx";
 import { useAnnounce } from "../ui/a11y.ts";
+import { useWaitDown } from "../ui/useWaitDown.ts";
 import { seemsToHoldContact } from "./contact.ts";
 import { isHistory, stateAt } from "./matchWords.ts";
 import { reportView, useReport } from "./reportFlow.ts";
@@ -173,33 +173,6 @@ function reportNotice(error: unknown, doubt: boolean): Omit<Notice, "turn"> {
             retry: false,
           };
   }
-}
-
-/** Too many tries while in doubt, as 8.3a's and 8.3b's waits (part 3's F17, F20, F24): the server's
- * wait counted down from when it's drawn, « Réessayer » held until it ends; then `onEnd` (the notice
- * says again that the try may have gone, F34, F38). The seconds left, or null with no wait. */
-function useWaitDown<T extends { wait?: number | undefined }>(notice: T | null, onEnd: (ended: T) => void) {
-  const [left, setLeft] = useState<{ of: T; left: number } | null>(null);
-  const end = useRef(onEnd);
-  useEffect(() => {
-    end.current = onEnd;
-  });
-  useEffect(() => {
-    if (notice?.wait == null) return;
-    const ends = Date.now() + notice.wait * 1000;
-    const timer = setInterval(() => {
-      const now = secondsLeft(ends, Date.now());
-      setLeft({ of: notice, left: now });
-      if (now > 0) return;
-      clearInterval(timer);
-      end.current(notice);
-    }, 1000);
-    return () => {
-      clearInterval(timer);
-    };
-  }, [notice]);
-  if (notice?.wait == null) return null;
-  return left?.of === notice ? left.left : notice.wait;
 }
 
 /** Whether a command is in doubt after `error`: no answer, or one that judged nothing while it was
@@ -545,7 +518,6 @@ export function BuyerThreadScreen() {
               () => {
                 setReported(null);
               },
-              true,
             )
           : null
       }

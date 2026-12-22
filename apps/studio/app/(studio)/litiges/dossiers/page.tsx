@@ -1,9 +1,9 @@
 // S04 / Dossiers: the support cases' queue (spec §17, §19; ux §19; T9, T13), in the contract's order
-// (the cases holding a purchase first, then the oldest open), built from components until a frame
-// draws it (the plan's slice 6b design handoff): a filter per state and per kind (`?etat=`,
-// `?objet=`; the contract filters by one of each), each case with its reference, its kind, its
-// account masked, what it's about, its state and "Retrait suspendu" while it holds a purchase, who
-// took it, and when it was opened and last changed; "Dernière actualisation" from the answer's
+// (the cases holding a purchase first, then the oldest open), as handoff 4's part 8 draws it (F09 to
+// F11): a filter per state and per kind (`?etat=`, `?objet=`; the contract filters by one of each),
+// then a card per case, with its reference beside its state or "Retrait suspendu" while it holds a
+// purchase (its left edge says so too), its kind, its account masked, what it's about, its state,
+// who took it, and when it was opened and last changed; "Dernière actualisation" from the answer's
 // `server_time` (T52); the two empty states ux §19 tells apart. Pages follow the API's cursor
 // (`?curseur=`), opaque to Studio. A case's link carries the filters, which its "Revenir à la file"
 // keeps (ux §19). Only the fields shown reach the page (src/cases.ts pickCasePage).
@@ -28,6 +28,7 @@ import { t } from "../../../../src/strings.ts";
 import { caseKindWords, caseStateWords } from "../../../../src/support.ts";
 import { environmentBadge, viewerRoles } from "../../../../src/viewer.ts";
 import { Icon } from "../../../icons.tsx";
+import { CircleCard } from "../../circle-card.tsx";
 import { PageHead } from "../../head.tsx";
 import { Refused } from "../../refused.tsx";
 import { StatusPanel } from "../../status.tsx";
@@ -134,8 +135,8 @@ export default async function CaseQueuePage({
   return (
     <>
       <PageHead section={section} badge={badge} title={title}>
-        <p className="secondary">{t("cases.queue.sub")}</p>
-        {page.items.length === 0 ? null : <p className="secondary">{refreshed}</p>}
+        {page.items.length === 0 ? null : <p className="secondary">{t("cases.queue.sub")}</p>}
+        <p className="secondary">{refreshed}</p>
       </PageHead>
       <nav aria-labelledby="by-state" className="filter-set">
         <p id="by-state" className="secondary">
@@ -167,97 +168,61 @@ export default async function CaseQueuePage({
           )}
         </ul>
       </nav>
-      {page.items.length === 0 ? (
-        // Past the first page with no filter, the queue emptied since: nothing to clear.
-        !filtered ? (
-          <section className="card neutral" aria-labelledby="empty">
-            <div className="with-circle">
-              <span className="circle">
-                <Icon name="check" />
-              </span>
-              <h2 id="empty" className="card-lead">
-                {t("cases.queue.emptyTitle")}
-              </h2>
-            </div>
-            <p>{t("cases.queue.empty")}</p>
-            <p className="secondary">{refreshed}</p>
-          </section>
-        ) : (
-          <section className="card neutral" aria-labelledby="empty">
-            <div className="with-circle">
-              <span className="circle">
-                <Icon name="filter" />
-              </span>
-              <h2 id="empty" className="card-lead">
-                {t("cases.queue.filteredTitle")}
-              </h2>
-            </div>
-            <p>{t("cases.queue.filtered")}</p>
-            <p className="secondary">{refreshed}</p>
-            <Link className="link-button" href="/litiges/dossiers" prefetch={false}>
-              {t("cases.queue.clear")}
-              <Icon name="chevron" />
-            </Link>
-          </section>
-        )
+      {page.items.length > 0 ? (
+        <ul className="tiles" aria-label={filtered ? t("cases.queue.captionFiltered") : t("cases.queue.caption")}>
+          {page.items.map((item) => (
+            <li key={item.id} className={item.onHold ? "card confirmed" : "card"}>
+              <div className="spread">
+                <h2 className="card-lead reference">{item.reference}</h2>
+                <p className="badge">{item.onHold ? t("cases.queue.onHold") : caseStateWords(item.state)}</p>
+              </div>
+              <p>{caseKindWords(item.kind)}</p>
+              <p className="secondary">
+                <span className="reference">{item.account.reference}</span> ·{" "}
+                <MaskedPhone suffix={item.account.suffix} />
+              </p>
+              <p className="secondary">{item.subjectTitle ?? t("cases.queue.accountSubject")}</p>
+              <dl className="rows stacked-rows">
+                <div className="row">
+                  <dt>{t("cases.queue.colState")}</dt>
+                  <dd>{caseStateWords(item.state)}</dd>
+                </div>
+                <div className="row">
+                  <dt>{t("cases.queue.colAssignee")}</dt>
+                  <dd>{assigneeWords(item.assignee)}</dd>
+                </div>
+                <div className="row">
+                  <dt>{t("cases.queue.colOpened")}</dt>
+                  <dd>{when(item.openedAt)}</dd>
+                </div>
+                <div className="row">
+                  <dt>{t("cases.queue.colUpdated")}</dt>
+                  <dd>{when(item.updatedAt)}</dd>
+                </div>
+              </dl>
+              <Link
+                className="link-button centred-link"
+                href={caseHref(item.id, filter)}
+                prefetch={false}
+                aria-label={t("cases.queue.openCase", { reference: item.reference })}
+              >
+                {t("cases.queue.open")}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : // Past the first page with no filter, the queue emptied since: nothing to clear.
+      filtered ? (
+        <CircleCard id="empty" icon="filter" tone="neutral" title={t("cases.queue.filteredTitle")}>
+          <p>{t("cases.queue.filtered")}</p>
+          <Link className="secondary-button" href="/litiges/dossiers" prefetch={false}>
+            {t("cases.queue.clear")}
+          </Link>
+        </CircleCard>
       ) : (
-        // The roles keep the table's meaning for assistive technology when it stacks below 960
-        // points (globals.css).
-        <table className="datatable" role="table">
-          <caption className="visually-hidden">
-            {filtered ? t("cases.queue.captionFiltered") : t("cases.queue.caption")}
-          </caption>
-          <thead role="rowgroup">
-            <tr role="row">
-              {(
-                ["colCase", "colAccount", "colSubject", "colState", "colAssignee", "colOpened", "colUpdated"] as const
-              ).map((column) => (
-                <th key={column} scope="col" role="columnheader">
-                  {t(`cases.queue.${column}`)}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody role="rowgroup">
-            {page.items.map((item) => (
-              <tr key={item.id} role="row">
-                <th scope="row" role="rowheader">
-                  <Link className="link-button" href={caseHref(item.id, filter)} prefetch={false}>
-                    <span className="reference">{item.reference}</span>
-                  </Link>
-                  <span className="secondary cell-line">{caseKindWords(item.kind)}</span>
-                </th>
-                <td role="cell" data-label={t("cases.queue.colAccount")}>
-                  <span className="reference">{item.account.reference}</span>
-                  <span className="secondary cell-line">
-                    <MaskedPhone suffix={item.account.suffix} />
-                  </span>
-                </td>
-                <td role="cell" data-label={t("cases.queue.colSubject")}>
-                  {item.subjectTitle ?? t("cases.queue.accountSubject")}
-                </td>
-                <td role="cell" data-label={t("cases.queue.colState")}>
-                  {caseStateWords(item.state)}
-                  {item.onHold ? (
-                    <span className="hold-tag">
-                      <Icon name="lock" />
-                      {t("cases.queue.onHold")}
-                    </span>
-                  ) : null}
-                </td>
-                <td role="cell" data-label={t("cases.queue.colAssignee")}>
-                  {assigneeWords(item.assignee)}
-                </td>
-                <td role="cell" data-label={t("cases.queue.colOpened")}>
-                  {when(item.openedAt)}
-                </td>
-                <td role="cell" data-label={t("cases.queue.colUpdated")}>
-                  {when(item.updatedAt)}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <CircleCard id="empty" icon="check" tone="neutral" title={t("cases.queue.emptyTitle")}>
+          <p>{t("cases.queue.empty")}</p>
+        </CircleCard>
       )}
       {page.next === null && cursor === null ? null : (
         <nav className="actions-row" aria-label={t("cases.queue.pages")}>

@@ -11,6 +11,7 @@ export function CircleCard({
   tone,
   title,
   level = 2,
+  role,
   children,
 }: {
   readonly id: string;
@@ -19,11 +20,13 @@ export function CircleCard({
   readonly title: string;
   /** The title's level: 3 inside a card that has its own heading. */
   readonly level?: 2 | 3;
+  /** "alert" when a step's refusal brings the card, "status" when its outcome does. */
+  readonly role?: "alert" | "status";
   readonly children?: ReactNode;
 }) {
   const Heading = level === 3 ? "h3" : "h2";
   return (
-    <section className={`card ${tone}`} aria-labelledby={id}>
+    <section className={`card ${tone}`} role={role} aria-labelledby={id}>
       <div className="with-circle">
         <span className="circle">
           <Icon name={icon} />

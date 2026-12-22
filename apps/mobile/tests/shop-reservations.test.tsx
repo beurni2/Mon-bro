@@ -12,7 +12,7 @@
 import { formatAmount, formatDateTime, formatFullDateTime, spokenAmount } from "@monbro/domain/format";
 import { onlineManager } from "@tanstack/react-query";
 import { router as navigation } from "expo-router";
-import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
+import { act, fireEvent, renderRouter, screen, within } from "expo-router/testing-library";
 
 import { queryClient } from "../src/api/client.ts";
 import { keys } from "../src/api/keys.ts";
@@ -270,7 +270,8 @@ test("one held by a case says so, without a deadline, and never lapses; a stock 
   const id = `shop-reservation-${held.id}`;
   expect(await screen.findByTestId(id)).toBeTruthy();
   expect(badge(`${id}-state`)).toBe(tp("reservations.badges.reserved"));
-  expect(text(`${id}-held`)).toBe(tp("reservations.held"));
+  expect(within(screen.getByTestId(`${id}-held`)).getByText(tp("counter.suspended.title"))).toBeTruthy();
+  expect(within(screen.getByTestId(`${id}-held`)).getByText(tp("reservations.held"))).toBeTruthy();
   expect(screen.queryByTestId(`${id}-time`)).toBeNull();
   expect(screen.getByTestId(`${id}-amount`)).toBeTruthy();
   expect(screen.getByTestId(`${id}-words`).props.accessibilityLabel).toContain(tp("reservations.held"));

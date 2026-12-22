@@ -5,8 +5,8 @@
 // When the field is refused, focus comes back to it (ux §03). B06 (part 4b) adds the buyer's
 // description on several lines, a unit written after the figures ("150 000 F CFA", F06), and a hint
 // kept under the error (F09: "Saisis un montant entier en F CFA.").
-import { useId, useRef, useState, type ComponentRef, type ReactNode } from "react";
-import { Pressable, StyleSheet, TextInput, View, type TextInputProps } from "react-native";
+import { useEffect, useId, useRef, useState, type ComponentRef, type ReactNode } from "react";
+import { AccessibilityInfo, Pressable, StyleSheet, TextInput, View, type TextInputProps } from "react-native";
 
 import { useFocusOnError } from "./a11y.ts";
 import { Icon } from "./Icon.tsx";
@@ -36,7 +36,8 @@ type Props = {
   placeholder?: string | undefined;
   /** "words" for a name (the default), "sentences" for a note or a variant. */
   autoCapitalize?: TextInputProps["autoCapitalize"];
-  /** False for names the keyboard would rewrite (the zones' search: « Gounghin », « Pissy »). */
+  /** False for words searched as typed, which the keyboard would rewrite: a zone's name (« Gounghin »,
+   * « Pissy »), a mark (M07 / Catalogue partagé). */
   autoCorrect?: boolean | undefined;
   /** What a screen reader says for the field when its label repeats on the screen ("Ouverture, Lundi
    * à samedi"); the label still shows. */
@@ -45,6 +46,8 @@ type Props = {
   multiline?: boolean | undefined;
   /** 112 points before it grows, where a note has 96 (part 5's F11 to F14: B24's comment). */
   tall?: boolean | undefined;
+  /** A multiline field in a dock: it grows to four lines, then scrolls its words. */
+  bounded?: boolean | undefined;
   /** The unit written after what's typed, inside the field ("F CFA", "pouces"). */
   suffix?: string | undefined;
   /** The hint stays under the error, as F09 draws it. */
@@ -55,6 +58,9 @@ type Props = {
    * stay readable in a dashed field that takes no typing, so a retry sends the same thing; or a
    * search with nothing to search, its list not read (part 5's F23). */
   held?: boolean | undefined;
+  /** The field appears where a button was (B30's « Ajouter une précision »): a screen reader's focus goes
+   * to it (T51), the keyboard left closed. */
+  opens?: boolean | undefined;
   testID?: string;
 };
 
@@ -79,16 +85,21 @@ export function TextField({
   spoken,
   multiline,
   tall,
+  bounded,
   suffix,
   hintWithError,
   note,
   held,
+  opens,
   testID,
 }: Props) {
   const [focused, setFocused] = useState(false);
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   const labelId = useId();
   useFocusOnError(error, input, focusOnError !== false, attempt);
+  useEffect(() => {
+    if (opens && input.current) AccessibilityInfo.sendAccessibilityEvent(input.current, "focus");
+  }, [opens]);
   // With a unit after the figures, the field is heard with it ("Budget total…, F CFA"): the unit's
   // own text is hidden from the reader, so it isn't heard apart.
   const heard = suffix ? `${spoken ?? label}, ${suffix}` : spoken;
@@ -131,7 +142,7 @@ export function TextField({
             {...(heard ? {} : { accessibilityLabelledBy: labelId })}
             accessibilityHint={error && hintWithError && hint ? `${error} ${hint}` : (error ?? hint)}
             multiline={multiline}
-            {...(multiline ? { textAlignVertical: "top" as const, scrollEnabled: false } : {})}
+            {...(multiline ? { textAlignVertical: "top" as const, scrollEnabled: bounded === true } : {})}
             style={
               suffix
                 ? [styles.input, styles.figures]
@@ -140,6 +151,7 @@ export function TextField({
                     styles.input,
                     multiline && styles.multiline,
                     tall && styles.tall,
+                    bounded && styles.bounded,
                     held ? styles.held : null,
                     error ? styles.invalid : null,
                   ]
@@ -276,6 +288,7 @@ const styles = StyleSheet.create({
   held: { borderStyle: "dashed", backgroundColor: color.cream },
   multiline: { minHeight: 96 },
   tall: { minHeight: 112 },
+  bounded: { maxHeight: 128 },
   // A field with its unit: the figures as wide as they are, the unit after them, the whole box
   // focusing the field.
   unitRow: { gap: 4, paddingHorizontal: 16 },

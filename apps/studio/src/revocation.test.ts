@@ -60,6 +60,20 @@ describe("the revocation's form", () => {
     });
   });
 
+  it("tells no choice from the placeholder chosen: a form that offered replacements lacks one until it's made", () => {
+    // After a replacement refused, nothing is chosen (part 7's F57): the send names the field, and
+    // never revokes with the placeholder in its place.
+    const none = revokeTypedOf({ reason: "Droits à vérifier.", asked: "yes", confirm: "yes" });
+    expect(none.replacement).toBeNull();
+    expect(revokeBody(none)).toEqual({ missing: ["replacement"] });
+    const placeholder = revokeTypedOf({ reason: "Droits à vérifier.", replacement: "", asked: "yes", confirm: "yes" });
+    expect(revokeBody(placeholder)).toEqual({ body: { reason: "Droits à vérifier." } });
+    // An image no entry shows: nothing asked, nothing to replace.
+    expect(revokeBody(revokeTypedOf({ reason: "Droits à vérifier.", confirm: "yes" }))).toEqual({
+      body: { reason: "Droits à vérifier." },
+    });
+  });
+
   it("revokes with the reason trimmed and, without a replacement, nothing else: the placeholder", () => {
     expect(revokeBody(typed({ reason: "  Droits à vérifier.  " }))).toEqual({ body: { reason: "Droits à vérifier." } });
   });

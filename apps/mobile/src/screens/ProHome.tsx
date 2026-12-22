@@ -33,6 +33,7 @@ function Failed({ failed }: { failed: HomeFailure }) {
   return (
     <FailurePanel
       tone="stopped"
+      look="outlined"
       icon={offline ? "offline" : "warning"}
       title={tp(offline ? "stopped.offlineTitle" : "stopped.unavailableTitle")}
       retry={{ label: tp("stopped.retry"), onPress: failed.retry, testID: "pro-home-retry" }}

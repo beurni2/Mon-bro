@@ -87,39 +87,42 @@ const review = (fields: Record<string, unknown> = {}) => ({
   ...fields,
 });
 
+/** Two reviews of 24, older ones beyond the page, and each rating's average (F44). */
+const TWO_OF_24: Answer = {
+  status: 200,
+  body: {
+    summary: {
+      reviews: 24,
+      price_compliance: 4.6,
+      accuracy: 5,
+      availability: 4,
+      service: 4.5,
+      collection: 4,
+    },
+    items: [
+      review(),
+      review({
+        price_compliance: 4,
+        accuracy: 5,
+        availability: 3,
+        service: 4,
+        collection: 5,
+        text: undefined,
+        response: undefined,
+        purchase_month: "2026-10",
+      }),
+    ],
+    next_cursor: "cursor_page_2",
+  },
+};
+
 const NO_REVIEWS: Answer = { status: 200, body: { summary: { reviews: 0 }, items: [] } };
 
 export const FIXTURES: Readonly<Record<string, StorefrontFixture>> = {
-  // W03 / Fiche (F12): verified, two reviews of 24, older ones beyond the page.
+  // W03 / Fiche (F44): verified, its reviews' summary and the newest two.
   sf_boutique_a: {
     storefront: storefront("sf_boutique_a"),
-    reviews: {
-      status: 200,
-      body: {
-        summary: {
-          reviews: 24,
-          price_compliance: 4.8,
-          accuracy: 4.6,
-          availability: 4.2,
-          service: 4.9,
-          collection: 4.5,
-        },
-        items: [
-          review(),
-          review({
-            price_compliance: 4,
-            accuracy: 5,
-            availability: 3,
-            service: 4,
-            collection: 5,
-            text: undefined,
-            response: undefined,
-            purchase_month: "2026-10",
-          }),
-        ],
-        next_cursor: "cursor_page_2",
-      },
-    },
+    reviews: TWO_OF_24,
   },
   // W03 / Sections vides (F15): no address or landmark, no review yet.
   sf_vide: {
@@ -130,8 +133,8 @@ export const FIXTURES: Readonly<Record<string, StorefrontFixture>> = {
   sf_restreinte: { storefront: storefront("sf_restreinte", { standing: "restricted" }), reviews: NO_REVIEWS },
   // W03 / Restreinte ou fermée (F13), closed: nothing offered, the reviews not read.
   sf_fermee: { storefront: storefront("sf_fermee", { standing: "closed" }) },
-  // Photos at the Storage prefix, and one elsewhere that the page leaves out; a business name of
-  // its own; two periods a day; no hours on Saturday and Sunday.
+  // W03 / Photos (F45): three at the Storage prefix, a wide one, an upright one and a 4:3 one, and
+  // one elsewhere that the page leaves out; a business name of its own; two periods a day; no hours on Saturday and Sunday.
   sf_photos: {
     storefront: storefront("sf_photos", {
       business_name: "Awa Commerce",
@@ -141,12 +144,13 @@ export const FIXTURES: Readonly<Record<string, StorefrontFixture>> = {
         { day, opens: "15:00", closes: "19:00" },
       ]),
       photos: [
-        { url: `${STORAGE}sign/branch-photos/front.webp?token=t1`, width: 1200, height: 900 },
+        { url: `${STORAGE}public/branch-photos/front.webp`, width: 1200, height: 800 },
         { url: "https://elsewhere.example/storage/v1/object/inside.webp", width: 1200, height: 900 },
-        { url: `${STORAGE}sign/branch-photos/inside.webp?token=t2`, width: 900, height: 1200 },
+        { url: `${STORAGE}public/branch-photos/inside.webp`, width: 900, height: 1200 },
+        { url: `${STORAGE}public/branch-photos/shelves.webp`, width: 1200, height: 900 },
       ],
     }),
-    reviews: NO_REVIEWS,
+    reviews: TWO_OF_24,
   },
   // The storefront read, its reviews refused (any answer but the page's reads as unavailable).
   sf_avis_indisponibles: {

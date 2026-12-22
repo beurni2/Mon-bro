@@ -2,7 +2,7 @@
 // them: an offer's state at the server's time (T1), every card the same fields in the same order (T73),
 // offers for an earlier version apart (T26), a withdrawal's words never saying why (FQ69), F33's
 // changes, and which offers the buyer may still decline. Nothing of the offer the screens don't show
-// (its note, its storefront, its thread) gets past `theirOffer` (T9).
+// (its note) gets past `theirOffer` (T9).
 import { formatAmount } from "@monbro/domain/format";
 import openapi from "@monbro/contracts/openapi.json";
 
@@ -52,11 +52,15 @@ const request: RequestFacts = {
   acceptsAlternatives: true,
 };
 
-test("only what B09 shows gets past theirOffer: never the shop's note or its storefront; the buyer's own thread by its id (T9, 6c)", () => {
+test("only what B09 shows gets past theirOffer: never the shop's note; the buyer's own thread and the branch's public storefront by their ids (T9, 6c, slice 9)", () => {
   const body = example("active");
   const kept = JSON.stringify(theirOffer(body));
   expect(kept).not.toContain(body.note ?? "note");
-  expect(kept).not.toContain((body as unknown as { storefront_id: string }).storefront_id);
+  // Slice 9: the branch's public page (B31), opened from B09 by « Voir la boutique »; none without one.
+  expect(theirOffer(body).storefrontId).toBe((body as unknown as { storefront_id: string }).storefront_id);
+  const without = { ...body };
+  delete without.storefront_id;
+  expect(theirOffer(without).storefrontId).toBeNull();
   // Slice 6c: the thread between the buyer and this branch, opened from B09 (`thread_id`, the buyer's own).
   expect(theirOffer(body).threadId).toBe((body as unknown as { thread_id: string }).thread_id);
   expect(kept).not.toContain("merchant");
@@ -75,6 +79,7 @@ test("only what B09 shows gets past theirOffer: never the shop's note or its sto
       "receivedAt",
       "revisedAt",
       "state",
+      "storefrontId",
       "threadId",
       "total",
       "unitPrice",

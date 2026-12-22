@@ -69,18 +69,25 @@ export type BoardCardView = {
   spoken: string;
 };
 
-type Sold = Pick<ShopPurchase, "id" | "title" | "attributes" | "condition">;
-
-/** What the variant's card names, then its condition: « Taille M · Neuf », or « Neuf ». */
-function detailsOf(purchase: Sold) {
+/** What the variant's card names, then its condition: « Taille M · coton · Neuf », or « Neuf ». */
+function detailsOf(purchase: Pick<CounterPurchase, "id" | "title" | "attributes" | "condition">) {
   const named = cardLine({ id: purchase.id, title: purchase.title, attributes: purchase.attributes });
   const condition = conditionWord(purchase.condition);
   return named ? tp("reservations.details", { attributes: named, condition }) : condition;
 }
 
-/** F30's line under the title, as M17's: « Taille M · Neuf · quantité 1 ». */
-const productLine = (purchase: Sold & { quantity: number }) =>
+/** Part 6's F39: « Taille M · coton · Neuf · quantité 1 ». */
+const productLine = (purchase: Pick<CounterPurchase, "id" | "title" | "attributes" | "condition" | "quantity">) =>
   tp("reservations.line", { details: detailsOf(purchase), count: countText(purchase.quantity) });
+
+/** The same after the product's title: « Polo en coton · Taille M · coton · Neuf · quantité 1 » (a
+ * contested sale's card, an order's card). */
+const titled = (purchase: Pick<CounterPurchase, "id" | "title" | "attributes" | "condition" | "quantity">) =>
+  tp("counter.receipt.line", {
+    title: purchase.title,
+    details: detailsOf(purchase),
+    count: countText(purchase.quantity),
+  });
 
 export function boardCardOf(purchase: ShopPurchase, now: number): BoardCardView | null {
   const state = boardStateAt(purchase, now);
@@ -102,10 +109,12 @@ export function boardCardOf(purchase: ShopPurchase, now: number): BoardCardView 
           }
         : null;
   const held = state === "held" ? tp("reservations.held") : null;
-  const titleLine = tp("counter.titleLine", { title: purchase.title, count: countText(purchase.quantity) });
   const head =
     state === "held"
-      ? { line: titleLine, spoken: tp("counter.headSpoken", { reference: reference.spoken, line: titleLine }) }
+      ? {
+          line: titled(purchase),
+          spoken: tp("counter.headSpoken", { reference: reference.spoken, line: titled(purchase) }),
+        }
       : null;
   const open =
     state === "collected"
@@ -159,8 +168,8 @@ export function boardOf(items: readonly ShopPurchase[], now: number, filter: Cou
 
 /** M17 / Acquittement (F21): what the cashier checks before the code. */
 export type HandoverView = {
+  /** « Réservation R3K8-4TXD · Polo en coton · Taille M · coton · Neuf · quantité 1 » (F41, F43). */
   head: Said;
-  line: string;
   due: AmountView;
   paidOnline: AmountView;
   /** Money to collect: the shop's receipt number goes with the handover (the contract asks it). */
@@ -171,12 +180,10 @@ export type HandoverView = {
 };
 
 export function handoverOf(purchase: CounterPurchase): HandoverView {
+  const head = (reference: string) =>
+    tp("counter.handover.head", { reference, title: purchase.title, line: productLine(purchase) });
   return {
-    head: {
-      text: tp("counter.handover.head", { reference: shownReference(purchase.reference), title: purchase.title }),
-      spoken: tp("counter.handover.head", { reference: spokenReference(purchase.reference), title: purchase.title }),
-    },
-    line: productLine(purchase),
+    head: { text: head(shownReference(purchase.reference)), spoken: head(spokenReference(purchase.reference)) },
     due: amountRow(tp("counter.handover.due"), purchase.amountDue),
     // Stage 2's reservations take no money online (spec §14): nothing paid through the partner.
     paidOnline: amountRow(tp("counter.handover.paidOnline"), 0),
@@ -196,12 +203,13 @@ export const codeOf = (typed: string) => typed.replace(/[^0-9]/g, "").slice(0, 6
 export const RECEIPT_LENGTH = 40;
 export const receiptNumberOf = (typed: string) => typed.trim().slice(0, RECEIPT_LENGTH);
 
-/** F35's receipt: the shop's receipt number as its title (« Reçu A-3218 »), else the reservation's
- * reference; the product; money at the counter apart from money online; when, by which role, where. */
+/** F35's receipt: the shop's receipt number as its title (« Reçu A-3218 »), the reservation's reference
+ * then its first row (part 6's F40), or the title when there's no number; the product; money at the
+ * counter apart from money online; when, by which role, where (the branch on one line, F40). */
 export type ReceiptView = {
   title: Said;
   line: string;
-  rows: { label: string; value: string; testID: string }[];
+  rows: { label: string; value: string; spoken?: string; long?: "value"; testID: string }[];
   /** After an attempt that found it handed over: when and by which role, under « Aucune nouvelle
    * remise effectuée ». */
   meta: Said;
@@ -226,6 +234,16 @@ export function receiptOf(purchase: CounterPurchase, now: number): ReceiptView |
       count: countText(purchase.quantity),
     }),
     rows: [
+      ...(receipt.counterReceiptReference
+        ? [
+            {
+              label: tp("counter.receipt.reservation"),
+              value: shownReference(purchase.reference),
+              spoken: spokenReference(purchase.reference),
+              testID: "handover-receipt-reservation",
+            },
+          ]
+        : []),
       {
         label: tp("counter.receipt.paidAtCounter"),
         value: formatAmount(receipt.paidAtCounter),
@@ -241,6 +259,7 @@ export function receiptOf(purchase: CounterPurchase, now: number): ReceiptView |
       {
         label: tp("counter.receipt.branch"),
         value: tp("counter.receipt.branchName", { name: purchase.branch.name, zone: purchase.branch.zone }),
+        long: "value",
         testID: "handover-receipt-branch",
       },
     ],
@@ -259,11 +278,7 @@ export type OrderView = { reference: Said; line: string; place: string; due: Amo
 export function orderOf(purchase: CounterPurchase): OrderView {
   return {
     reference: referenceLine(purchase.reference),
-    line: tp("counter.receipt.line", {
-      title: purchase.title,
-      details: detailsOf(purchase),
-      count: countText(purchase.quantity),
-    }),
+    line: titled(purchase),
     place: tp("counter.receipt.branchName", { name: purchase.branch.name, zone: purchase.branch.zone }),
     due: amountRow(tp("reservations.due"), purchase.amountDue),
     paidOnline: amountRow(tp("counter.handover.paidOnline"), 0),

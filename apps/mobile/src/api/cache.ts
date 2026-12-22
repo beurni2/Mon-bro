@@ -41,8 +41,8 @@ export const CACHE_KEY = "mb.cache.v1";
 // photo, required since the api lane's PR #184, so lists kept before, without them, are dropped and
 // read again. "7": the branch's reservations keep their purchase's id (slice 8b: M12's reserved card
 // opens M17), so reservations kept before, without one, are dropped and read again. "8": the branch's
-// purchases keep the attributes their product's card names and its condition (slice 8d), so purchases
-// kept before, without them, are dropped and read again.
+// purchases keep what their product's card names and its condition (part 6's F39), so purchases kept
+// before, without them, are dropped and read again.
 export const BUSTER = "8";
 export const MAX_AGE = 7 * 24 * 60 * 60 * 1000;
 
@@ -135,6 +135,8 @@ const NEEDS: ReadonlyMap<string, string | readonly string[]> = new Map<string, s
   ["purchases", "confirm_pickups"],
   ["purchase", "confirm_pickups"],
   ["purchase-reference", "confirm_pickups"],
+  // Handoff 4's part 6 (M20, F47): the fiche as typed and not saved, only for whoever may change it.
+  ["fiche-typed", "manage_branches"],
   // Slice 8d: Accueil's counts (M04; the contract's getBranchDashboard), each for one of three rights:
   // they go once none is held, and Accueil shows none without its own (src/pro/homeWords.ts).
   ["dashboard", ["confirm_pickups", "adjust_stock", "answer_requests"]],
