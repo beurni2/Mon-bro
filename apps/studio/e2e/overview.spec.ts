@@ -5,7 +5,18 @@
 import { expect, test } from "@playwright/test";
 
 import { seal } from "../src/seal.ts";
-import { accessible, mock, opened, plant, resetSeen, seenByApi, shoot, STUDIO_ENV, studioSession } from "./helpers.ts";
+import {
+  accessible,
+  box,
+  mock,
+  opened,
+  plant,
+  resetSeen,
+  seenByApi,
+  shoot,
+  STUDIO_ENV,
+  studioSession,
+} from "./helpers.ts";
 
 test("the empty overview says there is nothing to handle, with the time of the data", async ({ page, context }) => {
   await plant(context, "__Host-mb_session", studioSession());
@@ -141,6 +152,54 @@ test("support's overview links only the queues support may list, never the catal
   ]);
   await accessible(page);
   await shoot(page, "S01-bureau-files-droits", ["1280", "390"]);
+});
+
+test("the operator's own name shows once: at the rail's foot, and at the page's foot below 960 points", async ({
+  page,
+  context,
+}) => {
+  await plant(context, "__Host-mb_session", studioSession());
+  await mock(context, { getStudioOverview: "example=pilot" });
+  await page.goto("/");
+  const name = page.getByText("Ben · Administration et Finances", { exact: true });
+  const shown = name.filter({ visible: true });
+  await expect(shown).toHaveCount(1);
+  // At the rail's foot, over the way out (F01).
+  const leave = page.getByRole("button", { name: "Se déconnecter" });
+  const [line, out] = [await box(shown), await box(leave)];
+  expect(line.x + line.width).toBeLessThanOrEqual(214);
+  expect(line.y + line.height).toBeLessThanOrEqual(out.y);
+  await accessible(page);
+  await shoot(page, "S01-bureau-operateur", ["1280", "390"]);
+  // Below 960 points the rail is a menu: the name ends the page, menu closed or open (F02).
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(shown).toHaveCount(1);
+  const refreshed = await box(page.getByText(/^Dernière actualisation/u));
+  expect((await box(shown)).y).toBeGreaterThanOrEqual(refreshed.y + refreshed.height);
+  await page.getByRole("button", { name: "Menu" }).click();
+  await expect(leave).toBeVisible();
+  await expect(shown).toHaveCount(1);
+});
+
+test("an operator whose account has no name yet is their roles alone", async ({ page, context }) => {
+  await plant(context, "__Host-mb_session", studioSession());
+  // The contract's first example names no one.
+  await page.goto("/");
+  await expect(page.getByText("Accès Administration", { exact: true })).toBeVisible();
+  await expect(page.getByText(/ · Administration$/u)).toHaveCount(0);
+  await page.goto("/catalogue/vocabulaire/nouveau");
+  const line = page.getByText("Administration · à la confirmation", { exact: true });
+  await expect(line).toBeVisible();
+  expect((await box(line)).y).toBeLessThan((await box(page.getByRole("button", { name: "Créer le terme" }))).y);
+});
+
+test("when the overview doesn't answer, a decision and the foot name no one", async ({ page, context }) => {
+  await plant(context, "__Host-mb_session", studioSession());
+  await mock(context, { getStudioOverview: "code=502" });
+  await page.goto("/catalogue/vocabulaire/nouveau");
+  await expect(page.getByRole("button", { name: "Créer le terme" })).toBeVisible();
+  await expect(page.getByText(/à la confirmation/u)).toHaveCount(0);
+  await expect(page.getByText(/Administration/u)).toHaveCount(0);
 });
 
 test("production's overview carries no environment badge (D2)", async ({ page, context }) => {

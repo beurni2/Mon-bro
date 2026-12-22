@@ -11,6 +11,7 @@ import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import {
   accessible,
   BASE,
+  confirmedBy,
   mock,
   plant,
   refusedInDoubt,
@@ -243,9 +244,6 @@ test("S04 / Dossier: a held case, its account masked, its evidence signed for th
   await expect(page.getByRole("radio", { name: /^Annuler la réservation/u })).toBeVisible();
   await expect(page.getByRole("radio", { name: /^Clore le dossier/u })).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: "Ce que lira l’acheteur" })).toBeVisible();
-  await expect(
-    page.getByRole("region", { name: "Résoudre le dossier" }).getByText("Administration · à la confirmation"),
-  ).toBeVisible();
   await expect(page.getByRole("heading", { name: "Écrire à l’acheteur" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Note interne", level: 2 })).toBeVisible();
   await expect(page.getByText("Seul un administrateur peut décider de ce dossier.")).toHaveCount(0);
@@ -254,6 +252,7 @@ test("S04 / Dossier: a held case, its account masked, its evidence signed for th
     "/litiges/dossiers?etat=in_review",
   );
   await noWholeNumber(page);
+  await confirmedBy(page, page.getByRole("button", { name: "Résoudre le dossier", exact: true }));
   await accessible(page);
   await shoot(page, "S04-dossier");
 });

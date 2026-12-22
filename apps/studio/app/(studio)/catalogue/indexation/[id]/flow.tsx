@@ -2,8 +2,8 @@
 // S02 / Indexation / Échec's retry and its steps (handoff 4's F25; ai §16.2, §17; T6, T51, T54),
 // beside the failed job, on the page's own step (./steps.ts, through ./actions.ts):
 // - the form: what a retry does, F25's "Motif" (kept in the job's history), "Relancer", and F25's
-//   note that a stopped inference keeps the job queued without calling the model; the access card
-//   ("Accès à la décision") under it, as beside every command that keeps a reason;
+//   note that a stopped inference keeps the job queued without calling the model; who
+//   confirms over its button, as over every command that keeps a reason;
 // - the retry made: "Job remis dans la file", pending or suspended as the retry's answer said; the
 //   page, read again, shows the job as it is now;
 // - a job no longer failed (meanwhile, perhaps by the operator's own attempt that got no answer),
@@ -15,16 +15,15 @@
 import Link from "next/link";
 import { useActionState, useEffect, useRef, useState } from "react";
 
-import type { StudioRole } from "../../../../../src/roles.ts";
 import { t } from "../../../../../src/strings.ts";
 import { Icon } from "../../../../icons.tsx";
-import { AccessCard } from "../../../access.tsx";
 import { ReasonField } from "../../../reason-field.tsx";
 import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
 import { sendWith } from "../../produits/[id]/flow.tsx";
 import { retryStep } from "./actions.ts";
 import type { Result, RetryState } from "./steps.ts";
+import { OperatorLine } from "../../../viewer-access.tsx";
 
 /** The job as the page read it, only what the form needs (T9). */
 export interface RetryJob {
@@ -44,15 +43,7 @@ const DONE = {
   unknown: "indexing.retry.done",
 } as const;
 
-export function RetryFlow({
-  job,
-  roles,
-  initial,
-}: {
-  readonly job: RetryJob;
-  readonly roles: readonly StudioRole[] | null;
-  readonly initial: RetryState;
-}) {
+export function RetryFlow({ job, initial }: { readonly job: RetryJob; readonly initial: RetryState }) {
   const [state, act, pending] = useActionState(retryStep, initial);
   const shown = useRef<string | null>(null);
   useEffect(() => {
@@ -119,19 +110,17 @@ export function RetryFlow({
       </div>
     );
   }
-  return <FormView key={job.id} state={state} job={job} roles={roles} act={act} pending={pending} />;
+  return <FormView key={job.id} state={state} job={job} act={act} pending={pending} />;
 }
 
 function FormView({
   state,
   job,
-  roles,
   act,
   pending,
 }: {
   readonly state: Extract<RetryState, { view: "form" }>;
   readonly job: RetryJob;
-  readonly roles: readonly StudioRole[] | null;
   readonly act: (form: FormData) => void;
   readonly pending: boolean;
 }) {
@@ -173,12 +162,12 @@ function FormView({
             {t("indexing.retry.maybeDone")}
           </p>
         ) : null}
+        <OperatorLine operation="retryStudioIndexingJob" />
         <button type="submit" className="primary wide-button" disabled={pending || ended}>
           {pending ? t("indexing.retry.sending") : t("indexing.retry.submit")}
         </button>
         <p className="secondary">{t("indexing.retry.note")}</p>
       </form>
-      <AccessCard operation="retryStudioIndexingJob" roles={roles} />
     </div>
   );
 }

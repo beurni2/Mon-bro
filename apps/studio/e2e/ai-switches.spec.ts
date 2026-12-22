@@ -8,7 +8,7 @@
 // stop above them, and a preview of what stops, what stays and how to go back.
 import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
 
-import { accessible, mock, plant, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
+import { accessible, confirmedBy, mock, plant, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const PREVIEWS = "/v1/studio/feature-switch-previews";
@@ -152,6 +152,7 @@ test("turning an AI workflow off previews what goes on without it, counting nobo
   await expect(page.locator("main")).not.toContainText("Les enregistrements historiques restent consultables.");
   await expect(page.getByRole("region", { name: "Étape suivante" })).toHaveCount(0);
   await expect(page.getByText(/^Aperçu\svalable\sencore\s\d+\s+min/u)).toBeVisible();
+  await confirmedBy(page, page.getByRole("button", { name: "Enregistrer la modification", exact: true }));
   await accessible(page);
   await shoot(page, "S14-interrupteurs-ia-apercu");
   await reasonField(page).fill("Essai du formulaire sans la voix");

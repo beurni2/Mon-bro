@@ -96,6 +96,7 @@ const overviewBody = (
     { queue: "message_reports", open: 0 },
   ],
 ) => ({
+  viewer_display_name: ben.display_name,
   viewer_roles: roles,
   localities: { active: 1, inactive: 1 },
   active_branches: 7,
@@ -1062,6 +1063,8 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
     },
   },
   // Studio's other roles (spec §32): support reads the geography; finance doesn't.
+  // The operator the tests sign in unless they choose another (./helpers.ts, `mock`): the frames' Ben.
+  "web-admin": { ...overview, body: overviewBody(["admin"]) },
   "web-support": { ...overview, body: overviewBody(["support"]) },
   "web-finance": { ...overview, body: overviewBody(["finance"]) },
   // S01 / Bureau with the six queues, read by an admin, then by support.

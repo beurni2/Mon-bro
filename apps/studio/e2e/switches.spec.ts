@@ -8,7 +8,7 @@
 // token.
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
-import { accessible, mock, plant, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
+import { accessible, confirmedBy, mock, plant, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const PREVIEWS = "/v1/studio/feature-switch-previews";
@@ -157,6 +157,7 @@ test("a switch's preview shows before and after, who it affects and what it does
   await expect(page.getByText(/^Aperçu\svalable\sencore\s\d+\s+min/u)).toBeVisible();
   const confirm = page.getByRole("button", { name: "Enregistrer la modification" });
   await expect(confirm).toBeDisabled();
+  await confirmedBy(page, page.getByRole("button", { name: "Enregistrer la modification", exact: true }));
   await accessible(page);
   await shoot(page, "S14-apercu-d-un-interrupteur");
   await reasonField(page).fill("  Vérification des publications de démonstration.  ");

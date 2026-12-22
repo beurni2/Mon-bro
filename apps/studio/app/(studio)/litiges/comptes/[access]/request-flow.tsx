@@ -193,7 +193,14 @@ export function RequestFlow({
               <p>{t("support.request.payments")}</p>
             </CircleCard>
             {reasonField}
-            {offered.length === 0 ? <p>{t("support.request.nothing")}</p> : buttons}
+            {offered.length === 0 ? (
+              <p>{t("support.request.nothing")}</p>
+            ) : (
+              <>
+                <OperatorLine operation="revokeStudioAccountSessions" />
+                {buttons}
+              </>
+            )}
           </form>
           {back}
         </>

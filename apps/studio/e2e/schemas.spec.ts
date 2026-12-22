@@ -8,7 +8,18 @@
 // API.
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
-import { accessible, box, mock, plant, refusedInDoubt, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
+import {
+  accessible,
+  box,
+  confirmedBy,
+  mock,
+  plant,
+  refusedInDoubt,
+  resetSeen,
+  seenByApi,
+  shoot,
+  studioSession,
+} from "./helpers.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const SCHEMAS = "/catalogue/schemas";
@@ -140,7 +151,8 @@ test("the tree, a category’s versions, its draft’s attributes and changes, a
     /^Ajouté\s:\sHDR$/u,
   ]);
   await expect(page.getByRole("link", { name: "Modifier le brouillon" })).toHaveAttribute("href", DRAFT);
-  await expect(page.getByText("À la confirmation")).toBeVisible();
+  await expect(page.getByText("À la confirmation", { exact: true })).toBeVisible();
+  await confirmedBy(page, page.getByRole("button", { name: /^Publier/u }));
   await accessible(page);
   await shoot(page, "S02-schemas-de-categorie");
 

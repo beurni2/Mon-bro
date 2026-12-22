@@ -99,6 +99,7 @@ import { CatalogPhoto } from "../catalog-photo.tsx";
 import { EntryFields, FieldNote, invalidText, placed } from "../entry-fields.tsx";
 import { entryStep } from "./actions.ts";
 import type { DiscardState, EntryState, Notice, PreviewState, Problem } from "./steps.ts";
+import { OperatorLine } from "../../../viewer-access.tsx";
 
 type Act = (form: FormData) => void;
 
@@ -1687,7 +1688,7 @@ function ReadyView({ entry, badge, act, pending, titleRef, state }: Shared & { r
             {t("catalog.entries.preview.publish", { number: preview.draft_number })}
           </button>
         </div>
-        <p className="secondary">{t("catalog.entries.preview.footer")}</p>
+        <OperatorLine operation="publishCatalogEntry" effect="access.takesEffect" />
         <div>
           <button type="submit" name="intent" value="back" className="secondary-button" disabled={pending}>
             {t("catalog.entries.preview.back")}

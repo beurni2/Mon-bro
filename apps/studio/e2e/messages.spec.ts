@@ -8,7 +8,7 @@
 // decision is an admin's.
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
-import { accessible, BASE, mock, plant, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
+import { accessible, BASE, confirmedBy, mock, plant, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const TOKEN = "mock-access-token-studio";
@@ -182,6 +182,11 @@ test("S04 / Message signalé: the message as it was, never the thread, and an ad
     page.getByText("Cette décision vaut pour tous les signalements encore ouverts de ce message."),
   ).toBeVisible();
   await nothingUnshown(page);
+  await confirmedBy(
+    page,
+    page.getByRole("button", { name: "Enregistrer la décision", exact: true }),
+    "Ben · Administration · prise d’effet à la confirmation",
+  );
   await accessible(page);
   await shoot(page, "S04-message-signale");
 

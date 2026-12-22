@@ -121,3 +121,9 @@ export function roleNames(roles: readonly StudioRole[], join: "all" | "either" =
   const names = roles.map((role) => t(`overview.role.${role}`));
   return (join === "all" ? ALL : EITHER).format(names);
 }
+
+/** An operator with their roles, "Ben · Administration"; the roles alone while their account has no name. */
+export function operatorWords(name: string | null, roles: readonly StudioRole[]): string {
+  const words = roleNames(roles);
+  return name === null ? words : t("access.operator", { name, roles: words });
+}

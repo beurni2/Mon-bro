@@ -12,6 +12,7 @@ import { expect, test, type BrowserContext, type Page, type Request } from "@pla
 import {
   accessible,
   BASE,
+  confirmedBy,
   mock,
   plant,
   refusedInDoubt,
@@ -506,6 +507,11 @@ test("S02 / Approbation d'une photo: the original reviewed in squares, the varia
   // The decision opens once the browser has drawn the original.
   await expect(page.getByRole("button", { name: "Approuver l’image" })).toBeEnabled();
   await expect(page.getByText("Les boutons s’activent une fois l’original affiché.")).toHaveCount(0);
+  await confirmedBy(
+    page,
+    page.getByRole("button", { name: "Approuver l’image", exact: true }),
+    "Ben · Administration · décision à la confirmation",
+  );
   await shoot(page, "S02-approbation-d-une-photo");
 
   // Nothing chosen: each field the approval needs is said, the first focused.
@@ -869,6 +875,7 @@ test("S02 / Photo retirée: an approved image withdrawn, its entry showing the l
   await expect(page.getByText("Un retrait ne s’annule pas")).toBeVisible();
   const [listed] = await sent(LIBRARY);
   expect(queryOf(listed?.path ?? "")).toEqual({ state: "approved", limit: "100" });
+  await confirmedBy(page, page.getByRole("button", { name: "Retirer l’image", exact: true }));
   await accessible(page);
   await shoot(page, "S02-retirer-une-image");
 

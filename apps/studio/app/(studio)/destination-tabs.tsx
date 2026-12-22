@@ -6,7 +6,7 @@
 // answers with the page chosen (app/rubrique/route.ts), so it works before the page's scripts and
 // never moves while the operator goes through the list (WCAG 3.2.2). The pages come from
 // src/destinations.ts, each for the roles that may read it; the roles come from the layout as a
-// promise (./nav-roles.tsx), so neither the page nor its skeleton waits for them. The tab of the page
+// promise (./viewer-context.tsx), so neither the page nor its skeleton waits for them. The tab of the page
 // shown is "page"; on a page below it (a job, a case, a history), "true", as the rail marks its
 // destinations. Nothing for a destination with one page shown, for a page the viewer's roles don't
 // read (its refusal leads back), or outside the four destinations with pages. In a skeleton
@@ -17,14 +17,14 @@ import { use, useId } from "react";
 
 import { pagesFor, placeOf } from "../../src/destinations.ts";
 import { t } from "../../src/strings.ts";
-import { NavRoles } from "./nav-roles.tsx";
+import { ViewerContext } from "./viewer-context.tsx";
 
 export function DestinationTabs({ bone = false }: { readonly bone?: boolean }) {
   const pathname = usePathname();
   const id = useId();
   const place = placeOf(pathname);
   if (place === null) return null;
-  const pages = pagesFor(place.destination, use(use(NavRoles)));
+  const pages = pagesFor(place.destination, use(use(ViewerContext)).roles);
   const shown = pages.find((page) => page.key === place.page.key);
   if (pages.length < 2 || shown === undefined) return null;
   if (bone) {

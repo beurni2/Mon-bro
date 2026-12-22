@@ -714,9 +714,38 @@ h3 {
   margin-top: auto;
 }
 
+/* Who is signed in: at the rail's foot from 960 points, at the page's foot below, where the rail is
+   a menu (handoff 4's part 8, F12 and F13). */
+.rail-viewer,
+.viewer-foot {
+  font-size: var(--type-secondary-size);
+  line-height: var(--type-secondary-line-height);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.rail-viewer {
+  color: var(--mon_bro-cream);
+}
+
+.viewer-foot {
+  color: var(--mon_bro-secondary);
+}
+
 .rail-foot .text-button {
   color: var(--mon_bro-cream);
   padding: 0 var(--mon_bro-space-3);
+}
+
+@media (min-width: 960px) {
+  .viewer-foot {
+    display: none;
+  }
+
+  /* The way out under the name, on its line. */
+  .rail-foot .text-button {
+    padding: 0;
+  }
 }
 
 .content {
@@ -2060,6 +2089,10 @@ h3 {
     margin-top: 0;
   }
 
+  .rail-viewer {
+    display: none;
+  }
+
   .content {
     padding: var(--mon_bro-space-6) var(--mon_bro-space-4) var(--mon_bro-space-8);
   }
@@ -3168,13 +3201,10 @@ td > .hold-tag {
 }
 
 @media (min-width: 960px) {
-  /* F04: what the change does at the right, beside the change and its reason, the access below it;
-     first in the page's order, so it's read before the confirmation. */
+  /* F04: what the change does at the right, beside the change and its reason; first in the page's
+     order, so it's read before the confirmation. */
   .recordgrid.ai-preview {
-    grid-template-rows: auto 1fr;
-    grid-template-areas:
-      "decision effects"
-      "decision access";
+    grid-template-areas: "decision effects";
   }
 
   .ai-preview > .effects {
@@ -3183,10 +3213,6 @@ td > .hold-tag {
 
   .ai-preview > .decision {
     grid-area: decision;
-  }
-
-  .ai-preview > .access {
-    grid-area: access;
   }
 
   @container (min-width: 42rem) {

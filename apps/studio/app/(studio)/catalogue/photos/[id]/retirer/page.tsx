@@ -157,7 +157,6 @@ export default async function RevokePage({ params }: { readonly params: Promise<
       replacements={replacements}
       more={(approved?.next ?? null) !== null}
       badge={badge}
-      roles={roles}
       initial={unsent(photo.id)}
     />
   );

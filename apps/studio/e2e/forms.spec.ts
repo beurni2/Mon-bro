@@ -270,7 +270,7 @@ const PAGES: readonly Shown[] = [
 /** The rail's sign-out form, on every signed-in page (app/(studio)/layout.tsx), and the page selector,
  * on every page of a destination with several pages (app/(studio)/destination-tabs.tsx): a GET to
  * /rubrique, checked below with the page's other forms. */
-const SHELL = new Set(["rail-foot", "page-picker-form"]);
+const SHELL = new Set(["rail-leave", "page-picker-form"]);
 
 interface Form {
   readonly name: string;

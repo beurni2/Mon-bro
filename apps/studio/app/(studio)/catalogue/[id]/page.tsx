@@ -159,7 +159,6 @@ export default async function ProposalPage({
       category={category}
       categoriesAvailable={known !== null}
       badge={badge}
-      roles={roles}
       now={result.answeredAt ?? null}
       back={back}
       filters={filters}

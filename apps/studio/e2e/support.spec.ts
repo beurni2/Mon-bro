@@ -9,6 +9,7 @@ import { expect, test, type BrowserContext, type Page, type Response } from "@pl
 import {
   accessible,
   BASE,
+  confirmedBy,
   mock,
   plant,
   refusedInDoubt,
@@ -475,6 +476,7 @@ test("S04 / Récupération: revoking asks for the reason, keeps its key across n
   await expect(card).toContainText(/Sessions actives\s*2/u);
   await expect(card.getByRole("region", { name: "Paiements toujours protégés" })).toBeVisible();
   await expect(card.getByRole("button", { name: "Enregistrer la récupération" })).toBeVisible();
+  await confirmedBy(page, card.getByRole("button", { name: "Révoquer les anciennes sessions" }));
   await card.getByRole("button", { name: "Révoquer les anciennes sessions" }).click();
   await expect(page.getByText("Indiquez le motif.")).toBeVisible();
   await expect(reasonField(page)).toBeFocused();
@@ -537,8 +539,6 @@ test("S04 / Suppression: the request recorded; finalising stays unavailable unti
     "La suppression définitive reste indisponible.",
   );
   const card = page.getByRole("form", { name: "Enregistrer la demande" });
-  // Who confirms, and when it takes effect, above the button.
-  await expect(card.getByText("Administration · à la confirmation", { exact: true })).toBeVisible();
   const finalize = page
     .getByRole("region", { name: "Suppression définitive" })
     .getByRole("button", { name: "Finaliser la suppression" });
@@ -549,6 +549,7 @@ test("S04 / Suppression: the request recorded; finalising stays unavailable unti
   await expect(finalize).toBeFocused();
   await expect(page.getByRole("button", { name: "Révoquer les anciennes sessions" })).toHaveCount(0);
   await reasonField(page).fill("Demande confirmée par la personne au téléphone.");
+  await confirmedBy(page, page.getByRole("button", { name: /^Enregistrer/u }));
   await accessible(page);
   await shoot(page, "S04-suppression");
   await card.getByRole("button", { name: "Enregistrer la demande" }).click();

@@ -40,6 +40,7 @@ import { StatusPanel } from "../../../status.tsx";
 import { decisionStep } from "./actions.ts";
 import { useOriginalShown } from "./original.tsx";
 import type { DecisionState, Result } from "./steps.ts";
+import { OperatorLine } from "../../../viewer-access.tsx";
 
 /** The fields in the page's order, so a send lacking several focuses the first one shown. */
 const ORDER: readonly DecisionField[] = ["variant", "identity", "kind", "rights", "source", "alt", "reason"];
@@ -472,7 +473,7 @@ export function PhotoDecision({
               onBlur={() => undefined}
             />
           </div>
-          <p className="secondary">{t("photos.decision.footer")}</p>
+          <OperatorLine operation="decideCatalogImage" effect="access.decides" />
           <div className="decision">
             <button
               type="submit"

@@ -19,10 +19,8 @@ import { useActionState, useEffect, useRef, useState, type RefObject } from "rea
 
 import { secondsLeft } from "../../../../../../src/command.ts";
 import { duration } from "../../../../../../src/format.ts";
-import type { StudioRole } from "../../../../../../src/roles.ts";
 import { t, type StringKey } from "../../../../../../src/strings.ts";
 import { Icon } from "../../../../../icons.tsx";
-import { AccessCard } from "../../../../access.tsx";
 import { CircleCard } from "../../../../circle-card.tsx";
 import { PageHead } from "../../../../head.tsx";
 import { ReasonField } from "../../../../reason-field.tsx";
@@ -31,13 +29,13 @@ import { StatusPanel } from "../../../../status.tsx";
 import { CatalogPhoto } from "../../catalog-photo.tsx";
 import { archiveStep } from "./actions.ts";
 import type { ArchiveEntry, ArchiveState, Previewed, Problem } from "./steps.ts";
+import { OperatorLine } from "../../../../viewer-access.tsx";
 
 type Act = (form: FormData) => void;
 
 interface Shared {
   readonly entry: ArchiveEntry;
   readonly badge: string | null;
-  readonly roles: readonly StudioRole[] | null;
   readonly act: Act;
   readonly pending: boolean;
   readonly titleRef: RefObject<HTMLHeadingElement | null>;
@@ -53,12 +51,10 @@ const stepOf = (state: ArchiveState): string =>
 export function ArchiveFlow({
   entry,
   badge,
-  roles,
   initial,
 }: {
   readonly entry: ArchiveEntry;
   readonly badge: string | null;
-  readonly roles: readonly StudioRole[] | null;
   /** The first preview, run by the page, or what stopped it. */
   readonly initial: ArchiveState;
 }) {
@@ -78,7 +74,7 @@ export function ArchiveFlow({
     else if (moved) title.current?.focus();
   }, [state]);
 
-  const shared: Shared = { entry, badge, roles, act, pending, titleRef: title };
+  const shared: Shared = { entry, badge, act, pending, titleRef: title };
   switch (state.view) {
     case "start":
       return <StartView {...shared} problem={state.problem} />;
@@ -404,13 +400,13 @@ function PreviewView({ state, ...shared }: Shared & { readonly state: Extract<Ar
                   ? t("catalog.entries.archive.expired")
                   : t("catalog.entries.archive.validFor", { time: duration(left) })}
               </p>
+              <OperatorLine operation="archiveCatalogEntry" />
               <button type="submit" name="intent" value="archive" className="primary" disabled={pending}>
                 {pending ? t("catalog.entries.archive.saving") : t("catalog.entries.archive.confirm")}
               </button>
             </div>
           </section>
           <MergeNote entry={entry} />
-          <AccessCard operation="archiveCatalogEntry" roles={shared.roles} />
           <Cancel entry={entry} />
         </div>
       </form>

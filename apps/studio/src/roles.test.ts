@@ -3,7 +3,15 @@
 import { OPERATIONS } from "@monbro/contracts";
 import { describe, expect, it } from "vitest";
 
-import { allows, knownRoles, roleNames, OPERATION_ROLES, type StudioOperation, type StudioRole } from "./roles.ts";
+import {
+  allows,
+  knownRoles,
+  operatorWords,
+  roleNames,
+  OPERATION_ROLES,
+  type StudioOperation,
+  type StudioRole,
+} from "./roles.ts";
 
 describe("Studio's role map", () => {
   for (const [id, roles] of Object.entries(OPERATION_ROLES)) {
@@ -35,5 +43,11 @@ describe("Studio's role map", () => {
     expect(roleNames(["admin", "finance"])).toBe("Administration et Finances");
     expect(roleNames(["admin", "support"], "either")).toBe("Administration ou Support");
     expect(roleNames(["admin"], "either")).toBe("Administration");
+  });
+
+  it("writes an operator with their roles, and the roles alone while the account has no name", () => {
+    expect(operatorWords("Ben", ["admin"])).toBe("Ben · Administration");
+    expect(operatorWords("Ben", ["admin", "finance"])).toBe("Ben · Administration et Finances");
+    expect(operatorWords(null, ["admin"])).toBe("Administration");
   });
 });

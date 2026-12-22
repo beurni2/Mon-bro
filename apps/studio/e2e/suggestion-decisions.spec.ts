@@ -10,7 +10,7 @@
 // beside the suggestion: no page and no action's answer holds them (T9, T13).
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
-import { accessible, box, mock, plant, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
+import { accessible, box, confirmedBy, mock, plant, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
 import { PLANTED_BUYER, SUGGESTION_ASKED, SUGGESTION_NOTE, SUGGESTION_REJECTED } from "./submission-fixtures.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
@@ -127,6 +127,7 @@ test("a resolution names a published entry found in Studio's catalog, and the bu
   expect((await sent("/v1/studio/catalog-entries")).at(-1)?.path).toBe(
     "/v1/studio/catalog-entries?q=tele+43&state=published",
   );
+  await confirmedBy(page, page.getByRole("button", { name: "Confirmer la résolution", exact: true }));
   await accessible(page);
   await shoot(page, "S02-suggestion-resolution");
   await results.getByRole("radio", { name: /Télésahel 43TS · 43 pouces/u }).check();
@@ -192,6 +193,7 @@ test("a request for information sends the message the buyer reads and Studio's o
   // Studio's own note is optional.
   await expect(page.getByText("Indiquez le motif pour le dossier", { exact: false })).toHaveCount(0);
   await expect(page.getByText("L’acheteur garde sa suggestion et peut répondre dans son suivi.")).toBeVisible();
+  await confirmedBy(page, page.getByRole("button", { name: "Envoyer la demande de précision", exact: true }));
   await accessible(page);
   await shoot(page, "S02-suggestion-precision");
   await message.fill(SUGGESTION_ASKED);
@@ -225,6 +227,7 @@ test("a rejection's reason is what the buyer reads (F34)", async ({ page, contex
   await expect(page.getByRole("region", { name: "Échanges avec l’acheteur" })).toHaveCount(0);
   await expect(page.getByText(/ou comment trouver le produit au catalogue\./u)).toBeVisible();
   await expect(page.getByText(/État après confirmation\s*Refusée/u)).toBeVisible();
+  await confirmedBy(page, page.getByRole("button", { name: "Confirmer le refus", exact: true }));
   await accessible(page);
   await shoot(page, "S02-suggestion-refus");
   await page.getByRole("textbox", { name: "Motif du refus" }).fill(SUGGESTION_REJECTED);

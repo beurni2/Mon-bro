@@ -11,20 +11,18 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useRef, useState } from "react";
 
-import type { StudioRole } from "../../../../../src/roles.ts";
 import { t } from "../../../../../src/strings.ts";
-import { AccessCard } from "../../../access.tsx";
 import { ReasonField } from "../../../reason-field.tsx";
 import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
 import { publishStep } from "./actions.ts";
 import type { PublishProblem, PublishResult } from "./publish.ts";
+import { OperatorLine } from "../../../viewer-access.tsx";
 
 export function PublishFlow({
   categoryId,
   version,
   draft,
-  roles,
   initial,
 }: {
   readonly categoryId: string;
@@ -32,7 +30,6 @@ export function PublishFlow({
   readonly version: number;
   /** The draft's number, or null when there's none to publish. */
   readonly draft: number | null;
-  readonly roles: readonly StudioRole[] | null;
   readonly initial: PublishResult;
 }) {
   const [result, act, pending] = useActionState(publishStep, initial);
@@ -135,12 +132,12 @@ export function PublishFlow({
               {t("catalog.schemas.maybeOwnPublish")}
             </p>
           ) : null}
+          <OperatorLine operation="publishCategorySchema" />
           <button type="submit" className="primary" disabled={pending}>
             {pending ? t("catalog.schemas.publishing") : t("catalog.schemas.confirm", { number: draft })}
           </button>
         </div>
       </section>
-      <AccessCard operation="publishCategorySchema" roles={roles} />
     </form>
   );
 }

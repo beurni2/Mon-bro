@@ -77,12 +77,5 @@ export default async function NewTermPage() {
       </>
     );
   }
-  return (
-    <NewTermForm
-      head={head}
-      categories={formCategories(result.data.items)}
-      roles={roles}
-      initial={createStateOf(null)}
-    />
-  );
+  return <NewTermForm head={head} categories={formCategories(result.data.items)} initial={createStateOf(null)} />;
 }

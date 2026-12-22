@@ -9,6 +9,7 @@ import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import {
   accessible,
   BASE,
+  confirmedBy,
   mock,
   plant,
   refusedInDoubt,
@@ -205,8 +206,12 @@ test("S04 / Avis signalé: the review as F08 draws it, and an admin keeps it wit
   const hide = page.getByRole("radio", { name: /Masquer l’avis/u });
   await expect(keep).not.toBeChecked();
   await expect(hide).not.toBeChecked();
-  await expect(page.getByText("Administration · prise d’effet à la confirmation")).toBeVisible();
   await nothingUnshown(page);
+  await confirmedBy(
+    page,
+    page.getByRole("button", { name: "Enregistrer la décision", exact: true }),
+    "Ben · Administration · prise d’effet à la confirmation",
+  );
   await accessible(page);
   await shoot(page, "S04-avis-signale");
 

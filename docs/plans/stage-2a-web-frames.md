@@ -22,6 +22,7 @@ Handoff 4 brought 120 web states `received 4`: part 2's 20 (Stage 2A: S01's budg
 | 6.4c | with 6.4b | Part 8's reported reviews and messages | part 8's F22 to F33 |
 | 6.4d | `web/st2a-frames-request` | Part 8's reported request: 9 states, with R04 | part 8's F34 to F43 |
 | 6.4e | `web/st2a-frames-storefront` | Part 8's public storefront: 4 states | part 8's F44 to F49 |
+| 6.5 | `web/st2a-operator-name` | The operator's own name in the rail, at the page's foot and over each decision | parts 2 and 8's |
 
 ## Rules for every part
 
@@ -314,3 +315,24 @@ Written on 22 December 2026, on 6.4d's branch and the slices before it; its bran
 - **An average the API rounded up to 5** reads "5 / 5" though one review gave less (24 fives and a four average 4,96): the API gives one decimal, so the site can't tell. Asked of the api lane: round down there, so that only a perfect average reads 5.
 - **Tests:** `src/storefront.test.ts`: the averages' words. `e2e/storefront.spec.ts`: the photos one under the other, as wide as each other and whole at 390, 320 and 1280 points, none taller than the screen; their captions and the missing photo's box hidden from the accessibility tree, which reads the `alt` or the caption; the photos without JavaScript; the summary's headings and averages. The whole site's suite (the header, the footer and the CSS are shared).
 - **Inventory:** four rows `built`, with their differences.
+
+## 6.5: The operator's own name
+
+Written on 22 December 2026, on 6.4e's branch and the slices before it; its branch starts from `main` once 6.4e and the api lane's PR #269 are merged. Every desktop frame since handoff 1 writes "Ben · Administration" at the rail's foot, part 8's frames at 390 points write it at the page's foot, and parts 2 and 8 write it over the button that records a decision. Studio had only the operator's roles until PR #269's `viewer_display_name` on `getStudioOverview` (absent while the account has no name).
+
+| Where | Frames | What changes |
+|---|---|---|
+| Every page, from 960 points | F01 to F43, R01 to R04 of part 8; parts 2 and 7; handoffs 1 and 2 | "Ben · Administration" at the rail's foot, over "Se déconnecter", which lines up with it. |
+| Every page, below 960 points | part 8's F02, F13, F26, F30, F35 | The same line, the page's last. The menu doesn't repeat it. |
+| A decision, over its button | part 2's F20, F21, F22, F25; part 8's F05, F12, F35, F36, R04; F05 of handoff 3's part 3 | "Ben · Administration · à la confirmation". It takes the place of the card "Accès à la décision" on S02's vocabulary, indexing, merges, archiving, schemas, buyers' suggestions and image withdrawal, and on S14's switches, whose frames don't draw the card; an account's recovery, which had neither, gets it. |
+| A report's decision, a shop's proposal | part 8's F25, F26, F29; F28 and F32 of handoff 3's part 3 | "Ben · Administration · prise d’effet à la confirmation". |
+| A publication | F20 of handoff 3's part 3 | The same words, under the reason and its button's row, where F20 has them. |
+| An image's approval | handoff 3's F26 | "Ben · Administration · décision à la confirmation". |
+
+- **Without a name** (the account has none yet), a decision's line is the roles alone, as before, and the foot says nothing: the head's "Accès Administration" already says the roles.
+- **Privacy (T9):** the page gets the viewer's own name and roles, and nothing else of the overview's (`src/viewer.ts` `viewerName`); no other operator's name is added anywhere.
+- **Words:** none new; the frames' line, with the operator's name in it.
+- **A known limit:** the name comes from the overview read when the tab first opened Studio, as the head's access and the tabs do, since Next keeps the layout between pages. An overview that failed then leaves the line out until the page is loaded again; and another operator signing in from a second tab leaves the first tab naming the one before. The API records the decision under the session that sends it, and the page then shows the recorded name.
+- **Kept, as differences:** part 2's "Action de" before the name (part 8's later frames leave it out, and one form serves every page); F04's line without "à la confirmation"; the line on S02's approvals, suggestions, archiving, schemas and withdrawals, where part 7 draws neither it nor the card (it says who confirms, as on every other decision); "Accès à la décision" on S01's and S03's decisions, where handoff 1's F48 and F53 draw it; "Se déconnecter" at the rail's foot and in the menu, which no frame draws; two roles read "Ben · Administration et Finances".
+- **Tests:** `src/roles.test.ts`: the operator's words. `e2e/overview.spec.ts`: the name shown once at 1280 and at 390, menu closed and open; an operator with no name; the overview not answering. `e2e/helpers.ts` `confirmedBy`, in each decision's test: the line said once, right over its button, and no card.
+- **Inventory:** each row it touches says so.

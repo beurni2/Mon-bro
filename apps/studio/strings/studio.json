@@ -1162,7 +1162,6 @@
         "noteTooLong": "Le motif dépasse 500 caractères.",
         "notePlaceholder": "Ex. Alias complétés sans changer l’identité du produit.",
         "publish": "Publier la version {number}",
-        "footer": "Administration · prise d’effet à la confirmation",
         "back": "Revenir à l’entrée",
         "cardsTitle": "Fiche publique telle qu’elle sera lue"
       },
@@ -1861,7 +1860,10 @@
   },
   "access": {
     "badge": "Accès {roles}",
-    "confirms": "{roles} · à la confirmation",
+    "operator": "{name} · {roles}",
+    "confirms": "{operator} · à la confirmation",
+    "takesEffect": "{operator} · prise d’effet à la confirmation",
+    "decides": "{operator} · décision à la confirmation",
     "title": "Accès à la décision",
     "granted": "{roles} · autorisation accordée",
     "kept": "Chaque décision conserve le motif, l’auteur et l’heure."
@@ -2583,7 +2585,6 @@
       "hiddenHelp": "L’avis n’apparaît plus sur la fiche de la boutique ni dans ses moyennes ; il reste enregistré.",
       "reasonLabel": "Motif",
       "reasonHelp": "Le motif est enregistré avec la décision.",
-      "footer": "Administration · prise d’effet à la confirmation",
       "submit": "Enregistrer la décision",
       "sending": "Envoi…",
       "missingOutcome": "Choisissez de conserver ou de masquer l’avis.",
@@ -2789,7 +2790,6 @@
       "altHelp": "Ce qu’elle montre, sur une ligne : « Téléviseur Écranor 43EX1, vu de face ». 160 caractères au plus.",
       "reason": "Motif",
       "reasonHelp": "Obligatoire pour refuser ; facultatif pour approuver.",
-      "footer": "Administration · décision à la confirmation",
       "approve": "Approuver l’image",
       "reject": "Refuser avec ce motif",
       "sending": "Envoi…",

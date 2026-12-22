@@ -27,7 +27,6 @@ import { useActionState, useEffect, useRef, useState, type ReactNode, type RefOb
 import type { FeatureSwitchListBody, LocalityListBody, MerchantPageBody, OverviewBody } from "../../../../src/api.ts";
 import { cleanReason, REASON_MAX, secondsLeft } from "../../../../src/command.ts";
 import { duration } from "../../../../src/format.ts";
-import type { StudioRole } from "../../../../src/roles.ts";
 import { t } from "../../../../src/strings.ts";
 import {
   aiPick,
@@ -48,7 +47,6 @@ import {
 } from "../../../../src/switches.ts";
 import { Icon } from "../../../icons.tsx";
 import { useHydrated } from "../../../use-hydrated.ts";
-import { AccessCard } from "../../access.tsx";
 import { CircleCard } from "../../circle-card.tsx";
 import { PageHead } from "../../head.tsx";
 import { Refused } from "../../refused.tsx";
@@ -56,6 +54,7 @@ import { StatusPanel } from "../../status.tsx";
 import { switchStep } from "./actions.ts";
 import type { Previewed, Problem, SwitchState } from "./steps.ts";
 import { featureName, scopeLine, scopeWords, stateWord, subject } from "./words.ts";
+import { OperatorLine } from "../../viewer-access.tsx";
 
 const LIST: SwitchState = { view: "list" };
 
@@ -82,8 +81,6 @@ interface Shared {
   readonly act: Act;
   readonly pending: boolean;
   readonly titleRef: RefObject<HTMLHeadingElement | null>;
-  /** The viewer's roles; null when the overview couldn't say. */
-  readonly roles: readonly StudioRole[] | null;
 }
 
 export function SwitchFlow({
@@ -96,7 +93,6 @@ export function SwitchFlow({
   refreshed,
   now,
   canChange,
-  roles,
   initial = LIST,
   fromLink = false,
 }: {
@@ -115,7 +111,6 @@ export function SwitchFlow({
   /** When the API answered the list: the dates drop their year when it's the same. */
   readonly now: string | null;
   readonly canChange: boolean;
-  readonly roles: readonly StudioRole[] | null;
   /** The step to start at: a preview opened from the history's link. */
   readonly initial?: SwitchState;
   /** True when the page was opened from the history's link (`?apercu=`), whatever it led to. */
@@ -148,7 +143,7 @@ export function SwitchFlow({
     document.getElementById("merchant-results")?.focus();
   }, []);
 
-  const shared: Shared = { list, places, merchants, badge, environment, now, act, pending, titleRef: title, roles };
+  const shared: Shared = { list, places, merchants, badge, environment, now, act, pending, titleRef: title };
   switch (state.view) {
     case "list":
       return (
@@ -586,7 +581,6 @@ function ListView({
   act,
   pending,
   titleRef,
-  roles,
   refreshed,
   now,
   canChange,
@@ -613,7 +607,6 @@ function ListView({
       act={act}
       pending={pending}
       titleRef={titleRef}
-      roles={roles}
       canChange={canChange}
       aiStopped={aiStopped}
     />
@@ -764,7 +757,6 @@ function ListView({
               act={act}
               pending={pending}
               titleRef={titleRef}
-              roles={roles}
             />
           ) : null}
           {places === null && canChange ? <p className="notice">{t("switches.new.unavailable")}</p> : null}
@@ -951,6 +943,7 @@ function PreviewView({ state, ...shared }: Shared & { readonly state: Extract<Sw
         <Icon name="clock" />
         {expired ? t("switches.preview.expired") : t("switches.preview.validFor", { time: duration(left) })}
       </p>
+      <OperatorLine operation="applyFeatureSwitch" />
       <button type="submit" name="intent" value="apply" className="primary" disabled={pending || (hydrated && empty)}>
         {pending ? t("switches.preview.saving") : t("switches.preview.confirm")}
       </button>
@@ -1018,9 +1011,6 @@ function PreviewView({ state, ...shared }: Shared & { readonly state: Extract<Sw
               <p>{t("switches.preview.backBody")}</p>
             </section>
           </div>
-          <div className="stack access">
-            <AccessCard operation="applyFeatureSwitch" roles={shared.roles} />
-          </div>
         </div>
       </>
     );
@@ -1044,7 +1034,6 @@ function PreviewView({ state, ...shared }: Shared & { readonly state: Extract<Sw
             <p>{t("switches.preview.reviewBody")}</p>
             {form}
           </section>
-          <AccessCard operation="applyFeatureSwitch" roles={shared.roles} />
         </div>
       </div>
     </>
