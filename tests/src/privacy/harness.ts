@@ -57,6 +57,8 @@ export interface Target {
   readonly logs: string[];
   /** Every call the models' test adapters received: the language model's instructions and context, each text embedded (T68). */
   readonly calls?: () => readonly string[];
+  /** The words the run's searches left in the database for Studio to read (T68; services/api/src/ai/unmet.ts). */
+  readonly kept?: () => Promise<readonly string[]>;
 }
 
 export interface RunOptions {
@@ -507,6 +509,8 @@ export async function runMatrix(options: RunOptions): Promise<Report> {
         .filter((raw) => raw.length > 3)
         .map((raw) => ({ label: "a malformed id", forms: [raw], visibleTo: [] })),
     ];
+    // What the answers left to do after them (services/api/src/after-reply.ts) logs too.
+    for (const built of targets.values()) await built.app.settled();
     for (const built of targets.values()) findings.push(...scanLogs(built.logs, logSentinels));
     // T68: nothing planted reaches a model, a phone in the words included, whoever's it is: neither the
     // language model's instructions and context nor a text embedded.
@@ -514,6 +518,12 @@ export async function runMatrix(options: RunOptions): Promise<Report> {
       for (const call of built.calls?.() ?? []) {
         for (const found of foundIn(call, sentinels())) {
           findings.push({ check: "model", where: "a call to a model", detail: `holds ${found.label}` });
+        }
+      }
+      // Nor is anything planted written of a search that found nothing, whoever searched it.
+      for (const words of (await built.kept?.()) ?? []) {
+        for (const found of foundIn(words, sentinels())) {
+          findings.push({ check: "kept", where: "a search that found nothing", detail: `holds ${found.label}` });
         }
       }
     }

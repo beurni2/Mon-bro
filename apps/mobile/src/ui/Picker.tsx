@@ -8,7 +8,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { Card } from "./Card.tsx";
 import { RadioRow } from "./Choice.tsx";
 import { Icon } from "./Icon.tsx";
-import { useFocusOnClose } from "./a11y.ts";
+import { useFocusOnAttempt, useFocusOnClose } from "./a11y.ts";
 import { color, radius, touch } from "./theme.ts";
 import { Txt } from "./Txt.tsx";
 
@@ -28,6 +28,9 @@ export function Picker<T extends string>({
   placeholder,
   bare,
   unlisted,
+  error,
+  attempt,
+  focusOnError,
   foot,
   id,
 }: {
@@ -49,6 +52,12 @@ export function Picker<T extends string>({
   bare?: boolean | undefined;
   /** There's no list to choose from yet: the open field shows only its `foot`. */
   unlisted?: boolean | undefined;
+  /** Refused: the field's critical edge, and the reason under it. */
+  error?: string | undefined;
+  /** The form's count of submits: refused by one, and the first field to be (`focusOnError`), it takes
+   * the focus (ux §03). */
+  attempt?: number | undefined;
+  focusOnError?: boolean | undefined;
   /** Under the open choices, outside them: the list still being read, or not read, with its way
    * to read it again. */
   foot?: ReactNode;
@@ -56,6 +65,8 @@ export function Picker<T extends string>({
 }) {
   const field = useRef<ComponentRef<typeof Pressable>>(null);
   useFocusOnClose(open, field);
+  const block = useRef<ComponentRef<typeof View>>(null);
+  useFocusOnAttempt(attempt ?? 0, Boolean(error) && focusOnError !== false, field, block);
   const shown = options.find((one) => one.value === value)?.label ?? placeholder ?? "";
   const held = Boolean(busy) || Boolean(disabled);
   const choices = (
@@ -74,7 +85,7 @@ export function Picker<T extends string>({
     </View>
   );
   return (
-    <View style={styles.stack}>
+    <View ref={block} style={styles.stack}>
       <Txt variant="strong">{label}</Txt>
       <Pressable
         ref={field}
@@ -82,8 +93,9 @@ export function Picker<T extends string>({
         accessibilityRole="button"
         accessibilityLabel={`${spoken ?? label}, ${busy ? (busyLabel ?? "") : shown}`}
         accessibilityState={{ expanded: open, disabled: held }}
+        {...(error ? { accessibilityHint: error } : {})}
         testID={id}
-        style={styles.field}
+        style={[styles.field, error ? styles.invalid : null]}
       >
         <Icon name="forward" color={color.ink} />
         <Txt style={styles.grow}>{busy ? (busyLabel ?? "") : shown}</Txt>
@@ -93,6 +105,11 @@ export function Picker<T extends string>({
           {unlisted ? null : bare ? choices : <Card>{choices}</Card>}
           {foot}
         </>
+      ) : null}
+      {error ? (
+        <Txt variant="sub" tone="critical" testID={`${id}-error`}>
+          {error}
+        </Txt>
       ) : null}
     </View>
   );
@@ -112,4 +129,5 @@ const styles = StyleSheet.create({
     borderRadius: radius.control,
     backgroundColor: color.surface,
   },
+  invalid: { borderWidth: 2, borderColor: color.critical, paddingHorizontal: 15 },
 });

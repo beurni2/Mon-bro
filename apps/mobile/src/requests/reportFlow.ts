@@ -55,13 +55,18 @@ export function useReport(
   const [busy, setBusy] = useState(false);
   const [doubt, setDoubt] = useState(false);
   const [thanked, setThanked] = useState<string | null>(null);
+  /** What was filled under a message when Android's back closed its panel: there again if it's opened
+   * again (part 6's F20: « saisies conservées »). */
+  const [kept, setKept] = useState<{ messageId: string; reason: ReportReason | null; note: string } | null>(null);
   const shown = open !== null && reportable.includes(open) ? open : null;
   const locked = busy || (doubt && shown !== null);
 
-  // Android's back closes an open panel, as it closes B09's decline question; held, it leaves.
+  // Android's back closes an open panel, as it closes B09's decline question, and keeps what was
+  // filled; held, it leaves.
   useEffect(() => {
     if (shown === null || locked) return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      setKept({ messageId: shown, reason, note });
       setOpen(null);
       setReason(null);
       setNote("");
@@ -70,7 +75,7 @@ export function useReport(
     return () => {
       sub.remove();
     };
-  }, [shown, locked]);
+  }, [shown, locked, reason, note]);
 
   async function submit(): Promise<unknown> {
     const messageId = shown;
@@ -116,9 +121,11 @@ export function useReport(
     /** Opens the panel under a message, a fresh one if another was open (none while one is held). */
     openFor: (messageId: string) => {
       if (flying.current || messageId === shown) return;
+      const again = kept?.messageId === messageId ? kept : null;
       setOpen(messageId);
-      setReason(null);
-      setNote("");
+      setReason(again?.reason ?? null);
+      setNote(again?.note ?? "");
+      setKept(null);
       setDoubt(false);
     },
     choose: setReason,
@@ -154,9 +161,9 @@ export type ReportWords = {
 
 const isReason = (value: string): value is ReportReason => (REPORT_REASONS as readonly string[]).includes(value);
 
-/** What the thread screen draws of a report: the buttons, the open panel and its failures. With
- * `retryAlone` (the buyer's, part 3's F38), a report in doubt is sent again only by its notice's
- * « Réessayer », its own send held with the rest of the panel. */
+/** What the thread screen draws of a report: the buttons, the open panel and its failures. A
+ * report in doubt is sent again only by its notice's « Réessayer », its own send held with the rest of
+ * the panel (part 3's F38, part 6's F21). */
 export function reportView(
   flow: ReportFlow,
   words: ReportWords,
@@ -164,7 +171,6 @@ export function reportView(
   failures: Pick<ReportPanelView, "notice" | "proStopped" | "refusal">,
   onSubmit: () => void,
   onChange: () => void,
-  retryAlone = false,
 ): ReportView {
   return {
     label: words.label,
@@ -207,7 +213,7 @@ export function reportView(
             onSend: onSubmit,
             busy: flow.busy,
             locked: flow.locked,
-            held: !online || !reportReady(flow.reason, flow.note) || (retryAlone && flow.locked && !flow.busy),
+            held: !online || !reportReady(flow.reason, flow.note) || (flow.locked && !flow.busy),
             cancelLabel: words.cancel,
             onCancel: () => {
               onChange();

@@ -144,6 +144,9 @@ export default async function CatalogMeasuresPage({
         </Figure>
         <Figure title={t("usage.measures.irrelevant")} value={whole(view.irrelevantReports)}>
           <p className="secondary">{t("usage.measures.irrelevantLine")}</p>
+          {/* Until the app has the action, a zero counts nothing: it mustn't read as "no shop reported
+              any" (the api lane's word, 21 December 2026). Remove once a branch can send one. */}
+          {view.irrelevantReports === 0 ? <p className="secondary">{t("usage.measures.irrelevantNotYet")}</p> : null}
         </Figure>
         <Figure title={t("usage.measures.denials")} value={whole(view.eligibilityDenials)}>
           <p className="secondary">{t("usage.measures.denialsLine")}</p>

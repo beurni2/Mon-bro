@@ -8,7 +8,7 @@
 // If-Match.
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
-import { accessible, mock, plant, refusedInDoubt, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
+import { accessible, box, mock, plant, refusedInDoubt, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const ENTRY = "/catalogue/produits/var_telesahel_43ts";
@@ -136,8 +136,17 @@ test("the image: another approved image allowed on the entry, saved as the draft
   // The version's image kept unless another is chosen: dev's placeholder here; then the library's
   // approved images allowed on this variant (its own exact one, the family's representative look),
   // never an exact image of another variant.
-  await expect(image.getByRole("radio", { name: /^Image actuelle/u })).toBeChecked();
+  // F59: the image now in its square over them, each choice on one line.
+  await expect(image.getByRole("heading", { level: 3 })).toHaveText("Image actuelle");
+  const placeholder = image.getByRole("radio", { name: "Visuel provisoire de démonstration (dev)", exact: true });
+  await expect(placeholder).toBeChecked();
   await expect(image.getByRole("radio")).toHaveCount(3);
+  await expect(
+    image.getByText("img_telesahel_43ts · exacte · Télésahel 43TS · 43 pouces", { exact: true }),
+  ).toBeVisible();
+  const square = await box(image.locator(".catalogphoto"));
+  expect(square.width).toBeGreaterThan(300);
+  expect(square.height).toBeCloseTo(square.width, 0);
   await expect(image.getByRole("radio", { name: /img_telesahel_43ts/u })).toBeVisible();
   await expect(image.getByRole("radio", { name: /img_smart_tv_43/u })).toBeVisible();
   await expect(image.getByRole("radio", { name: /img_ecranor_43ex1_v2/u })).toHaveCount(0);
@@ -188,20 +197,120 @@ test("an image withdrawn since the version named it is said as such, and another
     (r) => r.method === "GET" && r.path.startsWith("/v1/studio/catalog-images/"),
   );
   expect(reads.map((r) => r.path)).toEqual(["/v1/studio/catalog-images/img_telesahel_43ts"]);
-  const current = image.getByRole("radio", { name: /^Image actuelle · retirée/u });
-  await expect(current).toBeChecked();
-  await expect(image).toContainText(
+  await expect(image.getByRole("heading", { level: 3, name: "Image actuelle · retirée" })).toBeVisible();
+  const panel = image.getByRole("region", { name: "Image retirée" });
+  await expect(panel).toContainText(
     "Cette image a été retirée : choisissez-en une autre pour enregistrer le brouillon.",
   );
-  // Another chosen, the withdrawn one can't be chosen again; the save names the new one.
-  await image.getByRole("radio", { name: /img_smart_tv_43/u }).check();
+  await expect(page.getByRole("region", { name: "Changements du brouillon" })).toContainText(
+    "Photo changée · img_telesahel_43ts",
+  );
+  // F59: no longer a choice, and none made in its place.
+  const current = image.getByRole("radio", { name: "img_telesahel_43ts · exacte · Télésahel 43TS · 43 pouces" });
   await expect(current).toBeDisabled();
+  await expect(image.locator("input:checked")).toHaveCount(0);
+  // Said to whoever reaches the field, which the withdrawn choice can't take them to (T51).
+  await expect(image).toHaveAccessibleDescription(/^Cette image a été retirée/u);
+  await expect(image.locator("img")).toHaveCount(1); // the other image's own thumbnail, no withdrawn one
+  await accessible(page);
+  await shoot(page, "S02-variante-image-retiree", ["1280", "390", "390-200"]);
+  // At 320 points and 200 % text the square shrinks with its card, and nothing scrolls sideways.
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+  const small = await box(image.locator(".catalogphoto"));
+  expect(small.width).toBeLessThan(300);
+  expect(small.height).toBeCloseTo(small.width, 0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "";
+  });
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  // Another chosen, then the changes undone: none chosen again.
+  await image.getByRole("radio", { name: /img_smart_tv_43/u }).check();
+  await page.getByRole("button", { name: "Annuler les modifications" }).click();
+  await expect(image.locator("input:checked")).toHaveCount(0);
+
+  // Another field saved alone names no image, so the API refuses the draft that would keep it: said at
+  // the field, and still none chosen.
+  await fields(page).getByRole("textbox", { name: "Alias" }).fill("télé télésahel 43 · tv télésahel 43");
+  await mock(context, { ...answers, saveCatalogVersion: "example=web-save-image" });
+  await resetSeen();
+  await page.getByRole("button", { name: "Enregistrer le brouillon" }).click();
+  await expect(page.getByRole("alert", { name: "Brouillon non enregistré" })).toBeVisible();
+  const [refused] = await sent(DRAFT, "PUT");
+  expect(Object.keys(refused?.body ?? {})).toEqual(["aliases"]);
+  await expect(image).toHaveAccessibleDescription(/elle n’est plus approuvée/u);
+  await expect(image.locator("input:checked")).toHaveCount(0);
+
+  // Another chosen, the save names it.
+  await image.getByRole("radio", { name: /img_smart_tv_43/u }).check();
   await mock(context, { ...answers, saveCatalogVersion: "example=web-telesahel-saved" });
   await resetSeen();
   await page.getByRole("button", { name: "Enregistrer le brouillon" }).click();
   await expect(page.getByRole("status", { name: "Brouillon enregistré" })).toBeVisible();
   const puts = await sent(DRAFT, "PUT");
-  expect(puts.map((r) => r.body)).toEqual([{ image: { source: "library", image_id: "img_smart_tv_43" } }]);
+  expect(puts.map((r) => r.body)).toEqual([
+    {
+      aliases: ["télé télésahel 43", "tv télésahel 43"],
+      image: { source: "library", image_id: "img_smart_tv_43" },
+    },
+  ]);
+});
+
+test("the version's approved image shows in the field's square, and one saved meanwhile is said under it (F59; T9, T71)", async ({
+  page,
+  context,
+}) => {
+  // Two people change the image: this operator the family's look, someone else the variant's own.
+  await openEntry(page, context, { listStudioCatalogImages: "example=web-photos-approved" });
+  const image = page.getByRole("group", { name: "Choisir l’image principale" });
+  await image.getByRole("radio", { name: /img_smart_tv_43/u }).check();
+  await mock(context, {
+    ...TELESAHEL,
+    getStudioCatalogEntry: "example=web-entry-telesahel-image-moved",
+    listStudioCatalogImages: "example=web-photos-approved",
+  });
+  await resetSeen();
+  await page.getByRole("button", { name: "Enregistrer le brouillon" }).click();
+  await expect(page.getByRole("status", { name: "Entrée modifiée entre-temps" })).toContainText(
+    "la valeur enregistrée est indiquée sous le champ",
+  );
+  expect(await sent(DRAFT)).toHaveLength(0);
+  const line = "img_telesahel_43ts · exacte · Télésahel 43TS · 43 pouces";
+  await expect(image).toHaveAccessibleDescription(/Enregistré entre-temps\s:\simg_telesahel_43ts · exacte/u);
+  await expect(image.getByRole("radio", { name: /img_smart_tv_43/u })).toBeChecked();
+  // The version's image is the one on dev's storage, its 640 px derivative, not the labelled box.
+  await expect(image.locator(".photosquare img")).toHaveAttribute("src", /\/img_telesahel_43ts\/1\/640\.jpg$/u);
+  await expect(image.locator(".photosquare .imagekind")).toHaveText("exacte");
+  await expect(image.locator(".catalogphoto")).toHaveCount(0);
+  await expect(image.getByRole("radio", { name: line, exact: true })).toHaveAccessibleDescription("Image actuelle");
+  // Read among the approved ones, it isn't read again on its own.
+  expect((await seenByApi()).filter((r) => r.path.startsWith("/v1/studio/catalog-images/"))).toEqual([]);
+  await accessible(page);
+  await shoot(page, "S02-variante-image-entre-temps", ["1280", "390"]);
+});
+
+test("the approved images unread: the image is kept and said, or, withdrawn, another asked for once they're read", async ({
+  page,
+  context,
+}) => {
+  await openEntry(page, context, { listStudioCatalogImages: "code=502" });
+  const image = page.getByRole("group", { name: "Choisir l’image principale" });
+  await expect(image).toHaveAccessibleDescription(/n’ont pas pu être lues\s: l’image actuelle est gardée/u);
+  await expect(image.locator("input:checked")).toHaveCount(1);
+  await mock(context, {
+    ...TELESAHEL,
+    getStudioCatalogEntry: "example=web-entry-telesahel-withdrawn-image",
+    listStudioCatalogImages: "code=502",
+    getStudioCatalogImage: "example=web-photo-revoked-telesahel",
+  });
+  await page.goto(ENTRY);
+  await expect(image).toHaveAccessibleDescription(/^Cette image a été retirée.*n’ont pas pu être lues\. Actualisez/u);
+  await expect(image).not.toContainText("est gardée");
+  await expect(image.locator("input:checked")).toHaveCount(0);
 });
 
 test("an entry saved meanwhile by someone else: nothing is sent, and the operator's changes are kept over the version now", async ({
@@ -369,8 +478,11 @@ test("a variant is created in its family, stating the family's values; one with 
   await expect(title(page)).toHaveText("Ajouter une variante");
   await expect(page.getByText("Famille Smart TV 43 pouces · prd_smart_tv_43", { exact: true })).toBeVisible();
   const form = fields(page);
-  // The family's values are stated, never typed here.
-  await expect(form.getByText("Les valeurs de la famille sont indiquées par chaque variante")).toBeVisible();
+  // F24: the variant's kind in its own card, over the fields', saying the family's values are stated,
+  // never typed here.
+  const kind = page.getByRole("region", { name: "Type de variante" });
+  await expect(kind.getByText("Les valeurs de la famille sont indiquées par chaque variante")).toBeVisible();
+  expect(await box(kind).then((b) => b.y)).toBeLessThan(await box(form).then((b) => b.y));
   await expect(form.getByRole("textbox", { name: "Écran" })).toHaveCount(0);
   await expect(
     form
@@ -378,9 +490,9 @@ test("a variant is created in its family, stating the family's values; one with 
       .locator(".readout"),
   ).toHaveText(/^43\spouces$/u);
   // A generic variant names no brand and no reference.
-  await form.getByRole("radio", { name: /^Variante générique/u }).check();
+  await kind.getByRole("radio", { name: /^Variante générique/u }).check();
   await expect(form.getByRole("textbox", { name: "Marque" })).toHaveCount(0);
-  await form.getByRole("radio", { name: /^Variante exacte/u }).check();
+  await kind.getByRole("radio", { name: /^Variante exacte/u }).check();
 
   await page.getByRole("button", { name: "Créer le brouillon" }).click();
   await expect(form.getByRole("textbox", { name: "Marque" })).toHaveAccessibleDescription(/À renseigner\./u);

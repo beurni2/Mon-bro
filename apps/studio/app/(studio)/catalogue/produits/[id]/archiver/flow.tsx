@@ -7,6 +7,11 @@
 //   shows "Aperçu périmé" itself, with the reason kept, as the API would;
 // - "Aperçu périmé", the archive made ("Entrée archivée"), an entry archived meanwhile or never
 //   published, and the refused state (F47): built from components, as the merge's are.
+// Rebuilt from handoff 4's part 7 in slice 6.3c: "Aperçu périmé" (F31) keeps the reason in the
+// actions' card, with the expired preview's card and "Prévisualiser à nouveau" inside it; the archive
+// made (F32) is its outcome's card, then the entry's with its reason; a preview the service didn't
+// answer (F34) keeps the reason too; each panel has its pictogram, and the note under the entry its
+// lock.
 // Each step posts to one server action (./actions.ts) and shows what comes back; focus moves to the
 // title when the step changes, and to what went wrong when a step fails and stays.
 import Link from "next/link";
@@ -117,8 +122,18 @@ function ProblemPanel({
     : step === "archive"
       ? "catalog.entries.archive.failedTitle"
       : "catalog.entries.archive.previewFailedTitle";
+  // F34 draws a preview the service didn't answer as a notice, with nothing changed.
+  const quiet = problem.kind === "unreachable" && step === "preview";
   return (
-    <StatusPanel tone="critical" role="alert" titleId="problem-title" level={3} title={t(titleKey)}>
+    <StatusPanel
+      tone={quiet ? "neutral" : "critical"}
+      role="alert"
+      titleId="problem-title"
+      // A preview's problem stands under the title; an archive's, in the actions' card.
+      level={step === "preview" ? 2 : 3}
+      icon={quiet ? "info" : unknown ? "clock" : "warning"}
+      title={t(titleKey)}
+    >
       {problem.kind === "unreachable" ? (
         <p>{t(unknown ? "catalog.entries.archive.unknown" : "common.unchanged")}</p>
       ) : null}
@@ -212,7 +227,7 @@ function EntryCard({ entry, preview }: { readonly entry: ArchiveEntry; readonly 
 function KeptNote() {
   return (
     <section className="panel status neutral with-icon">
-      <Icon name="info" />
+      <Icon name="lock" />
       <p>{t("catalog.entries.archive.kept")}</p>
     </section>
   );
@@ -235,7 +250,7 @@ function MergeNote({ entry }: { readonly entry: ArchiveEntry }) {
 }
 
 const Cancel = ({ entry }: { readonly entry: ArchiveEntry }) => (
-  <Link className="text-button centred" href={hrefOf(entry.id)} prefetch={false}>
+  <Link className="link-button centred-link" href={hrefOf(entry.id)} prefetch={false}>
     {t("catalog.entries.archive.cancel")}
   </Link>
 );
@@ -243,6 +258,7 @@ const Cancel = ({ entry }: { readonly entry: ArchiveEntry }) => (
 /** No preview yet: the page's failed, and is asked again from here. */
 function StartView({ problem, ...shared }: Shared & { readonly problem: Problem | undefined }) {
   const { entry, act, pending } = shared;
+  const [reason, setReason] = useState("");
   // The API no longer shows the entry: it's missing, as on its page (T7).
   if (problem?.kind === "gone") {
     return (
@@ -274,9 +290,21 @@ function StartView({ problem, ...shared }: Shared & { readonly problem: Problem 
         <div className="stack">
           <section className="card" aria-labelledby="archive-actions">
             <h2 id="archive-actions">{t("catalog.entries.archive.actions")}</h2>
+            {/* F34: the reason can be written while the preview waits, and goes with it. */}
             <form action={act} className="decision">
               <input type="hidden" name="entry" value={entry.id} />
-              <button type="submit" name="intent" value="preview" className="primary" disabled={pending}>
+              <ReasonField
+                label={t("catalog.entries.archive.reason")}
+                help={t("catalog.entries.archive.reasonHelp")}
+                missing={t("catalog.entries.archive.reasonMissing")}
+                placeholder={t("catalog.entries.archive.reasonPlaceholder")}
+                value={reason}
+                required={false}
+                invalid={false}
+                onChange={setReason}
+                onBlur={() => undefined}
+              />
+              <button type="submit" name="intent" value="preview" className="secondary-button" disabled={pending}>
                 {t("catalog.entries.archive.previewAgain")}
               </button>
               <Cancel entry={entry} />
@@ -341,9 +369,7 @@ function PreviewView({ state, ...shared }: Shared & { readonly state: Extract<Ar
         </div>
         <div className="stack">
           <section className="card" aria-labelledby="archive-decision">
-            <h2 id="archive-decision" className="visually-hidden">
-              {t("catalog.entries.archive.actions")}
-            </h2>
+            <h2 id="archive-decision">{t("catalog.entries.archive.actions")}</h2>
             <dl className="rows">
               <div className="row">
                 <dt>{t("catalog.entries.archive.effect")}</dt>
@@ -392,7 +418,8 @@ function PreviewView({ state, ...shared }: Shared & { readonly state: Extract<Ar
   );
 }
 
-/** "Aperçu périmé": nothing was archived; preview again, with the reason kept, before archiving. */
+/** "Aperçu périmé" (F31): nothing was archived; the reason stays in the actions' card, with the
+ * expired preview's card and "Prévisualiser à nouveau" inside it, before archiving. */
 function StaleView({
   state,
   onSend,
@@ -400,6 +427,7 @@ function StaleView({
 }: Shared & { readonly state: Extract<ArchiveState, { view: "stale" }>; readonly onSend?: () => void }) {
   const { entry, act, pending } = shared;
   const { preview } = state;
+  const [reason, setReason] = useState(state.reason);
   return (
     <>
       <Head {...shared} titleKey="catalog.entries.archive.staleTitle" />
@@ -407,32 +435,57 @@ function StaleView({
       <div className="recordgrid">
         <div className="stack">
           <EntryCard entry={entry} preview={preview} />
-          <CircleCard id="stale" icon="clock" tone="warn" title={t("catalog.entries.archive.staleCard")}>
-            <p>{t("catalog.entries.archive.stale")}</p>
-            <p className={state.uncertain === true ? "strong" : "secondary"}>
-              {t(
-                state.uncertain === true ? "catalog.entries.archive.maybeArchived" : "catalog.entries.archive.nothing",
-              )}
-            </p>
-            {preview === null ? null : (
-              <p className="secondary">{t("catalog.entries.archive.previewedAt", { time: preview.at })}</p>
-            )}
-            {state.uncertain === true ? (
-              <Link className="link-button" href={hrefOf(entry.id)} prefetch={false}>
-                {t("catalog.entries.archive.toEntry")}
-              </Link>
-            ) : null}
-          </CircleCard>
+          <KeptNote />
         </div>
         <div className="stack">
           <section className="card" aria-labelledby="stale-actions">
             <h2 id="stale-actions">{t("catalog.entries.archive.actions")}</h2>
             <form action={act} onSubmit={onSend} className="decision">
               <input type="hidden" name="entry" value={entry.id} />
-              <input type="hidden" name="reason" value={state.reason} />
-              <button type="submit" name="intent" value="preview" className="primary" disabled={pending}>
-                {t("catalog.entries.archive.previewAgain")}
-              </button>
+              <dl className="rows">
+                <div className="row">
+                  <dt>{t("catalog.entries.archive.effect")}</dt>
+                  <dd className="strong">{t("catalog.entries.archive.effectAt")}</dd>
+                </div>
+              </dl>
+              <ReasonField
+                label={t("catalog.entries.archive.reason")}
+                help={t("catalog.entries.archive.reasonHelp")}
+                missing={t("catalog.entries.archive.reasonMissing")}
+                placeholder={t("catalog.entries.archive.reasonPlaceholder")}
+                value={reason}
+                required={false}
+                invalid={false}
+                onChange={setReason}
+                onBlur={() => undefined}
+              />
+              <CircleCard
+                id="stale"
+                icon="warning"
+                tone="warn"
+                level={3}
+                title={t("catalog.entries.archive.staleCard")}
+              >
+                <p>{t("catalog.entries.archive.stale")}</p>
+                <p className={state.uncertain === true ? "strong" : "secondary"}>
+                  {t(
+                    state.uncertain === true
+                      ? "catalog.entries.archive.maybeArchived"
+                      : "catalog.entries.archive.nothing",
+                  )}
+                </p>
+                {preview === null ? null : (
+                  <p className="secondary">{t("catalog.entries.archive.previewedAt", { time: preview.at })}</p>
+                )}
+                {state.uncertain === true ? (
+                  <Link className="link-button" href={hrefOf(entry.id)} prefetch={false}>
+                    {t("catalog.entries.archive.toEntry")}
+                  </Link>
+                ) : null}
+                <button type="submit" name="intent" value="preview" className="secondary-button" disabled={pending}>
+                  {t("catalog.entries.archive.previewAgain")}
+                </button>
+              </CircleCard>
               <button type="button" className="primary" disabled>
                 {t("catalog.entries.archive.confirm")}
               </button>
@@ -469,35 +522,31 @@ function DecidedView({ uncertain, ...shared }: Shared & { readonly uncertain: bo
   );
 }
 
-/** "Entrée archivée": the archive as the API recorded it, its reason, and what it keeps (T72). */
+/** "Entrée archivée" (F32): the archive as the API recorded it, with who and when; the entry with its
+ * reason; and what it keeps (T72). */
 function ArchivedView({ state, ...shared }: Shared & { readonly state: Extract<ArchiveState, { view: "archived" }> }) {
   const { archive } = state;
   const { name, at } = archive;
   return (
     <>
-      <PageHead
-        section={t("catalog.section")}
-        badge={shared.badge}
-        title={t("catalog.entries.archive.archivedTitle")}
-        titleRef={shared.titleRef}
-      >
-        <p className="secondary">{name === null ? at : t("catalog.entries.archive.by", { time: at, name })}</p>
-      </PageHead>
+      <Head {...shared} titleKey="catalog.entries.archive.archivedTitle" />
       <div className="recordgrid">
         <div className="stack">
-          <CircleCard id="archived" icon="check" tone="confirmed" title={archive.entry.title}>
+          <CircleCard id="archived" icon="check" tone="confirmed" title={t("catalog.entries.archive.archivedTitle")}>
             <p>{t("catalog.entries.archive.done")}</p>
-            <p className="secondary kept-text">
-              {t("catalog.entries.archive.reasonRecorded", { reason: archive.reason })}
-            </p>
+            <p className="secondary">{name === null ? at : t("catalog.entries.archive.by", { time: at, name })}</p>
           </CircleCard>
+          <section className="card" aria-labelledby="archived-entry">
+            <h2 id="archived-entry">{archive.entry.title}</h2>
+            <p className="kept-text">{t("catalog.entries.archive.reasonRecorded", { reason: archive.reason })}</p>
+          </section>
           <KeptNote />
         </div>
         <div className="stack">
           <Link className="secondary-button" href={hrefOf(archive.entry.id)} prefetch={false}>
             {t("catalog.entries.archive.toEntry")}
           </Link>
-          <Link className="link-button" href="/catalogue/produits" prefetch={false}>
+          <Link className="link-button centred-link" href="/catalogue/produits" prefetch={false}>
             {t("catalog.entries.entry.back")}
           </Link>
         </div>

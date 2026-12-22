@@ -41,6 +41,21 @@ const tones = {
  * box; nothing reads it out. */
 export const HANG = "\u200A";
 
+/** A narrow no-break space to put after words from data (a row's value, a fee's label, a name). Android 15 and later break a TextView's lines by the ink of its letters, React
+ * Native 0.88 measures them by their advances: a bold « f » leans past its own by 0.03 em, so words
+ * ending in « neuf » within that of their box were measured on one line, drawn on two, and the last
+ * word was lost (`docs/LIMITATIONS.md`, 2026-12-21). Unlike a space, or HANG, this one counts at a
+ * line's end, for both: the ink stays inside the words' own measure. */
+export const ROOM = "\u202F";
+/** `ROOM` after the words, inside their text, at 6 points whatever theirs: it takes 0.72 of a point
+ * (0.12 em in both weights) where a bold « f » needs 0.5 at the body's size, and grows with the
+ * phone's text setting as they do. (A bold « ĩ », Mooré's, needs 0.83 if it ends the words: rare, and
+ * left.) At the words' own size it took 1.9: « Activation du service », in half a row at 320 points,
+ * lost its one line to it. A box only as wide as its words takes `HANG` after it too. */
+export const Room = () => <Text style={styles.room}>{ROOM}</Text>;
+/** What `Room` takes, given back to a box whose words end at its right edge. */
+export const ROOM_MARGIN = -0.72;
+
 export function Txt({ variant = "body", tone, style, children, ...rest }: Props) {
   const heading = variant === "title" || variant === "section" || variant === "amount";
   return (
@@ -56,4 +71,5 @@ export function Txt({ variant = "body", tone, style, children, ...rest }: Props)
 
 const styles = StyleSheet.create({
   base: { color: color.ink, fontVariant: ["tabular-nums"] },
+  room: { fontSize: 6 },
 });

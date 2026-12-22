@@ -161,6 +161,7 @@ export function cardOf(card: OwnCard): CardView {
     line,
     named: line === "" ? card.title : tp("products.named", { title: card.title, line }),
     photo: card.image ?? null,
+    photoKind: "exact",
   };
 }
 
@@ -896,7 +897,15 @@ function doneOf(sent: readonly Picked[], batch: OwnBatch, active: number | null)
       return {
         ...(one
           ? rowOf(one)
-          : { id: result.variant_id ?? String(index), title: "", line: "", named: "", photo: null, condition: "" }),
+          : {
+              id: result.variant_id ?? String(index),
+              title: "",
+              line: "",
+              named: "",
+              photo: null,
+              photoKind: "exact" as const,
+              condition: "",
+            }),
         outcome: { label: tp("products.done.rejected"), line: REASONS[reason](), done: false },
       };
     }

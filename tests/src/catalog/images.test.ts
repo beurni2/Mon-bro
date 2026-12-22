@@ -10,6 +10,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import {
   fakeEmbedding,
+  fakeLanguage,
   derivativePath,
   FAKE_STORAGE_BASE,
   plantedPhoto,
@@ -26,7 +27,13 @@ import { Catalog, word } from "./published.ts";
 const kit = makeKit();
 const places = new Places(kit);
 const logs: string[] = [];
-const deps: WorkerDeps = { sql: kit.sql, clock: kit.clock, storage: kit.storage, embedding: fakeEmbedding() };
+const deps: WorkerDeps = {
+  sql: kit.sql,
+  clock: kit.clock,
+  storage: kit.storage,
+  language: fakeLanguage(),
+  embedding: fakeEmbedding(),
+};
 let admin: { access: string; id: string };
 let support: { access: string; id: string };
 let shopper: { access: string };

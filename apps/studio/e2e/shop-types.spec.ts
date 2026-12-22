@@ -6,7 +6,7 @@
 // states. Each test shows what Studio's server sent the API.
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
-import { accessible, mock, plant, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
+import { accessible, box as place, mock, plant, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const TYPES = "/catalogue/types";
@@ -15,6 +15,8 @@ const TV_API = "/v1/studio/shop-types/sht_electronique_tv";
 const REASON = "Présenter les téléviseurs 32 pouces aux boutiques Électronique.";
 const NOTE =
   "Un type de boutique filtre uniquement le catalogue initial. Il n’inscrit aucun produit et n’ouvre aucune demande.";
+/** "Dernière actualisation · 9 décembre à 01:25": the mock's Date header is the real clock. */
+const REFRESHED = /^Dernière actualisation · .+ à (?:\d\d:\d\d|\d{1,2}\s+h)$/u;
 
 const title = (page: Page) => page.getByRole("heading", { level: 1 });
 const sent = async (path: string, method: string) =>
@@ -44,6 +46,7 @@ test("the types, one type’s categories and families, and what a shop of that t
   await page.goto(TYPES);
   await expect(title(page)).toHaveText("Types de boutique");
   await expect(page.getByText("Aide à la première sélection des produits")).toBeVisible();
+  await expect(page.locator(".page-head").getByText(REFRESHED)).toBeVisible();
   await expect(page.getByRole("link", { name: "Types de boutique" })).toHaveAttribute("aria-current", "page");
   const list = page.getByRole("navigation", { name: "Types disponibles" });
   await expect(list.getByRole("link")).toHaveText([
@@ -255,6 +258,14 @@ test("a new type with its name, its categories and the reason, under one key, op
   await expect(page.getByText("Indiquez le nom du type.")).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Nom du type" })).toBeFocused();
   expect(await sent("/v1/studio/shop-types", "POST")).toEqual([]);
+  // F43: the actions beside the fields' card, then what a type does and doesn't do.
+  const name = await place(page.getByRole("textbox", { name: "Nom du type" }));
+  const create = await place(page.getByRole("button", { name: "Créer le type" }));
+  const back = await place(page.getByRole("link", { name: "Retour aux types de boutique" }));
+  expect(create.x).toBeGreaterThan(name.x + name.width);
+  expect([back.x, back.width]).toEqual([create.x, create.width]);
+  expect(back.y).toBeGreaterThan(create.y);
+  expect((await place(page.getByText(NOTE))).y).toBeGreaterThan(back.y);
   await accessible(page);
   await shoot(page, "S02-nouveau-type");
 
@@ -274,7 +285,10 @@ test("a new type with its name, its categories and the reason, under one key, op
   await box(page, "Alimentation").uncheck();
   await box(page, "Électronique").check();
   await page.getByRole("button", { name: "Créer le type" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Type créé" })).toBeVisible();
+  const created = page.getByRole("status").filter({ hasText: "Type créé" });
+  await expect(created).toContainText("Ajoutez-lui des familles si besoin, puis enregistrez.");
+  // R12: beside its tick, on a forest edge.
+  await expect(created.locator(".card.confirmed .circle svg")).toBeVisible();
   await expect(page).toHaveURL(`${TYPES}?type=sht_electromenager`);
   await expect(page.getByRole("heading", { name: "Modifier Électroménager" })).toBeVisible();
   const preview = page.getByRole("region", { name: "Aperçu pour une boutique Électroménager" });

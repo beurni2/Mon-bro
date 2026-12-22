@@ -16,6 +16,7 @@ import {
   ensureBranchPhotoCopies,
   withdrawBranchPhoto,
 } from "./branch-photo-jobs.ts";
+import { evaluateCases } from "./ai-evaluation.ts";
 import { ensureAiPurge, purgeAi } from "./ai/purge.ts";
 import { CatalogImageFault, deriveCatalogImage, withdrawCatalogImage } from "./catalog-image-jobs.ts";
 import { embedCatalogVersion, ensureCatalogUpkeep, keepCatalogIndex } from "./catalog-index.ts";
@@ -42,6 +43,7 @@ const HANDLERS: Record<JobKind, (deps: WorkerDeps, job: ClaimedJob) => Promise<s
   "catalog.embed": embedCatalogVersion,
   "catalog.reindex": (deps, job) => keepCatalogIndex(deps, job),
   "voice.sweep": (deps, job) => sweepRecordings(deps, job),
+  "ai.evaluate": (deps, job) => evaluateCases(deps, job),
 };
 
 /** The wait between looks when no job is due. */

@@ -35,8 +35,8 @@ import { Icon, type IconName } from "../ui/Icon.tsx";
 import { color } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 import { AttachAction, PhotoProblem, type PhotoCardProps } from "./Attachments.tsx";
-import { CardHead, Dock, EvidencePhoto, RoleLine, type CardView, type PhotoView } from "./Products.tsx";
-import { ProStalePanel, type ProStale } from "./Pro.tsx";
+import { CardHead, EvidencePhoto, type CardView, type PhotoKind, type PhotoView } from "./Products.tsx";
+import { Dock, ProStalePanel, RoleLine, type ProStale } from "./Pro.tsx";
 import { Offline, Problems, type Stopped } from "./Register.tsx";
 
 /** The units a pack's amount can be in (the contract's). */
@@ -111,7 +111,7 @@ function EvidenceField({
   return (
     <View style={styles.stack} testID={testID}>
       {heading ? <Txt variant="section">{title}</Txt> : null}
-      <EvidencePhoto wide />
+      <EvidencePhoto />
       {photo.state === "none" ? (
         <>
           <Button
@@ -485,6 +485,9 @@ export type ProposalCardView = {
    * and for a product only described yet (the shop's own photo is private evidence, T71); undefined
    * while the catalog's product isn't read: nothing is said of its photo. */
   photo: PhotoView | undefined;
+  /** What the missing photo's box says it would be: « exacte » for the catalog's product, nothing for
+   * one only described yet. */
+  photoKind: PhotoKind | null;
 };
 
 function ProposalCard({ product, place }: { product: ProposalCardView; place: string }) {
@@ -498,7 +501,7 @@ function ProposalCard({ product, place }: { product: ProposalCardView; place: st
           {line ? <Txt variant="sub">{line}</Txt> : null}
         </>
       ) : (
-        <CardHead card={{ id: "proposal", title, line, named, photo }} />
+        <CardHead card={{ id: "proposal", title, line, named, photo, photoKind: product.photoKind }} />
       )}
       <Rows bare rows={product.rows} />
       <Txt variant="sub">{place}</Txt>

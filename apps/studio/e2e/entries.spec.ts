@@ -6,7 +6,7 @@
 // each query, each publication's body, Idempotency-Key and If-Match.
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
-import { accessible, mock, plant, refusedInDoubt, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
+import { accessible, box, mock, plant, refusedInDoubt, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const ENTRY = "/catalogue/produits/var_telesahel_43ts";
@@ -146,6 +146,11 @@ test("a variant opens in its editor as F18 draws it, with what its draft changes
   await expect(fixed(page, "Référence fabricant")).toHaveText("43TS");
   await expect(fixed(page, "Écran")).toHaveText(/^43\spouces$/u);
   await expect(fixed(page, "Conditionnement")).toHaveText("À l’unité");
+  // F25: each under a small lock, its box dashed.
+  const marque = fields.getByRole("group", { name: "Marque" });
+  await expect(marque.locator(".fixed-line")).toHaveText("Fixé par la version publiée");
+  await expect(marque.locator(".fixed-line .icon")).toHaveCount(1);
+  await expect(fixed(page, "Marque")).toHaveCSS("border-top-style", "dashed");
   await expect(fields.getByRole("textbox", { name: "Marque" })).toHaveCount(0);
   await expect(fields.getByRole("checkbox", { name: /^Neuf/u })).toBeDisabled();
   await expect(fields.getByRole("checkbox", { name: /^Occasion/u })).toBeChecked();
@@ -162,13 +167,15 @@ test("a variant opens in its editor as F18 draws it, with what its draft changes
     "href",
     "/catalogue/produits/nouvelle-variante?famille=prd_smart_tv_43",
   );
-  const photo = page.getByRole("region", { name: "Photo du catalogue" });
-  await expect(photo).toContainText("provisoire");
+  const photo = page.getByRole("group", { name: "Choisir l’image principale" });
+  await expect(photo.locator(".imagekind")).toHaveText("provisoire");
   await expect(photo).toContainText("Visuel provisoire de démonstration (dev)");
+  // F25: the versions as rows, each with when it was saved, then the family.
   const versions = page.getByRole("region", { name: "Versions conservées" });
-  await expect(versions.getByRole("listitem")).toHaveText([
-    "v1 · publiée · 1er décembre à 10:10",
-    "v2 · brouillon prêt pour la revue · 2 décembre à 08:35",
+  await expect(versions.locator(".row")).toHaveText([
+    /^v1 · publiée\s*1er\s+décembre à 10:10$/u,
+    /^v2 · brouillon prêt pour la revue\s*2\s+décembre à 08:35$/u,
+    /^Famille\s*Smart TV 43 pouces$/u,
   ]);
   await expect(versions.getByRole("link", { name: "Smart TV 43 pouces" })).toHaveAttribute(
     "href",
@@ -183,6 +190,13 @@ test("a variant opens in its editor as F18 draws it, with what its draft changes
   await expect(page.getByRole("region", { name: "Utilisation" })).toContainText("televiseurs|telesahel|43ts|1");
   await expect(page.getByRole("button", { name: "Vérifier avant publication" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Enregistrer le brouillon" })).toHaveCount(0);
+  // F25's actions, in their own card with the way back to the catalog.
+  const actions = page.locator(".card.decision");
+  await expect(actions.getByRole("button")).toHaveText(["Vérifier avant publication", "Abandonner le brouillon"]);
+  await expect(actions.getByRole("link", { name: "Revenir au catalogue" })).toHaveAttribute(
+    "href",
+    "/catalogue/produits",
+  );
   await accessible(page);
   await shoot(page, "S02-variante");
 });
@@ -213,7 +227,9 @@ test("a family opens in its editor as F17 draws it, with its variants read by fa
     "href",
     "/catalogue/produits/nouvelle-famille?categorie=cat_televiseurs",
   );
-  await expect(page.getByRole("region", { name: "Image de la famille" })).toContainText("représentative");
+  await expect(page.getByRole("group", { name: "Choisir l’image principale" }).locator(".imagekind")).toHaveText(
+    "représentative",
+  );
   const variants = page.getByRole("region", { name: "Variantes de cette famille" });
   await expect(variants.getByRole("listitem").getByRole("link")).toHaveText([
     "Télésahel 43TS · 43 pouces",
@@ -296,16 +312,18 @@ test("a failed check stops the publication and says what to do (F19)", async ({ 
   await expect(title(page)).toHaveText("Vérifier avant de publier");
   await expect(page.getByText("Variante exacte · Télésahel 32TS · 32 pouces · brouillon version 1")).toBeVisible();
   const duplicate = page.getByRole("region", { name: "Smart TV 32 pouces" });
-  await expect(duplicate).toContainText("Doublon probable");
-  await expect(duplicate.getByRole("link", { name: "Ouvrir la référence (nouvelle fenêtre)" })).toHaveAttribute(
-    "href",
-    "/catalogue/produits/var_smart_tv_32_generique",
-  );
+  // F28: its kind in a pill over its title, and the way to it the card's width.
+  await expect(duplicate.locator(".badge")).toHaveText("Doublon probable");
+  const open = duplicate.getByRole("link", { name: "Ouvrir la référence (nouvelle fenêtre)" });
+  await expect(open).toHaveAttribute("href", "/catalogue/produits/var_smart_tv_32_generique");
+  await expect(open).toHaveClass(/secondary-button/u);
   await expect(duplicate).toContainText("La fusion est une décision explicite ; aucune fusion automatique.");
   const checks = page.getByRole("region", { name: "Contrôles" }).getByRole("listitem");
   await expect(checks).toHaveCount(6);
   await expect(checks.filter({ hasText: "Image approuvée et autorisée sur cette entrée" })).toContainText("À corriger");
-  await expect(checks.filter({ hasText: "Schéma de la catégorie publié et suivi" })).toContainText("Validé");
+  await expect(checks.filter({ hasText: "Schéma de la catégorie publié et suivi" }).locator(".badge")).toHaveText(
+    "Validé",
+  );
   await expect(page.getByRole("region", { name: "Image principale non approuvée" })).toContainText(
     "Ajoutez une image approuvée ou obtenez une approbation représentative valide.",
   );
@@ -382,7 +400,10 @@ test("an entry the catalog already holds stops the publication: naming it resolv
     "href",
     "/catalogue/produits/var_telesahel_43t",
   );
-  await expect(page.getByRole("region", { name: "Smart TV 43 pouces Wi-Fi" })).toContainText("Doublon probable");
+  const probable = page.getByRole("region", { name: "Smart TV 43 pouces Wi-Fi" });
+  await expect(probable).toContainText("Doublon probable");
+  // F28: the entry the catalog holds first, then the probable duplicate.
+  expect((await box(held)).y).toBeLessThan((await box(probable)).y);
   await expect(page.getByRole("region", { name: "Nom ou identité déjà au catalogue" })).toContainText(
     "Revenez à l’entrée pour modifier le brouillon",
   );
@@ -438,6 +459,10 @@ test("a named duplicate the API no longer lists: nothing published, the checks r
   await expect(
     page.getByRole("region", { name: "Publication indisponible" }).getByRole("button", { name: "Publier" }),
   ).toBeDisabled();
+  // F30: the note typed for the publication is kept.
+  await expect(
+    page.getByRole("region", { name: "Publication indisponible" }).getByRole("textbox", { name: "Motif" }),
+  ).toHaveValue("Fiches comparées.");
   const [publication] = await sent(PUBLICATIONS);
   expect(publication?.fields).toEqual({
     draft_number: "2",
@@ -473,10 +498,14 @@ test("duplicates refused though each was named, with none new: the checks say a 
   // The checks were read again to tell why: the same duplicate, nothing new.
   const previews = "/v1/studio/catalog-entries/var_telesahel_43ts/publish-preview";
   expect(await sent(previews)).toHaveLength(2);
-  // Checking again with nothing listed changed keeps the publication unavailable.
+  // Checking again with nothing listed changed keeps the publication unavailable, and the note typed.
+  await unavailable.getByRole("textbox", { name: "Motif" }).fill("Fiches comparées.");
   await unavailable.getByRole("button", { name: "Vérifier à nouveau" }).click();
   await expect.poll(async () => (await sent(previews)).length).toBe(3);
   await expect(title(page)).toHaveText("Vérifier avant de publier");
+  await expect(
+    page.getByRole("region", { name: "Publication indisponible" }).getByRole("textbox", { name: "Motif" }),
+  ).toHaveValue("Fiches comparées.");
   await expect(page.getByRole("region", { name: "Nom ou identité refusés" })).toBeVisible();
   await expect(
     page.getByRole("region", { name: "Publication indisponible" }).getByRole("button", { name: "Publier" }),
@@ -597,7 +626,7 @@ test("a draft never published is archived as such when discarded; nothing is del
   await expect(title(page)).toHaveText("Éditer la variante exacte");
   await expect(page.locator(".page-head .badge")).toHaveText(["Environnement dev", "Brouillon"]);
   await expect(page.getByText(/^Jamais publiée/u)).toBeVisible();
-  await expect(page.getByRole("region", { name: "Photo du catalogue" })).toContainText("Aucune photo approuvée");
+  await expect(page.getByRole("group", { name: "Choisir l’image principale" })).toContainText("Aucune photo approuvée");
   await expect(page.getByRole("region", { name: "Changements du brouillon" })).toHaveCount(0);
   await shoot(page, "S02-variante-jamais-publiee", ["1280", "390"]);
   await page.getByRole("button", { name: "Abandonner le brouillon" }).click();

@@ -534,6 +534,17 @@ describe("the harness", () => {
     );
   });
 
+  it("catches a planted value the run's searches left in the database (T68)", async () => {
+    const run = async (...words: string[]) => {
+      const build = () => Promise.resolve({ ...syntheticApp(health), kept: () => Promise.resolve(words) });
+      return only((await runMatrix({ matrix: [HEALTH_ROW], world, build })).findings, "kept");
+    };
+    expect(await run("ventilateur sur pied")).toEqual([]);
+    expect(await run("ventilateur sur pied", world.ownerName.toLowerCase())).toEqual([
+      "a search that found nothing: holds the owning buyer's name",
+    ]);
+  });
+
   it("catches a path id in a log line", async () => {
     const found = await findings(
       (app) => {

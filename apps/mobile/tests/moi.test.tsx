@@ -213,6 +213,38 @@ test("offline: the save is disabled with the reason, F20's panel heads Mes préf
   expect(screen.getByLabelText(tb("home.lastRefresh", { when: "mercredi 9 décembre 2026 à 8 h" }))).toBeTruthy();
 });
 
+test("offline with the zones never read: the failure under Mes zones' card, the city kept, no zone made up; back online, the boxes", async () => {
+  await openPreferences();
+  await act(() => {
+    onlineManager.setOnline(false);
+  });
+  await fireEvent.press(screen.getByTestId("settings-edit-zones"));
+  expect(await screen.findByTestId("prefs-stopped")).toBeTruthy();
+  expect(screen.getByText(tb("prefs.offlineTitle"))).toBeTruthy();
+  // Nothing is being read, so nothing says « Chargement… »; the city is the profile's.
+  expect(screen.queryByText(tb("prefs.loading"))).toBeNull();
+  expect(screen.getByTestId("settings-city").props.accessibilityLabel).toBe("Ville, Ouagadougou");
+  expect(screen.getByTestId("settings-city").props.accessibilityState).toMatchObject({ disabled: true });
+  expect(screen.getByTestId("settings-zones-search").props.editable).toBe(false);
+  expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
+  expect(screen.getByText(tb("prefs.zonesCount", { count: 3 }))).toBeTruthy();
+  // Right under the card, before the line on the next searches.
+  const drawn = JSON.stringify(screen.toJSON());
+  const at = [tb("prefs.zonesCount", { count: 3 }), '"prefs-stopped"', tb("settings.zonesInfo")].map((words) =>
+    drawn.indexOf(words),
+  );
+  expect(at.every((index) => index >= 0)).toBe(true);
+  expect(at).toEqual([...at].sort((one, other) => one - other));
+
+  await act(() => {
+    onlineManager.setOnline(true);
+  });
+  expect(await screen.findByTestId(`settings-zone-${ouaga2000.id}`)).toBeTruthy();
+  expect(screen.queryByTestId("prefs-stopped")).toBeNull();
+  expect(screen.getByTestId("settings-zones-search").props.editable).toBe(true);
+  expect(writes()).toEqual([]);
+});
+
 test("Accueil greets by the first name and counts the profile's zones; online, no banner", async () => {
   signedIn();
   world.profile = ben();
@@ -477,6 +509,45 @@ test("Modifier mes zones offline with the lists never read: the offline panel, n
   expect(await screen.findByTestId("prefs-stopped")).toBeTruthy();
   expect(screen.getByText(tb("prefs.offlineTitle"))).toBeTruthy();
 });
+
+test("another city whose zones the service can't give: the save is held with when to try again, then the boxes free it", async () => {
+  world.open = { [ouaga.id]: true, [bobo.id]: true };
+  await openPreferences();
+  await fireEvent.press(screen.getByTestId("settings-edit-zones"));
+  expect(await screen.findByTestId(`settings-zone-${ouaga2000.id}`)).toBeTruthy();
+  const down = () => refusal(503, "SERVICE_UNAVAILABLE");
+  reply("GET /v1/zones", down(), down(), down());
+  await fireEvent.press(screen.getByTestId("settings-city"));
+  await fireEvent.press(await screen.findByTestId(`settings-city-${bobo.id}`));
+  expect(await screen.findByTestId("prefs-stopped", {}, { timeout: 8000 })).toBeTruthy();
+  expect(screen.getByText(tb("prefs.unavailableTitle"))).toBeTruthy();
+  expect(screen.getByTestId("settings-save").props.accessibilityState).toMatchObject({ disabled: true });
+  expect(screen.getByText(tb("prefs.readUnavailableBody"))).toBeTruthy();
+
+  await fireEvent.press(screen.getByTestId("prefs-retry"));
+  await waitFor(() => {
+    expect(screen.queryByTestId("prefs-stopped")).toBeNull();
+    expect(screen.getByTestId("settings-save").props.accessibilityState).toMatchObject({ disabled: false });
+  });
+  expect(writes()).toEqual([]);
+}, 15_000);
+
+test("a guest offline with nothing read yet: no city to press, the save held with its reason, no refusal", async () => {
+  // The first try fails, and the phone goes offline before the next: the read waits, with no error.
+  reply("GET /v1/localities", new TypeError("Network request failed"));
+  await renderRouter(app, { initialUrl: "/moi/zones" });
+  expect(await screen.findByTestId("guest-zones")).toBeTruthy();
+  await act(() => {
+    onlineManager.setOnline(false);
+  });
+  expect(await screen.findByTestId("prefs-stopped", {}, { timeout: 8000 })).toBeTruthy();
+  expect(screen.getByTestId("guest-city").props.accessibilityState).toMatchObject({ disabled: true });
+  expect(screen.queryByText(tb("prefs.loading"))).toBeNull();
+  expect(screen.getByTestId("guest-zones-save").props.accessibilityState).toMatchObject({ disabled: true });
+  expect(screen.getByText(tb("prefs.readOfflineBody"))).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("guest-zones-save"));
+  expect(screen.queryByText(tb("prefs.cityMissing"))).toBeNull();
+}, 15_000);
 
 test("Enregistrer et quitter that fails: the question closes on the screen as it was, with the panel", async () => {
   const router = await openPreferences();

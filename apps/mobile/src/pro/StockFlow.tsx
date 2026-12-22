@@ -50,15 +50,15 @@ import { variantEntryQuery } from "../api/products.ts";
 import { FailureError, type Fetched } from "../api/query.ts";
 import type { Send } from "../api/session.ts";
 import { tp } from "../copy/index.ts";
-import { AccessDenied } from "../screens/Branches.tsx";
 import { ProWaiting } from "../screens/Pro.tsx";
 import type { Stopped } from "../screens/Register.tsx";
 import { StockCount, StockGap, StockHistory, StockList, type StockCounts } from "../screens/Stock.tsx";
 import { movementUnits, movementWord, recordedBy, unitsWord } from "./catalogWords.ts";
 import { conditionWord } from "./productWords.ts";
 import { useProContext, type BranchAccess, type ProContextState } from "./context.tsx";
+import { Denied } from "./DeniedFlow.tsx";
 import { useProHeader } from "./header.tsx";
-import { hasCapability, rolesLine } from "./words.ts";
+import { hasCapability } from "./words.ts";
 
 const failureOf = (error: unknown): Failure =>
   error instanceof FailureError ? error.failure : { kind: "unavailable" };
@@ -162,7 +162,6 @@ const placeOf = (context: ProContextState, active: BranchAccess) =>
 /** What every M11 screen shows before its own: the wait for the context, no branch, or F11. */
 function useGate(context: ProContextState, allowed: boolean, testID: string): ReactNode | null {
   const header = useProHeader(context);
-  const router = useRouter();
   const active = context.active;
   if (context.pro && !context.reading && !active) return <Redirect href="/pro/boutique" />;
   if (!active)
@@ -173,17 +172,7 @@ function useGate(context: ProContextState, allowed: boolean, testID: string): Re
         stopped={context.failed ? { kind: stopKind(context.failed), retry: context.retry } : null}
       />
     );
-  if (!allowed)
-    return (
-      <AccessDenied
-        header={header}
-        what="stock"
-        role={rolesLine(active.roles)}
-        onBack={() => {
-          router.dismissTo("/pro/boutique");
-        }}
-      />
-    );
+  if (!allowed) return <Denied context={context} active={active} what="stock" />;
   return null;
 }
 

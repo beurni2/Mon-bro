@@ -22,7 +22,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 
 import { tp } from "../copy/index.ts";
 import { Button } from "../ui/Button.tsx";
-import { ActionCard, FailurePanel, StatusCard } from "../ui/Card.tsx";
+import { ActionCard, Badge, FailurePanel, StatusCard } from "../ui/Card.tsx";
 import { Icon, type IconName } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
@@ -82,6 +82,31 @@ export function ProHeader({ business, branch, onSwitch }: ProHeaderProps) {
       ) : scope ? (
         <View style={styles.scope}>{scope}</View>
       ) : null}
+    </View>
+  );
+}
+
+/** The person's roles at the branch, on a pill under the header, as Espace Pro's frames name them. */
+export function RoleLine({ role }: { role?: string | undefined }) {
+  if (!role) return null;
+  return (
+    <View style={styles.badges}>
+      <Badge label={tp("branches.role", { role })} testID="pro-role" />
+    </View>
+  );
+}
+
+/** The branch named above an action that commits it (ux §16), small and in forest as handoffs 3 and
+ * 4 draw it, then the actions; the actions alone while there's no branch to name. */
+export function Dock({ place, children }: { place?: string | undefined; children: ReactNode }) {
+  return (
+    <View style={styles.dock}>
+      {place ? (
+        <Txt variant="fine" tone="forest" style={styles.place}>
+          {place}
+        </Txt>
+      ) : null}
+      {children}
     </View>
   );
 }
@@ -182,6 +207,7 @@ export function ProStalePanel({ stale, id }: { stale: ProStale; id: string }) {
   return (
     <FailurePanel
       tone="wait"
+      look="outlined"
       icon="offline"
       title={tp("stopped.staleTitle")}
       when={
@@ -220,6 +246,7 @@ export function ProWaiting({
       {stopped ? (
         <FailurePanel
           tone="stopped"
+          look="outlined"
           icon={stopped.kind === "offline" ? "offline" : "warning"}
           title={tp(stopped.kind === "offline" ? "stopped.offlineTitle" : "stopped.unavailableTitle")}
           retry={{ label: tp("stopped.retry"), onPress: stopped.retry, testID: "pro-retry" }}
@@ -325,4 +352,7 @@ const styles = StyleSheet.create({
   scope: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: touch, maxWidth: "60%" },
   shrink: { flexShrink: 1 },
   pressed: { opacity: 0.7 },
+  badges: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  dock: { gap: 4 },
+  place: { textAlign: "center" },
 });

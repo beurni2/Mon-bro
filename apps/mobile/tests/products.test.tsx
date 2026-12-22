@@ -125,7 +125,7 @@ test("Boutique opens Mes produits; with nothing registered, F03; Ajouter des pro
   // F03 names the branch in its panel and above "Ajouter des produits".
   expect(screen.getAllByText("Maison Awa · Gounghin")).toHaveLength(2);
   // Every M07 frame names the person's role at the branch under the header.
-  expect(screen.getByTestId("products-role")).toBeTruthy();
+  expect(screen.getByTestId("pro-role")).toBeTruthy();
   expect(screen.getByText("Rôle · Propriétaire")).toBeTruthy();
 
   await fireEvent.press(screen.getByTestId("products-add"));

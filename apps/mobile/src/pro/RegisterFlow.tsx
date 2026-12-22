@@ -318,6 +318,8 @@ type Made = {
   name: string;
   address: string;
   hours: Period[];
+  /** The try that made it has ended: from then on its place shows as kept, not to choose. */
+  shown?: boolean;
 };
 
 function BranchForm({ mode: given }: { mode: Mode }) {
@@ -617,6 +619,8 @@ function BranchForm({ mode: given }: { mode: Mode }) {
       router.dismissTo("/pro/boutique");
     } finally {
       setBusy(null);
+      // The branch exists from here: its place shows as kept, through the next try too.
+      setMade((now) => now && { ...now, shown: true });
     }
   }
 
@@ -672,17 +676,18 @@ function BranchForm({ mode: given }: { mode: Mode }) {
     },
   };
 
+  const kept = current
+    ? { city: current.locality.name, zone: current.zone.name }
+    : made?.shown
+      ? // Saved by a try that stopped before its end (a photo refused, say): its place is kept.
+        { city: made.city, zone: made.zone }
+      : null;
+
   return (
     <BranchStep
       header={<ProHeader business={business} branch={made?.zone ?? headerZone} />}
-      kept={
-        current
-          ? { city: current.locality.name, zone: current.zone.name }
-          : made && busy === null
-            ? // Saved by a try that stopped before its end (a photo refused, say): its place is kept.
-              { city: made.city, zone: made.zone }
-            : null
-      }
+      kept={kept}
+      place={kept ? tp("scope", { business, branch: kept.zone }) : undefined}
       cities={places.active}
       city={city ? { ...city, active: true } : null}
       citiesOpen={places.open}

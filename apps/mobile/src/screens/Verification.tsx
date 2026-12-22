@@ -12,7 +12,9 @@
 // retrait" as a field, "Pièce demandée" with each piece, the photo card ("Ajouter une photo
 // lisible"), a card for each document, and "Renvoyer les éléments demandés" in the dock. What the app
 // can't change yet (the business's name, number or categories, the zone, the hours) stays listed
-// with the line that it can be sent from the app soon (T53).
+// with the line that it can be sent from the app soon (T53). As handoff 4's part 6 draws it (F04), a
+// piece chosen is no longer listed as asked for, the ways out are text buttons, and while it's all
+// sent « Voir mon dossier » is held and support's isn't offered: the dock names the branch.
 import { formatDateTime, formatFullDateTime } from "@monbro/domain/format";
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
@@ -35,7 +37,7 @@ import {
   type DocumentKind,
   type PhotoCardProps,
 } from "./Attachments.tsx";
-import { InvitationCards, ProStalePanel, type InvitationCard, type ProStale } from "./Pro.tsx";
+import { Dock, InvitationCards, ProStalePanel, type InvitationCard, type ProStale } from "./Pro.tsx";
 import { Offline, Problems, type Stopped } from "./Register.tsx";
 
 /** The items F25 can send again; anything else Studio asks for is said to come later. */
@@ -111,11 +113,15 @@ export type VerificationProps = {
   resend?: ResendProps | undefined;
 };
 
-/** "Pièce demandée": each piece Studio asked for, and what to do for the photo (F25). */
+/** "Pièce demandée": each piece Studio asked for and not chosen yet, and what to do for the photo
+ * (F25; none left once each is chosen, as handoff 4's part 6 draws it, F04). */
 function Pieces({ resend }: { resend: ResendProps }) {
+  const photo = resend.photo && resend.photo.state !== "chosen" ? resend.photo : undefined;
   const lines = [
-    ...(resend.photo ? [tp(resend.photo.replace ? "resend.photoReplace" : "resend.photoAdd")] : []),
-    ...resend.documents.map((one) => tp("resend.documentAdd", { kind: tp(`attach.kind.${one.kind}`) })),
+    ...(photo ? [tp(photo.replace ? "resend.photoReplace" : "resend.photoAdd")] : []),
+    ...resend.documents
+      .filter((one) => !one.chosen)
+      .map((one) => tp("resend.documentAdd", { kind: tp(`attach.kind.${one.kind}`) })),
   ];
   if (lines.length === 0) return null;
   return (
@@ -126,7 +132,7 @@ function Pieces({ resend }: { resend: ResendProps }) {
           <Txt key={line}>{line}</Txt>
         ))}
       </Card>
-      {resend.photo ? <Txt variant="sub">{tp("resend.photoLine")}</Txt> : null}
+      {photo ? <Txt variant="sub">{tp("resend.photoLine")}</Txt> : null}
     </View>
   );
 }
@@ -198,7 +204,7 @@ export function Verification({
         status === "approved" ? (
           <Button label={tp("verification.openPro")} onPress={onOpenPro} testID="verification-open-pro" />
         ) : asking ? (
-          <>
+          <Dock place={tp("scope", { business: merchant.business_name, branch: zone })}>
             <Offline offline={asking.offline} />
             <Button
               label={tp("resend.send")}
@@ -208,7 +214,7 @@ export function Verification({
               disabled={asking.offline && !asking.busy}
               testID="verification-resend"
             />
-          </>
+          </Dock>
         ) : undefined
       }
     >
@@ -322,7 +328,20 @@ export function Verification({
           <Txt variant="sub">{tp("verification.sentCardLine")}</Txt>
         </Card>
       ) : null}
-      {status !== "approved" ? (
+      {asking ? (
+        <>
+          <Button
+            kind="text"
+            label={tp("verification.seeFile")}
+            onPress={onFile}
+            disabled={asking.busy}
+            testID="verification-file"
+          />
+          {asking.busy ? null : (
+            <Button kind="text" label={tp("verification.support")} onPress={onSupport} testID="verification-support" />
+          )}
+        </>
+      ) : status !== "approved" ? (
         <>
           <Link label={tp("verification.seeFile")} onPress={onFile} style={styles.wide} testID="verification-file" />
           <Link

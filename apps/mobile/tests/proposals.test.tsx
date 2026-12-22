@@ -21,7 +21,7 @@ import { queryClient } from "../src/api/client.ts";
 import { keys } from "../src/api/keys.ts";
 import { ownCard } from "../src/api/products.ts";
 import { tp } from "../src/copy/index.ts";
-import { draftFor, forgetDrafts, registerDraft } from "../src/pro/drafts.ts";
+import { draftKindsFor, forgetDrafts, registerDraft } from "../src/pro/drafts.ts";
 import { cardOf, tooManyPro } from "../src/pro/ProductsFlow.tsx";
 import { keepProposal, restoreProposals } from "../src/pro/proposalDrafts.ts";
 import {
@@ -415,7 +415,7 @@ test("Garder le brouillon keeps the form for its branch and sends nothing; it co
   await fillTv();
   await fireEvent.press(screen.getByTestId("propose-keep"));
   expect(await screen.findByTestId("products-none")).toBeTruthy();
-  expect(draftFor(BRANCH)?.kind).toBe("proposal");
+  expect(draftKindsFor(BRANCH)?.at(-1)).toBe("proposal");
   expect(writesSent()).toEqual([]);
   const note = JSON.parse(SecureStore.__items.get(DRAFTS) ?? "null") as {
     tag: string;
@@ -450,14 +450,14 @@ test("Garder le brouillon keeps the form for its branch and sends nothing; it co
   expect(screen.getByLabelText("Résolution, 4K")).toBeTruthy();
   expect(checked("propose-condition-used")).toBe(true);
   expect(checked("propose-consent")).toBe(true);
-  expect(draftFor(BRANCH)?.kind).toBe("proposal");
+  expect(draftKindsFor(BRANCH)?.at(-1)).toBe("proposal");
   // Sent, the draft is gone; an offer's draft at the same branch stays.
   const answer = jest.fn();
   registerDraft(BRANCH, { kind: "answer", discard: answer });
   await fireEvent.press(screen.getByTestId("propose-send"));
   expect(await screen.findByTestId("proposal-sent")).toBeTruthy();
   expect(answer).not.toHaveBeenCalled();
-  expect(draftFor(BRANCH)?.kind).toBe("answer");
+  expect(draftKindsFor(BRANCH)?.at(-1)).toBe("answer");
 });
 
 test("a draft Stage 1's form kept is read into the new form, its variant text dropped (T52)", async () => {
@@ -740,7 +740,7 @@ test("the catalog's product a proposal became: its photo once read, and nothing 
   const card = () => within(screen.getByTestId("proposal-summary"));
   expect(await screen.findByTestId("proposal-unregistered")).toBeTruthy();
   expect(card().getByText(HISENSE.title)).toBeTruthy();
-  expect(card().queryByLabelText(tp("products.photoNoneSpoken"))).toBeNull();
+  expect(card().queryByLabelText(/^Photo du catalogue/u)).toBeNull();
   await gate.release();
   const kind = tp("products.photoKind.exact");
   expect(await screen.findByLabelText(tp("products.photoSpokenOf", { alt, kind }))).toBeTruthy();
@@ -752,7 +752,7 @@ test("the catalog's product a proposal became: its photo once read, and nothing 
     await queryClient.refetchQueries({ queryKey: keys.merchant("mer_1") });
   });
   expect(await screen.findByTestId("proposal-registered")).toBeTruthy();
-  expect(card().queryByLabelText(tp("products.photoNoneSpoken"))).toBeNull();
+  expect(card().queryByLabelText(/^Photo du catalogue/u)).toBeNull();
 });
 
 test("F15 not registered says why, and offers the product for the shop unless the role couldn't register it", async () => {
@@ -982,11 +982,11 @@ test("the words just searched beat the branch's kept draft, which stays kept whe
   );
   await openAs("/pro/boutique/produits/proposer?nom=Smart%20TV&categorie=cat_tv");
   expect((await screen.findByTestId("propose-product")).props.value).toBe("Smart TV");
-  expect(draftFor(BRANCH)?.kind).toBe("proposal");
+  expect(draftKindsFor(BRANCH)?.at(-1)).toBe("proposal");
   await fireEvent.changeText(await screen.findByTestId("propose-attribute-ecran_pouces"), "50");
   await fireEvent.press(screen.getByTestId("propose-send"));
   expect(await screen.findByTestId("proposal-sent")).toBeTruthy();
-  expect(draftFor(BRANCH)?.kind).toBe("proposal");
+  expect(draftKindsFor(BRANCH)?.at(-1)).toBe("proposal");
   expect(SecureStore.__items.get(DRAFTS)).toContain("Vieux brouillon");
 });
 
@@ -1006,7 +1006,7 @@ test("a kept draft is read only in the session that wrote it: another session's 
   const first = await openAs("/pro/boutique/produits/proposer");
   expect((await screen.findByTestId("propose-product")).props.value).toBe("");
   expect(SecureStore.__items.has(DRAFTS)).toBe(false);
-  expect(draftFor(BRANCH)).toBeNull();
+  expect(draftKindsFor(BRANCH)).toBeNull();
   await first.unmount();
 
   SecureStore.__items.set(DRAFTS, note("tag-ben", { ...fields, product: 42 }));
@@ -1038,8 +1038,8 @@ test("drafts too large for the phone's secure storage drop the oldest branch's f
   };
   expect(Object.keys(saved.drafts)).toEqual([BRANCH]);
   expect(saved.drafts[BRANCH]?.attributes).toEqual({});
-  expect(draftFor("brn_old")).toBeNull();
-  expect(draftFor(BRANCH)?.kind).toBe("proposal");
+  expect(draftKindsFor("brn_old")).toBeNull();
+  expect(draftKindsFor(BRANCH)?.at(-1)).toBe("proposal");
   expect(new TextEncoder().encode(SecureStore.__items.get(DRAFTS) ?? "").length).toBeLessThanOrEqual(2000);
 });
 

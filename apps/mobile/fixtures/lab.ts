@@ -853,6 +853,15 @@ const leadBase = {
   requirements: leadRequirements,
   matches: [leadMatch],
 };
+const leadCard = (id: string, reference: string, title: string, more: object) => ({
+  ...leadBase,
+  id,
+  reference,
+  title,
+  requirements: [],
+  matches: [],
+  ...more,
+});
 const leadDetail = {
   ...leadBase,
   revision: 1,
@@ -890,28 +899,18 @@ const leadOffer = {
 export const labLeads = {
   registrations: labProducts.registered,
   serverTime: "2026-12-02T09:30:00.000Z",
-  /** F16's card, and the list's other cards in their states (built from components). */
+  /** F16's card: open, nothing sent yet. */
   list: [{ ...leadBase, title: "Téléviseur 43 pouces" }],
+  /** Part 6's F09: what each lead is now on its badge. The frame names the registration that matched on
+   * the first card alone (the sample shop has no other television), so the others carry none. */
   states: [
-    { ...leadBase, title: "Téléviseur 43 pouces" },
-    { ...leadBase, id: "int_tv50", reference: "M4QA-7WZE", title: "Téléviseur 50 pouces", offerState: "sent" as const },
-    {
-      ...leadBase,
-      id: "int_tv32",
-      reference: "B9DK-3TSN",
-      title: "Téléviseur 32 pouces",
-      offerState: "to_reconfirm" as const,
-      quantity: 2,
-    },
-    { ...leadBase, id: "int_tv55", reference: "H6PX-2CRV", title: "Téléviseur 55 pouces", state: "paused" as const },
-    {
-      ...leadBase,
-      id: "int_tv40",
-      reference: "Z8LF-5GUY",
-      title: "Téléviseur 40 pouces",
+    { ...leadBase, title: "Téléviseur 43 pouces", offerState: "sent" as const },
+    leadCard("int_tv32", "B9DK-3TSN", "Téléviseur 32 pouces", { offerState: "to_reconfirm" as const, quantity: 2 }),
+    leadCard("int_tv55", "H6PX-2CRV", "Téléviseur 55 pouces", { state: "paused" as const }),
+    leadCard("int_tv40", "Z8LF-5GUY", "Téléviseur 40 pouces", {
       state: "ended" as const,
       offerState: "ended" as const,
-    },
+    }),
   ],
   /** F17: open, nothing sent yet. */
   open: leadDetail,
@@ -971,11 +970,9 @@ export const labOffers = {
   },
   declined: { ...leadOffer, state: "declined" as const },
   withdrawn: { ...leadOffer, state: "withdrawn" as const },
-  expired: {
-    ...leadOffer,
-    state: "expired" as const,
-    validUntil: "2026-12-02T09:00:00.000Z",
-  },
+  /** Part 6's F17: a few minutes after 4 December at 18 h, its request still open. */
+  expired: { ...leadOffer, state: "expired" as const, serverTime: "2026-12-04T18:05:00.000Z" },
+  expiredLead: { ...labLeads.answered, serverTime: "2026-12-04T18:05:00.000Z" },
   list: [
     offerCard("off_tv43", "sent", "2026-12-02T09:20:00.000Z"),
     offerCard("off_tv32", "to_reconfirm", "2026-12-02T08:55:00.000Z", {
@@ -1224,6 +1221,7 @@ const benPurchase = {
   review: null as {
     ratings: { priceCompliance: number; accuracy: number; availability: number; service: number; collection: number };
     text: string | null;
+    month: string;
     createdAt: string;
     hidden: boolean;
     response: { text: string; respondedAt: string } | null;
@@ -1234,6 +1232,7 @@ const benPurchase = {
 const benReview = {
   ratings: { priceCompliance: 5, accuracy: 5, availability: 4, service: 5, collection: 4 },
   text: "Produit conforme, retrait bien organisé." as string | null,
+  month: "2026-12",
   createdAt: "2026-12-03T12:10:00.000Z",
   hidden: false,
   response: null as { text: string; respondedAt: string } | null,
@@ -1269,20 +1268,28 @@ export const labReceipt = {
   },
   answeredAt: "2026-12-03T18:00:00.000Z",
   notReviewable: { ...benPurchase, reviewable: false },
-  /** Built from components: the same Hisense with the offer's two fees, « Installation » and a long
-   * label as a shop may write one (ux §27's realistic lengths), in the 132 000 F CFA paid at the
-   * counter, and a year's warranty. */
+  /** Handoff 4's part 5 F11: the same Hisense with the offer's one fee, « Installation » at
+   * 5 000 F CFA, in the 130 000 F CFA paid at the counter, and a year's warranty (its notes: the
+   * brief's one fee prevails over the two the build's shot had). */
   withFees: {
     ...benPurchase,
     receipt: {
       ...benPurchase.receipt,
       warrantyMonths: 12,
-      fees: [
-        { label: "Installation", amount: 5_000 },
-        { label: "Livraison et mise en service à domicile dans Ouagadougou", amount: 2_000 },
-      ],
-      total: 132_000,
-      paidAtCounter: 132_000,
+      fees: [{ label: "Installation", amount: 5_000 }],
+      total: 130_000,
+      paidAtCounter: 130_000,
+    },
+  },
+  /** The same purchase, its fee under a long label a shop may write (part 5's V02). */
+  withLongFee: {
+    ...benPurchase,
+    receipt: {
+      ...benPurchase.receipt,
+      warrantyMonths: 12,
+      fees: [{ label: "Installation et réglage du téléviseur", amount: 5_000 }],
+      total: 130_000,
+      paidAtCounter: 130_000,
     },
   },
 };

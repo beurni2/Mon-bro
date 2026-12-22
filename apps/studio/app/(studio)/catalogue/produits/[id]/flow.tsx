@@ -84,7 +84,7 @@ import {
   type SchemaAttribute,
 } from "../../../../../src/entry-form.ts";
 import { indexStatusOf, indexStatusWords, STATUS_BODY, statusHref } from "../../../../../src/indexing.ts";
-import { kindWords as imageKindWords, type PhotoChoice } from "../../../../../src/photos.ts";
+import type { CurrentImage, PhotoChoice } from "../../../../../src/photos.ts";
 import { t } from "../../../../../src/strings.ts";
 import { Icon } from "../../../../icons.tsx";
 import { useHydrated } from "../../../../use-hydrated.ts";
@@ -93,9 +93,10 @@ import { PageHead } from "../../../head.tsx";
 import { ReasonField } from "../../../reason-field.tsx";
 import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
-import { ChoiceWords } from "../../photos/photo-choice.tsx";
+import { ChoiceImage, choiceLine } from "../../photos/photo-choice.tsx";
+import { SquareFigure } from "../../photos/photo-square.tsx";
 import { CatalogPhoto } from "../catalog-photo.tsx";
-import { EntryFields, invalidText, placed } from "../entry-fields.tsx";
+import { EntryFields, FieldNote, invalidText, placed } from "../entry-fields.tsx";
 import { entryStep } from "./actions.ts";
 import type { DiscardState, EntryState, Notice, PreviewState, Problem } from "./steps.ts";
 
@@ -139,6 +140,8 @@ export interface EditorImages {
   /** The version's image is no longer approved (withdrawn since, cat §4.3): the API refuses a draft
    * that keeps it, so another must be chosen. */
   readonly withdrawn: boolean;
+  /** The version's image, read; null when it has none or it couldn't be read. */
+  readonly current: CurrentImage | null;
 }
 
 /** The editor's image field, in the photograph's card. */
@@ -147,6 +150,8 @@ interface ImageField {
   readonly value: string;
   readonly onChange: (value: string) => void;
   readonly invalid: Invalid | undefined;
+  /** Someone else changed the image too, saved meanwhile (rebase): the version's is theirs. */
+  readonly collided: boolean;
 }
 
 /** A family's variants, drafts included; "unavailable" when they couldn't be read; null for a variant. */
@@ -400,7 +405,13 @@ function Doubt({
 }) {
   if (unanswered === undefined || problem !== undefined) return null;
   return (
-    <StatusPanel tone="neutral" role="status" titleId="doubt-title" title={t("catalog.entries.problem.unknownTitle")}>
+    <StatusPanel
+      tone="neutral"
+      role="status"
+      titleId="doubt-title"
+      icon="clock"
+      title={t("catalog.entries.problem.unknownTitle")}
+    >
       <p>
         {t(step === "discard" ? "catalog.entries.problem.unknownDiscard" : "catalog.entries.problem.unknownPublish")}
       </p>
@@ -409,15 +420,21 @@ function Doubt({
 }
 
 const NOTICE = {
-  changed: ["catalog.entries.problem.changedTitle", "catalog.entries.problem.changed"],
-  noDraft: ["catalog.entries.problem.noDraftTitle", "catalog.entries.problem.noDraft"],
-  archived: ["catalog.entries.edit.archivedTitle", "catalog.entries.edit.archived"],
+  changed: ["catalog.entries.problem.changedTitle", "catalog.entries.problem.changed", "warning"],
+  noDraft: ["catalog.entries.problem.noDraftTitle", "catalog.entries.problem.noDraft", "info"],
+  archived: ["catalog.entries.edit.archivedTitle", "catalog.entries.edit.archived", "lock"],
 } as const;
 
 function noticePanel(notice: Notice | undefined, uncertain: boolean, problem: Problem | undefined, extra?: ReactNode) {
   if (notice !== undefined) {
     return (
-      <StatusPanel tone="neutral" role="status" titleId="problem-title" title={t(NOTICE[notice][0])}>
+      <StatusPanel
+        tone="neutral"
+        role="status"
+        titleId="problem-title"
+        icon={NOTICE[notice][2]}
+        title={t(NOTICE[notice][0])}
+      >
         <p>{t(NOTICE[notice][1])}</p>
         {uncertain ? <p>{t("catalog.entries.problem.maybeYours")}</p> : null}
         {extra}
@@ -473,7 +490,7 @@ function EntryView({
       </PageHead>
       {noticePanel(state.notice, state.uncertain === true, state.problem)}
       {unread ? (
-        <StatusPanel tone="neutral" role="status" title={t("catalog.entries.edit.unreadTitle")}>
+        <StatusPanel tone="neutral" role="status" icon="info" title={t("catalog.entries.edit.unreadTitle")}>
           <p>{t("catalog.entries.edit.unread")}</p>
           <Link className="link-button" href={forProposal(hrefOf(entry.id), proposal)} prefetch={false}>
             {t("common.retry")}
@@ -528,7 +545,7 @@ function EntryView({
           ) : entry.draft === undefined ? (
             <p className="secondary">{t("catalog.entries.entry.noDraft")}</p>
           ) : canPublish || canDiscard ? (
-            <form action={act} className="decision">
+            <form action={act} className="card decision">
               <Target entry={entry} />
               <p className="secondary">
                 {t(
@@ -565,7 +582,7 @@ function EntryView({
 }
 
 /** The catalog photograph's card: its box and the approved image's label; in the editor, the image
- * field. Its id is the anchor F27's "Choisir une image approuvée" leads to. */
+ * field (part 7's F59). Its id is the anchor F27's "Choisir une image approuvée" leads to. */
 function PhotoCard({
   entry,
   version,
@@ -575,6 +592,13 @@ function PhotoCard({
   readonly version: EntryVersion;
   readonly edit?: ImageField;
 }) {
+  if (edit !== undefined) {
+    return (
+      <div id="image" className="card">
+        <ImageChoices version={version} edit={edit} />
+      </div>
+    );
+  }
   return (
     <section id="image" className="card stack" aria-labelledby="photo">
       <h2 id="photo" className={entry.kind === "family" ? undefined : "visually-hidden"}>
@@ -587,24 +611,26 @@ function PhotoCard({
           <dd className="code">{imageText(version)}</dd>
         </div>
       </dl>
-      {edit === undefined ? null : <ImageChoices version={version} edit={edit} />}
     </section>
   );
 }
 
 /**
- * The editor's image field (cat §4.1, §8.2; T64, T71; FQ56): the image the version shows, kept unless
- * another is chosen; the approved images of the library allowed on the entry (any representative one,
- * an exact one only on its own variant); and on `dev` the labelled placeholder. None is offered once
- * the version shows one: the contract can't take an image away. The save sends the image only when
- * it changed, and the API decides (INVALID_REQUEST naming `image`, said here).
+ * The editor's image field (part 7's F59; cat §4.1, §8.2; T64, T71; FQ56): the image the version shows
+ * in its square, kept unless another is chosen; the approved images of the library allowed on the
+ * entry (any representative one, an exact one only on its own variant); and on `dev` the labelled
+ * placeholder. None is offered once the version shows one: the contract can't take an image away. An
+ * image withdrawn since is said in a panel, and no longer a choice: none is chosen until another is,
+ * and the API refuses a draft that keeps it. The save sends the image only when it changed, and the
+ * API decides (INVALID_REQUEST naming `image`, said here).
  */
 function ImageChoices({ version, edit }: { readonly version: EntryVersion; readonly edit: ImageField }) {
-  const { images, value, onChange, invalid } = edit;
+  const { images, value, onChange, invalid, collided } = edit;
   const current = imageValueOf(version);
   const others = (images.choices ?? []).filter((choice) => libraryImage(choice.id) !== current);
   const placeholder = images.placeholder && current !== PLACEHOLDER_IMAGE;
-  const radio = (option: string, first: boolean) => ({
+  const withdrawn = images.withdrawn && version.image !== undefined;
+  const radio = (option: string) => ({
     type: "radio" as const,
     name: "image",
     value: option,
@@ -612,99 +638,122 @@ function ImageChoices({ version, edit }: { readonly version: EntryVersion; reado
     onChange: () => {
       onChange(option);
     },
-    ...(first ? { id: "field-image" } : {}),
   });
-  // A withdrawn image is said as such, and can't be chosen again once another is.
-  const withdrawn = images.withdrawn && version.image !== undefined;
+  const words =
+    version.image === undefined
+      ? t(current === PLACEHOLDER_IMAGE ? "catalog.entries.photo.placeholder" : "catalog.entries.image.none")
+      : choiceLine({ ...version.image, entry: images.current?.entry ?? null });
+  const square = images.current?.square ?? null;
   const help =
     images.choices === null
-      ? t("catalog.entries.image.unread")
+      ? t(withdrawn ? "catalog.entries.image.unreadWithdrawn" : "catalog.entries.image.unread")
       : others.length === 0 && !placeholder
         ? t("catalog.entries.image.noOther")
         : images.more
           ? `${t("catalog.entries.image.help")} ${t("catalog.entries.image.more")}`
           : t("catalog.entries.image.help");
   return (
-    <fieldset className="choices" aria-invalid={invalid !== undefined} aria-describedby="help-image error-image">
-      <legend className="field-label">{t("catalog.entries.image.label")}</legend>
+    <fieldset
+      className="choices image-field"
+      aria-invalid={invalid !== undefined}
+      aria-describedby={[
+        withdrawn ? "image-withdrawn-text" : null,
+        "error-image",
+        collided ? "note-image" : null,
+        "help-image",
+      ]
+        .filter(Boolean)
+        .join(" ")}
+    >
+      <legend className="legend-title">
+        <h2>{t("catalog.entries.image.label")}</h2>
+      </legend>
+      <h3 id="image-current" className="field-label">
+        {t(withdrawn ? "catalog.entries.image.currentWithdrawn" : "catalog.entries.image.current")}
+      </h3>
+      {square === null || version.image === undefined ? (
+        <CatalogPhoto kind={photoKind(version)} square />
+      ) : (
+        <SquareFigure square={square} alt={square.alt} kind={version.image.kind} />
+      )}
+      {withdrawn ? (
+        <CircleCard
+          id="image-withdrawn"
+          icon="warning"
+          tone="warn"
+          title={t("catalog.entries.image.withdrawnTitle")}
+          level={3}
+        >
+          <p id="image-withdrawn-text">{t("catalog.entries.image.withdrawn")}</p>
+        </CircleCard>
+      ) : null}
       <label className="choice">
-        <input {...radio(current, true)} disabled={withdrawn && value !== current} />
-        <span>
-          <span className="strong block">
-            {current === ""
-              ? t("catalog.entries.image.none")
-              : withdrawn
-                ? t("catalog.entries.image.currentWithdrawn")
-                : t("catalog.entries.image.current")}
-          </span>
-          {version.image === undefined ? (
-            current === PLACEHOLDER_IMAGE ? (
-              <span className="secondary block">{t("catalog.entries.photo.placeholder")}</span>
-            ) : null
-          ) : (
-            <span className="secondary block code">
-              {t("photos.choice.line", { kind: imageKindWords(version.image.kind), entry: version.image.id })}
-            </span>
-          )}
-          {withdrawn ? <span className="strong block">{t("catalog.entries.image.withdrawn")}</span> : null}
-        </span>
+        <input
+          {...radio(current)}
+          {...(withdrawn ? { checked: false, disabled: true } : {})}
+          aria-describedby="image-current"
+        />
+        <span className={version.image === undefined ? undefined : "code"}>{words}</span>
       </label>
       {others.map((choice) => (
         <label key={choice.id} className="choice photochoice">
-          <input {...radio(libraryImage(choice.id), false)} />
-          <ChoiceWords choice={choice} />
+          <input {...radio(libraryImage(choice.id))} />
+          <ChoiceImage choice={choice} size={64} />
+          <span className="code">{choiceLine(choice)}</span>
         </label>
       ))}
       {placeholder ? (
         <label className="choice">
-          <input {...radio(PLACEHOLDER_IMAGE, false)} />
-          <span>
-            <span className="strong block">{t("catalog.entries.photo.placeholder")}</span>
-            <span className="secondary block">{t("catalog.entries.image.placeholderHelp")}</span>
-          </span>
+          <input {...radio(PLACEHOLDER_IMAGE)} aria-describedby="help-placeholder" />
+          <span>{t("catalog.entries.photo.placeholder")}</span>
         </label>
+      ) : null}
+      <p id="error-image" className="field-error" role="alert">
+        {invalid === undefined ? null : invalidText("image", invalid)}
+      </p>
+      <FieldNote name="image" note={collided ? t("catalog.entries.edit.meanwhile", { value: words }) : undefined} />
+      {placeholder ? (
+        <p id="help-placeholder" className="secondary">
+          {t("catalog.entries.image.placeholderHelp")}
+        </p>
       ) : null}
       <p id="help-image" className="secondary">
         {help}
       </p>
-      <p id="error-image" className="field-error" role="alert">
-        {invalid === undefined ? null : invalidText("image", invalid)}
-      </p>
-      <Link className="link-button" href="/catalogue/photos" prefetch={false}>
+      <Link className="link-button centred-link" href="/catalogue/photos" prefetch={false}>
         {t("catalog.entries.image.library")}
       </Link>
     </fieldset>
   );
 }
 
-/** "Versions conservées": the published version and the draft, with when each was saved, and a
- * variant's family. */
+/** "Versions conservées" (F25): the published version and the draft as rows, each with when it was
+ * saved, and a variant's family. */
 function VersionsCard({ entry, when }: { readonly entry: CatalogEntryBody; readonly when: (at: string) => string }) {
   return (
     <section className="card" aria-labelledby="versions">
       <h2 id="versions">{t("catalog.entries.entry.versionsTitle")}</h2>
-      <ul className="plain-list">
+      <dl className="rows">
         {entry.published === undefined ? null : (
-          <li>
-            {t("catalog.entries.entry.versionPublished", {
-              number: entry.published.number,
-              when: when(entry.published.published_at ?? entry.published.saved_at),
-            })}
-          </li>
+          <div className="row">
+            <dt>{t("catalog.entries.entry.versionPublished", { number: entry.published.number })}</dt>
+            <dd>{when(entry.published.published_at ?? entry.published.saved_at)}</dd>
+          </div>
         )}
         {entry.draft === undefined ? null : (
-          <li>
-            {t(
-              entry.draft.ready_for_review
-                ? "catalog.entries.entry.versionReview"
-                : "catalog.entries.entry.versionDraft",
-              { number: entry.draft.number, when: when(entry.draft.saved_at) },
-            )}
-          </li>
+          <div className="row">
+            <dt>
+              {t(
+                entry.draft.ready_for_review
+                  ? "catalog.entries.entry.versionReview"
+                  : "catalog.entries.entry.versionDraft",
+                { number: entry.draft.number },
+              )}
+            </dt>
+            <dd>{when(entry.draft.saved_at)}</dd>
+          </div>
         )}
-      </ul>
-      {entry.family === undefined ? null : (
-        <dl className="rows">
+        {entry.family === undefined ? null : (
           <div className="row">
             <dt>{t("catalog.entries.entry.familyRow")}</dt>
             <dd>
@@ -713,8 +762,8 @@ function VersionsCard({ entry, when }: { readonly entry: CatalogEntryBody; reado
               </Link>
             </dd>
           </div>
-        </dl>
-      )}
+        )}
+      </dl>
     </section>
   );
 }
@@ -836,7 +885,7 @@ function ProposalCard({ entry, proposal }: { readonly entry: CatalogEntryBody; r
         )}
       </p>
       <Link
-        className={entry.published === undefined ? "link-button" : "secondary-button wide-button"}
+        className="secondary-button wide-button"
         href={`${back}?approuver=${encodeURIComponent(entry.id)}`}
         prefetch={false}
       >
@@ -868,9 +917,10 @@ function SaveOutcome({
   if (state.notice === "changed" && state.saving === true) {
     return (
       <StatusPanel
-        tone="neutral"
+        tone="critical"
         role="status"
         titleId="problem-title"
+        icon="warning"
         title={t("catalog.entries.problem.changedTitle")}
       >
         <p>{t("catalog.entries.edit.changed")}</p>
@@ -884,7 +934,13 @@ function SaveOutcome({
   if (state.notice !== undefined) return noticePanel(state.notice, state.uncertain === true, undefined);
   if (state.saved !== undefined) {
     return (
-      <StatusPanel tone="neutral" role="status" titleId="problem-title" title={t("catalog.entries.edit.savedTitle")}>
+      <StatusPanel
+        tone="neutral"
+        role="status"
+        titleId="problem-title"
+        icon="check"
+        title={t("catalog.entries.edit.savedTitle")}
+      >
         <p>{t("catalog.entries.edit.saved", { number: state.saved.number })}</p>
       </StatusPanel>
     );
@@ -895,6 +951,7 @@ function SaveOutcome({
         tone="neutral"
         role="status"
         titleId="problem-title"
+        icon="info"
         title={t("catalog.entries.edit.unchangedTitle")}
       >
         <p>{t("catalog.entries.edit.unchanged")}</p>
@@ -904,7 +961,13 @@ function SaveOutcome({
   if (state.invalid !== undefined) {
     const elsewhere = Object.entries(state.invalid).filter(([name]) => !placed(name));
     return (
-      <StatusPanel tone="critical" role="alert" titleId="problem-title" title={t("catalog.entries.edit.invalidTitle")}>
+      <StatusPanel
+        tone="critical"
+        role="alert"
+        titleId="problem-title"
+        icon="warning"
+        title={t("catalog.entries.edit.invalidTitle")}
+      >
         <p>{t("catalog.entries.edit.invalidBody")}</p>
         {elsewhere.map(([name, why]) => (
           <p key={name}>{name === "form" ? t("catalog.entries.edit.invalidForm") : invalidText(name, why)}</p>
@@ -918,6 +981,7 @@ function SaveOutcome({
         tone="critical"
         role="alert"
         titleId="problem-title"
+        icon="clock"
         title={t("catalog.entries.problem.unknownTitle")}
       >
         <p>{t("catalog.entries.edit.unsaved")}</p>
@@ -930,7 +994,7 @@ function SaveOutcome({
   }
   if (created) {
     return (
-      <StatusPanel tone="neutral" role="status" title={t("catalog.entries.edit.createdTitle")}>
+      <StatusPanel tone="neutral" role="status" icon="check" title={t("catalog.entries.edit.createdTitle")}>
         <p>{t("catalog.entries.edit.created")}</p>
       </StatusPanel>
     );
@@ -1025,7 +1089,7 @@ function EditorView({
   const after = entry.draft;
   const changes =
     before !== undefined && after !== undefined
-      ? { lines: changesOf(before, after), kept: unchanged(entry.kind, before, after) }
+      ? { lines: changesOf(before, after, editor.images.withdrawn), kept: unchanged(entry.kind, before, after) }
       : null;
   const listed = new Set(schema.map((a) => a.key));
   const invalid = stillInvalid(state.invalid, found?.from === state ? found.values : null, values);
@@ -1117,6 +1181,7 @@ function EditorView({
                 setForm({ ...current, values: { ...values, image } });
               },
               invalid: invalid?.["image"],
+              collided: current.collided.has("image"),
             }}
           />
           <IndexCard entry={entry} canIndex={canIndex} />
@@ -1125,9 +1190,10 @@ function EditorView({
           ) : (
             <VariantsCard variants={variants} add={newVariantHref(entry.id, proposal)} />
           )}
-          {/* Each button keeps its own key: "Annuler les modifications" never becomes, under the
-              press that made the form clean, the submit button that took its place. */}
-          <div className="decision">
+          {/* F25's actions, in their own card with the way back. Each button keeps its own key:
+              "Annuler les modifications" never becomes, under the press that made the form clean, the
+              submit button that took its place. */}
+          <div className="card decision">
             {dirty ? (
               <>
                 <p className="secondary">
@@ -1139,7 +1205,7 @@ function EditorView({
                 <button
                   key="reset"
                   type="button"
-                  className="text-button centred"
+                  className="secondary-button"
                   disabled={pending}
                   onClick={() => {
                     setForm({ ...FRESH, version: current.version, base: current.base, values: current.base });
@@ -1187,13 +1253,13 @@ function EditorView({
                 ) : null}
               </>
             )}
+            <Link className="link-button centred-link" href={BACK} prefetch={false}>
+              {t("catalog.entries.entry.back")}
+            </Link>
           </div>
           {variants === null ? null : <VersionsCard entry={entry} when={when} />}
           <UsageCard entry={entry} when={when} />
           <ArchiveLink entry={entry} canArchive={canArchive} />
-          <Link className="link-button" href={BACK} prefetch={false}>
-            {t("catalog.entries.entry.back")}
-          </Link>
         </div>
       </form>
     </>
@@ -1265,7 +1331,13 @@ function ProblemPanel({
             ? "catalog.entries.problem.discardTitle"
             : "catalog.entries.problem.previewTitle";
   return (
-    <StatusPanel tone="critical" role="alert" titleId="problem-title" title={t(title)}>
+    <StatusPanel
+      tone="critical"
+      role="alert"
+      titleId="problem-title"
+      icon={unknown ? "clock" : "warning"}
+      title={t(title)}
+    >
       {problem.kind === "unreachable" ? (
         <p>
           {t(
@@ -1328,21 +1400,20 @@ function DuplicateCard({
   // from a probable duplicate.
   return (
     <section className="card" aria-labelledby={id}>
-      <p className="card-lead" aria-hidden="true">
-        {lead}
+      <p className="badges" aria-hidden="true">
+        <span className="badge">{lead}</span>
       </p>
-      <h2 id={id}>
+      <h2 id={id} className="card-lead">
         <span className="visually-hidden">{t("catalog.entries.preview.headingLead", { lead })}</span>
         {duplicate.title}
       </h2>
-      <p className="secondary">
+      <p className="secondary code">
         {[t(`catalog.entries.kindWord.${duplicate.kind === "family" ? "family" : "exact"}`), duplicate.id].join(" · ")}
       </p>
       <p>{t(probable ? "catalog.entries.preview.duplicateBody" : "catalog.entries.preview.heldBody")}</p>
-      <a className="link-button" href={hrefOf(duplicate.id)} target="_blank" rel="noopener noreferrer">
+      <a className="secondary-button wide" href={hrefOf(duplicate.id)} target="_blank" rel="noopener noreferrer">
         {t("catalog.entries.preview.duplicateOpen")}
         <span className="visually-hidden"> {t("catalog.entries.preview.newWindow")}</span>
-        <Icon name="chevron" />
       </a>
       {children}
       <p className="secondary">{t("catalog.entries.preview.duplicateNote")}</p>
@@ -1358,6 +1429,9 @@ function ChecksView({ entry, badge, act, pending, titleRef, state }: Shared & { 
   const blocking = blockingChecks(preview, refusedNamed);
   const stop = duplicatesStop(preview, refusedNamed);
   const ordered = [...preview.checks].sort((a, b) => CHECKS.indexOf(a.check) - CHECKS.indexOf(b.check));
+  // F28: an entry the catalog holds first, the probable duplicates after it, each in the API's order.
+  const listed = [...preview.duplicates].sort((a, b) => Number(isNameable(a)) - Number(isNameable(b)));
+  const [note, setNote] = useState(state.note);
   return (
     <>
       <PageHead section={SECTION()} badge={badge} title={t("catalog.entries.preview.titleBlocked")} titleRef={titleRef}>
@@ -1379,7 +1453,7 @@ function ChecksView({ entry, badge, act, pending, titleRef, state }: Shared & { 
       )}
       <div className="recordgrid">
         <div className="stack">
-          {preview.duplicates.map((duplicate) => (
+          {listed.map((duplicate) => (
             <DuplicateCard key={duplicate.id} duplicate={duplicate} />
           ))}
           <section className="card" aria-labelledby="checks">
@@ -1389,7 +1463,7 @@ function ChecksView({ entry, badge, act, pending, titleRef, state }: Shared & { 
                 <li key={check.check} className={check.passed ? "passed" : "failed"}>
                   <Icon name={check.passed ? "check" : "warning"} />
                   <span>{checkWords(check.check)}</span>
-                  <span className="secondary">
+                  <span className="badge">
                     {t(check.passed ? "catalog.entries.preview.passed" : "catalog.entries.preview.failed")}
                   </span>
                 </li>
@@ -1406,10 +1480,22 @@ function ChecksView({ entry, badge, act, pending, titleRef, state }: Shared & { 
             <p>{t("catalog.entries.preview.unavailableBody")}</p>
             <form action={act} className="decision">
               <Target entry={entry} />
+              {/* F30: the note typed for the publication stays, and goes with "Vérifier à nouveau". */}
+              <ReasonField
+                label={t("catalog.entries.preview.noteLabel")}
+                help={t("catalog.entries.preview.noteHelp")}
+                missing={t("catalog.entries.preview.noteTooLong")}
+                placeholder={t("catalog.entries.preview.notePlaceholder")}
+                value={note}
+                required={false}
+                invalid={false}
+                onChange={setNote}
+                onBlur={() => undefined}
+              />
               <button type="submit" name="intent" value="again" className="secondary-button" disabled={pending}>
                 {t("catalog.entries.preview.again")}
               </button>
-              <button type="submit" name="intent" value="back" className="secondary-button" disabled={pending}>
+              <button type="submit" name="intent" value="back" className="link-button centred-link" disabled={pending}>
                 {t("catalog.entries.preview.fix")}
               </button>
               <button type="button" className="primary" disabled>
@@ -1552,6 +1638,7 @@ function ReadyView({ entry, badge, act, pending, titleRef, state }: Shared & { r
           tone="critical"
           role="alert"
           titleId="problem-title"
+          icon="warning"
           title={t("catalog.entries.problem.publishTitle")}
         >
           <p>{missingText(state.missing)}</p>

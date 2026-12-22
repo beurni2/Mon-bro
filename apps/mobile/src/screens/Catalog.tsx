@@ -20,8 +20,8 @@ import { Badge, Card, Notice, Rows, StatusCard } from "../ui/Card.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { TextField } from "../ui/TextField.tsx";
 import { Txt } from "../ui/Txt.tsx";
-import { ProStalePanel, type ProStale } from "./Pro.tsx";
-import { CardHead, RoleLine } from "./Products.tsx";
+import { ProStalePanel, RoleLine, type ProStale } from "./Pro.tsx";
+import { CardHead } from "./Products.tsx";
 import { Problems, type Stopped } from "./Register.tsx";
 
 /** A variant as a result card shows it. */
@@ -52,7 +52,9 @@ function Result({ item, onChoose }: { item: ResultItem; onChoose?: (() => void) 
   const label = [item.title, item.line].filter(Boolean).join(" · ");
   return (
     <Card testID={`catalog-result-${item.id}`}>
-      <CardHead card={{ id: item.id, title: item.title, line: item.line, named: label, photo: null }} />
+      <CardHead
+        card={{ id: item.id, title: item.title, line: item.line, named: label, photo: null, photoKind: "exact" }}
+      />
       <Rows
         bare
         rows={[

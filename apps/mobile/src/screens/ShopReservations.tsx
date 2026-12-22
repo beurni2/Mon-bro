@@ -24,8 +24,7 @@ import { Screen } from "../ui/Screen.tsx";
 import { hairline } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 import { TimeLine } from "./Leads.tsx";
-import { ProStalePanel, type ProStale } from "./Pro.tsx";
-import { Dock, RoleLine } from "./Products.tsx";
+import { Dock, ProStalePanel, RoleLine, type ProStale } from "./Pro.tsx";
 
 /** A label and its amount at the row's end, as F28 and F29 draw them; the amount under its label when
  * the text is large for the screen (T51). Not a node of its own for a screen reader: the card's

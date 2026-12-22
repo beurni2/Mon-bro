@@ -64,7 +64,9 @@ export async function entryStep(previous: unknown, form: FormData): Promise<Entr
   if (session === null) redirect("/connexion");
   const mock = await mockCookie();
   if (intent === "check" && from.view === "entry") return settle(await openPreview(target, session.access_token, mock));
-  if (intent === "again" && from.view === "preview") return settle(await checkAgain(from, session.access_token, mock));
+  if (intent === "again" && from.view === "preview") {
+    return settle(await checkAgain(from, field(form, "reason"), session.access_token, mock));
+  }
   if (intent === "publish" && from.view === "preview") {
     const ticked = tickedOf(
       from.preview,

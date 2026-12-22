@@ -55,6 +55,7 @@ export function proposalCard(proposal: OwnProposal, registration: string | null,
     title: described.product_name,
     line: proposedLine(described),
     photo: null,
+    photoKind: null,
     rows: [
       ...(category ? [{ label: tp("proposals.category"), value: category }] : []),
       ...(described.attributes ?? []).map((one) => ({ label: one.label, value: one.display })),
@@ -160,6 +161,7 @@ export function proposalViewOf(
         title: shown?.title ?? variant?.label ?? describedOf(proposal).product_name,
         line: shown?.line ?? "",
         photo: shown?.photo,
+        photoKind: "exact",
         rows: [
           {
             label: tp("proposals.rows.sold"),
@@ -194,6 +196,7 @@ export function proposalViewOf(
       title: became?.title ?? variant?.label ?? describedOf(proposal).product_name,
       line: became?.line ?? (variant ? "" : proposedLine(describedOf(proposal))),
       photo: became?.photo,
+      photoKind: "exact",
       rows: [{ label: tp("proposals.rows.condition"), value: conditionWord(proposal.condition ?? "new") }],
     },
     action:

@@ -28,6 +28,7 @@ import {
   type SchemaAttribute,
 } from "../../../../src/entry-form.ts";
 import { t } from "../../../../src/strings.ts";
+import { Icon } from "../../../icons.tsx";
 
 const MAX = { family: 80, variant: 120 } as const;
 
@@ -85,7 +86,7 @@ export const PLACED = new Set([
 export const placed = (name: string) => PLACED.has(name) || name.startsWith("attribute_");
 
 /** What was saved meanwhile in a field the operator changed too, under it. */
-function FieldNote({ name, note }: { readonly name: string; readonly note: string | undefined }) {
+export function FieldNote({ name, note }: { readonly name: string; readonly note: string | undefined }) {
   return note === undefined ? null : (
     <p id={`note-${name}`} className="field-note">
       {note}
@@ -154,13 +155,13 @@ function TextField({
           onChange(event.target.value);
         }}
       />
+      <FieldError name={name} invalid={invalid} />
       {help === undefined ? null : (
         <p id={`help-${name}`} className="secondary">
           {help}
         </p>
       )}
       <FieldNote name={name} note={note} />
-      <FieldError name={name} invalid={invalid} />
     </Box>
   );
 }
@@ -173,6 +174,7 @@ function LockedField({
   name,
   invalid,
   help,
+  lock = false,
   wide = false,
 }: {
   readonly label: string;
@@ -181,6 +183,8 @@ function LockedField({
   readonly name?: string;
   readonly invalid?: InvalidFields | undefined;
   readonly help?: string;
+  /** The published version fixes it (F25): its help beside a lock. */
+  readonly lock?: boolean;
   readonly wide?: boolean;
 }) {
   const id = useId();
@@ -189,13 +193,57 @@ function LockedField({
       <p id={`${id}-label`} className="field-label">
         {label}
       </p>
-      <p className="readout">{children}</p>
+      <p className="readout locked">{children}</p>
       {hidden.map(([field, value]) => (
         <input key={`${field}=${value}`} type="hidden" name={field} value={value} />
       ))}
-      {help === undefined ? null : <p className="secondary">{help}</p>}
       {name === undefined ? null : <FieldError name={name} invalid={invalid} />}
+      {help === undefined ? null : lock ? (
+        <p className="fixed-line with-icon">
+          <Icon name="lock" />
+          {help}
+        </p>
+      ) : (
+        <p className="secondary">{help}</p>
+      )}
     </div>
+  );
+}
+
+/** A new variant's kind (F13, F24's "Type de variante"): exact, with a brand and a reference, or
+ * generic, without; under it, that the family's values are stated, not typed. Its own card, in the
+ * creation's form. */
+export function KindCard({
+  generic,
+  onChange,
+  familyNote,
+}: {
+  readonly generic: boolean;
+  readonly onChange: (generic: boolean) => void;
+  /** Whether the family states values every variant repeats. */
+  readonly familyNote: boolean;
+}) {
+  return (
+    <section className="card" aria-labelledby="kind">
+      <h2 id="kind">{t("catalog.entries.create.kindLegend")}</h2>
+      <fieldset className="fieldset choices" aria-labelledby="kind">
+        {(["false", "true"] as const).map((value) => (
+          <label key={value} className="choice">
+            <input
+              type="radio"
+              name="generic"
+              value={value}
+              checked={String(generic) === value}
+              onChange={() => {
+                onChange(value === "true");
+              }}
+            />
+            <span>{t(value === "true" ? "catalog.entries.create.generic" : "catalog.entries.create.exact")}</span>
+          </label>
+        ))}
+      </fieldset>
+      {familyNote ? <p className="secondary">{t("catalog.entries.create.familyValues")}</p> : null}
+    </section>
   );
 }
 
@@ -273,8 +321,8 @@ function AttributeField({
           </option>
         ))}
       </select>
-      <FieldNote name={name} note={note} />
       <FieldError name={name} invalid={invalid} />
+      <FieldNote name={name} note={note} />
     </Box>
   );
 }
@@ -331,6 +379,7 @@ function Attributes({
               name={`attribute_${attribute.key}`}
               invalid={invalid}
               help={t("catalog.entries.edit.fixedHelp")}
+              lock
             >
               {displayOf(attribute, value)}
             </LockedField>
@@ -399,6 +448,7 @@ function PackFields({
         name="pack_count"
         invalid={invalid}
         help={t("catalog.entries.edit.fixedHelp")}
+        lock
       >
         {"pack" in pack ? capitalised(packText(pack.pack)) : values.packCount}
       </LockedField>
@@ -562,7 +612,6 @@ export function EntryFields({
   kept = [],
   category,
   another,
-  chooseGeneric = false,
   ready = true,
   stated = [],
   meanwhile = null,
@@ -584,8 +633,6 @@ export function EntryFields({
   readonly category: string;
   /** Where "Créer une autre entrée" goes, once the published version fixes the identity. */
   readonly another: string | null;
-  /** A new variant chooses whether it's generic. */
-  readonly chooseGeneric?: boolean;
   /** Whether the form says the draft is ready for review (an existing entry's). */
   readonly ready?: boolean;
   /** The attributes the entry states, as it says them. */
@@ -641,6 +688,7 @@ export function EntryFields({
         name={name}
         invalid={invalid}
         help={t("catalog.entries.edit.fixedHelp")}
+        lock
       >
         {values[name] === "" ? t("catalog.entries.edit.unset") : values[name]}
       </LockedField>
@@ -721,27 +769,6 @@ export function EntryFields({
           </>
         ) : (
           <>
-            {chooseGeneric ? (
-              <fieldset className="fieldbox wide fieldset choices">
-                <legend className="field-label">{t("catalog.entries.create.kindLegend")}</legend>
-                {(["false", "true"] as const).map((value) => (
-                  <label key={value} className="choice">
-                    <input
-                      type="radio"
-                      name="generic"
-                      value={value}
-                      checked={String(values.generic) === value}
-                      onChange={() => {
-                        set({ generic: value === "true" });
-                      }}
-                    />
-                    <span>
-                      {t(value === "true" ? "catalog.entries.create.generic" : "catalog.entries.create.exact")}
-                    </span>
-                  </label>
-                ))}
-              </fieldset>
-            ) : null}
             {generic ? null : (
               <>
                 {text("brand", t("catalog.entries.entry.fieldBrand"), 60)}

@@ -36,13 +36,18 @@ type Props = {
   placeholder?: string | undefined;
   /** "words" for a name (the default), "sentences" for a note or a variant. */
   autoCapitalize?: TextInputProps["autoCapitalize"];
-  /** False for words searched as typed (M07 / Catalogue partagé): a mark isn't "corrected". */
+  /** False for words searched as typed, which the keyboard would rewrite: a zone's name (« Gounghin »,
+   * « Pissy »), a mark (M07 / Catalogue partagé). */
   autoCorrect?: boolean | undefined;
   /** What a screen reader says for the field when its label repeats on the screen ("Ouverture, Lundi
    * à samedi"); the label still shows. */
   spoken?: string | undefined;
   /** Several lines, for a note (B06's description). */
   multiline?: boolean | undefined;
+  /** 112 points before it grows, where a note has 96 (part 5's F11 to F14: B24's comment). */
+  tall?: boolean | undefined;
+  /** A multiline field in a dock: it grows to four lines, then scrolls its words. */
+  bounded?: boolean | undefined;
   /** The unit written after what's typed, inside the field ("F CFA", "pouces"). */
   suffix?: string | undefined;
   /** The hint stays under the error, as F09 draws it. */
@@ -50,7 +55,8 @@ type Props = {
   /** A line between the label and the field (F06: "Ton budget reste privé." beside the budget). */
   note?: ReactNode;
   /** Held as sent while a send's answer is unknown (handoff 4's part 3, F15, F34, F38): the words
-   * stay readable in a dashed field that takes no typing, so a retry sends the same thing. */
+   * stay readable in a dashed field that takes no typing, so a retry sends the same thing; or a
+   * search with nothing to search, its list not read (part 5's F23). */
   held?: boolean | undefined;
   testID?: string;
 };
@@ -75,6 +81,8 @@ export function TextField({
   autoCorrect,
   spoken,
   multiline,
+  tall,
+  bounded,
   suffix,
   hintWithError,
   note,
@@ -127,7 +135,7 @@ export function TextField({
             {...(heard ? {} : { accessibilityLabelledBy: labelId })}
             accessibilityHint={error && hintWithError && hint ? `${error} ${hint}` : (error ?? hint)}
             multiline={multiline}
-            {...(multiline ? { textAlignVertical: "top" as const, scrollEnabled: false } : {})}
+            {...(multiline ? { textAlignVertical: "top" as const, scrollEnabled: bounded === true } : {})}
             style={
               suffix
                 ? [styles.input, styles.figures]
@@ -135,6 +143,8 @@ export function TextField({
                     styles.field,
                     styles.input,
                     multiline && styles.multiline,
+                    tall && styles.tall,
+                    bounded && styles.bounded,
                     held ? styles.held : null,
                     error ? styles.invalid : null,
                   ]
@@ -270,6 +280,8 @@ const styles = StyleSheet.create({
   invalid: { borderWidth: 2, borderColor: color.critical },
   held: { borderStyle: "dashed", backgroundColor: color.cream },
   multiline: { minHeight: 96 },
+  tall: { minHeight: 112 },
+  bounded: { maxHeight: 128 },
   // A field with its unit: the figures as wide as they are, the unit after them, the whole box
   // focusing the field.
   unitRow: { gap: 4, paddingHorizontal: 16 },

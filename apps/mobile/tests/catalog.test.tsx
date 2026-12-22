@@ -149,7 +149,9 @@ test("M06's Catalogue partagé opens M07; the search waits for 2 characters and 
   // F23: the product with its brand, its pack under them and in its row, the labelled missing photo.
   expect(screen.getByText("Riz parfumé · Marque du Marché")).toBeTruthy();
   expect(screen.getAllByText(`Sac de 25${NBSP}kg`)).toHaveLength(2);
-  expect(screen.getByLabelText(tp("products.photoNoneSpoken"))).toBeTruthy();
+  expect(
+    screen.getByLabelText(tp("products.photoNoneSpokenOf", { kind: tp("products.photoKind.exact") })),
+  ).toBeTruthy();
   expect(screen.getByText(tp("catalog.check"))).toBeTruthy();
   expect(screen.queryByTestId(`catalog-result-${TV.id}`)).toBeNull();
   // A search is read, never saved on the phone.

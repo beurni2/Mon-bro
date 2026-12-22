@@ -2,13 +2,15 @@
 // (step 2), the optional interests (step 3); the guest's choices restored in place of step 2
 // (F13), and the inactive city (F14). Each under the top bar "Préférences" with its back chevron.
 // The "Retour Android" line under each frame is the handoff's annotation, not part of the screen.
+// Step 2 follows handoff 4's part 5, which draws it again (F23, B03 / Hors ligne): the lead and the
+// city in the secondary line, the search under its label, the count in the small semibold line.
 // The city and its zones are src/screens/Places.tsx's, shared with Mes préférences: the list
 // of cities with "Localité non desservie" under an inactive one is built from the components, for the
 // next handoff. The steps are the route's (app/preferences.tsx); these only show them.
 //
-// A failure no field is at fault for (offline, the service down) shows B02's panel (handoff 2's
-// F02) above the dock, with what was kept and "Réessayer", which repeats what failed. Offline, the
-// step's button is disabled with the reason beside it (T52).
+// A failure no field is at fault for (offline, the service down) shows a notice above the dock, as
+// part 5 draws it (F23, V04): the neutral edge, what was kept and "Réessayer" outlined, which repeats
+// what failed. Offline, the step's button is disabled with the reason beside it (T52).
 import type { ComponentProps, ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
@@ -42,6 +44,35 @@ export type Frame = {
   backRef?: ComponentProps<typeof Screen>["backRef"];
 };
 
+function stoppedWords({ kind, nothingKept }: Stopped): { title: string; body: string } {
+  const offline = kind === "offline";
+  return {
+    title: tb(offline ? "prefs.offlineTitle" : "prefs.unavailableTitle"),
+    body: nothingKept
+      ? tb(offline ? "prefs.readOfflineBody" : "prefs.readUnavailableBody")
+      : tb(offline ? "prefs.offlineBody" : "prefs.unavailableBody"),
+  };
+}
+
+/** What stopped, what was kept and "Réessayer" outlined (part 5's F23; V04 heads it with the
+ * information sign when the service is down), said to a screen reader as it appears. */
+export function StoppedPanel({ stopped }: { stopped: Stopped }) {
+  const { title, body } = stoppedWords(stopped);
+  useAnnounce(stopped.kind, `${title}. ${body}`);
+  return (
+    <FailurePanel
+      tone="stopped"
+      look="notice"
+      icon={stopped.kind === "offline" ? "offline" : "info"}
+      title={title}
+      retry={{ label: tb("prefs.retry"), onPress: stopped.retry, testID: "prefs-retry" }}
+      testID="prefs-stopped"
+    >
+      {body}
+    </FailurePanel>
+  );
+}
+
 /** A step's frame: the top bar with its chevron, the body, the refusal and the failure panel under
  * it, the dock. Mes préférences and a guest's zones use it too, with their own top bar's title and
  * the tab bar under them. */
@@ -56,13 +87,6 @@ export function Frame({
   tabbed = false,
   backRef,
 }: Frame & { dock: ReactNode; children: ReactNode; testID: string; header?: string; tabbed?: boolean }) {
-  const title = stopped ? tb(stopped.kind === "offline" ? "prefs.offlineTitle" : "prefs.unavailableTitle") : undefined;
-  const body = stopped
-    ? stopped.nothingKept
-      ? tb(stopped.kind === "offline" ? "prefs.readOfflineBody" : "prefs.readUnavailableBody")
-      : tb(stopped.kind === "offline" ? "prefs.offlineBody" : "prefs.unavailableBody")
-    : undefined;
-  useAnnounce(stopped?.kind ?? null, title && body ? `${title}. ${body}` : undefined);
   useAnnounce(refusal ?? null, refusal);
   return (
     <Screen
@@ -80,28 +104,21 @@ export function Frame({
           {refusal}
         </Txt>
       ) : null}
-      {stopped && title ? (
-        <FailurePanel
-          tone="stopped"
-          icon={stopped.kind === "offline" ? "offline" : "warning"}
-          title={title}
-          retry={{ label: tb("prefs.retry"), onPress: stopped.retry, testID: "prefs-retry" }}
-          testID="prefs-stopped"
-        >
-          {body}
-        </FailurePanel>
-      ) : null}
+      {stopped ? <StoppedPanel stopped={stopped} /> : null}
     </Screen>
   );
 }
 
-function Step({ step, title }: { step: 1 | 2 | 3; title: string }) {
+function Step({ step, title, lead }: { step: 1 | 2 | 3; title: string; lead?: string }) {
   return (
     <View style={styles.heading}>
       <Txt variant="fine">{tb("prefs.step", { step })}</Txt>
-      <Txt variant="title" accessibilityRole="header">
-        {title}
-      </Txt>
+      <View style={styles.major}>
+        <Txt variant="title" accessibilityRole="header">
+          {title}
+        </Txt>
+        {lead ? <Txt variant="sub">{lead}</Txt> : null}
+      </View>
     </View>
   );
 }
@@ -112,6 +129,7 @@ export function Action({
   busy,
   offline,
   disabled,
+  unread,
   testID,
 }: {
   label: string;
@@ -120,11 +138,19 @@ export function Action({
   offline?: boolean | undefined;
   /** Not yet: what the step needs is still being read, or couldn't be. */
   disabled?: boolean | undefined;
+  /** Held because a list the step needs couldn't be read, and why: what to do is said beside it, as
+   * part 5's V04 draws « Réessaie plus tard. » (T52). */
+  unread?: Stopped["kind"] | undefined;
   testID: string;
 }) {
+  const reason = offline
+    ? tb("prefs.offlineReason")
+    : unread
+      ? tb(unread === "offline" ? "prefs.readOfflineBody" : "prefs.readUnavailableBody")
+      : null;
   return (
     <>
-      {offline ? <Txt variant="sub">{tb("prefs.offlineReason")}</Txt> : null}
+      {reason ? <Txt variant="sub">{reason}</Txt> : null}
       <Button
         label={label}
         onPress={onPress}
@@ -136,6 +162,13 @@ export function Action({
     </>
   );
 }
+
+/** « 3 zones sélectionnées », said again to a screen reader as the boxes change (part 5's F23). */
+export const Count = ({ children }: { children: string }) => (
+  <Txt variant="fine" accessibilityLiveRegion="polite">
+    {children}
+  </Txt>
+);
 
 const Loading = () => <Txt variant="sub">{tb("prefs.loading")}</Txt>;
 
@@ -198,6 +231,7 @@ export function NameStep(props: NameStepProps) {
         error={cityError}
         hint={tb("prefs.cityHint")}
         busy={busy}
+        stopped={Boolean(props.stopped)}
         id="prefs"
       />
     </Frame>
@@ -236,13 +270,13 @@ export function ZonesStep(props: ZonesStepProps) {
           busy={busy}
           offline={props.offline}
           disabled={zones === null}
+          unread={zones === null ? props.stopped?.kind : undefined}
           testID="prefs-zones-save"
         />
       }
     >
-      <Step step={2} title={tb("prefs.zonesTitle")} />
-      <Txt>{tb("prefs.zonesLead")}</Txt>
-      <Txt variant="fine">{tb("prefs.zonesCity", { city })}</Txt>
+      <Step step={2} title={tb("prefs.zonesTitle")} lead={tb("prefs.zonesLead")} />
+      <Txt variant="sub">{tb("prefs.zonesCity", { city })}</Txt>
       <ZoneBoxes
         zones={zones}
         shown={shown}
@@ -264,7 +298,7 @@ export function ZonesStep(props: ZonesStepProps) {
         </>
       ) : (
         <>
-          {count ? <Txt variant="sub">{count}</Txt> : null}
+          {count ? <Count>{count}</Count> : null}
           {zones !== null ? <Notice>{tb("prefs.zonesInfo")}</Notice> : null}
         </>
       )}
@@ -353,6 +387,7 @@ export function RestoredStep(props: RestoredProps) {
           busy={busy}
           offline={props.offline}
           disabled={zones === null}
+          unread={zones === null ? props.stopped?.kind : undefined}
           testID="prefs-restored-continue"
         />
       }
@@ -418,6 +453,7 @@ export function InactiveStep(props: InactiveProps) {
 
 const styles = StyleSheet.create({
   heading: { gap: 12, paddingTop: 8, marginBottom: 4 },
+  major: { gap: 6 },
   titleOnly: { paddingTop: 8 },
   stack: { gap: 8 },
   field: {
