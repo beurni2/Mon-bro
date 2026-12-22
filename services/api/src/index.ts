@@ -57,7 +57,8 @@ export {
 } from "./ai-evaluation.ts";
 export { CASES } from "./ai/eval/cases.ts";
 export { publishedScores, reportOf, type Reported } from "./ai/eval/report.ts";
-export { ACTIVE_PROMPTS, modelFor } from "./ai/models.ts";
+export { ACTIVE_PROMPTS, EVALUATED_MODELS } from "./ai/models.ts";
+export { isAccountId, isApiToken, type WorkersAiKeys } from "./ai/workers-ai.ts";
 export { fastifyPath, HANDLERS, PLANNED } from "./routes.ts";
 export { LIMITS } from "./auth/limits.ts";
 export { readKey, readTestCodes } from "./auth/config.ts";

@@ -43,6 +43,8 @@ export interface CaseScore {
   readonly proposed: readonly string[];
   /** Why the server refused an answer, by its codes. */
   readonly refused: readonly string[];
+  /** Why its call didn't answer, by the adapter's code. */
+  readonly failed?: string;
   /** Each language call's time, the words' embedding when they had one, and the server's own two parts. */
   readonly callsMs: readonly number[];
   readonly embedMs?: number;
@@ -177,6 +179,7 @@ export function scoreOf(each: EvalCase, ran: Ran): CaseScore {
     family: each.family,
     outcome: ran.outcome,
     refused: ran.refused,
+    ...(ran.failed === undefined ? {} : { failed: ran.failed }),
     callsMs: calls.map((usage) => usage.latencyMs),
     ...(embeddings.length === 0 ? {} : { embedMs: total(embeddings, (usage) => usage.latencyMs) }),
     ...(embeddings.some((usage) => usage.outcome === "ok") ? { embedded: true as const } : {}),
@@ -297,6 +300,8 @@ export interface Times {
   readonly p95?: number;
 }
 
+export type CodeCount = readonly [code: string, times: number];
+
 export interface Figures {
   readonly cases: number;
   readonly unpublished: number;
@@ -309,8 +314,9 @@ export interface Figures {
   readonly answered: number;
   /** Cases whose words were embedded, for the search by meaning. */
   readonly embedded: number;
-  /** How many times each code refused an answer, the most first. */
-  readonly refused: readonly (readonly [code: string, times: number])[];
+  /** How many times each code refused an answer, and how many calls failed with each, the most first. */
+  readonly refused: readonly CodeCount[];
+  readonly failed: readonly CodeCount[];
   /** Each language call; and a case's calls together, its repair included, which is what a user waits for. */
   readonly callMs: Times;
   readonly interpretationMs: Times;
@@ -334,11 +340,16 @@ const timesOf = (values: readonly number[]): Times => {
   return { ...(median === undefined ? {} : { median }), ...(p95 === undefined ? {} : { p95 }) };
 };
 
+/** Each of `codes` with its times, the most first, then by name. */
+function countsOf(codes: readonly string[]): CodeCount[] {
+  const counts = new Map<string, number>();
+  for (const code of codes) counts.set(code, (counts.get(code) ?? 0) + 1);
+  return [...counts].sort(([a, times], [b, others]) => others - times || (a < b ? -1 : 1));
+}
+
 export function figuresOf(scores: readonly CaseScore[]): Figures {
   const run = scores.filter((score) => score.outcome !== "unpublished");
   const sum = (of: (score: CaseScore) => number) => total(run, of);
-  const codes = new Map<string, number>();
-  for (const code of run.flatMap((score) => score.refused)) codes.set(code, (codes.get(code) ?? 0) + 1);
   return {
     cases: run.length,
     unpublished: scores.length - run.length,
@@ -356,7 +367,8 @@ export function figuresOf(scores: readonly CaseScore[]): Figures {
     },
     invented: sum((score) => score.invented.length),
     proposed: sum((score) => score.proposed.length),
-    refused: [...codes].sort(([a, times], [b, others]) => others - times || (a < b ? -1 : 1)),
+    refused: countsOf(run.flatMap((score) => score.refused)),
+    failed: countsOf(run.flatMap((score) => score.failed ?? [])),
     answered: run.filter((score) => score.outcome !== "unavailable").length,
     embedded: run.filter((score) => score.embedded === true).length,
     callMs: timesOf(run.flatMap((score) => score.callsMs)),

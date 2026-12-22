@@ -14,7 +14,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import {
   fakeEmbedding,
-  fakeLanguage,
   branchPhotoPath,
   ensureBranchPhotoCopies,
   FITTED_SIDE,
@@ -43,7 +42,6 @@ const deps: WorkerDeps = {
   sql: kit.sql,
   clock: kit.clock,
   storage: kit.storage,
-  language: fakeLanguage(),
   embedding: fakeEmbedding(),
 };
 

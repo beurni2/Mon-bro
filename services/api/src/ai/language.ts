@@ -1,7 +1,7 @@
 // The language role's adapter (ai §2.1, §2.2, §12; ADR-047; T68, T69): one interface the orchestrator
 // calls (../intent-guidance.ts), so a provider is reached only through its adapter and its keys stay on the
-// server. Until slice 7c's Cloudflare adapter, every environment runs the test adapter, `fake`
-// (./models.ts): deterministic, free, and reading nothing but what it is given. Its rules read the context
+// server. `dev`'s evaluation reads Cloudflare's (./workers-ai.ts; FQ93); everything else runs the test
+// adapter, `fake` (./models.ts): deterministic, free, and reading nothing but what it is given. Its rules read the context
 // the orchestrator built (./prompts.ts): the words, the offered categories, the published entries named,
 // their schemas, the terms and Studio's vocabulary the words hold; they answer in the response's shape (./validate.ts), which the server
 // validates as it would a real model's. Under test it keeps every call it received, for the leak scanner
@@ -29,9 +29,12 @@ export interface LanguageAnswer {
 /** A call that didn't answer: the provider refused or failed (`error`), or took too long (`timeout`). */
 export class ModelFailure extends Error {
   readonly outcome: "error" | "timeout";
-  constructor(outcome: "error" | "timeout") {
+  /** Which failure, as a code an adapter made, which the evaluation publishes: a text, a provider's perhaps, is `error` (T13, T57). */
+  readonly code: string;
+  constructor(outcome: "error" | "timeout", code: string = outcome) {
     super(`ai: the language model's call ended in ${outcome}`);
     this.outcome = outcome;
+    this.code = /^[a-z0-9_]{1,40}$/u.test(code) ? code : "error";
   }
 }
 
@@ -76,8 +79,8 @@ export interface FakeLanguage extends LanguageAdapter {
   script(...steps: Scripted[]): void;
 }
 
-/** The test adapter: the rules below, and under test a script and the calls received. */
-export function fakeLanguage(options: { readonly keep?: boolean } = {}): FakeLanguage {
+/** The test adapter: the rules below, and under test a script, the calls received and another model's name. */
+export function fakeLanguage(options: { readonly keep?: boolean; readonly model?: ActiveModel } = {}): FakeLanguage {
   const received: LanguageCall[] = [];
   const steps: Scripted[] = [];
   const play = async (step: Scripted, call: LanguageCall): Promise<string> => {
@@ -87,7 +90,7 @@ export function fakeLanguage(options: { readonly keep?: boolean } = {}): FakeLan
     return step.then === undefined ? fakeAnswer(call) : play(step.then, call);
   };
   return {
-    model: modelFor("language"),
+    model: options.model ?? modelFor("language"),
     received,
     script(...more) {
       steps.push(...more);

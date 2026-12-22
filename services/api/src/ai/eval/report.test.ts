@@ -1,13 +1,12 @@
 // The evaluation's report (docs/plans/stage-2a-evaluation.md section 8): a figure under its target reads as
-// one, whatever the rounding; what missed something is named; a run that stopped, or a test adapter's, says so.
+// one, whatever the rounding; what missed something is named; a run that stopped, and calls that failed, say so.
 
 import { describe, expect, it } from "vitest";
-import { modelFor, type ActiveModel } from "../models.ts";
+import { EVALUATED_MODELS } from "../models.ts";
 import type { EvalCase } from "./case.ts";
 import { percent, publishedScores, reportOf, type Reported } from "./report.ts";
 import type { CaseScore } from "./score.ts";
 
-const LIVE: ActiveModel = { ...modelFor("language"), provider: "cloudflare_workers_ai", model: "@cf/test/one" };
 const CASE: EvalCase = {
   id: "numerical-001",
   family: "numerical",
@@ -41,7 +40,7 @@ const run = (more: Partial<Reported> = {}): Reported => ({
   id: "aev_1",
   askedAt: "2026-12-22T08:40:00.000Z",
   endedAt: "2026-12-22T09:05:00.000Z",
-  models: [LIVE],
+  models: [EVALUATED_MODELS.language],
   prompts: [{ mode: "individual_search", promptVersion: 2, responseVersion: 1, since: "2026-12-22T00:00:00Z" }],
   cases: [CASE],
   scores: [score()],
@@ -68,7 +67,8 @@ describe("reportOf", () => {
     expect(whole).toContain("Read by the worker at commit unknown.");
     expect(whole).toContain("in 0 of the 1 cases read: the entries were found by name and value alone.");
     expect(whole).toContain("already gives 98.1 % (528 of 538) for the recall at 5");
-    expect(whole).not.toMatch(/test adapter|Not a whole run|weren't run/u);
+    expect(whole).not.toMatch(/Not a whole run|weren't run/u);
+    expect(whole).toContain("## Calls that didn't answer\n\nNone.\n");
     // 98.9 % of a hundred budgets isn't 99.
     const scores = Array.from({ length: 1_000 }, (_, at) => score({ budget: at >= 11 }));
     expect(reportOf(run({ scores }))).toContain("98.9 % (989 of 1000) | at least 99 % | **no** |");
@@ -87,16 +87,18 @@ describe("reportOf", () => {
     expect(missed).toContain("| Fabricated values held at once | 1 | 0 | **no** |");
   });
 
-  it("says a run that stopped, a test adapter, and the cases the catalog couldn't answer", () => {
+  it("says a run that stopped, its failed calls by code, and the cases the catalog couldn't answer", () => {
     const absent = score({ outcome: "unpublished", mandatory: { right: 0, of: 0 } });
-    const partial = reportOf(
-      run({ stopped: "the model didn't answer", models: [modelFor("language")], scores: [absent] }),
-    );
+    const partial = reportOf(run({ stopped: "the model didn't answer", scores: [absent] }));
     expect(partial).toContain("**Not a whole run: the model didn't answer.**");
-    expect(partial).toContain("**A test adapter answered");
     expect(partial).toContain("1 of 1 cases done: 0 read, 0 of them without an answer; 1 not run.");
     expect(partial).toContain("**1 of 1 cases weren't run: this catalog doesn't hold what they name.**");
     expect(partial).toContain("Not run: numerical-001.");
+    const codes = ["timeout", "http_429_3036", "http_429_3036"];
+    const scores = [...codes.map((failed) => score({ outcome: "unavailable", failed })), score()];
+    expect(reportOf(run({ scores }))).toContain(
+      "## Calls that didn't answer\n\n- `http_429_3036`: 2\n- `timeout`: 1\n",
+    );
   });
 
   it("shows a case's words as a model reads them, with no contact detail, link or HTML", () => {
@@ -110,6 +112,8 @@ describe("reportOf", () => {
   it("publishes a score's own fields alone, whatever its row holds (T9)", () => {
     const row = { ...score({ embedMs: 40 }), answer: "Une télé à 150 000 F CFA", products: ["cat_tv"] };
     expect(JSON.parse(JSON.stringify(publishedScores([row])))).toEqual([score({ embedMs: 40 })]);
+    const silent = score({ outcome: "unavailable", failed: "http_429_3036", embedded: true });
+    expect(JSON.parse(JSON.stringify(publishedScores([silent])))).toEqual([silent]);
   });
 
   it("never reads nothing as zero fabricated values", () => {

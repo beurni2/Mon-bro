@@ -16,7 +16,6 @@ import { randomUUID } from "node:crypto";
 import type { LightMyRequestResponse } from "fastify";
 import {
   fakeEmbedding,
-  fakeLanguage,
   fakeVector,
   ensureAiPurge,
   MONTHLY_LIMIT_USD_MICROS,
@@ -1149,7 +1148,6 @@ describe("the `ai.purge` job (0039; ai §4.1, §15.1; T1, T55)", () => {
         sql: kit.sql,
         clock: kit.clock,
         storage: kit.storage,
-        language: fakeLanguage(),
         embedding: fakeEmbedding(),
       };
       kit.clock.advance(25 * HOUR_MS);

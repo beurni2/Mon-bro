@@ -9,7 +9,6 @@
 import { createHash } from "node:crypto";
 import {
   fakeEmbedding,
-  fakeLanguage,
   derivativePath,
   imageFacts,
   jobDue,
@@ -32,7 +31,6 @@ const deps: WorkerDeps = {
   sql: kit.sql,
   clock: kit.clock,
   storage: kit.storage,
-  language: fakeLanguage(),
   embedding: fakeEmbedding(),
 };
 let operator = "";

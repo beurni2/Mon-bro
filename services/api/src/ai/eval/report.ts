@@ -6,7 +6,16 @@ import { withoutContactDetails } from "@monbro/domain/text";
 import type { ActiveModel, ActivePrompt } from "../models.ts";
 import type { EvalCase, Family } from "./case.ts";
 import { COUNTS } from "./cases.ts";
-import { figuresOf, missedBy, type CaseScore, type Figure, type Figures, type Share, type Times } from "./score.ts";
+import {
+  figuresOf,
+  missedBy,
+  type CaseScore,
+  type Figure,
+  type Figures,
+  type CodeCount,
+  type Share,
+  type Times,
+} from "./score.ts";
 
 /** Each figure's name, and its target in hundredths where ai §18.1 has one. */
 const FIGURES: readonly (readonly [figure: Figure, name: string, target?: number])[] = [
@@ -43,8 +52,8 @@ export const BY_ITSELF = {
 /** What a published score says, field by field (T9): whatever else a case's row holds stays in the database. */
 const PUBLISHED = [
   ...(["id", "family", "outcome", "category", "mandatory", "budget", "question", "direct", "recall", "first"] as const),
-  ...(["firstValid", "valid", "invented", "proposed", "refused", "callsMs", "embedMs", "embedded"] as const),
-  ...(["contextMs", "mergeMs", "inputTokens", "outputTokens", "embeddingTokens", "costUsdMicros"] as const),
+  ...(["firstValid", "valid", "invented", "proposed", "refused", "failed", "callsMs", "embedMs"] as const),
+  ...(["embedded", "contextMs", "mergeMs", "inputTokens", "outputTokens", "embeddingTokens", "costUsdMicros"] as const),
 ] as const satisfies readonly (keyof CaseScore)[];
 
 export const publishedScores = (scores: readonly CaseScore[]): Partial<CaseScore>[] =>
@@ -80,7 +89,6 @@ const table = (head: readonly string[], rows: readonly string[]) => [
   row(...head.map(() => "---")),
   ...rows,
 ];
-/** Words inside a table's cell: a bar would end it. */
 /**
  * A case's words in a table, as a model reads them, without contact details (T13): no column's end, and no HTML
  * or link of theirs.
@@ -116,6 +124,9 @@ function figureRows({ shares, invented, proposed, answered }: Figures): string[]
   ];
 }
 
+const codesOf = (counts: readonly CodeCount[]) =>
+  counts.length === 0 ? ["None."] : counts.map(([code, count]) => `- \`${code}\`: ${String(count)}`);
+
 /** The run's report, in Markdown. */
 export function reportOf(run: Reported): string {
   const figures = figuresOf(run.scores);
@@ -125,7 +136,6 @@ export function reportOf(run: Reported): string {
     return parts.length === 0 ? [] : [row(score.id, cell(words.get(score.id) ?? ""), parts.join(", "))];
   });
   const unpublished = run.scores.filter((score) => score.outcome === "unpublished").map((score) => score.id);
-  const fake = run.models.some(({ provider }) => provider === "fake");
   return [
     "# AI evaluation",
     "",
@@ -136,9 +146,6 @@ export function reportOf(run: Reported): string {
           `**${String(figures.unpublished)} of ${String(run.cases.length)} cases weren't run: this catalog doesn't hold what they name.**`,
           "",
         ]),
-    ...(fake
-      ? ["**A test adapter answered: these figures show that the path works, and say nothing of a real model.**", ""]
-      : []),
     `- Run ${run.id}, asked ${run.askedAt}${run.endedAt === null ? "" : `, ended ${run.endedAt}`}, by the server's clock, which \`dev\` may keep ahead.`,
     `- Read by the worker at commit ${run.commit ?? "unknown"}.`,
     ...run.models.map(({ role, provider, model }) => `- ${role}: \`${model}\` (${provider}).`),
@@ -194,9 +201,11 @@ export function reportOf(run: Reported): string {
     "",
     "## Answers the server refused",
     "",
-    ...(figures.refused.length === 0
-      ? ["None."]
-      : figures.refused.map(([code, count]) => `- \`${code}\`: ${String(count)}`)),
+    ...codesOf(figures.refused),
+    "",
+    "## Calls that didn't answer",
+    "",
+    ...codesOf(figures.failed),
     "",
     "## Cases that missed something",
     "",

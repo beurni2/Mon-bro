@@ -10,7 +10,7 @@
 
 import type postgres from "postgres";
 import type { EmbeddingAdapter } from "./ai/embedding.ts";
-import type { LanguageAdapter } from "./ai/language.ts";
+import type { EvaluatedModels } from "./ai/eval/run.ts";
 import type { Deps } from "./deps.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { pgInstant } from "./time/instants.ts";
@@ -29,13 +29,13 @@ export type JobKind =
   | "voice.sweep"
   | "ai.evaluate";
 
-/** What the worker's handlers use: the database, the clock, Storage and the two models' adapters. */
+/** What the worker's handlers use: the database, the clock, Storage and the models' adapters. */
 export type WorkerDeps = Pick<Deps, "sql" | "clock" | "storage"> & {
-  /** The language model's adapter, for the evaluation's runs alone (./ai-evaluation.ts). */
-  readonly language: LanguageAdapter;
+  /** The evaluation's models (./ai-evaluation.ts; FQ93), when the worker holds the provider's keys. */
+  readonly evaluated?: EvaluatedModels | undefined;
   /** The commit the worker's image was built from, when it knows it: an evaluation's report names it. */
   readonly commit?: string | undefined;
-  /** The active embedding model's adapter (./ai/embedding.ts): the test adapter, `fake`, until slice 7c. */
+  /** The active embedding model's adapter (./ai/embedding.ts): the test adapter, `fake` (FQ93). */
   readonly embedding: EmbeddingAdapter;
 };
 

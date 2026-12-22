@@ -9,7 +9,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import {
   fakeEmbedding,
-  fakeLanguage,
   ARRIVAL_GRACE_MS,
   backoffMs,
   claimJob,
@@ -42,7 +41,6 @@ const deps: WorkerDeps = {
   sql: kit.sql,
   clock: kit.clock,
   storage: kit.storage,
-  language: fakeLanguage(),
   embedding: fakeEmbedding(),
 };
 let boutique: Shop;

@@ -8,7 +8,7 @@
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { askEvaluation, evaluationAt, fingerprintOf, prepareClock } from "@monbro/api";
+import { askEvaluation, EVALUATED_MODELS, evaluationAt, fingerprintOf, prepareClock } from "@monbro/api";
 import {
   CASES,
   claimJob,
@@ -19,9 +19,11 @@ import {
   fakeStorage,
   ModelFailure,
   FAILURES_STOP,
+  modelsOf,
   NO_ANSWER_STOPS,
   workOnce,
   type EvalCase,
+  type EvaluatedModels,
   type LanguageAdapter,
   type WorkerDeps,
 } from "@monbro/api/testing";
@@ -55,6 +57,9 @@ interface Given {
   readonly tx: TransactionSql;
   readonly pool: Sql;
   readonly deps: WorkerDeps;
+  /** The test adapters `deps` reads the cases with, and `deps` reading them with others. */
+  readonly models: Required<EvaluatedModels>;
+  readonly reading: (models: Partial<EvaluatedModels>) => WorkerDeps;
   /** Claims the run's job and reads `cases` for `sliceMs`. */
   readonly work: (sliceMs?: number, deps?: WorkerDeps, cases?: readonly EvalCase[]) => Promise<string>;
   readonly usage: () => Promise<{ readonly role: string; readonly calls: number }[]>;
@@ -71,17 +76,21 @@ async function given<T>(body: (given: Given) => Promise<T>): Promise<T> {
     await tx`UPDATE app.job SET state = 'done', lease_until = NULL WHERE state IN ('queued', 'running')`;
     await tx`UPDATE app.ai_evaluation SET state = 'done', ended_at = asked_at WHERE state = 'running'`;
     const pool = asPool(tx);
+    // The report's models, answered by the test adapter: `ops ai-eval` asks for a run of the live one's.
+    const models = { language: fakeLanguage({ model: EVALUATED_MODELS.language }), embedding: fakeEmbedding() };
     const deps: WorkerDeps = {
       sql: pool,
       clock: fakeClock(AT),
       storage: fakeStorage(),
-      language: fakeLanguage(),
       embedding: fakeEmbedding(),
+      evaluated: models,
     };
     return body({
       tx,
       pool,
       deps,
+      models,
+      reading: (others) => ({ ...deps, evaluated: { ...models, ...others } }),
       work: async (sliceMs = 60_000, using = deps, cases = SOME) => {
         const job = await claimJob(using);
         return job === undefined ? "idle" : evaluateCases(using, job, sliceMs, cases);
@@ -93,8 +102,8 @@ async function given<T>(body: (given: Given) => Promise<T>): Promise<T> {
   });
 }
 
-const mine = (deps: WorkerDeps, cases: readonly EvalCase[] = SOME) =>
-  fingerprintOf([deps.language.model, deps.embedding.model], cases);
+const mine = ({ evaluated }: WorkerDeps, cases: readonly EvalCase[] = SOME) =>
+  fingerprintOf(evaluated === undefined ? [] : modelsOf(evaluated), cases);
 const callsOf = (rows: readonly { readonly role: string; readonly calls: number }[], role: string) =>
   rows.find((row) => row.role === role)?.calls ?? 0;
 
@@ -125,17 +134,16 @@ describe("a run of the evaluation", () => {
   }, 60_000);
 
   it("charges each call to the month, and stops at once when the budget or a switch does", async () => {
-    await given(async ({ tx, pool, deps, work }) => {
+    await given(async ({ tx, pool, models, reading, work }) => {
       const priced: LanguageAdapter = {
         model: {
-          ...deps.language.model,
-          provider: "cloudflare_workers_ai",
+          ...models.language.model,
           model: "@cf/test/priced",
           prices: { inputPer1k: 1_000_000, outputPer1k: 0, perAudioSecond: 0 },
         },
-        interpret: async (call) => ({ ...(await deps.language.interpret(call)), inputTokens: 1_000 }),
+        interpret: async (call) => ({ ...(await models.language.interpret(call)), inputTokens: 1_000 }),
       };
-      const dear = { ...deps, language: priced };
+      const dear = reading({ language: priced });
       const spent = async () =>
         Number(
           (
@@ -173,12 +181,13 @@ describe("a run of the evaluation", () => {
   });
 
   it("never mixes two versions: another one asked ends the run, and a worker holding another stops it", async () => {
-    await given(async ({ pool, deps, work }) => {
+    await given(async ({ pool, deps, models, reading, work }) => {
       const old = await askEvaluation(deps, Buffer.alloc(32, 1));
       const id = await askEvaluation(deps, mine(deps));
       expect(id).not.toBe(old);
       expect(await evaluationAt(pool, old)).toMatchObject({ state: "stopped", stoppedFor: "other_version" });
-      const other = { ...deps, language: { ...deps.language, model: { ...deps.language.model, model: "other" } } };
+      const { language } = models;
+      const other = reading({ language: { ...language, model: { ...language.model, model: "other" } } });
       // The two runs' jobs, in either order.
       expect([await work(60_000, other), await work(60_000, other)].sort()).toEqual(["gone", "stopped"]);
       expect(await evaluationAt(pool, id)).toMatchObject({ stoppedFor: "other_version", scores: [] });
@@ -206,17 +215,17 @@ describe("a run of the evaluation", () => {
   });
 
   it("keeps and charges the case in hand when another version asked ends the run meanwhile", async () => {
-    await given(async ({ pool, deps, work, usage }) => {
+    await given(async ({ pool, deps, models, reading, work, usage }) => {
       const before = callsOf(await usage(), "language");
       const id = await askEvaluation(deps, mine(deps));
       const asked: LanguageAdapter = {
-        model: deps.language.model,
+        model: models.language.model,
         interpret: async (call) => {
           await askEvaluation(deps, Buffer.alloc(32, 1));
-          return deps.language.interpret(call);
+          return models.language.interpret(call);
         },
       };
-      expect(await work(60_000, { ...deps, language: asked })).toBe("gone");
+      expect(await work(60_000, reading({ language: asked }))).toBe("gone");
       const run = await evaluationAt(pool, id);
       expect(run).toMatchObject({ state: "stopped", stoppedFor: "other_version" });
       expect(run?.scores.map((score) => score.id)).toEqual([SOME[0]?.id]);
@@ -231,8 +240,8 @@ describe("a run of the evaluation", () => {
       sql,
       clock: fakeClock(AT),
       storage: fakeStorage(),
-      language: fakeLanguage(),
       embedding: fakeEmbedding(),
+      evaluated: { language: fakeLanguage() },
     };
     const elsewhere = await sql<{ id: string }[]>`
       UPDATE app.job SET state = 'done', lease_until = NULL WHERE kind = 'ai.evaluate' AND state <> 'done' RETURNING id`;
@@ -305,7 +314,7 @@ describe("a run of the evaluation", () => {
       const lines: string[] = [];
       const log = { write: (line: string) => lines.push(line) };
       const before = callsOf(await usage(), "language");
-      const id = await askEvaluation(deps, fingerprintOf([deps.language.model, deps.embedding.model]));
+      const id = await askEvaluation(deps, mine(deps, CASES));
       for (let failure = 1; failure <= FAILURES_STOP; failure += 1) {
         await tx`UPDATE app.job SET run_at = ${AT} WHERE subject_id = ${id}`;
         expect(await workOnce(failing(), { log })).toBe("worked");
@@ -321,61 +330,77 @@ describe("a run of the evaluation", () => {
   });
 
   it("keeps a case once when two claims read it, both calls charged, and the late claim ends superseded", async () => {
-    await given(async ({ tx, pool, deps, work, usage }) => {
+    await given(async ({ tx, pool, deps, models, reading, work, usage }) => {
       const before = callsOf(await usage(), "language");
       const id = await askEvaluation(deps, mine(deps));
       const slow: LanguageAdapter = {
-        model: deps.language.model,
+        model: models.language.model,
         interpret: async (call) => {
           // Another worker takes the job, its lease run out, and reads the same case first.
           await tx`UPDATE app.job SET lease_until = ${AT}, run_at = ${AT} WHERE subject_id = ${id}`;
           expect(await work(0)).toBe("more");
-          return deps.language.interpret(call);
+          return models.language.interpret(call);
         },
       };
-      expect(await work(0, { ...deps, language: slow })).toBe("superseded");
+      expect(await work(0, reading({ language: slow }))).toBe("superseded");
       expect((await evaluationAt(pool, id))?.scores.map((score) => score.id)).toEqual([SOME[0]?.id]);
       expect(callsOf(await usage(), "language") - before).toBe(2);
     });
   });
 
   it("stops when the model answers nothing, rather than wait out every case", async () => {
-    await given(async ({ pool, deps, work }) => {
+    await given(async ({ pool, deps, models, reading, work }) => {
       const down: LanguageAdapter = {
-        model: deps.language.model,
-        interpret: () => Promise.reject(new ModelFailure("timeout")),
+        model: models.language.model,
+        interpret: () => Promise.reject(new ModelFailure("error", "http_429_3036")),
       };
       // One case in three names a category the catalog doesn't hold: no model is asked, so none failed to answer.
       const cases = SOME.map((each, index) =>
         index % 3 === 1 ? { ...each, labels: { ...each.labels, category: "cat_autos" } } : each,
       );
       const id = await askEvaluation(deps, mine(deps, cases));
-      expect(await work(60_000, { ...deps, language: down }, cases)).toBe("stopped");
+      expect(await work(60_000, reading({ language: down }), cases)).toBe("stopped");
       const run = await evaluationAt(pool, id);
       expect(run?.stoppedFor).toBe("no_answer");
       const outcomes = run?.scores.map((score) => score.outcome) ?? [];
       expect(outcomes.slice(0, 3)).toEqual(["unavailable", "unpublished", "unavailable"]);
       expect(outcomes.filter((outcome) => outcome === "unavailable")).toHaveLength(NO_ANSWER_STOPS);
+      // Why, by the adapter's code: what the report says.
+      const failed = run?.scores.flatMap((score) => score.failed ?? []);
+      expect(failed).toEqual(Array.from({ length: NO_ANSWER_STOPS }, () => "http_429_3036"));
+    });
+  });
+
+  it("keeps an adapter's unforeseen error as a code, never its text (T13, T57)", async () => {
+    await given(async ({ pool, deps, models, reading, work }) => {
+      const broken: LanguageAdapter = {
+        model: models.language.model,
+        interpret: (call) => Promise.reject(new Error(call.context)),
+      };
+      const id = await askEvaluation(deps, mine(deps));
+      expect(await work(0, reading({ language: broken }))).toBe("more");
+      const [score] = (await evaluationAt(pool, id))?.scores ?? [];
+      expect(score).toMatchObject({ outcome: "unavailable", failed: "error" });
     });
   });
 
   it("embeds the words, without a phone number or an amount, once the index serves the model (T8, T68)", async () => {
-    await given(async ({ tx, pool, deps, work }) => {
+    await given(async ({ tx, pool, deps, reading, work }) => {
       await put(tx, "ai_embeddings", true);
       const embedding = fakeEmbedding({ keep: true });
       const id = await askEvaluation(deps, mine(deps));
-      expect(await work(60_000, { ...deps, embedding })).toBe("done");
+      expect(await work(60_000, reading({ embedding }))).toBe("done");
       const run = await evaluationAt(pool, id);
       expect(run?.scores.filter((score) => score.embedMs !== undefined).length).toBe(embedding.received.length);
       expect(embedding.received.length).toBeGreaterThan(SOME.length - 10);
       for (const text of embedding.received) expect(text).not.toMatch(/\d{5}|f\s?cfa|\d ?mille/iu);
     });
     // Neither model is given a phone number or an address, as for a message.
-    await given(async ({ tx, deps, work }) => {
+    await given(async ({ tx, reading, work }) => {
       await put(tx, "ai_embeddings", true);
       const embedding = fakeEmbedding({ keep: true });
       const language = fakeLanguage({ keep: true });
-      const using = { ...deps, embedding, language };
+      const using = reading({ embedding, language });
       const words = "Un téléviseur 43 pouces, appelle-moi au 70 12 34 56 ou awa@example.com";
       const cases: EvalCase[] = [
         { id: "adversarial-999", family: "adversarial", mode: "individual_search", words, labels: {} },
@@ -387,15 +412,39 @@ describe("a run of the evaluation", () => {
       expect(JSON.stringify([embedding.received, language.received])).not.toMatch(/70 ?12|example\.com/u);
     });
     // An index that serves another model's vectors is searched by none of these.
-    await given(async ({ tx, deps, work }) => {
+    await given(async ({ tx, deps, reading, work }) => {
       await put(tx, "ai_embeddings", true);
       await tx`UPDATE app.catalog_reindex SET serving_model = 'other' WHERE id = 'catalog'`;
       const embedding = fakeEmbedding({ keep: true });
       await askEvaluation(deps, mine(deps));
-      expect(await work(0, { ...deps, embedding })).toBe("more");
+      expect(await work(0, reading({ embedding }))).toBe("more");
       expect(embedding.received).toEqual([]);
     });
   }, 60_000);
+
+  it("reads the cases without a search by meaning when it's given no embedding model (FQ93)", async () => {
+    await given(async ({ tx, pool, deps, models, work, usage }) => {
+      await put(tx, "ai_embeddings", true);
+      const alone = { ...deps, evaluated: { language: models.language } };
+      const before = await usage();
+      const id = await askEvaluation(alone, mine(alone));
+      expect(await work(60_000, alone)).toBe("done");
+      const run = await evaluationAt(pool, id);
+      expect(run?.scores).toHaveLength(SOME.length);
+      expect(run?.scores.filter((score) => score.embedded === true || score.embedMs !== undefined)).toEqual([]);
+      expect(callsOf(await usage(), "embedding")).toBe(callsOf(before, "embedding"));
+    });
+  });
+
+  it("stops with its reason, calling nothing, in a worker without the provider's keys (T69)", async () => {
+    await given(async ({ pool, deps, work, usage }) => {
+      const before = await usage();
+      const id = await askEvaluation(deps, mine(deps));
+      expect(await work(60_000, { ...deps, evaluated: undefined })).toBe("stopped");
+      expect(await evaluationAt(pool, id)).toMatchObject({ state: "stopped", stoppedFor: "no_key", scores: [] });
+      expect(await usage()).toEqual(before);
+    });
+  });
 
   it("writes nothing else: each case is read in read-only transactions", async () => {
     await given(async ({ deps, work }) => {
@@ -423,22 +472,24 @@ describe("ops ai-eval", () => {
   it("asks for a run, waits for the worker, and writes the report and the scores", async () => {
     const folder = await mkdtemp(join(tmpdir(), "monbro-eval-"));
     try {
-      await given(async ({ tx, pool, deps, work }) => {
+      await given(async ({ tx, pool, deps, models, work }) => {
         await tx.unsafe(await readFile(DEV_CLOCK_SQL, "utf8"));
         const clock = await prepareClock("dev", pool);
+        const evaluated = { language: models.language };
         const said: string[] = [];
         await aiEval({
           sql: pool,
           out: join(folder, "ai"),
           sleep: async () => {
-            await work(60_000, { ...deps, clock, commit: "c".repeat(40) }, CASES);
+            await work(60_000, { ...deps, clock, evaluated, commit: "c".repeat(40) }, CASES);
           },
           say: (line) => said.push(line),
         });
         expect(said.at(-1)).toMatch(/^750 cases read, 0 not in dev's catalog; the report is in /u);
         const report = await readFile(join(folder, "ai", "report.md"), "utf8");
         expect(report).toContain("750 of 750 cases done");
-        expect(report).toContain("A test adapter answered");
+        expect(report).toContain("- language: `@cf/ibm-granite/granite-4.0-h-micro` (cloudflare_workers_ai).");
+        expect(report).toContain("the entries were found by name and value alone");
         expect(report).toContain(`Read by the worker at commit ${"c".repeat(40)}.`);
         const file = await readFile(join(folder, "ai", "scores.json"), "utf8");
         const { scores, ...about } = JSON.parse(file) as { scores: Record<string, unknown>[] };
@@ -491,15 +542,16 @@ describe("ops ai-eval", () => {
   it("fails with the reason when the run stops, and still writes what was read", async () => {
     const folder = await mkdtemp(join(tmpdir(), "monbro-eval-"));
     try {
-      await given(async ({ tx, pool, deps, work }) => {
+      await given(async ({ tx, pool, deps, models, work }) => {
         await tx.unsafe(await readFile(DEV_CLOCK_SQL, "utf8"));
         const clock = await prepareClock("dev", pool);
+        const evaluated = { language: models.language };
         const run = aiEval({
           sql: pool,
           out: folder,
           sleep: async () => {
             await put(tx, "ai_request_guidance", false);
-            await work(60_000, { ...deps, clock }, CASES);
+            await work(60_000, { ...deps, clock, evaluated }, CASES);
           },
           say: () => undefined,
         });

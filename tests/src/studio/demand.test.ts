@@ -9,14 +9,7 @@
 // compared before and after.
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { LightMyRequestResponse } from "fastify";
-import {
-  countUnmetSearch,
-  ensureAiPurge,
-  fakeEmbedding,
-  fakeLanguage,
-  purgeAi,
-  PURGE_SUBJECT,
-} from "@monbro/api/testing";
+import { countUnmetSearch, ensureAiPurge, fakeEmbedding, purgeAi, PURGE_SUBJECT } from "@monbro/api/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { comparable, makeKit, type Json } from "../identity/kit.ts";
 import { buyer, call, label, operator, Places } from "../geography/places.ts";
@@ -401,7 +394,6 @@ describe("the purge (FQ94; T68)", () => {
       sql: kit.sql,
       clock: kit.clock,
       storage: kit.storage,
-      language: fakeLanguage(),
       embedding: fakeEmbedding(),
     };
     const run = async (batch: number) => {
