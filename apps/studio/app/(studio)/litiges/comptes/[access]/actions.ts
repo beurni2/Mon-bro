@@ -7,13 +7,9 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
+import { field } from "../../../../../src/form.ts";
 import { endSession } from "../../../../../src/sign-out.ts";
 import { accessIdOf, act, actionOf, requestStateOf, type RequestState } from "./steps.ts";
-
-const field = (form: FormData, name: string) => {
-  const value = form.get(name);
-  return typeof value === "string" ? value : "";
-};
 
 export async function requestStep(previous: unknown, form: FormData): Promise<RequestState> {
   const kind = actionOf(field(form, "action"));

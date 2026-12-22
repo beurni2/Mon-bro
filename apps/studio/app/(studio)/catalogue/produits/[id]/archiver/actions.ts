@@ -8,13 +8,9 @@ import { redirect } from "next/navigation";
 
 import { mockCookie, sessionState } from "../../../../../../src/cookies.ts";
 import { entryIdOf } from "../../../../../../src/entries.ts";
+import { field } from "../../../../../../src/form.ts";
 import { endSession } from "../../../../../../src/sign-out.ts";
 import { applyArchive, previewArchive, staleFrom, stateOf, type ArchiveState, type Outcome } from "./steps.ts";
-
-const field = (form: FormData, name: string) => {
-  const value = form.get(name);
-  return typeof value === "string" ? value : "";
-};
 
 async function settle(outcome: Outcome): Promise<ArchiveState> {
   if (outcome.ended) {

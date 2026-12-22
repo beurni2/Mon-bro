@@ -7,17 +7,21 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
+import { field } from "../../../../../src/form.ts";
 import { decisionTypedOf, photoIdOf } from "../../../../../src/photos.ts";
 import { endSession } from "../../../../../src/sign-out.ts";
 import { decide, stateOf, versionOf, type DecisionState } from "./steps.ts";
 
-const FIELDS = ["outcome", "identity", "kind", "variant", "rights", "source", "alt", "reason"] as const;
+const FIELDS = ["outcome", "identity", "kind", "variant", "rights", "source", "alt"] as const;
 
 export async function decisionStep(previous: unknown, form: FormData): Promise<DecisionState> {
   const from = stateOf(previous);
   const image = photoIdOf(form.get("image"));
   const version = versionOf(form.get("version"));
-  const typed = decisionTypedOf(Object.fromEntries(FIELDS.map((name) => [name, form.get(name)])));
+  const typed = decisionTypedOf({
+    ...Object.fromEntries(FIELDS.map((name) => [name, form.get(name)])),
+    reason: field(form, "reason"),
+  });
   // A form Studio wouldn't send, or no button pressed, does nothing: the page keeps what it shows.
   if (image === null || version === null || typed.outcome === null) return from;
   const session = await sessionState();

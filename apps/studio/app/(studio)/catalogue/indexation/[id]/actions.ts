@@ -7,6 +7,7 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
+import { field } from "../../../../../src/form.ts";
 import { jobIdOf, retryTypedOf } from "../../../../../src/indexing.ts";
 import { endSession } from "../../../../../src/sign-out.ts";
 import { fromForm, retry, stateOf, versionOf, type RetryState } from "./steps.ts";
@@ -22,7 +23,7 @@ export async function retryStep(previous: unknown, form: FormData): Promise<Retr
   const from = stateOf(previous, job);
   const session = await sessionState();
   if (session === null) redirect("/connexion");
-  const typed = retryTypedOf({ reason: form.get("reason") });
+  const typed = retryTypedOf({ reason: field(form, "reason") });
   const outcome = await retry(from, version, typed, session.access_token, await mockCookie());
   if (outcome.ended) {
     await endSession();

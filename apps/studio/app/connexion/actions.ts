@@ -28,6 +28,7 @@ import {
   secondFactorState,
   signInState,
 } from "../../src/cookies.ts";
+import { field } from "../../src/form.ts";
 import { burkinaNumber, sixDigits } from "../../src/phone.ts";
 import { endSession, revoke } from "../../src/sign-out.ts";
 import { failure, type StepResult } from "../../src/steps.ts";
@@ -39,11 +40,6 @@ export interface EnrolmentResult extends StepResult {
   readonly secret?: string;
   readonly until?: string;
 }
-
-const field = (form: FormData, name: string) => {
-  const value = form.get(name);
-  return typeof value === "string" ? value : "";
-};
 
 async function sendCode(phone: string): Promise<ApiResult<CodeChallengeBody>> {
   return call<CodeChallengeBody>("requestSignInCode", {

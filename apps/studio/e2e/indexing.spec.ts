@@ -619,6 +619,7 @@ test("S02 / Indexation / Job: the API's refusals of a retry, each said", async (
   await retryWith(page);
   await expect(result(page)).toHaveText("Relance non enregistrée");
   await expect(page.getByText("Référence req_web_indexing_reason")).toBeVisible();
+  await expect(reasonField(page)).toBeFocused();
   await expect(reasonField(page)).toHaveValue(REASON);
   await expect(reasonField(page)).toHaveAttribute("aria-invalid", "true");
   await expect(page.getByText("Le service a refusé ce motif. Modifiez-le, puis relancez.")).toBeVisible();

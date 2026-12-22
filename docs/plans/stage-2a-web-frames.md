@@ -23,6 +23,7 @@ Handoff 4 brought 120 web states `received 4`: part 2's 20 (Stage 2A: S01's budg
 | 6.4d | `web/st2a-frames-request` | Part 8's reported request: 9 states, with R04 | part 8's F34 to F43 |
 | 6.4e | `web/st2a-frames-storefront` | Part 8's public storefront: 4 states | part 8's F44 to F49 |
 | 6.5 | `web/st2a-operator-name` | The operator's own name in the rail, at the page's foot and over each decision | parts 2 and 8's |
+| 6.6 | `web/st2a-studio-typed-text` | What an operator types reaches the API as typed | none |
 
 ## Rules for every part
 
@@ -336,3 +337,14 @@ Written on 22 December 2026, on 6.4e's branch and the slices before it; its bran
 - **Kept, as differences:** part 2's "Action de" before the name (part 8's later frames leave it out, and one form serves every page); F04's line without "à la confirmation"; the line on S02's approvals, suggestions, archiving, schemas and withdrawals, where part 7 draws neither it nor the card (it says who confirms, as on every other decision); "Accès à la décision" on S01's and S03's decisions, where handoff 1's F48 and F53 draw it; "Se déconnecter" at the rail's foot and in the menu, which no frame draws; two roles read "Ben · Administration et Finances".
 - **Tests:** `src/roles.test.ts`: the operator's words. `e2e/overview.spec.ts`: the name shown once at 1280 and at 390, menu closed and open; an operator with no name; the overview not answering. `e2e/helpers.ts` `confirmedBy`, in each decision's test: the line said once, right over its button, and no card.
 - **Inventory:** each row it touches says so.
+
+## 6.6: What an operator types reaches the API as typed
+
+Written on 22 December 2026, on 6.5's branch; its branch starts from `main` once 6.5 is merged. Two small faults of Studio's forms, neither on a frame.
+
+- **A text over several lines.** A browser sends each line break of a field as CR LF (HTML's form-data encoding), and Studio's server actions read the field as it came. So a reason of 500 characters over two lines was 501 for Studio, refused as if it were missing, and every multi-line reason, note and message to a shop or a buyer went to the API with a CR nobody typed. `apps/studio/src/form.ts` `field` reads a posted field with its line breaks as typed, one LF; it takes the place of the same four lines copied in nineteen action files, and of the raw reads of the others (six files, and three fields of S04's case).
+- **A term's retirement whose reason the API refuses** (S02 / Vocabulaire / Terme; the follow-up of slice 5b's review). INVALID_REQUEST naming `reason` read as a reason left out. It's now said at the field until the reason is changed, with the refusal's reference above the form, as on a job's retry (S02 / Indexation). On both, the reason takes the focus (T51), and a missing reason is said until one is typed.
+- **Words:** one new sentence, the retry's own with its verb: "Le service a refusé ce motif. Modifiez-le, puis relancez le retrait."
+- **Tests:** `src/form.test.ts`; `src/vocabulary-steps.test.ts`; `e2e/vocabulary.spec.ts`: a reason of 500 characters over two lines sent as typed, and the refused reason.
+- **Left as it is:** on S05's request, S04's reports, cases and accounts and an image's withdrawal, a reason the API refuses still reads as one left out. Studio checks what the contract does (1 to 500 characters, no blank at either end) before it sends a reason, so none it sends should be refused.
+- **Inventory:** S02 / Vocabulaire / Terme says so.
