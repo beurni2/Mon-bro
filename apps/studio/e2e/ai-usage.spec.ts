@@ -586,7 +586,7 @@ test("Catalogue et demande: cat §13.3's measures as the API counts them, and th
       "u",
     ),
     /^Doublons fusionnés\s*1\s*/u,
-    /^Demandes signalées hors sujet\s*1\s*/u,
+    /^Demandes signalées hors sujet\s*1\s*Demandes qu’une boutique a signalées comme ne la concernant pas\.$/u,
     /^Tentatives d’éligibilité refusées\s*3\s*/u,
   ]);
   await expect(page.getByRole("link", { name: "Voir les termes de ce mois-ci" })).toHaveAttribute(
@@ -630,7 +630,12 @@ test("Catalogue et demande: cat §13.3's measures as the API counts them, and th
   await expect(page.getByText("Aucune proposition en attente.")).toHaveCount(0);
   await expect(page.getByText(/La plus ancienne/u)).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Ouvrir les propositions" })).toHaveAttribute("href", "/catalogue");
+  // The app has no such report yet: its zero says so, never that no shop reported any.
+  await expect(figures(page).nth(6)).toHaveText(
+    /^Demandes signalées hors sujet\s*0\s*Demandes qu’une boutique a signalées comme ne la concernant pas\.\s*Les boutiques ne peuvent pas encore envoyer ce signalement depuis l’application\.$/u,
+  );
   await accessible(page);
+  await shoot(page, "S13-catalogue-et-demande-aujourd-hui", ["390", "1280"]);
 });
 
 test("S13's pages while they load, and the API not answering or refusing the request", async ({ page, context }) => {

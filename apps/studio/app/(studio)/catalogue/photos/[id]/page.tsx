@@ -1,27 +1,31 @@
-// S02 / Approbation d'une photo: one image of the library (F26; cat §4.1, §4.2; ADR-046; T9, T14,
-// T71), by its state:
+// S02 / Approbation d'une photo: one image of the library (handoff 3's F26; handoff 4's part 7, F48 to
+// F54; cat §4.1, §4.2; ADR-046; T9, T14, T71), by its state, said under the title once it isn't to
+// review ("Approuvée · version 2"):
 // - uploading: its file hasn't arrived ("Fichier en attente"); checking: the worker checks it; both
-//   with "Actualiser". Refused: why, in Studio's words.
+//   with "Actualiser" (F48). Refused: why, in Studio's words, across the page (F49).
 // - to_review: "Vérifier une image": the checked original, through a short-lived URL the API issues
 //   for this operator at each read (createCatalogImageReadUrl; T14): shown whole in squares on a
 //   neutral ground at the app's sizes, never cached (Studio's pages are no-store) and fetched with no
 //   referrer, from the storage origin alone (src/photos.ts pickReadUrl), with its expiry; "Dérivés
 //   prévus · 160, 320, 640 et 1 200 px" and its dimensions. Then the decision (./decision.tsx), with
 //   the variant search above it (`?variante=`, listStudioCatalog, variants only). Without the original
-//   drawn by the browser (./original.tsx), no decision is offered: the identity can't be checked.
-// - approved, rejected, revoked: the record (what it shows, the rights, the source, the alt text, the
-//   checksum of the checked original, the operator and the time, the reason; cat §4.2), the 320 px
-//   derivative once made, and the entries showing it; an approved one, for an administrator, "Retirer
-//   l’image" (./retirer, F27; cat §4.3).
+//   drawn by the browser (./original.tsx), no decision is offered (F54): the identity can't be checked.
+// - approved, rejected, revoked (F50 to F52): the 320 px derivative once made; the record (what it
+//   shows, the rights, the source, the alt text, the checksum of the checked original, the operator and
+//   the time, the reason; cat §4.2); beside them how it was decided and the entries showing it; an
+//   approved one, for an administrator, "Retirer l’image" (./retirer, F27; cat §4.3).
 // The last refresh is the answer's `Date` header: an image carries no `server_time` (T52). Only the
 // fields shown reach the page (src/photos.ts pickPhoto). A session the API no longer takes (401) is
 // signed out at /deconnexion; a role the page lacks (403) shows the refused state; an image the API
 // doesn't show, or an id Studio wouldn't send, is missing (T7).
+import { randomUUID } from "node:crypto";
+
 import { formatDateTime } from "@monbro/domain/format";
 import type { Metadata } from "next";
 import Form from "next/form";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import type { ReactNode } from "react";
 
 import { call, type CatalogImageBody, type CatalogPageBody, type ImageReadUrlBody } from "../../../../../src/api.ts";
 import { storageOrigin } from "../../../../../src/config.ts";
@@ -39,12 +43,11 @@ import {
   variantSearchQuery,
   variantWordsOf,
   type Photo,
-  type ReadUrl,
 } from "../../../../../src/photos.ts";
 import { allows } from "../../../../../src/roles.ts";
 import { t } from "../../../../../src/strings.ts";
 import { environmentBadge, viewerRoles } from "../../../../../src/viewer.ts";
-import { Icon } from "../../../../icons.tsx";
+import { CircleCard } from "../../../circle-card.tsx";
 import { PageHead } from "../../../head.tsx";
 import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
@@ -171,6 +174,8 @@ export default async function PhotoPage({
     redirect("/deconnexion?motif=session");
   }
   const original = read?.ok === true ? pickReadUrl(read.data, storage) : null;
+  // This reading of the page, for what the browser says of its original (./original.tsx).
+  const reading = randomUUID();
   const found: Found | null =
     words === null || search === null
       ? null
@@ -181,11 +186,12 @@ export default async function PhotoPage({
   const answeredAt = result.ok ? result.answeredAt : undefined;
   const now = answeredAt ?? photo.decidedAt ?? photo.uploadedAt;
   const when = (at: string) => formatDateTime(at, { now });
-  const entry = photo.exactFor ?? photo.usedBy[0] ?? null;
-  const line =
-    entry === null
-      ? t("photos.image.line", { id: photo.id, number: photo.version })
-      : t("photos.image.lineEntry", { id: photo.id, number: photo.version, entry: entry.title });
+  const uploaded = (
+    <p className="secondary">
+      {t("photos.image.uploadedBy", { who: photo.uploadedBy ?? t("photos.image.team"), when: when(photo.uploadedAt) })}
+    </p>
+  );
+  const decided = photo.state === "approved" || photo.state === "rejected" || photo.state === "revoked";
   return (
     <>
       <PageHead
@@ -193,127 +199,198 @@ export default async function PhotoPage({
         badge={badge}
         title={review ? t("photos.image.reviewTitle") : t("photos.image.title", { id: photo.id })}
       >
-        <p className="secondary">{line}</p>
-        <p>
-          <span className="badge">{stateWords(photo.state)}</span>
+        <p className="secondary">
+          {review
+            ? t("photos.image.line", { id: photo.id, number: photo.version })
+            : t("photos.image.stateLine", { state: stateWords(photo.state), number: photo.version })}
         </p>
         {answeredAt === undefined ? null : (
           <p className="secondary">{t("common.refreshed", { time: when(answeredAt) })}</p>
         )}
       </PageHead>
-      <OriginalWatch>
-        <div className="recordgrid">
-          <div className="stack">
-            <StateCard photo={photo} original={original} href={refresh} when={when} />
-            {photo.state === "approved" || photo.state === "rejected" || photo.state === "revoked" ? (
-              <RecordCard photo={photo} when={when} />
+      {photo.state === "refused" ? (
+        <>
+          <StatusPanel tone="critical" icon="warning" title={t("photos.image.refusedTitle")} role="status">
+            <p>{photo.refusal === null ? null : refusalWords(photo.refusal)}</p>
+            <Link className="secondary-button wide" href="/catalogue/photos/nouvelle" prefetch={false}>
+              {t("photos.image.addAnother")}
+            </Link>
+          </StatusPanel>
+          {uploaded}
+        </>
+      ) : (
+        <OriginalWatch reading={reading}>
+          <PhotoDecision
+            key={photo.id}
+            image={photo.id}
+            version={photo.version}
+            review={review}
+            readable={original !== null}
+            admin={admin}
+            found={found}
+            search={<VariantSearch href={href} words={words} found={found} />}
+            back={BACK}
+            refresh={refresh}
+            banner={
+              photo.state === "approved" ? (
+                <StatusPanel
+                  tone="confirmed"
+                  icon="check"
+                  title={t("photos.decision.approvedTitle")}
+                  titleId="result-title"
+                >
+                  {photo.sizes.length === 0 && !photo.withheld ? <p>{t("photos.decision.approved")}</p> : null}
+                </StatusPanel>
+              ) : null
+            }
+            meanwhile={decided ? <DecidedCard photo={photo} when={when} titleId="decided-title" /> : null}
+            aside={
+              <>
+                {photo.state === "rejected" || photo.state === "revoked" ? (
+                  <DecidedCard photo={photo} when={when} titleId="result-title" />
+                ) : null}
+                {decided ? <EntriesCard photo={photo} /> : null}
+                {photo.state === "approved" && (roles === null || allows(roles, "revokeCatalogImage")) ? (
+                  <Link className="secondary-button" href={`${href}/retirer`} prefetch={false}>
+                    {t("photos.image.revoke")}
+                  </Link>
+                ) : null}
+                {photo.state === "uploading" || photo.state === "checking" ? (
+                  <Link className="secondary-button" href={href} prefetch={false}>
+                    {t("photos.image.refresh")}
+                  </Link>
+                ) : (
+                  <Link
+                    className={
+                      photo.state === "rejected" || photo.state === "revoked"
+                        ? "secondary-button"
+                        : "link-button centred-link"
+                    }
+                    href={BACK}
+                    prefetch={false}
+                  >
+                    {t("photos.image.back")}
+                  </Link>
+                )}
+              </>
+            }
+            initial={UNSENT}
+          >
+            {photo.state === "uploading" || photo.state === "checking" ? (
+              <>
+                <StatusPanel tone="neutral" icon="clock" title={t(`photos.image.${photo.state}Title`)} role="status">
+                  <p>{t(`photos.image.${photo.state}`)}</p>
+                </StatusPanel>
+                {uploaded}
+              </>
             ) : null}
-          </div>
-          <div className="stack">
-            <PhotoDecision
-              key={photo.id}
-              image={photo.id}
-              version={photo.version}
-              open={review && original !== null}
-              admin={admin}
-              found={found}
-              search={<VariantSearch href={href} words={words} found={found} />}
-              back={BACK}
-              initial={UNSENT}
-            />
-            {photo.state === "approved" && (roles === null || allows(roles, "revokeCatalogImage")) ? (
-              <section className="card stack" aria-labelledby="revoke-title">
-                <h2 id="revoke-title" className="card-lead">
-                  {t("photos.image.revokeTitle")}
+            {original === null ? null : (
+              <section className="card stack" aria-labelledby="preview-title">
+                <h2 id="preview-title" tabIndex={-1}>
+                  {t("photos.image.previewTitle")}
                 </h2>
-                <p>{t("photos.image.revokeLead")}</p>
-                <Link className="secondary-button" href={`${href}/retirer`} prefetch={false}>
-                  {t("photos.image.revoke")}
+                <OriginalSquares
+                  reading={reading}
+                  url={original.url}
+                  alt={t("photos.image.originalAlt", { id: photo.id })}
+                />
+                <p className="secondary">{t("photos.image.planned")}</p>
+                {photo.width === null || photo.height === null ? null : (
+                  <p className="secondary">
+                    {t("photos.image.dimensions", { width: grouped(photo.width), height: grouped(photo.height) })}
+                  </p>
+                )}
+                <p className="secondary">
+                  {t("photos.image.until", { time: formatDateTime(original.expiresAt, { now: original.serverTime }) })}
+                </p>
+                {uploaded}
+                <Link className="link-button centred-link" href={refresh} prefetch={false}>
+                  {t("photos.image.refresh")}
                 </Link>
               </section>
+            )}
+            {decided ? (
+              <>
+                <div className="record-photo">
+                  <PhotoSquare photo={photo} />
+                </div>
+                <RecordCard photo={photo} when={when} uploaded={uploaded} />
+              </>
             ) : null}
-            {backLink}
-          </div>
-        </div>
-      </OriginalWatch>
+          </PhotoDecision>
+        </OriginalWatch>
+      )}
     </>
   );
 }
 
-/** What the image's state shows on the left: its file on its way or checked, why it was refused, the
- * original to review, or its square once decided. */
-function StateCard({
+const decidedLine = (photo: Photo, when: (at: string) => string): string | null =>
+  photo.decidedAt === null
+    ? null
+    : t("photos.image.decidedBy", { who: photo.decidedBy ?? t("photos.image.team"), when: when(photo.decidedAt) });
+
+/** How the image was decided, beside its record: refused or withdrawn, with the reason (F51, F52); and
+ * approved, after a decision of one's own that came too late (F53). */
+function DecidedCard({
   photo,
-  original,
-  href,
   when,
+  titleId,
 }: {
   readonly photo: Photo;
-  readonly original: ReadUrl | null;
-  readonly href: string;
   readonly when: (at: string) => string;
+  readonly titleId: string;
 }) {
-  const refreshLink = (
-    <Link className="link-button" href={href} prefetch={false}>
-      {t("photos.image.refresh")}
-    </Link>
-  );
-  const uploaded = (
-    <p className="secondary">
-      {t("photos.image.uploadedBy", { who: photo.uploadedBy ?? t("photos.image.team"), when: when(photo.uploadedAt) })}
-    </p>
-  );
-  switch (photo.state) {
-    case "uploading":
-    case "checking":
-      return (
-        <StatusPanel tone="neutral" title={t(`photos.image.${photo.state}Title`)} role="status">
-          <p>{t(`photos.image.${photo.state}`)}</p>
-          {uploaded}
-          {refreshLink}
-        </StatusPanel>
-      );
-    case "refused":
-      return (
-        <StatusPanel tone="critical" title={t("photos.image.refusedTitle")} role="status">
-          <p>{photo.refusal === null ? null : refusalWords(photo.refusal)}</p>
-          {uploaded}
-          <Link className="secondary-button" href="/catalogue/photos/nouvelle" prefetch={false}>
-            {t("photos.image.addAnother")}
-          </Link>
-        </StatusPanel>
-      );
-    case "to_review":
-      return original === null ? (
-        <StatusPanel tone="critical" title={t("photos.image.originalUnavailableTitle")} role="alert">
-          <p>{t("photos.image.originalUnavailable")}</p>
-          <p className="secondary">{t("common.help")}</p>
-          {refreshLink}
-        </StatusPanel>
-      ) : (
-        <section className="card stack" aria-labelledby="preview-title">
-          <h2 id="preview-title" className="card-lead">
-            {t("photos.image.previewTitle")}
-          </h2>
-          <OriginalSquares url={original.url} alt={t("photos.image.originalAlt", { id: photo.id })} />
-          {photo.width === null || photo.height === null ? null : (
-            <p className="secondary">
-              {t("photos.image.dimensions", { width: grouped(photo.width), height: grouped(photo.height) })}
-            </p>
-          )}
-          <p className="secondary">{t("photos.image.planned")}</p>
-          <p className="secondary">
-            {t("photos.image.until", { time: formatDateTime(original.expiresAt, { now: original.serverTime }) })}
-          </p>
-          {uploaded}
-          {refreshLink}
-        </section>
-      );
-    case "approved":
-    case "rejected":
-    case "revoked":
-      return <PhotoSquare photo={photo} />;
+  const line = decidedLine(photo, when);
+  if (photo.state === "revoked") {
+    return (
+      <CircleCard id={titleId} icon="info" tone="neutral" title={stateWords("revoked")}>
+        <p className="kept-text">{photo.reason}</p>
+      </CircleCard>
+    );
   }
+  if (photo.state === "rejected") {
+    return (
+      <CircleCard id={titleId} icon="info" tone="neutral" title={stateWords("rejected")}>
+        <p className="kept-text">{t("photos.image.reasonLine", { reason: photo.reason ?? "" })}</p>
+        {line === null ? null : <p className="secondary">{line}</p>}
+      </CircleCard>
+    );
+  }
+  return (
+    <CircleCard id={titleId} icon="check" tone="neutral" title={t("photos.decision.approvedTitle")}>
+      {line === null ? null : <p>{line}</p>}
+    </CircleCard>
+  );
+}
+
+/** The entries that show the image now, each with the way to it (F50). */
+function EntriesCard({ photo }: { readonly photo: Photo }) {
+  return (
+    <section className="card stack" aria-labelledby="used-title">
+      <h2 id="used-title">{t("photos.image.usedByTitle")}</h2>
+      {photo.usedBy.length === 0 ? (
+        <p>{t("photos.image.usedByNone")}</p>
+      ) : (
+        <ul className="plain-list ruled">
+          {photo.usedBy.map((used) => (
+            <li key={used.id} className="cell-stack">
+              <h3 id={`used-${used.id}`}>{used.title}</h3>
+              <p className="secondary code">{used.id}</p>
+              <Link
+                id={`open-${used.id}`}
+                className="link-button centred-link wide-button"
+                href={`/catalogue/produits/${encodeURIComponent(used.id)}`}
+                prefetch={false}
+                aria-labelledby={`open-${used.id} used-${used.id}`}
+              >
+                {t("photos.image.openEntry")}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
 }
 
 /** A number of pixels with the French narrow no-break space between thousands: "1 400". */
@@ -321,10 +398,19 @@ function grouped(value: number): string {
   return new Intl.NumberFormat("fr-FR").format(value);
 }
 
-/** A decided image's record: what it shows, the rights, the source, the alt text, who decided and
- * when, the reason, and the entries showing it. */
-function RecordCard({ photo, when }: { readonly photo: Photo; readonly when: (at: string) => string }) {
-  const rows: [string, string, string?][] = [];
+/** A decided image's record: what it shows, the rights, the source, the alt text, the checked
+ * original's checksum, who decided and when, who sent it, and the reason (cat §4.2). */
+function RecordCard({
+  photo,
+  when,
+  uploaded,
+}: {
+  readonly photo: Photo;
+  readonly when: (at: string) => string;
+  /** Who sent it, and when. */
+  readonly uploaded: ReactNode;
+}) {
+  const rows: [string, string][] = [];
   if (photo.kind !== null) {
     rows.push([
       t("photos.image.kind"),
@@ -334,74 +420,40 @@ function RecordCard({ photo, when }: { readonly photo: Photo; readonly when: (at
     ]);
   }
   if (photo.rights !== null) rows.push([t("photos.image.rights"), rightsWords(photo.rights)]);
-  if (photo.source !== null) rows.push([t("photos.image.source"), photo.source]);
-  if (photo.alt !== null) rows.push([t("photos.image.alt"), photo.alt]);
-  if (photo.checksum !== null) rows.push([t("photos.image.checksum"), photo.checksum, "code"]);
+  const line = decidedLine(photo, when);
+  const said = (title: string, text: string | null, className = "kept-text") =>
+    text === null ? null : (
+      <div>
+        <h3>{title}</h3>
+        <p className={className}>{text}</p>
+      </div>
+    );
   return (
-    <>
-      <section className="card stack" aria-labelledby="record-title">
-        <h2 id="record-title" className="card-lead">
-          {t("photos.image.recordTitle")}
-        </h2>
-        {rows.length === 0 ? null : (
-          <dl className="rows">
-            {rows.map(([label, value, className]) => (
-              <div key={label} className="row">
-                <dt>{label}</dt>
-                <dd className={className}>{value}</dd>
-              </div>
-            ))}
-          </dl>
-        )}
-        {photo.reason === null ? null : (
-          <div>
-            <h3>{t("photos.image.reason")}</h3>
-            <p className="kept-text">{photo.reason}</p>
-          </div>
-        )}
-        {photo.decidedAt === null ? null : (
-          <p className="secondary">
-            {t("photos.image.decidedBy", {
-              who: photo.decidedBy ?? t("photos.image.team"),
-              when: when(photo.decidedAt),
-            })}
-          </p>
-        )}
-        <p className="secondary">
-          {t("photos.image.uploadedBy", {
-            who: photo.uploadedBy ?? t("photos.image.team"),
-            when: when(photo.uploadedAt),
-          })}
-        </p>
-      </section>
-      <section className="card stack" aria-labelledby="used-title">
-        <h2 id="used-title" className="card-lead">
-          {t("photos.image.usedByTitle")}
-        </h2>
-        {photo.usedBy.length === 0 ? (
-          <p className="secondary">{t("photos.image.usedByNone")}</p>
-        ) : (
-          <ul className="plain-list">
-            {photo.usedBy.map((used) => (
-              <li key={used.id}>
-                <Link
-                  className="link-button"
-                  href={`/catalogue/produits/${encodeURIComponent(used.id)}`}
-                  prefetch={false}
-                >
-                  {used.title}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-    </>
+    <section className="card stack" aria-labelledby="record-title">
+      <h2 id="record-title">{t("photos.image.recordTitle")}</h2>
+      {rows.length === 0 ? null : (
+        <dl className="rows">
+          {rows.map(([label, value]) => (
+            <div key={label} className="row">
+              <dt>{label}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {said(t("photos.image.source"), photo.source)}
+      {said(t("photos.image.alt"), photo.alt)}
+      {said(t("photos.image.checksum"), photo.checksum, "code")}
+      {line === null ? null : <p className="secondary">{line}</p>}
+      {uploaded}
+      {said(t("photos.image.reason"), photo.reason)}
+    </section>
   );
 }
 
-/** The variant search: its words in the address (`variante`). Through the page's scripts it changes
- * the address without drawing the decision's form again, so what was chosen and typed stays. */
+/** The variant search, in the card where its results are chosen (./decision.tsx; part 7's R04): its
+ * words in the address (`variante`). Through the page's scripts it changes the address without
+ * drawing the decision's form again, so what was chosen and typed stays. */
 function VariantSearch({
   href,
   words,
@@ -412,12 +464,11 @@ function VariantSearch({
   readonly found: Found | null;
 }) {
   return (
-    <section className="card" aria-labelledby="search-title">
-      <h2 id="search-title" className="card-lead">
-        {t("photos.decision.searchTitle")}
-      </h2>
+    <>
       <Form action={href} scroll={false} className="search-row" role="search">
-        <label htmlFor="variant-q">{t("photos.decision.searchLabel")}</label>
+        <label htmlFor="variant-q" className="field-label">
+          {t("photos.decision.searchLabel")}
+        </label>
         <input
           id="variant-q"
           name="variante"
@@ -430,8 +481,7 @@ function VariantSearch({
         <p id="variant-q-help" className="secondary">
           {t("photos.decision.searchHelp")}
         </p>
-        <button type="submit" className="secondary-button">
-          <Icon name="search" />
+        <button type="submit" className="secondary-button wide">
           {t("photos.decision.search")}
         </button>
       </Form>
@@ -448,6 +498,6 @@ function VariantSearch({
           {t("photos.decision.variantsNone", { q: found.q })}
         </p>
       ) : null}
-    </section>
+    </>
   );
 }

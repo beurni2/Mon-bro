@@ -24,7 +24,8 @@ import { TextField } from "../ui/TextField.tsx";
 import { color } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 import type { Said } from "./Leads.tsx";
-import { CardHead, Dock, RoleLine } from "./Products.tsx";
+import { Dock, RoleLine } from "./Pro.tsx";
+import { CardHead } from "./Products.tsx";
 import { Offline } from "./Register.tsx";
 
 /** F26's card of the request: its reference, the product with its condition and quantity, and what

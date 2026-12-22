@@ -65,7 +65,7 @@ export function GuestZonesFlow({ guest }: { guest: GuestChoices | null }) {
   const readFailed = [places.cities, places.zones].find(
     (query) => query.data === undefined && (query.error || query.fetchStatus === "paused") && !places.cityClosed,
   );
-  const stopped: Stopped | null = readFailed
+  const listStopped: Stopped | null = readFailed
     ? {
         kind: readFailed.error ? stoppedKind(failureOf(readFailed.error)) : "offline",
         retry: () => void readFailed.refetch(),
@@ -105,7 +105,7 @@ export function GuestZonesFlow({ guest }: { guest: GuestChoices | null }) {
         router.back();
       }}
       backRef={backRef}
-      stopped={stopped}
+      listStopped={listStopped}
       // Keeping the choices on the phone failed (its storage refused them): said in words, the
       // choices still on the screen; nothing was sent, so no service is at fault.
       refusal={failed ? tb("settings.guestSaveFailed") : undefined}

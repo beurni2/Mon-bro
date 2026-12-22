@@ -304,11 +304,21 @@ export function schemaChanges(
   for (const attribute of before) {
     if (!kept.has(attribute.key)) lines.push(t("catalog.schemas.change.removed", { label: attribute.label }));
   }
-  const order = (list: readonly PickedAttribute[]) =>
-    list.filter((attribute) => old.has(attribute.key) && kept.has(attribute.key)).map((attribute) => attribute.key);
-  if (order(before).join("\n") !== order(after).join("\n")) lines.push(t("catalog.schemas.change.order"));
+  if (reordered(before, after)) lines.push(t("catalog.schemas.change.order"));
   return lines;
 }
+
+/** Whether the attributes both versions hold come in another order. */
+function reordered(before: readonly PickedAttribute[], after: readonly PickedAttribute[]): boolean {
+  const keys = (list: readonly PickedAttribute[]) => list.map((attribute) => attribute.key);
+  const [old, now] = [new Set(keys(before)), new Set(keys(after))];
+  const both = (list: readonly PickedAttribute[]) => keys(list).filter((key) => old.has(key) && now.has(key));
+  return both(before).join("\n") !== both(after).join("\n");
+}
+
+/** A choice list's values and labels, compared whole; empty for another type. */
+const choicesOf = (attribute: PickedAttribute) =>
+  attribute.type === "choice" ? JSON.stringify(attribute.choices.map((c) => [c.value, c.label])) : "";
 
 function differences(before: PickedAttribute, after: PickedAttribute): readonly string[] {
   const what: string[] = [];
@@ -319,10 +329,83 @@ function differences(before: PickedAttribute, after: PickedAttribute): readonly 
   if (before.required !== after.required) what.push(t("catalog.schemas.what.required"));
   if (before.comparison !== after.comparison) what.push(t("catalog.schemas.what.comparison"));
   if (before.on_card !== after.on_card) what.push(t("catalog.schemas.what.onCard"));
-  const choices = (attribute: PickedAttribute) =>
-    attribute.type === "choice" ? JSON.stringify(attribute.choices.map((c) => [c.value, c.label])) : "";
-  if (choices(before) !== choices(after)) what.push(t("catalog.schemas.what.choices"));
+  if (choicesOf(before) !== choicesOf(after)) what.push(t("catalog.schemas.what.choices"));
   return what;
+}
+
+/** One difference as a pair: what differs and on which attribute, then from what to what. */
+export interface ChangePair {
+  readonly term: string;
+  readonly value: string;
+}
+
+/** What `after` changes in `before`, field by field, as F38 lists it ("Libellé · Wi-Fi", "Wi-Fi
+ * intégré → Wi-Fi"): `after`'s attributes in their order, then what it left out, then the order. One
+ * added under the label of another one says its key too, so the two don't read the same. */
+export function schemaPairs(
+  before: readonly PickedAttribute[],
+  after: readonly PickedAttribute[],
+): readonly ChangePair[] {
+  const old = new Map(before.map((attribute) => [attribute.key, attribute]));
+  const kept = new Set(after.map((attribute) => attribute.key));
+  const all = [...before, ...after];
+  const named = ({ key, label }: PickedAttribute) =>
+    all.some((other) => other.label === label && other.key !== key)
+      ? t("catalog.schemas.pair.term", { what: label, label: key })
+      : label;
+  const pairs: ChangePair[] = [];
+  for (const attribute of after) {
+    const was = old.get(attribute.key);
+    if (was === undefined) pairs.push({ term: named(attribute), value: t("catalog.schemas.pair.added") });
+    else pairs.push(...fieldPairs(was, attribute));
+  }
+  for (const attribute of before) {
+    if (!kept.has(attribute.key)) pairs.push({ term: named(attribute), value: t("catalog.schemas.pair.removed") });
+  }
+  if (reordered(before, after)) {
+    pairs.push({ term: t("catalog.schemas.pair.order"), value: t("catalog.schemas.pair.changed") });
+  }
+  return pairs;
+}
+
+/** "Liste de choix · HD · 4K": a type with everything it holds. */
+function wholeType(attribute: PickedAttribute): string {
+  return [typeWords(attribute), choicesLine(attribute)].filter((words) => words !== null).join(" · ");
+}
+
+function fieldPairs(before: PickedAttribute, after: PickedAttribute): readonly ChangePair[] {
+  const pairs: ChangePair[] = [];
+  const pair = (what: string, was: string, now: string) => {
+    pairs.push({
+      term: t("catalog.schemas.pair.term", { what, label: after.label }),
+      // Two lists that read the same (a value or an order changed) are said changed, not shown twice.
+      value:
+        was === now ? t("catalog.schemas.pair.changed") : t("catalog.schemas.pair.fromTo", { before: was, after: now }),
+    });
+  };
+  const yesNo = (on: boolean) => t(on ? "catalog.schemas.required.yes" : "catalog.schemas.required.no");
+  if (before.label !== after.label) pair(t("catalog.schemas.label"), before.label, after.label);
+  // The type with its unit, "Nombre · pouces", so a unit taken away needs no word for "none"; and,
+  // when it became a list or no longer is one, with its choices.
+  if (before.type !== after.type) pair(t("catalog.schemas.typeField"), wholeType(before), wholeType(after));
+  else if (typeWords(before) !== typeWords(after)) {
+    pair(t("catalog.schemas.typeField"), typeWords(before), typeWords(after));
+  }
+  if (before.required !== after.required) {
+    pair(t("catalog.schemas.requiredField"), yesNo(before.required), yesNo(after.required));
+  }
+  if (before.comparison !== after.comparison) {
+    pair(
+      t("catalog.schemas.comparisonField"),
+      t(`catalog.schemas.comparisonOption.${before.comparison}`),
+      t(`catalog.schemas.comparisonOption.${after.comparison}`),
+    );
+  }
+  if (before.on_card !== after.on_card) pair(t("catalog.schemas.onCard"), yesNo(before.on_card), yesNo(after.on_card));
+  if (before.type === "choice" && after.type === "choice" && choicesOf(before) !== choicesOf(after)) {
+    pair(t("catalog.schemas.choices"), choicesLine(before) ?? "", choicesLine(after) ?? "");
+  }
+  return pairs;
 }
 
 /** True when two versions' attributes say the same, in the same order. */

@@ -752,6 +752,31 @@ describe("Studio's vocabulary in the shop's words (docs/plans/stage-2a-studio-ai
     const byFamily = await said(clerk, await started(clerk), `un ${askWord} ${lantern}`);
     expect(step(byFamily)).toMatchObject({ reason: "ambiguous_term", category_ids: [screens, lamps] });
   });
+
+  it("counts a shop's words that bring a category with nothing it can register, never those a variant answers (FQ94)", async () => {
+    const counted = async (categoryId: string) => {
+      await kit.app.settled();
+      return kit.sql`SELECT 1 FROM app.unmet_term t JOIN app.unmet_search u ON u.term_key = t.key
+                     WHERE t.category_id = ${categoryId}`;
+    };
+    const mill = word("m");
+    const mills = await publisher.category(`Moulins ${mill}`);
+    // A family alone: a shop registers variants (FQ53).
+    await publisher.family(mills, `Moulin ${word("m")} ${tag}`, { attributes: [] });
+    const before = (await counted(screens)).length;
+    await said(clerk, await started(clerk), `Un ${mill} électrique`);
+    await said(clerk, await started(clerk), `Un ${named} ${sahel}`);
+    // Nor what a filter leaves out of a category that holds products: the catalog has them (a used mill).
+    const saw = word("s");
+    const saws = await publisher.category(`Scies ${saw}`);
+    const sawing = await publisher.family(saws, `Scie ${word("s")} ${tag}`, { attributes: [] });
+    await publisher.variant(idOf(sawing), `Scie ${word("s")}`, { conditions: ["new"] });
+    const used = await said(clerk, await started(clerk), `Une ${saw} d'occasion`);
+    expect(step(used)["component"]).toBe("no_match");
+    expect(await counted(mills)).toHaveLength(1);
+    expect(await counted(screens)).toHaveLength(before);
+    expect(await counted(saws)).toHaveLength(0);
+  });
 });
 
 describe("the shop's policy, before and after the locks (T20, T54)", () => {

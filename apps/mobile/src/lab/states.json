@@ -95,7 +95,12 @@
     "reference": "design/reference/screens/B03-aucune-zone.png"
   },
   {
-    "id": "B03-hors-ligne"
+    "id": "B03-hors-ligne",
+    "reference": "design/reference/screens/B03-hors-ligne.png"
+  },
+  {
+    "id": "B03-service-indisponible",
+    "reference": "design/reference/claude-design/handoff-4/part-5/png/variants/V04-B03-service-indisponible.png"
   },
   {
     "id": "B04-peu-d-offres",
@@ -940,10 +945,12 @@
     "reference": "design/reference/screens/B29-mes-zones.png"
   },
   {
-    "id": "B29-modifier-mes-zones"
+    "id": "B29-modifier-mes-zones",
+    "reference": "design/reference/screens/B29-modifier-mes-zones.png"
   },
   {
-    "id": "B29-zone-archivee"
+    "id": "B29-zone-archivee",
+    "reference": "design/reference/screens/B29-zone-archivee.png"
   },
   {
     "id": "B29-modifications-non-enregistrees",
@@ -954,10 +961,12 @@
     "reference": "design/reference/screens/B29-recuperation-necessaire.png"
   },
   {
-    "id": "B29-zones-invite"
+    "id": "B29-zones-invite",
+    "reference": "design/reference/screens/B29-zones-invite.png"
   },
   {
-    "id": "B29-hors-connexion"
+    "id": "B29-hors-connexion",
+    "reference": "design/reference/screens/B29-hors-connexion.png"
   },
   {
     "id": "B29-transcription-vocale",
@@ -977,11 +986,15 @@
   },
   {
     "id": "M01-photo-refusee",
-    "reference": "design/reference/screens/M01-premiere-boutique.png"
+    "reference": "design/reference/screens/M01-photo-refusee.png"
   },
   {
     "id": "M01-pieces-demandees",
-    "reference": "design/reference/screens/M01-premiere-boutique.png"
+    "reference": "design/reference/screens/M01-pieces-demandees.png"
+  },
+  {
+    "id": "M01-pieces-demandees-bas",
+    "reference": "design/reference/screens/M01-pieces-demandees.png"
   },
   {
     "id": "M01-dossier-incomplet",
@@ -989,7 +1002,7 @@
   },
   {
     "id": "M01-dossier-incomplet-pieces",
-    "reference": "design/reference/screens/M01-dossier-incomplet.png"
+    "reference": "design/reference/screens/M01-dossier-incomplet-pieces.png"
   },
   {
     "id": "M02-en-examen",
@@ -1005,7 +1018,7 @@
   },
   {
     "id": "M02-informations-demandees-envoi",
-    "reference": "design/reference/screens/M02-informations-demandees.png"
+    "reference": "design/reference/screens/M02-informations-demandees-envoi.png"
   },
   {
     "id": "M02-approuvee",
@@ -1036,7 +1049,8 @@
     "reference": "design/reference/screens/M03-garder-le-brouillon.png"
   },
   {
-    "id": "M03-garder-les-brouillons"
+    "id": "M03-garder-les-brouillons",
+    "reference": "design/reference/screens/M03-garder-les-brouillons.png"
   },
   {
     "id": "M03-role-actif",
@@ -1048,15 +1062,15 @@
   },
   {
     "id": "M03-acces-refuse-demandes",
-    "reference": "design/reference/screens/M03-acces-refuse.png"
+    "reference": "design/reference/screens/M03-acces-refuse-demandes.png"
   },
   {
     "id": "M03-acces-refuse-equipe",
-    "reference": "design/reference/screens/M03-acces-refuse.png"
+    "reference": "design/reference/screens/M03-acces-refuse-equipe.png"
   },
   {
     "id": "M03-acces-refuse-ventes",
-    "reference": "design/reference/screens/M03-acces-refuse.png"
+    "reference": "design/reference/screens/M03-acces-refuse-ventes.png"
   },
   {
     "id": "M04-rien-a-traiter",

@@ -63,14 +63,17 @@ export default function Preferences() {
       </>
     );
   // Until the profile is read, step 1's frame with its way out and "Continuer" held; if it can't be
-  // read, the same with the panel and the way to try again.
-  const offline = me.error instanceof FailureError && me.error.failure.kind === "offline";
+  // read (or the phone is offline with no copy of it), the same with the panel and the way to try again.
+  const paused = me.fetchStatus === "paused";
+  const offline = me.error ? me.error instanceof FailureError && me.error.failure.kind === "offline" : paused;
   return (
     <>
       {options}
       <NameStep
         onBack={leave}
-        stopped={me.error ? { kind: offline ? "offline" : "unavailable", retry: () => void me.refetch() } : null}
+        stopped={
+          me.error || paused ? { kind: offline ? "offline" : "unavailable", retry: () => void me.refetch() } : null
+        }
         name=""
         onName={noop}
         cities={null}

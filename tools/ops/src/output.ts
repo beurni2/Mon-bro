@@ -19,6 +19,8 @@ export const SECRET_VARIABLES = [
   "SUPABASE_PUBLISHABLE_KEY",
   "SUPABASE_SECRET_KEY",
   "DEV_TEST_CODES",
+  "CLOUDFLARE_ACCOUNT_ID",
+  "CLOUDFLARE_AI_TOKEN",
   "FLY_API_TOKEN_ORG",
   "FLY_API_TOKEN_API",
   "FLY_API_TOKEN_SITE",
@@ -35,6 +37,7 @@ const PATTERNS: readonly [RegExp, string][] = [
   [/\bsbp_[0-9a-f]{20,}/gu, REDACTED], // a Supabase access token
   [/FlyV1 [\w+/=,-]+/gu, REDACTED], // a Fly token
   [/\bfm[12][ar]?_[\w+/=-]{16,}/gu, REDACTED],
+  [/\bcf(?:k|[ua]t)_[A-Za-z0-9_-]{16,}/gu, REDACTED], // a Cloudflare key or API token
   [/SCRAM-SHA-256\$[\w+/=:$-]+/gu, REDACTED], // a role's password as Postgres stores it
   [/(\b[a-z][a-z0-9+.-]*:\/\/)[^/\s'"@]*@/giu, `$1${REDACTED}@`], // a connection string's user and password
   [/(?<![\w-])[A-Za-z0-9_-]{43}(?![\w-])/gu, REDACTED], // a 32-byte key in base64url

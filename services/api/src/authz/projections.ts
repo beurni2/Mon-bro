@@ -1458,6 +1458,25 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     StudioVocabularyPage: ["items:StudioVocabularyTerm[]", "next_cursor"],
     StudioVocabularyTermDetail: ["term:StudioVocabularyTerm", "changes:StudioVocabularyChange[]"],
     StudioVocabularyChange: ["version", "action", "reason", "by:Operator", "at"],
+    // S13 / Recherches sans résultat (ai §17; FQ94): a category, a term three accounts or more searched, its
+    // count and its last day: never how many accounts, whose, the text, a zone or a time of day (T68).
+    StudioUnmetSearchPage: ["items:StudioUnmetSearch[]", "next_cursor", "server_time"],
+    StudioUnmetSearch: ["category:Category", "term", "searches", "last_searched_on"],
+    // S13 / Catalogue et demande (cat §13.3): counts alone, never a request, a shop, words or a person.
+    StudioCatalogMeasures: [
+      "period",
+      "published_entries",
+      "registered_entries",
+      "selection_sessions",
+      "selection_completed",
+      "unmet_searches",
+      "submissions_open",
+      "oldest_submission_at",
+      "duplicates_merged",
+      "irrelevant_reports",
+      "eligibility_denials",
+      "server_time",
+    ],
     // S02 / Indexation (ai §17; ADR-048, ADR-062): an entry's version, a model and its state, a failure in
     // Studio's words, the counts; never a text, a vector, a buyer's query or an account (T13, T57, T68).
     StudioIndexingJob: [
