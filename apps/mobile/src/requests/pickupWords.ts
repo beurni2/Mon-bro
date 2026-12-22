@@ -156,9 +156,9 @@ export function pickupViewOf(
         deadline: deadlineOf(reservation.deadline, now),
         code: "offer",
         check: checkOf(reservation.amountDue),
-        // F44's dock holds « Signaler un problème » (B30) and « Voir la boutique » (B31), both later;
-        // meanwhile « Voir ma réservation » keeps B22, and its cancellation, one tap away from
-        // Mes réservations and Accueil, which open B23 (the inventory's difference).
+        // F44's dock holds « Voir la boutique » (B31), later; meanwhile « Voir ma réservation » keeps
+        // B22, and its cancellation, one tap away from Mes réservations and Accueil, which open B23
+        // (the inventory's difference).
         toReservation: true,
       };
     case "held":

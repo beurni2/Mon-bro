@@ -13,7 +13,8 @@
 // - The reservation (`ReservationPage`): F39 · Réservation expirée, F41 · Annulée, F43 · Boutique
 //   suspendue, and, built from components, the reservation to collect (F43 without its notice), with
 //   "Annuler ma réservation" asked first, collected, resolved and held by a case. "Voir mon retrait"
-//   (B23, slice 8a) opens Mon retrait; F43's "Ouvrir un dossier d’assistance" is B30's (slice 10).
+//   (B23, slice 8a) opens Mon retrait; F43's "Ouvrir un dossier d’assistance" and, once a
+//   case holds or resolved it, "Suivre mon dossier" lead to B30 (slice 10).
 // Part 5 of handoff 4 (docs/plans/stage-2a-app-frames.md, 8.5a) draws the reservation again (F01 to
 // F04): the product's condition in semibold, a second line of hours in the small type, « Voir la
 // conversation » outlined and « Annuler ma réservation » a text button, the question on the neutral
@@ -403,13 +404,17 @@ type PageProps = {
   onConversation?: (() => void) | undefined;
   /** Slice 8a: to collect, « Voir mon retrait » in the dock opens B23 (F43). */
   onPickup?: (() => void) | undefined;
+  /** Slice 10: F43's « Ouvrir un dossier d’assistance » while the shop is suspended; « Suivre mon
+   * dossier » with the case's reference and date, once one holds the reservation or resolved it. */
+  support?: { onOpen: (() => void) | null; follow: { line: Said; onPress: () => void } | null } | undefined;
   offline: boolean;
 };
 
 /** B22 / Ma réservation, by its state (F39, F41, F43; built from components: to collect, collected,
  * resolved, held by a case). */
 export function ReservationPage(props: PageProps) {
-  const { view, cancel, openerRef, onBack, backLabel, stale, stopped, onConversation, onPickup, offline } = props;
+  const { view, cancel, openerRef, onBack, backLabel, stale, stopped, onConversation, onPickup, support, offline } =
+    props;
   return (
     <Screen
       title={tb("reserve.pageTitle")}
@@ -457,6 +462,7 @@ export function ReservationPage(props: PageProps) {
           {view.suspended ? (
             <StatusCard icon="info" title={tb("reserve.suspendedTitle")} testID="reservation-suspended">
               <Txt>{tb("reserve.suspendedBody")}</Txt>
+              {support?.onOpen ? <Txt variant="sub">{tb("reserve.suspendedHelp")}</Txt> : null}
             </StatusCard>
           ) : null}
           <ProductHead product={view.product} testID="reservation-head" />
@@ -471,6 +477,11 @@ export function ReservationPage(props: PageProps) {
               {view.status.line ? (
                 <Txt variant="sub" accessibilityLabel={view.status.line.spoken}>
                   {view.status.line.text}
+                </Txt>
+              ) : null}
+              {support?.follow ? (
+                <Txt variant="sub" accessibilityLabel={support.follow.line.spoken} testID="reservation-case">
+                  {support.follow.line.text}
                 </Txt>
               ) : null}
             </StatusCard>
@@ -505,6 +516,21 @@ export function ReservationPage(props: PageProps) {
             </Card>
           ) : null}
           {/* Not while the cancellation is asked: one question at a time (part 5's F02). */}
+          {support?.follow && !cancel.asking ? (
+            <Button
+              kind="secondary"
+              label={tb("support.follow")}
+              onPress={support.follow.onPress}
+              testID="reservation-follow"
+            />
+          ) : support?.onOpen && !cancel.asking ? (
+            <Button
+              kind="secondary"
+              label={tb("support.openCase")}
+              onPress={support.onOpen}
+              testID="reservation-open-case"
+            />
+          ) : null}
           {onConversation && !cancel.asking ? (
             <Button
               kind="secondary"

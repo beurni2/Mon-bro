@@ -66,6 +66,7 @@ import {
   tickLabel,
   type Refusal,
 } from "./reservationWords.ts";
+import { useCaseAbout } from "./theirCase.ts";
 
 const whole = (value: unknown, min: number): number | null => {
   const number = typeof value === "string" && /^\d{1,10}$/.test(value) ? Number(value) : Number.NaN;
@@ -497,6 +498,10 @@ export function ReservationScreen() {
     }
   }
 
+  // F43 and F47: the case that holds it, or that resolved it, for « Suivre mon dossier ».
+  const behind = mine !== null && ((state === "reserved" && mine.onHold) || state === "resolved");
+  const follow = useCaseAbout(reservationId, behind, now);
+
   const gone = reservationId === "" || (reservation.data !== undefined && mine === null);
   const view: ReservationView | null =
     mine && state
@@ -562,6 +567,15 @@ export function ReservationScreen() {
             }
           : undefined
       }
+      support={{
+        onOpen:
+          view?.suspended && mine && !mine.onHold
+            ? () => {
+                router.push({ pathname: "/assistance/nouveau", params: { reservation: reservationId } });
+              }
+            : null,
+        follow,
+      }}
       offline={!online}
     />
   );

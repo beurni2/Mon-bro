@@ -4,11 +4,12 @@
 //   one line, « À payer au retrait », the branch's card, the deadline, then « Ton code de retrait »:
 //   the check of the product and the amount, « Afficher mon code » held until it's ticked (D1), and
 //   once chosen the six digits with their validity and what to do at the counter; « Obtenir un
-//   nouveau code » (built from components). F44's « Voir la boutique » waits for B31 (slice 9) and
-//   « Signaler un problème » for B30 (slice 10).
+//   nouveau code » (built from components). « Signaler un problème » opens B30's form (slice 10);
+//   F44's « Voir la boutique » waits for B31 (slice 9).
 // - F45 · Expiré, F46 · Déjà remis, F47 · Contesté: the product's head with its catalog photo
 //   labelled, the state's card, « Afficher mon code » held, « Voir ma réservation » in the dock; F46's
-//   « Voir mon reçu » opens B24 (slice 8c); F47's « Suivre mon dossier » is B30's (slice 10).
+//   « Voir mon reçu » opens B24 (slice 8c); F47's « Suivre mon dossier » opens the case that holds
+//   it, named with its date in the state's card (slice 10).
 // - F48 · Hors connexion: « Hors connexion » with the time of the last refresh, the reservation as
 //   last read, « Code de retrait masqué », « Réessayer » in the dock.
 // Part 5 of handoff 4 (docs/plans/stage-2a-app-frames.md, 8.5a) draws the ready state again (F07, F08,
@@ -31,6 +32,7 @@ import { Button } from "../ui/Button.tsx";
 import { Badge, Card, FailurePanel, Notice, StatusCard } from "../ui/Card.tsx";
 import { CheckRow } from "../ui/Choice.tsx";
 import { Icon } from "../ui/Icon.tsx";
+import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { color, font, radius } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
@@ -80,6 +82,9 @@ type PageProps = {
    * with the reservation's read failed (the copy kept is shown, labelled, T52). */
   stale: { reason: "offline" | "failed"; refreshedAt: Said | null } | null;
   code: CodeProps;
+  /** B30's ways in: « Signaler un problème » while it can be collected (F44); « Suivre mon dossier »,
+   * with the case's reference and date, while one holds it (F47). */
+  support?: { onReport: (() => void) | null; follow: { line: Said; onPress: () => void } | null } | undefined;
   /** « Obtenir un nouveau code », for the reader's focus to come back to it when the question closes. */
   openerRef?: Ref<ComponentRef<typeof Pressable> | null> | undefined;
   onReservation: () => void;
@@ -272,13 +277,15 @@ function HeldShow() {
 
 /** B23 · Mon retrait, by the reservation's state as of now. */
 export function PickupPage(props: PageProps) {
-  const { view, stopped, stale, code, openerRef, onBack, onReservation, onReceipt, onRetry } = props;
+  const { view, stopped, stale, code, support, openerRef, onBack, onReservation, onReceipt, onRetry } = props;
   const reference = view ? (
     <Txt variant="sub" accessibilityLabel={view.reference.spoken} testID="pickup-reference">
       {view.reference.text}
     </Txt>
   ) : null;
-  const dock = view?.toReceipt ? (
+  const dock = support?.follow ? (
+    <Button label={tb("support.follow")} onPress={support.follow.onPress} testID="pickup-follow" />
+  ) : view?.toReceipt ? (
     <Button label={tb("pickup.receipt")} onPress={onReceipt} testID="pickup-receipt" />
   ) : view?.toReservation ? (
     <Button
@@ -360,6 +367,11 @@ export function PickupPage(props: PageProps) {
                   {view.status.line.text}
                 </Txt>
               ) : null}
+              {support?.follow ? (
+                <Txt variant="sub" accessibilityLabel={support.follow.line.spoken} testID="pickup-case">
+                  {support.follow.line.text}
+                </Txt>
+              ) : null}
             </StatusCard>
           ) : null}
           {view.pickup ? <PickupCard pickup={view.pickup} /> : null}
@@ -377,6 +389,9 @@ export function PickupPage(props: PageProps) {
           {view.code === "held" && view.kind !== "expired" ? <HeldShow /> : null}
           {reference}
           {view.code === "held" && view.kind === "expired" ? <HeldShow /> : null}
+          {support?.onReport ? (
+            <Link label={tb("support.report")} chevron onPress={support.onReport} testID="pickup-report" />
+          ) : null}
         </>
       ) : null}
     </Screen>

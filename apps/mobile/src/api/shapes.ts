@@ -56,6 +56,8 @@ import type {
   PickupCodeReissue,
   ProContext,
   Purchase,
+  SupportCase,
+  SupportCasePage,
   Redemption,
   ReviewCreate,
   ShopTypeList,
@@ -188,6 +190,10 @@ export type PickupCodeBody = Static<typeof PickupCode>;
 export type PickupCodeReissueBody = Static<typeof PickupCodeReissue>;
 export type PurchaseBody = Static<typeof Purchase>;
 export type MyReviewBody = Static<typeof MyReview>;
+/** Slice 10 (B30): the buyer's support cases. */
+export type SupportCaseBody = Static<typeof SupportCase>;
+export type SupportCasePageBody = Static<typeof SupportCasePage>;
+export type SupportCaseSummaryBody = SupportCasePageBody["items"][number];
 export type ReviewCreateBody = Static<typeof ReviewCreate>;
 /** Slice 8b (M16, M17): the branch's purchases, one at the counter, and the handover sent (a request:
  * checked at compile time, not by a guard). */
@@ -1519,6 +1525,90 @@ export const isPurchase = (value: unknown): value is PurchaseBody =>
   (value.state === "collected" ? isReceipt(value.receipt) : isOptional(value.receipt, isReceipt)) &&
   isOptional(value.review, isMyReview) &&
   typeof value.reviewable === "boolean" &&
+  isInstant(value.server_time);
+
+// Stage 2, slice 10: the buyer's support cases (B30; spec §14, §17; T7, T9, T13, T14).
+
+const isCaseKind = oneOf("pickup_problem", "purchase_problem", "deletion_request", "other");
+const isCaseState = oneOf("open", "in_review", "resolved", "appealed");
+
+/** What a case is about: its type, the reference the buyer holds, the product's title, the branch. */
+const isCaseSubject = (value: unknown) =>
+  isObject(value) &&
+  oneOf("reservation", "purchase", "intent")(value.type) &&
+  isText(value.id) &&
+  isOptional(value.reference, (one) => typeof one === "string" && RESERVATION_REFERENCE.test(one)) &&
+  typeof value.title === "string" &&
+  isOptional(value.branch, isBranchRef);
+
+/** One step of the history the buyer reads; Studio's internal steps are refused, never shown. */
+const isCaseStep = (value: unknown) =>
+  isObject(value) &&
+  oneOf(
+    "opened",
+    "evidence_added",
+    "buyer_message",
+    "taken",
+    "support_message",
+    "resolved",
+    "appealed",
+    "appeal_answered",
+  )(value.kind) &&
+  isInstant(value.at) &&
+  isOptional(value.text, (one) => typeof one === "string") &&
+  isOptional(value.photos, (one) => isWhole(one, 0));
+
+const isCaseMoney = (value: unknown) =>
+  isObject(value) &&
+  isWhole(value.paid_online_xof, 0) &&
+  isWhole(value.paid_at_counter_xof, 0) &&
+  isWhole(value.refund_due_xof, 0);
+
+const isCaseResolution = (value: unknown) =>
+  isObject(value) &&
+  oneOf("hold_lifted", "reservation_cancelled", "closed")(value.outcome) &&
+  typeof value.message === "string" &&
+  isInstant(value.decided_at) &&
+  isOptional(value.new_deadline, isInstant) &&
+  isOptional(value.money, isCaseMoney);
+
+const isCaseAppeal = (value: unknown) =>
+  isObject(value) &&
+  typeof value.statement === "string" &&
+  isInstant(value.sent_at) &&
+  isOptional(value.answer, (one) => typeof one === "string") &&
+  isOptional(value.answered_at, isInstant);
+
+const isCaseHead = (value: unknown): value is Record<string, unknown> =>
+  isObject(value) &&
+  isText(value.id) &&
+  typeof value.reference === "string" &&
+  RESERVATION_REFERENCE.test(value.reference) &&
+  isCaseKind(value.kind) &&
+  isCaseState(value.state) &&
+  isOptional(value.subject, isCaseSubject) &&
+  typeof value.on_hold === "boolean" &&
+  isInstant(value.opened_at) &&
+  isInstant(value.updated_at);
+
+/** `GET /v1/support-cases/{id}`, and every write's answer (B30): a resolved case has its resolution,
+ * an appealed one its appeal too; a case without them can't say what was decided, so it's refused. */
+export const isSupportCase = (value: unknown): value is SupportCaseBody =>
+  isCaseHead(value) &&
+  typeof value.statement === "string" &&
+  Array.isArray(value.evidence) &&
+  isListOf(value.history, isCaseStep) &&
+  (value.state === "resolved" || value.state === "appealed"
+    ? isCaseResolution(value.resolution)
+    : isOptional(value.resolution, isCaseResolution)) &&
+  (value.state === "appealed" ? isCaseAppeal(value.appeal) : isOptional(value.appeal, isCaseAppeal)) &&
+  isInstant(value.server_time);
+
+/** `GET /v1/me/support-cases`: the buyer's cases, those not resolved first. */
+export const isSupportCasePage = (value: unknown): value is SupportCasePageBody =>
+  isObject(value) &&
+  isListOf(value.items, isCaseHead) &&
+  isOptionalText(value.next_cursor) &&
   isInstant(value.server_time);
 
 // Stage 2, slice 8b: the counter (M16, M17; spec §14; T1, T13, T20, T25).

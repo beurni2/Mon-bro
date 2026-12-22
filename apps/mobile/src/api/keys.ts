@@ -99,6 +99,14 @@ export const keys = {
   /** Slice 8c (B23 / Déjà remis, B24): the buyer's purchase, its receipt and review
    * (src/api/receipt.ts `ownPurchase`): memory only (T14). */
   purchase: (purchaseId: string) => ["purchase", purchaseId] as const,
+  /** Slice 10 (B30): one of the buyer's support cases, and their list (src/api/support.ts): what they
+   * wrote, and what was decided. Memory only (T14). */
+  supportCase: (caseId: string) => ["support-case", caseId] as const,
+  supportCases: () => ["support-cases"] as const,
+  /** Slice 10 (F51's « garder le brouillon »): what was written about a reservation or a purchase and not
+   * sent, with its photo's upload, kept when the form closes: memory only, emptied with the cache at
+   * sign-out. */
+  caseDraft: (aboutId: string) => ["case-draft", aboutId] as const,
   /** An upload's ticket holds its signed URL: never persisted (T14). */
   upload: (uploadId: string) => ["upload", uploadId] as const,
 };

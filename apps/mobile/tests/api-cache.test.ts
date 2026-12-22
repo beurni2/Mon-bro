@@ -165,6 +165,11 @@ test("PERSISTED lists whole key shapes: the account's own lists and the market's
     keys.pickupCode("res-1"),
     ["pickup-code"],
     keys.purchase("pur-1"),
+    // Slice 10: a support case, their list and what's written and not sent, memory only
+    // (src/api/support.ts, src/requests/CaseFormFlow.tsx).
+    keys.supportCase("cas-1"),
+    keys.supportCases(),
+    keys.caseDraft("res-1"),
     ["purchase"],
     ["thread"],
     ["my-intents", "int-1"],

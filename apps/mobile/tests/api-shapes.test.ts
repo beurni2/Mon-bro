@@ -60,6 +60,8 @@ import {
   isPickupCodeReissue,
   isPurchase,
   isMyReview,
+  isSupportCase,
+  isSupportCasePage,
   isBranchPurchasePage,
   isBranchPurchase,
   isIntentGuidance,
@@ -69,6 +71,7 @@ import {
   isVoiceTicket,
   isVoiceTranscript,
 } from "../src/api/shapes.ts";
+import { ownCase } from "../src/api/support.ts";
 
 type Content = { examples?: Record<string, { value: unknown }> };
 type Operation = { operationId?: string; responses?: Record<string, { content?: Record<string, Content> }> };
@@ -916,6 +919,42 @@ test("a purchase's review and the review made are read as the contract gives the
   expect(isMyReview({ ...review, response: { text: "Merci" } })).toBe(false);
   expect(isMyReview({ ...review, text: undefined, response: undefined })).toBe(true);
   expect(isPurchase({ ...reviewed, review: { ...review, service: 6 } })).toBe(false);
+});
+
+test("the buyer's support cases are read as the contract gives them; one that can't say what was decided, or a step Studio keeps to itself, is refused (app/st2-support)", () => {
+  const all = ["createSupportCase", "getSupportCase", "addSupportCaseMessage", "appealSupportCase"].flatMap(
+    (operation) => examples(operation),
+  ) as Record<string, unknown>[];
+  expect(all.length).toBeGreaterThan(3);
+  for (const value of all) expect(isSupportCase(value)).toBe(true);
+  const pages = examples("listMySupportCases");
+  expect(pages.length).toBeGreaterThan(0);
+  for (const value of pages) expect(isSupportCasePage(value)).toBe(true);
+  const resolved = all.find((one) => one.state === "resolved") as Record<string, unknown>;
+  const resolution = resolved.resolution as Record<string, unknown>;
+  expect(isSupportCase({ ...resolved, resolution: undefined })).toBe(false);
+  expect(isSupportCase({ ...resolved, resolution: { ...resolution, outcome: "refunded" } })).toBe(false);
+  expect(
+    isSupportCase({
+      ...resolved,
+      resolution: { ...resolution, money: { ...(resolution.money as object), refund_due_xof: 0.5 } },
+    }),
+  ).toBe(false);
+  const appealed = all.find((one) => one.state === "appealed") as Record<string, unknown>;
+  expect(isSupportCase({ ...appealed, appeal: undefined })).toBe(false);
+  const history = resolved.history as Record<string, unknown>[];
+  expect(isSupportCase({ ...resolved, history: [...history, { kind: "note", at: resolved.opened_at }] })).toBe(false);
+  for (const field of ["id", "reference", "kind", "state", "statement", "on_hold", "opened_at", "server_time"])
+    expect([field, isSupportCase({ ...resolved, [field]: undefined })]).toEqual([field, false]);
+  expect(isSupportCase({ ...resolved, subject: undefined })).toBe(true);
+  expect(isSupportCase({ ...resolved, something_new: 1 })).toBe(true);
+  // What the app keeps of it: how many photos, never an address (T14).
+  const signed = all.find((one) => Array.isArray(one.evidence) && one.evidence.length > 0) as Parameters<
+    typeof ownCase
+  >[0];
+  const kept = ownCase(signed);
+  expect(kept.photos).toBe(1);
+  expect(JSON.stringify(kept)).not.toContain("https://");
 });
 
 test("the branch's purchases, one at the counter and its handover are read as the contract gives them; one missing what M16 or M17 shows is refused (app/st2-counter)", () => {

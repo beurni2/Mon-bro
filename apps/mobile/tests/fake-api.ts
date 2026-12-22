@@ -274,6 +274,8 @@ export const world: {
    * not review (FQ87: someone who worked at the shop). */
   reviews: Record<string, Record<string, unknown>>;
   notReviewable: string[];
+  /** Slice 10 (B30): the buyer's support cases, the newest last. */
+  cases: FakeCase[];
   /** Stage 2A slice 3 (B05): whether the guidance serves (AI_UNAVAILABLE when off, as on `dev`
    * before the api lane's slice 2, so Stage 2's tests see B05 as before), the buyer's session as the
    * server keeps it, the answers a test lines up for the next messages (`understoodTurn` when none),
@@ -352,6 +354,7 @@ export const world: {
   reservedWarranty: {},
   reviews: {},
   notReviewable: [],
+  cases: [],
   guidance: { on: false, session: null, next: [], afterTaps: [] },
   selection: { on: false, session: null, next: [], afterTaps: [] },
   offerGuide: { on: false, session: null, next: [] },
@@ -2504,6 +2507,169 @@ const threadIdOf = (intentId: string, branchId: string) => {
   return one ? { thread_id: one.id } : {};
 };
 
+// Slice 10 (B30): the buyer's support cases (the api lane's PR #180; services/api/src/support-cases.ts).
+
+type FakeEvent = { kind: string; at: string; text?: string; photos?: number };
+export type FakeCase = {
+  id: string;
+  reference: string;
+  kind: string;
+  state: "open" | "in_review" | "resolved" | "appealed";
+  subject?: { type: string; id: string; reference: string; title: string; branch: unknown };
+  statement: string;
+  evidence: string[];
+  on_hold: boolean;
+  history: FakeEvent[];
+  resolution?: Record<string, unknown>;
+  appeal?: Record<string, unknown>;
+  opened_at: string;
+  updated_at: string;
+};
+/** The signed address of an evidence photo, which nothing on the phone may keep (T14). */
+export const EVIDENCE_SENTINEL = "evidence-sentinel";
+
+const servedCase = (one: FakeCase) => ({
+  ...one,
+  evidence: one.evidence.map((id) => ({
+    id,
+    url: `https://${STORAGE}/object/sign/private/${id}?token=${EVIDENCE_SENTINEL}`,
+    url_expires_at: new Date(Date.parse(world.intentTime) + 3_600_000).toISOString(),
+  })),
+  server_time: world.intentTime,
+});
+
+/** A case as the server would have opened it about one of the buyer's reservations, held by it, or as a
+ * test plants it. */
+export function supportCase(about: FakeReservation, more: Partial<FakeCase> = {}): FakeCase {
+  const n = world.cases.length + 1;
+  const statement = more.statement ?? "Le produit présenté ne correspond pas à l’offre.";
+  const one: FakeCase = {
+    id: `cas_${String(n)}`,
+    reference: `C2X${"LMNPQRSTUV"[n % 10] ?? "L"}-9PDF`,
+    kind: "pickup_problem",
+    state: "open",
+    subject: {
+      type: "reservation",
+      id: about.id,
+      reference: about.reference,
+      title: (about.product as { variant: { title: string } }).variant.title,
+      branch: about.branch,
+    },
+    statement,
+    evidence: [],
+    on_hold: true,
+    history: [{ kind: "opened", at: world.intentTime, text: statement }],
+    opened_at: world.intentTime,
+    updated_at: world.intentTime,
+    ...more,
+  };
+  world.cases.push(one);
+  if (one.on_hold) about.on_hold = true;
+  return one;
+}
+
+/** An evidence upload the case may take: the buyer's own, for a case, ready, in no other case. */
+function evidenceRefusal(ids: readonly string[]): Response | null {
+  const param = "photo_upload_ids";
+  for (const id of ids) {
+    const upload = world.uploads.get(id);
+    if (upload?.purpose !== "case_evidence" || world.cases.some((one) => one.evidence.includes(id)))
+      return refusal(404, "NOT_FOUND", { param });
+    if (upload.status !== "ready") return refusal(409, "MEDIA_NOT_READY", { param });
+  }
+  return null;
+}
+
+function casesAnswer(method: string, path: string, body: unknown): Response | null {
+  if (method === "GET" && path === "/v1/me/support-cases") {
+    const items = [...world.cases]
+      .reverse()
+      .sort((a, b) => Number(a.state === "resolved") - Number(b.state === "resolved"))
+      .map(({ id, reference, kind, state, subject, on_hold, opened_at, updated_at }) => ({
+        id,
+        reference,
+        kind,
+        state,
+        ...(subject ? { subject } : {}),
+        on_hold,
+        opened_at,
+        updated_at,
+      }));
+    return json(200, { items, server_time: world.intentTime });
+  }
+  const sent = (body ?? {}) as Record<string, unknown>;
+  const photos = Array.isArray(sent.photo_upload_ids) ? (sent.photo_upload_ids as string[]) : [];
+  const words = (value: unknown) =>
+    typeof value === "string" && /^\S(?:[\s\S]*\S)?$/u.test(value) && value.length <= 1000;
+  if (method === "POST" && path === "/v1/support-cases") {
+    const { kind, subject } = sent as { kind: string; subject?: { type: string; id: string } };
+    if (!words(sent.statement)) return refusal(422, "INVALID_REQUEST", { param: "statement" });
+    const about = world.reservations.find((one) =>
+      subject?.type === "purchase" ? one.purchase_id === subject.id : one.id === subject?.id,
+    );
+    if (!subject || !about) return refusal(404, "NOT_FOUND", { param: "subject" });
+    if (kind !== (subject.type === "purchase" ? "purchase_problem" : "pickup_problem"))
+      return refusal(422, "INVALID_REQUEST", { param: "subject" });
+    const refused = evidenceRefusal(photos);
+    if (refused) return refused;
+    const theirs = world.cases.filter((one) => one.subject?.id === subject.id);
+    const state = servedReservation(about).state;
+    if (
+      subject.type === "purchase"
+        ? state !== "collected" || theirs.some((one) => one.state !== "resolved")
+        : state !== "reserved" || about.on_hold
+    )
+      return refusal(409, "STATE_CONFLICT");
+    const made = supportCase(about, {
+      kind,
+      statement: sent.statement as string,
+      evidence: photos,
+      on_hold: subject.type === "reservation",
+      history: [
+        {
+          kind: "opened",
+          at: world.intentTime,
+          text: sent.statement as string,
+          ...(photos.length > 0 ? { photos: photos.length } : {}),
+        },
+      ],
+    });
+    if (made.subject) made.subject = { ...made.subject, type: subject.type, id: subject.id };
+    return json(201, servedCase(made));
+  }
+  const one = /^\/v1\/support-cases\/([^/]+)(\/messages|\/appeal)?$/u.exec(path);
+  if (!one) return null;
+  const found = world.cases.find((it) => it.id === one[1]);
+  if (!found) return refusal(404, "NOT_FOUND");
+  if (method === "GET" && one[2] === undefined) return json(200, servedCase(found));
+  if (method !== "POST") return null;
+  if (one[2] === "/messages") {
+    if (sent.text !== undefined && !words(sent.text)) return refusal(422, "INVALID_REQUEST", { param: "text" });
+    if (sent.text === undefined && photos.length === 0) return refusal(422, "INVALID_REQUEST", { param: "text" });
+    const refused = evidenceRefusal(photos);
+    if (refused) return refused;
+    if (found.state === "resolved") return refusal(409, "STATE_CONFLICT");
+    found.evidence = [...found.evidence, ...photos];
+    found.history = [
+      ...found.history,
+      {
+        kind: sent.text === undefined ? "evidence_added" : "buyer_message",
+        at: world.intentTime,
+        ...(sent.text === undefined ? {} : { text: sent.text as string }),
+        ...(photos.length > 0 ? { photos: photos.length } : {}),
+      },
+    ];
+  } else {
+    if (!words(sent.statement)) return refusal(422, "INVALID_REQUEST", { param: "statement" });
+    if (found.state !== "resolved" || found.appeal) return refusal(409, "STATE_CONFLICT");
+    found.state = "appealed";
+    found.appeal = { statement: sent.statement, sent_at: world.intentTime };
+    found.history = [...found.history, { kind: "appealed", at: world.intentTime, text: sent.statement as string }];
+  }
+  found.updated_at = world.intentTime;
+  return json(201, servedCase(found));
+}
+
 // Slice 6c (B09, M06): the private threads (the api lane's PR #158; docs/plans/stage-2-threads.md).
 
 /** What a thread or a message must never show, planted in every answer about one (FQ48, T9). */
@@ -3790,6 +3956,7 @@ export function answer(
     offersAnswer(method, path, ifMatch, body) ??
     theirOffersAnswer(method, path, query, ifMatch) ??
     reservationsAnswer(method, path, query, ifMatch, body) ??
+    casesAnswer(method, path, body) ??
     threadsAnswer(method, path, query, body) ??
     leadsAnswer(method, path, query) ??
     voiceAnswer(method, path, body) ??
@@ -3903,6 +4070,7 @@ export async function installFakeApi(): Promise<void> {
   world.reservedWarranty = {};
   world.reviews = {};
   world.notReviewable = [];
+  world.cases = [];
   world.guidance = { on: false, session: null, next: [], afterTaps: [] };
   world.selection = { on: false, session: null, next: [], afterTaps: [] };
   world.offerGuide = { on: false, session: null, next: [] };
@@ -3989,6 +4157,7 @@ export function removeFakeApi(): void {
     session.access_token,
     session.refresh_token,
     "ticket-sentinel",
+    EVIDENCE_SENTINEL,
     PICKUP_CODE,
     REISSUED_CODE,
   ]);
