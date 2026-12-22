@@ -41,14 +41,20 @@ export function packWord(pack: Pack): string {
 /** The first letter up, for a value standing alone in a row ("Sac de 25 kg"). */
 export const capitalized = (text: string): string => text.charAt(0).toLocaleUpperCase("fr") + text.slice(1);
 
-/** A variant's line under its product's name: its brand or grade, its specs, then its pack ("Marque
- * du Marché · sac de 25 kg"), as F33 writes it; a single item with no pack to name says none. */
-export function variantLine(variant: Pick<VariantBody, "brand" | "grade" | "pack" | "specs">): string {
+/** A variant as its card is headed: its product with its brand or grade ("Riz parfumé · Marque du
+ * Marché"), and under it its specs, then its pack ("Grain long · sac de 25 kg"), as F23 of handoff 4's
+ * part 6 writes them; a single item with no pack to name says none. */
+export function variantHead(variant: Pick<VariantBody, "product_name" | "brand" | "grade" | "pack" | "specs">): {
+  title: string;
+  line: string;
+} {
   const { pack } = variant;
   const named = pack.count > 1 || pack.container !== undefined || pack.size !== undefined;
-  return [variant.brand ?? variant.grade, ...variant.specs.map((spec) => spec.value), named ? packWord(pack) : null]
-    .filter((part): part is string => typeof part === "string" && part !== "")
-    .join(" · ");
+  const line = [...variant.specs.map((spec) => spec.value), ...(named ? [packWord(pack)] : [])].filter(Boolean);
+  return {
+    title: [variant.product_name, variant.brand ?? variant.grade].filter(Boolean).join(" · "),
+    line: capitalized(line.join(" · ")),
+  };
 }
 
 export type ProposalStatus = ProposalBody["status"];

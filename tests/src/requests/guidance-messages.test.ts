@@ -16,6 +16,7 @@ import { randomUUID } from "node:crypto";
 import type { LightMyRequestResponse } from "fastify";
 import {
   fakeEmbedding,
+  fakeLanguage,
   fakeVector,
   ensureAiPurge,
   MONTHLY_LIMIT_USD_MICROS,
@@ -788,6 +789,80 @@ describe("Studio's vocabulary in the buyer's words (docs/plans/stage-2a-studio-a
   });
 });
 
+describe("a message that found nothing (docs/plans/stage-2a-studio-ai.md section 4; FQ94; ai §17; T8, T68)", () => {
+  /** A category offered with nothing published in it, by its own word. */
+  let fan: string;
+  let fans: string;
+
+  /** What's counted of the searches made in the fans' category, once whatever was left to count is. */
+  async function counted() {
+    await kit.app.settled();
+    return kit.sql<{ term: string | null; accounts: number }[]>`
+      SELECT t.term, count(*)::int AS accounts FROM app.unmet_term t JOIN app.unmet_search u ON u.term_key = t.key
+      WHERE t.category_id = ${fans} GROUP BY t.key ORDER BY accounts, t.term COLLATE "C"`;
+  }
+  /** Every search counted, whatever its category. */
+  async function all(): Promise<number> {
+    await kit.app.settled();
+    const [row] = await kit.sql<{ n: number }[]>`SELECT count(*)::int AS n FROM app.unmet_search`;
+    return row?.n ?? 0;
+  }
+
+  beforeAll(async () => {
+    fan = word("v");
+    fans = await catalog.category(`Ventilateurs ${fan}`);
+  });
+
+  it("is counted once under the category its words bring, a replay never, its words kept from the third account", async () => {
+    const me = await shopper();
+    const open = await started(me);
+    const key = randomUUID();
+    const text = `Bonjour, je cherche un ${fan} sur pied, ${String(BUDGET)} F CFA maximum`;
+    const first = await say(me, idOf(open), { text }, 1, key);
+    expect(first.statusCode, first.body).toBe(201);
+    expect(candidateIds(first.json<Json>())).toEqual([]);
+    expect(await counted()).toEqual([{ term: null, accounts: 1 }]);
+    const before = await all();
+    expect((await say(me, idOf(open), { text }, 1, key)).body).toBe(first.body);
+    expect((await say(me, idOf(open), { text: `un ${fan}` }, 1)).statusCode).toBe(409);
+    // The category said again, and later words that bring none: the same search still.
+    const again = await said(me, first.json<Json>(), `Un ${fan} sur pied`);
+    await said(me, again, "Pour ma mère, le plus grand");
+    expect(await all()).toBe(before);
+    for (const other of [await shopper(), await shopper()]) {
+      await said(other, await started(other), `Un ${fan} sur pied`);
+    }
+    expect(await counted()).toEqual([{ term: `${fan} sur pied`, accounts: 3 }]);
+  });
+
+  it("counts nothing of words that bring no category: a name, a budget, a yes, or a product nobody knows", async () => {
+    const me = await shopper();
+    const before = await all();
+    let open = await started(me);
+    for (const text of [`Une ${word("z")} solaire`, "Je m'appelle Awa Traoré", "Cent vingt mille francs", "Oui"]) {
+      open = await said(me, open, text);
+      expect(terms(open)["category"], text).toBeUndefined();
+    }
+    expect(await all()).toBe(before);
+  });
+
+  it("counts nothing when something published answers, a category waits for a tap or the model fails", async () => {
+    const before = await all();
+    const found = await shopper();
+    expect(candidateIds(await said(found, await started(found), `Un ${named}`))).not.toEqual([]);
+    const guessing = await shopper();
+    kit.language.script(JSON.stringify({ category: { id: fans, source: "inferred" }, next: "retrieve_matches" }));
+    expect(terms(await said(guessing, await started(guessing), `Un ${word("z")}`))["category"]).toMatchObject({
+      confirmation_required: true,
+    });
+    kit.language.script("rien", "rien");
+    expect(step(await said(guessing, await started(guessing), `Un ${fan}`))["reason"]).toBe("model_invalid");
+    kit.language.script({ fail: "error" });
+    expect(codeOf(await say(guessing, idOf(await started(guessing)), { text: `Un ${fan}` }, 1))).toBe("AI_UNAVAILABLE");
+    expect(await all()).toBe(before);
+  });
+});
+
 describe("the words' search by meaning (part 3 of docs/plans/stage-2a-retrieval.md; ai §6.2, §6.3)", () => {
   /** Words that name `lexical` alone, by a word of its title, and no other entry. */
   let near: string;
@@ -1070,7 +1145,13 @@ describe("the `ai.purge` job (0039; ai §4.1, §15.1; T1, T55)", () => {
       return { id: row.id, kind: "ai.purge", subjectId: PURGE_SUBJECT, claim: row.claims, attempt: 1, crashes: 0 };
     };
     try {
-      const deps = { sql: kit.sql, clock: kit.clock, storage: kit.storage, embedding: fakeEmbedding() };
+      const deps = {
+        sql: kit.sql,
+        clock: kit.clock,
+        storage: kit.storage,
+        language: fakeLanguage(),
+        embedding: fakeEmbedding(),
+      };
       kit.clock.advance(25 * HOUR_MS);
       const [before] = await kit.sql<
         { updated_at: Date }[]

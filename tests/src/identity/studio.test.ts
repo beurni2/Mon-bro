@@ -272,6 +272,36 @@ describe("verifying the second factor (T21)", () => {
     expect((await second(token, kit.totp(secret), installation)).json<Json>()["code"]).toBe("UNAUTHENTICATED");
   });
 
+  it("gives each operator their own name in Studio's overview, and none before the account has one", async () => {
+    const staff = [
+      { name: "Ben Ouédraogo", role: "admin" },
+      { name: "Debby", role: "support" },
+      { name: "Rasmané", role: "finance" },
+    ] as const;
+    const named: { readonly name: string; readonly access: string }[] = [];
+    for (const { name, role } of staff) {
+      const number = kit.number();
+      const secret = await kit.enrolledStaff(number, role);
+      const installation = kit.installation();
+      const { token } = await kit.studioToken(number, installation);
+      const signedIn = await second(token, kit.totp(secret), installation);
+      const access = signedIn.json<{ session: Json }>().session["access_token"] as string;
+      const before = (await kit.get("/v1/studio/overview", access)).json<Json>();
+      expect(before).toMatchObject({ viewer_roles: [role] });
+      expect(before).not.toHaveProperty("viewer_display_name");
+      await kit.sql`
+        UPDATE app.app_user SET display_name = ${name}
+        WHERE id = (SELECT user_id FROM app.user_phone WHERE phone_e164 = ${number})`;
+      const after = (await kit.get("/v1/studio/overview", access)).json<Json>();
+      expect(after).toEqual({ ...before, viewer_display_name: name, server_time: after["server_time"] });
+      named.push({ name, access });
+    }
+    for (const { name, access } of named) {
+      const overview = (await kit.get("/v1/studio/overview", access)).json<Json>();
+      expect(overview["viewer_display_name"]).toBe(name);
+    }
+  });
+
   it("takes no code twice in its time step, even at another sign-in", async () => {
     const staff = kit.number();
     const secret = await kit.enrolledStaff(staff);

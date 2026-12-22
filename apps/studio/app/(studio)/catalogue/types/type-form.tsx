@@ -24,6 +24,7 @@ import { StatusPanel } from "../../status.tsx";
 import { sendWith } from "../produits/[id]/flow.tsx";
 import { createTypeStep, saveTypeStep } from "./actions.ts";
 import type { CreateState, SaveState, TypeProblem } from "./steps.ts";
+import { TypeNote } from "./type-note.tsx";
 
 export interface CategoryChoice {
   readonly id: string;
@@ -117,16 +118,16 @@ function NameField({
         maxLength={TYPE_NAME_MAX + 20}
         autoComplete="off"
         aria-invalid={refused !== null}
-        aria-describedby="help-name error-name"
+        aria-describedby="error-name help-name"
         onChange={(event) => {
           onChange(event.target.value);
         }}
       />
-      <p id="help-name" className="secondary">
-        {t("catalog.shopTypes.nameHelp")}
-      </p>
       <p id="error-name" className="field-error">
         {refused}
+      </p>
+      <p id="help-name" className="secondary">
+        {t("catalog.shopTypes.nameHelp")}
       </p>
     </div>
   );
@@ -151,13 +152,10 @@ function CategoriesField({
     ...unknown.map((id) => ({ id, path: t("catalog.shopTypes.unknownCategory", { id }) })),
   ];
   return (
-    <fieldset className="choices" aria-describedby="categories-help categories-error">
+    <fieldset className="choices" aria-describedby="categories-error categories-help">
       <legend id="categories-legend" className="card-lead" tabIndex={-1}>
         {t("catalog.shopTypes.categories")}
       </legend>
-      <p id="categories-help" className="secondary">
-        {t("catalog.shopTypes.categoriesHelp")}
-      </p>
       {choices.map((category) => (
         <label key={category.id} className="choice">
           <input
@@ -174,6 +172,9 @@ function CategoriesField({
       ))}
       <p id="categories-error" className="field-error">
         {refused}
+      </p>
+      <p id="categories-help" className="secondary">
+        {t("catalog.shopTypes.categoriesHelp")}
       </p>
     </fieldset>
   );
@@ -221,6 +222,7 @@ function ProblemPanel({
       return (
         <StatusPanel
           tone="critical"
+          icon="clock"
           title={t("catalog.shopTypes.unknownTitle")}
           role="alert"
           titleId="problem-title"
@@ -233,6 +235,7 @@ function ProblemPanel({
       return (
         <StatusPanel
           tone="critical"
+          icon="warning"
           title={t("catalog.shopTypes.failedTitle")}
           role="alert"
           titleId="problem-title"
@@ -249,6 +252,7 @@ function ProblemPanel({
       return (
         <StatusPanel
           tone="neutral"
+          icon="info"
           title={t("catalog.shopTypes.unchangedTitle")}
           role="status"
           titleId="problem-title"
@@ -261,6 +265,7 @@ function ProblemPanel({
       return (
         <StatusPanel
           tone="critical"
+          icon="warning"
           title={t("catalog.shopTypes.goneTitle")}
           role="alert"
           titleId="problem-title"
@@ -278,6 +283,7 @@ function ProblemPanel({
       return (
         <StatusPanel
           tone="critical"
+          icon="warning"
           title={t("catalog.shopTypes.changedTitle")}
           role="alert"
           titleId="problem-title"
@@ -314,6 +320,7 @@ function ProblemPanel({
       return (
         <StatusPanel
           tone="critical"
+          icon="warning"
           title={t("catalog.shopTypes.failedTitle")}
           role="alert"
           titleId="problem-title"
@@ -488,13 +495,10 @@ export function EditTypeForm({
           setValues((before) => ({ ...before, categoryIds: toggled(before.categoryIds, id, on) }));
         }}
       />
-      <fieldset className="choices" aria-describedby="families-help families-error">
+      <fieldset className="choices" aria-describedby="families-error families-help">
         <legend id="families-legend" className="card-lead" tabIndex={-1}>
           {t("catalog.shopTypes.families")}
         </legend>
-        <p id="families-help" className="secondary">
-          {t("catalog.shopTypes.familiesHelp")}
-        </p>
         {shown.length === 0 ? <p className="secondary">{t("catalog.shopTypes.noFamily")}</p> : null}
         {shown.map((family) => (
           <FamilyBox
@@ -506,6 +510,9 @@ export function EditTypeForm({
         ))}
         <p id="families-error" className="field-error">
           {familiesRefused}
+        </p>
+        <p id="families-help" className="secondary">
+          {t("catalog.shopTypes.familiesHelp")}
         </p>
       </fieldset>
       {found === null ? null : (
@@ -551,7 +558,9 @@ export function EditTypeForm({
   );
 }
 
-/** A new type: its name, its categories and the reason; its families are added on its page. */
+/** A new type: its name, its categories and the reason; its families are added on its page. Part 7's
+ * F43: the fields in their card, the actions and what a type does beside it, under it on a narrow
+ * screen. */
 export function NewTypeForm({
   categories,
   initial,
@@ -598,7 +607,7 @@ export function NewTypeForm({
         setSent(values);
         sendWith(act)(event);
       }}
-      className="card stack narrow-card"
+      className="stack"
       aria-labelledby="new-title"
       noValidate
     >
@@ -608,6 +617,7 @@ export function NewTypeForm({
       {state.problem === undefined ? null : state.problem.kind === "unreachable" ? (
         <StatusPanel
           tone="critical"
+          icon="clock"
           title={t("catalog.shopTypes.unknownTitle")}
           role="alert"
           titleId="problem-title"
@@ -630,49 +640,54 @@ export function NewTypeForm({
           {t("catalog.shopTypes.createUnknown")}
         </p>
       ) : null}
-      {invalid === undefined ? null : (
-        <p className="strong" role="status">
-          {t("catalog.shopTypes.fixFields")}
-        </p>
-      )}
-      <NameField
-        value={values.name}
-        refused={nameRefused}
-        onChange={(name) => {
-          setValues((before) => ({ ...before, name }));
-        }}
-      />
-      <CategoriesField
-        categories={categories}
-        checked={values.categoryIds}
-        refused={categoriesRefused}
-        onToggle={(id, on) => {
-          setValues((before) => ({ ...before, categoryIds: toggled(before.categoryIds, id, on) }));
-        }}
-      />
-      <div className="decision">
-        <ReasonField
-          label={t("catalog.shopTypes.reason")}
-          help={t("catalog.shopTypes.reasonHelp")}
-          missing={t("catalog.shopTypes.invalid.reasonMissing")}
-          placeholder={t("catalog.shopTypes.reasonPlaceholder")}
-          value={values.reason}
-          required
-          invalid={reasonInvalid}
-          onChange={(reason) => {
-            setValues((before) => ({ ...before, reason }));
-          }}
-          onBlur={() => {
-            setTouched(true);
-          }}
-        />
-        <div className="actions-row">
+      <div className="recordgrid">
+        <div className="card stack">
+          {invalid === undefined ? null : (
+            <p className="strong" role="status">
+              {t("catalog.shopTypes.fixFields")}
+            </p>
+          )}
+          <NameField
+            value={values.name}
+            refused={nameRefused}
+            onChange={(name) => {
+              setValues((before) => ({ ...before, name }));
+            }}
+          />
+          <CategoriesField
+            categories={categories}
+            checked={values.categoryIds}
+            refused={categoriesRefused}
+            onToggle={(id, on) => {
+              setValues((before) => ({ ...before, categoryIds: toggled(before.categoryIds, id, on) }));
+            }}
+          />
+          <div className="decision">
+            <ReasonField
+              label={t("catalog.shopTypes.reason")}
+              help={t("catalog.shopTypes.reasonHelp")}
+              missing={t("catalog.shopTypes.invalid.reasonMissing")}
+              placeholder={t("catalog.shopTypes.reasonPlaceholder")}
+              value={values.reason}
+              required
+              invalid={reasonInvalid}
+              onChange={(reason) => {
+                setValues((before) => ({ ...before, reason }));
+              }}
+              onBlur={() => {
+                setTouched(true);
+              }}
+            />
+          </div>
+        </div>
+        <div className="stack">
           <button type="submit" className="primary" disabled={pending}>
             {pending ? t("catalog.shopTypes.creating") : t("catalog.shopTypes.newButton")}
           </button>
-          <Link className="link-button" href="/catalogue/types" prefetch={false}>
+          <Link className="secondary-button wide-button" href="/catalogue/types" prefetch={false}>
             {t("catalog.shopTypes.back")}
           </Link>
+          <TypeNote />
         </div>
       </div>
     </form>

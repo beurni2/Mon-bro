@@ -75,7 +75,7 @@
 // Private offers' guidance (Stage 2A slice 5, part 2; docs/plans/stage-2a-merchant.md section 4): sessions on
 // the world's leads (`OfferSessions`), by the sales clerks of the branches that read them, in each state a
 // command meets, each id and draft for its maker alone, never another shop's (T10).
-import { randomInt, randomUUID } from "node:crypto";
+import { randomBytes, randomInt, randomUUID } from "node:crypto";
 import { runStaffCommand, type Clock } from "@monbro/api";
 import {
   FAKE_TRANSCRIPT,
@@ -219,6 +219,8 @@ export interface Sentinel {
   readonly visibleTo: readonly Role[];
   /** If given, the only operations whose answers those roles may read it in; elsewhere no one may. */
   readonly onlyIn?: readonly string[];
+  /** Operations whose answers `visibleTo`'s roles may not read it in: there, only `alsoTo`'s roles may. */
+  readonly exceptIn?: readonly string[];
   /** Further roles that may read it, each only in these operations' answers (a narrower audience), or several such. */
   readonly alsoTo?: Reading | readonly Reading[];
 }
@@ -529,6 +531,16 @@ export interface PlantedWorld extends World {
    * `updating`, for the admin's change.
    */
   readonly shopTypes: { readonly shown: string; readonly updating: string };
+  /**
+   * What the rows search and nothing published answers: a product's word, which holds no secret, and a
+   * person's name with a phone; and the terms the world wrote itself, for S13's list.
+   */
+  readonly unmet: {
+    readonly product: string;
+    readonly name: string;
+    readonly phone: string;
+    readonly written: readonly string[];
+  };
   /**
    * The photo library (S02 / Photothèque; ADR-046), each image uploaded by the world's admin, its
    * checked original in the fake Storage once ready: `uploading` (its file not arrived), `review`
@@ -1959,7 +1971,8 @@ export async function plantWorld(
    * Staff through the staff-grant script, with a planted name and, if asked, an enrolled secret. The
    * name is for `seenBy` alone, and only in `onlyIn`'s answers unless it's null: by default Studio's admin
    * in its list of operators (listStudioStaff, S14) and nowhere else; an operator named on a change
-   * (spec §19) is seen wherever the change is.
+   * (spec §19) is seen wherever the change is. `own` is the matrix's role that signs in as this person: that
+   * role alone reads the name in the overview (getStudioOverview, S01), which gives each operator their own.
    */
   async function makeStaff(
     role: "admin" | "support" | "finance",
@@ -1967,9 +1980,16 @@ export async function plantWorld(
     label: string,
     seenBy: readonly Role[] = ["studio.admin"],
     onlyIn: readonly string[] | null = ["listStudioStaff"],
+    own?: Role,
   ): Promise<{ phone: string; userId: string; secret: Buffer | undefined }> {
     const phone = signInNumber(`${label}'s number`);
-    const name = { ...nameSentinel(`${label}'s name`, seenBy), ...(onlyIn === null ? {} : { onlyIn }) };
+    const name = {
+      ...nameSentinel(`${label}'s name`, seenBy),
+      ...(onlyIn === null ? {} : { onlyIn }),
+      ...(own === undefined
+        ? {}
+        : { exceptIn: ["getStudioOverview"], alsoTo: { roles: [own], onlyIn: ["getStudioOverview"] } }),
+    };
     sentinels.push(phone, name);
     await runStaffCommand({ sql, clock }, "grant", phone.e164, role);
     const [row] = await sql<{ user_id: string }[]>`SELECT user_id FROM app.user_phone WHERE phone_e164 = ${phone.e164}`;
@@ -1993,14 +2013,16 @@ export async function plantWorld(
         role,
         // The admin applies the matrix's changes, so its name is on them, which the history's
         // readers see (GeographyChange.by; S01), in any of their answers; Studio's admin reads every
-        // operator's name in S14's list (listStudioStaff), and no other answer names finance (the
-        // default). Support's name is on the case steps it takes (slice 8), which support and admin read.
+        // operator's name in S14's list (listStudioStaff), and no other answer but its own overview names
+        // finance (the default). Support's name is on the case steps it takes (slice 8), which support and
+        // admin read.
         role === "studio.finance" ? ["studio.admin"] : ["studio.admin", "studio.support"],
         role === "studio.admin"
           ? null
           : role === "studio.support"
             ? ["listStudioStaff", ...STUDIO_CASE_READS, ...STUDIO_ACCOUNT_READS]
             : ["listStudioStaff"],
+        role,
       )
     ).userId;
   }
@@ -4801,6 +4823,41 @@ export async function plantWorld(
     }
   });
 
+  // S13's demand pages (ai §17; cat §13.3; FQ94; docs/plans/stage-2a-studio-ai.md section 4): this month, a
+  // term three accounts searched in the world's category, which Studio's admin and support read, one two
+  // accounts searched, which no one reads, and one report that a request isn't for the shop.
+  const searched = letters(5);
+  const tooFew = letters(5);
+  sentinels.push(
+    {
+      label: "a term three accounts searched in vain",
+      forms: [searched],
+      visibleTo: ["studio.admin", "studio.support"],
+      onlyIn: ["listStudioUnmetSearches"],
+    },
+    { label: "a term two accounts searched in vain", forms: [tooFew], visibleTo: [] },
+  );
+  const searchedName = nameSentinel("a person's name searched in vain", []);
+  const searchedPhone = phoneSentinel("a phone searched in vain");
+  sentinels.push(searchedName, searchedPhone);
+  await sql.begin(async (tx) => {
+    const now = await clock.sample(tx);
+    const day = new Date(Number(now.epochMicroseconds / 1000n)).toISOString().slice(0, 10);
+    for (const [term, accounts] of [
+      [searched, 3],
+      [tooFew, 2],
+    ] as const) {
+      const key = randomBytes(32);
+      await tx`
+        INSERT INTO app.unmet_term (key, month, category_id, term)
+        VALUES (${key}, ${`${day.slice(0, 7)}-01`}::date, ${category}, ${term})`;
+      for (let n = 0; n < accounts; n += 1) {
+        await tx`
+          INSERT INTO app.unmet_search (term_key, account, day) VALUES (${key}, ${randomBytes(32)}, ${day}::date)`;
+      }
+    }
+  });
+
   /** A person role's account. */
   function personId(role: PersonRole): string {
     if (role === "buyer.owner") return owner;
@@ -5065,6 +5122,12 @@ export async function plantWorld(
     categories: { leaf, taken: subcategoryName, closed: closedCategory, underClosed, unpublished, saved, publishing },
     entries,
     shopTypes,
+    unmet: {
+      product: letters(8),
+      name: searchedName.name,
+      phone: searchedPhone.e164,
+      written: [searched, tooFew],
+    },
     images,
     async remove() {
       await removeAccounts(sql, phones, installations);

@@ -161,6 +161,12 @@ button[aria-disabled="true"] {
   font-weight: 700;
 }
 
+/* Words that wrap stay in the middle, on a link as on a button. */
+.primary,
+.secondary-button {
+  text-align: center;
+}
+
 .text-button {
   font-weight: 600;
 }
@@ -210,10 +216,7 @@ a.secondary-button {
   text-underline-offset: 3px;
 }
 
-/* F23's "Monter" on the first row and "Descendre" on the last stay focusable (aria-disabled), so they
-   read as disabled the same way. */
-.text-button:disabled,
-.text-button[aria-disabled="true"] {
+.text-button:disabled {
   color: var(--mon_bro-secondary);
   text-decoration: none;
 }
@@ -846,7 +849,13 @@ h3 {
   border-radius: var(--mon_bro-radius-control);
 }
 
-/* F47's badge, which names the environment on `dev` (handoff 2's check, D2). */
+/* The head's badges: the environment on `dev` (handoff 2's check, D2), then the viewer's access. */
+.head-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 .badge {
   display: inline-flex;
   align-items: center;
@@ -860,13 +869,22 @@ h3 {
   font-weight: 600;
 }
 
-/* F47's tiles: one per queue, with its count. auto-fill keeps F47's three columns' width. */
+/* S01's tiles (handoff 4's part 8, F01): one per queue, its pictogram beside its name, with its count,
+   then one per figure of the market. auto-fill keeps the frame's three columns' width. */
 .tiles {
   list-style: none;
   padding: 0;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr));
   gap: var(--mon_bro-space-4);
+}
+
+.tile-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+  color: var(--mon_bro-ink);
 }
 
 /* F23's reindex bar: forest on cream inside the card's hairline, the count beside it in words. */
@@ -908,31 +926,6 @@ h3 {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--mon_bro-space-4);
-}
-
-.figures {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr));
-  gap: var(--mon_bro-space-4);
-}
-
-/* Each figure's number sits at the foot of its column, so the three line up when a label wraps. */
-.figures div {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: var(--mon_bro-space-1);
-}
-
-.figures dt {
-  color: var(--mon_bro-secondary);
-}
-
-.figures dd {
-  font-size: var(--type-amount-size);
-  line-height: var(--type-amount-line-height);
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
 }
 
 /* States (ux §03; handoff 0's "12 / Retours d'état"): a left edge, control grey for a neutral state
@@ -1114,6 +1107,19 @@ h3 {
   font-weight: 700;
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+
+/* A case's rows in S04's queue (part 8's F09): each label above its value, both from the left. */
+.stacked-rows .row {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.stacked-rows .row dd {
+  margin-left: 0;
+  max-width: 100%;
+  text-align: left;
 }
 
 /* Left edges: critical for F28's and F29's warnings, forest for F30's change made, control grey for
@@ -1633,6 +1639,19 @@ h3 {
   min-height: 7rem;
 }
 
+/* F59's square over the editor's image choices, the image or its labelled box: as wide as its card, up
+   to the frame's 460 points. The box's least height would hold it wider than its card in large text. */
+.catalogphoto.square {
+  width: 100%;
+  max-width: 28.75rem;
+  min-height: 0;
+  aspect-ratio: 1;
+}
+
+.image-field > .photosquare {
+  max-width: 28.75rem;
+}
+
 .imagekind {
   display: inline-flex;
   padding: 1px 8px;
@@ -2041,10 +2060,15 @@ h3 {
   font: inherit;
 }
 
-/* F23's fixed key, unit and choice values: read, not typed, so on cream like the page, never
-   the surface of a field that takes typing. */
-.text-input:read-only {
+/* What the published version fixes (part 7's F36): read, not typed, so on cream like the page and in a
+   dashed box, never the surface of a field that takes typing. The attributes' own: a file's field and
+   a form's while it's sent are read-only to CSS too. */
+.attribute .text-input:read-only,
+.attribute .select-input:disabled {
+  border-style: dashed;
   background: var(--mon_bro-cream);
+  color: var(--mon_bro-ink);
+  opacity: 1;
 }
 
 .text-input.invalid,
@@ -2075,10 +2099,60 @@ h3 {
   padding: 0;
 }
 
-/* F23's attribute: a card around its fieldset, so the legend reads as the card's title. */
+/* A schema's attributes (part 7's F36 to F39): two cards a row once their section holds them, one
+   under the other before, or once the text grows (the query's rem follows the text's size). */
+.attributes {
+  container-type: inline-size;
+}
+
+.attribute-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--mon_bro-space-4);
+}
+
+@container (min-width: 56rem) {
+  .attribute-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* An attribute: a card around its fieldset, so the legend reads as the card's title. */
 .attribute > .fieldset {
   display: flex;
   flex-direction: column;
+  gap: var(--mon_bro-space-2);
+}
+
+.attribute legend {
+  font-size: var(--type-section-size);
+  line-height: var(--type-section-line-height);
+  font-weight: 700;
+}
+
+.attribute .checkline {
+  font-weight: 400;
+}
+
+/* "Monter", "Descendre" and "Retirer l’attribut": a third of the card each while they fit. */
+.attribute-moves {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mon_bro-space-2);
+  font-size: var(--type-secondary-size);
+  line-height: var(--type-secondary-line-height);
+}
+
+.attribute-moves > button {
+  flex: 1 1 min(8rem, 100%);
+  padding: 0 var(--mon_bro-space-2);
+}
+
+/* Two actions, half the width each while they fit (part 7's F36 and F38). */
+.halves {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
   gap: var(--mon_bro-space-2);
 }
 
@@ -2316,9 +2390,8 @@ td > .hold-tag {
   background: var(--mon_bro-cream);
 }
 
-/* An approved image offered as a choice (F27's form and the editor's image field, built from
-   components): its smallest derivative whole on the neutral ground, or the labelled box, beside its
-   id and what it shows. */
+/* An approved image offered as a choice (a withdrawal's replacement, the editor's image field): its
+   smallest derivative whole on the neutral ground, or the labelled box, beside its line. */
 .choicethumb,
 .photochoice .thumb {
   width: 64px;
@@ -2341,9 +2414,14 @@ td > .hold-tag {
   padding-block: var(--mon_bro-space-1);
 }
 
-/* F26's "Aperçus carrés · fond neutre": the original whole in a large square, and beside it, or under
-   it where they don't fit, the app's 80 and 48 points, each with its caption, which wraps rather
-   than overflow. */
+/* The editor's image field (part 7's F59). */
+.image-field {
+  gap: var(--mon_bro-space-2);
+}
+
+/* F26's "Aperçus carrés · fond neutre", at part 7's R04 and R05's sizes: the original whole in a
+   square of 320 points, and beside it, or under it where they don't fit, the app's 80 and 48, each
+   with its caption, which wraps rather than overflow. */
 .previewsquares {
   display: flex;
   flex-wrap: wrap;
@@ -2352,10 +2430,16 @@ td > .hold-tag {
 }
 
 .smallsquares {
-  display: grid;
-  gap: var(--mon_bro-space-3);
+  display: flex;
+  flex: 1 1 5rem;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--mon_bro-space-3) var(--mon_bro-space-5);
   min-width: 0;
-  max-width: 100%;
+}
+
+.smallsquares > .previewsquare {
+  flex: 0 1 7rem;
 }
 
 .previewsquare {
@@ -2375,7 +2459,7 @@ td > .hold-tag {
 }
 
 .preview-large {
-  flex: 0 1 15rem;
+  flex: 0 1 320px;
   min-width: 0;
 }
 
@@ -2389,6 +2473,117 @@ td > .hold-tag {
 
 .preview-thumb img {
   width: 48px;
+}
+
+/* An image's square on its own page (part 7's F50 to F53, F55): 320 points, as its derivative, in the
+   middle of its column; the labelled box as square. */
+.record-photo {
+  width: 320px;
+  max-width: 100%;
+  margin-inline: auto;
+}
+
+.record-photo > .catalogphoto {
+  aspect-ratio: 1;
+  min-height: 0;
+}
+
+/* The upload's file (part 7's F46): the browser's own field lies unseen over a button in French and
+   the file's name, so its picker, its focus and a file dropped on it stay the browser's. */
+.file-control {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mon_bro-space-2) var(--mon_bro-space-3);
+  padding: 11px;
+  border: 1px solid var(--mon_bro-control);
+  border-radius: var(--mon_bro-radius-control);
+  background: var(--mon_bro-surface);
+}
+
+/* A send taken up again: the field keeps its file, out of sight. */
+.field[hidden] {
+  display: none;
+}
+
+.file-control.invalid {
+  border: 2px solid var(--mon_bro-critical);
+  padding: 10px;
+}
+
+.file-control > input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.file-control > input:disabled {
+  cursor: default;
+}
+
+.file-control:has(input:focus-visible) {
+  outline: 2px solid var(--mon_bro-forest);
+  outline-offset: 2px;
+}
+
+/* A choice with a line of help under its words (part 7's F55, R04): its box stays on the first line. */
+.choice.helped {
+  align-items: flex-start;
+  padding-block: var(--mon_bro-space-2);
+}
+
+/* A revocation's replacements (part 7's F55, R06): each a box with its image under its words, 120
+   points; past a few, in a list of their own that scrolls under the search. */
+.replacement > .stack {
+  gap: var(--mon_bro-space-2);
+}
+
+.replacement .choicethumb,
+.replacement .thumb {
+  width: 120px;
+  height: 120px;
+}
+
+.replacement-list {
+  margin-block: var(--mon_bro-space-2);
+}
+
+.replacement-list > [role="status"]:not(:empty) {
+  padding: var(--mon_bro-space-2);
+}
+
+.replacement-list.long-list {
+  max-height: 360px;
+  overflow-y: auto;
+  padding: var(--mon_bro-space-1);
+  border: 1px solid var(--mon_bro-control);
+  border-radius: var(--mon_bro-radius-control);
+}
+
+@media (max-width: 959px) {
+  .replacement-list.long-list {
+    max-height: 420px;
+  }
+}
+
+/* A reason sent and still without an answer (part 7's F56): read, not typed. */
+.reason-field:read-only {
+  border-style: dashed;
+  background: var(--mon_bro-cream);
+}
+
+/* The entries an image shows on, a rule between them. */
+.plain-list.ruled {
+  gap: var(--mon_bro-space-2);
+}
+
+.plain-list.ruled > li + li {
+  border-top: 1px solid var(--hairline);
+  padding-top: var(--mon_bro-space-2);
 }
 
 /* S05's rows: a value, then the line that explains it (F10's result, an offer and its state). */

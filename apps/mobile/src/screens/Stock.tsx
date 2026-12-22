@@ -44,9 +44,9 @@ import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { TextField } from "../ui/TextField.tsx";
 import { color, font, hairline, touch } from "../ui/theme.ts";
-import { Txt } from "../ui/Txt.tsx";
-import { ProStalePanel, type ProStale } from "./Pro.tsx";
-import { CardHead, Dock, RoleLine, type CardView } from "./Products.tsx";
+import { Room, ROOM_MARGIN, Txt } from "../ui/Txt.tsx";
+import { Dock, ProStalePanel, RoleLine, type ProStale } from "./Pro.tsx";
+import { CardHead, type CardView } from "./Products.tsx";
 import { Offline, Problems, type Stopped } from "./Register.tsx";
 
 export type StockCounts = { on_hand: number; free: number; reserved: number; pooled: number; uncovered?: number };
@@ -270,6 +270,7 @@ function Movement({ movement, now }: { movement: MovementItem; now: Date }) {
         </Txt>
         <Txt variant="fine" style={stacked ? undefined : styles.units}>
           {movement.units}
+          <Room />
         </Txt>
       </View>
       <Txt variant="sub">{by}</Txt>
@@ -698,6 +699,6 @@ const styles = StyleSheet.create({
   moved: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
   // Two boxes of their own, as `Rows`: one only as wide as its words could lose its last on Android.
   reason: { flex: 3 },
-  units: { flex: 2, textAlign: "right" },
+  units: { flex: 2, textAlign: "right", marginRight: ROOM_MARGIN },
   inline: { flexDirection: "row", alignItems: "center", gap: 12 },
 });

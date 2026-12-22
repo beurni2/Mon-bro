@@ -76,6 +76,11 @@ export const READ_LIMITS = {
    * the account's one model call instead.
    */
   voice_recordings: { reads: 30, window: 10 * MINUTE },
+  /**
+   * The searches that found nothing counted for Studio (./ai/unmet.ts; FQ94), so one account can neither fill
+   * the table nor weigh on its numbers. Nobody is refused anything: past it, a search is only not counted.
+   */
+  unmet_searches: { reads: 50, window: 24 * 60 * MINUTE },
 } as const;
 
 export type ReadScope = keyof typeof READ_LIMITS;

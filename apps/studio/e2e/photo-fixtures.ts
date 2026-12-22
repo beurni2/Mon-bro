@@ -170,6 +170,40 @@ const approvedEcranor = image({
   decided_at: "2026-12-02T08:30:00Z",
   version: 3,
 });
+// R06's long list: more approved images that fit the Télésahel 43TS, one exact, the others showing a
+// family's look.
+const looks = [
+  ["img_tv_43_a", "Smart TV 43 pouces", "Téléviseur 43 pouces, vu de face"],
+  ["img_tv_43_b", "Smart TV 43 pouces", "Téléviseur 43 pouces, vu de côté"],
+  ["img_tv_32", "Smart TV 32 pouces", "Téléviseur 32 pouces, vu de face"],
+  ["img_tv_50", "Smart TV 50 pouces", "Téléviseur 50 pouces, vu de face"],
+].map(([id = "", family = "", alt_text = ""], index) => ({
+  ...approvedFamily,
+  id,
+  checksum: String(index + 2).repeat(64),
+  source: `Autorisation écrite, dossier ${String(index + 1)}`,
+  alt_text,
+  sizes: sizes(id),
+  used_by: [{ id: `prd_${id.slice(4)}`, kind: "family", title: family }],
+}));
+const approvedTelesahelNew = {
+  ...approvedExact,
+  id: "img_telesahel_43ts_v2",
+  checksum: "7".repeat(64),
+  sizes: sizes("img_telesahel_43ts_v2"),
+  used_by: [],
+};
+// R08: a family's look shown by two variants, withdrawn with no replacement.
+const approvedShared = { ...approvedFamily, used_by: [telesahel, ecranor] };
+const revokedShared = {
+  ...approvedFamily,
+  state: "revoked",
+  sizes: undefined,
+  used_by: [],
+  reason: "Droits de la photographie à vérifier.",
+  decided_at: "2026-12-02T11:00:00Z",
+  version: 4,
+};
 // F27: Ben withdraws the Télésahel photograph at 11:00, its rights to be checked. Its record keeps
 // what its approval recorded; no entry shows it any more, and its derivatives are gone.
 const revokedTelesahel = {
@@ -262,7 +296,22 @@ export const PHOTO_FIXTURES: Readonly<Record<string, WebFixture>> = {
   "web-photos-approved": { ...list, body: { items: [approvedExact, approvedEcranor, approvedFamily] } },
   // The same once the Télésahel photograph is withdrawn.
   "web-photos-approved-after": { ...list, body: { items: [approvedEcranor, approvedFamily] } },
+  "web-photos-approved-long": {
+    ...list,
+    body: { items: [approvedExact, approvedTelesahelNew, approvedEcranor, approvedFamily, ...looks] },
+  },
   "web-photo-revoked-telesahel": { ...read, body: revokedTelesahel },
+  "web-photo-approved-shared": { ...read, body: approvedShared },
+  "web-photo-revoke-shared": {
+    ...revoke,
+    body: {
+      ...revocation([
+        { entry: telesahel, now_shows: "placeholder" },
+        { entry: ecranor, now_shows: "placeholder" },
+      ]),
+      image: revokedShared,
+    },
+  },
   "web-photo-revoke": { ...revoke, body: revocation([{ entry: telesahel, now_shows: "placeholder" }]) },
   "web-photo-revoke-replaced": {
     ...revoke,

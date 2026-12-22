@@ -147,10 +147,12 @@ test("M06's Catalogue partagé opens M07; the search waits for 2 characters and 
   expect(await screen.findByTestId(`catalog-result-${RIZ.id}`)).toBeTruthy();
   expect(searches()).toHaveLength(1);
   expect(searches()[0]?.query).toBe("?q=riz%2025&limit=20");
-  expect(screen.getByText("Riz parfumé")).toBeTruthy();
-  expect(screen.getByText(`Marque du Marché · sac de 25${NBSP}kg`)).toBeTruthy();
-  expect(screen.getByText(`Sac de 25${NBSP}kg`)).toBeTruthy();
-  expect(screen.getByLabelText(tp("catalog.photoNone"))).toBeTruthy();
+  // F23: the product with its brand, its pack under them and in its row, the labelled missing photo.
+  expect(screen.getByText("Riz parfumé · Marque du Marché")).toBeTruthy();
+  expect(screen.getAllByText(`Sac de 25${NBSP}kg`)).toHaveLength(2);
+  expect(
+    screen.getByLabelText(tp("products.photoNoneSpokenOf", { kind: tp("products.photoKind.exact") })),
+  ).toBeTruthy();
   expect(screen.getByText(tp("catalog.check"))).toBeTruthy();
   expect(screen.queryByTestId(`catalog-result-${TV.id}`)).toBeNull();
   // A search is read, never saved on the phone.
@@ -816,7 +818,7 @@ test("a discrepancy on a reference Studio archived meanwhile says it's no longer
   expect(screen.getByTestId("stock-present").props).toMatchObject({ value: "8", editable: false });
 });
 
-test("Boutique's Stock de la boutique opens F16 with no article, and Ouvrir le catalogue opens M07", async () => {
+test("Boutique's Stock de la boutique opens F16 with no article, and Ouvrir le catalogue opens M07 inside Boutique, whose Back returns to the stock", async () => {
   const router = await openAs("/pro/boutique");
   await fireEvent.press(await screen.findByTestId("verification-stock"));
   expect(await screen.findByTestId("stock-empty")).toBeTruthy();
@@ -824,7 +826,12 @@ test("Boutique's Stock de la boutique opens F16 with no article, and Ouvrir le c
   expect(screen.getByText("Maison Awa · Gounghin")).toBeTruthy();
   await fireEvent.press(screen.getByTestId("stock-catalog"));
   expect(await screen.findByTestId("catalog-short")).toBeTruthy();
-  expect(router.getPathname()).toBe("/pro/offres/catalogue");
+  expect(router.getPathname()).toBe("/pro/boutique/catalogue");
+  await act(() => {
+    navigation.back();
+  });
+  expect(await screen.findByTestId("stock-empty")).toBeTruthy();
+  expect(router.getPathname()).toBe("/pro/boutique/stock");
 });
 
 test("a role without the right to manage stock sees F11 at the stock, no read of it, and results it can't choose", async () => {

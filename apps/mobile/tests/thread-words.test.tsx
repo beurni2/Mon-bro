@@ -219,6 +219,39 @@ test("part 6d, part 3: a conversation by the lead shows the request as the offer
   expect(withOffer.rows).toHaveLength(2);
 });
 
+test("with the reply in the dock, what was at the foot of the messages stays there as their room changes", async () => {
+  const scrollTo = (ScrollView.prototype as unknown as { scrollTo: jest.Mock }).scrollTo;
+  scrollTo.mockClear();
+  const view = (keepsFoot: boolean) => (
+    <Screen keepsFoot={keepsFoot}>
+      <Text>{tb("thread.title")}</Text>
+    </Screen>
+  );
+  const words = () => screen.getByText(tb("thread.title"));
+  const room = (height: number) => fireEvent(words(), "layout", { nativeEvent: { layout: { height } } });
+  const shown = await render(view(true));
+  await room(600);
+  expect(scrollTo).not.toHaveBeenCalled();
+  await fireEvent(words(), "scroll", { nativeEvent: { contentOffset: { x: 0, y: 200 } } });
+  // The keyboard takes 300 points, then the field two lines more, then both are given back.
+  await room(300);
+  expect(scrollTo).toHaveBeenLastCalledWith({ y: 500, animated: false });
+  await room(252);
+  expect(scrollTo).toHaveBeenLastCalledWith({ y: 548, animated: false });
+  await room(600);
+  expect(scrollTo).toHaveBeenLastCalledWith({ y: 200, animated: false });
+  expect(scrollTo).toHaveBeenCalledTimes(3);
+  // The field in the body: the phone itself keeps it in view.
+  await shown.rerender(view(false));
+  await room(300);
+  expect(scrollTo).toHaveBeenCalledTimes(3);
+  // Back in the dock (a report closed): kept from where the reader is now, not from where they were.
+  await fireEvent(words(), "scroll", { nativeEvent: { contentOffset: { x: 0, y: 40 } } });
+  await shown.rerender(view(true));
+  await room(200);
+  expect(scrollTo).toHaveBeenLastCalledWith({ y: 140, animated: false });
+});
+
 test("a conversation scrolls to its end for each newest message, and stays where it is otherwise", async () => {
   const scrollToEnd = (ScrollView.prototype as unknown as { scrollToEnd: jest.Mock }).scrollToEnd;
   scrollToEnd.mockClear();

@@ -1,7 +1,7 @@
 // S01 / Bureau against the contract's mock: the empty overview, the pilot's queues, a session the
 // API refuses (signed out at /deconnexion), the API not answering, the session's refresh and
 // sign-out (ux §19, §27; ADR-008).
-// Built from handoff 1's F47.
+// Built from handoff 4's part 8 (F01 to F03, R01), handoff 1's F47 before it.
 import { expect, test } from "@playwright/test";
 
 import { seal } from "../src/seal.ts";
@@ -14,7 +14,14 @@ test("the empty overview says there is nothing to handle, with the time of the d
   await expect(page.getByText("Founder Studio · Marchés")).toBeVisible();
   // The overview names the environment it reads when it isn't production (handoff 2's D2).
   await expect(page.getByText("Environnement dev", { exact: true })).toBeVisible();
+  // Beside it, the viewer's access (handoff 4's part 8).
+  await expect(page.getByText("Accès Administration", { exact: true })).toBeVisible();
   await expect(page.getByText("Vos rôles : Administration")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText([
+    "Files de travail",
+    "Le marché",
+    "Participations payantes simulées désactivées",
+  ]);
   // One tile per queue the API counts, in F47's order, each saying there's nothing to handle (ux §19).
   const tiles = page.getByRole("list").filter({ has: page.getByRole("heading", { name: "Boutiques à examiner" }) });
   await expect(tiles.getByRole("listitem")).toHaveText([
@@ -50,6 +57,7 @@ test("the pilot's overview counts branches and open cases", async ({ page, conte
   await mock(context, { getStudioOverview: "example=pilot" });
   await page.goto("/");
   await expect(page.getByText("Vos rôles : Administration et Finances")).toBeVisible();
+  await expect(page.getByText("Accès Administration et Finances", { exact: true })).toBeVisible();
   await expect(page.getByText("Aucun dossier à traiter")).toHaveCount(0);
   const shops = page.getByRole("listitem").filter({ hasText: "Boutiques à examiner" });
   await expect(shops).toHaveText(/Boutiques à examiner\s*1\s*Examiner les dossiers$/u);
@@ -74,7 +82,10 @@ test("the pilot's overview counts branches and open cases", async ({ page, conte
     "Examiner les avis",
     "Examiner les messages",
   ]);
-  await expect(page.getByRole("region", { name: "Le marché" })).toContainText(/Boutiques actives\s*7/u);
+  // The market's figures, a card each (F01); its zones are the tab "Géographie".
+  await expect(page.getByRole("region", { name: "Le marché" })).toHaveText(
+    /^Le marché\s*Localités ouvertes\s*1\s*Localités pas encore ouvertes\s*1\s*Boutiques actives\s*7$/u,
+  );
   await accessible(page);
   await shoot(page, "S01-bureau");
 });
@@ -116,8 +127,11 @@ test("support's overview links only the queues support may list, never the catal
   await expect(page.getByText("Vos rôles : Support")).toBeVisible();
   const tiles = page.getByRole("list").filter({ has: page.getByRole("heading", { name: "Boutiques à examiner" }) });
   await expect(tiles.getByRole("listitem")).toHaveCount(6);
-  // Proposals wait, but listing them is an admin's (src/roles.ts): the count, and no link.
-  await expect(tiles.getByRole("listitem").nth(1)).toHaveText(/^Catalogue à compléter\s*2$/u);
+  await expect(page.getByText("Accès Support", { exact: true })).toBeVisible();
+  // Proposals wait, but listing them is an admin's (src/roles.ts): the count, whose it is, no link (R01).
+  await expect(tiles.getByRole("listitem").nth(1)).toHaveText(
+    /^Catalogue à compléter\s*2\s*Accès réservé à l’Administration$/u,
+  );
   await expect(tiles.getByRole("link")).toHaveText([
     "Examiner les dossiers",
     "Traiter les dossiers d’assistance",
@@ -125,6 +139,8 @@ test("support's overview links only the queues support may list, never the catal
     "Examiner les avis",
     "Examiner les messages",
   ]);
+  await accessible(page);
+  await shoot(page, "S01-bureau-files-droits", ["1280", "390"]);
 });
 
 test("production's overview carries no environment badge (D2)", async ({ page, context }) => {
@@ -134,6 +150,7 @@ test("production's overview carries no environment badge (D2)", async ({ page, c
   await expect(page.getByRole("heading", { name: "Vue d’ensemble" })).toBeVisible();
   await expect(page.getByText("Vos rôles : Administration")).toBeVisible();
   await expect(page.getByText(/^Environnement /u)).toHaveCount(0);
+  await expect(page.getByText("Accès Administration", { exact: true })).toBeVisible();
   await expect(page.getByText("Démonstration")).toHaveCount(0);
 });
 

@@ -11,12 +11,15 @@
 /** Three lines, each with its dot: the catalog's pictogram, and an empty list's (handoff 4's F13, F16). */
 const LINES = "M8 5h13 M8 12h13 M8 19h13 M3 5h.1 M3 12h.1 M3 19h.1";
 
+/** A receipt: Finances' pictogram, and the reviews' (they come from completed purchases; F01 of part 8). */
+const RECEIPT = "M5 3h14v18l-3-2-4 2-4-2-3 2Z M8 8h8 M8 12h5";
+
 const PATHS = {
   markets: "M19 10c0 5-7 11-7 11s-7-6-7-11a7 7 0 0 1 14 0Z M14 10a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z",
   catalog: LINES,
   shops: "M4 8l2-5h12l2 5v3H4Z M5 12v9h14v-9 M9 20v-6h6v6",
   requests: "M3 3h9l9 9-9 9-9-9Z M8 8h.01",
-  finance: "M5 3h14v18l-3-2-4 2-4-2-3 2Z M8 8h8 M8 12h5",
+  finance: RECEIPT,
   disputes: "M5 2h9l5 5v15H5Z M14 2v6h5 M8 13h8 M8 17h6",
   settings: "M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z",
   check: "m4 12 5 5L20 6",
@@ -30,6 +33,7 @@ const PATHS = {
   photo: "M3 4h18v16H3Z M4 17l6-6 4 4 3-3 4 4 M16 8h.01",
   search: "M20 20l-5-5 M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z",
   list: LINES,
+  receipt: RECEIPT,
 } as const;
 
 export type IconName = keyof typeof PATHS;

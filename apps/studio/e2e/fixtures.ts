@@ -1481,6 +1481,20 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
     },
     bodies: families,
   },
+  // The same photograph put on the draft by someone else since the page read it.
+  "web-entry-telesahel-image-moved": {
+    ...entry,
+    body: {
+      ...telesahelDraft,
+      draft: {
+        ...Object.fromEntries(Object.entries(telesahelV2).filter(([key]) => key !== "placeholder")),
+        image: { id: "img_telesahel_43ts", kind: "exact" },
+      },
+      version: 4,
+      updated_at: "2026-12-02T08:39:00Z",
+    },
+    bodies: families,
+  },
   // A draft never published: Télésahel 32TS, in the family Smart TV 32 pouces.
   "web-entry-telesahel-32": { ...entry, body: telesahel32, bodies: families },
   // S02 / Famille (F17)'s variants: the family's, drafts included.

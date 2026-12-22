@@ -139,7 +139,7 @@ test("a cashier reads the branch's reservations by state, in the server's order,
   expect(await screen.findByTestId("shop-reservations")).toBeTruthy();
   expect(sent("GET", LIST)[0]?.query).toBe("?limit=100");
   expect(screen.getByText(tp("reservations.title"))).toBeTruthy();
-  expect(badge("products-role")).toBe(tp("branches.role", { role: tp("roles.cashier") }).replace(/\s+/gu, " "));
+  expect(badge("pro-role")).toBe(tp("branches.role", { role: tp("roles.cashier") }).replace(/\s+/gu, " "));
 
   // F28's filters, each count as of the read.
   expect(chip("all")).toBe(tp("reservations.filters.all"));
@@ -322,6 +322,20 @@ test("an expired one opens M12 / Libérée: its units back once, when, and M11's
   await settle();
   expect(screen).toHavePathname("/pro/ventes/reservation");
   expect(screen.getByTestId("shop-reservation-units")).toBeTruthy();
+});
+
+test("the stock refused in Ventes, the branch changed to one without the right: « Revenir à Boutique » and Android's Back both lead to Boutique (T20)", async () => {
+  awa();
+  as(["cashier"], ["confirm_pickups"]);
+  const movement = "/pro/ventes/mouvement?variant=var_hisense_43&condition=new";
+  for (const leave of [() => press("denied-back"), pressBack]) {
+    await open(movement);
+    expect(await screen.findByTestId("denied-stock")).toBeTruthy();
+    await leave();
+    await settle();
+    expect(screen).toHavePathname("/pro/boutique");
+  }
+  expect(world.calls.filter((call) => call.path.includes("/stock"))).toEqual([]);
 });
 
 test("a cancelled one opens M12 / Libérée without a time; a cashier has no way to the stock; back returns to the list", async () => {

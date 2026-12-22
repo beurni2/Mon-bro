@@ -409,6 +409,18 @@ export const ReportCreate = named(
   input({ reason: ReportReason, note: opt(noteText(500, "What the reporter adds.")) }),
 );
 
+export const IntentReportReason = named(
+  "IntentReportReason",
+  "Why a shop reports a request (spec §19; cat §13.3): ReportReason's five, for Studio's moderation; or `not_relevant`, the request isn't for this shop, which is counted in S13's measures and never enters S05's queue (FQ102).",
+  Type.Enum(["prohibited", "contact_details", "abusive", "spam", "other", "not_relevant"]),
+);
+
+export const IntentReportCreate = named(
+  "IntentReportCreate",
+  "Report a request, with a reason. `not_relevant` takes no note: one with it answers INVALID_REQUEST naming `note`.",
+  input({ reason: IntentReportReason, note: opt(noteText(500, "What the reporter adds.")) }),
+);
+
 export const ReportReceipt = named(
   "ReportReceipt",
   "A report received: the same answer whatever Studio decides later.",

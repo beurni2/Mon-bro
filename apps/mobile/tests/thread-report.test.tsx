@@ -21,6 +21,7 @@ import { purgeLostAccess } from "../src/api/cache.ts";
 import { queryClient } from "../src/api/client.ts";
 import { keys } from "../src/api/keys.ts";
 import { tb, tp } from "../src/copy/index.ts";
+import { tooManyPro } from "../src/pro/ProductsFlow.tsx";
 import { tooManyTitle } from "../src/screens/failures.ts";
 import {
   addLead,
@@ -496,6 +497,10 @@ test("M06: a report whose answer was lost shows Espace Pro's panel and goes agai
   });
   await press("thread-report-send");
   expect(screen.getByTestId("thread-report-stopped")).toBeTruthy();
+  // Its own send waits with the rest of the panel: only « Réessayer » goes on (F21).
+  expect(held("thread-report-send")).toBe(true);
+  expect(held("thread-report-cancel")).toBe(true);
+  expect(held(`thread-report-${theirs.id}`)).toBe(true);
   await press("thread-report-retry");
   const tries = sent("POST", `/v1/threads/${thr.id}/messages/${theirs.id}/reports`);
   expect(tries).toHaveLength(2);
@@ -503,6 +508,79 @@ test("M06: a report whose answer was lost shows Espace Pro's panel and goes agai
   expect(world.reports).toHaveLength(1);
   expect(screen.getByTestId(`thread-report-thanks-${theirs.id}`)).toBeTruthy();
   expect(screen.queryByTestId("thread-report-stopped")).toBeNull();
+});
+
+test("M06: too many tries while a report is in doubt says the wait and keeps « Réessayer », the same key (T54)", async () => {
+  const { offer, thr, theirs, route } = awaTalking();
+  await open(`/pro/offres/conversation?id=${offer.id}`);
+  await press(`thread-report-${theirs.id}`);
+  await press("thread-report-reason-spam");
+  reply(route, new TypeError("Network request failed"));
+  await press("thread-report-send");
+  reply(route, refusal(429, "RATE_LIMITED", { retry_after_seconds: 42 }));
+  await press("thread-report-retry");
+  expect(screen.getByTestId("thread-report-refusal").props.children).toBe(tooManyPro(42));
+  // It may still have arrived: said so, and « Réessayer » stays the way on.
+  expect(screen.getByTestId("thread-report-stopped")).toBeTruthy();
+  expect(held("thread-report-send")).toBe(true);
+  expect(held("thread-report-cancel")).toBe(true);
+  expect(held("thread-report-retry")).toBe(false);
+  await press("thread-report-retry");
+  const tries = sent("POST", `/v1/threads/${thr.id}/messages/${theirs.id}/reports`);
+  expect(tries).toHaveLength(3);
+  expect(new Set(tries.map((one) => one.key)).size).toBe(1);
+  expect(world.reports).toHaveLength(1);
+  expect(screen.getByTestId(`thread-report-thanks-${theirs.id}`)).toBeTruthy();
+});
+
+test("M06: a first report refused for too many tries holds nothing: its words, its send and « Annuler » stay free", async () => {
+  const { offer, theirs, route } = awaTalking();
+  await open(`/pro/offres/conversation?id=${offer.id}`);
+  await press(`thread-report-${theirs.id}`);
+  await press("thread-report-reason-spam");
+  reply(route, refusal(429, "RATE_LIMITED", { retry_after_seconds: 42 }));
+  await press("thread-report-send");
+  expect(screen.getByTestId("thread-report-refusal").props.children).toBe(tooManyPro(42));
+  expect(screen.queryByTestId("thread-report-stopped")).toBeNull();
+  expect(held("thread-report-send")).toBe(false);
+  expect(held("thread-report-cancel")).toBe(false);
+});
+
+test("M06: the reply waits while a message is reported, and Android's Back keeps what was filled for that message (F20)", async () => {
+  const { lead, offer, thr, theirs } = awaTalking();
+  thr.messages.push({ ...theirs, id: `${theirs.id}9`, body: "Avez-vous un autre modèle ?" });
+  await open(`/pro/offres/conversation?id=${offer.id}`);
+  const REPLY = "Oui, la garantie est de 12 mois.";
+  await fireEvent.changeText(screen.getByTestId("thread-field"), REPLY);
+  await press(`thread-report-${theirs.id}`);
+  expect(screen.queryByTestId("thread-field")).toBeNull();
+  expect(screen.queryByTestId("thread-send")).toBeNull();
+  await press("thread-report-reason-other");
+  await note(NOTE);
+  expect(await pressBack()).toBe(true);
+  await settle();
+  expect(screen.queryByTestId("thread-report-panel")).toBeNull();
+  expect(screen).toHavePathname("/pro/offres/conversation");
+  expect(screen.getByTestId("thread-field").props.value).toBe(REPLY);
+
+  // The same message's panel again has them; « Annuler » lets them go.
+  await press(`thread-report-${theirs.id}`);
+  expect(screen.getByTestId("thread-report-note").props.value).toBe(NOTE);
+  expect(screen.getByTestId("thread-report-reason-other").props.accessibilityState).toMatchObject({ checked: true });
+  await press("thread-report-cancel");
+  await press(`thread-report-${theirs.id}`);
+  expect(screen.getByTestId("thread-report-note").props.value).toBe("");
+  expect(screen.getByTestId("thread-report-reason-other").props.accessibilityState).toMatchObject({ checked: false });
+
+  // Another message's panel never starts with this one's words.
+  await note(NOTE);
+  expect(await pressBack()).toBe(true);
+  await settle();
+  await press(`thread-report-${theirs.id}9`);
+  expect(screen.getByTestId("thread-report-note").props.value).toBe("");
+  expect(sent("POST", `/v1/threads/${thr.id}/messages/${theirs.id}/reports`)).toHaveLength(0);
+  expect(persisted()).not.toContain(NOTE);
+  expect(persisted()).not.toContain(lead.description);
 });
 
 test("M06: FORBIDDEN says the report wasn't sent and reads the access again", async () => {

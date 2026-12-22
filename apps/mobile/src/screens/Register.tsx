@@ -1,6 +1,7 @@
-// M01 · Inscription, from handoff 1's F21 to F23 (spec §18; ux §16), under Espace Pro's header and
-// without the tab bar, as the frames draw them; the "Retour Android" line under each frame is the
-// handoff's annotation, not part of the screen.
+// M01 · Inscription, from handoff 1's F21 to F23 (spec §18; ux §16) and handoff 4's part 6 (F01 to
+// F03), under Espace Pro's header and, for its two steps, without the tab bar, as F21 and F22 draw
+// them (F01 and F02 draw one under step 2: the step stays as F22, one form until it's left); the
+// "Retour Android" line under each frame is the handoff's annotation, not part of the screen.
 // - F21 · Entreprise (step 1 of 2): the business's name, its number (the shared phone field, +226)
 //   and the categories it sells, "Continuer vers la boutique" and "Enregistrer le dossier".
 // - F22 · Première boutique (step 2 of 2): the city and the zone (src/screens/Places.tsx's picker,
@@ -9,8 +10,9 @@
 //   card (src/screens/Attachments.tsx: the gallery or the camera, "Remplacer", "Retirer"), a card
 //   for each document the last submission said is missing, the notice, "Soumettre le dossier" and
 //   "Enregistrer et continuer plus tard". When the branch already exists ("Compléter mon dossier",
-//   or a save that went through before the photo did), its city and zone are shown as kept: a
-//   branch keeps its zone (the contract's BranchChange).
+//   or a save that went through before the photo did), its city and zone are shown as kept, in the
+//   fields' place but not fields (F01, F02), and the dock names the branch: a branch keeps its zone
+//   (the contract's BranchChange). The documents come under « Documents demandés » (F02).
 // - F23 · Dossier incomplet: the application saved, the time it was saved in branch time (T4), its
 //   rows with "Enregistrée", "Ajoutée", "À ajouter" or "À renseigner" (a document row only when the
 //   server asked for it), and "Compléter mon dossier" while something the form can add is missing;
@@ -28,6 +30,7 @@ import { useAnnounce, useFocusOnClose } from "../ui/a11y.ts";
 import { Button } from "../ui/Button.tsx";
 import { Card, FailurePanel, Notice, Rows, StatusCard } from "../ui/Card.tsx";
 import { Chip } from "../ui/Choice.tsx";
+import { Icon } from "../ui/Icon.tsx";
 import { PhoneField } from "../ui/PhoneField.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { TextField } from "../ui/TextField.tsx";
@@ -41,7 +44,7 @@ import {
   type PhotoCardProps,
 } from "./Attachments.tsx";
 import { CityPicker, type City, type PickerWords, type Place } from "./Places.tsx";
-import { ProStalePanel, type ProStale } from "./Pro.tsx";
+import { Dock, ProStalePanel, type ProStale } from "./Pro.tsx";
 
 export type { City, Place };
 
@@ -88,6 +91,7 @@ export function Problems({ stopped, refusal, id = "register" }: Pick<Shared, "st
       {stopped && title ? (
         <FailurePanel
           tone="stopped"
+          look="outlined"
           icon={stopped.kind === "offline" ? "offline" : "warning"}
           title={title}
           retry={{ label: tp("stopped.retry"), onPress: stopped.retry, testID: `${id}-retry` }}
@@ -319,9 +323,34 @@ const zoneWords = (): PickerWords => ({
   inactive: "",
 });
 
+/** The branch's city and zone once it exists (F01, F02): each under its label with its pin, where
+ * step 2 chose it, read as "Ville, Ouagadougou" and changing nothing. */
+function KeptPlace({ city, zone }: { city: string; zone: string }) {
+  const places = [
+    { label: tp("register.city"), name: city, spoken: tp("register.cityField", { city }) },
+    { label: tp("register.zone"), name: zone, spoken: tp("register.zoneField", { zone }) },
+  ];
+  return (
+    <View style={styles.places} testID="register-place-kept">
+      {places.map((place) => (
+        <View key={place.label} style={styles.stack} accessible accessibilityLabel={place.spoken}>
+          <Txt variant="strong">{place.label}</Txt>
+          <View style={[styles.field, styles.place]}>
+            <Icon name="pin" color={color.ink} />
+            <Txt style={styles.grow}>{place.name}</Txt>
+          </View>
+        </View>
+      ))}
+      <Txt variant="sub">{tp("register.placeKept")}</Txt>
+    </View>
+  );
+}
+
 export type BranchStepProps = Shared & {
   /** The branch exists: its city and zone are kept, shown, not chosen. */
   kept?: { city: string; zone: string } | null | undefined;
+  /** The branch as the dock names it above its actions ("Maison Awa · Gounghin"), once it exists. */
+  place?: string | undefined;
   /** The active cities; null while they're read. */
   cities: readonly City[] | null;
   city: City | null;
@@ -385,7 +414,7 @@ export function BranchStep(props: BranchStepProps) {
             />
           </>
         ) : (
-          <>
+          <Dock place={props.place}>
             <Offline offline={props.offline} />
             <Button
               label={tp("register.submit")}
@@ -404,7 +433,7 @@ export function BranchStep(props: BranchStepProps) {
               disabled={inactive && props.busy !== "save"}
               testID="register-save-later"
             />
-          </>
+          </Dock>
         )
       }
     >
@@ -428,16 +457,7 @@ export function BranchStep(props: BranchStepProps) {
         <Step step={2} title={tp("register.branchTitle")} />
       )}
       {props.kept ? (
-        <>
-          <Rows
-            rows={[
-              { label: tp("register.city"), value: props.kept.city },
-              { label: tp("register.zone"), value: props.kept.zone },
-            ]}
-            testID="register-place-kept"
-          />
-          <Txt variant="sub">{tp("register.placeKept")}</Txt>
-        </>
+        <KeptPlace {...props.kept} />
       ) : props.noPlace === "city" ? (
         <Notice>{tp("register.noCity")}</Notice>
       ) : (
@@ -492,6 +512,9 @@ export function BranchStep(props: BranchStepProps) {
         </Txt>
       ) : null}
       <PhotoCard {...props.photo} disabled={inactive} testID="register-photo" />
+      {props.documents?.length ? (
+        <Txt variant="section">{tp(props.documents.length > 1 ? "attach.documentsTitle" : "attach.documentTitle")}</Txt>
+      ) : null}
       {props.documents?.map((document) => (
         <DocumentCard
           key={document.kind}
@@ -511,6 +534,8 @@ export type FileRow = "saved" | "added" | "toAdd" | "toFill";
 
 export type FileProps = {
   header: ReactNode;
+  /** The branch as the dock names it above « Compléter mon dossier » (F03). */
+  place?: string | undefined;
   /** When the application was saved (the merchant's `created_at`), and the server's now. */
   savedAt: string;
   now: string;
@@ -550,10 +575,16 @@ export function File(props: FileProps) {
     { label: tp("file.branch"), value: props.zone },
     { label: tp("file.address"), value: tp(`file.${props.address}`), testID: "file-address" },
     { label: tp("file.photo"), value: tp(`file.${props.photo}`), testID: "file-photo" },
-    { label: tp("file.hours"), value: props.hours ?? tp("file.toFill"), testID: "file-hours" },
+    {
+      label: tp("file.hours"),
+      value: props.hours ?? tp("file.toFill"),
+      long: props.hours ? ("value" as const) : undefined,
+      testID: "file-hours",
+    },
     ...(props.documents ?? []).map((kind) => ({
       label: tp(`attach.kind.${kind}`),
       value: tp("file.toAdd"),
+      long: "label" as const,
       testID: `file-${kind}`,
     })),
   ];
@@ -563,7 +594,7 @@ export function File(props: FileProps) {
       header={props.header}
       tabbed={Boolean(props.tabbed)}
       dock={
-        <>
+        <Dock place={props.place}>
           {props.onComplete ? (
             <Button label={tp("file.complete")} onPress={props.onComplete} testID="file-complete" />
           ) : props.onSubmit ? (
@@ -581,7 +612,7 @@ export function File(props: FileProps) {
             onPress={props.onBack}
             testID="file-back"
           />
-        </>
+        </Dock>
       }
     >
       {props.stale ? <ProStalePanel stale={props.stale} id="file" /> : null}
@@ -600,7 +631,7 @@ export function File(props: FileProps) {
           {tp("file.notSent")}
         </Txt>
       ) : null}
-      {props.view ? null : <Txt>{tp("file.after")}</Txt>}
+      {props.view ? null : <Txt variant="sub">{tp("file.after")}</Txt>}
       {props.later ? <Notice>{tp("file.later")}</Notice> : null}
     </Screen>
   );
@@ -609,6 +640,8 @@ export function File(props: FileProps) {
 const styles = StyleSheet.create({
   heading: { gap: 4 },
   stack: { gap: 8 },
+  places: { gap: 8 },
+  place: { gap: 12 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   grow: { flex: 1, minWidth: 0 },
   // F22's "Horaires" field: the city picker's box, the words at its start (handoff 1's `.field`).

@@ -159,6 +159,7 @@ export function ProThreadFlow() {
   async function sendReport() {
     // Never queued offline (T52): « Réessayer » waits for the connection as the send does.
     if (!online) return;
+    const doubt = reportStopped;
     setReportStopped(null);
     setReportRefusal(undefined);
     const error = await report.submit();
@@ -171,6 +172,9 @@ export function ProThreadFlow() {
     }
     if (failure.kind === "rateLimited") {
       setReportRefusal(tooManyPro(failure.waitSeconds));
+      // Too many tries judged nothing: a report nobody knows the end of stays so, with its « Réessayer »,
+      // the panel's only way on (part 6's F21).
+      setReportStopped(doubt);
       return;
     }
     if (failure.kind === "forbidden" || failure.kind === "missing") {
