@@ -38,22 +38,23 @@
       "item": "{number} · {name}",
       "phone": "Numéro de téléphone",
       "code": "Code reçu par SMS",
-      "secondFactor": "Code de l’application d’authentification",
+      "secondFactor": "Application d’authentification",
       "done": "étape terminée"
     },
     "stepOf": {
-      "phone": "Étape 1 sur 3 · numéro de téléphone",
-      "code": "Étape 2 sur 3 · code SMS",
+      "phone": "Étape 1 sur 3 · téléphone",
+      "code": "Étape 2 sur 3 · Code envoyé au +226 •• •• •• {suffix}",
+      "enrol": "Étape 3 sur 3 · application d’authentification",
       "secondFactor": "Étape 3 sur 3 · second facteur"
     },
     "verifyTitle": "Vérifier votre identité",
     "phone": {
-      "label": "Numéro de téléphone",
-      "prefix": "+226",
-      "prefixLabel": "Indicatif du Burkina Faso : +226",
-      "hint": "Les huit chiffres, sans l’indicatif.",
-      "submit": "Recevoir le code",
-      "invalid": "Vérifiez les huit chiffres du numéro."
+      "label": "Indicatif et numéro de téléphone",
+      "prefix": "+226 · Burkina Faso",
+      "submit": "Recevoir un code",
+      "invalid": "Vérifiez les huit chiffres du numéro.",
+      "help": "Besoin d’aide ?",
+      "helpBody": "Un administrateur peut attribuer les droits nécessaires."
     },
     "code": {
       "title": "Code reçu par SMS",
@@ -66,10 +67,10 @@
       "wrongNone": "Ce code est incorrect. Demandez un nouveau code.",
       "expired": "Ce code n’est plus valable. Demandez un nouveau code.",
       "resend": "Recevoir un nouveau code",
-      "resendIn": "Nouveau code possible dans {time}",
+      "resendIn": "Recevoir un nouveau code · {time}",
+      "resendNote": "Le renvoi sera disponible à la fin du délai transmis par le serveur.",
       "resent": "Nouveau code envoyé au +226 •• •• •• {suffix}",
       "changeNumber": "Modifier le numéro",
-      "hint": "Vous pouvez coller les six chiffres en une fois.",
       "verified": "Code du téléphone vérifié"
     },
     "secondFactor": {
@@ -80,6 +81,9 @@
       "wrongMany": "Code incorrect ou expiré. Saisissez le code actuel de votre application. Il reste {attempts} essais avant le blocage du compte.",
       "wrongNone": "Code incorrect ou expiré. Saisissez le code actuel de votre application.",
       "locked": "Compte bloqué après trop d’essais. Un administrateur doit le débloquer.",
+      "lockedTitle": "Compte bloqué",
+      "lockedNext": "Demandez à un administrateur de rétablir votre accès avant de reprendre la connexion.",
+      "lockedBack": "Revenir",
       "card": "Application d’authentification",
       "help": "Besoin d’aide pour votre second facteur ?",
       "helpBody": "Sans votre application d’authentification, un administrateur Mon Bro doit rouvrir la configuration du second facteur de ce compte.",
@@ -90,7 +94,9 @@
       "intro": "Ce compte n’a pas encore de second facteur. Ajoutez Mon Bro à votre application d’authentification, puis saisissez le premier code qu’elle affiche.",
       "start": "Afficher la clé à ajouter",
       "qr": "Code QR de la clé, à scanner avec l’application d’authentification",
-      "manual": "Ou saisissez cette clé dans l’application :",
+      "key": "Clé de configuration",
+      "code": "Code de votre application",
+      "submit": "Vérifier et activer le second facteur",
       "once": "La clé ne s’affiche qu’une fois. Ne la copiez nulle part ailleurs.",
       "until": "À ajouter avant le {time}.",
       "closed": "La configuration du second facteur n’est pas ouverte pour ce compte. Un administrateur doit l’ouvrir."

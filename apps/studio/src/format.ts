@@ -11,3 +11,9 @@ export function duration(seconds: number): string {
   if (s === 0) return t("duration.minutesOnly", { m });
   return t("duration.minutes", { m, s: String(s).padStart(2, "0") });
 }
+
+/** "00:42", the time left on a countdown, in whole seconds. */
+export function countdown(seconds: number): string {
+  const whole = Math.max(0, Math.ceil(seconds));
+  return [Math.floor(whole / 60), whole % 60].map((part) => String(part).padStart(2, "0")).join(":");
+}

@@ -79,7 +79,8 @@ The short view of the web lane: done, in progress, next, blockers. Only the web 
     - PR #275, merged at 17:06 UTC on 2026-12-22 (`7d195d3`, at the head the founder approved, `f934890`): slice 6.4d, S05's reported request from handoff 4's part 8 F34 to F43 (R04), nine inventory states built.
     - PR #278, merged at 19:06 UTC on 2026-12-22 (`aceca17`, at the head the founder approved, `ebc66cc`): slice 6.4e, W03's public storefront from handoff 4's part 8 F44 to F49, four inventory states built.
     - PR #282, merged at 21:34 UTC on 2026-12-22 (`e9c9b06`, at the head the founder approved, `46e60e1`): slice 6.5, the operator's own name in Studio, its inventory rows noted.
-- **In progress:** `web/st2a-studio-typed-text`: slice 6.6 (what an operator types reaches the API as typed), one inventory row noted; built, reviewed and tested; PR #286 open.
+    - PR #286, merged at 23:18 UTC on 2026-12-22 (`9d86aeb`, at the head the founder approved, `ed0e199`): slice 6.6, what an operator types reaches the API as typed, one inventory row noted.
+- **In progress:** `web/st2a-studio-signin`: slice 6.7 (Studio's sign-in from handoff 2's frames F21 to F25, F51 and F52), five inventory states; built, reviewed and tested; its PR opens next.
 - **Next:** this branch's PR, its runs and the founder's card; the founder's signed-in checks on `dev` (S04, S05, the Photothèque, S14).
 - **Needs from the other lanes:**
     - **api (2026-12-22, slice 6.4a), answered in its PR #269 and used by slice 6.5:** the signed-in operator's own display name on `getStudioOverview`, without an id, Studio's examples naming "Ben", in a small contract PR of its own after its PR #260; it says when that PR is open and when it's on `dev`. Then `OperatorLine` and the rail's foot take the name, and the line replaces "Accès à la décision" (`access.tsx`) on parts 2's and 7's pages.
