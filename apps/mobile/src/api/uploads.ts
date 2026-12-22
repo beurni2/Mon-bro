@@ -14,8 +14,9 @@
 // idempotency key (T54: the server signs a new URL for the same pending upload). Once the file has
 // reached storage, the same key answers STATE_CONFLICT (services/api, PR #63): the upload is then
 // only waited for.
-// The buyer's own photo (B06's reference photo, part 4b) goes the same way through the buyer's routes,
-// `POST /v1/me/uploads` and `GET /v1/me/uploads/{id}`, under no merchant (`sendMyUpload`).
+// The buyer's own photo (B06's reference photo, part 4b; B30's evidence, slice 10) goes the same way
+// through the buyer's routes, `POST /v1/me/uploads` and `GET /v1/me/uploads/{id}`, under no merchant
+// (`sendMyUpload`).
 import { fetch as expoFetch } from "expo/fetch";
 import { File } from "expo-file-system";
 import { useMemo, useRef } from "react";
@@ -133,16 +134,20 @@ const merchantWay = (purpose: UploadPurpose, merchantId: string): Way => ({
   guard: isUpload,
 });
 
-/** The buyer's reference photo for a request (`createMyUpload`, `getMyUpload`): private, the
- * worker re-encodes it and strips its location before a shop reads it (T14). */
-const BUYER_WAY: Way = {
+/** What the buyer's own photo is for: a request's reference photo, which eligible shops read, or a
+ * support case's evidence (B30), which only Mon Bro's support reads. */
+export type BuyerPurpose = "request_photo" | "case_evidence";
+
+/** The buyer's own photo (`createMyUpload`, `getMyUpload`): private, the worker re-encodes it and
+ * strips its location before anyone reads it (T14). */
+const buyerWay = (purpose: BuyerPurpose): Way => ({
   create: (file) => ({
     path: "/v1/me/uploads",
-    body: { purpose: "request_photo", content_type: file.type, byte_size: file.size },
+    body: { purpose, content_type: file.type, byte_size: file.size },
   }),
   read: "/v1/me/uploads/{upload_id}",
-  guard: isBuyerUpload,
-};
+  guard: (value): value is State => isBuyerUpload(value) && value.purpose === purpose,
+});
 
 async function readUpload(send: Send, way: Way, uploadId: string): Promise<State> {
   try {
@@ -156,9 +161,13 @@ async function readUpload(send: Send, way: Way, uploadId: string): Promise<State
 /** Where the buyer's upload stands, for a draft that keeps it by its id: "ready", still being
  * checked, or "gone" when the server no longer has it (unattached for a day, FQ40) or refused it.
  * Throws a FailureError when the server couldn't be reached. */
-export async function myUploadState(send: Send, uploadId: string): Promise<"ready" | "checking" | "gone"> {
+export async function myUploadState(
+  send: Send,
+  uploadId: string,
+  purpose: BuyerPurpose = "request_photo",
+): Promise<"ready" | "checking" | "gone"> {
   try {
-    const upload = await readUpload(send, BUYER_WAY, uploadId);
+    const upload = await readUpload(send, buyerWay(purpose), uploadId);
     return upload.status === "ready" ? "ready" : upload.status === "rejected" ? "gone" : "checking";
   } catch (error) {
     if (error instanceof Gone) return "gone";
@@ -189,14 +198,15 @@ export async function sendUpload(
   return await sendBy(send, merchantWay(purpose, merchantId), file, progress, deps);
 }
 
-/** Sends the buyer's own photo the same way (`request_photo`, under no merchant). */
+/** Sends the buyer's own photo the same way, under no merchant. */
 export async function sendMyUpload(
   send: Send,
   file: LocalFile,
   progress: Progress,
   deps: Deps = defaults,
+  purpose: BuyerPurpose = "request_photo",
 ): Promise<Sent> {
-  return await sendBy(send, BUYER_WAY, file, progress, deps);
+  return await sendBy(send, buyerWay(purpose), file, progress, deps);
 }
 
 async function sendBy(send: Send, way: Way, file: LocalFile, progress: Progress, deps: Deps): Promise<Sent> {

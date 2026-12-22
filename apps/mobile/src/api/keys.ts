@@ -104,6 +104,14 @@ export const keys = {
   shop: (publicId: string) => ["shop", publicId] as const,
   /** The same branch's reviews, their own kind so that reading the page again never cancels them. */
   shopReviews: (publicId: string) => ["shop-reviews", publicId] as const,
+  /** Slice 10 (B30): one of the buyer's support cases, and their list (src/api/support.ts): what they
+   * wrote, and what was decided. Memory only (T14). */
+  supportCase: (caseId: string) => ["support-case", caseId] as const,
+  supportCases: () => ["support-cases"] as const,
+  /** Slice 10 (F51's « garder le brouillon »): what was written about a reservation or a purchase and not
+   * sent, with its photo's upload, kept when the form closes: memory only, emptied with the cache at
+   * sign-out. */
+  caseDraft: (aboutId: string) => ["case-draft", aboutId] as const,
   /** An upload's ticket holds its signed URL: never persisted (T14). */
   upload: (uploadId: string) => ["upload", uploadId] as const,
 };

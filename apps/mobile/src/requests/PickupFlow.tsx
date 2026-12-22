@@ -39,6 +39,7 @@ import { useAnnounce, useFocusOnClose } from "../ui/a11y.ts";
 import { useServerNow } from "./CompareFlow.tsx";
 import { toShop } from "./open.ts";
 import { codeSpoken, kindOf, pickupViewOf, refreshedOf, validOf } from "./pickupWords.ts";
+import { useCaseAbout } from "./theirCase.ts";
 
 export function PickupScreen() {
   const router = useRouter();
@@ -145,6 +146,9 @@ export function PickupScreen() {
     queryFn: purchaseQuery(send, mine?.purchaseId ?? ""),
     enabled: collected,
   });
+
+  // F47: the case that holds it, for « Suivre mon dossier ».
+  const follow = useCaseAbout(reservationId, mine !== null && kind === "held", now);
 
   const command = useCommand();
   const flying = useRef(false);
@@ -310,6 +314,16 @@ export function PickupScreen() {
             void reissue();
           },
         },
+      }}
+      support={{
+        // F44: while it can be collected, as the server last said it is.
+        onReport:
+          mine && ready
+            ? () => {
+                router.push({ pathname: "/assistance/nouveau", params: { reservation: reservationId } });
+              }
+            : null,
+        follow,
       }}
       openerRef={opener}
       onReservation={() => {

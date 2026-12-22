@@ -1,0 +1,171 @@
+// B30's words (src/requests/supportWords.ts; docs/plans/stage-2-app-support.md), from the Lab's case
+// in each state (fixtures/lab.ts `labSupport`): the hold said only while it holds, the history in
+// order, the money as answered (T35), references and dates heard in full (T4), and what the buyer may
+// still do.
+import { labPickup, labReceipt, labSupport } from "../fixtures/lab.ts";
+import { caseAbout, standingCase, type CaseSummary, type OwnCase } from "../src/api/support.ts";
+import { tb } from "../src/copy/index.ts";
+import { caseLineOf, caseViewOf, openedOnOf, purchaseAbout, reservationAbout } from "../src/requests/supportWords.ts";
+
+/** Word joiners out, no-break spaces as spaces: what's read, not how it breaks. */
+const plain = (words: string | undefined | null) =>
+  (words ?? "").replace(/\u2060/gu, "").replace(/[\u00A0\u202F]/gu, " ");
+const viewOf = (one: OwnCase) => caseViewOf(one, Date.parse(one.serverTime));
+
+test("what it's about, before it's sent: the reservation's amount due, or what the counter took", () => {
+  const pickup = reservationAbout(labPickup.reservation);
+  expect(plain(pickup.reference.text)).toBe("Réservation R3K8-4TXD");
+  expect(pickup.reference.spoken).not.toContain("R3K8");
+  expect(plain(pickup.line)).toBe("Hisense 43″ Smart TV Wi-Fi · Wend Électronique · Pissy");
+  expect(pickup.money.map((row) => [row.label, plain(row.value)])).toEqual([["À payer au retrait", "125 000 F CFA"]]);
+  expect(pickup.note).toBe(tb("support.noOnline"));
+  const purchase = purchaseAbout(labReceipt.purchase);
+  expect(purchase?.money.map((row) => row.label)).toEqual(["Payé au comptoir"]);
+  expect(purchase?.note).toBe(tb("support.noOnline"));
+  expect(plain(purchase?.reference.text)).toBe("Achat R3K8-4TXD");
+  expect(purchaseAbout({ ...labReceipt.purchase, receipt: null })).toBeNull();
+  // What was paid online, once a payment exists, is a labelled row like the other, never a bare amount.
+  const { receipt } = labReceipt.purchase;
+  const online = purchaseAbout({ ...labReceipt.purchase, receipt: { ...receipt, paidOnline: 5000 } });
+  expect(online?.money.map((row) => [row.label, plain(row.value)]).at(-1)).toEqual(["Payé en ligne", "5 000 F CFA"]);
+  expect(online?.note).toBeNull();
+});
+
+test("just sent, then in review: the hold is said while the case holds the pickup, and not after", () => {
+  const sent = viewOf(labSupport.opened);
+  expect(sent.badge).toBe("Dossier envoyé");
+  expect(sent.status).toMatchObject({ title: "Ton dossier est enregistré", body: tb("support.holdBody") });
+  expect(plain(sent.status?.line?.text)).toBe("Ouvert le 3 décembre à 11:10");
+  expect(plain(openedOnOf(labSupport.opened, Date.parse(labSupport.opened.serverTime)).spoken)).toContain(
+    "jeudi 3 décembre 2026",
+  );
+  const review = viewOf(labSupport.review);
+  expect(review.badge).toBe("Pris en charge");
+  expect(review.status).toMatchObject({ title: "L’assistance examine ton dossier", body: tb("support.holdBody") });
+  for (const one of [labSupport.opened, labSupport.review])
+    expect(viewOf({ ...one, onHold: false }).status?.body).toBeNull();
+  expect([review.mayAdd, review.mayContest]).toEqual([true, false]);
+  expect(plain(review.title.text)).toBe("Ton dossier C2XL-9PDF");
+  expect(review.title.spoken).not.toContain("C2XL");
+  expect(review.about.map((line) => plain(line.text))).toEqual([
+    "Réservation R3K8-4TXD · Hisense 43″ Smart TV Wi-Fi",
+    "Wend Électronique · Pissy",
+  ]);
+});
+
+test("the history is in order, the latest step under way until the case is resolved (F53, F54)", () => {
+  const steps = viewOf(labSupport.review).steps;
+  expect(steps.map((step) => [plain(step.when.text), step.title, step.done])).toEqual([
+    ["3 décembre à 11:10", "Dossier envoyé", true],
+    ["3 décembre à 11:15", "Preuve reçue", true],
+    ["3 décembre à 11:30", "Pris en charge", true],
+    ["3 décembre à 11:32", "Message de l’assistance", false],
+  ]);
+  expect(steps[0]?.lines).toEqual([labSupport.text]);
+  expect(steps[1]?.lines).toEqual(["Photo jointe au dossier."]);
+  expect(viewOf(labSupport.resolved).steps.every((step) => step.done)).toBe(true);
+  expect(viewOf(labSupport.resolved).steps.at(-1)?.title).toBe("Décision enregistrée");
+  const two = {
+    ...labSupport.opened,
+    history: [{ kind: "opened" as const, at: "2026-12-03T11:10:00.000Z", text: "Vu.", photos: 2 }],
+  };
+  expect(viewOf(two).steps[0]?.lines).toEqual(["Vu.", "2 photos jointes au dossier."]);
+});
+
+test("resolved: what was decided, when, the money as the server answered it, and the code's end (F54)", () => {
+  const view = viewOf(labSupport.resolved);
+  expect(view.badge).toBe("Résolu");
+  expect(view.status).toMatchObject({
+    title: "Ta réservation a été annulée",
+    body: "Le produit ne correspondait pas à l’offre. L’achat n’a pas été remis.",
+  });
+  expect(plain(view.status?.line?.text)).toBe("Décision du 3 décembre à 12:30");
+  expect(view.consequences?.rows.map((row) => [row.label, plain(row.value)])).toEqual([
+    ["Payé en ligne", "0 F CFA"],
+    ["Payé au comptoir", "0 F CFA"],
+    ["Remboursement dû", "0 F CFA"],
+  ]);
+  expect(view.consequences?.lines.map((line) => line.text)).toEqual([tb("support.codeOver")]);
+  expect([view.mayAdd, view.mayContest]).toEqual([false, true]);
+});
+
+test("a pickup allowed again names its new deadline alone, during an appeal too, and only while it's to collect (FQ72, FQ73)", () => {
+  // The server answers the amounts of every reservation: none of them is what this decision changed.
+  expect(labSupport.lifted.resolution.money).not.toBeNull();
+  const view = viewOf(labSupport.lifted);
+  expect(view.status?.title).toBe("Ton retrait peut reprendre");
+  expect(view.consequences?.rows).toEqual([]);
+  expect(view.consequences?.lines.map((line) => plain(line.text))).toEqual(["À retirer avant le 5 décembre à 18 h"]);
+  const contested = viewOf({ ...labSupport.appealed, resolution: labSupport.lifted.resolution });
+  expect(contested.status?.title).toBe("Recours reçu");
+  expect(contested.consequences).toEqual(view.consequences);
+  expect(caseViewOf(labSupport.lifted, Date.parse(labSupport.lifted.serverTime), false).consequences).toBeNull();
+});
+
+test("a case only closed shows amounts where there are some, as the server answered them (T35)", () => {
+  const closed = (money: { paidOnline: number; paidAtCounter: number; refundDue: number } | null) =>
+    viewOf({
+      ...labSupport.lifted,
+      resolution: { ...labSupport.lifted.resolution, outcome: "closed", newDeadline: null, money },
+    });
+  expect(closed(null).status?.title).toBe("Ton dossier est clos");
+  expect(closed(null).consequences).toBeNull();
+  expect(closed({ paidOnline: 0, paidAtCounter: 0, refundDue: 0 }).consequences).toBeNull();
+  const counter = closed({ paidOnline: 0, paidAtCounter: 125000, refundDue: 0 }).consequences;
+  expect(counter?.rows.map((row) => plain(row.value))).toEqual(["0 F CFA", "125 000 F CFA", "0 F CFA"]);
+});
+
+test("the appeal: the decision contested, the appeal, « Recours reçu »; once answered, the answer, and no second one (F55, FQ72)", () => {
+  const view = viewOf(labSupport.appealed);
+  expect(view.badge).toBe("Recours en cours");
+  expect(view.appeal?.contested.title).toBe("Ta réservation a été annulée");
+  expect(view.appeal?.statement).toBe(labSupport.appealText);
+  expect(plain(view.appeal?.sent.text)).toBe("Envoyé le 3 décembre à 13 h");
+  expect(view.status).toMatchObject({ title: "Recours reçu", body: tb("support.appealBodyCancelled") });
+  expect(view.consequences).toBeNull();
+  expect(view.steps.at(-1)).toMatchObject({ title: "Recours envoyé", lines: [tb("support.appealKept")], done: false });
+  expect([view.mayAdd, view.mayContest]).toEqual([true, false]);
+  const other = viewOf({
+    ...labSupport.appealed,
+    resolution: { ...labSupport.lifted.resolution },
+  });
+  expect(other.status?.body).toBe(tb("support.appealBody"));
+  const answered = viewOf(labSupport.answered);
+  expect(answered.status).toBeNull();
+  expect(answered.appeal?.answer?.text).toMatch(/^Nous avons réexaminé/u);
+  expect(plain(answered.appeal?.answer?.line?.text)).toBe("Réponse du 3 décembre à 16 h");
+  expect(answered.consequences?.rows).toHaveLength(3);
+  expect([answered.mayAdd, answered.mayContest]).toEqual([false, false]);
+});
+
+test("a case about nothing in particular has no subject line", () => {
+  expect(viewOf({ ...labSupport.opened, subject: null }).about).toEqual([]);
+});
+
+test("the case behind a reservation: the one that holds it, else one standing, else the latest decided", () => {
+  const one = (id: string, more: Partial<CaseSummary>): CaseSummary => ({
+    id,
+    reference: "C2XL-9PDF",
+    kind: "pickup_problem",
+    state: "open",
+    subject: { type: "reservation", id: "res_1", reference: null, title: "Polo", branch: null },
+    onHold: false,
+    openedAt: "2026-12-03T11:10:00.000Z",
+    ...more,
+  });
+  const elsewhere = one("cas_0", {
+    subject: { type: "reservation", id: "res_2", reference: null, title: "Polo", branch: null },
+  });
+  const standing = one("cas_1", { state: "appealed" });
+  const holding = one("cas_2", { onHold: true });
+  const old = one("cas_3", { state: "resolved", openedAt: "2026-12-01T11:10:00.000Z" });
+  const recent = one("cas_4", { state: "resolved", openedAt: "2026-12-02T11:10:00.000Z" });
+  expect(standingCase([elsewhere, standing, holding, old], "res_1")?.id).toBe("cas_2");
+  expect(standingCase([elsewhere, standing, old], "res_1")?.id).toBe("cas_1");
+  expect(standingCase([elsewhere, old, recent], "res_1")).toBeNull();
+  expect(caseAbout([elsewhere, old, recent], "res_1")?.id).toBe("cas_4");
+  expect(caseAbout([elsewhere], "res_1")).toBeNull();
+  expect(plain(caseLineOf(holding, Date.parse("2026-12-03T12:00:00.000Z")).text)).toBe(
+    "Dossier C2XL-9PDF · ouvert le 3 décembre à 11:10",
+  );
+});

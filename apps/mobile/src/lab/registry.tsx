@@ -66,6 +66,17 @@ import { ReceiptPage, type ReceiptPageProps, type ReviewFormProps } from "../scr
 import { ShopPage, type ShopPageProps } from "../screens/Shop.tsx";
 import { receiptViewOf } from "../requests/receiptWords.ts";
 import { reviewViewOf, shopViewOf } from "../requests/shopWords.ts";
+import {
+  CaseForm,
+  CasePage,
+  PhotoPending,
+  type AddingProps,
+  type CaseFormProps,
+  type CasePageProps,
+  type EvidenceProps,
+} from "../screens/Support.tsx";
+import { caseLineOf, caseViewOf, openedOnOf, purchaseAbout, reservationAbout } from "../requests/supportWords.ts";
+import type { OwnCase } from "../api/support.ts";
 import { changedOf, productOf, reviewOf, stockOf, viewOf } from "../requests/ReserveFlow.tsx";
 import { dueToday, reservationCardOf, splitReservations } from "../requests/reservationWords.ts";
 import { releasedOf, shopListOf } from "../pro/reservationWords.ts";
@@ -189,6 +200,7 @@ import {
   labPickup,
   labReceipt,
   labShop,
+  labSupport,
   labMyReservations,
   labShopReservations,
   labCounter,
@@ -1592,6 +1604,7 @@ const reservationPage = (
     // As ReserveFlow gives it: « Voir mon retrait » (B23) while the reservation is to collect (F43).
     onPickup={state === "reserved" ? noop : undefined}
     onShop={reservation?.storefrontId ? noop : undefined}
+    support={{ onOpen: reservation?.standing === "suspended" ? noop : null, follow: null }}
     offline={false}
     {...more}
   />
@@ -1654,6 +1667,10 @@ const pickupPage = (
     stopped={reservation ? null : { kind: "gone" }}
     stale={options.offline ? { reason: "offline", refreshedAt: refreshedOf(labPickup.refreshedAt) } : null}
     code={pickupCode(at, options.shown ?? false, options.reissue, options.checked ?? options.shown ?? false)}
+    support={{
+      onReport: reservation?.state === "reserved" && !reservation.onHold && !options.offline ? noop : null,
+      follow: reservation?.onHold ? { line: caseLineOf(labSupport.review, Date.parse(at)), onPress: noop } : null,
+    }}
     onReservation={noop}
     onReceipt={noop}
     onShop={reservation?.storefrontId ? noop : undefined}
@@ -1689,6 +1706,7 @@ const receiptPage = (
     stopped={purchase ? stopped : (stopped ?? { kind: "gone" })}
     stale={stale}
     form={receiptForm(form)}
+    onHelp={noop}
   />
 );
 /** B31 · La boutique (slice 9), as handoff 3's part 1 F56 to F59 draw it, with one review, and its
@@ -1710,6 +1728,91 @@ const shopPage = (
     {...more}
   />
 );
+
+/** B30 · Assistance (slice 10), as handoff 3's part 1 F51 to F55 draw it, and its states built from
+ * components. */
+const caseEvidence = (photo: EvidenceProps["photo"] = { kind: "none" }): EvidenceProps => ({
+  photo,
+  onPick: noop,
+  onRetry: noop,
+  onRemove: noop,
+  held: false,
+});
+const caseForm = (more: Partial<CaseFormProps> = {}) => (
+  <CaseForm
+    onBack={noop}
+    about={reservationAbout(labPickup.reservation)}
+    holds
+    stopped={null}
+    text={labSupport.text}
+    onText={noop}
+    evidence={caseEvidence()}
+    notice={null}
+    held={false}
+    busy={false}
+    offline={false}
+    onSend={noop}
+    refused={null}
+    {...more}
+  />
+);
+const casePhoto = (photo: EvidenceProps["photo"]) => {
+  const now = Date.parse(labSupport.opened.serverTime);
+  const view = caseViewOf(labSupport.opened, now);
+  return (
+    <PhotoPending
+      onBack={noop}
+      title={view.title}
+      about={view.about}
+      opened={openedOnOf(labSupport.opened, now)}
+      statement={labSupport.opened.statement}
+      evidence={caseEvidence(photo)}
+      notice={null}
+      offline={false}
+      onSee={noop}
+    />
+  );
+};
+const casePage = (one: OwnCase | null, more: Partial<CasePageProps> = {}) => (
+  <CasePage
+    onBack={noop}
+    view={one ? caseViewOf(one, Date.parse(one.serverTime)) : null}
+    stopped={null}
+    stale={null}
+    notice={null}
+    adding={null}
+    onAdd={noop}
+    onContest={noop}
+    ways={
+      one
+        ? [
+            {
+              label:
+                one.resolution?.outcome === "reservation_cancelled" && !one.appeal
+                  ? tb("reserve.resume")
+                  : tb("support.seeReservation"),
+              onPress: noop,
+              testID: "case-way",
+            },
+          ]
+        : []
+    }
+    {...more}
+  />
+);
+const caseAdding = (kind: AddingProps["kind"], text: string): AddingProps => ({
+  kind,
+  text,
+  onText: noop,
+  evidence: kind === "add" ? caseEvidence() : null,
+  notice: null,
+  held: false,
+  busy: false,
+  offline: false,
+  ready: true,
+  onSend: noop,
+  onCancel: noop,
+});
 /** B09 · Conversation privée (slice 6c), as handoff 3's part 1 F35 and F36 draw it; its other states
  * built from components. */
 type ComposerKey = "thread.label" | "thread.send" | "thread.sending" | "thread.contactTitle" | "thread.contactBody";
@@ -2408,6 +2511,40 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     ),
   "B24-erreur": () => receiptPage(null, labReceipt.readAt, {}, { kind: "failed", onRetry: noop }),
   "B24-introuvable": () => receiptPage(null, labReceipt.readAt),
+  "B30-joindre-une-preuve": () => caseForm(),
+  "B30-joindre-une-preuve-bas": () => atEnd(caseForm()),
+  "B30-photo-prete": () => atEnd(caseForm({ evidence: caseEvidence({ kind: "sent" }) })),
+  "B30-achat": () => caseForm({ about: purchaseAbout(labReceipt.purchase), holds: false, text: "" }),
+  "B30-sans-reponse": () => atEnd(caseForm({ held: true, notice: { text: tb("support.unconfirmed"), wait: true } })),
+  "B30-dossier-deja-ouvert": () =>
+    caseForm({
+      refused: { title: tb("support.already.reservation"), body: tb("support.alreadyBody"), onFollow: noop },
+    }),
+  "B30-reservation-terminee": () => caseForm({ refused: { title: tb("support.ended"), body: null, onFollow: null } }),
+  "B30-envoi-a-reprendre": () => casePhoto({ kind: "failed" }),
+  "B30-envoi-a-reprendre-bas": () => atEnd(casePhoto({ kind: "failed" })),
+  "B30-photo-en-route": () => casePhoto({ kind: "sending" }),
+  "B30-dossier-envoye": () => casePage(labSupport.opened),
+  "B30-pris-en-charge": () => casePage(labSupport.review),
+  "B30-pris-en-charge-bas": () => atEnd(casePage(labSupport.review)),
+  "B30-ajouter-une-precision": () =>
+    atEnd(casePage(labSupport.review, { adding: caseAdding("add", labSupport.precision) })),
+  "B30-resolu": () => casePage(labSupport.resolved),
+  "B30-resolu-bas": () => atEnd(casePage(labSupport.resolved)),
+  "B30-retrait-reprend": () => casePage(labSupport.lifted),
+  "B30-contester": () => atEnd(casePage(labSupport.resolved, { adding: caseAdding("contest", labSupport.appealText) })),
+  "B30-recours": () => casePage(labSupport.appealed),
+  "B30-recours-bas": () => atEnd(casePage(labSupport.appealed)),
+  "B30-recours-repondu": () => casePage(labSupport.answered),
+  "B30-photo-absente": () => casePage(labSupport.opened, { notice: tb("support.photoMissingAdd") }),
+  "B30-hors-connexion-lu": () =>
+    casePage(labSupport.review, {
+      stale: { reason: "offline", refreshedAt: refreshedOf(labSupport.review.serverTime), onRetry: noop },
+    }),
+  "B30-chargement": () => casePage(null, { stopped: { kind: "loading" } }),
+  "B30-hors-connexion": () => casePage(null, { stopped: { kind: "offline", onRetry: noop } }),
+  "B30-erreur": () => casePage(null, { stopped: { kind: "failed", onRetry: noop } }),
+  "B30-introuvable": () => casePage(null, { stopped: { kind: "gone" } }),
   "B22-mes-reservations": () => myReservations(labMyReservations.due, labMyReservations.now),
   "B22-mes-reservations-historique": () => myReservations(labMyReservations.history, labMyReservations.historyNow),
   "B22-mes-reservations-hors-ligne": () =>

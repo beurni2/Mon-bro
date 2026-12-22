@@ -45,7 +45,7 @@ import { nested } from "../src/ui/Card.tsx";
 import { ICONS } from "../src/ui/Icon.tsx";
 import { color, font, touch, type } from "../src/ui/theme.ts";
 import { LabMark } from "../src/ui/Screen.tsx";
-import { ROOM, ROOM_MARGIN } from "../src/ui/Txt.tsx";
+import { HANG, ROOM, ROOM_MARGIN } from "../src/ui/Txt.tsx";
 import { BringToTop } from "../src/ui/a11y.ts";
 import { CheckRow } from "../src/ui/Choice.tsx";
 
@@ -2512,8 +2512,8 @@ describe("B22 and B23 as handoff 4's part 5 draws them (F01 to F10)", () => {
 
     // The week's two lines, then « Voir la boutique » (B31, slice 9), which closes the branch's card.
     const pickup = textNodes(screen.getByTestId("reserve-pickup"));
-    expect(textNodes(screen.getByTestId("reserve-shop"))).toHaveLength(1);
-    const hours = pickup.slice(-3, -1);
+    const link = textNodes(screen.getByTestId("reserve-shop")).length;
+    const hours = pickup.slice(-2 - link, -link);
     expect(hours).toHaveLength(2);
     const [opening, closed] = hours;
     // The first beside its clock; the second under it, alone, in the small type.
@@ -3675,6 +3675,9 @@ describe("« Voir la boutique » closes the branch's card where its page is know
     expect(ids(screen.getByTestId(card)).at(-1)).toBe(link);
     const control = screen.getByTestId(link);
     expect(control.props.accessibilityRole).toBe("link");
-    expect(texts(control).join("")).toContain("Voir la boutique");
+    // A link's box is as wide as its words: they end in the room their ink needs, then in a hair space
+    // that hangs past the line, so it never breaks before the last word on Android (B30's « Voir mon
+    // dossier » took two lines on the emulator; src/ui/Txt.tsx ROOM, HANG).
+    expect(texts(control)).toEqual([`Voir la boutique${HANG}`, ROOM]);
   });
 });

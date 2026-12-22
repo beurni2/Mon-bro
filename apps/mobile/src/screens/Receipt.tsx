@@ -7,7 +7,7 @@
 //   commentaire · facultatif », « Publier mon avis ».
 // - F50 · Avis déjà donné: the same receipt, then « Ton avis est enregistré » with the review given.
 // « Reste à payer » (ux §15's outstanding amount) follows F49's « Frais » in the card; « Obtenir de
-// l’aide pour cet achat » waits for B30 (slice 10). Every word comes from
+// l’aide pour cet achat » opens B30's form (slice 10). Every word comes from
 // src/requests/receiptWords.ts; this file only draws it.
 // Handoff 4's part 5 (F11 to F22; docs/plans/stage-2a-app-frames.md, "8.5b: what changes") draws
 // every state again: the card's rows at the secondary size, « Frais déjà inclus dans ce montant. »
@@ -30,6 +30,7 @@ import {
 import { Button } from "../ui/Button.tsx";
 import { Badge, Card, FailurePanel, nested, Notice, Rows, useStacked } from "../ui/Card.tsx";
 import { Icon } from "../ui/Icon.tsx";
+import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { TextField } from "../ui/TextField.tsx";
 import { color, font, hairline, radius, touch } from "../ui/theme.ts";
@@ -69,6 +70,8 @@ export type ReceiptPageProps = {
    * read it again (F20). */
   stale: { reason: "offline" | "failed"; refreshedAt: Said | null; onRetry: () => void } | null;
   form: ReviewFormProps;
+  /** « Obtenir de l’aide pour cet achat »: B30, about this purchase. */
+  onHelp?: (() => void) | undefined;
 };
 
 const SCORES = [1, 2, 3, 4, 5] as const;
@@ -285,7 +288,7 @@ function PaidCard({ paid }: { paid: PaidView }) {
 }
 
 /** B24 · Mon reçu. */
-export function ReceiptPage({ onBack, view, stopped, stale, form }: ReceiptPageProps) {
+export function ReceiptPage({ onBack, view, stopped, stale, form, onHelp }: ReceiptPageProps) {
   return (
     <Screen
       title={tb("receipt.pageTitle")}
@@ -350,6 +353,7 @@ export function ReceiptPage({ onBack, view, stopped, stale, form }: ReceiptPageP
           {view.review.kind === "form" ? <ReviewForm form={form} /> : null}
           {view.review.kind === "given" ? <GivenCard given={view.review.given} /> : null}
           {view.review.kind === "none" ? <Notice testID="receipt-review-none">{view.review.line}</Notice> : null}
+          {onHelp ? <Link label={tb("support.forPurchase")} chevron onPress={onHelp} testID="receipt-help" /> : null}
         </>
       ) : null}
     </Screen>
