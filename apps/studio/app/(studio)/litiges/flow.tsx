@@ -303,9 +303,12 @@ function SearchProblemPanel({ problem }: { readonly problem: SearchProblem }) {
   // A limit reached is no failure of the service: the wait, and nothing to report.
   if (problem.kind === "throttled") {
     return (
-      <StatusPanel tone="neutral" title={t("support.search.failedTitle")} role="alert" titleId="problem-title">
-        <p>{t("support.search.throttled", { time: problem.wait })}</p>
-      </StatusPanel>
+      <>
+        <CircleCard id="problem-title" icon="info" tone="neutral" role="alert" title={t("support.search.failedTitle")}>
+          <p>{t("support.search.throttled", { time: problem.wait })}</p>
+        </CircleCard>
+        <p className="secondary">{t("support.search.masked")}</p>
+      </>
     );
   }
   return (
@@ -364,7 +367,8 @@ function ReasonView({
   const statementInvalid = fresh && missing.includes("statement") && statementOf(fields.statement) === null;
   const caseInvalid = missing.includes("case") && !known(fields.caseChoice);
   const created = state.created !== undefined && state.created.id === choice ? state.created : null;
-  // The operator's own account: no form to send again, only the way back (OpenProblemPanel).
+  // The operator's own account: nothing of it and no form to send again, only the way back (part 8's
+  // F07, F08; OpenProblemPanel).
   const own = state.problem?.kind === "ownAccount";
   return (
     <>
@@ -382,35 +386,32 @@ function ReasonView({
           created={state.created !== undefined}
         />
       )}
-      <div className="recordgrid">
-        <div className="stack">
-          <section className="card stack" aria-labelledby="account-title">
-            <h2 id="account-title" className="card-lead">
-              <WithReferences text={t("support.reason.accountTitle", { reference: match.reference })} />
-            </h2>
-            <dl className="rows">
-              <div className="row">
-                <dt>{t("support.reason.reference")}</dt>
-                <dd>
-                  <span className="reference">{match.reference}</span> <CopyButton reference={match.reference} />
-                </dd>
-              </div>
-              <div className="row">
-                <dt>{t("support.reason.phone")}</dt>
-                <dd>
-                  <MaskedPhone suffix={match.suffix} />
-                </dd>
-              </div>
-            </dl>
-          </section>
-          {/* Its line asks for a case and a reason, which the operator's own account never takes. */}
-          {own ? null : (
+      {own ? null : (
+        <div className="recordgrid">
+          <div className="stack">
+            <section className="card stack" aria-labelledby="account-title">
+              <h2 id="account-title" className="card-lead">
+                <WithReferences text={t("support.reason.accountTitle", { reference: match.reference })} />
+              </h2>
+              <dl className="rows">
+                <div className="row">
+                  <dt>{t("support.reason.reference")}</dt>
+                  <dd>
+                    <span className="reference">{match.reference}</span> <CopyButton reference={match.reference} />
+                  </dd>
+                </div>
+                <div className="row">
+                  <dt>{t("support.reason.phone")}</dt>
+                  <dd>
+                    <MaskedPhone suffix={match.suffix} />
+                  </dd>
+                </div>
+              </dl>
+            </section>
             <CircleCard id="locked-title" icon="lock" tone="neutral" title={t("support.reason.lockedTitle")}>
               <p>{t("support.reason.locked")}</p>
             </CircleCard>
-          )}
-        </div>
-        {own ? null : (
+          </div>
           <form action={act} onSubmit={sendWith(act)} className="card stack" noValidate aria-labelledby="form-title">
             <h2 id="form-title" className="visually-hidden">
               {t("support.reason.formTitle")}
@@ -520,8 +521,8 @@ function ReasonView({
               </button>
             </div>
           </form>
-        )}
-      </div>
+        </div>
+      )}
     </>
   );
 }
@@ -580,11 +581,23 @@ function OpenProblemPanel({
       // access, so no earlier send is left in doubt (steps.ts), and nothing more to send here (the
       // form goes).
       return (
-        <StatusPanel tone="neutral" title={t("support.reason.failedTitle")} role="alert" titleId="problem-title">
-          <p>{t(problem.at === "case" ? "support.reason.ownAccountCase" : "support.reason.ownAccount")}</p>
+        <>
+          <CircleCard
+            id="problem-title"
+            icon="lock"
+            tone="neutral"
+            role="alert"
+            title={t("support.reason.failedTitle")}
+          >
+            <p>{t(problem.at === "case" ? "support.reason.ownAccountCase" : "support.reason.ownAccount")}</p>
+          </CircleCard>
           <p className="secondary">{t("common.reference", { reference: problem.reference })}</p>
-          {back}
-        </StatusPanel>
+          <form action={act} onSubmit={sendWith(act)} className="stack">
+            <button type="submit" name="intent" value="back" className="link-button centred-link">
+              {t("support.account.back")}
+            </button>
+          </form>
+        </>
       );
     case "resolvedOrEnded":
       return panel(t("support.reason.failedTitle"), t("support.reason.resolvedOrEnded"));

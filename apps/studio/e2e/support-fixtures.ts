@@ -4,7 +4,9 @@
 // 09:00, Ben's number is reported lost; his account B3KD-5RWU has the recovery case R5JB-7TQS; it's
 // opened at 09:05 for an hour and its two sessions revoked at 09:10. A second account found by the
 // same digits, K7MW-3QAD, has no case yet: Studio opens N4TG-8BZE for it. A third, with a deletion
-// request D9PL-2KXM. Accounts read by a random reference and the number's last two digits (T13).
+// request D9PL-2KXM. The queue's own story (case-fixtures.ts) is read a day earlier, on 3 December,
+// with R5JB-7TQS opened that morning, as handoff 4's part 8 dates it: no page shows both. Accounts
+// read by a random reference and the number's last two digits (T13).
 import type { WebFixture } from "./fixtures.ts";
 
 const ben = { user_id: "usr_founder", display_name: "Ben" };

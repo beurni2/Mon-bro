@@ -1,10 +1,11 @@
-// S01 / Bureau: Studio's overview (ux §19, §27; spec §19), built from handoff 1's frame F47 with
-// what the contract gives: the queues' open cases as F47's tiles, the market's shape with "Gérer les
-// zones" for the roles that may read the geography (./geographie/), the operator's roles, and the
-// time of the API's answer. Every state the page can be in is here: the overview, its empty queues
+// S01 / Bureau: Studio's overview (ux §19, §27; spec §19), built from handoff 4's part 8, F01 to F03
+// (handoff 1's F47 before it), with what the contract gives: "Files de travail", one tile per queue
+// with its pictogram, its open cases and the link to it, or whom it's reserved to (R01); "Le marché",
+// one card per figure (its zones are the tab "Géographie"); the operator's roles, and the time of the
+// API's answer. Every state the page can be in is here: the overview, its empty queues
 // ("Aucun dossier à traiter", ux §19), and the API not answering. A session the API no longer takes
 // (401), or one with no Studio role left (403: the overview opens to any of the three), is signed
-// out at /deconnexion, and the sign-in says why. For administrators, F47's paid-joins panel says
+// out at /deconnexion, and the sign-in says why. For administrators, the paid-joins panel says
 // whether paid joins are on, from S14's switches (./parametres/interrupteurs/): on `dev`, simulated
 // only; elsewhere, closed until the partner's evidence is in (T44); nothing when the switches can't
 // be read. The panel streams in after the rest (Suspense), so the overview never waits for the
@@ -37,6 +38,13 @@ export const metadata: Metadata = { title: t("overview.title") };
 
 const ROLES = new Intl.ListFormat("fr-FR", { style: "long", type: "conjunction" });
 
+/** "Le marché": the figures the overview gives, in F01's order. */
+const FIGURES = [
+  ["overview.localitiesOpen", (overview: OverviewBody) => overview.localities.active],
+  ["overview.localitiesClosed", (overview: OverviewBody) => overview.localities.inactive],
+  ["overview.branches", (overview: OverviewBody) => overview.active_branches],
+] as const;
+
 /** The localities where paid joins are on, for an administrator; null for anyone else, or when the
  * switches can't be read. */
 async function paidJoins(overview: OverviewBody): Promise<string[] | null> {
@@ -52,7 +60,7 @@ async function paidJoins(overview: OverviewBody): Promise<string[] | null> {
   return result.ok ? paidJoinsOpen(result.data) : null;
 }
 
-/** F47's paid-joins panel, then the way to the switches; nothing when they can't be read. The lock
+/** The paid-joins panel, with the way to the switches; nothing when they can't be read. The lock
  * shows only while paid joins are off. */
 async function PaidJoinsPanel({ overview }: { readonly overview: OverviewBody }) {
   const open = await paidJoins(overview);
@@ -64,16 +72,12 @@ async function PaidJoinsPanel({ overview }: { readonly overview: OverviewBody })
       ? t(dev ? "overview.paid.devOff" : "overview.paid.off")
       : t(dev ? "overview.paid.devOn" : "overview.paid.on", { places });
   return (
-    <div className="stack">
-      <CircleCard id="paid" icon={open.length === 0 ? "lock" : "info"} tone="neutral" title={title}>
-        {dev ? <p>{t("overview.paid.devBody")}</p> : open.length === 0 ? <p>{t("overview.paid.body")}</p> : null}
-        <p className="secondary">{t("overview.paid.where")}</p>
-      </CircleCard>
+    <CircleCard id="paid" icon={open.length === 0 ? "lock" : "info"} tone="neutral" title={title}>
+      {dev ? <p>{t("overview.paid.devBody")}</p> : open.length === 0 ? <p>{t("overview.paid.body")}</p> : null}
       <Link className="link-button centred-link" href="/parametres/interrupteurs" prefetch={false}>
         {t("overview.paid.link")}
-        <Icon name="chevron" />
       </Link>
-    </div>
+    </CircleCard>
   );
 }
 
@@ -135,16 +139,18 @@ export default async function OverviewPage() {
           </Link>
         </section>
       )}
-      <section aria-labelledby="queues">
-        <h2 id="queues" className="visually-hidden">
-          {t("overview.queues")}
-        </h2>
+      <section className="stack" aria-labelledby="queues">
+        <h2 id="queues">{t("overview.queues")}</h2>
         <ul className="tiles">
           {tiles.map((tile) => (
             <li key={tile.queue} className="card tile">
-              <h3>{t(tile.title)}</h3>
+              <div className="tile-name">
+                <Icon name={tile.icon} />
+                <h3>{t(tile.title)}</h3>
+              </div>
               <p className="amount">{tile.open}</p>
-              {tile.open === 0 ? <p className="secondary">{t("overview.nothing")}</p> : null}
+              {tile.open === 0 ? <p>{t("overview.nothing")}</p> : null}
+              {tile.reserved === null ? null : <p className="secondary">{t(tile.reserved)}</p>}
               {tile.link === null ? null : (
                 <Link className="link-button" href={tile.link.href} prefetch={false}>
                   {t(tile.link.label)}
@@ -154,33 +160,20 @@ export default async function OverviewPage() {
           ))}
         </ul>
       </section>
-      <div className="recordgrid">
-        <section className="card market" aria-labelledby="market">
-          <h2 id="market">{t("overview.market")}</h2>
-          <dl className="figures">
-            <div>
-              <dt>{t("overview.localitiesOpen")}</dt>
-              <dd>{overview.localities.active}</dd>
+      <section className="stack" aria-labelledby="market">
+        <h2 id="market">{t("overview.market")}</h2>
+        <dl className="tiles">
+          {FIGURES.map(([key, figure]) => (
+            <div key={key} className="card tile">
+              <dt className="card-lead">{t(key)}</dt>
+              <dd className="amount">{figure(overview)}</dd>
             </div>
-            <div>
-              <dt>{t("overview.localitiesClosed")}</dt>
-              <dd>{overview.localities.inactive}</dd>
-            </div>
-            <div>
-              <dt>{t("overview.branches")}</dt>
-              <dd>{overview.active_branches}</dd>
-            </div>
-          </dl>
-          {allows(overview.viewer_roles, "listStudioLocalities") ? (
-            <Link className="link-button" href="/geographie" prefetch={false}>
-              {t("overview.manageZones")}
-            </Link>
-          ) : null}
-        </section>
-        <Suspense fallback={null}>
-          <PaidJoinsPanel overview={overview} />
-        </Suspense>
-      </div>
+          ))}
+        </dl>
+      </section>
+      <Suspense fallback={null}>
+        <PaidJoinsPanel overview={overview} />
+      </Suspense>
     </>
   );
 }

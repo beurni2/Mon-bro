@@ -849,7 +849,13 @@ h3 {
   border-radius: var(--mon_bro-radius-control);
 }
 
-/* F47's badge, which names the environment on `dev` (handoff 2's check, D2). */
+/* The head's badges: the environment on `dev` (handoff 2's check, D2), then the viewer's access. */
+.head-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 .badge {
   display: inline-flex;
   align-items: center;
@@ -863,13 +869,22 @@ h3 {
   font-weight: 600;
 }
 
-/* F47's tiles: one per queue, with its count. auto-fill keeps F47's three columns' width. */
+/* S01's tiles (handoff 4's part 8, F01): one per queue, its pictogram beside its name, with its count,
+   then one per figure of the market. auto-fill keeps the frame's three columns' width. */
 .tiles {
   list-style: none;
   padding: 0;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr));
   gap: var(--mon_bro-space-4);
+}
+
+.tile-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+  color: var(--mon_bro-ink);
 }
 
 /* F23's reindex bar: forest on cream inside the card's hairline, the count beside it in words. */
@@ -911,31 +926,6 @@ h3 {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--mon_bro-space-4);
-}
-
-.figures {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr));
-  gap: var(--mon_bro-space-4);
-}
-
-/* Each figure's number sits at the foot of its column, so the three line up when a label wraps. */
-.figures div {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: var(--mon_bro-space-1);
-}
-
-.figures dt {
-  color: var(--mon_bro-secondary);
-}
-
-.figures dd {
-  font-size: var(--type-amount-size);
-  line-height: var(--type-amount-line-height);
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
 }
 
 /* States (ux §03; handoff 0's "12 / Retours d'état"): a left edge, control grey for a neutral state
@@ -1117,6 +1107,19 @@ h3 {
   font-weight: 700;
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+
+/* A case's rows in S04's queue (part 8's F09): each label above its value, both from the left. */
+.stacked-rows .row {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.stacked-rows .row dd {
+  margin-left: 0;
+  max-width: 100%;
+  text-align: left;
 }
 
 /* Left edges: critical for F28's and F29's warnings, forest for F30's change made, control grey for

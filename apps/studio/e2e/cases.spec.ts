@@ -33,7 +33,9 @@ const title = (page: Page) => page.getByRole("heading", { level: 1 });
 const sent = async (path: string, method = "GET") =>
   (await seenByApi()).filter((r) => r.method === method && r.path.split("?")[0] === path);
 const queryOf = (path: string) => Object.fromEntries(new URLSearchParams(path.split("?")[1] ?? ""));
-const queue = (page: Page, name = "Dossiers d’assistance") => page.getByRole("table", { name, exact: true });
+const queue = (page: Page, name = "Dossiers d’assistance") => page.getByRole("list", { name, exact: true });
+const caseCard = (page: Page, reference: string) =>
+  page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: reference, exact: true }) });
 const result = (page: Page) => page.locator("#result-title");
 
 /** Presses a button of the case's page and waits for Studio's server to answer the step. */
@@ -74,28 +76,27 @@ test("S04 / Dossiers: held cases first, each account masked, filtered by state a
   await expect(sections.getByRole("link", { name: "Dossiers" })).toHaveAttribute("aria-current", "page");
   await expect(sections.getByRole("link", { name: "Comptes acheteurs" })).toHaveAttribute("href", "/litiges");
   await expect(page.getByRole("link", { name: "Litiges" })).toHaveAttribute("aria-current", "true");
-  await expect(page.getByText(/^Dernière actualisation · 4\s+décembre à 09:30$/u)).toBeVisible();
+  await expect(page.getByText(/^Dernière actualisation · 3\s+décembre à 11:30$/u)).toBeVisible();
+  await expect(page.getByText("Accès Administration", { exact: true })).toBeVisible();
   // The first page, unfiltered: nothing in the query.
   const [listed] = await sent("/v1/studio/support-cases");
   expect(listed).toMatchObject({ path: "/v1/studio/support-cases", bearer: TOKEN });
-  const rows = queue(page).getByRole("row");
-  await expect(rows).toHaveCount(5);
-  await expect(rows.nth(1)).toContainText(
-    /C2XL-9PDF.*Problème au retrait.*A8HV-2NZE.*\+226\s••\s••\s••\s02.*Écranor 43EX1 · 43 pouces.*Pris en charge.*Retrait suspendu.*Ben.*3\s+décembre à 11:10.*3\s+décembre à 11:30/su,
-  );
-  await expect(rows.nth(2)).toContainText(
-    /P7KC-4RNW.*Problème après l’achat.*M5QD-8XTA.*Télésahel.*Recours en cours.*Ben/su,
-  );
-  await expect(rows.nth(3)).toContainText(
-    /D9PL-2KXM.*Demande de suppression.*W2HN-6PLC.*Compte de l’acheteur.*Pris en charge.*Un membre de l’équipe/su,
-  );
-  await expect(rows.nth(4)).toContainText(
-    /R5JB-7TQS.*Numéro perdu ou réattribué.*B3KD-5RWU.*Compte de l’acheteur.*À prendre en charge.*Personne/su,
-  );
-  // Only the held case says so.
+  // A card per case: its reference beside "Retrait suspendu" or its state, then what F09 draws.
+  await expect(queue(page).getByRole("listitem")).toHaveText([
+    /^C2XL-9PDF\s*Retrait suspendu\s*Problème au retrait\s*A8HV-2NZE.*\+226\s••\s••\s••\s02\s*Numéro masqué, se terminant par 02\s*Écranor 43EX1 · 43 pouces\s*État\s*Pris en charge\s*Pris en charge par\s*Ben\s*Ouvert\s*3\s+décembre à 11:10\s*Mis à jour\s*3\s+décembre à 11:30\s*Ouvrir le dossier$/su,
+    /^P7KC-4RNW\s*Recours en cours\s*Problème après l’achat\s*M5QD-8XTA.*Télésahel 32TS · 32 pouces\s*État\s*Recours en cours\s*Pris en charge par\s*Ben/su,
+    /^D9PL-2KXM\s*Pris en charge\s*Demande de suppression\s*W2HN-6PLC.*Compte de l’acheteur\s*État\s*Pris en charge\s*Pris en charge par\s*Un membre de l’équipe\s*Ouvert\s*2\s+décembre à 15\sh\s*Mis à jour\s*2\s+décembre à 15:20/su,
+    /^R5JB-7TQS\s*À prendre en charge\s*Numéro perdu ou réattribué\s*B3KD-5RWU.*Compte de l’acheteur\s*État\s*À prendre en charge\s*Pris en charge par\s*Personne\s*Ouvert\s*3\s+décembre à 9\sh/su,
+  ]);
+  // Only the held case says so, in words and by its card's forest edge.
   await expect(queue(page).getByText("Retrait suspendu")).toHaveCount(1);
+  await expect(caseCard(page, "C2XL-9PDF")).toHaveCSS("border-left-width", "3px");
+  await expect(caseCard(page, "R5JB-7TQS")).toHaveCSS("border-left-width", "1px");
   await expect(queue(page).getByText("Numéro masqué, se terminant par 02")).toHaveCount(1);
-  await expect(page.getByRole("link", { name: "C2XL-9PDF" })).toHaveAttribute("href", "/litiges/dossiers/cas_debby_a");
+  await expect(page.getByRole("link", { name: "Ouvrir le dossier C2XL-9PDF" })).toHaveAttribute(
+    "href",
+    "/litiges/dossiers/cas_debby_a",
+  );
   await noWholeNumber(page);
   await accessible(page);
   await shoot(page, "S04-dossiers");
@@ -104,8 +105,7 @@ test("S04 / Dossiers: held cases first, each account masked, filtered by state a
   await mock(context, { listStudioSupportCases: "example=web-cases-last" });
   await page.getByRole("navigation", { name: "Pages de la file" }).getByRole("link", { name: "Page suivante" }).click();
   await expect(page).toHaveURL(`${BASE}/litiges/dossiers?curseur=page-2`);
-  await expect(queue(page).getByRole("row")).toHaveCount(2);
-  await expect(queue(page).getByRole("row").nth(1)).toContainText(/Q3VB-5HJE.*Autre demande.*K7MW-3QAD/su);
+  await expect(queue(page).getByRole("listitem")).toHaveText([/^Q3VB-5HJE.*Autre demande.*K7MW-3QAD/su]);
   const paged = (await sent("/v1/studio/support-cases")).at(-1);
   expect(queryOf(paged?.path ?? "")).toEqual({ cursor: "page-2" });
   await expect(page.getByRole("link", { name: "Page suivante" })).toHaveCount(0);
@@ -122,8 +122,8 @@ test("S04 / Dossiers: held cases first, each account masked, filtered by state a
     page.getByRole("navigation", { name: "Filtrer par état" }).getByRole("link", { name: "Recours en cours" }),
   ).toHaveAttribute("aria-current", "page");
   const filtered = queue(page, "Dossiers d’assistance filtrés");
-  await expect(filtered.getByRole("row")).toHaveCount(2);
-  await expect(page.getByRole("link", { name: "P7KC-4RNW" })).toHaveAttribute(
+  await expect(filtered.getByRole("listitem")).toHaveCount(1);
+  await expect(page.getByRole("link", { name: "Ouvrir le dossier P7KC-4RNW" })).toHaveAttribute(
     "href",
     "/litiges/dossiers/cas_m5qd_purchase?etat=appealed",
   );
@@ -138,7 +138,9 @@ test("S04 / Dossiers / vide and aucun résultat: no case to handle, none for the
   await page.goto("/litiges/dossiers");
   const empty = page.getByRole("region", { name: "Aucun dossier à traiter" });
   await expect(empty).toContainText("Aucun dossier n’attend d’action pour le moment.");
-  await expect(empty.getByText(/^Dernière actualisation · 3\s+décembre à 11:30$/u)).toBeVisible();
+  await expect(page.getByText(/^Dernière actualisation · 3\s+décembre à 11:30$/u)).toBeVisible();
+  // The order the queue follows says nothing of an empty one (F10, F11).
+  await expect(page.getByText("Les dossiers qui suspendent un retrait d’abord")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Effacer les filtres" })).toHaveCount(0);
   await accessible(page);
   await shoot(page, "S04-dossiers-vide");

@@ -1,9 +1,10 @@
 // What S04's account pages read (./page.tsx, ./recuperation/page.tsx, ./suppression/page.tsx): the
 // account opened through the operator's own access (getStudioAccount), its fields picked
 // (src/support.ts pickAccount, T9), or why it can't be shown: an access that ended (STATE_CONFLICT)
-// says to open the account again from the search, with a reason; an access the API doesn't show, or
-// an id Studio wouldn't send, answers as missing (T7); a role the page lacks (403) shows the refused
-// state and keeps the session; a session the API no longer takes (401) is signed out at /deconnexion.
+// says to open the account again from the search, with a reason (handoff 4's part 8, F04); an access
+// the API doesn't show, or an id Studio wouldn't send, answers as missing, the same way (R02; T7); a
+// role the page lacks (403) shows the refused state and keeps the session; a session the API no
+// longer takes (401) is signed out at /deconnexion.
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
@@ -12,6 +13,7 @@ import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
 import { t } from "../../../../../src/strings.ts";
 import { pickAccount, type OpenedAccount } from "../../../../../src/support.ts";
 import { environmentBadge, viewerRoles } from "../../../../../src/viewer.ts";
+import { CircleCard } from "../../../circle-card.tsx";
 import { PageHead } from "../../../head.tsx";
 import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
@@ -65,10 +67,18 @@ export async function NotShown({
 }) {
   const section = t("support.section");
   const [roles, badge] = await Promise.all([viewerRoles(), environmentBadge()]);
-  const back = (
-    <Link className="link-button" href="/litiges" prefetch={false}>
-      {t("support.account.back")}
-    </Link>
+  const title = t("support.account.title");
+  /** An access that opens nothing: why, then the way back to the search. */
+  const closed = (name: string, line: string) => (
+    <>
+      <PageHead section={section} badge={badge} title={title} />
+      <CircleCard id="closed-title" icon="lock" tone="neutral" title={name}>
+        <p>{line}</p>
+      </CircleCard>
+      <Link className="link-button centred-link" href="/litiges" prefetch={false}>
+        {t("support.account.back")}
+      </Link>
+    </>
   );
   switch (read.kind) {
     case "refused":
@@ -79,29 +89,13 @@ export async function NotShown({
         </>
       );
     case "ended":
-      return (
-        <>
-          <PageHead section={section} badge={badge} title={t("support.account.endedTitle")} />
-          <StatusPanel tone="neutral" title={t("support.account.endedTitle")}>
-            <p>{t("support.account.ended")}</p>
-            {back}
-          </StatusPanel>
-        </>
-      );
+      return closed(t("support.account.endedTitle"), t("support.account.ended"));
     case "missing":
-      return (
-        <>
-          <PageHead section={section} badge={badge} title={t("support.account.notFoundTitle")} />
-          <StatusPanel tone="neutral" title={t("support.account.notFoundTitle")}>
-            <p>{t("support.account.notFound")}</p>
-            {back}
-          </StatusPanel>
-        </>
-      );
+      return closed(t("support.account.notFoundTitle"), t("support.account.notFound"));
     case "unavailable":
       return (
         <>
-          <PageHead section={section} badge={badge} title={t("support.account.unavailableTitle")} />
+          <PageHead section={section} badge={badge} title={title} />
           <StatusPanel tone="critical" title={t("support.account.unavailableTitle")} role="alert">
             {read.reference === null ? (
               <p>{t("common.unavailable")}</p>
@@ -116,7 +110,9 @@ export async function NotShown({
               <Link className="link-button" href={retry} prefetch={false}>
                 {t("common.retry")}
               </Link>
-              {back}
+              <Link className="link-button" href="/litiges" prefetch={false}>
+                {t("support.account.back")}
+              </Link>
             </div>
           </StatusPanel>
         </>

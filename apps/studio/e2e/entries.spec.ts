@@ -138,7 +138,12 @@ test("a variant opens in its editor as F18 draws it, with what its draft changes
       { exact: true },
     ),
   ).toBeVisible();
-  await expect(page.locator(".page-head .badge")).toHaveText(["Environnement dev", "Publié", "En revue"]);
+  await expect(page.locator(".page-head .badge")).toHaveText([
+    "Environnement dev",
+    "Accès Administration",
+    "Publié",
+    "En revue",
+  ]);
   const fields = page.getByRole("region", { name: "Champs de la version 2" });
   await expect(fields.getByRole("textbox", { name: "Titre" })).toHaveValue("Télésahel 43TS · 43 pouces");
   // What the published version fixes reads as a box that can't be typed in (CAT-07).
@@ -624,7 +629,11 @@ test("a draft never published is archived as such when discarded; nothing is del
   });
   await page.goto("/catalogue/produits/var_telesahel_32ts");
   await expect(title(page)).toHaveText("Éditer la variante exacte");
-  await expect(page.locator(".page-head .badge")).toHaveText(["Environnement dev", "Brouillon"]);
+  await expect(page.locator(".page-head .badge")).toHaveText([
+    "Environnement dev",
+    "Accès Administration",
+    "Brouillon",
+  ]);
   await expect(page.getByText(/^Jamais publiée/u)).toBeVisible();
   await expect(page.getByRole("group", { name: "Choisir l’image principale" })).toContainText("Aucune photo approuvée");
   await expect(page.getByRole("region", { name: "Changements du brouillon" })).toHaveCount(0);

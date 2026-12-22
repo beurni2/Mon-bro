@@ -163,7 +163,7 @@ const PAGES: readonly Shown[] = [
   },
   {
     path: "/litiges/comptes/acs_w2hn_1/suppression",
-    heading: "Récupération ou suppression",
+    heading: "Demande de suppression",
     forms: 1,
     choices: { getStudioAccount: "example=web-account-deletion" },
   },
