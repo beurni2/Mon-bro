@@ -1,20 +1,29 @@
-// Cloudflare Workers AI's adapter (docs/plans/stage-2a-live.md section 3; FQ59, FQ93; T8, T13, T57, T67, T68),
+// Cloudflare Workers AI's adapters (docs/plans/stage-2a-live.md sections 3 and 7; FQ59, FQ93; T8, T13, T57, T67, T68),
 // against a fetch that answers as its documentation says: `ci` never calls the provider. What it's sent, to
 // the letter; what it reads of an answer; and a failure told by a code, with nothing of the keys, the words
 // or Cloudflare's text.
 import { readdirSync, readFileSync } from "node:fs";
 import { inspect } from "node:util";
 import { describe, expect, it } from "vitest";
+import { DIMENSIONS, EmbeddingFailure, embedWithin } from "./embedding.ts";
 import { interpretWithin, ModelFailure, type LanguageCall } from "./language.ts";
 import { costOf, EVALUATED_MODELS } from "./models.ts";
 import { RESPONSES } from "./responses.ts";
 import { modelsOf } from "../ai-evaluation.ts";
-import { evaluatedModels, isAccountId, isApiToken, workersAiKeys, workersAiLanguage } from "./workers-ai.ts";
+import {
+  evaluatedModels,
+  isAccountId,
+  isApiToken,
+  workersAiEmbedding,
+  workersAiKeys,
+  workersAiLanguage,
+} from "./workers-ai.ts";
 
 const ACCOUNT = "0123456789abcdef0123456789abcdef";
 const TOKEN = `cfut_${"Ab1_".repeat(11)}`;
 const KEYS = { accountId: ACCOUNT, token: TOKEN };
 const MODEL = EVALUATED_MODELS.language;
+const EMBEDDING = EVALUATED_MODELS.embedding;
 const CALL: LanguageCall = {
   mode: "individual_search",
   instructions: "Interpret.",
@@ -34,14 +43,18 @@ const refusedWith = (code: unknown, message = "Une télé, 185 000 maximum") => 
   messages: [],
 });
 
-/** The adapter on a fetch that keeps what it's sent and answers `body` with `status`. */
+/** Both adapters on a fetch that keeps what it's sent and answers `body` with `status`. */
 function on(body: unknown, status = 200) {
   const sent: { readonly url: string; readonly init: RequestInit }[] = [];
   const fetcher = ((url: string | URL | Request, init?: RequestInit) => {
     sent.push({ url: url instanceof Request ? url.url : String(url), init: init ?? {} });
     return Promise.resolve(new Response(typeof body === "string" ? body : JSON.stringify(body), { status }));
   }) as typeof fetch;
-  return { sent, adapter: workersAiLanguage(MODEL, KEYS, fetcher) };
+  return {
+    sent,
+    adapter: workersAiLanguage(MODEL, KEYS, fetcher),
+    embedding: workersAiEmbedding(EMBEDDING, KEYS, fetcher),
+  };
 }
 const bodyOf = (sent: { readonly init: RequestInit } | undefined): Record<string, unknown> =>
   JSON.parse(typeof sent?.init.body === "string" ? sent.init.body : "null") as Record<string, unknown>;
@@ -208,6 +221,105 @@ describe("workersAiLanguage", () => {
     // US$0.017 a million tokens in, US$0.112 out, in micro-dollars.
     expect(costOf(MODEL, { inputTokens: 1_000_000, outputTokens: 0, audioMs: 0 })).toBe(17_000);
     expect(costOf(MODEL, { inputTokens: 0, outputTokens: 1_000_000, audioMs: 0 })).toBe(112_000);
+  });
+});
+
+describe("workersAiEmbedding", () => {
+  const VECTOR = Array.from({ length: DIMENSIONS }, (_, index) => (index % 7) / 100 - 0.03);
+  const TEXT = "Téléviseur 43 pouces | télé | Samsung";
+  /** What the model's page answers, on Cloudflare's REST envelope. */
+  const embedded = (embedding: unknown, usage: unknown = { prompt_tokens: 14, total_tokens: 14 }) => ({
+    result: {
+      id: "embd-1",
+      object: "list",
+      created: 1_793_902_589,
+      model: EMBEDDING.model,
+      data: [{ object: "embedding", index: 0, embedding }],
+      usage,
+    },
+    success: true,
+    errors: [],
+    messages: [],
+  });
+
+  it("sends one text, told as a document or a query, and nothing else (T68)", async () => {
+    const { sent, embedding } = on(embedded(VECTOR));
+    await embedding.embed(TEXT, "document");
+    await embedding.embed("télé pour le salon", "query");
+    expect(sent.map(({ url }) => url)).toEqual(
+      Array<string>(2).fill(
+        `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}/ai/run/@cf/google/embeddinggemma-2`,
+      ),
+    );
+    expect(sent.map(bodyOf)).toEqual([
+      { input: `title: none | text: ${TEXT}`, dimensions: 768 },
+      { input: "task: search result | query: télé pour le salon", dimensions: 768 },
+    ]);
+    expect(sent[0]?.init).toMatchObject({
+      method: "POST",
+      headers: { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" },
+      redirect: "error",
+    });
+  });
+
+  it("reads the vector and its tokens, and refuses an answer without a whole one", async () => {
+    expect(await embedWithin(on(embedded(VECTOR)).embedding, TEXT, "document")).toEqual({
+      vector: VECTOR,
+      inputTokens: 14,
+    });
+    for (const body of [
+      embedded(VECTOR.slice(1)),
+      embedded("AACAPw=="),
+      embedded(undefined),
+      { result: { data: [] }, success: true },
+      { result: null, success: true },
+      { success: true },
+    ]) {
+      const call = embedWithin(on(body).embedding, TEXT, "document");
+      await expect(call).rejects.toMatchObject({ kind: "invalid_output" });
+    }
+  });
+
+  it("counts a token for two characters when Cloudflare's count is none, or more than a text can hold (T69)", async () => {
+    const most = Math.ceil(`title: none | text: ${TEXT}`.length / 2);
+    for (const usage of [null, {}, { prompt_tokens: 0 }, { prompt_tokens: 8_193 }, { prompt_tokens: 1.5 }]) {
+      const { inputTokens } = await on(embedded(VECTOR, usage)).embedding.embed(TEXT, "document");
+      expect(inputTokens, JSON.stringify(usage)).toBe(most);
+    }
+  });
+
+  it("tells a provider out of reach from one that refuses, and nothing Cloudflare said (T13, T57)", async () => {
+    const lost = workersAiEmbedding(EMBEDDING, KEYS, () => Promise.reject(new TypeError(`fetch failed: ${TOKEN}`)));
+    const cases = [
+      [lost, "provider_unavailable"],
+      ...[408, 429, 500, 502, 503].map((status) => [on(refusedWith(3040), status).embedding, "provider_unavailable"]),
+      ...[400, 401, 403, 404].map((status) => [on(refusedWith(5006), status).embedding, "provider_refused"]),
+      [on(refusedWith(7000)).embedding, "provider_refused"],
+      [on("<html>Bad gateway</html>", 502).embedding, "provider_unavailable"],
+      // An error whose message isn't text is still told by its status.
+      [on({ success: false, errors: [{ code: 5006, message: { toString: 1 } }] }, 400).embedding, "provider_refused"],
+    ] as const;
+    for (const [adapter, kind] of cases as readonly (readonly [typeof lost, string])[]) {
+      const failure: unknown = await adapter.embed(TEXT, "document").catch((error: unknown) => error);
+      expect(failure).toBeInstanceOf(EmbeddingFailure);
+      expect(failure).toMatchObject({ kind });
+      expect(inspect(failure, { depth: 10 })).not.toMatch(/télé|gateway|0123456789abcdef|cfut_/u);
+    }
+  });
+
+  it("ends the request itself when the wait is over", async () => {
+    const signals: (AbortSignal | null | undefined)[] = [];
+    const slow = workersAiEmbedding(EMBEDDING, KEYS, (_url, init) => {
+      signals.push(init?.signal);
+      return new Promise(() => undefined);
+    });
+    await expect(embedWithin(slow, TEXT, "query", 20)).rejects.toMatchObject({ kind: "timed_out" });
+    expect(signals.map((signal) => signal?.aborted)).toEqual([true]);
+  });
+
+  it("costs what Workers AI's page says, rounded up", () => {
+    // US$0.0017 a million tokens: 1.7 micro-dollars a thousand, kept as 2.
+    expect(costOf(EMBEDDING, { inputTokens: 1_000_000, outputTokens: 0, audioMs: 0 })).toBe(2_000);
   });
 });
 

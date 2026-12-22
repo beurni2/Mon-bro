@@ -3,6 +3,7 @@
 // a log line or `app.job.last_error` keeps of it (T13, T57). The loop itself runs against Postgres in
 // tests/src/uploads/worker.test.ts.
 import { describe, expect, it } from "vitest";
+import { EmbeddingFailure } from "./ai/embedding.ts";
 import { backoffMs, FIRST_BACKOFF_MS, MAX_BACKOFF_MS } from "./jobs.ts";
 import { StorageFault } from "./storage/supabase.ts";
 import { FIRST_LOOK_MS, LAST_LOOK_MS, nextLookMs, UploadCheckFault } from "./upload-check.ts";
@@ -50,6 +51,7 @@ describe("a failure's kind (T13, T57)", () => {
     }
     expect(failureKind(Object.assign(new Error("x"), { name: "PostgresError", code: "23514" }))).toBe("database");
     expect(failureKind(new StorageFault("sign_upload", "exists", 409))).toBe("storage_sign_upload_exists");
+    expect(failureKind(new EmbeddingFailure("provider_unavailable"))).toBe("embedding_provider_unavailable");
     expect(failureKind(new TypeError("https://storage.invalid/x?token=y"))).toBe("unexpected");
     expect(failureKind("a string")).toBe("unexpected");
     for (const kind of [

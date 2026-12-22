@@ -53,6 +53,7 @@ import {
   categorySchema,
   lookedFor,
   meantProducts,
+  type QueryVector,
   MESSAGES,
   namedProducts,
   nothingFound,
@@ -553,7 +554,7 @@ async function contextFor(
   tx: postgres.TransactionSql,
   row: ShopRow,
   words: string,
-  query: { readonly vector: readonly number[]; readonly model: string } | null,
+  query: QueryVector | null,
 ): Promise<{ readonly context: string; readonly heard: Heard }> {
   const categories = await offeredCategories(tx);
   const said = await lookedFor(tx, words);
@@ -563,8 +564,7 @@ async function contextFor(
       ? []
       : await meantProducts(
           tx,
-          query.vector,
-          query.model,
+          query,
           named.map((product) => product.entry_id),
           NAMED - named.length,
           "variants",

@@ -7,7 +7,7 @@ import { modelFor } from "../models.ts";
 import { firstFilters } from "../selection.ts";
 import type { Sourced, Step, Terms } from "../sessions.ts";
 import type { EvalCase, Labels } from "./case.ts";
-import type { Ran } from "./run.ts";
+import type { Distances, Ran } from "./run.ts";
 import { asksIt, figuresOf, percentile, scoreOf } from "./score.ts";
 
 const TV = "cat_televiseurs";
@@ -364,6 +364,9 @@ describe("scoreOf", () => {
     expect(figuresOf([score, failed])).toMatchObject({
       embedded: 1,
       embedMs: { median: 40, p95: 40 },
+      foundAt: [],
+      besideAt: [],
+      strayAt: [],
       refused: [["next", 1]],
       embeddingTokens: 2_000,
     });
@@ -439,6 +442,21 @@ describe("figuresOf", () => {
       inputTokens: 2000,
     });
     expect(figuresOf([]).callMs).toEqual({});
+  });
+
+  it("gathers the distances by what's near: a labelled entry, another beside it, or any where none is right", () => {
+    const at = (each: EvalCase, distances: Distances) => scoreOf(each, { ...read(TERMS), distances });
+    const near = at(NEED, { found: 312, other: 455 });
+    expect(near).toMatchObject({ foundAt: 312, otherAt: 455 });
+    // A category and no entry: the nearest may be right, or not, so neither list takes it.
+    const category = at(NEED, { other: 640 });
+    expect("foundAt" in category).toBe(false);
+    const nothing = at({ ...NEED, labels: {} }, { other: 870 });
+    expect(figuresOf([near, category, nothing, scoreOf(NEED, read(TERMS))])).toMatchObject({
+      foundAt: [312],
+      besideAt: [455],
+      strayAt: [870],
+    });
   });
 
   it("takes a time that was measured", () => {
