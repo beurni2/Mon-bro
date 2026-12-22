@@ -583,4 +583,5 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - **Default, until answered:** no evaluation is started on the live model.
     - The readings: all of the published catalog (recommended: it's what a shopper searches, and it's public); only what `db/seed/` holds, the rest left out of the evaluation's context.
     - Answered by the founder on 22 December 2026, on a decision card in the api thread ("All published products", 03:31 UTC): `dev`'s evaluation may give the live model the whole published catalog. Every other call still reads the test adapters (FQ93).
+    - The question listed what slice 7c's part 1 sends. Part 2 (`api/st2a-live-embedding`) also sends each published entry's other names, its model and its grade; the other names are Studio's, shown nowhere in the app. The answer is read as covering them, and that PR's card tells the founder so before anything is sent.
     - Needed by: the first live run (`ai-eval`), after `api/st2a-live`.

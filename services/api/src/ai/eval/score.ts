@@ -50,6 +50,9 @@ export interface CaseScore {
   readonly embedMs?: number;
   /** The words were embedded: the search by meaning had something to search with. */
   readonly embedded?: true;
+  /** How far its nearest labelled entry was, and its nearest other, in thousandths (./run.ts `Distances`). */
+  readonly foundAt?: number;
+  readonly otherAt?: number;
   readonly contextMs: number;
   readonly mergeMs: number;
   /** The language model's tokens; the embedding's; both models' cost, at their prices (../models.ts). */
@@ -183,6 +186,8 @@ export function scoreOf(each: EvalCase, ran: Ran): CaseScore {
     callsMs: calls.map((usage) => usage.latencyMs),
     ...(embeddings.length === 0 ? {} : { embedMs: total(embeddings, (usage) => usage.latencyMs) }),
     ...(embeddings.some((usage) => usage.outcome === "ok") ? { embedded: true as const } : {}),
+    ...(ran.distances?.found === undefined ? {} : { foundAt: ran.distances.found }),
+    ...(ran.distances?.other === undefined ? {} : { otherAt: ran.distances.other }),
     contextMs: ran.contextMs,
     mergeMs: ran.mergeMs,
     inputTokens: total(calls, (usage) => usage.inputTokens),
@@ -323,6 +328,14 @@ export interface Figures {
   readonly embedMs: Times;
   readonly contextMs: Times;
   readonly mergeMs: Times;
+  /**
+   * The embedded cases' distances: to the nearest entry the labels name; in those same cases, to the nearest
+   * other, often a product beside it; and to the nearest of all where the labels name no entry and no category
+   * (« Bonjour »), so that any would be wrong.
+   */
+  readonly foundAt: readonly number[];
+  readonly besideAt: readonly number[];
+  readonly strayAt: readonly number[];
   readonly inputTokens: number;
   readonly outputTokens: number;
   readonly embeddingTokens: number;
@@ -378,6 +391,11 @@ export function figuresOf(scores: readonly CaseScore[]): Figures {
     embedMs: timesOf(run.flatMap((score) => (score.embedMs === undefined ? [] : [score.embedMs]))),
     contextMs: timesOf(run.map((score) => score.contextMs)),
     mergeMs: timesOf(run.filter((score) => score.outcome === "read").map((score) => score.mergeMs)),
+    foundAt: run.flatMap((score) => score.foundAt ?? []),
+    besideAt: run.flatMap((score) => (score.foundAt === undefined ? [] : (score.otherAt ?? []))),
+    strayAt: run.flatMap((score) =>
+      score.foundAt === undefined && score.category === undefined ? (score.otherAt ?? []) : [],
+    ),
     inputTokens: sum((score) => score.inputTokens),
     outputTokens: sum((score) => score.outputTokens),
     embeddingTokens: sum((score) => score.embeddingTokens),

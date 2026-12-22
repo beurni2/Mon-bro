@@ -17,7 +17,14 @@ import { afterReply } from "./after-reply.ts";
 import { problem, type ErrorFacts } from "./answers.ts";
 import { withoutAmounts } from "./ai/amounts.ts";
 import { recordUsage, type Usage, type UsageOutcome } from "./ai/budget.ts";
-import { embedWithin, EmbeddingFailure, validVector, vectorText, type EmbeddingAdapter } from "./ai/embedding.ts";
+import {
+  embedWithin,
+  EmbeddingFailure,
+  meaningDistance,
+  validVector,
+  vectorText,
+  type EmbeddingAdapter,
+} from "./ai/embedding.ts";
 import { interpretWithin, ModelFailure, type LanguageAnswer } from "./ai/language.ts";
 import { ACTIVE_PROMPTS, type ActiveModel, type AiMode } from "./ai/models.ts";
 import { cacheKey, callOf, type ContextCategory, type ContextProduct } from "./ai/prompts.ts";
@@ -64,12 +71,13 @@ const LEASE_US = 45n * 1_000_000n;
 const CACHE_LIFE_US = 24n * 3_600_000_000n;
 /** How long a message waits for its query's vector: then the words are read without it (ai §15.3). */
 const QUERY_EMBEDDING_TIMEOUT_MS = 5_000;
-/**
- * The furthest a published entry's vector may be from the query's, by cosine distance, to join the
- * model's context: set on the test adapter's vectors (words in common), recalibrated on real queries with
- * slice 7c's model (ADR-048; ai §6.3). No distance leaves the server.
- */
-const MEANING_DISTANCE = 0.75;
+
+/** A query's vector and its model; `evaluated` when that model's vectors are the evaluation's, serving or not. */
+export interface QueryVector {
+  readonly vector: readonly number[];
+  readonly model: string;
+  readonly evaluated?: true;
+}
 
 /** A session's row, as the operations read it: its terms and candidates are its mode's (`T`, `C`). */
 export interface SessionRow<T = unknown, C = unknown> {
@@ -545,15 +553,15 @@ export async function namedProducts(
 
 /**
  * The published entries nearest `vector` by meaning (ai §6.2's semantic step): current versions alone,
- * by the serving model's vector of their current text, which must be `model`'s, the query's (a reindex
- * to another model runs meanwhile otherwise, and this step waits for its end); within MEANING_DISTANCE,
- * nearest first, at most `room`, none of `known`. A version without that vector is absent from this step
- * alone (ai §14.1). Titles and ids only, as `namedProducts`'s: nothing here grants anything (T65).
+ * by the vector the query's model made of their current text. That model must be the one serving (a reindex
+ * to another runs meanwhile otherwise, and this step waits for its end), but for the evaluation's, which reads
+ * its own. Within MEANING_DISTANCE, nearest first, at most `room`, none of `known`. A version without that
+ * vector is absent from this step alone (ai §14.1). Titles and ids only, as `namedProducts`'s: nothing here
+ * grants anything (T65).
  */
 export async function meantProducts(
   tx: postgres.TransactionSql,
-  vector: readonly number[],
-  model: string,
+  { vector, model, evaluated }: QueryVector,
   known: readonly string[],
   room: number,
   kinds: Kinds,
@@ -563,11 +571,11 @@ export async function meantProducts(
   return tx<ContextProduct[]>`
     SELECT s.entry_id, s.number AS version, s.kind, s.title, s.category_id
     FROM app.catalog_search s
-    JOIN app.catalog_reindex r ON r.id = 'catalog' AND r.serving_model = ${model}
+    JOIN app.catalog_reindex r ON r.id = 'catalog' AND (r.serving_model = ${model} OR ${evaluated === true})
     JOIN app.catalog_embedding x ON x.entry_id = s.entry_id AND x.model = ${model} AND x.text_sha256 = s.text_sha256
     WHERE app.category_offered(s.category_id) AND NOT (s.entry_id = ANY (${[...known]}::text[]))
       AND (${kinds} = 'any' OR s.kind = 'variant')
-      AND (x.embedding OPERATOR(extensions.<=>) ${query}::extensions.vector) <= ${MEANING_DISTANCE}
+      AND (x.embedding OPERATOR(extensions.<=>) ${query}::extensions.vector) <= ${meaningDistance(model)}
     ORDER BY x.embedding OPERATOR(extensions.<=>) ${query}::extensions.vector, s.entry_id COLLATE "C"
     LIMIT ${room}`;
 }
@@ -629,7 +637,7 @@ export interface MessageMode<T, C, I, H> {
     tx: postgres.TransactionSql,
     row: SessionRow<T, C>,
     words: string,
-    query: { readonly vector: readonly number[]; readonly model: string } | null,
+    query: QueryVector | null,
   ) => Promise<{ readonly context: string; readonly heard: H }>;
   readonly validate: (text: string, context: string) => { readonly ok: I } | { readonly problems: readonly string[] };
   /**
@@ -823,7 +831,7 @@ export async function queryVector(
   const started = performance.now();
   const latency = () => Math.round(performance.now() - started);
   try {
-    const made = await embedWithin(embedding, text, QUERY_EMBEDDING_TIMEOUT_MS);
+    const made = await embedWithin(embedding, text, "query", QUERY_EMBEDDING_TIMEOUT_MS);
     usages.push(embeddingUsage(mode, embedding.model, made.inputTokens, latency(), "ok"));
     return made.vector;
   } catch (error) {

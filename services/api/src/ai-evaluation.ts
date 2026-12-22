@@ -8,11 +8,13 @@
 import { createHash } from "node:crypto";
 import type postgres from "postgres";
 import { recordUsage, type Usage } from "./ai/budget.ts";
+import { EmbeddingFailure, type EmbeddingAdapter } from "./ai/embedding.ts";
 import type { EvalCase } from "./ai/eval/case.ts";
 import { CASES } from "./ai/eval/cases.ts";
 import { evaluated, type EvaluatedModels } from "./ai/eval/run.ts";
 import { scoreOf, type CaseScore } from "./ai/eval/score.ts";
 import { ACTIVE_PROMPTS, type ActiveModel } from "./ai/models.ts";
+import { embedText, keepVector } from "./catalog-index.ts";
 import type { Deps } from "./deps.ts";
 import { available, toJson } from "./guidance-messages.ts";
 import { newId } from "./ids.ts";
@@ -25,9 +27,10 @@ import { contractInstant, pgInstant } from "./time/instants.ts";
 /**
  * How long one claim reads cases before it leaves the worker to its other jobs: the case in hand is finished,
  * and its longest (an embedding and two calls timed out, 21 s) still ends within Fly's 30-second
- * `kill_timeout` (infra/api/fly.toml).
+ * `kill_timeout` (infra/api/fly.toml); so does a published text's embedding.
  */
 export const EVALUATION_SLICE_MS = 5_000;
+const TEXT_TIMEOUT_MS = 10_000;
 /** A run whose model didn't answer this many cases in a row stops: it would only wait out each one's timeout. */
 export const NO_ANSWER_STOPS = 10;
 /** Claims in a row that ended in a failure, or a crash, before the run stops with what it read kept. */
@@ -44,10 +47,7 @@ export const commitOfImage = (image: string | undefined): string | undefined =>
   /:sha-([0-9a-f]{40})-run-/u.exec(image ?? "")?.[1];
 
 /** The models a run reads, as its fingerprint and its report name them. */
-export const modelsOf = ({ language, embedding }: EvaluatedModels): ActiveModel[] => [
-  language.model,
-  ...(embedding === undefined ? [] : [embedding.model]),
-];
+export const modelsOf = ({ language, embedding }: EvaluatedModels): ActiveModel[] => [language.model, embedding.model];
 
 /** What a run reads, as one hash: its models, the two modes' prompts and every case. */
 export function fingerprintOf(models: readonly ActiveModel[], cases: readonly EvalCase[] = CASES): Buffer {
@@ -144,14 +144,38 @@ export async function evaluationAt(sql: postgres.Sql, id: string): Promise<Evalu
 /** What a claim did, for its log line: a word, never a case (T13). */
 export type EvaluateOutcome = "more" | "done" | "stopped" | "gone" | "superseded";
 
-/** The next case to read, or how the claim ended. */
+/** A published entry's current text (0040), which a run's embedding model hasn't read. */
+interface Unread {
+  readonly entry_id: string;
+  readonly text_sha256: Buffer;
+  readonly text: string;
+}
+
+/**
+ * The next entry the search by meaning could find but for `model`'s vector of its text; undefined when none is
+ * left. The vectors are kept beside the index's own, whose serving model stays the one the app reads
+ * (`app.catalog_reindex`): nothing but the evaluation reads these (FQ93).
+ */
+async function unread(tx: postgres.TransactionSql, model: string): Promise<Unread | undefined> {
+  const [entry] = await tx<Unread[]>`
+    SELECT s.entry_id, s.text_sha256, app.catalog_text(v.title, v.aliases, v.brand, v.model, v.grade) AS text
+    FROM app.catalog_search s
+    JOIN app.catalog_version v ON v.entry_id = s.entry_id AND v.number = s.number
+    WHERE app.category_offered(s.category_id)
+      AND NOT EXISTS (SELECT 1 FROM app.catalog_embedding x
+                      WHERE x.entry_id = s.entry_id AND x.model = ${model} AND x.text_sha256 = s.text_sha256)
+    ORDER BY s.entry_id COLLATE "C" LIMIT 1`;
+  return entry;
+}
+
+/** The next text to embed or case to read, or how the claim ended. */
 async function next(
   deps: WorkerDeps,
   claimed: ClaimedJob,
   cases: readonly EvalCase[],
   mine: Buffer | null,
-): Promise<EvalCase | EvaluateOutcome> {
-  return deps.sql.begin(async (tx): Promise<EvalCase | EvaluateOutcome> => {
+): Promise<EvalCase | Unread | EvaluateOutcome> {
+  return deps.sql.begin(async (tx): Promise<EvalCase | Unread | EvaluateOutcome> => {
     const [run] = await tx<{ fingerprint: Buffer; commit_sha: string | null; state: Evaluation["state"] }[]>`
       SELECT fingerprint, commit_sha, state FROM app.ai_evaluation WHERE id = ${claimed.subjectId} FOR UPDATE`;
     const now = await deps.clock.sample(tx);
@@ -187,14 +211,41 @@ async function next(
     if (last.length === NO_ANSWER_STOPS && last.every((outcome) => outcome === "unavailable")) {
       return stop("no_answer");
     }
-    return left;
+    const embedding = deps.evaluated?.embedding.model.model;
+    const text =
+      embedding !== undefined && (await available(tx, "ai_embeddings", now)) ? await unread(tx, embedding) : undefined;
+    return text ?? left;
   });
 }
 
 /**
- * `ai.evaluate`: one run's next cases, one at a time, for EVALUATION_SLICE_MS, then due again at once behind
- * the worker's other due jobs. Each case is read with no transaction open around its calls (T24), in read-only
- * transactions of its own, then kept once with its calls charged to the month, last (ADR-061), like a user's.
+ * Embeds one entry's text and keeps its vector, its call counted last, whatever came of it (ADR-061): on its
+ * own when the vector's write fails, like a case's.
+ */
+async function embedOne(deps: WorkerDeps, embedding: EmbeddingAdapter, entry: Unread): Promise<void> {
+  const made = await embedText(embedding, entry.text, TEXT_TIMEOUT_MS);
+  const charge = (tx: postgres.TransactionSql) => recordUsage(tx, deps.clock, made.usage);
+  try {
+    await deps.sql.begin(async (tx) => {
+      if ("vector" in made) {
+        await keepVector(tx, { ...entry, model: embedding.model.model }, made.vector, await deps.clock.sample(tx));
+      }
+      await charge(tx);
+    });
+  } catch (error) {
+    await deps.sql.begin(charge).catch(() => undefined);
+    throw error;
+  }
+  // The job tries again after its wait; the run stops once FAILURES_STOP claims in a row have failed.
+  if ("failure" in made) throw new EmbeddingFailure(made.failure);
+}
+
+/**
+ * `ai.evaluate`: one run's next steps, one at a time, for EVALUATION_SLICE_MS, then due again at once behind
+ * the worker's other due jobs. First, while `ai_embeddings` is on, each published text its embedding model
+ * hasn't read (`unread`), so the search by meaning has them all; then its cases. Each case is read with no
+ * transaction open around its calls (T24), in read-only transactions of its own, then kept once with its calls
+ * charged to the month, last (ADR-061), like a user's.
  * A case that fails has its calls charged when the database still answers, and is read again at the job's next
  * attempt.
  */
@@ -215,6 +266,10 @@ export async function evaluateCases(
     if (typeof each === "string") return each;
     // Without its models `next` stopped the run.
     if (models === undefined) throw new Error("ai: a case to read and no model");
+    if ("entry_id" in each) {
+      await embedOne(deps, models.embedding, each);
+      continue;
+    }
     const usages: Usage[] = [];
     const charge = async (tx: postgres.TransactionSql) => {
       for (const usage of usages) await recordUsage(tx, clock, usage);

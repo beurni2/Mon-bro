@@ -17,6 +17,7 @@ import {
   withdrawBranchPhoto,
 } from "./branch-photo-jobs.ts";
 import { evaluateCases } from "./ai-evaluation.ts";
+import { EmbeddingFailure } from "./ai/embedding.ts";
 import { ensureAiPurge, purgeAi } from "./ai/purge.ts";
 import { CatalogImageFault, deriveCatalogImage, withdrawCatalogImage } from "./catalog-image-jobs.ts";
 import { embedCatalogVersion, ensureCatalogUpkeep, keepCatalogIndex } from "./catalog-index.ts";
@@ -101,7 +102,7 @@ const PASSING_SQLSTATE = /^(08...|40001|40P01|53...|57P0[123])$/u;
 
 /**
  * A failure's kind, for `app.job.last_error` (`[a-z_]{1,40}`) and the log line: Storage's operation
- * and fault, the job's own fault, `database_unavailable` for a database out of reach, `database` for
+ * and fault, the job's own fault, an embedding call's, `database_unavailable` for a database out of reach, `database` for
  * any other of its refusals, or `unexpected`.
  */
 export function failureKind(error: unknown): string {
@@ -109,6 +110,7 @@ export function failureKind(error: unknown): string {
   if (error instanceof UploadCheckFault || error instanceof CatalogImageFault || error instanceof BranchPhotoFault) {
     return error.kind;
   }
+  if (error instanceof EmbeddingFailure) return `embedding_${error.kind}`;
   if (error instanceof Error) {
     const code = (error as { code?: unknown }).code;
     if (typeof code === "string" && CONNECTION_CODES.has(code)) return "database_unavailable";

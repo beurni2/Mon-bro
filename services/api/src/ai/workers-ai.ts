@@ -1,11 +1,14 @@
-// Cloudflare Workers AI's adapter for the language role (ADR-047; ai §2.2, §12, §15.3; FQ59, FQ93; T8, T13,
-// T57, T67, T68; docs/plans/stage-2a-live.md section 3), through its REST API. The worker makes it on `dev`
-// for the evaluation alone (../worker.ts; FQ103); the server the app talks to never does. A call
-// carries what `LanguageCall` holds and nothing else: the instructions as the system's message, the context
-// as the user's, so the words stay data, and a repair's problems. No other try is made and no redirect
-// followed. A failure is named by a code made here, never by what Cloudflare said, and no error or line holds
-// the account, the token, a context or an answer.
+// Cloudflare Workers AI's adapters for the language and the embedding roles (ADR-047, ADR-048; ai §2.2, §6.3,
+// §12, §15.3; FQ59, FQ93; T8, T13, T57, T67, T68; docs/plans/stage-2a-live.md sections 3 and 7), through its
+// REST API. The worker makes them on `dev` for the evaluation alone (../worker.ts; FQ103); the server the app
+// talks to never does. The language model's call carries what `LanguageCall` holds and nothing else: the
+// instructions as the system's message, the context as the user's, so the words stay data, and a repair's
+// problems. The embedding's carries one text: a published version's (`app.catalog_text`) without what looks
+// like a contact detail, or a case's words without contact details or amounts. No other try is made and no
+// redirect followed. A failure is named by a code made here, never by what Cloudflare said, and no error or
+// line holds the account, the token, a context or an answer.
 
+import { DIMENSIONS, EmbeddingFailure, type EmbeddingAdapter, type EmbeddingUse } from "./embedding.ts";
 import type { EvaluatedModels } from "./eval/run.ts";
 import { ModelFailure, type LanguageAdapter, type LanguageCall } from "./language.ts";
 import { EVALUATED_MODELS, type ActiveModel } from "./models.ts";
@@ -14,8 +17,9 @@ import { RESPONSES } from "./responses.ts";
 
 /** The longest answer, in tokens: ai §2.2's first cap. */
 export const MAX_OUTPUT_TOKENS = 256;
-/** The most a call can be given: granite-4.0-h-micro's context window. */
+/** The most a call can be given: granite-4.0-h-micro's context window, and embeddinggemma-2's. */
 const MAX_INPUT_TOKENS = 131_000;
+const MAX_EMBEDDED_TOKENS = 8_192;
 
 const ACCOUNT_ID = /^[0-9a-f]{32}$/u;
 // A user's or an account's API token, or one made before 2026, which has no prefix; never the global key,
@@ -45,7 +49,11 @@ export function workersAiKeys(env: Readonly<Record<string, string | undefined>>)
 /** The evaluation's models (FQ93), which only the worker makes; undefined without the keys. */
 export function evaluatedModels(env: Readonly<Record<string, string | undefined>>): EvaluatedModels | undefined {
   const keys = workersAiKeys(env);
-  return keys === undefined ? undefined : { language: workersAiLanguage(EVALUATED_MODELS.language, keys) };
+  if (keys === undefined) return undefined;
+  return {
+    language: workersAiLanguage(EVALUATED_MODELS.language, keys),
+    embedding: workersAiEmbedding(EVALUATED_MODELS.embedding, keys),
+  };
 }
 
 type Json = Record<string, unknown>;
@@ -77,61 +85,124 @@ const tokensOf = (counted: unknown, most: number, characters: number): number =>
     ? counted
     : Math.ceil(characters / 2);
 
-/** `model` on Workers AI, called with `keys`. */
+/** What came of a call: the model's result, or a refusal by its status and Cloudflare's number, never its text. */
+type Came =
+  | { readonly result: Json }
+  | { readonly status: number; readonly code?: number; /** JSON Mode's own failure. */ readonly unmet: boolean };
+
+/** One call of `model` with `keys`, no other try made and no redirect followed; null when nothing came back. */
+async function called(
+  {
+    model,
+    keys,
+    fetcher,
+  }: { readonly model: ActiveModel; readonly keys: WorkersAiKeys; readonly fetcher: typeof fetch },
+  body: Json,
+  signal: AbortSignal | undefined,
+): Promise<Came | null> {
+  let response: Response;
+  let text: string;
+  try {
+    response = await fetcher(`https://api.cloudflare.com/client/v4/accounts/${keys.accountId}/ai/run/${model.model}`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${keys.token}`, "content-type": "application/json" },
+      body: JSON.stringify(body),
+      redirect: "error",
+      ...(signal === undefined ? {} : { signal }),
+    });
+    text = await response.text();
+  } catch {
+    return null;
+  }
+  const envelope = jsonOf(text);
+  if (response.ok && envelope["success"] === true) return { result: objectOf(envelope["result"]) };
+  const [error] = Array.isArray(envelope["errors"]) ? envelope["errors"].map(objectOf) : [];
+  const { code, message } = error ?? {};
+  return {
+    status: response.status,
+    ...(typeof code === "number" && Number.isSafeInteger(code) && code >= 0 ? { code } : {}),
+    unmet: typeof message === "string" && /JSON Mode couldn't be met/iu.test(message),
+  };
+}
+
+/** The language role on Workers AI: `model`, called with `keys`. */
 export function workersAiLanguage(
   model: ActiveModel,
   keys: WorkersAiKeys,
   fetcher: typeof fetch = fetch,
 ): LanguageAdapter {
-  const url = `https://api.cloudflare.com/client/v4/accounts/${keys.accountId}/ai/run/${model.model}`;
-  const answered = async (body: string, signal: AbortSignal | undefined) => {
-    try {
-      const response = await fetcher(url, {
-        method: "POST",
-        headers: { authorization: `Bearer ${keys.token}`, "content-type": "application/json" },
-        body,
-        redirect: "error",
-        ...(signal === undefined ? {} : { signal }),
-      });
-      return { status: response.status, ok: response.ok, body: await response.text() };
-    } catch {
-      throw signal?.aborted === true ? new ModelFailure("timeout", "timeout") : new ModelFailure("error", "network");
-    }
-  };
   return {
     model,
     async interpret(call, signal) {
       const messages = messagesOf(call);
-      const body = JSON.stringify({
-        messages,
-        response_format: { type: "json_schema", json_schema: RESPONSES[call.mode] },
-        temperature: 0,
-        max_tokens: MAX_OUTPUT_TOKENS,
-        stream: false,
-      });
-      const { status, ok, body: answer } = await answered(body, signal);
-      const envelope = jsonOf(answer);
-      const given = messages.reduce((sum, { content }) => sum + content.length, 0);
-      if (!ok || envelope["success"] !== true) {
-        const [error] = Array.isArray(envelope["errors"]) ? envelope["errors"].map(objectOf) : [];
-        // The model wrote nothing in the shape asked: its failure, not the provider's, so it's refused and repaired.
-        if (/JSON Mode couldn't be met/iu.test(String(error?.["message"]))) {
-          return { text: "", inputTokens: Math.ceil(given / 2), outputTokens: MAX_OUTPUT_TOKENS };
-        }
-        const code = error?.["code"];
-        const named = typeof code === "number" && Number.isSafeInteger(code) && code >= 0 ? `_${String(code)}` : "";
-        throw new ModelFailure("error", `http_${String(status)}${named}`);
+      const came = await called(
+        { model, keys, fetcher },
+        {
+          messages,
+          response_format: { type: "json_schema", json_schema: RESPONSES[call.mode] },
+          temperature: 0,
+          max_tokens: MAX_OUTPUT_TOKENS,
+          stream: false,
+        },
+        signal,
+      );
+      if (came === null) {
+        throw signal?.aborted === true ? new ModelFailure("timeout", "timeout") : new ModelFailure("error", "network");
       }
-      const result = objectOf(envelope["result"]);
-      const response = result["response"];
+      const given = messages.reduce((sum, { content }) => sum + content.length, 0);
+      if (!("result" in came)) {
+        // The model wrote nothing in the shape asked: its failure, not the provider's, so it's refused and repaired.
+        if (came.unmet) return { text: "", inputTokens: Math.ceil(given / 2), outputTokens: MAX_OUTPUT_TOKENS };
+        const code = came.code === undefined ? "" : `_${String(came.code)}`;
+        throw new ModelFailure("error", `http_${String(came.status)}${code}`);
+      }
+      const response = came.result["response"];
       // JSON Mode gives the object it read; without it, the model's own text.
       const text = typeof response === "string" ? response : response == null ? undefined : JSON.stringify(response);
       if (text === undefined) throw new ModelFailure("error", "no_answer");
-      const usage = objectOf(result["usage"]);
+      const usage = objectOf(came.result["usage"]);
       return {
         text,
         inputTokens: tokensOf(usage["prompt_tokens"], MAX_INPUT_TOKENS, given),
         outputTokens: tokensOf(usage["completion_tokens"], MAX_OUTPUT_TOKENS, text.length),
+      };
+    },
+  };
+}
+
+/**
+ * What embeddinggemma reads before a text, by what the text is (its page on Workers AI). The kept vectors don't
+ * say which prefix made them: another one means deleting this model's first (docs/plans/stage-2a-live.md
+ * section 7).
+ */
+const PREFIXES: Readonly<Record<EmbeddingUse, string>> = {
+  document: "title: none | text: ",
+  query: "task: search result | query: ",
+};
+
+/** The embedding role on Workers AI: `model`, called with `keys`, one text a call. */
+export function workersAiEmbedding(
+  model: ActiveModel,
+  keys: WorkersAiKeys,
+  fetcher: typeof fetch = fetch,
+): EmbeddingAdapter {
+  return {
+    model,
+    async embed(text, use, signal) {
+      const input = `${PREFIXES[use]}${text}`;
+      const came = await called({ model, keys, fetcher }, { input, dimensions: DIMENSIONS }, signal);
+      // Out of reach or too busy, another time may do; anything else is refused each time.
+      if (came === null) throw new EmbeddingFailure("provider_unavailable");
+      if (!("result" in came)) {
+        const busy = came.status === 408 || came.status === 429 || came.status >= 500;
+        throw new EmbeddingFailure(busy ? "provider_unavailable" : "provider_refused");
+      }
+      const { data } = came.result;
+      const [made] = Array.isArray(data) ? data.map(objectOf) : [];
+      return {
+        // Checked by who asked (./embedding.ts `embedWithin`).
+        vector: made?.["embedding"],
+        inputTokens: tokensOf(objectOf(came.result["usage"])["prompt_tokens"], MAX_EMBEDDED_TOKENS, input.length),
       };
     },
   };

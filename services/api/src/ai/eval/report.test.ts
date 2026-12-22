@@ -40,7 +40,7 @@ const run = (more: Partial<Reported> = {}): Reported => ({
   id: "aev_1",
   askedAt: "2026-12-22T08:40:00.000Z",
   endedAt: "2026-12-22T09:05:00.000Z",
-  models: [EVALUATED_MODELS.language],
+  models: Object.values(EVALUATED_MODELS),
   prompts: [{ mode: "individual_search", promptVersion: 2, responseVersion: 1, since: "2026-12-22T00:00:00Z" }],
   cases: [CASE],
   scores: [score()],
@@ -126,6 +126,28 @@ describe("reportOf", () => {
       expect(report).toContain("| Fabricated values waiting for a tap | not counted | 0 | - |");
       expect(report).not.toMatch(/\| yes \||\| 0 \|$/mu);
     }
+  });
+
+  it("counts what each limit of the search by meaning would let in, or says that nothing was embedded", () => {
+    expect(reportOf(run())).toContain("## The search by meaning\n\nNo case's words were embedded.\n");
+    const given = Object.entries(score({ embedded: true })).filter(([field]) => field !== "category");
+    const uncategorised = Object.fromEntries(given) as unknown as CaseScore;
+    const scores = [
+      score({ embedded: true, foundAt: 200, otherAt: 251 }),
+      score({ embedded: true, foundAt: 450, otherAt: 700 }),
+      score({ embedded: true, otherAt: 300 }),
+      { ...uncategorised, otherAt: 901 },
+      { ...uncategorised, otherAt: 850 },
+    ];
+    const report = reportOf(run({ scores }));
+    expect(report).toContain("- embedding: `@cf/google/embeddinggemma-2` (cloudflare_workers_ai).");
+    const lines = report.split("\n").filter((line) => /^\| 0\.\d\d \|/u.test(line));
+    expect(lines).toHaveLength(15);
+    // At the limit itself is within it, as `meantProducts` reads it; a category without an entry counts nowhere.
+    expect(lines[0]).toBe("| 0.20 | 50.0 % (1 of 2) | 0.0 % (0 of 2) | 0.0 % (0 of 2) |");
+    expect(lines[5]).toBe("| 0.45 | 100.0 % (2 of 2) | 50.0 % (1 of 2) | 0.0 % (0 of 2) |");
+    expect(lines.at(-1)).toBe("| 0.90 | 100.0 % (2 of 2) | 100.0 % (2 of 2) | 50.0 % (1 of 2) |");
+    expect(publishedScores([score({ foundAt: 200, otherAt: 251 })])).toMatchObject([{ foundAt: 200, otherAt: 251 }]);
   });
 
   it("times what a user waits for, a repair included, against the target", () => {

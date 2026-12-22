@@ -53,7 +53,8 @@ export const BY_ITSELF = {
 const PUBLISHED = [
   ...(["id", "family", "outcome", "category", "mandatory", "budget", "question", "direct", "recall", "first"] as const),
   ...(["firstValid", "valid", "invented", "proposed", "refused", "failed", "callsMs", "embedMs"] as const),
-  ...(["embedded", "contextMs", "mergeMs", "inputTokens", "outputTokens", "embeddingTokens", "costUsdMicros"] as const),
+  ...(["embedded", "foundAt", "otherAt", "contextMs", "mergeMs"] as const),
+  ...(["inputTokens", "outputTokens", "embeddingTokens", "costUsdMicros"] as const),
 ] as const satisfies readonly (keyof CaseScore)[];
 
 export const publishedScores = (scores: readonly CaseScore[]): Partial<CaseScore>[] =>
@@ -124,6 +125,18 @@ function figureRows({ shares, invented, proposed, answered }: Figures): string[]
   ];
 }
 
+/** The limits a search by meaning could have, in thousandths of a cosine distance. */
+const LIMITS = Array.from({ length: 15 }, (_, step) => 200 + step * 50);
+
+/** How many cases each limit would find something in, by what it would find. */
+function limitRows({ foundAt, besideAt, strayAt }: Figures): string[] {
+  const within = (distances: readonly number[], limit: number) =>
+    counted({ right: distances.filter((distance) => distance <= limit).length, of: distances.length });
+  return LIMITS.map((limit) =>
+    row((limit / 1000).toFixed(2), within(foundAt, limit), within(besideAt, limit), within(strayAt, limit)),
+  );
+}
+
 const codesOf = (counts: readonly CodeCount[]) =>
   counts.length === 0 ? ["None."] : counts.map(([code, count]) => `- \`${code}\`: ${String(count)}`);
 
@@ -181,6 +194,19 @@ export function reportOf(run: Reported): string {
         );
       }),
     ),
+    "",
+    "## The search by meaning",
+    "",
+    ...(figures.embedded === 0
+      ? ["No case's words were embedded."]
+      : [
+          "Cases with an entry within each cosine distance: what `MEANING_DISTANCE` is chosen on. The second column should be high and the last one low; in the third, the entry is often a product beside the right one. It counts entries the words' own names had already found, and not that the search fills only the places they leave.",
+          "",
+          ...table(
+            ["Limit", "An entry the labels name", "Another, in the same cases", "Any, where the words name no product"],
+            limitRows(figures),
+          ),
+        ]),
     "",
     "## Times, in milliseconds",
     "",
