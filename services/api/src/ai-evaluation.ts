@@ -10,7 +10,7 @@ import type postgres from "postgres";
 import { recordUsage, type Usage } from "./ai/budget.ts";
 import type { EvalCase } from "./ai/eval/case.ts";
 import { CASES } from "./ai/eval/cases.ts";
-import { evaluated } from "./ai/eval/run.ts";
+import { evaluated, type EvaluatedModels } from "./ai/eval/run.ts";
 import { scoreOf, type CaseScore } from "./ai/eval/score.ts";
 import { ACTIVE_PROMPTS, type ActiveModel } from "./ai/models.ts";
 import type { Deps } from "./deps.ts";
@@ -43,7 +43,13 @@ const SWITCHES = [SEARCH_WORDS.switchKey, SELECTION_WORDS.switchKey] as const;
 export const commitOfImage = (image: string | undefined): string | undefined =>
   /:sha-([0-9a-f]{40})-run-/u.exec(image ?? "")?.[1];
 
-/** What a run reads, as one hash: the two models, the two modes' prompts and every case. */
+/** The models a run reads, as its fingerprint and its report name them. */
+export const modelsOf = ({ language, embedding }: EvaluatedModels): ActiveModel[] => [
+  language.model,
+  ...(embedding === undefined ? [] : [embedding.model]),
+];
+
+/** What a run reads, as one hash: its models, the two modes' prompts and every case. */
 export function fingerprintOf(models: readonly ActiveModel[], cases: readonly EvalCase[] = CASES): Buffer {
   const modes: readonly string[] = [SEARCH_WORDS.mode, SELECTION_WORDS.mode];
   const read = {
@@ -54,7 +60,7 @@ export function fingerprintOf(models: readonly ActiveModel[], cases: readonly Ev
   return createHash("sha256").update(JSON.stringify(read)).digest();
 }
 
-export type StoppedFor = "other_version" | "ai_off" | "no_answer" | "failed";
+export type StoppedFor = "other_version" | "ai_off" | "no_answer" | "failed" | "no_key";
 
 export interface Evaluation {
   readonly id: string;
@@ -143,7 +149,7 @@ async function next(
   deps: WorkerDeps,
   claimed: ClaimedJob,
   cases: readonly EvalCase[],
-  mine: Buffer,
+  mine: Buffer | null,
 ): Promise<EvalCase | EvaluateOutcome> {
   return deps.sql.begin(async (tx): Promise<EvalCase | EvaluateOutcome> => {
     const [run] = await tx<{ fingerprint: Buffer; commit_sha: string | null; state: Evaluation["state"] }[]>`
@@ -156,6 +162,7 @@ async function next(
       await end(tx, claimed.subjectId, reason, now);
       return finish("stopped");
     };
+    if (mine === null) return stop("no_key");
     if (!run.fingerprint.equals(mine)) return stop("other_version");
     if (deps.commit !== undefined && run.commit_sha !== deps.commit) {
       if (run.commit_sha !== null) return stop("other_version");
@@ -198,20 +205,22 @@ export async function evaluateCases(
   cases: readonly EvalCase[] = CASES,
 ): Promise<EvaluateOutcome> {
   const started = performance.now();
-  const mine = fingerprintOf([deps.language.model, deps.embedding.model], cases);
-  const { clock, language, embedding } = deps;
+  const { clock, evaluated: models } = deps;
+  const mine = models === undefined ? null : fingerprintOf(modelsOf(models), cases);
   // `begin` answers its body's own type, whatever it is.
   const within = <T>(body: (tx: postgres.TransactionSql) => Promise<T>) =>
     deps.sql.begin("read only", body) as Promise<T>;
   do {
     const each = await next(deps, claimed, cases, mine);
     if (typeof each === "string") return each;
+    // Without its models `next` stopped the run.
+    if (models === undefined) throw new Error("ai: a case to read and no model");
     const usages: Usage[] = [];
     const charge = async (tx: postgres.TransactionSql) => {
       for (const usage of usages) await recordUsage(tx, clock, usage);
     };
     try {
-      const ran = await evaluated({ clock, language, embedding, within }, each, usages);
+      const ran = await evaluated({ clock, ...models, within }, each, usages);
       await deps.sql.begin(async (tx) => {
         const at = pgInstant((await clock.sample(tx)).epochMicroseconds);
         // Another claim that read it too (this one's lease run out) keeps the first; both calls were made.

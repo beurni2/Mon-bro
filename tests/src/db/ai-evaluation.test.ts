@@ -1,4 +1,4 @@
-// What migration 0045 keeps of the AI evaluation's runs holds its shapes, whatever the API sends
+// What migrations 0045 and 0046 keep of the AI evaluation's runs holds its shapes, whatever the API sends
 // (docs/plans/stage-2a-evaluation.md section 8; ai §18.1; FQ93; T59, T68): a run by its fingerprint, one
 // running at a time, ended with a time and its reason if it stopped; a case of a run once, by its id and its
 // scores, kept as scored. Each test writes its own rows in a transaction that is rolled back.
@@ -60,6 +60,7 @@ describe("app.ai_evaluation", () => {
       await run()(tx);
       await run({ state: "stopped", stoppedFor: "no_answer", endedAt: LATER })(tx);
       await run({ state: "stopped", stoppedFor: "failed", endedAt: LATER })(tx);
+      await run({ state: "stopped", stoppedFor: "no_key", endedAt: LATER })(tx);
       expect(await sqlState(tx, run({ state: "done", endedAt: LATER, fingerprint: Buffer.from("a") }))).toBe(CHECK);
     });
   });

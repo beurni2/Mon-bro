@@ -680,7 +680,9 @@ interface Leased<T, C, I, H> {
 
 /** What the call read: a validated answer, the manual form after two invalid ones, or no answer at all. */
 type Read<I> =
-  { readonly said: I; readonly fresh: boolean } | { readonly manual: true } | { readonly unavailable: true };
+  | { readonly said: I; readonly fresh: boolean }
+  | { readonly manual: true }
+  | { readonly unavailable: true; readonly failed: string };
 
 /** The step after two invalid answers (ai §12.2). */
 const MANUAL: Step = { component: "manual", question: "manual_form", reason: "model_invalid", skippable: false };
@@ -944,8 +946,9 @@ export async function readWords<T, C, I, H>(
       answer = await interpretWithin(deps.language, callOf(prompt, leased.context, problems));
     } catch (error) {
       const latency = Math.round(performance.now() - started);
-      usages.push(used(null, latency, error instanceof ModelFailure ? error.outcome : "error"));
-      return { unavailable: true };
+      const failure = error instanceof ModelFailure ? error : new ModelFailure("error");
+      usages.push(used(null, latency, failure.outcome));
+      return { unavailable: true, failed: failure.code };
     }
     const latency = Math.round(performance.now() - started);
     const checked = mode.validate(answer.text, leased.context);

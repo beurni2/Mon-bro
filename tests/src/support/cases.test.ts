@@ -8,7 +8,7 @@ import { randomUUID } from "node:crypto";
 import type { LightMyRequestResponse } from "fastify";
 import type { TransactionSql } from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { fakeEmbedding, fakeLanguage, lapseReservation, type ClaimedJob } from "@monbro/api/testing";
+import { fakeEmbedding, lapseReservation, type ClaimedJob } from "@monbro/api/testing";
 import { call, operator, Places } from "../geography/places.ts";
 import { makeKit, type Json } from "../identity/kit.ts";
 import { BUDGET, Counter, idOf, items, keyed, made, refusalOf, type Seller, type Who } from "../counter/counter.ts";
@@ -141,10 +141,7 @@ async function lapseNow(reservationId: string): Promise<string> {
     attempt: row.attempts,
     crashes: 0,
   };
-  return lapseReservation(
-    { sql: kit.sql, clock: kit.clock, storage: kit.storage, language: fakeLanguage(), embedding: fakeEmbedding() },
-    job,
-  );
+  return lapseReservation({ sql: kit.sql, clock: kit.clock, storage: kit.storage, embedding: fakeEmbedding() }, job);
 }
 
 /** A reservation held by its buyer's pickup problem: the world, the case as the buyer read it. */

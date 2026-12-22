@@ -29,11 +29,15 @@ import { firstFilters, type Filters } from "../selection.ts";
 import { firstTerms, TAPPED, type Step, type Terms } from "../sessions.ts";
 import { categoriesOf, type Chosen, type EvalCase, type Labels, type Values } from "./case.ts";
 
-/** What a run uses: the server's clock (T1), the two models' adapters, and where its transactions come from. */
-export interface EvalDeps {
-  readonly clock: Pick<Clock, "sample">;
+/** The models a run reads, apart from every other call's (FQ93); without an embedding, no search by meaning. */
+export interface EvaluatedModels {
   readonly language: LanguageAdapter;
-  readonly embedding: EmbeddingAdapter;
+  readonly embedding?: EmbeddingAdapter;
+}
+
+/** What a run uses: the server's clock (T1), its models, and where its transactions come from. */
+export interface EvalDeps extends EvaluatedModels {
+  readonly clock: Pick<Clock, "sample">;
   /** Runs `body` in a transaction of its own: `sql.begin` on `dev`, one rolled back under test. */
   readonly within: <T>(body: (tx: postgres.TransactionSql) => Promise<T>) => Promise<T>;
 }
@@ -56,6 +60,8 @@ export interface Ran {
   readonly usages: readonly Usage[];
   /** Why the server refused an answer, by its codes (./validate.ts), never the answer. */
   readonly refused: readonly string[];
+  /** Why its call didn't answer, by the adapter's code (../language.ts `ModelFailure`), never its text. */
+  readonly failed?: string;
   readonly contextMs: number;
   readonly mergeMs: number;
 }
@@ -178,8 +184,8 @@ async function through<T, C extends { readonly entry_id: string }, I, H>(
   const row: SessionRow<T, C> = rowOf(mode.mode, before);
   const words = withoutContactDetails(written);
   const text = queryText(words);
-  const { model } = embedding.model;
   const embeds =
+    embedding !== undefined &&
     mode.embeds &&
     text !== "" &&
     (await within(async (tx) =>
@@ -188,7 +194,7 @@ async function through<T, C extends { readonly entry_id: string }, I, H>(
   const vector = embeds ? await queryVector(embedding, mode.mode, text, usages) : null;
   const reading = performance.now();
   const { context, heard } = await within((tx) =>
-    mode.context(tx, row, words, vector === null ? null : { vector, model }),
+    mode.context(tx, row, words, vector === null || !embeds ? null : { vector, model: embedding.model.model }),
   );
   const contextMs = since(reading);
   const validate = (answer: string, given: string) => {
@@ -197,7 +203,8 @@ async function through<T, C extends { readonly entry_id: string }, I, H>(
     return checked;
   };
   const read = await readWords({ language }, { mode: mode.mode, validate }, { context, hit: null }, usages);
-  if ("unavailable" in read) return { outcome: "unavailable", usages, refused, contextMs, mergeMs: 0 };
+  if ("unavailable" in read)
+    return { outcome: "unavailable", usages, refused, failed: read.failed, contextMs, mergeMs: 0 };
   if ("manual" in read) return { outcome: "manual", usages, refused, contextMs, mergeMs: 0 };
   const merging = performance.now();
   const change = await within(async (tx) => mode.merge(tx, row, read.said, heard, false, await clock.sample(tx)));

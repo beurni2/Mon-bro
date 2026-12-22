@@ -16,7 +16,6 @@ import type { LightMyRequestResponse } from "fastify";
 import {
   ensureCatalogUpkeep,
   fakeEmbedding,
-  fakeLanguage,
   fakeVector,
   workOnce,
   type ActiveModel,
@@ -162,7 +161,7 @@ beforeAll(async () => {
   catalog = new Catalog(kit, places, () => admin);
   screens = await catalog.category(`Écrans ${tag}`);
   embedding = fakeEmbedding({ keep: true });
-  deps = { sql: kit.sql, clock: kit.clock, storage: kit.storage, language: fakeLanguage(), embedding };
+  deps = { sql: kit.sql, clock: kit.clock, storage: kit.storage, embedding };
   wasOn = await embeddingsOn();
   if (wasOn) await signedIn();
   else await embeddings(true);

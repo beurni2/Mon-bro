@@ -4,14 +4,7 @@
 // masked, a document read only through an audited short-lived attachment URL, and each decision
 // with its history, audit and outbox events.
 import { randomUUID } from "node:crypto";
-import {
-  fakeEmbedding,
-  fakeLanguage,
-  branchPhotoPath,
-  plantedPhoto,
-  workOnce,
-  type WorkerDeps,
-} from "@monbro/api/testing";
+import { fakeEmbedding, branchPhotoPath, plantedPhoto, workOnce, type WorkerDeps } from "@monbro/api/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { makeKit, type Json } from "../identity/kit.ts";
 import { call, label, operator, Places, uid } from "../geography/places.ts";
@@ -473,7 +466,6 @@ describe("a decision (decideVerification; spec §19)", () => {
       sql: kit.sql,
       clock: kit.clock,
       storage: kit.storage,
-      language: fakeLanguage(),
       embedding: fakeEmbedding(),
     };
     const work = async () => {

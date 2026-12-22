@@ -128,7 +128,7 @@ export {
 export type { ActiveModel } from "./ai/models.ts";
 export { CASES, COUNTS } from "./ai/eval/cases.ts";
 export { categoriesOf, type EvalCase, type Labels, type Question, type Values } from "./ai/eval/case.ts";
-export { evaluated, inputsOf, type EvalDeps, type Ran } from "./ai/eval/run.ts";
-export { evaluateCases, FAILURES_STOP, NO_ANSWER_STOPS } from "./ai-evaluation.ts";
+export { evaluated, inputsOf, type EvalDeps, type EvaluatedModels, type Ran } from "./ai/eval/run.ts";
+export { evaluateCases, FAILURES_STOP, modelsOf, NO_ANSWER_STOPS } from "./ai-evaluation.ts";
 export { BY_ITSELF } from "./ai/eval/report.ts";
 export { figuresOf, missedBy, scoreOf, type CaseScore } from "./ai/eval/score.ts";

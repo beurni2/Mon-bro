@@ -319,11 +319,14 @@ describe("scoreOf", () => {
       outcome: "unavailable",
       usages: [used("timeout")],
       refused: [],
+      failed: "http_429_3036",
       contextMs: 8,
       mergeMs: 0,
     });
     expect(down).toMatchObject({ category: false, mandatory: { right: 0, of: 3 }, recall: false });
     expect(down.valid).toBeUndefined();
+    expect(down.failed).toBe("http_429_3036");
+    expect("failed" in repaired).toBe(false);
 
     // The manual form is the right end of words nothing can hold, and no answer at all is not.
     const nothing: EvalCase = { ...NEED, labels: { asks: [{ reason: "unknown_specification" }] } };

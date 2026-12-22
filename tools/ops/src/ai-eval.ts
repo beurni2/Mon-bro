@@ -9,9 +9,9 @@ import {
   ACTIVE_PROMPTS,
   askEvaluation,
   CASES,
+  EVALUATED_MODELS,
   evaluationAt,
   fingerprintOf,
-  modelFor,
   prepareClock,
   publishedScores,
   reportOf,
@@ -34,6 +34,7 @@ export const STOPPED: Readonly<Record<StoppedFor, string>> = {
   ai_off: "ai_request_guidance or ai_merchant_guidance is off in Studio, or the month's AI budget is spent",
   no_answer: "the model didn't answer several cases in a row",
   failed: "the worker failed several times in a row (its log says how)",
+  no_key: "dev's worker has no Cloudflare account id and token: run ai-keys, then deploy",
 };
 
 export interface EvalContext {
@@ -46,7 +47,7 @@ export interface EvalContext {
 }
 
 /** The models and prompts a run reads now. */
-const models = [modelFor("language"), modelFor("embedding")];
+const models = Object.values(EVALUATED_MODELS);
 const prompts = ACTIVE_PROMPTS.filter(({ mode }) => CASES.some((each) => each.mode === mode));
 
 /**

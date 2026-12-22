@@ -2,6 +2,7 @@
 // mode's instructions and a context of named fields alone: the categories, the entries named, their
 // schemas, the terms without the budget, each marked chosen or not, and the words cleaned of contact
 // details. The cache's key is the account's, the session's and the whole context's.
+import { readFileSync } from "node:fs";
 import { REMOVED } from "@monbro/domain/text";
 import { describe, expect, it } from "vitest";
 import type { Attribute } from "../category-schema.ts";
@@ -14,9 +15,13 @@ import {
   contextOf,
   INDIVIDUAL_SEARCH_INSTRUCTIONS,
   PRIVATE_OFFER_INSTRUCTIONS,
+  PROBLEMS,
   PRODUCT_SELECTION_INSTRUCTIONS,
+  selectionContextOf,
   type ContextInput,
 } from "./prompts.ts";
+import { RESPONSES } from "./responses.ts";
+import { firstFilters } from "./selection.ts";
 import { firstTerms, type Terms } from "./sessions.ts";
 
 const wifi: Attribute = {
@@ -93,6 +98,24 @@ describe("the context (T68)", () => {
     expect(context.words).not.toMatch(/70 12 34 56|awa@example\.com|wa\.me|22670123456/u);
     expect(context.words).toContain(REMOVED);
     expect(context.words).toContain("une télé wifi");
+  });
+
+  it("takes what looks like a contact detail out of a title and a brand too, whoever typed them", () => {
+    const title = "Téléviseur chez Awa 70 12 34 56";
+    const products = [{ entry_id: "ent_tv", version: 3, kind: "variant" as const, title, category_id: "cat_tv" }];
+    const read = contextOf(input({ products }));
+    expect(read).toContain("Téléviseur chez Awa");
+    const selection = selectionContextOf({
+      categories: [],
+      brands: ["Awa awa@example.com", "Samsung"],
+      products,
+      schemas: [],
+      filters: firstFilters(null),
+      vocabulary: [],
+      words: "télé",
+    });
+    expect(selection).toContain("Samsung");
+    for (const context of [read, selection]) expect(context).not.toMatch(/70 12|example\.com/u);
   });
 
   it("drops whatever else an input carries, and caps the entries and the schemas", () => {
@@ -180,5 +203,34 @@ describe("the call and the cache's key", () => {
     ];
     for (const other of others) expect(other.equals(key)).toBe(false);
     expect(others[5]?.equals(others[6] ?? Buffer.alloc(0))).toBe(false);
+  });
+});
+
+describe("the repair's words", () => {
+  it("has them for each of the validation's codes, and no other", () => {
+    const source = readFileSync(new URL("./validate.ts", import.meta.url), "utf8");
+    const codes = [...source.matchAll(/problems(?:\.push\(|: \[)"([a-z_]+)"/gu)].map((match) => match[1]);
+    expect(codes.length).toBeGreaterThan(30);
+    expect(Object.keys(PROBLEMS).sort()).toEqual([...new Set(codes)].sort());
+    // A code named after one of the answer's keys names that key.
+    const keys = new Set(Object.values(RESPONSES).flatMap((response) => Object.keys(response.properties)));
+    const named = Object.entries(PROBLEMS).filter(([code]) => keys.has(code));
+    expect(named).toHaveLength(keys.size);
+    for (const [code, words] of named) expect(words).toContain(`"${code}"`);
+  });
+
+  it("says a missing source where the code covers one, so a right value isn't dropped", () => {
+    const sourced = [
+      "product",
+      "brand",
+      "quantity",
+      "registration_id",
+      "unit_price_xof",
+      "warranty_months",
+      "valid_for",
+    ];
+    for (const code of [...sourced, "category", "condition", "requirement", "attribute"]) {
+      expect(PROBLEMS[code]).toMatch(/source/u);
+    }
   });
 });

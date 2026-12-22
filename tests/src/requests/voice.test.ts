@@ -14,7 +14,6 @@ import {
   FAKE_STORAGE_BASE,
   FAKE_TRANSCRIPT,
   fakeEmbedding,
-  fakeLanguage,
   MONTHLY_LIMIT_USD_MICROS,
   monthOf,
   plainM4a,
@@ -895,7 +894,6 @@ const sweepDeps = () => ({
   sql: kit.sql,
   clock: kit.clock,
   storage: kit.storage,
-  language: fakeLanguage(),
   embedding: fakeEmbedding(),
 });
 
