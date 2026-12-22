@@ -627,6 +627,167 @@ describe("sendIntentGuidanceMessage (B05; ai §4.2, §13.1)", () => {
   });
 });
 
+describe("Studio's vocabulary in the buyer's words (docs/plans/stage-2a-studio-ai.md section 3; ai §5.2, §17; T67, T68)", () => {
+  // The terms' phrases are words of their own: no category, entry or other test's term holds them.
+  let fridgeWord: string;
+  let bigWord: string;
+  let askWord: string;
+  let otherWord: string;
+  let phones: string;
+  let fridgeTerm: Json;
+
+  /** A term Studio's admin adds (createStudioVocabularyTerm). */
+  async function term(payload: Json): Promise<Json> {
+    kit.clock.advance(1_000);
+    const made = await call(kit, "POST", "/v1/studio/ai/vocabulary", admin.access, {
+      payload: { ...payload, reason: "Dit comme ça en ville" },
+      headers: { "idempotency-key": randomUUID() },
+    });
+    if (made.statusCode !== 201) throw new Error(`messages: the term answered ${made.body}`);
+    return made.json<Json>();
+  }
+  /** The vocabulary the fake's last call was given. */
+  const lastVocabulary = () =>
+    (JSON.parse(kit.language.received.at(-1)?.context ?? "{}") as { vocabulary?: Json[] }).vocabulary;
+  const categoryOf = (session: Json) =>
+    (terms(session)["category"] as Json | undefined)?.["category"] as Json | undefined;
+
+  beforeAll(async () => {
+    fridgeWord = word("q");
+    bigWord = word("q");
+    askWord = word("q");
+    otherWord = word("q");
+    phones = await catalog.category(`Mobiles ${word("m")}`);
+    fridgeTerm = await term({ kind: "category", phrase: fridgeWord, category_id: screens });
+    await term({
+      kind: "attribute_value",
+      phrase: `${bigWord} écran`,
+      category_id: screens,
+      value: size(55),
+    });
+    await term({ kind: "clarify", phrase: askWord, category_ids: [screens, phones] });
+    await term({ kind: "category", phrase: otherWord, category_id: phones });
+  });
+
+  it("reads a category term as its category and a value term as its value, the context holding only the terms the words hold", async () => {
+    const me = await shopper();
+    const after = await said(me, await started(me), `Une ${fridgeWord}s ${bigWord} écran`);
+    expect(categoryOf(after)?.["id"]).toBe(screens);
+    expect(terms(after)["category"]).toMatchObject({ source: "explicit", confirmation_required: false });
+    expect(terms(after)["requirements"]).toMatchObject([{ value: size(55), source: "explicit" }]);
+    // Only the terms these words hold, by phrase, kind and ids (T68); never the term's id or its operator.
+    expect(lastVocabulary()).toEqual([
+      { phrase: fridgeWord, kind: "category", category_id: screens },
+      { phrase: `${bigWord} écran`, kind: "attribute_value", category_id: screens, key: "ecran_pouces", value: 55 },
+    ]);
+    const context = kit.language.received.at(-1)?.context ?? "";
+    expect(context).not.toContain(fridgeTerm["id"] as string);
+    expect(context).not.toContain(admin.id);
+  });
+
+  it("reads a retired term as nothing", async () => {
+    const gone = await term({ kind: "category", phrase: word("q"), category_id: screens });
+    kit.clock.advance(1_000);
+    const retired = await call(kit, "POST", `/v1/studio/ai/vocabulary/${idOf(gone)}/retirement`, admin.access, {
+      payload: { reason: "Plus dit" },
+      headers: { "idempotency-key": randomUUID(), "if-match": '"1"' },
+    });
+    expect(retired.statusCode).toBe(201);
+    const me = await shopper();
+    const after = await said(me, await started(me), `Une ${gone["phrase"] as string}`);
+    expect(categoryOf(after)).toBeUndefined();
+    expect(lastVocabulary()).toEqual([]);
+  });
+
+  it("asks a clarify term between its categories, the model's guess heard inferred, and never again once the buyer chose", async () => {
+    const me = await shopper();
+    const open = await started(me);
+    // The model guesses a category from the phrase alone: the server hears it inferred and asks (T67).
+    kit.language.script(JSON.stringify({ category: { id: phones, source: "explicit" }, next: "retrieve_matches" }));
+    const asked = await said(me, open, `un ${askWord}`);
+    expect(step(asked)).toEqual({
+      component: "choose_category",
+      question: "choose_category",
+      reason: "ambiguous_term",
+      category_ids: [screens, phones],
+      skippable: false,
+    });
+    expect(terms(asked)["category"]).toMatchObject({ source: "inferred", confirmation_required: true });
+    expect(categoryOf(asked)?.["id"]).toBe(phones);
+    // The fake on its own asks the same.
+    const again = await said(me, await started(me), `un ${askWord}`);
+    expect(step(again)).toMatchObject({ reason: "ambiguous_term", category_ids: [screens, phones] });
+    // Once the buyer chose, the phrase asks nothing more.
+    const chosen = await tapped(me, asked, { kind: "category", category_id: screens });
+    const after = await said(me, chosen, `un ${askWord} 43 pouces`);
+    expect(step(after)["reason"]).not.toBe("ambiguous_term");
+    expect(categoryOf(after)?.["id"]).toBe(screens);
+  });
+
+  it("asks nothing when the other words settle the clarify term: a category's name, a category term or an entry's words", async () => {
+    // "Hisense" starts the title of `hisense`, an entry of screens' (beforeAll above).
+    for (const settling of [named, otherWord, "Hisense"]) {
+      const me = await shopper();
+      const after = await said(me, await started(me), `un ${askWord} ${settling}`);
+      expect(step(after)["reason"], settling).not.toBe("ambiguous_term");
+    }
+    // Settled, it's out of the context: the model has nothing left to ask (ai §5.2).
+    expect(lastVocabulary()).toEqual([]);
+    // Two of its categories named: still asked, in Studio's order (the fake's own question names them in French order).
+    const me = await shopper();
+    const both = await said(me, await started(me), `un ${askWord} ${named} ${otherWord}`);
+    expect(step(both)).toMatchObject({ reason: "ambiguous_term", category_ids: [screens, phones] });
+  });
+
+  it("asks nothing already answered in earlier words, but asks when they said another category or the model guessed", async () => {
+    const lamp = word("l");
+    const lamps = await catalog.category(`Lampes ${lamp}`);
+    const after = async (first: string) => {
+      const me = await shopper();
+      return said(me, await said(me, await started(me), first), `un ${askWord}`);
+    };
+    const answered = await after(`un ${named}`);
+    expect(step(answered)["reason"]).not.toBe("ambiguous_term");
+    expect(categoryOf(answered)?.["id"]).toBe(screens);
+    expect(lastVocabulary()).toEqual([]);
+    const elsewhere = await after(`une ${lamp}`);
+    expect(step(elsewhere)).toMatchObject({ reason: "ambiguous_term", category_ids: [screens, phones] });
+    expect(categoryOf(elsewhere)?.["id"]).toBe(lamps);
+    // The first answer's category was the model's guess: it settles nothing.
+    kit.language.script(JSON.stringify({ category: { id: phones, source: "inferred" }, next: "retrieve_matches" }));
+    expect(step(await after("un appareil"))).toMatchObject({ reason: "ambiguous_term" });
+  });
+
+  it("asks the first clarify term left when another is settled, and lets no word of a term settle that term", async () => {
+    const lamps = await catalog.category(`Lampes ${word("l")}`);
+    const lantern = word("l");
+    const lanterns = await catalog.category(`Lanternes ${lantern}`, lamps);
+    const [second, flat, thing] = [word("q"), word("q"), word("q")];
+    await term({ kind: "clarify", phrase: second, category_ids: [lamps, phones] });
+    const heard = async (text: string) => {
+      const me = await shopper();
+      return step(await said(me, await started(me), text));
+    };
+    expect(await heard(`un ${askWord} ${named} ${second}`)).toMatchObject({
+      reason: "ambiguous_term",
+      category_ids: [lamps, phones],
+    });
+    // A category term inside the clarify term's phrase is the phrase's word; on its own, it names its category.
+    await term({ kind: "clarify", phrase: `${flat} ${thing}`, category_ids: [screens, phones] });
+    await term({ kind: "category", phrase: flat, category_id: phones });
+    expect(await heard(`un ${flat} ${thing}`)).toMatchObject({
+      reason: "ambiguous_term",
+      category_ids: [screens, phones],
+    });
+    expect((await heard(`un ${flat}`))["reason"]).not.toBe("ambiguous_term");
+    // Between a category and one under it, naming the one under it settles it.
+    const near = word("q");
+    await term({ kind: "clarify", phrase: near, category_ids: [lamps, lanterns] });
+    expect((await heard(`une ${near} ${lantern}`))["reason"]).not.toBe("ambiguous_term");
+    expect(await heard(`une ${near}`)).toMatchObject({ category_ids: [lamps, lanterns] });
+  });
+});
+
 describe("the words' search by meaning (part 3 of docs/plans/stage-2a-retrieval.md; ai §6.2, §6.3)", () => {
   /** Words that name `lexical` alone, by a word of its title, and no other entry. */
   let near: string;
