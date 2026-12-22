@@ -37,6 +37,7 @@ import { PickupPage } from "../screens/Pickup.tsx";
 import { tooManyTitle } from "../screens/failures.ts";
 import { useAnnounce, useFocusOnClose } from "../ui/a11y.ts";
 import { useServerNow } from "./CompareFlow.tsx";
+import { toShop } from "./open.ts";
 import { codeSpoken, kindOf, pickupViewOf, refreshedOf, validOf } from "./pickupWords.ts";
 
 export function PickupScreen() {
@@ -317,6 +318,7 @@ export function PickupScreen() {
       onReceipt={() => {
         if (mine) router.push({ pathname: "/recu/[id]", params: { id: mine.purchaseId } });
       }}
+      onShop={toShop(router, mine?.storefrontId)}
       onRetry={() => {
         void reservation.refetch();
       }}

@@ -51,6 +51,7 @@ import {
 import { Button } from "../ui/Button.tsx";
 import { Badge, Card, FailurePanel, Rows, StatusCard, useStacked } from "../ui/Card.tsx";
 import { Icon } from "../ui/Icon.tsx";
+import { Link } from "../ui/Link.tsx";
 import { RadioRow } from "../ui/Choice.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { Sheet } from "../ui/Sheet.tsx";
@@ -390,6 +391,8 @@ export type TheirOfferProps = {
   onRequest: () => void;
   /** « Poser une question privée » (6c): while the offer takes a thread, or once one is open. */
   onAsk?: (() => void) | undefined;
+  /** « Voir la boutique » (B31, slice 9), where the offer names its branch's public page. */
+  onShop?: (() => void) | undefined;
   /** « Réserver » (7a): while the offer is active, checked if revised, and its request open. */
   onReserve?: (() => void) | undefined;
   /** Another offer of this request is reserved: this one, active, can't be reserved meanwhile. */
@@ -648,6 +651,7 @@ function OfferBody(
             {offer.branch.zone}
           </Txt>
         </View>
+        {props.onShop ? <Link label={tb("shop.open")} onPress={props.onShop} chevron testID="offer-shop" /> : null}
       </Card>
       {props.onAsk ? (
         <Button kind="secondary" icon="message" label={tb("thread.ask")} onPress={props.onAsk} testID="offer-ask" />

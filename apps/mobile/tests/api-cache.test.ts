@@ -128,6 +128,10 @@ test("PERSISTED lists whole key shapes: the account's own lists and the market's
     keys.branch("b-1", "stock", "var-1", "new"),
     // Slice 7a: the storefront's public preview, memory only (src/api/storefront.ts).
     keys.branch("b-1", "preview"),
+    // Slice 9: B31's public page and its reviews, memory only: which shops the buyer opened stays off
+    // the phone.
+    keys.shop("bq-1"),
+    keys.shopReviews("bq-1"),
     keys.catalog("riz"),
     // Slice 3a: a catalog v2 search and one variant, memory only (src/api/products.ts).
     keys.entries("q=tv", ""),

@@ -2510,8 +2510,10 @@ describe("B22 and B23 as handoff 4's part 5 draws them (F01 to F10)", () => {
     expect(first && flat(first).fontFamily).not.toBe(font.semibold);
     expect(second && flat(second).fontFamily).toBe(font.semibold);
 
+    // The week's two lines, then « Voir la boutique » (B31, slice 9), which closes the branch's card.
     const pickup = textNodes(screen.getByTestId("reserve-pickup"));
-    const hours = pickup.slice(-2);
+    expect(textNodes(screen.getByTestId("reserve-shop"))).toHaveLength(1);
+    const hours = pickup.slice(-3, -1);
     expect(hours).toHaveLength(2);
     const [opening, closed] = hours;
     // The first beside its clock; the second under it, alone, in the small type.
@@ -3572,5 +3574,107 @@ describe("the counter, the storefront and the team as handoff 4's part 6 draws t
     }
     await show("M21-retirer-l-acces");
     expect(style("staff-cancel")?.borderColor).toBe(color.forest);
+  });
+});
+
+describe("B31 as handoff 3's part 1 draws it (F56 to F59)", () => {
+  const flat = (node: TestInstance): ViewStyle & TextStyle =>
+    StyleSheet.flatten(node.props.style as StyleProp<ViewStyle & TextStyle>) ?? {};
+  const style = (id: string) => flat(screen.getByTestId(id));
+  /** The testIDs under a node, in the order they're drawn. */
+  function ids(node: TestInstance): string[] {
+    const own = typeof node.props.testID === "string" ? [node.props.testID] : [];
+    return [...own, ...node.children.flatMap((child) => (typeof child === "string" ? [] : ids(child)))];
+  }
+  const drawn = () => (screen.root ? ids(screen.root) : []);
+  /** Every text under a node, its no-break spaces read as spaces. */
+  const words = (id: string) =>
+    texts(screen.getByTestId(id))
+      .map((text) => text.replace(/[\u00a0\u202f\u2060]/g, " ").trim())
+      .filter((text) => text !== "");
+
+  test("F56: the name, what Mon Bro checked on the forest edge, the details, then the reviews with their five ratings", async () => {
+    await show("B31-fiche");
+    const order = drawn().filter((id) => id.startsWith("shop-"));
+    const at = ["shop-name", "shop-change", "shop-standing", "shop-details", "shop-categories", "shop-no-plans"].map(
+      (id) => order.indexOf(id),
+    );
+    expect(at).not.toContain(-1);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+    expect(style("shop-standing").borderLeftColor).toBe(color.forest);
+    expect(screen.queryByTestId("shop-closed-today")).toBeNull();
+
+    const review = order.find((id) => id.startsWith("shop-review-"));
+    expect(review && words(review)[0]).toBe("Achat vérifié");
+    for (const aspect of ["Respect du prix", "Conformité du produit", "Disponibilité", "Service", "Retrait"])
+      expect(review && words(review)).toContain(aspect);
+  });
+
+  test("F57: the branch changed to says the pickup is confirmed with it, and names the reviews as its own", async () => {
+    await show("B31-autre-succursale");
+    expect(words("shop-confirm-pickup")).toEqual(["Un retrait doit être confirmé auprès de cette succursale."]);
+    screen.getByText("Avis de cette succursale");
+    expect(screen.queryByText("Avis issus d’achats terminés")).toBeNull();
+  });
+
+  test("F58: closed today is said inside the hours' card, with smaller corners, after the week", async () => {
+    await show("B31-fermee-aujourd-hui");
+    const inside = ids(screen.getByTestId("shop-details"));
+    expect(inside.indexOf("shop-closed-today")).toBeGreaterThan(inside.indexOf("shop-hours-0"));
+    expect(style("shop-closed-today")).toMatchObject(nested);
+  });
+
+  test("F59: an inactive branch has no forest edge and nothing to reserve, and keeps its details; no button is held", async () => {
+    await show("B31-inactive-ou-restreinte");
+    expect(style("shop-standing").borderLeftColor).not.toBe(color.forest);
+    screen.getByTestId("shop-no-reservations");
+    expect(screen.queryByTestId("shop-no-plans")).toBeNull();
+    screen.getByTestId("shop-details");
+    screen.getByText("Avis issus d’achats terminés");
+    for (const control of controls(screen.root))
+      expect((control.props.accessibilityState as { disabled?: boolean } | undefined)?.disabled).not.toBe(true);
+  });
+
+  test("a restricted branch stays « Boutique vérifiée », with why its page offers less (FQ42)", async () => {
+    await show("B31-restreinte");
+    expect(words("shop-standing")).toEqual([
+      "Boutique vérifiée",
+      "Certaines activités de la boutique sont restreintes par l’équipe Mon Bro.",
+    ]);
+  });
+
+  test("the branches open under the button, which says so; one that welcomes no buyer for now is marked", async () => {
+    await show("B31-fiche");
+    const expanded = () =>
+      (screen.getByTestId("shop-change").props.accessibilityState as { expanded?: boolean } | undefined)?.expanded;
+    expect(expanded()).toBe(false);
+    await show("B31-choix-de-succursale");
+    expect(expanded()).toBe(true);
+    const branches = drawn().filter((id) => /^shop-branch-[^-]/.test(id));
+    expect(branches.length).toBeGreaterThan(1);
+    expect(branches.some((id) => words(id).includes("Boutique indisponible"))).toBe(true);
+  });
+});
+
+describe("« Voir la boutique » closes the branch's card where its page is known", () => {
+  function ids(node: TestInstance): string[] {
+    const own = typeof node.props.testID === "string" ? [node.props.testID] : [];
+    return [...own, ...node.children.flatMap((child) => (typeof child === "string" ? [] : ids(child)))];
+  }
+  test.each([
+    ["B09-offre", "offer-branch", "offer-shop"],
+    ["B09-alternative", "offer-branch", "offer-shop"],
+    ["B09-offre-expiree", "offer-branch", "offer-shop"],
+    ["B22-a-retirer", "reserve-pickup", "reserve-shop"],
+    ["B22-prix-modifie", "reserve-pickup", "reserve-shop"],
+    ["B22-ma-reservation", "reserve-pickup", "reserve-shop"],
+    ["B22-boutique-suspendue", "reserve-pickup", "reserve-shop"],
+    ["B23-pret-a-retirer", "reserve-pickup", "reserve-shop"],
+  ])("%s", async (id, card, link) => {
+    await show(id);
+    expect(ids(screen.getByTestId(card)).at(-1)).toBe(link);
+    const control = screen.getByTestId(link);
+    expect(control.props.accessibilityRole).toBe("link");
+    expect(texts(control).join("")).toContain("Voir la boutique");
   });
 });

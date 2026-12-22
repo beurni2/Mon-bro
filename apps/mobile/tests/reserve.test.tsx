@@ -11,7 +11,7 @@
 //   ends the review in its words;
 // - the reservation reads expired at its deadline by the server's time (T1), is cancelled once after
 //   asking, under one key with the version read (T54), and nothing of it reaches the phone's storage
-//   (T14), nor its purchase, its storefront or any code (T9, T13).
+//   (T14), nor its purchase's or its storefront's id said, nor any code (T9, T13).
 import { formatAmount } from "@monbro/domain/format";
 import { onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, renderRouter, screen, testRouter } from "expo-router/testing-library";
@@ -132,9 +132,10 @@ test("B09's Réserver opens the review, which holds nothing; Réserver then rese
   expect(screen.getByText(tb("reserve.badges.reserved"))).toBeTruthy();
   expect(text("reserve-pay-amount")).toBe(formatAmount(125_000));
   expect(screen.getByTestId("reservation-cancel")).toBeTruthy();
-  // Nothing of it on the phone, and never the purchase, the storefront or a code (T9, T13, T14).
+  // Nothing of it on the phone, and never the purchase, the storefront's id or a code said (T9, T13,
+  // T14).
   const kept = persisted();
-  for (const one of ["res_1", world.reservations[0]?.reference ?? "?", RESERVATION_SENTINELS.purchase])
+  for (const one of ["res_1", world.reservations[0]?.reference ?? "?", ...Object.values(RESERVATION_SENTINELS)])
     expect(kept).not.toContain(one);
   expect(screen.queryByText(RESERVATION_SENTINELS.purchase)).toBeNull();
   expect(screen.queryByText(RESERVATION_SENTINELS.storefront)).toBeNull();

@@ -3,8 +3,8 @@
 // - F37 · À retirer (`ReservationReview`): « Vérifier ma réservation », « Vérifie ton retrait », the
 //   product with its catalog photo labelled, the card « À payer au retrait » with « Rien à payer
 //   maintenant. », Quantité, the price's rows and Garantie, the branch's card with its address,
-//   landmark and hours, the deadline and how long the hold lasts, then "Réserver". F37's "Voir la
-//   boutique" waits for B31 (slice 9).
+//   landmark, hours and "Voir la boutique" (B31), the deadline and how long the hold lasts, then
+//   "Réserver".
 // - F40 · Prix modifié: the old total struck through beside the new one, « Rien n’a encore été
 //   réservé. », the box to tick, "Réserver" held until it's ticked, and "Refuser ce changement".
 // - F42 · Rupture de stock: the offer's card with « Indisponible », « Ta réservation n’a pas été
@@ -29,6 +29,7 @@ import { Button } from "../ui/Button.tsx";
 import { Badge, Card, FailurePanel, Notice, Rows, StatusCard } from "../ui/Card.tsx";
 import { CheckRow } from "../ui/Choice.tsx";
 import { Icon } from "../ui/Icon.tsx";
+import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { color, font, radius } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
@@ -98,6 +99,8 @@ type ReviewProps = {
   unconfirmed: boolean;
   onReserve: () => void;
   onOthers: () => void;
+  /** « Voir la boutique » (B31), where the offer names its branch's public page. */
+  onShop?: (() => void) | undefined;
 };
 
 /** The reserved product's head (part 5's F01 to F03): its title and lines beside its photo, the
@@ -130,8 +133,9 @@ export function PayCard({ pay, atCounter = false }: { pay: Said; atCounter?: boo
 }
 
 /** The branch's card: its name and zone, the address with its pin, the landmark, the week: its first
- * line beside the clock, the others in the small type under it (part 5's F01, F03, F07). */
-export function PickupCard({ pickup }: { pickup: PickupView }) {
+ * line beside the clock, the others in the small type under it (part 5's F01, F03, F07); then « Voir la
+ * boutique » (B31, slice 9; handoff 3's F37, F43, F44) where its public page is known. */
+export function PickupCard({ pickup, onShop }: { pickup: PickupView; onShop?: (() => void) | undefined }) {
   return (
     <Card testID="reserve-pickup">
       <Txt variant="section" accessibilityRole="header">
@@ -154,6 +158,7 @@ export function PickupCard({ pickup }: { pickup: PickupView }) {
           </Txt>
         ),
       )}
+      {onShop ? <Link label={tb("shop.open")} onPress={onShop} chevron testID="reserve-shop" /> : null}
     </Card>
   );
 }
@@ -316,7 +321,7 @@ export function ReservationReview(props: ReviewProps) {
               <Rows bare rows={review.rows} testID="reserve-rows" />
             </>
           )}
-          <PickupCard pickup={review.pickup} />
+          <PickupCard pickup={review.pickup} onShop={props.onShop} />
           {/* How long the hold lasts isn't said while nobody knows if it was made (part 5's F03). */}
           <Deadline
             deadline={review.deadline}
@@ -403,13 +408,16 @@ type PageProps = {
   onConversation?: (() => void) | undefined;
   /** Slice 8a: to collect, « Voir mon retrait » in the dock opens B23 (F43). */
   onPickup?: (() => void) | undefined;
+  /** « Voir la boutique » (B31), where the reservation names its branch's public page. */
+  onShop?: (() => void) | undefined;
   offline: boolean;
 };
 
 /** B22 / Ma réservation, by its state (F39, F41, F43; built from components: to collect, collected,
  * resolved, held by a case). */
 export function ReservationPage(props: PageProps) {
-  const { view, cancel, openerRef, onBack, backLabel, stale, stopped, onConversation, onPickup, offline } = props;
+  const { view, cancel, openerRef, onBack, backLabel, stale, stopped, onConversation, onPickup, onShop, offline } =
+    props;
   return (
     <Screen
       title={tb("reserve.pageTitle")}
@@ -478,7 +486,7 @@ export function ReservationPage(props: PageProps) {
           {view.live ? (
             <>
               <PayCard pay={view.live.pay} />
-              <PickupCard pickup={view.live.pickup} />
+              <PickupCard pickup={view.live.pickup} onShop={onShop} />
               {view.live.deadline ? (
                 <Deadline deadline={view.live.deadline} lines={[tb("reserve.deadlineEnds")]} />
               ) : null}

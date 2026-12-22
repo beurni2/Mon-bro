@@ -1336,5 +1336,50 @@
       "response": "Réponse de la boutique · {date}",
       "none": "Aucun avis ne peut être donné pour cet achat."
     }
+  },
+  "shop": {
+    "pageTitle": "La boutique",
+    "open": "Voir la boutique",
+    "place": "{zone} · {city}",
+    "change": "Changer de succursale",
+    "standing": {
+      "verified": {
+        "title": "Boutique vérifiée",
+        "line": "Adresse et façade examinées."
+      },
+      "restricted": {
+        "title": "Boutique vérifiée",
+        "line": "Certaines activités de la boutique sont restreintes par l’équipe Mon Bro."
+      },
+      "closed": {
+        "title": "Boutique indisponible",
+        "line": "La boutique n’accueille pas d’acheteurs sur Mon Bro pour le moment."
+      }
+    },
+    "address": "Adresse et repère",
+    "noLandmark": "Repère non renseigné.",
+    "hours": "Horaires",
+    "noHours": "Horaires non renseignés.",
+    "closedToday": "Fermée aujourd’hui",
+    "nextOpening": "Prochaine ouverture le {date}.",
+    "categories": "Catégories",
+    "opportunities": "Opportunités de cette boutique",
+    "noPlans": "Aucun Plan d’offre actif",
+    "noPlansBody": "Les Plans d’offre de cette boutique apparaîtront ici.",
+    "noReservations": "Aucune réservation disponible",
+    "noReservationsBody": "Cette fiche reste accessible pour retrouver les informations de la boutique.",
+    "confirmPickup": "Un retrait doit être confirmé auprès de cette succursale.",
+    "reviews": "Avis issus d’achats terminés",
+    "reviewsHere": "Avis de cette succursale",
+    "noReviews": "Aucun avis pour le moment",
+    "noReviewsBody": "Seuls les achats terminés dans cette succursale apparaîtront ici.",
+    "newestReviews": "Les {shown} avis les plus récents sont affichés.",
+    "newestReview": "L’avis le plus récent est affiché.",
+    "response": "Réponse de la boutique",
+    "reviewsLoading": "Chargement des avis…",
+    "reviewsFailed": "Avis indisponibles",
+    "loading": "Chargement de la boutique…",
+    "failed": "Impossible de charger cette boutique",
+    "gone": "Cette page n’existe pas ou n’est plus disponible."
   }
 }

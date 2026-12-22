@@ -1042,6 +1042,7 @@ const theirOffer = (
   revisedAt: null as string | null,
   previous: null as (ReturnType<typeof theirTerms> & { version: number; quantity: number | null }) | null,
   threadId: null as string | null,
+  storefrontId: `bq_${branch.id}` as string | null,
 });
 const hisenseOffer = theirOffer(
   "off_tv43_wend",
@@ -1133,6 +1134,7 @@ const benReservation = {
   pickup: wendPickup,
   standing: "active" as "active" | "suspended",
   threadId: "thr_tv43_wend" as string | null,
+  storefrontId: `bq_${wendPissy.id}` as string | null,
   purchaseId: "pur_tv43_wend",
   serverTime: "2026-12-02T14:05:00.000Z",
 };
@@ -1289,6 +1291,66 @@ export const labReceipt = {
       total: 130_000,
       paidAtCounter: 130_000,
     },
+  },
+};
+/** B31 · La boutique (slice 9), as handoff 3's part 1 F56 to F59 draw it: Maison Awa's Gounghin branch,
+ * open from Monday to Saturday, and its Pissy one; the prices of the day (F56) and what the frames say
+ * of prices and stock wait for Stage 3. */
+const awaFront = {
+  public_id: "bq_awa_gounghin",
+  business_name: "Maison Awa",
+  name: "Maison Awa",
+  locality: { id: "loc_ouagadougou", name: "Ouagadougou" },
+  zone: { id: "zone_gounghin", name: "Gounghin" },
+  address: "Gounghin · Ouagadougou",
+  hours: (["monday", "tuesday", "wednesday", "thursday", "friday", "saturday"] as const).map((day) => ({
+    day,
+    opens: "08:00",
+    closes: "18:00",
+  })),
+  category_ids: ["cat_electronique", "cat_maison"],
+  standing: "verified" as "verified" | "restricted" | "closed",
+};
+const awaPissyShop = { publicId: "bq_awa_pissy", name: "Maison Awa", zone: "Pissy", standing: "verified" as const };
+const awaGounghinShop = {
+  publicId: "bq_awa_gounghin",
+  name: "Maison Awa",
+  zone: "Gounghin",
+  standing: "verified" as const,
+};
+const awaShop = { front: awaFront, others: [awaPissyShop], serverTime: "2026-12-02T08:40:00.000Z" };
+export const labShop = {
+  shop: awaShop,
+  /** F57: the Pissy branch, reached from Gounghin's page. */
+  other: {
+    ...awaShop,
+    front: {
+      ...awaFront,
+      public_id: "bq_awa_pissy",
+      zone: { id: "zone_pissy", name: "Pissy" },
+      address: "Pissy · Ouagadougou",
+    },
+    others: [awaGounghinShop],
+  },
+  /** « Changer de succursale » pressed: a second branch welcomes no buyer for now. */
+  several: {
+    ...awaShop,
+    others: [
+      awaPissyShop,
+      { publicId: "bq_awa_tampouy", name: "Maison Awa", zone: "Tampouy", standing: "closed" as const },
+    ],
+  },
+  /** F58: Sunday 6 December. */
+  sunday: { ...awaShop, serverTime: "2026-12-06T14:00:00.000Z" },
+  closed: { ...awaShop, front: { ...awaFront, standing: "closed" as const } },
+  restricted: { ...awaShop, front: { ...awaFront, standing: "restricted" as const } },
+  categories: "Électronique · Maison",
+  review: {
+    id: "rev_awa_a",
+    ratings: { priceCompliance: 5, accuracy: 5, availability: 4, service: 5, collection: 4 },
+    text: "Produit conforme, retrait bien organisé.",
+    month: "2026-11",
+    response: "Merci pour votre retour.",
   },
 };
 
