@@ -11,6 +11,7 @@ import { act, fireEvent, renderRouter, screen } from "expo-router/testing-librar
 
 import { queryClient } from "../src/api/client.ts";
 import { tp } from "../src/copy/index.ts";
+import { HANG, ROOM } from "../src/ui/Txt.tsx";
 import {
   addMerchant,
   app,
@@ -82,6 +83,10 @@ function staff(capabilities: string[], roles = ["manager"]) {
 
 const patches = () => sent("PATCH", PATH);
 
+/** A text's own words, its nested texts' included, as the phone draws them (no folded spaces). */
+const textOf = (one: ReturnType<typeof screen.getByText>): string =>
+  one.children.map((child) => (typeof child === "string" ? child : textOf(child))).join("");
+
 describe("the fiche (F40)", () => {
   test("opens from M02 for the owner; sends only what changed, at the version it started from, then goes back", async () => {
     await openAs("/pro/boutique");
@@ -89,9 +94,10 @@ describe("the fiche (F40)", () => {
     expect(await screen.findByText(tp("storefront.ficheTitle"))).toBeTruthy();
     expect(screen.getByTestId("fiche-name").props.value).toBe("Maison Awa");
     expect(screen.getByLabelText(tp("storefront.placeSpoken", { city: "Ouagadougou", zone: "Gounghin" }))).toBeTruthy();
-    // A link's words end in a hair space that hangs past the line, so a box a pixel short never breaks
-    // before "public" on Android (F40's link read "Aperçu" on the emulator; src/ui/Txt.tsx HANG).
-    expect(screen.getByText(tp("storefront.toPreview")).props.children).toBe(tp("storefront.toPreview") + "\u200A");
+    // A link's box is as wide as its words: they end in the room their ink needs, then in a hair space that
+    // hangs past the line, so it never breaks before the last word on Android (F40's link read "Aperçu", and
+    // B30's « Voir mon dossier » took two lines, on the emulator; src/ui/Txt.tsx ROOM, HANG).
+    expect(textOf(screen.getByText(tp("storefront.toPreview")))).toBe(tp("storefront.toPreview") + ROOM + HANG);
     await fireEvent.changeText(screen.getByTestId("fiche-address"), "  Rue 12.34, près du marché ");
     await fireEvent.press(screen.getByTestId("fiche-save"));
     expect(await screen.findByTestId("verification-fiche")).toBeTruthy();
