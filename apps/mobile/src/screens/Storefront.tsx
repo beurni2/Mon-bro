@@ -9,6 +9,8 @@
 //   "Régler chaque jour" splits a card (built from components, new copy).
 // - F42 · Aperçu public: the server's public projection only (T9), F42's badge while unpublished, the
 //   standing, the address and hours, the categories, "Aucun Plan d’offre actif", "Revenir à la fiche".
+// Handoff 4's part 6 (F47, F48) names the role first and the branch in the dock, with why a save is
+// held above it, and draws the ways to the hours, the preview and back as text buttons.
 // Offline, what was read shows with the time of its last answer and the saves are held (T52).
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
@@ -25,11 +27,14 @@ import { Screen } from "../ui/Screen.tsx";
 import { TextField } from "../ui/TextField.tsx";
 import { color, radius, touch } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
-import { ProStalePanel, type ProStale } from "./Pro.tsx";
+import { Dock, ProStalePanel, RoleLine, type ProStale } from "./Pro.tsx";
 import { Offline, Problems, type Stopped } from "./Register.tsx";
 
 type Saving = {
   header: ReactNode;
+  /** The person's roles at the branch, and the branch as the dock names it ("Maison Awa · Gounghin"). */
+  role: string;
+  place: string;
   /** Offline, read from the phone: the time of the last answer and "Réessayer" (T52). */
   stale?: ProStale | null | undefined;
   busy?: boolean | undefined;
@@ -64,16 +69,20 @@ export function StorefrontFiche(props: FicheProps) {
       tabbed
       header={props.header}
       dock={
-        <Button
-          label={tp("storefront.saveFiche")}
-          onPress={props.onSave}
-          busy={Boolean(props.busy)}
-          busyLabel={tp("storefront.savingFiche")}
-          disabled={held}
-          testID="fiche-save"
-        />
+        <Dock place={props.place}>
+          <Offline offline={props.offline} />
+          <Button
+            label={tp("storefront.saveFiche")}
+            onPress={props.onSave}
+            busy={Boolean(props.busy)}
+            busyLabel={tp("storefront.savingFiche")}
+            disabled={held}
+            testID="fiche-save"
+          />
+        </Dock>
       }
     >
+      <RoleLine role={props.role} />
       {props.stale ? <ProStalePanel stale={props.stale} id="fiche" /> : null}
       <Txt variant="title">{tp("storefront.ficheTitle")}</Txt>
       <TextField
@@ -108,10 +117,9 @@ export function StorefrontFiche(props: FicheProps) {
         editable={!props.busy}
         testID="fiche-address"
       />
-      <Link label={tp("storefront.toHours")} onPress={props.onHours} chevron testID="fiche-hours" />
-      <Link label={tp("storefront.toPreview")} onPress={props.onPreview} chevron testID="fiche-preview" />
+      <Button kind="text" label={tp("storefront.toHours")} onPress={props.onHours} testID="fiche-hours" />
+      <Button kind="text" label={tp("storefront.toPreview")} onPress={props.onPreview} testID="fiche-preview" />
       <Problems stopped={props.stopped} refusal={props.refusal} id="fiche" />
-      <Offline offline={props.offline} />
     </Screen>
   );
 }
@@ -252,16 +260,20 @@ export function StorefrontHours(props: HoursProps) {
       tabbed
       header={props.header}
       dock={
-        <Button
-          label={tp("storefront.saveHours")}
-          onPress={props.onSave}
-          busy={Boolean(props.busy)}
-          busyLabel={tp("storefront.savingHours")}
-          disabled={Boolean(props.busy) || Boolean(props.offline)}
-          testID="hours-save"
-        />
+        <Dock place={props.place}>
+          <Offline offline={props.offline} />
+          <Button
+            label={tp("storefront.saveHours")}
+            onPress={props.onSave}
+            busy={Boolean(props.busy)}
+            busyLabel={tp("storefront.savingHours")}
+            disabled={Boolean(props.busy) || Boolean(props.offline)}
+            testID="hours-save"
+          />
+        </Dock>
       }
     >
+      <RoleLine role={props.role} />
       {props.stale ? <ProStalePanel stale={props.stale} id="hours" /> : null}
       <Txt variant="title">{tp("storefront.hoursTitle")}</Txt>
       {props.groups.map((group, at) => (
@@ -269,13 +281,13 @@ export function StorefrontHours(props: HoursProps) {
       ))}
       <Notice>{tp("storefront.hoursNotice", { branch: props.branch, zone: props.zone })}</Notice>
       <Problems stopped={props.stopped} refusal={props.refusal} id="hours" />
-      <Offline offline={props.offline} />
     </Screen>
   );
 }
 
 export type PreviewProps = {
   header: ReactNode;
+  role: string;
   stale?: ProStale | null | undefined;
   published: boolean;
   name: string;
@@ -296,6 +308,7 @@ export type PreviewProps = {
 export function StorefrontPreview(props: PreviewProps) {
   return (
     <Screen testID="preview" tabbed header={props.header}>
+      <RoleLine role={props.role} />
       {props.stale ? <ProStalePanel stale={props.stale} id="preview" /> : null}
       <Badge
         label={tp(props.published ? "storefront.previewBadgePublished" : "storefront.previewBadge")}
@@ -312,14 +325,13 @@ export function StorefrontPreview(props: PreviewProps) {
       </View>
       {/* Before publication, no standing is claimed: the shop isn't verified yet, or was refused
           (T47; FQ42). */}
-      <Card testID="preview-standing">
-        <Txt variant="section">
-          {tp(props.published ? `storefront.standing.${props.standing}.title` : "storefront.unpublished.title")}
-        </Txt>
-        <Txt variant="sub">
-          {tp(props.published ? `storefront.standing.${props.standing}.line` : "storefront.unpublished.line")}
-        </Txt>
-      </Card>
+      <StatusCard
+        icon="shop"
+        title={tp(props.published ? `storefront.standing.${props.standing}.title` : "storefront.unpublished.title")}
+        testID="preview-standing"
+      >
+        <Txt>{tp(props.published ? `storefront.standing.${props.standing}.line` : "storefront.unpublished.line")}</Txt>
+      </StatusCard>
       <Card testID="preview-details">
         <Txt variant="section">{tp("storefront.addressTitle")}</Txt>
         <Txt testID="preview-address">{props.address}</Txt>
@@ -340,7 +352,7 @@ export function StorefrontPreview(props: PreviewProps) {
       <StatusCard icon="shop" title={tp("storefront.noPlans")}>
         <Txt>{tp("storefront.noPlansBody")}</Txt>
       </StatusCard>
-      <Link label={tp("storefront.backToFiche")} onPress={props.onBack} chevron testID="preview-back" />
+      <Button kind="text" label={tp("storefront.backToFiche")} onPress={props.onBack} testID="preview-back" />
     </Screen>
   );
 }

@@ -250,6 +250,49 @@ export function ActionCard({
   );
 }
 
+/** A card that leads somewhere, as handoff 4's part 6 draws it (F50's invitation, F51's team): its
+ * title, the chevron beside it where the frame draws one, what it says, then its way in words,
+ * centred in forest. The whole card answers a touch; a screen reader hears its words one by one, then
+ * its one way, named in full (`open.spoken`). */
+export function WayCard({
+  title,
+  spoken,
+  variant = "strong",
+  chevron,
+  children,
+  open,
+  testID,
+}: {
+  title: string;
+  /** What a screen reader hears in place of the title ("Numéro finissant par 05" for its bullets). */
+  spoken?: string | undefined;
+  variant?: "strong" | "section" | undefined;
+  chevron?: boolean | undefined;
+  children: ReactNode;
+  open: { label: string; spoken: string; onPress: () => void };
+  testID: string;
+}) {
+  return (
+    <Pressable
+      onPress={open.onPress}
+      accessible={false}
+      // Android: a pressable is a stop of its own unless it says no; its words and its button are.
+      importantForAccessibility="no"
+      testID={testID}
+      style={({ pressed }) => [styles.card, pressed && styles.pressed]}
+    >
+      <View style={styles.wayHead}>
+        <Txt variant={variant} style={styles.headText} {...(spoken ? { accessibilityLabel: spoken } : {})}>
+          {title}
+        </Txt>
+        {chevron ? <Icon name="forward" color={color.ink} /> : null}
+      </View>
+      {children}
+      <Button kind="text" label={open.label} spoken={open.spoken} onPress={open.onPress} testID={`${testID}-open`} />
+    </Pressable>
+  );
+}
+
 /** Label and value in rows, a hairline between them, the value in bold at the row's end (handoff 1's
  * F23 "Entreprise · Maison Awa", F29 "Identité de règlement · En vérification"). Each row is read
  * as one: "Entreprise, Maison Awa". When the text is large for the screen (200 % at 390 points, or
@@ -267,8 +310,15 @@ export function Rows({
   title?: string | undefined;
   /** `long`: the side of the row with the longer words, given five sevenths of it, so the hours
    * (« Lundi–samedi · 8 h–18 h ») or a document's name stay on one line where the frame draws them
-   * so (handoff 4's part 6, F03). */
-  rows: readonly { label: string; value: string; long?: "label" | "value" | undefined; testID?: string }[];
+   * so (handoff 4's part 6, F03). `spoken`: the value as a screen reader says it, when its words
+   * alone would be read wrong (a reference, letter by letter). */
+  rows: readonly {
+    label: string;
+    value: string;
+    long?: "label" | "value" | undefined;
+    spoken?: string;
+    testID?: string;
+  }[];
   /** Inside a card already (F33's result, F35's summary): the rows alone, without a card of their own. */
   bare?: boolean | undefined;
   /** Each label above its value whatever the text's size: in a card half the screen wide (B05's
@@ -297,7 +347,7 @@ export function Rows({
         <View
           key={row.label}
           accessible
-          accessibilityLabel={`${row.label}, ${row.value}`}
+          accessibilityLabel={`${row.label}, ${row.spoken ?? row.value}`}
           testID={row.testID}
           style={[
             stacked ? styles.rowStacked : styles.row,
@@ -445,6 +495,7 @@ const styles = StyleSheet.create({
   headText: { flex: 1 },
   inline: { flexDirection: "row", alignItems: "flex-start", gap: 6 },
   semibold: { fontFamily: font.semibold },
+  wayHead: { flexDirection: "row", alignItems: "center", gap: 12 },
   action: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: touch },
   actionText: { flex: 1, gap: 4 },
   pressed: { opacity: 0.7 },

@@ -13,6 +13,9 @@
 // - F45 of handoff 1 · Accès retiré, the time in branch time (T48), where F45 draws "09:05".
 // - F20 of handoff 2 · Invitation reçue, for the invited person: the business, the role, the branch,
 //   the end of the access, what it would let them do, "Accepter", "Revenir à Moi".
+// Handoff 4's part 6 (F51 to F55) names the person's role first and the branch in the dock, draws each
+// member as a card with its role on a pill and its way in words, and « Vous » for the owner, who alone
+// reads the team.
 // Every role has a word that doesn't assume a gender (FQ36; handoff 2's D7).
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
@@ -22,14 +25,14 @@ import { formatDateTime, formatFullDateTime } from "@monbro/domain/format";
 import { tp } from "../copy/index.ts";
 import { INVITABLE, roleLine, type Invitable } from "../pro/words.ts";
 import { Button } from "../ui/Button.tsx";
-import { ActionCard, Badge, Card, Checks, Notice, Rows, StatusCard } from "../ui/Card.tsx";
+import { Badge, Card, Checks, Notice, Rows, StatusCard, WayCard } from "../ui/Card.tsx";
 import { RadioRow } from "../ui/Choice.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { PhoneField } from "../ui/PhoneField.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { color, radius, touch } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
-import { ProStalePanel, type ProStale } from "./Pro.tsx";
+import { Dock, ProStalePanel, RoleLine, type ProStale } from "./Pro.tsx";
 import { Offline, Problems, type Stopped } from "./Register.tsx";
 
 /** A person as M21 names them, and what a screen reader says for it. */
@@ -45,37 +48,45 @@ type Sending = {
   offline?: boolean | undefined;
 };
 
+/** Who's acting and where, on every screen of the team: the person's roles, and the branch as the dock
+ * names it ("Maison Awa · Gounghin"). */
+type Acting = { acting: string; place: string };
+
 export type TeamMember = { id: string; name: Name; role: string; invited: boolean };
 
-export type TeamProps = {
+export type TeamProps = Acting & {
   header: ReactNode;
   /** Offline, the team as read earlier in this session, with the time of that answer. */
   stale?: ProStale | null | undefined;
-  /** The owner's own card: their name and the active branch ("Maison Awa · Gounghin"). */
-  owner: { name: Name; scope: string } | null;
+  /** The owner's own card, « Vous » (F51): only the owner manages a team (services/api's
+   * capabilities), so it's the reader's. */
+  owner: boolean;
   members: readonly TeamMember[];
   onMember: (id: string) => void;
   onInvite: () => void;
 };
 
-/** F19 · Seul membre, and the team once it has members. */
-export function StaffTeam({ header, stale, owner, members, onMember, onInvite }: TeamProps) {
+/** F19 · Seul membre, and the team once it has members (F51). */
+export function StaffTeam({ header, acting, place, stale, owner, members, onMember, onInvite }: TeamProps) {
   return (
     <Screen
       testID="staff-team"
       tabbed
       header={header}
-      dock={<Button label={tp("staff.invite")} onPress={onInvite} testID="staff-invite" />}
+      dock={
+        <Dock place={place}>
+          <Button label={tp("staff.invite")} onPress={onInvite} testID="staff-invite" />
+        </Dock>
+      }
     >
+      <RoleLine role={acting} />
       {stale ? <ProStalePanel stale={stale} id="staff" /> : null}
       <Txt variant="title">{tp("staff.title")}</Txt>
       {owner ? (
         <Card testID="staff-owner">
-          <Txt variant="section" accessibilityLabel={owner.name.spoken}>
-            {owner.name.text}
-          </Txt>
+          <Txt variant="section">{tp("staff.you")}</Txt>
           <Badge label={tp("roles.owner")} />
-          <Txt variant="sub">{owner.scope}</Txt>
+          <Txt variant="sub">{place}</Txt>
           {members.length === 0 ? <Txt variant="sub">{tp("staff.alone")}</Txt> : null}
         </Card>
       ) : null}
@@ -83,18 +94,26 @@ export function StaffTeam({ header, stale, owner, members, onMember, onInvite }:
         <Txt testID="staff-alone">{tp("staff.aloneBody")}</Txt>
       ) : (
         members.map((member) => (
-          <ActionCard
+          <WayCard
             key={member.id}
             title={member.name.text}
             spoken={member.name.spoken}
-            line={
-              member.invited ? tp("staff.memberLine", { role: member.role, status: tp("staff.invited") }) : member.role
-            }
-            onPress={() => {
-              onMember(member.id);
+            variant="section"
+            chevron={!member.invited}
+            open={{
+              label: member.invited ? tp("staff.seeInvitation") : tp("staff.seeRights", { name: member.name.text }),
+              spoken: tp(member.invited ? "staff.seeInvitationSpoken" : "staff.seeRights", {
+                name: member.name.spoken,
+              }),
+              onPress: () => {
+                onMember(member.id);
+              },
             }}
             testID={`staff-member-${member.id}`}
-          />
+          >
+            <Badge label={member.role} testID={`staff-member-${member.id}-role`} />
+            <Txt variant="sub">{member.invited ? tp("staff.invited") : place}</Txt>
+          </WayCard>
         ))
       )}
     </Screen>
@@ -103,6 +122,7 @@ export function StaffTeam({ header, stale, owner, members, onMember, onInvite }:
 
 export type InviteProps = Sending & {
   header: ReactNode;
+  acting: string;
   phone: string;
   onPhone: (digits: string) => void;
   phoneError?: string | undefined;
@@ -120,22 +140,28 @@ export type InviteProps = Sending & {
 export function StaffInvite(props: InviteProps) {
   const held = Boolean(props.busy) || Boolean(props.offline);
   const only = props.branches.length === 1 ? props.branches[0] : undefined;
+  /** The branch the invitation is for, not the active one: what the action commits. */
+  const place = props.branches.find((branch) => branch.id === props.branchId)?.label;
   return (
     <Screen
       testID="staff-inviter"
       tabbed
       header={props.header}
       dock={
-        <Button
-          label={tp("staff.send")}
-          onPress={props.onSend}
-          busy={Boolean(props.busy)}
-          busyLabel={tp("staff.sending")}
-          disabled={held}
-          testID="staff-send"
-        />
+        <Dock place={place}>
+          <Offline offline={props.offline} />
+          <Button
+            label={tp("staff.send")}
+            onPress={props.onSend}
+            busy={Boolean(props.busy)}
+            busyLabel={tp("staff.sending")}
+            disabled={held}
+            testID="staff-send"
+          />
+        </Dock>
       }
     >
+      <RoleLine role={props.acting} />
       <Txt variant="title">{tp("staff.inviteTitle")}</Txt>
       <PhoneField
         label={tp("staff.phone")}
@@ -198,13 +224,13 @@ export function StaffInvite(props: InviteProps) {
         ) : null}
       </View>
       <Problems stopped={props.stopped} refusal={props.refusal} id="staff-invite" />
-      <Offline offline={props.offline} />
     </Screen>
   );
 }
 
 export type InviteSentProps = {
   header: ReactNode;
+  acting: string;
   /** The invited number's last digits, as the server's answer shows them. */
   number: Name;
   role: string;
@@ -212,16 +238,21 @@ export type InviteSentProps = {
   onBack: () => void;
 };
 
-/** After an invitation: where it waits (built from components). No message is sent to the number
+/** After an invitation: where it waits (F52). No message is sent to the number
  * (the contract's `inviteStaff`), so the words never say one was. */
-export function StaffInviteSent({ header, number, role, scope, onBack }: InviteSentProps) {
+export function StaffInviteSent({ header, acting, number, role, scope, onBack }: InviteSentProps) {
   return (
     <Screen
       testID="staff-sent"
       tabbed
       header={header}
-      dock={<Button label={tp("staff.backToTeam")} onPress={onBack} testID="staff-back" />}
+      dock={
+        <Dock place={scope}>
+          <Button label={tp("staff.backToTeam")} onPress={onBack} testID="staff-back" />
+        </Dock>
+      }
     >
+      <RoleLine role={acting} />
       <Txt variant="title">{tp("staff.inviteTitle")}</Txt>
       <StatusCard icon="check" title={tp("staff.sentTitle")} edge="confirmed" testID="staff-sent-card">
         <Txt accessibilityLabel={tp("staff.sentBody", { number: number.spoken })}>
@@ -231,7 +262,7 @@ export function StaffInviteSent({ header, number, role, scope, onBack }: InviteS
       <Rows
         rows={[
           { label: tp("staff.roleRow"), value: role },
-          { label: tp("staff.branchRow"), value: scope },
+          { label: tp("staff.branchRow"), value: scope, long: "value" },
         ]}
       />
     </Screen>
@@ -240,6 +271,7 @@ export function StaffInviteSent({ header, number, role, scope, onBack }: InviteS
 
 export type MemberProps = Sending & {
   header: ReactNode;
+  acting: string;
   name: Name;
   /** The grant's branch, "Maison Awa · Gounghin". */
   scope: string;
@@ -252,6 +284,8 @@ export type MemberProps = Sending & {
   notGranted: readonly string[];
   /** Absent for the owner's own grant, which the server never revokes. */
   onRevoke?: (() => void) | undefined;
+  /** « Revenir à l’équipe », once the access or the invitation has ended (F54). */
+  onBack: () => void;
 };
 
 /** A grant that ended: its kind, its time (`revoked_at` or `expires_at`), the time of the answer that
@@ -263,8 +297,8 @@ export type Ended = {
   invitation: boolean;
 };
 
-/** F44 for a grant that ended: "Accès retiré", "Invitation retirée" or "Accès expiré", with its time
- * (built from components: no frame draws it). */
+/** F44 for a grant that ended: "Accès retiré" (F54), "Invitation retirée" or "Accès expiré", with its
+ * time. */
 function EndedCard({ ended }: { ended: Ended }) {
   const title =
     ended.kind === "expired"
@@ -294,16 +328,24 @@ export function StaffMember(props: MemberProps) {
       header={props.header}
       dock={
         props.onRevoke ? (
-          <Button
-            kind="secondary"
-            label={props.invited ? tp("staff.revokeInvitation") : tp("staff.revoke")}
-            onPress={props.onRevoke}
-            disabled={Boolean(props.offline)}
-            testID="staff-revoke"
-          />
+          <Dock place={props.scope}>
+            <Offline offline={props.offline} />
+            <Button
+              kind="secondary"
+              label={props.invited ? tp("staff.revokeInvitation") : tp("staff.revoke")}
+              onPress={props.onRevoke}
+              disabled={Boolean(props.offline)}
+              testID="staff-revoke"
+            />
+          </Dock>
+        ) : props.ended ? (
+          <Dock place={props.scope}>
+            <Button label={tp("staff.backToTeam")} onPress={props.onBack} testID="staff-back" />
+          </Dock>
         ) : undefined
       }
     >
+      <RoleLine role={props.acting} />
       <Txt variant="title" accessibilityLabel={tp("staff.rightsTitle", { name: props.name.spoken })}>
         {tp("staff.rightsTitle", { name: props.name.text })}
       </Txt>
@@ -332,15 +374,20 @@ export function StaffMember(props: MemberProps) {
           <Txt>{props.notGranted.join(" · ")}</Txt>
         </Card>
       ) : null}
-      <Notice icon="lock">{tp("staff.checked")}</Notice>
+      {/* An access that ended leaves what the person did (F54); an invitation never accepted, nothing. */}
+      {!props.ended ? (
+        <Notice icon="lock">{tp("staff.checked")}</Notice>
+      ) : props.ended.invitation ? null : (
+        <Notice testID="staff-history">{tp("staff.history")}</Notice>
+      )}
       <Problems stopped={props.stopped} refusal={props.refusal} id="staff-member" />
-      <Offline offline={props.offline} />
     </Screen>
   );
 }
 
 export type AskProps = Sending & {
   header: ReactNode;
+  acting: string;
   name: Name;
   business: string;
   zone: string;
@@ -350,7 +397,7 @@ export type AskProps = Sending & {
   onCancel: () => void;
 };
 
-/** Retirer l’accès: what a revocation does, asked before it's sent (built from components). */
+/** Retirer l’accès: what a revocation does, asked before it's sent (F53). */
 export function StaffRevokeAsk(props: AskProps) {
   const held = Boolean(props.busy) || Boolean(props.offline);
   const words = props.invitation
@@ -372,7 +419,8 @@ export function StaffRevokeAsk(props: AskProps) {
       tabbed
       header={props.header}
       dock={
-        <>
+        <Dock place={tp("branches.scope", { business: props.business, zone: props.zone })}>
+          <Offline offline={props.offline} />
           <Button
             label={tp(words.confirm)}
             onPress={props.onConfirm}
@@ -382,15 +430,16 @@ export function StaffRevokeAsk(props: AskProps) {
             testID="staff-confirm"
           />
           <Button
-            kind="text"
+            kind="secondary"
             label={tp("staff.cancel")}
             onPress={props.onCancel}
             disabled={Boolean(props.busy)}
             testID="staff-cancel"
           />
-        </>
+        </Dock>
       }
     >
+      <RoleLine role={props.acting} />
       <Txt variant="title" accessibilityLabel={tp(words.title, { name: props.name.spoken })}>
         {tp(words.title, { name: props.name.text })}
       </Txt>
@@ -404,16 +453,16 @@ export function StaffRevokeAsk(props: AskProps) {
         >
           {tp(words.body, { name: props.name.text, business: props.business, zone: props.zone })}
         </Txt>
-        {props.invitation ? null : <Txt>{tp("staff.history")}</Txt>}
       </StatusCard>
+      {props.invitation ? null : <Notice testID="staff-history">{tp("staff.history")}</Notice>}
       <Problems stopped={props.stopped} refusal={props.refusal} id="staff-ask" />
-      <Offline offline={props.offline} />
     </Screen>
   );
 }
 
 export type RevokedProps = {
   header: ReactNode;
+  acting: string;
   name: Name;
   business: string;
   zone: string;
@@ -426,8 +475,9 @@ export type RevokedProps = {
 };
 
 /** F45 · Accès retiré. */
-export function StaffRevoked({ header, name, business, zone, at, now, invitation, onBack }: RevokedProps) {
+export function StaffRevoked({ header, acting, name, business, zone, at, now, invitation, onBack }: RevokedProps) {
   const when = new Date(at);
+  const scope = tp("branches.scope", { business, zone });
   const words = invitation
     ? ({
         title: "staff.revokedTitleInvited",
@@ -440,8 +490,13 @@ export function StaffRevoked({ header, name, business, zone, at, now, invitation
       testID="staff-revoked"
       tabbed
       header={header}
-      dock={<Button label={tp("staff.backToTeam")} onPress={onBack} testID="staff-back" />}
+      dock={
+        <Dock place={scope}>
+          <Button label={tp("staff.backToTeam")} onPress={onBack} testID="staff-back" />
+        </Dock>
+      }
     >
+      <RoleLine role={acting} />
       <Txt variant="title">{tp(words.title)}</Txt>
       <StatusCard
         icon="check"
@@ -463,7 +518,7 @@ export function StaffRevoked({ header, name, business, zone, at, now, invitation
       </StatusCard>
       <Card>
         <Txt variant="section">{tp("staff.scopeTitle")}</Txt>
-        <Txt>{tp("branches.scope", { business, zone })}</Txt>
+        <Txt>{scope}</Txt>
       </Card>
       {invitation ? null : <Notice>{tp("staff.history")}</Notice>}
     </Screen>

@@ -39,12 +39,21 @@ import {
   StaffTeam,
   type Name,
 } from "../screens/Staff.tsx";
+import { useAndroidBack } from "../nav/back.ts";
 import { toE164 } from "../ui/fields.ts";
 import { useProContext, type BranchAccess, type ProContextState } from "./context.tsx";
 import { Denied } from "./DeniedFlow.tsx";
 import { useProHeader } from "./header.tsx";
 import { failureOf, stopKind, stopOf, useLost } from "./StorefrontFlow.tsx";
-import { capabilityWords, mayManageStaff, memberName, notGrantedWords, roleWord, type Invitable } from "./words.ts";
+import {
+  capabilityWords,
+  mayManageStaff,
+  memberName,
+  notGrantedWords,
+  rolesLine,
+  roleWord,
+  type Invitable,
+} from "./words.ts";
 
 /** The waits and the refusal before a team screen: the context read, a branch, the right. */
 function useGate(context: ProContextState, testID: string): ReactNode | null {
@@ -105,13 +114,14 @@ function Team({ context, active }: { context: ProContextState; active: BranchAcc
   const retry = () => void team.refetch();
   if (!team.data) return <ProWaiting header={header} testID="staff-waiting" stopped={stopOf(team, retry)} />;
   const grants = team.data.data;
-  const owner = grants.find((grant) => grant.role === "owner" && grant.status === "active");
   const { business, zone } = placeOf(context, active);
   return (
     <StaffTeam
       header={header}
+      acting={rolesLine(active.roles)}
+      place={tp("branches.scope", { business, zone })}
       stale={online ? null : { refreshedAt: team.data.at, onRetry: retry }}
-      owner={owner ? { name: memberName(owner.member), scope: tp("branches.scope", { business, zone }) } : null}
+      owner={grants.some((grant) => grant.role === "owner" && grant.status === "active")}
       members={atBranch(grants, active.branch.id).map((grant) => ({
         id: grant.id,
         name: memberName(grant.member),
@@ -165,6 +175,7 @@ function Invite({ context, active }: { context: ProContextState; active: BranchA
     return (
       <StaffInviteSent
         header={header}
+        acting={rolesLine(active.roles)}
         number={memberName(sent.member)}
         role={roleWord(sent.role) ?? ""}
         scope={tp("branches.scope", { business, zone: sent.branch?.zone.name ?? active.branch.zone.name })}
@@ -219,6 +230,7 @@ function Invite({ context, active }: { context: ProContextState; active: BranchA
   return (
     <StaffInvite
       header={header}
+      acting={rolesLine(active.roles)}
       phone={phone}
       onPhone={(digits) => {
         setPhone(digits);
@@ -277,15 +289,33 @@ function Member({ context, active, grantId }: { context: ProContextState; active
   const [stopped, setStopped] = useState<Kind | null>(null);
   const [refusal, setRefusal] = useState<string | undefined>(undefined);
   const flying = useRef(false);
+  const acting = rolesLine(active.roles);
   const toTeam = () => {
     router.dismissTo("/pro/boutique/equipe");
   };
+  /** The question closed, the access kept. After a try with no answer nobody knows that: the team is
+   * read again, and shows it ended if it is. */
+  const cancel = () => {
+    if (stopped) void client.invalidateQueries({ queryKey: staffKey(merchantId), exact: true });
+    setAsking(false);
+    setStopped(null);
+    setRefusal(undefined);
+  };
+  // Android's Back closes the question as « Annuler » does (F53), and waits for an answer on its way.
+  useAndroidBack(
+    asking && !revoked
+      ? () => {
+          if (!flying.current) cancel();
+        }
+      : null,
+  );
 
   if (revoked) {
     const { business, zone } = placeOf(context, active, revoked.grant);
     return (
       <StaffRevoked
         header={header}
+        acting={acting}
         name={revoked.name}
         business={business}
         zone={zone}
@@ -358,16 +388,13 @@ function Member({ context, active, grantId }: { context: ProContextState; active
     return (
       <StaffRevokeAsk
         header={header}
+        acting={acting}
         name={name}
         business={business}
         zone={zone}
         invitation={shown.status === "invited"}
         onConfirm={() => void revoke()}
-        onCancel={() => {
-          setAsking(false);
-          setStopped(null);
-          setRefusal(undefined);
-        }}
+        onCancel={cancel}
         busy={busy}
         stopped={stopped ? { kind: stopped, retry: () => void revoke() } : null}
         refusal={refusal}
@@ -377,6 +404,7 @@ function Member({ context, active, grantId }: { context: ProContextState; active
   return (
     <StaffMember
       header={header}
+      acting={acting}
       name={name}
       scope={tp("branches.scope", { business, zone })}
       role={roleWord(shown.role) ?? ""}
@@ -402,6 +430,7 @@ function Member({ context, active, grantId }: { context: ProContextState; active
             }
           : undefined
       }
+      onBack={toTeam}
       refusal={refusal}
       offline={!online}
     />

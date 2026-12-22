@@ -198,7 +198,7 @@ test("Home's and Moi's states each sit beside their own frame (app/st1-home-moi)
   // until handoff 4's part 5 drew them (app/st2a-frames-zones, below).
 });
 
-test("M21's states each sit beside their own frame (app/st1-pro-staff)", () => {
+test("M21's states each sit beside their own frame (app/st1-pro-staff; handoff 4's part 6, app/st2a-frames-pro-team)", () => {
   const framed: [string, string][] = [
     ["M21-seul-membre", "M21-seul-membre"],
     ["M21-inviter", "M21-inviter"],
@@ -207,19 +207,36 @@ test("M21's states each sit beside their own frame (app/st1-pro-staff)", () => {
     ["M21-invitation-recue", "M21-invitation-recue"],
     // Its own frame since handoff 4's part 6 (F07), where it sat beside F11 of handoff 2.
     ["M03-acces-refuse-equipe", "M03-acces-refuse-equipe"],
+    ["M21-equipe", "M21-equipe"],
+    ["M21-invitation-enregistree", "M21-invitation-enregistree"],
+    ["M21-retirer-l-acces", "M21-retirer-l-acces"],
+    ["M21-droits-acces-retire", "M21-droits-acces-retire"],
+    ["M21-invitation-retiree", "M21-invitation-retiree"],
   ];
   for (const [id, frame] of framed)
     expect(STATES.find((s) => s.id === id)?.reference).toBe(`design/reference/screens/${frame}.png`);
-  // Built from the components: no frame yet, for the next handoff.
+});
+
+test("the counter and the storefront's later states are rebuilt from handoff 4's part 6, each beside its own frame (app/st2a-frames-pro-team)", () => {
   for (const id of [
-    "M21-equipe",
-    "M21-invitation-enregistree",
-    "M21-retirer-l-acces",
-    "M21-droits-acces-retire",
-    "M21-invitation-retiree",
+    "M17-comptoir",
+    "M17-retrait-remise-confirmee",
+    "M17-retrait-montant-modifie",
+    "M17-retrait-remise-suspendue",
+    "M17-retrait-trop-d-essais",
+    "M17-retrait-introuvable",
+    "M20-aucune-entreprise",
+    "M20-entreprise-sur-ce-telephone",
+    "M20-fiche-hors-connexion",
+    "M20-apercu-restreint",
+    "M20-ajouter-une-boutique",
     "M20-invitation-en-attente",
   ])
-    expect(STATES.find((s) => s.id === id)?.reference).toBeUndefined();
+    expect([id, STATES.find((s) => s.id === id)?.reference]).toEqual([id, `design/reference/screens/${id}.png`]);
+  // The search with no result is one of the part's references, not a frame of its own.
+  expect(STATES.find((s) => s.id === "M17-comptoir-aucun-resultat")?.reference).toBe(
+    "design/reference/claude-design/handoff-4/part-6/png/references/R07-M17-comptoir-aucun-resultat.png",
+  );
 });
 
 test("M01's photo refused and documents, M02 while it's sent and M03's drafts and refusals are rebuilt from handoff 4's part 6, each beside its own frame (app/st2a-frames-pro-setup)", () => {

@@ -10,7 +10,9 @@ import { router as navigation } from "expo-router";
 import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
 
 import { queryClient } from "../src/api/client.ts";
+import { isPersistedKey, keys } from "../src/api/keys.ts";
 import { tp } from "../src/copy/index.ts";
+import { typedKey } from "../src/pro/StorefrontFlow.tsx";
 import {
   addMerchant,
   app,
@@ -169,6 +171,121 @@ describe("the fiche (F40)", () => {
     expect(screen.getByTestId("fiche-save").props.accessibilityState).toMatchObject({ disabled: true });
     expect(screen.getByText(tp("stopped.offlineReason"))).toBeTruthy();
     expect(patches()).toHaveLength(0);
+  });
+});
+
+describe("the fiche left with changes (handoff 4's part 6, F47)", () => {
+  /** M02, then the fiche, as a person comes to it. */
+  async function fromM02() {
+    const router = await openAs("/pro/boutique");
+    await fireEvent.press(await screen.findByTestId("verification-fiche"));
+    await screen.findByTestId("fiche-name");
+    return router;
+  }
+  async function leaveAndReturn() {
+    await act(() => {
+      navigation.back();
+    });
+    await fireEvent.press(await screen.findByTestId("verification-fiche"));
+    await screen.findByTestId("fiche-name");
+  }
+
+  test("what's typed is there on the way back, in memory only, and goes once saved", async () => {
+    await fromM02();
+    await fireEvent.changeText(screen.getByTestId("fiche-address"), "Rue 7");
+    await leaveAndReturn();
+    expect(screen.getByTestId("fiche-address").props.value).toBe("Rue 7");
+    expect(screen.getByTestId("fiche-name").props.value).toBe("Maison Awa");
+    // Nothing changed on the server meanwhile, so nothing is said; and nothing was sent.
+    expect(screen.queryByText(tp("storefront.conflict"))).toBeNull();
+    expect(patches()).toHaveLength(0);
+    expect(isPersistedKey(typedKey(BRANCH))).toBe(false);
+    await fireEvent.press(screen.getByTestId("fiche-save"));
+    expect(await screen.findByTestId("verification-fiche")).toBeTruthy();
+    expect(patches().map((call) => call.body)).toEqual([{ address: "Rue 7" }]);
+    expect(queryClient.getQueryData(typedKey(BRANCH))).toBeUndefined();
+    await fireEvent.press(screen.getByTestId("verification-fiche"));
+    expect((await screen.findByTestId("fiche-address")).props.value).toBe("Rue 7");
+    expect(screen.queryByText(tp("storefront.conflict"))).toBeNull();
+  });
+
+  test("changed from another phone meanwhile: said, the typed address kept, the server's name shown", async () => {
+    await fromM02();
+    // A name typed then put back is no change: the server's new one shows.
+    await fireEvent.changeText(screen.getByTestId("fiche-name"), "Maison");
+    await fireEvent.changeText(screen.getByTestId("fiche-name"), "Maison Awa");
+    await fireEvent.changeText(screen.getByTestId("fiche-address"), "Rue 7");
+    const branch = world.branches.get(BRANCH);
+    if (branch) Object.assign(branch, { ref: { ...branch.ref, name: "Awa Centre" }, version: 2 });
+    await leaveAndReturn();
+    expect(screen.getByText(tp("storefront.conflict"))).toBeTruthy();
+    expect(screen.getByTestId("fiche-name").props.value).toBe("Awa Centre");
+    expect(screen.getByTestId("fiche-address").props.value).toBe("Rue 7");
+    await fireEvent.press(screen.getByTestId("fiche-save"));
+    await screen.findByTestId("verification-fiche");
+    expect(patches().map((call) => [call.ifMatch, call.body])).toEqual([['"2"', { address: "Rue 7" }]]);
+  });
+
+  test("saved, but the answer lost: back on the fiche nothing is said to have changed, and nothing is kept", async () => {
+    await fromM02();
+    reply(`PATCH ${PATH}`, (next) => {
+      next();
+      return Promise.reject(new TypeError("Network request failed"));
+    });
+    await fireEvent.changeText(screen.getByTestId("fiche-address"), "Rue 7");
+    await fireEvent.press(screen.getByTestId("fiche-save"));
+    expect(await screen.findByTestId("fiche-stopped")).toBeTruthy();
+    await leaveAndReturn();
+    expect(screen.getByTestId("fiche-address").props.value).toBe("Rue 7");
+    expect(screen.queryByText(tp("storefront.conflict"))).toBeNull();
+    expect(queryClient.getQueryData(typedKey(BRANCH))).toBeUndefined();
+  });
+
+  test("after the notice, the old name typed again is there on the way back", async () => {
+    await fromM02();
+    await fireEvent.changeText(screen.getByTestId("fiche-address"), "Rue 7");
+    const branch = world.branches.get(BRANCH);
+    if (branch) Object.assign(branch, { ref: { ...branch.ref, name: "Awa Centre" }, version: 2 });
+    await leaveAndReturn();
+    expect(screen.getByText(tp("storefront.conflict"))).toBeTruthy();
+    await fireEvent.changeText(screen.getByTestId("fiche-name"), "Maison Awa");
+    await leaveAndReturn();
+    expect(screen.getByTestId("fiche-name").props.value).toBe("Maison Awa");
+    expect(screen.getByTestId("fiche-address").props.value).toBe("Rue 7");
+  });
+
+  test("a save answered once the person went back closes nothing, and what was typed goes", async () => {
+    await fromM02();
+    const { reply: hold, release } = held();
+    reply(`PATCH ${PATH}`, hold);
+    await fireEvent.changeText(screen.getByTestId("fiche-address"), "Rue 7");
+    await fireEvent.press(screen.getByTestId("fiche-save"));
+    await leaveAndReturn();
+    await release();
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(400);
+    });
+    expect(screen.getByTestId("fiche-address").props.value).toBe("Rue 7");
+    expect(queryClient.getQueryData(typedKey(BRANCH))).toBeUndefined();
+  });
+
+  test("everything put back: nothing is kept", async () => {
+    await fromM02();
+    await fireEvent.changeText(screen.getByTestId("fiche-name"), "Maison");
+    expect(queryClient.getQueryData(typedKey(BRANCH))).toBeTruthy();
+    await fireEvent.changeText(screen.getByTestId("fiche-name"), "Maison Awa");
+    expect(queryClient.getQueryData(typedKey(BRANCH))).toBeUndefined();
+  });
+
+  test("the right gone meanwhile takes it off the phone with the branch's fiche (T20)", async () => {
+    await fromM02();
+    await fireEvent.changeText(screen.getByTestId("fiche-address"), "Rue 7");
+    const access = world.pro.branches[0];
+    if (access) Object.assign(access, { roles: ["cashier"], capabilities: ["confirm_pickups"] });
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: keys.pro(), exact: true });
+    });
+    expect(queryClient.getQueryData(typedKey(BRANCH))).toBeUndefined();
   });
 });
 

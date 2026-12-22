@@ -1444,6 +1444,8 @@ const counterReady = {
   reference: "R3K8-4TXD",
   state: "ready" as const,
   title: poloM.title,
+  attributes: poloM.attributes,
+  condition: "new" as const,
   quantity: 1,
   amountDue: 2_500,
   onHold: false,
@@ -1464,6 +1466,7 @@ const counterHeld = {
   id: "pur_polo_s_1",
   reference: "H6PD-2QNC",
   title: poloS.title,
+  attributes: poloS.attributes,
   onHold: true,
   deadline: "2026-12-02T09:00:00.000Z",
 };
@@ -1490,6 +1493,8 @@ export const labCounter = {
   board: [counterReady, counterCollected, counterHeld],
   /** The counter's search: the one to hand over, found by its reference. */
   found: counterReady,
+  /** A reference no purchase of the branch has (part 6's R07). */
+  missing: "W4M2-9KTC",
   /** M17: the polo in size M before its handover. */
   ready: atCounter,
   /** F35: handed over at 14 h 10 by the cashier, the shop's receipt A-3218. */

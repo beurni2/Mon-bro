@@ -22,7 +22,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 
 import { tp } from "../copy/index.ts";
 import { Button } from "../ui/Button.tsx";
-import { ActionCard, Badge, FailurePanel, StatusCard } from "../ui/Card.tsx";
+import { ActionCard, Badge, FailurePanel, StatusCard, WayCard } from "../ui/Card.tsx";
 import { Icon, type IconName } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
@@ -115,7 +115,7 @@ export function Dock({ place, children }: { place?: string | undefined; children
  * it: the inviting business and its branch's zone. */
 export type InvitationCard = { id: string; business: string; zone: string };
 
-/** A card for each invitation, opening F20. */
+/** A card for each invitation, opening F20 (handoff 4's part 6, F50). */
 export function InvitationCards({
   invitations,
   onOpen,
@@ -127,15 +127,21 @@ export function InvitationCards({
   return (
     <>
       {invitations.map((one) => (
-        <ActionCard
+        <WayCard
           key={one.id}
           title={tp("staff.invitationTitle")}
-          line={tp("branches.scope", { business: one.business, zone: one.zone })}
-          onPress={() => {
-            onOpen(one.id);
+          chevron
+          open={{
+            label: tp("staff.openInvitation"),
+            spoken: tp("staff.openInvitationSpoken", { business: one.business, zone: one.zone }),
+            onPress: () => {
+              onOpen(one.id);
+            },
           }}
           testID={`invitation-${one.id}`}
-        />
+        >
+          <Txt>{tp("branches.scope", { business: one.business, zone: one.zone })}</Txt>
+        </WayCard>
       ))}
     </>
   );

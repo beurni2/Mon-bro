@@ -66,7 +66,7 @@ import { useProHeader } from "./header.tsx";
 import type { Draft } from "./kept.ts";
 import { pickDocument, pickPhoto } from "./picked.ts";
 import { documentsAsked, useSending, type Saved } from "./sending.ts";
-import { oneLine, parseTime, periodsFor, timeWord } from "./words.ts";
+import { oneLine, parseTime, periodsFor, rolesLine, timeWord } from "./words.ts";
 
 const failureOf = (error: unknown): Failure =>
   error instanceof FailureError ? error.failure : { kind: "unavailable" };
@@ -380,7 +380,12 @@ function BranchForm({ mode: given }: { mode: Mode }) {
   const city = places.city;
   /** The zone chosen, if the city's list still offers it. */
   const chosenZone = zone && places.zoneList?.some((one) => one.id === zone.id) ? zone : null;
-  const headerZone = current ? current.zone.name : (chosenZone?.name ?? tp("header.firstBranch"));
+  // A further branch isn't one yet: "Aucune boutique" until it's made, whatever the zone chosen (F49).
+  const headerZone = current
+    ? current.zone.name
+    : further
+      ? tp("header.none")
+      : (chosenZone?.name ?? tp("header.firstBranch"));
 
   const choosing = mode.kind !== "edit" && made === null;
   const hasPhoto = Boolean(photo.file) || (current?.photos.length ?? 0) > 0;
@@ -686,6 +691,7 @@ function BranchForm({ mode: given }: { mode: Mode }) {
   return (
     <BranchStep
       header={<ProHeader business={business} branch={made?.zone ?? headerZone} />}
+      role={further && context.active ? rolesLine(context.active.roles) : undefined}
       kept={kept}
       place={kept ? tp("scope", { business, branch: kept.zone }) : undefined}
       cities={places.active}

@@ -49,6 +49,8 @@ import {
   SalesBoard,
 } from "../screens/Counter.tsx";
 import { ProEmpty, ProWaiting } from "../screens/Pro.tsx";
+import { useAnnounce } from "../ui/a11y.ts";
+import { useWaitDown } from "../ui/useWaitDown.ts";
 import { useProContext, type ProContextState } from "./context.tsx";
 import { Denied } from "./DeniedFlow.tsx";
 import {
@@ -231,8 +233,23 @@ function Handover({ context, purchaseId }: { context: ProContextState; purchaseI
   const [codeRefused, setCodeRefused] = useState(false);
   const [receiptRefused, setReceiptRefused] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  /** Too many tries: the server's wait counted down (F43), or « plus tard » when it gave none. */
+  const [tooMany, setTooMany] = useState<{ wait?: number | undefined } | null>(null);
+  const waitLeft = useWaitDown(tooMany, () => {
+    setTooMany(null);
+  });
   /** The handover this page made (« Remise confirmée »), or met already made (F35's notice). */
   const [outcome, setOutcome] = useState<"done" | "met" | null>(null);
+  /** Each « Confirmer la remise », so the same words after another try are said again. */
+  const [tries, setTries] = useState(0);
+  // Ticked at one amount and read again at another: the tick no longer holds, and the page says why.
+  const moved = purchase !== undefined && ackedAmount !== null && ackedAmount !== purchase.amountDue;
+  const why = notice ?? (moved ? tp("counter.handover.balanceChanged") : null);
+  // Said once by a screen reader as it appears, never again as its wait counts down.
+  useAnnounce(
+    tooMany ? `${String(tries)}:wait` : why ? `${String(tries)}:${why}` : null,
+    tooMany ? tooManyOf(waitLeft) : (why ?? undefined),
+  );
   const [lastTry, setLastTry] = useState(0);
   const sending = useRef(false);
   // Another tab chosen: the code and the tick go (T13). A handover on its way keeps them until its
@@ -253,7 +270,8 @@ function Handover({ context, purchaseId }: { context: ProContextState; purchaseI
     router.dismissTo(SALES);
   };
   if (!allowed) return <Denied context={context} active={active} what="sales" />;
-  if (readKind === "missing" || purchaseId === "") return <HandoverMissing header={header} role={role} onBack={back} />;
+  if (readKind === "missing" || purchaseId === "")
+    return <HandoverMissing header={header} role={role} place={place} onBack={back} />;
   if (!purchase)
     return <ProWaiting header={header} testID="handover-waiting" stopped={stopOf(read, () => void read.refetch())} />;
 
@@ -291,9 +309,11 @@ function Handover({ context, purchaseId }: { context: ProContextState; purchaseI
       counterReceiptReference: confirmed > 0 ? receiptNumberOf(receipt) : null,
     };
     setPhase("sending");
+    setTries((count) => count + 1);
     setCodeRefused(false);
     setReceiptRefused(false);
     setNotice(null);
+    setTooMany(null);
     try {
       // The same handover keeps its key while it has no answer (src/api/commands.ts), held by its
       // body's mark: the code itself isn't kept beside the key (T13).
@@ -330,7 +350,7 @@ function Handover({ context, purchaseId }: { context: ProContextState; purchaseI
       }
       forgetCode();
       if (failure.kind === "rateLimited") {
-        setNotice(tooManyOf(failure.waitSeconds));
+        setTooMany({ wait: failure.waitSeconds ?? undefined });
         return;
       }
       if (failure.kind === "forbidden") {
@@ -414,10 +434,14 @@ function Handover({ context, purchaseId }: { context: ProContextState; purchaseI
   }
   const view = handoverOf(purchase);
   const acked = ackedAmount === purchase.amountDue;
-  // Ticked at one amount and read again at another: the tick no longer holds, and the page says why.
-  const moved = ackedAmount !== null && !acked;
+  const waiting = waitLeft !== null;
   const ready =
-    online && code.length === 6 && acked && (!view.needsReceipt || receiptNumberOf(receipt) !== "") && !codeRefused;
+    online &&
+    !waiting &&
+    code.length === 6 &&
+    acked &&
+    (!view.needsReceipt || receiptNumberOf(receipt) !== "") &&
+    !codeRefused;
   return (
     <HandoverForm
       header={header}
@@ -439,7 +463,8 @@ function Handover({ context, purchaseId }: { context: ProContextState; purchaseI
       onAck={() => {
         setAckedAmount(acked ? null : purchase.amountDue);
       }}
-      notice={notice ?? (moved ? tp("counter.handover.balanceChanged") : null)}
+      notice={tooMany ? tooManyOf(waitLeft) : why}
+      waiting={waiting}
       busy={phase === "sending"}
       ready={ready}
       offline={!online}
