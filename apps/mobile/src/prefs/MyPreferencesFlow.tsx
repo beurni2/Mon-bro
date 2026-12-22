@@ -144,9 +144,8 @@ export function MyPreferencesFlow({ me, phoneSuffix }: { me: MeBody; phoneSuffix
     void save();
   };
 
-  /** The panel for what stopped: a save first, then a read the open card needs. */
-  function stopped(): Stopped | null {
-    if (failed) return { kind: failed, retry: retrySave };
+  /** The panel for a read the open card needs. */
+  function listStopped(): Stopped | null {
     if (!editingZones) return null;
     for (const query of [places.cities, places.zones]) {
       // A list never read: failed, or waiting for a connection the phone doesn't have.
@@ -207,7 +206,8 @@ export function MyPreferencesFlow({ me, phoneSuffix }: { me: MeBody; phoneSuffix
         router.back();
       }}
       backRef={backRef}
-      stopped={stopped()}
+      stopped={failed ? { kind: failed, retry: retrySave } : null}
+      listStopped={listStopped()}
       refusal={refusal}
       offline={!online}
       stale={

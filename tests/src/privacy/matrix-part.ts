@@ -112,6 +112,13 @@ export function matrixPart(
   // Every embedding adapter's texts, so a part playing the buyer's words proves the scanner had some to read.
   const embedded: (readonly string[])[] = [];
 
+  // The words kept for Studio of the run's searches that found nothing, but those the world wrote itself.
+  const kept = async (): Promise<readonly string[]> => {
+    const rows = await sql<{ term: string }[]>`
+      SELECT term FROM app.unmet_term WHERE term IS NOT NULL AND term <> ALL(${[...planted().unmet.written]})`;
+    return rows.map((row) => row.term);
+  };
+
   function build(database: "answers" | "unreachable"): Promise<Target> {
     const logs: string[] = [];
     // Unreachable: a real connection refused, on a loopback port nothing listens on.
@@ -130,7 +137,7 @@ export function matrixPart(
       ...language.received.map((call) => `${call.instructions}\n${call.context}`),
       ...embedding.received,
     ];
-    return Promise.resolve({ app, logs, calls });
+    return Promise.resolve({ app, logs, calls, kept });
   }
 
   const rows = rowsOf(part);
@@ -149,6 +156,10 @@ export function matrixPart(
       // embedded and found nothing in them.
       if (rows.some((row) => row.operationId === "sendIntentGuidanceMessage")) {
         expect(embedded.flat().length).toBeGreaterThan(0);
+      }
+      // So were the words of a search that found nothing, a product's written: the scanner read them.
+      if (rows.some((row) => row.operationId === "searchCatalog")) {
+        expect(await kept()).toContain(planted().unmet.product);
       }
     });
   });

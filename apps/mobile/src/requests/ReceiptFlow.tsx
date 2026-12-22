@@ -5,9 +5,13 @@
 // « Publier mon avis »: once the five aspects have a score, online, `createReview` under one key for
 // every retry of the same review (T54); a changed score or text is another review, so another key.
 // Its answer is the review, which replaces the form (F50). INVALID_REQUEST on `text` (a phone number
-// in it, T13) keeps everything and says so under the field; STATE_CONFLICT (reviewed meanwhile, or
-// not reviewable) reads the purchase again and shows what it says; no answer keeps the key, so the next
-// try publishes once. « Ton avis est enregistré » is announced once, when published here.
+// in it, T13) keeps everything and says so under the field, « Publier mon avis » held until the words
+// change; STATE_CONFLICT (reviewed meanwhile, or not reviewable) reads the purchase again and shows
+// what it says; no answer keeps the key, so the next try publishes once, and holds the scores and the
+// words as sent (handoff 4's part 5 F14) until an answer judges that key: the review may be published
+// already, and words changed since would be lost to the STATE_CONFLICT their own key would meet.
+// « Ton avis est enregistré » is announced once, when published here; each notice is said again at
+// each try.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useRef, useState } from "react";
@@ -16,7 +20,8 @@ import { useApi } from "../api/ApiContext.tsx";
 import { useCommand } from "../api/commands.ts";
 import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
-import type { Fetched } from "../api/query.ts";
+import { retryable, type Fetched } from "../api/query.ts";
+import type { Failure } from "../api/failures.ts";
 import { createReview, purchaseQuery, reviewBody, type Aspect, type MyPurchase, type Ratings } from "../api/receipt.ts";
 import { tb } from "../copy/index.ts";
 import { failureOf } from "../prefs/save.ts";
@@ -26,6 +31,12 @@ import { useAnnounce } from "../ui/a11y.ts";
 import { useServerNow } from "./CompareFlow.tsx";
 import { refreshedOf } from "./pickupWords.ts";
 import { receiptViewOf } from "./receiptWords.ts";
+
+/** The answers that say what became of a try's key, so a review held as sent can change again: a refusal
+ * of the review itself, or a limit, which the api answers only when the key published nothing (its lane's
+ * promise of 14 December). The others (a session ended, an access refused, a purchase not there) are
+ * answered whether or not the key did something: the review may be published. */
+const JUDGED: readonly Failure["kind"][] = ["invalid", "stateConflict", "idempotencyMismatch", "rateLimited"];
 
 const complete = (ratings: Partial<Ratings>): ratings is Ratings =>
   ratings.priceCompliance !== undefined &&
@@ -56,14 +67,16 @@ export function ReceiptScreen() {
   const [text, setText] = useState("");
   const [textError, setTextError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ text: string; wait: boolean } | null>(null);
+  /** A try's answer is unknown: the review is held as sent (F14). */
+  const [held, setHeld] = useState(false);
   const [busy, setBusy] = useState(false);
   /** Published from this screen: said once, not on opening a purchase already reviewed. */
   const [published, setPublished] = useState(false);
   const flying = useRef(false);
   const command = useCommand();
   useAnnounce(published ? "published" : null, tb("receipt.review.savedTitle"));
-  useAnnounce(notice ? `notice:${notice}` : null, notice ?? "");
+  useAnnounce(notice ? `notice:${String(attempt)}` : null, notice?.text ?? "");
 
   async function publish() {
     if (flying.current || !online || !mine || !complete(ratings)) return;
@@ -76,6 +89,7 @@ export function ReceiptScreen() {
       // The key follows what is sent: the same review, spaces around its text aside, keeps its key.
       const answer = await createReview(send, command.key(JSON.stringify(reviewBody(draft))), purchaseId, draft);
       command.settle();
+      setHeld(false);
       // The review replaces the form (F50): one review per purchase. A read on its way would put the
       // form back: it is cancelled first.
       await client.cancelQueries({ queryKey: keys.purchase(purchaseId), exact: true });
@@ -87,17 +101,18 @@ export function ReceiptScreen() {
       command.settle(error);
       const failure = failureOf(error);
       setAttempt((was) => was + 1);
+      const lost = retryable(error);
+      setHeld((was) => (JUDGED.includes(failure.kind) ? false : was || lost));
       if (failure.kind === "invalid" && failure.param === "text") setTextError(tb("receipt.review.phoneRefused"));
-      else if (failure.kind === "offline" || failure.kind === "unavailable")
-        setNotice(tb("receipt.review.unconfirmed"));
-      else if (failure.kind === "rateLimited") setNotice(tooManyTitle(failure.waitSeconds));
+      else if (lost) setNotice({ text: tb("receipt.review.unconfirmed"), wait: true });
+      else if (failure.kind === "rateLimited") setNotice({ text: tooManyTitle(failure.waitSeconds), wait: true });
       else if (failure.kind === "stateConflict" || failure.kind === "missing") {
         // Reviewed meanwhile (from another phone, or an earlier try whose answer was lost), or no longer
         // reviewable: the purchase as it is now says which.
         const read = await purchase.refetch();
-        if (read.isError) setNotice(tb("receipt.review.failed"));
-        else if (!read.data?.data?.review) setNotice(tb("receipt.review.conflict"));
-      } else setNotice(tb("receipt.review.failed"));
+        if (read.isError) setNotice({ text: tb("receipt.review.failed"), wait: false });
+        else if (!read.data?.data?.review) setNotice({ text: tb("receipt.review.conflict"), wait: false });
+      } else setNotice({ text: tb("receipt.review.failed"), wait: false });
     } finally {
       flying.current = false;
       setBusy(false);
@@ -123,7 +138,12 @@ export function ReceiptScreen() {
           : view
             ? null
             : offline
-              ? { kind: "offline" }
+              ? {
+                  kind: "offline",
+                  onRetry: () => {
+                    void purchase.refetch();
+                  },
+                }
               : unread
                 ? {
                     kind: "failed",
@@ -135,23 +155,32 @@ export function ReceiptScreen() {
       }
       stale={
         view && mine && (offline || unread)
-          ? { reason: offline ? "offline" : "failed", refreshedAt: refreshedOf(purchase.data?.at ?? mine.serverTime) }
+          ? {
+              reason: offline ? "offline" : "failed",
+              refreshedAt: refreshedOf(purchase.data?.at ?? mine.serverTime),
+              onRetry: () => {
+                void purchase.refetch();
+              },
+            }
           : null
       }
       form={{
         ratings,
         onRate: (aspect: Aspect, score: number) => {
+          if (held) return;
           setRatings((was) => ({ ...was, [aspect]: score }));
           setNotice(null);
         },
         text,
         onText: (typed: string) => {
+          if (held) return;
           setText(typed);
           setTextError(null);
         },
         textError,
         attempt,
         notice,
+        held,
         busy,
         offline: !online,
         onPublish: () => {

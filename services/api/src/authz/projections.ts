@@ -136,6 +136,14 @@ export const UNIONS: Readonly<
     members: { choice: "ChoiceValue", number: "NumberValue", boolean: "BooleanValue" },
   },
   CatalogEntry: { key: "kind", members: { family: "CatalogFamilyEntry", variant: "CatalogVariantEntry" } },
+  StudioVocabularyTerm: {
+    key: "kind",
+    members: {
+      category: "VocabularyCategoryTerm",
+      attribute_value: "VocabularyValueTerm",
+      clarify: "VocabularyClarifyTerm",
+    },
+  },
   BranchProductResult: {
     key: "outcome",
     members: {
@@ -1413,6 +1421,61 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "latency_median_ms",
       "latency_p95_ms",
       "cost_usd_micros",
+    ],
+    // S02 / Vocabulaire (ai §17; ADR-041): Studio's terms, their categories, values and history, with the
+    // operator who saved each; the vocabulary holds no buyer, shop, words or session (T68).
+    VocabularyCategoryTerm: [
+      "kind",
+      "id",
+      "version",
+      "phrase",
+      "status",
+      "saved_at",
+      "saved_by:Operator",
+      "category:Category",
+    ],
+    VocabularyValueTerm: [
+      "kind",
+      "id",
+      "version",
+      "phrase",
+      "status",
+      "saved_at",
+      "saved_by:Operator",
+      "category:Category",
+      "value:AttributeValue",
+    ],
+    VocabularyClarifyTerm: [
+      "kind",
+      "id",
+      "version",
+      "phrase",
+      "status",
+      "saved_at",
+      "saved_by:Operator",
+      "categories:Category[]",
+    ],
+    StudioVocabularyPage: ["items:StudioVocabularyTerm[]", "next_cursor"],
+    StudioVocabularyTermDetail: ["term:StudioVocabularyTerm", "changes:StudioVocabularyChange[]"],
+    StudioVocabularyChange: ["version", "action", "reason", "by:Operator", "at"],
+    // S13 / Recherches sans résultat (ai §17; FQ94): a category, a term three accounts or more searched, its
+    // count and its last day: never how many accounts, whose, the text, a zone or a time of day (T68).
+    StudioUnmetSearchPage: ["items:StudioUnmetSearch[]", "next_cursor", "server_time"],
+    StudioUnmetSearch: ["category:Category", "term", "searches", "last_searched_on"],
+    // S13 / Catalogue et demande (cat §13.3): counts alone, never a request, a shop, words or a person.
+    StudioCatalogMeasures: [
+      "period",
+      "published_entries",
+      "registered_entries",
+      "selection_sessions",
+      "selection_completed",
+      "unmet_searches",
+      "submissions_open",
+      "oldest_submission_at",
+      "duplicates_merged",
+      "irrelevant_reports",
+      "eligibility_denials",
+      "server_time",
     ],
     // S02 / Indexation (ai §17; ADR-048, ADR-062): an entry's version, a model and its state, a failure in
     // Studio's words, the counts; never a text, a vector, a buyer's query or an account (T13, T57, T68).

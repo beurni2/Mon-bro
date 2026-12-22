@@ -573,3 +573,8 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - **Default:** only Trouve-moi ça's guidance sessions find products by meaning, from the interpretation a buyer's message produced; `searchCatalog` keeps the exact, alias and full-text steps.
     - The other readings: `searchCatalog` by meaning too, for signed-in buyers alone, under a per-account limit; for everyone, under a per-address limit.
     - Needed by: the api lane's slice 3b, part 2 (`api/st2a-retrieval`).
+- **FQ102. Whether a request reported only as not for the shop goes to moderation.**
+    - Cat §13.3 asks Studio to measure "irrelevant-request reports", but `reportIntent`'s five reasons (prohibited, contact details, abusive, spam, other) are moderation's, and S05 decides each one. Nothing says that a request is simply not for a shop, nor whether someone should look at it. Raised while building the api lane's Stage 2A slice 6, part 3 (`api/st2a-studio-demand`, `docs/plans/stage-2a-studio-ai.md` section 4); reserved through the coordinator, 2026-12-21; agreed with the web and app lanes the same day.
+    - **Default:** a sixth reason, `not_relevant`, counted once per shop and request in S13's measures and never put in S05's queue; the shop isn't told that Studio will look at it, and the buyer isn't told anything.
+    - The other readings: the request enters S05's queue like any other report; it enters the queue once several shops say so; the count alone, and the request leaves that shop's list.
+    - Needed by: the api lane's `api/st2a-studio-demand`; the app lane's M05 « Signaler », in its next handoff.

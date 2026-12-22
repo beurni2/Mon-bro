@@ -13,6 +13,7 @@ import type { ErrorCodeName } from "@monbro/contracts";
 import { withoutContactDetails } from "@monbro/domain/text";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
+import { afterReply } from "./after-reply.ts";
 import { problem, type ErrorFacts } from "./answers.ts";
 import { recordUsage, type Usage, type UsageOutcome } from "./ai/budget.ts";
 import { embedWithin, EmbeddingFailure, validVector, vectorText } from "./ai/embedding.ts";
@@ -20,9 +21,12 @@ import { interpretWithin, ModelFailure, type LanguageAnswer } from "./ai/languag
 import { ACTIVE_PROMPTS, type AiMode } from "./ai/models.ts";
 import { cacheKey, callOf, type ContextCategory, type ContextProduct } from "./ai/prompts.ts";
 import { queryKey, queryText } from "./ai/query.ts";
-import { ENDED, type Step } from "./ai/sessions.ts";
+import { chosen, ENDED, type Sourced, type Step } from "./ai/sessions.ts";
+import { countUnmetSearch } from "./ai/unmet.ts";
+import { firstWords, termsIn, withoutPhrase, type HeldTerm } from "./ai/vocabulary.ts";
 import { folded } from "./catalog-search.ts";
 import { versionOf, type CardEntry, type VersionJson } from "./catalog-entries.ts";
+import { attributesFit, type ValueInput } from "./catalog-entry-rules.ts";
 import type { Attribute } from "./category-schema.ts";
 import {
   commandWithin,
@@ -179,6 +183,46 @@ export interface Change<T = unknown, C = unknown> {
   readonly step?: Step;
   readonly candidates?: readonly C[];
   readonly messagesLeft?: number;
+  /** The search its words made, when nothing published answers it (`nothingFound`): counted, never written. */
+  readonly unmet?: Unmet;
+}
+
+/** A search by message that found nothing: the category its words brought. */
+export interface Unmet {
+  readonly categoryId: string;
+}
+
+/** The part of a mode's terms that says what the session looks for. */
+interface LooksFor {
+  readonly category?: { readonly id: string; readonly confirmation_required?: boolean };
+  readonly product?: { readonly entry_id: string };
+}
+
+/** The steps that say nothing matches, or that are followed by the one that does (`nothingFound`). */
+const FOUND_NOTHING: readonly string[] = ["no_match", "confirm_values"];
+
+/**
+ * Whether a message was a search that found nothing (ai §17's "Unmet catalog demand"; FQ94;
+ * ./ai/unmet.ts, which counts it only if the category holds nothing published): its words brought the
+ * session a category it didn't hold (`heard`), settled, and the answer (`after`) leaves it with no product
+ * and no candidate: `no_match`, or `confirm_values`, where a budget or a spoken value waits for a tap and
+ * `no_match` follows. A category that waits for a tap, or that the words couldn't change, settles nothing.
+ * Words that name no category aren't counted here, since nothing says they're a search and not an answer (a
+ * budget, a name, a yes): the step is then the manual form, on which the app searches the catalog by the
+ * same words, and that search counts (./catalog-search.ts). So may it after any other question.
+ */
+export function nothingFound(
+  before: LooksFor,
+  heard: LooksFor,
+  after: { readonly terms: LooksFor; readonly step: Step; readonly candidates: readonly unknown[] },
+): { readonly unmet?: Unmet } {
+  const said = heard.category?.id;
+  const held = after.terms.category;
+  const brought = said !== undefined && said !== before.category?.id && said === held?.id;
+  const settled = brought && held.confirmation_required !== true && FOUND_NOTHING.includes(after.step.component);
+  return settled && after.terms.product === undefined && after.candidates.length === 0
+    ? { unmet: { categoryId: said } }
+    : {};
 }
 
 /** The row's next state written: one version up, its expiry 24 hours after this change (FQ98). */
@@ -304,6 +348,134 @@ export async function categoriesNamed(tx: postgres.TransactionSql, looked: reado
                   WHERE app.starts_a_word(app.fold(c.name), w.word))
     ORDER BY c.name COLLATE app.fr, c.id COLLATE "C"`;
   return rows.map((row) => row.id);
+}
+
+// ---- Studio's vocabulary, as a context reads it (ai §5.2, §17; T67, T68; docs/plans/stage-2a-studio-ai.md section 3).
+
+/** What the vocabulary heard in the words: the terms for the context, what they name, and what they ask. */
+export interface VocabularyHeard {
+  /** The active terms the words hold, still meaning something offered, by their place (./ai/vocabulary.ts). */
+  readonly terms: readonly HeldTerm[];
+  /** The categories the words' category terms name: named by the words, as a category's name is. */
+  readonly categories: readonly string[];
+  /** The categories of the words' value terms, whose schemas the context gives. */
+  readonly valueCategories: readonly string[];
+  /**
+   * The offered categories of the first clarify term nothing settles (ai §5.2): neither the other words nor
+   * the category the session holds.
+   */
+  readonly clarify?: readonly string[];
+}
+
+/**
+ * Which of a clarify term's categories are named: by one of the offered categories `named`, or by a word of
+ * `looked` starting a word of a published entry's text (ADR-041; the entries of `kinds`), in the category
+ * itself or one under it. Of a category and one under it, both the term's, the one under it.
+ */
+async function meantOf(
+  tx: postgres.TransactionSql,
+  categoryIds: readonly string[],
+  named: readonly string[],
+  looked: readonly string[],
+  kinds: Kinds,
+): Promise<string[]> {
+  const rows = await tx<{ id: string }[]>`
+    WITH line AS (
+      SELECT c.id, c.parent_id, up.parent_id AS top_id
+      FROM app.category c LEFT JOIN app.category up ON up.id = c.parent_id
+    ),
+    met AS (
+      SELECT k.id FROM pg_catalog.unnest(${[...categoryIds]}::text[]) AS k (id)
+      WHERE EXISTS (
+        SELECT 1 FROM line l
+        WHERE k.id IN (l.id, l.parent_id, l.top_id)
+          AND (l.id = ANY (${[...named]}::text[])
+               OR EXISTS (SELECT 1 FROM app.catalog_search s
+                          WHERE s.category_id = l.id AND app.category_offered(s.category_id)
+                            AND (${kinds} = 'any' OR s.kind = 'variant')
+                            AND EXISTS (SELECT 1 FROM pg_catalog.unnest(${[...looked]}::text[]) AS w (word)
+                                        WHERE app.starts_a_word(s.words, w.word)))))
+    )
+    SELECT m.id FROM met m
+    WHERE NOT EXISTS (SELECT 1 FROM met d JOIN line l ON l.id = d.id WHERE m.id IN (l.parent_id, l.top_id))`;
+  return rows.map((row) => row.id);
+}
+
+/**
+ * The active terms `words` hold (`app.ai_vocabulary_term`, migration 0043), read with no lock (they join no
+ * lock order), each kept only while it means something offered: a category term's category offered; a value
+ * term's category offered and its value one of the category's latest published schema; a clarify term's
+ * offered categories, two at least, and only those. Then what they name.
+ *
+ * A clarify term is settled, asked nowhere and left out of the context (ai §5.2: "Already answered"), when
+ * the user chose the category `held`; when the words without its own words name exactly one of its categories
+ * (`meantOf`: by the category's name, a category term or a published entry's words); or, when they name
+ * none, when the category earlier words said is one of them or under one. A category the model inferred
+ * settles nothing.
+ */
+export async function vocabularyIn(
+  tx: postgres.TransactionSql,
+  words: string,
+  looked: readonly string[],
+  held: (Sourced & { readonly id: string }) | undefined,
+  kinds: Kinds,
+): Promise<VocabularyHeard> {
+  const tokens = (await folded(tx, words)).split(" ").filter(Boolean);
+  if (tokens.length === 0) return { terms: [], categories: [], valueCategories: [] };
+  const rows = await tx<
+    {
+      kind: HeldTerm["kind"];
+      phrase: string;
+      folded: string;
+      category_id: string | null;
+      value: ValueInput | null;
+      offered: boolean | null;
+      offered_ids: string[];
+      schema: Attribute[] | null;
+    }[]
+  >`
+    SELECT t.kind, t.phrase, t.folded, t.category_id, t.value,
+           CASE WHEN t.category_id IS NULL THEN NULL ELSE app.category_offered(t.category_id) END AS offered,
+           ARRAY(SELECT ids.id FROM pg_catalog.unnest(COALESCE(t.category_ids, '{}'::text[])) WITH ORDINALITY AS ids (id, place)
+                 WHERE app.category_offered(ids.id) ORDER BY ids.place) AS offered_ids,
+           (SELECT s.attributes FROM app.category_schema s
+            WHERE s.category_id = t.category_id AND s.state = 'published' ORDER BY s.number DESC LIMIT 1) AS schema
+    FROM app.ai_vocabulary_term t
+    WHERE t.status = 'active' AND pg_catalog.split_part(t.folded, ' ', 1) = ANY (${firstWords(tokens)}::text[])
+    ORDER BY t.folded COLLATE "C"`;
+  const kept: HeldTerm[] = rows.flatMap((row): HeldTerm[] => {
+    const base = { phrase: row.phrase, folded: row.folded };
+    if (row.kind === "clarify") {
+      return row.offered_ids.length >= 2 ? [{ ...base, kind: "clarify", category_ids: row.offered_ids }] : [];
+    }
+    if (row.offered !== true || row.category_id === null) return [];
+    if (row.kind === "category") return [{ ...base, kind: "category", category_id: row.category_id }];
+    if (row.value === null || row.schema === null || !attributesFit([row.value], row.schema)) return [];
+    return [{ ...base, kind: "attribute_value", category_id: row.category_id, value: row.value }];
+  });
+  const found = termsIn(tokens, kept);
+  const categories = [...new Set(found.flatMap((term) => (term.kind === "category" ? [term.category_id] : [])))];
+  const valueCategories = [
+    ...new Set(found.flatMap((term) => (term.kind === "attribute_value" ? [term.category_id] : []))),
+  ];
+  const settles = async (term: Extract<HeldTerm, { readonly kind: "clarify" }>): Promise<boolean> => {
+    if (chosen(held)) return true;
+    const rest = withoutPhrase(looked, term.folded);
+    const named = [...(await categoriesNamed(tx, rest)), ...categories];
+    const meant = await meantOf(tx, term.category_ids, named, rest, kinds);
+    if (meant.length > 0 || held?.source !== "explicit") return meant.length === 1;
+    return (await meantOf(tx, term.category_ids, [held.id], [], kinds)).length === 1;
+  };
+  const terms: HeldTerm[] = [];
+  let clarify: readonly string[] | undefined;
+  for (const term of found) {
+    if (term.kind === "clarify") {
+      if (await settles(term)) continue;
+      clarify ??= term.category_ids;
+    }
+    terms.push(term);
+  }
+  return { terms, categories, valueCategories, ...(clarify === undefined ? {} : { clarify }) };
 }
 
 /** Which published entries a context reads: every kind, or variants alone (Mes produits: FQ53). */
@@ -733,7 +905,7 @@ async function readWords<T, C, I, H>(
  * shared lock, the session locked, the grants held; the lease still this request's, locked; what the mode
  * holds past it (`SessionPolicy.afterCall`), then the clock; the session at the version the message was
  * sent at, open; then the mode's merge (or the manual form), one version up and one message fewer, and the
- * lease ended.
+ * lease ended. `kept` takes the search that found nothing, for the caller to count.
  */
 async function applyWords<T, C, I, H>(
   deps: Deps,
@@ -743,6 +915,7 @@ async function applyWords<T, C, I, H>(
   receipt: Receipt,
   leased: Leased<T, C, I, H>,
   read: Exclude<Read<I>, { unavailable: true }>,
+  kept: { unmet?: Unmet },
 ): Promise<Outcome> {
   const refused = await policy.first(tx);
   if (refused) return refused;
@@ -768,10 +941,11 @@ async function applyWords<T, C, I, H>(
   const status = statusAt(row, now);
   if (status === "expired") return { refusal: "SESSION_EXPIRED" };
   if ((ENDED as readonly string[]).includes(status)) return { refusal: "STATE_CONFLICT" };
-  const change =
+  const change: Change<T, C> =
     "manual" in read
       ? { status: mode.statusOf(MANUAL, false), step: MANUAL }
       : await mode.merge(tx, deps, row, read.said, leased.heard, leased.spoken, now);
+  if (change.unmet !== undefined) kept.unmet = change.unmet;
   const after = await written(tx, row, now, { ...change, messagesLeft: row.messages_left - 1 });
   await tx`DELETE FROM app.ai_call WHERE user_id = ${row.user_id} AND started_at = ${leased.startedAt}::timestamptz`;
   return mode.answer(tx, deps, after, now);
@@ -813,7 +987,14 @@ export async function sendGuidanceMessage<T, C, I, H>(
   const usages: Usage[] = [];
   try {
     const leased = await prepared(deps, mode, taken, usages);
-    return await sendAnswered(reply, await answerWords(deps, mode, policy, receipt, leased, usages));
+    const { answered, unmet } = await answerWords(deps, mode, policy, receipt, leased, usages);
+    // Counted once the answer is sent, and for a new answer alone: a replay never comes here.
+    if (unmet !== undefined) {
+      const guided = { kind: mode.mode === "merchant_product_selection" ? ("variant" as const) : null };
+      const search = { userId: receipt.callerId, words: taken.words, ...unmet, guided };
+      afterReply(request, () => countUnmetSearch(deps, search));
+    }
+    return await sendAnswered(reply, answered);
   } catch (error) {
     // Whatever failed after the lease: it ends, and each call made is charged all the same (ADR-061).
     await deps.sql.begin(async (tx) => {
@@ -825,7 +1006,10 @@ export async function sendGuidanceMessage<T, C, I, H>(
   }
 }
 
-/** Steps 2 and 3 of a message: the call, then its answer, with the lease ended and each call charged. */
+/**
+ * Steps 2 and 3 of a message: the call, then its answer, with the lease ended and each call charged; and
+ * the search that found nothing, when the answer is one (`nothingFound`).
+ */
 async function answerWords<T, C, I, H>(
   deps: Deps,
   mode: MessageMode<T, C, I, H>,
@@ -833,13 +1017,14 @@ async function answerWords<T, C, I, H>(
   receipt: Receipt,
   leased: Leased<T, C, I, H>,
   usages: Usage[],
-): Promise<Answered> {
+): Promise<{ readonly answered: Answered; readonly unmet: Unmet | undefined }> {
   const read = await readWords(deps, mode, leased, usages);
+  const kept: { unmet?: Unmet } = {};
   const answered = await deps.sql.begin(async (tx): Promise<Answered> => {
     const outcome: Answered =
       "unavailable" in read
         ? { refusal: "AI_UNAVAILABLE", facts: {} }
-        : await commandWithin(tx, receipt, (sp) => applyWords(deps, sp, mode, policy, receipt, leased, read));
+        : await commandWithin(tx, receipt, (sp) => applyWords(deps, sp, mode, policy, receipt, leased, read, kept));
     // Whatever was answered: the lease ends (unless another took it over), the validated answer is kept
     // for the same context, and each call is charged, the month last of all (ADR-061).
     await tx`
@@ -861,5 +1046,5 @@ async function answerWords<T, C, I, H>(
   });
   // Charged with the answer: nothing is left for the failure path to charge.
   usages.length = 0;
-  return answered;
+  return { answered, unmet: "refusal" in answered ? undefined : kept.unmet };
 }

@@ -8,7 +8,10 @@
 //   its answer replaces the form (F50); a phone number in the text refused, everything kept (T13);
 //   STATE_CONFLICT reads the purchase again; RATE_LIMITED says the wait;
 // - a reviewed purchase opens on its review (F50), a hidden one marked (FQ91), the branch's response;
-//   one that can't be reviewed has no form (FQ87); an unknown purchase reads as gone (T7).
+//   one that can't be reviewed has no form (FQ87); an unknown purchase reads as gone (T7);
+// - handoff 4's part 5 (8.5b): « Ton avis sera public » in the form; a try with no answer holds the
+//   scores and the words as sent until a try is answered (F14), each try said; refused words hold
+//   « Publier mon avis » until they change (F13); « Réessayer » on the stops offline (F19, F20).
 import { formatDateTime, spokenAmount } from "@monbro/domain/format";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { onlineManager } from "@tanstack/react-query";
@@ -268,34 +271,104 @@ test("an empty comment isn't sent", async () => {
   expect(reviewsSent(done.id)[0]?.body).not.toHaveProperty("text");
 });
 
-test("a lost answer keeps the key, so the retry publishes once; a changed review takes a new key (T54)", async () => {
+test("a lost answer holds the review as sent, so « Publier mon avis » sends it again under its key and it publishes once (T54, F14)", async () => {
   signIn();
   const done = handedOver();
   await open(`/recu/${done.id}`);
   expect(await screen.findByTestId("receipt-form")).toBeTruthy();
   await rateAll();
+  await write(COMMENT);
+  const said = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockImplementation(() => undefined);
+  said.mockClear();
   // The first try's answer is lost before the server did anything; the second's after it did.
-  reply(`POST /v1/purchases/${done.id}/review`, () => {
-    throw new TypeError("Network request failed");
-  });
+  reply(
+    `POST /v1/purchases/${done.id}/review`,
+    () => {
+      throw new TypeError("Network request failed");
+    },
+    async (next) => {
+      next();
+      await Promise.resolve();
+      throw new TypeError("Network request failed");
+    },
+  );
   await press("receipt-review-publish");
   expect(screen.getByText(tb("receipt.review.unconfirmed"))).toBeTruthy();
   expect(screen.getByTestId("receipt-form")).toBeTruthy();
-  // A changed score is another review: another key.
+  // Held as sent: a score pressed changes nothing, the words take no typing.
+  expect(disabled("receipt-rate-service-4")).toBe(true);
   await press("receipt-rate-service-4");
-  reply(`POST /v1/purchases/${done.id}/review`, async (next) => {
-    next();
-    await Promise.resolve();
-    throw new TypeError("Network request failed");
-  });
+  expect(text("receipt-chosen-service")).toBe(tb("receipt.review.chosen", { score: "5" }));
+  expect(screen.getByTestId("receipt-review-text").props.editable).toBe(false);
+  expect(disabled("receipt-review-publish")).toBe(false);
   await press("receipt-review-publish");
   expect(screen.getByText(tb("receipt.review.unconfirmed"))).toBeTruthy();
+  expect(screen.getByTestId("receipt-review-text").props.editable).toBe(false);
+  // Each try with no answer is said.
+  expect(said.mock.calls.filter(([words]) => words === tb("receipt.review.unconfirmed"))).toHaveLength(2);
   await press("receipt-review-publish");
   const calls = reviewsSent(done.id);
   expect(calls).toHaveLength(3);
-  expect(calls[1]?.key).not.toBe(calls[0]?.key);
-  expect(calls[2]?.key).toBe(calls[1]?.key);
-  expect(calls[2]?.body).toEqual(calls[1]?.body);
+  expect(calls[1]?.key).toBe(calls[0]?.key);
+  expect(calls[2]?.key).toBe(calls[0]?.key);
+  expect(calls[2]?.body).toEqual(calls[0]?.body);
+  // The second try published; the third replays its answer.
+  expect(await screen.findByTestId("receipt-given")).toBeTruthy();
+});
+
+test("answered after a try with no answer, the review can change again, and a changed one takes a new key", async () => {
+  signIn();
+  const done = handedOver();
+  await open(`/recu/${done.id}`);
+  expect(await screen.findByTestId("receipt-form")).toBeTruthy();
+  await rateAll();
+  reply(
+    `POST /v1/purchases/${done.id}/review`,
+    () => {
+      throw new TypeError("Network request failed");
+    },
+    refusal(429, "RATE_LIMITED", { retry_after_seconds: 60 }),
+  );
+  await press("receipt-review-publish");
+  expect(disabled("receipt-rate-service-4")).toBe(true);
+  // Limited: nothing was published under that key (a key the server kept replays, never limited).
+  await press("receipt-review-publish");
+  expect(screen.getByText(tooManyTitle(60))).toBeTruthy();
+  expect(disabled("receipt-rate-service-4")).toBe(false);
+  await press("receipt-rate-service-4");
+  expect(text("receipt-chosen-service")).toBe(tb("receipt.review.chosen", { score: "4" }));
+  await press("receipt-review-publish");
+  const calls = reviewsSent(done.id);
+  expect(calls).toHaveLength(3);
+  expect(calls[1]?.key).toBe(calls[0]?.key);
+  expect(calls[2]?.key).not.toBe(calls[0]?.key);
+  expect(await screen.findByTestId("receipt-given")).toBeTruthy();
+});
+
+test("a refusal that says nothing of the review keeps it held: it may be published already (T54, F14)", async () => {
+  signIn();
+  const done = handedOver();
+  await open(`/recu/${done.id}`);
+  expect(await screen.findByTestId("receipt-form")).toBeTruthy();
+  await rateAll();
+  reply(
+    `POST /v1/purchases/${done.id}/review`,
+    // Published, its answer lost; then an access refused, which says nothing of the review.
+    async (next) => {
+      next();
+      await Promise.resolve();
+      throw new TypeError("Network request failed");
+    },
+    refusal(403, "FORBIDDEN"),
+  );
+  await press("receipt-review-publish");
+  expect(disabled("receipt-rate-service-4")).toBe(true);
+  await press("receipt-review-publish");
+  expect(screen.getByText(tb("receipt.review.failed"))).toBeTruthy();
+  expect(disabled("receipt-rate-service-4")).toBe(true);
+  expect(screen.getByTestId("receipt-review-text").props.editable).toBe(false);
+  // Sent again as it was, it shows what was published.
+  await press("receipt-review-publish");
   expect(await screen.findByTestId("receipt-given")).toBeTruthy();
 });
 
@@ -310,9 +383,14 @@ test("a phone number in the comment is refused, the scores and the words kept (T
   expect(screen.getByText(tb("receipt.review.phoneRefused"))).toBeTruthy();
   expect(screen.getByTestId("receipt-review-text").props.value).toBe("Appelez-moi au 00 00 00 27.");
   expect(text("receipt-chosen-collection")).toBe(tb("receipt.review.chosen", { score: "4" }));
+  // The refused words can't go again as they are (F13): « Publier mon avis » waits for a change, and
+  // the words aren't held, so they can change.
+  expect(disabled("receipt-review-publish")).toBe(true);
+  expect(screen.getByTestId("receipt-review-text").props.editable).not.toBe(false);
   // Changed, the field's error goes, and the review is another: another key.
   await write(COMMENT);
   expect(screen.queryByText(tb("receipt.review.phoneRefused"))).toBeNull();
+  expect(disabled("receipt-review-publish")).toBe(false);
   await press("receipt-review-publish");
   const calls = reviewsSent(done.id);
   expect(calls).toHaveLength(2);
@@ -481,6 +559,14 @@ test("opened offline with nothing read, B24 says it can't load the receipt", asy
   await settle();
   expect(await screen.findByTestId("receipt-offline")).toBeTruthy();
   expect(sent("GET", `/v1/purchases/${done.id}`)).toHaveLength(0);
+  // Once the connection is back, it's read by itself (« Réessayer », F19, asks at once: the test of
+  // the page below).
+  await act(() => {
+    onlineManager.setOnline(true);
+  });
+  await settle();
+  expect(await screen.findByTestId("receipt-form")).toBeTruthy();
+  expect(sent("GET", `/v1/purchases/${done.id}`)).toHaveLength(1);
 });
 
 test("read, then offline: the receipt stays, with when it was read (T49)", async () => {
@@ -495,6 +581,14 @@ test("read, then offline: the receipt stays, with when it was read (T49)", async
   expect(screen.getByTestId("receipt-stale")).toBeTruthy();
   expect(screen.getByText(tb("receipt.staleBody"))).toBeTruthy();
   expect(text("receipt-paid-counter")).toBe("125\u202F000\u00A0F\u00A0CFA");
+  // « Réessayer » (part 5's F20) asks for it again: the read goes once the connection is back, and the
+  // panel goes with it.
+  await press("receipt-stale-retry");
+  await act(() => {
+    onlineManager.setOnline(true);
+  });
+  await settle();
+  expect(screen.queryByTestId("receipt-stale")).toBeNull();
 });
 
 test("a failed read offers to try again", async () => {
@@ -506,6 +600,8 @@ test("a failed read offers to try again", async () => {
     await jest.advanceTimersByTimeAsync(10_000);
   });
   expect(await screen.findByTestId("receipt-failed")).toBeTruthy();
+  // Online, it says only that it couldn't load (part 5's F21), not to check the connection.
+  expect(screen.queryByText(tb("receipt.failedBody"))).toBeNull();
   await press("receipt-failed-retry");
   expect(await screen.findByTestId("receipt-form")).toBeTruthy();
 });
