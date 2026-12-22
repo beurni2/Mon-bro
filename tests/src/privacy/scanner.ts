@@ -1228,6 +1228,13 @@ const AUDIENCES: Readonly<
       "latency_p95_ms",
       "cost_usd_micros",
     ],
+    // S02 / Vocabulaire: Studio's terms and their history; no buyer, shop, words or session (T68).
+    VocabularyCategoryTerm: ["kind", "id", "version", "phrase", "status", "saved_at", "saved_by", "category"],
+    VocabularyValueTerm: ["kind", "id", "version", "phrase", "status", "saved_at", "saved_by", "category", "value"],
+    VocabularyClarifyTerm: ["kind", "id", "version", "phrase", "status", "saved_at", "saved_by", "categories"],
+    StudioVocabularyPage: ["items", "next_cursor"],
+    StudioVocabularyTermDetail: ["term", "changes"],
+    StudioVocabularyChange: ["version", "action", "reason", "by", "at"],
     // S02 / Indexation: an entry's version, a model and its state; never a text, a vector or a query (T68).
     StudioIndexingJob: [
       "id",

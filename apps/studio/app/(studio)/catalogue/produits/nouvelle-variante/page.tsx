@@ -262,6 +262,7 @@ export default async function NewVariantPage({
       aside={
         <ShopDescription
           proposal={proposal}
+          category={proposalCategory}
           left={start.left}
           differs={start.differs}
           barcode={start.barcode}
@@ -320,7 +321,7 @@ async function familyChoice(
           />
         </div>
         <div className="stack">
-          <ShopDescription proposal={proposal} />
+          <ShopDescription proposal={proposal} category={category} />
         </div>
       </div>
     </>

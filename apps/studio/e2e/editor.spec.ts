@@ -8,7 +8,7 @@
 // If-Match.
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
-import { accessible, mock, plant, refusedInDoubt, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
+import { accessible, box, mock, plant, refusedInDoubt, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const ENTRY = "/catalogue/produits/var_telesahel_43ts";
@@ -369,8 +369,11 @@ test("a variant is created in its family, stating the family's values; one with 
   await expect(title(page)).toHaveText("Ajouter une variante");
   await expect(page.getByText("Famille Smart TV 43 pouces · prd_smart_tv_43", { exact: true })).toBeVisible();
   const form = fields(page);
-  // The family's values are stated, never typed here.
-  await expect(form.getByText("Les valeurs de la famille sont indiquées par chaque variante")).toBeVisible();
+  // F24: the variant's kind in its own card, over the fields', saying the family's values are stated,
+  // never typed here.
+  const kind = page.getByRole("region", { name: "Type de variante" });
+  await expect(kind.getByText("Les valeurs de la famille sont indiquées par chaque variante")).toBeVisible();
+  expect(await box(kind).then((b) => b.y)).toBeLessThan(await box(form).then((b) => b.y));
   await expect(form.getByRole("textbox", { name: "Écran" })).toHaveCount(0);
   await expect(
     form
@@ -378,9 +381,9 @@ test("a variant is created in its family, stating the family's values; one with 
       .locator(".readout"),
   ).toHaveText(/^43\spouces$/u);
   // A generic variant names no brand and no reference.
-  await form.getByRole("radio", { name: /^Variante générique/u }).check();
+  await kind.getByRole("radio", { name: /^Variante générique/u }).check();
   await expect(form.getByRole("textbox", { name: "Marque" })).toHaveCount(0);
-  await form.getByRole("radio", { name: /^Variante exacte/u }).check();
+  await kind.getByRole("radio", { name: /^Variante exacte/u }).check();
 
   await page.getByRole("button", { name: "Créer le brouillon" }).click();
   await expect(form.getByRole("textbox", { name: "Marque" })).toHaveAccessibleDescription(/À renseigner\./u);

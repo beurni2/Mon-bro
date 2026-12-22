@@ -29,6 +29,8 @@ const FREE = { inputPer1k: 0, outputPer1k: 0, perAudioSecond: 0 } as const;
 const MAX_COUNT = 2_147_483_647;
 // api/st2a-ai-budget: the test adapter for every role.
 const SINCE = "2026-12-19T00:00:00Z";
+// api/st2a-studio-vocabulary: Trouve-moi ça's and Mes produits' prompts read Studio's vocabulary (version 2).
+const VOCABULARY_SINCE = "2026-12-22T00:00:00Z";
 
 export const ACTIVE_MODELS: readonly ActiveModel[] = [
   { role: "language", provider: "fake", model: "fake", since: SINCE, prices: FREE },
@@ -37,8 +39,8 @@ export const ACTIVE_MODELS: readonly ActiveModel[] = [
 ];
 
 export const ACTIVE_PROMPTS: readonly ActivePrompt[] = [
-  { mode: "individual_search", promptVersion: 1, responseVersion: 1, since: SINCE },
-  { mode: "merchant_product_selection", promptVersion: 1, responseVersion: 1, since: SINCE },
+  { mode: "individual_search", promptVersion: 2, responseVersion: 1, since: VOCABULARY_SINCE },
+  { mode: "merchant_product_selection", promptVersion: 2, responseVersion: 1, since: VOCABULARY_SINCE },
   { mode: "merchant_private_offer", promptVersion: 1, responseVersion: 1, since: SINCE },
 ];
 

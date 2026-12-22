@@ -234,6 +234,12 @@ a.secondary-button {
   text-underline-offset: 3px;
 }
 
+/* A link-styled button while its step runs: secondary, as a disabled text button. */
+.link-button:disabled {
+  color: var(--mon_bro-secondary);
+  text-decoration: none;
+}
+
 .icon {
   width: 1.375rem;
   height: 1.375rem;
@@ -1339,16 +1345,6 @@ h3 {
   gap: var(--mon_bro-space-1);
 }
 
-/* Slice 4c's families for a shop's proposal: one block each, a hairline between them. */
-.family-choices {
-  gap: var(--mon_bro-space-2);
-}
-
-.family-choice + .family-choice {
-  border-top: 1px solid var(--hairline);
-  padding-top: var(--mon_bro-space-2);
-}
-
 /* F37's search, as a field with its label, its help and its button under it. */
 .search-row {
   display: grid;
@@ -1358,7 +1354,6 @@ h3 {
 .search-row + .choices,
 .choices + p,
 .search-row + p,
-.search-row + .family-choices,
 .search-row + .link-button {
   margin-top: var(--mon_bro-space-3);
 }
