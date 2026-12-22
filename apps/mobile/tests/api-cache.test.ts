@@ -86,6 +86,7 @@ test("PERSISTED lists whole key shapes: the account's own lists and the market's
     ["my-reservations"],
     ["branch", "*", "reservations"],
     ["branch", "*", "purchases"],
+    ["branch", "*", "dashboard"],
   ]);
   expect(isPersistedKey(keys.zones("loc-1"))).toBe(true);
   expect(isPersistedKey(keys.merchant("m-1"))).toBe(true);
@@ -327,6 +328,19 @@ test("purgeLostAccess removes a branch's leads, a lead, its offer and Offres's l
   // A clerk made cashier: still at the branch, without answer_requests.
   purgeLostAccess(client, { merchants: [], branches: [{ branch: { id: "b-1" }, capabilities: ["confirm_pickups"] }] });
   expect(all().sort()).toEqual([keys.branch("b-1", "products"), keys.branch("b-1", "stock")].sort());
+});
+
+test("purgeLostAccess removes Accueil's counts once none of their three rights is held there (T20)", () => {
+  const client = newClient();
+  const kept = () => client.getQueryData(keys.branch("b-1", "dashboard")) !== undefined;
+  client.setQueryData(keys.branch("b-1", "dashboard"), fetched({}));
+  for (const one of ["confirm_pickups", "adjust_stock", "answer_requests"]) {
+    purgeLostAccess(client, { merchants: [], branches: [{ branch: { id: "b-1" }, capabilities: [one] }] });
+    expect([one, kept()]).toEqual([one, true]);
+  }
+  // An owner made Finance.
+  purgeLostAccess(client, { merchants: [], branches: [{ branch: { id: "b-1" }, capabilities: ["view_settlements"] }] });
+  expect(kept()).toBe(false);
 });
 
 test("purgeLostAccess removes a branch's reservations once confirm_pickups is no longer held there, and nothing else (T20)", () => {

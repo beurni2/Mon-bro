@@ -79,6 +79,8 @@ const styles = StyleSheet.create({
   endText: { textAlign: "right" },
   pressed: { opacity: 0.7 },
   label: { fontFamily: "SourceSans3_600SemiBold" },
-  inline: { flexDirection: "row", alignItems: "center", gap: 7 },
+  // Never wider than its place: words that fit it only without the chevron push it out otherwise
+  // (docs/LIMITATIONS.md, 2026-12-22).
+  inline: { flexDirection: "row", alignItems: "center", gap: 7, maxWidth: "100%" },
   shrink: { flexShrink: 1 },
 });

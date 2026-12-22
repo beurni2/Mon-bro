@@ -119,7 +119,7 @@ export const failureOf = (error: unknown): Failure =>
 export const tooManyPro = (wait: number | null) =>
   wait === null ? tp("products.review.rateLimitedLater") : tp("products.review.rateLimited", { time: waitText(wait) });
 
-const stopKind = (error: unknown) => (failureOf(error).kind === "offline" ? "offline" : "unavailable");
+export const stopKind = (error: unknown) => (failureOf(error).kind === "offline" ? "offline" : "unavailable");
 
 /** Why a read isn't there yet, if it has stopped: its failure, or the phone offline. */
 export function stopOf(query: { error: unknown; fetchStatus: string }, retry: () => void): Stopped | null {

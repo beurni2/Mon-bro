@@ -23,6 +23,7 @@ import { Lead, Leads, LeadsHead } from "../screens/Leads.tsx";
 import { ProEmpty } from "../screens/Pro.tsx";
 import { useProContext } from "./context.tsx";
 import { Denied } from "./DeniedFlow.tsx";
+import { useReadOnReturn } from "./fresh.ts";
 import { scopeOf, useProHeader } from "./header.tsx";
 import { answerable, conversable, currentOffer, leadCardOf, leadPageOf } from "./leadWords.ts";
 import { HOME as PRODUCTS, mayRegister, placeOf, stopOf, useGate, useLost, useOpenedFor } from "./ProductsFlow.tsx";
@@ -63,6 +64,7 @@ export function LeadsHome() {
     enabled: branchId !== "" && allowed,
   });
   useLost(leads.error);
+  useReadOnReturn(branchId, "leads", allowed);
 
   const gate = useGate(context, "leads-waiting");
   if (gate || !active) return gate;

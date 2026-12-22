@@ -59,6 +59,7 @@ import { conditionWord } from "./productWords.ts";
 import { cardOf } from "./ProductsFlow.tsx";
 import { useProContext, type BranchAccess, type ProContextState } from "./context.tsx";
 import { Denied } from "./DeniedFlow.tsx";
+import { useReadOnReturn } from "./fresh.ts";
 import { useProHeader } from "./header.tsx";
 import { hasCapability, rolesLine } from "./words.ts";
 
@@ -183,7 +184,8 @@ export function StockListFlow() {
   const header = useProHeader(context);
   const router = useRouter();
   const online = useOnline();
-  const { active, allowed, stock } = useStock(context);
+  const { active, branchId, allowed, stock } = useStock(context);
+  useReadOnReturn(branchId, "stock", allowed);
   const gate = useGate(context, allowed, "stock-waiting");
   if (gate || !active) return gate;
   const read = stock.data;

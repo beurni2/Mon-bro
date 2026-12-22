@@ -939,6 +939,6 @@ test("a role without answer_requests reaches neither the composer nor an offer's
   expect(await screen.findByTestId("denied-requests")).toBeTruthy();
   await screen.unmount();
   await open(`/pro/offres/offre?id=${offer.id}`);
-  expect(await screen.findByText(tp("empty.offersTitle"))).toBeTruthy();
+  expect(await screen.findByTestId("denied-offers")).toBeTruthy();
   expect(world.calls.filter((call) => call.path.includes("/offers") || call.path.includes("/leads"))).toEqual([]);
 });

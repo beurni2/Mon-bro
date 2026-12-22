@@ -40,6 +40,7 @@ import {
 } from "../screens/Preferences.tsx";
 import { AccessDenied, ActiveRole, SwitchBranch, type KeepQuestion } from "../screens/Branches.tsx";
 import { ProEmpty, ProHeader, ProNoShop, type NoShop, type ProTab } from "../screens/Pro.tsx";
+import { CounterDashboard, Dashboard } from "../screens/ProHome.tsx";
 import { BranchStep, BusinessStep, File, type HoursEditor } from "../screens/Register.tsx";
 import type { PhotoCardProps } from "../screens/Attachments.tsx";
 import { Verification, type ResendProps } from "../screens/Verification.tsx";
@@ -80,6 +81,8 @@ import type { OwnCase } from "../api/support.ts";
 import { changedOf, productOf, reviewOf, stockOf, viewOf } from "../requests/ReserveFlow.tsx";
 import { dueToday, reservationCardOf, splitReservations } from "../requests/reservationWords.ts";
 import { releasedOf, shopListOf } from "../pro/reservationWords.ts";
+import type { ShopCounts } from "../api/dashboard.ts";
+import { countsReadAt, todosOf } from "../pro/homeWords.ts";
 import {
   boardCardOf,
   boardOf,
@@ -204,6 +207,7 @@ import {
   labMyReservations,
   labShopReservations,
   labCounter,
+  labDashboard,
   labThread,
   labCompose,
   labFind,
@@ -1542,6 +1546,39 @@ const counterBoard = (filter: CounterFilter) => {
     />,
   );
 };
+/** M04 · Accueil (slice 8d) for Maison Awa · Gounghin: its owner's, as handoff 0's F19 and handoff 2's
+ * F12 draw it, and the cashier's, as handoff 3's part 2 F01 does. */
+const homeTab = (children: ReactNode) => (
+  <WithTabs active="accueil" pro>
+    {children}
+  </WithTabs>
+);
+const dashboard = (counts: ShopCounts | null, more: Partial<ComponentProps<typeof Dashboard>> = {}) =>
+  homeTab(
+    <Dashboard
+      header={awaHeader}
+      todos={counts ? todosOf(counts, labDashboard.owner) : null}
+      all
+      refreshed={counts ? countsReadAt(counts.serverTime) : null}
+      onOpen={noop}
+      onAnswer={noop}
+      onBack={noop}
+      {...more}
+    />,
+  );
+const counterHome = (more: Partial<ComponentProps<typeof CounterDashboard>> = {}) =>
+  homeTab(
+    <CounterDashboard
+      header={awaHeader}
+      role={rolesLine(["cashier"])}
+      cards={boardOf(labCounter.board, counterNow, "ready").cards}
+      onOpen={noop}
+      onCounter={noop}
+      onSales={noop}
+      onBack={noop}
+      {...more}
+    />,
+  );
 const handover = (more: Partial<ComponentProps<typeof HandoverForm>> = {}) =>
   sales(
     <HandoverForm
@@ -2662,7 +2699,20 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       <GuestZones onBack={noop} editor={editor(benZones)} busy={false} onSave={noop} />
     </WithTabs>
   ),
-  "M04-rien-a-traiter": () => pro("home", "accueil"),
+  "M04-tableau-de-bord": () => dashboard(labDashboard.drawn),
+  // All five lines (built from components): F19 draws three.
+  "M04-tableau-de-bord-complet": () => dashboard(labDashboard.some),
+  "M04-rien-a-traiter": () => dashboard(labDashboard.nothing),
+  // Built from components: kept offline, the first read stopped or under way, and Finance's.
+  "M04-hors-ligne": () =>
+    dashboard(labDashboard.some, { refreshed: null, stale: { refreshedAt: labDashboard.keptAt, onRetry: noop } }),
+  "M04-indisponible": () => dashboard(null, { failed: { kind: "unavailable", retry: noop } }),
+  "M04-chargement": () => dashboard(null),
+  "M04-finance": () => dashboard(labDashboard.nothing, { all: false, refreshed: null, onAnswer: undefined }),
+  "M04-caissier": () => counterHome(),
+  "M04-caissier-bas": () => atEnd(counterHome()),
+  "M04-caissier-rien": () => counterHome({ cards: [] }),
+  "M04-caissier-hors-ligne": () => counterHome({ stale: { refreshedAt: labDashboard.keptAt, onRetry: noop } }),
   // With slice 5's way to Mes produits, for a role that registers products.
   "M05-aucune-demande": () => (
     <WithTabs active="demandes" pro>
@@ -3229,6 +3279,12 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M03-acces-refuse-demandes": () => (
     <WithTabs active="demandes" pro>
       <AccessDenied header={awaHeader} place={awaPlace} what="requests" role={rolesLine(["finance"])} onBack={noop} />
+    </WithTabs>
+  ),
+  // Offres refused (FQ104's default), as Demandes.
+  "M03-acces-refuse-offres": () => (
+    <WithTabs active="offres" pro>
+      <AccessDenied header={awaHeader} place={awaPlace} what="offers" role={rolesLine(["cashier"])} onBack={noop} />
     </WithTabs>
   ),
   "M20-aucune-boutique": () =>

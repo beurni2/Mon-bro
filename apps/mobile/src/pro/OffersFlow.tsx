@@ -49,6 +49,8 @@ import { ProEmpty, ProWaiting } from "../screens/Pro.tsx";
 import type { Stopped } from "../screens/Register.tsx";
 import { useSession } from "../session/SessionProvider.tsx";
 import { useProContext } from "./context.tsx";
+import { Denied } from "./DeniedFlow.tsx";
+import { useReadOnReturn } from "./fresh.ts";
 import { scopeOf, useProHeader } from "./header.tsx";
 import { currentOffer } from "./leadWords.ts";
 import { COMPOSE_FROM_LEAD, LEAD, LEADS, OFFER_FROM_LEAD, THREAD_FROM_LEAD } from "./LeadsFlow.tsx";
@@ -919,8 +921,8 @@ function pageRefusal(failure: ReturnType<typeof failureOf>, of: "reconfirm" | "w
   return tp("offers.refusals.failedCommand");
 }
 
-/** Offres: the branch's offers for a role holding `answer_requests`; M06 / Aucune offre otherwise,
- * or when there are none. */
+/** Offres: the branch's offers for a role holding `answer_requests`, or M06 / Aucune offre; M03 / Accès
+ * refusé for any other, as Demandes (FQ104's default). */
 export function OffersHome() {
   const { context, active, branchId, allowed } = useAnswering();
   const header = useProHeader(context);
@@ -933,26 +935,28 @@ export function OffersHome() {
     enabled: branchId !== "" && allowed,
   });
   useLost(offers.error);
+  useReadOnReturn(branchId, "offers", allowed);
   const gate = useGate(context, "offers-waiting");
   if (gate || !active) return gate;
+  if (!allowed) return <Denied context={context} active={active} what="offers" />;
   const read = offers.data;
-  const empty = (
-    <ProEmpty
-      tab="offers"
-      header={header}
-      scope={scopeOf(context)}
-      onBack={() => {
-        router.dismissTo("/moi");
-      }}
-      onRequests={() => {
-        router.navigate(LEADS);
-      }}
-      onCatalog={() => {
-        router.push("/pro/offres/catalogue");
-      }}
-    />
-  );
-  if (!allowed || (read && read.data.items.length === 0 && !offers.isError)) return empty;
+  if (read && read.data.items.length === 0 && !offers.isError)
+    return (
+      <ProEmpty
+        tab="offers"
+        header={header}
+        scope={scopeOf(context)}
+        onBack={() => {
+          router.dismissTo("/moi");
+        }}
+        onRequests={() => {
+          router.navigate(LEADS);
+        }}
+        onCatalog={() => {
+          router.push("/pro/offres/catalogue");
+        }}
+      />
+    );
   const now = read?.data.serverTime ?? read?.at ?? new Date(0).toISOString();
   return (
     <OffersList
