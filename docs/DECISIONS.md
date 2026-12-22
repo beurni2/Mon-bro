@@ -816,7 +816,7 @@ Consequences: this slice builds them, tested on real connections (`tests/src/req
 Links: ai §11.1, §16.1; `docs/INVARIANTS.md` T1, T24, T55, T70; ADR-042, ADR-057, ADR-060, ADR-061; FQ96, FQ98; `db/migrations/0041_voice.sql`; `docs/plans/stage-2a-voice.md`.
 Update 2026-12-21 (api lane, `api/st2a-merchant-guidance`): approved by the founder by decision card in the api thread (04:17 UTC, "Merge at 08d0155"), with PR #242 (slice 4), whose card named it.
 
-## ADR-065 · The AI evaluation's run in T24's lock order · 2026-12-22 · proposed
+## ADR-065 · The AI evaluation's run in T24's lock order · 2026-12-22 · approved
 Context: T24 says competing writes take their locks in one order, and ADR-057 asks each slice that locks a new kind of row to ask first. Stage 2A's slice 7a part 2 (`api/st2a-evaluation-run`, migration 0045; `docs/plans/stage-2a-evaluation.md` section 8) adds one: `app.ai_evaluation`, a run of the 750 synthetic cases on `dev`. Two writers lock it: `ops ai-eval`, which asks for a run, joins the one running or ends one of another version, and the worker's `ai.evaluate` job, which reads the next case, or ends the run.
 Decision:
 - **The AI evaluation's run comes after the catalog index job:** … catalog search row, catalog index job, AI evaluation run, participation, finance rows, and the month's AI spending last of all (ADR-061). Nothing locks two runs together.
@@ -828,3 +828,4 @@ Alternatives:
 - **The run read without a lock:** `ops ai-eval` could end a run of another version while the worker finished it, and the last write would win.
 Consequences: this slice builds it, tested in `tests/src/requests/evaluation-run.test.ts`: on two connections, a run ended while a worker's claim or a new ask waits for it stays as it was ended; and in one transaction, two claims reading one case, a run ended while its worker reads, a job lost or dead made again. To undo: revert this slice's PR, whose migration, job and script are the only code that locks this row.
 Links: ai §18.1; `docs/INVARIANTS.md` T1, T24, T55, T68, T69; ADR-047, ADR-057, ADR-061, ADR-062; FQ62, FQ93; `db/migrations/0045_ai_evaluation.sql`; `docs/plans/stage-2a-evaluation.md`.
+Update 2026-12-22 (api lane, `api/st2a-overview-name`): approved by the founder by decision card in the api thread (05:21 UTC, "Merge at 2971564"), with PR #266 (slice 7a part 2), whose card named it.

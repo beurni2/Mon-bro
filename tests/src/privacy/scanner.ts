@@ -971,6 +971,7 @@ const AUDIENCES: Readonly<
   // Studio's staff, through a Studio session: counts, roles and the geography; no buyer, no number.
   studio: {
     StudioOverview: [
+      "viewer_display_name",
       "viewer_roles",
       "localities",
       "active_branches",
@@ -2060,7 +2061,8 @@ export function scanAnswer(
   const inHeaders = headerTexts.map(([header, text]) => [header, sentinelsAt(text)] as const);
   if (inBody.size > 0 || inHeaders.some(([, hits]) => hits.size > 0)) {
     for (const sentinel of sentinels) {
-      if (sentinel.visibleTo.includes(answer.role) && (sentinel.onlyIn?.includes(op.id) ?? true)) continue;
+      const here = (sentinel.onlyIn?.includes(op.id) ?? true) && sentinel.exceptIn?.includes(op.id) !== true;
+      if (here && sentinel.visibleTo.includes(answer.role)) continue;
       const also =
         sentinel.alsoTo === undefined ? [] : "roles" in sentinel.alsoTo ? [sentinel.alsoTo] : sentinel.alsoTo;
       if (also.some((reading) => reading.roles.includes(answer.role) && reading.onlyIn.includes(op.id))) continue;

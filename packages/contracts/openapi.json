@@ -42277,7 +42277,7 @@
       "get": {
         "operationId": "getStudioOverview",
         "summary": "Open Studio's overview",
-        "description": "The operator's roles, the market's shape and the queues' counts (S01). Empty in Stage 0. Studio roles: admin, support, finance.",
+        "description": "The operator's own name and roles, the market's shape and the queues' counts (S01). Empty in Stage 0. Studio roles: admin, support, finance.",
         "x-studio-roles": [
           "admin",
           "support",
@@ -42342,6 +42342,7 @@
                   "pilot": {
                     "summary": "With the fixtures' branches; each queue counts its own list example's items",
                     "value": {
+                      "viewer_display_name": "Ben",
                       "viewer_roles": [
                         "admin",
                         "finance"
@@ -42384,6 +42385,7 @@
                   "ai_spending": {
                     "summary": "Stage 2A: the month's AI spending crossed 80 %, so S01 shows its line",
                     "value": {
+                      "viewer_display_name": "Ben",
                       "viewer_roles": [
                         "admin",
                         "finance"
@@ -43877,6 +43879,7 @@
                       "items": [
                         {
                           "user_id": "usr_founder",
+                          "display_name": "Ben",
                           "phone_suffix": "09",
                           "roles": [
                             "admin",
@@ -62505,7 +62508,7 @@
         }
       },
       "StudioOverview": {
-        "description": "Studio's overview (S01): the operator's roles, the market's shape and the queues. In Stage 0 its counts are zero: \"Aucun dossier à traiter\". From Stage 2A, `ai_spending` once the month's AI spending crossed a threshold, for admin and finance (FQ98).",
+        "description": "Studio's overview (S01): the operator's own name and roles, the market's shape and the queues. In Stage 0 its counts are zero: \"Aucun dossier à traiter\". From Stage 2A, `ai_spending` once the month's AI spending crossed a threshold, for admin and finance (FQ98).",
         "type": "object",
         "required": [
           "viewer_roles",
@@ -62516,6 +62519,10 @@
           "server_time"
         ],
         "properties": {
+          "viewer_display_name": {
+            "type": "string",
+            "description": "The signed-in operator's own name. Absent while the account has none."
+          },
           "viewer_roles": {
             "type": "array",
             "items": {

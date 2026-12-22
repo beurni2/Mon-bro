@@ -1,5 +1,5 @@
-// Studio's overview (the contract's getStudioOverview; S01; spec §19, §32): the operator's roles,
-// the market's shape, the queues and the API's environment (so Studio can say paid joins are
+// Studio's overview (the contract's getStudioOverview; S01; spec §19, §32): the operator's own name and
+// roles, the market's shape, the queues and the API's environment (so Studio can say paid joins are
 // simulated on `dev`, T44), for a Studio session holding a role the operation names. The branches
 // count those in an open zone (slice 4); the verifications queue counts those waiting for Studio's
 // decision (slice 5v); the catalog proposals queue counts the missing products waiting for S02's decision,
@@ -55,7 +55,10 @@ export async function getStudioOverview(
              (SELECT count(*)::int FROM app.thread_message_report WHERE decided_at IS NULL) AS message_reports
       FROM app.locality
     `;
+    const [viewer] = await tx<{ display_name: string | null }[]>`
+      SELECT display_name FROM app.app_user WHERE id = ${actor.kind === "studio" ? actor.userId : null}`;
     return {
+      viewerName: viewer?.display_name ?? undefined,
       counts: { active: counts?.active ?? 0, inactive: counts?.inactive ?? 0 },
       branches: counts?.branches ?? 0,
       verifications: counts?.verifications ?? 0,
@@ -70,6 +73,7 @@ export async function getStudioOverview(
   });
   if ("refusal" in answer) return problem(reply, answer.refusal);
   return send(reply, 200, "studio", "StudioOverview", {
+    viewer_display_name: answer.viewerName,
     viewer_roles: actor.kind === "studio" ? [...actor.roles] : [],
     localities: answer.counts,
     active_branches: answer.branches,
