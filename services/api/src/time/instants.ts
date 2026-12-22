@@ -32,6 +32,11 @@ export function contractInstant(us: bigint): string {
   return new Date(Number(ms)).toISOString();
 }
 
+/** The day of epoch microseconds, `2026-12-01`, in Africa/Ouagadougou's time, which is UTC. */
+export function dayOf(us: bigint): string {
+  return contractInstant(us).slice(0, 10);
+}
+
 /**
  * Epoch microseconds of a contract instant a request sends (`2026-12-31T00:00:00Z`, to the
  * millisecond at most, UTC), or null when it names no real moment: a 30 February or a 24:00 that the

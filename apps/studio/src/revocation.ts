@@ -6,10 +6,11 @@ import { cleanReason, clip, REASON_MAX } from "./command.ts";
 import { photoIdOf, pickEntry, pickPhoto, type PhotoEntry, type PhotoKind } from "./photos.ts";
 
 /** What the revocation's form held: the reason, the replacement chosen ("" for none: the labelled
- * placeholder), and the tick that confirms it. */
+ * placeholder; null when the form asked and nothing was chosen, as after a replacement refused), and
+ * the tick that confirms it. */
 export interface RevokeTyped {
   readonly reason: string;
-  readonly replacement: string;
+  readonly replacement: string | null;
   readonly confirmed: boolean;
 }
 
@@ -22,13 +23,14 @@ export interface RevokeBody {
 
 /** What the form sent: the reason kept to a little more than the contract takes, so a reason too
  * long is refused as such rather than cut; a replacement only as an image's id, anything else kept
- * as sent so it's refused. */
+ * as sent so it's refused; none sent by a form that offered the choice (`asked`) is no choice, never
+ * the labelled placeholder. */
 export function revokeTypedOf(fields: Readonly<Record<string, unknown>>): RevokeTyped {
   const reason = fields["reason"];
   const replacement = fields["replacement"];
   return {
     reason: typeof reason === "string" ? clip(reason, REASON_MAX + 100) : "",
-    replacement: typeof replacement === "string" ? clip(replacement, 100) : "",
+    replacement: typeof replacement === "string" ? clip(replacement, 100) : fields["asked"] === "yes" ? null : "",
     confirmed: fields["confirm"] === "yes",
   };
 }

@@ -70,7 +70,7 @@ export const people = {
   awaOwner: { id: "usr_maison_awa_owner", phone: "+22600000003", phone_suffix: "03" },
   awaCashier: { id: "usr_boutique_awa_cashier", phone: "+22600000004", phone_suffix: "04" },
   awaInvitee: { id: "usr_maison_awa_invitee", phone: "+22600000005", phone_suffix: "05" },
-  founder: { id: "usr_founder", phone: "+22600000009", phone_suffix: "09" },
+  founder: { id: "usr_founder", phone: "+22600000009", phone_suffix: "09", display_name: "Ben" },
 } as const;
 
 export const categories = {

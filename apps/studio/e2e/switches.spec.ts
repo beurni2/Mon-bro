@@ -797,10 +797,8 @@ test("the overview's paid-joins panel, for administrators: simulated on dev, clo
 }) => {
   await open(page, context, "/");
   const dev = page.getByRole("region", { name: "Participations payantes simulées désactivées" });
-  await expect(dev).toContainText(
-    /Partenaire\ssimulé\s·\stransactions\sde\stest\suniquement\.\s*Contrôles\s·\sParamètres/u,
-  );
-  await expect(page.getByRole("link", { name: "Voir les interrupteurs" })).toHaveAttribute(
+  await expect(dev).toContainText(/Partenaire\ssimulé\s·\stransactions\sde\stest\suniquement\./u);
+  await expect(dev.getByRole("link", { name: "Voir les interrupteurs" })).toHaveAttribute(
     "href",
     "/parametres/interrupteurs",
   );

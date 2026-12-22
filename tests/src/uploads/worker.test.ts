@@ -9,6 +9,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import {
   fakeEmbedding,
+  fakeLanguage,
   ARRIVAL_GRACE_MS,
   backoffMs,
   claimJob,
@@ -37,7 +38,13 @@ const kit = makeKit();
 const places = new Places(kit);
 const logs: string[] = [];
 const log = { write: (line: string) => void logs.push(line) };
-const deps: WorkerDeps = { sql: kit.sql, clock: kit.clock, storage: kit.storage, embedding: fakeEmbedding() };
+const deps: WorkerDeps = {
+  sql: kit.sql,
+  clock: kit.clock,
+  storage: kit.storage,
+  language: fakeLanguage(),
+  embedding: fakeEmbedding(),
+};
 let boutique: Shop;
 let ownerAccess = "";
 let signedAt = 0n;

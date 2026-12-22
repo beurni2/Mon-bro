@@ -518,7 +518,6 @@ export function BuyerThreadScreen() {
               () => {
                 setReported(null);
               },
-              true,
             )
           : null
       }

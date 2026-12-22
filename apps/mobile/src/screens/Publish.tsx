@@ -351,7 +351,6 @@ export function ZoneChoice(props: ZoneChoiceProps) {
           onSearch={props.onSearch}
           stopped={props.othersStopped}
           id="publish"
-          labelled
           listInCard={listInCard}
         />
       )}

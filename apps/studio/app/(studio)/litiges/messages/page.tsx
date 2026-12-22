@@ -1,6 +1,6 @@
-// S04 / Messages signalés: the reported messages' queue (spec §19; ux §19; T9, T13), built from
-// S04 / Avis signalés' components until its frames come (no frame yet: "built from components"), in
-// the contract's order (the oldest open first). It opens on
+// S04 / Messages signalés: the reported messages' queue (spec §19; ux §19; T9, T13), one card a
+// report, as handoff 4's part 8 draws it (F27, F28), in the contract's order (the oldest open first).
+// It opens on
 // "À examiner", with "Décidés" and "Tous" (`?etat=decided`, `?etat=tous`); the contract lists reported
 // messages by state alone. Each report: the message as it was when reported, cut to one line (its
 // page shows it whole), the message's reference, which its other reports share, since a decision
@@ -34,6 +34,7 @@ import { excerpt, reasonWords } from "../../../../src/review-reports.ts";
 import { t } from "../../../../src/strings.ts";
 import { environmentBadge, viewerRoles } from "../../../../src/viewer.ts";
 import { Icon } from "../../../icons.tsx";
+import { CircleCard } from "../../circle-card.tsx";
 import { PageHead } from "../../head.tsx";
 import { Refused } from "../../refused.tsx";
 import { StatusPanel } from "../../status.tsx";
@@ -138,7 +139,7 @@ export default async function MessageReportQueuePage({
   return (
     <>
       <PageHead section={section} badge={badge} title={title}>
-        {page.items.length === 0 ? null : <p className="secondary">{refreshed}</p>}
+        <p className="secondary">{refreshed}</p>
       </PageHead>
       <nav aria-labelledby="by-state" className="filter-set">
         <p id="by-state" className="secondary">
@@ -160,78 +161,39 @@ export default async function MessageReportQueuePage({
           ))}
         </ul>
       </nav>
-      {page.items.length === 0 ? (
-        !filtered ? (
-          <section className="card neutral" aria-labelledby="empty">
-            <div className="with-circle">
-              <span className="circle">
-                <Icon name="check" />
-              </span>
-              <h2 id="empty" className="card-lead">
-                {t("messages.queue.emptyTitle")}
-              </h2>
-            </div>
-            <p>{t("messages.queue.empty")}</p>
-            <p className="secondary">{refreshed}</p>
-          </section>
-        ) : (
-          <section className="card neutral" aria-labelledby="empty">
-            <div className="with-circle">
-              <span className="circle">
-                <Icon name="filter" />
-              </span>
-              <h2 id="empty" className="card-lead">
-                {t("messages.queue.filteredTitle")}
-              </h2>
-            </div>
-            <p>{t("messages.queue.filtered")}</p>
-            <p className="secondary">{refreshed}</p>
-            <Link className="link-button" href={queueHref(DEFAULT_MESSAGE_FILTER)} prefetch={false}>
-              {t("messages.queue.clear")}
-              <Icon name="chevron" />
-            </Link>
-          </section>
-        )
-      ) : (
-        // The roles keep the table's meaning for assistive technology when it stacks below 960
-        // points (globals.css).
-        <table className="datatable" role="table">
-          <caption className="visually-hidden">
-            {filtered ? t("messages.queue.captionFiltered") : t("messages.queue.caption")}
-          </caption>
-          <thead role="rowgroup">
-            <tr role="row">
-              {(["colMessage", "colReport", "colSince"] as const).map((column) => (
-                <th key={column} scope="col" role="columnheader">
-                  {t(`messages.queue.${column}`)}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody role="rowgroup">
-            {page.items.map((item) => (
-              <tr key={item.id} role="row">
-                <th scope="row" role="rowheader">
-                  <span className="strong block">{excerpt(item.body)}</span>
-                  <span className="secondary cell-line">
-                    {t("messages.queue.line", { message: item.messageId, branch: item.branch.name })}
-                  </span>
-                  <span className="secondary cell-line">{authorWords(item.author)}</span>
-                </th>
-                <td role="cell" data-label={t("messages.queue.colReport")}>
-                  <span className="cell-line">
-                    {item.note === null
-                      ? reasonWords(item.reason)
-                      : t("messages.queue.reasonLine", { reason: reasonWords(item.reason), note: excerpt(item.note) })}
-                  </span>
-                  <span className="secondary cell-line">{reporterWords(item.reportedBy)}</span>
-                </td>
-                <td role="cell" data-label={t("messages.queue.colSince")}>
-                  <span className="cell-line">{when(item.receivedAt)}</span>
-                  {item.decision === null ? null : (
-                    <span className="secondary cell-line">{messageOutcomeWords(item.decision.outcome)}</span>
-                  )}
-                  <Link className="secondary-button" href={reportHref(item.id, filter)} prefetch={false}>
+      {page.items.length > 0 ? (
+        <ul
+          className="report-rows"
+          aria-label={filtered ? t("messages.queue.captionFiltered") : t("messages.queue.caption")}
+        >
+          {page.items.map((item) => (
+            <li key={item.id} className="card report-row">
+              <div className="stack">
+                <h2 className="card-lead">{excerpt(item.body)}</h2>
+                <p className="secondary">
+                  {t("messages.queue.line", { message: item.messageId, branch: item.branch.name })}
+                </p>
+                <p className="secondary">{authorWords(item.author)}</p>
+              </div>
+              <div className="stack">
+                <p>
+                  {item.note === null
+                    ? reasonWords(item.reason)
+                    : t("messages.queue.reasonLine", { reason: reasonWords(item.reason), note: excerpt(item.note) })}
+                </p>
+                <p className="secondary">
+                  {t("messages.queue.reporterLine", {
+                    reporter: reporterWords(item.reportedBy),
+                    when: when(item.receivedAt),
+                  })}
+                </p>
+              </div>
+              <div className="stack">
+                <p className="badge">
+                  {item.decision === null ? t("messages.queue.open") : messageOutcomeWords(item.decision.outcome)}
+                </p>
+                <Link className="link-button centred-link" href={reportHref(item.id, filter)} prefetch={false}>
+                  <span>
                     {item.decision === null ? t("messages.queue.examine") : t("messages.queue.view")}
                     <span className="visually-hidden">
                       {" "}
@@ -239,12 +201,23 @@ export default async function MessageReportQueuePage({
                         ? t("messages.queue.ofMessage", { message: item.messageId, when: when(item.receivedAt) })
                         : t("messages.queue.onMessage", { message: item.messageId, when: when(item.receivedAt) })}
                     </span>
-                  </Link>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+                  </span>
+                </Link>
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : filtered ? (
+        <CircleCard id="empty" icon="filter" tone="neutral" title={t("messages.queue.filteredTitle")}>
+          <p>{t("messages.queue.filtered")}</p>
+          <Link className="secondary-button" href={queueHref(DEFAULT_MESSAGE_FILTER)} prefetch={false}>
+            {t("messages.queue.clear")}
+          </Link>
+        </CircleCard>
+      ) : (
+        <CircleCard id="empty" icon="check" tone="neutral" title={t("messages.queue.emptyTitle")}>
+          <p>{t("messages.queue.empty")}</p>
+        </CircleCard>
       )}
       {page.next === null && cursor === null ? null : (
         <nav className="actions-row" aria-label={t("messages.queue.pages")}>

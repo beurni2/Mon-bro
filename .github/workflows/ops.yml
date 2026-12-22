@@ -8,7 +8,8 @@
 # secrets, from the GitHub environment `dev`, which lets only main use them. A deploy is one
 # script per app, so that its job holds only that app's deploy token (slice 8c,
 # docs/plans/stage-0-deploy.md); deploy-dev.yml runs migrate, the three deploys and supabase-probe
-# in jobs like these on every push to main. Every job first asks GitHub that the run's commit is
+# in jobs like these on every push to main, and ai-eval.yml its one script, whose hour's wait would
+# hold the deploys. Every job first asks GitHub that the run's commit is
 # still main's head and that its ci run passed (deploy_dev_steps.py check-commit), so a re-run of
 # an older run, or a run before ci has passed, changes nothing; and every step before the
 # script's has a limit of its own (ops_steps_test.py's DeployLimitsTest adds them up).
@@ -31,6 +32,7 @@ on:
           - keys
           - test-codes
           - storage
+          - ai-keys
           - staff
           - deploy-api
           - deploy-studio
@@ -419,6 +421,48 @@ jobs:
         env:
           SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          FLY_API_TOKEN_API: ${{ secrets.FLY_API_TOKEN_API }}
+        run: python3 tools/ci/ops_steps.py run
+
+  ai-keys:
+    name: ai-keys
+    if: inputs.script == 'ai-keys'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: dev
+    permissions:
+      contents: read
+      actions: read  # check-commit's look at ci's runs
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        timeout-minutes: 5
+        with:
+          persist-credentials: false
+      - run: python3 tools/ci/ops_steps.py check
+        timeout-minutes: 2
+      # Main's head (deploy_dev_steps.py says when it isn't asked) and its ci run passed: never an
+      # older commit's re-run, nor a commit ci hasn't passed.
+      - name: check-commit
+        timeout-minutes: 6
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/deploy_dev_steps.py check-commit
+      # Node's major is tools/ci/toolchain.py's NODE_MAJOR; setup-pnpm fails if they differ.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        timeout-minutes: 5
+        with:
+          node-version: '26'
+          package-manager-cache: false
+      - run: python3 tools/ci/ci_steps.py setup-pnpm
+        timeout-minutes: 5
+      - run: python3 tools/ci/ci_steps.py install
+        timeout-minutes: 10
+      - run: python3 tools/ci/ops_steps.py setup-flyctl
+        timeout-minutes: 5
+      - name: ai-keys
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_AI_TOKEN: ${{ secrets.CLOUDFLARE_AI_TOKEN }}
           FLY_API_TOKEN_API: ${{ secrets.FLY_API_TOKEN_API }}
         run: python3 tools/ci/ops_steps.py run
 

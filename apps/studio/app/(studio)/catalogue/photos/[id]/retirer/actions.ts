@@ -13,7 +13,7 @@ import { revokeTypedOf } from "../../../../../../src/revocation.ts";
 import { endSession } from "../../../../../../src/sign-out.ts";
 import { fromForm, revoke, stateOf, versionOf, type RevokeState } from "./steps.ts";
 
-const FIELDS = ["reason", "replacement", "confirm"] as const;
+const FIELDS = ["reason", "replacement", "asked", "confirm"] as const;
 
 export async function revokeStep(previous: unknown, form: FormData): Promise<RevokeState> {
   const image = photoIdOf(form.get("image"));

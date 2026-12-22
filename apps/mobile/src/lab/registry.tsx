@@ -137,6 +137,7 @@ import {
   proposedName,
   type ProposalActions,
   type RegistrationShown,
+  type VariantShown,
 } from "../pro/proposalWords.ts";
 import {
   ProductChanges,
@@ -169,7 +170,7 @@ import {
   packWord,
   proposalStatusWord,
   recordedBy,
-  variantLine,
+  variantHead,
 } from "../pro/catalogWords.ts";
 import { SignInCode, type SignInCodeProps } from "../screens/SignInCode.tsx";
 import { SignInNumber, type SignInNumberProps } from "../screens/SignInNumber.tsx";
@@ -207,7 +208,7 @@ import { cardOf } from "../pro/ProductsFlow.tsx";
 import { answerable, conversable, leadCardOf, leadPageOf } from "../pro/leadWords.ts";
 import type { LeadDetail, OwnLead, OwnOffer } from "../api/leads.ts";
 import type { ShopReservation } from "../api/reservations.ts";
-import { Lead, Leads } from "../screens/Leads.tsx";
+import { Lead, Leads, LeadsHead } from "../screens/Leads.tsx";
 import {
   OfferCompose,
   OfferPage,
@@ -377,33 +378,29 @@ const shop = (children: ReactNode) => (
 
 /** M07 and M11 for Maison Awa · Gounghin (slice 6), as handoff 1's F33 to F39 and handoff 2's F15
  * and F16 draw them. */
-const offers = (children: ReactNode) => (
-  <WithTabs active="offres" pro>
-    {children}
-  </WithTabs>
-);
 const awaPlace = tp("scope", { business: fixtures.pro.business, branch: fixtures.pro.branch });
 /** Every M07 frame names the role under the header: "Rôle · Responsable". */
 const awaManager = rolesLine(["manager"]);
 const rizResult: ResultItem = {
   id: labCatalog.riz.id,
-  product: labCatalog.riz.product_name,
-  line: variantLine(labCatalog.riz),
+  ...variantHead(labCatalog.riz),
   brand: { label: tp("catalog.brand"), value: labCatalog.riz.brand },
   pack: capitalized(packWord(labCatalog.riz.pack)),
-  stocked: false,
+  stocked: true,
 };
 const mine = labCatalog.mine.map((one) => ({ ...one, status: proposalStatusWord(one.status) }));
-const search = (atFoot: boolean) =>
-  offers(
+/** F23 of handoff 4's part 6: the shared catalogue, opened from the stock. */
+const sharedCatalog = () =>
+  shop(
     <CatalogSearch
       header={awaHeader}
+      role={awaManager}
       words={labCatalog.riz.product_name}
       onWords={noop}
       state={{ kind: "results", items: [rizResult] }}
       onChoose={noop}
       onNotFound={noop}
-      proposals={atFoot ? mine : null}
+      proposals={mine}
       onProposal={noop}
     />,
   );
@@ -461,7 +458,7 @@ const leadsList = (items: readonly OwnLead[], offline = false) =>
       header={awaHeader}
       role={vente}
       zone={fixtures.pro.branch}
-      items={items.map((one) => leadCardOf(one, labLeads.registrations, labLeads.serverTime))}
+      items={items.map((one) => leadCardOf(one, labLeads.serverTime))}
       stale={offline ? { refreshedAt: labLeads.serverTime, onRetry: noop } : null}
       onOpen={noop}
       offline={offline}
@@ -498,6 +495,7 @@ const offerCompose = (fields: OfferFields, errors: OfferErrors = {}, guide?: Com
       view={composeOf(labLeads.open, labLeads.registrations, labOffers.stock, fields, [], labNow)}
       fields={fields}
       errors={errors}
+      refused={Object.keys(errors).length > 0}
       attempt={0}
       open={null}
       onOpen={noop}
@@ -617,6 +615,8 @@ const offerPage = (
       onWithdraw={noop}
       onKeep={noop}
       onLeads={noop}
+      // As OfferPageFlow gives it: an offer that ended has its thread only once one was opened.
+      onConversation={offer.state === "ended" ? undefined : noop}
       offline={false}
     />,
   );
@@ -669,7 +669,7 @@ const productSearch = (none: boolean, brands: "closed" | "open" | "failed" = "cl
       onChangeSearch={noop}
     />,
   );
-/** F06, or F06 with the condition chosen already in Mes produits (built from components). */
+/** F06, or handoff 4's part 6 R06: the condition chosen already in Mes produits. */
 const variantCheck = (held: boolean) =>
   shop(
     <VariantCheck
@@ -686,6 +686,7 @@ const variantCheck = (held: boolean) =>
       availability="unknown"
       onAvailability={noop}
       held={held}
+      onProducts={noop}
       gone={false}
       onConfirm={noop}
     />,
@@ -752,14 +753,19 @@ const proposalTimes = (proposal: OwnProposal) => ({
 });
 const polosName = labProposals.polos;
 /** A proposal in one of its states, built by the flow's own `proposalViewOf` (F15's components). */
-const proposalView = (proposal: OwnProposal, actions: Omit<ProposalActions, "onProducts">, shown?: RegistrationShown) =>
+const proposalView = (
+  proposal: OwnProposal,
+  actions: Omit<ProposalActions, "onProducts">,
+  shown?: RegistrationShown,
+  became?: VariantShown,
+) =>
   shop(
     <ProposalView
       header={awaHeader}
       role={awaManager}
       place={awaPlace}
       {...proposalTimes(proposal)}
-      {...proposalViewOf(proposal, shown, { onProducts: noop, ...actions }, polosName)}
+      {...proposalViewOf(proposal, shown, { onProducts: noop, ...actions }, polosName, became)}
     />,
   );
 const registered = labProposals.registered;
@@ -779,11 +785,16 @@ const shortLines = stockLines.map((line) =>
     ? { ...line, onHand: labUncovered.counts.on_hand, free: 0, uncovered: labUncovered.counts.uncovered }
     : line,
 );
+const stock = (lines: typeof stockLines) =>
+  shop(
+    <StockList header={awaHeader} role={awaManager} place={awaPlace} lines={lines} onLine={noop} onCatalog={noop} />,
+  );
 /** The TV's new line: the catalog allows it used too, and the branch holds none used yet. */
 const history = (offline: boolean) =>
   shop(
     <StockHistory
       header={awaHeader}
+      role={awaManager}
       label={labCatalog.tv.label}
       condition={conditionWord("new")}
       place={awaPlace}
@@ -794,9 +805,28 @@ const history = (offline: boolean) =>
       onGap={noop}
       onCountOther={{ condition: "used", onPress: noop }}
       offline={offline}
-      stale={offline ? { refreshedAt: labServerTime, onRetry: noop } : null}
+      // F30 of part 6: read at 09:30.
+      stale={offline ? { refreshedAt: "2026-12-02T09:30:00.000Z", onRetry: noop } : null}
     />,
   );
+
+/** Part 6's F34: that line with two reserved units missing. */
+const historyShort = shop(
+  <StockHistory
+    header={awaHeader}
+    role={awaManager}
+    label={labCatalog.tv.label}
+    condition={conditionWord("new")}
+    place={awaPlace}
+    counts={labUncovered.counts}
+    movements={labUncovered.movements.map(movementItem)}
+    now={labServerTime}
+    onCount={noop}
+    onGap={noop}
+    offline={false}
+    stale={null}
+  />,
+);
 
 /** M20 by state (handoff 2's D3, F18). */
 const noShop = (state: NoShop, header: ReactNode) =>
@@ -869,15 +899,18 @@ const branchStepWith = (more: Partial<Parameters<typeof BranchStep>[0]> = {}) =>
   />
 );
 const branchStep = branchStepWith();
+/** Step 2 once the branch is saved: its place kept, the dock naming it. */
+const keptPlace = { kept: { city: ouagadougou.name, zone: fixtures.cityZones[0].name }, place: awaPlace };
 /** Step 2 again from F23, the branch saved: the photo refused by the server's check. */
 const photoRefused = branchStepWith({
-  kept: { city: ouagadougou.name, zone: fixtures.cityZones[0].name },
+  ...keptPlace,
   photo: photoCard("none", "unreadable"),
 });
-/** Step 2 again from F23, the last submission asking for the documents: one chosen, one still needed. */
+/** Step 2 again from F23, the last submission asking for the documents: the photo and one document
+ * chosen, one still needed (handoff 4's part 6, F02). */
 const piecesAsked = branchStepWith({
-  kept: { city: ouagadougou.name, zone: fixtures.cityZones[0].name },
-  photo: photoCard("saved"),
+  ...keptPlace,
+  photo: photoCard("chosen"),
   documents: [
     { kind: "identity_document", chosen: true, onPick: noop, onRemove: noop },
     { kind: "branch_document", chosen: false, error: "needed", onPick: noop, onRemove: noop },
@@ -1629,6 +1662,7 @@ const receiptForm = (more: Partial<ReviewFormProps> = {}): ReviewFormProps => ({
   textError: null,
   attempt: 0,
   notice: null,
+  held: false,
   busy: false,
   offline: false,
   onPublish: noop,
@@ -1696,7 +1730,7 @@ type LabReport = {
   doubt?: boolean;
   failures?: Parameters<typeof reportView>[3];
 };
-const labReport = (words: ReportWords, state: LabReport = {}, retryAlone = false) => {
+const labReport = (words: ReportWords, state: LabReport = {}) => {
   const flow: ReportFlow = {
     reported: state.reported ?? [],
     thanked: state.thanked ?? null,
@@ -1711,7 +1745,7 @@ const labReport = (words: ReportWords, state: LabReport = {}, retryAlone = false
     cancel: noop,
     submit: () => Promise.resolve(null),
   };
-  return reportView(flow, words, true, state.failures ?? {}, noop, noop, retryAlone);
+  return reportView(flow, words, true, state.failures ?? {}, noop, noop);
 };
 const buyerThread = (
   lines: readonly ThreadLine[] | null,
@@ -1755,7 +1789,7 @@ const buyerThread = (
             : null
         }
         stopped={more.stopped ?? null}
-        report={ready && lines ? labReport(buyerReportWords(), more.report, true) : null}
+        report={ready && lines ? labReport(buyerReportWords(), more.report) : null}
         backToRequest={ready && more.byThread ? { label: tb("thread.backRequest"), onPress: noop } : null}
       />
     </WithTabs>
@@ -1926,7 +1960,10 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     <InactiveStep onBack={noop} city={bobo.name} openCity={ouagadougou.name} onPick={noop} onBrowse={noop} />
   ),
   "B03-aucune-zone": () => zonesStep({ selected: [], none: true }),
-  "B03-hors-ligne": () => zonesStep({ zones: null, shown: [], stopped: { kind: "offline", retry: noop } }),
+  "B03-hors-ligne": () =>
+    zonesStep({ zones: null, shown: [], stopped: { kind: "offline", retry: noop }, offline: true }),
+  "B03-service-indisponible": () =>
+    zonesStep({ zones: null, shown: [], stopped: { kind: "unavailable", retry: noop } }),
   "B04-peu-d-offres": () => home(),
   "B04-peu-d-offres-bas": () => atEnd(home()),
   "B04-donnees-anciennes": () => home(true),
@@ -2303,7 +2340,8 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       receiptPage(labReceipt.purchase, labReceipt.readAt, {
         ratings: labReceipt.ratings,
         text: labReceipt.text,
-        notice: tb("receipt.review.unconfirmed"),
+        notice: { text: tb("receipt.review.unconfirmed"), wait: true },
+        held: true,
       }),
     ),
   "B24-avis-deja-donne": () => receiptPage(labReceipt.reviewed, labReceipt.reviewedAt),
@@ -2312,13 +2350,17 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B24-avis-reponse": () => atEnd(receiptPage(labReceipt.answered, labReceipt.answeredAt)),
   "B24-sans-avis": () => atEnd(receiptPage(labReceipt.notReviewable, labReceipt.readAt)),
   "B24-paye-avec-frais": () => receiptPage(labReceipt.withFees, labReceipt.readAt),
+  "B24-frais-libelle-long": () => receiptPage(labReceipt.withLongFee, labReceipt.readAt),
   "B24-chargement": () => receiptPage(null, labReceipt.readAt, {}, { kind: "loading" }),
-  "B24-hors-connexion": () => receiptPage(null, labReceipt.readAt, {}, { kind: "offline" }),
+  "B24-hors-connexion": () => receiptPage(null, labReceipt.readAt, {}, { kind: "offline", onRetry: noop }),
   "B24-hors-connexion-lu": () =>
-    receiptPage(labReceipt.purchase, labReceipt.readAt, { ratings: labReceipt.ratings, offline: true }, null, {
-      reason: "offline",
-      refreshedAt: refreshedOf(labReceipt.readAt),
-    }),
+    receiptPage(
+      labReceipt.purchase,
+      labReceipt.readAt,
+      { ratings: labReceipt.ratings, text: labReceipt.text, offline: true },
+      null,
+      { reason: "offline", refreshedAt: refreshedOf(labReceipt.readAt), onRetry: noop },
+    ),
   "B24-erreur": () => receiptPage(null, labReceipt.readAt, {}, { kind: "failed", onRetry: noop }),
   "B24-introuvable": () => receiptPage(null, labReceipt.readAt),
   "B22-mes-reservations": () => myReservations(labMyReservations.due, labMyReservations.now),
@@ -2413,7 +2455,9 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B29-mes-zones": () => overview({}),
   "B29-modifier-mes-zones": () =>
     overview({ editor: editor([...benZones, "zone_ouaga_2000"]), zones: withOuaga2000, pending: true }),
-  "B29-zone-archivee": () => overview({ archived: "Ouaga 2000 n’est plus proposée." }),
+  // F25: Pissy archived, the two zones still open kept.
+  "B29-zone-archivee": () =>
+    overview({ archived: "Pissy n’est plus proposée.", zones: fixtures.zones.filter((zone) => zone !== "Pissy") }),
   "B29-modifications-non-enregistrees": () => (
     <WithTabs active="moi">
       <LeaveQuestion
@@ -2440,13 +2484,20 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   // With slice 5's way to Mes produits, for a role that registers products.
   "M05-aucune-demande": () => (
     <WithTabs active="demandes" pro>
-      <ProEmpty tab="requests" scope={fixtures.pro} onBack={noop} onRequests={noop} onProducts={noop} />
+      <ProEmpty
+        tab="requests"
+        scope={fixtures.pro}
+        head={<LeadsHead role={vente} zone={fixtures.pro.branch} />}
+        onBack={noop}
+        onRequests={noop}
+        onProducts={noop}
+      />
     </WithTabs>
   ),
   "M05-liste": () => leadsList(labLeads.list),
   "M05-liste-etats": () => leadsList(labLeads.states),
   "M05-liste-etats-bas": () => atEnd(leadsList(labLeads.states)),
-  "M05-liste-hors-ligne": () => leadsList(labLeads.list, true),
+  "M05-liste-hors-ligne": () => leadsList(labLeads.states.slice(0, 1), true),
   "M05-detail": () => leadPage(labLeads.open, null),
   "M05-detail-bas": () => atEnd(leadPage(labLeads.open, null)),
   "M05-a-reconfirmer": () => leadPage(labLeads.reconfirm, labLeads.offerToReconfirm),
@@ -2464,7 +2515,8 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   ),
   "M06-redaction": () => offerCompose(labOffers.fields),
   "M06-redaction-bas": () => atEnd(offerCompose(labOffers.fields)),
-  "M06-redaction-erreurs": () => atEnd(offerCompose(unfilled, unfilledErrors)),
+  "M06-redaction-erreurs": () => offerCompose(unfilled, unfilledErrors),
+  "M06-redaction-erreurs-bas": () => atEnd(offerCompose(unfilled, unfilledErrors)),
   "M06-apercu-acheteur": () => offerPreview(),
   "M06-apercu-acheteur-bas": () => atEnd(offerPreview()),
   "M06-offre-envoyee": () =>
@@ -2472,9 +2524,9 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M06-a-reconfirmer": () => offerPage(labLeads.offerToReconfirm, labLeads.reconfirm),
   "M06-a-reconfirmer-bas": () => atEnd(offerPage(labLeads.offerToReconfirm, labLeads.reconfirm)),
   "M06-refusee": () => offerPage(labOffers.declined, labLeads.answered),
-  "M06-retrait-a-confirmer": () => atEnd(offerPage(labLeads.offer, labLeads.answered, { asking: true })),
+  "M06-retrait-a-confirmer": () => offerPage(labLeads.offer, labLeads.answered, { asking: true }),
   "M06-offre-retiree": () => offerPage(labOffers.withdrawn, labLeads.answered),
-  "M06-offre-expiree": () => offerPage(labOffers.expired, labLeads.answered),
+  "M06-offre-expiree": () => offerPage(labOffers.expired, labOffers.expiredLead),
   "M06-offres": () => offersList(),
   "M06-conversation": () => proThread(labThread.answered),
   "M06-conversation-bas": () => atEnd(proThread(labThread.answered)),
@@ -2497,9 +2549,8 @@ export const REGISTRY: Record<string, () => ReactNode> = {
         failures: { proStopped: { kind: "unavailable", retry: noop } },
       }),
     ),
-  // Stage 1's shared catalog stays for M11's stock count until slice 3b (search(true): Mes
-  // propositions at its foot).
-  "M07-catalogue-partage": () => atEnd(search(true)),
+  "M07-catalogue-partage": () => sharedCatalog(),
+  "M07-catalogue-partage-bas": () => atEnd(sharedCatalog()),
   "M07-mes-produits": () => products(false),
   "M07-mes-produits-bas": () => atEnd(products(false)),
   "M07-mes-produits-hors-connexion": () => products(true),
@@ -2528,8 +2579,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M07-guidage-indisponible": () => productSearch(false, "closed", true),
   "M07-aucun-resultat": () => productSearch(true),
   "M07-variante-et-etat": () => variantCheck(false),
-  // At its foot, where the held condition's line sits under the availability rows.
-  "M07-variante-deja-enregistree": () => atEnd(variantCheck(true)),
+  "M07-variante-deja-enregistree": () => variantCheck(true),
   "M07-verifier-la-selection": () =>
     shop(
       <SelectionReview
@@ -2624,7 +2674,9 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       },
     ),
   "M07-ma-proposition": () => proposalView(labProposals.answered, { onWithdraw: noop }),
-  "M07-proposition-non-enregistree": () => proposalView(labProposals.unregistered, { onChoose: noop }),
+  "M07-ma-proposition-bas": () => atEnd(proposalView(labProposals.answered, { onWithdraw: noop })),
+  "M07-proposition-non-enregistree": () =>
+    proposalView(labProposals.unregistered, { onChoose: noop }, undefined, cardOf(registered.variant)),
   "M07-proposition-rejetee": () => proposalView(labProposals.rejected, { onAgain: noop }),
   "M07-proposition-retiree": () => proposalView(labProposals.withdrawn, { onAgain: noop }),
   "M07-retirer-proposition": () =>
@@ -2638,35 +2690,32 @@ export const REGISTRY: Record<string, () => ReactNode> = {
         onKeep={noop}
       />,
     ),
-  "M11-aucun-article": () =>
-    shop(<StockList header={awaHeader} place={awaPlace} lines={[]} onLine={noop} onCatalog={noop} />),
-  "M11-stock": () =>
-    shop(<StockList header={awaHeader} place={awaPlace} lines={stockLines} onLine={noop} onCatalog={noop} />),
-  "M11-stock-manquant": () =>
-    shop(<StockList header={awaHeader} place={awaPlace} lines={shortLines} onLine={noop} onCatalog={noop} />),
+  "M07-retirer-proposition-sans-reponse": () =>
+    shop(
+      <ProposalWithdraw
+        header={awaHeader}
+        role={awaManager}
+        place={awaPlace}
+        product={proposedName(labProposals.submitted.proposed)}
+        stopped={{ kind: "unavailable", retry: noop, nothingKept: true }}
+        onConfirm={noop}
+        onKeep={noop}
+      />,
+    ),
+  "M11-aucun-article": () => stock([]),
+  "M11-stock": () => stock(stockLines),
+  "M11-stock-manquant": () => stock(shortLines),
   "M11-historique": () => history(false),
   "M11-historique-bas": () => atEnd(history(false)),
   "M11-hors-connexion": () => history(true),
-  "M11-historique-manquant": () =>
-    shop(
-      <StockHistory
-        header={awaHeader}
-        label={labCatalog.tv.label}
-        condition={conditionWord("new")}
-        place={awaPlace}
-        counts={labUncovered.counts}
-        movements={labUncovered.movements.map(movementItem)}
-        now={labServerTime}
-        onCount={noop}
-        onGap={noop}
-        offline={false}
-        stale={null}
-      />,
-    ),
+  "M11-hors-connexion-bas": () => atEnd(history(true)),
+  "M11-historique-manquant": () => historyShort,
+  "M11-historique-manquant-bas": () => atEnd(historyShort),
   "M11-comptage": () =>
     shop(
       <StockCount
         header={awaHeader}
+        role={awaManager}
         label={labCatalog.tv.label}
         condition={conditionWord("new")}
         place={awaPlace}
@@ -2678,22 +2727,24 @@ export const REGISTRY: Record<string, () => ReactNode> = {
         onSave={noop}
       />,
     ),
-  // A count of an article held in neither condition, which the catalog allows new and used: saved
-  // before one is chosen (src/pro/StockFlow.tsx `CountChoice`).
+  // A count of an article held in neither condition, which the catalog allows new and used, before
+  // one is chosen (src/pro/StockFlow.tsx `CountChoice`; part 6's F32).
   "M11-comptage-etat": () =>
     shop(
       <StockCount
         header={awaHeader}
-        label={labCatalog.unheld.label}
+        role={awaManager}
+        label={labProducts.cards.hisense.title}
+        product={cardOf(labProducts.cards.hisense)}
+        unstocked
         choice={{
           options: (["new", "used"] as const).map((value) => ({ value, label: conditionWord(value) })),
           value: null,
           onChoose: noop,
-          error: tp("stock.errors.chooseCondition"),
         }}
         place={awaPlace}
         counts={null}
-        counted="3"
+        counted=""
         onCounted={noop}
         note=""
         onNote={noop}
@@ -2704,6 +2755,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     shop(
       <StockGap
         header={awaHeader}
+        role={awaManager}
         label={labCatalog.tv.label}
         condition={conditionWord("new")}
         place={awaPlace}
@@ -2716,30 +2768,29 @@ export const REGISTRY: Record<string, () => ReactNode> = {
         onSave={noop}
       />,
     ),
-  // A count refused because Studio merged its reference meanwhile: the reference it became, and a way
-  // to it (src/pro/StockFlow.tsx `successorOf`).
+  // A count refused because Studio merged its reference meanwhile: the reference it became, and the
+  // way to it (src/pro/StockFlow.tsx `successorOf`; part 6's F31).
   "M11-reference-fusionnee": () =>
-    atEnd(
-      shop(
-        <StockCount
-          header={awaHeader}
-          label={labCatalog.tv.label}
-          condition={conditionWord("new")}
-          place={awaPlace}
-          counts={labCatalog.counts}
-          counted="50"
-          onCounted={noop}
-          note="Inventaire de contrôle"
-          onNote={noop}
-          refusal={{
-            title: tp("stock.errors.mergedTitle"),
-            body: tp("stock.errors.merged", { label: "Smart TV 43 pouces · écran plat" }),
-            action: { label: tp("stock.openNext"), onPress: noop, testID: "stock-open-next" },
-          }}
-          held
-          onSave={noop}
-        />,
-      ),
+    shop(
+      <StockCount
+        header={awaHeader}
+        role={awaManager}
+        label={labCatalog.tv.label}
+        condition={conditionWord("new")}
+        place={awaPlace}
+        counts={labCatalog.counts}
+        counted="50"
+        onCounted={noop}
+        note="Inventaire de contrôle"
+        onNote={noop}
+        refusal={{
+          title: tp("stock.errors.mergedTitle"),
+          body: tp("stock.errors.merged", { label: "Smart TV 43 pouces · écran plat" }),
+          action: { label: tp("stock.openNext"), onPress: noop, testID: "stock-open-next" },
+        }}
+        closed
+        onSave={noop}
+      />,
     ),
   "M11-allocation-refusee": () =>
     shop(
@@ -2863,7 +2914,9 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       />,
     ),
   "M03-acces-refuse-ventes": () =>
-    sales(<AccessDenied header={awaHeader} what="sales" role={rolesLine(["sales_clerk"])} onBack={noop} />),
+    sales(
+      <AccessDenied header={awaHeader} place={awaPlace} what="sales" role={rolesLine(["sales_clerk"])} onBack={noop} />,
+    ),
   "M01-entreprise": () => (
     <BusinessStep
       header={<ProHeader business={fixtures.pro.business} branch={tp("header.firstBranch")} />}
@@ -2881,11 +2934,13 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M01-premiere-boutique": () => branchStep,
   "M01-premiere-boutique-bas": () => atEnd(branchStep),
   "M01-photo-refusee": () => atEnd(photoRefused),
-  "M01-pieces-demandees": () => atEnd(piecesAsked),
+  "M01-pieces-demandees": () => piecesAsked,
+  "M01-pieces-demandees-bas": () => atEnd(piecesAsked),
   "M01-dossier-incomplet": () =>
     shop(
       <File
         header={awaHeader}
+        place={awaPlace}
         tabbed
         savedAt="2026-12-02T09:05:00.000Z"
         now={labServerTime}
@@ -2902,6 +2957,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     shop(
       <File
         header={awaHeader}
+        place={awaPlace}
         tabbed
         savedAt="2026-12-02T09:05:00.000Z"
         now={labServerTime}
@@ -2955,7 +3011,8 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M03-changer-de-boutique": () => switchBranch(null),
   "M03-garder-le-brouillon": () =>
     switchBranch({
-      draft: "answer",
+      drafts: ["answer"],
+      role: rolesLine(["sales_clerk"]),
       business: "Wend Électronique",
       zone: "Pissy",
       onKeep: noop,
@@ -2964,8 +3021,8 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     }),
   "M03-garder-les-brouillons": () =>
     switchBranch({
-      draft: "answer",
-      count: 2,
+      drafts: ["answer", "proposal"],
+      role: rolesLine(["sales_clerk"]),
       business: "Wend Électronique",
       zone: "Pissy",
       onKeep: noop,
@@ -2986,10 +3043,10 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       />,
     ),
   "M03-acces-refuse": () =>
-    shop(<AccessDenied header={awaHeader} what="stock" role={rolesLine(["cashier"])} onBack={noop} />),
+    shop(<AccessDenied header={awaHeader} place={awaPlace} what="stock" role={rolesLine(["cashier"])} onBack={noop} />),
   "M03-acces-refuse-demandes": () => (
     <WithTabs active="demandes" pro>
-      <AccessDenied header={awaHeader} what="requests" role={rolesLine(["finance"])} onBack={noop} />
+      <AccessDenied header={awaHeader} place={awaPlace} what="requests" role={rolesLine(["finance"])} onBack={noop} />
     </WithTabs>
   ),
   "M20-aucune-boutique": () =>
@@ -3051,7 +3108,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       />,
     ),
   "M03-acces-refuse-equipe": () =>
-    shop(<AccessDenied header={awaHeader} what="staff" role={rolesLine(["manager"])} onBack={noop} />),
+    shop(<AccessDenied header={awaHeader} place={awaPlace} what="staff" role={rolesLine(["manager"])} onBack={noop} />),
   "M21-seul-membre": () => team([]),
   "M21-equipe": () =>
     team([

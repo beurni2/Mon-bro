@@ -6,10 +6,12 @@
 //   counter, the television shown isn't the Écranor 43EX1 offered, so her reservation W4RT-6MHC is
 //   held; her photo at 11:15; taken by Ben at 11:30, who writes to her and notes the shop's call;
 //   resolved at 12:30 (the reservation cancelled, nothing paid); appealed at 13:00;
-// - Ben's lost number, the recovery case R5JB-7TQS Studio opened on 4 December at 09:00, which its
+// - Ben's lost number, the recovery case R5JB-7TQS Studio opened on 3 December at 09:00, which its
 //   buyer never reads;
 // - a deletion request D9PL-2KXM taken by a teammate the API names no further, and an appeal on a
 //   purchase, P7KC-4RNW, for the queue.
+// The queue is read on 3 December at 11:30, and each case opened before it, as handoff 4's part 8
+// dates them (docs/design/handoff-4/check.md, D4); the contract's examples keep their own.
 // Accounts read by a random reference and the number's last two digits (T13); no budget (T8).
 import type { WebFixture } from "./fixtures.ts";
 
@@ -18,7 +20,7 @@ import type { WebFixture } from "./fixtures.ts";
 
 const ben = { user_id: "usr_founder", display_name: "Ben" };
 const teammate = { user_id: "usr_support_1" };
-const QUEUE_READ = "2026-12-04T09:30:00Z";
+const QUEUE_READ = "2026-12-03T11:30:00Z";
 
 const debbyAccount = { account_id: "acc_debby", reference: "A8HV-2NZE", phone_suffix: "02" };
 const benAccount = { account_id: "acc_ben", reference: "B3KD-5RWU", phone_suffix: "01" };
@@ -82,7 +84,7 @@ const appealSummary = {
   opened_by: "buyer",
   assignee: ben,
   opened_at: "2026-12-01T16:00:00Z",
-  updated_at: "2026-12-03T13:00:00Z",
+  updated_at: "2026-12-03T10:20:00Z",
 };
 const deletionSummary = {
   id: "cas_w2hn_deletion",
@@ -93,8 +95,8 @@ const deletionSummary = {
   on_hold: false,
   opened_by: "studio",
   assignee: teammate,
-  opened_at: "2026-12-03T15:00:00Z",
-  updated_at: "2026-12-03T15:20:00Z",
+  opened_at: "2026-12-02T15:00:00Z",
+  updated_at: "2026-12-02T15:20:00Z",
 };
 const recoverySummary = {
   id: "cas_ben_recovery",
@@ -104,8 +106,8 @@ const recoverySummary = {
   account: benAccount,
   on_hold: false,
   opened_by: "studio",
-  opened_at: "2026-12-04T09:00:00Z",
-  updated_at: "2026-12-04T09:00:00Z",
+  opened_at: "2026-12-03T09:00:00Z",
+  updated_at: "2026-12-03T09:00:00Z",
 };
 const lastSummary = {
   id: "cas_k7mw_other",
@@ -115,8 +117,8 @@ const lastSummary = {
   account: { account_id: "acc_k7mw", reference: "K7MW-3QAD", phone_suffix: "01" },
   on_hold: false,
   opened_by: "buyer",
-  opened_at: "2026-12-04T09:20:00Z",
-  updated_at: "2026-12-04T09:20:00Z",
+  opened_at: "2026-12-03T11:20:00Z",
+  updated_at: "2026-12-03T11:20:00Z",
 };
 
 // Debby's case as Studio reads it.
@@ -246,8 +248,8 @@ const debbyAnswered = {
 };
 
 // Ben's recovery case, which Studio opened: its buyer never reads it.
-const RECOVERY = "2026-12-04T09:00:00Z";
-const RECOVERY_TAKEN = "2026-12-04T09:02:00Z";
+const RECOVERY = "2026-12-03T09:00:00Z";
+const RECOVERY_TAKEN = "2026-12-03T09:02:00Z";
 const recoveryStatement = "Numéro déclaré perdu par téléphone ; le client demande à sécuriser son compte.";
 const benRecovery = {
   id: "cas_ben_recovery",
@@ -276,6 +278,43 @@ const benTaken = {
   server_time: RECOVERY_TAKEN,
 };
 
+// The same case closed: its conclusion is the team's, never the buyer's.
+const RECOVERY_CLOSED = "2026-12-03T09:30:00Z";
+const recoveryConclusion = "Compte sécurisé : les anciens accès sont fermés.";
+const benClosed = {
+  ...benTaken,
+  state: "resolved",
+  history: [...benTaken.history, { kind: "resolved", at: RECOVERY_CLOSED, text: recoveryConclusion, by: ben }],
+  resolution: {
+    outcome: "closed",
+    message: recoveryConclusion,
+    reason: "Identité vérifiée par téléphone.",
+    by: ben,
+    decided_at: RECOVERY_CLOSED,
+  },
+  version: 3,
+  updated_at: RECOVERY_CLOSED,
+  server_time: RECOVERY_CLOSED,
+};
+// Debby's question about a reservation that expired, which no case holds.
+const EXPIRED_ASKED = "2026-12-03T18:00:00Z";
+const expiredStatement = "Je suis arrivée après la fermeture.";
+const debbyExpired = {
+  ...debbyHeld,
+  kind: "other",
+  state: "open",
+  subject: { ...subject, reservation_state: "expired", purchase_state: "cancelled", amount_due_xof: 0 },
+  statement: expiredStatement,
+  evidence: [],
+  on_hold: false,
+  assignee: undefined,
+  history: [{ kind: "opened", at: EXPIRED_ASKED, text: expiredStatement }],
+  version: 1,
+  opened_at: EXPIRED_ASKED,
+  updated_at: EXPIRED_ASKED,
+  server_time: EXPIRED_ASKED,
+};
+
 export const CASE_FIXTURES: Readonly<Record<string, WebFixture>> = {
   // S04 / Dossiers: four cases, the held one first, and a second page.
   "web-cases-queue": {
@@ -299,6 +338,9 @@ export const CASE_FIXTURES: Readonly<Record<string, WebFixture>> = {
   "web-case-appealed": { ...read, body: debbyAppealed, inTurn: [debbyAppealed, debbyAnswered] },
   // Ben's recovery case, then taken.
   "web-case-recovery": { ...read, body: benRecovery, inTurn: [benRecovery, benTaken] },
+  "web-case-recovery-closed": { ...read, body: benClosed },
+  // A case about a reservation that expired.
+  "web-case-expired": { ...read, body: debbyExpired },
   // A case another operator's access can't reach, or none: missing (T7).
   "web-case-missing": {
     ...read,

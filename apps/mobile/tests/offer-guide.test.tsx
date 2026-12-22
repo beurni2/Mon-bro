@@ -12,7 +12,7 @@ import { dehydrate, onlineManager } from "@tanstack/react-query";
 import { formatAmount, formatDateTime } from "@monbro/domain/format";
 import { router as navigation } from "expo-router";
 import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
-import { BackHandler, StyleSheet } from "react-native";
+import { AccessibilityInfo, BackHandler, StyleSheet } from "react-native";
 
 import { asAnswered, persistOptions } from "../src/api/cache.ts";
 import { queryClient } from "../src/api/client.ts";
@@ -263,7 +263,25 @@ test("« Modifier » gives the field's own control with the value; « Retirer »
   await press("offer-confirm");
   await press("offer-preview");
   // No warranty yet: the form says so where it applies.
-  expect(screen.getByTestId("offer-error-warranty")).toBeTruthy();
+  expect(screen.getByTestId("offer-warranty-error")).toBeTruthy();
+});
+
+test("a value taken from the shop's words that the server refuses says so under its card, which takes the focus", async () => {
+  const lead = await compose();
+  await prefill();
+  for (const field of ["registration", "unitPrice", "warranty", "validity"])
+    await press(`offer-proposal-confirm-${field}`);
+  await press("offer-confirm");
+  await press("offer-preview");
+  const focus = jest.spyOn(AccessibilityInfo, "sendAccessibilityEvent");
+  focus.mockClear();
+  reply(`POST /v1/intents/${lead.id}/offers`, refusal(422, "INVALID_REQUEST", { param: "warranty_months" }));
+  await press("offer-send");
+  expect(screen.getByTestId("offer-proposal-warranty")).toBeTruthy();
+  expect(screen.getByTestId("offer-error-warranty").props.accessibilityLabel).toBe(tp("offers.refusals.warranty"));
+  expect((focus.mock.calls.at(-1)?.[0] as { props?: { testID?: string } } | undefined)?.props?.testID).toBe(
+    "offer-error-warranty",
+  );
 });
 
 test("a warranty the shop said beyond the five choices is offered and sent as said", async () => {

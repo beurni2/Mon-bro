@@ -7,7 +7,7 @@
 // drafts leaves them registered, for that branch alone; deleting them calls each one's own
 // `discard`. A branch may hold several (a proposal and offers): M03 names the one, or counts them. This list is in
 // memory; a draft's content is kept by its own screen's module.
-export type DraftKind = "answer" | "proposal" | "count";
+export type DraftKind = "answer" | "proposal";
 export type BranchDraft = { kind: DraftKind; discard: () => void };
 
 const drafts = new Map<string, BranchDraft[]>();
@@ -22,11 +22,12 @@ export function registerDraft(branchId: string, draft: BranchDraft): () => void 
   };
 }
 
-/** The branch's latest draft, which M03's question names. */
-export const draftFor = (branchId: string): BranchDraft | null => drafts.get(branchId)?.at(-1) ?? null;
-
-/** How many drafts the branch holds: M03 asks about all of them at once. */
-export const draftsFor = (branchId: string): number => drafts.get(branchId)?.length ?? 0;
+/** The kind of each draft the branch holds, the latest last, or null for none: M03 asks about all of them at once,
+ * naming the only one or counting them by kind (handoff 4's part 6, F05). */
+export function draftKindsFor(branchId: string): readonly [DraftKind, ...DraftKind[]] | null {
+  const [first, ...others] = drafts.get(branchId) ?? [];
+  return first ? [first.kind, ...others.map((one) => one.kind)] : null;
+}
 
 function discardAll(list: readonly BranchDraft[]) {
   for (const draft of list) {

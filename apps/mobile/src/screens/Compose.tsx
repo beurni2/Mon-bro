@@ -20,8 +20,8 @@
 // card « Visible uniquement par toi », and « Réessayer » an outlined button in a neutral notice.
 // The flow (src/requests/ComposeFlow.tsx) holds every piece of state; these screens only draw it.
 import { formatAmount, formatDateTime, formatFullDateTime } from "@monbro/domain/format";
-import { useEffect, useRef } from "react";
-import { AccessibilityInfo, StyleSheet, View } from "react-native";
+import { useRef } from "react";
+import { StyleSheet, View } from "react-native";
 
 import type { BuyerEntry } from "../api/requests.ts";
 import { tb } from "../copy/index.ts";
@@ -49,6 +49,7 @@ import {
   type Terms,
   type Warranty,
 } from "../requests/terms.ts";
+import { useFocusOnAttempt, type Focusable } from "../ui/a11y.ts";
 import { Button } from "../ui/Button.tsx";
 import { Badge, Card, FailurePanel, Notice, Rows, StatusCard, useStacked } from "../ui/Card.tsx";
 import { CheckRow, RadioRow } from "../ui/Choice.tsx";
@@ -174,17 +175,6 @@ function Features({ product, brandLast = false }: { product: ComposeProduct; bra
       ))}
     </Card>
   );
-}
-
-/** Moves the reader to `target` on each submit that finds it the first refused (ux §03). */
-type Focusable = Parameters<typeof AccessibilityInfo.sendAccessibilityEvent>[0];
-function useFocusOnAttempt(attempt: number, first: boolean, target: { current: Focusable | null }) {
-  const seen = useRef(attempt);
-  useEffect(() => {
-    if (attempt === seen.current) return;
-    seen.current = attempt;
-    if (first && target.current) AccessibilityInfo.sendAccessibilityEvent(target.current, "focus");
-  }, [attempt, first, target]);
 }
 
 /** One attribute the buyer answers: "Je ne sais pas" first, then its values (a number typed in

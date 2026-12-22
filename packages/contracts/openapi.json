@@ -2150,7 +2150,7 @@
       "post": {
         "operationId": "reportIntent",
         "summary": "Report a request",
-        "description": "For the branch's staff holding `answer_requests`, through the predicate (T65): reports a request to Studio's moderation (S05; spec §19), with a reason. The buyer isn't told who reported it. A request Studio removed is no longer the branch's lead: NOT_FOUND, as for any lead it can't read. Counted: an account makes 20 reports of requests in ten minutes from the first, across its branches, then RATE_LIMITED with `retry_after_seconds`, before anything is looked up (nothing kept, so the same key may be sent again); a retry under a key already answered is never limited, and answers the report it made.",
+        "description": "For the branch's staff holding `answer_requests`, through the predicate (T65): reports a request to Studio's moderation (S05; spec §19), with a reason. The buyer isn't told who reported it. `not_relevant` says the request isn't for this shop: it's counted in Studio's measures (cat §13.3) and never moderated (FQ102), so the shop isn't told Studio will look at it; a branch's second one on the same request counts once and answers the first's receipt. A request Studio removed is no longer the branch's lead: NOT_FOUND, as for any lead it can't read. Counted: an account makes 20 reports of requests in ten minutes from the first, across its branches, then RATE_LIMITED with `retry_after_seconds`, before anything is looked up (nothing kept, so the same key may be sent again); a retry under a key already answered is never limited, and answers the report it made.",
         "parameters": [
           {
             "name": "branch_id",
@@ -2179,7 +2179,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ReportCreate"
+                "$ref": "#/components/schemas/IntentReportCreate"
               }
             }
           }
@@ -42277,7 +42277,7 @@
       "get": {
         "operationId": "getStudioOverview",
         "summary": "Open Studio's overview",
-        "description": "The operator's roles, the market's shape and the queues' counts (S01). Empty in Stage 0. Studio roles: admin, support, finance.",
+        "description": "The operator's own name and roles, the market's shape and the queues' counts (S01). Empty in Stage 0. Studio roles: admin, support, finance.",
         "x-studio-roles": [
           "admin",
           "support",
@@ -42342,6 +42342,7 @@
                   "pilot": {
                     "summary": "With the fixtures' branches; each queue counts its own list example's items",
                     "value": {
+                      "viewer_display_name": "Ben",
                       "viewer_roles": [
                         "admin",
                         "finance"
@@ -42384,6 +42385,7 @@
                   "ai_spending": {
                     "summary": "Stage 2A: the month's AI spending crossed 80 %, so S01 shows its line",
                     "value": {
+                      "viewer_display_name": "Ben",
                       "viewer_roles": [
                         "admin",
                         "finance"
@@ -43877,6 +43879,7 @@
                       "items": [
                         {
                           "user_id": "usr_founder",
+                          "display_name": "Ben",
                           "phone_suffix": "09",
                           "roles": [
                             "admin",
@@ -54824,6 +54827,38 @@
         },
         "additionalProperties": false
       },
+      "IntentReportCreate": {
+        "description": "Report a request, with a reason. `not_relevant` takes no note: one with it answers INVALID_REQUEST naming `note`.",
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "$ref": "#/components/schemas/IntentReportReason"
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
+            "description": "What the reporter adds."
+          }
+        },
+        "additionalProperties": false
+      },
+      "IntentReportReason": {
+        "description": "Why a shop reports a request (spec §19; cat §13.3): ReportReason's five, for Studio's moderation; or `not_relevant`, the request isn't for this shop, which is counted in S13's measures and never enters S05's queue (FQ102).",
+        "type": "string",
+        "enum": [
+          "prohibited",
+          "contact_details",
+          "abusive",
+          "spam",
+          "other",
+          "not_relevant"
+        ]
+      },
       "IntentRevision": {
         "description": "An edit made (spec §28): the request now, whether it made a new revision, the offers that wait for reconfirmation, and those withdrawn because the new terms no longer take them from their registration (FQ69, FQ83).",
         "type": "object",
@@ -61124,17 +61159,17 @@
           "selection_completed": {
             "type": "integer",
             "minimum": 0,
-            "description": "Those that ended in a registration (selection completion)."
+            "description": "Those that ended in a registration (selection completion): a product of the session's last list, registered at its branch before the session expired or was let go, by anyone there and by any way of registering it. So it's the most it can be, never an exact count."
           },
           "unmet_searches": {
             "type": "integer",
             "minimum": 0,
-            "description": "Searches that found nothing published."
+            "description": "Signed-in accounts' searches, typed or said to the guidance, that found nothing published, an account's of a term counted once a day (FQ94)."
           },
           "submissions_open": {
             "type": "integer",
             "minimum": 0,
-            "description": "Missing-product submissions waiting for Studio."
+            "description": "Missing-product submissions waiting for Studio: the shops' proposals and the buyers' suggestions."
           },
           "oldest_submission_at": {
             "type": "string",
@@ -61150,12 +61185,12 @@
           "irrelevant_reports": {
             "type": "integer",
             "minimum": 0,
-            "description": "Shops' reports of a request as not for them."
+            "description": "Shops' reports of a request as not for them (reportIntent's `not_relevant`), once per shop and request (FQ102)."
           },
           "eligibility_denials": {
             "type": "integer",
             "minimum": 0,
-            "description": "Attempts the eligibility predicate refused (T65)."
+            "description": "Attempts on an open request that the eligibility predicate refused (T65), a shop's on a request counted once a day."
           },
           "server_time": {
             "type": "string",
@@ -62473,7 +62508,7 @@
         }
       },
       "StudioOverview": {
-        "description": "Studio's overview (S01): the operator's roles, the market's shape and the queues. In Stage 0 its counts are zero: \"Aucun dossier à traiter\". From Stage 2A, `ai_spending` once the month's AI spending crossed a threshold, for admin and finance (FQ98).",
+        "description": "Studio's overview (S01): the operator's own name and roles, the market's shape and the queues. In Stage 0 its counts are zero: \"Aucun dossier à traiter\". From Stage 2A, `ai_spending` once the month's AI spending crossed a threshold, for admin and finance (FQ98).",
         "type": "object",
         "required": [
           "viewer_roles",
@@ -62484,6 +62519,10 @@
           "server_time"
         ],
         "properties": {
+          "viewer_display_name": {
+            "type": "string",
+            "description": "The signed-in operator's own name. Absent while the account has none."
+          },
           "viewer_roles": {
             "type": "array",
             "items": {
@@ -63509,7 +63548,7 @@
         }
       },
       "StudioUnmetSearch": {
-        "description": "A search that found nothing published, as FQ94 lets Studio see it: by category and the normalized product term, with digits and anything like contact details taken out, counted over the month, and listed only once at least three accounts searched it, never which ones, and never the search's text, zone or time of day (T68). Studio's admin and support read it. Nothing is created from it: the founder decides in the catalog's editor.",
+        "description": "A search that found nothing published, as FQ94 lets Studio see it: by category and the normalized product term, with digits and amounts taken out and none that held a contact detail, a number in words or a place, counted over the month, and listed only once at least three accounts searched it, never which ones, and never the search's text, zone or time of day (T68). Studio's admin and support read it. Nothing is created from it: the founder decides in the catalog's editor.",
         "type": "object",
         "required": [
           "term",
@@ -63529,7 +63568,7 @@
           "searches": {
             "type": "integer",
             "minimum": 0,
-            "description": "Searches this month."
+            "description": "Searches this month, an account's counted once a day."
           },
           "last_searched_on": {
             "type": "string",

@@ -31,11 +31,11 @@ import { categoriesQuery } from "../api/profile.ts";
 import { FailureError, type Fetched } from "../api/query.ts";
 import { previewKey, previewQuery } from "../api/storefront.ts";
 import { tp } from "../copy/index.ts";
-import { AccessDenied } from "../screens/Branches.tsx";
 import { ProWaiting } from "../screens/Pro.tsx";
 import type { Stopped } from "../screens/Register.tsx";
 import { StorefrontFiche, StorefrontHours, StorefrontPreview } from "../screens/Storefront.tsx";
 import { useProContext, type BranchAccess, type ProContextState } from "./context.tsx";
+import { Denied } from "./DeniedFlow.tsx";
 import { useProHeader } from "./header.tsx";
 import {
   groupsOf,
@@ -75,7 +75,6 @@ export function useLost(error: unknown) {
 /** The waits and refusals before a storefront screen: the context read, a branch, the right. */
 function useGate(context: ProContextState, testID: string): ReactNode | null {
   const header = useProHeader(context);
-  const router = useRouter();
   const active = context.active;
   if (context.pro && !context.reading && !active) return <Redirect href="/pro/boutique" />;
   if (!active)
@@ -86,17 +85,7 @@ function useGate(context: ProContextState, testID: string): ReactNode | null {
         stopped={context.failed ? { kind: stopKind(context.failed), retry: context.retry } : null}
       />
     );
-  if (!mayManage(active))
-    return (
-      <AccessDenied
-        header={header}
-        what="storefront"
-        role={rolesLine(active.roles)}
-        onBack={() => {
-          router.dismissTo("/pro/boutique");
-        }}
-      />
-    );
+  if (!mayManage(active)) return <Denied context={context} active={active} what="storefront" />;
   return null;
 }
 

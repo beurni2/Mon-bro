@@ -66,6 +66,38 @@ describe("queueTiles", () => {
     expect(linked([])).toEqual([]);
   });
 
+  it("says whom a queue with cases waiting is reserved to, when the viewer's roles may not read it (R01)", () => {
+    const reserved = (open: number, roles: Parameters<typeof queueTiles>[1]) =>
+      Object.fromEntries(
+        queueTiles(all(open), roles).flatMap((tile) =>
+          tile.reserved === null ? [] : [[tile.queue, t(tile.reserved)] as const],
+        ),
+      );
+    expect(reserved(2, ["admin"])).toEqual({});
+    expect(reserved(2, ["support"])).toEqual({ catalog_proposals: "Accès réservé à l’Administration" });
+    expect(reserved(2, ["finance"])).toEqual({
+      verifications: "Accès réservé à l’Administration et au Support",
+      catalog_proposals: "Accès réservé à l’Administration",
+      support_cases: "Accès réservé à l’Administration et au Support",
+      intent_reports: "Accès réservé à l’Administration et au Support",
+      review_reports: "Accès réservé à l’Administration et au Support",
+      message_reports: "Accès réservé à l’Administration et au Support",
+    });
+    // An empty queue says there's nothing to handle, and nothing else.
+    expect(reserved(0, ["finance"])).toEqual({});
+  });
+
+  it("gives each queue its pictogram, its destination's in the rail (F01)", () => {
+    expect(queueTiles(all(1), ["admin"]).map((tile) => tile.icon)).toEqual([
+      "shops",
+      "catalog",
+      "disputes",
+      "requests",
+      "receipt",
+      "document",
+    ]);
+  });
+
   it("leaves out a queue Studio has no words for, and keeps the count of the others", () => {
     const tiles = queueTiles(
       [
@@ -78,8 +110,10 @@ describe("queueTiles", () => {
       {
         queue: "verifications",
         title: "overview.queue.verifications",
+        icon: "shops",
         open: 4,
         link: { href: "/boutiques?statut=submitted", label: "overview.reviewShops" },
+        reserved: null,
       },
     ]);
   });

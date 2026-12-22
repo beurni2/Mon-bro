@@ -166,7 +166,7 @@ test("the branch's reply shows by its name, never a person's (FQ48), and F36's w
   expect(screen.queryByTestId("thread-waiting-reply")).toBeNull();
   // F35: the buyer's own message on the screen's cream, the shop's on the card's surface.
   const fills = screen
-    .getAllByTestId(/^thread-message-msg_\d+$/)
+    .getAllByTestId(/^thread-bubble-msg_\d+$/)
     .map((one) => (StyleSheet.flatten(one.props.style) as { backgroundColor?: string }).backgroundColor);
   expect(fills).toEqual([color.cream, color.surface]);
   expect(screen.getByText(tb("thread.private"))).toBeTruthy();

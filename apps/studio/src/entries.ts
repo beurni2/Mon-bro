@@ -193,8 +193,9 @@ const listed = (values: readonly string[]) => values.join(" · ");
  * after publishing (F21's "Changement publié"). After a first publication the contract lets only the
  * title's spelling, aliases, the image, a verified barcode, a newly stated attribute and a newly
  * allowed condition change, and answers MATERIAL_CHANGE for the rest (T64; CAT-07). Studio still
- * compares every field of the content, so nothing it says is unchanged is assumed. */
-export function changesOf(before: EntryVersion, after: EntryVersion): readonly string[] {
+ * compares every field of the content, so nothing it says is unchanged is assumed. An image withdrawn
+ * since the new version named it is named, without "Approuvée" (cat §4.3). */
+export function changesOf(before: EntryVersion, after: EntryVersion, imageWithdrawn = false): readonly string[] {
   const lines: string[] = [];
   if (after.title !== before.title) lines.push(t("catalog.entries.change.title", { value: after.title }));
   const field = (label: string, was: string | undefined, now: string | undefined) => {
@@ -218,7 +219,10 @@ export function changesOf(before: EntryVersion, after: EntryVersion): readonly s
   if (removed.length > 0) lines.push(t("catalog.entries.change.aliasesRemoved", { values: listed(removed) }));
   const imageBefore = `${before.image?.id ?? ""}/${before.image?.kind ?? ""}/${String(before.placeholder === true)}`;
   const imageAfter = `${after.image?.id ?? ""}/${after.image?.kind ?? ""}/${String(after.placeholder === true)}`;
-  if (imageAfter !== imageBefore) lines.push(t("catalog.entries.change.image", { value: imageText(after) }));
+  if (imageAfter !== imageBefore) {
+    const value = imageWithdrawn && after.image !== undefined ? after.image.id : imageText(after);
+    lines.push(t("catalog.entries.change.image", { value }));
+  }
   if (after.gtin !== before.gtin) {
     lines.push(
       after.gtin === undefined

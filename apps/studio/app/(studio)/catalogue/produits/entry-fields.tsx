@@ -86,7 +86,7 @@ export const PLACED = new Set([
 export const placed = (name: string) => PLACED.has(name) || name.startsWith("attribute_");
 
 /** What was saved meanwhile in a field the operator changed too, under it. */
-function FieldNote({ name, note }: { readonly name: string; readonly note: string | undefined }) {
+export function FieldNote({ name, note }: { readonly name: string; readonly note: string | undefined }) {
   return note === undefined ? null : (
     <p id={`note-${name}`} className="field-note">
       {note}

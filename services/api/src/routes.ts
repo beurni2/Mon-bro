@@ -101,6 +101,7 @@ import {
 } from "./studio-switches.ts";
 import { getStudioOverview } from "./studio.ts";
 import { getStudioAiBudget, getStudioAiModels, getStudioAiUsage } from "./studio-ai.ts";
+import { getStudioCatalogMeasures, listStudioUnmetSearches } from "./studio-demand.ts";
 import {
   createStudioVocabularyTerm,
   getStudioVocabularyTerm,
@@ -256,6 +257,8 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   createStudioVocabularyTerm,
   updateStudioVocabularyTerm,
   retireStudioVocabularyTerm,
+  listStudioUnmetSearches,
+  getStudioCatalogMeasures,
   listStudioIndexingJobs,
   getStudioIndexingJob,
   retryStudioIndexingJob,
@@ -436,10 +439,7 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
  * before any route (docs/plans/stage-2a-contract.md; the slices are docs/plans/stage-2a-api.md
  * section 3's). Until built, each answers as a path the API doesn't serve.
  */
-export const PLANNED: Readonly<Record<string, string>> = {
-  listStudioUnmetSearches: "Stage 2A slice 6 part 3, api/st2a-studio-demand",
-  getStudioCatalogMeasures: "Stage 2A slice 6 part 3, api/st2a-studio-demand",
-};
+export const PLANNED: Readonly<Record<string, string>> = {};
 
 /** Fastify's form of a contract path: `{name}` becomes `:name`. */
 export function fastifyPath(op: Operation): string {

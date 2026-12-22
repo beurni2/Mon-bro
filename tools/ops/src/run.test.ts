@@ -22,6 +22,8 @@ const ENV = {
   SUPABASE_PUBLISHABLE_KEY: "sb_publishable_AbCdEf0123456789",
   SUPABASE_SECRET_KEY: "sb_secret_AbCdEf0123456789_xyz",
   DEV_TEST_CODES: "+22670000001:123456,+22670000002:654321",
+  CLOUDFLARE_ACCOUNT_ID: "0123456789abcdef0123456789abcdef",
+  CLOUDFLARE_AI_TOKEN: `cfut_${"MadeUpToken".repeat(4)}`,
   FLY_API_TOKEN_ORG: "org-token-value",
   FLY_API_TOKEN_API: "api-token-value",
   FLY_API_TOKEN_SITE: "site-token-value",
@@ -555,6 +557,86 @@ describe("test-codes", () => {
       "test-codes: auth: DEV_TEST_CODES's pair 2 isn't +226 and 8 digits, a colon and 6 digits",
     );
     expect(result.calls).toHaveLength(0);
+  });
+});
+
+describe("ai-eval", () => {
+  it("refuses a run without a folder for its report, or an id that isn't a run's, before it connects", async () => {
+    for (const [args, message] of [
+      [[], "ai-eval: --out takes the folder the report goes in"],
+      [["--out", ""], "ai-eval: --out takes the folder the report goes in"],
+      [["--out", "ai", "--run", "'; DROP"], "ai-eval: --run takes a run's id, aev_…"],
+    ] as const) {
+      const result = await run("ai-eval", [...args]);
+      expect(result.error?.message).toBe(message);
+      expect(result.connected).toEqual([]);
+    }
+  });
+});
+
+describe("ai-keys", () => {
+  const SEARCH = `https://api.cloudflare.com/client/v4/accounts/${ENV.CLOUDFLARE_ACCOUNT_ID}/ai/models/search?per_page=1`;
+  const BOTH = [ENV.CLOUDFLARE_ACCOUNT_ID, ENV.CLOUDFLARE_AI_TOKEN];
+  const cloudflare = (status: number, json: unknown) => recordingFetch(() => ({ status, json }));
+
+  it("lists a model with the keys, then stages both on the API for its next deploy, printing neither", async () => {
+    const asked = cloudflare(200, { success: true, result: [{ name: "@cf/a/model" }] });
+    const result = await run("ai-keys", [], { fetch: asked.fetch });
+    expect(result.error).toBeUndefined();
+    expect(result.held).toEqual(BOTH);
+    expect(asked.calls).toHaveLength(1);
+    expect(asked.calls[0]).toMatchObject({
+      method: "GET",
+      url: SEARCH,
+      headers: { authorization: `Bearer ${ENV.CLOUDFLARE_AI_TOKEN}` },
+      redirect: "error",
+    });
+    expect(result.calls).toHaveLength(1);
+    expect(result.calls[0]?.args).toEqual(["secrets", "import", "--stage", "-a", "monbro-api-dev"]);
+    expect(result.calls[0]?.options.input).toBe(
+      `CLOUDFLARE_ACCOUNT_ID=${ENV.CLOUDFLARE_ACCOUNT_ID}\nCLOUDFLARE_AI_TOKEN=${ENV.CLOUDFLARE_AI_TOKEN}\n`,
+    );
+    expect(result.said).toEqual([
+      "ai-keys: Workers AI takes them; staged CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_AI_TOKEN on monbro-api-dev, for its next deploy",
+    ]);
+    expectNoSecret(result, BOTH);
+  });
+
+  it("stages nothing when Cloudflare refuses them, fails or doesn't answer, quoting nothing it said", async () => {
+    const said = { success: false, errors: [{ code: 10000, message: `no ${ENV.CLOUDFLARE_AI_TOKEN}` }] };
+    for (const [asked, message] of [
+      [cloudflare(401, said), /refused the account id and the token together \(status 401\)/u],
+      [cloudflare(200, said), /\(status 200\)/u],
+      [cloudflare(502, undefined), /\(status 502\)/u],
+      [recordingFetch(() => undefined), /^ai-keys: Cloudflare didn't answer; nothing was staged$/u],
+    ] as const) {
+      const result = await run("ai-keys", [], { fetch: asked.fetch });
+      expect(result.error?.message).toMatch(message);
+      expect(result.calls).toHaveLength(0);
+      expectNoSecret(result, BOTH);
+    }
+  });
+
+  it("refuses a value of another shape before asking anyone, the global key among them", async () => {
+    for (const [name, value] of [
+      ["CLOUDFLARE_ACCOUNT_ID", "0123456789ABCDEF0123456789ABCDEF"],
+      ["CLOUDFLARE_ACCOUNT_ID", "monbro"],
+      ["CLOUDFLARE_AI_TOKEN", `cfk_${"MadeUpToken".repeat(4)}`],
+      ["CLOUDFLARE_AI_TOKEN", "0123456789abcdef".repeat(3).slice(0, 40)],
+      ["CLOUDFLARE_AI_TOKEN", "Z".repeat(37)],
+      ["CLOUDFLARE_AI_TOKEN", `Bearer ${"a".repeat(40)}`],
+    ] as const) {
+      const asked = cloudflare(200, { success: true });
+      const result = await run("ai-keys", [], { env: { ...ENV, [name]: value }, fetch: asked.fetch });
+      expect(result.error?.message, value).toMatch(new RegExp(`^${name} isn't a Cloudflare `, "u"));
+      expect(result.error?.message).not.toContain(value);
+      expect([asked.calls, result.calls]).toEqual([[], []]);
+    }
+    const missing = await run("ai-keys", [], { env: { ...ENV, CLOUDFLARE_AI_TOKEN: undefined } });
+    expect(missing.error?.message).toBe("set CLOUDFLARE_AI_TOKEN");
+    const old = cloudflare(200, { success: true });
+    const before2026 = { ...ENV, CLOUDFLARE_AI_TOKEN: "Ab-_".repeat(10) };
+    expect((await run("ai-keys", [], { env: before2026, fetch: old.fetch })).error).toBeUndefined();
   });
 });
 

@@ -21,6 +21,7 @@ import { keys } from "../src/api/keys.ts";
 import type { ShopPurchases } from "../src/api/purchases.ts";
 import { tp } from "../src/copy/index.ts";
 import { shownReference, spokenReference } from "../src/ui/reference.ts";
+import { ROOM } from "../src/ui/Txt.tsx";
 import {
   addMerchant,
   app,
@@ -249,7 +250,7 @@ test("« Ouvrir cette réservation » opens M17, which waits for six digits, the
   );
   // The shop's number is the title, so the reservation's reference is the first row (F40).
   expect(screen.getByTestId("handover-receipt-reservation")).toHaveTextContent(
-    `${tp("counter.receipt.reservation")}${shownReference(reference)}`,
+    `${tp("counter.receipt.reservation")}${ROOM}${shownReference(reference)}`,
   );
   expect(screen.getByTestId("handover-receipt-counter")).toHaveTextContent(formatAmount(125_000), { exact: false });
   expect(screen.getByTestId("handover-receipt-by")).toHaveTextContent(tp("roles.cashier"), { exact: false });

@@ -1,5 +1,6 @@
 // Slice 8c (docs/plans/stage-2-app-receipt.md): B24's words, as handoff 3's part 1 F49 and F50 draw
-// them, from the Lab's purchase (fixtures/lab.ts `labReceipt`).
+// them, from the Lab's purchase (fixtures/lab.ts `labReceipt`); handoff 4's part 5 (8.5b): F11's
+// « Frais déjà inclus dans ce montant. » and its one fee, F15 and F16's month of the purchase.
 import openapi from "@monbro/contracts/openapi.json";
 import { spokenAmount } from "@monbro/domain/format";
 
@@ -7,7 +8,7 @@ import { labReceipt } from "../fixtures/lab.ts";
 import { ownPurchase } from "../src/api/receipt.ts";
 import { isPurchase } from "../src/api/shapes.ts";
 import { tb } from "../src/copy/index.ts";
-import { chosenLine, receiptViewOf, scoreSpoken } from "../src/requests/receiptWords.ts";
+import { chosenLine, monthWord, receiptViewOf, scoreSpoken } from "../src/requests/receiptWords.ts";
 
 const READ_AT = Date.parse(labReceipt.readAt);
 
@@ -27,6 +28,8 @@ test("F49: paid at the counter apart from online, the fees, what remains, and th
     { label: tb("receipt.fees"), value: "0\u00A0F\u00A0CFA", testID: "receipt-fees" },
     { label: tb("receipt.outstanding"), value: "0\u00A0F\u00A0CFA", testID: "receipt-outstanding" },
   ]);
+  // No fee: nothing to say is already in the amount.
+  expect(view.paid.included).toBeNull();
   // Heard as one, each amount in words.
   expect(view.paid.spoken).toContain(tb("receipt.paidAtCounter"));
   expect(view.paid.spoken).toContain(tb("receipt.outstanding"));
@@ -54,17 +57,25 @@ test("F49: paid at the counter apart from online, the fees, what remains, and th
 test("each fee by the offer's own label, in what was paid at the counter, and the receipt's warranty; none reads Sans garantie", () => {
   const view = receiptViewOf(labReceipt.withFees, READ_AT);
   if (!view) throw new Error("no receipt");
-  expect(view.paid.amount).toBe("132\u202F000\u00A0F\u00A0CFA");
+  // Part 5's F11: 125 000 F CFA for the television and 5 000 F CFA for its installation, all paid at
+  // the counter, which says the fee is in it.
+  expect(view.paid.amount).toBe("130\u202F000\u00A0F\u00A0CFA");
+  expect(view.paid.included).toBe("Frais déjà inclus dans ce montant.");
   expect(view.paid.rows).toEqual([
     { label: tb("receipt.paidOnline"), value: "0\u00A0F\u00A0CFA", testID: "receipt-paid-online" },
     { label: "Frais · Installation", value: "5\u202F000\u00A0F\u00A0CFA", testID: "receipt-fee-0" },
-    {
-      label: "Frais · Livraison et mise en service à domicile dans Ouagadougou",
-      value: "2\u202F000\u00A0F\u00A0CFA",
-      testID: "receipt-fee-1",
-    },
     { label: tb("receipt.outstanding"), value: "0\u00A0F\u00A0CFA", testID: "receipt-outstanding" },
   ]);
+  // Heard in the card's order, the sentence once, between the amount and the rows.
+  expect(view.paid.spoken).toBe(
+    [
+      tb("receipt.spokenRow", { label: tb("receipt.paidAtCounter"), amount: spokenAmount(130_000) }),
+      "Frais déjà inclus dans ce montant",
+      tb("receipt.spokenRow", { label: tb("receipt.paidOnline"), amount: spokenAmount(0) }),
+      tb("receipt.spokenRow", { label: "Frais · Installation", amount: spokenAmount(5_000) }),
+      tb("receipt.spokenRow", { label: tb("receipt.outstanding"), amount: spokenAmount(0) }),
+    ].join(". "),
+  );
   // No « Frais » at 0 beside a fee that was paid.
   expect(view.paid.rows.map((one) => one.testID)).not.toContain("receipt-fees");
   expect(view.paid.spoken).toContain(
@@ -79,19 +90,31 @@ test("each fee by the offer's own label, in what was paid at the counter, and th
       warrantyMonths: 0,
       fees: [
         { label: "Frais de livraison", amount: 2_000 },
-        { label: "Installation", amount: 5_000 },
+        { label: "Installation et réglage du téléviseur", amount: 5_000 },
       ],
     },
   };
   const two = receiptViewOf(twoFees, READ_AT);
   if (!two) throw new Error("no receipt");
-  // A label that already says « Frais » is the shop's alone, never « Frais · Frais de livraison ».
+  // A label that already says « Frais » is the shop's alone, never « Frais · Frais de livraison »; a
+  // long one whole, as part 5's V02 draws it on two lines.
   expect(two.paid.rows.map((one) => one.label)).toEqual([
     tb("receipt.paidOnline"),
     "Frais de livraison",
-    "Frais · Installation",
+    "Frais · Installation et réglage du téléviseur",
     tb("receipt.outstanding"),
   ]);
+  expect(two.paid.included).toBe(tb("receipt.included"));
+  // With an amount paid online, the counter's may not hold the fees: nothing says it does.
+  const online = receiptViewOf(
+    {
+      ...labReceipt.withFees,
+      receipt: { ...labReceipt.withFees.receipt, paidAtCounter: 100_000, paidOnline: 30_000 },
+    },
+    READ_AT,
+  );
+  expect(online?.paid.included).toBeNull();
+  expect(online?.paid.spoken).not.toContain("Frais déjà inclus");
   expect(row(two, "receipt-warranty")).toBe(tb("compare.noWarranty"));
 });
 
@@ -134,6 +157,8 @@ test("F50: the review given, its five ratings apart, when, and nothing more to g
   if (view?.review.kind !== "given") throw new Error("no review");
   const given = view.review.given;
   expect(given.meta.text).toBe(tb("receipt.review.meta", { date: "3\u00A0décembre à 12:10" }));
+  // The public badge's month (FQ44), as part 5's F15 and F16 write it.
+  expect(given.month).toBe("Décembre 2026");
   expect(given.rows.map((one) => one.value)).toEqual(["5 / 5", "5 / 5", "4 / 5", "5 / 5", "4 / 5"]);
   expect(given.rows.map((one) => one.label)).toEqual([
     "Respect du prix",
@@ -207,4 +232,11 @@ test("the contract's receipt gives its warranty and its fees (the api lane's PR 
   expect(view.paid.rows.filter((one) => one.testID.startsWith("receipt-fee-")).map((one) => one.label)).toEqual(
     receipt.fees.map((fee) => tb("receipt.feeOf", { label: fee.label })),
   );
+});
+
+test("the purchase's month as the public pages write it; a month the contract can't give stays as read", () => {
+  expect(monthWord("2026-12")).toBe("Décembre 2026");
+  expect(monthWord("2027-01")).toBe("Janvier 2027");
+  expect(monthWord("2026-08")).toBe("Août 2026");
+  expect(monthWord("2026-13")).toBe("2026-13");
 });

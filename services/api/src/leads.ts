@@ -67,7 +67,7 @@ import { send } from "./respond.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, fromMicros, pgInstant } from "./time/instants.ts";
 
-type Reason = "prohibited" | "contact_details" | "abusive" | "spam" | "other";
+type Reason = "prohibited" | "contact_details" | "abusive" | "spam" | "other" | "not_relevant";
 
 /** The asking branch as a lead names it (the contract's BranchRef): its zone is the one the lead reaches it in. */
 export interface BranchRef {
@@ -631,7 +631,10 @@ function reportTurn(
  * account, the revision it read, the reason and the note (Studio's alone, T13), and an `intent.reported`
  * event with ids only (T46). The buyer is never told who. A retry with the key answers its receipt, asking
  * the policy and the predicate again first, so a branch that lost the request since answers NOT_FOUND; each
- * new key is a new report.
+ * new key is a new report. One that says the request isn't for the shop (`not_relevant`; cat §13.3; FQ102)
+ * is no moderation: it takes no note, is kept once per branch and request in a table of its own (migration
+ * 0044), without who sent it and with no event, and is only counted, in S13's measures; a second one answers
+ * the first.
  */
 export async function reportIntent(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   const { branch_id: branchId, intent_id: intentId } = request.params as { branch_id: string; intent_id: string };
@@ -665,6 +668,10 @@ export async function reportIntent(deps: Deps, request: FastifyRequest, reply: F
     const again = await mayRead(deps, tx, request, branchId, intentId, false);
     if ("refusal" in again) return again;
     const who = { person: again.person, now: again.now, admitted: again.admitted };
+    if (body.reason === "not_relevant") {
+      if (body.note !== undefined) return { refusal: "INVALID_REQUEST", facts: { param: "note" } };
+      return notRelevant(tx, branchId, intentId, who.now);
+    }
     const id = newId("rpt");
     await tx`
       INSERT INTO app.intent_report (id, intent_id, branch_id, user_id, revision, reason, note, created_at)
@@ -690,6 +697,25 @@ export async function reportIntent(deps: Deps, request: FastifyRequest, reply: F
       },
     };
   });
+}
+
+/** Keeps a branch's report that the request isn't for it, once; its receipt, the first one's when it's there. */
+async function notRelevant(
+  tx: postgres.TransactionSql,
+  branchId: string,
+  intentId: string,
+  now: ServerNow,
+): Promise<Outcome> {
+  await tx`
+    INSERT INTO app.irrelevant_report (id, intent_id, branch_id, created_at)
+    VALUES (${newId("rpt")}, ${intentId}, ${branchId}, ${pgInstant(now.epochMicroseconds)})
+    ON CONFLICT ON CONSTRAINT irrelevant_report_one DO NOTHING`;
+  const [kept] = await tx<{ id: string; at_us: string }[]>`
+    SELECT id, (EXTRACT(EPOCH FROM created_at) * 1000000)::int8::text AS at_us
+    FROM app.irrelevant_report WHERE intent_id = ${intentId} AND branch_id = ${branchId}`;
+  if (kept === undefined) throw new Error("leads: a report went missing in its own transaction");
+  const value = { id: kept.id, received_at: contractInstant(BigInt(kept.at_us)) };
+  return { ok: { status: 201, audience: "lead", schema: "ReportReceipt", value, now } };
 }
 
 // ---- Telling a branch newly eligible.

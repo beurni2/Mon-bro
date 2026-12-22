@@ -12,7 +12,7 @@
 import { formatAmount, formatDateTime, formatFullDateTime, spokenAmount } from "@monbro/domain/format";
 import { onlineManager } from "@tanstack/react-query";
 import { router as navigation } from "expo-router";
-import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
+import { act, fireEvent, renderRouter, screen, within } from "expo-router/testing-library";
 
 import { queryClient } from "../src/api/client.ts";
 import { keys } from "../src/api/keys.ts";
@@ -270,7 +270,8 @@ test("one held by a case says so, without a deadline, and never lapses; a stock 
   const id = `shop-reservation-${held.id}`;
   expect(await screen.findByTestId(id)).toBeTruthy();
   expect(badge(`${id}-state`)).toBe(tp("reservations.badges.reserved"));
-  expect(text(`${id}-held`)).toBe(tp("reservations.held"));
+  expect(within(screen.getByTestId(`${id}-held`)).getByText(tp("counter.suspended.title"))).toBeTruthy();
+  expect(within(screen.getByTestId(`${id}-held`)).getByText(tp("reservations.held"))).toBeTruthy();
   expect(screen.queryByTestId(`${id}-time`)).toBeNull();
   expect(screen.getByTestId(`${id}-amount`)).toBeTruthy();
   expect(screen.getByTestId(`${id}-words`).props.accessibilityLabel).toContain(tp("reservations.held"));
@@ -321,6 +322,20 @@ test("an expired one opens M12 / Libérée: its units back once, when, and M11's
   await settle();
   expect(screen).toHavePathname("/pro/ventes/reservation");
   expect(screen.getByTestId("shop-reservation-units")).toBeTruthy();
+});
+
+test("the stock refused in Ventes, the branch changed to one without the right: « Revenir à Boutique » and Android's Back both lead to Boutique (T20)", async () => {
+  awa();
+  as(["cashier"], ["confirm_pickups"]);
+  const movement = "/pro/ventes/mouvement?variant=var_hisense_43&condition=new";
+  for (const leave of [() => press("denied-back"), pressBack]) {
+    await open(movement);
+    expect(await screen.findByTestId("denied-stock")).toBeTruthy();
+    await leave();
+    await settle();
+    expect(screen).toHavePathname("/pro/boutique");
+  }
+  expect(world.calls.filter((call) => call.path.includes("/stock"))).toEqual([]);
 });
 
 test("a cancelled one opens M12 / Libérée without a time; a cashier has no way to the stock; back returns to the list", async () => {

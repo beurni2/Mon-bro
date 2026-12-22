@@ -39,7 +39,6 @@ import { tp } from "../copy/index.ts";
 import { failureOf } from "../prefs/save.ts";
 import { useServerNow } from "../requests/CompareFlow.tsx";
 import { bodyMark } from "../requests/draft.ts";
-import { AccessDenied } from "../screens/Branches.tsx";
 import {
   CounterSearch,
   HandoverForm,
@@ -53,6 +52,7 @@ import { ProEmpty, ProWaiting } from "../screens/Pro.tsx";
 import { useAnnounce } from "../ui/a11y.ts";
 import { useWaitDown } from "../ui/useWaitDown.ts";
 import { useProContext, type ProContextState } from "./context.tsx";
+import { Denied } from "./DeniedFlow.tsx";
 import {
   boardCardOf,
   boardOf,
@@ -136,17 +136,7 @@ export function SalesHome() {
   const gate = useGate(context, "counter-waiting");
   const active = context.active;
   if (gate || !active) return gate;
-  if (!allowed)
-    return (
-      <AccessDenied
-        header={header}
-        what="sales"
-        role={rolesLine(active.roles)}
-        onBack={() => {
-          router.navigate("/pro/boutique");
-        }}
-      />
-    );
+  if (!allowed) return <Denied context={context} active={active} what="sales" />;
   const stopped = !online || offline(list);
   if (kept && kept.data.items.length === 0 && !stopped && !list.isError)
     return (
@@ -279,17 +269,7 @@ function Handover({ context, purchaseId }: { context: ProContextState; purchaseI
   const back = () => {
     router.dismissTo(SALES);
   };
-  if (!allowed)
-    return (
-      <AccessDenied
-        header={header}
-        what="sales"
-        role={role}
-        onBack={() => {
-          router.navigate("/pro/boutique");
-        }}
-      />
-    );
+  if (!allowed) return <Denied context={context} active={active} what="sales" />;
   if (readKind === "missing" || purchaseId === "")
     return <HandoverMissing header={header} role={role} place={place} onBack={back} />;
   if (!purchase)
@@ -526,17 +506,7 @@ function Search({ context }: { context: ProContextState }) {
   const active = context.active;
   if (gate || !active) return gate;
   const branchId = active.branch.id;
-  if (!allowedAt(context))
-    return (
-      <AccessDenied
-        header={header}
-        what="sales"
-        role={rolesLine(active.roles)}
-        onBack={() => {
-          router.navigate("/pro/boutique");
-        }}
-      />
-    );
+  if (!allowedAt(context)) return <Denied context={context} active={active} what="sales" />;
   const open = (purchaseId: string) => {
     router.push({ pathname: HANDOVER, params: { id: purchaseId } });
   };

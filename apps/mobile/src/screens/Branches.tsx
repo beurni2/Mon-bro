@@ -5,34 +5,37 @@
 //   "Ouvrir {business} · {zone}".
 // - F31 · Garder le brouillon: switching asks first when the active branch holds a draft not sent
 //   (src/pro/drafts.ts); a sheet under "Destination · …", over the list kept beneath it, read alone
-//   by assistive tech. Nothing is ever sent for the old branch.
+//   by assistive tech, the role at the branch left above the title. Several drafts are counted by
+//   kind (handoff 4's part 6, F05). Nothing is ever sent for the old branch.
 // - F32 · Rôle actif: the business and branch, the role's badge, its scope, the capabilities in
 //   words (FQ36), "Règlements · Accès non accordé" without `view_settlements`, "Continuer dans cette
 //   boutique". F32's "Voir mes droits par boutique" is M21's (slice 7): left out.
 // - F11 · Accès refusé: what the active role doesn't allow, who may, the role, how to get the right,
-//   "Revenir à Boutique": for the stock (slice 6 opens it; a Lab state now) and for Demandes when the
-//   role can't answer requests (new copy).
+//   "Revenir à Boutique", for the stock, the requests, the fiche, the team and the sales, as handoff
+//   4's part 6 draws it (F06 to F08): the role's pill first, how to get the right on a panel like the
+//   refusal's, the branch above the way back.
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { tp } from "../copy/index.ts";
 import type { DraftKind } from "../pro/drafts.ts";
 import { Button } from "../ui/Button.tsx";
-import { Badge, Card, Checks, Notice, StatusCard } from "../ui/Card.tsx";
+import { Badge, Card, Checks, Notice, Rows, StatusCard } from "../ui/Card.tsx";
 import { RadioRow } from "../ui/Choice.tsx";
 import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
-import { color } from "../ui/theme.ts";
+import { color, radius } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
-import { InvitationCards, ProStalePanel, type InvitationCard, type ProStale } from "./Pro.tsx";
+import { Dock, InvitationCards, ProStalePanel, RoleLine, type InvitationCard, type ProStale } from "./Pro.tsx";
 
 export type BranchChoice = { id: string; zone: string; roles: string; active: boolean };
 export type BusinessBranches = { business: string; branches: readonly BranchChoice[] };
 
 export type KeepQuestion = {
-  draft: DraftKind;
-  /** How many drafts the active branch holds (one when left out): several are counted, not named. */
-  count?: number | undefined;
+  /** The kind of each draft the active branch holds: one is named, several counted by kind. */
+  drafts: readonly [DraftKind, ...DraftKind[]];
+  /** The person's roles at the branch left. */
+  role: string;
   /** The active branch's business and zone, where the draft belongs. */
   business: string;
   zone: string;
@@ -54,8 +57,20 @@ export type SwitchProps = {
   question?: KeepQuestion | null | undefined;
 };
 
+/** How many drafts of each kind, in the order M03 names them (F05). */
+const DRAFT_ORDER = ["answer", "proposal"] as const satisfies readonly DraftKind[];
+const draftRows = (drafts: readonly DraftKind[]) =>
+  DRAFT_ORDER.map((kind) => ({ kind, count: drafts.filter((one) => one === kind).length }))
+    .filter(({ count }) => count > 0)
+    .map(({ kind, count }) => ({
+      label: tp(`branches.draftKinds.${kind}`),
+      value: tp(count > 1 ? "branches.draftCountMany" : "branches.draftCountOne", { count }),
+      testID: `switch-drafts-${kind}`,
+    }));
+
 /** F30 · Changer de boutique, and F31 over it. */
 export function SwitchBranch({ header, businesses, picked, onPick, target, onOpen, question }: SwitchProps) {
+  const several = question && question.drafts.length > 1 ? question.drafts : null;
   return (
     <Screen
       testID={question ? "switch-keep" : "switch"}
@@ -63,6 +78,7 @@ export function SwitchBranch({ header, businesses, picked, onPick, target, onOpe
       header={header}
       dock={question ? undefined : <Button label={tp("branches.open", target)} onPress={onOpen} testID="switch-open" />}
     >
+      {question ? <RoleLine role={question.role} /> : null}
       <Txt variant="title">{tp("branches.switchTitle")}</Txt>
       {question ? (
         <>
@@ -71,23 +87,22 @@ export function SwitchBranch({ header, businesses, picked, onPick, target, onOpe
             <View accessibilityViewIsModal style={styles.question}>
               <View style={styles.grip} />
               <Txt variant="section" accessibilityRole="header">
-                {tp((question.count ?? 1) > 1 ? "branches.keepTitleMany" : "branches.keepTitle", {
-                  zone: question.zone,
-                })}
+                {tp(several ? "branches.keepTitleMany" : "branches.keepTitle", { zone: question.zone })}
               </Txt>
               <Txt>
-                {(question.count ?? 1) > 1
+                {several
                   ? tp("branches.keepBodyMany", {
-                      count: question.count ?? 2,
+                      count: several.length,
                       business: question.business,
                       zone: question.zone,
                     })
                   : tp("branches.keepBody", {
-                      draft: tp(`branches.drafts.${question.draft}`),
+                      draft: tp(`branches.drafts.${question.drafts[0]}`),
                       business: question.business,
                       zone: question.zone,
                     })}
               </Txt>
+              {several ? <Rows rows={draftRows(several)} testID="switch-drafts" /> : null}
               <Button label={tp("branches.keep")} onPress={question.onKeep} testID="switch-keep-draft" />
               <Button
                 kind="secondary"
@@ -229,6 +244,8 @@ export function ActiveRole({
 
 export type DeniedProps = {
   header: ReactNode;
+  /** "Maison Awa · Gounghin", above the way back. */
+  place: string;
   /** What's refused: the stock (F11), the requests, the branch's fiche (M20), its team (M21) or its
    * sales (M12, M16). */
   what: "stock" | "requests" | "storefront" | "staff" | "sales";
@@ -237,14 +254,19 @@ export type DeniedProps = {
 };
 
 /** F11 · Accès refusé. */
-export function AccessDenied({ header, what, role, onBack }: DeniedProps) {
+export function AccessDenied({ header, place, what, role, onBack }: DeniedProps) {
   return (
     <Screen
       testID={`denied-${what}`}
       tabbed
       header={header}
-      dock={<Button label={tp("branches.denied.back")} onPress={onBack} testID="denied-back" />}
+      dock={
+        <Dock place={place}>
+          <Button label={tp("branches.denied.back")} onPress={onBack} testID="denied-back" />
+        </Dock>
+      }
     >
+      <RoleLine role={role} />
       <Txt variant="title">{tp(`branches.denied.${what}Title`)}</Txt>
       <StatusCard icon="lock" title={tp("branches.denied.heading")}>
         <Txt>{tp(`branches.denied.${what}Body`)}</Txt>
@@ -252,10 +274,9 @@ export function AccessDenied({ header, what, role, onBack }: DeniedProps) {
       </StatusCard>
       {/* No role but the owner's manages the team (FQ35), so no role change would give it. */}
       {what === "staff" ? null : (
-        <Card>
-          <Txt variant="section">{tp("branches.denied.howTitle")}</Txt>
+        <StatusCard icon="info" title={tp("branches.denied.howTitle")}>
           <Txt>{tp("branches.denied.howBody")}</Txt>
-        </Card>
+        </StatusCard>
       )}
     </Screen>
   );
@@ -263,7 +284,15 @@ export function AccessDenied({ header, what, role, onBack }: DeniedProps) {
 
 const styles = StyleSheet.create({
   branch: { gap: 4, paddingTop: 4 },
-  sheet: { borderRadius: 16 },
-  question: { gap: 12 },
+  // A sheet's look, set in the page: the control's edge, its foot square (F31, F05).
+  sheet: {
+    borderColor: color.control,
+    borderTopLeftRadius: radius.card,
+    borderTopRightRadius: radius.card,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
+    paddingTop: 12,
+  },
+  question: { gap: 8 },
   grip: { alignSelf: "center", width: 40, height: 4, borderRadius: 2, backgroundColor: color.control },
 });

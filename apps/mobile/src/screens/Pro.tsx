@@ -276,6 +276,7 @@ export function ProEmpty({
   onCatalog,
   onProducts,
   header,
+  head,
 }: {
   tab: ProTab;
   scope?: ProScope | undefined;
@@ -288,12 +289,15 @@ export function ProEmpty({
    * bring requests (T65). For a role that may register. */
   onProducts?: (() => void) | undefined;
   header?: ReactNode;
+  /** What stands over the panel in place of the tab's title, naming the branch, so the panel doesn't
+   * (M05's, src/screens/Leads.tsx `LeadsHead`). */
+  head?: ReactNode;
 }) {
   const empty = EMPTY[tab];
   const panel = (
     <StatusCard icon={empty.icon} title={tp(empty.title)}>
       <Txt>{tp(empty.body)}</Txt>
-      {scope && tab !== "home" ? <Txt variant="sub">{tp("scope", scope)}</Txt> : null}
+      {scope && tab !== "home" && !head ? <Txt variant="sub">{tp("scope", scope)}</Txt> : null}
     </StatusCard>
   );
   return (
@@ -321,7 +325,7 @@ export function ProEmpty({
         </>
       ) : (
         <>
-          {empty.heading ? <Txt variant="title">{tp(empty.heading)}</Txt> : null}
+          {head ?? (empty.heading ? <Txt variant="title">{tp(empty.heading)}</Txt> : null)}
           {panel}
           {tab === "offers" && onRequests ? (
             <Link label={tp("seeRequests")} onPress={onRequests} chevron testID="pro-see-requests" />
@@ -330,7 +334,7 @@ export function ProEmpty({
             <Link label={tp("catalogEntry")} onPress={onCatalog} chevron testID="pro-catalog" />
           ) : null}
           {tab === "requests" && onProducts ? (
-            <Link label={tp("leads.toProducts")} onPress={onProducts} chevron testID="leads-to-products" />
+            <Button kind="text" label={tp("leads.toProducts")} onPress={onProducts} testID="leads-to-products" />
           ) : null}
         </>
       )}

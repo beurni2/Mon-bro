@@ -17,7 +17,8 @@ export const STUDIO_OPERATIONS: Operation[] = [
     method: "get",
     path: "/v1/studio/overview",
     summary: "Open Studio's overview",
-    description: "The operator's roles, the market's shape and the queues' counts (S01). Empty in Stage 0.",
+    description:
+      "The operator's own name and roles, the market's shape and the queues' counts (S01). Empty in Stage 0.",
     studioRoles: ["admin", "support", "finance"],
     ok: { status: 200, json: st.StudioOverview },
   },
