@@ -110,10 +110,9 @@ test("the list shows each lead with the product it matched, its terms and expiry
   expect(screen.getByText(tp("leads.expires", { date: "12 décembre à 10 h" }))).toBeTruthy();
   expect(screen.getByText(tp("leads.yours"))).toBeTruthy();
   expect(screen.getByText("TCL 43″ Smart TV Wi-Fi")).toBeTruthy();
-  expect(
-    (await screen.findByTestId(`leads-registration-${lead.matches[0]?.registration_id ?? ""}`)).props
-      .accessibilityLabel,
-  ).toBe("Inscription, Active");
+  // The match says the product and its condition; the registration's state is on the lead's own screen.
+  expect(screen.getByTestId(`leads-match-${lead.matches[0]?.registration_id ?? ""}`)).toBeTruthy();
+  expect(screen.queryByTestId(`leads-registration-${lead.matches[0]?.registration_id ?? ""}`)).toBeNull();
   expect(screen.queryByTestId(`leads-badge-${lead.id}`)).toBeNull();
   expectNonePlanted(shown());
   expectNonePlanted(
@@ -162,6 +161,9 @@ test("a lead's detail shows what the buyer shared, its photo through the signed 
   expect(screen.getByLabelText(tp("leads.photoSpoken"))).toBeTruthy();
   // The matched registration, with what Mes produits says of it.
   expect(await screen.findByText(tp("products.availability.unknown"))).toBeTruthy();
+  expect(
+    screen.getByTestId(`leads-registration-${lead.matches[0]?.registration_id ?? ""}`).props.accessibilityLabel,
+  ).toBe("Inscription, Active");
   expectNonePlanted(shown());
   // In memory for the screen, never on the phone (T14).
   expect(JSON.stringify(queryClient.getQueryData(keys.branch(BRANCH, "lead", lead.id)))).toContain(
@@ -231,7 +233,7 @@ test("a lead the branch may no longer read reads Demande indisponible, keeps the
   awa();
   const lead = addLead(BRANCH);
   await open();
-  expect(await screen.findByTestId(`leads-registration-${lead.matches[0]?.registration_id ?? ""}`)).toBeTruthy();
+  expect(await screen.findByTestId(`leads-item-${lead.id}`)).toBeTruthy();
   world.leads.set(BRANCH, []);
   const before = sent("GET", LEADS).length;
   await fireEvent.press(screen.getByTestId(`leads-open-${lead.id}`));

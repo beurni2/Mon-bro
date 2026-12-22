@@ -1,0 +1,242 @@
+// The AI evaluation's runs (ai §18.1; ADR-047, ADR-061; FQ62, FQ93; T1, T24, T55, T68, T69;
+// db/migrations/0045; docs/plans/stage-2a-evaluation.md section 8). `ops ai-eval` asks for a run
+// (`askEvaluation`) and reads it back (`evaluationAt`); the worker's `ai.evaluate` job reads the synthetic
+// cases (./ai/eval/cases.ts) through the guidance's own steps, a few seconds' worth a claim, so the worker's
+// other jobs are never kept waiting, and a restart goes on from the last case kept. No case's words, answer or
+// product is written or logged: only its id and its scores.
+
+import { createHash } from "node:crypto";
+import type postgres from "postgres";
+import { recordUsage, type Usage } from "./ai/budget.ts";
+import type { EvalCase } from "./ai/eval/case.ts";
+import { CASES } from "./ai/eval/cases.ts";
+import { evaluated, type EvaluatedModels } from "./ai/eval/run.ts";
+import { scoreOf, type CaseScore } from "./ai/eval/score.ts";
+import { ACTIVE_PROMPTS, type ActiveModel } from "./ai/models.ts";
+import type { Deps } from "./deps.ts";
+import { available, toJson } from "./guidance-messages.ts";
+import { newId } from "./ids.ts";
+import { SEARCH_WORDS } from "./intent-guidance.ts";
+import { finishJob, waitJob, type ClaimedJob, type WorkerDeps } from "./jobs.ts";
+import { SELECTION_WORDS } from "./product-guidance.ts";
+import type { ServerNow } from "./time/clock.ts";
+import { contractInstant, pgInstant } from "./time/instants.ts";
+
+/**
+ * How long one claim reads cases before it leaves the worker to its other jobs: the case in hand is finished,
+ * and its longest (an embedding and two calls timed out, 21 s) still ends within Fly's 30-second
+ * `kill_timeout` (infra/api/fly.toml).
+ */
+export const EVALUATION_SLICE_MS = 5_000;
+/** A run whose model didn't answer this many cases in a row stops: it would only wait out each one's timeout. */
+export const NO_ANSWER_STOPS = 10;
+/** Claims in a row that ended in a failure, or a crash, before the run stops with what it read kept. */
+export const FAILURES_STOP = 4;
+
+/** The two workflows whose switches a run needs (T69). */
+const SWITCHES = [SEARCH_WORDS.switchKey, SELECTION_WORDS.switchKey] as const;
+
+/**
+ * The commit of an image `ops deploy` pushed, from the tag it gives it (tools/ops/src/fly.ts `imageTag`), which
+ * Fly tells the Machine that runs it; undefined for any other.
+ */
+export const commitOfImage = (image: string | undefined): string | undefined =>
+  /:sha-([0-9a-f]{40})-run-/u.exec(image ?? "")?.[1];
+
+/** The models a run reads, as its fingerprint and its report name them. */
+export const modelsOf = ({ language, embedding }: EvaluatedModels): ActiveModel[] => [
+  language.model,
+  ...(embedding === undefined ? [] : [embedding.model]),
+];
+
+/** What a run reads, as one hash: its models, the two modes' prompts and every case. */
+export function fingerprintOf(models: readonly ActiveModel[], cases: readonly EvalCase[] = CASES): Buffer {
+  const modes: readonly string[] = [SEARCH_WORDS.mode, SELECTION_WORDS.mode];
+  const read = {
+    models: models.map(({ role, provider, model, prices }) => ({ role, provider, model, prices })),
+    prompts: ACTIVE_PROMPTS.filter(({ mode }) => modes.includes(mode)),
+    cases,
+  };
+  return createHash("sha256").update(JSON.stringify(read)).digest();
+}
+
+export type StoppedFor = "other_version" | "ai_off" | "no_answer" | "failed" | "no_key";
+
+export interface Evaluation {
+  readonly id: string;
+  /** `fingerprintOf` what it reads, in hexadecimal. */
+  readonly fingerprint: string;
+  /** The commit of the worker that read it, once one has begun and knows its own. */
+  readonly commit: string | null;
+  readonly state: "running" | "done" | "stopped";
+  readonly stoppedFor: StoppedFor | null;
+  readonly askedAt: string;
+  readonly endedAt: string | null;
+  /** The cases read so far, in the cases' order. */
+  readonly scores: readonly CaseScore[];
+}
+
+async function end(tx: postgres.TransactionSql, id: string, stoppedFor: StoppedFor | null, now: ServerNow) {
+  await tx`
+    UPDATE app.ai_evaluation
+    SET state = ${stoppedFor === null ? "done" : "stopped"}, stopped_for = ${stoppedFor},
+        ended_at = ${pgInstant(now.epochMicroseconds)}
+    WHERE id = ${id}`;
+}
+
+/**
+ * Asks for a run of `fingerprint`'s cases, or joins the one running: its id. One of another version is ended
+ * first. The run's job is made again if it died or was lost. Of two asked at the same instant with none
+ * running, the second fails (`ai_evaluation_one_running`).
+ */
+export async function askEvaluation(deps: Pick<Deps, "sql" | "clock">, fingerprint: Buffer): Promise<string> {
+  return deps.sql.begin(async (tx) => {
+    const [running] = await tx<{ id: string; fingerprint: Buffer }[]>`
+      SELECT id, fingerprint FROM app.ai_evaluation WHERE state = 'running' FOR UPDATE`;
+    const now = await deps.clock.sample(tx);
+    const at = pgInstant(now.epochMicroseconds);
+    const same = running?.fingerprint.equals(fingerprint) === true;
+    if (running !== undefined && !same) await end(tx, running.id, "other_version", now);
+    const id = running !== undefined && same ? running.id : newId("aev");
+    if (!same) {
+      await tx`
+        INSERT INTO app.ai_evaluation (id, fingerprint, state, asked_at)
+        VALUES (${id}, ${fingerprint}, 'running', ${at})`;
+    }
+    await tx`
+      INSERT INTO app.job (id, kind, subject_id, state, claims, attempts, crashes, run_at, created_at, updated_at)
+      VALUES (${newId("job")}, 'ai.evaluate', ${id}, 'queued', 0, 0, 0, ${at}, ${at}, ${at})
+      ON CONFLICT (kind, subject_id) WHERE state IN ('queued', 'running') DO NOTHING`;
+    return id;
+  });
+}
+
+/** The run `id`, or undefined when there's none. */
+export async function evaluationAt(sql: postgres.Sql, id: string): Promise<Evaluation | undefined> {
+  const [row] = await sql<
+    {
+      fingerprint: Buffer;
+      commit_sha: string | null;
+      state: Evaluation["state"];
+      stopped_for: StoppedFor | null;
+      asked_us: string;
+      ended_us: string | null;
+    }[]
+  >`SELECT fingerprint, commit_sha, state, stopped_for, (EXTRACT(EPOCH FROM asked_at) * 1000000)::int8::text AS asked_us,
+           (EXTRACT(EPOCH FROM ended_at) * 1000000)::int8::text AS ended_us
+    FROM app.ai_evaluation WHERE id = ${id}`;
+  if (row === undefined) return undefined;
+  const rows = await sql<{ case_id: string; score: CaseScore }[]>`
+    SELECT case_id, score FROM app.ai_evaluation_case WHERE evaluation_id = ${id}`;
+  const kept = new Map(rows.map((each) => [each.case_id, each.score]));
+  return {
+    id,
+    fingerprint: row.fingerprint.toString("hex"),
+    commit: row.commit_sha,
+    state: row.state,
+    stoppedFor: row.stopped_for,
+    askedAt: contractInstant(BigInt(row.asked_us)),
+    endedAt: row.ended_us === null ? null : contractInstant(BigInt(row.ended_us)),
+    scores: CASES.flatMap((each) => kept.get(each.id) ?? []),
+  };
+}
+
+/** What a claim did, for its log line: a word, never a case (T13). */
+export type EvaluateOutcome = "more" | "done" | "stopped" | "gone" | "superseded";
+
+/** The next case to read, or how the claim ended. */
+async function next(
+  deps: WorkerDeps,
+  claimed: ClaimedJob,
+  cases: readonly EvalCase[],
+  mine: Buffer | null,
+): Promise<EvalCase | EvaluateOutcome> {
+  return deps.sql.begin(async (tx): Promise<EvalCase | EvaluateOutcome> => {
+    const [run] = await tx<{ fingerprint: Buffer; commit_sha: string | null; state: Evaluation["state"] }[]>`
+      SELECT fingerprint, commit_sha, state FROM app.ai_evaluation WHERE id = ${claimed.subjectId} FOR UPDATE`;
+    const now = await deps.clock.sample(tx);
+    const finish = async (outcome: EvaluateOutcome) =>
+      (await finishJob(tx, claimed, now)) ? outcome : ("superseded" as const);
+    if (run?.state !== "running") return finish("gone");
+    const stop = async (reason: StoppedFor) => {
+      await end(tx, claimed.subjectId, reason, now);
+      return finish("stopped");
+    };
+    if (mine === null) return stop("no_key");
+    if (!run.fingerprint.equals(mine)) return stop("other_version");
+    if (deps.commit !== undefined && run.commit_sha !== deps.commit) {
+      if (run.commit_sha !== null) return stop("other_version");
+      await tx`UPDATE app.ai_evaluation SET commit_sha = ${deps.commit} WHERE id = ${claimed.subjectId}`;
+    }
+    const rows = await tx<{ case_id: string; outcome: string }[]>`
+      SELECT case_id, score->>'outcome' AS outcome FROM app.ai_evaluation_case
+      WHERE evaluation_id = ${claimed.subjectId}`;
+    const read = new Map(rows.map((row) => [row.case_id, row.outcome]));
+    const left = cases.find((each) => !read.has(each.id));
+    if (left === undefined) {
+      await end(tx, claimed.subjectId, null, now);
+      return finish("done");
+    }
+    if (claimed.attempt > FAILURES_STOP) return stop("failed");
+    for (const key of SWITCHES) if (!(await available(tx, key, now))) return stop("ai_off");
+    // The last cases a model was asked, whatever the catalog didn't hold between them.
+    const last = cases
+      .flatMap((each) => read.get(each.id) ?? [])
+      .filter((outcome) => outcome !== "unpublished")
+      .slice(-NO_ANSWER_STOPS);
+    if (last.length === NO_ANSWER_STOPS && last.every((outcome) => outcome === "unavailable")) {
+      return stop("no_answer");
+    }
+    return left;
+  });
+}
+
+/**
+ * `ai.evaluate`: one run's next cases, one at a time, for EVALUATION_SLICE_MS, then due again at once behind
+ * the worker's other due jobs. Each case is read with no transaction open around its calls (T24), in read-only
+ * transactions of its own, then kept once with its calls charged to the month, last (ADR-061), like a user's.
+ * A case that fails has its calls charged when the database still answers, and is read again at the job's next
+ * attempt.
+ */
+export async function evaluateCases(
+  deps: WorkerDeps,
+  claimed: ClaimedJob,
+  sliceMs: number = EVALUATION_SLICE_MS,
+  cases: readonly EvalCase[] = CASES,
+): Promise<EvaluateOutcome> {
+  const started = performance.now();
+  const { clock, evaluated: models } = deps;
+  const mine = models === undefined ? null : fingerprintOf(modelsOf(models), cases);
+  // `begin` answers its body's own type, whatever it is.
+  const within = <T>(body: (tx: postgres.TransactionSql) => Promise<T>) =>
+    deps.sql.begin("read only", body) as Promise<T>;
+  do {
+    const each = await next(deps, claimed, cases, mine);
+    if (typeof each === "string") return each;
+    // Without its models `next` stopped the run.
+    if (models === undefined) throw new Error("ai: a case to read and no model");
+    const usages: Usage[] = [];
+    const charge = async (tx: postgres.TransactionSql) => {
+      for (const usage of usages) await recordUsage(tx, clock, usage);
+    };
+    try {
+      const ran = await evaluated({ clock, ...models, within }, each, usages);
+      await deps.sql.begin(async (tx) => {
+        const at = pgInstant((await clock.sample(tx)).epochMicroseconds);
+        // Another claim that read it too (this one's lease run out) keeps the first; both calls were made.
+        await tx`
+          INSERT INTO app.ai_evaluation_case (evaluation_id, case_id, score, scored_at)
+          VALUES (${claimed.subjectId}, ${each.id}, ${tx.json(toJson(scoreOf(each, ran)))}, ${at})
+          ON CONFLICT DO NOTHING`;
+        await charge(tx);
+      });
+    } catch (error) {
+      // Nothing was kept, so nothing was charged: the calls were made all the same (ADR-061; T69).
+      if (usages.length > 0) await deps.sql.begin(charge).catch(() => undefined);
+      throw error;
+    }
+  } while (performance.now() - started < sliceMs);
+  return deps.sql.begin(async (tx) =>
+    (await waitJob(tx, claimed, await clock.sample(tx), 0)) ? "more" : "superseded",
+  );
+}

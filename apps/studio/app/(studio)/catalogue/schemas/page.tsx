@@ -4,6 +4,7 @@
 // (./nouvelle, an administrator's; built from components, F23 draws no creation). The schemas are an
 // administrator's (cat §13.1): another role gets the refused state. A session the API no longer takes
 // (401) is signed out at /deconnexion.
+import { formatDateTime } from "@monbro/domain/format";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -48,17 +49,19 @@ export default async function SchemasPage() {
       </>
     );
   }
-  const head = (
-    <>
-      <PageHead section={section} badge={badge} title={title}>
-        <p className="secondary">{t("catalog.schemas.sub")}</p>
-      </PageHead>
-    </>
+  // "Dernière actualisation" from the answer read (T52), once there's one to show.
+  const head = (answeredAt?: string) => (
+    <PageHead section={section} badge={badge} title={title}>
+      <p className="secondary">{t("catalog.schemas.sub")}</p>
+      {answeredAt === undefined ? null : (
+        <p className="secondary">{t("common.refreshed", { time: formatDateTime(answeredAt, { now: answeredAt }) })}</p>
+      )}
+    </PageHead>
   );
   if (!result.ok) {
     return (
       <>
-        {head}
+        {head()}
         <StatusPanel tone="critical" title={t("catalog.schemas.unavailableTitle")} role="alert">
           {result.kind === "error" ? (
             <>
@@ -78,15 +81,15 @@ export default async function SchemasPage() {
   }
   const canCreate = roles === null || allows(roles, "createStudioCategory");
   const create = canCreate ? (
-    <Link className="secondary-button" href="/catalogue/schemas/nouvelle" prefetch={false}>
+    <Link className="secondary-button wide-button" href="/catalogue/schemas/nouvelle" prefetch={false}>
       {t("catalog.schemas.create")}
     </Link>
   ) : null;
   if (result.data.items.length === 0) {
     return (
       <>
-        {head}
-        <StatusPanel tone="neutral" title={t("catalog.schemas.emptyTitle")}>
+        {head(result.answeredAt)}
+        <StatusPanel tone="neutral" icon="list" title={t("catalog.schemas.emptyTitle")}>
           <p>{t("catalog.schemas.empty")}</p>
           {create}
         </StatusPanel>
@@ -95,7 +98,7 @@ export default async function SchemasPage() {
   }
   return (
     <>
-      {head}
+      {head(result.answeredAt)}
       {create}
       <div className="recordgrid">
         <div className="stack">

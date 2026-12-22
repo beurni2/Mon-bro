@@ -209,6 +209,8 @@ describe("a version in words", () => {
       "Attributs ajoutés · Wi-Fi\u00A0: Oui",
       "États ajoutés · Occasion",
     ]);
+    // An image withdrawn since the draft named it isn't said approved (cat §4.3).
+    expect(changesOf(before, after, true)).toContain("Photo changée · img_a");
     expect(changesOf(after, { ...after, aliases: ["télé 43"] })).toEqual(["Alias retirés · télévision 43"]);
     expect(changesOf(before, { ...before, number: 2, ready_for_review: true })).toEqual([]);
   });

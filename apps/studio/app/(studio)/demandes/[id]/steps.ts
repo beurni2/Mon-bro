@@ -1,4 +1,4 @@
-// S05 / Demande's decisions on Studio's server (handoff 3's F10 and F11; spec §19; ux §19; T1, T6, T7,
+// S05 / Demande's decisions on Studio's server (handoff 4's part 8; spec §19; ux §19; T1, T6, T7,
 // T8, T54): remove the reported request after previewing what it touches, or dismiss its open reports
 // and leave it as it is, each with the operator's reason. The server action (./actions.ts) runs them
 // for the page's forms (./flow.tsx).
@@ -85,7 +85,7 @@ export type ModerationState =
       /** The key of an attempt that got no answer, "*" for several: it may have been recorded. */
       readonly unanswered?: string;
     }
-  /** The removal's review (F10), from its preview. */
+  /** The removal's review (R04), from its preview. */
   | {
       readonly view: "preview";
       readonly preview: Previewed;
@@ -109,6 +109,9 @@ export type ModerationState =
       readonly view: "changed";
       readonly intentId: string;
       readonly step: "dismiss" | "remove";
+      /** The reason typed, which this step didn't record; "" when none was. In doubt, an earlier
+       * attempt may have recorded the same words. */
+      readonly reason: string;
       readonly uncertain?: true;
     }
   /** The request isn't there any more, or this account can't see it (T7). */
@@ -253,7 +256,8 @@ export async function previewRemoval(
     const code: string = result.error.code;
     if (code === "UNAUTHENTICATED") return { ended: true };
     if (code === "FORBIDDEN") return refused(intentId, "previewStudioIntentRemoval", result.error.request_id);
-    if (code === "STATE_CONFLICT") return next({ view: "changed", intentId, step: "remove", ...uncertainIf(doubt) });
+    if (code === "STATE_CONFLICT")
+      return next({ view: "changed", intentId, step: "remove", reason, ...uncertainIf(doubt) });
     if (code === "NOT_FOUND") return next({ view: "gone", intentId });
   }
   // From "Aperçu périmé", it stays, with the reason; otherwise the start says what failed.
@@ -306,7 +310,7 @@ export async function applyRemoval(
     if (code === "PREVIEW_STALE" || code === "NOT_FOUND") {
       return next({ view: "stale", intentId, preview: from.preview, reason: text, ...unsure });
     }
-    if (code === "STATE_CONFLICT") return next({ view: "changed", intentId, step: "remove", ...unsure });
+    if (code === "STATE_CONFLICT") return next({ view: "changed", intentId, step: "remove", reason: text, ...unsure });
     if (code === "INVALID_REQUEST" && result.error.param === "reason") {
       return next({ ...kept, ...stillDoubt, command, reasonMissing: true });
     }
@@ -362,7 +366,7 @@ export async function applyDismissal(
     if (code === "UNAUTHENTICATED") return { ended: true };
     if (code === "FORBIDDEN") return refused(intentId, "dismissStudioIntentReports", result.error.request_id);
     // `unanswered` here is an earlier attempt still in doubt (this answer settled its own key).
-    if (code === "STATE_CONFLICT") return next({ view: "changed", intentId, step: "dismiss", ...unsure });
+    if (code === "STATE_CONFLICT") return next({ view: "changed", intentId, step: "dismiss", reason: text, ...unsure });
     if (code === "NOT_FOUND") return next({ view: "gone", intentId });
     if (code === "INVALID_REQUEST" && result.error.param === "reason") {
       return next({ ...kept, ...stillDoubt, command, reasonMissing: true });

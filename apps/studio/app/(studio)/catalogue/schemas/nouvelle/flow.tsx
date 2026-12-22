@@ -68,7 +68,7 @@ export function CreateFlow({
         setSent({ name, parent });
         sendWith(act)(event);
       }}
-      className="stack narrow-card"
+      className="stack"
       noValidate
     >
       {state.problem === undefined ? null : (
@@ -79,69 +79,72 @@ export function CreateFlow({
           {t("catalog.schemas.createUnknown")}
         </p>
       ) : null}
-      <section className="card stack" aria-labelledby="create-title">
-        <h2 id="create-title" className="visually-hidden">
-          {t("catalog.schemas.createTitle")}
-        </h2>
-        <div className="fieldbox">
-          <label htmlFor="field-name">{t("catalog.schemas.name")}</label>
-          <input
-            id="field-name"
-            name="name"
-            type="text"
-            className={nameWords === null ? "text-input" : "text-input invalid"}
-            value={name}
-            maxLength={NAME_MAX + 20}
-            autoComplete="off"
-            aria-invalid={nameWords !== null}
-            aria-describedby="help-name error-name"
-            onChange={(event) => {
-              setName(event.target.value);
-            }}
-          />
-          <p id="help-name" className="secondary">
-            {t("catalog.schemas.nameHelp")}
-          </p>
-          <p id="error-name" className="field-error">
-            {nameWords}
-          </p>
-        </div>
-        <div className="fieldbox">
-          <label htmlFor="field-parent">{t("catalog.schemas.parent")}</label>
-          <select
-            id="field-parent"
-            name="parent"
-            className={parentWords === null ? "select-input" : "select-input invalid"}
-            value={parent}
-            aria-invalid={parentWords !== null}
-            aria-describedby="help-parent error-parent"
-            onChange={(event) => {
-              setParent(event.target.value);
-            }}
-          >
-            <option value="">{t("catalog.schemas.parentNone")}</option>
-            {parents.map((choice) => (
-              <option key={choice.id} value={choice.id}>
-                {choice.path}
-              </option>
-            ))}
-          </select>
-          <p id="help-parent" className="secondary">
-            {t("catalog.schemas.parentHelp")}
-          </p>
-          <p id="error-parent" className="field-error">
-            {parentWords}
-          </p>
-        </div>
-        <div className="actions-row">
+      {/* Part 7's F41: the fields in their card, the actions beside it, under it on a narrow screen. */}
+      <div className="recordgrid">
+        <section className="card stack" aria-labelledby="create-title">
+          <h2 id="create-title" className="visually-hidden">
+            {t("catalog.schemas.createTitle")}
+          </h2>
+          <div className="fieldbox">
+            <label htmlFor="field-name">{t("catalog.schemas.name")}</label>
+            <input
+              id="field-name"
+              name="name"
+              type="text"
+              className={nameWords === null ? "text-input" : "text-input invalid"}
+              value={name}
+              maxLength={NAME_MAX + 20}
+              autoComplete="off"
+              aria-invalid={nameWords !== null}
+              aria-describedby="error-name help-name"
+              onChange={(event) => {
+                setName(event.target.value);
+              }}
+            />
+            <p id="error-name" className="field-error">
+              {nameWords}
+            </p>
+            <p id="help-name" className="secondary">
+              {t("catalog.schemas.nameHelp")}
+            </p>
+          </div>
+          <div className="fieldbox">
+            <label htmlFor="field-parent">{t("catalog.schemas.parent")}</label>
+            <select
+              id="field-parent"
+              name="parent"
+              className={parentWords === null ? "select-input" : "select-input invalid"}
+              value={parent}
+              aria-invalid={parentWords !== null}
+              aria-describedby="error-parent help-parent"
+              onChange={(event) => {
+                setParent(event.target.value);
+              }}
+            >
+              <option value="">{t("catalog.schemas.parentNone")}</option>
+              {parents.map((choice) => (
+                <option key={choice.id} value={choice.id}>
+                  {choice.path}
+                </option>
+              ))}
+            </select>
+            <p id="error-parent" className="field-error">
+              {parentWords}
+            </p>
+            <p id="help-parent" className="secondary">
+              {t("catalog.schemas.parentHelp")}
+            </p>
+          </div>
+        </section>
+        <div className="stack">
           <button type="submit" className="primary" disabled={pending}>
             {pending ? t("catalog.schemas.creating") : t("catalog.schemas.createSubmit")}
           </button>
-          <Link className="link-button" href="/catalogue/schemas" prefetch={false}>
+          <Link className="secondary-button wide-button" href="/catalogue/schemas" prefetch={false}>
             {t("catalog.schemas.cancel")}
           </Link>
         </div>
-      </section>
+      </div>
     </form>
   );
 }
@@ -152,6 +155,7 @@ function ProblemPanel({ problem, doubt }: { readonly problem: CreateProblem; rea
       return (
         <StatusPanel
           tone="critical"
+          icon="clock"
           title={t("catalog.schemas.createUnknownTitle")}
           role="alert"
           titleId="problem-title"
@@ -163,6 +167,7 @@ function ProblemPanel({ problem, doubt }: { readonly problem: CreateProblem; rea
       return (
         <StatusPanel
           tone="critical"
+          icon="warning"
           title={t("catalog.schemas.createFailedTitle")}
           role="alert"
           titleId="problem-title"
@@ -176,6 +181,7 @@ function ProblemPanel({ problem, doubt }: { readonly problem: CreateProblem; rea
       return (
         <StatusPanel
           tone="critical"
+          icon="warning"
           title={t("catalog.schemas.createFailedTitle")}
           role="alert"
           titleId="problem-title"

@@ -160,6 +160,7 @@ class Planted {
       sentinel.forms,
       sentinel.visibleTo,
       sentinel.onlyIn ?? null,
+      sentinel.exceptIn ?? null,
       sentinel.alsoTo ?? null,
     ]);
     if (!this.#byValue.has(key)) this.#byValue.set(key, sentinel);

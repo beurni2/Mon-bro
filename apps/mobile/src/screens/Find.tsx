@@ -18,17 +18,18 @@
 // entries alone, never a quote, a plan, a shop or a price (T66, FQ52). The flow
 // (src/requests/FindFlow.tsx) holds every piece of state; these screens only draw it.
 import { formatDateTime, formatFullDateTime } from "@monbro/domain/format";
-import { useState, type ReactNode } from "react";
-import { Image, StyleSheet, useWindowDimensions, View } from "react-native";
+import type { ReactNode } from "react";
+import { StyleSheet, useWindowDimensions, View } from "react-native";
 
 import type { BuyerAttribute, BuyerEntry, BuyerFamily } from "../api/requests.ts";
 import { tb } from "../copy/index.ts";
 import { MOST_WORDS } from "../requests/draft.ts";
 import { Button } from "../ui/Button.tsx";
-import { Badge, BADGE_ROOM, Card, FailurePanel, keepShortWords, Rows, StatusCard, useStacked } from "../ui/Card.tsx";
+import { Badge, Card, FailurePanel, Rows, StatusCard } from "../ui/Card.tsx";
+import { CatalogPhoto, HeadLayout, type PhotoSize } from "../ui/CatalogPhoto.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Screen } from "../ui/Screen.tsx";
-import { color, radius, touch, type } from "../ui/theme.ts";
+import { color, touch } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 import { VoiceOfflineNote, WordsField, type VoiceSlot } from "./Voice.tsx";
 
@@ -36,80 +37,35 @@ import { VoiceOfflineNote, WordsField, type VoiceSlot } from "./Voice.tsx";
  * they couldn't be, or the service. */
 export type FindStopped = { kind: "offline"; keptAt?: string | undefined } | { kind: "failed" };
 
-/** The head's photo column at the phone's own text size (handoff 4's `.mediahead`). */
-const PHOTO_COLUMN = 126;
-
 /** A photo's kind as its pill says it: a family's stands for every model, a model's is the
  * product itself (cat §4). Without a photo, the placeholder says which it would be. */
 const photoKind = (entry: BuyerEntry) => entry.image?.kind ?? (entry.kind === "family" ? "representative" : "exact");
 
-/** The photo's kind on its pill (handoff 4's `.imagekind`): the control edge on the surface, in
- * the head's 12 points beside a title, never broken mid-word. */
-function KindTag({ label, small }: { label: string; small: boolean }) {
-  return (
-    <View style={[styles.kind, small && styles.kindSmall]}>
-      <Txt variant="fine" tone="ink" style={[styles.centred, small && styles.smallWords]}>
-        {keepShortWords(label) + BADGE_ROOM}
-      </Txt>
-    </View>
-  );
-}
-
 /** The entry's catalog photo with its label, or the labelled placeholder (FQ56): `small` in a
  * head's photo column (`MediaHead`), `wide` across a model's card, `full` across B08 / Produit
- * ajouté's card (F28), whose placeholder is as tall as the photo would be (4:3), or taller for large
- * text. A photo that can't be loaded (offline from a list kept on the phone, or since Studio withdrew
- * it, ADR-046) shows the placeholder too, never an empty box. */
-export function EntryPhoto({ entry, size }: { entry: BuyerEntry; size: "small" | "wide" | "full" }) {
-  const { fontScale } = useWindowDimensions();
-  const [failedUri, setFailedUri] = useState<string | null>(null);
+ * ajouté's card (F28); drawn by src/ui/CatalogPhoto.tsx, as Espace Pro's is. */
+export function EntryPhoto({ entry, size }: { entry: BuyerEntry; size: PhotoSize }) {
   const kind = tb(`find.photoKind.${photoKind(entry)}`);
-  const small = size === "small";
-  // The column is 126 points at the phone's own text size and grows with it, so the pill's word
-  // keeps its line at 130 % (past that the head stacks, `useStacked`).
-  const box = [
-    styles.photo,
-    small ? [styles.photoSmall, { width: Math.round(PHOTO_COLUMN * Math.max(1, fontScale)) }] : styles.photoWide,
-  ];
-  const uri = entry.image ? (size === "small" ? entry.image.thumb : entry.image.wide) : null;
-  if (entry.image && uri !== failedUri) {
-    const alt = entry.image.alt.trim();
-    return (
-      <View style={box} testID={`find-photo-${entry.id}`}>
-        <Image
-          source={{ uri: uri ?? "" }}
-          resizeMode="contain"
-          style={size === "small" ? styles.imageSmall : styles.imageWide}
-          onError={() => {
-            setFailedUri(uri);
-          }}
-          accessible
-          accessibilityLabel={alt ? tb("find.photoSpokenOf", { alt, kind }) : tb("find.photoSpoken", { kind })}
-        />
-        {/* The photo's label says its kind already: the pill isn't read twice. */}
-        <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-          <KindTag label={kind} small={small} />
-        </View>
-      </View>
-    );
-  }
+  const alt = entry.image?.alt.trim() ?? "";
   return (
-    <View
-      style={[box, styles.dashed, size === "full" && fontScale <= 1.3 ? styles.missingFull : null]}
-      accessible
-      accessibilityLabel={tb("find.photoNoneSpoken", { kind })}
+    <CatalogPhoto
+      photo={
+        entry.image
+          ? {
+              uri: size === "small" ? entry.image.thumb : entry.image.wide,
+              spoken: alt ? tb("find.photoSpokenOf", { alt, kind }) : tb("find.photoSpoken", { kind }),
+            }
+          : null
+      }
+      words={{
+        label: tb("find.photo"),
+        kind,
+        none: tb("find.photoNone"),
+        noneSpoken: tb("find.photoNoneSpoken", { kind }),
+      }}
+      size={size}
       testID={`find-photo-${entry.id}`}
-    >
-      <Icon name="image" color={color.secondary} size={small ? 24 : 28} />
-      <Txt variant="fine" style={[styles.centred, small && styles.smallWords]}>
-        {tb("find.photo")}
-      </Txt>
-      <KindTag label={kind} small={small} />
-      {/* The caption is 12 points whatever the box (`.missingcaption`). */}
-      <Txt variant="sub" style={[styles.centred, styles.smallWords]}>
-        {tb("find.photoNone")}
-      </Txt>
-    </View>
+    />
   );
 }
 
@@ -140,19 +96,21 @@ export function MediaHead({
   testID?: string | undefined;
   children: ReactNode;
 }) {
-  const stacked = useStacked();
-  const shown = <EntryPhoto entry={photo} size={stacked ? "wide" : "small"} />;
   return (
-    <View style={stacked ? styles.headStacked : styles.headRow} testID={testID}>
-      <View style={[styles.stack, !stacked && styles.grow]}>{children}</View>
-      {photoHidden ? (
-        <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-          {shown}
-        </View>
-      ) : (
-        shown
-      )}
-    </View>
+    <HeadLayout
+      testID={testID}
+      photo={(size) =>
+        photoHidden ? (
+          <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+            <EntryPhoto entry={photo} size={size} />
+          </View>
+        ) : (
+          <EntryPhoto entry={photo} size={size} />
+        )
+      }
+    >
+      {children}
+    </HeadLayout>
   );
 }
 
@@ -524,34 +482,10 @@ const styles = StyleSheet.create({
   stack: { gap: 8 },
   grow: { flex: 1 },
   centred: { textAlign: "center" },
-  // Handoff 4's `.mediahead`: the photo's column beside the words, their tops aligned.
-  headRow: { flexDirection: "row", gap: 12, alignItems: "flex-start" },
-  headStacked: { gap: 12 },
   zones: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: touch },
   // The count's panel: the neutral surface with a forest edge (handoff 1's `.confirmed`), its words
   // saying the count, never the colour alone (T49).
   counted: { borderLeftColor: color.forest },
   pair: { flexDirection: "row", gap: 12, alignItems: "stretch" },
   half: { flex: 1 },
-  // Handoff 4's `.photo.catalogphoto`: the words centred in the secondary ink, 6 points apart.
-  photo: { borderRadius: radius.control, alignItems: "center", justifyContent: "center", gap: 6, padding: 6 },
-  // The head's column (`.mediahead .catalogphoto`): 126 points (its width is set with the text
-  // size), at least 128 tall, 8 points over and 4 beside the words.
-  photoSmall: { minHeight: 128, paddingVertical: 8, paddingHorizontal: 4 },
-  photoWide: { alignSelf: "stretch", minHeight: 150 },
-  missingFull: { aspectRatio: 4 / 3 },
-  dashed: { borderWidth: 1, borderStyle: "dashed", borderColor: color.control, backgroundColor: color.cream },
-  // In the head, the photo's words are 12 points: the tab label's size (`type.tab`).
-  smallWords: { ...type.tab },
-  kind: {
-    borderWidth: 1,
-    borderColor: color.control,
-    borderRadius: 99,
-    backgroundColor: color.surface,
-    paddingVertical: 2,
-    paddingHorizontal: 8,
-  },
-  kindSmall: { paddingVertical: 1, paddingHorizontal: 4 },
-  imageSmall: { width: 92, height: 92, borderRadius: radius.control },
-  imageWide: { width: "100%", aspectRatio: 4 / 3, borderRadius: radius.control },
 });

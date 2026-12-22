@@ -22,13 +22,13 @@ export interface Deps {
   readonly environment: Environment;
   /** Supabase Storage, with the secret key (./storage/supabase.ts; ADR-010, ADR-038). */
   readonly storage: StorageAdapter;
-  /** The language model's adapter (./ai/language.ts; ADR-047): the test adapter, `fake`, until slice 7c. */
+  /** The language model's adapter (./ai/language.ts; ADR-047): the test adapter, `fake` (FQ93). */
   readonly language: LanguageAdapter;
   /**
    * The embedding model's adapter (./ai/embedding.ts; ADR-048), for a guidance message's query by meaning:
-   * the test adapter, `fake`, until slice 7c, as the worker's.
+   * the test adapter, `fake` (FQ93), as the worker's.
    */
   readonly embedding: EmbeddingAdapter;
-  /** The speech model's adapter (./ai/speech.ts; ADR-049), for a recording's transcription: the test adapter, `fake`, until slice 7c. */
+  /** The speech model's adapter (./ai/speech.ts; ADR-049), for a recording's transcription: the test adapter, `fake` (FQ93). */
   readonly speech: SpeechAdapter;
 }

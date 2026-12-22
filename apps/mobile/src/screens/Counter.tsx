@@ -33,18 +33,17 @@ import { TextField } from "../ui/TextField.tsx";
 import { color, hairline, radius } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 import { TimeLine } from "./Leads.tsx";
-import { ProStalePanel, type ProStale } from "./Pro.tsx";
-import { Dock, RoleLine } from "./Products.tsx";
+import { Dock, ProStalePanel, RoleLine, type ProStale } from "./Pro.tsx";
 import { AmountRow } from "./ShopReservations.tsx";
 
 /** One card of M16's board (F30, F31), or Contestés' two (F32). */
 export function BoardCard({ card, onOpen }: { card: BoardCardView; onOpen: (card: BoardCardView) => void }) {
   const id = `counter-card-${card.id}`;
-  const link = (
-    <Link
+  const open = (
+    <Button
+      kind="text"
       label={card.open.label}
-      accessibilityLabel={card.open.spoken}
-      chevron
+      spoken={card.open.spoken}
       onPress={() => {
         onOpen(card);
       }}
@@ -75,7 +74,7 @@ export function BoardCard({ card, onOpen }: { card: BoardCardView; onOpen: (card
               </View>
             ) : null}
           </View>
-          {link}
+          {open}
         </Card>
       </View>
     );
@@ -85,7 +84,7 @@ export function BoardCard({ card, onOpen }: { card: BoardCardView; onOpen: (card
         <View style={styles.badges}>
           <Badge label={card.badge} testID={`${id}-state`} />
         </View>
-        <Txt variant="section">{card.title}</Txt>
+        <Txt variant="strong">{card.title}</Txt>
         <Txt variant="sub">{card.line}</Txt>
         <Txt variant="sub" testID={`${id}-reference`}>
           {card.reference.text}
@@ -97,7 +96,7 @@ export function BoardCard({ card, onOpen }: { card: BoardCardView; onOpen: (card
           </View>
         ) : null}
       </View>
-      {link}
+      {open}
     </Card>
   );
 }
@@ -190,20 +189,6 @@ export function SalesBoard(props: SalesBoardProps) {
   );
 }
 
-/** The order's head on M17: « Réservation R3K8-4TXD · Hisense 43 pouces », then its details. */
-function OrderHead({ head, line }: { head: Said; line: string }) {
-  return (
-    <View style={styles.stack}>
-      <Txt variant="sub" accessibilityLabel={head.spoken} testID="handover-head">
-        {head.text}
-      </Txt>
-      <Txt variant="sub" testID="handover-line">
-        {line}
-      </Txt>
-    </View>
-  );
-}
-
 export type HandoverFormProps = {
   header: ReactNode;
   role?: string | undefined;
@@ -219,15 +204,19 @@ export type HandoverFormProps = {
   onAck: () => void;
   /** Why the last try didn't hand over, besides the code: a changed amount, the shelf, too many tries. */
   notice?: string | null | undefined;
+  /** Too many tries, until the server's wait ends (F43): no code can be typed. */
+  waiting: boolean;
   busy: boolean;
-  /** Six digits, the receipt number when due, the tick, online: « Confirmer la remise » works. */
+  /** Six digits, the receipt number when due, the tick, online, no wait: « Confirmer la remise » works. */
   ready: boolean;
   offline: boolean;
   onConfirm: () => void;
   place: string;
 };
 
-/** M17 / Acquittement (F21, F37), Code invalide (F33), Mauvaise boutique (F34). */
+/** M17 / Acquittement (F21, F37), Code invalide (F33), Mauvaise boutique (F34); handoff 4's part 6,
+ * Remise impossible (F41) and Trop d'essais (F43), whose order is one paragraph under the title and
+ * whose amounts end with a rule. */
 export function HandoverForm(props: HandoverFormProps) {
   const view = props.view;
   return (
@@ -253,14 +242,18 @@ export function HandoverForm(props: HandoverFormProps) {
       <Txt variant="title" accessibilityRole="header">
         {tp("counter.handover.title")}
       </Txt>
-      <OrderHead head={view.head} line={view.line} />
+      <Txt variant="sub" accessibilityLabel={view.head.spoken} testID="handover-head">
+        {view.head.text}
+      </Txt>
       <View style={styles.due} accessible accessibilityLabel={view.due.spoken} testID="handover-due">
-        <Txt tone="cream">{view.due.label}</Txt>
+        <Txt variant="fine" tone="cream">
+          {view.due.label}
+        </Txt>
         <Txt variant="amount" tone="cream" testID="handover-due-amount">
           {view.due.text}
         </Txt>
       </View>
-      <View accessible accessibilityLabel={view.paidOnline.spoken}>
+      <View style={styles.online} accessible accessibilityLabel={view.paidOnline.spoken}>
         <AmountRow label={view.paidOnline.label} amount={view.paidOnline.text} testID="handover-paid-online" />
       </View>
       {props.notice ? <StatusCard icon="warning" title={props.notice} edge="warn" testID="handover-notice" /> : null}
@@ -274,7 +267,7 @@ export function HandoverForm(props: HandoverFormProps) {
         keyboardType="number-pad"
         autoComplete="off"
         textContentType="none"
-        editable={!props.busy}
+        editable={!props.busy && !props.waiting}
         testID="handover-code"
       />
       {view.needsReceipt ? (
@@ -456,14 +449,23 @@ export function HandoverSuspended(props: {
   );
 }
 
-/** Another branch's purchase, or one that isn't there (T7): said the same. */
-export function HandoverMissing(props: { header: ReactNode; role?: string | undefined; onBack: () => void }) {
+/** Another branch's purchase, or one that isn't there (T7): said the same (F44). */
+export function HandoverMissing(props: {
+  header: ReactNode;
+  role?: string | undefined;
+  place: string;
+  onBack: () => void;
+}) {
   return (
     <Screen
       testID="handover-missing"
       tabbed
       header={props.header}
-      dock={<Button label={tp("counter.back")} onPress={props.onBack} testID="handover-back" />}
+      dock={
+        <Dock place={props.place}>
+          <Button label={tp("counter.back")} onPress={props.onBack} testID="handover-back" />
+        </Dock>
+      }
     >
       <RoleLine role={props.role} />
       <Txt variant="title" accessibilityRole="header">
@@ -528,11 +530,7 @@ export function CounterSearch(props: CounterSearchProps) {
         returnKeyType="search"
         testID="counter-search-reference"
       />
-      {props.found === "none" ? (
-        <Txt variant="sub" testID="counter-search-none">
-          {tp("counter.search.none")}
-        </Txt>
-      ) : null}
+      {props.found === "none" ? <Notice testID="counter-search-none">{tp("counter.search.none")}</Notice> : null}
       {props.found && props.found !== "none" ? <BoardCard card={props.found} onOpen={props.onOpen} /> : null}
     </Screen>
   );
@@ -545,5 +543,6 @@ const styles = StyleSheet.create({
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   ruled: { borderTopWidth: 1, borderTopColor: hairline.row, paddingTop: 12, gap: 8 },
   rule: { borderTopWidth: 1, borderTopColor: hairline.row },
+  online: { borderBottomWidth: 1, borderBottomColor: hairline.row },
   due: { backgroundColor: color.forest, borderRadius: radius.card, padding: 16, gap: 4 },
 });

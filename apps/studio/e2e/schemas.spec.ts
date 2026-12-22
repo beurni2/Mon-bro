@@ -8,7 +8,7 @@
 // API.
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
-import { accessible, mock, plant, refusedInDoubt, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
+import { accessible, box, mock, plant, refusedInDoubt, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const SCHEMAS = "/catalogue/schemas";
@@ -18,6 +18,8 @@ const PUBLICATIONS = "/v1/studio/categories/cat_televiseurs/schema-publications"
 const SAVES = "/v1/studio/categories/cat_televiseurs/schema-draft";
 const CREATIONS = "/v1/studio/categories";
 const REASON = "Comparer les écrans « au moins » et ajouter le HDR.";
+/** "Dernière actualisation · 9 décembre à 01:25": the mock's Date header is the real clock. */
+const REFRESHED = /^Dernière actualisation · .+ à (?:\d\d:\d\d|\d{1,2}\s+h)$/u;
 
 const title = (page: Page) => page.getByRole("heading", { level: 1 });
 const sent = async (path: string, method: string) =>
@@ -94,6 +96,7 @@ test("the tree, a category’s versions, its draft’s attributes and changes, a
   await page.goto(SCHEMAS);
   await expect(title(page)).toHaveText("Schémas de catégorie");
   await expect(page.getByText("Une modification crée une nouvelle version du schéma")).toBeVisible();
+  await expect(page.locator(".page-head").getByText(REFRESHED)).toBeVisible();
   await expect(page.getByRole("link", { name: "Schémas de catégorie" })).toHaveAttribute("aria-current", "page");
   const tree = page.getByRole("navigation", { name: "Arbre des catégories" });
   await expect(tree.getByRole("link")).toHaveText([
@@ -120,6 +123,7 @@ test("the tree, a category’s versions, its draft’s attributes and changes, a
     /^v1 · active\s*1er\s+décembre à 09:05$/u,
     /^v2 · brouillon\s*2\s+décembre à 08:30$/u,
   ]);
+  await expect(page.locator(".page-head").getByText(REFRESHED)).toBeVisible();
   await expect(versions).toContainText("Les anciennes requêtes gardent leur schéma de référence.");
   const table = page.getByRole("table", { name: "Attributs de la version 2, en brouillon" });
   await expect(table.getByRole("row")).toHaveCount(6);
@@ -176,6 +180,7 @@ test("a publication that got no answer goes again with the same key; a draft cha
   const unknown = page.getByRole("alert").filter({ hasText: "Réponse non reçue" });
   await expect(unknown).toContainText("la version a peut-être été publiée");
   await expect(page.getByRole("heading", { name: "Réponse non reçue" })).toBeFocused();
+  await expect(unknown.locator(".circle svg")).toBeVisible();
   await accessible(page);
   await shoot(page, "S02-schema-publication-sans-reponse", ["1280", "390"]);
   await mock(context, {
@@ -205,20 +210,28 @@ test("a publication that got no answer goes again with the same key; a draft cha
   await expect(publish(page)).toBeEnabled();
   await accessible(page);
 
-  // Published meanwhile: no draft any more, and no form.
-  await signIn(context, {
-    getStudioCategory: "example=web-category-televiseurs",
-    publishCategorySchema: "code=409, example=STATE_CONFLICT",
-  });
-  await page.goto(TV);
-  await reason(page).fill(REASON);
-  await publish(page).click();
-  const none = page.getByRole("status").filter({ hasText: "Plus de brouillon à publier" });
-  await expect(none).toContainText("Le brouillon a été publié entre-temps.");
-  await expect(page.getByRole("table", { name: "Attributs de la version 2, active" })).toBeVisible();
-  await expect(reason(page)).toHaveCount(0);
-  await accessible(page);
-  await shoot(page, "S02-schema-deja-publie", ["1280"]);
+  // Published meanwhile (F40): no draft any more and no form; the reason typed stays, to read. A
+  // publication moves the category's version, so the API answers VERSION_CONFLICT (services/api's
+  // categories.ts checks it first); STATE_CONFLICT says the same.
+  for (const code of ["STATE_CONFLICT", "VERSION_CONFLICT"]) {
+    await signIn(context, {
+      getStudioCategory: "example=web-category-televiseurs",
+      publishCategorySchema: `code=409, example=${code}`,
+    });
+    await page.goto(TV);
+    await reason(page).fill(REASON);
+    await publish(page).click();
+    const none = page.getByRole("status").filter({ hasText: "Plus de brouillon à publier" });
+    await expect(none).toContainText("Le brouillon a été publié entre-temps.");
+    await expect(page.getByRole("table", { name: "Attributs de la version 2, active" })).toBeVisible();
+    await expect(page.getByText("Brouillon modifié entre-temps")).toHaveCount(0);
+    await expect(none.locator(".circle svg")).toBeVisible();
+    await expect(reason(page)).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Plus de brouillon à publier" })).toBeFocused();
+    await expect(page.getByRole("group", { name: "Motif" })).toHaveText(`Motif${REASON}`);
+    await accessible(page);
+  }
+  await shoot(page, "S02-schema-deja-publie", ["1280", "390"]);
 });
 
 test("the draft’s editor reads fixed what the published version fixes, and a new attribute’s key follows its label (F23; cat §3.1)", async ({
@@ -232,7 +245,18 @@ test("the draft’s editor reads fixed what the published version fixes, and a n
   await expect(page.getByText(/^Version 2, brouillon enregistré le 2\s+décembre à 08:30$/u)).toBeVisible();
   const first = attribute(page, 1);
   await expect(first).toHaveAccessibleName(/^Attribut 1 · Taille d’écran/u);
-  await expect(first.getByText(/^Fixé par la version publiée/u)).toBeVisible();
+  // F36: each field the version fixes in a dashed box over its padlock's line, and the card says why.
+  await expect(first.getByText("Fixé par la version publiée", { exact: true })).toHaveCount(3);
+  await expect(first.getByText(/^Fixé par la version publiée\s: la clé, le type et l’unité\./u)).toBeVisible();
+  for (const name of ["Clé", "Unité (facultative)"]) {
+    await expect(first.getByRole("textbox", { name })).toHaveCSS("border-style", "dashed");
+    await expect(first.getByRole("textbox", { name })).toHaveAccessibleDescription("Fixé par la version publiée");
+  }
+  await expect(first.getByRole("combobox", { name: "Type" })).toHaveCSS("border-style", "dashed");
+  await expect(first.getByRole("combobox", { name: "Type" })).toHaveAccessibleDescription(
+    "Fixé par la version publiée",
+  );
+  await expect(first.getByRole("textbox", { name: "Libellé" })).toHaveCSS("border-style", "solid");
   await expect(first.getByRole("textbox", { name: "Clé" })).toHaveAttribute("readonly", "");
   await expect(first.getByRole("textbox", { name: "Clé" })).toHaveValue("ecran_pouces");
   await expect(first.getByRole("combobox", { name: "Type" })).toBeDisabled();
@@ -247,9 +271,22 @@ test("the draft’s editor reads fixed what the published version fixes, and a n
   const resolution = attribute(page, 4);
   await expect(resolution.getByRole("textbox", { name: "Valeur du choix 1" })).toHaveAttribute("readonly", "");
   await expect(resolution.getByRole("button", { name: "Retirer le choix 1" })).toHaveCount(0);
+  await expect(resolution.getByRole("textbox", { name: "Valeur du choix 1" })).toHaveAccessibleDescription(
+    "Fixé par la version publiée",
+  );
   await expect(resolution.getByRole("textbox", { name: "Valeur du choix 4" })).not.toHaveAttribute("readonly", "");
+  await expect(resolution.getByRole("textbox", { name: "Valeur du choix 4" })).toHaveAccessibleDescription("");
   await expect(resolution.getByRole("button", { name: "Retirer le choix 4" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Monter l’attribut 1" })).toHaveAttribute("aria-disabled", "true");
+  // Two cards a row, in the forms' order; one under the other on a phone, or once the text grows.
+  const [one, two, three] = [await box(first), await box(smart), await box(attribute(page, 3))];
+  expect(two.y).toBe(one.y);
+  expect(two.x).toBeGreaterThan(one.x + one.width);
+  expect(three.x).toBe(one.x);
+  expect(three.y).toBeGreaterThan(one.y + one.height);
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect((await box(smart)).x).toBe((await box(first)).x);
+  await page.setViewportSize({ width: 1280, height: 800 });
   await accessible(page);
   await shoot(page, "S02-schema-brouillon");
 
@@ -306,6 +343,11 @@ test("refusals show beside their fields, the form kept and nothing sent; the API
   await expect(attribute(page, 2).getByRole("textbox", { name: "Libellé" })).toHaveAttribute("aria-invalid", "true");
   await expect(attribute(page, 2).getByText("Champ obligatoire.")).toBeVisible();
   await expect(attribute(page, 6).getByText("Cette clé est déjà prise dans ce schéma.")).toBeVisible();
+  // F37: the refusal right under its box, before its help.
+  await expect(attribute(page, 2).getByRole("textbox", { name: "Libellé" })).toHaveAccessibleDescription(
+    "Champ obligatoire. Le nom lu dans les formulaires et sur les cartes.",
+  );
+  await expect(unsaved.locator(".circle svg")).toBeVisible();
   expect(await sent(SAVES, "PUT")).toEqual([]);
   await accessible(page);
   await shoot(page, "S02-schema-champ-refuse");
@@ -365,8 +407,16 @@ test("a category saved by someone else meanwhile is never overwritten unasked: t
   await save(page).click();
   const changed = page.getByRole("alert").filter({ hasText: "Schéma modifié entre-temps" });
   await expect(changed).toContainText("rien n’a été enregistré");
-  // What keeping one's own would replace is said: the saved draft has no HDR.
-  await expect(changed.getByRole("listitem")).toHaveText([/^Ajouté\s:\sHDR$/u, /^Ajouté\s:\sDolby Vision$/u]);
+  // What keeping one's own would replace is said, field by field, in a card of its own (F38): the
+  // saved draft has no HDR.
+  const mine = page.getByRole("region", { name: "Ce que vos modifications changent au brouillon enregistré" });
+  await expect(mine.locator(".row")).toHaveText([/^HDR\s*Ajouté$/u, /^Dolby Vision\s*Ajouté$/u]);
+  const [take, keep] = [
+    await box(mine.getByRole("button", { name: "Reprendre le brouillon enregistré" })),
+    await box(mine.getByRole("button", { name: "Garder mes modifications" })),
+  ];
+  expect(keep.y).toBe(take.y);
+  expect(Math.abs(keep.width - take.width)).toBeLessThan(1);
   await expect(page.getByRole("heading", { name: "Schéma modifié entre-temps" })).toBeFocused();
   await expect(save(page)).toBeDisabled();
   await expect(attribute(page, 6)).toHaveAccessibleName(/^Attribut 6 · Dolby Vision/u);
@@ -438,6 +488,7 @@ test("a save that got no answer may have gone through: the next one reads the ca
   await save(page).click();
   const unknown = page.getByRole("alert").filter({ hasText: "Réponse non reçue" });
   await expect(unknown).toContainText("le brouillon a peut-être été enregistré");
+  await expect(unknown.locator(".circle svg")).toBeVisible();
   await accessible(page);
   await shoot(page, "S02-schema-sans-reponse", ["1280"]);
   await save(page).click();
@@ -468,13 +519,22 @@ test("a new category under a parent at most two deep, a name already taken there
   await expect(page.getByText("Champ obligatoire.")).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Nom" })).toBeFocused();
   expect(await sent(CREATIONS, "POST")).toEqual([]);
+  // F41: the actions beside the fields' card, "Annuler" outlined under the first.
+  const fields = await box(page.getByRole("region", { name: "Créer une catégorie" }));
+  const create = await box(page.getByRole("button", { name: "Créer la catégorie" }));
+  const cancel = await box(page.getByRole("link", { name: "Annuler" }));
+  expect(create.x).toBeGreaterThan(fields.x + fields.width);
+  expect(create.y).toBe(fields.y);
+  expect([cancel.x, cancel.width]).toEqual([create.x, create.width]);
   await accessible(page);
-  await shoot(page, "S02-nouvelle-categorie");
 
   await page.getByRole("textbox", { name: "Nom" }).fill("Polos");
   await parent.selectOption({ label: "Vêtements" });
   await page.getByRole("button", { name: "Créer la catégorie" }).click();
   await expect(page.getByText("Une catégorie porte déjà ce nom à cet endroit de l’arbre.")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Nom" })).toBeFocused();
+  await accessible(page);
+  await shoot(page, "S02-nouvelle-categorie");
 
   await mock(context, {
     listStudioCategories: "example=web-categories-refrigerateurs",
@@ -521,7 +581,9 @@ test("an empty tree, the service not answering, a refusal and a missing category
 }) => {
   await signIn(context, { listStudioCategories: "example=web-categories-empty" });
   await page.goto(SCHEMAS);
-  await expect(page.getByRole("heading", { name: "Aucune catégorie" })).toBeVisible();
+  const empty = page.getByRole("region", { name: "Aucune catégorie" });
+  await expect(empty.locator(".circle svg")).toBeVisible();
+  await expect(page.locator(".page-head").getByText(REFRESHED)).toBeVisible();
   await expect(page.getByRole("link", { name: "Créer une catégorie" })).toHaveAttribute(
     "href",
     "/catalogue/schemas/nouvelle",

@@ -86,11 +86,33 @@ const wendOpen = {
   received_at: "2026-12-02T09:41:00Z",
 };
 
+// Another of the shop's reports, on another message of the same thread, hidden since (part 8's F27,
+// whose third card had no reference).
+const awaHiddenSince = {
+  ...awaOpen,
+  id: "rpt_msg_awa_s",
+  state: "decided",
+  message_id: "msg_tv43_r_awa_4",
+  body: "Vous êtes des voleurs, je vais le dire à tout le quartier.",
+  sent_at: "2026-12-02T09:45:00Z",
+  received_at: "2026-12-02T09:50:00Z",
+  decision: { outcome: "hidden", reason: hiddenReason, by: ben, decided_at: "2026-12-02T10:20:00Z" },
+};
+
 export const MESSAGE_FIXTURES: Readonly<Record<string, WebFixture>> = {
   // The queue's first page, open reports, the oldest first, with a next page.
   "web-messages-queue": {
     ...list,
     body: { items: [awaOpen, wendOpen], next_cursor: "page-2", server_time: READ },
+  },
+  // Every report, open and decided, the oldest first, with a next page.
+  "web-messages-all": {
+    ...list,
+    body: {
+      items: [awaOpen, wendOpen, awaHiddenSince],
+      next_cursor: "page-2",
+      server_time: "2026-12-02T10:20:00Z",
+    },
   },
   // Decided reports.
   "web-messages-decided": { ...list, body: { items: [awaHidden], server_time: READ } },

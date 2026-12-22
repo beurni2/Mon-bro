@@ -245,8 +245,6 @@ export const labCatalog = {
       uncovered: 0,
     },
   ],
-  /** M11-comptage-etat: an article held in neither condition, which the catalog allows new and used. */
-  unheld: { label: "Hisense 43″ Smart TV Wi-Fi" },
   /** F34's proposal, its variant still to say; Mes propositions' three. */
   proposed: {
     category_id: "cat_alimentation",
@@ -853,6 +851,15 @@ const leadBase = {
   requirements: leadRequirements,
   matches: [leadMatch],
 };
+const leadCard = (id: string, reference: string, title: string, more: object) => ({
+  ...leadBase,
+  id,
+  reference,
+  title,
+  requirements: [],
+  matches: [],
+  ...more,
+});
 const leadDetail = {
   ...leadBase,
   revision: 1,
@@ -890,28 +897,18 @@ const leadOffer = {
 export const labLeads = {
   registrations: labProducts.registered,
   serverTime: "2026-12-02T09:30:00.000Z",
-  /** F16's card, and the list's other cards in their states (built from components). */
+  /** F16's card: open, nothing sent yet. */
   list: [{ ...leadBase, title: "Téléviseur 43 pouces" }],
+  /** Part 6's F09: what each lead is now on its badge. The frame names the registration that matched on
+   * the first card alone (the sample shop has no other television), so the others carry none. */
   states: [
-    { ...leadBase, title: "Téléviseur 43 pouces" },
-    { ...leadBase, id: "int_tv50", reference: "M4QA-7WZE", title: "Téléviseur 50 pouces", offerState: "sent" as const },
-    {
-      ...leadBase,
-      id: "int_tv32",
-      reference: "B9DK-3TSN",
-      title: "Téléviseur 32 pouces",
-      offerState: "to_reconfirm" as const,
-      quantity: 2,
-    },
-    { ...leadBase, id: "int_tv55", reference: "H6PX-2CRV", title: "Téléviseur 55 pouces", state: "paused" as const },
-    {
-      ...leadBase,
-      id: "int_tv40",
-      reference: "Z8LF-5GUY",
-      title: "Téléviseur 40 pouces",
+    { ...leadBase, title: "Téléviseur 43 pouces", offerState: "sent" as const },
+    leadCard("int_tv32", "B9DK-3TSN", "Téléviseur 32 pouces", { offerState: "to_reconfirm" as const, quantity: 2 }),
+    leadCard("int_tv55", "H6PX-2CRV", "Téléviseur 55 pouces", { state: "paused" as const }),
+    leadCard("int_tv40", "Z8LF-5GUY", "Téléviseur 40 pouces", {
       state: "ended" as const,
       offerState: "ended" as const,
-    },
+    }),
   ],
   /** F17: open, nothing sent yet. */
   open: leadDetail,
@@ -971,11 +968,9 @@ export const labOffers = {
   },
   declined: { ...leadOffer, state: "declined" as const },
   withdrawn: { ...leadOffer, state: "withdrawn" as const },
-  expired: {
-    ...leadOffer,
-    state: "expired" as const,
-    validUntil: "2026-12-02T09:00:00.000Z",
-  },
+  /** Part 6's F17: a few minutes after 4 December at 18 h, its request still open. */
+  expired: { ...leadOffer, state: "expired" as const, serverTime: "2026-12-04T18:05:00.000Z" },
+  expiredLead: { ...labLeads.answered, serverTime: "2026-12-04T18:05:00.000Z" },
   list: [
     offerCard("off_tv43", "sent", "2026-12-02T09:20:00.000Z"),
     offerCard("off_tv32", "to_reconfirm", "2026-12-02T08:55:00.000Z", {
@@ -1511,6 +1506,8 @@ const counterReady = {
   reference: "R3K8-4TXD",
   state: "ready" as const,
   title: poloM.title,
+  attributes: poloM.attributes,
+  condition: "new" as const,
   quantity: 1,
   amountDue: 2_500,
   onHold: false,
@@ -1531,6 +1528,7 @@ const counterHeld = {
   id: "pur_polo_s_1",
   reference: "H6PD-2QNC",
   title: poloS.title,
+  attributes: poloS.attributes,
   onHold: true,
   deadline: "2026-12-02T09:00:00.000Z",
 };
@@ -1557,6 +1555,8 @@ export const labCounter = {
   board: [counterReady, counterCollected, counterHeld],
   /** The counter's search: the one to hand over, found by its reference. */
   found: counterReady,
+  /** A reference no purchase of the branch has (part 6's R07). */
+  missing: "W4M2-9KTC",
   /** M17: the polo in size M before its handover. */
   ready: atCounter,
   /** F35: handed over at 14 h 10 by the cashier, the shop's receipt A-3218. */

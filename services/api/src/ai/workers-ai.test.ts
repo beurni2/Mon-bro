@@ -1,0 +1,260 @@
+// Cloudflare Workers AI's adapter (docs/plans/stage-2a-live.md section 3; FQ59, FQ93; T8, T13, T57, T67, T68),
+// against a fetch that answers as its documentation says: `ci` never calls the provider. What it's sent, to
+// the letter; what it reads of an answer; and a failure told by a code, with nothing of the keys, the words
+// or Cloudflare's text.
+import { readdirSync, readFileSync } from "node:fs";
+import { inspect } from "node:util";
+import { describe, expect, it } from "vitest";
+import { interpretWithin, ModelFailure, type LanguageCall } from "./language.ts";
+import { costOf, EVALUATED_MODELS } from "./models.ts";
+import { RESPONSES } from "./responses.ts";
+import { modelsOf } from "../ai-evaluation.ts";
+import { evaluatedModels, isAccountId, isApiToken, workersAiKeys, workersAiLanguage } from "./workers-ai.ts";
+
+const ACCOUNT = "0123456789abcdef0123456789abcdef";
+const TOKEN = `cfut_${"Ab1_".repeat(11)}`;
+const KEYS = { accountId: ACCOUNT, token: TOKEN };
+const MODEL = EVALUATED_MODELS.language;
+const CALL: LanguageCall = {
+  mode: "individual_search",
+  instructions: "Interpret.",
+  context: '{"words":"Une télé, 185 000 maximum"}',
+};
+const ANSWER = '{"next":"review_requirements"}';
+const answered = (response: unknown, usage: unknown = { prompt_tokens: 812, completion_tokens: 31 }) => ({
+  result: { response, usage },
+  success: true,
+  errors: [],
+  messages: [],
+});
+const refusedWith = (code: unknown, message = "Une télé, 185 000 maximum") => ({
+  result: null,
+  success: false,
+  errors: [{ code, message }],
+  messages: [],
+});
+
+/** The adapter on a fetch that keeps what it's sent and answers `body` with `status`. */
+function on(body: unknown, status = 200) {
+  const sent: { readonly url: string; readonly init: RequestInit }[] = [];
+  const fetcher = ((url: string | URL | Request, init?: RequestInit) => {
+    sent.push({ url: url instanceof Request ? url.url : String(url), init: init ?? {} });
+    return Promise.resolve(new Response(typeof body === "string" ? body : JSON.stringify(body), { status }));
+  }) as typeof fetch;
+  return { sent, adapter: workersAiLanguage(MODEL, KEYS, fetcher) };
+}
+const bodyOf = (sent: { readonly init: RequestInit } | undefined): Record<string, unknown> =>
+  JSON.parse(typeof sent?.init.body === "string" ? sent.init.body : "null") as Record<string, unknown>;
+async function failureOf(call: Promise<unknown>): Promise<ModelFailure> {
+  const error: unknown = await call.then(
+    () => undefined,
+    (thrown: unknown) => thrown,
+  );
+  if (!(error instanceof ModelFailure)) throw new Error("the call didn't end in a ModelFailure");
+  return error;
+}
+
+describe("workersAiLanguage", () => {
+  it("sends the instructions, the context as the user's data and the mode's schema, and nothing else (T68)", async () => {
+    const { sent, adapter } = on(answered(ANSWER));
+    await adapter.interpret(CALL);
+    expect(sent).toHaveLength(1);
+    const [request] = sent;
+    expect(request?.url).toBe(
+      `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}/ai/run/@cf/ibm-granite/granite-4.0-h-micro`,
+    );
+    // No redirect is followed, so the token never reaches another host.
+    expect({ ...request?.init, body: "read below" }).toEqual({
+      body: "read below",
+      method: "POST",
+      headers: { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" },
+      redirect: "error",
+    });
+    expect(bodyOf(request)).toEqual({
+      messages: [
+        { role: "system", content: CALL.instructions },
+        { role: "user", content: CALL.context },
+      ],
+      response_format: {
+        type: "json_schema",
+        json_schema: JSON.parse(JSON.stringify(RESPONSES.individual_search)) as unknown,
+      },
+      temperature: 0,
+      max_tokens: 256,
+      stream: false,
+    });
+  });
+
+  it("asks for each mode's own response", async () => {
+    for (const mode of ["individual_search", "merchant_product_selection", "merchant_private_offer"] as const) {
+      const { sent, adapter } = on(answered(ANSWER));
+      await adapter.interpret({ ...CALL, mode });
+      const { json_schema } = bodyOf(sent[0])["response_format"] as Record<string, unknown>;
+      expect(json_schema).toEqual(JSON.parse(JSON.stringify(RESPONSES[mode])));
+    }
+  });
+
+  it("says what was wrong in the one repair, never the answer that was", async () => {
+    const { sent, adapter } = on(answered(ANSWER));
+    await adapter.interpret({ ...CALL, problems: ["next", "number_not_said"] });
+    const { messages } = bodyOf(sent[0]) as { messages: { role: string; content: string }[] };
+    expect(messages).toHaveLength(3);
+    expect(messages[2]).toEqual({
+      role: "user",
+      content:
+        'Your last answer was refused: "next" was missing or not one of its values; a number marked explicit is not in the words. Answer again with the whole corrected JSON object.',
+    });
+  });
+
+  it("reads the answer, as text or as the object JSON Mode read, with its tokens", async () => {
+    const usage = { inputTokens: 812, outputTokens: 31 };
+    expect(await on(answered(ANSWER)).adapter.interpret(CALL)).toEqual({ text: ANSWER, ...usage });
+    expect(await on(answered(JSON.parse(ANSWER))).adapter.interpret(CALL)).toEqual({ text: ANSWER, ...usage });
+    // Text that isn't JSON is the model's answer, for the validation to refuse.
+    expect((await on(answered("Bien sûr !")).adapter.interpret(CALL)).text).toBe("Bien sûr !");
+  });
+
+  it("counts a token for two characters when Cloudflare's count is none, or more than a call can hold (T69)", async () => {
+    const given = CALL.instructions.length + CALL.context.length;
+    const COUNTS = [
+      { prompt_tokens: "812", completion_tokens: -1 },
+      { prompt_tokens: 0, completion_tokens: 0 },
+      { prompt_tokens: 2_000_000_000, completion_tokens: 2_000_000_000 },
+    ];
+    for (const usage of [undefined, null, {}, ...COUNTS]) {
+      const { adapter } = on({ result: { response: ANSWER, usage }, success: true });
+      expect(await adapter.interpret(CALL)).toEqual({
+        text: ANSWER,
+        inputTokens: Math.ceil(given / 2),
+        outputTokens: Math.ceil(ANSWER.length / 2),
+      });
+    }
+  });
+
+  it("names a failure by its status and Cloudflare's number, and nothing Cloudflare said (T13, T57)", async () => {
+    const cases: readonly (readonly [body: unknown, status: number, code: string])[] = [
+      [refusedWith(3036), 429, "http_429_3036"],
+      [refusedWith(3040), 429, "http_429_3040"],
+      [refusedWith(10_000), 401, "http_401_10000"],
+      [refusedWith("5006 Une télé"), 400, "http_400"],
+      [refusedWith(-1), 400, "http_400"],
+      [{ success: false }, 400, "http_400"],
+      ["<html>Bad gateway</html>", 502, "http_502"],
+      ["", 200, "http_200"],
+      [refusedWith(7000), 200, "http_200_7000"],
+      [answered(ANSWER), 500, "http_500"],
+      [answered(null), 200, "no_answer"],
+      [answered(undefined), 200, "no_answer"],
+      [{ success: true }, 200, "no_answer"],
+    ];
+    for (const [body, status, code] of cases) {
+      const failure = await failureOf(on(body, status).adapter.interpret(CALL));
+      expect([failure.outcome, failure.code]).toEqual(["error", code]);
+      expect(inspect(failure, { depth: 10 })).not.toMatch(/télé|gateway|0123456789abcdef|cfut_/u);
+      expect(failure.cause).toBeUndefined();
+    }
+  });
+
+  it("reads « JSON Mode couldn't be met » as an answer to repair, charged at its most", async () => {
+    const { adapter } = on(refusedWith(5024, "AiError: JSON Mode couldn't be met"), 400);
+    const given = CALL.instructions.length + CALL.context.length;
+    expect(await adapter.interpret(CALL)).toEqual({
+      text: "",
+      inputTokens: Math.ceil(given / 2),
+      outputTokens: 256,
+    });
+  });
+
+  it("tells a call that never reached Cloudflare from one the server ended", async () => {
+    const lost = workersAiLanguage(MODEL, KEYS, () => Promise.reject(new TypeError(`fetch failed: ${TOKEN}`)));
+    const failure = await failureOf(lost.interpret(CALL));
+    expect([failure.outcome, failure.code]).toEqual(["error", "network"]);
+    expect(inspect(failure, { depth: 10 })).not.toContain(TOKEN);
+
+    // Cut while its answer is read, it's the network's too, not an answer Cloudflare gave.
+    const cut = workersAiLanguage(MODEL, KEYS, () =>
+      Promise.resolve(
+        new Response(
+          new ReadableStream({
+            start: (stream) => {
+              stream.error(new Error(TOKEN));
+            },
+          }),
+        ),
+      ),
+    );
+    expect((await failureOf(cut.interpret(CALL))).code).toBe("network");
+
+    const signals: (AbortSignal | null | undefined)[] = [];
+    const slow = workersAiLanguage(MODEL, KEYS, (_url, init) => {
+      signals.push(init?.signal);
+      return new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => {
+          reject(new DOMException("aborted", "AbortError"));
+        });
+      });
+    });
+    const late = await failureOf(interpretWithin(slow, CALL, 20));
+    expect([late.outcome, late.code]).toEqual(["timeout", "timeout"]);
+    // The request itself is ended, not only its wait.
+    expect(signals.map((signal) => signal?.aborted)).toEqual([true]);
+    const controller = new AbortController();
+    const ended = failureOf(slow.interpret(CALL, controller.signal));
+    controller.abort();
+    expect((await ended).outcome).toBe("timeout");
+  });
+
+  it("costs what Workers AI's page says", () => {
+    // US$0.017 a million tokens in, US$0.112 out, in micro-dollars.
+    expect(costOf(MODEL, { inputTokens: 1_000_000, outputTokens: 0, audioMs: 0 })).toBe(17_000);
+    expect(costOf(MODEL, { inputTokens: 0, outputTokens: 1_000_000, audioMs: 0 })).toBe(112_000);
+  });
+});
+
+describe("workersAiKeys", () => {
+  it("takes an account id and an API token together, and neither alone nor the global key", () => {
+    const env = { MONBRO_ENV: "dev", CLOUDFLARE_ACCOUNT_ID: ACCOUNT, CLOUDFLARE_AI_TOKEN: TOKEN };
+    expect(workersAiKeys(env)).toEqual(KEYS);
+    const before2026 = `Ab1_${"Ab1-".repeat(9)}`;
+    expect(workersAiKeys({ ...env, CLOUDFLARE_AI_TOKEN: before2026 })?.token).toBe(before2026);
+    for (const wrong of [
+      { CLOUDFLARE_ACCOUNT_ID: undefined },
+      { CLOUDFLARE_AI_TOKEN: undefined },
+      { CLOUDFLARE_ACCOUNT_ID: "" },
+      { CLOUDFLARE_ACCOUNT_ID: `${ACCOUNT}/../x` },
+      { CLOUDFLARE_ACCOUNT_ID: ACCOUNT.toUpperCase() },
+      { CLOUDFLARE_AI_TOKEN: `cfk_${"Ab1_".repeat(11)}` },
+      { CLOUDFLARE_AI_TOKEN: "0123456789".repeat(4) },
+      { CLOUDFLARE_AI_TOKEN: `${TOKEN}\r\nx: y` },
+    ]) {
+      expect(workersAiKeys({ ...env, ...wrong })).toBeUndefined();
+    }
+    expect([isAccountId(ACCOUNT), isApiToken(TOKEN)]).toEqual([true, true]);
+    // Only on `dev`, whatever is set elsewhere (FQ59, T63).
+    for (const MONBRO_ENV of ["prod", undefined]) expect(workersAiKeys({ ...env, MONBRO_ENV })).toBeUndefined();
+  });
+
+  it("gives the worker the very models `ops ai-eval` asks a run of, or none without the keys", () => {
+    const env = { MONBRO_ENV: "dev", CLOUDFLARE_ACCOUNT_ID: ACCOUNT, CLOUDFLARE_AI_TOKEN: TOKEN };
+    const models = evaluatedModels(env);
+    expect(models === undefined ? [] : modelsOf(models)).toEqual(Object.values(EVALUATED_MODELS));
+    expect(evaluatedModels({ ...env, MONBRO_ENV: "prod" })).toBeUndefined();
+  });
+
+  it("is reached by the worker alone: the server the app talks to never calls a live model (FQ93)", () => {
+    const source = new URL("../", import.meta.url);
+    const naming = readdirSync(source, { recursive: true, encoding: "utf8" })
+      .filter((file) => /(?<!\.test)\.ts$/u.test(file))
+      .flatMap((file) =>
+        readFileSync(new URL(file, source), "utf8")
+          .split("\n")
+          .filter((line) => /^(?:import|export|\}).*workers-ai\.ts"|import\(.*workers-ai/u.test(line))
+          .map((line) => `${file}: ${line}`),
+      );
+    // The package's own exports check the keys' shapes for `ops ai-keys`, and make no adapter.
+    expect(naming).toEqual([
+      'index.ts: export { isAccountId, isApiToken, type WorkersAiKeys } from "./ai/workers-ai.ts";',
+      'worker.ts: import { evaluatedModels } from "./ai/workers-ai.ts";',
+    ]);
+  });
+});

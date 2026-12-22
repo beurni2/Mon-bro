@@ -2315,6 +2315,7 @@ const branchPurchaseSummaryOf = (one: FakeReservation) => {
     reference: one.reference,
     state,
     title: (one.product as { variant: { title: string } }).variant.title,
+    product: one.product,
     quantity: one.quantity,
     amount_due_xof: state === "ready" ? one.amount_due_xof : 0,
     on_hold: one.on_hold,

@@ -462,7 +462,12 @@ describe("a decision (decideVerification; spec §19)", () => {
       contentType: "image/jpeg",
       cacheControl: "no-store",
     });
-    const deps: WorkerDeps = { sql: kit.sql, clock: kit.clock, storage: kit.storage, embedding: fakeEmbedding() };
+    const deps: WorkerDeps = {
+      sql: kit.sql,
+      clock: kit.clock,
+      storage: kit.storage,
+      embedding: fakeEmbedding(),
+    };
     const work = async () => {
       // Other files' jobs share the database: the worker here meets only this photo's.
       await kit.sql`UPDATE app.job SET state = 'done', lease_until = NULL

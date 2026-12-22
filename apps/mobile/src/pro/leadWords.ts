@@ -61,9 +61,20 @@ export function requiredLine(requirements: readonly OwnRequirement[]): string | 
   return required.length > 0 ? required.join(" · ") : null;
 }
 
-/** Quantité, État and Exigences, as F16's card and F17's request list them. */
-function termRows(lead: { id: string; quantity: number; condition: LeadCondition; requirements: OwnRequirement[] }) {
-  const required = requiredLine(lead.requirements);
+/** What the buyer requires, one a line, as part 6 draws the request (F11, R01): « Smart TV · obligatoire »;
+ * null when nothing is. */
+const requiredLines = (requirements: readonly OwnRequirement[]): string | null => {
+  const required = requirements.filter((one) => one.importance === "required");
+  return required.length > 0
+    ? required.map((one) => tp("offers.guide.explainRequired", { label: requiredWord(one) })).join("\n")
+    : null;
+};
+
+/** Quantité, État and Exigences, as the list's cards and the request list them. */
+function termRows(
+  lead: { id: string; quantity: number; condition: LeadCondition; requirements: OwnRequirement[] },
+  required: string | null,
+) {
   const rows: Row[] = [
     { label: tp("leads.quantity"), value: String(lead.quantity), testID: `leads-quantity-${lead.id}` },
     { label: tp("leads.condition"), value: leadConditionWord(lead.condition), testID: `leads-condition-${lead.id}` },
@@ -72,22 +83,29 @@ function termRows(lead: { id: string; quantity: number; condition: LeadCondition
   return rows;
 }
 
-/** A match with what Mes produits says of its registration, when the branch's list has it:
- * "Inscription · Active" on F16, with "Disponibilité" on F17. */
-export function matchOf(match: OwnMatch, registrations: readonly OwnProduct[] | null, detail: boolean): MatchView {
+/** The branch's matched registration alone, as the list's cards name it (part 6's F09). */
+const matchCardOf = (match: OwnMatch): MatchView => ({
+  ...cardOf(match.variant),
+  registration: match.registration,
+  alternative: match.alternative,
+  rows: [],
+});
+
+/** A match on the request's own screen: its condition, then what Mes produits says of its registration
+ * when the branch's list has it ("Inscription · Active", "Disponibilité"). */
+export function matchOf(match: OwnMatch, registrations: readonly OwnProduct[] | null): MatchView {
   const registration = registrations?.find((one) => one.id === match.registration);
-  const rows: Row[] = [];
-  if (detail) rows.push({ label: tp("leads.condition"), value: conditionWord(match.condition) });
-  if (registration) {
-    rows.push({
-      label: tp("leads.registration"),
-      value: tp(`leads.registrationStates.${registration.state}`),
-      testID: `leads-registration-${match.registration}`,
-    });
-    if (detail)
-      rows.push({ label: tp("products.availabilityLabel"), value: availabilityWord(registration.availability) });
-  }
-  return { ...cardOf(match.variant), registration: match.registration, alternative: match.alternative, rows };
+  const rows: Row[] = [{ label: tp("leads.condition"), value: conditionWord(match.condition) }];
+  if (registration)
+    rows.push(
+      {
+        label: tp("leads.registration"),
+        value: tp(`leads.registrationStates.${registration.state}`),
+        testID: `leads-registration-${match.registration}`,
+      },
+      { label: tp("products.availabilityLabel"), value: availabilityWord(registration.availability) },
+    );
+  return { ...matchCardOf(match), rows };
 }
 
 /** The badge on F16's card: a lead that ended (FQ69: the same words whatever ended it), one past its
@@ -109,16 +127,16 @@ function referenceOf(reference: string, revision?: number): Said {
   return { text: said(shownReference(reference)), spoken: said(spokenReference(reference)) };
 }
 
-/** One of F16's cards. */
-export function leadCardOf(lead: OwnLead, registrations: readonly OwnProduct[] | null, now: string): LeadCardView {
+/** One of the list's cards (F16; part 6's F09). */
+export function leadCardOf(lead: OwnLead, now: string): LeadCardView {
   return {
     id: lead.id,
     reference: referenceOf(lead.reference),
     title: lead.title,
     badge: badgeOf(lead, now),
-    rows: termRows(lead),
+    rows: termRows(lead, requiredLine(lead.requirements)),
     expires: whenOf((date) => tp("leads.expires", { date }), lead.expiresAt, now),
-    matches: lead.matches.map((match) => matchOf(match, registrations, false)),
+    matches: lead.matches.map(matchCardOf),
   };
 }
 
@@ -214,10 +232,11 @@ export function requestOf(lead: LeadDetail): RequestView {
       line,
       named: line ? tp("products.named", { title: product.title, line }) : product.title,
       photo: product.image ?? null,
+      photoKind: product.kind === "family" ? "representative" : "exact",
     },
     version: referenceOf(lead.reference, lead.revision),
     rows: [
-      ...termRows(lead),
+      ...termRows(lead, requiredLines(lead.requirements)),
       ...preferences,
       { label: tp("leads.warranty"), value: tp(`leads.warranties.${lead.warranty}`), testID: "lead-warranty" },
       {
@@ -245,7 +264,7 @@ export function leadPageOf(
     reference: lead ? referenceOf(lead.reference) : null,
     description: lead?.description.trim() ? lead.description.trim() : null,
     photos: lead?.photos ?? [],
-    matches: lead?.matches.map((match) => matchOf(match, registrations, true)) ?? [],
+    matches: lead?.matches.map((match) => matchOf(match, registrations)) ?? [],
     offer: shown,
     awaitsOffer: lead !== null && currentOffer(lead.offers) !== null && offer === null,
     suspended:

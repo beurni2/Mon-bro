@@ -1144,7 +1144,12 @@ describe("the `ai.purge` job (0039; ai §4.1, §15.1; T1, T55)", () => {
       return { id: row.id, kind: "ai.purge", subjectId: PURGE_SUBJECT, claim: row.claims, attempt: 1, crashes: 0 };
     };
     try {
-      const deps = { sql: kit.sql, clock: kit.clock, storage: kit.storage, embedding: fakeEmbedding() };
+      const deps = {
+        sql: kit.sql,
+        clock: kit.clock,
+        storage: kit.storage,
+        embedding: fakeEmbedding(),
+      };
       kit.clock.advance(25 * HOUR_MS);
       const [before] = await kit.sql<
         { updated_at: Date }[]

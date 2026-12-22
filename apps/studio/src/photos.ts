@@ -8,6 +8,7 @@
 // src/photos.test.ts tests it.
 import { cleanReason, clip } from "./command.ts";
 import { t, type StringKey } from "./strings.ts";
+import { foldPhrase } from "./term-form.ts";
 
 /** An image's state (the contract's CatalogImageState), read by the API, never stored twice. */
 export type PhotoState = "uploading" | "checking" | "to_review" | "refused" | "approved" | "rejected" | "revoked";
@@ -356,6 +357,10 @@ export interface FoundVariant {
   readonly title: string;
   /** Never published yet. */
   readonly draft: boolean;
+  /** A generic saleable entry rather than one brand's model (cat §2.2). */
+  readonly generic: boolean;
+  /** The version published, none for a draft. */
+  readonly version: number | null;
 }
 
 /** The variants found, or null when the answer can't be read. */
@@ -367,7 +372,14 @@ export function foundVariants(value: unknown): readonly FoundVariant[] | null {
     if (item["kind"] !== "variant" || item["state"] === "archived" || item["merged_into"] !== undefined) continue;
     const version = isRecord(item["published"]) ? item["published"] : isRecord(item["draft"]) ? item["draft"] : null;
     if (version === null || !isText(version["title"])) return null;
-    found.push({ id: item["id"], title: shortened(version["title"]), draft: !isRecord(item["published"]) });
+    const draft = !isRecord(item["published"]);
+    found.push({
+      id: item["id"],
+      title: shortened(version["title"]),
+      draft,
+      generic: version["generic"] === true,
+      version: !draft && isCount(version["number"]) ? version["number"] : null,
+    });
   }
   return found;
 }
@@ -434,6 +446,23 @@ export function choiceOf(photo: Photo): PhotoChoice | null {
   };
 }
 
+/** The image a version shows, as the editor's field shows it (part 7's F59): the entry it's exact for
+ * or the first that shows it, and, while it's approved, the derivative its square of up to 460 points
+ * draws, with its alt text; else none (the labelled box). */
+export interface CurrentImage {
+  readonly entry: string | null;
+  readonly square: { readonly url: string; readonly side: number; readonly alt: string } | null;
+}
+
+export function currentImageOf(photo: Photo): CurrentImage {
+  const size = photo.sizes.find(({ side }) => side >= 640) ?? photo.sizes.at(-1);
+  const shown = photo.state === "approved" && size !== undefined && photo.alt !== null;
+  return {
+    entry: cardEntry(photo)?.title ?? null,
+    square: shown ? { url: size.url, side: size.side, alt: photo.alt } : null,
+  };
+}
+
 /** The approved images an entry may show (cat §4.1): any representative one, and an exact one only on
  * its own variant. The API still decides, answering INVALID_REQUEST naming `image`. */
 export function choicesFor(entryId: string, photos: readonly Photo[]): readonly PhotoChoice[] {
@@ -456,6 +485,23 @@ export function replacementsFor(image: Photo, photos: readonly Photo[]): readonl
     if (photo.kind === "exact" && !image.usedBy.every((entry) => entry.id === photo.exactFor?.id)) return [];
     return [choice];
   });
+}
+
+/** More replacements than this sit in a list of their own, with a search over it (part 7's R06). */
+export const LONG_LIST = 4;
+
+/** The choices whose id or entry holds `words`, whatever their accents, case or punctuation; and the
+ * one chosen, wherever the search leaves it, so what will be sent is never hidden. */
+export function matchingChoices(
+  choices: readonly PhotoChoice[],
+  words: string,
+  chosen: string | null,
+): readonly PhotoChoice[] {
+  const wanted = foldPhrase(words);
+  if (wanted === "") return choices;
+  return choices.filter(
+    (choice) => choice.id === chosen || foldPhrase(`${choice.id} ${choice.entry ?? ""}`).includes(wanted),
+  );
 }
 
 // The upload's file check, a hint before anything is sent: the worker decides (cat §4.2).

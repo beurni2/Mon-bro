@@ -390,7 +390,12 @@ describe("the purge (FQ94; T68)", () => {
     await plant("mot", `${month}-01`, 1);
     await kit.sql`DELETE FROM app.job WHERE kind = 'ai.purge'`;
     await ensureAiPurge(kit);
-    const deps = { sql: kit.sql, clock: kit.clock, storage: kit.storage, embedding: fakeEmbedding() };
+    const deps = {
+      sql: kit.sql,
+      clock: kit.clock,
+      storage: kit.storage,
+      embedding: fakeEmbedding(),
+    };
     const run = async (batch: number) => {
       const [row] = await kit.sql<{ id: string; claims: number }[]>`
         UPDATE app.job SET state = 'running', claims = claims + 1, lease_until = now() + interval '1 minute'

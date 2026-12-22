@@ -1,4 +1,4 @@
-// S05 against the contract's mock (handoff 3's F09 to F11; spec §19; ux §19; T1, T6, T7, T8, T9, T13,
+// S05 against the contract's mock (handoff 3's F09 and F11, handoff 4's part 8; spec §19; ux §19; T1, T6, T7, T8, T9, T13,
 // T14, T54): the reported requests' queue under the rail's Demandes et offres, on "À examiner",
 // "Décidées" and "Toutes" and one zone's, paged by the API's cursor (one it no longer takes reads the
 // first page), with its two empty states; one request, never a budget, the buyer by a masked
@@ -33,7 +33,7 @@ const sent = async (path: string, method = "GET") =>
 const queryOf = (path: string) => Object.fromEntries(new URLSearchParams(path.split("?")[1] ?? ""));
 const queue = (page: Page, name = "Demandes signalées") => page.getByRole("table", { name, exact: true });
 const byState = (page: Page) => page.getByRole("navigation", { name: "Filtrer par état" });
-const review = (page: Page) => page.getByRole("form", { name: "Décision proposée" });
+const review = (page: Page) => page.getByRole("region", { name: "Décision proposée" });
 
 /** Presses a button of the page's decision, waits for Studio's server to answer it, and gives that
  * answer as Studio's server sent it. It's read through the route, since the browser may not keep a
@@ -225,7 +225,7 @@ test("S05 / Demandes and S05 / Demande while they load: a skeleton, with nothing
   await expect(title(page)).toHaveText("Revoir la modération de la demande", { timeout: 10_000 });
 });
 
-test("S05 / Demande: the request without its budget, the buyer masked, its reports, offers and photos, then F10's review and F11's decision", async ({
+test("S05 / Demande: the request without its budget, the buyer masked, its reports, offers and photos, then the removal's review and its decision", async ({
   page,
   context,
 }) => {
@@ -238,7 +238,15 @@ test("S05 / Demande: the request without its budget, the buyer masked, its repor
   await expect(title(page)).toHaveText("Revoir la modération de la demande");
   await expect(page).toHaveTitle(/Demande signalée/u);
   await expect(page.getByText("int_tv43_r · En cours", { exact: true })).toBeVisible();
+  await expect(page.getByText(/^Dernière actualisation · 2\s+décembre à /u)).toBeVisible();
   const card = page.getByRole("region", { name: "Demande int_tv43_r" });
+  await expect(card.getByRole("heading")).toHaveText([
+    "Demande int_tv43_r",
+    "Smart TV 43 pouces",
+    "Description de l’acheteur",
+  ]);
+  // Where it stands, last in its card (F34).
+  await expect(card.locator(".badge")).toHaveText("En cours");
   await expect(card).toContainText(
     /Smart TV 43 pouces.*Toutes marques · Neuf · quantité 1.*Photo du catalogue.*représentative.*Acheteur · A8HV-2NZE.*Exigences obligatoires\s:\s43 pouces · Wi-Fi.*Gounghin · Pissy · Patte d’Oie · Fin le 9\s+décembre à 10\s+h/su,
   );
@@ -246,9 +254,32 @@ test("S05 / Demande: the request without its budget, the buyer masked, its repor
     /Résolution · préférence\s*Full HD.*Garantie minimale\s*Obligatoire.*Alternatives\s*Uniquement ce produit/su,
   );
   await expect(card).toContainText(/Description de l’acheteur.*Le modèle 43 pouces de la marque Écranor/su);
-  await expect(page.getByRole("region", { name: "Offres et suivi" })).toContainText(
+  const follow = page.getByRole("region", { name: "Offres et suivi" });
+  await expect(follow).toContainText(
     /Offre Maison Awa · Gounghin\s*Offre envoyée\s*135\s000\sF\sCFA.*Conversations liées\s*1.*Réservations déjà faites\s*0/su,
   );
+  await expect(follow.locator(".badge")).toHaveText("Offre envoyée");
+  // Its total on one line, its unit whole, on a phone at 200 % text too (T51).
+  const size = page.viewportSize();
+  for (const [width, text] of [
+    [390, "200%"],
+    [320, "200%"],
+  ] as const) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.evaluate((value) => {
+      document.documentElement.style.fontSize = value;
+    }, text);
+    const lines = await follow.locator(".amount").evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size;
+    });
+    expect(lines, `the total at ${String(width)} points and ${text} text`).toBe(1);
+  }
+  await page.evaluate(() => {
+    document.documentElement.style.removeProperty("font-size");
+  });
+  if (size !== null) await page.setViewportSize(size);
   await expect(page.getByRole("region", { name: "Signalements" })).toContainText(
     /Coordonnées personnelles · Boutique Awa · Pissy.*Reçu le 2\s+décembre à 09:30 · À examiner.*Autre motif · Wend Électronique · Pissy.*La description promet un modèle qui n’existe pas au catalogue\./su,
   );
@@ -265,21 +296,24 @@ test("S05 / Demande: the request without its budget, the buyer masked, its repor
   await accessible(page);
   await shoot(page, "S05-demande-dossier");
 
-  // F10: the removal's review, from its preview.
+  // R04: the removal's review, from its preview.
   const previewAnswer = await press(page, "Préparer le retrait");
   await expect(page.getByText("int_tv43_r · aperçu avant confirmation", { exact: true })).toBeVisible();
   const [previewed] = await sent(PREVIEWS, "POST");
   expect(previewed).toMatchObject({ bearer: TOKEN, body: { intent_id: "int_tv43_r" } });
-  const effect = page.getByRole("table", { name: "Conséquences du retrait, par élément" }).getByRole("row");
+  const effect = page.getByRole("region", { name: "Conséquences par élément" }).getByRole("listitem");
   await expect(effect).toHaveText([
-    /Élément\s*Effet/u,
     /Offre Maison Awa · Gounghin · 135\s000\sF\sCFA\s*Suspendre les nouveaux engagements/u,
     /Conversations liées · 1\s*Passer en lecture seule, en gardant l’historique et le suivi existant/u,
     /Réservations déjà faites · 0\s*Toute réservation existante reste conservée/u,
   ]);
   await expect(review(page)).toContainText(
-    /Personnes concernées\s*Acheteur A8HV-2NZE\s*Maison Awa · Gounghin.*Résultat\s*Retirer la demande.*Prise d’effet\s*À la confirmation/su,
+    /Personnes concernées\s*Acheteur A8HV-2NZE\s*Maison Awa · Gounghin.*Résultat · Retirer la demande.*Prise d’effet\s*À la confirmation.*Administration · à la confirmation/su,
   );
+  // The review shows what the removal reaches (R04): not the reports, the photos or the start's counts.
+  for (const name of ["Offres et suivi", "Signalements", "Photos de référence de l’acheteur", "Accès à la décision"]) {
+    await expect(page.getByRole("region", { name, exact: true })).toHaveCount(0);
+  }
   await expect(page.getByText(/^Aperçu valable encore \d+\s+min/u)).toBeVisible();
   await nothingUnshown(page, OTHER_ZONES, [previewAnswer]);
   await accessible(page);
@@ -302,8 +336,9 @@ test("S05 / Demande: the request without its budget, the buyer masked, its repor
   expect(removed).toMatchObject({ bearer: TOKEN, body: { preview_id: "prv_int_tv43_r", reason: REASON } });
   expect(removed?.idempotencyKey).toMatch(UUID);
   await expect(page.getByRole("region", { name: "Demande retirée" })).toContainText(
-    /La demande ne reçoit plus de nouvelles offres ni de nouvelles réservations\..*Signalements décidés · 2/su,
+    /La demande ne reçoit plus de nouvelles offres ni de nouvelles réservations\./u,
   );
+  await expect(page.getByRole("main")).toContainText(/Signalements décidés\s*2/u);
   await expect(page.getByRole("table", { name: "Changements enregistrés, par élément" }).getByRole("row")).toHaveText([
     /Élément\s*Changement enregistré/u,
     /Offre Maison Awa · Gounghin\s*Historique conservé\s;\snouveaux engagements suspendus/u,
@@ -311,7 +346,7 @@ test("S05 / Demande: the request without its budget, the buyer masked, its repor
     /Réservations déjà faites · 0\s*Aucune dans ce dossier\s;\srègle de conservation inchangée/u,
   ]);
   await expect(page.getByRole("region", { name: "Action enregistrée" })).toContainText(
-    /Ben · 2\s+décembre à 10:15.*Signalement reçu\. La description promet un produit absent du catalogue\./su,
+    /Ben · 2\s+décembre à 10:15.*Motif · Signalement reçu\. La description promet un produit absent du catalogue\./su,
   );
   await nothingUnshown(page, OTHER_ZONES, [removalAnswer]);
   await accessible(page);
@@ -320,9 +355,9 @@ test("S05 / Demande: the request without its budget, the buyer masked, its repor
   // "Voir le dossier de modération" reads the request again: removed, its decision recorded.
   const rereadAnswer = await press(page, "Voir le dossier de modération");
   await expect(page.getByText("int_tv43_r · Retirée par Mon Bro", { exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Rien à décider" })).toContainText("La demande est déjà retirée.");
+  await expect(page.getByRole("region", { name: "Demande retirée" })).toContainText("La demande est déjà retirée.");
   await expect(page.getByRole("region", { name: "Décisions" })).toContainText(
-    /Demande retirée · Ben · 2\s+décembre à 10:15.*Signalement reçu\./su,
+    /Demande retirée · Ben · 2\s+décembre à 10:15.*Signalement reçu\..*Signalements décidés · 2/su,
   );
   await expect(page.getByRole("region", { name: "Offres et suivi" })).toContainText(/Offre terminée/u);
   await expect(page.getByRole("button", { name: "Préparer le retrait" })).toHaveCount(0);
@@ -348,7 +383,7 @@ test("S05 / Demande / retrait peut-être fait: the same words keep their key unt
   await expect(page.locator("#problem-title")).toHaveText("Réponse non reçue");
   await expect(page.locator("#problem-title")).toBeFocused();
   await expect(
-    page.getByText(/la demande a peut-être été retirée\. Confirmez à nouveau sans rien modifier/u),
+    review(page).getByText(/la demande a peut-être été retirée\. Confirmez à nouveau sans rien modifier/u),
   ).toBeVisible();
   await accessible(page);
   await shoot(page, "S05-demande-retrait-sans-reponse", ["390", "1280"]);
@@ -377,27 +412,38 @@ test("S05 / Demande / aperçu périmé: the preview's time runs out in the page,
   await press(page, "Préparer le retrait");
   await page.getByRole("textbox", { name: "Motif" }).fill(REASON);
   // Five seconds on the API's clock, counted with the browser's own.
-  await expect(page.getByRole("heading", { name: "L’aperçu n’est plus valable" })).toBeVisible({ timeout: 15_000 });
-  await expect(title(page)).toHaveText("Aperçu périmé");
-  await expect(page.getByText("Rien n’a été retiré.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Confirmer le retrait" })).toBeDisabled();
+  // The operator is still in the field: what they typed, and their place in it, stay.
+  const reason = page.getByRole("textbox", { name: "Motif" });
+  await reason.evaluate((field: HTMLTextAreaElement) => {
+    field.setSelectionRange(10, 10);
+  });
+  const outcome = page.getByRole("alert", { name: "Aperçu périmé" });
+  await expect(outcome).toContainText("Rien n’a été retiré.", { timeout: 15_000 });
+  await expect(reason).toBeFocused();
+  expect(await reason.evaluate((field: HTMLTextAreaElement) => field.selectionStart)).toBe(10);
+  await expect(title(page)).toHaveText("Revoir la modération de la demande");
+  // The review stays as it was, with its reason, and only a new preview to ask for (F39).
+  await expect(review(page).getByRole("heading", { name: "L’aperçu n’est plus valable" })).toBeVisible();
+  await expect(reason).toHaveValue(REASON);
+  await expect(page.getByRole("button", { name: "Confirmer le retrait" })).toHaveCount(0);
   expect(await sent(REMOVALS, "POST")).toHaveLength(0);
   await accessible(page);
   await shoot(page, "S05-demande-apercu-perime", ["390", "1280"]);
 
-  // A new preview keeps the reason typed.
+  // A new preview keeps the reason, as typed since too.
+  await page.getByRole("textbox", { name: "Motif" }).fill(`${REASON} Relu.`);
   await mock(context, {
     getStudioIntent: "example=web-intent",
     previewStudioIntentRemoval: "example=web-intent-preview",
     removeStudioIntent: "example=web-intent-removal-stale",
   });
   await press(page, "Prévisualiser à nouveau");
-  await expect(page.getByRole("textbox", { name: "Motif" })).toHaveValue(REASON);
+  await expect(page.getByRole("textbox", { name: "Motif" })).toHaveValue(`${REASON} Relu.`);
   // The API's PREVIEW_STALE: out of date too, nothing removed.
   await press(page, "Confirmer le retrait");
   await expect(page.getByRole("heading", { name: "L’aperçu n’est plus valable" })).toBeVisible();
-  await expect(title(page)).toHaveText("Aperçu périmé");
-  await expect(title(page)).toBeFocused();
+  await expect(outcome).toContainText("Rien n’a été retiré.");
+  await expect(outcome.getByRole("heading")).toBeFocused();
   expect(await sent(REMOVALS, "POST")).toHaveLength(1);
 
   // A removal got no answer, then other words found the preview stale: the request may have been
@@ -419,8 +465,7 @@ test("S05 / Demande / aperçu périmé: the preview's time runs out in the page,
   });
   await page.getByRole("textbox", { name: "Motif" }).fill(`${REASON} Relu.`);
   await press(page, "Confirmer le retrait");
-  await expect(title(page)).toHaveText("Aperçu périmé");
-  await expect(page.getByText(/la demande a peut-être été retirée/u)).toBeVisible();
+  await expect(outcome).toContainText(/la demande a peut-être été retirée/u);
   await press(page, "Prévisualiser à nouveau");
   await expect(page.locator("#problem-title")).toHaveText("Aperçu indisponible");
   await expect(page.getByRole("alert", { name: "Aperçu indisponible" })).toContainText(
@@ -440,8 +485,14 @@ test("S05 / Demande / classement: an admin dismisses the open reports the page r
   await page.goto("/demandes/int_tv43_r");
   await press(page, "Classer les signalements");
   await expect(review(page)).toContainText(
-    /Personnes concernées\s*Acheteur A8HV-2NZE\s*Boutique Awa · Pissy\s*Wend Électronique · Pissy.*Résultat\s*Classer les signalements\s*La demande reste telle quelle\..*Signalements classés\s*2.*Prise d’effet\s*À la confirmation/su,
+    /Personnes concernées\s*Acheteur A8HV-2NZE\s*Boutique Awa · Pissy\s*Wend Électronique · Pissy.*Résultat · Classer les signalements\s*La demande reste telle quelle\..*Signalements classés\s*2.*Administration · à la confirmation/su,
   );
+  await expect(page.getByText("int_tv43_r · aperçu avant confirmation", { exact: true })).toBeVisible();
+  // The reports it decides stay beside it (F36), not the offers it leaves as they are.
+  await expect(page.getByRole("region", { name: "Signalements", exact: true })).toBeVisible();
+  for (const name of ["Offres et suivi", "Photos de référence de l’acheteur"]) {
+    await expect(page.getByRole("region", { name, exact: true })).toHaveCount(0);
+  }
   expect(await sent(DISMISSALS, "POST")).toHaveLength(0);
   await accessible(page);
   await shoot(page, "S05-demande-classement", ["390", "1280"]);
@@ -460,7 +511,11 @@ test("S05 / Demande / classement: an admin dismisses the open reports the page r
   });
   expect(dismissed?.idempotencyKey).toMatch(UUID);
   await expect(page.getByRole("region", { name: "Signalements classés" })).toContainText(
-    /La demande reste telle quelle\..*Signalements décidés · 2/su,
+    "La demande reste telle quelle.",
+  );
+  await expect(page.getByRole("main")).toContainText(/Signalements décidés\s*2/u);
+  await expect(page.getByRole("region", { name: "Action enregistrée" })).toContainText(
+    /Ben · 2\s+décembre à 10:15.*Motif · /su,
   );
   await expect(page.getByRole("table")).toHaveCount(0);
   await nothingUnshown(page, OTHER_ZONES.concat("zone_pissy"), [dismissalAnswer]);
@@ -488,20 +543,23 @@ test("S05 / Demande / changée: a report came meanwhile, or the request closed: 
   await press(page, "Classer les signalements");
   await page.getByRole("textbox", { name: "Motif" }).fill("Non fondé.");
   await press(page, "Confirmer le classement");
-  await expect(page.getByRole("heading", { name: "La demande a changé" })).toBeVisible();
-  await expect(
-    page.getByText(/Un signalement est arrivé ou a été décidé entre-temps\s:\srien n’a été classé\./u),
-  ).toBeVisible();
+  const changed = page.getByRole("alert", { name: "La demande a changé" });
+  await expect(changed).toContainText(
+    /Un signalement est arrivé ou a été décidé entre-temps\s:\srien n’a été classé\./u,
+  );
+  await expect(changed.getByRole("heading")).toBeFocused();
+  // The reason typed stays on the page, said not recorded (F40).
+  const typed = page.getByRole("region", { name: "Votre motif, non enregistré" });
+  await expect(typed).toContainText("Non fondé.");
   await accessible(page);
   await shoot(page, "S05-demande-changee", ["390", "1280"]);
   await press(page, "Relire la demande");
   await expect(page.getByRole("button", { name: "Classer les signalements" })).toBeVisible();
 
   await press(page, "Préparer le retrait");
-  await expect(page.getByRole("heading", { name: "La demande a changé" })).toBeVisible();
-  await expect(
-    page.getByText(/fermée par l’acheteur ou terminée entre-temps\s:\srien n’a été retiré\./u),
-  ).toBeVisible();
+  await expect(changed).toContainText(/fermée par l’acheteur ou terminée entre-temps\s:\srien n’a été retiré\./u);
+  // No reason was typed before the preview: nothing to say wasn't recorded.
+  await expect(typed).toHaveCount(0);
 
   // An earlier dismissal got no answer, then other words found the request changed: that change may
   // be the earlier dismissal's own, so the page never says nothing was dismissed (T54).
@@ -517,9 +575,11 @@ test("S05 / Demande / changée: a report came meanwhile, or the request closed: 
   });
   await page.getByRole("textbox", { name: "Motif" }).fill("Non fondé, relu.");
   await press(page, "Confirmer le classement");
-  await expect(page.getByRole("heading", { name: "La demande a changé" })).toBeVisible();
-  await expect(page.getByText(/Un signalement est arrivé ou a été décidé entre-temps\. Relisez/u)).toBeVisible();
-  await expect(page.getByText(/la décision enregistrée est peut-être la vôtre/u)).toBeVisible();
+  await expect(changed).toContainText(/Un signalement est arrivé ou a été décidé entre-temps\. Relisez/u);
+  await expect(changed).toContainText(/la décision enregistrée est peut-être la vôtre/u);
+  // Nor that the reason wasn't recorded: that dismissal may have carried the same words.
+  await expect(typed).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Motif", exact: true })).toContainText("Non fondé, relu.");
   await expect(page.getByText(/rien n’a été/u)).toHaveCount(0);
 });
 

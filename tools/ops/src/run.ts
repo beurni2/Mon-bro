@@ -22,6 +22,8 @@ import {
   type StaffCommand,
 } from "@monbro/api";
 import type postgres from "postgres";
+import { aiEval } from "./ai-eval.ts";
+import { checkCloudflareKeys, cloudflareKeys } from "./ai-keys.ts";
 import { runBootstrap } from "./bootstrap.ts";
 import { devClock, instantMicroseconds, instantText } from "./dev-clock.ts";
 import {
@@ -380,6 +382,48 @@ const testCodesScript: Script = {
   },
 };
 
+const aiKeysScript: Script = {
+  about:
+    "check CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_AI_TOKEN against Workers AI, listing a model, and stage them on monbro-api-dev (FQ59)",
+  async run(ctx) {
+    optionsOf(ctx.args, {}, "ai-keys");
+    const read = readVariables(ctx.env, ["CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_AI_TOKEN"]);
+    const keys = cloudflareKeys(read.CLOUDFLARE_ACCOUNT_ID, read.CLOUDFLARE_AI_TOKEN);
+    ctx.hold(keys.accountId);
+    ctx.hold(keys.token);
+    const fly = flyFor(ctx.spawn, ctx.env, "api");
+    await checkCloudflareKeys(ctx.fetch, keys);
+    await stageSecrets(fly, { CLOUDFLARE_ACCOUNT_ID: keys.accountId, CLOUDFLARE_AI_TOKEN: keys.token });
+    ctx.say(
+      `ai-keys: Workers AI takes them; staged CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_AI_TOKEN on ${DEV_APPS.api.name}, for its next deploy`,
+    );
+  },
+};
+
+const aiEvalScript: Script = {
+  about:
+    "ask dev's worker for a run of the AI evaluation's synthetic cases, wait for it, and write its report (--out <folder>; --run <id> takes up one asked before; ai §18.1, FQ93)",
+  async run(ctx) {
+    const { out, run } = optionsOf(ctx.args, { out: { type: "string" }, run: { type: "string" } }, "ai-eval");
+    if (out === undefined || out === "") throw new OpsError("ai-eval: --out takes the folder the report goes in");
+    if (run !== undefined && !/^aev_[A-Za-z0-9_-]{1,60}$/u.test(run)) {
+      throw new OpsError("ai-eval: --run takes a run's id, aev_…");
+    }
+    const db = devDatabase(ctx);
+    await asApp(ctx, "ai-eval", db.appUrl, (sql) =>
+      aiEval({
+        sql,
+        out,
+        run,
+        sleep: sleepOf(ctx),
+        say: (line) => {
+          ctx.say(`ai-eval: ${line}`);
+        },
+      }),
+    );
+  },
+};
+
 /**
  * The `position`-th number of DEV_TEST_CODES, from 1. The staff number comes from the secret, by its
  * position, never from an input: a workflow's inputs are public in a public repository (T13).
@@ -504,6 +548,8 @@ const deployScript: Script = {
 
 /** Every script, by the name it's run with. */
 export const SCRIPTS: Readonly<Record<string, Script>> = {
+  "ai-eval": aiEvalScript,
+  "ai-keys": aiKeysScript,
   bootstrap: bootstrapScript,
   deploy: deployScript,
   "dev-clock": devClockScript,

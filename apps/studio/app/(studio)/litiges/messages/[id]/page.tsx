@@ -1,6 +1,6 @@
 // S04 / Message signalé: one reported message as support and admin read it (spec §19; ux §19; T9,
-// T13), built from S04 / Avis signalé's components until its frame comes: the message as it was when
-// reported, who wrote it (by side, never by name) and its branch, when it was sent, and that the rest
+// T13), as handoff 4's part 8 draws it (F29 to F33): the message as it was when reported, quoted as
+// evidence, who wrote it (by side, never by name) and its branch, when it was sent, and that the rest
 // of the thread isn't Studio's to read; the report (why, its note, which side, when it came); and the
 // decision once made. The decision is ../../report-decision.tsx's, offered to an admin while the
 // report is open, saying it decides the message's other open reports too (the contract's
@@ -28,11 +28,12 @@ import { reasonWords, reportIdOf } from "../../../../../src/review-reports.ts";
 import { allows } from "../../../../../src/roles.ts";
 import { t } from "../../../../../src/strings.ts";
 import { environmentBadge, viewerRoles } from "../../../../../src/viewer.ts";
-import { Icon } from "../../../../icons.tsx";
+import { CircleCard } from "../../../circle-card.tsx";
 import { PageHead } from "../../../head.tsx";
 import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
-import { ReportDecision } from "../../report-decision.tsx";
+import { DecidedCard } from "../../decided-card.tsx";
+import { ReportFlow, type ReportRecord } from "../../report-decision.tsx";
 import { UNSENT } from "../../report-steps.ts";
 import { decisionStep } from "./actions.ts";
 
@@ -123,8 +124,8 @@ export default async function MessageReportPage({
   const answeredAt = result.ok ? result.answeredAt : undefined;
   const now = answeredAt ?? report.decision?.decidedAt ?? report.receivedAt;
   const when = (at: string) => formatDateTime(at, { now });
-  return (
-    <>
+  const record: ReportRecord = {
+    head: (
       <PageHead section={section} badge={badge} title={t("messages.report.title")}>
         <p className="secondary">
           {t("messages.queue.line", { message: report.messageId, branch: report.branch.name })}
@@ -133,63 +134,56 @@ export default async function MessageReportPage({
           <p className="secondary">{t("common.refreshed", { time: when(answeredAt) })}</p>
         )}
       </PageHead>
-      <div className="recordgrid">
-        <div className="stack">
-          <section className="card stack" aria-labelledby="message-title">
-            <h2 id="message-title" className="card-lead">
-              {t("messages.report.messageTitle")}
-            </h2>
-            <p className="kept-text">{report.body}</p>
-            <p className="secondary">
-              {t("messages.report.byLine", { author: authorWords(report.author), when: when(report.sentAt) })}
-            </p>
-            <p className="notice inline-icon">
-              <Icon name="info" />
-              <span>{t("messages.report.snapshotOnly")}</span>
-            </p>
-          </section>
-        </div>
-        <div className="stack">
-          <section className="card stack" aria-labelledby="report-title">
-            <h2 id="report-title" className="card-lead">
-              {t("messages.report.reportTitle")}
-            </h2>
-            <p>{reasonWords(report.reason)}</p>
-            {report.note === null ? null : <p className="kept-text">{report.note}</p>}
-            <p className="secondary">
-              {t("messages.report.reportLine", {
-                reporter: reporterWords(report.reportedBy),
-                when: when(report.receivedAt),
-              })}
-            </p>
-          </section>
-          <ReportDecision
-            kind="message"
-            action={decisionStep}
-            report={report.id}
-            open={report.state === "open"}
-            admin={allows(roles, "decideStudioMessageReport")}
-            back={back}
-            initial={UNSENT}
-          />
-          {report.decision === null ? null : (
-            <section className="card stack" aria-labelledby="decided-title">
-              <h2 id="decided-title" className="card-lead">
-                {t("messages.report.decisionTitle")}
-              </h2>
-              <p className="strong">{messageOutcomeWords(report.decision.outcome)}</p>
-              <p className="kept-text">{report.decision.reason}</p>
-              <p className="secondary">
-                {t("messages.report.decidedBy", {
-                  who: report.decision.by ?? t("messages.report.team"),
-                  when: when(report.decision.decidedAt),
-                })}
-              </p>
-            </section>
-          )}
-          <div className="actions-row">{backLink}</div>
-        </div>
-      </div>
-    </>
+    ),
+    goneHead: <PageHead section={section} badge={badge} title={t("messages.report.title")} />,
+    reported: (
+      <section className="card stack" aria-labelledby="message-title">
+        <h2 id="message-title">{t("messages.report.messageTitle")}</h2>
+        <blockquote className="reported-text kept-text">{report.body}</blockquote>
+        <p className="secondary">
+          {t("messages.report.byLine", { author: authorWords(report.author), when: when(report.sentAt) })}
+        </p>
+        <CircleCard id="snapshot" icon="lock" tone="neutral" title={t("messages.report.snapshotTitle")} level={3}>
+          <p>{t("messages.report.snapshotOnly")}</p>
+        </CircleCard>
+      </section>
+    ),
+    report: (
+      <section className="card stack" aria-labelledby="report-title">
+        <h2 id="report-title">{t("messages.report.reportTitle")}</h2>
+        <p className="strong">{reasonWords(report.reason)}</p>
+        {report.note === null ? null : <p className="kept-text">{report.note}</p>}
+        <p className="secondary">
+          {t("messages.report.reportLine", {
+            reporter: reporterWords(report.reportedBy),
+            when: when(report.receivedAt),
+          })}
+        </p>
+      </section>
+    ),
+    decided:
+      report.decision === null ? null : (
+        <DecidedCard
+          title={t("messages.report.decisionTitle")}
+          outcome={messageOutcomeWords(report.decision.outcome)}
+          reason={report.decision.reason}
+          line={t("messages.report.decidedBy", {
+            who: report.decision.by ?? t("messages.report.team"),
+            when: when(report.decision.decidedAt),
+          })}
+        />
+      ),
+  };
+  return (
+    <ReportFlow
+      kind="message"
+      record={record}
+      action={decisionStep}
+      reportId={report.id}
+      open={report.state === "open"}
+      admin={allows(roles, "decideStudioMessageReport")}
+      back={back}
+      initial={UNSENT}
+    />
   );
 }

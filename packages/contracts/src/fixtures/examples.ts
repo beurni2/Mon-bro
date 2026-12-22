@@ -777,6 +777,7 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
     pilot: {
       summary: "With the fixtures' branches; each queue counts its own list example's items",
       value: {
+        viewer_display_name: people.founder.display_name,
         viewer_roles: ["admin", "finance"],
         localities: { active: 1, inactive: 1 },
         active_branches: 7,
@@ -795,6 +796,7 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
     ai_spending: {
       summary: "Stage 2A: the month's AI spending crossed 80 %, so S01 shows its line",
       value: {
+        viewer_display_name: people.founder.display_name,
         viewer_roles: ["admin", "finance"],
         localities: { active: 1, inactive: 1 },
         active_branches: 7,
@@ -1053,6 +1055,7 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
         items: [
           {
             user_id: people.founder.id,
+            display_name: people.founder.display_name,
             phone_suffix: people.founder.phone_suffix,
             roles: ["admin", "finance"],
             second_factor_enrolled: true,

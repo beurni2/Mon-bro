@@ -11,6 +11,7 @@
 // - another branch chosen closes it (T20); nothing of it on the phone (T14), nothing planted shown.
 import { router as navigation } from "expo-router";
 import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
+import { Dimensions, ScrollView } from "react-native";
 
 import { queryClient } from "../src/api/client.ts";
 import { keys } from "../src/api/keys.ts";
@@ -319,6 +320,43 @@ test("a thread a colleague opened since M05 read the lead: nothing shows until t
   expect(screen.getByText(FIRST)).toBeTruthy();
   expect(screen.getByTestId("thread-field")).toBeTruthy();
   expect(sent("POST", `/v1/intents/${lead.id}/threads`)).toEqual([]);
+});
+
+test("the reply in the dock: what's said of it, at the messages' foot, comes into view as it appears", async () => {
+  const window = Dimensions.get("window");
+  Dimensions.set({ window: { ...window, width: 390, height: 844, fontScale: 1 } });
+  try {
+    const lead = awaWithLead();
+    thread(lead.id, lead.branch, [
+      { author: "branch", body: FIRST },
+      { author: "buyer", body: ANSWER },
+    ]);
+    await open(`/pro/demandes/conversation?demande=${lead.id}`);
+    const scrollToEnd = (ScrollView.prototype as unknown as { scrollToEnd: jest.Mock }).scrollToEnd;
+    const grown = (height: number) => fireEvent(screen.getByTestId("thread-card"), "contentSizeChange", 390, height);
+    await grown(1200);
+    scrollToEnd.mockClear();
+    await write("Elle est de 12 mois.");
+    await grown(1210);
+    expect(scrollToEnd).not.toHaveBeenCalled();
+    await write("Appelez le 70 11 22 33.");
+    expect(screen.getByTestId("thread-contact")).toBeTruthy();
+    await grown(1300);
+    expect(scrollToEnd).toHaveBeenCalledTimes(1);
+    // More words with the notice already there: the reader stays where they are.
+    await write("Appelez le 70 11 22 33 demain.");
+    await grown(1310);
+    expect(scrollToEnd).toHaveBeenCalledTimes(1);
+    reply(`POST /v1/threads/${world.threads[0]?.id ?? ""}/messages`, new TypeError("Network request failed"));
+    await press("thread-send");
+    expect(screen.getByTestId("thread-command-stopped")).toBeTruthy();
+    await grown(1400);
+    expect(scrollToEnd).toHaveBeenCalledTimes(2);
+  } finally {
+    await act(() => {
+      Dimensions.set({ window });
+    });
+  }
 });
 
 test("a send refused because the thread is read-only closes it (STATE_CONFLICT)", async () => {

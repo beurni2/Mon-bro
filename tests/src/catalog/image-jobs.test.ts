@@ -27,7 +27,12 @@ import { randomId } from "../random.ts";
 const kit = makeKit();
 const logs: string[] = [];
 const log = { write: (line: string) => void logs.push(line) };
-const deps: WorkerDeps = { sql: kit.sql, clock: kit.clock, storage: kit.storage, embedding: fakeEmbedding() };
+const deps: WorkerDeps = {
+  sql: kit.sql,
+  clock: kit.clock,
+  storage: kit.storage,
+  embedding: fakeEmbedding(),
+};
 let operator = "";
 
 beforeAll(async () => {

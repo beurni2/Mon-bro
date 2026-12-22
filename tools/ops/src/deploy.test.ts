@@ -4,6 +4,7 @@
 // (plan section 6). The repository is this one, so the allowlists read are the real ones.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { commitOfImage } from "@monbro/api";
 import { describe, expect, it } from "vitest";
 import {
   contextRules,
@@ -641,6 +642,16 @@ describe("processGroups", () => {
     );
     expect(() => processGroups("[processes]\n\n[http_service]\n")).toThrow(
       "deploy: fly.toml's [processes] names no process group",
+    );
+  });
+});
+
+describe("imageTag", () => {
+  it("is where a worker reads the commit it was built from, whatever Fly adds, and none in another image", () => {
+    const tag = imageTag("api", BUILD);
+    expect([tag, `${tag}@${DIGEST}`].map(commitOfImage)).toEqual([COMMIT, COMMIT]);
+    expect([undefined, "", `registry.fly.io/monbro-api-dev@${DIGEST}`, "api:deployment-01"].map(commitOfImage)).toEqual(
+      [undefined, undefined, undefined, undefined],
     );
   });
 });

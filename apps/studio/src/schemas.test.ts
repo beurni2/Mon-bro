@@ -20,6 +20,7 @@ import {
   ruleWords,
   sameAttributes,
   schemaChanges,
+  schemaPairs,
   stillInvalid,
   treeOf,
   typeWords,
@@ -252,6 +253,79 @@ describe("schemaChanges", () => {
 
   it("says a first version is the first", () => {
     expect(schemaChanges(null, [ecran])).toEqual(["Première version du schéma."]);
+  });
+});
+
+describe("schemaPairs", () => {
+  const pairs = (before: readonly PickedAttribute[], after: readonly PickedAttribute[]) =>
+    schemaPairs(before, after).map(({ term, value }) => [term, value]);
+
+  it("says each field changed, from what to what, then what was left out and the order (F38)", () => {
+    const wifiNow: PickedAttribute = { ...wifi, label: "Wi-Fi intégré", required: true, on_card: false };
+    const poidsNow: PickedAttribute = { ...poids, type: "number", comparison: "at_most" };
+    expect(pairs([poids, wifi, resolution], [wifiNow, poidsNow, hdr])).toEqual([
+      ["Libellé · Wi-Fi intégré", "Wi-Fi → Wi-Fi intégré"],
+      ["Requis pour publier une variante · Wi-Fi intégré", "Non → Oui"],
+      ["Affiché sur les cartes · Wi-Fi intégré", "Oui → Non"],
+      ["Comparaison · Poids", "Égalité → Au plus"],
+      ["HDR", "Ajouté"],
+      ["Résolution", "Retiré"],
+      ["Ordre des attributs", "Modifié"],
+    ]);
+  });
+
+  it("says a unit with its type, so one taken away reads as the type alone", () => {
+    const kilos: PickedAttribute = { ...poids, type: "number", comparison: "equal", unit: "kg" };
+    expect(pairs([poids], [kilos])).toEqual([["Type · Poids", "Nombre → Nombre · kg"]]);
+    expect(pairs([kilos], [poids])).toEqual([["Type · Poids", "Nombre · kg → Nombre"]]);
+    const yesNo: PickedAttribute = { ...hdr, key: "poids", label: "Poids" };
+    expect(pairs([kilos], [yesNo])).toEqual([["Type · Poids", "Nombre · kg → Oui / non"]]);
+  });
+
+  it("says a list's choices, or that they changed when both read the same", () => {
+    const list = (...choices: readonly (readonly [string, string])[]): PickedAttribute => ({
+      type: "choice",
+      key: "resolution",
+      label: "Résolution",
+      required: false,
+      on_card: false,
+      comparison: "equal",
+      choices: choices.map(([value, label]) => ({ value, label })),
+    });
+    expect(pairs([list(["hd", "HD"], ["k", "4K"])], [list(["hd", "HD"], ["k", "4K"], ["h", "8K"])])).toEqual([
+      ["Choix · Résolution", "HD · 4K → HD · 4K · 8K"],
+    ]);
+    expect(pairs([list(["hd", "HD"], ["k", "4K"])], [list(["hd_720", "HD"], ["k", "4K"])])).toEqual([
+      ["Choix · Résolution", "Modifié"],
+    ]);
+  });
+
+  it("says the choices with the type, when it became a list or no longer is one", () => {
+    const list: PickedAttribute = {
+      type: "choice",
+      key: "poids",
+      label: "Poids",
+      required: false,
+      on_card: false,
+      comparison: "equal",
+      choices: [
+        { value: "leger", label: "Léger" },
+        { value: "lourd", label: "Lourd" },
+      ],
+    };
+    expect(pairs([poids], [list])).toEqual([["Type · Poids", "Nombre → Liste de choix · Léger · Lourd"]]);
+    expect(pairs([list], [poids])).toEqual([["Type · Poids", "Liste de choix · Léger · Lourd → Nombre"]]);
+  });
+
+  it("says the keys of two attributes under one label, one added and one left out", () => {
+    expect(pairs([wifi], [{ ...wifi, key: "wifi_2" }])).toEqual([
+      ["Wi-Fi · wifi_2", "Ajouté"],
+      ["Wi-Fi · wifi", "Retiré"],
+    ]);
+  });
+
+  it("says nothing when nothing differs", () => {
+    expect(pairs([ecran, wifi], [{ ...ecran }, { ...wifi }])).toEqual([]);
   });
 });
 

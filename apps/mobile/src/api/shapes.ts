@@ -1562,6 +1562,7 @@ const isBranchPurchaseSummary = (value: unknown) =>
   RESERVATION_REFERENCE.test(value.reference) &&
   oneOf(...PURCHASE_STATES)(value.state) &&
   isText(value.title) &&
+  isReservedProduct(value.product) &&
   isWhole(value.quantity, 1) &&
   isWhole(value.amount_due_xof, 0) &&
   typeof value.on_hold === "boolean" &&

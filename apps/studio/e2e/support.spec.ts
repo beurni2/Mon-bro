@@ -169,6 +169,8 @@ test("S04 / Recherche masquée: past its limit, the search says when to try agai
   // A limit, not a failure: nothing to report, no reference, and no results.
   await expect(limited).not.toContainText("Si le problème continue");
   await expect(limited).not.toContainText("Référence");
+  // What a result takes to open is still said, as F06 draws it.
+  await expect(page.getByText("Un dossier et un motif sont nécessaires avant d’ouvrir un compte.")).toBeVisible();
   await expect(page.getByRole("table", { name: "Comptes trouvés, masqués" })).toHaveCount(0);
   await expect(field(page)).toHaveValue("0001");
   await accessible(page);
@@ -193,18 +195,21 @@ test("S04 / Motif d'accès: the operator's own account is refused, with the way 
   await expect(refusedHere).toContainText(
     "Vous ne pouvez pas ouvrir votre propre compte. Un autre membre de l’équipe peut l’ouvrir pour ce dossier.",
   );
-  await expect(refusedHere).toContainText("Référence req_web_open_own");
+  await expect(page.getByText("Référence req_web_open_own", { exact: true })).toBeVisible();
   await expect(page.locator("#problem-title")).toBeFocused();
-  // Not the roles' refusal: the account stays shown, masked; the form goes, since nothing opens on
-  // this account, and the way back leads to the search.
+  // Not the roles' refusal: the account keeps its reference alone (F07), and the form goes, since
+  // nothing opens on this account; the way back leads to the search.
   await expect(title(page)).toHaveText("Justifier l’accès au compte");
+  await expect(page.getByText("Résultat masqué · B3KD-5RWU")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Compte B3KD-5RWU" })).toHaveCount(0);
+  await expect(page.getByText(/\+226/u)).toHaveCount(0);
   await expect(reasonField(page)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Ouvrir le compte pour ce dossier" })).toHaveCount(0);
   await expect(page.getByText("Choisissez le dossier et indiquez le besoin de consultation")).toHaveCount(0);
   await noWholeNumber(page);
   await accessible(page);
   await shoot(page, "S04-motif-propre-compte", ["1280", "390"]);
-  await refusedHere.getByRole("button", { name: "Revenir à la recherche" }).click();
+  await page.getByRole("button", { name: "Revenir à la recherche" }).click();
   await expect(title(page)).toHaveText("Assistance acheteurs");
   expect(await sent("/v1/studio/account-accesses")).toHaveLength(1);
 });
@@ -234,7 +239,7 @@ test("S04 / Motif d'accès: no case opens on the operator's own account, not eve
   await expect(refusedHere).toContainText(
     "Vous ne pouvez pas ouvrir de dossier sur votre propre compte. Un autre membre de l’équipe peut s’en charger.",
   );
-  await expect(refusedHere).toContainText("Référence req_web_case_own");
+  await expect(page.getByText("Référence req_web_case_own", { exact: true })).toBeVisible();
   await expect(page.locator("#problem-title")).toBeFocused();
   await expect(page.getByText("a peut-être déjà ouvert un dossier")).toHaveCount(0);
   await expect(reasonField(page)).toHaveCount(0);
@@ -246,7 +251,7 @@ test("S04 / Motif d'accès: no case opens on the operator's own account, not eve
   await accessible(page);
   await shoot(page, "S04-motif-propre-compte-dossier", ["1280", "390"]);
   // Nothing opened, so the way back leads to the results the account was chosen from.
-  await refusedHere.getByRole("button", { name: "Revenir à la recherche" }).click();
+  await page.getByRole("button", { name: "Revenir à la recherche" }).click();
   await expect(title(page)).toHaveText("Assistance acheteurs");
   await expect(
     page.getByRole("button", { name: "Indiquer le motif d’accès au compte K7MW-3QAD", exact: true }),
@@ -420,20 +425,38 @@ test("S04 / Compte: the access and the account, still masked, with the requests 
   await expect(page.getByRole("link", { name: "Examiner la récupération" })).toHaveCount(0);
 });
 
+test("S04 / Compte: an account that can't be read says so under the page's name, with another try and the way back", async ({
+  page,
+  context,
+}) => {
+  await signedIn(context, { getStudioAccount: "code=502" });
+  await page.goto("/litiges/comptes/acs_ben_1");
+  await expect(title(page)).toHaveText("Compte acheteur");
+  const panel = page.getByRole("alert", { name: "Compte indisponible" });
+  await expect(panel.getByRole("link", { name: "Réessayer" })).toHaveAttribute("href", "/litiges/comptes/acs_ben_1");
+  await expect(panel.getByRole("link", { name: "Revenir à la recherche" })).toHaveAttribute("href", "/litiges");
+});
+
 test("S04 / Compte: an access that ended, one not found, and an id Studio wouldn't send", async ({ page, context }) => {
   await signedIn(context, { getStudioAccount: "example=web-account-ended" });
   await page.goto("/litiges/comptes/acs_ben_1");
-  await expect(title(page)).toHaveText("Accès terminé");
-  await expect(page.getByText("L’accès à ce compte a pris fin.", { exact: false })).toBeVisible();
+  await expect(title(page)).toHaveText("Compte acheteur");
+  await expect(page.getByRole("region", { name: "Accès terminé" })).toContainText(
+    "L’accès à ce compte a pris fin. Ouvrez-le de nouveau depuis la recherche, avec un dossier et un motif.",
+  );
   await expect(page.getByRole("link", { name: "Revenir à la recherche" })).toHaveAttribute("href", "/litiges");
   await accessible(page);
   await shoot(page, "S04-acces-termine", ["1280", "390"]);
   await mock(context, { getStudioAccount: "example=web-account-missing" });
   await page.goto("/litiges/comptes/acs_autre");
-  await expect(title(page)).toHaveText("Accès introuvable");
+  await expect(title(page)).toHaveText("Compte acheteur");
+  await expect(page.getByRole("region", { name: "Accès introuvable" })).toContainText(
+    "Cet accès est introuvable. Ouvrez le compte depuis la recherche, avec un dossier et un motif.",
+  );
+  await shoot(page, "S04-acces-introuvable", ["1280", "390"]);
   await resetSeen();
   await page.goto("/litiges/comptes/a.b");
-  await expect(title(page)).toHaveText("Accès introuvable");
+  await expect(page.getByRole("region", { name: "Accès introuvable" })).toBeVisible();
   expect((await seenByApi()).filter((r) => r.path.startsWith("/v1/studio/account-accesses"))).toEqual([]);
 });
 
@@ -504,23 +527,30 @@ test("S04 / Suppression: the request recorded; finalising stays unavailable unti
     recordStudioAccountRequest: "example=web-recorded-deletion",
   });
   await page.goto("/litiges/comptes/acs_w2hn_1/suppression");
-  const card = page.getByRole("form", { name: "Demande de suppression" });
-  await expect(card).toContainText(
-    "À retirer · accès, sessions, nouvelles activités et données facultatives du profil.",
+  await expect(title(page)).toHaveText("Demande de suppression");
+  await expect(page.getByText("Compte W2HN-6PLC · dossier D9PL-2KXM")).toBeVisible();
+  // On the left what a deletion does (F05), on the right what's done here.
+  await expect(page.getByRole("region", { name: "Demande de suppression" })).toHaveText(
+    /État\s*Aucune demande enregistrée\s*À retirer · accès, sessions, nouvelles activités et données facultatives du profil\.\s*À conserver · pièces/u,
   );
-  await expect(card).toContainText(/Suppression\s*Aucune demande enregistrée/u);
-  const finalize = card.getByRole("button", { name: "Finaliser la suppression" });
+  await expect(page.getByRole("region", { name: "Échéance de conservation non établie." })).toContainText(
+    "La suppression définitive reste indisponible.",
+  );
+  const card = page.getByRole("form", { name: "Enregistrer la demande" });
+  // Who confirms, and when it takes effect, above the button.
+  await expect(card.getByText("Administration · à la confirmation", { exact: true })).toBeVisible();
+  const finalize = page
+    .getByRole("region", { name: "Suppression définitive" })
+    .getByRole("button", { name: "Finaliser la suppression" });
   await expect(finalize).toBeDisabled();
-  await expect(finalize).toHaveAccessibleDescription(
-    "Échéance de conservation non établie. La suppression définitive reste indisponible.",
-  );
+  await expect(finalize).toHaveAccessibleDescription("Échéance de conservation non établie.");
   // Unavailable, yet reached from the keyboard, so its reason is heard.
   await finalize.focus();
   await expect(finalize).toBeFocused();
-  await expect(card.getByRole("button", { name: "Révoquer les anciennes sessions" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Révoquer les anciennes sessions" })).toHaveCount(0);
   await reasonField(page).fill("Demande confirmée par la personne au téléphone.");
   await accessible(page);
-  await shoot(page, "S04-suppression", ["1280", "390"]);
+  await shoot(page, "S04-suppression");
   await card.getByRole("button", { name: "Enregistrer la demande" }).click();
   await expect(title(page)).toHaveText("Demande traitée");
   await expect(page.getByRole("region", { name: "Demande de suppression enregistrée" })).toBeVisible();
@@ -554,7 +584,8 @@ test("S04 / Récupération: a conflict reads the account again, and an access th
   });
   await reasonField(page).fill("Numéro déclaré perdu ; sécuriser le compte.");
   await page.getByRole("button", { name: "Révoquer les anciennes sessions" }).click();
-  await expect(title(page)).toHaveText("Accès terminé");
+  await expect(page.getByRole("region", { name: "Accès terminé" })).toBeVisible();
+  await expect(title(page)).toHaveText("Compte acheteur");
   await expect(page.getByRole("link", { name: "Revenir à la recherche" })).toBeVisible();
 });
 

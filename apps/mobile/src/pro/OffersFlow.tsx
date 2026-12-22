@@ -21,7 +21,6 @@
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { Redirect, useLocalSearchParams, usePathname, useRouter, type Href } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BackHandler } from "react-native";
 
 import { useApi } from "../api/ApiContext.tsx";
 import { lineQuery } from "../api/catalog.ts";
@@ -34,6 +33,7 @@ import { productsQuery } from "../api/products.ts";
 import type { Fetched } from "../api/query.ts";
 import { sendUpload, useProgress, type LocalFile } from "../api/uploads.ts";
 import { tp } from "../copy/index.ts";
+import { useAndroidBack } from "../nav/back.ts";
 import { OfferDescribe, OfferExplain } from "../screens/OfferGuide.tsx";
 import {
   OfferCompose,
@@ -287,7 +287,11 @@ function ComposeForm({
   const { cacheTag } = useSession();
   const active = context.active;
   const [fields, setFields] = useState<OfferFields>(initial);
+  /** What the server or the phone's photos refused, by field, until that field changes. */
   const [errors, setErrors] = useState<OfferErrors>({});
+  /** The phone's own checks refused the preview (F13): they're read again as the form changes, and it
+   * waits until they pass. */
+  const [checking, setChecking] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [open, setOpen] = useState<"warranty" | "validity" | null>(null);
   const [photos, setPhotos] = useState<FormPhoto[]>(() =>
@@ -375,25 +379,19 @@ function ComposeForm({
   const proposals =
     guideView.kind === "form" && guide.guide.session ? proposalsOf(guide.guide.session.draft, lead, clock) : [];
   const proposed = (field: GuidedField) => proposals.find((one) => one.field === field)?.value ?? null;
-  useEffect(() => {
-    if (guideView.kind !== "explain") return undefined;
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      guide.back();
-      return true;
-    });
-    return () => {
-      sub.remove();
-    };
-  });
+  useAndroidBack(guideView.kind === "explain" ? guide.back : null);
 
   const place = active ? placeOf(context, active) : "";
   const items = photos.map((photo, index) => photoItem(photo.key, index, photo.kept !== null));
   const stock = line.data ? line.data.data : line.isError ? ("unread" as const) : undefined;
   const view = composeOf(lead, registrations.data?.data.items ?? null, stock, fields, items, clock);
   const nowOnServer = () => serverNowOf(lead.serverTime, leadAt, Date.now());
+  const against = { lead, photos: photos.length, revised: offer };
+  const unmet = checking ? checkOffer(fields, { ...against, now: clock }).errors : {};
 
   const change = (next: Partial<OfferFields>) => {
     setFields((now) => ({ ...now, ...next }));
+    setErrors((now) => without(now, Object.keys(next) as (keyof OfferFields)[]));
     setRefusal(undefined);
   };
 
@@ -412,11 +410,7 @@ function ComposeForm({
       }
       return [...now, { key: file.key, kept: null, file, uploadId: null }];
     });
-    setErrors((now) => {
-      const rest = { ...now };
-      delete rest.photos;
-      return rest;
-    });
+    setErrors((now) => without(now, ["photos"]));
   }
 
   function removePhoto(key: string) {
@@ -437,10 +431,11 @@ function ComposeForm({
       backToForm({}, tp("offers.refusals.closed"));
       return;
     }
-    const result = checkOffer(fields, { lead, photos: photos.length, now, revised: offer });
-    setErrors(result.errors);
+    const result = checkOffer(fields, { ...against, now });
+    setErrors({});
     setAttempt((n) => n + 1);
     setRefusal(undefined);
+    setChecking(result.terms === null);
     if (!result.terms || !result.match) return;
     setChecked({
       terms: result.terms,
@@ -706,7 +701,9 @@ function ComposeForm({
       place={place}
       view={view}
       fields={fields}
-      errors={errors}
+      // What the server or the photos' own checks said stands before the form's own check of the field.
+      errors={{ ...unmet, ...errors }}
+      refused={Object.keys(unmet).length > 0}
       attempt={attempt}
       open={open}
       onOpen={(which) => {
@@ -723,6 +720,13 @@ function ComposeForm({
       guide={composeGuide}
     />
   );
+}
+
+/** The refusals left once these fields changed: the unit price and the fees both make the total. */
+function without(errors: OfferErrors, changed: readonly (keyof OfferFields | "photos")[]): OfferErrors {
+  const settled = new Set<string>(changed.map((field) => (field === "confirmed" ? "confirm" : field)));
+  if (settled.has("unitPrice") || settled.has("fees")) settled.add("total");
+  return Object.fromEntries(Object.entries(errors).filter(([field]) => !settled.has(field)));
 }
 
 /** A proposal's value as the form's own field holds it. */
@@ -808,6 +812,7 @@ export function OfferPageFlow() {
   async function run(of: "reconfirm" | "withdraw") {
     if (flying.current || !found) return;
     flying.current = true;
+    const doubt = stopped;
     setBusy(of);
     setStopped(null);
     setRefusal(undefined);
@@ -838,6 +843,8 @@ export function OfferPageFlow() {
       }
       if (failure.kind === "rateLimited") {
         setRefusal(tooManyPro(failure.waitSeconds));
+        // Too many tries judged nothing: a try nobody knows the end of stays so, with its « Réessayer ».
+        setStopped(doubt);
         return;
       }
       void offer.refetch();
@@ -874,6 +881,7 @@ export function OfferPageFlow() {
       }}
       onAskWithdraw={() => {
         setDone(null);
+        setRefusal(undefined);
         setAsking(true);
       }}
       onWithdraw={() => void run("withdraw")}

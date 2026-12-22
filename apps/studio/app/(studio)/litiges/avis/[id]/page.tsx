@@ -29,11 +29,12 @@ import { allows } from "../../../../../src/roles.ts";
 import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
 import { t } from "../../../../../src/strings.ts";
 import { environmentBadge, viewerRoles } from "../../../../../src/viewer.ts";
-import { Icon } from "../../../../icons.tsx";
+import { CircleCard } from "../../../circle-card.tsx";
 import { PageHead } from "../../../head.tsx";
 import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
-import { ReportDecision } from "../../report-decision.tsx";
+import { DecidedCard } from "../../decided-card.tsx";
+import { ReportFlow, type ReportRecord } from "../../report-decision.tsx";
 import { UNSENT } from "../../report-steps.ts";
 import { decisionStep } from "./actions.ts";
 
@@ -125,8 +126,8 @@ export default async function ReviewReportPage({
   const now = answeredAt ?? report.decision?.decidedAt ?? report.receivedAt;
   const when = (at: string) => formatDateTime(at, { now });
   const branchReports = `/litiges/avis?${new URLSearchParams({ etat: "tous", boutique: report.branch.id }).toString()}`;
-  return (
-    <>
+  const record: ReportRecord = {
+    head: (
       <PageHead section={section} badge={badge} title={t("reviews.report.title")}>
         <p className="secondary">
           {t("reviews.queue.reference", { review: report.reviewId, branch: report.branch.name })}
@@ -136,56 +137,47 @@ export default async function ReviewReportPage({
           <p className="secondary">{t("common.refreshed", { time: when(answeredAt) })}</p>
         )}
       </PageHead>
-      <div className="recordgrid">
-        <div className="stack">
-          <ReviewCard report={report} />
-        </div>
-        <div className="stack">
-          <section className="card stack" aria-labelledby="report-title">
-            <h2 id="report-title" className="card-lead">
-              {t("reviews.report.reportTitle")}
-            </h2>
-            <p>{reasonWords(report.reason)}</p>
-            {report.note === null ? null : <p className="kept-text">{report.note}</p>}
-            <p className="secondary">{t("reviews.report.received", { when: when(report.receivedAt) })}</p>
-          </section>
-          <ReportDecision
-            kind="review"
-            action={decisionStep}
-            report={report.id}
-            open={report.state === "open"}
-            admin={allows(roles, "decideStudioReviewReport")}
-            back={back}
-            initial={UNSENT}
-          />
-          {report.decision === null ? null : (
-            <section className="card stack" aria-labelledby="decided-title">
-              <h2 id="decided-title" className="card-lead">
-                {t("reviews.report.decisionTitle")}
-              </h2>
-              <p className="strong">{outcomeWords(report.decision.outcome)}</p>
-              <p className="kept-text">{report.decision.reason}</p>
-              <p className="secondary">
-                {t("reviews.report.decidedBy", {
-                  who: report.decision.by ?? t("reviews.report.team"),
-                  when: when(report.decision.decidedAt),
-                })}
-              </p>
-            </section>
-          )}
-          <p className="notice inline-icon">
-            <Icon name="info" />
-            <span>{t("reviews.report.shopCannot")}</span>
-          </p>
-          <div className="actions-row">
-            <Link className="link-button" href={branchReports} prefetch={false}>
-              {t("reviews.report.branchReports")}
-            </Link>
-            {backLink}
-          </div>
-        </div>
-      </div>
-    </>
+    ),
+    goneHead: <PageHead section={section} badge={badge} title={t("reviews.report.title")} />,
+    reported: <ReviewCard report={report} />,
+    report: (
+      <section className="card stack" aria-labelledby="report-title">
+        <h2 id="report-title">{t("reviews.report.reportTitle")}</h2>
+        <p className="strong">{reasonWords(report.reason)}</p>
+        {report.note === null ? null : <p className="kept-text">{report.note}</p>}
+        <p className="secondary">{t("reviews.report.received", { when: when(report.receivedAt) })}</p>
+        <CircleCard id="shop-right" icon="info" tone="neutral" title={t("reviews.report.shopRightTitle")} level={3}>
+          <p>{t("reviews.report.shopCannot")}</p>
+        </CircleCard>
+        <Link className="link-button" href={branchReports} prefetch={false}>
+          {t("reviews.report.branchReports")}
+        </Link>
+      </section>
+    ),
+    decided:
+      report.decision === null ? null : (
+        <DecidedCard
+          title={t("reviews.report.decisionTitle")}
+          outcome={outcomeWords(report.decision.outcome)}
+          reason={report.decision.reason}
+          line={t("reviews.report.decidedBy", {
+            who: report.decision.by ?? t("reviews.report.team"),
+            when: when(report.decision.decidedAt),
+          })}
+        />
+      ),
+  };
+  return (
+    <ReportFlow
+      kind="review"
+      record={record}
+      action={decisionStep}
+      reportId={report.id}
+      open={report.state === "open"}
+      admin={allows(roles, "decideStudioReviewReport")}
+      back={back}
+      initial={UNSENT}
+    />
   );
 }
 
@@ -194,11 +186,9 @@ export default async function ReviewReportPage({
 function ReviewCard({ report }: { readonly report: ReviewReport }) {
   return (
     <section className="card stack" aria-labelledby="review-title">
-      <h2 id="review-title" className="visually-hidden">
-        {t("reviews.report.reviewTitle")}
-      </h2>
-      <span className="badge">{t("reviews.report.verified")}</span>
-      <p className="strong secondary">{monthWords(report.month, true)}</p>
+      <h2 id="review-title">{t("reviews.report.reviewTitle")}</h2>
+      <p className="badge">{t("reviews.report.verified")}</p>
+      <p className="strong">{monthWords(report.month, true)}</p>
       <dl className="rows">
         {RATINGS.map((rating) => (
           <div key={rating} className="row">

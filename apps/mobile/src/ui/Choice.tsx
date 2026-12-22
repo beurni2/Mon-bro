@@ -4,10 +4,12 @@
 // Each is its own 48-point target (T51), says its role and state to a screen reader, and never
 // shows its state by colour alone: the check and the edge carry it too (T49). B03 uses them for
 // the zones (F11), the city (built from this sheet) and the interests (F12).
+import { useRef, type ComponentRef } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
+import { useFocusOnAttempt } from "./a11y.ts";
 import { Icon } from "./Icon.tsx";
-import { color, font, touch } from "./theme.ts";
+import { color, font, radius, touch } from "./theme.ts";
 import { Txt } from "./Txt.tsx";
 
 type Props = {
@@ -26,14 +28,32 @@ type Props = {
   testID?: string | undefined;
 };
 
-export function CheckRow({ label, checked, onPress, spoken, disabled, testID }: Props) {
-  return (
+/** `error`, with the form's count of submits (`attempt`): refused unticked, the box is drawn in a
+ * group on the critical edge with the reason inside (handoff 4's part 6, F13), and takes the focus
+ * when it's the first refused (`focusOnError`; ux §03). */
+export function CheckRow({
+  label,
+  checked,
+  onPress,
+  spoken,
+  disabled,
+  error,
+  attempt,
+  focusOnError,
+  testID,
+}: Props & { error?: string | undefined; attempt?: number | undefined; focusOnError?: boolean | undefined }) {
+  const row = useRef<ComponentRef<typeof Pressable>>(null);
+  const group = useRef<ComponentRef<typeof View>>(null);
+  useFocusOnAttempt(attempt ?? 0, Boolean(error) && focusOnError !== false, row, group);
+  const box = (
     <Pressable
+      ref={row}
       onPress={onPress}
       {...(disabled ? { disabled: true } : {})}
       accessibilityRole="checkbox"
       accessibilityState={disabled ? { checked, disabled: true } : { checked }}
       accessibilityLabel={spoken ?? label}
+      {...(error ? { accessibilityHint: error } : {})}
       testID={testID}
       style={styles.row}
     >
@@ -42,6 +62,19 @@ export function CheckRow({ label, checked, onPress, spoken, disabled, testID }: 
       </View>
       <Txt style={styles.label}>{label}</Txt>
     </Pressable>
+  );
+  // The group stays mounted while its form counts submits, so the box keeps its focus as the error
+  // comes and goes.
+  if (attempt === undefined) return box;
+  return (
+    <View ref={group} style={error ? styles.refused : null}>
+      {box}
+      {error ? (
+        <Txt variant="sub" tone="critical" testID={testID === undefined ? undefined : `${testID}-error`}>
+          {error}
+        </Txt>
+      ) : null}
+    </View>
   );
 }
 
@@ -109,6 +142,15 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   on: { backgroundColor: color.forest, borderColor: color.forest },
+  // The frames' `.fieldgroup.invalid`.
+  refused: {
+    gap: 4,
+    padding: 12,
+    borderWidth: 2,
+    borderColor: color.critical,
+    borderRadius: radius.control,
+    backgroundColor: color.surface,
+  },
   label: { flex: 1, minWidth: 0 },
   chip: {
     minHeight: touch,

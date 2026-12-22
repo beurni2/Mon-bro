@@ -84,12 +84,14 @@ export default async function CategoryPage({
       </>
     );
   }
-  const head = (
-    <>
-      <PageHead section={section} badge={badge} title={title}>
-        <p className="secondary">{t("catalog.schemas.sub")}</p>
-      </PageHead>
-    </>
+  // "Dernière actualisation" from the answer read (T52), once there's one to show.
+  const head = (answeredAt?: string) => (
+    <PageHead section={section} badge={badge} title={title}>
+      <p className="secondary">{t("catalog.schemas.sub")}</p>
+      {answeredAt === undefined ? null : (
+        <p className="secondary">{t("common.refreshed", { time: formatDateTime(answeredAt, { now: answeredAt }) })}</p>
+      )}
+    </PageHead>
   );
   const back = (
     <Link className="link-button" href="/catalogue/schemas" prefetch={false}>
@@ -103,7 +105,7 @@ export default async function CategoryPage({
   ) {
     return (
       <>
-        {head}
+        {head()}
         <StatusPanel tone="neutral" title={t("catalog.schemas.notFoundTitle")}>
           <p>{t("catalog.schemas.notFound")}</p>
           {back}
@@ -115,7 +117,7 @@ export default async function CategoryPage({
   if (!read.ok || category === null) {
     return (
       <>
-        {head}
+        {head()}
         <StatusPanel tone="critical" title={t("catalog.schemas.unavailableTitle")} role="alert">
           {!read.ok && read.kind === "error" ? (
             <>
@@ -142,7 +144,7 @@ export default async function CategoryPage({
   const canPublish = roles === null || allows(roles, "publishCategorySchema");
   return (
     <>
-      {head}
+      {head(now)}
       <Done category={category} query={query} when={when} />
       <div className="recordgrid">
         <div className="stack">

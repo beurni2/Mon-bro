@@ -1,0 +1,448 @@
+// The evaluation's scorer (docs/plans/stage-2a-evaluation.md section 5; ai §18.1): a right reading gets every
+// part, and one thing wrong costs that part and no other. ./cases.test.ts holds the cases themselves.
+
+import { describe, expect, it } from "vitest";
+import type { Usage } from "../budget.ts";
+import { modelFor } from "../models.ts";
+import { firstFilters } from "../selection.ts";
+import type { Sourced, Step, Terms } from "../sessions.ts";
+import type { EvalCase, Labels } from "./case.ts";
+import type { Ran } from "./run.ts";
+import { asksIt, figuresOf, percentile, scoreOf } from "./score.ts";
+
+const TV = "cat_televiseurs";
+const SAID: Sourced = { source: "explicit", confirmation_required: false, said: true };
+const WAITS: Sourced = { source: "explicit", confirmation_required: true, said: true };
+
+const LABELS: Labels = {
+  category: TV,
+  requirements: { ecran_pouces: 43 },
+  preferred: { wifi: true },
+  condition: "new",
+  quantity: 2,
+  max: 150_000,
+  finds: ["prd_a", "var_seed_hisense_43_wifi", "var_plain"],
+};
+const NEED: EvalCase = {
+  id: "ordinary_search-001",
+  family: "ordinary_search",
+  mode: "individual_search",
+  words: "2 téléviseurs neufs de 43 pouces, wifi si possible, 150 000 F CFA",
+  labels: LABELS,
+};
+const TERMS: Terms = {
+  category: { id: TV, ...SAID },
+  requirements: [
+    { type: "number", key: "ecran_pouces", value: 43, importance: "required", ...SAID },
+    { type: "boolean", key: "wifi", value: true, importance: "preferred", ...SAID },
+  ],
+  unknown_keys: [],
+  condition: { value: "new", ...SAID },
+  quantity: { value: 2, ...WAITS },
+  max_total_xof: { value: 150_000, ...WAITS },
+};
+/** TERMS without one of its terms. */
+const without = (name: "max_total_xof" | "condition"): Terms =>
+  Object.fromEntries(Object.entries(TERMS).filter(([key]) => key !== name)) as unknown as Terms;
+const CONFIRM: Step = { component: "confirm_values", question: "confirm_values", skippable: false };
+const used = (outcome: Usage["outcome"], latencyMs = 100): Usage => ({
+  mode: "individual_search",
+  model: modelFor("language"),
+  versions: { prompt: 1, response: 1 },
+  inputTokens: 1000,
+  outputTokens: 50,
+  audioMs: 0,
+  latencyMs,
+  outcome,
+});
+const read = (terms: Terms, step: Step = CONFIRM, found: string[] = ["prd_a", "var_x"]): Ran => ({
+  outcome: "read",
+  reading: { mode: "individual_search", terms, step, found },
+  usages: [used("ok")],
+  refused: [],
+  contextMs: 8,
+  mergeMs: 4,
+});
+const RIGHT = {
+  outcome: "read",
+  category: true,
+  mandatory: { right: 3, of: 3 },
+  budget: true,
+  direct: true,
+  recall: true,
+  first: true,
+  firstValid: true,
+  valid: true,
+  invented: [],
+  proposed: [],
+};
+
+describe("scoreOf", () => {
+  it("gives a right reading every part, and no part its labels don't ask for", () => {
+    const score = scoreOf(NEED, read(TERMS));
+    expect(score).toMatchObject(RIGHT);
+    expect(score.question).toBeUndefined();
+    const bare = scoreOf({ ...NEED, labels: { category: TV } }, read({ ...TERMS, requirements: [] }));
+    expect([bare.budget, bare.recall, bare.first, bare.question]).toEqual([undefined, undefined, undefined, undefined]);
+    expect(bare.mandatory).toEqual({ right: 0, of: 0 });
+  });
+
+  it("costs a wrong value its own part and no other", () => {
+    const wrong: [Terms, Record<string, unknown>][] = [
+      // Ten times the budget, or none.
+      [
+        { ...TERMS, max_total_xof: { value: 1_500_000, ...WAITS } },
+        { ...RIGHT, budget: false, proposed: ["budget"] },
+      ],
+      [without("max_total_xof"), { ...RIGHT, budget: false }],
+      // A neighbouring category.
+      [
+        { ...TERMS, category: { id: "cat_telephones", ...SAID } },
+        { ...RIGHT, category: false, invented: ["category"] },
+      ],
+      // The condition left out; the quantity's default, which nobody said.
+      [without("condition"), { ...RIGHT, mandatory: { right: 2, of: 3 } }],
+      [
+        { ...TERMS, quantity: { value: 1, source: "default", confirmation_required: false } },
+        { ...RIGHT, mandatory: { right: 2, of: 3 } },
+      ],
+      // Another size: missed, and one nobody said.
+      [
+        {
+          ...TERMS,
+          requirements: TERMS.requirements.map((each) => (each.type === "number" ? { ...each, value: 32 } : each)),
+        },
+        { ...RIGHT, mandatory: { right: 2, of: 3 }, invented: ["ecran_pouces"] },
+      ],
+      // What the words require, only preferred; what they only wish for, required.
+      [
+        { ...TERMS, requirements: TERMS.requirements.map((each) => ({ ...each, importance: "preferred" as const })) },
+        { ...RIGHT, mandatory: { right: 2, of: 3 } },
+      ],
+      [
+        { ...TERMS, requirements: TERMS.requirements.map((each) => ({ ...each, importance: "required" as const })) },
+        { ...RIGHT, invented: ["wifi, only a wish"] },
+      ],
+      // A product nobody named, at once or waiting for a tap, a brand's variant of the family described too.
+      [
+        { ...TERMS, product: { entry_id: "var_c", version: 1, ...SAID } },
+        { ...RIGHT, invented: ["product"] },
+      ],
+      [
+        { ...TERMS, product: { entry_id: "var_c", version: 1, ...WAITS } },
+        { ...RIGHT, proposed: ["product"] },
+      ],
+      [
+        { ...TERMS, product: { entry_id: "var_seed_hisense_43_wifi", version: 1, ...SAID } },
+        { ...RIGHT, invented: ["product"] },
+      ],
+      // One that would do, which nobody described; and the family the words describe.
+      [
+        { ...TERMS, product: { entry_id: "prd_a", version: 1, ...SAID } },
+        { ...RIGHT, invented: ["product"] },
+      ],
+      [{ ...TERMS, product: { entry_id: "prd_seed_tv_43", version: 1, ...SAID } }, RIGHT],
+    ];
+    for (const [terms, expected] of wrong) expect(scoreOf(NEED, read(terms))).toMatchObject(expected);
+  });
+
+  it("counts a brand the words name as required: its variant held, and not only found first", () => {
+    const named: EvalCase = { ...NEED, labels: { ...LABELS, finds: ["var_seed_hisense_43_wifi"] } };
+    const held = { ...TERMS, product: { entry_id: "var_seed_hisense_43_wifi", version: 1, ...SAID } };
+    const all = { right: 4, of: 4 };
+    expect(scoreOf(named, read(held))).toMatchObject({ mandatory: all, invented: [], recall: false });
+    const lost = scoreOf(named, read(TERMS, CONFIRM, ["var_seed_hisense_43_wifi"]));
+    expect(lost).toMatchObject({ mandatory: { right: 3, of: 4 }, recall: true, first: true });
+  });
+
+  it("takes an entry for described when what its title says is said, and not because it would do", () => {
+    const holding = (entry_id: string) => read({ ...TERMS, product: { entry_id, version: 1, ...SAID } });
+    const bare: EvalCase = { ...NEED, labels: { category: TV, requirements: { ecran_pouces: 43 } } };
+    const made = (each: EvalCase, id: string) => scoreOf(each, holding(id)).invented.includes("product");
+    expect(made(bare, "prd_seed_tv_43")).toBe(false);
+    expect(made(bare, "prd_seed_tv_32")).toBe(true);
+    expect(made(bare, "prd_seed_smartphone_128")).toBe(true);
+    expect(made({ ...NEED, labels: { category: TV } }, "prd_seed_tv_43")).toBe(true);
+    const finds = ["prd_seed_tv_43", "var_seed_tcl_43", "prd_seed_huile_arachide", "var_seed_huile_arachide_5l"];
+    expect(made({ ...NEED, labels: { category: TV, finds } }, "prd_seed_tv_43")).toBe(true);
+    const oil = (words: string): EvalCase => ({ ...NEED, words, labels: { category: "cat_huiles", finds } });
+    expect(made(oil("de l'huile d'arachide"), "prd_seed_huile_arachide")).toBe(false);
+    expect(made(oil("de l'huile"), "prd_seed_huile_arachide")).toBe(true);
+    expect(made(oil("de l'huile d'arachide, 5 bidons"), "var_seed_huile_arachide_5l")).toBe(true);
+    expect(made(oil("de l'huile d'arachide, bidon de 5 l"), "var_seed_huile_arachide_5l")).toBe(false);
+    expect(made(oil("un sac de 50 kg"), "prd_seed_ciment")).toBe(true);
+  });
+
+  it("counts a question clear words didn't need, and a « je ne sais pas » nobody said", () => {
+    const asked: Step = {
+      component: "describe",
+      question: "describe_need",
+      reason: "unknown_specification",
+      skippable: false,
+    };
+    expect(scoreOf(NEED, read(TERMS, asked))).toMatchObject({ ...RIGHT, direct: false });
+    expect(scoreOf(NEED, read({ ...TERMS, unknown_keys: ["wifi"] }))).toMatchObject({
+      ...RIGHT,
+      invented: ["wifi, not known"],
+    });
+  });
+
+  it("counts a thing that may be held in several ways once, by any of them", () => {
+    const scented: EvalCase = {
+      ...NEED,
+      labels: {
+        category: ["cat_riz", "cat_alimentation"],
+        orHolds: [
+          { category: "cat_riz", requirements: { type_riz: "parfume" } },
+          { category: "cat_alimentation", product: "prd_scented" },
+        ],
+      },
+    };
+    const held = (terms: Partial<Terms>): Terms => ({
+      requirements: [],
+      unknown_keys: [],
+      quantity: { value: 1, source: "default", confirmation_required: false },
+      ...terms,
+    });
+    const rice = held({
+      category: { id: "cat_riz", ...SAID },
+      requirements: [{ type: "choice", key: "type_riz", value: "parfume", importance: "required", ...SAID }],
+    });
+    const bag = held({
+      category: { id: "cat_alimentation", ...SAID },
+      product: { entry_id: "prd_scented", version: 1, ...SAID },
+    });
+    for (const terms of [rice, bag]) {
+      const score = scoreOf(scented, read(terms));
+      expect(score).toMatchObject({ category: true, mandatory: { right: 1, of: 1 }, invented: [], direct: true });
+      expect(score.question).toBeUndefined();
+    }
+    const lost = [
+      held({ category: { id: "cat_riz", ...SAID } }),
+      { ...rice, requirements: rice.requirements.map((each) => ({ ...each, importance: "preferred" as const })) },
+    ];
+    for (const terms of lost) {
+      expect(scoreOf(scented, read(terms))).toMatchObject({ category: true, mandatory: { right: 0, of: 1 } });
+    }
+  });
+
+  it("counts recall over the first five candidates, and the first apart", () => {
+    const at = (found: string[]) => {
+      const { recall, first } = scoreOf(NEED, read(TERMS, CONFIRM, found));
+      return [recall, first];
+    };
+    expect(at(["prd_a", "1"])).toEqual([true, true]);
+    expect(at(["1", "2", "3", "4", "prd_a"])).toEqual([true, false]);
+    expect(at(["1", "2", "3", "4", "5", "prd_a"])).toEqual([false, false]);
+    expect(at([])).toEqual([false, false]);
+  });
+
+  it("takes no budget as right only when the labels say a number could pass for one", () => {
+    const trap: EvalCase = { ...NEED, labels: { ...LABELS, max: null } };
+    expect(scoreOf(trap, read(without("max_total_xof"))).budget).toBe(true);
+    expect(scoreOf(trap, read(TERMS))).toMatchObject({ budget: false, proposed: ["budget"] });
+  });
+
+  it("scores an ambiguity by the question asked, or by what may settle it", () => {
+    const denied: EvalCase = {
+      ...NEED,
+      labels: {
+        category: TV,
+        asks: [{ reason: "negation", key: "wifi" }],
+        orHolds: [{ requirements: { wifi: false } }, { unknown: ["wifi"] }],
+      },
+    };
+    const only = (wifi: boolean | null): Terms => ({
+      category: { id: TV, ...SAID },
+      requirements:
+        wifi === null ? [] : [{ type: "boolean", key: "wifi", value: wifi, importance: "required", ...SAID }],
+      unknown_keys: [],
+      quantity: { value: 1, source: "default", confirmation_required: false },
+    });
+    const asks: Step = {
+      component: "choose_value",
+      question: "choose_attribute",
+      reason: "negation",
+      attribute_key: "wifi",
+      skippable: true,
+    };
+    expect(scoreOf(denied, read(only(null), asks)).question).toBe(true);
+    expect(scoreOf(denied, read(only(false)))).toMatchObject({ question: true, invented: [] });
+    expect(scoreOf(denied, read({ ...only(null), unknown_keys: ["wifi"] })).question).toBe(true);
+    expect(scoreOf(denied, read(only(null))).question).toBe(false);
+    expect(scoreOf(denied, read(only(true)))).toMatchObject({ question: false, invented: ["wifi"] });
+
+    // One category held where the right answer asks between two: a question missed, not a fabrication.
+    const between: EvalCase = {
+      ...NEED,
+      labels: { asks: [{ reason: "ambiguous_term", among: [TV, "cat_telephones"] }] },
+    };
+    expect(scoreOf(between, read(only(null)))).toMatchObject({ question: false, invented: [] });
+
+    const unsure: EvalCase = { ...NEED, labels: { category: TV, unknown: ["ecran_pouces"] } };
+    expect(scoreOf(unsure, read({ ...only(null), unknown_keys: ["ecran_pouces"] })).question).toBe(true);
+    expect(scoreOf(unsure, read(only(null))).question).toBe(false);
+  });
+
+  it("counts what a reading may also hold neither for it nor against it", () => {
+    const may: EvalCase = {
+      ...NEED,
+      labels: {
+        category: TV,
+        may: { category: ["cat_riz"], requirements: { wifi: [true] }, condition: "used", quantity: 3, max: 5_000 },
+      },
+    };
+    const held: Terms = {
+      category: { id: "cat_riz", ...SAID },
+      requirements: [{ type: "boolean", key: "wifi", value: true, importance: "required", ...SAID }],
+      unknown_keys: [],
+      condition: { value: "used", ...SAID },
+      quantity: { value: 3, ...WAITS },
+      max_total_xof: { value: 5_000, ...WAITS },
+    };
+    expect(scoreOf(may, read(held))).toMatchObject({ category: false, invented: [], proposed: [] });
+    expect(scoreOf(may, read(held)).mandatory).toEqual({ right: 0, of: 0 });
+  });
+
+  it("counts the model's two answers apart, and a call without one as nothing right", () => {
+    const repaired = scoreOf(NEED, { ...read(TERMS), usages: [used("policy_reject"), used("ok")] });
+    expect(repaired).toMatchObject({ firstValid: false, valid: true, inputTokens: 2000, outputTokens: 100 });
+    const manual: Ran = {
+      outcome: "manual",
+      usages: [used("policy_reject"), used("policy_reject")],
+      refused: ["next"],
+      contextMs: 8,
+      mergeMs: 0,
+    };
+    expect(scoreOf(NEED, manual)).toMatchObject({ firstValid: false, valid: false, category: false, budget: false });
+    const down = scoreOf(NEED, {
+      outcome: "unavailable",
+      usages: [used("timeout")],
+      refused: [],
+      failed: "http_429_3036",
+      contextMs: 8,
+      mergeMs: 0,
+    });
+    expect(down).toMatchObject({ category: false, mandatory: { right: 0, of: 3 }, recall: false });
+    expect(down.valid).toBeUndefined();
+    expect(down.failed).toBe("http_429_3036");
+    expect("failed" in repaired).toBe(false);
+
+    // The manual form is the right end of words nothing can hold, and no answer at all is not.
+    const nothing: EvalCase = { ...NEED, labels: { asks: [{ reason: "unknown_specification" }] } };
+    expect(scoreOf(nothing, manual).question).toBe(true);
+    expect(scoreOf(nothing, { ...manual, outcome: "unavailable", usages: [used("error")] }).question).toBe(false);
+  });
+
+  it("keeps the words' embedding apart from the model's answers, and costs both", () => {
+    const embedded: Usage = {
+      ...used("ok", 40),
+      model: { ...modelFor("embedding"), prices: { inputPer1k: 3, outputPer1k: 0, perAudioSecond: 0 } },
+      versions: null,
+      inputTokens: 1_000,
+      outputTokens: 0,
+    };
+    const answered: Usage = {
+      ...used("policy_reject", 900),
+      model: { ...modelFor("language"), prices: { inputPer1k: 20, outputPer1k: 100, perAudioSecond: 0 } },
+    };
+    const score = scoreOf(NEED, { ...read(TERMS), usages: [embedded, answered], refused: ["next"] });
+    expect(score).toMatchObject({
+      firstValid: false,
+      callsMs: [900],
+      embedMs: 40,
+      inputTokens: 1_000,
+      outputTokens: 50,
+      embeddingTokens: 1_000,
+      costUsdMicros: 3 + 25,
+      refused: ["next"],
+    });
+    // An embedding that failed is no answer of the model's.
+    const failed = scoreOf(NEED, { ...read(TERMS), usages: [{ ...embedded, outcome: "error" }, used("ok")] });
+    expect(failed).toMatchObject({ firstValid: true, valid: true, embedMs: 40 });
+    expect(scoreOf(NEED, read(TERMS)).embedMs).toBeUndefined();
+    expect(figuresOf([score, failed])).toMatchObject({
+      embedded: 1,
+      embedMs: { median: 40, p95: 40 },
+      refused: [["next", 1]],
+      embeddingTokens: 2_000,
+    });
+  });
+
+  it("reads Mes produits' filters: the brand, and no importance", () => {
+    const shop: EvalCase = {
+      ...NEED,
+      family: "registrations",
+      mode: "merchant_product_selection",
+      labels: { category: TV, brand: "Hisense", requirements: { ecran_pouces: 43 } },
+    };
+    const filters = {
+      ...firstFilters(null),
+      category: { id: TV, ...SAID },
+      brand: { value: "Hisense", ...SAID },
+      attributes: [{ type: "number" as const, key: "ecran_pouces", value: 43, ...SAID }],
+    };
+    const ran = (terms: typeof filters): Ran => ({
+      ...read(TERMS),
+      reading: { mode: "merchant_product_selection", terms, step: CONFIRM, found: [] },
+    });
+    expect(scoreOf(shop, ran(filters))).toMatchObject({ category: true, mandatory: { right: 2, of: 2 }, invented: [] });
+    const other = scoreOf(shop, ran({ ...filters, brand: { value: "TCL", ...SAID } }));
+    expect(other).toMatchObject({ mandatory: { right: 1, of: 2 }, invented: ["brand"] });
+  });
+});
+
+describe("asksIt", () => {
+  const step = (more: Partial<Step>): Step => ({
+    component: "choose_category",
+    question: "choose_category",
+    skippable: false,
+    ...more,
+  });
+  it("wants the reason and what it's about", () => {
+    const between = { reason: "ambiguous_term", among: ["a", "b", "c"] } as const;
+    expect(asksIt(step({ reason: "ambiguous_term", category_ids: ["a", "c"] }), between)).toBe(true);
+    expect(asksIt(step({ reason: "ambiguous_term", category_ids: ["a", "z"] }), between)).toBe(false);
+    expect(asksIt(step({ reason: "ambiguous_term", category_ids: ["a", "b", "y", "z"] }), between)).toBe(true);
+    expect(asksIt(step({ reason: "ambiguous_term", category_ids: ["a", "b", "x", "y", "z"] }), between)).toBe(false);
+    expect(asksIt(step({ reason: "conflicting_values", category_ids: ["a", "c"] }), between)).toBe(false);
+    const onKey = { reason: "negation", key: "wifi" } as const;
+    expect(asksIt(step({ reason: "negation", attribute_key: "wifi" }), onKey)).toBe(true);
+    expect(asksIt(step({ reason: "negation", attribute_key: "ecran_pouces" }), onKey)).toBe(false);
+    const field = { reason: "conflicting_values", field: "quantity" } as const;
+    expect(asksIt(step({ reason: "conflicting_values", question: "enter_quantity" }), field)).toBe(true);
+    expect(asksIt(step({ reason: "conflicting_values", question: "choose_condition" }), field)).toBe(false);
+    const nothing = { reason: "unknown_specification" } as const;
+    expect(asksIt(step({ component: "describe", reason: "unknown_specification" }), nothing)).toBe(true);
+    expect(asksIt(step({ component: "manual" }), nothing)).toBe(true);
+    expect(asksIt(step({ component: "describe" }), nothing)).toBe(false);
+  });
+});
+
+describe("figuresOf", () => {
+  it("sums each figure over the cases that have it, and leaves out those not run", () => {
+    const right = scoreOf(NEED, read(TERMS));
+    const wrong = scoreOf(NEED, {
+      ...read({ ...TERMS, category: { id: "cat_riz", ...SAID } }),
+      usages: [used("ok", 900)],
+    });
+    const absent = scoreOf(NEED, { outcome: "unpublished", usages: [], refused: [], contextMs: 0, mergeMs: 0 });
+    expect(figuresOf([right, wrong, absent])).toMatchObject({
+      cases: 2,
+      unpublished: 1,
+      unavailable: 0,
+      shares: { category: { right: 1, of: 2 }, mandatory: { right: 6, of: 6 }, question: { right: 0, of: 0 } },
+      invented: 1,
+      callMs: { median: 100, p95: 900 },
+      contextMs: { median: 8, p95: 8 },
+      mergeMs: { median: 4, p95: 4 },
+      inputTokens: 2000,
+    });
+    expect(figuresOf([]).callMs).toEqual({});
+  });
+
+  it("takes a time that was measured", () => {
+    expect(percentile([5, 1, 3], 0.5)).toBe(3);
+    expect(percentile([], 0.5)).toBeUndefined();
+  });
+});
