@@ -96,7 +96,7 @@ function EvidenceField({
   return (
     <View style={styles.stack} testID={testID}>
       {heading ? <Txt variant="section">{title}</Txt> : null}
-      <EvidencePhoto wide />
+      <EvidencePhoto />
       {photo.state === "none" ? (
         <>
           <Button
@@ -481,7 +481,16 @@ function ProposalCard({ product, place }: { product: ProposalCardView; place: st
           {product.line ? <Txt variant="sub">{product.line}</Txt> : null}
         </>
       ) : (
-        <CardHead card={{ id: "proposal", title: product.title, line: product.line, named, photo: product.photo }} />
+        <CardHead
+          card={{
+            id: "proposal",
+            title: product.title,
+            line: product.line,
+            named,
+            photo: product.photo,
+            photoKind: "exact",
+          }}
+        />
       )}
       <Rows bare rows={product.rows} />
       <Txt variant="sub" tone="forest">

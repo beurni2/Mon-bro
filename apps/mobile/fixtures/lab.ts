@@ -853,6 +853,15 @@ const leadBase = {
   requirements: leadRequirements,
   matches: [leadMatch],
 };
+const leadCard = (id: string, reference: string, title: string, more: object) => ({
+  ...leadBase,
+  id,
+  reference,
+  title,
+  requirements: [],
+  matches: [],
+  ...more,
+});
 const leadDetail = {
   ...leadBase,
   revision: 1,
@@ -890,28 +899,18 @@ const leadOffer = {
 export const labLeads = {
   registrations: labProducts.registered,
   serverTime: "2026-12-02T09:30:00.000Z",
-  /** F16's card, and the list's other cards in their states (built from components). */
+  /** F16's card: open, nothing sent yet. */
   list: [{ ...leadBase, title: "Téléviseur 43 pouces" }],
+  /** Part 6's F09: what each lead is now on its badge. The frame names the registration that matched on
+   * the first card alone (the sample shop has no other television), so the others carry none. */
   states: [
-    { ...leadBase, title: "Téléviseur 43 pouces" },
-    { ...leadBase, id: "int_tv50", reference: "M4QA-7WZE", title: "Téléviseur 50 pouces", offerState: "sent" as const },
-    {
-      ...leadBase,
-      id: "int_tv32",
-      reference: "B9DK-3TSN",
-      title: "Téléviseur 32 pouces",
-      offerState: "to_reconfirm" as const,
-      quantity: 2,
-    },
-    { ...leadBase, id: "int_tv55", reference: "H6PX-2CRV", title: "Téléviseur 55 pouces", state: "paused" as const },
-    {
-      ...leadBase,
-      id: "int_tv40",
-      reference: "Z8LF-5GUY",
-      title: "Téléviseur 40 pouces",
+    { ...leadBase, title: "Téléviseur 43 pouces", offerState: "sent" as const },
+    leadCard("int_tv32", "B9DK-3TSN", "Téléviseur 32 pouces", { offerState: "to_reconfirm" as const, quantity: 2 }),
+    leadCard("int_tv55", "H6PX-2CRV", "Téléviseur 55 pouces", { state: "paused" as const }),
+    leadCard("int_tv40", "Z8LF-5GUY", "Téléviseur 40 pouces", {
       state: "ended" as const,
       offerState: "ended" as const,
-    },
+    }),
   ],
   /** F17: open, nothing sent yet. */
   open: leadDetail,
@@ -971,11 +970,9 @@ export const labOffers = {
   },
   declined: { ...leadOffer, state: "declined" as const },
   withdrawn: { ...leadOffer, state: "withdrawn" as const },
-  expired: {
-    ...leadOffer,
-    state: "expired" as const,
-    validUntil: "2026-12-02T09:00:00.000Z",
-  },
+  /** Part 6's F17: a few minutes after 4 December at 18 h, its request still open. */
+  expired: { ...leadOffer, state: "expired" as const, serverTime: "2026-12-04T18:05:00.000Z" },
+  expiredLead: { ...labLeads.answered, serverTime: "2026-12-04T18:05:00.000Z" },
   list: [
     offerCard("off_tv43", "sent", "2026-12-02T09:20:00.000Z"),
     offerCard("off_tv32", "to_reconfirm", "2026-12-02T08:55:00.000Z", {

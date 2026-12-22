@@ -88,6 +88,7 @@ export function Problems({ stopped, refusal, id = "register" }: Pick<Shared, "st
       {stopped && title ? (
         <FailurePanel
           tone="stopped"
+          look="outlined"
           icon={stopped.kind === "offline" ? "offline" : "warning"}
           title={title}
           retry={{ label: tp("stopped.retry"), onPress: stopped.retry, testID: `${id}-retry` }}

@@ -112,7 +112,11 @@ export function Notice({
  * and the time of the last refresh beside the clock (F26). Part 4's edit (F28, F29) heads a stop
  * that only informs with the information icon, and a way that isn't sending again (« Voir ma
  * recherche », « Modifier mes critères ») is the same outlined button without the refresh icon
- * (`retry.plain`). */
+ * (`retry.plain`).
+ *
+ * `look="outlined"` is how its Espace Pro frames draw it (part 6's F10, F21, F30, F36, F37, F47): the
+ * panel's own edges, critical for what stopped, the time of the last refresh in plain secondary words,
+ * and "Réessayer" the same outlined button across it, with the refresh icon. */
 export function FailurePanel({
   tone,
   icon,
@@ -141,8 +145,9 @@ export function FailurePanel({
         testID?: string;
       }
     | undefined;
-  /** "panel" (handoff 2's B02, the default) or "notice" (handoff 4's buyer frames). */
-  look?: "panel" | "notice" | undefined;
+  /** "panel" (handoff 2's B02, the default), "notice" (handoff 4's buyer frames) or "outlined" (its
+   * Espace Pro frames). */
+  look?: "panel" | "notice" | "outlined" | undefined;
   testID?: string | undefined;
 }) {
   const notice = look === "notice";
@@ -174,7 +179,7 @@ export function FailurePanel({
         </Txt>
       ) : null}
       {retry ? (
-        notice ? (
+        look !== "panel" ? (
           <Button
             kind="secondary"
             {...(retry.plain ? {} : { icon: "refresh" as const })}

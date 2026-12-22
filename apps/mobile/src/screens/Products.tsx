@@ -16,31 +16,44 @@
 // flow (src/pro/ProductsFlow.tsx); these screens only draw it.
 import { formatDateTime, formatFullDateTime } from "@monbro/domain/format";
 import type { ReactNode } from "react";
-import { Image, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 import { sameBrand, type Availability } from "../api/products.ts";
 import { tp } from "../copy/index.ts";
 import { counted } from "../pro/productWords.ts";
 import { Button } from "../ui/Button.tsx";
-import { Badge, Card, FailurePanel, Notice, Rows, StatusCard, useStacked } from "../ui/Card.tsx";
+import { Badge, Card, FailurePanel, Notice, Rows, StatusCard } from "../ui/Card.tsx";
+import { CatalogPhoto, HeadLayout, type PhotoSize } from "../ui/CatalogPhoto.tsx";
 import { CheckRow, Chip, RadioRow } from "../ui/Choice.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
 import { Picker } from "../ui/Picker.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { SearchField } from "../ui/TextField.tsx";
-import { color, hairline, radius } from "../ui/theme.ts";
+import { color, radius } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 import { ProStalePanel, type ProStale } from "./Pro.tsx";
 import { Offline, Problems, type Stopped } from "./Register.tsx";
 
+/** A photo of the product itself, or of its family (cat §4). */
+export type PhotoKind = "exact" | "representative";
+
 /** A catalog photo as a card shows it, or none for the labelled placeholder (FQ56). */
-export type PhotoView = { kind: "exact" | "representative"; alt: string; url: string } | null;
+export type PhotoView = { kind: PhotoKind; alt: string; url: string } | null;
 
 /** A catalog variant as a card shows it. */
 /** `named`: the title with its card line, which tells apart variants sharing a title (to a screen
  * reader too: "Polo en coton, Taille M · coton"). */
-export type CardView = { id: string; title: string; line: string; named: string; photo: PhotoView };
+export type CardView = {
+  id: string;
+  title: string;
+  line: string;
+  named: string;
+  photo: PhotoView;
+  /** The kind the pill says without a photo too: a variant's photo would be the product itself, a
+   * family's one for all its models (cat §4). */
+  photoKind: PhotoKind;
+};
 
 /** A registration as F02's card shows it. */
 export type ProductView = CardView & {
@@ -67,70 +80,57 @@ export const silent = (product: ProductView) =>
 const spokenOf = (product: ProductView) =>
   tp("products.namedWith", { name: product.named, condition: product.condition });
 
-/** The catalog photo with its label, or the placeholder (F02's dashed box); `wide` under the title
- * when the text is large (F38, F05 at 200 %). */
-export function ProductPhoto({ photo, wide }: { photo: PhotoView; wide?: boolean | undefined }) {
-  if (photo)
-    return (
-      <View style={[styles.photo, wide && styles.photoWide]}>
-        <Image
-          source={{ uri: photo.url }}
-          style={[styles.image, wide && styles.imageWide]}
-          accessible
-          accessibilityLabel={tp("products.photoSpokenOf", {
-            alt: photo.alt,
-            kind: tp(`products.photoKind.${photo.kind}`),
-          })}
-        />
-        <Badge label={tp(`products.photoKind.${photo.kind}`)} />
-      </View>
-    );
+/** The catalog photo with its kind, or the labelled placeholder that says which it would be, as
+ * handoff 4's part 6 draws them (src/ui/CatalogPhoto.tsx, the buyer's too): `small` in a card's head,
+ * `wide` across the card. A product the catalog doesn't have yet has no kind. */
+export function ProductPhoto({ photo, kind, size }: { photo: PhotoView; kind: PhotoKind | null; size: PhotoSize }) {
+  const shown = photo?.kind ?? kind;
+  const word = shown ? tp(`products.photoKind.${shown}`) : null;
   return (
-    <View
-      style={[styles.photo, wide && styles.photoWide, styles.dashed]}
-      accessible
-      accessibilityLabel={tp("products.photoNoneSpoken")}
-    >
-      <Icon name="image" color={color.ink} size={24} />
-      <Txt variant="fine" tone="ink" style={styles.centred}>
-        {tp("products.photo")}
-      </Txt>
-      <Txt variant="fine" style={styles.centred}>
-        {tp("products.photoNone")}
-      </Txt>
-    </View>
+    <CatalogPhoto
+      photo={
+        photo
+          ? {
+              uri: photo.url,
+              spoken: tp("products.photoSpokenOf", { alt: photo.alt, kind: tp(`products.photoKind.${photo.kind}`) }),
+            }
+          : null
+      }
+      words={{
+        label: tp("products.photo"),
+        kind: word,
+        none: tp("products.photoNone"),
+        noneSpoken: word ? tp("products.photoNoneSpokenOf", { kind: word }) : tp("products.photoNoneSpoken"),
+      }}
+      size={size}
+    />
   );
 }
 
 /** A shop's reference photo for a proposal (F02's pending card, F12): private evidence for the
  * catalog team (T71), never shown as the product's photo, so its labelled placeholder stands for it. */
-export function EvidencePhoto({ wide }: { wide?: boolean | undefined }) {
+export function EvidencePhoto() {
   return (
-    <View
-      style={[styles.photo, wide && styles.photoWide, styles.dashed]}
-      accessible
-      accessibilityLabel={tp("proposals.pending.photoSpoken")}
-    >
-      <Icon name="image" color={color.ink} size={24} />
-      <Txt variant="fine" tone="ink" style={styles.centred}>
+    <View style={styles.evidence} accessible accessibilityLabel={tp("proposals.pending.photoSpoken")}>
+      <Icon name="image" color={color.secondary} size={28} />
+      <Txt variant="fine" style={styles.centred}>
         {tp("proposals.pending.photo")}
       </Txt>
     </View>
   );
 }
 
-/** A card's head: the title and its line beside the photo, or above it when the text is large for
- * the screen, as F38 draws F05 at 200 % (beside it, the photo's box broke "catalogue" mid-word). */
+/** A card's head: the title and its line beside the photo, their tops aligned, or above it when the
+ * text is large for the screen (`HeadLayout`). */
 export function CardHead({ card }: { card: CardView }) {
-  const stacked = useStacked();
   return (
-    <View style={stacked ? styles.headStacked : styles.headRow} testID={`products-head-${card.id}`}>
-      <View style={stacked ? undefined : styles.grow}>
-        <Txt variant="section">{card.title}</Txt>
-        {card.line ? <Txt variant="sub">{card.line}</Txt> : null}
-      </View>
-      <ProductPhoto photo={card.photo} wide={stacked} />
-    </View>
+    <HeadLayout
+      testID={`products-head-${card.id}`}
+      photo={(size) => <ProductPhoto photo={card.photo} kind={card.photoKind} size={size} />}
+    >
+      <Txt variant="section">{card.title}</Txt>
+      {card.line ? <Txt variant="sub">{card.line}</Txt> : null}
+    </HeadLayout>
   );
 }
 
@@ -270,7 +270,7 @@ export function PendingCard({ view, onFollow }: { view: PendingView; onFollow: (
         <Txt variant="section">{view.title}</Txt>
         {view.line ? <Txt variant="sub">{view.line}</Txt> : null}
       </View>
-      {view.photo ? <EvidencePhoto wide /> : <ProductPhoto photo={null} wide />}
+      {view.photo ? <EvidencePhoto /> : <ProductPhoto photo={null} kind={null} size="wide" />}
       <Rows
         bare
         rows={[
@@ -1260,22 +1260,20 @@ const styles = StyleSheet.create({
   stack: { gap: 6 },
   grow: { flex: 1 },
   centred: { textAlign: "center" },
-  headRow: { flexDirection: "row", gap: 12, alignItems: "center" },
-  headStacked: { gap: 12 },
   badges: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  photo: {
-    width: 104,
-    minHeight: 120,
+  evidence: {
+    alignSelf: "stretch",
+    minHeight: 150,
     borderRadius: radius.control,
+    borderWidth: 1,
+    borderStyle: "dashed",
+    borderColor: color.control,
+    backgroundColor: color.cream,
     alignItems: "center",
     justifyContent: "center",
-    gap: 4,
+    gap: 6,
     padding: 6,
   },
-  dashed: { borderWidth: 1.5, borderStyle: "dashed", borderColor: hairline.card, backgroundColor: color.cream },
-  photoWide: { width: "100%", minHeight: 160 },
-  image: { width: 92, height: 92, borderRadius: radius.control },
-  imageWide: { width: 160, height: 160 },
   dock: { gap: 8 },
   pageRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", justifyContent: "space-between", gap: 8 },
   pageKept: { flexShrink: 1, textAlign: "right" },

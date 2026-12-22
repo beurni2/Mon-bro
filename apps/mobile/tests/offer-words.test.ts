@@ -128,31 +128,45 @@ test("each state of the offer allows only its own actions", () => {
     back: view.backToLeads,
     reconfirm: view.reconfirm?.sameQuantity ?? null,
   });
-  expect(actions(page({ state: "sent" }))).toEqual({ revise: true, withdraw: true, back: false, reconfirm: null });
+  expect(actions(page({ state: "sent" }))).toEqual({ revise: true, withdraw: true, back: null, reconfirm: null });
   expect(actions(page({ state: "sent" }, ended))).toEqual({
     revise: false,
     withdraw: true,
-    back: false,
+    back: null,
     reconfirm: null,
   });
-  expect(actions(page({ state: "expired" }))).toEqual({ revise: true, withdraw: true, back: false, reconfirm: null });
-  expect(actions(page({ state: "declined" }))).toEqual({ revise: false, withdraw: false, back: true, reconfirm: null });
+  // An expired offer has nothing left to withdraw (part 6's F17).
+  // With its request over too, it has only the way back.
+  expect(actions(page({ state: "expired" }, ended))).toEqual({
+    revise: false,
+    withdraw: false,
+    back: "dock",
+    reconfirm: null,
+  });
+  expect(actions(page({ state: "expired" }, null)).back).toBeNull();
+  expect(actions(page({ state: "expired" }))).toEqual({ revise: true, withdraw: false, back: null, reconfirm: null });
+  expect(actions(page({ state: "declined" }))).toEqual({
+    revise: false,
+    withdraw: false,
+    back: "link",
+    reconfirm: null,
+  });
   expect(actions(page({ state: "withdrawn" }))).toEqual({
     revise: false,
     withdraw: false,
-    back: true,
+    back: "dock",
     reconfirm: null,
   });
   expect(actions(page({ state: "ended" }, ended))).toEqual({
     revise: false,
     withdraw: false,
-    back: true,
+    back: "dock",
     reconfirm: null,
   });
   expect(actions(page({ state: "reserved" }))).toEqual({
     revise: false,
     withdraw: false,
-    back: false,
+    back: null,
     reconfirm: null,
   });
   // To reconfirm: the same terms again only for the same quantity; otherwise a revision.

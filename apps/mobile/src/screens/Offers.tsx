@@ -9,15 +9,20 @@
 //   visual and the shop's photos apart, each labelled (T71); "Envoyer mon offre", "Modifier mon offre".
 // - The branch's offer by its state (`OfferPage`): F26 · Revoir votre offre for one to reconfirm,
 //   F25 · Offre refusée, and, built from components, sent, withdrawn, expired, reserved and ended.
-// - Offres (`OffersList`, built from components): the branch's offers, newest sent first.
+// - Offres (`OffersList`): the branch's offers, newest sent first.
+// Handoff 4's part 6 draws the form refused (F13: each refused field on the critical edge with its
+// reason, the preview held until they're put right), the offer sent, withdrawn and expired (F14, F16,
+// F17: what the shop does next in the dock), its withdrawal asked in a sheet (F15) and Offres (F18:
+// each card whole, with when it was sent and its button in it).
 // No screen here ever says whether the buyer sees an offer (T8): an offer above the buyer's budget
 // reads exactly like any other. Every word and state comes from the flow (src/pro/OffersFlow.tsx) and
 // src/pro/offerWords.ts; these screens only draw it.
 import { formatAmount } from "@monbro/domain/format";
-import type { ReactNode } from "react";
-import { StyleSheet, View } from "react-native";
+import { useRef, type ComponentRef, type ReactNode } from "react";
+import { StyleSheet, View, type Pressable } from "react-native";
 
 import { tp } from "../copy/index.ts";
+import { useAnnounce, useFocusOnAttempt, type Focusable } from "../ui/a11y.ts";
 import { Button } from "../ui/Button.tsx";
 import { Badge, Card, Rows, StatusCard } from "../ui/Card.tsx";
 import { CheckRow, RadioRow } from "../ui/Choice.tsx";
@@ -25,8 +30,9 @@ import { Icon, type IconName } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
 import { Picker } from "../ui/Picker.tsx";
 import { Screen } from "../ui/Screen.tsx";
+import { Sheet } from "../ui/Sheet.tsx";
 import { TextField } from "../ui/TextField.tsx";
-import { color, hairline, radius } from "../ui/theme.ts";
+import { color, radius, type } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 import type { GuidedField, ProposalView } from "../pro/offerGuided.ts";
 import { TimeLine, type MatchView, type Row, type Said, type When } from "./Leads.tsx";
@@ -115,6 +121,8 @@ export type ComposeProps = {
   errors: OfferErrors;
   /** The form's count of submits, for the first refused field's focus. */
   attempt: number;
+  /** The phone's own checks refused the preview and still do: it waits until each is put right (F13). */
+  refused: boolean;
   /** The field whose choices are open. */
   open: "warranty" | "validity" | null;
   onOpen: (which: "warranty" | "validity" | null) => void;
@@ -129,7 +137,7 @@ export type ComposeProps = {
 };
 
 /** A field the shop doesn't type: the request's quantity, the registration's condition (F22 draws
- * them as fields). */
+ * them as fields; F13 dashes what can't be typed over). */
 function Fixed({ label, value, note, testID }: { label: string; value: string; note?: string; testID: string }) {
   return (
     <View style={styles.stack} accessible accessibilityLabel={`${label}, ${value}`} testID={testID}>
@@ -146,15 +154,69 @@ function Fixed({ label, value, note, testID }: { label: string; value: string; n
 function ItemPhoto({ label, wide }: { label: string; wide?: boolean }) {
   return (
     <View style={[styles.itemPhoto, wide && styles.itemPhotoWide]} accessible accessibilityLabel={label}>
-      <Icon name="image" color={color.ink} size={24} />
-      <Txt variant="fine" tone="ink" style={styles.centred}>
+      <Icon name="image" color={color.secondary} size={wide ? 28 : 24} />
+      <Txt variant="fine" style={styles.centred}>
         {tp("offers.compose.photo")}
       </Txt>
-      <Txt variant="sub" style={styles.centred}>
+      <Txt variant="sub" style={[styles.centred, styles.missing]}>
         {tp("offers.compose.photoMissing")}
       </Txt>
     </View>
   );
+}
+
+/** A group's title, which takes the focus and comes into view when its group is the first refused,
+ * heard with the reason (ux §03). */
+function GroupTitle({
+  children,
+  variant,
+  error,
+  first,
+  attempt,
+}: {
+  children: string;
+  variant: "strong" | "section";
+  error: string | undefined;
+  first: boolean;
+  attempt: number;
+}) {
+  const title = useRef<Focusable>(null);
+  useFocusOnAttempt(attempt, first, title);
+  return (
+    <View
+      ref={title}
+      accessible
+      accessibilityRole="header"
+      accessibilityLabel={children}
+      {...(error ? { accessibilityHint: error } : {})}
+    >
+      <Txt variant={variant}>{children}</Txt>
+    </View>
+  );
+}
+
+/** Why a value the guidance proposed is refused, under its card, its field not there to say it: it
+ * takes the focus and comes into view when it's the first (ux §03). */
+function RefusedProposal({
+  error,
+  field,
+  first,
+  attempt,
+}: {
+  error: string | undefined;
+  field: GuidedField;
+  first: boolean;
+  attempt: number;
+}) {
+  const words = useRef<Focusable>(null);
+  useFocusOnAttempt(attempt, first && Boolean(error), words);
+  return error ? (
+    <View ref={words} accessible accessibilityLabel={error} testID={`offer-error-${field}`}>
+      <Txt variant="sub" tone="critical">
+        {error}
+      </Txt>
+    </View>
+  ) : null;
 }
 
 /** "Votre produit correspondant", then each match; a choice when several matched. */
@@ -163,11 +225,15 @@ function MatchChoice({
   chosen,
   onChoose,
   error,
+  first,
+  attempt,
 }: {
   matches: readonly MatchView[];
   chosen: string | null;
   onChoose: (registration: string) => void;
   error?: string | undefined;
+  first: boolean;
+  attempt: number;
 }) {
   const several = matches.length > 1;
   return (
@@ -176,9 +242,9 @@ function MatchChoice({
         <Badge label={tp("leads.yours")} />
       </View>
       {several ? (
-        <Txt variant="strong" accessibilityRole="header">
+        <GroupTitle variant="strong" error={error} first={first} attempt={attempt}>
           {tp("offers.compose.choose")}
-        </Txt>
+        </GroupTitle>
       ) : null}
       {matches.map((match) => (
         <View key={match.registration} style={styles.stack} testID={`offer-match-${match.registration}`}>
@@ -211,10 +277,26 @@ function MatchChoice({
   );
 }
 
-/** F22 · Rédaction. */
+/** The form's fields from its top, for the first refused one's focus. */
+const FORM_ORDER: readonly OfferField[] = [
+  "registration",
+  "confirm",
+  "unitPrice",
+  "total",
+  "fees",
+  "warranty",
+  "validity",
+  "photos",
+];
+
+/** F22 · Rédaction, and part 6's F13 with what's refused. */
 export function OfferCompose(props: ComposeProps) {
-  const { view, fields, errors, guide } = props;
-  const first = (Object.keys(errors) as OfferField[])[0];
+  const { view, fields, errors, guide, attempt } = props;
+  const first = FORM_ORDER.find((field) => errors[field] !== undefined);
+  // A refusal of the whole offer is said at the form's foot: a form reopened by one shows it (its
+  // words are announced on their own).
+  const refusal = useRef<ComponentRef<typeof View>>(null);
+  useFocusOnAttempt(attempt, first === undefined && props.refusal !== undefined, null, refusal);
   const proposal = (field: GuidedField) => {
     const found = guide?.proposals.find((one) => one.field === field);
     if (!guide || !found) return null;
@@ -244,7 +326,7 @@ export function OfferCompose(props: ComposeProps) {
       <Button
         label={tp("offers.compose.preview")}
         onPress={props.onPreview}
-        disabled={props.offline || waiting !== null}
+        disabled={props.offline || waiting !== null || props.refused}
         testID="offer-preview"
       />
     </Dock>
@@ -276,12 +358,17 @@ export function OfferCompose(props: ComposeProps) {
             props.onChange({ registration });
           }}
           error={errors.registration}
+          first={first === "registration"}
+          attempt={attempt}
         />
       )}
-      {registrationCard && errors.registration ? (
-        <Txt variant="sub" tone="critical" testID="offer-error-registration">
-          {errors.registration}
-        </Txt>
+      {registrationCard ? (
+        <RefusedProposal
+          error={errors.registration}
+          field="registration"
+          first={first === "registration"}
+          attempt={attempt}
+        />
       ) : null}
       {view.stock !== null ? (
         <Card testID="offer-stock">
@@ -307,13 +394,11 @@ export function OfferCompose(props: ComposeProps) {
         onPress={() => {
           props.onChange({ confirmed: !fields.confirmed });
         }}
+        error={errors.confirm}
+        attempt={attempt}
+        focusOnError={first === "confirm"}
         testID="offer-confirm"
       />
-      {errors.confirm ? (
-        <Txt variant="sub" tone="critical" testID="offer-error-confirm">
-          {errors.confirm}
-        </Txt>
-      ) : null}
       <Fixed
         label={tp("offers.compose.quantity")}
         value={view.quantity}
@@ -332,14 +417,17 @@ export function OfferCompose(props: ComposeProps) {
           maxLength={13}
           error={errors.unitPrice ?? errors.total}
           focusOnError={first === "unitPrice" || first === "total"}
-          attempt={props.attempt}
+          attempt={attempt}
           testID="offer-unit-price"
         />
       )}
-      {priceCard && (errors.unitPrice ?? errors.total) ? (
-        <Txt variant="sub" tone="critical" testID="offer-error-unitPrice">
-          {errors.unitPrice ?? errors.total}
-        </Txt>
+      {priceCard ? (
+        <RefusedProposal
+          error={errors.unitPrice ?? errors.total}
+          field="unitPrice"
+          first={first === "unitPrice" || first === "total"}
+          attempt={attempt}
+        />
       ) : null}
       <TextField
         label={tp("offers.compose.fees")}
@@ -352,7 +440,7 @@ export function OfferCompose(props: ComposeProps) {
         maxLength={13}
         error={errors.fees}
         focusOnError={first === "fees"}
-        attempt={props.attempt}
+        attempt={attempt}
         testID="offer-fees"
       />
       <Card testID="offer-total">
@@ -378,14 +466,15 @@ export function OfferCompose(props: ComposeProps) {
             props.onOpen(null);
           }}
           placeholder={tp("offers.compose.warrantyPick")}
+          error={errors.warranty}
+          attempt={attempt}
+          focusOnError={first === "warranty"}
           id="offer-warranty"
         />
       )}
       {view.warrantyRequired ? <Txt variant="sub">{tp("offers.compose.warrantyRequired")}</Txt> : null}
-      {errors.warranty ? (
-        <Txt variant="sub" tone="critical" testID="offer-error-warranty">
-          {errors.warranty}
-        </Txt>
+      {warrantyCard ? (
+        <RefusedProposal error={errors.warranty} field="warranty" first={first === "warranty"} attempt={attempt} />
       ) : null}
       {validityCard ?? (
         <Picker
@@ -401,17 +490,18 @@ export function OfferCompose(props: ComposeProps) {
             props.onOpen(null);
           }}
           placeholder={tp("offers.compose.validityPick")}
+          error={errors.validity}
+          attempt={attempt}
+          focusOnError={first === "validity"}
           id="offer-validity"
         />
       )}
-      {errors.validity ? (
-        <Txt variant="sub" tone="critical" testID="offer-error-validity">
-          {errors.validity}
-        </Txt>
+      {validityCard ? (
+        <RefusedProposal error={errors.validity} field="validity" first={first === "validity"} attempt={attempt} />
       ) : null}
-      <Txt variant="section" accessibilityRole="header">
+      <GroupTitle variant="section" error={errors.photos} first={first === "photos"} attempt={attempt}>
         {tp("offers.compose.photos")}
-      </Txt>
+      </GroupTitle>
       {view.photos.length === 0 ? <ItemPhoto label={tp("offers.compose.photo")} wide /> : null}
       {view.photos.map((photo) => (
         <View key={photo.key} style={styles.photoRow} testID={`offer-photo-${photo.key}`}>
@@ -457,7 +547,9 @@ export function OfferCompose(props: ComposeProps) {
           {errors.photos}
         </Txt>
       ) : null}
-      <Problems refusal={props.refusal} id="offer" />
+      <View ref={refusal}>
+        <Problems refusal={props.refusal} id="offer" />
+      </View>
       <Offline offline={props.offline} />
     </Screen>
   );
@@ -572,7 +664,9 @@ export type OfferPageView = {
   /** Which actions the state allows. */
   revise: boolean;
   withdraw: boolean;
-  backToLeads: boolean;
+  /** « Revenir aux demandes »: in the dock once the offer is withdrawn or ended (part 6's F16), a link
+   * under one the buyer declined (F25). */
+  backToLeads: "dock" | "link" | null;
 };
 
 export type OfferPageProps = {
@@ -585,7 +679,7 @@ export type OfferPageProps = {
   stopped?: Stopped | null | undefined;
   /** Just done: « Votre offre a été envoyée. », the same words whatever the buyer's budget (T8). */
   done?: string | null | undefined;
-  /** The withdrawal asked first, then sent. */
+  /** The withdrawal asked first, in its sheet (F15), then sent. */
   asking: boolean;
   busy: "reconfirm" | "withdraw" | null;
   commandStopped?: Stopped | null | undefined;
@@ -604,13 +698,37 @@ export type OfferPageProps = {
 /** M06 by the offer's state. */
 export function OfferPage(props: OfferPageProps) {
   const { view } = props;
-  const held = props.offline || props.busy !== null;
+  // A try nobody knows the end of holds the rest: its own « Réessayer » goes on (T54).
+  const held = props.offline || props.busy !== null || Boolean(props.commandStopped);
   const reconfirm = view?.reconfirm ?? null;
-  const dock = view?.revise ? (
-    <Dock place={props.place}>
-      <Button label={tp("offers.page.revise")} onPress={props.onRevise} disabled={held} testID="offer-revise" />
-    </Dock>
-  ) : undefined;
+  const opener = useRef<ComponentRef<typeof Pressable>>(null);
+  // Said as it's done: what was pressed (the sheet's button, the dock's) is gone by then.
+  useAnnounce(props.done ?? null, props.done ?? undefined);
+  const asking = Boolean(view?.withdraw) && props.asking;
+  const problems = <Problems stopped={props.commandStopped} refusal={props.refusal} id="offer-command" />;
+  const dock =
+    view?.revise || view?.withdraw ? (
+      <Dock place={props.place}>
+        {view.revise ? (
+          <Button label={tp("offers.page.revise")} onPress={props.onRevise} disabled={held} testID="offer-revise" />
+        ) : null}
+        {view.withdraw ? (
+          <Button
+            kind="text"
+            label={tp("offers.page.withdraw")}
+            onPress={props.onAskWithdraw}
+            disabled={held}
+            busy={props.busy === "withdraw"}
+            ref={opener}
+            testID="offer-withdraw"
+          />
+        ) : null}
+      </Dock>
+    ) : view?.backToLeads === "dock" ? (
+      <Dock place={props.place}>
+        <Button label={tp("leads.back")} onPress={props.onLeads} testID="offer-leads" />
+      </Dock>
+    ) : undefined;
   return (
     <Screen testID={view ? "offer-page" : "offer-page-waiting"} tabbed header={props.header} dock={dock}>
       <RoleLine role={props.role} />
@@ -666,42 +784,42 @@ export function OfferPage(props: OfferPageProps) {
         </>
       ) : null}
       {view && props.onConversation ? (
-        <Link label={tp("thread.open")} onPress={props.onConversation} chevron testID="offer-thread" />
+        <Button kind="secondary" label={tp("thread.open")} onPress={props.onConversation} testID="offer-thread" />
       ) : null}
-      {view?.withdraw && !props.asking ? (
-        <Button
-          kind="text"
-          label={tp("offers.page.withdraw")}
-          onPress={props.onAskWithdraw}
-          disabled={held}
-          testID="offer-withdraw"
-        />
-      ) : null}
-      {view?.withdraw && props.asking ? (
-        <StatusCard icon="warning" title={tp("offers.page.withdrawTitle")} edge="warn" testID="offer-withdraw-ask">
-          <Txt>{tp("offers.page.withdrawBody")}</Txt>
-          <Button
-            label={tp("offers.page.withdrawConfirm")}
-            onPress={props.onWithdraw}
-            busy={props.busy === "withdraw"}
-            disabled={props.offline}
-            testID="offer-withdraw-confirm"
-          />
-          <Button
-            kind="text"
-            label={tp("offers.page.withdrawCancel")}
-            onPress={props.onKeep}
-            disabled={props.busy !== null}
-            testID="offer-withdraw-cancel"
-          />
-        </StatusCard>
-      ) : null}
-      <Problems stopped={props.commandStopped} refusal={props.refusal} id="offer-command" />
+      {asking ? null : problems}
       {/* F25 draws the way back as a link under the offer, with no dock. */}
-      {view?.backToLeads && !view.revise ? (
+      {view?.backToLeads === "link" ? (
         <Link label={tp("leads.back")} onPress={props.onLeads} chevron testID="offer-leads" />
       ) : null}
       <Offline offline={props.offline} />
+      {/* What became of the try shows in the sheet while it's open. Back, the shade and « Garder mon
+          offre » close it, except while a try is out. */}
+      <Sheet
+        open={asking}
+        title={tp("offers.page.withdrawTitle")}
+        onClose={props.busy === null ? props.onKeep : () => undefined}
+        returnTo={opener}
+        testID="offer-withdraw-ask"
+      >
+        <Txt>{tp("offers.page.withdrawBody")}</Txt>
+        <Txt variant="fine">{props.place}</Txt>
+        {problems}
+        <Button
+          label={tp("offers.page.withdrawConfirm")}
+          onPress={props.onWithdraw}
+          busy={props.busy === "withdraw"}
+          disabled={held && props.busy === null}
+          testID="offer-withdraw-confirm"
+        />
+        <Button
+          kind="secondary"
+          label={tp("offers.page.withdrawCancel")}
+          onPress={props.onKeep}
+          disabled={props.busy !== null}
+          testID="offer-withdraw-cancel"
+        />
+        <Offline offline={props.offline} />
+      </Sheet>
     </Screen>
   );
 }
@@ -715,6 +833,8 @@ export type OfferListCard = {
   alternative: boolean;
   total: Row;
   validUntil: When;
+  /** "Envoyée le 2 décembre à 09:20". */
+  sentAt: When;
 };
 
 export type OffersListProps = {
@@ -728,7 +848,7 @@ export type OffersListProps = {
   offline: boolean;
 };
 
-/** Offres: the branch's offers (built from components). */
+/** Offres: the branch's offers (part 6's F18). */
 export function OffersList(props: OffersListProps) {
   return (
     <Screen testID="offers" tabbed header={props.header}>
@@ -741,16 +861,17 @@ export function OffersList(props: OffersListProps) {
       {props.stopped ? <Problems stopped={props.stopped} id="offers" /> : null}
       {props.items === null && !props.stopped ? <Txt variant="sub">{tp("loading")}</Txt> : null}
       {props.items?.map((offer) => (
-        <View key={offer.id} style={styles.stack}>
-          <Card testID={`offers-item-${offer.id}`}>
-            <View style={styles.badges}>
-              <Badge label={offer.badge} testID={`offers-badge-${offer.id}`} />
-              {offer.alternative ? <Badge label={tp("leads.alternative")} /> : null}
-            </View>
-            <CardHead card={offer.card} />
-            <Rows bare rows={[offer.total]} />
-            <TimeLine when={offer.validUntil} testID={`offers-valid-${offer.id}`} />
-          </Card>
+        <Card key={offer.id} testID={`offers-item-${offer.id}`}>
+          <View style={styles.badges}>
+            <Badge label={offer.badge} testID={`offers-badge-${offer.id}`} />
+            {offer.alternative ? <Badge label={tp("leads.alternative")} /> : null}
+          </View>
+          <CardHead card={offer.card} />
+          <Rows bare rows={[offer.total]} />
+          <TimeLine when={offer.validUntil} testID={`offers-valid-${offer.id}`} />
+          <Txt variant="sub" accessibilityLabel={offer.sentAt.spoken} testID={`offers-sent-${offer.id}`}>
+            {offer.sentAt.text}
+          </Txt>
           <Button
             kind="secondary"
             label={tp("offers.list.open")}
@@ -760,7 +881,7 @@ export function OffersList(props: OffersListProps) {
             }}
             testID={`offers-open-${offer.id}`}
           />
-        </View>
+        </Card>
       ))}
       <Offline offline={props.offline && !props.stale} />
     </Screen>
@@ -777,9 +898,10 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     paddingHorizontal: 16,
     borderWidth: 1,
+    borderStyle: "dashed",
     borderColor: color.control,
     borderRadius: radius.control,
-    backgroundColor: color.surface,
+    backgroundColor: color.cream,
   },
   totalBox: {
     flexDirection: "row",
@@ -791,19 +913,22 @@ const styles = StyleSheet.create({
     backgroundColor: color.cream,
   },
   photoRow: { flexDirection: "row", gap: 12, alignItems: "center" },
-  // F22's dashed box: the actual item's photo, private, labelled apart from the catalog's (T71).
+  // The dashed box (part 6's `.actualphoto`): the actual item's photo, private, labelled apart from
+  // the catalog's (T71).
   itemPhoto: {
     width: 96,
     minHeight: 96,
     padding: 8,
     borderRadius: radius.control,
-    borderWidth: 1.5,
+    borderWidth: 1,
     borderStyle: "dashed",
-    borderColor: hairline.card,
+    borderColor: color.control,
     backgroundColor: color.cream,
     alignItems: "center",
     justifyContent: "center",
-    gap: 4,
+    gap: 6,
   },
-  itemPhotoWide: { width: "100%", minHeight: 200 },
+  itemPhotoWide: { width: "100%", minHeight: 152 },
+  // Its caption is 12 points, as the catalog's (src/ui/CatalogPhoto.tsx).
+  missing: { ...type.tab },
 });
