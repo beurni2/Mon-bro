@@ -75,7 +75,7 @@
 // Private offers' guidance (Stage 2A slice 5, part 2; docs/plans/stage-2a-merchant.md section 4): sessions on
 // the world's leads (`OfferSessions`), by the sales clerks of the branches that read them, in each state a
 // command meets, each id and draft for its maker alone, never another shop's (T10).
-import { randomInt, randomUUID } from "node:crypto";
+import { randomBytes, randomInt, randomUUID } from "node:crypto";
 import { runStaffCommand, type Clock } from "@monbro/api";
 import {
   FAKE_TRANSCRIPT,
@@ -529,6 +529,16 @@ export interface PlantedWorld extends World {
    * `updating`, for the admin's change.
    */
   readonly shopTypes: { readonly shown: string; readonly updating: string };
+  /**
+   * What the rows search and nothing published answers: a product's word, which holds no secret, and a
+   * person's name with a phone; and the terms the world wrote itself, for S13's list.
+   */
+  readonly unmet: {
+    readonly product: string;
+    readonly name: string;
+    readonly phone: string;
+    readonly written: readonly string[];
+  };
   /**
    * The photo library (S02 / Photothèque; ADR-046), each image uploaded by the world's admin, its
    * checked original in the fake Storage once ready: `uploading` (its file not arrived), `review`
@@ -4801,6 +4811,41 @@ export async function plantWorld(
     }
   });
 
+  // S13's demand pages (ai §17; cat §13.3; FQ94; docs/plans/stage-2a-studio-ai.md section 4): this month, a
+  // term three accounts searched in the world's category, which Studio's admin and support read, one two
+  // accounts searched, which no one reads, and one report that a request isn't for the shop.
+  const searched = letters(5);
+  const tooFew = letters(5);
+  sentinels.push(
+    {
+      label: "a term three accounts searched in vain",
+      forms: [searched],
+      visibleTo: ["studio.admin", "studio.support"],
+      onlyIn: ["listStudioUnmetSearches"],
+    },
+    { label: "a term two accounts searched in vain", forms: [tooFew], visibleTo: [] },
+  );
+  const searchedName = nameSentinel("a person's name searched in vain", []);
+  const searchedPhone = phoneSentinel("a phone searched in vain");
+  sentinels.push(searchedName, searchedPhone);
+  await sql.begin(async (tx) => {
+    const now = await clock.sample(tx);
+    const day = new Date(Number(now.epochMicroseconds / 1000n)).toISOString().slice(0, 10);
+    for (const [term, accounts] of [
+      [searched, 3],
+      [tooFew, 2],
+    ] as const) {
+      const key = randomBytes(32);
+      await tx`
+        INSERT INTO app.unmet_term (key, month, category_id, term)
+        VALUES (${key}, ${`${day.slice(0, 7)}-01`}::date, ${category}, ${term})`;
+      for (let n = 0; n < accounts; n += 1) {
+        await tx`
+          INSERT INTO app.unmet_search (term_key, account, day) VALUES (${key}, ${randomBytes(32)}, ${day}::date)`;
+      }
+    }
+  });
+
   /** A person role's account. */
   function personId(role: PersonRole): string {
     if (role === "buyer.owner") return owner;
@@ -5065,6 +5110,12 @@ export async function plantWorld(
     categories: { leaf, taken: subcategoryName, closed: closedCategory, underClosed, unpublished, saved, publishing },
     entries,
     shopTypes,
+    unmet: {
+      product: letters(8),
+      name: searchedName.name,
+      phone: searchedPhone.e164,
+      written: [searched, tooFew],
+    },
     images,
     async remove() {
       await removeAccounts(sql, phones, installations);

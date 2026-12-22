@@ -55,6 +55,7 @@ import {
   meantProducts,
   MESSAGES,
   namedProducts,
+  nothingFound,
   offeredCategories,
   publishedCards,
   schemasOf,
@@ -683,7 +684,8 @@ async function mergeWords(
   const schema = held === undefined ? null : (schemas.get(held.id) ?? (await categorySchema(tx, held.id)));
   const found = await retrieve(tx, merged.filters, schema);
   const step = stepAfterSelectionWords(merged, said, saysSomething(said), schema, found.found, clarify);
-  return { status: selectionStatusOf(step, false), terms: merged.filters, step, candidates: found.kept };
+  const after = { terms: merged.filters, step, candidates: found.kept };
+  return { status: selectionStatusOf(step, false), ...after, ...nothingFound(row.terms, said, after) };
 }
 
 /** Mes produits' mode, as the pipeline reads it: no turn at the counted reads, since nothing is counted (T73). */

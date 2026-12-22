@@ -1,12 +1,17 @@
-// The worker's `ai.purge` job (ai §4.1, §15.1, §16.1; FQ98; T1, T24, T55, T68; db/migrations/0038, 0039;
-// docs/plans/stage-2a-messages.md section 6). Hourly, in short transactions, each with the clock read
+// The worker's `ai.purge` job (ai §4.1, §15.1, §16.1; FQ94, FQ98; T1, T24, T55, T68; db/migrations/0038,
+// 0039, 0044; docs/plans/stage-2a-messages.md section 6). Hourly, in short transactions, each with the clock read
 // after its locks (T1):
 // 1. open guidance sessions past their expiry become `expired`, one version up, their `updated_at` kept
 //    (0038's trigger allows only that change once a session has expired), oldest first, locked with
 //    SKIP LOCKED, so a session a command holds is left for the next run;
 // 2. the validated answers past their 24 hours, or of a session that ended, are deleted (T68: an answer
 //    is kept no longer than its session can read it);
-// 3. the model calls' leases past their end are deleted (a request that died).
+// 3. the model calls' leases past their end are deleted (a request that died);
+// 4. the searches that found nothing (./unmet.ts; FQ94) and the attempts the predicate refused
+//    (../eligibility-denials.ts) of the months before the last are deleted, since Studio's list reads this
+//    month and its measures no further back than the last; and so is each account's turn for counting its
+//    searches (../read-limits.ts `unmet_searches`) once its 24 hours have passed, which would otherwise say
+//    who searched in vain, and when (T68).
 // A session is read as expired at its expiry whatever this job's lag (T1, T55: access never waits for a
 // job); the job only writes what every read already answers. One open job (subject `sessions`), made by
 // the worker at its start and every hour (`ensureAiPurge`), due again after each run.
@@ -14,7 +19,9 @@
 import type postgres from "postgres";
 import { newId } from "../ids.ts";
 import { waitJob, type ClaimedJob, type WorkerDeps } from "../jobs.ts";
-import { pgInstant } from "../time/instants.ts";
+import { READ_LIMITS } from "../read-limits.ts";
+import { dayOf, pgInstant } from "../time/instants.ts";
+import { periodBounds } from "./usage.ts";
 
 /** The most rows one run changes of each kind; more, and it runs again at once. */
 export const PURGE_BATCH = 200;
@@ -46,9 +53,10 @@ async function expire(tx: postgres.TransactionSql, deps: WorkerDeps, batch: numb
   return candidates.length === batch;
 }
 
-/** Steps 2 and 3: the answers and the leases nothing reads any more; whether a batch was full. */
+/** Steps 2 to 4: the answers, the leases and the demand's counts nothing reads any more; whether a batch was full. */
 async function forget(tx: postgres.TransactionSql, deps: WorkerDeps, batch: number): Promise<boolean> {
-  const now = pgInstant((await deps.clock.sample(tx)).epochMicroseconds);
+  const sampled = await deps.clock.sample(tx);
+  const now = pgInstant(sampled.epochMicroseconds);
   const answers = await tx`
     DELETE FROM app.ai_cache WHERE key IN (
       SELECT c.key FROM app.ai_cache c JOIN app.ai_session s ON s.id = c.session_id
@@ -58,7 +66,22 @@ async function forget(tx: postgres.TransactionSql, deps: WorkerDeps, batch: numb
     DELETE FROM app.ai_call WHERE user_id IN (
       SELECT user_id FROM app.ai_call WHERE lease_until <= ${now} ORDER BY user_id LIMIT ${batch}
       FOR UPDATE SKIP LOCKED)`;
-  return answers.count === batch || leases.count === batch;
+  const lastMonth = dayOf(periodBounds("last_month", sampled.epochMicroseconds).fromUs);
+  // A term's searches go with it.
+  const terms = await tx`
+    DELETE FROM app.unmet_term WHERE key IN (
+      SELECT t.key FROM app.unmet_term t WHERE t.month < ${lastMonth}::date ORDER BY t.month LIMIT ${batch})`;
+  const denials = await tx`
+    DELETE FROM app.eligibility_denial WHERE (day, attempt) IN (
+      SELECT d.day, d.attempt FROM app.eligibility_denial d WHERE d.day < ${lastMonth}::date
+      ORDER BY d.day LIMIT ${batch})`;
+  const turnsEnded = sampled.epochMicroseconds - BigInt(READ_LIMITS.unmet_searches.window) * 1000n;
+  const turns = await tx`
+    DELETE FROM app.read_limit WHERE scope = 'unmet_searches' AND user_id IN (
+      SELECT l.user_id FROM app.read_limit l
+      WHERE l.scope = 'unmet_searches' AND l.window_started_at <= ${pgInstant(turnsEnded)}
+      ORDER BY l.user_id LIMIT ${batch} FOR UPDATE SKIP LOCKED)`;
+  return [answers, leases, terms, denials, turns].some((deleted) => deleted.count === batch);
 }
 
 /** One run of the purge, then its next. */

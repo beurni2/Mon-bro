@@ -9,12 +9,17 @@
 // rank each entry by the first it meets: an exact identifier, then every word starting a word of
 // its folded text, then the French full-text configuration's stems. The query and the brand are
 // folded by `app.fold`, the function that folded the index (ADR-041: the same at write and at query).
-// A result proposes and decides nothing (T65): no registration, price or stock is read here. The
-// query's text is never logged (T68): the API's log line names the route's template alone (./app.ts).
+// A result proposes and decides nothing (T65): no registration, price or stock is read here. A
+// search of the whole catalog, or of a category, that finds nothing is counted for Studio, as FQ94
+// lets it be (`countIfUnmet`). The query's text is never logged (T68): the API's log line names the
+// route's template alone (./app.ts).
 
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
+import { afterReply } from "./after-reply.ts";
+import { countUnmetSearch } from "./ai/unmet.ts";
 import { problem } from "./answers.ts";
+import { authenticate } from "./auth/sessions.ts";
 import { publicCard, versionOf, type CardEntry, type Kind, type VersionJson } from "./catalog-entries.ts";
 import type { Deps } from "./deps.ts";
 import { send } from "./respond.ts";
@@ -114,6 +119,29 @@ interface SearchQuery extends Filters {
   readonly limit?: number;
 }
 
+/**
+ * Leaves a search that found nothing to be counted for Studio (FQ94; ./ai/unmet.ts), once its answer is
+ * sent: words searched in the whole catalog or a category, on their first page. One narrowed to a kind, a
+ * brand, a family or a shop type counts nothing, since that nothing isn't the catalog's (Mes produits'
+ * search as the shop types always asks for variants, so half-typed words never count either). The
+ * operation stays public: an app session's token, which the app sends with every call, only names the account
+ * to count, and is read after the answer, so the answer never depends on it.
+ */
+function countIfUnmet(deps: Deps, request: FastifyRequest, filters: SearchQuery): void {
+  const { q, category_id: categoryId, cursor, kind, brand, family_id: family, shop_type_id: shopType } = filters;
+  if (q === undefined || [cursor, kind, brand, family, shopType].some((filter) => filter !== undefined)) return;
+  if (request.headers.authorization === undefined) return;
+  afterReply(request, async () => {
+    const actor = (await authenticate(deps, request.headers.authorization))?.actor;
+    if (actor?.kind !== "person") return;
+    await countUnmetSearch(deps, {
+      userId: actor.userId,
+      words: q,
+      ...(categoryId === undefined ? {} : { categoryId }),
+    });
+  });
+}
+
 /** A row of searchCatalog's statement: the total, and a page's entry (none when the page is empty). */
 interface Found extends Omit<CardEntry, "id"> {
   readonly id: string | null;
@@ -194,6 +222,7 @@ export async function searchCatalog(deps: Deps, request: FastifyRequest, reply: 
     return card === null ? [] : [card];
   });
   const last = rows.length > limit ? shown.at(-1) : undefined;
+  if ((answer[0]?.total ?? 0) === 0) countIfUnmet(deps, request, filters);
   return send(reply, 200, "everyone", "CatalogEntryPage", {
     items,
     ...(last === undefined ? {} : { next_cursor: `${String(last.rank)}:${last.id}:${String(last.number)}` }),
