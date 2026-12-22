@@ -1,7 +1,7 @@
 // W03 · the public storefront against a test double of the API (e2e/fake-api.ts; spec §21; ux §21,
-// W03; FQ42, FQ44; T7, T9, T16): handoff 3's F12 (Fiche), F13 (Restreinte ou fermée), F14
-// (Introuvable) and F15 (Sections vides), and the states built from their components (restricted,
-// photos, reviews or the whole API not answering). Only the model's fields reach the HTML; an
+// W03; FQ42, FQ44; T7, T9, T16): handoff 4's F44 (Fiche), F45 to F47 (Photos), F48 (Avis
+// indisponibles) and F49 (Service indisponible), handoff 3's F13 (Restreinte ou fermée), F14
+// (Introuvable) and F15 (Sections vides), and the restricted branch built from their components. Only the model's fields reach the HTML; an
 // unknown, an unpublished and a malformed id answer the site's one missing page; the page reads
 // the same without JavaScript.
 import { ApiError, messageOf, OPERATIONS, standardErrors, statusOf, type ErrorCodeName } from "@monbro/contracts";
@@ -91,6 +91,11 @@ test("W03 / Fiche: the verified branch, its hours, empty sections and reviews fr
   await expect(heading(page, 1, "Boutique A")).toBeVisible();
   await expect(heading(page, 2, "Boutique vérifiée")).toBeVisible();
   await expect(page.getByText("Adresse et façade examinées.")).toBeVisible();
+  // The labelled missing photo (F44): its box says to the eye what the caption says, so only the
+  // caption is read.
+  await expect(page.locator(".photo.missing")).toHaveAttribute("aria-hidden", "true");
+  await expect(page.getByRole("figure")).toHaveCount(1);
+  await expect(page.getByText("Visuel non disponible", { exact: true })).toBeVisible();
   await expect(page.getByText("Photo de la boutique · visuel non disponible")).toBeVisible();
   await expect(heading(page, 2, "Adresse et repère")).toBeVisible();
   await expect(page.getByText("Avenue de la Liberté, secteur 4")).toBeVisible();
@@ -125,7 +130,15 @@ test("W03 / Fiche: the verified branch, its hours, empty sections and reviews fr
   await expect(second.getByText("Octobre 2026")).toBeVisible();
   await expect(second.getByText("Réponse de la boutique")).toHaveCount(0);
   await expect(heading(page, 3, "24 avis")).toBeVisible();
-  await expect(page.getByText(/^4,8\s\/\s5$/u)).toBeVisible();
+  // Each rating's average over all 24, above the newest reviews, without a decimal that is zero (F44).
+  await expect(heading(page, 4, "Moyenne de chaque note")).toBeVisible();
+  await expect(page.locator(".section > .card").getByRole("definition")).toHaveText([
+    /^4,6\s\/\s5$/u,
+    /^5\s\/\s5$/u,
+    /^4\s\/\s5$/u,
+    /^4,5\s\/\s5$/u,
+    /^4\s\/\s5$/u,
+  ]);
   await expect(page.getByText("Les 2 avis les plus récents sont affichés.")).toBeVisible();
   await expect(page.getByText(/^Informations actualisées le 2\sdécembre à 10\sh$/u)).toBeVisible();
 
@@ -285,28 +298,47 @@ test.describe("without JavaScript", () => {
     await expect(heading(page, 2, "Boutique vérifiée")).toBeVisible();
     await expect(page.getByText(/^Lundi–samedi · 8\sh–18\sh$/u)).toBeVisible();
     await expect(page.getByText("Merci pour votre retour.")).toBeVisible();
+    await servePhotos(page);
+    await page.goto("/boutique/sf_photos");
+    const photos = page.getByRole("img", { name: /^Photo \d sur 3 de Maison Awa$/u });
+    await expect(photos).toHaveCount(3);
+    for (const index of [0, 1, 2]) {
+      await photos.nth(index).scrollIntoViewIfNeeded();
+      await expect.poll(() => photos.nth(index).evaluate((img) => (img as HTMLImageElement).naturalWidth)).not.toBe(0);
+    }
     await page.goto("/boutique/inconnu");
     await expect(heading(page, 1, "Page introuvable")).toBeVisible();
     await expect(page.getByText("Cette page n’existe pas ou n’est plus disponible.")).toBeVisible();
   });
 });
 
-// A transparent pixel, a test's own answer for the photos' address: no imagery (T50).
-const PIXEL = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
-  "base64",
-);
+/** A blank of a photo's own size, a test's answer for its address: no imagery (T50). */
+const blank = (width: number, height: number) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${String(width)}" height="${String(height)}"/>`;
 
-test("photos load from the Storage prefix alone, and any other address is left out", async ({ page }) => {
+/** The photos sf_photos serves, by file, with their sizes (e2e/fixtures.ts). */
+const SIZES = { "front.webp": [1200, 800], "inside.webp": [900, 1200], "shelves.webp": [1200, 900] } as const;
+
+/** Answers the Storage prefix's photos with blanks of their sizes; gives the addresses asked for. */
+async function servePhotos(page: Page): Promise<string[]> {
   const asked: string[] = [];
+  await page.route(`${STORAGE}**`, async (route) => {
+    const url = route.request().url();
+    asked.push(url);
+    const [width, height] = SIZES[new URL(url).pathname.split("/").at(-1) as keyof typeof SIZES];
+    await route.fulfill({ status: 200, contentType: "image/svg+xml", body: blank(width, height) });
+  });
+  return asked;
+}
+
+test("W03 / Photos: one under the other, each whole in its own proportions, from the Storage prefix alone", async ({
+  page,
+}) => {
   const refused: string[] = [];
   page.on("console", (message) => {
     if (/Content Security Policy/u.test(message.text())) refused.push(message.text());
   });
-  await page.route(`${STORAGE}**`, async (route) => {
-    asked.push(route.request().url());
-    await route.fulfill({ status: 200, contentType: "image/png", body: PIXEL });
-  });
+  const asked = await servePhotos(page);
   await page.route("https://elsewhere.example/**", async (route) => {
     asked.push(route.request().url());
     await route.abort();
@@ -316,15 +348,46 @@ test("photos load from the Storage prefix alone, and any other address is left o
   await expect(page.getByText("Awa Commerce", { exact: true })).toBeVisible();
   await expect(page.getByText(/^Lundi–vendredi · 08:30–12\sh, 15\sh–19\sh$/u)).toBeVisible();
   await expect(page.getByText("Samedi–dimanche · fermé")).toBeVisible();
-  const photos = page.getByRole("img", { name: /^Photo \d sur 2 de Maison Awa$/u });
-  await expect(photos).toHaveCount(2);
-  await expect(photos.first()).toHaveAttribute("src", `${STORAGE}sign/branch-photos/front.webp?token=t1`);
+  const photos = page.getByRole("img", { name: /^Photo \d sur 3 de Maison Awa$/u });
+  await expect(photos).toHaveCount(3);
+  await expect(photos.first()).toHaveAttribute("src", `${STORAGE}public/branch-photos/front.webp`);
   await expect(photos.first()).toHaveAttribute("loading", "eager");
   await expect(photos.nth(1)).toHaveAttribute("loading", "lazy");
-  await photos.nth(1).scrollIntoViewIfNeeded();
+  for (const index of [1, 2]) await photos.nth(index).scrollIntoViewIfNeeded();
   await expect
     .poll(() => photos.evaluateAll((all) => all.map((img) => (img as HTMLImageElement).naturalWidth)))
-    .toEqual([1, 1]);
+    .toEqual([1200, 900, 1200]);
+  // At every width, each as wide as the column, one under the other; whole in its own proportions
+  // where it fits the screen (F45 to F47), fitted into the screen's height where it doesn't.
+  const start = page.viewportSize() ?? { width: 1280, height: 720 };
+  for (const [size, ratios] of [
+    [{ width: 390, height: 844 }, [1.5, 0.75, 1.33]],
+    [{ width: 320, height: 640 }, [1.5, 0.75, 1.33]],
+    [{ width: 1280, height: 720 }, [1.5, 0.84, 1.33]],
+  ] as const) {
+    await page.setViewportSize(size);
+    const boxes = await photos.evaluateAll((all) =>
+      all.map((img) => {
+        const { left, top, bottom, width, height } = img.getBoundingClientRect();
+        const { objectFit } = getComputedStyle(img);
+        // Inside its hairline, which would shift a small photo's proportions.
+        const ratio = Math.round((img.clientWidth / img.clientHeight) * 100) / 100;
+        return { left, top, bottom, width, height, objectFit, ratio };
+      }),
+    );
+    expect(boxes.map(({ ratio }) => ratio)).toEqual(ratios);
+    expect(new Set(boxes.map(({ left }) => left)).size).toBe(1);
+    expect(new Set(boxes.map(({ width }) => width)).size).toBe(1);
+    expect(boxes.every((box, index) => index === 0 || box.top > (boxes[index - 1]?.bottom ?? 0))).toBe(true);
+    expect(boxes.every(({ height, objectFit }) => height <= size.height && objectFit === "contain")).toBe(true);
+  }
+  await page.setViewportSize(start);
+  // Each caption says what its photo's `alt` says, so only the `alt` is read.
+  for (const n of [1, 2, 3]) {
+    const caption = page.locator("figcaption").nth(n - 1);
+    await expect(caption).toHaveText(`Photo ${String(n)} sur 3 de Maison Awa`);
+    await expect(caption).toHaveAttribute("aria-hidden", "true");
+  }
   await expect(page.getByText("Photo de la boutique · visuel non disponible")).toHaveCount(0);
   expect(asked.every((url) => url.startsWith(STORAGE))).toBe(true);
   expect(refused).toEqual([]);
@@ -332,7 +395,7 @@ test("photos load from the Storage prefix alone, and any other address is left o
   await shoot(page, "W03-photos");
 });
 
-test("reviews that don't load say so, and the rest of the page stands", async ({ page }) => {
+test("W03 / Avis indisponibles: reviews that don't load say so, and the rest of the page stands", async ({ page }) => {
   await page.goto("/boutique/sf_avis_indisponibles");
   await expect(heading(page, 2, "Boutique vérifiée")).toBeVisible();
   await expect(heading(page, 2, "Avis issus d’achats terminés")).toBeVisible();
@@ -342,7 +405,9 @@ test("reviews that don't load say so, and the rest of the page stands", async ({
   await shoot(page, "W03-avis-indisponibles");
 });
 
-test("an API that refuses or breaks the contract shows Service indisponible, not indexed", async ({ page }) => {
+test("W03 / Service indisponible: an API that refuses or breaks the contract, a way to try again, not indexed", async ({
+  page,
+}) => {
   // After the proxy's read got no usable answer, the page doesn't ask again; an answer the proxy
   // could read but the page can't is read twice.
   for (const [id, reads] of [

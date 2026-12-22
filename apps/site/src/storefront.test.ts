@@ -260,6 +260,7 @@ describe("the words", () => {
   it("writes a rating as given and an average to one decimal, with the decimal comma", () => {
     expect(ratingWords(4)).toBe(`4${N}/${N}5`);
     expect(averageWords(4.6)).toBe(`4,6${N}/${N}5`);
-    expect(averageWords(5)).toBe(`5,0${N}/${N}5`);
+    // A whole average has no decimal (F44: "5 / 5").
+    expect(averageWords(5)).toBe(`5${N}/${N}5`);
   });
 });

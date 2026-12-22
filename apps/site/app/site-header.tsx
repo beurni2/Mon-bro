@@ -1,4 +1,4 @@
-// The site's header bar, as handoff 3's part 3 draws it (F12 to F15): the wordmark, linking home,
+// The site's header bar, as handoff 4's part 8 draws it (F44 to F49): the wordmark, linking home,
 // and on a public page the kind of page it is ("La boutique"). Each page renders it, so a missing
 // page's header is the same at every address (T7, T16).
 import Link from "next/link";

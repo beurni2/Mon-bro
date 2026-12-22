@@ -53,6 +53,8 @@
       }
     },
     "photoMissing": "Photo de la boutique · visuel non disponible",
+    "photoMissingTitle": "Photo de la boutique",
+    "photoMissingLine": "Visuel non disponible",
     "photoAlt": "Photo de {name}",
     "photoAltOf": "Photo {n} sur {count} de {name}",
     "addressTitle": "Adresse et repère",

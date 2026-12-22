@@ -279,6 +279,7 @@ export function monthWords(month: string): string {
 /** "4 / 5", a rating as given. */
 export const ratingWords = (rating: number): string => t("storefront.rating", { value: String(rating) });
 
-/** "4,6 / 5", an average to one decimal, with the French decimal comma. */
+/** "4,6 / 5", an average to one decimal, with the French decimal comma; "4 / 5"
+ * where the decimal the API rounded to is a zero (F44). */
 export const averageWords = (average: number): string =>
-  t("storefront.rating", { value: average.toFixed(1).replace(".", ",") });
+  t("storefront.rating", { value: average.toFixed(1).replace(/\.0$/u, "").replace(".", ",") });
