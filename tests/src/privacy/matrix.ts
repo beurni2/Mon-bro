@@ -1357,6 +1357,22 @@ function leadReport(
 }
 
 /**
+ * A shop's report that the world's request isn't for it (reportIntent's `not_relevant`; FQ102), with a note
+ * when `noted`, which it doesn't take: the note is nobody's to read.
+ */
+function notRelevantReport(noted: boolean) {
+  return async ({ world, role }: CellContext): Promise<Prepared> => {
+    if (isPerson(role)) await planted(world).readLimit(role, 0, "intent_reports");
+    const note = nameSentinel(`what ${role} writes in a report that takes no note`, []);
+    return {
+      body: { reason: "not_relevant", ...(noted ? { note: note.name } : {}) },
+      headers: keyed(false).headers,
+      sentinels: noted ? [note] : [],
+    };
+  };
+}
+
+/**
  * A request's terms (B07; spec §4): the catalog's variant at its published version, new, one of it, in
  * Mes zones and the requests place's zone, which the predicate admits the place's branch for (T65).
  */
@@ -6949,6 +6965,45 @@ export const MATRIX: readonly Row[] = [
     ],
   },
   {
+    // S13 / Recherches sans résultat (ai §17; cat §3.1; FQ94): this month's terms, from three accounts each,
+    // to the admin and support: never an account, how many searched, the text, a zone or a time of day (T68).
+    operationId: "listStudioUnmetSearches",
+    states: [
+      { name: "this month's terms", database: "answers", cells: DOSSIER_CELLS(studio(200)) },
+      {
+        name: "the world's category's",
+        database: "answers",
+        request: ({ world }) => Promise.resolve({ query: { category_id: world.ids.category } }),
+        cells: DOSSIER_CELLS(studio(200)),
+      },
+      {
+        name: "a cursor that isn't one of the list's",
+        database: "answers",
+        request: () => Promise.resolve({ query: { cursor: "f".repeat(64) } }),
+        cells: DOSSIER_CELLS(studio(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    // S13 / Catalogue et demande (cat §13.3): the catalog's measures, to the admin alone: counts, never a
+    // request, a shop, a search's words or a person.
+    operationId: "getStudioCatalogMeasures",
+    states: [
+      {
+        name: "this month's",
+        database: "answers",
+        request: () => Promise.resolve({ query: { period: "this_month" } }),
+        cells: ADMIN_ONLY(studio(200)),
+      },
+      {
+        name: "last month's",
+        database: "answers",
+        request: () => Promise.resolve({ query: { period: "last_month" } }),
+        cells: ADMIN_ONLY(studio(200)),
+      },
+    ],
+  },
+  {
     // S02 / Indexation (ai §11.2, §17; F25): every model's jobs, newest first, with the index's health, to the
     // admin alone: an entry's title and kind, never its text, a vector, a provider's words or a reason.
     operationId: "listStudioIndexingJobs",
@@ -7671,6 +7726,31 @@ export const MATRIX: readonly Row[] = [
         name: "the published variant's alias",
         database: "answers",
         request: ({ world }) => Promise.resolve({ query: { q: planted(world).entries.alias } }),
+        cells: everyRole(everyone(200)),
+      },
+      {
+        // Nothing published answers: a signed-in account's search is counted, its words written for Studio
+        // from the third account (FQ94), which the roles make.
+        name: "a product nobody sells",
+        database: "answers",
+        request: ({ world }) => Promise.resolve({ query: { q: planted(world).unmet.product } }),
+        cells: everyRole(everyone(200)),
+      },
+      {
+        // Words that hold a phone may name a person: never written, however many accounts searched them
+        // (the harness's "kept"; T68).
+        name: "a person's name and phone",
+        database: "answers",
+        request: ({ world }) =>
+          Promise.resolve({ query: { q: `${planted(world).unmet.name} ${planted(world).unmet.phone}` } }),
+        cells: everyRole(everyone(200)),
+      },
+      {
+        // Nor those with a phone said aloud, which no contact rule finds.
+        name: "a person's name and a phone in words",
+        database: "answers",
+        request: ({ world }) =>
+          Promise.resolve({ query: { q: `${planted(world).unmet.name} soixante dix douze trente` } }),
         cells: everyRole(everyone(200)),
       },
       {
@@ -9904,6 +9984,20 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         params: leadAt("place", "read"),
         request: leadReport("keyless", "place", "read"),
+        cells: leadCells("place", ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "an open request, as not for the shop",
+        database: "answers",
+        params: leadAt("place", "read"),
+        request: notRelevantReport(false),
+        cells: leadCells("place", ofLead(201)),
+      },
+      {
+        name: "an open request, as not for the shop, with a note",
+        database: "answers",
+        params: leadAt("place", "read"),
+        request: notRelevantReport(true),
         cells: leadCells("place", ofBranch(422, "INVALID_REQUEST")),
       },
       {

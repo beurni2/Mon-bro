@@ -238,6 +238,8 @@ test("S02 / Ajouter une photo: the file put once at the ticket's URL with exactl
   await send.click();
   await expect(page.getByText("Choisissez un fichier.")).toBeVisible();
   await expect(page.getByLabel("Fichier de la photo")).toBeFocused();
+  // A field to fill, never the dashed box of what a schema's published version fixes.
+  await expect(page.locator(".file-control")).toHaveCSS("border-style", "solid");
   await shoot(page, "S02-ajouter-une-photo-sans-fichier");
   await page.getByLabel("Fichier de la photo").setInputFiles({ ...JPEG, name: "x.gif", mimeType: "image/gif" });
   await send.click();

@@ -68,6 +68,7 @@ import {
   meantProducts,
   MESSAGES,
   namedProducts,
+  nothingFound,
   offeredCategories,
   publishedCards,
   schemasOf,
@@ -843,7 +844,8 @@ async function mergeWords(
     found = { ids: cards.map((card) => card.id), matches: await matching(tx, merged.terms, merged.product, schema) };
   }
   const step = stepAfterWords(merged, said, saysSomething(said), schema, found, clarify);
-  return { status: statusOf(step, false), terms: merged.terms, step, candidates: kept };
+  const after = { terms: merged.terms, step, candidates: kept };
+  return { status: statusOf(step, false), ...after, ...nothingFound(row.terms, said, after) };
 }
 
 /** The buyer's mode, as the pipeline reads it. */

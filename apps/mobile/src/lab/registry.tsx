@@ -1622,6 +1622,7 @@ const receiptForm = (more: Partial<ReviewFormProps> = {}): ReviewFormProps => ({
   textError: null,
   attempt: 0,
   notice: null,
+  held: false,
   busy: false,
   offline: false,
   onPublish: noop,
@@ -1919,7 +1920,10 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     <InactiveStep onBack={noop} city={bobo.name} openCity={ouagadougou.name} onPick={noop} onBrowse={noop} />
   ),
   "B03-aucune-zone": () => zonesStep({ selected: [], none: true }),
-  "B03-hors-ligne": () => zonesStep({ zones: null, shown: [], stopped: { kind: "offline", retry: noop } }),
+  "B03-hors-ligne": () =>
+    zonesStep({ zones: null, shown: [], stopped: { kind: "offline", retry: noop }, offline: true }),
+  "B03-service-indisponible": () =>
+    zonesStep({ zones: null, shown: [], stopped: { kind: "unavailable", retry: noop } }),
   "B04-peu-d-offres": () => home(),
   "B04-peu-d-offres-bas": () => atEnd(home()),
   "B04-donnees-anciennes": () => home(true),
@@ -2296,7 +2300,8 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       receiptPage(labReceipt.purchase, labReceipt.readAt, {
         ratings: labReceipt.ratings,
         text: labReceipt.text,
-        notice: tb("receipt.review.unconfirmed"),
+        notice: { text: tb("receipt.review.unconfirmed"), wait: true },
+        held: true,
       }),
     ),
   "B24-avis-deja-donne": () => receiptPage(labReceipt.reviewed, labReceipt.reviewedAt),
@@ -2305,13 +2310,17 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B24-avis-reponse": () => atEnd(receiptPage(labReceipt.answered, labReceipt.answeredAt)),
   "B24-sans-avis": () => atEnd(receiptPage(labReceipt.notReviewable, labReceipt.readAt)),
   "B24-paye-avec-frais": () => receiptPage(labReceipt.withFees, labReceipt.readAt),
+  "B24-frais-libelle-long": () => receiptPage(labReceipt.withLongFee, labReceipt.readAt),
   "B24-chargement": () => receiptPage(null, labReceipt.readAt, {}, { kind: "loading" }),
-  "B24-hors-connexion": () => receiptPage(null, labReceipt.readAt, {}, { kind: "offline" }),
+  "B24-hors-connexion": () => receiptPage(null, labReceipt.readAt, {}, { kind: "offline", onRetry: noop }),
   "B24-hors-connexion-lu": () =>
-    receiptPage(labReceipt.purchase, labReceipt.readAt, { ratings: labReceipt.ratings, offline: true }, null, {
-      reason: "offline",
-      refreshedAt: refreshedOf(labReceipt.readAt),
-    }),
+    receiptPage(
+      labReceipt.purchase,
+      labReceipt.readAt,
+      { ratings: labReceipt.ratings, text: labReceipt.text, offline: true },
+      null,
+      { reason: "offline", refreshedAt: refreshedOf(labReceipt.readAt), onRetry: noop },
+    ),
   "B24-erreur": () => receiptPage(null, labReceipt.readAt, {}, { kind: "failed", onRetry: noop }),
   "B24-introuvable": () => receiptPage(null, labReceipt.readAt),
   "B22-mes-reservations": () => myReservations(labMyReservations.due, labMyReservations.now),
@@ -2406,7 +2415,9 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B29-mes-zones": () => overview({}),
   "B29-modifier-mes-zones": () =>
     overview({ editor: editor([...benZones, "zone_ouaga_2000"]), zones: withOuaga2000, pending: true }),
-  "B29-zone-archivee": () => overview({ archived: "Ouaga 2000 n’est plus proposée." }),
+  // F25: Pissy archived, the two zones still open kept.
+  "B29-zone-archivee": () =>
+    overview({ archived: "Pissy n’est plus proposée.", zones: fixtures.zones.filter((zone) => zone !== "Pissy") }),
   "B29-modifications-non-enregistrees": () => (
     <WithTabs active="moi">
       <LeaveQuestion

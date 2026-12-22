@@ -95,7 +95,12 @@
     "reference": "design/reference/screens/B03-aucune-zone.png"
   },
   {
-    "id": "B03-hors-ligne"
+    "id": "B03-hors-ligne",
+    "reference": "design/reference/screens/B03-hors-ligne.png"
+  },
+  {
+    "id": "B03-service-indisponible",
+    "reference": "design/reference/claude-design/handoff-4/part-5/png/variants/V04-B03-service-indisponible.png"
   },
   {
     "id": "B04-peu-d-offres",
@@ -848,13 +853,16 @@
     "reference": "design/reference/screens/B24-paye-en-boutique.png"
   },
   {
-    "id": "B24-avis-a-publier"
+    "id": "B24-avis-a-publier",
+    "reference": "design/reference/screens/B24-avis-a-publier.png"
   },
   {
-    "id": "B24-avis-refuse"
+    "id": "B24-avis-refuse",
+    "reference": "design/reference/screens/B24-avis-refuse.png"
   },
   {
-    "id": "B24-avis-non-confirme"
+    "id": "B24-avis-non-confirme",
+    "reference": "design/reference/screens/B24-avis-non-confirme.png"
   },
   {
     "id": "B24-avis-deja-donne",
@@ -865,31 +873,44 @@
     "reference": "design/reference/screens/B24-avis-deja-donne.png"
   },
   {
-    "id": "B24-avis-masque"
+    "id": "B24-avis-masque",
+    "reference": "design/reference/screens/B24-avis-masque.png"
   },
   {
-    "id": "B24-avis-reponse"
+    "id": "B24-avis-reponse",
+    "reference": "design/reference/screens/B24-avis-reponse.png"
   },
   {
-    "id": "B24-sans-avis"
+    "id": "B24-sans-avis",
+    "reference": "design/reference/screens/B24-sans-avis.png"
   },
   {
-    "id": "B24-paye-avec-frais"
+    "id": "B24-paye-avec-frais",
+    "reference": "design/reference/screens/B24-paye-avec-frais.png"
   },
   {
-    "id": "B24-chargement"
+    "id": "B24-frais-libelle-long",
+    "reference": "design/reference/claude-design/handoff-4/part-5/png/variants/V02-B24-frais-libelle-long.png"
   },
   {
-    "id": "B24-hors-connexion"
+    "id": "B24-chargement",
+    "reference": "design/reference/screens/B24-chargement.png"
   },
   {
-    "id": "B24-hors-connexion-lu"
+    "id": "B24-hors-connexion",
+    "reference": "design/reference/screens/B24-hors-connexion.png"
   },
   {
-    "id": "B24-erreur"
+    "id": "B24-hors-connexion-lu",
+    "reference": "design/reference/screens/B24-hors-connexion-lu.png"
   },
   {
-    "id": "B24-introuvable"
+    "id": "B24-erreur",
+    "reference": "design/reference/screens/B24-erreur.png"
+  },
+  {
+    "id": "B24-introuvable",
+    "reference": "design/reference/screens/B24-introuvable.png"
   },
   {
     "id": "B22-mes-reservations",
@@ -924,10 +945,12 @@
     "reference": "design/reference/screens/B29-mes-zones.png"
   },
   {
-    "id": "B29-modifier-mes-zones"
+    "id": "B29-modifier-mes-zones",
+    "reference": "design/reference/screens/B29-modifier-mes-zones.png"
   },
   {
-    "id": "B29-zone-archivee"
+    "id": "B29-zone-archivee",
+    "reference": "design/reference/screens/B29-zone-archivee.png"
   },
   {
     "id": "B29-modifications-non-enregistrees",
@@ -938,10 +961,12 @@
     "reference": "design/reference/screens/B29-recuperation-necessaire.png"
   },
   {
-    "id": "B29-zones-invite"
+    "id": "B29-zones-invite",
+    "reference": "design/reference/screens/B29-zones-invite.png"
   },
   {
-    "id": "B29-hors-connexion"
+    "id": "B29-hors-connexion",
+    "reference": "design/reference/screens/B29-hors-connexion.png"
   },
   {
     "id": "B29-transcription-vocale",

@@ -160,3 +160,23 @@ describe("app.intent_report", () => {
     ]);
   });
 });
+
+describe("app.irrelevant_report (0044; FQ102)", () => {
+  it("is held once per branch and request, and kept as received", async () => {
+    await rolledBack(sql, async (tx) => {
+      const w = await world(tx);
+      const rpt = id("rpt");
+      const sent = (reportId: string) => (sp: TransactionSql) =>
+        sp`INSERT INTO app.irrelevant_report (id, intent_id, branch_id, created_at)
+           VALUES (${reportId}, ${w.int}, ${w.brn}, ${AT})`;
+      await sent(rpt)(tx);
+      expect(await sqlState(tx, sent(id("rpt")))).toBe("23505");
+      expect(
+        await sqlState(tx, (sp) => sp`UPDATE app.irrelevant_report SET created_at = ${LATER} WHERE id = ${rpt}`),
+      ).toBe(REFUSED);
+      expect(await sqlState(tx, (sp) => sp`DELETE FROM app.irrelevant_report WHERE id = ${rpt}`)).toBe(REFUSED);
+      // Moderation's own table still takes its five reasons alone.
+      expect(await sqlState(tx, reported(w, { reason: "not_relevant" }))).toBe(CHECK);
+    });
+  });
+});

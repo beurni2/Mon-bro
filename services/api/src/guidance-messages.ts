@@ -13,6 +13,7 @@ import type { ErrorCodeName } from "@monbro/contracts";
 import { withoutContactDetails } from "@monbro/domain/text";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
+import { afterReply } from "./after-reply.ts";
 import { problem, type ErrorFacts } from "./answers.ts";
 import { recordUsage, type Usage, type UsageOutcome } from "./ai/budget.ts";
 import { embedWithin, EmbeddingFailure, validVector, vectorText } from "./ai/embedding.ts";
@@ -21,6 +22,7 @@ import { ACTIVE_PROMPTS, type AiMode } from "./ai/models.ts";
 import { cacheKey, callOf, type ContextCategory, type ContextProduct } from "./ai/prompts.ts";
 import { queryKey, queryText } from "./ai/query.ts";
 import { chosen, ENDED, type Sourced, type Step } from "./ai/sessions.ts";
+import { countUnmetSearch } from "./ai/unmet.ts";
 import { firstWords, termsIn, withoutPhrase, type HeldTerm } from "./ai/vocabulary.ts";
 import { folded } from "./catalog-search.ts";
 import { versionOf, type CardEntry, type VersionJson } from "./catalog-entries.ts";
@@ -181,6 +183,46 @@ export interface Change<T = unknown, C = unknown> {
   readonly step?: Step;
   readonly candidates?: readonly C[];
   readonly messagesLeft?: number;
+  /** The search its words made, when nothing published answers it (`nothingFound`): counted, never written. */
+  readonly unmet?: Unmet;
+}
+
+/** A search by message that found nothing: the category its words brought. */
+export interface Unmet {
+  readonly categoryId: string;
+}
+
+/** The part of a mode's terms that says what the session looks for. */
+interface LooksFor {
+  readonly category?: { readonly id: string; readonly confirmation_required?: boolean };
+  readonly product?: { readonly entry_id: string };
+}
+
+/** The steps that say nothing matches, or that are followed by the one that does (`nothingFound`). */
+const FOUND_NOTHING: readonly string[] = ["no_match", "confirm_values"];
+
+/**
+ * Whether a message was a search that found nothing (ai §17's "Unmet catalog demand"; FQ94;
+ * ./ai/unmet.ts, which counts it only if the category holds nothing published): its words brought the
+ * session a category it didn't hold (`heard`), settled, and the answer (`after`) leaves it with no product
+ * and no candidate: `no_match`, or `confirm_values`, where a budget or a spoken value waits for a tap and
+ * `no_match` follows. A category that waits for a tap, or that the words couldn't change, settles nothing.
+ * Words that name no category aren't counted here, since nothing says they're a search and not an answer (a
+ * budget, a name, a yes): the step is then the manual form, on which the app searches the catalog by the
+ * same words, and that search counts (./catalog-search.ts). So may it after any other question.
+ */
+export function nothingFound(
+  before: LooksFor,
+  heard: LooksFor,
+  after: { readonly terms: LooksFor; readonly step: Step; readonly candidates: readonly unknown[] },
+): { readonly unmet?: Unmet } {
+  const said = heard.category?.id;
+  const held = after.terms.category;
+  const brought = said !== undefined && said !== before.category?.id && said === held?.id;
+  const settled = brought && held.confirmation_required !== true && FOUND_NOTHING.includes(after.step.component);
+  return settled && after.terms.product === undefined && after.candidates.length === 0
+    ? { unmet: { categoryId: said } }
+    : {};
 }
 
 /** The row's next state written: one version up, its expiry 24 hours after this change (FQ98). */
@@ -863,7 +905,7 @@ async function readWords<T, C, I, H>(
  * shared lock, the session locked, the grants held; the lease still this request's, locked; what the mode
  * holds past it (`SessionPolicy.afterCall`), then the clock; the session at the version the message was
  * sent at, open; then the mode's merge (or the manual form), one version up and one message fewer, and the
- * lease ended.
+ * lease ended. `kept` takes the search that found nothing, for the caller to count.
  */
 async function applyWords<T, C, I, H>(
   deps: Deps,
@@ -873,6 +915,7 @@ async function applyWords<T, C, I, H>(
   receipt: Receipt,
   leased: Leased<T, C, I, H>,
   read: Exclude<Read<I>, { unavailable: true }>,
+  kept: { unmet?: Unmet },
 ): Promise<Outcome> {
   const refused = await policy.first(tx);
   if (refused) return refused;
@@ -898,10 +941,11 @@ async function applyWords<T, C, I, H>(
   const status = statusAt(row, now);
   if (status === "expired") return { refusal: "SESSION_EXPIRED" };
   if ((ENDED as readonly string[]).includes(status)) return { refusal: "STATE_CONFLICT" };
-  const change =
+  const change: Change<T, C> =
     "manual" in read
       ? { status: mode.statusOf(MANUAL, false), step: MANUAL }
       : await mode.merge(tx, deps, row, read.said, leased.heard, leased.spoken, now);
+  if (change.unmet !== undefined) kept.unmet = change.unmet;
   const after = await written(tx, row, now, { ...change, messagesLeft: row.messages_left - 1 });
   await tx`DELETE FROM app.ai_call WHERE user_id = ${row.user_id} AND started_at = ${leased.startedAt}::timestamptz`;
   return mode.answer(tx, deps, after, now);
@@ -943,7 +987,14 @@ export async function sendGuidanceMessage<T, C, I, H>(
   const usages: Usage[] = [];
   try {
     const leased = await prepared(deps, mode, taken, usages);
-    return await sendAnswered(reply, await answerWords(deps, mode, policy, receipt, leased, usages));
+    const { answered, unmet } = await answerWords(deps, mode, policy, receipt, leased, usages);
+    // Counted once the answer is sent, and for a new answer alone: a replay never comes here.
+    if (unmet !== undefined) {
+      const guided = { kind: mode.mode === "merchant_product_selection" ? ("variant" as const) : null };
+      const search = { userId: receipt.callerId, words: taken.words, ...unmet, guided };
+      afterReply(request, () => countUnmetSearch(deps, search));
+    }
+    return await sendAnswered(reply, answered);
   } catch (error) {
     // Whatever failed after the lease: it ends, and each call made is charged all the same (ADR-061).
     await deps.sql.begin(async (tx) => {
@@ -955,7 +1006,10 @@ export async function sendGuidanceMessage<T, C, I, H>(
   }
 }
 
-/** Steps 2 and 3 of a message: the call, then its answer, with the lease ended and each call charged. */
+/**
+ * Steps 2 and 3 of a message: the call, then its answer, with the lease ended and each call charged; and
+ * the search that found nothing, when the answer is one (`nothingFound`).
+ */
 async function answerWords<T, C, I, H>(
   deps: Deps,
   mode: MessageMode<T, C, I, H>,
@@ -963,13 +1017,14 @@ async function answerWords<T, C, I, H>(
   receipt: Receipt,
   leased: Leased<T, C, I, H>,
   usages: Usage[],
-): Promise<Answered> {
+): Promise<{ readonly answered: Answered; readonly unmet: Unmet | undefined }> {
   const read = await readWords(deps, mode, leased, usages);
+  const kept: { unmet?: Unmet } = {};
   const answered = await deps.sql.begin(async (tx): Promise<Answered> => {
     const outcome: Answered =
       "unavailable" in read
         ? { refusal: "AI_UNAVAILABLE", facts: {} }
-        : await commandWithin(tx, receipt, (sp) => applyWords(deps, sp, mode, policy, receipt, leased, read));
+        : await commandWithin(tx, receipt, (sp) => applyWords(deps, sp, mode, policy, receipt, leased, read, kept));
     // Whatever was answered: the lease ends (unless another took it over), the validated answer is kept
     // for the same context, and each call is charged, the month last of all (ADR-061).
     await tx`
@@ -991,5 +1046,5 @@ async function answerWords<T, C, I, H>(
   });
   // Charged with the answer: nothing is left for the failure path to charge.
   usages.length = 0;
-  return answered;
+  return { answered, unmet: "refusal" in answered ? undefined : kept.unmet };
 }

@@ -7,6 +7,7 @@
 // it registers no product and opens no demand (T65), which the page says. A new type is ./nouveau.
 // The types are an administrator's (cat §13.1): another role gets the refused state; a session the
 // API no longer takes (401) is signed out at /deconnexion.
+import { formatDateTime } from "@monbro/domain/format";
 import type { Metadata } from "next";
 import Form from "next/form";
 import Link from "next/link";
@@ -35,11 +36,13 @@ import {
 import { t, type StringKey } from "../../../../src/strings.ts";
 import { environmentBadge, viewerRoles } from "../../../../src/viewer.ts";
 import { Icon } from "../../../icons.tsx";
+import { CircleCard } from "../../circle-card.tsx";
 import { PageHead } from "../../head.tsx";
 import { Refused } from "../../refused.tsx";
 import { StatusPanel } from "../../status.tsx";
 import { ForgetDone } from "../schemas/[id]/forget-done.tsx";
 import { EditTypeForm, type FoundFamilies } from "./type-form.tsx";
+import { TypeNote } from "./type-note.tsx";
 
 export const metadata: Metadata = { title: t("catalog.shopTypes.title") };
 
@@ -233,18 +236,20 @@ export default async function ShopTypesPage({ searchParams }: { readonly searchP
       </>
     );
   }
-  const head = (
-    <>
-      <PageHead section={section} badge={badge} title={t("catalog.shopTypes.title")}>
-        <p className="secondary">{t("catalog.shopTypes.sub")}</p>
-      </PageHead>
-    </>
+  // "Dernière actualisation" from the answer read (T52), once there's one to show.
+  const head = (answeredAt?: string) => (
+    <PageHead section={section} badge={badge} title={t("catalog.shopTypes.title")}>
+      <p className="secondary">{t("catalog.shopTypes.sub")}</p>
+      {answeredAt === undefined ? null : (
+        <p className="secondary">{t("common.refreshed", { time: formatDateTime(answeredAt, { now: answeredAt }) })}</p>
+      )}
+    </PageHead>
   );
   const types = listed.ok ? pickedShopTypes(listed.data) : null;
   if (types === null) {
     return (
       <>
-        {head}
+        {head()}
         <Unavailable
           result={
             !listed.ok && listed.kind === "error"
@@ -261,16 +266,11 @@ export default async function ShopTypesPage({ searchParams }: { readonly searchP
       {t("catalog.shopTypes.create")}
     </Link>
   ) : null;
-  const note = (
-    <p className="notice inline-icon">
-      <Icon name="info" />
-      <span>{t("catalog.shopTypes.note")}</span>
-    </p>
-  );
+  const note = <TypeNote />;
   if (types.length === 0) {
     return (
       <>
-        {head}
+        {head(listed.ok ? listed.answeredAt : undefined)}
         <StatusPanel tone="neutral" title={t("catalog.shopTypes.listTitle")}>
           <p>{t("catalog.shopTypes.empty")}</p>
           {create}
@@ -320,12 +320,14 @@ export default async function ShopTypesPage({ searchParams }: { readonly searchP
           : null;
   return (
     <>
-      {head}
+      {head(listed.ok ? listed.answeredAt : undefined)}
       {done === null || type === null ? null : (
-        <StatusPanel tone="neutral" role="status" title={t(`catalog.shopTypes.${done}Title`)} titleId="done-title">
-          <p>{t(`catalog.shopTypes.${done}`)}</p>
+        <div role="status">
           <ForgetDone href={typeHref(type.id, null)} />
-        </StatusPanel>
+          <CircleCard id="done-title" icon="check" tone="confirmed" title={t(`catalog.shopTypes.${done}Title`)}>
+            <p>{t(`catalog.shopTypes.${done}`)}</p>
+          </CircleCard>
+        </div>
       )}
       {create}
       <div className="recordgrid">

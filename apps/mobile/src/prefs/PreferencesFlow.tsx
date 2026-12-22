@@ -10,7 +10,7 @@
 // went through: the profile is read again, and if it holds what the save asked, the step goes on.
 // A refusal keeps every choice on the screen; "Réessayer" repeats what failed, with the choices as
 // they are when it's pressed.
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { type FetchStatus, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { BackHandler } from "react-native";
 
@@ -258,12 +258,20 @@ export function PreferencesFlow({
     interests: () => void saveInterests(),
   };
 
-  /** The panel for what stopped: a save first, then the read the step shows. */
-  function stoppedFor(query: { error: unknown; data: unknown; refetch: () => unknown }): Stopped | null {
+  /** The panel for what stopped: a save first, then the read the step shows, failed or waiting for a
+   * connection the phone doesn't have. */
+  function stoppedFor(query: {
+    error: unknown;
+    data: unknown;
+    fetchStatus: FetchStatus;
+    refetch: () => unknown;
+  }): Stopped | null {
     if (failed) return { kind: failed.kind, retry: retry[failed.action] };
-    if (query.data !== undefined || !query.error || isRule(query.error, "LOCALITY_NOT_ACTIVE")) return null;
+    const paused = query.fetchStatus === "paused";
+    if (query.data !== undefined || (!query.error && !paused) || isRule(query.error, "LOCALITY_NOT_ACTIVE"))
+      return null;
     return {
-      kind: stoppedKind(failureOf(query.error)),
+      kind: query.error ? stoppedKind(failureOf(query.error)) : "offline",
       retry: () => {
         clear();
         void query.refetch();
